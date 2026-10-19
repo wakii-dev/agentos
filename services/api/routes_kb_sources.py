@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 from . import _kb_db as kbdb
 from .auth import Principal, require_permission, tenant_of
 
-logger = logging.getLogger("agentops.api.routes_kb_sources")
+logger = logging.getLogger("agentos.api.routes_kb_sources")
 
 router = APIRouter(tags=["kb-admin"])
 

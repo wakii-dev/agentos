@@ -47,7 +47,7 @@ def _metadata(ctx: OpContext, *, preflight_tokens: int, limit: int, redaction_re
             "tenant_id": ctx.extra.get("tenant_id") or ctx.extra.get("tenant_of"),
             "run_id": ctx.extra.get("run_id"),
             "step_id": ctx.extra.get("step_id") or ctx.extra.get("_current_op_id"),
-            "agent_id": ctx.extra.get("agent_id"),
+            "worker_id": ctx.extra.get("worker_id"),
             "provider": ctx.extra.get("_extract_provider"),
             "preflight_input_tokens": preflight_tokens,
             "max_input_tokens": limit,

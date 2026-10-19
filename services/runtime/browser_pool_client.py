@@ -26,7 +26,7 @@ WITHOUT changing the one-door API:
   (it launches a ~1.3GB browser in-pod and OOM-kills a low-RAM worker).
 * **Zombie chromium (symptom b).** Fixed at the image/pod layer (tini as PID1 reaps
   the ``[chrome-headless] <defunct>`` orphans run-server leaves) — see
-  infra/docker/worker.Dockerfile + infra/helm/agentops-worker browser-deployment.
+  infra/docker/worker.Dockerfile + infra/helm/agentos-worker browser-deployment.
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 # Fail-safe defaults used when settings cannot be read. The live values come from
 # ``settings.browser_pool_connect_timeout_ms`` / ``browser_pool_health_timeout_ms``
-# (env AGENTOPS_BROWSER_POOL_CONNECT_TIMEOUT_MS / _HEALTH_TIMEOUT_MS) — kept in
+# (env AGENTOS_BROWSER_POOL_CONNECT_TIMEOUT_MS / _HEALTH_TIMEOUT_MS) — kept in
 # services/api/config.py so there is no scattered env access (code-health guardrail).
 DEFAULT_CONNECT_TIMEOUT_MS = 30_000
 DEFAULT_HEALTH_TIMEOUT_MS = 10_000
@@ -113,7 +113,7 @@ def pool_endpoint() -> str | None:
     if not endpoint:  # TD-0051: isolation ON + endpoint EMPTY = drift → fail-fast
         raise BrowserPoolConfigError(
             "recording_isolation_enabled=true but browser_pool_ws_endpoint is empty "
-            "(AGENTOPS_BROWSER_POOL_WS_ENDPOINT unset). Refusing to silently launch an "
+            "(AGENTOS_BROWSER_POOL_WS_ENDPOINT unset). Refusing to silently launch an "
             "in-process ~1.3GB Chromium (OOM risk) under an isolation-ON config. Set "
             "the pool endpoint, or disable recording isolation."
         )
@@ -278,7 +278,7 @@ async def acquire_browser(
             "Chromium launch. This launches a ~1.3GB browser in THIS pod and can OOM a "
             "2Gi worker; it is a LAST-RESORT degrade, NOT steady state. Investigate the "
             "pool pod (zombie/defunct chromium? wedged run-server? /dev/shm exhausted? "
-            "max-clients saturated?) and AGENTOPS_BROWSER_POOL_WS_ENDPOINT.",
+            "max-clients saturated?) and AGENTOS_BROWSER_POOL_WS_ENDPOINT.",
             endpoint, exc,
         )
     if pooled_browser is not None:

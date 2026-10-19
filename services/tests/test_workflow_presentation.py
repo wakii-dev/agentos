@@ -15,7 +15,7 @@ def _setup():
     }
 
 
-def test_presentation_uses_persisted_build_and_not_agent_names():
+def test_presentation_uses_persisted_build_and_not_worker_names():
     result = from_setup(_setup())
     assert result == {
         "schema_version": 1,
@@ -42,7 +42,11 @@ def test_v2_snapshot_is_tenant_scoped_and_does_not_change_workflow_row(pg_store,
             "VALUES (?, ?, ?, ?, ?)",
             ("wf_presentation_test", "Report", "tenant_a", "session_a", pg_store._json({"steps": []})),
         )
-    monkeypatch.setattr(bridge, "_get_store", lambda: pg_store)
+    # Patch the RUNTIME store resolver the bridge must use (``app.get_store``), NOT the
+    # bridge's own name: patching ``bridge._get_store`` hid that it resolved to the
+    # teams-SESSION store, which has no ``_fetchone`` — the detail route 500'd live.
+    from services.api import app as app_module
+    monkeypatch.setattr(app_module, "get_store", lambda: pg_store)
     monkeypatch.setattr(bridge, "_get_tenant_id", lambda _p: "tenant_a")
     presentation = from_setup(_setup())
     principal = SimpleNamespace(username="owner")

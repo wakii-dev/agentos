@@ -26,7 +26,7 @@ import json
 import logging
 from typing import Any, Iterable, Sequence
 
-logger = logging.getLogger("agentops.kb.sources")
+logger = logging.getLogger("agentos.kb.sources")
 
 SOURCE_KINDS = ("upload", "url", "connector")
 SOURCE_STATUSES = ("active", "paused", "archived")

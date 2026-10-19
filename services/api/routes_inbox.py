@@ -29,7 +29,7 @@ class TaskCreateBody(BaseModel):
     title: str
     description: str = ""
     creator_role: str | None = None
-    assigned_agent_id: str | None = None
+    assigned_worker_id: str | None = None
     parent_task_id: str | None = None
     priority: int = 0
     due_at: str | None = None
@@ -40,14 +40,14 @@ class TaskUpdateBody(BaseModel):
     title: str | None = None
     description: str | None = None
     status: str | None = None
-    assigned_agent_id: str | None = None
+    assigned_worker_id: str | None = None
     priority: int | None = None
     due_at: str | None = None
     payload: dict[str, Any] | None = None
 
 
 class ClaimBody(BaseModel):
-    agent_id: str
+    worker_id: str
 
 
 class ContributionPayloadBody(BaseModel):
@@ -59,7 +59,7 @@ class ContributionPayloadBody(BaseModel):
 
 class CompleteBody(BaseModel):
     contribution: ContributionPayloadBody
-    agent_id: str | None = None
+    worker_id: str | None = None
 
 
 def _inbox_owner_role(p: Principal) -> str:
@@ -76,7 +76,7 @@ def _inbox_owner_role(p: Principal) -> str:
 def _task_view(row: dict[str, Any]) -> dict[str, Any]:
     return {"id": row["id"], "parent_task_id": row.get("parent_task_id"), "title": row["title"],
             "description": row.get("description", ""), "status": row["status"],
-            "assigned_agent_id": row.get("assigned_agent_id"), "creator_role": row.get("creator_role", ""),
+            "assigned_worker_id": row.get("assigned_worker_id"), "creator_role": row.get("creator_role", ""),
             "priority": row.get("priority", 0), "due_at": row.get("due_at"),
             "payload": row.get("payload") or {}, "created_at": row.get("created_at"),
             "updated_at": row.get("updated_at"), "completed_at": row.get("completed_at")}
@@ -89,7 +89,7 @@ async def create_inbox_task(body: TaskCreateBody, p: Principal = Depends(require
         raise HTTPException(422, "title must not be blank")
     try:
         row = tasks_repo.create_task(store, title=body.title, description=body.description,
-            creator_role=body.creator_role or _inbox_owner_role(p), assigned_agent_id=body.assigned_agent_id,
+            creator_role=body.creator_role or _inbox_owner_role(p), assigned_worker_id=body.assigned_worker_id,
             parent_task_id=body.parent_task_id, priority=body.priority, due_at=body.due_at, payload=body.payload,
             tenant_id=tenant_of(p))
     except Exception as exc:
@@ -103,13 +103,13 @@ async def create_inbox_task(body: TaskCreateBody, p: Principal = Depends(require
 
 @router.get("/tasks")
 async def list_inbox_tasks(
-    status: str | None = Query(None), assigned_agent_id: str | None = Query(None),
+    status: str | None = Query(None), assigned_worker_id: str | None = Query(None),
     creator_role: str | None = Query(None), page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=200),
     p: Principal = Depends(require_permission("inbox.read")),
 ) -> dict:
     store = _get_store()
-    result = tasks_repo.list_tasks(store, status=status, assigned_agent_id=assigned_agent_id,
+    result = tasks_repo.list_tasks(store, status=status, assigned_worker_id=assigned_worker_id,
                                     creator_role=creator_role, page=page, page_size=page_size,
                                     tenant_id=tenant_of(p))
     result["items"] = [_task_view(r) for r in result["items"]]
@@ -132,7 +132,7 @@ async def patch_inbox_task(task_id: str, body: TaskUpdateBody, p: Principal = De
         raise HTTPException(404, "task not found")
     try:
         row = tasks_repo.update_task(store, task_id, title=body.title, description=body.description,
-            status=body.status, assigned_agent_id=body.assigned_agent_id, priority=body.priority,
+            status=body.status, assigned_worker_id=body.assigned_worker_id, priority=body.priority,
             due_at=body.due_at, payload=body.payload)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
@@ -150,16 +150,16 @@ async def claim_inbox_task(task_id: str, body: ClaimBody, p: Principal = Depends
     if tasks_repo.get_task(store, task_id, tenant_id=tenant_of(p)) is None:
         raise HTTPException(404, "task not found")
     try:
-        row = tasks_repo.claim_task(store, task_id, body.agent_id)
+        row = tasks_repo.claim_task(store, task_id, body.worker_id)
     except ValueError as exc:
         raise HTTPException(409, str(exc))
     except Exception as exc:
         if "foreign key" in str(exc).lower():
-            raise HTTPException(422, f"agent {body.agent_id} not found")
+            raise HTTPException(422, f"worker {body.worker_id} not found")
         raise
     if row is None:
         raise HTTPException(404, "task not found")
-    store.audit(actor=p.username, event_type="inbox.task.claimed", payload={"task_id": task_id, "agent_id": body.agent_id})
+    store.audit(actor=p.username, event_type="inbox.task.claimed", payload={"task_id": task_id, "worker_id": body.worker_id})
     return _task_view(row)
 
 
@@ -169,9 +169,9 @@ async def complete_inbox_task(task_id: str, body: CompleteBody, p: Principal = D
     existing = tasks_repo.get_task(store, task_id, tenant_id=tenant_of(p))
     if existing is None:
         raise HTTPException(404, "task not found")
-    agent_id = body.agent_id or existing.get("assigned_agent_id") or p.username
+    worker_id = body.worker_id or existing.get("assigned_worker_id") or p.username
     try:
-        row = tasks_repo.complete_task(store, task_id, agent_id=agent_id, role=body.contribution.role,
+        row = tasks_repo.complete_task(store, task_id, worker_id=worker_id, role=body.contribution.role,
             action=body.contribution.action, evidence_uri=body.contribution.evidence_uri,
             contribution_payload=body.contribution.payload or {})
     except ValueError as exc:
@@ -179,7 +179,7 @@ async def complete_inbox_task(task_id: str, body: CompleteBody, p: Principal = D
     if row is None:
         raise HTTPException(404, "task not found")
     store.audit(actor=p.username, event_type="inbox.task.completed",
-                payload={"task_id": task_id, "agent_id": agent_id, "role": body.contribution.role, "action": body.contribution.action})
+                payload={"task_id": task_id, "worker_id": worker_id, "role": body.contribution.role, "action": body.contribution.action})
     return _task_view(row)
 
 

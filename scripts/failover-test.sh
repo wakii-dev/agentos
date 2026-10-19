@@ -61,7 +61,7 @@ if [[ "$FROM_REGION" == "$TO_REGION" ]]; then
   exit 1
 fi
 
-echo "=== AgentOps Multi-Region Failover Test ==="
+echo "=== AgentOS Multi-Region Failover Test ==="
 echo "From: ${FROM_REGION} → To: ${TO_REGION}"
 echo "Mode: $([ "$DRY_RUN" = true ] && echo 'DRY-RUN (validation only)' || echo 'EXECUTE')"
 echo ""
@@ -91,7 +91,7 @@ echo ""
 echo "--- Failover Steps ---"
 
 check_step 4 "DNS swap: route traffic from ${FROM_REGION} to ${TO_REGION}"
-echo "  → Would update: Cloudflare DNS for agentops.${FROM_REGION} → ${TO_REGION} origin"
+echo "  → Would update: Cloudflare DNS for agentos.${FROM_REGION} → ${TO_REGION} origin"
 echo "  → TTL propagation: ~300s (5 min)"
 
 check_step 5 "Postgres: promote standby in ${TO_REGION} to primary"
@@ -103,7 +103,7 @@ echo "  → Would update: tenant_config SET region_code='${TO_REGION}' WHERE reg
 echo "  → Affected tenants: (query tenant_config table)"
 
 check_step 7 "Verify: health check on ${TO_REGION} endpoints"
-echo "  → Would curl: https://api.agentops.${TO_REGION}/health"
+echo "  → Would curl: https://api.agentos.${TO_REGION}/health"
 echo "  → Expected: HTTP 200 + region=${TO_REGION}"
 
 echo ""

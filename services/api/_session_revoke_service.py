@@ -4,7 +4,7 @@ Harness component: **Governance** (authorize + capture authority) + **Orchestrat
 (one atomic unit).
 
 The old route revoked first and let the client work out what to re-bind from
-``bound_agents[0]`` — which is one row of up to FOUR owner shapes, and which the revoke
+``bound_workers[0]`` — which is one row of up to FOUR owner shapes, and which the revoke
 itself deletes. This service replaces that with a server snapshot taken BEFORE the
 mutation, inside the SAME PostgreSQL transaction:
 
@@ -12,7 +12,7 @@ mutation, inside the SAME PostgreSQL transaction:
 2. authorize: coarse ``sessions.manage`` (route dependency) **plus** exact non-blank
    ``sessions.actor == principal.username`` OR ``principal.is_admin``. Actor/source are
    never inferred or back-filled from the caller, the bindings, the Host header or the UI;
-3. lock + read every canonical owner (recordings, workflow bindings, agent bindings);
+3. lock + read every canonical owner (recordings, workflow bindings, worker bindings);
 4. if owners exist and the legacy row has a blank actor/source_system → refuse with
    ``409 REMEDIATION_CONTEXT_MISSING`` **before any mutation**;
 5. write the immutable pending descriptor (targets + hash + counts + 30-minute TTL);
@@ -42,7 +42,7 @@ from ..runtime.session_remediation_targets import (
 )
 from ..runtime.session_vault_metadata import revoke_session_row
 
-logger = logging.getLogger("agentops.api.routes_sessions")
+logger = logging.getLogger("agentos.api.routes_sessions")
 
 #: Where the UI returns to after a repair. Server-derived; the client never supplies it.
 _RETURN_TO = "/sessions"
@@ -146,7 +146,7 @@ def revoke_session_with_snapshot(*, session_id: str, principal, vault, store) ->
         raise session_not_found(session_id)
     # TD-0075: track whether THIS revoke minted a NEW descriptor (vs reused a live one),
     # plus the audit-safe facts (hash + counts, never target detail), so the create can be
-    # audited even when zero agent bindings were unbound.
+    # audited even when zero worker bindings were unbound.
     remediation_created = False
     remediation_hash: str | None = None
     remediation_counts: dict[str, int] | None = None
@@ -209,13 +209,13 @@ def revoke_session_with_snapshot(*, session_id: str, principal, vault, store) ->
         # The session is not stored in THIS database (in-memory vault lane): apply the
         # same soft-delete + unbind through the vault so behaviour is identical.
         vault.revoke(session_id, actor=principal.username, tenant_id=tenant_id)
-        for agent_id in vault.bound_agents(session_id):
-            vault.unbind_agent(session_id, agent_id)
-            unbound.append(agent_id)
+        for worker_id in vault.bound_workers(session_id):
+            vault.unbind_worker(session_id, worker_id)
+            unbound.append(worker_id)
     if remediation_created:
         # TD-0075: a descriptor CREATE is audited on its OWN, independent of the unbind —
         # a session with only recording/workflow targets creates a 30-minute grant but
-        # unbinds NO agent binding, so the ``session.unbound`` audit below would never
+        # unbinds NO worker binding, so the ``session.unbound`` audit below would never
         # fire and the grant would be uncaptured. Payload carries ids + set-hash + counts
         # only (no secret / no per-target detail).
         store.audit(
@@ -232,7 +232,7 @@ def revoke_session_with_snapshot(*, session_id: str, principal, vault, store) ->
     if unbound:
         store.audit(
             actor=principal.username, event_type="session.unbound",
-            payload={"session_id": session_id, "agents": sorted(set(unbound)),
+            payload={"session_id": session_id, "workers": sorted(set(unbound)),
                      "remediation_id": remediation_id},
             tenant_id=tenant_id,
         )

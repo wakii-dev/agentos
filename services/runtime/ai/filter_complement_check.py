@@ -42,7 +42,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-logger = logging.getLogger("agentops.runtime.ai.filter_complement_check")
+logger = logging.getLogger("agentos.runtime.ai.filter_complement_check")
 
 #: Structural op negation — an INVOLUTION (``NEG_OP[NEG_OP[x]] == x``). Keyed on the
 #: executor's structured-condition op vocabulary (``operations/_conditions.MULTI_COND_OPS``)
@@ -225,12 +225,12 @@ def _producer_identity(
     the input is ambiguous, so an exotic wiring can never cause a false-block.
 
     Resolution order:
-      * ``op.input_ref`` head → if it is a DECLARED agent input, follow the step's wiring
-        (``step.inputs[name]`` ``${producer}``) to the producer head (so two agents whose
+      * ``op.input_ref`` head → if it is a DECLARED skill input, follow the step's wiring
+        (``step.inputs[name]`` ``${producer}``) to the producer head (so two skills whose
         differently-named inputs are wired to the SAME producer still match); an unwired
         declared input falls back to its own name;
-      * an ``input_ref`` head that is one of THIS agent's own op ids → an intra-agent
-        intermediate, namespaced by step so it never collides with another agent's op id;
+      * an ``input_ref`` head that is one of THIS skill's own op ids → an intra-skill
+        intermediate, namespaced by step so it never collides with another skill's op id;
       * any other ``input_ref`` head → a direct producer/prior ref, used as-is;
       * NO ``input_ref`` → resolve via a SOLE declared input's wiring, else a SOLE
         ``depends_on``; otherwise ``None`` (ambiguous)."""
@@ -311,11 +311,11 @@ def _single_keep_rows_rule(op: dict, kind: str) -> dict | None:
 
 
 def _pairable_filters_in_step(step: Any) -> list[FilterBranch]:
-    """Every pairable ``keep_rows`` filter branch in ONE built step (its agent_spec's ops).
+    """Every pairable ``keep_rows`` filter branch in ONE built step (its skill_spec's ops).
     Pure; tolerant of malformed shapes (contributes nothing)."""
     if not isinstance(step, dict):
         return []
-    spec = (step.get("config") or {}).get("agent_spec")
+    spec = (step.get("config") or {}).get("skill_spec")
     if not isinstance(spec, dict):
         return []
     operations = spec.get("operations")
@@ -403,7 +403,7 @@ def find_complement_overlaps(steps: Any) -> list[dict[str, Any]]:
 
 # ── Humanized message + contract-gate wiring ─────────────────────────────────────
 
-#: FRIENDLY Vietnamese line (no op-param names / ``${refs}`` / ``<op>.output`` / agent ids)
+#: FRIENDLY Vietnamese line (no op-param names / ``${refs}`` / ``<op>.output`` / skill ids)
 #: that NAMES the two overlapping steps so an accountant can locate + fix them. The
 #: complement (valid/compute) branch must switch from "bất kỳ điều kiện" (OR) to "tất cả
 #: điều kiện" (AND). Generic — independent of which branch is which (we cannot, and need

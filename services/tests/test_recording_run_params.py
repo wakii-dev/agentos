@@ -1,7 +1,7 @@
 """Recording runtime-params → run-inputs derivation (BUG #2).
 
 A browser-recording fetch op declares only ``{source:"recording", recording_id,
-access_method}`` in its agent_spec; the recording's REQUIRED runtime params
+access_method}`` in its skill_spec; the recording's REQUIRED runtime params
 (``{{runtime.from_Date}}`` / ``{{runtime.to_Date}}``) live ONLY in the recording's
 ``recorded_steps``. They were never promoted to the workflow's declared ``inputs``,
 so RunNew rendered no field for them (the live ``wf_e5277286c1a2`` symptom).
@@ -46,8 +46,8 @@ def _recording_fetch_definition(recording_id: str = "rec_demo123") -> dict:
                 "id": "an_fetch",
                 "type": "ai_generated",
                 "config": {
-                    "agent_spec": {
-                        "agent_id": "an_fetch",
+                    "skill_spec": {
+                        "skill_id": "an_fetch",
                         "operations": [
                             {"id": "op_0_fetch", "kind": "fetch", "params": {
                                 "source": "recording",
@@ -109,13 +109,13 @@ def test_recording_fetch_ops_finds_browser_recording_op():
     ops = recording_fetch_ops(_recording_fetch_definition("rec_demo123"))
     assert len(ops) == 1
     assert ops[0]["recording_id"] == "rec_demo123"
-    assert ops[0]["agent_id"] == "an_fetch"
+    assert ops[0]["skill_id"] == "an_fetch"
 
 
 def test_recording_fetch_ops_ignores_non_recording_fetch():
     defn = {
         "steps": [
-            {"id": "u", "config": {"agent_spec": {"agent_id": "u", "operations": [
+            {"id": "u", "config": {"skill_spec": {"skill_id": "u", "operations": [
                 {"id": "op_0_fetch", "kind": "fetch", "params": {"source": "upload"}},
             ]}}},
         ]
@@ -130,9 +130,9 @@ def test_enrich_promotes_recording_params_to_run_inputs():
     include them (the core acceptance criterion)."""
     defn = _recording_fetch_definition("rec_demo123")
 
-    def _loader(recording_id, agent_id):
+    def _loader(recording_id, skill_id):
         assert recording_id == "rec_demo123"
-        assert agent_id == "an_fetch"
+        assert skill_id == "an_fetch"
         return _REC_STEPS
 
     enriched = enrich_inputs_with_recording_params(defn, [], _loader)
@@ -165,7 +165,7 @@ def test_enrich_fail_open_on_missing_recording():
 def test_enrich_fail_open_when_loader_raises():
     defn = _recording_fetch_definition("rec_demo123")
 
-    def _boom(recording_id, agent_id):
+    def _boom(recording_id, skill_id):
         raise RuntimeError("db down")
 
     enriched = enrich_inputs_with_recording_params(defn, [], _boom)
@@ -173,7 +173,7 @@ def test_enrich_fail_open_when_loader_raises():
 
 
 def test_enrich_noop_when_no_recording_ops():
-    defn = {"steps": [{"id": "u", "config": {"agent_spec": {"agent_id": "u", "operations": [
+    defn = {"steps": [{"id": "u", "config": {"skill_spec": {"skill_id": "u", "operations": [
         {"id": "op", "kind": "fetch", "params": {"source": "upload"}},
     ]}}}]}
     base = [{"name": "file_upload", "type": "file[]"}]

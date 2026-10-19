@@ -28,7 +28,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(increase(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[1d]))",
+          "expr": "sum(increase(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[1d]))",
           "legendFormat": "runs/day",
           "refId": "A"
         }
@@ -43,7 +43,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m])))",
           "legendFormat": "p95",
           "refId": "A"
         }
@@ -58,7 +58,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", status_code=\"STATUS_CODE_ERROR\", tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[5m]))",
+          "expr": "sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", status_code=\"STATUS_CODE_ERROR\", tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
           "legendFormat": "error_rate",
           "refId": "A"
         }
@@ -73,7 +73,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(increase(agentops_business_outcome_total{domain_pack=\"tax_reconciliation\", metric_name=\"reconciled_records\", tenant_id=~\"$tenant\"}[1d]))",
+          "expr": "sum(increase(agentos_business_outcome_total{domain_pack=\"tax_reconciliation\", metric_name=\"reconciled_records\", tenant_id=~\"$tenant\"}[1d]))",
           "legendFormat": "records/day",
           "refId": "A"
         }
@@ -88,7 +88,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "agentops_business_outcome_value{domain_pack=\"tax_reconciliation\", metric_name=\"accuracy_pct\", tenant_id=~\"$tenant\"}",
+          "expr": "agentos_business_outcome_value{domain_pack=\"tax_reconciliation\", metric_name=\"accuracy_pct\", tenant_id=~\"$tenant\"}",
           "legendFormat": "accuracy",
           "refId": "A"
         }
@@ -103,7 +103,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "agentops_business_outcome_value{domain_pack=\"bank_reconciliation\", metric_name=\"auto_match_pct\", tenant_id=~\"$tenant\"}",
+          "expr": "agentos_business_outcome_value{domain_pack=\"bank_reconciliation\", metric_name=\"auto_match_pct\", tenant_id=~\"$tenant\"}",
           "legendFormat": "auto-match",
           "refId": "A"
         }
@@ -118,7 +118,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(agentops_business_outcome_value{domain_pack=\"longchau_cash\", metric_name=\"variance_found_vnd\", tenant_id=~\"$tenant\"})",
+          "expr": "sum(agentos_business_outcome_value{domain_pack=\"longchau_cash\", metric_name=\"variance_found_vnd\", tenant_id=~\"$tenant\"})",
           "legendFormat": "variance",
           "refId": "A"
         }
@@ -133,7 +133,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(rate(agentops_ai_tokens_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[5m]))",
+          "expr": "sum(rate(agentos_ai_tokens_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
           "legendFormat": "tokens/run",
           "refId": "A"
         }
@@ -148,7 +148,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(rate(agentops_ai_cost_usd_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\", tenant_id=~\"$tenant\"}[5m]))",
+          "expr": "sum(rate(agentos_ai_cost_usd_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
           "legendFormat": "$/txn",
           "refId": "A"
         }
@@ -163,7 +163,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum by (model) (increase(agentops_ai_tokens_total{tenant_id=~\"$tenant\"}[$__range]))",
+          "expr": "sum by (model) (increase(agentos_ai_tokens_total{tenant_id=~\"$tenant\"}[$__range]))",
           "legendFormat": "{{model}}",
           "refId": "A"
         }
@@ -177,7 +177,7 @@
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "agentops_data_standard_status{tenant_id=~\"$tenant\"}",
+          "expr": "agentos_data_standard_status{tenant_id=~\"$tenant\"}",
           "legendFormat": "{{standard}} — {{domain_pack}}",
           "refId": "A",
           "format": "table",
@@ -195,7 +195,7 @@
         "name": "tenant",
         "type": "query",
         "datasource": { "type": "prometheus", "uid": "mimir" },
-        "query": "label_values(traces_spanmetrics_calls_total{service_name=\"ho-agentops-api\"}, tenant_id)",
+        "query": "label_values(traces_spanmetrics_calls_total{service_name=\"agentos-api\"}, tenant_id)",
         "includeAll": true,
         "allValue": ".*",
         "current": { "text": "All", "value": "$__all" }

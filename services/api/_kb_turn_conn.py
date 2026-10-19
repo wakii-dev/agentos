@@ -3,7 +3,7 @@
 A KB chat turn is a long SSE stream dominated by LLM waits (guard-input, rewrite,
 compose stream, output-guard). The route used to hold ONE pooled connection for the
 whole turn, which coupled DB-pool occupancy to LLM latency: a dozen concurrent turns
-exhausted the pool (``agentops_db_pool_acquire_timeout_total`` → direct-connect
+exhausted the pool (``agentos_db_pool_acquire_timeout_total`` → direct-connect
 fallback → single-event-loop starvation → ``/healthz`` timeouts, p95 blow-up).
 
 :func:`kb_turn_connection` hands the turn a :class:`_ParkingConn` that leases a pooled
@@ -31,7 +31,7 @@ import logging
 from contextlib import contextmanager
 from typing import Any, Iterator
 
-logger = logging.getLogger("agentops.api.kb_turn_conn")
+logger = logging.getLogger("agentos.api.kb_turn_conn")
 
 
 class _ParkingConn:

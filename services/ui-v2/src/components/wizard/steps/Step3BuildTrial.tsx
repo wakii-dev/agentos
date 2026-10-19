@@ -126,7 +126,7 @@ export function Step3BuildTrial({
     return (
       <div>
         <div className="mb-3 rounded-xl bg-status-ok-bg px-4 py-3 text-sm font-semibold text-status-ok">
-          ✓ Đã tạo trợ lý từ cách tính bạn chốt. Kết quả đối chiếu với dữ liệu mẫu bên dưới.
+          ✓ Đã tạo nhân viên số từ cách tính bạn chốt. Kết quả đối chiếu với dữ liệu mẫu bên dưới.
         </div>
         {steps.length > 0 && (
           <Card className="mb-4">
@@ -200,8 +200,8 @@ export function Step3BuildTrial({
   return (
     <div>
       <p className="mb-4 text-sm text-muted">
-        Trợ lý đọc dữ liệu bạn đưa và mô tả cách tính từng cột kết quả. Kiểm tra, chỉnh nguồn/cách tính
-        rồi bấm “Tạo trợ lý”.
+        Nhân viên số đọc dữ liệu bạn đưa và mô tả cách tính từng cột kết quả. Kiểm tra, chỉnh nguồn/cách tính
+        rồi bấm “Tạo nhân viên số”.
       </p>
 
       {describe.isPending && <Spinner label="Đang đọc dữ liệu và mô tả cách tính…" />}
@@ -220,13 +220,13 @@ export function Step3BuildTrial({
       {cols && outputConfig && cols.length > 0 && (
         <div className="mb-4 flex items-center gap-3">
           <Button disabled={build.isPending} onClick={() => build.mutate()}>
-            {build.isPending ? "Đang tạo trợ lý…" : "Tạo trợ lý →"}
+            {build.isPending ? "Đang tạo nhân viên số…" : "Tạo nhân viên số →"}
           </Button>
-          <span className="text-xs text-muted">Trợ lý sẽ dựng đội theo cách tính và file kết quả bạn đã chốt.</span>
+          <span className="text-xs text-muted">Nhân viên số sẽ được dựng theo cách tính và file kết quả bạn đã chốt.</span>
         </div>
       )}
       {build.isError && (
-        <div className="mb-4"><ErrorNote message={(build.error as Error)?.message || "Không tạo được trợ lý. Kiểm tra lại cách tính rồi thử lại."} /></div>
+        <div className="mb-4"><ErrorNote message={(build.error as Error)?.message || "Không tạo được nhân viên số. Kiểm tra lại cách tính rồi thử lại."} /></div>
       )}
 
       <WizardNav onBack={onBack} onNext={onNext} nextDisabled />

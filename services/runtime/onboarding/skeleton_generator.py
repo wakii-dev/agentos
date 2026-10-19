@@ -24,7 +24,7 @@ from typing import Any
 from ...sdk.domain_pack.core import DomainPack
 from . import skeleton_generator_mock as _mock
 
-logger = logging.getLogger("agentops.onboarding.skeleton_generator")
+logger = logging.getLogger("agentos.onboarding.skeleton_generator")
 
 # Re-export heuristic planners under the historical private names (back-compat).
 _infer_templates = _mock.infer_templates

@@ -12,14 +12,14 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
 
 def user_facing_readiness(readiness: Any) -> Any:
-    """Issue-1 boundary scrub: strip the TECHNICAL ``where`` (step/op/agent id path, e.g.
+    """Issue-1 boundary scrub: strip the TECHNICAL ``where`` (step/op/skill id path, e.g.
     ``step:transform_2_reconcile:op:op_rec``) off each structured readiness issue BEFORE it
     reaches the FE — the IntakePanel appends ``(where)`` to the friendly message, which would
-    re-leak the very op/agent ids the contract validator humanized away. The friendly
+    re-leak the very op/skill ids the contract validator humanized away. The friendly
     ``message`` already locates the step in plain Vietnamese; the technical ``where`` is
     folded onto ``detail`` so devs keep the locator (logs / a dev panel). Plain-string issues
     (mapper/builder lanes) pass through unchanged (they carry no ``where``). Returns a NEW

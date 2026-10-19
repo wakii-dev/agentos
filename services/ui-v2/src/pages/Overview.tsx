@@ -5,17 +5,17 @@ type Intent = { to: string; title: string; action: string; icon: LucideIcon; acc
 type Guide = Intent & { description: string; steps: string[] };
 
 const INTENTS: Intent[] = [
-  { to: "/teams", title: "Tự động hóa một việc lặp lại", action: "Tạo quy trình", icon: PlusCircle, accent: "bg-tab-teams-bg text-tab-teams" },
+  { to: "/workflows/new", title: "Tự động hóa một việc lặp lại", action: "Dạy việc", icon: PlusCircle, accent: "bg-tab-teams-bg text-tab-teams" },
   { to: "/workflows", title: "Chạy một việc đã thiết lập", action: "Chọn quy trình", icon: PlayCircle, accent: "bg-tab-workflows-bg text-tab-workflows" },
   { to: "/sessions", title: "Kết nối với portal bên ngoài", action: "Thiết lập đăng nhập", icon: KeyRound, accent: "bg-tab-sessions-bg text-tab-sessions" },
-  { to: "/runs", title: "Kiểm tra kết quả hoặc lỗi", action: "Xem lịch sử", icon: History, accent: "bg-tab-runs-bg text-tab-runs" },
+  { to: "/runs", title: "Kiểm tra kết quả hoặc lỗi", action: "Xem ca làm", icon: History, accent: "bg-tab-runs-bg text-tab-runs" },
 ];
 
 const GUIDES: Guide[] = [
   { ...INTENTS[0], description: "Dạy hệ thống một công việc nhiều bước bằng dữ liệu mẫu và cách bạn đang làm.", steps: ["Đưa dữ liệu và kết quả mẫu", "Xem hệ thống đọc và dựng báo cáo", "Chạy thử, kiểm tra rồi kích hoạt"] },
-  { ...INTENTS[1], description: "Tìm mọi quy trình đã sẵn sàng và bắt đầu một lượt chạy mới.", steps: ["Chọn quy trình phù hợp", "Kiểm tra dữ liệu đầu vào", "Chạy và theo dõi kết quả"] },
+  { ...INTENTS[1], description: "Tìm mọi quy trình đã sẵn sàng và bắt đầu một ca làm mới.", steps: ["Chọn quy trình phù hợp", "Kiểm tra dữ liệu đầu vào", "Chạy và theo dõi kết quả"] },
   { ...INTENTS[2], description: "Lưu phiên đăng nhập an toàn để quy trình có thể làm việc trên hệ thống khác.", steps: ["Chọn portal cần kết nối", "Đăng nhập một lần", "Kiểm tra và làm mới khi hết hạn"] },
-  { ...INTENTS[3], description: "Theo dõi mọi lượt chạy, kết quả kiểm chứng và việc đang cần bạn xác nhận.", steps: ["Mở lượt chạy gần đây", "Xem báo cáo và độ tin cậy", "Xử lý cảnh báo nếu có"] },
+  { ...INTENTS[3], description: "Theo dõi mọi ca làm, kết quả kiểm chứng và việc đang cần bạn xác nhận.", steps: ["Mở ca làm gần đây", "Xem báo cáo và độ tin cậy", "Xử lý cảnh báo nếu có"] },
 ];
 
 const FLOW = [
@@ -34,7 +34,7 @@ export function OverviewPage() {
           <h1 className="mt-4 max-w-xl text-3xl font-semibold leading-tight tracking-[-0.035em] text-on-ai sm:text-4xl">Việc bạn làm mỗi ngày,<br /><span className="text-on-ai">để AI làm cùng.</span></h1>
           <p className="mt-3 max-w-lg text-base leading-7 text-on-ai/75">Cho hệ thống xem một việc mẫu. Bạn kiểm tra kết quả trước, rồi mới quyết định chạy tự động.</p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <PrimaryLink to="/teams">Tạo quy trình</PrimaryLink>
+            <PrimaryLink to="/workflows/new">Dạy việc</PrimaryLink>
             <Link to="/workflows" className="rounded-xl border border-on-ai/25 bg-on-ai/10 px-4 py-2.5 text-sm font-semibold text-on-ai backdrop-blur transition hover:-translate-y-0.5 hover:bg-on-ai/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-on-ai">Chạy quy trình có sẵn</Link>
           </div>
         </div>

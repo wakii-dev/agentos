@@ -39,7 +39,7 @@ export function WorkflowRunPage() {
       const keys: string[] = [];
       for (const file of files) {
         const result = await api.uploadRunFile(file);
-        if (!result.key) throw new Error("Tệp chưa được lưu vào kho dùng cho lần chạy.");
+        if (!result.key) throw new Error("Tệp chưa được lưu vào kho dùng cho ca làm.");
         keys.push(result.key);
       }
       if (uploadGeneration.current[input.name] === generation) {
@@ -61,12 +61,12 @@ export function WorkflowRunPage() {
     <div className="ao-rise">
       <PageHeader
         title={`Chạy ${data.name}`}
-        desc="Cung cấp dữ liệu cho lần chạy này rồi xác nhận bắt đầu."
+        desc="Cung cấp dữ liệu cho ca làm này rồi xác nhận bắt đầu."
         actions={<Button variant="ghost" onClick={() => navigate(`/workflows/${encodeURIComponent(id)}`)}>← Về chi tiết</Button>}
       />
       <Card>
-        <h2 className="font-semibold text-ink">Dữ liệu cho lần chạy</h2>
-        <p className="mt-1 text-sm text-muted">Thông tin tại đây chỉ áp dụng cho lần chạy hiện tại.</p>
+        <h2 className="font-semibold text-ink">Dữ liệu cho ca làm</h2>
+        <p className="mt-1 text-sm text-muted">Thông tin tại đây chỉ áp dụng cho ca làm hiện tại.</p>
         {data.inputs.length === 0 ? (
           <p className="mt-4 rounded-xl bg-card-2 px-4 py-3 text-sm text-muted">Quy trình không yêu cầu thêm dữ liệu. Bạn có thể bắt đầu ngay.</p>
         ) : (

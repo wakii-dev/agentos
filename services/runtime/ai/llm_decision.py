@@ -49,7 +49,7 @@ from typing import Any, Sequence
 
 import httpx
 
-logger = logging.getLogger("agentops.runtime.ai.llm_decision")
+logger = logging.getLogger("agentos.runtime.ai.llm_decision")
 
 #: A decision answer is ONE token: the label's first token carries the whole
 #: probability mass we threshold on, and generating more only costs latency.

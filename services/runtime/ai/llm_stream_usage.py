@@ -2,7 +2,7 @@
 
 Why this exists: ``ai_invocations.cost_usd`` was 0 for every STREAMED call
 (1 443 ``kb_answer`` rows with 4.49 M input tokens recorded but zero cost), so
-AgentOps cost attribution silently under-reported the whole T2 answer path. The
+AgentOS cost attribution silently under-reported the whole T2 answer path. The
 root cause was an omitted ``cost_usd`` kwarg in the stream's audit call, but the
 usage extraction itself was also fragile: the anthropic ``Usage`` /
 ``MessageDeltaUsage`` cache fields are ``Optional[int]`` (Context7-verified,

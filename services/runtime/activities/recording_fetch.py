@@ -3,7 +3,7 @@
 When a workflow fetch step authenticates by replaying a taught browser recording
 (a portal with no API, only a web UI), this activity builds a ``browser_recording``
 FetchJob and drives a per-invocation BrowserWorker. The BrowserWorker reads the
-bound login session via the service-principal endpoint (agent↔chain scoped, R-03)
+bound login session via the service-principal endpoint (worker↔chain scoped, R-03)
 and replays the recording to fetch evidence.
 
 This is opt-in per step (``access_method=browser_recording``); the existing
@@ -20,7 +20,7 @@ import json
 from uuid import uuid4
 
 from . import register
-from .live_fetch import _resolve_run_chain, _resolve_session_agent_map
+from .live_fetch import _resolve_run_chain, _resolve_session_worker_map
 
 logger = logging.getLogger(__name__)
 
@@ -48,19 +48,54 @@ def _recording_dynamic_params(ctx: dict, dynamic_params: dict | None) -> dict[st
     return params
 
 
+def _resolved_recording_params(store, recording_id: str, tenant_id: str, supplied: dict | None):
+    """Resolve the recording's saved param config over the run's values.
+
+    Ported from v2 (lost in the v3 codemod — every parameterised replay raised
+    ``NameError``). An absent config is a no-op (the run's values pass through)."""
+    if not all(hasattr(store, name) for name in ("_conn", "_fetchone")):
+        return supplied  # lightweight unit/test adapters carry no recording rows
+    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        row = store._fetchone(  # noqa: SLF001
+            conn,
+            "SELECT dynamic_param_config, recorded_steps FROM skill_recordings "
+            "WHERE id=? AND tenant_id=?",
+            (recording_id, tenant_id),
+        )
+    if not row:
+        raise RuntimeError(f"recording {recording_id!r} not found for run tenant")
+    data = dict(row)
+    config = data.get("dynamic_param_config") or []
+    steps = data.get("recorded_steps") or []
+    if isinstance(config, str):
+        config = json.loads(config)
+    if isinstance(steps, str):
+        steps = json.loads(steps)
+    if not config:
+        return supplied
+    from ..ai.spec_inputs import extract_recording_param_formats
+    from ..recording_params import resolve_param_config
+    return resolve_param_config(config, supplied, formats=extract_recording_param_formats(steps))
+
+
 def _build_recording_job(ctx: dict, session_key: str, recording_id: str, dynamic_params: dict | None):
     """Build a ``browser_recording`` FetchJob from run ctx (pure, no I/O — testable).
 
-    Fails closed: the session must have a run-start-bound fetch agent, the run
+    Fails closed: the session must have a run-start-bound fetch worker, the run
     must carry its identity-derived chain (tenant), and a recording_id is
     required — otherwise the replay cannot be tenant-scoped or located.
+
+    BYOT O-5: the job also carries WHO the run acts for (``on_behalf_of``). A run
+    that names nobody is NOT widened to "use whatever session is bound" — the
+    session read then fails closed and the step surfaces ``awaiting_login``.
     """
     from ..browser_worker import FetchJob
-    agent_map = _resolve_session_agent_map(ctx)
-    agent_id = agent_map.get(session_key)
-    if not agent_id:
+    from ..session_runner_gate import resolve_run_actor
+    worker_map = _resolve_session_worker_map(ctx)
+    worker_id = worker_map.get(session_key)
+    if not worker_id:
         raise RuntimeError(
-            f"session '{session_key}' has no bound fetch agent (run-start binding missing)"
+            f"session '{session_key}' has no bound fetch worker (run-start binding missing)"
         )
     chain = _resolve_run_chain(ctx)
     if not chain:
@@ -93,8 +128,9 @@ def _build_recording_job(ctx: dict, session_key: str, recording_id: str, dynamic
         tenant_id=chain,
         access_method="browser_recording",
         recording_id=recording_id,
-        agent_id=agent_id,
+        worker_id=worker_id,
         dynamic_params=params,
+        on_behalf_of=resolve_run_actor(ctx),
     )
 
 
@@ -122,50 +158,71 @@ async def fetch_via_recording(
         # session via the service-principal endpoint (runtime_session_client),
         # NOT the vault — self.vault is only touched by the real/mock direct-read
         # path, which this job never reaches. Passing vault=None avoids coupling
-        # this activity to AGENTOPS_DB_URL/AGENTOPS_VAULT_KEY (which SessionVault()
+        # this activity to AGENTOS_DB_URL/AGENTOPS_VAULT_KEY (which SessionVault()
         # would require) for env it does not use. The store IS required (recording
         # load + artifact register), so fail-closed if it cannot be constructed.
         worker = BrowserWorker(vault=None, store=ctx.get("store") or Store())
-    # One-shot processing (same pattern as FetchAgent.fetch_invoice).
+    # One-shot processing (same pattern as FetchWorker.fetch_invoice).
     result = await worker._handle(job)  # noqa: SLF001
     if not result.get("ok"):
         err = result.get("error") or result
-        # "session unavailable" = the agent's BOUND login session is missing/expired/
+        # BYOT O-5: the bound session is not usable BY THIS PERSON (owned by somebody
+        # else, or their own has expired). Resolvable by exactly one action — that
+        # person logs in — so the shift PARKS (inbox notice + `awaiting_login`) and
+        # fails with the `awaiting_login` type naming the portal, NEVER by falling
+        # back to whoever's session happens to be bound. The workflow then waits for
+        # that login and re-dispatches THIS step (session_resume).
+        from ..session_runner_gate import AWAITING_LOGIN_CODE
+        if result.get("resolution_code") == AWAITING_LOGIN_CODE:
+            from ..session_resume import park_and_raise_awaiting_login, park_context
+            park = park_context(ctx)
+            # ctx carries the store on the Temporal path; fall back to the worker's
+            # own store (the in-process path constructs it above). A missing store
+            # only costs the inbox notice — park_login_wait degrades to None and the
+            # raise below still fires, i.e. today's hard failure, never a silent pass.
+            await park_and_raise_awaiting_login(
+                park["store"] or getattr(worker, "store", None),
+                run_id=park["run_id"], tenant_id=park["tenant_id"] or job.tenant_id,
+                step_id=park["step_id"], on_behalf_of=job.on_behalf_of,
+                source_system=result.get("source_system"),
+                target_url=result.get("target_url"), worker_id=job.worker_id,
+                recording_id=recording_id, session_key=session_key)
+        # "session unavailable" = the worker's BOUND login session is missing/expired/
         # forbidden (browser_worker._handle's RuntimeSessionError branch). This is
         # DETERMINISTIC + user-fixable by binding a fresh session, so raise the typed
         # SessionNotBoundError: it fails the run FAST (non_retryable, not a retry-storm)
         # AND the run page classifies it as a SESSION failure → shows the "bind a login
-        # session" CTA. The message embeds agent '<id>' so the bind dialog targets the
-        # right step (agentIdFromReason). A transient "session fetch failed" (network/
+        # session" CTA. The message embeds worker '<id>' so the bind dialog targets the
+        # right step (skillIdFromReason). A transient "session fetch failed" (network/
         # Keycloak) stays a retryable RuntimeError. Other replay failures (selector/no
         # file) also stay RuntimeError — those need a re-teach, not a session bind.
         if isinstance(err, str) and "session unavailable" in err:
             from ..operations.base import SessionNotBoundError
             raise SessionNotBoundError(
-                f"recording replay for agent {job.agent_id!r} could not start — its "
+                f"recording replay for worker {job.worker_id!r} could not start — its "
                 f"bound login session is unavailable or expired; bind a fresh login "
                 f"session for this step and re-run",
-                agent_id=job.agent_id, recording_id=recording_id)
+                worker_id=job.worker_id, recording_id=recording_id)
         raise RuntimeError(f"recording replay failed: {err}")
     logger.info("recording replay ok (job=%s recording=%s)", job.job_id, recording_id)
     return result
 
 
-def _session_key_for_agent(ctx: dict, agent_id: str | None) -> str | None:
-    """The login session_key bound to this fetch agent at run start — the reverse of
-    the ``{session_key: agent_id}`` map. None when the agent has no bound session."""
-    if not agent_id:
+def _session_key_for_worker(ctx: dict, worker_id: str | None) -> str | None:
+    """The login session_key bound to this fetch worker at run start — the reverse of
+    the ``{session_key: worker_id}`` map. None when the worker has no bound session."""
+    if not worker_id:
         return None
-    for skey, aid in (_resolve_session_agent_map(ctx) or {}).items():
-        if aid == agent_id:
+    for skey, aid in (_resolve_session_worker_map(ctx) or {}).items():
+        if aid == worker_id:
             return skey
     return None
 
 
 async def resolve_browser_recording_fetch_data(
-    agent_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
+    skill_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
 ) -> dict:
-    """Replay every TAUGHT browser-recording fetch op in ``agent_spec`` and inject the
+    """Replay every TAUGHT browser-recording fetch op in ``skill_spec`` and inject the
     downloaded + parsed file as the op's ``fetch_data[op_id]`` — so the interpreter's
     ``fetch`` op returns the freshly-downloaded data instead of needing a user upload.
     This is the run-path wiring that turns a taught recording into live run data.
@@ -173,13 +230,13 @@ async def resolve_browser_recording_fetch_data(
     A fetch op qualifies when ``params.source == 'recording'`` AND
     ``params.access_method == 'browser_recording'`` AND it carries a REAL recording_id
     (NOT the ``rec_pending_*`` not-yet-taught sentinel). Pending/absent recordings are
-    left untouched (the agent still surfaces "Cần dạy"; the fixture / FetchNotAvailable
-    path applies). Runs ONLY in the prod ``run_agent_spec`` activity (a browser-capable
+    left untouched (the worker still surfaces "Cần dạy"; the fixture / FetchNotAvailable
+    path applies). Runs ONLY in the prod ``run_skill_spec`` activity (a browser-capable
     worker); the dev executor's golden runs carry no real recordings → no-op there.
 
     Fail-closed: a taught op with no bound login session, or a replay that downloads
     nothing / cannot be parsed, RAISES (never a silent empty frame)."""
-    ops = (agent_spec or {}).get("operations") or []
+    ops = (skill_spec or {}).get("operations") or []
     rec_ops = [
         op for op in ops
         if op.get("kind") == "fetch"
@@ -199,7 +256,7 @@ async def resolve_browser_recording_fetch_data(
     # single replay (keyed by recording id) — one download, each op parses its own sheet.
     replays: dict[tuple, dict] = {}
     ctx = {"run_id": run_id, "task_id": task_id, "store": store, "inputs": inputs}
-    agent_id = (agent_spec or {}).get("agent_id")
+    worker_id = (skill_spec or {}).get("skill_id")
 
     for op in rec_ops:
         op_id = op.get("id")
@@ -208,22 +265,22 @@ async def resolve_browser_recording_fetch_data(
             continue  # not taught yet — leave to the needs-teaching / fixture path
         if op_id in fetch_data:
             continue  # already supplied (e.g. a fixture snapshot in a trial)
-        session_key = _session_key_for_agent(ctx, agent_id)
+        session_key = _session_key_for_worker(ctx, worker_id)
         if not session_key:
             # DETERMINISTIC (no retry can conjure a missing binding) → SessionNotBoundError
             # ⊂ OperationError fails the run FAST (non_retryable) instead of retry-storming
-            # for many minutes. Carries agent_id/recording_id for the targeted re-bind CTA.
+            # for many minutes. Carries worker_id/recording_id for the targeted re-bind CTA.
             from ..operations.base import SessionNotBoundError
             raise SessionNotBoundError(
                 f"browser-recording fetch {op_id!r} (recording {rec_id}) has no bound "
-                f"login session for agent {agent_id!r} — bind a session at run start",
-                op_id=op_id, agent_id=agent_id, recording_id=rec_id)
+                f"login session for worker {worker_id!r} — bind a session at run start",
+                op_id=op_id, worker_id=worker_id, recording_id=rec_id)
         # portal-v2 ER: resolve this op's dynamic params (date range, etc.) before replay.
         configured_params = _resolved_recording_params(
             store,
             rec_id,
             _resolve_run_chain(ctx),
-            _runtime_param_values(ctx, (op.get("params") or {}).get("dynamic_params")),
+            _recording_dynamic_params(ctx, (op.get("params") or {}).get("dynamic_params")),
         )
         # ci replay-dedup cache — but keyed by (recording, resolved params): two ops sharing a
         # recording_id yet differing params MUST NOT reuse each other's replay (that would be a
@@ -257,7 +314,7 @@ async def resolve_browser_recording_fetch_data(
         with store._conn() as connection:  # noqa: SLF001 - runtime store boundary
             row = store._fetchone(  # noqa: SLF001
                 connection,
-                "SELECT recorded_steps FROM agent_recordings WHERE id=? AND tenant_id=?",
+                "SELECT recorded_steps FROM skill_recordings WHERE id=? AND tenant_id=?",
                 (rec_id, _resolve_run_chain(ctx)),
             )
             run = store._fetchone(  # noqa: SLF001

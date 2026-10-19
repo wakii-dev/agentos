@@ -25,7 +25,7 @@ from typing import Any, Sequence
 from services.runtime.knowledge import faq_gate as gate
 from services.runtime.knowledge import faq_lifecycle, faq_store
 
-logger = logging.getLogger("agentops.api._kb_faq_db")
+logger = logging.getLogger("agentos.api._kb_faq_db")
 
 #: Fields of ``kb_faq`` the edit screen may change.
 EDITABLE = ("question", "answer", "paraphrases", "effective_from", "effective_to")

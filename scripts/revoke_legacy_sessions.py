@@ -25,13 +25,13 @@ Safety
   sessions are never touched.
 * Idempotent: already-revoked rows are skipped, so re-running is a no-op.
 
-Run inside the cluster (the API pod already has ``AGENTOPS_DB_URL`` + the code)::
+Run inside the cluster (the API pod already has ``AGENTOS_DB_URL`` + the code)::
 
     # preview
-    kubectl exec -n ho-agentops deploy/agentops-api -- \
+    kubectl exec -n ho-agentos deploy/agentos-api -- \
         python scripts/revoke_legacy_sessions.py
     # execute
-    kubectl exec -n ho-agentops deploy/agentops-api -- \
+    kubectl exec -n ho-agentos deploy/agentos-api -- \
         python scripts/revoke_legacy_sessions.py --apply
 """
 from __future__ import annotations
@@ -115,8 +115,8 @@ def main() -> int:
                          f"(default: {','.join(DEFAULT_VALID_TENANTS)}).")
     args = ap.parse_args()
 
-    if not os.environ.get("AGENTOPS_DB_URL"):
-        print("ERROR: AGENTOPS_DB_URL is not set. Run inside the API pod / a context "
+    if not os.environ.get("AGENTOS_DB_URL"):  # guardrail-ignore: standalone operator CLI, runs outside the app (no Settings import) — TD-0366
+        print("ERROR: AGENTOS_DB_URL is not set. Run inside the API pod / a context "
               "that has the DB connection string.", file=sys.stderr)
         return 2
 

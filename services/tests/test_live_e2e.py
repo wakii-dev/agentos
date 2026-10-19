@@ -117,7 +117,7 @@ class TestLiveE2EExecution:
             c.execute(
                 "INSERT INTO workflows (id, name, status) VALUES (%s,%s,%s) "
                 "ON CONFLICT (id) DO NOTHING",
-                (wf.id, wf.id, "active"),
+                (wf.id, wf.id, "published"),
             )
         # Mock all activities to avoid real execution
         mock_activities = {
@@ -150,7 +150,7 @@ class TestLiveE2EExecution:
             c.execute(
                 "INSERT INTO workflows (id, name, status) VALUES (%s,%s,%s) "
                 "ON CONFLICT (id) DO NOTHING",
-                (wf.id, wf.id, "active"),
+                (wf.id, wf.id, "published"),
             )
         mock_activities = {
             "fetch_cqt_sources": AsyncMock(return_value={"cqt_files": ["/fetched/cqt.xlsx"]}),

@@ -3,7 +3,7 @@ import { resumeWizardStep, sampleSlotSelection } from "@/components/wizard/wizar
 
 describe("portal v2 wizard resume", () => {
   it("self-heals a legacy recruit phase when a proposal already exists", () => {
-    expect(resumeWizardStep({ phase: "recruit", team_proposal: { agents: [] } })).toBe(3);
+    expect(resumeWizardStep({ phase: "recruit", team_proposal: { skills: [] } })).toBe(3);
   });
 
   it("prefers the durable v2 step", () => {

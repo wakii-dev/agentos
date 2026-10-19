@@ -37,7 +37,7 @@ from services.runtime import (
 
 # symbol → module that must OWN it after the split.
 _OWNERSHIP = {
-    "browser_recording_agent_ids": session_requirements,
+    "browser_recording_worker_ids": session_requirements,
     "collect_session_capabilities": session_requirements,
     "collect_session_keys": session_requirements,
     "definition_fetch_capabilities": session_requirements,

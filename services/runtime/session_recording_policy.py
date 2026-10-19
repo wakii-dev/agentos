@@ -104,6 +104,31 @@ def _seq_of(step: dict) -> int:
     return seq if isinstance(seq, int) and not isinstance(seq, bool) else 0
 
 
+def login_boundary_seq(recorded_steps: object) -> int:
+    """``session_phase_end`` implied by a ``__login_phase_end`` marker, or ``0``.
+
+    The marker is a row in the steps array; the column is an integer. One rule
+    converts between them, used by every writer that ingests steps it did not
+    renumber itself (the Cowork machine recording, ``POST /devices/recordings``):
+    the boundary is the seq of the first step **after** the marker, which is
+    exactly the predicate the replay engine reads (``seq >= session_phase_end``,
+    see :func:`post_login_url`) and what the extension's ``replayStartIndex``
+    computes on the machine (``apps/cowork-extension/src/steps.ts``).
+
+    ``0`` means "no boundary" — replay everything — which is the safe direction
+    to be wrong in: replaying a sign-in that already happened is visible and
+    recoverable, while skipping real work is not. With several markers (a
+    re-``detect`` can append one, TD-0217) the LAST one wins: the boundary is
+    where login *ends*.
+    """
+    steps = _steps_of(recorded_steps)
+    boundary = 0
+    for step in sorted(steps, key=_seq_of):
+        if step.get("action") == "__login_phase_end":
+            boundary = _seq_of(step) + 1
+    return boundary
+
+
 def post_login_url(recorded_steps: object, session_phase_end: object) -> str | None:
     """The first URL the recording reaches at/after the login boundary, or ``None``.
 
@@ -204,6 +229,7 @@ def widen_success_pattern(pattern: str | None, hint: str | None) -> str | None:
 
 
 __all__ = [
+    "login_boundary_seq",
     "post_login_url",
     "success_hint_from_recording",
     "widen_success_pattern",

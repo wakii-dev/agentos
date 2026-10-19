@@ -1,12 +1,12 @@
 """Unit tests for the shared browser-context TLS options helper (TD-0055 bridge).
 
 Pins the invariant: ``ignore_https_errors`` is injected ONLY when the bridge flag
-``AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS`` is enabled — default OFF (fail-safe), so
+``AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS`` is enabled — default OFF (fail-safe), so
 prod / local keep full TLS validation. No Playwright / browser needed (pure logic).
 
 **Superseded in part by MR!394 Package 4A** (``test_browser_tls_policy_4a.py``): the flag
 alone is no longer sufficient. A bypass now also requires the environment to say ``ci``
-explicitly, so the two "flag ON" cases below set ``AGENTOPS_ENVIRONMENT=ci`` as well. The
+explicitly, so the two "flag ON" cases below set ``AGENTOS_ENVIRONMENT=ci`` as well. The
 flag-OFF cases are unchanged and still assert the fail-safe default. The full decision
 matrix — production and unknown environments refusing despite the flag, the audit trail,
 and the AST inventory proving one decision point — lives in the 4A suite.
@@ -19,14 +19,14 @@ from services.runtime.browser_context_opts import apply_tls_opts
 
 def _set_flag(monkeypatch, value: str | None) -> None:
     if value is None:
-        monkeypatch.delenv("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", raising=False)
+        monkeypatch.delenv("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", raising=False)
     else:
-        monkeypatch.setenv("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", value)
+        monkeypatch.setenv("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", value)
 
 
 def _approve_environment(monkeypatch) -> None:
     """Package 4A: the flag is only half the gate — the environment must say ``ci``."""
-    monkeypatch.setenv("AGENTOPS_ENVIRONMENT", "ci")
+    monkeypatch.setenv("AGENTOS_ENVIRONMENT", "ci")
 
 
 # ── the getter itself ─────────────────────────────────────────────────────

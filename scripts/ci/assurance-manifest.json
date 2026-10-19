@@ -30,15 +30,7 @@
       "matchers": [
         {
           "kind": "prefix",
-          "value": "services/ui/"
-        },
-        {
-          "kind": "prefix",
           "value": "services/ui-v2/"
-        },
-        {
-          "kind": "exact",
-          "value": "scripts/.fe-checks-allowlist.json"
         }
       ],
       "required_jobs": [

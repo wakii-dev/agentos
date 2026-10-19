@@ -16,7 +16,7 @@ from services.runtime.store import Store
 
 @pytest.mark.parametrize("rows", [[], [{"review_key": "A"}]])
 def test_previous_day_reuses_catalog_timezone_and_parameter(rows):
-    store = Store(db_url=os.environ["AGENTOPS_DB_URL"])
+    store = Store(db_url=os.environ["AGENTOS_DB_URL"])
     tenant, portal = "coverage-review", f"portal_{uuid4().hex}"
     with transaction_sandbox(store) as uow:
         store._exec(

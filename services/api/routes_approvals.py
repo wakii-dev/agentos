@@ -28,7 +28,32 @@ async def list_approvals(status: str | None = None, p: Principal = Depends(curre
     # their tenant's approvals (+ legacy NULL/'' rows); admin sees all. Tenant
     # comes ONLY from the verified identity (fail-closed via tenant_of).
     tenant = None if p.is_admin else tenant_of(p)
-    return _get_store().list_approvals(status=status, tenant_id=tenant)
+    rows = _get_store().list_approvals(status=status, tenant_id=tenant)
+    return _only_assigned(rows, p)
+
+
+def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
+    """Drop approvals whose owning digital worker has OTHER assigned approvers.
+
+    Spec O-4: "phiếu chỉ hiện ở hộp của người duyệt được giao". The filter is the
+    read-side twin of the ``decide`` gate below and shares its rule
+    (``workers/membership.decidable_run_ids``) — if the two disagreed, a user would
+    see a card that 403s when clicked, which is worse than not seeing it.
+
+    Batched: one query resolves every run's owning worker, then the rule is applied
+    once per distinct worker. A row with no ``run_id``, a run with no owning worker,
+    or a worker with no assigned approvers keeps the pre-O-4 role-based behaviour.
+    """
+    if p.is_admin or not rows:
+        return rows
+    run_ids = [str(r.get("run_id") or "") for r in rows if r.get("run_id")]
+    if not run_ids:
+        return rows
+    from ..runtime.workers.membership import decidable_run_ids
+
+    visible = decidable_run_ids(_get_store(), p, run_ids)
+    return [r for r in rows
+            if not r.get("run_id") or str(r["run_id"]) in visible]
 
 
 class ApprovalDecision(BaseModel):
@@ -36,6 +61,66 @@ class ApprovalDecision(BaseModel):
     comment: str | None = None
     reason_category: str | None = None
     reason_note: str | None = None
+
+
+def _assert_not_initiator(store, run_id: str, p: Principal, approval_id: str) -> None:
+    """Separation of duties (TD-0465): the person who STARTED a run may not decide
+    its approval barrier. Role-based routing alone let ``platform.admin`` — which
+    holds both ``runs.trigger`` and ``approvals.decide`` — open a request and then
+    approve it. Fail-closed, no bypass flag, admin included. Also guards the
+    terminal re-delivery path: a requester must not be able to write a decision row
+    there either. A run with no recorded initiator (legacy/system-started) has no
+    requester to separate from, so it keeps the role-based behaviour.
+    """
+    run = store.get_run(run_id) or {}
+    initiator = str(run.get("initiator") or "").strip()
+    if initiator and initiator == str(p.username or "").strip():
+        from .errors import workflow_problem
+        raise workflow_problem(
+            "APPROVAL_SELF_DECISION",
+            detail="Bạn là người tạo yêu cầu này nên không thể tự duyệt.",
+            detail_en="You started this request, so you cannot decide its approval.",
+            resolution="Nhờ người duyệt khác trong đơn vị xử lý phiếu này.",
+            resolution_en="Ask another approver in your unit to decide it.",
+            scope="approvals", phase="approval",
+            resource_id=approval_id,
+            extensions={"reason": "self_approval_forbidden"})
+
+
+def _assert_assigned_approver(store, run_id: str, p: Principal,
+                              approval_id: str) -> None:
+    """Spec O-4: an L3+ step goes to the owning worker's ASSIGNED approver.
+
+    When the digital worker that owns the run has ``approver`` assignments, holding
+    the ``approvals.decide`` ROLE is explicitly NOT enough — that is the whole point
+    of the outcome: "Bước L3+ của An Đối Soát đi tới người duyệt được giao của nhân
+    viên số đó (không còn theo role chung)". With no assignments (or no owning
+    worker) the role-based behaviour is unchanged, so existing approvals keep
+    working.
+
+    ``platform.admin`` bypasses the ASSIGNMENT check, as it does at the tenant gate
+    above: locking every admin out of a stuck approval is an operational hazard, and
+    an admin decision is still audited. It does NOT bypass
+    :func:`_assert_not_initiator` — separation of duties has no admin escape hatch
+    (TD-0465), and that gate runs independently.
+    """
+    from ..runtime.workers.membership import may_decide
+
+    decision = may_decide(store, p, run_id=run_id)
+    if decision.allowed:
+        return
+    from .errors import workflow_problem
+    raise workflow_problem(
+        "PERMISSION_DENIED",
+        detail=(decision.reason
+                or "Phiếu này thuộc người duyệt được giao của nhân viên số."),
+        detail_en=("This request belongs to the assigned approver of the digital "
+                   "worker that owns the run."),
+        resolution="Nhờ người duyệt được giao của nhân viên số xử lý phiếu này.",
+        resolution_en="Ask the worker's assigned approver to decide it.",
+        scope="approvals", phase="approval",
+        resource_id=approval_id,
+        extensions={"reason": decision.via, "worker_id": decision.worker_id})
 
 
 @router.post("/approvals/{approval_id}/decide")
@@ -55,6 +140,10 @@ async def decide(approval_id: str, body: ApprovalDecision,
     from .routes_runs import _get_store as _runs_get_store
     if appr.get("run_id"):  # always set by create_approval; legacy run-less rows
         _assert_run_tenant(_runs_get_store(), appr["run_id"], p)  # cannot be isolated
+        # O-4 BEFORE the self-decision rule: "you are not the assigned approver" is
+        # the coarser, identity-level answer; both are 403 and both are fail-closed.
+        _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id)
+        _assert_not_initiator(_runs_get_store(), appr["run_id"], p, approval_id)
     combined_comment = body.comment
     if body.reason_category or body.reason_note:
         prefix = f"[{body.reason_category}] " if body.reason_category else ""

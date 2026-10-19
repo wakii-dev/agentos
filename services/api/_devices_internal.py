@@ -1,0 +1,237 @@
+"""``/internal/edge/*`` — the Edge Gateway's door into the core.
+
+The gateway (Rust, `services/edge-gateway`) holds **no database connection**.
+Every piece of state it needs — is this machine still active, what is its public
+key, what work is queued for it, here is what the machine reported — comes
+through these four calls. That is deliberate: `services/runtime/devices` is the
+one owner of the `edge_*` tables (rules §13: no second path to the same data),
+and a second writer in another language is exactly how two vocabularies of
+"revoked" appear.
+
+Gated by `verify_internal_token`, the same shared-secret dependency the browser
+worker's callbacks use (`routes_internal.py`). Reusing it keeps one internal-auth
+door rather than minting a second secret and a second config knob; the handoff
+records the follow-up to give the gateway its own token once the shared
+`config.py` is open for edits.
+
+These routes are **not** reachable from outside: the ingress exposes `/api/...`
+and the gateway talks to the Service directly, in-cluster. They are nevertheless
+written as if they were reachable — tokens checked, ids validated, scope derived
+from the stored row — because "it is internal" is not an access control.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..runtime import devices
+from ..runtime.devices import (
+    denylist as denylist_module,
+    jobs as jobs_module,
+    policy_pack as policy_module,
+    registry as registry_module,
+)
+from ._devices_shapes import audit
+from .auth import verify_internal_token
+
+logger = logging.getLogger("agentos.api.devices_internal")
+
+router = APIRouter(tags=["internal"])
+
+
+def _store() -> Any:
+    from .app import get_store
+    return get_store()
+
+
+class LeaseBody(BaseModel):
+    """Which connection is asking. `lease_id` identifies the socket, `lease_pod`
+    the gateway replica — both recorded so a job can be traced to the pod that
+    delivered it (ADR-0066 §4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lease_id: str = Field(min_length=1, max_length=128)
+    lease_pod: str = Field(default="", max_length=128)
+
+
+class ReportBody(BaseModel):
+    """What the machine said, forwarded verbatim from an `EdgeFrameJob`.
+
+    `device_id` is checked against the job's current lease, so a reconnecting
+    host cannot report on work that has since moved to another machine.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    device_id: str = Field(min_length=1, max_length=64)
+    status: str = Field(pattern="^(running|succeeded|failed|degraded)$")
+    seq: int | None = Field(default=None, ge=0)
+    result_ref: dict | None = None
+    error: str | None = Field(default=None, max_length=2048)
+    degrade_reason: str | None = Field(default=None, max_length=64)
+    policy_version: int | None = Field(default=None, ge=1)
+    decision_hash: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
+
+
+@router.get("/internal/edge/devices/{device_id}")
+async def device_auth_material(
+    device_id: str, _caller: dict = Depends(verify_internal_token),
+) -> dict:
+    """The gateway's authentication read: who this machine is, plus its policy.
+
+    Four things the gateway cannot decide for itself:
+
+    * ``user_sub`` — the gateway compares it with the ``sub`` of the credential
+      presented on the socket. That comparison is the socket-level half of BYOT:
+      a person cannot open a channel for a machine that is not theirs.
+    * ``credential_kid`` — the ``jti`` of the credential **currently** in force.
+      A credential whose ``jti`` differs is refused, so re-enrolling a machine
+      invalidates the previous credential immediately rather than at its expiry.
+    * ``pubkey_ed25519`` — verifies the Ed25519 signature over the challenge.
+    * ``policy_pack`` — the signed rule set the ``hello`` frame carries. The
+      machine fails closed without it, so a gateway that could not read it must
+      send ``null`` and let the host deny, never a pack of its own invention.
+
+    One call rather than four: every extra round trip is latency on every
+    reconnect of every machine, and these four values are read from the same row
+    at the same moment, so splitting them would also let them disagree.
+    """
+    store = _store()
+    try:
+        with store._conn() as connection:
+            material = registry_module.device_auth_material(
+                store, connection, device_id=device_id)
+            pack = policy_module.active_pack(
+                store, connection, tenant_id=material.get("tenant_id") or "",
+                device_id=device_id, user_sub=material.get("user_sub"))
+            denied = denylist_module.is_denied(
+                store, connection,
+                credential_kid=material.get("credential_kid") or "")
+    except devices.DeviceRegistryError as exc:
+        # Not an HTTP 404 with a body the caller could probe: the gateway only
+        # ever needs "usable or not".
+        logger.info("edge device auth lookup miss device=%s: %s", device_id, exc)
+        return {"device_id": device_id, "status": "unknown"}
+    if denied:
+        # The row says active but the credential it names is denylisted: treat
+        # the machine as unusable rather than letting a denied credential ride
+        # on a stale row (ADR-0066 §5, defence in depth).
+        logger.warning("edge device %s presents a denylisted credential",
+                       device_id)
+        return {"device_id": device_id, "status": "revoked"}
+    return {**material, "policy_pack": pack}
+
+
+@router.post("/internal/edge/devices/{device_id}/presence")
+async def device_presence(
+    device_id: str, _caller: dict = Depends(verify_internal_token),
+) -> dict:
+    """Heartbeat. `{"active": false}` is the gateway's signal to close the socket.
+
+    Revocation reaches the machine through this reply rather than through a
+    separate notification: the gateway heartbeats on a short timer, so a revoked
+    machine is disconnected within one beat — the ≤ 5 s of O-1 — with no pub/sub
+    to get wrong. `touch_presence` only updates rows that are still `active`, so
+    a revoked machine cannot keep itself looking alive by heartbeating.
+    """
+    store = _store()
+    with store._conn() as connection:
+        active = devices.touch_presence(store, connection, device_id=device_id)
+    return {"device_id": device_id, "active": bool(active)}
+
+
+@router.post("/internal/edge/devices/{device_id}/lease")
+async def lease_job(
+    device_id: str, body: LeaseBody,
+    _caller: dict = Depends(verify_internal_token),
+) -> dict:
+    """The outbox read: the next job for this machine, or `{"job": null}`.
+
+    Scope comes from the stored device row — tenant, owner and granted
+    capabilities — never from the request, so this endpoint cannot be asked for
+    another person's work.
+    """
+    store = _store()
+    try:
+        with store._conn() as connection:
+            job = jobs_module.lease_next(
+                store, connection, device_id=device_id, lease_id=body.lease_id,
+                lease_pod=body.lease_pod)
+    except jobs_module.DeviceJobError as exc:
+        logger.info("edge lease refused device=%s: %s", device_id, exc)
+        return {"job": None, "error": getattr(exc, "reason", "invalid")}
+    # Projected onto the published `EdgeJob` shape: the gateway forwards this
+    # body into an `EdgeFrameJob` verbatim, and that frame rejects any member the
+    # schema does not declare.
+    return {"job": jobs_module.to_wire(job) if job else None}
+
+
+@router.post("/internal/edge/jobs/{job_id}/report")
+async def report_job(
+    job_id: str, body: ReportBody,
+    _caller: dict = Depends(verify_internal_token),
+) -> dict:
+    """Record progress or the terminal outcome of one job.
+
+    No workflow signal is sent from here: the `edge_dispatch` activity is the
+    waiter and reads this row on its next poll (seconds). That keeps the
+    durable-execution body (`workflow.py`) untouched — one less place where a
+    machine step could diverge from every other step — at the cost of a short
+    polling delay, which is invisible next to the human actions this step waits
+    on. The SSE event below is what makes the portal update immediately.
+    """
+    store = _store()
+    try:
+        with store._conn() as connection:
+            job = jobs_module.report(
+                store, connection, job_id=job_id, device_id=body.device_id,
+                status=body.status, seq=body.seq, result_ref=body.result_ref,
+                error=body.error, degrade_reason=body.degrade_reason,
+                policy_version=body.policy_version,
+                decision_hash=body.decision_hash)
+            # The ONE audit writer for this surface (`_devices_shapes.audit`), in
+            # the caller's transaction: a row that committed separately from the
+            # report it describes would be a record of something that may have
+            # rolled back.
+            audit(store, connection, actor=f"device:{body.device_id}",
+                  event_type=f"edge.job.{body.status}",
+                  tenant_id=job["tenant_id"], run_id=job["run_id"],
+                  payload={"job_id": job_id, "step_id": job["step_id"],
+                           "kind": job["kind"],
+                           "degrade_reason": body.degrade_reason,
+                           "policy_version": body.policy_version,
+                           "decision_hash": body.decision_hash})
+    except jobs_module.DeviceJobError as exc:
+        logger.warning("edge job report refused job=%s: %s", job_id, exc)
+        return {"accepted": False, "error": getattr(exc, "reason", "invalid")}
+
+    _publish_job_event(job)
+    return {"accepted": True, "job": jobs_module.to_wire(job)}
+
+
+def _publish_job_event(job: dict) -> None:
+    """Tell the portal, best-effort. A failed publish must not fail the report —
+    the durable state is already committed and the activity's poll is the path
+    that actually matters."""
+    try:
+        from .sse_bus import sse_bus, topic_run_events
+
+        run_id = job.get("run_id")
+        if not run_id:
+            return
+        sse_bus.publish_sync(
+            topic_run_events(run_id), "edge.job.updated",
+            {"job_id": job["job_id"], "step_id": job.get("step_id"),
+             "status": job.get("status"),
+             "degrade_reason": job.get("degrade_reason"),
+             "device_id": job.get("device_id")},
+            run_id=run_id)
+    except Exception as exc:  # noqa: BLE001 - notification only
+        logger.warning("sse publish edge.job.updated failed: %s", exc)
+
+
+__all__ = ["router"]

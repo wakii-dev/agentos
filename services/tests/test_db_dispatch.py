@@ -1,4 +1,4 @@
-"""Unit tests for services/runtime/agents/db.py — Postgres-only dialect.
+"""Unit tests for services/runtime/workers/db.py — Postgres-only dialect.
 
 db.py was migrated to Postgres-only in commit ad61890 (feat(d14): migrate
 Phase 4A persistence to PostgreSQL). Non-postgres URLs now raise RuntimeError.
@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from services.runtime.agents.db import as_dict, connect, dialect_of, transaction
+from services.runtime.workers.db import as_dict, connect, dialect_of, transaction
 
 
 class TestNonPostgresRejected:
@@ -40,12 +40,12 @@ class TestAsDict:
 
 
 @pytest.mark.skipif(
-    not os.environ.get("AGENTOPS_TEST_DB_URL"),
-    reason="AGENTOPS_TEST_DB_URL not set — skipping Postgres tests",
+    not os.environ.get("AGENTOS_TEST_DB_URL"),
+    reason="AGENTOS_TEST_DB_URL not set — skipping Postgres tests",
 )
 class TestPostgresDispatch:
     def test_connect_postgres(self):
-        url = os.environ["AGENTOPS_TEST_DB_URL"]
+        url = os.environ["AGENTOS_TEST_DB_URL"]
         conn = connect(url)
         assert dialect_of(conn) == "postgres"
         cur = conn.execute("SELECT 1 AS val")
@@ -54,7 +54,7 @@ class TestPostgresDispatch:
         conn.close()
 
     def test_transaction_commit(self):
-        url = os.environ["AGENTOPS_TEST_DB_URL"]
+        url = os.environ["AGENTOS_TEST_DB_URL"]
         conn = connect(url)
         conn.execute("CREATE TABLE IF NOT EXISTS _db_test (v TEXT)")
         conn.commit()
@@ -67,7 +67,7 @@ class TestPostgresDispatch:
         conn.close()
 
     def test_transaction_rollback(self):
-        url = os.environ["AGENTOPS_TEST_DB_URL"]
+        url = os.environ["AGENTOS_TEST_DB_URL"]
         conn = connect(url)
         conn.execute("CREATE TABLE IF NOT EXISTS _db_test2 (v TEXT)")
         conn.commit()

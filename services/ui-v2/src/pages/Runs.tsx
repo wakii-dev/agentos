@@ -5,19 +5,22 @@ import { Download, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import { PageHeader, Spinner, EmptyState, ErrorNote, Badge, Button, TextInput } from "@/components/ui";
 import { fmtDateTime, fmtDuration, csvCell, cn } from "@/lib/format";
-import { runStatusLabel } from "@/lib/labels";
+import { isWaitingRunStatus, runStatusLabel } from "@/lib/labels";
 import type { RunBrief } from "@/lib/types";
 
 type TabKey = "mine" | "team" | "pending" | "errors";
 type DateRange = "7d" | "30d" | "month";
 const PAGE_SIZE = 20;
 
+// "Đang chờ", không phải "Chờ duyệt": tab này giữ MỌI ca làm đang chờ — chờ duyệt
+// VÀ chờ người đăng nhập (`awaiting_login`, v3-teach-byot O-5) — nên nhãn theo
+// tập trong `lib/labels.ts::WAITING_RUN_STATUSES`, không theo một lý do chờ.
 const TAB_LABEL: Record<TabKey, string> = {
-  mine: "Của tôi", team: "Cả nhóm", pending: "Chờ duyệt", errors: "Lỗi",
+  mine: "Của tôi", team: "Cả nhóm", pending: "Đang chờ", errors: "Lỗi",
 };
 
 /**
- * Lịch sử thao tác — port logic v1 (tab mine/team/pending/errors · lọc quy trình ·
+ * Ca làm — port logic v1 (tab mine/team/pending/errors · lọc quy trình ·
  * khoảng thời gian · tìm kiếm · export CSV · phân trang). Live-update bằng polling
  * (thay SSE để khỏi thêm dep; /v2/runs/stream vẫn có nếu sau muốn nâng).
  */
@@ -55,7 +58,7 @@ export function RunsPage() {
       const ts = new Date(r.started_at ?? r.created_at ?? 0).getTime();
       if (ts && ts < cutoff) return false;
       if (tab === "mine" && me && r.initiator !== me) return false;
-      if (tab === "pending" && !["pending", "awaiting_approval", "queued"].includes(r.status ?? "")) return false;
+      if (tab === "pending" && !isWaitingRunStatus(r.status)) return false;
       if (tab === "errors" && r.status !== "failed") return false;
       if (workflowFilter !== "__all__" && r.workflow_id !== workflowFilter) return false;
       if (query) {
@@ -85,7 +88,7 @@ export function RunsPage() {
 
   return (
     <div>
-      <PageHeader title="Lịch sử thao tác" desc="Các lần chạy gần đây. Mở một lần chạy để xem kết quả và đối soát." />
+      <PageHeader title="Ca làm" desc="Các ca làm gần đây. Mở một ca làm để xem kết quả và đối soát." />
 
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-line-soft">
@@ -137,7 +140,7 @@ export function RunsPage() {
 
       {error && <ErrorNote message="Không tải được lịch sử." />}
       {isLoading && <Spinner />}
-      {!isLoading && filtered.length === 0 && <EmptyState title="Không có lần chạy nào khớp" />}
+      {!isLoading && filtered.length === 0 && <EmptyState title="Không có ca làm nào khớp" />}
 
       {filtered.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-line">

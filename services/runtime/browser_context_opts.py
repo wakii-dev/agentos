@@ -19,10 +19,10 @@ The policy (Package 4A — this is the behaviour change over the 4P bridge)
 Disabling certificate validation is a security decision, so a flag alone is no longer
 enough. Two independent conditions must BOTH hold, and the answer is audited:
 
-* ``AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS`` is literally ``true`` (trimmed, lower-cased —
+* ``AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS`` is literally ``true`` (trimmed, lower-cased —
   ``1`` / ``yes`` / ``on`` deliberately do NOT count, so a typo in an environment file
   cannot silently disable certificate validation), AND
-* ``AGENTOPS_ENVIRONMENT`` is an approved NON-PROD bypass env (``ci`` or ``uat``).
+* ``AGENTOS_ENVIRONMENT`` is an approved NON-PROD bypass env (``ci`` or ``uat``).
 
 Every other combination refuses the bypass and keeps full validation:
 
@@ -46,7 +46,7 @@ ERROR, both naming the environment and the reason and neither carrying a URL, a 
 key or any payload. Flag-off is the normal state and logs nothing. A call site that
 pre-set the option itself has it STRIPPED on a refusal, also at ERROR — the decision can
 only be tightened by routing through here, never loosened. Every decision (including the
-silent one) also increments ``agentops_browser_tls_policy_total{reason=…}`` so ops can
+silent one) also increments ``agentos_browser_tls_policy_total{reason=…}`` so ops can
 ALERT on "a context ran with certificate validation disabled", which a log line cannot.
 """
 from __future__ import annotations

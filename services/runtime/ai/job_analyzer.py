@@ -9,7 +9,7 @@ import logging
 from typing import Any
 
 from .analysis_confidence import apply_grounded_confidence
-from ._job_analyzer_schema_parts import OUTPUT_INTENT_PROPERTIES
+from ._job_analyzer_schema_parts import BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA
 from ._job_analyzer_output import normalize_analysis_output
 from ._job_analyzer_prompt import SYSTEM_PROMPT as _SYSTEM_PROMPT
 from .injection_defense import defended_prompt, validate_output
@@ -45,7 +45,7 @@ def llm_unavailable_message(locale: str = "vi") -> str:
 class RedactionStrictError(Exception):
     """Raised when strict redaction cannot guarantee a PII-free payload.
 
-    In strict mode (``AGENTOPS_REDACTION_STRICT``) the analyzer fails CLOSED:
+    In strict mode (``AGENTOS_REDACTION_STRICT``) the analyzer fails CLOSED:
     rather than silently sending raw or partially-masked text to the LLM, it
     refuses. ``analyze_requirement`` converts this into a structured error
     result (``error="REDACTION_FAILED"``) so the request is rejected, never
@@ -71,47 +71,10 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
                 "enum": ["finance", "hr", "legal", "ecommerce", "ops", "supply_chain", "customer_service", "unknown"],
             },
             "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-            "data_sources": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "required": ["name", "type", "description"],
-                    "properties": {
-                        "name": {"type": "string"},
-                        "type": {"type": "string", "enum": ["api", "file", "database"]},
-                        # role is OPTIONAL (not in `required`) for back-compat: old
-                        # analyses, the refiner, and the mock omit it and default to
-                        # "input" in the consumer. The spec-builder's
-                        # _is_generated_source honours role=="output" to keep a
-                        # produced deliverable out of the run-time inputs.
-                        "role": {
-                            "type": "string",
-                            "enum": ["input", "output"],
-                            "description": (
-                                "input = data the process CONSUMES (logged-in/fetched or uploaded). "
-                                "output = a deliverable the process PRODUCES (a result/report/export "
-                                "file handed to a person or a later phase). An output does NOT exist "
-                                "until the workflow runs, so it is NEVER fetched or uploaded as an input."
-                            ),
-                        },
-                        "access_method": {"type": "string"},
-                        **OUTPUT_INTENT_PROPERTIES,
-                        "description": {"type": "string"},
-                    },
-                },
-            },
+            "data_sources": {"type": "array", "items": DATA_SOURCE_ITEM_SCHEMA},
             "business_rules": {
                 "type": "array",
-                "items": {
-                    "type": "object",
-                    "required": ["id", "condition", "action", "priority"],
-                    "properties": {
-                        "id": {"type": "string"},
-                        "condition": {"type": "string"},
-                        "action": {"type": "string"},
-                        "priority": {"type": "integer", "minimum": 1, "maximum": 5},
-                    },
-                },
+                "items": BUSINESS_RULE_ITEM_SCHEMA,
             },
             "decision_points": {
                 "type": "array",

@@ -1,13 +1,13 @@
-"""LLM agent-edit via whole-spec re-proposal (spec: llm-agent-edit-spec-reproposal R-01/R-03/R-05).
+"""LLM skill-edit via whole-spec re-proposal (spec: llm-skill-edit-spec-reproposal R-01/R-03/R-05).
 
-Replaces the brittle "NL → narrow update_config ops" path for editing an agent_spec.
+Replaces the brittle "NL → narrow update_config ops" path for editing a skill_spec.
 Instead, the model is given the CURRENT spec + the user's instruction and returns a
-COMPLETE revised agent_spec (forced tool_use, ``strict: true``), or — when the request
+COMPLETE revised skill_spec (forced tool_use, ``strict: true``), or — when the request
 needs a capability the spec model can't express (e.g. looping over a list of entities,
-or splitting into multiple agents) — it signals ``not_applicable`` with a reason and a
+or splitting into multiple skills) — it signals ``not_applicable`` with a reason and a
 representable suggestion, so the UI never shows a silent "ℹ️ no-op that reads as done".
 
-Authoritative gate is ALWAYS the server-side ``validate_agent_spec`` (fail-closed) —
+Authoritative gate is ALWAYS the server-side ``validate_skill_spec`` (fail-closed) —
 ``strict`` only steers the model; we never trust it alone (defense-in-depth).
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ import copy
 import logging
 from typing import Any
 
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 from .llm_service import LLMService, LLMUnavailableError
 
@@ -26,10 +26,10 @@ logger = logging.getLogger(__name__)
 # NOTE: we deliberately do NOT set strict:true. Anthropic strict mode requires EVERY
 # object in the schema (incl. the intentionally-loose `revised_spec: {type:object}`) to
 # set additionalProperties:false — incompatible with a loose payload. Forced tool_choice
-# still guarantees the tool is called; validate_agent_spec() is the authoritative gate.
+# still guarantees the tool is called; validate_skill_spec() is the authoritative gate.
 SPEC_EDIT_TOOL: dict[str, Any] = {
     "name": "submit_spec_edit",
-    "description": "Return the revised agent spec, or honestly signal the edit cannot be represented.",
+    "description": "Return the revised skill spec, or honestly signal the edit cannot be represented.",
     "input_schema": {
         "type": "object",
         "required": ["status", "change_summary"],
@@ -38,14 +38,14 @@ SPEC_EDIT_TOOL: dict[str, Any] = {
             "status": {
                 "type": "string",
                 "enum": ["proposed", "decompose", "not_applicable", "needs_clarification"],
-                "description": "proposed = revised_spec present; decompose = split into one agent "
+                "description": "proposed = revised_spec present; decompose = split into one skill "
                 "PER entity (set `entities`); not_applicable = unsupported; needs_clarification = missing info.",
             },
             "entities": {
                 "type": "array",
                 "items": {"type": "string"},
                 "description": "For status=decompose: the entities to split into (e.g. [\"HCM\",\"HNI\",\"DAG\"]). "
-                "The server builds one agent per entity from the current spec.",
+                "The server builds one skill per entity from the current spec.",
             },
             "change_summary": {
                 "type": "string",
@@ -53,14 +53,14 @@ SPEC_EDIT_TOOL: dict[str, Any] = {
             },
             "revised_spec": {
                 "type": "object",
-                "description": "The COMPLETE revised agent_spec (ALL fields, not a delta). Present "
-                "ONLY when status=proposed. Keep agent_id unchanged.",
+                "description": "The COMPLETE revised skill_spec (ALL fields, not a delta). Present "
+                "ONLY when status=proposed. Keep skill_id unchanged.",
             },
             "not_applicable_reason": {"type": "string"},
             "suggestion": {
                 "type": "string",
                 "description": "When not_applicable, the closest representable approach "
-                "(e.g. 'split into one fetch agent per entity').",
+                "(e.g. 'split into one fetch skill per entity').",
             },
             "clarification_question": {"type": "string"},
         },
@@ -68,28 +68,28 @@ SPEC_EDIT_TOOL: dict[str, Any] = {
 }
 
 _EDIT_SYSTEM_PROMPT = (
-    "You are an automation architect EDITING one existing agent specification. You receive "
-    "the CURRENT agent_spec and a natural-language instruction. Return the COMPLETE revised "
-    "agent_spec via the submit_spec_edit tool — all fields, not a diff.\n\n"
+    "You are an automation architect EDITING one existing skill specification. You receive "
+    "the CURRENT skill_spec and a natural-language instruction. Return the COMPLETE revised "
+    "skill_spec via the submit_spec_edit tool — all fields, not a diff.\n\n"
     "HARD RULES:\n"
-    "- Preserve agent_id exactly. Keep the spec valid against the agent_spec schema.\n"
+    "- Preserve skill_id exactly. Keep the spec valid against the skill_spec schema.\n"
     "- Operation vocabulary is ONLY {merge, transform, reconcile, detect, report, fetch, aggregate, "
     "llm_generate}, each with explicit params. Predicates/formulas are 'expr: <expression>' strings. "
     "Use `llm_generate` {prompt, system?, output_var, output_schema?, tier?} ONLY for a genuine "
     "natural-language task (summarise free text, extract fields from prose, classify into a fixed "
     "label set) — NOT for tabular/numeric work.\n"
     "- Capture detail as PARAMETERS, never as a vague label.\n"
-    "- ITERATION (Wave 2) IS supported: to run this agent once per item in a list (e.g. per "
+    "- ITERATION (Wave 2) IS supported: to run this skill once per item in a list (e.g. per "
     "entity HCM/HNI/DAG, each with its own captured session), add an `iteration` block: "
     "{\"over\": [\"HCM\",\"HNI\",\"DAG\"] (or an input name), \"as\": \"entity\", "
     "\"bind_session_by\": \"entity\"}. Outputs fan out as <output>__<item> automatically — do "
     "NOT duplicate the operations or outputs.\n"
-    "- DECOMPOSE (Wave 3) IS supported: to split this agent into MULTIPLE SEPARATE agents "
-    "(one independent agent per entity — use this when each entity needs different logic, not "
+    "- DECOMPOSE (Wave 3) IS supported: to split this skill into MULTIPLE SEPARATE skills "
+    "(one independent skill per entity — use this when each entity needs different logic, not "
     "just the same ops repeated), set status='decompose' and list the `entities`. The server "
-    "builds one agent per entity from the current spec; do NOT author the copies yourself.\n"
+    "builds one skill per entity from the current spec; do NOT author the copies yourself.\n"
     "- Choose ITERATION when the SAME ops just repeat per entity; choose DECOMPOSE when the user "
-    "explicitly wants separate/independent agents.\n"
+    "explicitly wants separate/independent skills.\n"
     "- STRICT SHAPE: every operation `params`, and every input/output object, accepts ONLY its "
     "documented keys (additionalProperties:false). Do NOT add extra keys such as 'description', "
     "'entity', 'file_count', 'note' — the schema REJECTS them. Express per-entity looping via the "
@@ -99,27 +99,27 @@ _EDIT_SYSTEM_PROMPT = (
 )
 
 _REPAIR_SYSTEM_PROMPT = (
-    "The agent_spec you produced FAILED schema validation. You are given the invalid spec and "
-    "the exact validator errors. Return a CORRECTED, COMPLETE agent_spec via submit_spec_edit "
+    "The skill_spec you produced FAILED schema validation. You are given the invalid spec and "
+    "the exact validator errors. Return a CORRECTED, COMPLETE skill_spec via submit_spec_edit "
     "(status='proposed', revised_spec=<full spec>). Fix ONLY what the errors require — most often "
     "REMOVE keys that aren't allowed (operation params / inputs / outputs are additionalProperties:"
-    "false, so drop extras like 'description', 'entity', 'file_count'). Preserve agent_id and the "
+    "false, so drop extras like 'description', 'entity', 'file_count'). Preserve skill_id and the "
     "intent of the edit. Do NOT introduce unrelated changes."
 )
 
-# Mock-mode keyword fallbacks (deterministic). Wave 2: looping ONE agent over a list
+# Mock-mode keyword fallbacks (deterministic). Wave 2: looping ONE skill over a list
 # (per-entity) IS supported → propose an `iteration` block. Splitting into MULTIPLE
-# separate agents is still Wave 3 → honest not_applicable.
+# separate skills is still Wave 3 → honest not_applicable.
 _ITERATION_HINTS = (
     "lặp", "vòng lặp", "loop", "foreach", "for each", "iterate", "iteration",
     "mỗi entity", "từng entity", "per entity", "each entity", "per-entity",
     "mỗi chi nhánh", "từng chi nhánh", "entity", "3 lần", "n lần",
 )
-# Wave 3: splitting into MULTIPLE separate per-entity agents (decompose) IS now
+# Wave 3: splitting into MULTIPLE separate per-entity skills (decompose) IS now
 # supported — these hints trigger a team-level decompose proposal.
 _DECOMPOSE_HINTS = (
-    "nhiều agent", "multiple agent", "tách agent", "tách thành", "split into",
-    "separate agent", "agent riêng", "decompose", "agent độc lập",
+    "nhiều kỹ năng", "multiple skill", "tách kỹ năng", "tách thành", "split into",
+    "separate skill", "kỹ năng riêng", "decompose", "kỹ năng độc lập",
 )
 _ALL_ENTITIES = ("HCM", "HNI", "DAG")
 
@@ -129,7 +129,7 @@ def _mentions(low: str, hints) -> bool:
 
 
 def _mock_propose(current_spec: dict, instruction: str) -> dict:
-    """Deterministic mock: multi-agent split → decompose (Wave 3); per-entity loop →
+    """Deterministic mock: multi-skill split → decompose (Wave 3); per-entity loop →
     iteration (Wave 2); otherwise a representable mission edit."""
     low = (instruction or "").lower()
     if _mentions(low, _DECOMPOSE_HINTS):
@@ -137,8 +137,8 @@ def _mock_propose(current_spec: dict, instruction: str) -> dict:
         return {
             "status": "decompose",
             "entities": entities,
-            "change_summary": f"Tách {current_spec.get('name', 'agent')} thành {len(entities)} "
-            f"agent riêng cho {', '.join(entities)} (mỗi agent một session/entity).",
+            "change_summary": f"Tách {current_spec.get('name', 'kỹ năng')} thành {len(entities)} "
+            f"kỹ năng riêng cho {', '.join(entities)} (mỗi kỹ năng một session/entity).",
         }
     if _mentions(low, _ITERATION_HINTS):
         entities = [e for e in _ALL_ENTITIES if e.lower() in low] or list(_ALL_ENTITIES)
@@ -146,7 +146,7 @@ def _mock_propose(current_spec: dict, instruction: str) -> dict:
         revised["iteration"] = {"over": entities, "as": "entity", "bind_session_by": "entity"}
         return {
             "status": "proposed",
-            "change_summary": f"Lặp agent qua {len(entities)} entity ({', '.join(entities)}), "
+            "change_summary": f"Lặp kỹ năng qua {len(entities)} entity ({', '.join(entities)}), "
             "mỗi entity một session — outputs tách theo entity.",
             "revised_spec": revised,
         }
@@ -168,7 +168,7 @@ def _llm_propose(current_spec: dict, instruction: str, tenant_id: str, locale: s
     # output — so change_summary / not_applicable_reason / suggestion can't leak a
     # masked sentinel the way they did when only revised_spec was restored.
     outcome = call_tool(
-        llm or LLMService(), feature="edit_agent_spec", system_prompt=_EDIT_SYSTEM_PROMPT,
+        llm or LLMService(), feature="edit_skill_spec", system_prompt=_EDIT_SYSTEM_PROMPT,
         payload={"current_spec": current_spec, "instruction": instruction},
         tool=SPEC_EDIT_TOOL, policy=capture_spec_policy(), tenant_id=tenant_id, locale=locale,
     )
@@ -197,14 +197,14 @@ def _llm_repair(invalid_spec: dict, errors: list[str], tenant_id: str, locale: s
     from .gateway import call_tool, capture_spec_policy
 
     outcome = call_tool(
-        llm or LLMService(), feature="repair_agent_spec", system_prompt=_REPAIR_SYSTEM_PROMPT,
+        llm or LLMService(), feature="repair_skill_spec", system_prompt=_REPAIR_SYSTEM_PROMPT,
         payload={"invalid_spec": invalid_spec, "validator_errors": errors},
         tool=SPEC_EDIT_TOOL, policy=capture_spec_policy(), tenant_id=tenant_id,
     )
     return (outcome.data or {}).get("revised_spec")  # already unredacted
 
 
-# Open-Q1: re-synthesise this agent's operations (rebuild the detailed chain).
+# Open-Q1: re-synthesise this skill's operations (rebuild the detailed chain).
 _RESYNTH_HINTS = (
     "sinh lại", "sinh chi tiết", "chi tiết hóa", "chi tiết hoá", "làm chi tiết",
     "chi tiết operations", "operations chi tiết", "chi tiết thao tác", "thao tác chi tiết",
@@ -217,16 +217,16 @@ def _is_resynth(instruction: str) -> bool:
 
 
 def _resynthesize(current_spec: dict, analysis: dict | None, tenant_id: str, locale: str,
-                  llm: LLMService | None, use_mock: bool, agent_mission: str | None = None) -> dict:
-    """Rebuild this agent's operations from its mission + the team's BRs/data-sources,
+                  llm: LLMService | None, use_mock: bool, skill_mission: str | None = None) -> dict:
+    """Rebuild this skill's operations from its mission + the team's BRs/data-sources,
     then propose the revised spec (identity/provenance preserved). Lets an already-built
     team whose ops are thin pick up the detailed chain without re-creating it. Also
-    corrects spec.mission to the agent's OWN role (from the proposal card) when the stored
+    corrects spec.mission to the skill's OWN role (from the proposal card) when the stored
     mission is the team summary — both the synthesis input and the spec field."""
     from .operation_synthesizer import synthesize_operations
 
     a = analysis or {}
-    mission = (agent_mission or "").strip() or current_spec.get("mission", "")
+    mission = (skill_mission or "").strip() or current_spec.get("mission", "")
     brs = a.get("business_rules") or [
         {"id": b} for ac in (current_spec.get("acceptance_criteria") or [])
         for b in (ac.get("source_br") or [])
@@ -234,12 +234,12 @@ def _resynthesize(current_spec: dict, analysis: dict | None, tenant_id: str, loc
     ops = synthesize_operations(
         current_spec.get("name", ""), mission, brs,
         a.get("data_sources") or [], current_spec.get("inputs") or [],
-        current_spec.get("outputs") or [], archetype=current_spec.get("archetype"),
-        agent_id=current_spec.get("agent_id"),
+        current_spec.get("outputs") or [], skill_type=current_spec.get("skill_type"),
+        skill_id=current_spec.get("skill_id"),
         tenant_id=tenant_id, locale=locale, llm=llm, mock=use_mock,
     )
     revised = _finalize({**current_spec, "mission": mission, "operations": ops}, current_spec)
-    vr = validate_agent_spec(revised)
+    vr = validate_skill_spec(revised)
     if not vr.ok:
         return _result("error", change_summary="Không sinh lại được thao tác hợp lệ.",
                        validation_errors=[str(e) for e in vr.errors])
@@ -256,13 +256,13 @@ def propose_spec_edit(
     llm: LLMService | None = None,
     mock: bool | None = None,
     analysis: dict | None = None,
-    agent_mission: str | None = None,
+    skill_mission: str | None = None,
 ) -> dict:
-    """Re-propose a full agent_spec from an edit instruction.
+    """Re-propose a full skill_spec from an edit instruction.
 
     Returns a result dict with a ``status`` ∈
     {proposed, not_applicable, needs_clarification, error} (the UI FeedbackState):
-      - proposed: ``proposed_spec`` is a validated revised spec (agent_id preserved).
+      - proposed: ``proposed_spec`` is a validated revised spec (skill_id preserved).
       - not_applicable / needs_clarification: no spec; carries reason/suggestion/question.
       - error: server-side validation failed (fail-closed); carries ``validation_errors``.
     """
@@ -270,11 +270,11 @@ def propose_spec_edit(
 
     use_mock = llm_mock_enabled(mock)
 
-    # Open-Q1: "sinh lại chi tiết operations" — re-synthesise this agent's operations
+    # Open-Q1: "sinh lại chi tiết operations" — re-synthesise this skill's operations
     # from its mission + the team's BRs/data-sources (lets an already-generated team
     # whose ops are thin get the detailed chain without re-creating the team).
     if _is_resynth(instruction):
-        return _resynthesize(current_spec, analysis, tenant_id, locale, llm, use_mock, agent_mission)
+        return _resynthesize(current_spec, analysis, tenant_id, locale, llm, use_mock, skill_mission)
 
     try:
         raw = _mock_propose(current_spec, instruction) if use_mock else \
@@ -286,7 +286,7 @@ def propose_spec_edit(
 
     status = raw.get("status")
     if status == "decompose":
-        # Wave 3: split this agent into N per-entity agents (team-level change).
+        # Wave 3: split this skill into N per-entity skills (team-level change).
         entities = raw.get("entities") or list(_ALL_ENTITIES)
         specs, errors = _build_decomposed_specs(current_spec, entities)
         if errors:
@@ -294,12 +294,12 @@ def propose_spec_edit(
                            validation_errors=errors)
         if not specs:
             # All entities were blank/duplicate → nothing to split into. Never let an
-            # empty decompose through (it would remove the agent and add none).
+            # empty decompose through (it would remove the skill and add none).
             return _result("not_applicable", change_summary=raw.get("change_summary", ""),
                            not_applicable_reason="NO_VALID_ENTITIES",
                            suggestion="Hãy nêu rõ các entity cần tách (ví dụ: HCM, HNI, DAG).")
         return _result("decompose", proposed_specs=specs,
-                       remove_agent_id=current_spec.get("agent_id"),
+                       remove_skill_id=current_spec.get("skill_id"),
                        entities=entities, change_summary=raw.get("change_summary", ""))
     if status != "proposed" or not raw.get("revised_spec"):
         return _result(
@@ -313,7 +313,7 @@ def propose_spec_edit(
     proposed = _finalize(dict(raw["revised_spec"]), current_spec)
 
     # Authoritative gate (fail-closed) — never trust the model's structure alone.
-    vr = validate_agent_spec(proposed)
+    vr = validate_skill_spec(proposed)
     if not vr.ok and not use_mock:
         # The model often adds non-schema keys (description/entity/file_count on op
         # params, etc.). One repair pass: feed the exact validator errors back and ask
@@ -324,7 +324,7 @@ def propose_spec_edit(
             repaired = None
         if repaired:
             cand = _finalize(repaired, current_spec)
-            vr2 = validate_agent_spec(cand)
+            vr2 = validate_skill_spec(cand)
             if vr2.ok:
                 proposed, vr = cand, vr2
     if not vr.ok:
@@ -339,7 +339,7 @@ def _finalize(proposed: dict, current_spec: dict) -> dict:
     """Pin server-owned fields on a model-proposed spec (R-05): identity is never
     re-keyed; provenance lineage is preserved (original base + model overlay); version
     is pinned to current (bumped only at /approve, so the diff shows no phantom bump)."""
-    proposed["agent_id"] = current_spec.get("agent_id")
+    proposed["skill_id"] = current_spec.get("skill_id")
     cur_prov = current_spec.get("provenance")
     if cur_prov is not None:
         merged = {**cur_prov, **(proposed.get("provenance") or {})}
@@ -349,26 +349,26 @@ def _finalize(proposed: dict, current_spec: dict) -> dict:
 
 
 def _entity_token(entity: str) -> str:
-    """A schema-safe agent_id fragment from an entity code (e.g. 'HCM' → 'hcm')."""
+    """A schema-safe skill_id fragment from an entity code (e.g. 'HCM' → 'hcm')."""
     return "".join(c if c.isalnum() else "_" for c in (entity or "").lower()) or "x"
 
 
 def _build_decomposed_specs(current_spec: dict, entities: list[str]) -> tuple[list[dict], list[str]]:
-    """Replicate one agent into N per-entity specs (Wave 3 decompose).
+    """Replicate one skill into N per-entity specs (Wave 3 decompose).
 
-    Each copy: new agent_id `<base>_<entity>`, name `<Name> — <ENTITY>`, version reset,
+    Each copy: new skill_id `<base>_<entity>`, name `<Name> — <ENTITY>`, version reset,
     iteration dropped (each copy IS a single entity), and the entity recorded in
     ``provenance.bound_entity`` (schema-safe; the live fetch resolves that entity's
     session via session_vault.find_session_by_entity). Every copy is validated.
 
-    agent_ids are guaranteed UNIQUE: the model (or mock) may hand us duplicate or
+    skill_ids are guaranteed UNIQUE: the model (or mock) may hand us duplicate or
     near-duplicate entities ("HCM"/"HCM", or "HCM-1"/"HCM_1" which both tokenize to
-    "hcm_1"). Two specs sharing an agent_id would desync from the single graph node
+    "hcm_1"). Two specs sharing an skill_id would desync from the single graph node
     that survives dedup (and from team_proposal cards), violating the
-    agent_id==node.id==card.id invariant. So we drop exact-duplicate entities and
+    skill_id==node.id==card.id invariant. So we drop exact-duplicate entities and
     disambiguate token collisions with a numeric suffix.
     """
-    base_id = current_spec.get("agent_id", "agent")
+    base_id = current_spec.get("skill_id", "skill")
     base_name = current_spec.get("name", base_id)
     specs: list[dict] = []
     errors: list[str] = []
@@ -378,7 +378,7 @@ def _build_decomposed_specs(current_spec: dict, entities: list[str]) -> tuple[li
         ent = (ent or "").strip()
         # Drop blank entities (a copy with an empty bound_entity can't resolve a
         # session and is meaningless) and exact-duplicate entities (case-insensitive)
-        # — they would produce the same agent + same bound_entity, a pointless clone.
+        # — they would produce the same skill + same bound_entity, a pointless clone.
         if not ent:
             continue
         ent_key = ent.lower()
@@ -386,27 +386,27 @@ def _build_decomposed_specs(current_spec: dict, entities: list[str]) -> tuple[li
             continue
         seen_entities.add(ent_key)
 
-        agent_id = f"{base_id}_{_entity_token(ent)}"
+        skill_id = f"{base_id}_{_entity_token(ent)}"
         # Disambiguate token collisions across DISTINCT entities (e.g. "HCM-1" vs
-        # "HCM_1") so every copy keeps a unique, schema-valid agent_id.
-        if agent_id in used_ids:
+        # "HCM_1") so every copy keeps a unique, schema-valid skill_id.
+        if skill_id in used_ids:
             n = 2
-            while f"{agent_id}_{n}" in used_ids:
+            while f"{skill_id}_{n}" in used_ids:
                 n += 1
-            agent_id = f"{agent_id}_{n}"
-        used_ids.add(agent_id)
+            skill_id = f"{skill_id}_{n}"
+        used_ids.add(skill_id)
 
         s = copy.deepcopy(current_spec)
         s.pop("iteration", None)
         s.pop("code_hash", None)
-        s["agent_id"] = agent_id
+        s["skill_id"] = skill_id
         s["name"] = f"{base_name} — {ent}"
         s["version"] = 1
         prov = {k: v for k, v in (s.get("provenance") or {}).items() if v is not None}
         prov["decomposed_from"] = base_id
         prov["bound_entity"] = ent
         s["provenance"] = prov
-        vr = validate_agent_spec(s)
+        vr = validate_skill_spec(s)
         if not vr.ok:
             errors.extend(f"{ent}: {e}" for e in vr.errors)
         specs.append(s)
@@ -417,13 +417,13 @@ def _result(status: str, *, proposed_spec: dict | None = None, change_summary: s
             not_applicable_reason: str | None = None, suggestion: str | None = None,
             clarification_question: str | None = None,
             validation_errors: list[str] | None = None,
-            proposed_specs: list[dict] | None = None, remove_agent_id: str | None = None,
+            proposed_specs: list[dict] | None = None, remove_skill_id: str | None = None,
             entities: list[str] | None = None) -> dict:
     return {
         "status": status,
         "proposed_spec": proposed_spec,
         "proposed_specs": proposed_specs,
-        "remove_agent_id": remove_agent_id,
+        "remove_skill_id": remove_skill_id,
         "entities": entities,
         "change_summary": change_summary,
         "not_applicable_reason": not_applicable_reason,

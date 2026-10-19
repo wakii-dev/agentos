@@ -1,4 +1,4 @@
-"""Code-gen execution sandbox (agent-fidelity spec, R-08).
+"""Code-gen execution sandbox (skill-fidelity spec, R-08).
 
 The escape hatch lets a spec carry LLM-authored Python (``code_gen.custom_python``)
 for logic the parameterized operation vocabulary can't express. Running arbitrary
@@ -100,14 +100,14 @@ def build_gvisor_job_manifest(
         "metadata": {
             "name": name,
             "namespace": namespace,
-            "labels": {"app": "agentops-codegen-sandbox"},
+            "labels": {"app": "agentos-codegen-sandbox"},
         },
         "spec": {
             "backoffLimit": 0,  # no retries — a failed run is final
             "activeDeadlineSeconds": timeout_s,
             "ttlSecondsAfterFinished": 300,
             "template": {
-                "metadata": {"labels": {"app": "agentops-codegen-sandbox"}},
+                "metadata": {"labels": {"app": "agentos-codegen-sandbox"}},
                 "spec": {
                     "runtimeClassName": runtime_class,  # gVisor (handler: runsc)
                     "restartPolicy": "Never",
@@ -218,7 +218,7 @@ def build_input_config_map(*, name: str, namespace: str, code: str, inputs: dict
         "metadata": {
             "name": name,
             "namespace": namespace,
-            "labels": {"app": "agentops-codegen-sandbox"},
+            "labels": {"app": "agentos-codegen-sandbox"},
         },
         "binaryData": {
             "code.py": base64.b64encode(code.encode("utf-8")).decode("ascii"),
@@ -453,8 +453,8 @@ def get_sandbox(settings: Any | None = None) -> SandboxRunner:
         return RejectingSandbox()
 
     return GvisorJobSandbox(
-        namespace=getattr(settings, "codegen_sandbox_namespace", "ho-agentops"),
-        image=getattr(settings, "codegen_sandbox_image", "agentops-codegen-runner:dev"),
+        namespace=getattr(settings, "codegen_sandbox_namespace", "ho-agentos"),
+        image=getattr(settings, "codegen_sandbox_image", "agentos-codegen-runner:dev"),
         runtime_class=getattr(settings, "codegen_sandbox_runtime_class", "gvisor"),
         cpu_limit=getattr(settings, "codegen_sandbox_cpu_limit", "1"),
         mem_limit=getattr(settings, "codegen_sandbox_mem_limit", "512Mi"),

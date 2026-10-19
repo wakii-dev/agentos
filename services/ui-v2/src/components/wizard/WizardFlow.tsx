@@ -10,6 +10,7 @@ import { Step3BuildTrial } from "@/components/wizard/steps/Step3BuildTrial";
 import { Step4ReviewSchedule } from "@/components/wizard/steps/Step4ReviewSchedule";
 import { Step5Activated } from "@/components/wizard/steps/Step5Activated";
 import { buildScheduleNL, FREQ_LABELS, type ScheduleFreq } from "@/components/wizard/schedule";
+import { useOwnerCandidates } from "@/components/wizard/ownerCandidates";
 import type { TaughtRecording, WizardFiles } from "@/components/wizard/wizardTypes";
 import { resumeWizardStep, STEP_PHASE } from "@/components/wizard/wizardResume";
 import { scheduleFieldsFromCron } from "@/components/wizard/schedule";
@@ -41,6 +42,12 @@ export function WizardFlow({
   const [mode, setMode] = useState<"manual" | "auto">("manual");
   const [freq, setFreq] = useState<ScheduleFreq>("daily");
   const [time, setTime] = useState("07:00");
+  // Nhân viên số phụ trách — BẮT BUỘC để kích hoạt (ADR-0058 · O-7). Giữ ở đây vì
+  // WizardFlow là chủ state điều hướng + cấu hình kích hoạt của biểu mẫu này; bước 4
+  // chỉ nhận giá trị + setter (không state song song — rules §3.4 INV-1). Không ghi vào
+  // `form_draft`: cửa Dạy việc cũng không nhớ lựa chọn này, nên hai bề mặt giống nhau.
+  const [workerId, setWorkerId] = useState("");
+  const owners = useOwnerCandidates();
   const [activated, setActivated] = useState<ActivationResult | null>(null);
   // recordings mutable (re-teach ở bước 2 đổi recording_id của 1 source_key).
   const [recordings, setRecordings] = useState<TaughtRecording[]>(() => initialFiles?.recordings ?? []);
@@ -122,8 +129,11 @@ export function WizardFlow({
         name: workflowName,
         form_draft: { workflow_name: workflowName, scheduleMode: mode, scheduleFreq: freq, scheduleTime: time, schedule },
       });
+      // `worker_id` là bắt buộc ở cửa kích hoạt (cùng cửa với Dạy việc): thiếu ⇒ 422.
+      // Bước 4 khoá nút khi chưa chọn, nên tới đây nó luôn có giá trị thật.
       const response = await api.activate(sessionId, {
-        workflow_name: name.trim(),
+        worker_id: workerId,
+        workflow_name: workflowName,
         schedule,
         schedule_mode: mode,
       });
@@ -142,7 +152,7 @@ export function WizardFlow({
   if (teaching) {
     return (
       <RecordingStudio
-        agentId={teaching.sourceKey}
+        skillId={teaching.sourceKey}
         teamSessionId={sessionId}
         onStopped={(rid) => {
           setRecordings((rs) => rs.map((r) => (r.sourceKey === teaching.sourceKey ? { ...r, recordingId: rid } : r)));
@@ -188,6 +198,7 @@ export function WizardFlow({
             mode={mode} setMode={setMode}
             freq={freq} setFreq={setFreq}
             time={time} setTime={setTime}
+            workerId={workerId} setWorkerId={setWorkerId} owners={owners}
             summary={summary}
             scheduleLabel={scheduleLabel}
             loadingSummary={isLoading}

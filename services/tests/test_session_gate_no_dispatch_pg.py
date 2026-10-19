@@ -55,8 +55,7 @@ def _seed_workflow(store, wf_id: str, *, tenant_id: str) -> None:
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
             "definition_json, status, created_by, created_at, updated_at, published_at, "
             "tenant_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (wf_id, "WF", "", "1.0.0", "", "finance.tax_lead",
-             store._json(definition), "active", "finance.lead", ts, ts, ts, tenant_id),
+            (wf_id, "WF", "", "1.0.0", "", "finance.tax_lead", store._json(definition), "published", "finance.lead", ts, ts, ts, tenant_id),
         )
 
 
@@ -88,10 +87,10 @@ def gate_app(pg_store):
 
     shared = TestSessionVault()
     with MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
-        mp.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
-        mp.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
+        mp.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
+        mp.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
         import services.runtime.session_vault as sv_mod
 
         mp.setattr(sv_mod, "SessionVault", lambda *a, **k: shared)
@@ -273,7 +272,7 @@ def test_mixed_dead_and_unknown_is_session_expired_with_every_keyed_row(gate_app
 
 
 def test_the_refusal_body_carries_no_legacy_dead_sessions_list(gate_app):
-    """``dead_sessions`` (with its ``bound_agents[0]`` rebind authority) is replaced by
+    """``dead_sessions`` (with its ``bound_workers[0]`` rebind authority) is replaced by
     the typed ``session_outcomes`` — a second, lossy shape would reopen the hole."""
     client, store, vault, mp = gate_app
     _seed_revoked(vault, "sess_no_legacy")
@@ -282,7 +281,7 @@ def test_the_refusal_body_carries_no_legacy_dead_sessions_list(gate_app):
     r = _start_run(client, "wf_gate_no_legacy", {"cqt_session_key": "sess_no_legacy"})
     assert r.status_code == 409, r.text
     assert "dead_sessions" not in r.json()
-    assert "bound_agents" not in r.text
+    assert "bound_workers" not in r.text
 
 
 def test_only_owner_actionable_rows_reach_the_owner_alert(gate_app):
@@ -390,7 +389,7 @@ def test_scheduled_firing_is_refused_before_the_run_row(pg_store, seed, expected
     before = _run_count(pg_store)
 
     with MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
         import services.runtime.session_vault as sv_mod
 
         mp.setattr(sv_mod, "SessionVault", lambda *a, **k: shared)
@@ -415,7 +414,7 @@ def test_scheduled_firing_with_no_session_requirement_still_mints_its_run(pg_sto
     wf_id = "wf_sched_gate_none"
     _seed_workflow(pg_store, wf_id, tenant_id="fptshop")
     with MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
         boot = asyncio.run(create_scheduled_run(wf_id, {"department_scope": ["finance"]}))
     assert boot["run_id"].startswith("run_")
     assert pg_store.get_run(boot["run_id"]) is not None
@@ -426,12 +425,12 @@ def test_scheduled_firing_with_no_session_requirement_still_mints_its_run(pg_sto
 # ══════════════════════════════════════════════════════════════════════════
 
 def _trial_session(session_id: str) -> dict:
-    spec = {"agent_id": "agent.fetch", "archetype": "browser_recording", "operations": []}
+    spec = {"skill_id": "worker.fetch", "skill_type": "browser_recording", "operations": []}
     return {
         "session_id": session_id, "tenant_id": "fptshop",
-        "team_proposal": {"agents": [{"agent_id": "agent.fetch", "agent_spec": spec}]},
+        "team_proposal": {"skills": [{"skill_id": "worker.fetch", "skill_spec": spec}]},
         "current_graph": {"nodes": [], "edges": []},
-        "agent_specs": [spec],
+        "skill_specs": [spec],
         "trial_status": {},
     }
 
@@ -455,13 +454,13 @@ def test_mode_b_trial_is_refused_before_the_runner_dispatches(gate_app, seed,
     mp.setattr(trial_mod, "_require_session", lambda sid, tid, store, actor=None:
                _trial_session(sid))
     mp.setattr(trial_mod, "_trial_readiness_block", lambda sess, tid, **_: None)
-    mp.setattr(trial_mod, "_build_session_agent_map",
-               lambda store, team, specs, tid: {key: "agent.fetch"})
+    mp.setattr(trial_mod, "_build_session_worker_map",
+               lambda store, team, specs, tid: {key: "worker.fetch"})
     mp.setattr(trial_mod, "_emit_sse", lambda *a, **k: None)
     mp.setattr(trial_mod, "_record_audit", lambda *a, **k: None)
     mp.setattr(trial_runner, "run_real_trial", runner)
 
-    r = client.post("/v1/teams/team_gate_trial/trial", json={"mode": "real"},
+    r = client.post("/teach/team_gate_trial/trial", json={"mode": "real"},
                     headers=_auth(client))
 
     assert r.status_code == 409, r.text
@@ -521,11 +520,11 @@ def test_mode_a_trial_has_no_session_gate(gate_app):
     mp.setattr(trial_mod, "_emit_sse", lambda *a, **k: None)
     mp.setattr(trial_mod, "_record_audit", lambda *a, **k: None)
     mp.setattr(trial_runner, "run_real_trial", _runner)
-    mp.setattr(trial_mod, "_build_session_agent_map",
+    mp.setattr(trial_mod, "_build_session_worker_map",
                lambda *a, **k: (_ for _ in ()).throw(
                    AssertionError("Mode A must not resolve sessions")))
 
-    r = client.post("/v1/teams/team_gate_trial_a/trial", json={"mode": "sample"},
+    r = client.post("/teach/team_gate_trial_a/trial", json={"mode": "sample"},
                     headers=_auth(client))
     assert r.status_code == 200, r.text
     assert called == ["A"]

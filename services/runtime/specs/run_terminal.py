@@ -1,0 +1,108 @@
+"""The terminal status of a finished run — ``succeeded`` or ``degraded``.
+
+WHY this module exists (gap F-2, found while building the Golden-2 tool hub):
+``runs.status`` has admitted ``degraded`` since the v3 vocabulary landed
+(``migrations/_status_vocab.py``: "the run finished but not the way it was
+asked"), yet **no writer ever produced it**. A run whose guard skipped the step
+that was the whole point — "file the ticket" — still ended ``succeeded``. That is
+exactly the silent-wrong rules.md §0 forbids: the API reported success for work
+that did not happen.
+
+The fix belongs to the **Orchestration** component (the engine owns run
+lifecycle), not to the chat layer: a card that said "degraded" while the row said
+"succeeded" would make the API lie about its own database.
+
+The contract is DATA, declared per step in the workflow definition::
+
+    {"id": "create_ticket", ..., "guard": "...",
+     "degrade_when_skipped": {"reason": "<one sentence, shown to the person>"}}
+
+Read it as: *if this step is skipped, the run did not achieve its purpose — end
+it ``degraded`` and say why.* A definition that declares nothing keeps today's
+behaviour byte-for-byte, so this cannot change the outcome of any existing
+workflow (blast radius zero); the loader
+(``workforce_seed/loader.py``) validates the shape at seed time, so a malformed
+declaration fails LOUD where a human can fix it, never inside a workflow body
+(where a non-``FailureError`` would merely retry the task forever).
+
+Pure + deterministic: same ``(steps, outputs)`` in, same decision out — which is
+what makes it safe to call from Temporal workflow code (behind
+``workflow.patched``, so an in-flight pre-patch run replays unchanged).
+"""
+from __future__ import annotations
+
+from typing import Any, Mapping, Sequence
+
+#: ``workflow.patched`` id guarding the new terminal decision.
+DEGRADE_PATCH = "run-degraded-on-declared-skip-v1"
+
+STATUS_SUCCEEDED = "succeeded"
+STATUS_DEGRADED = "degraded"
+
+#: The step field that declares the degrade semantics (DATA, see module docstring).
+DECLARE_KEY = "degrade_when_skipped"
+
+#: Ceiling on the assembled reason: it lands in ``runs.error`` and is shown in a
+#: chat card, so it must stay a sentence, not a transcript.
+MAX_REASON_CHARS = 500
+
+
+def declared_degrade_reason(step: Mapping[str, Any]) -> str | None:
+    """The reason a step declares for degrading the run, or ``None``.
+
+    Shape errors return ``None`` here (the loader is the fail-loud gate); a step
+    that declares the key with an empty reason gets a generic one from
+    :func:`terminal_run_status`, because "it stopped and we cannot say why" is
+    still better than reporting success.
+    """
+    declared = step.get(DECLARE_KEY)
+    if not isinstance(declared, Mapping):
+        return None
+    return str(declared.get("reason") or "").strip()
+
+
+def terminal_run_status(
+    steps: Sequence[Any] | None,
+    outputs: Any,
+    *,
+    degrade_enabled: bool,
+) -> tuple[str, Any, str | None]:
+    """``(status, outputs, error)`` for the run that just drained its steps.
+
+    ``degrade_enabled`` is the caller's ``workflow.patched(DEGRADE_PATCH)`` value:
+    ``False`` reproduces the pre-patch command stream exactly (always
+    ``succeeded``), so replaying an in-flight run cannot diverge.
+
+    A step counts as skipped when its blackboard entry carries ``skipped`` —
+    the marker the engine writes for a guard that evaluated false
+    (``workflow.py``: ``vars_[step_id] = {"skipped": True, "guard": ...}``), in
+    both the frontier and the legacy linear loop, and for barrier steps too.
+    """
+    if not degrade_enabled:
+        return STATUS_SUCCEEDED, outputs, None
+    results = outputs if isinstance(outputs, Mapping) else {}
+    reasons: list[str] = []
+    for step in steps or ():
+        if not isinstance(step, Mapping):
+            continue
+        reason = declared_degrade_reason(step)
+        if reason is None:
+            continue
+        step_id = str(step.get("id") or "")
+        result = results.get(step_id)
+        if isinstance(result, Mapping) and result.get("skipped"):
+            reasons.append(reason or f"bước '{step_id}' không chạy")
+    if not reasons:
+        return STATUS_SUCCEEDED, outputs, None
+    return STATUS_DEGRADED, outputs, " · ".join(reasons)[:MAX_REASON_CHARS]
+
+
+__all__ = [
+    "DECLARE_KEY",
+    "DEGRADE_PATCH",
+    "MAX_REASON_CHARS",
+    "STATUS_DEGRADED",
+    "STATUS_SUCCEEDED",
+    "declared_degrade_reason",
+    "terminal_run_status",
+]

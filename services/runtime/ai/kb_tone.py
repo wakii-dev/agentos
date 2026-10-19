@@ -41,12 +41,12 @@ from prometheus_client import Counter
 from . import kb_persona as persona
 from .kb_scope import fold
 
-logger = logging.getLogger("agentops.runtime.ai.kb_tone")
+logger = logging.getLogger("agentos.runtime.ai.kb_tone")
 
 #: Tone violations seen on COMPOSED (T2) answers, by issue kind. Bounded labels:
 #: the kind is one of a fixed vocabulary, never the offending text.
 TONE_VIOLATIONS = Counter(
-    "agentops_kb_tone_violations_total",
+    "agentos_kb_tone_violations_total",
     "Persona tone-lint violations found on a composed KB answer, by issue kind",
     ["kind"],
 )
@@ -57,7 +57,7 @@ TONE_VIOLATIONS = Counter(
 #: non-zero value here is a CODE defect (copy shipped unlinted), not model drift.
 #: Expected to stay flat at zero — it is a canary, not a workload metric.
 TONE_FRAME_VIOLATIONS = Counter(
-    "agentops_kb_tone_frame_violations_total",
+    "agentos_kb_tone_frame_violations_total",
     "Persona tone-lint violations found in curated FRAME copy (should stay 0)",
     ["kind"],
 )
@@ -338,14 +338,14 @@ def post_check(text: str, *, turn_id: str = "") -> list[str]:
     Called after the deterministic verifier has already accepted the answer, so
     the content is proven; withholding it over wording would cost the employee a
     correct answer. Hard issues are counted so a prompt regression shows up in
-    ``agentops_kb_tone_violations_total`` instead of in a support ticket.
+    ``agentos_kb_tone_violations_total`` instead of in a support ticket.
 
     The reply is judged in its two halves (:func:`split_frame`):
 
     * **frame** — persona-owned curated copy. A hard issue here is impossible by
       construction (the whole pool is linted by ``test_kb_persona``), so it is
       counted on its own canary series
-      (``agentops_kb_tone_frame_violations_total``) and logged at ERROR: it means
+      (``agentos_kb_tone_frame_violations_total``) and logged at ERROR: it means
       copy reached production without passing the lint.
     * **body** — the grounded answer. Observe-only, as before: the count is
       exposed, the answer still ships. Cleaning a stiff FAQ body is a

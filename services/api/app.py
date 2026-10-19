@@ -28,7 +28,9 @@ from .config import (
 )
 from ._app_bootstrap import (
     bootstrap_store,
+    include_v3_routers,
     init_otel,
+    install_funnel_metrics,
     seed_registries,
     signal_reconciler_loop,
     sort_routes_static_first,
@@ -40,7 +42,7 @@ from ..runtime.store_boot import store_with_retry
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s | %(name)s | %(levelname)s | %(message)s")
-logger = logging.getLogger("agentops.api")
+logger = logging.getLogger("agentos.api")
 
 
 init_otel()
@@ -48,7 +50,7 @@ init_otel()
 # ── Singleton wiring ────────────────────────────────────────────────────────
 _db_target = get_db_url() or None
 if not _db_target:
-    raise SystemExit("AGENTOPS_DB_URL must be set. Format: postgresql://<user>:<password>@<host>:5432/<database>")
+    raise SystemExit("AGENTOS_DB_URL must be set. Format: postgresql://<user>:<password>@<host>:5432/<database>")
 
 
 # Boot the Store with bounded, jittered backoff on a TRANSIENT Postgres
@@ -71,7 +73,7 @@ async def _get_temporal_client():
     """Return a cached Temporal client, or ``None`` when Temporal is unavailable.
 
     Two distinct ``None`` causes — kept observable for operators (gating MR2 item
-    B step 3): the host is simply unset (``AGENTOPS_TEMPORAL_HOST unset``) vs a
+    B step 3): the host is simply unset (``AGENTOS_TEMPORAL_HOST unset``) vs a
     connect attempt that failed (``Temporal connect failed``). Callers decide the
     policy: with ``get_require_temporal()`` true they fail loud; otherwise they
     fall back to the non-durable in-process executor with a clear warning.
@@ -80,7 +82,7 @@ async def _get_temporal_client():
     if _temporal_client is not None:
         return _temporal_client
     if not get_temporal_host():
-        logger.info("Temporal client unavailable: AGENTOPS_TEMPORAL_HOST unset")
+        logger.info("Temporal client unavailable: AGENTOS_TEMPORAL_HOST unset")
         return None
     try:
         from temporalio.client import Client
@@ -177,10 +179,10 @@ async def _deliver_approval_signal(
         # dev in-process runs.
         if get_require_temporal():
             _host = get_temporal_host()
-            _cause = "AGENTOPS_TEMPORAL_HOST unset" if not _host else "Temporal connect failed"
+            _cause = "AGENTOS_TEMPORAL_HOST unset" if not _host else "Temporal connect failed"
             logger.error(
                 "Approval signal cannot reach durable workflow %s: Temporal "
-                "unavailable (%s) and AGENTOPS_REQUIRE_TEMPORAL is set",
+                "unavailable (%s) and AGENTOS_REQUIRE_TEMPORAL is set",
                 run_id, _cause)
             _store.mark_signal_pending(approval_id, error=_cause)
             try:
@@ -242,7 +244,7 @@ async def _signal_workflow_approve(client, run_id: str, payload: dict) -> None:
             "RunWorkflow",
             args=[run_id, workflow_id_def, inputs],
             id=run_id,
-            task_queue="agentops-default",
+            task_queue="agentos-default",
             start_signal="approve",
             start_signal_args=[payload],
             id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
@@ -295,7 +297,7 @@ async def _lifespan(_app: "FastAPI"):
             logger.warning("DB pool shutdown cleanup failed: %s", exc)
 
 
-app = FastAPI(title="HO AgentOps API", version="0.1.0", lifespan=_lifespan)
+app = FastAPI(title="HO AgentOS API", version="0.1.0", lifespan=_lifespan)
 
 from .error_handlers import register_error_handlers  # noqa: E402
 
@@ -340,7 +342,7 @@ class _TraceMiddleware:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        with span("agentops.api.request",
+        with span("agentos.api.request",
                   method=scope.get("method", ""), path=scope.get("path", "")):
             await self.app(scope, receive, send)
 
@@ -362,7 +364,7 @@ async def healthz() -> dict:
 # ── Include routers ─────────────────────────────────────────────────────────
 from . import routes_ai, routes_recording, routes_recording_library, routes_workflows, routes_workflows_schedule, routes_runs, routes_runs_views, routes_ws_tickets  # noqa: E402
 from . import routes_runs_reports  # noqa: E402 — read/reporting run views split out of routes_runs_views (TD-0058)
-from . import routes_agents, routes_sessions, routes_tasks, routes_portal_catalog, routes_inbox, routes_builder  # noqa: E402
+from . import routes_workers, routes_sessions, routes_tasks, routes_portal_catalog, routes_inbox, routes_builder  # noqa: E402
 from . import (  # noqa: E402 — session routers split out of routes_sessions (MR394 2A.1)
     routes_sessions_probe,
     routes_sessions_bindings,
@@ -393,10 +395,10 @@ from . import routes_metrics  # noqa: E402
 from . import routes_runs_cross_domain  # noqa: E402
 from . import routes_diagnosis  # noqa: E402
 from . import routes_goals  # noqa: E402
-from . import routes_mcp, routes_agent_type_proposals  # noqa: E402
+from . import routes_mcp, routes_skill_type_proposals  # noqa: E402
 from . import routes_domain_pack_review  # noqa: E402
 from . import routes_tenants  # noqa: E402
-from . import routes_agents_admin  # noqa: E402
+from . import routes_workers_admin  # noqa: E402
 from . import routes_domains  # noqa: E402
 from . import routes_admin_flags  # noqa: E402
 from . import routes_rbac  # noqa: E402
@@ -421,11 +423,11 @@ app.include_router(routes_workflows.router)
 app.include_router(routes_workflows_schedule.router)
 app.include_router(routes_runs.router)
 app.include_router(routes_runs_views.router)
-# TD-0058 — read/reporting run views (contributions, agent-work, audit) split out of
+# TD-0058 — read/reporting run views (contributions, worker-work, audit) split out of
 # routes_runs_views; included right after the owner so the specificity sort keeps the
 # identical registered-path set (same paths, no prefix change).
 app.include_router(routes_runs_reports.router)
-app.include_router(routes_agents.router)
+app.include_router(routes_workers.router)
 from . import routes_org_chart  # noqa: E402
 app.include_router(routes_org_chart.router)
 app.include_router(routes_sessions.router)
@@ -469,10 +471,10 @@ app.include_router(routes_runs_cross_domain.router)
 app.include_router(routes_diagnosis.router)
 app.include_router(routes_goals.router)
 app.include_router(routes_mcp.router)
-app.include_router(routes_agent_type_proposals.router)
+app.include_router(routes_skill_type_proposals.router)
 app.include_router(routes_domain_pack_review.router)
 app.include_router(routes_tenants.router)
-app.include_router(routes_agents_admin.router)
+app.include_router(routes_workers_admin.router)
 app.include_router(routes_domains.router)
 app.include_router(routes_admin_flags.router)
 app.include_router(routes_rbac.router)
@@ -484,11 +486,15 @@ app.include_router(routes_kb_chat.router)
 app.include_router(routes_kb_admin.router)
 app.include_router(routes_kb_faq.router)
 include_tail_routers(app)
-
-# Post-include boot seeds (tool catalog, base-archetype metadata overlay, agent
+# v3 chặng 1 — skills (T-27) · issues (T-29) · intent (T-15); in _app_bootstrap
+# for the app.py LOC budget, like include_tail_routers above.
+include_v3_routers(app)
+# Post-include boot seeds (tool catalog, base-skill_type metadata overlay, worker
 # roster) — extracted to ``_app_bootstrap.seed_registries`` in P7a. Same ordering
 # (after the routers are registered), same fail-safe semantics.
 seed_registries(_store)
+# Product-funnel series on /metrics (R-29 / T-40) — queried behind a TTL cache.
+install_funnel_metrics(get_store)
 
 # Route ordering: static paths before parameterised ones (helper in _app_bootstrap).
 sort_routes_static_first(app)

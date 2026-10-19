@@ -1,0 +1,118 @@
+# Keycloak on the browser-reachable host, under /auth (B decision 2026-10-17, closes OQ-2).
+#
+# WHY THIS EXISTS
+#   RAI Cowork logs in with Authorization Code + PKCE in the SYSTEM browser, and the
+#   portal/BFF will do the same. Both need an authorization endpoint a browser can
+#   actually open. Before this file the realm only had the in-cluster issuer
+#   (http://keycloak.agentos-infra.svc.cluster.local/realms/agentos), which no browser
+#   on the host can resolve, so the flow could not start at all
+#   (apps/cowork -> `oidc_not_configured:unreachable_issuer`, BFF IR-4).
+#
+#   B chose the SAME host as everything else — no new hostname:
+#       https://agentos.test:8443/auth/realms/agentos
+#   Keycloak itself keeps serving on the root context path inside the cluster
+#   (KC_HTTP_RELATIVE_PATH=/), so every in-cluster URL already in the app charts
+#   (JWKS, ROPC token endpoint) is unchanged. The /auth prefix is stripped here and
+#   Keycloak is told its public base through the realm's `frontendUrl` attribute
+#   (infra/keycloak/agentos-realm.template.json, rendered by install-all.sh) — which is
+#   what makes the `iss` claim read https://agentos.test:8443/auth/realms/agentos on
+#   EVERY path: Cowork PKCE, the core's ROPC login, and the BFF.
+#   Keycloak supports exactly this shape: "--hostname https://my.keycloak.org:123/auth
+#   ... necessary when a reverse proxy exposes Keycloak at a different context path
+#   than the root" (KC 26.3 docs/guides/server/hostname.adoc).
+#
+# THE PATHS ARE AN ALLOWLIST, NOT `/auth/*` — ON PURPOSE
+#   kind publishes this cluster on 0.0.0.0:8443 (`docker ps`), i.e. it is reachable
+#   from the LAN, and the sandbox Keycloak admin is admin/admin
+#   (infra/helm/bootstrap/values/keycloak.values.yaml). A blanket /auth prefix would
+#   therefore put the admin console AND the admin REST API (/auth/admin/*) on the LAN
+#   behind a trivial password. So only the three path families the login flow needs are
+#   routed; anything else under /auth matches no rule and gets a 404 (auth default DENY,
+#   rules.md §6.5). The admin REST API stays in-cluster only — the provisioning scripts
+#   in infra/keycloak/ open their own port-forward.
+#
+#     /auth/realms/*     OIDC endpoints, login pages, login-actions, account console
+#     /auth/resources/*  login theme CSS/JS/images
+#     /auth/js/*         keycloak.js adapter (served by Keycloak at /js/)
+#
+#   Each path has exactly ONE capture group, so a single `rewrite-target: /$1` is
+#   correct for all three. Same regex+rewrite shape as the api/bff ingresses
+#   (infra/helm/agentos-api/templates/ingress.yaml) — not a new mechanism.
+#
+# APPLY  kubectl --context kind-agentos apply -f infra/k8s/local/keycloak-ingress.yaml
+#        (install-all.sh does it; LOCAL SANDBOX ONLY — production reaches the company
+#         Keycloak directly and never renders this file)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: keycloak
+  namespace: agentos-infra
+  labels:
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/part-of: agentos
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$1
+    # Keycloak login/consent responses carry large Set-Cookie headers (AUTH_SESSION_ID,
+    # KC_RESTART, KEYCLOAK_IDENTITY). nginx's default 4k proxy buffer overflows on them
+    # with "upstream sent too big header while reading response header from upstream",
+    # which surfaces to the browser as a bare 502 in the middle of the login POST.
+    nginx.ingress.kubernetes.io/proxy-buffer-size: 16k
+    # Login is a small-form POST; no reason to accept uploads on the IdP surface.
+    nginx.ingress.kubernetes.io/proxy-body-size: 1m
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: agentos.test
+      http:
+        paths:
+          - path: /auth/(realms/.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 80
+          - path: /auth/(resources/.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 80
+          - path: /auth/(js/.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 80
+    # Same login surface on `agentos.localhost` — the host the BROWSER is sent to.
+    # macOS/Linux resolve every `*.localhost` name to the loopback without any
+    # /etc/hosts line (RFC 6761 §6.3; verified `dscacheutil -q host -a name
+    # agentos.localhost` → 127.0.0.1), so the system browser can open the login page
+    # on a machine bootstrapped without sudo. `agentos.test` stays for in-cluster
+    # tooling and existing callers that pin it.
+    - host: agentos.localhost
+      http:
+        paths:
+          - path: /auth/(realms/.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 80
+          - path: /auth/(resources/.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 80
+          - path: /auth/(js/.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: keycloak
+                port:
+                  number: 80

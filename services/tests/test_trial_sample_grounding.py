@@ -7,9 +7,9 @@ this spec: dry-run green, trial red with
 
   * an input's columns were INVENTED when nothing could be derived → the next op failed and
     blamed the user's (correct) column mapping (R-3, OQ-2 = 2-B);
-  * a source agent could not be grounded at all, because the columns that matter live on the
+  * a source worker could not be grounded at all, because the columns that matter live on the
     CONSUMER's spec (R-3, OQ-3 = 3-A);
-  * an agent downstream of that failure re-synthesized its own frame and reported ``pass`` —
+  * a worker downstream of that failure re-synthesized its own frame and reported ``pass`` —
     a green step sitting directly under a red one (R-4).
 
 DB-free: pure fixture-synthesis + runner behaviour.
@@ -34,23 +34,23 @@ _NO_CODE_GEN = {"escape_hatch": False, "custom_python": ""}
 _PROV = {"source_br": [], "generated_by": "test", "confidence": 1.0}
 
 
-def _spec(agent_id: str, *, inputs: list[dict], outputs: list[dict], operations: list[dict],
-          archetype: str = "transform", name: str = "") -> dict:
+def _spec(skill_id: str, *, inputs: list[dict], outputs: list[dict], operations: list[dict],
+          skill_type: str = "transform", name: str = "") -> dict:
     return {
-        "agent_id": agent_id, "name": name or f"An {agent_id}", "archetype": archetype,
+        "skill_id": skill_id, "name": name or f"An {skill_id}", "skill_type": skill_type,
         "mission": "test", "inputs": inputs, "outputs": outputs, "operations": operations,
         "acceptance_criteria": [], "code_gen": dict(_NO_CODE_GEN), "provenance": dict(_PROV),
         "version": 1,
     }
 
 
-def _passthrough(agent_id: str, input_name: str, out_name: str, *, source: str = "user",
-                 archetype: str = "transform", name: str = "") -> dict:
+def _passthrough(skill_id: str, input_name: str, out_name: str, *, source: str = "user",
+                 skill_type: str = "transform", name: str = "") -> dict:
     """An identity ingest step — exactly the shape the deterministic intake builder emits: ONE
-    ``merge/concat`` op and an output with NO declared schema, so the agent itself references
+    ``merge/concat`` op and an output with NO declared schema, so the worker itself references
     no column at all."""
     return _spec(
-        agent_id, archetype=archetype, name=name,
+        skill_id, skill_type=skill_type, name=name,
         inputs=[{"name": input_name, "type": "table", "source": source}],
         outputs=[{"name": out_name, "type": "table"}],
         operations=[{"id": out_name, "kind": "merge", "input_ref": input_name,
@@ -58,11 +58,11 @@ def _passthrough(agent_id: str, input_name: str, out_name: str, *, source: str =
     )
 
 
-def _group(agent_id: str, input_name: str, out_name: str, *, by: str, field: str,
+def _group(skill_id: str, input_name: str, out_name: str, *, by: str, field: str,
            func: str = "sum") -> dict:
     return _spec(
-        agent_id,
-        inputs=[{"name": input_name, "type": "table", "source": "agent"}],
+        skill_id,
+        inputs=[{"name": input_name, "type": "table", "source": "skill"}],
         outputs=[{"name": out_name, "type": "table"}],
         operations=[{"id": out_name, "kind": "aggregate", "input_ref": input_name,
                      "params": {"group_by": [by],
@@ -72,16 +72,16 @@ def _group(agent_id: str, input_name: str, out_name: str, *, by: str, field: str
 
 
 def _team(specs: list[dict]) -> tuple[dict, dict]:
-    team = {"agents": [{"id": s["agent_id"], "name": s["name"], "agent_spec": s}
+    team = {"skills": [{"id": s["skill_id"], "name": s["name"], "skill_spec": s}
                        for s in specs]}
-    nodes = [{"id": s["agent_id"]} for s in specs]
-    edges = [{"source": a["agent_id"], "target": b["agent_id"]}
+    nodes = [{"id": s["skill_id"]} for s in specs]
+    edges = [{"source": a["skill_id"], "target": b["skill_id"]}
              for a, b in zip(specs, specs[1:])]
     return team, {"nodes": nodes, "edges": edges}
 
 
-def _row(results: list[dict], agent_id: str) -> dict:
-    return next(r for r in results if r["agent_id"] == agent_id)
+def _row(results: list[dict], skill_id: str) -> dict:
+    return next(r for r in results if r["skill_id"] == skill_id)
 
 
 # ── R-3 / T-4: every op that READS a column must contribute it ────────────────
@@ -159,11 +159,11 @@ def test_the_phantom_column_literals_are_gone_from_the_synthesizer():
     assert 'materialised = ["txn_id", "amount"]' not in source
 
 
-# ── R-3 / OQ-3 = 3-A: a source agent is grounded by its CONSUMER ──────────────
+# ── R-3 / OQ-3 = 3-A: a source worker is grounded by its CONSUMER ──────────────
 
 
-def test_source_agent_inherits_the_columns_its_CONSUMER_aggregates_on():
-    """Why 3-A is not optional: the intake builder gives an ingest agent one identity
+def test_source_worker_inherits_the_columns_its_CONSUMER_aggregates_on():
+    """Why 3-A is not optional: the intake builder gives an ingest worker one identity
     ``merge/concat`` op and a schema-less output, so it can NEVER discover a column on its own.
     Every column that matters is declared on the consumer. Without this the ingest frame is
     empty and the group op fails with "column absent" — the reported bug, one layer up."""
@@ -183,7 +183,7 @@ def test_grounding_reaches_through_a_pass_through_step():
     """Transitive: a pass-through between the source and the op that names the columns must not
     break grounding (a one-hop lookup would return the pass-through's empty column set)."""
     ingest = _passthrough("ingest", "raw", "ingest_data")
-    relay = _passthrough("relay", "ingest_data", "relay_data", source="agent")
+    relay = _passthrough("relay", "ingest_data", "relay_data", source="skill")
     group = _group("grp", "relay_data", "grp_out", by="Ngày", field="Số tiền")
 
     frame = generate_pipeline_fixtures([ingest, relay, group])["ingest"]["inputs"]["raw"]
@@ -211,7 +211,7 @@ def test_an_upload_input_is_never_synthesized():
     """The user's own file cannot be stood in for: the point of the check is to exercise the
     op-chain against THAT file's real columns."""
     ingest = _passthrough("up", "up_upload", "up_data", source="upload",
-                          archetype="form_upload")
+                          skill_type="form_upload")
     group = _group("grp", "up_data", "grp_out", by="Ngày", field="Số tiền")
 
     fixtures = generate_pipeline_fixtures([ingest, group])
@@ -222,7 +222,7 @@ def test_upload_without_a_sample_reports_simulated_naming_the_source():
     """R-2 (a): honest ``simulated`` + an actionable reason — NOT an ``error`` blaming a column,
     and NOT the legacy mock's ``pass``."""
     ingest = _passthrough("up", "up_upload", "up_data", source="upload",
-                          archetype="form_upload", name="An Nhi")
+                          skill_type="form_upload", name="An Nhi")
     team, graph = _team([ingest])
 
     data = run_real_trial(team, graph, mode="A", sample_fixtures={"up": {"inputs": {}}})["data"]
@@ -238,7 +238,7 @@ def test_upload_WITH_a_real_sample_runs_for_real():
     """R-2 (c): the resolved branch still earns a genuine verdict — the refusal is per input,
     not a whole-run block."""
     ingest = _passthrough("up", "up_upload", "up_data", source="upload",
-                          archetype="form_upload")
+                          skill_type="form_upload")
     team, graph = _team([ingest])
     real = pd.DataFrame({"PHÁT SINH CÓ": [1000, 2000]})
 
@@ -251,30 +251,30 @@ def test_upload_WITH_a_real_sample_runs_for_real():
 
 def test_the_refusal_is_raised_not_swallowed_into_the_mock():
     """The trap this spec had to disarm: ``_fixture_inputs_for`` caught bare ``Exception`` and
-    fell back to ``_simulate_agent_mock``, which reports ``pass`` — a false green."""
+    fell back to ``_simulate_skill_mock``, which reports ``pass`` — a false green."""
     from services.runtime.ai.trial_runner import _fixture_inputs_for
 
     ingest = _passthrough("up", "up_upload", "up_data", source="upload",
-                          archetype="form_upload")
+                          skill_type="form_upload")
     with pytest.raises(UploadSampleNotAvailable):
-        _fixture_inputs_for({"agent_spec": ingest, "name": "An Nhi"}, {"inputs": {}})
+        _fixture_inputs_for({"skill_spec": ingest, "name": "An Nhi"}, {"inputs": {}})
 
 
 # ── R-4: downstream of a failure is skipped, never a fresh green ──────────────
 
 
-def _broken_group(agent_id: str, input_name: str, out_name: str) -> dict:
+def _broken_group(skill_id: str, input_name: str, out_name: str) -> dict:
     """Fails for a reason grounding cannot fix (unknown aggregation func), so the test asserts
     the SKIP propagation rather than accidentally re-testing column discovery."""
-    spec = _group(agent_id, input_name, out_name, by="Ngày", field="Số tiền")
+    spec = _group(skill_id, input_name, out_name, by="Ngày", field="Số tiền")
     spec["operations"][0]["params"]["aggregations"][0]["func"] = "khong_ton_tai"
     return spec
 
 
-def test_agent_after_an_ERROR_is_skipped_not_passed():
+def test_worker_after_an_ERROR_is_skipped_not_passed():
     ingest = _passthrough("ingest", "raw", "ingest_data")
     broken = _broken_group("grp", "ingest_data", "grp_out")
-    report = _passthrough("rpt", "grp_out", "rpt_out", source="agent")
+    report = _passthrough("rpt", "grp_out", "rpt_out", source="skill")
     team, graph = _team([ingest, broken, report])
 
     data = run_real_trial(
@@ -290,19 +290,19 @@ def test_agent_after_an_ERROR_is_skipped_not_passed():
     assert data["overall_status"] == "fail" and data["real_pass"] is False
 
 
-def test_agent_after_a_SIMULATED_upstream_is_skipped_too():
-    """The reported session's shape: the upload agent had no sample, so everything after it was
+def test_worker_after_a_SIMULATED_upstream_is_skipped_too():
+    """The reported session's shape: the upload worker had no sample, so everything after it was
     unverifiable — yet the report step reported ``pass`` on a frame it synthesized itself."""
     upload = _passthrough("up", "up_upload", "up_data", source="upload",
-                          archetype="form_upload")
+                          skill_type="form_upload")
     group = _group("grp", "up_data", "grp_out", by="Ngày", field="Số tiền")
-    report = _passthrough("rpt", "grp_out", "rpt_out", source="agent")
+    report = _passthrough("rpt", "grp_out", "rpt_out", source="skill")
     team, graph = _team([upload, group, report])
 
     data = run_real_trial(team, graph, mode="A",
                           sample_fixtures={"up": {"inputs": {}}})["data"]
 
-    statuses = {r["agent_id"]: r["status"] for r in data["results"]}
+    statuses = {r["skill_id"]: r["status"] for r in data["results"]}
     assert statuses == {"up": "simulated", "grp": "skipped", "rpt": "skipped"}
     assert data["overall_status"] != "pass"
     assert data["real_pass"] is False

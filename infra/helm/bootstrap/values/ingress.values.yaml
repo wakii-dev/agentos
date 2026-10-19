@@ -1,3 +1,11 @@
+# ingress-nginx for the AgentOS kind cluster `agentos`.
+#
+# Port chain: host 8080/8443 → node 80/443 (hostPort below) → this controller.
+# kind maps node→host in infra/kind/cluster.yaml. AgentOps v2 keeps host 80/443
+# on its own cluster, so nothing here may claim them.
+#
+# NodePorts are set explicitly only to keep the allocation stable across
+# reinstalls; traffic arrives via hostPort, not the NodePort.
 controller:
   service:
     type: NodePort
@@ -23,3 +31,15 @@ controller:
   watchIngressWithoutClass: true
   ingressClassResource:
     default: true
+  # Modest footprint: this cluster shares a 24 GB Docker VM with the v2 cluster.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      memory: 256Mi
+  # Snippet annotations stay DISABLED (the chart default since 1.9 / CVE-2021-25742).
+  # The /metrics block in infra/helm/agentos-api/templates/ingress-metrics-deny.yaml
+  # uses `denylist-source-range` + an Exact-path location instead, so no snippet is
+  # needed. Do not turn this on to "quickly block something".
+  allowSnippetAnnotations: false

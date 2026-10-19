@@ -3,7 +3,7 @@
 Covers, per the task brief (Lane A2 / R-01):
   * MOCK fills a schema-valid IntakeSchema (no API key needed — CI parity).
   * DETERMINISM — the same input yields the same shape (same input → same output).
-  * EXTRACT-ONLY — never emits agents / edges / a graph (the R-01 invariant).
+  * EXTRACT-ONLY — never emits skills / edges / a graph (the R-01 invariant).
   * FAIL-LOUD — a schema-invalid LLM tool_input is REJECTED.
   * RETRY-ON-MISMATCH — a first invalid tool_input then a valid one succeeds.
   * R-08 — the redaction mask is POLICY-driven: an open policy leaves a real
@@ -36,9 +36,9 @@ def _example_intake() -> dict[str, Any]:
 
 # Intake fields are EXACTLY these — any other top-level key would smell like a graph.
 _INTAKE_KEYS = {"goal", "sources", "sessions", "transforms", "output", "schedule"}
-# Keys that would betray graph/agent composition (R-01 forbids them at authoring).
+# Keys that would betray graph/skill composition (R-01 forbids them at authoring).
 _GRAPH_KEYS = {
-    "agents", "edges", "nodes", "graph", "workflow", "steps", "dag",
+    "skills", "edges", "nodes", "graph", "workflow", "steps", "dag",
     "team", "plan", "operations", "pipeline", "spec",
 }
 
@@ -57,7 +57,7 @@ def _assert_no_graph(intake: dict[str, Any]) -> None:
     assert set(intake) <= _INTAKE_KEYS | {"$schema"}, (
         f"intake leaked non-schema keys: {set(intake) - _INTAKE_KEYS}"
     )
-    assert not (set(intake) & _GRAPH_KEYS), "intake emitted graph/agent keys (R-01 violation)"
+    assert not (set(intake) & _GRAPH_KEYS), "intake emitted graph/skill keys (R-01 violation)"
     # And not nested under any source/transform either.
     for src in intake.get("sources", []):
         assert not (set(src) & _GRAPH_KEYS)
@@ -322,8 +322,8 @@ def test_mock_doisoat_chain_builds_end_to_end():
     steps = {s["id"]: s for s in res["definition"]["steps"]}
     assert "transform_2_filter" in steps
     report = next(s for s in res["definition"]["steps"]
-                  if (s.get("config") or {}).get("agent_spec", {}).get("archetype") == "report")
-    assert report["config"]["agent_spec"]["operations"][0]["input_ref"] == "transform_2_filter_out"
+                  if (s.get("config") or {}).get("skill_spec", {}).get("skill_type") == "report")
+    assert report["config"]["skill_spec"]["operations"][0]["input_ref"] == "transform_2_filter_out"
 
 
 # ── STRUCTURED-FILTER teaching (uc10 BLOCKER root-cause) ──────────────────────
@@ -448,8 +448,8 @@ def test_faf001_structured_drop_both_builds_end_to_end():
     assert res["ok"] is True, res.get("issues")
     # The filter step built; its drop_rows predicate composes the AND-of-contains.
     filt = next(s for s in res["definition"]["steps"]
-                if (s.get("config") or {}).get("agent_spec", {}).get("archetype") == "transform")
-    ops = filt["config"]["agent_spec"]["operations"]
+                if (s.get("config") or {}).get("skill_spec", {}).get("skill_type") == "transform")
+    ops = filt["config"]["skill_spec"]["operations"]
     rules = ops[0]["params"]["rules"]
     assert rules and rules[0]["type"] == "drop_rows", "structured drop builds drop_rows"
     # Depth-2 (Q3): the structured drop STORES conditions (no derived predicate); the
@@ -591,8 +591,8 @@ def test_faf001_map_key_derive_over_spaced_columns_builds_and_engine_accepts():
 
     # The derive step built as a derive_column op (not a fake/empty op).
     deriv = next(s for s in res["definition"]["steps"]
-                 if (s.get("config") or {}).get("agent_spec", {}).get("archetype") == "transform")
-    op = deriv["config"]["agent_spec"]["operations"][0]
+                 if (s.get("config") or {}).get("skill_spec", {}).get("skill_type") == "transform")
+    op = deriv["config"]["skill_spec"]["operations"][0]
     assert op["kind"] == "derive_column"
     derivations = op["params"]["derivations"]
     assert len(derivations) == 1 and derivations[0]["as"] == "MAP"
@@ -718,9 +718,9 @@ def test_live_cross_field_cron_violation_is_rejected():
 
 def test_live_graph_keyed_output_is_rejected_fail_loud():
     # The R-01 invariant, MECHANICALLY enforced: an LLM that wanders into
-    # composition (agents/edges keys) is rejected — never passed downstream.
+    # composition (skills/edges keys) is rejected — never passed downstream.
     composed = _example_intake()
-    composed["agents"] = [{"id": "a1", "type": "fetch"}]
+    composed["skills"] = [{"id": "a1", "type": "fetch"}]
     composed["edges"] = [["a1", "a2"]]
     stub = _StubLLM([copy.deepcopy(composed), copy.deepcopy(composed)])
     res = extract_intake(_DOC_TAX, tenant_id="t", llm=stub, mock=False)
@@ -925,7 +925,7 @@ def test_r08_flag_off_is_the_default_when_unset(monkeypatch):
     resolves to FALSE (the safe default) — the open path is opt-in only."""
     from services.api import config_flags
 
-    monkeypatch.delenv("AGENTOPS_INTAKE_MASK_OPEN", raising=False)
+    monkeypatch.delenv("AGENTOS_INTAKE_MASK_OPEN", raising=False)
     # No tenant_id → no store lookup; resolves env → default OFF.
     assert config_flags.intake_mask_open() is False
     assert config_flags.intake_mask_open_source() == "default"
@@ -936,7 +936,7 @@ def test_r08_flag_registered_in_admin_flags_default_off(monkeypatch):
     toggle-able through the audited admin flags surface and warned in the FE."""
     from services.runtime.admin_flags import get_flag
 
-    monkeypatch.delenv("AGENTOPS_INTAKE_MASK_OPEN", raising=False)
+    monkeypatch.delenv("AGENTOS_INTAKE_MASK_OPEN", raising=False)
     flag = get_flag("intake.mask_open")
     assert flag is not None, "intake.mask_open must be a registered admin flag"
     assert flag.security_sensitive is True, "opening a PII mask is security-sensitive"
@@ -945,23 +945,8 @@ def test_r08_flag_registered_in_admin_flags_default_off(monkeypatch):
     assert flag.default_source_resolver() == "default"
 
 
-def test_r08_flag_i18n_labels_present_both_locales():
-    """The flag's label + description i18n keys MUST exist in BOTH locale bundles
-    (en + vi) so the admin Settings page can render it — a missing translation key
-    would surface the raw key string in the UI."""
-    import json
-    from pathlib import Path
-
-    from services.runtime.admin_flags import get_flag
-
-    flag = get_flag("intake.mask_open")
-    assert flag is not None
-    root = Path(__file__).resolve().parents[1] / "ui" / "src" / "i18n"
-    for locale in ("en.json", "vi.json"):
-        bundle = json.loads((root / locale).read_text(encoding="utf-8"))
-        assert flag.label_i18n_key in bundle, f"missing {flag.label_i18n_key} in {locale}"
-        assert flag.description_i18n_key in bundle, (
-            f"missing {flag.description_i18n_key} in {locale}"
-        )
-        assert bundle[flag.label_i18n_key].strip(), f"empty label in {locale}"
-        assert bundle[flag.description_i18n_key].strip(), f"empty desc in {locale}"
+# NOTE (TD-0407, 2026-10-15): the FE-parity check that lived here read the legacy v2
+# FE app's i18n bundles (en.json + vi.json). That tree was deleted from this repo and
+# `services/ui-v2` has NO i18n bundles at all (no react-intl; Vietnamese copy is inline
+# via lib/labels.ts), so there is no equivalent contract to re-point the assertion at.
+# The check was REMOVED, NOT weakened — it must come back when ui-v2 gains i18n (TD-0410).

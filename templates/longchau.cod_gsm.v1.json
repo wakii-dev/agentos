@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v1.json",
+  "$schema": "https://ho-agentos/dsl/v1.json",
   "id": "longchau.cod_gsm.v1",
   "name": "Long Châu — Đối soát COD Xanh SM",
   "description": "Đối soát COD giữa báo cáo GSM (qua email) và Bravo TK 1131003001. Phát hiện chênh lệch và hóa đơn lủng.",

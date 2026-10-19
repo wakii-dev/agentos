@@ -1,7 +1,7 @@
 """Heartbeat-based liveness for recording Test-Run replays.
 
 A recording Test Run replays as an in-process asyncio task inside the API pod and
-persists only the FINAL result to ``agent_recordings.test_result``. If that pod is
+persists only the FINAL result to ``skill_recordings.test_result``. If that pod is
 rolled out / OOM-killed / crashes mid-replay, the task dies and the terminal result
 is never written — the row stays ``status='running'``. Before this fix it stayed
 "running" for the full ``replay_download_timeout_s + 300`` (~95 min) download budget,

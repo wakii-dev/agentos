@@ -68,13 +68,13 @@ async def fetch_document_url(
 
 
 async def resolve_document_fetch_data(
-    agent_spec: dict, fetch: dict | None, *,
+    skill_spec: dict, fetch: dict | None, *,
     run_id: str = "unscoped", task_id: str = "fetch", store: object = None,
     inputs: dict | None = None, **_: object,
 ) -> dict:
     out = dict(fetch or {})
     fetch_data = dict(out.get("fetch_data") or {})
-    for op in (agent_spec or {}).get("operations") or []:
+    for op in (skill_spec or {}).get("operations") or []:
         params = op.get("params") or {}
         if op.get("kind") != "fetch" or params.get("source") != "url" or op.get("id") in fetch_data:
             continue

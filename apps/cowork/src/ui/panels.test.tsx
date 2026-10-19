@@ -1,0 +1,368 @@
+/**
+ * The two new surfaces of the window: "Máy này" and "Dạy việc".
+ *
+ * The host is mocked at the one door (`../ipc`), so these tests assert what a
+ * person can see and press — including the two things that are easy to get
+ * wrong and expensive to miss: the owner is required before activation, and a
+ * shift waiting for a login can actually be resumed.
+ */
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { DeviceNotice, DeviceStatus } from "../ipc";
+import { describeDevice, readWaitingJobs } from "../machine";
+import { MachinePanel } from "./MachinePanel";
+import { TeachPanel } from "./TeachPanel";
+
+const LINKED: DeviceStatus = {
+  linked: true,
+  device_id: "dev_7c4ab9e1",
+  status: "active",
+  policy_version: 3,
+  online: true,
+  extension: true,
+  jobs_in_flight: 0,
+  local_runtime: true,
+  last_error: null,
+};
+
+const UNLINKED: DeviceStatus = { ...LINKED, linked: false, device_id: null, status: null, online: false, extension: false };
+
+/** Captures the host-event handlers so a test can push an event. */
+const handlers: {
+  device?: (status: DeviceStatus) => void;
+  notice?: (notice: DeviceNotice) => void;
+} = {};
+
+const ipc = vi.hoisted(() => ({
+  deviceStatus: vi.fn(),
+  deviceLink: vi.fn(),
+  deviceUnlink: vi.fn(),
+  deviceJobsWaiting: vi.fn(),
+  deviceJobRetry: vi.fn(),
+  recordStart: vi.fn(),
+  recordStop: vi.fn(),
+  recordSave: vi.fn(),
+  teachPickFiles: vi.fn(),
+  teachStart: vi.fn(),
+  teachAttach: vi.fn(),
+  teachSend: vi.fn(),
+  teachWorkers: vi.fn(),
+  teachActivate: vi.fn(),
+}));
+
+vi.mock("../ipc", async () => {
+  const unlisten = () => Promise.resolve(() => {});
+  return {
+    ...ipc,
+    onDeviceEvent: (handler: (status: DeviceStatus) => void) => {
+      handlers.device = handler;
+      return unlisten();
+    },
+    onDeviceNotice: (handler: (notice: DeviceNotice) => void) => {
+      handlers.notice = handler;
+      return unlisten();
+    },
+    onFilesDropped: () => unlisten(),
+    onStreamChunk: () => unlisten(),
+    onStreamEnd: () => unlisten(),
+  };
+});
+
+afterEach(cleanup);
+
+describe("readWaitingJobs", () => {
+  it("reads both shapes the route may answer with and skips rows with no id", () => {
+    expect(readWaitingJobs({ items: [{ job_id: "ej_1", degrade_reason: "login_required" }] })).toEqual([
+      { job_id: "ej_1", kind: undefined, degrade_reason: "login_required", step_id: null },
+    ]);
+    expect(readWaitingJobs([{ job_id: "ej_2" }])).toHaveLength(1);
+    expect(readWaitingJobs({ items: [{ step_id: "s" }, { job_id: "" }] })).toEqual([]);
+    expect(readWaitingJobs(null)).toEqual([]);
+  });
+});
+
+describe("describeDevice", () => {
+  it.each([
+    [null, "Đang kiểm tra máy này…"],
+    [UNLINKED, "Máy này chưa được liên kết"],
+    [{ ...LINKED, status: "pending" }, "Đang chờ quản trị duyệt máy này"],
+    [{ ...LINKED, status: "revoked" }, "Máy này đã bị thu hồi"],
+    [{ ...LINKED, online: false }, "Đã liên kết · chưa kết nối"],
+    [LINKED, "Đã liên kết · đang kết nối"],
+  ])("says %j is %s", (status, expected) => {
+    expect(describeDevice(status as DeviceStatus | null)).toBe(expected);
+  });
+});
+
+describe("Máy này", () => {
+  it("offers the one link button when the machine is not linked yet", async () => {
+    ipc.deviceStatus.mockResolvedValue(UNLINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    ipc.deviceLink.mockResolvedValue(LINKED);
+    render(<MachinePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("device-link")).toBeTruthy());
+    // Not linked ⇒ no recording surface: there is nothing to record against.
+    expect(screen.queryByTestId("record-start")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("device-link"));
+    await waitFor(() => expect(screen.getByTestId("device-unlink")).toBeTruthy());
+    // One button, no pairing code typed in by the person.
+    expect(ipc.deviceLink).toHaveBeenCalledWith();
+    expect(screen.getByTestId("device-headline").textContent).toBe("Đã liên kết · đang kết nối");
+  });
+
+  it("follows the host's channel events rather than polling", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    render(<MachinePanel />);
+    await waitFor(() => expect(screen.getByTestId("device-online").textContent).toBe("Đang kết nối"));
+
+    act(() => handlers.device?.({ ...LINKED, online: false, last_error: "transport:connect" }));
+    expect(screen.getByTestId("device-online").textContent).toBe("Ngoại tuyến");
+    expect(screen.getByTestId("device-last-error").textContent).toContain("transport:connect");
+  });
+
+  it("resumes the job the notice names when the person has signed in", async () => {
+    // RED when the notice stops carrying job_id: the person would read
+    // "cần đăng nhập" with no way to continue, which is DE O-4's whole point.
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    ipc.deviceJobRetry.mockResolvedValue({ ok: true });
+    render(<MachinePanel />);
+    await waitFor(() => expect(screen.getByTestId("machine-panel")).toBeTruthy());
+
+    act(() =>
+      handlers.notice?.({
+        text: "Cần đăng nhập Hoá đơn điện tử",
+        job_id: "ej_9f1c2d3e4a5b",
+        reason: "login_required",
+      }),
+    );
+    expect(screen.getByTestId("device-notice").textContent).toBe("Cần đăng nhập Hoá đơn điện tử");
+
+    fireEvent.click(screen.getByTestId("notice-retry"));
+    await waitFor(() => expect(ipc.deviceJobRetry).toHaveBeenCalledWith("ej_9f1c2d3e4a5b"));
+    await waitFor(() => expect(screen.queryByTestId("device-notice")).toBeNull());
+  });
+
+  it("lists shifts that are still waiting after the notification is gone", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({
+      items: [{ job_id: "ej_a", degrade_reason: "login_required", step_id: "tai-bang-ke" }],
+    });
+    ipc.deviceJobRetry.mockResolvedValue({ ok: true });
+    render(<MachinePanel />);
+
+    await waitFor(() => expect(screen.getByTestId("waiting-ej_a")).toBeTruthy());
+    expect(screen.getByTestId("waiting-ej_a").textContent).toContain("Cần anh chị đăng nhập");
+    fireEvent.click(screen.getByTestId("waiting-retry-ej_a"));
+    await waitFor(() => expect(screen.queryByTestId("waiting-ej_a")).toBeNull());
+  });
+
+  it("reports a recording that stopped for a login instead of claiming steps", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    ipc.recordStart.mockResolvedValue({ status: "started" });
+    ipc.recordStop.mockResolvedValue({ status: "login_required", notice: "Cần đăng nhập CQT" });
+    render(<MachinePanel />);
+    await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+
+    fireEvent.change(screen.getByTestId("record-start-url"), {
+      target: { value: "https://hoadondientu.gdt.gov.vn/" },
+    });
+    fireEvent.click(screen.getByTestId("record-start"));
+    await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+    expect(ipc.recordStart).toHaveBeenCalledWith("https://hoadondientu.gdt.gov.vn/");
+
+    fireEvent.click(screen.getByTestId("record-stop"));
+    await waitFor(() =>
+      expect(screen.getByTestId("machine-note").textContent).toBe("Cần đăng nhập CQT"),
+    );
+  });
+
+  it("counts the steps when a recording finished", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    ipc.recordStart.mockResolvedValue({ status: "started" });
+    ipc.recordStop.mockResolvedValue({
+      status: "success",
+      steps: [{ seq: 0, action: "navigate" }, { seq: 1, action: "click" }],
+    });
+    ipc.recordSave.mockResolvedValue({ recording_id: "rec_abc123", version: 1 });
+    render(<MachinePanel />);
+    await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("record-start"));
+    await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+    // RED when the blank field is forwarded as "". The label says the start URL
+    // is optional and the extension records the current tab without one, so
+    // nothing may be sent — the host refuses an empty string, and this mock is
+    // the only place that would otherwise hide it.
+    expect(ipc.recordStart).toHaveBeenCalledWith(undefined);
+    fireEvent.click(screen.getByTestId("record-stop"));
+    await waitFor(() =>
+      expect(screen.getByTestId("machine-note").textContent).toContain("Đã ghi 2 bước"),
+    );
+  });
+
+  it("saves the steps it just recorded instead of sending the person away", async () => {
+    // The steps only exist on this machine. Before this was wired, the note
+    // said "open the Recording studio on the Portal" for a recording that had
+    // never been written anywhere — the capture was simply lost.
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    ipc.recordStart.mockResolvedValue({ recording: "ext-rec-9" });
+    ipc.recordStop.mockResolvedValue({
+      status: "success",
+      steps: [{ seq: 0, action: "navigate" }, { seq: 1, action: "click" }],
+    });
+    ipc.recordSave.mockResolvedValue({ recording_id: "rec_abc123", version: 2 });
+    render(<MachinePanel />);
+    await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+
+    fireEvent.change(screen.getByTestId("record-start-url"), {
+      target: { value: "https://hoadondientu.gdt.gov.vn/tra-cuu" },
+    });
+    fireEvent.click(screen.getByTestId("record-start"));
+    await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("record-stop"));
+
+    await waitFor(() => expect(ipc.recordSave).toHaveBeenCalled());
+    const sent = ipc.recordSave.mock.calls.at(-1)?.[0];
+    expect(sent.steps).toHaveLength(2);
+    // The provisional owner pair, not a skill: there is no skill yet.
+    expect(sent.skillId).toBeUndefined();
+    expect(sent.teamSessionId).toBe("ext-rec-9");
+    expect(sent.sourceKey).toBe("hoadondientu.gdt.gov.vn");
+    // And the person is told the recording exists, with its id.
+    await waitFor(() =>
+      expect(screen.getByTestId("machine-note").textContent).toContain("rec_abc123"),
+    );
+  });
+
+  it("surfaces a failed save rather than claiming the recording was kept", async () => {
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    ipc.recordStart.mockResolvedValue({ recording: "ext-rec-10" });
+    ipc.recordStop.mockResolvedValue({
+      status: "success",
+      steps: [{ seq: 0, action: "navigate" }],
+    });
+    ipc.recordSave.mockRejectedValue(new Error("recording_invalid"));
+    render(<MachinePanel />);
+    await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("record-start"));
+    await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("record-stop"));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("recording_invalid"),
+    );
+    // And it must not also claim the recording was kept.
+    expect(screen.getByTestId("machine-note").textContent).not.toContain("Đã ghi");
+  });
+});
+
+describe("Dạy việc", () => {
+  it("starts a session and attaches the files beyond the first one", async () => {
+    ipc.teachPickFiles.mockResolvedValue([
+      { token: "tok_1", name: "sao-ke.xlsx", bytes: 11 },
+      { token: "tok_2", name: "so-noi-bo.xlsx", bytes: 12 },
+    ]);
+    ipc.teachStart.mockResolvedValue({
+      session_id: "sess_8f21ac9b",
+      name: "Đối soát sổ phụ MB",
+      analyze_status: "analyzing",
+    });
+    ipc.teachAttach.mockResolvedValue([{ name: "so-noi-bo.xlsx", bytes: 12, durable: true }]);
+    render(<TeachPanel />);
+
+    fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Đối soát sổ phụ MB" } });
+    fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mỗi sáng 8h" } });
+    fireEvent.click(screen.getByTestId("teach-pick"));
+    await waitFor(() => expect(screen.getAllByTestId("teach-file")).toHaveLength(2));
+
+    fireEvent.click(screen.getByTestId("teach-start"));
+    await waitFor(() => expect(screen.getByTestId("teach-session-name")).toBeTruthy());
+    expect(ipc.teachStart).toHaveBeenCalledWith("Đối soát sổ phụ MB", "mỗi sáng 8h", [
+      "tok_1",
+      "tok_2",
+    ]);
+    // RED when the remainder is dropped: the person chose two files and only
+    // one would ever reach the session.
+    await waitFor(() =>
+      expect(ipc.teachAttach).toHaveBeenCalledWith("sess_8f21ac9b", ["tok_2"]),
+    );
+  });
+
+  it("cannot activate without an owning digital worker", async () => {
+    ipc.teachStart.mockResolvedValue({ session_id: "sess_1", name: "Việc", analyze_status: "ready" });
+    ipc.teachWorkers.mockResolvedValue([
+      { worker_id: "wrk_221b", display_name: "Kế toán Thuế", job_role: "Chuyên viên thuế", status: "active" },
+    ]);
+    ipc.teachActivate.mockResolvedValue({ ok: true, data: { workflow_id: "wf_1" } });
+    render(<TeachPanel />);
+    fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Việc" } });
+    fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
+    fireEvent.click(screen.getByTestId("teach-start"));
+
+    await waitFor(() => expect(screen.getByTestId("teach-activate")).toBeTruthy());
+    // RED when the guard goes: activation would 422 with a pointer to
+    // /worker_id, which a person cannot act on (ADR-0058).
+    expect(screen.getByTestId("teach-activate")).toHaveProperty("disabled", true);
+
+    fireEvent.focus(screen.getByTestId("teach-worker"));
+    await waitFor(() => expect(screen.getByTestId("teach-activate")).toHaveProperty("disabled", false));
+    fireEvent.change(screen.getByTestId("teach-schedule"), { target: { value: "mỗi sáng 8h" } });
+    fireEvent.click(screen.getByTestId("teach-activate"));
+
+    await waitFor(() =>
+      expect(ipc.teachActivate).toHaveBeenCalledWith({
+        sessionId: "sess_1",
+        workerId: "wrk_221b",
+        workflowName: "Việc",
+        schedule: "mỗi sáng 8h",
+        scheduleMode: "auto",
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId("teach-note").textContent).toContain("Đã kích hoạt"));
+  });
+
+  it("sends an empty schedule as run-on-demand rather than a 422", async () => {
+    ipc.teachStart.mockResolvedValue({ session_id: "sess_2", name: "Việc", analyze_status: "ready" });
+    ipc.teachWorkers.mockResolvedValue([
+      { worker_id: "wrk_1", display_name: "Thủ quỹ", job_role: "", status: "active" },
+    ]);
+    ipc.teachActivate.mockResolvedValue({ ok: true, data: { workflow_id: "wf_2" } });
+    render(<TeachPanel />);
+    fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Việc" } });
+    fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
+    fireEvent.click(screen.getByTestId("teach-start"));
+    await waitFor(() => expect(screen.getByTestId("teach-worker")).toBeTruthy());
+    fireEvent.focus(screen.getByTestId("teach-worker"));
+    await waitFor(() => expect(screen.getByTestId("teach-activate")).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByTestId("teach-activate"));
+    await waitFor(() =>
+      expect(ipc.teachActivate).toHaveBeenCalledWith(expect.objectContaining({ scheduleMode: "manual" })),
+    );
+  });
+
+  it("sends a turn and shows it straight away", async () => {
+    ipc.teachStart.mockResolvedValue({ session_id: "sess_3", name: "Việc", analyze_status: "ready" });
+    ipc.teachSend.mockResolvedValue({ stream_id: "st_1" });
+    render(<TeachPanel />);
+    fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Việc" } });
+    fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
+    fireEvent.click(screen.getByTestId("teach-start"));
+    await waitFor(() => expect(screen.getByTestId("teach-message")).toBeTruthy());
+
+    fireEvent.change(screen.getByTestId("teach-message"), { target: { value: "thêm cột mã CN" } });
+    fireEvent.click(screen.getByTestId("teach-send"));
+    await waitFor(() => expect(ipc.teachSend).toHaveBeenCalledWith("sess_3", "thêm cột mã CN"));
+    expect(screen.getAllByTestId("teach-line-me").map((node) => node.textContent)).toEqual([
+      "mô tả",
+      "thêm cột mã CN",
+    ]);
+  });
+});

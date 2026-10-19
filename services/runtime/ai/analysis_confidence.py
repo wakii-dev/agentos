@@ -155,7 +155,7 @@ def apply_grounded_confidence(analysis: dict[str, Any]) -> dict[str, Any]:
 
     The SINGLE owner of the demotion contract so every producer of an analysis —
     the first analyze (``job_analyzer``), the HTTP refine (``analysis_refiner``) and
-    the chat refine (``chat_agent_tools``) — applies it identically. Open-coding the
+    the chat refine (``chat_worker_tools``) — applies it identically. Open-coding the
     same three writes at each site is the D-5 drift class: a contract change (e.g. a
     new ``confidence_source`` field) would silently go stale at the sites that forgot
     to mirror it. Routing all three through here makes that impossible.

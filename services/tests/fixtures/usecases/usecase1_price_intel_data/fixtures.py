@@ -30,7 +30,7 @@ from services.runtime.ai.builtin_usecase1_team import (
     USECASE1_SOURCE_B_RECORDS,
 )
 from services.runtime.ai.builtin_usecase_teams import USD_TO_VND
-from services.runtime.specs.run_agent_spec_exec import records_to_frame
+from services.runtime.specs.run_skill_spec_exec import records_to_frame
 
 # SINGLE SOURCE OF TRUTH: the dirty source records (the two feeds incl. their blank
 # footer rows, the baseline table, the prior-period aggregate) live in the runtime

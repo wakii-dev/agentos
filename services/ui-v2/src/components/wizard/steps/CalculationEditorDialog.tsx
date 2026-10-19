@@ -36,7 +36,7 @@ export function CalculationEditorDialog({
       }
     >
       <p className="mb-4 text-sm leading-6 text-muted">
-        Rà soát toàn bộ mô tả trước khi tạo trợ lý. Mỗi thay đổi chỉ được áp dụng sau khi bạn bấm
+        Rà soát toàn bộ mô tả trước khi tạo nhân viên số. Mỗi thay đổi chỉ được áp dụng sau khi bạn bấm
         “Lưu thay đổi”.
       </p>
       <div className="space-y-4">

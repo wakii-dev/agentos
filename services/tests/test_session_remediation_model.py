@@ -26,7 +26,7 @@ from services.runtime.session_remediation import (
     DEFAULT_RETURN_TO,
     REMEDIATION_TTL,
     TARGET_ADAPTER,
-    DirectAgentTarget,
+    DirectWorkerTarget,
     DraftWorkflowTarget,
     PublishedWorkflowTarget,
     RecordingTarget,
@@ -66,15 +66,15 @@ def test_all_four_variants_validate_from_their_wire_shape():
     rows = [
         {"owner_kind": "recording", "recording_id": "rec_1"},
         {"owner_kind": "workflow", "workflow_scope": "draft",
-         "team_session_id": "ts_1", "agent_id": "an_truy", "recording_id": None},
+         "team_session_id": "ts_1", "worker_id": "an_truy", "recording_id": None},
         {"owner_kind": "workflow", "workflow_scope": "published",
-         "workflow_id": "wf_1", "agent_id": "an_quang", "recording_id": "rec_2"},
-        {"owner_kind": "agent", "agent_id": "an_doi", "service_eligible": True,
+         "workflow_id": "wf_1", "worker_id": "an_quang", "recording_id": "rec_2"},
+        {"owner_kind": "worker", "worker_id": "an_doi", "service_eligible": True,
          "authorized_by": "finance.lead", "bound_by": "finance.lead"},
     ]
     parsed = TARGET_ADAPTER.validate_python(rows)
     assert [type(t) for t in parsed] == [
-        RecordingTarget, DraftWorkflowTarget, PublishedWorkflowTarget, DirectAgentTarget
+        RecordingTarget, DraftWorkflowTarget, PublishedWorkflowTarget, DirectWorkerTarget
     ]
 
 
@@ -90,14 +90,14 @@ def test_an_unknown_workflow_scope_is_rejected(scope):
     with pytest.raises(ValidationError):
         TARGET_ADAPTER.validate_python(
             [{"owner_kind": "workflow", "workflow_scope": scope,
-              "workflow_id": "wf", "agent_id": "a"}]
+              "workflow_id": "wf", "worker_id": "a"}]
         )
 
 
 def test_a_workflow_target_without_a_scope_is_rejected():
     with pytest.raises(ValidationError):
         TARGET_ADAPTER.validate_python(
-            [{"owner_kind": "workflow", "workflow_id": "wf", "agent_id": "a"}]
+            [{"owner_kind": "workflow", "workflow_id": "wf", "worker_id": "a"}]
         )
 
 
@@ -115,21 +115,21 @@ def test_a_blank_identifier_is_rejected(blank):
         TARGET_ADAPTER.validate_python([{"owner_kind": "recording", "recording_id": blank}])
     with pytest.raises(ValidationError):
         TARGET_ADAPTER.validate_python(
-            [{"owner_kind": "agent", "agent_id": blank, "service_eligible": False}]
+            [{"owner_kind": "worker", "worker_id": blank, "service_eligible": False}]
         )
 
 
-def test_a_draft_target_requires_its_team_session_and_agent():
+def test_a_draft_target_requires_its_team_session_and_worker():
     with pytest.raises(ValidationError):
         TARGET_ADAPTER.validate_python(
-            [{"owner_kind": "workflow", "workflow_scope": "draft", "agent_id": "a"}]
+            [{"owner_kind": "workflow", "workflow_scope": "draft", "worker_id": "a"}]
         )
 
 
-def test_a_direct_agent_target_requires_an_explicit_service_eligible_flag():
+def test_a_direct_worker_target_requires_an_explicit_service_eligible_flag():
     """Delegation is never defaulted: an absent flag is a validation error, not False."""
     with pytest.raises(ValidationError):
-        TARGET_ADAPTER.validate_python([{"owner_kind": "agent", "agent_id": "an_truy"}])
+        TARGET_ADAPTER.validate_python([{"owner_kind": "worker", "worker_id": "an_truy"}])
 
 
 def test_targets_are_frozen():
@@ -144,26 +144,26 @@ def test_targets_are_frozen():
     "pair",
     [
         (RecordingTarget(recording_id="rec_1"), RecordingTarget(recording_id="rec_1")),
-        (DraftWorkflowTarget(team_session_id="ts", agent_id="a"),
-         DraftWorkflowTarget(team_session_id="ts", agent_id="a", recording_id="rec_9")),
-        (PublishedWorkflowTarget(workflow_id="wf", agent_id="a"),
-         PublishedWorkflowTarget(workflow_id="wf", agent_id="a", recording_id="rec_9")),
-        (DirectAgentTarget(agent_id="an", service_eligible=False),
-         DirectAgentTarget(agent_id="an", service_eligible=True)),
+        (DraftWorkflowTarget(team_session_id="ts", worker_id="a"),
+         DraftWorkflowTarget(team_session_id="ts", worker_id="a", recording_id="rec_9")),
+        (PublishedWorkflowTarget(workflow_id="wf", worker_id="a"),
+         PublishedWorkflowTarget(workflow_id="wf", worker_id="a", recording_id="rec_9")),
+        (DirectWorkerTarget(worker_id="an", service_eligible=False),
+         DirectWorkerTarget(worker_id="an", service_eligible=True)),
     ],
-    ids=["recording_id", "team_session+agent", "workflow+agent", "agent_id"],
+    ids=["recording_id", "team_session+worker", "workflow+worker", "worker_id"],
 )
 def test_a_duplicate_identity_is_rejected(pair):
     with pytest.raises(ValueError, match="duplicate binding target"):
         normalize_targets(list(pair))
 
 
-def test_the_same_agent_may_appear_in_different_scopes():
+def test_the_same_worker_may_appear_in_different_scopes():
     """``an_truy`` bound directly AND through a workflow is two distinct owners."""
     targets = normalize_targets([
-        DirectAgentTarget(agent_id="an_truy", service_eligible=False),
-        PublishedWorkflowTarget(workflow_id="wf_1", agent_id="an_truy"),
-        DraftWorkflowTarget(team_session_id="ts_1", agent_id="an_truy"),
+        DirectWorkerTarget(worker_id="an_truy", service_eligible=False),
+        PublishedWorkflowTarget(workflow_id="wf_1", worker_id="an_truy"),
+        DraftWorkflowTarget(team_session_id="ts_1", worker_id="an_truy"),
     ])
     assert len(targets) == 3
 
@@ -177,7 +177,7 @@ def test_an_empty_target_set_is_rejected():
 
 def test_targets_are_order_normalized_and_hash_order_independently():
     a = [RecordingTarget(recording_id="rec_2"),
-         DirectAgentTarget(agent_id="an_truy", service_eligible=False),
+         DirectWorkerTarget(worker_id="an_truy", service_eligible=False),
          RecordingTarget(recording_id="rec_1")]
     ordered = normalize_targets(a)
     assert [t.identity for t in ordered] == sorted(t.identity for t in ordered)
@@ -185,26 +185,26 @@ def test_targets_are_order_normalized_and_hash_order_independently():
 
 
 def test_the_hash_changes_when_any_field_changes():
-    base = normalize_targets([DirectAgentTarget(agent_id="an", service_eligible=False)])
-    changed = normalize_targets([DirectAgentTarget(agent_id="an", service_eligible=True)])
+    base = normalize_targets([DirectWorkerTarget(worker_id="an", service_eligible=False)])
+    changed = normalize_targets([DirectWorkerTarget(worker_id="an", service_eligible=True)])
     assert target_set_hash(base) != target_set_hash(changed)
 
 
 def test_counts_match_the_inherit_bindings_shape():
     targets = normalize_targets([
         RecordingTarget(recording_id="rec_1"),
-        DraftWorkflowTarget(team_session_id="ts", agent_id="a"),
-        PublishedWorkflowTarget(workflow_id="wf", agent_id="b"),
-        DirectAgentTarget(agent_id="an", service_eligible=False),
+        DraftWorkflowTarget(team_session_id="ts", worker_id="a"),
+        PublishedWorkflowTarget(workflow_id="wf", worker_id="b"),
+        DirectWorkerTarget(worker_id="an", service_eligible=False),
     ])
     assert target_counts(targets) == {
-        "recordings": 1, "workflow_bindings": 2, "agent_bindings": 1
+        "recordings": 1, "workflow_bindings": 2, "worker_bindings": 1
     }
 
 
 def test_a_descriptor_stored_out_of_order_is_rejected():
     good = _descriptor([RecordingTarget(recording_id="rec_1"),
-                        DirectAgentTarget(agent_id="an", service_eligible=False)])
+                        DirectWorkerTarget(worker_id="an", service_eligible=False)])
     with pytest.raises(ValidationError, match="order-normalized"):
         SessionRemediation(**{**good.model_dump(),
                               "binding_targets": tuple(reversed(good.binding_targets))})
@@ -288,7 +288,7 @@ def test_an_off_origin_or_odd_return_to_falls_back_to_the_default(raw):
 
 
 @pytest.mark.parametrize("raw", ["/sessions", "/runs/new?workflow_id=wf_1",
-                                 "/teams/new#step-3"])
+                                 "/teach/new#step-3"])
 def test_a_same_origin_relative_route_is_preserved(raw):
     assert normalize_return_to(raw) == raw
 

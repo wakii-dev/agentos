@@ -1,0 +1,229 @@
+"""ONE source of the AgentOS status/enum vocabulary — closes **B-P0-2**.
+
+Why this module exists
+======================
+AgentOps v2 spread lifecycle vocabularies across four places: an inline
+``CREATE TABLE`` CHECK, a later ``migrations/status_checks.py`` that *widened* it
+NOT VALID, a Python enum, and application-level validation. They drifted — the
+documented symptom being a ``chk_agents_status`` that allowed only
+``active/disabled/deprecated`` while ``DELETE /agents/{id}`` wrote ``archived``
+(a latent write failure), and a ``DROP CONSTRAINT IF EXISTS workflows_status_check``
+guessing a constraint name that never existed.
+
+AgentOS v3 therefore derives **both** the DDL and the application-layer validation
+from the tables below, so DDL ≡ vocabulary *by construction* (there is no second
+list to forget). ``agentos_core`` renders every ``CONSTRAINT … CHECK`` from
+:func:`check_clause`; application code reads :func:`values`.
+
+Rules encoded here (SDD ch.2.3, callout B-P0-2)
+-----------------------------------------------
+1. **Explicit constraint name**, declared inline in ``CREATE TABLE`` — never a
+   ``DROP CONSTRAINT`` that guesses a server-generated name. Default pattern is
+   ``chk_<table>_<column>``; where SDD ch.2.3 writes a shorter name verbatim
+   (e.g. ``chk_schedules_pin``) that exact name is pinned via ``name=``.
+2. **The set must cover every value v3 code writes** — including ``degraded`` for
+   a step that ran on a user's machine (ch.5) and ``deprecated`` for a worker.
+3. One vocabulary, one owner. A test that compares ``pg_get_constraintdef`` against
+   these tuples goes red the moment the two sides diverge.
+
+Not a status: pure range checks (``delegation_level BETWEEN 0 AND 5``) stay inline
+in the DDL — they have no value list to share.
+"""
+from __future__ import annotations
+
+from typing import NamedTuple
+
+
+class Enum(NamedTuple):
+    """One CHECK-constrained column: its allowed values + its constraint name."""
+
+    values: tuple[str, ...]
+    name: str = ""  # "" → derive as chk_<table>_<column>
+
+
+def _n(table: str, column: str, override: str = "") -> str:
+    return override or f"chk_{table}_{column}"
+
+
+# table → column → Enum.  Grouped in the order ``agentos_core`` creates the tables.
+VOCAB: dict[str, dict[str, Enum]] = {
+    # ── Organisation ────────────────────────────────────────────────────────
+    "org_units": {
+        "kind": Enum(("division", "department", "unit")),
+    },
+    # ── Digital workforce ───────────────────────────────────────────────────
+    "workers": {
+        # 4 values kept deliberately (SDD 2.2 fact-fix #5): v2's chk_agents_status
+        # vocabulary is NOT narrowed to ('active','suspended','archived').
+        "status": Enum(("active", "disabled", "deprecated", "archived")),
+        "visibility": Enum(("personal", "department", "tenant", "ho")),
+        "workplace": Enum(("cluster", "workstation", "any")),
+    },
+    "worker_invocations": {
+        # SDD 2.3 proposes ('success','failure','denied'). The carried v3 writers
+        # (verified 2026-10-15) also write 'queued' (_run_lifecycle_service rerun),
+        # 'running' (worker runtime / replay start), 'succeeded' (governance gate,
+        # routes_internal finish) and ReplayResult.status ∈ {'success','failed'}.
+        # Per rule 2 the CHECK is the UNION — a narrower set would reject a write
+        # the running code performs. TD: normalise the writers onto
+        # succeeded/failed/denied, then narrow this tuple (see handoff ledger).
+        "status": Enum(("queued", "running", "succeeded", "success",
+                        "failed", "failure", "denied")),
+    },
+    "worker_memory": {
+        "kind": Enum(("short_term", "long_term", "episodic", "semantic", "procedural")),
+    },
+    "worker_token_budget": {
+        # enum_values map: level 'agent' → 'worker'.
+        "level": Enum(("worker", "user", "tenant")),
+        "period": Enum(("hourly", "daily", "monthly")),
+    },
+    # ── Skills ──────────────────────────────────────────────────────────────
+    "skill_types": {
+        "origin": Enum(("builtin", "proposal")),
+    },
+    "skill_type_proposals": {
+        "status": Enum(("pending", "approved", "rejected", "withdrawn")),
+    },
+    "skills": {
+        "status": Enum(("draft", "tested", "published", "deprecated", "archived")),
+        "visibility": Enum(("personal", "department", "tenant", "ho")),
+    },
+    "skill_recordings": {
+        # SDD 2.3 lists draft/tested/active/deprecated/archived; the carried
+        # recording lifecycle also writes 'needs_rerecord' (v2 widened its CHECK
+        # for exactly that) ⇒ included per rule 2.
+        "status": Enum(("draft", "tested", "active", "deprecated", "archived",
+                        "needs_rerecord")),
+    },
+    # ── Workflows + immutable versions ──────────────────────────────────────
+    "workflows": {
+        # v3 lifecycle vocabulary from CREATE TABLE onwards — v2's
+        # ('draft','active','archived') is a *source* value set for the ETL, which
+        # maps 'active' → 'published' with a count (SDD 2.5, fact-fix #1).
+        "status": Enum(("draft", "tested", "published", "deprecated", "archived")),
+        "visibility": Enum(("personal", "department", "tenant", "ho")),
+    },
+    "workflow_schedules": {
+        "pin_policy": Enum(("latest_published", "pinned"), name="chk_schedules_pin"),
+        "status": Enum(("active", "paused", "archived"), name="chk_schedules_status"),
+        # Carried v2 column (routes_workflows_schedule writes it).
+        "schedule_mode": Enum(("auto", "manual", "paused"),
+                              name="chk_workflow_schedules_mode"),
+    },
+    # ── Shift record (typed — B-P1-06) ──────────────────────────────────────
+    "runs": {
+        # 'degraded' = a step fell back off the user's machine (ch.5) and the run
+        # continues in a resolvable state; 'awaiting_approval' = HITL gate;
+        # 'awaiting_login' = BYOT gate (v3-teach-byot O-5): the person this run acts
+        # for has no live login session, so the shift PARKS — non-terminal on purpose,
+        # so it keeps awaiting_login → running → succeeded (unlike 'degraded', which
+        # Store.set_run_status treats as terminal and would wedge the row).
+        # Widened on existing databases by migrations/run_awaiting_login.
+        "status": Enum(("pending", "running", "awaiting_approval", "awaiting_login",
+                        "degraded", "succeeded", "failed", "cancelled")),
+    },
+    "run_steps": {
+        "status": Enum(("running", "succeeded", "failed", "skipped", "degraded")),
+    },
+    # ── Report-an-error + upgrade proposals ─────────────────────────────────
+    "issues": {
+        "kind": Enum(("wrong_output", "wrong_skill", "outdated", "other")),
+        "status": Enum(("open", "triaged", "fixing", "fixed", "rejected", "closed")),
+    },
+    "upgrade_proposals": {
+        "target_kind": Enum(("workflow", "skill"), name="chk_upgrade_target"),
+        "status": Enum(("open", "accepted", "deferred", "rejected"),
+                       name="chk_upgrade_status"),
+    },
+    # ── Linked machines / edge execution (ch.5) ─────────────────────────────
+    "edge_devices": {
+        "status": Enum(("pending", "active", "revoked", "expired")),
+    },
+    "edge_pairings": {
+        "status": Enum(("issued", "consumed", "expired", "cancelled")),
+    },
+    "edge_jobs": {
+        # 'op' is REMOVED on purpose (B 2026-10-14 §3): there is no interpreter on
+        # the user's machine; deterministic ops run in the cluster.
+        "kind": Enum(("replay_web", "record_web", "file_read", "file_write",
+                      "desktop_action")),
+        "status": Enum(("queued", "leased", "running", "succeeded", "failed",
+                        "degraded", "resolved", "cancelled")),
+    },
+    "edge_policy_packs": {
+        "scope_kind": Enum(("tenant", "user", "device"), name="chk_edge_packs_scope"),
+        "status": Enum(("draft", "active", "retired"), name="chk_edge_packs_status"),
+    },
+    # ── Tables owned by other migration modules, vocabulary shared here ─────
+    "approvals": {
+        "status": Enum(("pending", "approved", "rejected")),
+    },
+    "ai_invocations": {
+        "status": Enum(("success", "failure", "circuit_open")),
+    },
+    "contributions": {
+        "role": Enum(("contributor", "reviewer", "accountable", "delegator")),
+    },
+    "human_tasks": {
+        "status": Enum(("pending", "completed", "expired", "cancelled")),
+    },
+    # ── Skill marketplace / domain packs (publish → install → upgrade) ──────
+    "marketplace_listing": {
+        "status": Enum(("draft", "pending_review", "published", "suspended", "archived")),
+        "pricing_model": Enum(("free", "one_time", "subscription", "usage", "revenue_share")),
+    },
+    "marketplace_install": {
+        # OQ-20 closes the loop: an install is MATERIALIZED, can be upgraded to a
+        # newer listing version, and can be uninstalled — so the row is a lifecycle,
+        # not a one-shot fact. 'failed' keeps a partial materialisation visible
+        # instead of silently leaving half-created entities behind.
+        "status": Enum(("installed", "upgraded", "uninstalled", "failed")),
+    },
+    "marketplace_install_entities": {
+        "entity_kind": Enum(("workflow", "skill", "skill_type", "worker", "knowledge")),
+        "state": Enum(("materialized", "replaced", "removed")),
+    },
+}
+
+
+def values(table: str, column: str) -> tuple[str, ...]:
+    """Allowed values for ``table.column``. Raises KeyError when unknown — a typo
+    must fail loud at import/DDL-render time, never silently widen a constraint."""
+    return VOCAB[table][column].values
+
+
+def constraint_name(table: str, column: str) -> str:
+    """Explicit constraint name for ``table.column`` (rule 1)."""
+    return _n(table, column, VOCAB[table][column].name)
+
+
+def in_list(table: str, column: str) -> str:
+    """SQL value list, e.g. ``'draft', 'published'``. Values are code-controlled
+    identifiers from this module — never user input — so literal interpolation is
+    safe here (and unavoidable: DDL cannot be parameterised)."""
+    return ", ".join("'" + v + "'" for v in values(table, column))
+
+
+def check_clause(table: str, column: str) -> str:
+    """Inline ``CREATE TABLE`` fragment: a NAMED CHECK over the full value set."""
+    return (
+        f"CONSTRAINT {constraint_name(table, column)} "
+        f"CHECK ({column} IN ({in_list(table, column)}))"
+    )
+
+
+def tables() -> tuple[str, ...]:
+    """Every table with a shared vocabulary (test seam for the DDL↔vocab guard)."""
+    return tuple(VOCAB)
+
+
+__all__ = [
+    "Enum",
+    "VOCAB",
+    "check_clause",
+    "constraint_name",
+    "in_list",
+    "tables",
+    "values",
+]

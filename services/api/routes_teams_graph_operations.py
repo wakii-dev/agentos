@@ -25,7 +25,7 @@ class GraphOperationsBody(BaseModel):
 
 
 _STRUCTURAL_OPS = frozenset(
-    {"add_edge", "remove_edge", "add_agent", "remove_agent", "add_branch", "reorder", "update_config"}
+    {"add_edge", "remove_edge", "add_skill", "remove_skill", "add_branch", "reorder", "update_config"}
 )
 _GRAPHOPS_LIMIT = 2000
 _GRAPHOPS_WINDOW_SECONDS = 86400
@@ -60,7 +60,7 @@ async def post_graph_operations(
             resolution_en="Complete the Propose team step to create a workflow graph before editing.",
             scope="team_graph", phase="orchestrate", phase_label="Điều phối", phase_label_en="Orchestrate",
             step_name="Bước 3", step_name_en="Step 3", step_task="Sắp xếp các tác nhân và luồng xử lý.",
-            step_task_en="Arrange agents and workflow steps.", resource_id=session_id,
+            step_task_en="Arrange skills and workflow steps.", resource_id=session_id,
         )
 
     result_holder: dict = {}
@@ -101,7 +101,7 @@ async def post_graph_operations(
             resolution_en="Correct every listed graph constraint, then save again.",
             scope="team_graph", phase="orchestrate", phase_label="Điều phối", phase_label_en="Orchestrate",
             step_name="Bước 3", step_name_en="Step 3", step_task="Sắp xếp các tác nhân và luồng xử lý.",
-            step_task_en="Arrange agents and workflow steps.", resource_id=session_id, field="graph", errors=issues,
+            step_task_en="Arrange skills and workflow steps.", resource_id=session_id, field="graph", errors=issues,
         )
 
     after_graph = result_holder["current_graph"]

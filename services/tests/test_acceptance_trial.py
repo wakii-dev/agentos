@@ -1,4 +1,4 @@
-"""Acceptance evaluation + contract trial runner (agent-fidelity spec, R-07).
+"""Acceptance evaluation + contract trial runner (skill-fidelity spec, R-07).
 
 Proves the verify loop is honest: the trial runs the real interpreter and
 asserts acceptance criteria — a clean output passes, a dirty output FAILS the
@@ -16,7 +16,7 @@ import pytest
 from services.runtime.specs.acceptance import evaluate_acceptance
 from services.runtime.specs.trial import contract_trial_runner
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 
 
 def _spec() -> dict:
@@ -223,7 +223,7 @@ class TestContractTrial:
 
     def test_fetch_only_spec_is_simulated_not_green(self):
         spec = {
-            "agent_id": "f", "name": "f", "archetype": "fetch",
+            "skill_id": "f", "name": "f", "skill_type": "fetch",
             "inputs": [], "outputs": [{"name": "data", "type": "table"}],
             "operations": [{"id": "op_f", "kind": "fetch",
                             "params": {"source": "recording", "recording_id": "r"}}],
@@ -241,13 +241,13 @@ class TestContractTrial:
 
 
 # --------------------------------------------------------------------------- #
-# run_trial integration — a spec'd agent gets a REAL contract trial.
+# run_trial integration — a spec'd skill gets a REAL contract trial.
 # --------------------------------------------------------------------------- #
 class TestRunTrialIntegration:
-    def test_specd_agent_runs_real_contract(self):
+    def test_specd_skill_runs_real_contract(self):
         from services.runtime.ai.trial_runner import run_trial
 
-        team = {"agents": [{"id": "an_khoa", "name": "An Khoa", "agent_spec": _spec()}]}
+        team = {"skills": [{"id": "an_khoa", "name": "An Khoa", "skill_spec": _spec()}]}
         graph = {"nodes": [{"id": "an_khoa"}], "edges": []}
         fixtures = {"an_khoa": {"inputs": {"cqt_files": _cqt_files()}}}
         out = run_trial(team, graph, fixtures, mock=True)
@@ -258,10 +258,10 @@ class TestRunTrialIntegration:
         assert "acceptance" in r and len(r["acceptance"]) == 3
         assert out["data"]["overall_status"] == "pass"
 
-    def test_unspecd_agent_uses_legacy_mock(self):
+    def test_unspecd_skill_uses_legacy_mock(self):
         from services.runtime.ai.trial_runner import run_trial
 
-        team = {"agents": [{"id": "a1", "name": "A", "config_draft": {}}]}
+        team = {"skills": [{"id": "a1", "name": "A", "config_draft": {}}]}
         graph = {"nodes": [{"id": "a1"}], "edges": []}
         out = run_trial(team, graph, {}, mock=True)
         r = out["data"]["results"][0]

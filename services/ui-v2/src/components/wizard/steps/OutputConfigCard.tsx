@@ -13,7 +13,7 @@ export function OutputConfigCard({ config, disabled, onChange }: {
 }) {
   return <Card className="mb-4">
     <h3 className="mb-1 font-semibold text-ink">📄 Kết quả xuất ra</h3>
-    <p className="mb-3 text-sm text-muted">Gợi ý dựa trên file kết quả mẫu. Bạn có thể đổi tên và định dạng trước khi tạo trợ lý.</p>
+    <p className="mb-3 text-sm text-muted">Gợi ý dựa trên file kết quả mẫu. Bạn có thể đổi tên và định dạng trước khi tạo nhân viên số.</p>
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label="Tên file" id="output-filename">
         <TextInput id="output-filename" value={config.filename} disabled={disabled}

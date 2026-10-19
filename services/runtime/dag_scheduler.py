@@ -19,7 +19,7 @@ from typing import Any, Callable, Awaitable
 from .dsl import WorkflowDefinition, WorkflowStep
 from .executor_governance import _ApprovalRejected, GovernanceDenied
 
-logger = logging.getLogger("agentops.dag_scheduler")
+logger = logging.getLogger("agentos.dag_scheduler")
 
 # MR-H (Hazard-3): governance/approval CONTROL exceptions that must NOT be
 # treated as a per-node FAILURE inside the scheduler. They are terminal-run

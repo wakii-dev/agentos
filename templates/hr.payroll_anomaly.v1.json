@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v2.json",
+  "$schema": "https://ho-agentos/dsl/v2.json",
   "id": "hr.payroll_anomaly.v1",
   "name": "HR Payroll Anomaly Detection",
   "description": "Detect payroll anomalies: salary band deviation, overtime violations, duplicate payments, PIT calculation errors.",

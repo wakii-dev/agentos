@@ -180,7 +180,7 @@ class IntakeBody(BaseModel):
 class IntakeConfirmBody(BaseModel):
     """User-confirmed overrides for the persisted MappedProposal (R-03 / R-03a).
     ``mapped`` is the FULL edited MappedProposal (FE round-trips the one from ``POST
-    /intake`` with locked agent_type/tool/join_key/op + op-chain edits); omitted →
+    /intake`` with locked skill_type/tool/join_key/op + op-chain edits); omitted →
     the persisted proposal is used as-is. ``intake`` likewise overrides the persisted
     intake when the user edited a schema-level transform param. ``name`` falls back to
     the session name."""

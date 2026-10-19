@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "cowork-approval",
+  "description": "Approval window (B-P0-5): host-owned, never loads remote content, and shares no capability with the main window. It holds EXACTLY ONE app command — approvals-decide-native — and the row it shows is fetched by the host (ipc::approvals_review), not passed in by a webview, so a compromised main window can neither take the decision nor choose what the decider sees. The host re-checks the window label at runtime (ipc::assert_decision_window) as a second lock.",
+  "windows": ["approval"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-close",
+    "allow-approvals-decide-native"
+  ]
+}

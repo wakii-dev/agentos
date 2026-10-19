@@ -6,7 +6,7 @@ Cả hai làm một đội hợp lệ KHÔNG thể kích hoạt, và cả hai ch
   A. ``_intake_dry_run.norm_name`` giữ nguyên DẤU, còn ``input_ref`` lại do
      ``slugify`` sinh ra (đã bỏ dấu) → nguồn tên tiếng Việt không bao giờ bind
      được file mẫu, dry-run đổ domino ``unresolved input_ref``. Nguồn tên ASCII
-     cạnh nó thì bind bình thường (nên lỗi trông như "chỉ 1 agent fail").
+     cạnh nó thì bind bình thường (nên lỗi trông như "chỉ 1 skill fail").
 
   B. ``ground_columns`` chỉ ground các site param có cấu trúc, KHÔNG ground
      ``col['…']`` trong ``derive.expr``. Extractor thật viết tên cột theo văn xuôi
@@ -169,7 +169,7 @@ def _csv(header: list[str], rows: list[list[str]]) -> bytes:
 def test_dry_run_binds_both_samples_and_executes_the_chain():
     """KILL lỗi A end-to-end qua builder + dry-run THẬT: nguồn tên tiếng Việt
     nhận được file của nó, nên chain chạy thật thay vì một loạt
-    ``unresolved input_ref`` (trước fix: chỉ agent ASCII pass)."""
+    ``unresolved input_ref`` (trước fix: chỉ skill ASCII pass)."""
     definition = _two_source_definition()
     files = [
         # Tên file người dùng thật sẽ đặt — có dấu, như nguồn.
@@ -189,10 +189,10 @@ def test_dry_run_binds_both_samples_and_executes_the_chain():
     # Mọi op đều CHẠY THẬT: 2 upload + join + derive + report.
     assert statuses["ok"] == 5
     # Outer join giữ cả FT002 (chỉ ở sao kê) và FT003 (chỉ ở Bravo) → 3 dòng.
-    join = next(o for o in per_op if o.get("agent_id") == "transform_0_join")
+    join = next(o for o in per_op if o.get("skill_id") == "transform_0_join")
     assert join["rows"] == 3
     # Và cột chênh lệch tính được trên đúng 3 dòng đó.
-    derive = next(o for o in per_op if o.get("agent_id") == "transform_1_derive")
+    derive = next(o for o in per_op if o.get("skill_id") == "transform_1_derive")
     assert derive["rows"] == 3
 
 
@@ -388,7 +388,7 @@ def test_join_reconciliation_dry_run_reads_past_the_5k_slice():
     assert result.get("ok"), result.get("issues")
     per_op = result["preview"]["per_op"]
     assert not [o for o in per_op if o.get("status") == "error"], per_op
-    join = next(o for o in per_op if o.get("agent_id") == "transform_0_join")
+    join = next(o for o in per_op if o.get("skill_id") == "transform_0_join")
     # Outer join trên TOÀN BỘ: n dòng khớp/chỉ-một-bên, KHÔNG phải 5.000.
     assert join["rows"] == n, f"bị cắt ở {join['rows']} dòng"
     assert join["rows"] > DRY_RUN_ROW_CAP

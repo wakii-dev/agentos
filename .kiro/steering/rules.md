@@ -98,6 +98,7 @@ inclusion: always
 7. **E2E thật** — qua **kind cluster** (deploy-fast TRƯỚC), gọi qua **ingress**; **Playwright** cho UI flow; **golden-gate qua ingress** cho AI. KHÔNG E2E bằng `uvicorn`/`pytest` đơn lẻ (bypass ingress/SSE/Temporal/MinIO/auth → false-pass). (Cơ chế E2E-on-kind → §5.8; eval golden → §7.1.)
 8. **Senior review loop** — spawn reviewer (role senior architect, **model cao nhất đang có**), tự patch, rerun test, lặp đến khi 0 finding `[P0]`–`[P3]` (chi tiết → §8).
 9. **Scan bảo mật → commit** — scan secret/PII toàn diff TRƯỚC commit (chi tiết → §9). **Push CHỈ khi được yêu cầu.**
+10. **Cập nhật bảng theo dõi dự án** `docs/project/tracker.md` trong **cùng commit** mỗi khi trạng thái đổi (task xong/dở, bug mở/đóng, phát bản, chốt quyết định) + 1 dòng Nhật ký. File này là bảng điều phối (trạng thái + bằng chứng + link); chi tiết vẫn ở spec §Tasks, `TECHDEBT.md`, handoff — KHÔNG chép nội dung sang.
 
 **Autonomous.** Duyệt spec = ủy quyền chạy liên tục: implement → test → fix → scope → E2E → review → patch → scan → commit, **KHÔNG dừng hỏi giữa chừng**. Ambiguity nhỏ → chọn option an toàn nhất, ghi vào §Design mục "Autonomous Decisions". Chỉ **DỪNG** ở 2 trường hợp: (a) scan bảo mật **[BLOCK]** (secret/PII — người phải rotate/remove); (b) **đổi scope lớn** ngoài plan (cần B re-approve).
 
@@ -223,59 +224,62 @@ inclusion: always
 
 > **ONE op→agent path (hợp nhất):** mọi op → agent đi qua wrapper DUY NHẤT `_agent_factory.py::op_to_agent` cho **CẢ HAI** lane. Classic lane: `team_compose.compose_team_from_analysis` (build + consume `work_chain.CanonicalOpChain`); `team_composer.propose_team` chỉ là **thin shim** gọi `compose_team_from_analysis`. Intake lane: `intake_builder.build_from_mapped` → cùng `op_to_agent`. **KHÔNG mở rộng** đường thứ hai `spec_generator.generate_agent_specs` (LLM free-decompose, chỉ còn sót ở cached-spec heal `routes_teams_propose.py`); chạm phải → route lại qua `op_to_agent`.
 
-### 3.4 Wizard teams/new — INV-1: 5 bước là MỘT workflow, `DraftState` là SoT
+### 3.4 Wizard "Dạy việc" — INV-1: các bước là MỘT workflow, state có MỘT SoT durable
 
-- Wizard là MỘT workflow, KHÔNG phải 5 màn độc lập: `recruit` → `propose` → `orchestrate` → `trial` → `activate` (= `PHASES` trong `draftReducer.ts`). Output step N = input step N+1.
-- **KHÔNG fork theo entry-mode**: chrome step-tab là MỘT `<nav>` bấm-được chung; field `DraftState.entryMode` đã **drop hẳn** (pre-golive, no back-compat). Chat là trợ lý thường trực ở mọi bước, không phải một "mode". *(Op-provenance `entry_mode` 'intake'/'analysis' trong `work_chain`/`OpProvenance` là thứ KHÁC — GIỮ.)*
-- **`DraftState` (`draftReducer.ts`) là SINGLE SOURCE OF TRUTH** cho mọi thứ durable (`analysis → agents + graph → graph edits → trialResults → activationResult`), là WRITER DUY NHẤT (một pure reducer, mọi merge rule sống trong đó — `mergeAgents`, action `TEAM_BUILT`). Persist server-side; re-hydrate qua action `HYDRATE` khi resume.
-- Chain liền mạch + kế thừa từng step. Sửa step sớm → invalidate downstream (`proposeStale`; trial high-water reset khi `PROPOSE`). Tôn trọng nó.
+> **Trạng thái (2026-10-15, TD-0407):** cây FE v2 `services/ui` đã **XOÁ khỏi repo** cùng với bản hiện thực cũ của invariant này (`draftReducer.ts`, `DraftState`, `PHASES`, `mergeAgents`, `TEAM_BUILT`/`HYDRATE`, `proposeStale`). **Wizard "Dạy việc" của v3 = T-4, CHƯA CÓ.** `services/ui-v2` hiện chỉ có **wizard shell Tier-0/1** (`components/wizard/`: `WizardEntry.tsx`, `WizardFlow.tsx`, `WizardShell.tsx`, `wizardTypes.ts`, `wizardResume.ts`, `steps/Step2ReadData…Step5Activated.tsx`) — **KHÔNG** có reducer SoT. Invariant dưới là **RULE mà T-4 phải thoả**, không phải mô tả code đang có.
 
-### 3.5 Wizard — INV-2: MỘT shared op-chain edit surface, dùng ở mọi step
+- Wizard là MỘT workflow, KHÔNG phải N màn độc lập: output step N = input step N+1.
+- **KHÔNG fork theo entry-mode**: chrome step-tab là MỘT `<nav>` bấm-được chung; chat là trợ lý thường trực ở mọi bước, không phải một "mode". *(Op-provenance `entry_mode` 'intake'/'analysis' trong `work_chain`/`OpProvenance` là thứ KHÁC — GIỮ.)*
+- **MỘT state container durable là SINGLE SOURCE OF TRUTH** cho mọi thứ bền (analysis → nhân viên số + graph → graph edits → trial → activation), và là **WRITER DUY NHẤT** (một pure reducer; mọi merge rule sống trong đó). Persist server-side; re-hydrate khi resume (shell hiện có `wizardResume.ts` làm mầm, chưa phải SoT).
+- Chain liền mạch + kế thừa từng step. Sửa step sớm → invalidate downstream (stale flag; trial high-water reset). Tôn trọng nó.
 
-- Op-chain ("Các bước xử lý") sửa qua **MỘT shared, data-agnostic presentational component** `OpChainEditorCore.tsx` + thin per-step **Container** adapter:
-  - *Container Phân tích/intake:* `IntakeOpChainContainer.tsx`.
-  - *Container Đặc tả/per-agent:* `AgentOpChainContainer.tsx` (thay `AgentOpChainView.tsx` **đã xóa**).
-- Shape mapping (op ↔ picker verb, round-trip-safe) sống ở **MỘT shared adapter** `components/builder/agentOpAdapter.ts`.
-- Hai data shape theo step — cùng MỘT core sửa: TRƯỚC khi team build (intake) = `intake.transforms[]` team-wide; SAU khi build (Đề xuất →) = per-agent `agent_spec.operations[]` (chỉ ops của ĐÚNG agent đó — không splice cả team chain).
+### 3.5 Op-chain edit surface — INV-2: nếu có, PHẢI là MỘT shared surface
+
+> **Trạng thái (2026-10-15):** `services/ui-v2` **cố tình KHÔNG có op-chain edit surface** — ADR `docs/adr/adr-v2-experience-layer-no-opchain-surface.html`. Bản hiện thực v2 (`OpChainEditorCore.tsx`, `IntakeOpChainContainer.tsx`, `AgentOpChainContainer.tsx`, `agentOpAdapter.ts`, `OpChainPickers*.tsx`) đã **XOÁ** cùng `services/ui` (TD-0407). Invariant dưới là **điều kiện bắt buộc NẾU** một op-chain surface quay lại (T-4 hoặc sau đó) — không mô tả code đang có. Trong lúc chưa có: op-chain do backend sinh, user sửa qua form nghiệp vụ, KHÔNG dựng editor mới ngoài quy định này.
+
+- Op-chain ("Các bước xử lý") chỉ được sửa qua **MỘT shared, data-agnostic presentational component** + thin per-step **Container** adapter (một container cho intake team-wide, một cho per-skill) — KHÔNG mỗi step một editor.
+- Shape mapping (op ↔ picker verb, round-trip-safe) sống ở **MỘT shared adapter** duy nhất.
+- Hai data shape theo step — cùng MỘT core sửa: TRƯỚC khi team build (intake) = transforms team-wide; SAU khi build = per-skill `operations[]` (chỉ ops của ĐÚNG nhân viên số đó — không splice cả team chain).
 - Form sửa là **surface sửa lỗi của user**: giữ friendly-first. Field kỹ thuật (inputs/outputs/schema/acceptance/raw) thuộc **advanced** disclosure, không bao giờ là surface chính.
-- **Editability GATE = deepEqual round-trip, KHÔNG field-whitelist.** `agentOpAdapter.ts::canEditAsPicker` là **final authority**: picker chỉ hiện khi `raise → no-op edit → lower` tái tạo op **byte-for-byte** (deep-equal, order-sensitive, toàn-`params`). Bất kỳ khác biệt (kể cả BE-default injection như `join_how=inner`) ⇒ read-only (advanced raw editor), KHÔNG silent edit. *(Vì sao: whitelist từng gây silent data corruption — no-op save drop/reorder sibling key.)*
+- **Editability GATE = deepEqual round-trip, KHÔNG field-whitelist.** Picker chỉ hiện khi `raise → no-op edit → lower` tái tạo op **byte-for-byte** (deep-equal, order-sensitive, toàn-`params`). Bất kỳ khác biệt (kể cả BE-default injection như `join_how=inner`) ⇒ read-only (advanced raw editor), KHÔNG silent edit. *(Vì sao: whitelist từng gây silent data corruption — no-op save drop/reorder sibling key.)*
 
 ### 3.6 Wizard anti-pattern CẤM (BLOCK) + conformance gate
 
 **BLOCK:**
-- ❌ Editor op-chain **per-step/per-screen** (component thứ 2/3 sửa op với capability khác core).
-- ❌ "Editor" **chỉ-mô-tả/read-only** nơi user thực sự cần đổi param (key/column/tolerance) → phải dùng core.
-- ❌ **State field song song** nhân bản thứ `DraftState` đã sở hữu — thêm vào reducer hoặc derive, KHÔNG sidecar `useState`.
+- ❌ Editor op-chain **per-step/per-screen** (component thứ 2/3 sửa op với capability khác core) — xem §3.5: hiện ui-v2 KHÔNG có surface nào, nên "thêm một editor" là mở đường mới.
+- ❌ "Editor" **chỉ-mô-tả/read-only** nơi user thực sự cần đổi param (key/column/tolerance) → phải dùng shared core.
+- ❌ **State field song song** nhân bản thứ state container của wizard đã sở hữu — thêm vào reducer hoặc derive, KHÔNG sidecar `useState`.
 - ❌ **Tách một step** khỏi workflow (sửa trong step mà không flow kết quả về qua reducer/server persist).
 - ❌ **Form sửa kỹ-thuật-trước** cho step end-user (raw inputs/outputs/schema làm surface chính).
 - ❌ **Reverse-map op → picker bằng field-whitelist** (phải deepEqual round-trip toàn-`params`).
-- ❌ **Endpoint op-chain mới** khi `/intake/*`, update agent-spec, `/trial` đã đủ.
+- ❌ **Endpoint op-chain mới** khi `/intake/*`, update skill-spec, `/trial` đã đủ.
 
 **Conformance gate (YES tất cả; NO → STOP, fix ở shared/workflow tier):**
-1. UI sửa op-chain đi qua **shared `OpChainEditorCore` + một Container** (reuse `agentOpAdapter`), KHÔNG editor per-step mới?
-2. **`DraftState` là store durable DUY NHẤT** đọc/ghi cho data workflow — không `useState` song song, thay đổi flow về để step sau kế thừa?
-3. Đụng một step → đã verify **chain từng-step vẫn giữ** (output→input; stale/reset honored; resume/`HYDRATE` còn chạy)?
-4. Surface sửa end-user **friendly-first**, field kỹ thuật ở advanced — nhất quán giữa Phân tích / Đề xuất / Đặc tả?
+1. UI sửa op-chain đi qua **MỘT shared core + một Container** (reuse shared adapter), KHÔNG editor per-step mới?
+2. **MỘT state container durable DUY NHẤT** đọc/ghi cho data workflow — không `useState` song song, thay đổi flow về để step sau kế thừa?
+3. Đụng một step → đã verify **chain từng-step vẫn giữ** (output→input; stale/reset honored; resume còn chạy)?
+4. Surface sửa end-user **friendly-first**, field kỹ thuật ở advanced — nhất quán giữa các bước?
 5. **Reuse** endpoint + shared adapter hiện có thay vì mint one-off?
 
-### 3.7 Frontend — token / router / typed-api (áp cho `services/ui`)
+### 3.7 Frontend — token / router / typed-api (áp cho `services/ui-v2`)
 
-**Invariant:** mọi style qua **semantic token**; mọi nav intra-app qua **router**; mọi data qua **typed `lib/api.js` + TanStack Query**; mọi control có **a11y label + focus management**.
+**Invariant:** mọi style qua **semantic token**; mọi nav intra-app qua **router**; mọi data qua **typed client `lib/api.ts` + `lib/http.ts` + TanStack Query**; mọi control có **a11y label + focus management**.
 
 **Anti-pattern CẤM (BLOCK trước commit):**
 
 | Anti-pattern | Severity | Fix |
 |---|---|---|
-| Raw Tailwind palette (`bg-green-500`, `text-blue-700`, `border-gray-200`, `ring/from/to/via-{color}-{n}`) | **P0** | Semantic token (`bg-status-ok-bg`, `text-ink`, `border-line-soft`) |
-| `window.location.href` cho nav intra-app | **P0** | `useNavigate()` (react-router-dom); SSO external redirect OK kèm comment + flag |
-| Raw `fetch()` trong page/component | **P1** | Thêm method vào `lib/api.js`, gọi qua TanStack Query |
-| `(api as any).method()` | **P1** | Thêm typed signature vào `lib/api.js` trước |
+| Raw Tailwind palette (`bg-green-500`, `text-blue-700`, `border-gray-200`, `ring/from/to/via-{color}-{n}`) | **P0** | Semantic token do `src/styles.css` `@theme` sinh (`bg-status-ok-bg`, `text-ink`, `border-line`) |
+| `window.location.href` cho nav intra-app | **P0** | `useNavigate()` (react-router-dom); mục nav khai ở `lib/nav.ts`; SSO external redirect OK kèm comment + flag |
+| Raw `fetch()` trong page/component | **P1** | Thêm method vào `lib/api.ts` (qua `lib/http.ts`), gọi qua TanStack Query |
+| `(api as any).method()` | **P1** | Thêm typed signature vào `lib/api.ts` trước |
 | Thiếu `htmlFor` / `aria-label` | **P1** | Pair `<label htmlFor>` ↔ `<input id>`; icon-only button cần `aria-label` |
 | Modal/drawer không focus trap | **P1** | Tab/Shift+Tab phải cycle trong overlay |
 
-**Conformance gate (trước commit):** diff-scoped `eslint --quiet` (pre-commit gate) **pass**; palette **net-zero**; i18n `en` == `vi` **balanced**. Deviation cần **ADR** — không raw-palette/raw-fetch "tạm thời".
+**Conformance gate (trước commit):** diff-scoped `eslint --quiet` (pre-commit gate) **pass**; palette **net-zero**; `npm run check:fe` (= `lint` + `check:ts` + `check:e2e`) pass. Deviation cần **ADR** — không raw-palette/raw-fetch "tạm thời".
 
-**FE surface — `services/ui` vs `services/ui-v2`:** rule FE trên hiện **chỉ áp cho `services/ui`** (React 19 + Vite, đang chứa wizard teams/new) qua `fileMatchPattern: services/ui/**` của steering frontend cũ; canonical đầy đủ: `docs/conventions/frontend-architecture.md`. Có thêm cây FE mới **`services/ui-v2`** (Vite/React/TS độc lập; portal v2 đang phát triển) — **CHƯA** trong scope rule token/router và **CHƯA** chứa wizard. Khi `ui-v2` thành FE chính → mở rộng scope + port rule sang `ui-v2`.
+**FE surface — `services/ui-v2` là cây FE DUY NHẤT.** `services/ui` (FE v2 legacy, React 19 + Vite, chứa wizard teams/new + op-chain editor) đã **XOÁ khỏi repo này** ngày 2026-10-15 theo quyết định B (TD-0407/TD-0408); bản v2 vẫn còn ở repo `frt-aix-bo`. Rule FE trên nay áp cho **`services/ui-v2`** (Vite + React + TS, Tailwind v4 `@theme` token set R-9, react-router-dom, TanStack Query); canonical đầy đủ: `docs/conventions/frontend-architecture.md`.
+⚠️ **Enforcement hiện chỉ là eslint diff-scoped + `check:fe`:** scanner token repo-wide (`check-fe-tokens.mjs` + `.fe-checks-allowlist.json`) và check PWA là gate **riêng của cây v1** nên đã xoá cùng nó — chạy nguyên trạng trên `ui-v2` cho **470 violation + 34 allowlist quá hạn**, tức không phải port 1:1. Ratchet token cho `ui-v2` còn **nợ: TD-0410**. Tới khi có, luật palette P0 ở trên được giữ bằng review + eslint, KHÔNG có scanner repo-wide. Luật **i18n `en` == `vi` balanced** cũng rời gate: `ui-v2` KHÔNG có cặp i18n JSON (không dùng `react-intl`; copy tiếng Việt đi trực tiếp qua `lib/labels.ts`) ⇒ áp lại ngay khi `ui-v2` có i18n.
 
 ### 3.8 Khi nghi ngờ — hỏi, đừng đoán
 
@@ -292,13 +296,11 @@ Chỗ đặt generic/shared chưa rõ → **HỎI human** (rẻ hơn một lần
 | Intake lane | `services/runtime/ai/intake_builder.py::build_from_mapped` | → cùng `op_to_agent` |
 | Param synthesis / DAG wiring | `services/runtime/ai/_synth_params.py::synthesize_op_params`; `spec_workflow.py::build_workflow_definition` | `synthesize_op_params` tách sang `_synth_params.py` (coherence P2b); `operation_synthesizer.py` VẪN còn (hosts `synthesize_operations` + pending-recording helpers) |
 | Đường LLM free-decompose (KHÔNG mở rộng) | `services/runtime/ai/spec_generator.py::generate_agent_specs`; `services/api/routes_teams_propose.py` | Chỉ còn sót ở cached-spec heal → route lại qua `op_to_agent` |
-| Workflow SoT (wizard) | `services/ui/src/pages-next/teamCreation/draftReducer.ts` | `PHASES`, `DraftState` (SoT), `mergeAgents`, `TEAM_BUILT`/`HYDRATE`, `proposeStale`; `entryMode` đã drop |
-| Shared edit core (presentational) | `services/ui/src/pages-next/teamCreation/OpChainEditorCore.tsx` | Dùng qua Container |
-| Container intake | `services/ui/src/pages-next/teamCreation/IntakeOpChainContainer.tsx` | — |
-| Container per-agent (Đặc tả) | `services/ui/src/components/builder/AgentOpChainContainer.tsx` | Thay `AgentOpChainView.tsx` (đã xóa) |
-| Shared shape-adapter + GATE | `services/ui/src/components/builder/agentOpAdapter.ts` | `canEditAsPicker` (deepEqual round-trip = final authority), `raiseOp`/`lowerVerbBack`; shape mappers tách sang `agentOpAdapterShapes.ts` (chỉ vì guardrail 500-LOC, KHÔNG phải surface thứ 2) |
-| Pickers | `services/ui/src/pages-next/teamCreation/OpChainPickers*.tsx` | — |
-| Host + Đặc tả wiring | `services/ui/src/pages-next/TeamCreation.tsx`; `components/builder/AgentSpecForm.tsx` + `AgentProfilePanel.tsx` | — |
+| Wizard shell (FE, Tier-0/1) | `services/ui-v2/src/components/wizard/` — `WizardEntry.tsx`, `WizardFlow.tsx`, `WizardShell.tsx`, `wizardTypes.ts`, `wizardResume.ts`, `steps/Step2ReadData…Step5Activated.tsx`; host `pages/TeamCreate.tsx` | **Wizard "Dạy việc" đầy đủ = T-4, CHƯA CÓ.** Shell hiện tại **không** có reducer SoT — INV-1 (§3.4) là yêu cầu T-4 phải thoả. SoT cũ `draftReducer.ts::DraftState` đã xoá cùng `services/ui` (TD-0407) |
+| Op-chain edit surface (FE) | — **KHÔNG TỒN TẠI trong `ui-v2` (cố ý)** | ADR `docs/adr/adr-v2-experience-layer-no-opchain-surface.html`. `OpChainEditorCore` / `IntakeOpChainContainer` / `AgentOpChainContainer` / `agentOpAdapter` / `OpChainPickers*` đã xoá cùng `services/ui` (TD-0407). Muốn dựng lại ⇒ tuân INV-2 (§3.5) |
+| Typed API client + data-fetch (FE) | `services/ui-v2/src/lib/api.ts` + `lib/http.ts` + `lib/queryClient.ts` (TanStack Query); SSE `lib/sse.ts` | Mọi data qua đây — KHÔNG raw `fetch()` trong page/component (§3.7) |
+| Router / IA nav (FE) | `services/ui-v2/src/lib/nav.ts` (`NavItem`, `capability` gate) + `App.tsx` routes + `components/AppShell.tsx` | Mọi nav intra-app qua `useNavigate()`; mục nav mới PHẢI có chỗ trong IA (§13.1) |
+| Design token (FE) | `services/ui-v2/src/styles.css` (`@theme`, Tailwind v4 — token set R-9) | Nguồn duy nhất của màu/semantic token; raw palette = P0 (§3.7) |
 | Verify tổng quát (silent-wrong guard) | `services/runtime/ai/_intake_from_example_verify.py`, `_intake_full_validate.py` (golden-gate / R-10) | GIỮ generic, không per-case |
 | FE canonical full rules | `docs/conventions/frontend-architecture.md` | token table, theming, routing, data-fetch, a11y, ADR deviation |
 
@@ -389,7 +391,7 @@ Chỗ đặt generic/shared chưa rõ → **HỎI human** (rẻ hơn một lần
 - ❌ **E2E bằng `uvicorn services.api.app:app` / `kubectl port-forward` / chỉ `pytest`** — bypass ingress + SSE bus + Temporal + MinIO + auth → false-pass. E2E **luôn** qua kind (§5.8).
 - ❌ **Test trước khi `deploy-fast.sh`** — pod vẫn chạy image cũ tới khi restart.
 - ❌ **Đăng ký route kèm prefix `/api/`** trong decorator — ingress strip → unreachable (§5.6).
-- ❌ **Thiếu `.dockerignore` ở repo root** — `services/ui/node_modules` lọt image API/Worker (§5.5).
+- ❌ **Thiếu `.dockerignore` ở repo root** — `services/ui-v2/node_modules` lọt image API/Worker (§5.5).
 - ❌ **Để `AGENTOPS_DEV_AUTH=1` qua merge** — dev auth trong môi trường prod-like = **P0 security**.
 - ❌ **`helm upgrade --wait`** khi chỉ đổi code (không đổi values/template) — treo tới timeout (§5.7).
 - ❌ **Live-patch config trên cluster CI mà KHÔNG mirror vào `env.ci`** — bị revert khi redeploy (§5.10).
@@ -425,12 +427,12 @@ FAST_NO_BUILD=1 ./scripts/deploy-fast.sh # (hoặc --no-build) bỏ docker build
 ```bash
 kubectl port-forward -n ho-agentops-infra pod/postgres-postgresql-0 5433:5432 &
 AGENTOPS_TEST_PG_URL=postgresql://<user>:<pass>@127.0.0.1:5433/agentops .venv/bin/python -m pytest services -x -ra
-cd services/ui && npx vitest run           # FE unit (ui); ui-v2 có suite riêng
+cd services/ui-v2 && npm run test          # FE unit (vitest) — cây FE duy nhất
 ```
 
 ### 5.5 `.dockerignore` (bắt buộc, repo root)
 
-Thiếu → `services/ui/node_modules` (~500MB) + caches lọt vào image API/Worker → rebuild nặng, `kind load` chậm. Loại trừ tối thiểu: `services/ui{,-v2}/node_modules|dist|test-results`, `**/__pycache__`, `**/.venv`, `.pytest_cache`/`.ruff_cache`/`.hypothesis`, `services/tests`, `**/*.sqlite|*.db`, `.git`/`.kiro`/`.claude`, `docs`/`*.md`, `sample_data`. Verify sau sửa: `docker images | grep agentops`.
+Thiếu → `services/ui-v2/node_modules` (~500MB) + caches lọt vào image API/Worker → rebuild nặng, `kind load` chậm. Loại trừ tối thiểu: `services/ui-v2/node_modules|dist|test-results|playwright-report|.vite|coverage`, `**/__pycache__`, `**/.venv`, `.pytest_cache`/`.ruff_cache`/`.hypothesis`, `services/tests`, `**/*.sqlite|*.db`, `.git`/`.kiro`/`.claude`, `docs`/`*.md`, `sample_data`. Verify sau sửa: `docker images | grep agentops`.
 
 ### 5.6 Routing — ingress strip `/api`
 
@@ -668,7 +670,7 @@ helm rollback agentops-api <REVISION> -n ho-agentops                   # nếu �
 6. **Tech-freshness** — Context7 + verify resolve thật (§8.4).
 7. **Infrastructure** (§5) — PG-only (không SQLite/mock/file-state đọc runtime); artifact→MinIO; migration idempotent (`IF NOT EXISTS`); `TIMESTAMPTZ` UTC; soft-delete không hard delete.
 8. **Code-health** — §6 (size/config/DRY/except/metric).
-9. **Frontend** (nếu đụng `services/ui`, §3.7) — semantic token; router `useNavigate`; typed `lib/api` + TanStack Query; a11y; i18n en==vi balanced; 1 shared `OpChainEditorCore`; `.tsx` > 300 LOC → tách.
+9. **Frontend** (nếu đụng `services/ui-v2`, §3.7) — semantic token (`styles.css` `@theme`); router `useNavigate` + `lib/nav.ts`; typed `lib/api.ts`/`lib/http.ts` + TanStack Query; a11y; `.tsx` > 300 LOC → tách.
 10. **Tests chạy THẬT** (dán số liệu): backend PG-only `pytest` (cần `AGENTOPS_TEST_PG_URL`, §5); FE `npx vitest run` + `npx tsc --noEmit`; migration chạy 2 lần không lỗi.
 11. **Security scan** trước commit (`secret-scan.sh`, không `--no-verify`) → §9.
 

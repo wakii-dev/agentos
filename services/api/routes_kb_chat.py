@@ -44,7 +44,7 @@ from .auth import Principal, require_permission, tenant_of
 from .rate_limit_redis import quota_guard
 from services.runtime.knowledge import metrics as kb_metrics
 
-logger = logging.getLogger("agentops.api.routes_kb_chat")
+logger = logging.getLogger("agentos.api.routes_kb_chat")
 
 router = APIRouter(tags=["kb-chat"])
 

@@ -135,7 +135,7 @@ def test_builder_puts_valid_rows_behind_a_guarded_human_gate():
     assert "report_exceptions" in (gate.get("depends_on") or [])
     main = steps["report_output"]
     assert "gate_exceptions" in (main.get("depends_on") or [])
-    op = main["config"]["agent_spec"]["operations"][0]
+    op = main["config"]["skill_spec"]["operations"][0]
     assert op["input_ref"] == "check_exceptions_valid"
 
 

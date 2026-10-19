@@ -21,15 +21,15 @@
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: agentops-kb-slo-alerts
-  namespace: ho-agentops
+  name: agentos-kb-slo-alerts
+  namespace: agentos
   labels:
     release: kube-prometheus-stack
-    app.kubernetes.io/part-of: agentops
+    app.kubernetes.io/part-of: agentos
     role: slo
 spec:
   groups:
-    - name: agentops-kb-slo.availability
+    - name: agentos-kb-slo.availability
       rules:
         - alert: KbAvailabilityFastBurn
           expr: |
@@ -37,7 +37,7 @@ spec:
             and on()
             (slo:kb_availability:bad_ratio_rate5m > 0.0144)
           for: 2m
-          labels: {severity: critical, slo: availability, service: agentops-kb}
+          labels: {severity: critical, slo: availability, service: agentos-kb}
           annotations:
             summary: "KB availability error budget burning FAST (R-3)"
             description: "Error ratio >1.44% over 1h and 5m (14.4× the 99.9% budget). ~2% of the 30-day budget will burn in 1h."
@@ -47,11 +47,11 @@ spec:
             and on()
             (slo:kb_availability:bad_ratio_rate30m > 0.006)
           for: 15m
-          labels: {severity: warning, slo: availability, service: agentops-kb}
+          labels: {severity: warning, slo: availability, service: agentos-kb}
           annotations:
             summary: "KB availability error budget burning (R-3)"
             description: "Error ratio >0.6% over 6h and 30m (6× the 99.9% budget)."
-    - name: agentops-kb-slo.ttft
+    - name: agentos-kb-slo.ttft
       rules:
         - alert: KbTTFTFastBurn
           expr: |
@@ -59,7 +59,7 @@ spec:
             and on()
             (slo:kb_ttft:bad_ratio_rate5m > 0.144)
           for: 2m
-          labels: {severity: critical, slo: ttft, service: agentops-kb}
+          labels: {severity: critical, slo: ttft, service: agentos-kb}
           annotations:
             summary: "KB TTFT (time-to-first-frame) SLO burning FAST (R-1)"
             description: ">14.4% of turns slower than 2.0s to first frame over 1h and 5m (14.4× the 99% budget)."
@@ -69,11 +69,11 @@ spec:
             and on()
             (slo:kb_ttft:bad_ratio_rate30m > 0.06)
           for: 15m
-          labels: {severity: warning, slo: ttft, service: agentops-kb}
+          labels: {severity: warning, slo: ttft, service: agentos-kb}
           annotations:
             summary: "KB TTFT SLO burning (R-1)"
             description: ">6% of turns slower than 2.0s to first frame over 6h and 30m (6× the 99% budget)."
-    - name: agentops-kb-slo.full
+    - name: agentos-kb-slo.full
       rules:
         - alert: KbFullLatencyFastBurn
           expr: |
@@ -81,7 +81,7 @@ spec:
             and on()
             (slo:kb_full:bad_ratio_rate5m > 0.72)
           for: 2m
-          labels: {severity: critical, slo: full_answer, service: agentops-kb}
+          labels: {severity: critical, slo: full_answer, service: agentos-kb}
           annotations:
             summary: "KB full-answer latency SLO burning FAST (R-2)"
             description: ">72% of turns slower than 8.0s over 1h and 5m (14.4× the 95% budget)."
@@ -91,17 +91,17 @@ spec:
             and on()
             (slo:kb_full:bad_ratio_rate30m > 0.30)
           for: 15m
-          labels: {severity: warning, slo: full_answer, service: agentops-kb}
+          labels: {severity: warning, slo: full_answer, service: agentos-kb}
           annotations:
             summary: "KB full-answer latency SLO burning (R-2)"
             description: ">30% of turns slower than 8.0s over 6h and 30m (6× the 95% budget)."
-    - name: agentops-kb-slo.error-and-backpressure
+    - name: agentos-kb-slo.error-and-backpressure
       rules:
         # R-4: raw error rate < 0.5% at target peak (direct threshold, sustained).
         - alert: KbErrorRateHigh
           expr: slo:kb_availability:bad_ratio_rate5m > 0.005
           for: 10m
-          labels: {severity: warning, slo: error_rate, service: agentops-kb}
+          labels: {severity: warning, slo: error_rate, service: agentos-kb}
           annotations:
             summary: "KB error rate above 0.5% (R-4)"
             description: "5m error ratio is {{ $value | humanizePercentage }} (threshold 0.5%)."
@@ -109,7 +109,7 @@ spec:
         - alert: KbBackpressureBusyHigh
           expr: slo:kb_backpressure:busy_ratio_rate5m > 0.01
           for: 10m
-          labels: {severity: warning, slo: backpressure, service: agentops-kb}
+          labels: {severity: warning, slo: backpressure, service: agentos-kb}
           annotations:
             summary: "KB backpressure 'busy' rejections above 1% of turns (R-6)"
             description: "LLM admission/semaphore is rejecting {{ $value | humanizePercentage }} of turns (threshold 1%). Expect more 'Em đang bận' replies — add capacity or raise the concurrency ceiling."

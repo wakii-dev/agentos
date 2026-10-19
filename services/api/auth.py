@@ -1,9 +1,9 @@
 """Authentication.
 
-When AGENTOPS_DEV_AUTH=1 (default for tests/dev): issue HS256 dev tokens from
+When AGENTOS_DEV_AUTH=1 (default for tests/dev): issue HS256 dev tokens from
 seeded users via POST /auth/login.
 
-When AGENTOPS_DEV_AUTH=0 (prod): validate Bearer JWT against Keycloak JWKS
+When AGENTOS_DEV_AUTH=0 (prod): validate Bearer JWT against Keycloak JWKS
 (``settings.keycloak_jwks_url``), issuer (``settings.keycloak_issuer``).
 """
 from __future__ import annotations
@@ -17,17 +17,17 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from .auth_keycloak import keycloak_grant
 from .config import (DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE,
-                     get_browser_worker_token, get_keycloak_internal_url,
-                     settings)
+                     get_browser_worker_token, settings)
 
 
 # Closed-set role inventory — ADR-0006 §Decision item 1.
 # This MUST be the authoritative source: every role string accepted by
 # ``require_role(...)`` is validated against this set at decorator-construction
 # time. The Keycloak realm export (``infra/keycloak/realm-export.json``) MUST
-# carry the exact same role list. FE checks (``services/ui/src/hooks/
-# useBuilderRBAC.ts`` etc.) MUST use these exact strings.
+# carry the exact same role list. Any FE permission check MUST use these exact
+# strings (the legacy v2 FE's RBAC hooks did; that tree was deleted by TD-0407).
 #
 # Added in Wave 3 (Stream C, Option C2 — see
 # ``docs/plans/rbac-sse-gap-closure-plan.html`` §2.4 + §3): ``workflow.publish``
@@ -46,7 +46,7 @@ VALID_ROLES: frozenset[str] = frozenset({
     "builder.tax",
     # SoT-migration B1 (RBAC drift reconcile): roles that exist in the Keycloak
     # realm export (``infra/keycloak/realm-export.json``) and/or are referenced
-    # as an agent ``owner_role`` but were missing here — any ``require_role(...)``
+    # as a worker ``owner_role`` but were missing here — any ``require_role(...)``
     # naming one would have crashed the API at import. VALID_ROLES MUST be a
     # superset of the realm roles (the prod RBAC source of truth). See spec
     # ``docs/specs/config-sot-migration-program.html`` §2 B1.
@@ -54,8 +54,8 @@ VALID_ROLES: frozenset[str] = frozenset({
     "hr.operator",
     "hr.approver",
     "hr.auditor",
-    # Referenced as an agent owner_role (bank_reconciliation personas) in
-    # ``services/runtime/agents/bootstrap_enterprise.py``.
+    # Referenced as a worker owner_role (bank_reconciliation personas) in
+    # ``services/runtime/workers/bootstrap_enterprise.py``.
     "finance.bank_ops",
     # Domain-pack onboarding — LEGAL pack (spec
     # ``docs/specs/domain-pack-onboarding.html``). These are the CODE HALF of the
@@ -102,15 +102,15 @@ class Principal:
     name: str
     roles: list[str]
     groups: list[str]
-    # R-03: distinguish human (UI) vs service (agent runtime, client-credentials)
-    # principals. Service tokens carry an agent_id/workflow_id claim and are the
-    # only ones allowed to read sessions bound to that agent.
+    # R-03: distinguish human (UI) vs service (worker runtime, client-credentials)
+    # principals. Service tokens carry a worker_id/workflow_id claim and are the
+    # only ones allowed to read sessions bound to that worker.
     kind: str = "human"
-    agent_id: str | None = None
+    worker_id: str | None = None
     # Stage 3H: the tenant (chain, e.g. fptshop / long_chau) this identity
     # belongs to — the HARD isolation boundary. Sourced ONLY from the verified
     # token's `chain` claim, never the username. None for service principals
-    # (they are scoped by agent↔session binding, not tenant) and for human
+    # (they are scoped by worker↔session binding, not tenant) and for human
     # tokens that carry no chain (rejected at tenant_of()).
     tenant_id: str | None = None
     # KB applicability scope (spec kb-policy-chatbot R-17/R-18, ADR-0054 §3): the
@@ -144,7 +144,7 @@ def tenant_of(p: "Principal") -> str:
     identity's chain claim. A human token with no chain is rejected (403) rather
     than silently falling back to the username (the old behaviour, which made
     cross-user/admin isolation incoherent). Service principals never call this —
-    they read by agent↔session binding, not tenant scope."""
+    they read by worker↔session binding, not tenant scope."""
     tid = getattr(p, "tenant_id", None)
     if not tid:
         raise HTTPException(403, {"error": "NO_TENANT",
@@ -155,13 +155,18 @@ def tenant_of(p: "Principal") -> str:
 bearer = HTTPBearer(auto_error=False)
 
 
+#: Dev-token lifetime (s), also reported as ``expires_in`` so the BFF sees ONE
+#: response shape from both branches of ``login``.
+DEV_TOKEN_TTL_S = 8 * 3600
+
+
 def make_dev_token(username: str) -> str:
     user = SEED_USERS.get(username)
     if not user:
         raise HTTPException(401, "unknown user")
     now = int(time.time())
     claims = {
-        "iss": "agentops-dev",
+        "iss": "agentos-dev",
         "aud": KEYCLOAK_AUDIENCE,
         "sub": username,
         "preferred_username": username,
@@ -174,51 +179,40 @@ def make_dev_token(username: str) -> str:
         # this is an empty list unless a test/dev user adds `departments`.
         "departments": list(user.get("departments") or []),
         "iat": now,
-        "exp": now + 8 * 3600,
+        "exp": now + DEV_TOKEN_TTL_S,
     }
     return jwt.encode(claims, JWT_DEV_SECRET, algorithm="HS256")
+
+
+def _grant(form: dict[str, str], denied: str) -> dict:
+    """Keycloak grant → the ONE login/refresh response shape.
+
+    ``refresh_token`` + ``expires_in`` pass THROUGH so the BFF can renew before
+    expiry (TD-0436: without them a web session outlived its 5-minute token and
+    ``/bff/auth/session`` said "signed in" while every data call 401'd). Both
+    stay server-to-server and never reach a browser (ADR-0068 §1).
+    """
+    data, claims = keycloak_grant(form, denied)
+    fallback = form.get("username", "")
+    return {
+        "access_token": data["access_token"],
+        **{k: data[k] for k in ("refresh_token", "expires_in") if data.get(k)},
+        "user": {
+            "username": claims.get("preferred_username", fallback),
+            "email": claims.get("email", ""),
+            "name": claims.get("name", fallback),
+            "roles": _extract_roles(claims),
+            "groups": claims.get("groups", []),
+        },
+    }
 
 
 def login(username: str, password: str) -> dict:
     # When Keycloak is configured, proxy login via ROPC so the UI gets a real
     # Keycloak token (RS256, with kid) that the API can verify via JWKS.
     if not DEV_AUTH:
-        import httpx
-        # Internal URL for server-to-Keycloak calls (cluster DNS), separate from
-        # issuer claim string which must match what tokens are issued with.
-        kc_internal = get_keycloak_internal_url(default=settings.keycloak_issuer)
-        token_url = f"{kc_internal}/protocol/openid-connect/token"
-        try:
-            r = httpx.post(token_url, data={
-                "grant_type": "password",
-                "client_id": "agentops-web",
-                "username": username,
-                "password": password,
-            }, timeout=10.0)
-        except Exception as exc:
-            raise HTTPException(503, f"keycloak unreachable: {exc}")
-        if r.status_code != 200:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
-        data = r.json()
-        # Decode for profile (without verifying since API will verify on each call)
-        # SAFETY: This decode is intentionally unverified because the token was JUST
-        # obtained from Keycloak via ROPC in the lines above. We only extract claims
-        # for the login response. All subsequent API calls verify via JWKS.
-        # DO NOT copy this pattern for token validation elsewhere.
-        try:
-            claims = jwt.decode(data["access_token"], options={"verify_signature": False})
-        except Exception:
-            claims = {}
-        return {
-            "access_token": data["access_token"],
-            "user": {
-                "username": claims.get("preferred_username", username),
-                "email": claims.get("email", ""),
-                "name": claims.get("name", username),
-                "roles": _extract_roles(claims),
-                "groups": claims.get("groups", []),
-            },
-        }
+        return _grant({"grant_type": "password", "username": username,
+                       "password": password}, "invalid credentials")
     user = SEED_USERS.get(username)
     if not user or user["password"] != password:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
@@ -226,6 +220,7 @@ def login(username: str, password: str) -> dict:
     return {
         "access_token": token,
         "token_type": "bearer",
+        "expires_in": DEV_TOKEN_TTL_S,
         "user": {
             "username": username,
             "email": user["email"],
@@ -234,6 +229,20 @@ def login(username: str, password: str) -> dict:
             "groups": user["groups"],
         },
     }
+
+
+def refresh(refresh_token: str) -> dict:
+    """Renew an access token from a refresh token (TD-0436) — same client that
+    issued it, so Keycloak keeps owning the session's real lifetime.
+
+    Dev auth has no authorization server to refresh against (its token already
+    lives as long as a BFF session), so it refuses LOUDLY rather than mint a
+    second kind of credential nobody validates.
+    """
+    if DEV_AUTH:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "refresh unsupported for dev auth")
+    return _grant({"grant_type": "refresh_token",
+                   "refresh_token": refresh_token}, "invalid refresh token")
 
 
 def _decode_dev(token: str) -> dict:
@@ -279,10 +288,10 @@ def _decode_keycloak(token: str) -> dict:
 
 # ── Role + tenant-claim extraction (own-realm + shared ain-* realm ready) ─────
 # Roles may arrive from THREE places depending on token source — we UNION all so
-# the SAME code serves local dev, the legacy ho-agentops realm, AND the shared
+# the SAME code serves local dev, the legacy ho-agentos realm, AND the shared
 # ain-* realm with zero per-env branching:
 #   • dev token         → top-level ``roles``
-#   • ho-agentops realm → ``realm_access.roles`` (legacy realm roles)
+#   • ho-agentos realm → ``realm_access.roles`` (legacy realm roles)
 #   • ain-* shared realm → CLIENT roles under ``resource_access[<client>].roles``
 #     (app roles are client-scoped in the shared realm, not realm roles — avoids
 #      colliding with other apps' roles and polluting the shared realm).
@@ -351,10 +360,10 @@ def principal_from_claims(claims: dict) -> "Principal":
     """The ONE canonical claims→Principal mapping — used by EVERY auth entry point
     (HTTP ``current_principal`` / ``current_principal_or_token`` + all WebSocket
     authenticators). Centralizes the shared-realm role + tenant + kind extraction so
-    a realm/role-model change is made in exactly ONE place. (The ho-agentops→ain-dev
+    a realm/role-model change is made in exactly ONE place. (The ho-agentos→ain-dev
     migration originally broke recording precisely because this logic was duplicated
     across 3 sites and only 1 was updated — see docs/_handoff/keycloak-ain-realm-migration.md §9.)"""
-    kind, agent_id = _principal_kind(claims)
+    kind, worker_id = _principal_kind(claims)
     return Principal(
         username=claims.get("preferred_username") or claims.get("sub", "unknown"),
         email=claims.get("email", ""),
@@ -362,7 +371,7 @@ def principal_from_claims(claims: dict) -> "Principal":
         roles=_extract_roles(claims),
         groups=list(claims.get("groups", []) or []),
         kind=kind,
-        agent_id=agent_id,
+        worker_id=worker_id,
         tenant_id=_derive_chain(claims),
         departments=_extract_departments(claims),
     )
@@ -386,17 +395,17 @@ def current_principal(
 def _principal_kind(claims: dict) -> tuple[str, str | None]:
     """Classify a token as human vs service (R-03).
 
-    The agent runtime authenticates via the Keycloak ``agentops-runtime``
-    client-credentials grant; its token carries an ``agent_id`` claim (custom
-    protocol mapper) and ``azp == 'agentops-runtime'``. Such tokens may only
-    read sessions bound to that agent.
+    The worker runtime authenticates via the Keycloak ``agentos-runtime``
+    client-credentials grant; its token carries an ``worker_id`` claim (custom
+    protocol mapper) and ``azp == 'agentos-runtime'``. Such tokens may only
+    read sessions bound to that worker.
     """
-    agent_id = claims.get("agent_id")
+    worker_id = claims.get("worker_id")
     azp = claims.get("azp") or claims.get("client_id") or ""
     # Stage 3I: the runtime authenticates via per-chain confidential clients
-    # (agentops-runtime / agentops-runtime-<chain>) — all classified as service.
-    if agent_id or azp == "agentops-runtime" or azp.startswith("agentops-runtime-"):
-        return "service", agent_id
+    # (agentos-runtime / agentos-runtime-<chain>) — all classified as service.
+    if worker_id or azp == "agentos-runtime" or azp.startswith("agentos-runtime-"):
+        return "service", worker_id
     return "human", None
 
 
@@ -488,14 +497,14 @@ def require_permission(permission_key: str):
 
 
 def require_service_principal(p: Principal = Depends(current_principal)) -> Principal:
-    """FastAPI dependency: only the agent-runtime service principal (R-03).
+    """FastAPI dependency: only the worker-runtime service principal (R-03).
 
     A service principal is a Keycloak client-credentials token from the
-    ``agentops-runtime`` client (``azp == 'agentops-runtime'`` →
+    ``agentos-runtime`` client (``azp == 'agentos-runtime'`` →
     ``Principal.kind == 'service'``). Human tokens are rejected.
     """
     if not p.is_service:
-        raise HTTPException(403, "requires the agentops-runtime service principal")
+        raise HTTPException(403, "requires the agentos-runtime service principal")
     return p
 
 

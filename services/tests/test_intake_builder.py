@@ -7,7 +7,7 @@ Covers, per the task brief:
     a green build ⇒ no build-hard issue) — end-to-end through map_intake → build.
   * A PORTAL source yields a ``fetch`` op (browser-recording replay) + a DECLARED
     login session — NOT an upload; the recording starts as the pending sentinel.
-  * A FILE source binds as a run-form UPLOAD on a WIRED ingest agent (R-02 option b),
+  * A FILE source binds as a run-form UPLOAD on a WIRED ingest skill (R-02 option b),
     surfaced to the definition's top-level ``inputs`` — NO orphan node (every node has
     an incoming or outgoing edge), and its run-upload resolves correctly (NOT mis-wired
     to the portal output by the sole-dependency heuristic).
@@ -59,7 +59,7 @@ def _steps_by_id(definition: dict) -> dict[str, dict]:
 
 
 def _spec_of(step: dict) -> dict:
-    return (step.get("config") or {}).get("agent_spec") or {}
+    return (step.get("config") or {}).get("skill_spec") or {}
 
 
 def _stable(definition: dict) -> str:
@@ -86,14 +86,14 @@ def test_example_builds_contract_valid_definition():
     assert contract_validate(definition, required_sessions=sessions) == []
 
 
-def test_example_decomposes_into_the_expected_agent_chain():
+def test_example_decomposes_into_the_expected_skill_chain():
     _, _, res = _build_example()
     steps = _steps_by_id(res["definition"])
 
     # portal-fetch + file-ingest + join + group + derive + filter + report. With
     # derive now built (derive_column), the FULL đối-soát chain is emitted.
-    assert "cong_bi" in steps                  # portal fetch agent
-    assert "file_cqt" in steps                 # file ingest agent
+    assert "cong_bi" in steps                  # portal fetch skill
+    assert "file_cqt" in steps                 # file ingest skill
     assert "transform_0_join" in steps         # join → merge
     assert "transform_1_group" in steps        # group → aggregate
     assert "transform_2_derive" in steps       # derive → derive_column
@@ -215,8 +215,8 @@ def test_portal_source_yields_fetch_op_and_declared_session():
     portal = _steps_by_id(definition)["cong_bi"]
     spec = _spec_of(portal)
 
-    # A fetch agent (recording replay), NOT a form_upload.
-    assert spec["archetype"] == "fetch"
+    # A fetch skill (recording replay), NOT a form_upload.
+    assert spec["skill_type"] == "fetch"
     assert spec["inputs"] == []  # a source root has no upstream input
     fetch_ops = [o for o in spec["operations"] if o["kind"] == "fetch"]
     assert len(fetch_ops) == 1
@@ -230,7 +230,7 @@ def test_portal_source_yields_fetch_op_and_declared_session():
     # browser_replay requirement (pending until taught), so the contract gate's
     # UNDECLARED_SESSION never trips for the eventual real replay.
     sessions = derive_required_sessions(definition)
-    portal_sessions = [s for s in sessions if s.get("agent_id") == "cong_bi"]
+    portal_sessions = [s for s in sessions if s.get("skill_id") == "cong_bi"]
     assert len(portal_sessions) == 1
     assert portal_sessions[0]["kind"] == "browser_replay"
     assert portal_sessions[0]["pending"] is True
@@ -253,11 +253,11 @@ def test_file_source_binds_as_run_input_not_orphan_node():
     definition = res["definition"]
     steps = _steps_by_id(definition)
 
-    # The file source is a WIRED ingest agent (R-02 option b): bound input + wired
+    # The file source is a WIRED ingest skill (R-02 option b): bound input + wired
     # output — NOT a standalone receiver. Its upload surfaces on the run form.
     ingest = steps["file_cqt"]
     spec = _spec_of(ingest)
-    assert spec["archetype"] == "form_upload"
+    assert spec["skill_type"] == "form_upload"
     upload_inputs = [i for i in spec["inputs"] if i.get("source") == "upload"]
     assert len(upload_inputs) == 1
     upload_name = upload_inputs[0]["name"]
@@ -431,7 +431,12 @@ def test_join_derive_filter_chain_report_consumes_terminal_filter():
     report = steps["report_output"]
     report_op = _spec_of(report)["operations"][0]
     assert report_op["input_ref"] == "transform_2_filter_out"
-    assert report["inputs"] == {"transform_2_filter_out": "${transform_2_filter_out}"}
+    # Data input is exactly the terminal output; the only other key is the optional
+    # fetch-receipt pass-through that spec_workflow adds to every single-dep step.
+    assert report["inputs"] == {
+        "transform_2_filter_out": "${transform_2_filter_out}",
+        "_fetch_receipt": "${transform_2_filter.fetch_receipt?}",
+    }
 
     # The edge into the report comes from the filter node, and the filter is fed by derive
     # (the chain is linear + topologically coherent: join → derive → filter → report).
@@ -586,7 +591,7 @@ def test_join_without_join_key_returns_issue_not_crash():
     assert res["ok"] is False
     assert "definition" not in res
     # Issue-1: the user-facing issues are FRIENDLY VI — NO raw "GRAPH_INVALID" / "join_key"
-    # / ${refs} / agent_ids leak. A join missing its key maps to the "chọn cột … khớp" line.
+    # / ${refs} / skill_ids leak. A join missing its key maps to the "chọn cột … khớp" line.
     assert res["issues"]
     joined = " ".join(res["issues"])
     assert "GRAPH_INVALID" not in joined and "join_key" not in joined
@@ -753,7 +758,7 @@ def test_build_failure_humanizer_maps_codes_to_friendly_lines():
     from services.runtime.ai.contract_validator import humanize_issue, CODE_MISSING_OP_PARAM
 
     # The gate embeds the FRIENDLY message per hard issue; the humanizer must surface the
-    # precise per-param friendly line (and never the code / op path / agent id).
+    # precise per-param friendly line (and never the code / op path / skill id).
     raw = (
         "contract validation failed: "
         f"MISSING_OP_PARAM at step:transform_0_join:op:op_join_0: "
@@ -775,12 +780,12 @@ def test_build_failure_humanizer_unknown_text_degrades_to_generic():
     assert lines[0].startswith("Cấu hình luồng") or "không hợp lệ" in lines[0]
 
 
-def test_friendly_spec_issue_names_step_label_not_agent_id():
+def test_friendly_spec_issue_names_step_label_not_skill_id():
     from services.runtime.ai.intake_builder import _friendly_spec_issue
 
-    msg = _friendly_spec_issue({"agent_id": "transform_2_reconcile", "name": "Bước đối soát"})
+    msg = _friendly_spec_issue({"skill_id": "transform_2_reconcile", "name": "Bước đối soát"})
     assert "Bước đối soát" in msg
-    # NEVER the agent_id / op path.
+    # NEVER the skill_id / op path.
     assert "transform_2_reconcile" not in msg and "operations/" not in msg
 
 
@@ -807,10 +812,10 @@ def _multi_output_intake(outputs: list[dict]) -> dict:
 
 
 def _report_steps(definition: dict) -> list[dict]:
-    """Every built ``report`` agent step, in definition order."""
+    """Every built ``report`` skill step, in definition order."""
     return [
         s for s in definition["steps"]
-        if (_spec_of(s).get("archetype") == "report")
+        if (_spec_of(s).get("skill_type") == "report")
     ]
 
 
@@ -833,7 +838,7 @@ def test_three_outputs_build_three_wired_report_steps_all_consuming_terminal():
     reports = _report_steps(definition)
     assert len(reports) == 3, [s["id"] for s in reports]
 
-    # Each report is a DISTINCT, indexed agent/op id (no collision).
+    # Each report is a DISTINCT, indexed skill/op id (no collision).
     report_ids = {s["id"] for s in reports}
     assert report_ids == {"report_output_0", "report_output_1", "report_output_2"}
 
@@ -845,7 +850,10 @@ def test_three_outputs_build_three_wired_report_steps_all_consuming_terminal():
         # Every report consumes the SAME terminal transform output.
         assert op["kind"] == "report"
         assert op["input_ref"] == terminal_ref
-        assert step["inputs"] == {terminal_ref: "${" + terminal_ref + "}"}
+        assert step["inputs"] == {
+            terminal_ref: "${" + terminal_ref + "}",
+            "_fetch_receipt": "${transform_0_join.fetch_receipt?}",
+        }
         # And is wired by a real edge from the terminal node (a fan-out).
         assert {"source": "transform_0_join", "target": step["id"]} in definition["edges"]
         delivery = op["params"]["deliverables"][0]
@@ -863,9 +871,9 @@ def test_three_outputs_build_three_wired_report_steps_all_consuming_terminal():
 
 
 def test_three_report_specs_are_schema_valid():
-    # Each fanned-out report agent_spec must itself pass validate_agent_spec (the build's
+    # Each fanned-out report skill_spec must itself pass validate_skill_spec (the build's
     # second gate would have refused otherwise, but assert it directly for the contract).
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.specs.validator import validate_skill_spec
 
     intake = _multi_output_intake([
         {"name": "A", "format": "xlsx", "description": "a"},
@@ -876,12 +884,12 @@ def test_three_report_specs_are_schema_valid():
     res = build_from_mapped(intake, mapped, tenant_id=TENANT, name="3 spec")
     assert res["ok"] is True, res.get("issues")
     for step in _report_steps(res["definition"]):
-        result = validate_agent_spec(_spec_of(step))
+        result = validate_skill_spec(_spec_of(step))
         assert result.ok, [f"{e.path}: {e.message}" for e in result.errors]
 
 
 def test_single_output_unchanged_back_compat():
-    # BACK-COMPAT: a lone output keeps the HISTORIC ids/shape — agent_id ``report_output``,
+    # BACK-COMPAT: a lone output keeps the HISTORIC ids/shape — skill_id ``report_output``,
     # op/output ``report_file`` — byte-identical to the pre-multi-output build.
     intake = _multi_output_intake([
         {"name": "Báo cáo lệch", "format": "xlsx", "description": "Các dòng lệch."},
@@ -920,7 +928,7 @@ def test_output_columns_are_lowered_to_exact_report_projection():
 
 def test_example_single_output_remains_report_output_id():
     # The tax-recon example() declares ONE output — its report step id stays the historic
-    # ``report_output`` (this is what test_example_decomposes_into_the_expected_agent_chain
+    # ``report_output`` (this is what test_example_decomposes_into_the_expected_skill_chain
     # and the run-path callers rely on). Guard it stays back-compat after the fan-out.
     _, _, res = _build_example()
     steps = _steps_by_id(res["definition"])
@@ -1042,7 +1050,7 @@ def test_branched_dag_example_is_buildable():
     # The two branch filters each read their OWN source; the reconcile fans both in.
     assert set(steps["transform_2_reconcile"]["depends_on"]) == {"transform_0_filter", "transform_1_filter"}
     # The reconcile key reached the op as a one-element list (NOT char-split).
-    recon_spec = (steps["transform_2_reconcile"].get("config") or {}).get("agent_spec") or {}
+    recon_spec = (steps["transform_2_reconcile"].get("config") or {}).get("skill_spec") or {}
     recon_key = recon_spec["operations"][0]["params"].get("key")
     assert recon_key == ["Số HĐ"], recon_key
 

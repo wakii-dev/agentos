@@ -21,7 +21,7 @@
  *       1 otherwise. (W4.1 hardened from warn-only W2.2.)
  *
  * Env:
- *   AGENTOPS_BE_AUTH_TEST_FAKE_ENDPOINT="METHOD /path"  (test hook;
+ *   AGENTOS_BE_AUTH_TEST_FAKE_ENDPOINT="METHOD /path"  (test hook;
  *     inserts a synthetic unauth endpoint at scan time so self-tests can
  *     verify mandatory-mode failure without modifying app.py.)
  *
@@ -164,7 +164,7 @@ for (let i = 0; i < lines.length; i++) {
 }
 
 // Test hook: inject a synthetic endpoint without touching app.py.
-const fakeEndpoint = process.env.AGENTOPS_BE_AUTH_TEST_FAKE_ENDPOINT;
+const fakeEndpoint = process.env.AGENTOS_BE_AUTH_TEST_FAKE_ENDPOINT;
 if (fakeEndpoint) {
   const parts = fakeEndpoint.trim().split(/\s+/);
   if (parts.length === 2) {
@@ -172,7 +172,7 @@ if (fakeEndpoint) {
     console.log(`[be-auth] TEST HOOK — synthetic unauth endpoint injected: ${method} ${path}`);
     recordEndpoint(method.toUpperCase(), path, -1);
   } else {
-    console.warn('[be-auth] AGENTOPS_BE_AUTH_TEST_FAKE_ENDPOINT must be "METHOD /path"; ignoring.');
+    console.warn('[be-auth] AGENTOS_BE_AUTH_TEST_FAKE_ENDPOINT must be "METHOD /path"; ignoring.');
   }
 }
 

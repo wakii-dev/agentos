@@ -23,7 +23,7 @@ from typing import Any
 from services.runtime import cache as _cache
 from services.runtime import redis_keys as rk
 
-logger = logging.getLogger("agentops.runtime.ai.answer_cache_semantic")
+logger = logging.getLogger("agentos.runtime.ai.answer_cache_semantic")
 
 #: Hard cap on candidates scanned per lookup — the scope set is small in practice
 #: and this is an off-by-default path, but the bound keeps a pathological scope

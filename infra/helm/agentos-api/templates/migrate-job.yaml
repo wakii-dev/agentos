@@ -1,0 +1,84 @@
+{{- /*
+  GATED schema-migration Job — runs `python -m services.runtime.migrate` as a Helm
+  pre-install/pre-upgrade hook. Helm runs this BEFORE rolling the app Deployment and
+  WAITS for it to complete; a non-zero exit fails the `helm upgrade`, so the app is
+  never rolled onto a stale/incompatible schema (the UndefinedColumn class of bug).
+  This is the authoritative migrate path; boot-time migration stays as a fallback.
+  Design: docs/specs/db-migration-on-deploy.html.
+
+  NOTE on `pre-install` ordering: this hook references `{release}-secret` (carries
+  AGENTOS_DB_URL). On `pre-upgrade` that Secret already exists from the prior
+  release, so `secretRef` resolves — this is the recurring deploy case the spec
+  targets (a drifted EXISTING DB). On a truly FIRST-EVER `pre-install`, the Secret
+  is a normal (non-hook) manifest applied AFTER hooks, and in prod it is populated
+  asynchronously by the External Secrets Operator — so the very first install must
+  let the boot-time fallback migrate (or run the Job once the secret materializes).
+  Cold-start / empty-DB bootstrap is out of scope (see the spec's Open Questions).
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate
+  labels:
+    app: {{ .Release.Name }}
+    component: migrate
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    # Negative weight → runs before any other hook of this release.
+    "helm.sh/hook-weight": "-5"
+    # Replace the prior hook Job on the next upgrade; keep it on FAILURE for
+    # debugging (only delete once it has succeeded).
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  # Bound the whole migration so a wedged run fails the deploy instead of hanging.
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+        component: migrate
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-B", "-m", "services.runtime.migrate"]
+          env:
+            # Stamped into schema_migrations as the applied version (drift ledger).
+            - name: MIGRATE_VERSION
+              value: "{{ .Values.image.tag }}"
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+            - secretRef:
+                name: {{ .Release.Name }}-secret
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi

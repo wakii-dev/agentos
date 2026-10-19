@@ -2,8 +2,8 @@
 
 End-to-end on the real RunWorkflow body via a time-skipping
 ``WorkflowEnvironment``: when a step's activity raises a NON-retryable
-``ApplicationError`` (what ``worker._finalize_agent_result`` now raises for a
-ValueError-typed agent failure), the workflow body's ``except`` (workflow.py
+``ApplicationError`` (what ``worker._finalize_worker_result`` now raises for a
+ValueError-typed worker failure), the workflow body's ``except`` (workflow.py
 ~493) calls ``set_run_status(run_id, "failed", error=...)`` and re-raises so the
 workflow itself ends FAILED — instead of the pre-fix silent succeed-with-garbage.
 
@@ -37,10 +37,10 @@ async def test_failing_step_sets_run_status_failed():
 
     @activity.defn(name="fetch_cqt_sources")
     async def _fetch(payload: dict) -> dict:
-        # Mirror what worker._finalize_agent_result raises for a ValueError-typed
-        # agent failure: a non-retryable ApplicationError.
+        # Mirror what worker._finalize_worker_result raises for a ValueError-typed
+        # worker failure: a non-retryable ApplicationError.
         raise ApplicationError(
-            "ValueError: session sess_x has no bound fetch agent",
+            "ValueError: session sess_x has no bound fetch worker",
             type="ValueError", non_retryable=True)
 
     @activity.defn(name="set_run_status")
@@ -68,7 +68,7 @@ async def test_failing_step_sets_run_status_failed():
     # the SPECIFIC inner cause extracted from the Temporal cause chain via
     # ``workflow._describe_failure`` — NOT the opaque ``ActivityError`` wrapper
     # ("Activity task failed"). The inner ApplicationError(type="ValueError",
-    # message="...no bound fetch agent") must surface as "ValueError: <message>"
+    # message="...no bound fetch worker") must surface as "ValueError: <message>"
     # so the FE can map error -> {human message, call-to-action}.
     calls = captured.get("calls", [])
     failed = [c for c in calls if c["status"] == "failed"]
@@ -82,7 +82,7 @@ async def test_failing_step_sets_run_status_failed():
         f"run.error leaked the opaque wrapper string: {err!r}")
     # It carries the inner type + human-readable message.
     assert "ValueError" in err, f"expected inner type in run.error, got {err!r}"
-    assert "no bound fetch agent" in err, (
+    assert "no bound fetch worker" in err, (
         f"expected inner message in run.error, got {err!r}")
     # And NO succeeded status was recorded (no silent succeed-with-garbage — the
     # exact pre-fix bug this guards).
@@ -116,12 +116,12 @@ def test_describe_failure_extracts_inner_application_error():
     from services.runtime.workflow import _describe_failure
 
     inner = ApplicationError(
-        "session sess_x has no bound fetch agent",
+        "session sess_x has no bound fetch worker",
         type="ValueError", non_retryable=True)
     wrapper = _make_activity_error("Activity task failed", cause=inner)
 
     reason = _describe_failure(wrapper)
-    assert reason == "ValueError: session sess_x has no bound fetch agent", reason
+    assert reason == "ValueError: session sess_x has no bound fetch worker", reason
     assert "Activity task failed" not in reason
 
 
@@ -133,17 +133,17 @@ def test_describe_failure_not_runnable_guard():
     from services.runtime.workflow import _describe_failure
 
     guard = ApplicationError(
-        "NOT_RUNNABLE: workflow has no executable agent steps — "
+        "NOT_RUNNABLE: workflow has no executable worker steps — "
         "(re)generate the team specs before running",
         type="NOT_RUNNABLE", non_retryable=True)
     reason = _describe_failure(guard)
     assert reason.startswith("NOT_RUNNABLE:"), reason
     assert reason.count("NOT_RUNNABLE:") == 1, f"double-prefixed: {reason!r}"
-    assert "executable agent steps" in reason
+    assert "executable worker steps" in reason
 
 
 def test_describe_failure_permission_error():
-    """A PermissionError-typed agent failure surfaces type + message for the
+    """A PermissionError-typed worker failure surfaces type + message for the
     'Liên hệ hỗ trợ' CTA mapping on the FE."""
     from temporalio.exceptions import ApplicationError
     from services.runtime.workflow import _describe_failure

@@ -90,7 +90,7 @@ def test_builder_turns_output_column_objects_into_a_report_column_map():
     assert res.get("ok") is True, res.get("issues")
     steps = res["definition"]["steps"]
     rep = next(op for s in steps
-               for op in ((s.get("config") or {}).get("agent_spec") or {}).get("operations") or []
+               for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []
                if op.get("kind") == "report")
     assert rep["params"]["columns"] == _COLS
     assert rep["params"]["column_map"] == _MAP

@@ -47,7 +47,7 @@ from .connector import (
 from .metrics import count_rejected, measure_fetch
 from .models import PriceRecord, PriceTarget
 
-logger = logging.getLogger("agentops.price_crawler")
+logger = logging.getLogger("agentos.price_crawler")
 
 # Transient HTTP statuses worth retrying (server-side / throttling).
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}

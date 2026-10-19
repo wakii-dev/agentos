@@ -8,7 +8,7 @@ import logging
 import time
 import threading
 
-logger = logging.getLogger("agentops.api.rate_limit")
+logger = logging.getLogger("agentos.api.rate_limit")
 
 _tenant_counters: dict[str, list[float]] = {}
 _tenant_counters_lock = threading.Lock()

@@ -8,7 +8,7 @@ import { cn } from "@/lib/format";
 
 export const WIZARD_STEPS = [
   "Cung cấp thông tin",
-  "Trợ lý đọc dữ liệu",
+  "Nhân viên số đọc dữ liệu",
   "Dựng báo cáo & chạy thử",
   "Xem lại & lịch chạy",
   "Kích hoạt",

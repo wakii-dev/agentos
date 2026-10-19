@@ -1,13 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, Route, RouterProvider, createRoutesFromElements, useParams } from "react-router-dom";
 import { WizardFlow } from "@/components/wizard/WizardFlow";
 import { api } from "@/lib/api";
+import { workforceApi } from "@/lib/workforceApi";
 
 vi.mock("@/lib/api", () => ({
-  api: { getDraft: vi.fn(), getWorkflow: vi.fn(), patchDraft: vi.fn(), activate: vi.fn() },
+  api: { getDraft: vi.fn(), getWorkflow: vi.fn(), patchDraft: vi.fn(), activate: vi.fn(), me: vi.fn() },
 }));
+vi.mock("@/lib/workforceApi", () => ({ workforceApi: { listWorkers: vi.fn() } }));
+
+/** Một nhân viên số thật để chọn làm chủ — kích hoạt bắt buộc có (ADR-0058 · O-7). */
+const AN_DOI_SOAT = {
+  worker_id: "wk_1", display_name: "An Đối Soát", job_role: null, org_unit: null,
+  owner_sub: null, manager_sub: null, visibility: "tenant", workplace: "cluster",
+  delegation_level: 2, status: "active", workflows: [], usage: null, open_issues: 0,
+  created_at: null, updated_at: null,
+};
 
 function WorkflowTarget() {
   const { id } = useParams();
@@ -15,6 +25,15 @@ function WorkflowTarget() {
 }
 
 describe("step 5 activated workflow", () => {
+  beforeEach(() => {
+    vi.mocked(workforceApi.listWorkers).mockResolvedValue({
+      items: [AN_DOI_SOAT], next_cursor: null, has_more: false,
+    });
+    vi.mocked(api.me).mockResolvedValue({
+      username: "finance.lead", roles: [], groups: ["finance.tax_lead"],
+    } as never);
+  });
+
   it("shows persisted workflow details and opens that workflow without starting a run", async () => {
     vi.mocked(api.getDraft).mockResolvedValue({ data: {
       name: "Tên bản nháp cũ", phase: "activate",
@@ -28,9 +47,9 @@ describe("step 5 activated workflow", () => {
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter(createRoutesFromElements(<>
-      <Route path="/teams/:sessionId" element={<WizardFlow sessionId="session-1" initialFiles={null} onExit={() => {}} />} />
+      <Route path="/workflows/new/:sessionId" element={<WizardFlow sessionId="session-1" initialFiles={null} onExit={() => {}} />} />
       <Route path="/workflows/:id" element={<WorkflowTarget />} />
-    </>), { initialEntries: ["/teams/session-1"] });
+    </>), { initialEntries: ["/workflows/new/session-1"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 
     expect(await screen.findByText("Tên đã kích hoạt")).toBeTruthy();
@@ -62,14 +81,28 @@ describe("step 5 activated workflow", () => {
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter(createRoutesFromElements(<>
-      <Route path="/teams/:sessionId" element={<WizardFlow sessionId="session-2" initialFiles={null} onExit={() => {}} />} />
+      <Route path="/workflows/new/:sessionId" element={<WizardFlow sessionId="session-2" initialFiles={null} onExit={() => {}} />} />
       <Route path="/workflows/:id" element={<WorkflowTarget />} />
-    </>), { initialEntries: ["/teams/session-2"] });
+    </>), { initialEntries: ["/workflows/new/session-2"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
 
     expect(await screen.findByText("Quy trình tạo 1 cột kết quả.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Kích hoạt trợ lý/ }));
+    // Chủ sở hữu là BẮT BUỘC: nút khoá tới khi chọn, và nói rõ lý do (giống Dạy việc).
+    expect(screen.getByRole("button", { name: /Kích hoạt nhân viên số/ })).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("wizard-activate-blocked").textContent).toContain(
+      "Hãy chọn nhân viên số phụ trách",
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: /An Đối Soát/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Kích hoạt nhân viên số/ }));
     expect(await screen.findByText("Tên đã kích hoạt")).toBeTruthy();
+    // Hợp đồng biên (§8.5): `worker_id` người dùng chọn ĐI THẬT trên thân request —
+    // facade `/v2/setup/teach/{id}/activate` 422 nếu thiếu.
+    expect(vi.mocked(api.activate)).toHaveBeenCalledWith("session-2", {
+      worker_id: "wk_1",
+      workflow_name: "Tên bản nháp",
+      schedule: "",
+      schedule_mode: "manual",
+    });
     expect(screen.getByText("Chạy thủ công — bạn tự bấm chạy khi cần.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Xem quy trình vừa tạo/ }));
     expect(await screen.findByText("workflow-detail:wf-new-77")).toBeTruthy();

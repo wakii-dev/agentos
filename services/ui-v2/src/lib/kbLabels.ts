@@ -22,7 +22,7 @@ const NEUTRAL = "bg-line-soft text-muted";
 export const TIM = {
   name: "Tím",
   /** Nhãn dưới tên trên bóng chat — nói rõ Tím làm gì, tránh kỳ vọng sai. */
-  role: "trợ lý tra quy định",
+  role: "nhân viên số tra quy định",
   greetingTitle: "Hiii, Tím đây 💜",
   greetingHint:
     "Tím tra quy định, quy trình nội bộ giúp anh chị. Anh chị hỏi bằng tiếng Việt thật thoải mái nha — Tím trả lời kèm trích dẫn văn bản, chỗ nào chưa đủ căn cứ thì Tím nói thẳng là chưa biết.",

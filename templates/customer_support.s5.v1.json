@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v2.json",
+  "$schema": "https://ho-agentos/dsl/v2.json",
   "id": "customer_support.s5.v1",
   "name": "Customer Support — Tier-1 AI Agent",
   "description": "Handle tier-1 customer inquiries: intent classification, KB retrieval, action execution, escalation to human.",

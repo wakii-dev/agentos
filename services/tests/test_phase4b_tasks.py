@@ -43,7 +43,7 @@ def app_client():
     each test. Function scope is mandatory: a module-scoped client would retain
     the first clone after teardown and later fail with ``database does not exist``.
     """
-    with patch.dict(os.environ, {"AGENTOPS_DEV_AUTH": "1"}, clear=False):
+    with patch.dict(os.environ, {"AGENTOS_DEV_AUTH": "1"}, clear=False):
         import services.api.app as app_mod
         ensure_phase4b(app_mod._store)
         client = TestClient(app_mod.app)
@@ -59,7 +59,7 @@ def test_app_singleton_uses_live_per_test_postgres(app_client: TestClient):
 
     import services.api.app as app_mod
 
-    expected_dsn = os.environ["AGENTOPS_DB_URL"]
+    expected_dsn = os.environ["AGENTOS_DB_URL"]
     assert app_mod._store.dsn == expected_dsn
     expected_database = urlsplit(expected_dsn).path.removeprefix("/")
     with app_mod._store._conn() as c:
@@ -82,7 +82,7 @@ def test_migration_up_creates_tasks_table(store):
         cols = {r["column_name"] for r in rows}
     for required in (
         "id", "parent_task_id", "title", "description", "status",
-        "assigned_agent_id", "creator_role", "priority", "due_at",
+        "assigned_worker_id", "creator_role", "priority", "due_at",
         "payload", "created_at", "updated_at", "completed_at",
     ):
         assert required in cols, f"tasks.{required} missing"
@@ -173,23 +173,22 @@ def test_pagination_page_size_two_with_three_tasks(store):
 
 
 def test_claim_pending_to_claimed_then_second_claim_fails(store):
-    # Seed a real agent so the FK is satisfied.
+    # Seed a real worker so the FK is satisfied.
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-            "ON CONFLICT (agent_id) DO NOTHING",
-            ("agent_x", "tax_calc"),
+            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            ("worker_x",),
         )
     row = tasks_repo.create_task(
         store, title="claim me", creator_role="finance.tax_lead",
     )
-    claimed = tasks_repo.claim_task(store, row["id"], "agent_x")
+    claimed = tasks_repo.claim_task(store, row["id"], "worker_x")
     assert claimed["status"] == "claimed"
-    assert claimed["assigned_agent_id"] == "agent_x"
+    assert claimed["assigned_worker_id"] == "worker_x"
     # Second claim must fail.
     with pytest.raises(ValueError):
-        tasks_repo.claim_task(store, row["id"], "agent_x")
+        tasks_repo.claim_task(store, row["id"], "worker_x")
 
 
 # ── 5. Complete inserts contribution + updates status ───────────────────────
@@ -199,9 +198,8 @@ def test_complete_inserts_contribution_and_updates_status(store):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-            "ON CONFLICT (agent_id) DO NOTHING",
-            ("agent_z", "tax_calc"),
+            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            ("worker_z",),
         )
     row = tasks_repo.create_task(
         store, title="do it", creator_role="finance.tax_lead",
@@ -209,7 +207,7 @@ def test_complete_inserts_contribution_and_updates_status(store):
     completed = tasks_repo.complete_task(
         store,
         row["id"],
-        agent_id="agent_z",
+        worker_id="worker_z",
         role="accountable",
         action="closed_reconciliation",
         evidence_uri="s3://bucket/key",
@@ -225,16 +223,15 @@ def test_complete_inserts_contribution_and_updates_status(store):
     assert contribs[0]["payload"] == {"hash": "abc123"}
 
 
-# ── 6. Filter by status / by assigned_agent_id ──────────────────────────────
+# ── 6. Filter by status / by assigned_worker_id ──────────────────────────────
 
 
-def test_filter_by_status_and_assigned_agent(store):
+def test_filter_by_status_and_assigned_worker(store):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-            "ON CONFLICT (agent_id) DO NOTHING",
-            ("agent_a", "tax_calc"),
+            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            ("worker_a",),
         )
     t1 = tasks_repo.create_task(
         store, title="pending t1", creator_role="finance.operator",
@@ -243,7 +240,7 @@ def test_filter_by_status_and_assigned_agent(store):
         store, title="in-progress t2", creator_role="finance.operator",
     )
     tasks_repo.update_task(store, t2["id"], status="in_progress")
-    tasks_repo.claim_task(store, t1["id"], "agent_a")
+    tasks_repo.claim_task(store, t1["id"], "worker_a")
 
     pending = tasks_repo.list_tasks(store, status="pending")
     in_prog = tasks_repo.list_tasks(store, status="in_progress")
@@ -251,9 +248,9 @@ def test_filter_by_status_and_assigned_agent(store):
     assert in_prog["total"] == 1
     assert in_prog["items"][0]["id"] == t2["id"]
 
-    by_agent = tasks_repo.list_tasks(store, assigned_agent_id="agent_a")
-    assert by_agent["total"] == 1
-    assert by_agent["items"][0]["id"] == t1["id"]
+    by_worker = tasks_repo.list_tasks(store, assigned_worker_id="worker_a")
+    assert by_worker["total"] == 1
+    assert by_worker["items"][0]["id"] == t1["id"]
 
 
 # ── 7. Auth: 401 unauthed; 403 wrong role ───────────────────────────────────
@@ -290,11 +287,11 @@ def test_correct_role_create_returns_201(app_client: TestClient):
     assert body["priority"] == 1
 
 
-# ── 8. Foreign-key constraint on assigned_agent_id ──────────────────────────
+# ── 8. Foreign-key constraint on assigned_worker_id ──────────────────────────
 
 
-def test_foreign_key_constraint_assigned_agent_id(store):
-    """assigned_agent_id must exist in agents → FK violation at the DB layer."""
+def test_foreign_key_constraint_assigned_worker_id(store):
+    """assigned_worker_id must exist in workers → FK violation at the DB layer."""
     # On PostgreSQL the FK is always enforced (no PRAGMA needed). Let the
     # violation propagate OUT of the connection block so the transaction is
     # rolled back cleanly by the store's context manager.
@@ -302,12 +299,12 @@ def test_foreign_key_constraint_assigned_agent_id(store):
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO tasks (id, title, status, assigned_agent_id, "
+                "INSERT INTO tasks (id, title, status, assigned_worker_id, "
                 "creator_role, priority, payload, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     "00000000-0000-0000-0000-000000000001",
-                    "bad fk", "pending", "ghost_agent",
+                    "bad fk", "pending", "ghost_worker",
                     "finance.tax_lead", 0, "{}", "2026-01-01", "2026-01-01",
                 ),
             )
@@ -320,16 +317,15 @@ def test_inbox_api_claim_then_complete_flow(app_client: TestClient):
     """End-to-end: create → claim → complete via the HTTP surface."""
     tok = _login_token(app_client, "finance.lead")
     headers = {"Authorization": f"Bearer {tok}"}
-    # Seed an agent so the FK is satisfied.
+    # Seed a worker so the FK is satisfied.
     # Use platform.admin to call directly into the store via a debug path:
     # we cheat by calling the repo through the live app's _store singleton.
     import services.api.app as app_mod
     with app_mod._store._conn() as c:
         app_mod._store._exec(
             c,
-            "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-            "ON CONFLICT (agent_id) DO NOTHING",
-            ("agent_inbox", "tax_calc"),
+            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            ("worker_inbox",),
         )
     # Create.
     r = app_client.post(
@@ -342,7 +338,7 @@ def test_inbox_api_claim_then_complete_flow(app_client: TestClient):
     # Claim.
     r = app_client.post(
         f"/inbox/tasks/{tid}/claim",
-        json={"agent_id": "agent_inbox"},
+        json={"worker_id": "worker_inbox"},
         headers=headers,
     )
     assert r.status_code == 200, r.text
@@ -350,7 +346,7 @@ def test_inbox_api_claim_then_complete_flow(app_client: TestClient):
     # Second claim → 409.
     r = app_client.post(
         f"/inbox/tasks/{tid}/claim",
-        json={"agent_id": "agent_inbox"},
+        json={"worker_id": "worker_inbox"},
         headers=headers,
     )
     assert r.status_code == 409

@@ -20,8 +20,8 @@ Temporal host + namespace are resolved via the app config getters (same as the
 worker) — no scattered env reads here.
 
 Usage (from a machine with kubectl pointed at the target cluster):
-  kubectl exec -i -n <ns> deploy/agentops-worker -- python -          < ci_temporal_cleanup.py   # dry-run
-  kubectl exec -i -n <ns> deploy/agentops-worker -- python - --apply  < ci_temporal_cleanup.py   # apply
+  kubectl exec -i -n <ns> deploy/agentos-worker -- python -          < ci_temporal_cleanup.py   # dry-run
+  kubectl exec -i -n <ns> deploy/agentos-worker -- python - --apply  < ci_temporal_cleanup.py   # apply
 """
 import asyncio
 import sys

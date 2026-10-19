@@ -183,7 +183,7 @@ class SessionVaultProbeMixin:
         THIS session, or ``None``.
 
         ``tenant_id`` is the SESSION row's tenant (NOT NULL in schema), and the recording
-        must live in the same tenant — every other ``agent_recordings`` read in the
+        must live in the same tenant — every other ``skill_recordings`` read in the
         codebase is tenant-scoped, and this one widens what counts as a live
         authenticated session, so a cross-tenant ``session_ref`` collision (or a
         maliciously planted row) must never be allowed to define "logged in" for a
@@ -196,7 +196,7 @@ class SessionVaultProbeMixin:
         """
         try:
             row = con.execute(
-                "SELECT recorded_steps, session_phase_end FROM agent_recordings "
+                "SELECT recorded_steps, session_phase_end FROM skill_recordings "
                 "WHERE session_ref=%s AND tenant_id=%s "
                 "AND session_phase_end IS NOT NULL "
                 "ORDER BY recorded_at DESC LIMIT 1",

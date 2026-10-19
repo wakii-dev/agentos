@@ -4,7 +4,7 @@ Covers: submit → 201 + pending; reviewer lists pending; approve/reject
 transitions; 404 missing / 409 non-pending; 401 no token / 403 wrong role;
 tenant isolation (one tenant cannot see/act on another tenant's item).
 
-Uses the in-memory backend (tests run with a sqlite AGENTOPS_DB_URL, so the
+Uses the in-memory backend (tests run with a sqlite AGENTOS_DB_URL, so the
 store selects ``_InMemoryReviewStore``); ``reset_store`` clears rows per test.
 """
 from __future__ import annotations

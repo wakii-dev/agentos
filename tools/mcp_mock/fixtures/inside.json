@@ -1,0 +1,74 @@
+{
+  "server_key": "inside",
+  "display_name": "Inside (mock)",
+  "_comment": "SYNTHETIC. Stands in for the company Inside HR system until the real SSO/MCP metadata lands (OQ-41/B-b). This file is the SINGLE source of the tool contract: the mock serves list_tools from it AND the seed writes the same schemas into mcp_server_tools, so test_mcp_mock_contract.py can deep-equal the two and a drift is impossible to ship.",
+  "tools": [
+    {
+      "name": "leave_balance",
+      "description": "Số ngày phép còn lại của một nhân viên.",
+      "effects": "read",
+      "delegation_level": "L1",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": ["employee_id"],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["balance_days"],
+        "additionalProperties": false,
+        "properties": {
+          "balance_days": { "type": "integer", "minimum": 0 },
+          "as_of": { "type": "string", "format": "date" }
+        }
+      },
+      "fixtures": {
+        "default": { "balance_days": 7, "as_of": "2026-10-16" },
+        "__negative__": { "balance_days": 0, "as_of": "2026-10-16" }
+      },
+      "fixture_by_argument": "employee_id",
+      "fixture_overrides": {
+        "finance.lead": { "balance_days": 7, "as_of": "2026-10-16" }
+      }
+    },
+    {
+      "name": "manager_of",
+      "description": "Người quản lý trực tiếp của một nhân viên.",
+      "effects": "read",
+      "delegation_level": "L1",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": ["employee_id"],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["manager_username"],
+        "additionalProperties": false,
+        "properties": {
+          "manager_username": { "type": "string" },
+          "manager_email": { "type": "string" },
+          "manager_display_name": { "type": "string" }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "manager_username": "finance.approver",
+          "manager_email": "finance.approver@example.com",
+          "manager_display_name": "Trưởng phòng Tài chính"
+        },
+        "__unknown__": {}
+      },
+      "fixture_by_argument": "employee_id",
+      "fixture_overrides": {}
+    }
+  ]
+}

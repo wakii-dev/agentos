@@ -60,7 +60,7 @@ def _load_golden(domain: str) -> dict:
 def _build_kb(domain: str, documents: list[dict]):
     """Ingest the golden documents into the (PostgreSQL) KB; return (conn, retriever).
 
-    PG-only: connects to AGENTOPS_DB_URL (kb_* tables come from the migration; pgvector
+    PG-only: connects to AGENTOS_DB_URL (kb_* tables come from the migration; pgvector
     optional). Documents are isolated under an ``eval_{domain}`` tenant.
     """
     import psycopg

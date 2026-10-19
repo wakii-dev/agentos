@@ -118,7 +118,7 @@ class BrowserSession:
             context_kwargs["proxy"] = proxy_cfg
         if storage_state:
             context_kwargs["storage_state"] = storage_state
-        # TD-0055 bridge: honour AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS (CI-only, default
+        # TD-0055 bridge: honour AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS (CI-only, default
         # OFF) via the ONE shared helper so this credential-bearing login context and
         # every other browser context stay in sync. Durable fix = trust the FPT CA in
         # the image (TD-0054, docs/runbook/browser-tls-corporate-ca.md).

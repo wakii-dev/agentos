@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from .auth import Principal, require_permission, tenant_of
 from .config import settings
 
-logger = logging.getLogger("agentops.api.routes_metrics")
+logger = logging.getLogger("agentos.api.routes_metrics")
 
 router = APIRouter(prefix="/metrics/value", tags=["metrics"])
 

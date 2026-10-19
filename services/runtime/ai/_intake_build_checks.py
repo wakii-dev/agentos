@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ._intake_build_parts import build_report_agents
+from ._intake_build_parts import build_report_skills
 
 DETECT_NODE = "check_exceptions"
 GATE_NODE = "gate_exceptions"
@@ -35,7 +35,7 @@ class CheckStage:
     specs: list[dict[str, Any]] = field(default_factory=list)
     nodes: list[dict[str, Any]] = field(default_factory=list)
     edges: list[dict[str, str]] = field(default_factory=list)
-    #: What the main deliverables now read (valid rows, a DATA edge from the check agent) and
+    #: What the main deliverables now read (valid rows, a DATA edge from the check skill) and
     #: the human gate each of them must also wait on (a CONTROL edge — ``gate_edges``).
     terminal_output: str = VALID_OUT
     terminal_node: str = DETECT_NODE
@@ -81,9 +81,9 @@ def build_checks_stage(
            for out, emit in ((VALID_OUT, "valid"), (EXCEPTIONS_OUT, "exceptions"),
                              (SUMMARY_OUT, "summary"))]
     stage.specs.append({
-        "agent_id": DETECT_NODE, "name": "Kiểm tra ngoại lệ", "archetype": "detect",
+        "skill_id": DETECT_NODE, "name": "Kiểm tra ngoại lệ", "skill_type": "detect",
         "mission": "Tách các dòng vi phạm quy tắc thành danh sách cần người xác nhận.",
-        "inputs": [{"name": terminal_output, "type": input_type, "source": "agent"}],
+        "inputs": [{"name": terminal_output, "type": input_type, "source": "skill"}],
         "outputs": [{"name": VALID_OUT, "type": "table"}, {"name": EXCEPTIONS_OUT, "type": "table"},
                     {"name": SUMMARY_OUT, "type": "json"}],
         "operations": ops, "acceptance_criteria": [], "version": 1,
@@ -97,8 +97,8 @@ def build_checks_stage(
         "name": "Ngoại lệ cần xác nhận", "format": "xlsx",
         "description": "Các dòng vi phạm quy tắc, kèm mã kiểm tra và lý do — cần người xác nhận.",
     }
-    for spec, node, _src in build_report_agents([exceptions_output], EXCEPTIONS_OUT, DETECT_NODE):
-        spec["agent_id"] = node["id"] = "report_exceptions"
+    for spec, node, _src in build_report_skills([exceptions_output], EXCEPTIONS_OUT, DETECT_NODE):
+        spec["skill_id"] = node["id"] = "report_exceptions"
         spec["operations"][0]["id"] = spec["outputs"][0]["name"] = "report_exceptions_file"
         stage.specs.append(spec)
         stage.nodes.append(node)

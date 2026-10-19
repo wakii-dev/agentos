@@ -39,7 +39,7 @@ def test_read_open_to_any_authenticated_role():
 
 
 def test_fetch_invoice_stays_finance_scoped():
-    # Run-time fetch is NOT widened. The agent runtime performs real fetches via the
+    # Run-time fetch is NOT widened. The worker runtime performs real fetches via the
     # SERVICE path (which skips this human gate); a human builder must not trigger a
     # real fetch through the vault gate.
     assert _allowed("fetch_invoice", ["finance.tax_lead"])

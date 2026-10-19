@@ -24,14 +24,14 @@ model):
   publisher never double-delivers to its own subscribers.
 * **Modes (``settings.sse_bus_mode``):** ``memory`` (never use Redis — single
   replica), ``redis`` (required — raise at bridge start if unreachable), ``auto``
-  (Redis when reachable, else in-process + ``agentops_sse_bus_fallback_total``).
+  (Redis when reachable, else in-process + ``agentos_sse_bus_fallback_total``).
 * **ONE Redis gateway (TD-0344):** both clients come from
   :mod:`services.runtime.cache` — ``get_pubsub_client()`` (sync, publish side,
   process-singleton with the gateway's failed-connect cooldown) and
   ``make_async_pubsub_client()`` (async, a DEDICATED connection for the listener).
   This transport never dials Redis itself, so it inherits the gateway's logical
   DB separation (``redis_pubsub_url`` → ``REDIS_URL`` fallback, R-17), its
-  fail-fast socket budget, its ``agentops_redis_errors_total{purpose}`` signal
+  fail-fast socket budget, its ``agentos_redis_errors_total{purpose}`` signal
   and — the reason this moved — its **Sentinel awareness**: under
   ``redis_sentinels`` the client is re-resolved via ``master_for``, so a failover
   no longer pins cross-pod fan-out to a dead node (R-11).
@@ -52,7 +52,7 @@ from uuid import uuid4
 
 from prometheus_client import Counter
 
-logger = logging.getLogger("agentops.sse_bus.redis")
+logger = logging.getLogger("agentos.sse_bus.redis")
 
 # ── R-17 channel naming: sse:v1:<tenant>:<stream_id> ─────────────────────────
 CHANNEL_NS = "sse"
@@ -74,20 +74,20 @@ VALID_MODES = ("auto", "redis", "memory")
 
 # ── metrics (default REGISTRY → scraped by the API /metrics endpoint) ────────
 SSE_BUS_PUBLISHED = Counter(
-    "agentops_sse_bus_published_total",
+    "agentos_sse_bus_published_total",
     "SSE envelopes published, by transport (redis = mirrored cross-pod, memory = local only)",
     ["transport"],
 )
 SSE_BUS_DELIVERED = Counter(
-    "agentops_sse_bus_delivered_total",
+    "agentos_sse_bus_delivered_total",
     "SSE envelopes delivered to a local subscriber queue",
 )
 SSE_BUS_RECONNECT = Counter(
-    "agentops_sse_bus_reconnect_total",
+    "agentos_sse_bus_reconnect_total",
     "Redis SSE listener reconnects after a transient error",
 )
 SSE_BUS_FALLBACK = Counter(
-    "agentops_sse_bus_fallback_total",
+    "agentos_sse_bus_fallback_total",
     "SSE bus degraded to the in-process transport (auto: Redis unreachable; redis: required but down)",
     ["mode"],
 )
@@ -233,7 +233,7 @@ class RedisSSETransport:
             if client is None:
                 return self._degrade(
                     mode, "no reachable pub/sub Redis from the cache gateway "
-                          "(see agentops_redis_errors_total{purpose=\"pubsub\"})")
+                          "(see agentos_redis_errors_total{purpose=\"pubsub\"})")
             self._async_client = client
         else:
             # Injected client (tests): still honour a redis-required ping if present.

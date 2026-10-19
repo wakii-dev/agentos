@@ -30,7 +30,7 @@ export function ScheduleControls({ mode, setMode, freq, setFreq, time, setTime }
             </label>
           </div>
           <div className="rounded-xl bg-card-2 px-4 py-3">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">2 lần chạy kế tiếp (dự kiến)</div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">2 ca làm kế tiếp (dự kiến)</div>
             {runs.map((run, index) => <div key={index} className="flex items-center gap-2 py-0.5 text-sm text-ink"><span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />{run}</div>)}
           </div>
         </div>

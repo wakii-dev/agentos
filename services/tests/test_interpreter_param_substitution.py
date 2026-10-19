@@ -20,12 +20,12 @@ from services.runtime.specs.interpreter import (
 
 
 def _run(spec, inputs, **kw):
-    return asyncio.run(Interpreter().run_agent_spec(spec, inputs, **kw))
+    return asyncio.run(Interpreter().run_skill_spec(spec, inputs, **kw))
 
 
 def _filter_spec(value="${nam_sinh}", ptype="int"):
     return {
-        "agent_id": "flt", "name": "flt", "archetype": "transform",
+        "skill_id": "flt", "name": "flt", "skill_type": "transform",
         "mission": "lọc theo năm sinh", "version": 1,
         "inputs": [
             {"name": "raw", "type": "table", "source": "user"},

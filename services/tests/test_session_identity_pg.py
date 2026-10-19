@@ -70,8 +70,8 @@ def api(pg_store):
     route call writes a real encrypted row (the conftest double is explicitly replaced)."""
     key = Fernet.generate_key().decode()
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": key,
         "LLM_MOCK": "1",
     }

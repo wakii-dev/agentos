@@ -1,4 +1,4 @@
-"""Shared models + helpers for the agent-recording routes.
+"""Shared models + helpers for the skill-recording routes.
 
 Split out of routes_recording.py (code-health: keep each routes_*.py under the
 400-LOC guardrail). The stateful bits (_active_recordings, the SessionVault
@@ -28,9 +28,9 @@ class RecordingStartBody(BaseModel):
     session_ref: str | None = None
     # D4: optional team_session_id so the teach path can write a draft-scoped
     # binding (workflow_session_bindings) instead of relying only on global
-    # session_agent_binding. The FE wizard passes this from its DraftState.
+    # session_worker_binding. The FE wizard passes this from its DraftState.
     team_session_id: str | None = None
-    # Portal v2: stable source identity used while the fetch agent does not yet
+    # Portal v2: stable source identity used while the fetch skill does not yet
     # exist. It is valid only together with team_session_id.
     source_key: str | None = None
 
@@ -102,3 +102,47 @@ async def ensure_reused_session_alive(vault, session_ref: str, *, tenant_id: str
             },
         )
     return outcome
+
+def ensure_skill_row(store, cursor, *, skill_id: str, tenant_id: str,
+                     skill_type: str = "fetch", name: str | None = None) -> None:
+    """Idempotently create the ``skills`` row a recording hangs off.
+
+    ``skill_recordings.skill_id`` is a FK → ``skills(id)`` in v3 (v2 pointed at
+    ``agents(agent_id)``  naming-ignore: names the v2 FK target), and the real skill
+    factory is the proposal/compose path
+    (T-2/T-31). The carried v1 teach-a-recording lane records against an id the caller
+    supplies, so it must materialise that parent or every INSERT fails the FK. Columns
+    without a DDL default (``tenant_id``, ``skill_type``, ``name``) are supplied; the
+    rest take their defaults (``status='draft'``, ``visibility='personal'``).
+
+    TENANT GUARD — ``skills.id`` is a GLOBAL primary key while ``tenant_id`` is a
+    separate NOT NULL column, and the id here is CALLER-supplied. So
+    ``ON CONFLICT (id) DO NOTHING`` is silent on the one case that matters: the id
+    already exists under a DIFFERENT tenant. The recording would then FK-attach to
+    another tenant's skill (its own row keeps its own ``tenant_id``, so nothing looks
+    wrong locally) — a cross-tenant parent, created silently. Fail loud instead
+    (409, rules.md §0 invariant 4), mirroring ``ensure_reused_session_alive`` above:
+    the caller's tenant is verified against the row that actually exists, whether we
+    just inserted it or found it.
+    """
+    store._exec(
+        cursor,
+        "INSERT INTO skills (id, tenant_id, skill_type, name) "
+        "VALUES (%s, %s, %s, %s) ON CONFLICT (id) DO NOTHING",
+        (skill_id, tenant_id, skill_type, name or skill_id.replace("_", " ").title()),
+    )
+    row = store._fetchone(
+        cursor, "SELECT tenant_id FROM skills WHERE id = %s", (skill_id,))
+    owner = (dict(row).get("tenant_id") if row else None) or ""
+    if owner != tenant_id:
+        raise HTTPException(
+            409,
+            {
+                "error": "SKILL_TENANT_MISMATCH",
+                "message": (
+                    f"Kỹ năng '{skill_id}' đã thuộc một đơn vị khác, không thể gắn "
+                    f"bản ghi của đơn vị này vào đó. Hãy dùng một mã kỹ năng khác "
+                    f"hoặc tạo kỹ năng mới rồi ghi lại."
+                ),
+            },
+        )

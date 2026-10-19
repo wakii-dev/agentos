@@ -1,5 +1,5 @@
 """P2b (teams-wizard-coherence) — the CLASSIC ``analysis`` lane is UNIFIED onto the ONE
-op→agent composer (Option A).
+op→skill composer (Option A).
 
 Proves the P2b goals:
 
@@ -7,11 +7,11 @@ Proves the P2b goals:
      team (``resolve_persona`` — the ONE naming SoT — NOT a random "An <given name>") with
      RUNNABLE ops (buildable params, the team COMPILES via build_workflow_definition) and
      each transform op stamped ``provenance.{intake_idx, entry_mode:'analysis'}``.
-  2. It composes through the SAME shared op→agent factory (:func:`op_to_agent`) + naming SoT
+  2. It composes through the SAME shared op→skill factory (:func:`op_to_skill`) + naming SoT
      the structured intake builder uses — the reconcile is named "An Đối Soát" exactly as
      the intake builder names it (one persona for one job, both lanes).
   3. The classic ``POST /propose`` (no intake) returns that op-derived team end-to-end,
-     each card embedding its ``agent_spec``, via the SAME composer.
+     each card embedding its ``skill_spec``, via the SAME composer.
 
 Deterministic (no LLM); the route tests run on the PG harness.
 """
@@ -23,7 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.runtime.ai.team_compose import compose_team_from_analysis
-from services.runtime.ai.persona_registry import GIVEN_NAMES, resolve_persona
+from services.runtime.ai.skill_labels import GIVEN_NAMES, resolve_persona
 
 TENANT = "fptshop"
 
@@ -49,10 +49,10 @@ RECON_ANALYSIS = {
     "summary": "Đối soát sao kê ngân hàng với sổ cái kế toán theo mã giao dịch.",
 }
 
-# teams-wizard-coherence P6a: a composed team's DATA agents now carry deterministic PERSONAL
+# teams-wizard-coherence P6a: a composed team's DATA skills now carry deterministic PERSONAL
 # names ("An " + a curated given name) — NOT a role title, NOT a random LLM name. NON-op
 # governance gate cards (approval/notify) keep their ROLE label (a gate is a role, not a
-# teammate). The role/Tổ of every agent lives on its ``archetype``.
+# teammate). The role/Tổ of every skill lives on its ``skill_type``.
 _PERSONAL_NAMES = {f"An {g}" for g in GIVEN_NAMES}
 _GOVERNANCE_BASES = {"An Phê Duyệt", "An Thông Báo"}
 
@@ -63,34 +63,34 @@ def _base(name: str) -> str:
 
 
 def _data_specs(data: dict) -> list[dict]:
-    return data["agent_specs"]
+    return data["skill_specs"]
 
 
 # ── 1. Op-derived, role-named, runnable, provenance (unit) ──────────────────────────
 
 
 class TestComposeFromAnalysis:
-    def test_reconcile_is_personal_named_role_via_archetype(self):
+    def test_reconcile_is_personal_named_role_via_skill_type(self):
         res = compose_team_from_analysis(RECON_ANALYSIS, tenant_id=TENANT, name="Đối soát NH")
         assert res["ok"] is True, res.get("issues")
-        agents = res["data"]["agents"]
-        recon = [a for a in agents if a["archetype"] == "reconcile"]
-        assert recon, f"no reconcile persona in {[a['archetype'] for a in agents]}"
+        skills = res["data"]["skills"]
+        recon = [a for a in skills if a["skill_type"] == "reconcile"]
+        assert recon, f"no reconcile persona in {[a['skill_type'] for a in skills]}"
         # teams-wizard-coherence P6a: the reconcile's display NAME is a deterministic PERSONAL
-        # name (NOT the role title "An Đối Soát"); its ROLE survives on archetype=='reconcile'
+        # name (NOT the role title "An Đối Soát"); its ROLE survives on skill_type=='reconcile'
         # (the Tổ bridge). resolve_persona still resolves the role label — it is just no longer
-        # the agent display name. The personal name is stable for this analysis.
+        # the skill display name. The personal name is stable for this analysis.
         assert recon[0]["name"] == "An Trí"
         assert recon[0]["name"] != resolve_persona("reconcile") == "An Đối Soát"
-        assert recon[0]["archetype"] == "reconcile"
+        assert recon[0]["skill_type"] == "reconcile"
 
-    def test_every_agent_personal_named_not_random(self):
-        # P6a: DATA agents carry a deterministic PERSONAL name from the curated pool (NOT a
+    def test_every_skill_personal_named_not_random(self):
+        # P6a: DATA skills carry a deterministic PERSONAL name from the curated pool (NOT a
         # random LLM name, NOT a role title); NON-op governance gates keep their role label.
         res = compose_team_from_analysis(RECON_ANALYSIS, tenant_id=TENANT, name="x")
-        for a in res["data"]["agents"]:
+        for a in res["data"]["skills"]:
             assert a["name"].startswith("An "), a["name"]
-            if a["archetype"] in ("approval", "notify"):
+            if a["skill_type"] in ("approval", "notify"):
                 assert _base(a["name"]) in _GOVERNANCE_BASES, a["name"]
             else:
                 assert _base(a["name"]) in _PERSONAL_NAMES, \
@@ -104,15 +104,15 @@ class TestComposeFromAnalysis:
         seen_prov = 0
         for spec in _data_specs(res["data"]):
             op = spec["operations"][0]
-            if spec["archetype"] in ("reconcile", "detect") or (
-                spec["archetype"] == "transform" and op["kind"] in ("merge", "transform", "aggregate")
+            if spec["skill_type"] in ("reconcile", "detect") or (
+                spec["skill_type"] == "transform" and op["kind"] in ("merge", "transform", "aggregate")
             ):
                 prov = op.get("provenance")
-                assert prov and prov.get("entry_mode") == "analysis", f"{spec['agent_id']}: {prov}"
+                assert prov and prov.get("entry_mode") == "analysis", f"{spec['skill_id']}: {prov}"
                 assert isinstance(prov.get("intake_idx"), int)
                 seen_prov += 1
-            elif spec["archetype"] in ("fetch", "form_upload", "report"):
-                assert "provenance" not in op, f"{spec['agent_id']} source/report op unexpectedly stamped"
+            elif spec["skill_type"] in ("fetch", "form_upload", "report"):
+                assert "provenance" not in op, f"{spec['skill_id']} source/report op unexpectedly stamped"
         assert seen_prov >= 1, "no transform op carried analysis provenance"
 
     def test_runnable_ops_have_buildable_params(self):
@@ -122,7 +122,7 @@ class TestComposeFromAnalysis:
             for op in spec["operations"]:
                 assert op.get("params"), f"op {op.get('id')} has empty params"
         # The reconcile op is two-sided with a buildable key (the synthesized scaffold).
-        recon = next(s for s in _data_specs(res["data"]) if s["archetype"] == "reconcile")
+        recon = next(s for s in _data_specs(res["data"]) if s["skill_type"] == "reconcile")
         rp = recon["operations"][0]["params"]
         assert rp.get("left_ref") and rp.get("right_ref") and rp["left_ref"] != rp["right_ref"]
         assert rp.get("key")
@@ -134,11 +134,11 @@ class TestComposeFromAnalysis:
         res = compose_team_from_analysis(RECON_ANALYSIS, tenant_id=TENANT, name="x")
         g = res["data"]["current_graph"]
         definition = build_workflow_definition(
-            g, res["data"]["agent_specs"], workflow_id="wf_p2b", name="x", domain="finance")
+            g, res["data"]["skill_specs"], workflow_id="wf_p2b", name="x", domain="finance")
         steps = definition.get("steps") or []
         assert steps, "no runnable steps"
-        spec_steps = [s for s in steps if (s.get("config") or {}).get("agent_spec")]
-        assert len(spec_steps) == len(res["data"]["agent_specs"])
+        spec_steps = [s for s in steps if (s.get("config") or {}).get("skill_spec")]
+        assert len(spec_steps) == len(res["data"]["skill_specs"])
 
     def test_deterministic(self):
         a = compose_team_from_analysis(RECON_ANALYSIS, tenant_id=TENANT, name="x")
@@ -146,24 +146,24 @@ class TestComposeFromAnalysis:
         assert json.dumps(a, sort_keys=True, ensure_ascii=False) == \
             json.dumps(b, sort_keys=True, ensure_ascii=False)
 
-    def test_op_derived_one_op_per_data_agent(self):
-        # "op-derived": each data agent carries EXACTLY one op (one op = one agent = one job).
+    def test_op_derived_one_op_per_data_skill(self):
+        # "op-derived": each data skill carries EXACTLY one op (one op = one skill = one job).
         res = compose_team_from_analysis(RECON_ANALYSIS, tenant_id=TENANT, name="x")
         for spec in _data_specs(res["data"]):
-            assert len(spec["operations"]) == 1, f"{spec['agent_id']} is not single-op"
+            assert len(spec["operations"]) == 1, f"{spec['skill_id']} is not single-op"
 
-    def test_uses_shared_op_to_agent_factory(self):
-        # ONE op→agent path: the classic chain agents have the EXACT spec shape the intake
-        # builder's build_transform_agent emits (both go through op_to_agent). Compare keys.
-        from services.runtime.ai._intake_build_transforms import build_transform_agent
-        intake_spec, _node, issue = build_transform_agent(
+    def test_uses_shared_op_to_skill_factory(self):
+        # ONE op→skill path: the classic chain skills have the EXACT spec shape the intake
+        # builder's build_transform_skill emits (both go through op_to_skill). Compare keys.
+        from services.runtime.ai._intake_build_transforms import build_transform_skill
+        intake_spec, _node, issue = build_transform_skill(
             0, "reconcile",
             {"left": "a", "right": "b", "key": ["k"]},
             "Đối soát", input_refs=["a", "b"], upstream_input_types={},
         )
         assert issue is None and intake_spec is not None
         res = compose_team_from_analysis(RECON_ANALYSIS, tenant_id=TENANT, name="x")
-        classic_recon = next(s for s in _data_specs(res["data"]) if s["archetype"] == "reconcile")
+        classic_recon = next(s for s in _data_specs(res["data"]) if s["skill_type"] == "reconcile")
         assert set(classic_recon) == set(intake_spec), \
             f"classic vs intake spec key drift: {set(classic_recon) ^ set(intake_spec)}"
 
@@ -181,9 +181,9 @@ class TestComposeFromAnalysis:
 @pytest.fixture(autouse=True)
 def _env_setup(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
 
 
 @pytest.fixture
@@ -218,37 +218,37 @@ class TestProposeClassicUnified:
     def test_propose_yields_op_derived_role_named_team(self, client, auth_headers):
         # A TEXT-only requirement (no structured intake) → analyze → classic /propose. The
         # returned team is op-derived, role-named (resolve_persona, NOT random), each card
-        # embeds its agent_spec, and at least one transform op carries provenance
+        # embeds its skill_spec, and at least one transform op carries provenance
         # entry_mode='analysis' — all via the UNIFIED composer (no propose_team, no LLM).
         r = client.post(
-            "/v1/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": _DESC, "name": "Đội đối soát ví"},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
         session_id = r.json()["data"]["session_id"]
 
-        rp = client.post(f"/v1/teams/{session_id}/propose", headers=auth_headers)
+        rp = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         assert rp.status_code == 200, rp.text
-        agents = rp.json()["data"]["agents"]
-        assert len(agents) >= 4
+        skills = rp.json()["data"]["skills"]
+        assert len(skills) >= 4
 
         # Personal-named (deterministic from the curated pool, not random LLM given-names);
         # NON-op governance gates keep their role label (P6a).
-        for a in agents:
+        for a in skills:
             assert a["name"].startswith("An "), a["name"]
-            if a["archetype"] in ("approval", "notify"):
+            if a["skill_type"] in ("approval", "notify"):
                 assert _base(a["name"]) in _GOVERNANCE_BASES, a["name"]
             else:
                 assert _base(a["name"]) in _PERSONAL_NAMES, f"{a['name']!r} not a personal pool name"
 
-        # Every data card embeds its op-derived agent_spec; at least one transform op
+        # Every data card embeds its op-derived skill_spec; at least one transform op
         # carries the analysis lineage provenance.
-        spec_cards = [a for a in agents if isinstance(a.get("agent_spec"), dict)]
-        assert spec_cards, "no card embeds an agent_spec"
+        spec_cards = [a for a in skills if isinstance(a.get("skill_spec"), dict)]
+        assert spec_cards, "no card embeds a skill_spec"
         prov_modes = {
             op.get("provenance", {}).get("entry_mode")
-            for a in spec_cards for op in a["agent_spec"]["operations"]
+            for a in spec_cards for op in a["skill_spec"]["operations"]
         }
         assert "analysis" in prov_modes, f"no op carried analysis provenance: {prov_modes}"
 
@@ -256,20 +256,20 @@ class TestProposeClassicUnified:
         # The idempotency hash keys on the analysis (the canonical chain is derived from it);
         # a second /propose with the SAME analysis returns the SAME team without recomposing.
         r = client.post(
-            "/v1/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": _DESC, "name": "Đội đối soát ví"},
             headers=auth_headers,
         )
         session_id = r.json()["data"]["session_id"]
-        r1 = client.post(f"/v1/teams/{session_id}/propose", headers=auth_headers)
-        ids1 = {a["id"] for a in r1.json()["data"]["agents"]}
+        r1 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
+        ids1 = {a["id"] for a in r1.json()["data"]["skills"]}
 
         import services.runtime.ai.team_compose as composer
         from unittest.mock import patch
         with patch.object(composer, "compose_team_from_analysis",
                           side_effect=composer.compose_team_from_analysis) as spy:
-            r2 = client.post(f"/v1/teams/{session_id}/propose", headers=auth_headers)
+            r2 = client.post(f"/teach/{session_id}/propose", headers=auth_headers)
         assert r2.status_code == 200, r2.text
-        ids2 = {a["id"] for a in r2.json()["data"]["agents"]}
+        ids2 = {a["id"] for a in r2.json()["data"]["skills"]}
         assert ids1 == ids2, "re-propose changed the team"
         assert spy.call_count == 0, "same-analysis re-propose must short-circuit (not recompose)"

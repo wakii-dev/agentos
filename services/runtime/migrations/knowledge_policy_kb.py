@@ -12,7 +12,7 @@ kb_document / kb_chunk / kb_citation) — it does NOT create a second KB. Adds:
   may read) and **applicability** ``kb_scope`` + ``kb_applicability`` (what the
   content is valid for: tenant x business unit). Business unit is a per-tenant
   concept (Long Châu: Nhà thuốc / Vaccine / Xét nghiệm) — deliberately NOT the
-  global functional ``departments`` catalog nor the ``domains`` vertical catalog.
+  global functional ``org_units`` catalog nor the ``domains`` vertical catalog.
 * Sources + incremental sync + sections (ADR-0055).
 * Derived knowledge with an automatic publish gate (ADR-0055): ``kb_faq``,
   ``kb_fact``, ``kb_conflict``; intent examples for the T0 router (ADR-0048).

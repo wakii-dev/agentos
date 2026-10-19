@@ -1,6 +1,6 @@
-"""Usecase 3 — FX rate reconciliation (a >=10-agent deterministic golden team).
+"""Usecase 3 — FX rate reconciliation (a >=10-skill deterministic golden team).
 
-A self-contained, deterministic real-life usecase: a TEAM of 13 agents ingests two
+A self-contained, deterministic real-life usecase: a TEAM of 13 skills ingests two
 slightly-dirty FX-rate sources for the same value date — the internal **Treasury
 rate sheet** and the external **Market/bank feed** — and reconciles them before the
 day's marks are booked. It MANIPULATES the data (drop blank footer rows, cast rates
@@ -14,14 +14,14 @@ NARRATES a per-pair summary, and REPORTS. The whole team runs end-to-end through
 in-process Executor (NO LLM, NO web, NO Anthropic key) and the golden asserts the
 FINAL report values are correct.
 
-SINGLE SOURCE OF TRUTH (AC-4): the team's ``AGENT_SPECS`` + ``GRAPH`` are defined
+SINGLE SOURCE OF TRUTH (AC-4): the team's ``SKILL_SPECS`` + ``GRAPH`` are defined
 ONCE in the runtime module ``services.runtime.ai.builtin_usecase3_team`` (so the LIVE
 system can seed the very same team as an activatable workflow — see
 ``builtin_usecase_teams``) and are RE-EXPORTED here. This golden layers the DataFrame
 fixtures + value assertions on top, guaranteeing the team the live system runs is
 byte-identical to the one this golden asserts (no duplication, no drift).
 
-ONE-CLICK CONTRACT (mirrors usecase-1): the two source agents are TRUE sources
+ONE-CLICK CONTRACT (mirrors usecase-1): the two source skills are TRUE sources
 (``inputs=[]``) — each leads with a real ``fetch`` op whose bytes arrive from an
 embedded snapshot. So the golden runs with ``inputs={}`` and feeds EVERY ``fetch``
 op (the two source feeds + the exposure table) via ``fetch_snapshots`` built from the
@@ -36,7 +36,7 @@ Team graph (producer → consumer):
 
 PIPING CONTRACT (see _harness): a consumer input ``name`` must EQUAL its producer
 output ``name`` (the executor flattens step outputs into ctx.vars by name). Every
-cross-agent name is unique + matched.
+cross-skill name is unique + matched.
 """
 
 from __future__ import annotations
@@ -44,13 +44,13 @@ from __future__ import annotations
 import pandas as pd
 
 from services.runtime.ai.builtin_usecase3_team import (
-    USECASE3_AGENT_SPECS as AGENT_SPECS,
+    USECASE3_SKILL_SPECS as SKILL_SPECS,
     USECASE3_EXPOSURE_RECORDS,
     USECASE3_GRAPH as GRAPH,
     USECASE3_MARKET_RECORDS,
     USECASE3_TREASURY_RECORDS,
 )
-from services.runtime.specs.run_agent_spec_exec import records_to_frame
+from services.runtime.specs.run_skill_spec_exec import records_to_frame
 
 from ._harness import UsecaseGolden
 from .usecase3_fx_reconciliation_data.fixtures import (
@@ -171,16 +171,16 @@ def _assert(outputs: dict) -> None:
 
 GOLDEN = UsecaseGolden(
     id="usecase3_fx_reconciliation",
-    description="FX rate reconciliation: 13-agent team ingests two dirty FX-rate "
+    description="FX rate reconciliation: 13-skill team ingests two dirty FX-rate "
     "sources (treasury + market), folds cosmetic key skew, dedupes, reconciles "
     "rates, computes basis-point deltas, aggregates by base currency, detects "
     "tolerance breaches, weights by exposure, narrates, and reports.",
-    agent_specs=AGENT_SPECS,
+    skill_specs=SKILL_SPECS,
     graph=GRAPH,
     inputs={},  # one-click: ALL data arrives via embedded fetch snapshots (no upload)
     assert_fn=_assert,
-    min_agents=10,
+    min_skills=10,
     fetch_snapshots=_fetch_snapshots(),
 )
 
-__all__ = ["AGENT_SPECS", "GRAPH", "GOLDEN"]
+__all__ = ["SKILL_SPECS", "GRAPH", "GOLDEN"]

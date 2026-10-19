@@ -1,19 +1,29 @@
 import { Card, Field, TextInput } from "@/components/ui";
 import { WizardNav } from "@/components/wizard/WizardShell";
 import { ScheduleControls } from "@/components/wizard/ScheduleControls";
+import { TeachOwnerPicker } from "@/components/teach/TeachActivatePanel";
 import type { ScheduleFreq } from "@/components/wizard/schedule";
+import type { OwnerCandidates } from "@/components/wizard/ownerCandidates";
 import type { WorkflowPresentation } from "@/lib/types";
 
 /**
- * Bước 4 — Xem lại & lịch chạy. Đặt tên + chọn thủ công/tự động + tần suất/giờ. "2 lần chạy
- * kế tiếp" là DỰ KIẾN tính client-side (workflow chưa tồn tại trước activate). State do
- * WizardFlow sở hữu → truyền qua props; activate (bước 5) gửi schedule (chuỗi) + mode.
+ * Bước 4 — Xem lại & lịch chạy. Đặt tên + chọn **nhân viên số phụ trách** + chọn thủ
+ * công/tự động + tần suất/giờ. "2 ca làm kế tiếp" là DỰ KIẾN tính client-side (workflow
+ * chưa tồn tại trước activate). State do WizardFlow sở hữu → truyền qua props; activate
+ * (bước 5) gửi `worker_id` + schedule (chuỗi) + mode.
+ *
+ * Chủ sở hữu là BẮT BUỘC (ADR-0058; spec `v3-stage3-unblock` O-7): một quy trình vô chủ
+ * không có gì để chặn quyền chạy (O-3) hay để chọn người duyệt (O-4). Cửa kích hoạt
+ * `POST /v2/setup/teach/{id}/activate` 422 khi thiếu, nên nút ở đây khoá + nói rõ lý do
+ * thay vì để người dùng bấm vào một lỗi — giống hệt trang Dạy việc, và dùng CHÍNH bộ
+ * chọn của nó (`TeachOwnerPicker`), không dựng bộ chọn thứ hai.
  */
 export function Step4ReviewSchedule({
   name, setName,
   mode, setMode,
   freq, setFreq,
   time, setTime,
+  workerId, setWorkerId, owners,
   summary, scheduleLabel, loadingSummary,
   onBack, onNext,
 }: {
@@ -25,20 +35,45 @@ export function Step4ReviewSchedule({
   setFreq: (v: ScheduleFreq) => void;
   time: string;
   setTime: (v: string) => void;
+  workerId: string;
+  setWorkerId: (v: string) => void;
+  owners: OwnerCandidates;
   summary: WorkflowPresentation | null;
   scheduleLabel: string;
   loadingSummary: boolean;
   onBack: () => void;
   onNext: () => void;
 }) {
+  const nameReady = name.trim() !== "";
+  const ownerReady = workerId !== "";
+  const blockedReason = !nameReady
+    ? "Hãy đặt tên cho quy trình."
+    : !ownerReady
+      ? "Hãy chọn nhân viên số phụ trách quy trình này."
+      : !summary
+        ? "Chưa có bản quy trình đã dựng. Quay lại bước 3 để kiểm tra."
+        : "";
+
   return (
     <div>
-      <p className="mb-4 text-sm text-muted">Đặt tên, chọn cách chạy rồi kích hoạt trợ lý.</p>
+      <p className="mb-4 text-sm text-muted">Đặt tên, chọn người phụ trách và cách chạy rồi kích hoạt.</p>
 
       <Card className="mb-4">
         <Field id="job-name" label="🏷️ Tên gọi nhớ cho quy trình" hint="Giúp bạn tìm lại trong danh sách.">
           <TextInput id="job-name" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
+      </Card>
+
+      <Card className="mb-4">
+        <TeachOwnerPicker
+          candidates={owners.candidates}
+          viewerGroups={owners.viewerGroups}
+          loading={owners.loading}
+          error={owners.error}
+          value={workerId}
+          onChange={setWorkerId}
+          idPrefix="wizard-owner"
+        />
       </Card>
 
       <Card className="mb-4">
@@ -66,7 +101,12 @@ export function Step4ReviewSchedule({
         <p className="text-sm text-ink">{scheduleLabel}</p>
       </Card>
 
-      <WizardNav onBack={onBack} onNext={onNext} nextLabel="✓ Kích hoạt trợ lý →" nextDisabled={!name.trim() || !summary} />
+      <WizardNav onBack={onBack} onNext={onNext} nextLabel="✓ Kích hoạt nhân viên số →" nextDisabled={blockedReason !== ""} />
+      {blockedReason !== "" && (
+        <p className="mt-2 text-xs leading-5 text-muted" data-testid="wizard-activate-blocked">
+          {blockedReason}
+        </p>
+      )}
     </div>
   );
 }

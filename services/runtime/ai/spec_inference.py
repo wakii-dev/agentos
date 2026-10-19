@@ -1,4 +1,4 @@
-"""Sound spec inference for a generated agent_spec (spec Item B, R-B1).
+"""Sound spec inference for a generated skill_spec (spec Item B, R-B1).
 
 Houses two deterministic derivations the assembler relies on:
 
@@ -7,7 +7,7 @@ Houses two deterministic derivations the assembler relies on:
 
 --- Output-schema inference (R-B1) ---
 
-Derives ``{column: type}`` the interpreter **GUARANTEES** survives an agent's
+Derives ``{column: type}`` the interpreter **GUARANTEES** survives a skill's
 operation chain, so the always-present ``AC-schema`` (``output_schema``)
 acceptance criterion is a real SUBSET check that can never false-fail a spec that
 actually passes a trial. The guarantee comes from the interpreter's *fail-closed*

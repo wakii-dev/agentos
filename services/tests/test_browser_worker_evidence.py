@@ -172,7 +172,7 @@ def test_minio_artifact_writer_upload_with_mock_store():
     # s3.put_object must have been called
     mock_s3.put_object.assert_called_once()
     call_kwargs = mock_s3.put_object.call_args[1]
-    assert call_kwargs["Bucket"] == "agentops-artifacts"
+    assert call_kwargs["Bucket"] == "agentos-artifacts"
     assert "browser_screenshot_corr_001" in call_kwargs["Key"]
     assert call_kwargs["ContentType"] == "image/png"
 
@@ -252,8 +252,8 @@ async def test_browser_worker_mock_mode_evidence_has_all_keys(tmp_path):
 
 @pytest.mark.asyncio
 async def test_browser_worker_mock_mode_env_var(tmp_path, monkeypatch):
-    """AGENTOPS_BROWSER_LIVE=0 (via AGENTOPS_BROWSER_MODE=mock) keeps mock behaviour."""
-    monkeypatch.setenv("AGENTOPS_BROWSER_MODE", "mock")
+    """AGENTOS_BROWSER_LIVE=0 (via AGENTOS_BROWSER_MODE=mock) keeps mock behaviour."""
+    monkeypatch.setenv("AGENTOS_BROWSER_MODE", "mock")
     vault = _make_vault(tmp_path)
     # Instantiate after env var is set so __init__ picks it up
     worker = BrowserWorker(vault)
@@ -288,15 +288,15 @@ async def test_real_portal_evidence_upload(tmp_path):
     """
     Smoke test: fetches a real portal page and uploads evidence to MinIO.
     Requires:
-      - AGENTOPS_BROWSER_LIVE=1 (or AGENTOPS_BROWSER_MODE=real)
+      - AGENTOS_BROWSER_LIVE=1 (or AGENTOS_BROWSER_MODE=real)
       - FRTAI_PORTAL_USER / FRTAI_PORTAL_PASS env vars
       - Playwright chromium installed
-      - MinIO reachable via AGENTOPS_S3_ENDPOINT
+      - MinIO reachable via AGENTOS_S3_ENDPOINT
     Skip with: pytest -k "not real_portal"
     """
     import os
-    if os.environ.get("AGENTOPS_BROWSER_LIVE", "0") != "1":
-        pytest.skip("AGENTOPS_BROWSER_LIVE != 1 — skipping real portal test")
+    if os.environ.get("AGENTOS_BROWSER_LIVE", "0") != "1":
+        pytest.skip("AGENTOS_BROWSER_LIVE != 1 — skipping real portal test")
     pytest.importorskip("playwright.async_api")
 
     portal_user = os.environ.get("FRTAI_PORTAL_USER")
@@ -450,7 +450,7 @@ async def test_fetch_via_recording_filters_failed_download_uploads(tmp_path, mon
             return {"recorded_steps": "[]"}
 
     worker = BrowserWorker(_make_vault(tmp_path), store=_RecStore())
-    job = _make_job(tenant_id="fptshop", recording_id="rec1", agent_id="ag1")
+    job = _make_job(tenant_id="fptshop", recording_id="rec1", worker_id="ag1")
     evidence = await worker._fetch_via_recording(job, {"cookies": []}, "corr_dl")
 
     assert evidence.downloads == [

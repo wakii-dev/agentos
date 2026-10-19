@@ -1,6 +1,6 @@
 """Prometheus metrics for the session liveness probe.
 
-Harness component: **AgentOps** (observability). The probe drives an EXTERNAL call
+Harness component: **AgentOS** (observability). The probe drives an EXTERNAL call
 (pool acquisition + a real browser navigation against a third-party portal), so per
 steering it must expose a latency histogram and an error counter; the outcome counter
 additionally makes the alive/dead/unknown mix visible, which is what tells operators
@@ -16,24 +16,24 @@ import logging
 
 from prometheus_client import Counter, Histogram
 
-logger = logging.getLogger("agentops.runtime.session_probe")
+logger = logging.getLogger("agentos.runtime.session_probe")
 
 # Phases: "acquire" (pool), "navigate" (goto), "settle" (sample loop), "probe" (total).
 SESSION_PROBE_LATENCY = Histogram(
-    "agentops_session_probe_latency_seconds",
+    "agentos_session_probe_latency_seconds",
     "Session liveness probe latency by phase",
     ["phase"],
     buckets=(0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 25, 40),
 )
 
 SESSION_PROBE_OUTCOMES = Counter(
-    "agentops_session_probe_outcomes_total",
+    "agentos_session_probe_outcomes_total",
     "Session liveness probe outcomes by status and reason",
     ["status", "reason"],
 )
 
 SESSION_PROBE_ERRORS = Counter(
-    "agentops_session_probe_errors_total",
+    "agentos_session_probe_errors_total",
     "Session liveness probe failures by phase and error kind",
     ["phase", "kind"],
 )
@@ -42,7 +42,7 @@ SESSION_PROBE_ERRORS = Counter(
 # asked and whether it passed or was refused, so a lane that starts silently blocking
 # every run (or one that stops gating at all) is visible without reading logs.
 SESSION_GATE_DECISIONS = Counter(
-    "agentops_session_gate_decisions_total",
+    "agentos_session_gate_decisions_total",
     "Session run-gate decisions by dispatch lane and refusal code ('pass' when allowed)",
     ["lane", "code"],
 )
@@ -55,7 +55,7 @@ SESSION_GATE_DECISIONS = Counter(
 # is ``retry`` — pool acquisition failed, navigation failed, the settle cap was exhausted, a
 # probe was unavailable. A non-zero rate means the platform, not the user, is broken.
 SESSION_GATE_INFRA_REFUSALS = Counter(
-    "agentops_session_gate_infra_refusals_total",
+    "agentos_session_gate_infra_refusals_total",
     "Session gate refusals caused by harness/infrastructure failure, by lane and reason",
     ["lane", "reason"],
 )

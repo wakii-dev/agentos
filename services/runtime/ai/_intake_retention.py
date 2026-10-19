@@ -55,9 +55,9 @@ def map_retentions(
         mode = str(retention.get("mode") or "")
         if mode in ("write", "write_then_read"):
             mapped.append(entry(
-                element_ref=f"retentions[{index}].write", primitive_kind="agent_type",
+                element_ref=f"retentions[{index}].write", primitive_kind="skill_type",
                 primitive="dataset_sink", confidence=0.9, unknown=False,
-                rationale="Lưu dữ liệu mới vào kho dữ liệu kỳ → agent dataset_sink.",
+                rationale="Lưu dữ liệu mới vào kho dữ liệu kỳ → kỹ năng dataset_sink.",
             ))
             if not retention.get("natural_key"):
                 issues.append(f"Kho dữ liệu kỳ '{retention.get('name') or index}' chưa chọn khóa định danh.")
@@ -71,9 +71,9 @@ def map_retentions(
                 issues.append(f"Kho dữ liệu kỳ '{retention.get('name') or index}' chưa chọn cách xác định khoảng ngày đã lấy.")
         if mode in ("read", "write_then_read"):
             mapped.append(entry(
-                element_ref=f"retentions[{index}].read", primitive_kind="agent_type",
+                element_ref=f"retentions[{index}].read", primitive_kind="skill_type",
                 primitive="dataset_source", confidence=0.9, unknown=False,
-                rationale="Đọc toàn bộ dữ liệu trong kỳ đã chọn → agent dataset_source.",
+                rationale="Đọc toàn bộ dữ liệu trong kỳ đã chọn → kỹ năng dataset_source.",
             ))
             if not retention.get("period"):
                 issues.append(f"Kho dữ liệu kỳ '{retention.get('name') or index}' chưa chọn kỳ đọc.")
@@ -83,15 +83,15 @@ def map_retentions(
 def map_outputs(
     outputs: list[Any], sources: list[Any], entry: Callable[..., dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Expose requested deliverables as report agents in the mapping assessment."""
+    """Expose requested deliverables as report skills in the mapping assessment."""
     source_outputs = {
         str(source.get("name") or "").strip().casefold()
         for source in sources if isinstance(source, dict) and source.get("role") == "output"
     }
     return [entry(
-        element_ref=f"output[{index}]", primitive_kind="agent_type", primitive="report",
+        element_ref=f"output[{index}]", primitive_kind="skill_type", primitive="report",
         confidence=0.9, unknown=False,
-        rationale=f"Đầu ra '{output.get('name') or index + 1}' → agent report.",
+        rationale=f"Đầu ra '{output.get('name') or index + 1}' → kỹ năng report.",
     ) for index, output in enumerate(outputs) if isinstance(output, dict)
        and str(output.get("name") or "").strip().casefold() not in source_outputs]
 

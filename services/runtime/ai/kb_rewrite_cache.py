@@ -30,14 +30,14 @@ from prometheus_client import Counter
 
 from services.runtime import redis_keys as rk
 
-logger = logging.getLogger("agentops.runtime.ai.kb_rewrite")
+logger = logging.getLogger("agentos.runtime.ai.kb_rewrite")
 
 #: Default TTL (1 day) when Settings is unavailable; spec OQ-2 — correctness comes
 #: from the input-identical key, TTL is only garbage collection.
 _DEFAULT_TTL_S = rk.REWRITE_TTL_S
 
 REWRITE_CACHE = Counter(
-    "agentops_kb_rewrite_cache_total",
+    "agentos_kb_rewrite_cache_total",
     "KB follow-up rewrite cache events (a hit avoids a model call)",
     ["event"],  # hit | miss | store
 )

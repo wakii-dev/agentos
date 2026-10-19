@@ -1,7 +1,7 @@
-"""Per-agent operation synthesis (spec: agent-spec-detail-and-io-presentation R-01/R-06).
+"""Per-skill operation synthesis (spec: skill-spec-detail-and-io-presentation R-01/R-06).
 
 Replaces the skeleton-op fallback (a lone `dedupe` that looked complete but was empty)
-with a real, ordered chain of parameterized operations derived from the agent's mission +
+with a real, ordered chain of parameterized operations derived from the skill's mission +
 the relevant business rules + its inputs/outputs — so the spec reflects the requirement
 and is verifiable. Multi-file inputs ALWAYS get a leading `merge` op (R-06).
 
@@ -15,7 +15,7 @@ import logging
 from typing import Any
 
 from services.runtime.specs.fetch_sources import FETCH_SOURCES
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 from services.runtime.text_utils import slugify_vi
 
 from .gateway import call_tool, capture_spec_policy
@@ -32,13 +32,13 @@ logger = logging.getLogger(__name__)
 #  additionalProperties:false ⇒ NO action/file_pattern/etc.)
 #
 # Until a real recording is taught, the recording_id is a PENDING SENTINEL —
-# `rec_pending_<agent_id>` — which keeps the op schema-valid AND lets the
-# team-builder surface the agent as "Cần dạy" (needs teaching). The sentinel lives
-# ONLY in agent_spec.operations[].params.recording_id; it is deliberately NOT the
+# `rec_pending_<skill_id>` — which keeps the op schema-valid AND lets the
+# team-builder surface the skill as "Cần dạy" (needs teaching). The sentinel lives
+# ONLY in skill_spec.operations[].params.recording_id; it is deliberately NOT the
 # same field as the team-draft `config_draft.recording_id` (the latter is hydrated
-# from a REAL taught recording in agents.config_json — F-31 — and drives the
+# from a REAL taught recording in skills.config_json — F-31 — and drives the
 # "Đã dạy"/"Cần dạy" badge in TeamCreation). So a pending sentinel never wrongly
-# flips an untaught agent to "taught".
+# flips an untaught skill to "taught".
 BROWSER_ACCESS_METHOD = "browser_recording"
 _REC_PENDING_PREFIX = "rec_pending_"
 
@@ -62,13 +62,13 @@ def _slug(text: str) -> str:
     """A stable, schema-safe id fragment for a pending-recording sentinel.
 
     Vietnamese-aware (BUG #1): transliterate accents before slugging so a
-    Vietnamese agent label (e.g. "An Tài Xuất") does not drop letters.
+    Vietnamese skill label (e.g. "An Tài Xuất") does not drop letters.
     """
-    return slugify_vi(text, fallback="agent")
+    return slugify_vi(text, fallback="skill")
 
 
-def _pending_recording_id(agent_id: str) -> str:
-    return f"{_REC_PENDING_PREFIX}{_slug(agent_id)}"
+def _pending_recording_id(skill_id: str) -> str:
+    return f"{_REC_PENDING_PREFIX}{_slug(skill_id)}"
 
 
 def is_pending_recording(recording_id: str | None) -> bool:
@@ -93,7 +93,7 @@ def _is_browser_fetch(mission: str, data_sources: list | None) -> bool:
 
 OPS_TOOL: dict[str, Any] = {
     "name": "submit_operations",
-    "description": "Submit the ordered, parameterized operations that implement this agent's job.",
+    "description": "Submit the ordered, parameterized operations that implement this skill's job.",
     "input_schema": {
         "type": "object",
         "required": ["operations"],
@@ -113,7 +113,7 @@ OPS_TOOL: dict[str, Any] = {
 }
 
 _SYS = (
-    "You are an automation architect. Given ONE agent's mission, the relevant business rules, "
+    "You are an automation architect. Given ONE skill's mission, the relevant business rules, "
     "its data sources and typed inputs/outputs, output the ORDERED operations that implement the "
     "job — real params, NOT vague labels. Vocabulary (only): merge{mode,expected_parts,"
     "on_missing_part,dedupe_key} · transform{rules:[{type:drop_rows|keep_rows(+predicate)|rename"
@@ -131,7 +131,7 @@ _SYS = (
     "(b) if source='recording' then recording_id is REQUIRED. "
     "(c) for data fetched through a web UI / portal you log into and download from (no API) — i.e. a "
     "replayed portal login+download — use source='recording', access_method='browser_recording', and a "
-    "recording_id (use 'rec_pending_<agent_id>' when no recording exists yet, marking the agent as "
+    "recording_id (use 'rec_pending_<skill_id>' when no recording exists yet, marking the skill as "
     "needing to be taught). (d) for an uploaded file use source='upload'; for a REST API use source='api' "
     "with a url. (e) DO NOT invent params like action/file_pattern — only {source,recording_id,"
     "access_method,url,params} are allowed. "
@@ -171,25 +171,25 @@ def _brs(business_rules: list) -> list[str]:
 from ._synth_params import synthesize_op_params  # noqa: E402
 
 
-def _mock_synthesize(archetype: str | None, mission: str, business_rules: list,
+def _mock_synthesize(skill_type: str | None, mission: str, business_rules: list,
                      data_sources: list, inputs: list[dict], *,
-                     agent_id: str = "agent") -> list[dict]:
-    """Deterministic richer-than-skeleton chain, RESPECTING the agent's archetype/role.
+                     skill_id: str = "skill") -> list[dict]:
+    """Deterministic richer-than-skeleton chain, RESPECTING the skill's skill_type/role.
     transform → merge(if file[])→clean→filter→normalise; fetch/detect/report/reconcile/
     aggregate → the one op of that role. Schema-valid; carries descriptions."""
-    a = (archetype or "transform").lower()
+    a = (skill_type or "transform").lower()
     ref = inputs[0]["name"] if inputs else "input"
     brs = _brs(business_rules)
     if a in ("fetch", "form_upload", "upload"):
         # A web-UI/portal download (no API) is REPLAYED from a browser recording —
         # source=recording + access_method=browser_recording. With no recording yet,
         # use the pending sentinel so the op is schema-valid AND the team-builder
-        # surfaces the agent as "Cần dạy" (needs teaching). Otherwise it's an upload.
+        # surfaces the skill as "Cần dạy" (needs teaching). Otherwise it's an upload.
         if _is_browser_fetch(mission, data_sources):
             return [{"id": "op_0_fetch", "kind": "fetch", "input_ref": ref,
                      "params": {"source": "recording",
                                 "access_method": BROWSER_ACCESS_METHOD,
-                                "recording_id": _pending_recording_id(agent_id)},
+                                "recording_id": _pending_recording_id(skill_id)},
                      "description": "Phát lại phiên ghi để đăng nhập cổng và tải dữ liệu (cần dạy).",
                      "source_br": []}]
         return [{"id": "op_0_fetch", "kind": "fetch", "input_ref": ref,
@@ -285,22 +285,22 @@ def _needs_detail_op(inputs: list[dict]) -> dict:
     return op
 
 
-def _normalize_fetch_ops(ops: list[dict] | None, *, agent_id: str = "agent",
+def _normalize_fetch_ops(ops: list[dict] | None, *, skill_id: str = "skill",
                          mission: str = "", data_sources: list | None = None) -> list[dict] | None:
     """R-4 REPAIR: coerce every fetch op into the valid params_fetch shape.
 
     The LLM (or a hand-edit) loves to invent ``source:'browser'`` plus ad-hoc
     params (``action``/``file_pattern``) — none of which the schema accepts, so the
     user would otherwise hit a raw jsonschema dump. This pass maps the exact error
-    the user reported into a BUILDABLE agent:
+    the user reported into a BUILDABLE skill:
 
     - ``source`` outside {recording,live,upload,api} → the browser-recording shape
       (source=recording, access_method=browser_recording, recording_id sentinel) when
       the source/intent looks web-UI (browser/portal/web_ui/download/scrape); a bare
       unknown source with no browser signal still falls back to that shape so it's
-      never schema-invalid (a fetch the agent can't run is worse than one to teach).
+      never schema-invalid (a fetch the skill can't run is worse than one to teach).
     - ``source=recording`` with no ``recording_id`` → inject the pending sentinel
-      (marks the agent "needs teaching" rather than failing validation).
+      (marks the skill "needs teaching" rather than failing validation).
     - strip every key the schema forbids (additionalProperties:false) — only
       {source,recording_id,access_method,url,params} survive.
 
@@ -330,7 +330,7 @@ def _normalize_fetch_ops(ops: list[dict] | None, *, agent_id: str = "agent",
         )
 
         if wants_browser:
-            rid = params.get("recording_id") or _pending_recording_id(agent_id)
+            rid = params.get("recording_id") or _pending_recording_id(skill_id)
             new_params: dict[str, Any] = {
                 "source": "recording",
                 "access_method": BROWSER_ACCESS_METHOD,
@@ -347,17 +347,17 @@ def _normalize_fetch_ops(ops: list[dict] | None, *, agent_id: str = "agent",
             # Keep an already-valid source; drop unknown keys (additionalProperties:false).
             params = {k: v for k, v in params.items() if k in _ALLOWED_FETCH_PARAM_KEYS}
             if params.get("source") == "recording" and not params.get("recording_id"):
-                params["recording_id"] = _pending_recording_id(agent_id)
+                params["recording_id"] = _pending_recording_id(skill_id)
         op["params"] = params
         out.append(op)
     return out
 
 
 def _probe_valid(ops: list[dict], inputs: list[dict], outputs: list[dict]) -> bool:
-    spec = {"agent_id": "probe", "name": "probe", "archetype": "transform", "version": 1,
+    spec = {"skill_id": "probe", "name": "probe", "skill_type": "transform", "version": 1,
             "inputs": inputs or [{"name": "input", "type": "table"}],
             "outputs": outputs or [{"name": "out", "type": "table"}], "operations": ops}
-    return bool(ops) and validate_agent_spec(spec).ok
+    return bool(ops) and validate_skill_spec(spec).ok
 
 
 def _llm_call(system: str, payload: dict, tenant_id: str, locale: str,
@@ -375,30 +375,30 @@ def _llm_call(system: str, payload: dict, tenant_id: str, locale: str,
     return ops
 
 
-def synthesize_operations(agent_name: str, mission: str, business_rules: list,
+def synthesize_operations(skill_name: str, mission: str, business_rules: list,
                           data_sources: list, inputs: list[dict], outputs: list[dict], *,
-                          archetype: str | None = None, tenant_id: str = "", locale: str = "vi",
-                          agent_id: str | None = None,
+                          skill_type: str | None = None, tenant_id: str = "", locale: str = "vi",
+                          skill_id: str | None = None,
                           llm: LLMService | None = None, mock: bool | None = None) -> list[dict]:
-    """Return the ordered, validated operations for one agent. Never returns a silent
+    """Return the ordered, validated operations for one skill. Never returns a silent
     skeleton — a synthesis that can't be made valid yields an explicit needs_detail op."""
     from services.api.config import llm_mock_enabled
 
     use_mock = llm_mock_enabled(mock)
-    aid = agent_id or _slug(agent_name)
-    payload = {"agent": agent_name, "archetype": archetype, "mission": mission,
+    aid = skill_id or _slug(skill_name)
+    payload = {"skill": skill_name, "skill_type": skill_type, "mission": mission,
                "business_rules": business_rules, "data_sources": data_sources,
                "inputs": inputs, "outputs": outputs}
 
     def _repair_fetch(o: list[dict] | None) -> list[dict] | None:
         # R-4: locally coerce any out-of-enum fetch (source:'browser' + action/
         # file_pattern) into the valid recording+browser_recording shape BEFORE
-        # validating — so the exact error the user hit becomes a buildable agent.
-        return _normalize_fetch_ops(o, agent_id=aid, mission=mission, data_sources=data_sources)
+        # validating — so the exact error the user hit becomes a buildable skill.
+        return _normalize_fetch_ops(o, skill_id=aid, mission=mission, data_sources=data_sources)
 
     if use_mock:
-        ops = _repair_fetch(_mock_synthesize(archetype, mission, business_rules,
-                                             data_sources, inputs, agent_id=aid))
+        ops = _repair_fetch(_mock_synthesize(skill_type, mission, business_rules,
+                                             data_sources, inputs, skill_id=aid))
         return ops if _probe_valid(ops, inputs, outputs) else [_needs_detail_op(inputs)]
 
     try:
@@ -411,8 +411,8 @@ def synthesize_operations(agent_name: str, mission: str, business_rules: list,
         return ops
     # one repair pass with the validator errors
     if ops:
-        errs = [str(e) for e in validate_agent_spec(
-            {"agent_id": "probe", "name": "p", "archetype": "transform", "version": 1,
+        errs = [str(e) for e in validate_skill_spec(
+            {"skill_id": "probe", "name": "p", "skill_type": "transform", "version": 1,
              "inputs": inputs or [{"name": "input", "type": "table"}],
              "outputs": outputs or [{"name": "out", "type": "table"}], "operations": ops}).errors]
         try:
@@ -425,10 +425,10 @@ def synthesize_operations(agent_name: str, mission: str, business_rules: list,
         if repaired and _probe_valid(repaired, inputs, outputs):
             return repaired
     # deterministic fallback (still richer than skeleton); else explicit marker
-    det = _repair_fetch(_mock_synthesize(archetype, mission, business_rules,
-                                         data_sources, inputs, agent_id=aid))
+    det = _repair_fetch(_mock_synthesize(skill_type, mission, business_rules,
+                                         data_sources, inputs, skill_id=aid))
     if _probe_valid(det, inputs, outputs):
-        logger.info("operation synthesis fell back to deterministic chain for %s", agent_name)
+        logger.info("operation synthesis fell back to deterministic chain for %s", skill_name)
         return det
     return [_needs_detail_op(inputs)]
 

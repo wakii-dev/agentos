@@ -142,7 +142,7 @@ def _seed_run(store, tenant: str | None) -> str:
     # row exists before create_run (the SQLite TestStore had no such FK).
     with store._conn() as c:
         store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                       "ON CONFLICT (id) DO NOTHING", ("wf_x", "n", "active"))
+                       "ON CONFLICT (id) DO NOTHING", ("wf_x", "n", "published"))
     inputs = {"chain": tenant} if tenant else {}
     return store.create_run("wf_x", "1", inputs, workspace="/tmp/ws", initiator="seed")
 
@@ -361,24 +361,30 @@ class _FakeConn:
         self.committed = True
 
 
-def test_pd_orphan_reconcile_nulls_dangling_then_fk_lands():
-    """After the reconcile UPDATE NULLs the orphans, the orphan count is 0 → the
-    policy_decisions FK LANDS. (Models the post-reconcile boot.)"""
+def test_pd_fk_lands_without_any_orphan_reconcile_update():
+    """With 0 orphans the policy_decisions FK LANDS — and NO repair UPDATE is emitted.
+
+    v2 shipped a ``_RECONCILE_PD_ORPHANS`` step that NULLed 5 dangling
+    ``policy_decisions.invocation_id`` rows on the live v2 database before the FK could
+    be added. T-33 deleted it: AgentOS v3 is a NEW database, so there is no orphan to
+    repair and a repair UPDATE in the migration tree would be dead weight that also
+    masks a real integrity bug. Assert the ABSENCE as the invariant, plus that the FK
+    is still added with the non-destructive ``ON DELETE SET NULL``."""
     from services.runtime.migrations import audit_core_fk
 
     cur = _FakeCursor(constraint_present=False, orphans_by_table={
-        "agent_invocations": 0, "contributions": 0,
+        "worker_invocations": 0, "contributions": 0,
         "policy_decisions": 0, "handoff_events": 0,
     })
     conn = _FakeConn(cur)
     audit_core_fk.apply_postgres(conn)
     joined = " ".join(" ".join(s.split()) for s in cur.executed)
-    # The reconcile UPDATE runs (preserves the row, clears the dangling ref)…
-    assert "UPDATE policy_decisions SET invocation_id = NULL" in joined
-    # …and is idempotent / non-destructive: no DELETE of audit rows.
+    # No repair UPDATE, and nothing destructive.
+    assert "UPDATE policy_decisions" not in joined
     assert "DELETE" not in joined.upper().replace("ON DELETE", "")
-    # …then the FK lands (orphans now 0).
+    # The FK lands, non-destructively.
     assert "ADD CONSTRAINT policy_decisions_invocation_id_fkey" in joined
+    assert "ON DELETE SET NULL" in joined
     assert conn.committed
 
 
@@ -386,7 +392,7 @@ def test_handoff_events_fks_add_when_zero_orphans():
     from services.runtime.migrations import audit_core_fk
 
     cur = _FakeCursor(constraint_present=False, orphans_by_table={
-        "agent_invocations": 0, "contributions": 0,
+        "worker_invocations": 0, "contributions": 0,
         "policy_decisions": 0, "handoff_events": 0,
     })
     conn = _FakeConn(cur)
@@ -405,7 +411,7 @@ def test_handoff_events_fk_skips_on_orphans(caplog):
     from services.runtime.migrations import audit_core_fk
 
     cur = _FakeCursor(constraint_present=False, orphans_by_table={
-        "agent_invocations": 0, "contributions": 0,
+        "worker_invocations": 0, "contributions": 0,
         "policy_decisions": 0, "handoff_events": 3,
     })
     conn = _FakeConn(cur)

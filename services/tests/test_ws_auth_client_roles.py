@@ -1,5 +1,5 @@
 """Regression: WebSocket auth must read ain-* CLIENT roles (resource_access),
-not just realm_access — else the ho-agentops→ain-dev migration silently strips
+not just realm_access — else the ho-agentos→ain-dev migration silently strips
 every app role from the browser-capture / recording WS principals and
 ``sessions.manage`` 4003's (FE "Server browser has not sent any frames yet").
 

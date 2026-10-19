@@ -17,7 +17,7 @@ def test_v2_recording_start_exact_contract_and_provisional_gate(monkeypatch):
             "recording_id": "rec_1",
             "source_key": "src1",
             "session_id": "internal-session",
-            "ws_url": "/v1/agents/src1/recordings/rec_1/stream",
+            "ws_url": "/skills/src1/recordings/rec_1/stream",
         }
 
     monkeypatch.setattr(routes_recording, "recording_start", fake)
@@ -32,7 +32,7 @@ def test_v2_recording_start_exact_contract_and_provisional_gate(monkeypatch):
     assert result == {"ok": True, "data": {
         "recording_id": "rec_1",
         "source_key": "src1",
-        "ws_url": "/v2/setup/agents/src1/recordings/rec_1/stream",
+        "ws_url": "/v2/setup/skills/src1/recordings/rec_1/stream",
     }}
 
 

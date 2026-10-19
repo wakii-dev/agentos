@@ -16,7 +16,7 @@ behaviour it had before:
 * :mod:`services.runtime.session_gate` — the metadata liveness gate
   (:func:`check_liveness`) and the owner alert (:func:`alert_sessions_dead`).
 * :mod:`services.runtime.session_binding_resolver` — store-backed, tenant-scoped
-  session→agent binding resolution.
+  session→worker binding resolution.
 
 Import from HERE (or from the owning module directly, both work). Callers in the
 API, runtime and worker keep using ``services.runtime.session_preflight``.
@@ -35,7 +35,7 @@ from .session_gate import (
     check_liveness,
 )
 from .session_requirements import (
-    browser_recording_agent_ids,
+    browser_recording_worker_ids,
     collect_session_capabilities,
     collect_session_keys,
     definition_fetch_capabilities,
@@ -46,7 +46,7 @@ from .session_requirements import (
 
 __all__ = [
     # structural requirement resolution (session_requirements)
-    "browser_recording_agent_ids",
+    "browser_recording_worker_ids",
     "collect_session_capabilities",
     "collect_session_keys",
     "definition_fetch_capabilities",

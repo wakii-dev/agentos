@@ -1,4 +1,4 @@
-// k6-baseline.js — Profile A (baseline) for AgentOps API HPA validation
+// k6-baseline.js — Profile A (baseline) for AgentOS API HPA validation
 //
 // Scope: read-only GET endpoints at low constant rate. Expect ZERO HPA
 // scaling events; latency p99 < 500 ms; error rate < 0.1 %.
@@ -9,7 +9,7 @@
 //
 // Usage:
 //   k6 run \
-//     --env BASE_URL=https://agentops.<env>.fpt.com.vn \
+//     --env BASE_URL=https://agentos.<env>.fpt.com.vn \
 //     --env AUTH_TOKEN=$KEYCLOAK_BEARER \
 //     scripts/load-test/k6-baseline.js
 //
@@ -19,7 +19,7 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-const BASE_URL = __ENV.BASE_URL || 'https://agentops.staging.fpt.com.vn';
+const BASE_URL = __ENV.BASE_URL || 'https://agentos.staging.fpt.com.vn';
 const AUTH_TOKEN = __ENV.AUTH_TOKEN || '';
 
 export const options = {
@@ -41,7 +41,7 @@ export const options = {
     http_req_failed: ['rate<0.001'],          // < 0.1 % error
     http_req_duration: ['p(99)<500'],         // p99 < 500 ms
     'http_req_duration{endpoint:healthz}': ['p(99)<200'],
-    'http_req_duration{endpoint:agents}':  ['p(99)<500'],
+    'http_req_duration{endpoint:workers}':  ['p(99)<500'],
     'http_req_duration{endpoint:runs}':    ['p(99)<500'],
   },
   // Surface a clean end-of-test summary table; suppress per-iteration noise.
@@ -61,17 +61,17 @@ export default function () {
     'healthz 200': (r) => r.status === 200,
   });
 
-  // 2. Agent registry list — read-only, hits DB.
-  const agents = http.get(`${BASE_URL}/api/v1/agents`, {
+  // 2. Worker registry list — read-only, hits DB.
+  const workers = http.get(`${BASE_URL}/api/workers`, {
     headers,
-    tags: { endpoint: 'agents' },
+    tags: { endpoint: 'workers' },
   });
-  check(agents, {
-    'agents 200': (r) => r.status === 200,
+  check(workers, {
+    'workers 200': (r) => r.status === 200,
   });
 
   // 3. Runs list — read-only, paginated query.
-  const runs = http.get(`${BASE_URL}/api/v1/runs?limit=10`, {
+  const runs = http.get(`${BASE_URL}/api/runs?limit=10`, {
     headers,
     tags: { endpoint: 'runs' },
   });

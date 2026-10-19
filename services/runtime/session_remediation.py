@@ -65,7 +65,7 @@ class RemediationState(StrEnum):
 class OwnerKind(StrEnum):
     RECORDING = "recording"
     WORKFLOW = "workflow"
-    AGENT = "agent"
+    WORKER = "worker"
 
 
 class WorkflowScope(StrEnum):
@@ -89,7 +89,7 @@ class _Target(BaseModel):
 class RecordingTarget(_Target):
     """A taught recording that replays with this session.
 
-    Uniqueness: ``recording_id`` — exactly one ``agent_recordings`` row.
+    Uniqueness: ``recording_id`` — exactly one ``skill_recordings`` row.
     """
 
     owner_kind: Literal["recording"] = "recording"
@@ -108,88 +108,88 @@ class RecordingTarget(_Target):
 class DraftWorkflowTarget(_Target):
     """A wizard/draft workflow binding.
 
-    Uniqueness: ``(team_session_id, agent_id)`` — exactly one draft binding
-    (``workflow_session_bindings`` partial unique ``idx_wsb_draft_agent``).
+    Uniqueness: ``(team_session_id, worker_id)`` — exactly one draft binding
+    (``workflow_session_bindings`` partial unique ``idx_wsb_draft_worker``).
     """
 
     owner_kind: Literal["workflow"] = "workflow"
     workflow_scope: Literal["draft"] = "draft"
     team_session_id: str
-    agent_id: str
+    worker_id: str
     recording_id: str | None = None
 
     @model_validator(mode="after")
     def _validate(self) -> DraftWorkflowTarget:
         _non_blank(self.team_session_id, "team_session_id")
-        _non_blank(self.agent_id, "agent_id")
+        _non_blank(self.worker_id, "worker_id")
         if self.recording_id is not None:
             _non_blank(self.recording_id, "recording_id")
         return self
 
     @property
     def identity(self) -> tuple[str, ...]:
-        return ("workflow", "draft", self.team_session_id, self.agent_id)
+        return ("workflow", "draft", self.team_session_id, self.worker_id)
 
 
 class PublishedWorkflowTarget(_Target):
     """A published workflow binding.
 
-    Uniqueness: ``(workflow_id, agent_id)`` — exactly one published binding
-    (``workflow_session_bindings`` partial unique ``idx_wsb_workflow_agent``).
+    Uniqueness: ``(workflow_id, worker_id)`` — exactly one published binding
+    (``workflow_session_bindings`` partial unique ``idx_wsb_workflow_worker``).
     """
 
     owner_kind: Literal["workflow"] = "workflow"
     workflow_scope: Literal["published"] = "published"
     workflow_id: str
-    agent_id: str
+    worker_id: str
     recording_id: str | None = None
 
     @model_validator(mode="after")
     def _validate(self) -> PublishedWorkflowTarget:
         _non_blank(self.workflow_id, "workflow_id")
-        _non_blank(self.agent_id, "agent_id")
+        _non_blank(self.worker_id, "worker_id")
         if self.recording_id is not None:
             _non_blank(self.recording_id, "recording_id")
         return self
 
     @property
     def identity(self) -> tuple[str, ...]:
-        return ("workflow", "published", self.workflow_id, self.agent_id)
+        return ("workflow", "published", self.workflow_id, self.worker_id)
 
 
-class DirectAgentTarget(_Target):
-    """A legacy global ``session_agent_binding`` row.
+class DirectWorkerTarget(_Target):
+    """A legacy global ``session_worker_binding`` row.
 
-    Uniqueness: ``agent_id`` — exactly one source binding. The delegation fields are
+    Uniqueness: ``worker_id`` — exactly one source binding. The delegation fields are
     preserved because the revoke DELETES the row: without them a re-bind would silently
     drop an owner's unattended-reuse authorization (``service_eligible`` /
     ``authorized_by``) or its forensic ``bound_by``.
     """
 
-    owner_kind: Literal["agent"] = "agent"
-    agent_id: str
+    owner_kind: Literal["worker"] = "worker"
+    worker_id: str
     service_eligible: bool
     authorized_by: str | None = None
     bound_by: str | None = None
 
     @model_validator(mode="after")
-    def _validate(self) -> DirectAgentTarget:
-        _non_blank(self.agent_id, "agent_id")
+    def _validate(self) -> DirectWorkerTarget:
+        _non_blank(self.worker_id, "worker_id")
         return self
 
     @property
     def identity(self) -> tuple[str, ...]:
-        return ("agent", self.agent_id)
+        return ("worker", self.worker_id)
 
 
 # Nested discriminated union (Pydantic v2): ``owner_kind`` selects recording / workflow /
-# agent, and inside "workflow" ``workflow_scope`` selects draft / published. An unknown
+# worker, and inside "workflow" ``workflow_scope`` selects draft / published. An unknown
 # tag raises ``union_tag_invalid`` instead of falling through to a best-effort match.
 WorkflowTarget = Annotated[
     DraftWorkflowTarget | PublishedWorkflowTarget, Field(discriminator="workflow_scope")
 ]
 BindingTarget = Annotated[
-    RecordingTarget | WorkflowTarget | DirectAgentTarget, Field(discriminator="owner_kind")
+    RecordingTarget | WorkflowTarget | DirectWorkerTarget, Field(discriminator="owner_kind")
 ]
 
 TARGET_ADAPTER: TypeAdapter[list[BindingTarget]] = TypeAdapter(list[BindingTarget])
@@ -227,12 +227,12 @@ def target_set_hash(targets) -> str:
 
 def target_counts(targets) -> dict[str, int]:
     """Per-surface counts, in the same shape ``SessionVault.inherit_bindings`` returns."""
-    counts = {"recordings": 0, "workflow_bindings": 0, "agent_bindings": 0}
+    counts = {"recordings": 0, "workflow_bindings": 0, "worker_bindings": 0}
     for target in targets:
         if isinstance(target, RecordingTarget):
             counts["recordings"] += 1
-        elif isinstance(target, DirectAgentTarget):
-            counts["agent_bindings"] += 1
+        elif isinstance(target, DirectWorkerTarget):
+            counts["worker_bindings"] += 1
         else:
             counts["workflow_bindings"] += 1
     return counts
@@ -362,7 +362,7 @@ __all__ = [
     "REMEDIATION_TTL",
     "TARGET_ADAPTER",
     "BindingTarget",
-    "DirectAgentTarget",
+    "DirectWorkerTarget",
     "DraftWorkflowTarget",
     "OwnerKind",
     "PublishedWorkflowTarget",

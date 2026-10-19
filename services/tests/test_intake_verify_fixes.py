@@ -196,7 +196,7 @@ def test_date_failure_blocker_and_verify_only_fix(monkeypatch):
 def test_unknown_op_failure_projects_generic_blocker():
     from services.runtime.ai._intake_verify_blockers import project_blockers, raw_blockers
 
-    raw = raw_blockers([{"agent_id": "transform_0_derive", "status": "error",
+    raw = raw_blockers([{"skill_id": "transform_0_derive", "status": "error",
                          "error": "Lỗi phép tính lạ", "error_meta": {"error_code": "EXEC_ERROR"}}],
                        _SALES_INTAKE)
     blocker = project_blockers(raw, {})[0]

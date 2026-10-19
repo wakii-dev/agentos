@@ -1,7 +1,7 @@
 """Builtin usecase-7 team — the LIVE API-fetch demo (the ``source="api"`` proof).
 
 Unlike usecase 1–6 (deterministic, fixture-embedded ``fetch`` snapshots), usecase 7
-deliberately does a REAL HTTP call at run time: its source agent's ``fetch`` op uses
+deliberately does a REAL HTTP call at run time: its source skill's ``fetch`` op uses
 ``source="api"`` against a stable, open, no-key public API (Frankfurter FX rates, ECB
 reference data), with NO embedded snapshot — so a one-click run exercises the full
 api-fetch path end-to-end (``resolve_api_fetch_data`` → SSRF-guarded httpx → parse →
@@ -32,14 +32,14 @@ USECASE7_API_URL = (
 
 
 def _spec(
-    agent_id: str, name: str, archetype: str, mission: str,
+    skill_id: str, name: str, skill_type: str, mission: str,
     inputs: list[dict], output: str, operations: list[dict],
 ) -> dict:
-    """Assemble one agent_spec with the common boilerplate (mirrors usecase-3)."""
+    """Assemble one skill_spec with the common boilerplate (mirrors usecase-3)."""
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": name,
-        "archetype": archetype,
+        "skill_type": skill_type,
         "mission": mission,
         "inputs": inputs,
         "outputs": [{"name": output, "type": "table"}],
@@ -55,7 +55,7 @@ def _spec(
 # A TRUE source (inputs=[]) whose single op is a source="api" fetch. No snapshot → the
 # run does a real HTTP GET (frankfurter), record_path "rates" → a 1-row table whose
 # columns are the requested currency codes. The op id == the output name so the fetch op
-# produces the agent output directly (the price-agent convention).
+# produces the skill output directly (the price-skill convention).
 _fetch_fx = _spec(
     "fetch_fx_rates", "An Gọi API Tỷ Giá", "fetch",
     "Gọi API tỷ giá công khai (Frankfurter) lấy tỷ giá USD hiện hành — nguồn API trực tiếp.",
@@ -79,7 +79,7 @@ _fetch_fx = _spec(
 _label_base = _spec(
     "label_base", "An Gắn Nhãn", "transform",
     "Gắn nhãn đồng tiền gốc (USD) cho bảng tỷ giá lấy từ API.",
-    [{"name": "fx_rates", "type": "table", "source": "agent"}],
+    [{"name": "fx_rates", "type": "table", "source": "skill"}],
     "fx_labeled",
     [{
         "id": "fx_labeled", "kind": "transform", "input_ref": "fx_rates",
@@ -91,7 +91,7 @@ _label_base = _spec(
 _report = _spec(
     "report", "An Báo Cáo", "report",
     "Lập báo cáo tỷ giá USD lấy trực tiếp từ API.",
-    [{"name": "fx_labeled", "type": "table", "source": "agent"}],
+    [{"name": "fx_labeled", "type": "table", "source": "skill"}],
     "fx_api_report",
     [{
         "id": "fx_api_report", "kind": "report", "input_ref": "fx_labeled",
@@ -105,15 +105,15 @@ _report = _spec(
 
 
 #: The canonical usecase-7 team (single source of truth).
-USECASE7_AGENT_SPECS: list[dict] = [_fetch_fx, _label_base, _report]
+USECASE7_SKILL_SPECS: list[dict] = [_fetch_fx, _label_base, _report]
 
 
-def _node(agent_id: str, label: str) -> dict:
-    return {"id": agent_id, "data": {"label": label}}
+def _node(skill_id: str, label: str) -> dict:
+    return {"id": skill_id, "data": {"label": label}}
 
 
 USECASE7_GRAPH: dict = {
-    "nodes": [_node(s["agent_id"], s["name"]) for s in USECASE7_AGENT_SPECS],
+    "nodes": [_node(s["skill_id"], s["name"]) for s in USECASE7_SKILL_SPECS],
     "edges": [
         {"source": "fetch_fx_rates", "target": "label_base"},
         {"source": "label_base", "target": "report"},
@@ -133,7 +133,7 @@ USECASE7_OWNER_ROLE = "finance.analyst"
 __all__ = [
     "USECASE7_CURRENCIES",
     "USECASE7_API_URL",
-    "USECASE7_AGENT_SPECS",
+    "USECASE7_SKILL_SPECS",
     "USECASE7_GRAPH",
     "USECASE7_FETCH_SNAPSHOTS",
     "USECASE7_WORKFLOW_ID",

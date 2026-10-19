@@ -1,40 +1,35 @@
-# Custom image = Bitnami PG 16.4 base + pgvector v0.8.2 (built from
-# infra/postgres/pgvector.Dockerfile). Enables the `vector` extension so the
-# knowledge-layer migration runs. See docs/specs/pgvector-image-enablement.html.
-# Local kind: `kind load docker-image` this tag; prod: push to the FRT registry
-# and pin by @sha256 digest.
+# PostgreSQL for AgentOS v3 (ns `agentos-infra`) — its OWN instance.
+#
+# ADR-0069 §1: v3 shares NO database with AgentOps v2. v2 keeps its PG in
+# ho-agentops-infra on its own cluster; this one only ever holds AgentOS data.
+#
+# Image = Bitnami PG 16.4 + pgvector v0.8.2, built locally from
+# infra/postgres/pgvector.Dockerfile and `kind load`ed by install-all.sh
+# (never published, hence pullPolicy IfNotPresent + allowInsecureImages).
 global:
   security:
-    # Required by Bitnami chart >=16.3 to accept the locally built pgvector image.
-    #
-    # WHAT IT ACTUALLY RELAXES (2026-07-27 audit, TD-0135): the chart's image-ORIGIN
-    # verification — it stops refusing an image whose repository is not a Bitnami one. It
-    # does NOT disable PostgreSQL authentication, TLS, or any runtime control.
-    #
-    # SCOPE: `infra/helm/bootstrap/` is the LOCAL kind bootstrap only. Production Postgres
-    # is a managed CNPG cluster (cnpg-rw.ho-agentops-infra) and never renders this file.
-    #
-    # EXIT CONDITION: drop this flag when either the pgvector image is published to the FRT
-    # registry and pinned by @sha256 digest (then the origin check passes on its own), or the
-    # upstream chart stops requiring the opt-in.
+    # Relaxes ONLY the chart's image-ORIGIN check (it otherwise refuses a
+    # non-Bitnami repository); it disables no authentication and no TLS.
+    # Scope: this local kind bootstrap. Drop it once the pgvector image is
+    # published to the FRT registry and pinned by @sha256.
     allowInsecureImages: true
 
 image:
   registry: docker.io
-  repository: agentops/postgresql-pgvector
+  repository: agentos/postgresql-pgvector
   tag: 16.4-pgvector0.8.2
   pullPolicy: IfNotPresent
 auth:
+  # LOCAL DEV credentials only (whitelisted dev-cred pair, never a real secret).
   postgresPassword: postgres
-  username: agentops
-  password: agentops
-  database: agentops
+  username: agentos
+  password: agentos
+  database: agentos
 primary:
-  # pgvector is NOT a trusted extension → CREATE EXTENSION needs superuser. The
-  # app user (agentops) cannot create it, so on a FRESH init we create it here as
-  # the postgres superuser (runs once, against the agentops DB). The knowledge-
-  # layer migration's `CREATE EXTENSION IF NOT EXISTS vector` then no-ops as the
-  # app user. (On managed PG, grant rds_superuser / use the cloud console.)
+  # pgvector is not a trusted extension → CREATE EXTENSION needs superuser, which
+  # the app role (agentos) is not. Create it here on a fresh initdb so the
+  # knowledge-layer migration's `CREATE EXTENSION IF NOT EXISTS vector` no-ops
+  # instead of silently skipping vector search.
   initdb:
     scripts:
       00-pgvector.sql: |
@@ -42,15 +37,15 @@ primary:
   persistence:
     enabled: true
     size: 2Gi
-  # Explicit limits override bitnami resourcesPreset. 512Mi OOMKilled (7×) because this
-  # one instance hosts 4 tenants (Temporal + temporal_visibility + AgentOps + Keycloak);
-  # 128MB shared_buffers + ~56 backends ≈ 510MB hit the cap. Raised to 1Gi AND the
-  # consumers are bounded (Temporal SQL_MAX_CONNS=8, app pool max_size=5) — root fix, not
-  # just headroom. Node has ample memory (was 34% used).
+  # This instance hosts 3 databases (agentos + temporal + temporal_visibility;
+  # Keycloak brings its own). Request is small so the pod schedules on a shared
+  # node; the LIMIT stays at 1Gi because v2 measured repeated OOMKills at 512Mi
+  # with 128MB shared_buffers + ~56 backends. Consumers are bounded too
+  # (Temporal maxConns 8, app pool maxSize 10).
   resources:
     requests:
       cpu: 100m
-      memory: 512Mi
+      memory: 256Mi
     limits:
       memory: 1Gi
   service:

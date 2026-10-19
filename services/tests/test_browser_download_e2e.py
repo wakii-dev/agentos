@@ -20,9 +20,9 @@ What it asserts (the chain, end to end):
                (``pandas.read_csv``) to the expected DataFrame (sku/price rows).
 
 Gating mirrors ``test_browser_worker_real.py``: marked ``@pytest.mark.real`` and
-skipped unless ``AGENTOPS_BROWSER_MODE=real`` + Playwright is importable. Locally
+skipped unless ``AGENTOS_BROWSER_MODE=real`` + Playwright is importable. Locally
 (no browser / mode unset) it SKIPS; the parent runs it in the browser-worker pod
-with ``AGENTOPS_BROWSER_MODE=real`` where a real Chromium is installed.
+with ``AGENTOS_BROWSER_MODE=real`` where a real Chromium is installed.
 """
 from __future__ import annotations
 
@@ -68,8 +68,8 @@ class _LocalDirWriter:
 
 @pytest.mark.asyncio
 async def test_record_replay_download_parse_dataframe(tmp_path):
-    if os.environ.get("AGENTOPS_BROWSER_MODE", "mock").lower() != "real":
-        pytest.skip("AGENTOPS_BROWSER_MODE != real")
+    if os.environ.get("AGENTOS_BROWSER_MODE", "mock").lower() != "real":
+        pytest.skip("AGENTOS_BROWSER_MODE != real")
     pytest.importorskip("playwright.async_api")
     pd = pytest.importorskip("pandas")
     from playwright.async_api import async_playwright

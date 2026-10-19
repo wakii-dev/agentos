@@ -86,10 +86,10 @@ def test_nested_args_survive_json_boundary():
     assert lineage_from_dict(encoded).entries["Rounded"] == spec
 
 
-def test_func_lineage_crosses_one_op_agent_boundary():
+def test_func_lineage_crosses_one_op_skill_boundary():
     from services.runtime.perf import table_transport
     from services.runtime.specs.interpreter import Interpreter
-    from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+    from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
     frame = pd.DataFrame({"A": [2.5], "B": [4]})
     derive_spec = {
@@ -104,7 +104,7 @@ def test_func_lineage_crosses_one_op_agent_boundary():
         "outputs": [{"name": "derived"}],
     }
     derived = asyncio.run(
-        Interpreter().run_agent_spec(derive_spec, {"src": frame}, validate=False)
+        Interpreter().run_skill_spec(derive_spec, {"src": frame}, validate=False)
     ).outputs["derived"]
     wire = jsonsafe_outputs({"derived": derived})["derived"]
     assert table_transport.is_frame_envelope(wire)
@@ -122,7 +122,7 @@ def test_func_lineage_crosses_one_op_agent_boundary():
         "outputs": [{"name": "report"}],
     }
     artifact = asyncio.run(
-        Interpreter().run_agent_spec(report_spec, {"upstream": wire}, validate=False)
+        Interpreter().run_skill_spec(report_spec, {"upstream": wire}, validate=False)
     ).outputs["report"]
     plan = plan_formula_export(artifact.frame, artifact.column_lineage)
     assert plan.enabled and plan.formulas["Rounded"].func == "ROUND"

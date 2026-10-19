@@ -32,8 +32,8 @@ RUN python -c "import sys; from sentence_transformers import SentenceTransformer
         "$EMBEDDING_MODEL" "$EMBEDDING_MODEL_REVISION" \
     && chmod -R a+rX /opt/hf
 ENV HF_HUB_OFFLINE=1 \
-    AGENTOPS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
-    AGENTOPS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
+    AGENTOS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
+    AGENTOS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
 
 # Presidio NER requires a spaCy language model (baked in to avoid runtime download)
 RUN python -m spacy download en_core_web_sm
@@ -52,4 +52,34 @@ RUN chmod -R a+rX /app
 ENV PYTHONPATH=/app
 
 EXPOSE 8000
-CMD ["uvicorn", "services.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# R-37 / T-39 (ADR-0067 §2.6): Granian is the core HTTP server.
+#
+# WHY: the measured ceiling was ~5.3 rps/pod because the previous ASGI server ran ONE
+# event loop that pegged one core at a 1500m limit
+# (docs/_handoff/enterprise-scale-25k-stage-2-perf-done.md). That is a single-process
+# limit, not "Python is slow", so the fix is a server that (a) handles HTTP/connection
+# work in Rust instead of Python, and (b) runs N real interpreter PROCESSES behind one
+# listening socket. R-37 gates this file on the old server's name being absent.
+#
+# FLAGS (verified against `granian --help`, granian 2.8.4, 2026-10-15):
+#   --interface asgi  REQUIRED: granian's own default is `rsgi`, which would not speak
+#                     ASGI to a FastAPI app. Omitting this is a silent 500 factory.
+#   APP is POSITIONAL (`granian [OPTIONS] APP`) — keep it last.
+#   --loop auto       picks uvloop when installed (it is, via the ASGI extras already in
+#                     requirements.txt: uvloop 0.23.0), else asyncio. Same loop as before.
+#
+# WORKER COUNT IS DELIBERATELY NOT SET HERE. Every granian flag has an env var, so the
+# chart controls processes via GRANIAN_WORKERS (infra/helm/agentos-api values `granian.workers`)
+# with no image rebuild and no bespoke config plumbing. The chart default stays 1 because
+# granian workers do NOT share memory and one api path is still per-process state:
+#   services/api/routes_recording.py:34 `_active_recordings: dict[str, dict]` is a
+#   module-level per-process dict, while the recording owner is stamped as
+#   `config.self_pod_addr()` = this POD's IP (services/runtime/recording_live_store.py:81).
+#   With N>1 workers every worker answers on the same pod IP, so a request for a recording
+#   owned by worker 1 that lands on worker 2 reads "owner == me", misses the local registry
+#   and takes the state-loss branch (4010/4012) instead of a proxy hop to the real owner.
+#   Raising workers is safe for the stateless/KB traffic the perf scenario drives; making it
+#   the default needs the registry to be cross-process first (see TD in the handoff).
+CMD ["granian", "--interface", "asgi", "--host", "0.0.0.0", "--port", "8000", \
+     "--loop", "auto", "services.api.app:app"]

@@ -30,7 +30,7 @@ import logging
 from .errors import AppException, workflow_problem
 from ..runtime.session_run_gate import SESSION_EXPIRED, SESSION_NOT_READY
 
-logger = logging.getLogger("agentops.api.routes_runs")
+logger = logging.getLogger("agentos.api.routes_runs")
 
 # vi/en refusal copy per code. The SESSION_EXPIRED wording is the one the run gate has
 # always emitted (unchanged for the FE); SESSION_NOT_READY is its unknown-only sibling.
@@ -135,7 +135,7 @@ async def assert_sessions_live(
     # reason vocabulary. Only OWNER-ACTIONABLE rows are alerted — a ``retry`` row is
     # infra degradation (pool/navigation/timeout/cap), which the owner cannot fix and
     # which would turn a browser-pool outage into an FPTChat storm; it is still refused,
-    # logged and counted (``agentops_session_gate_decisions_total``) for the operator.
+    # logged and counted (``agentos_session_gate_decisions_total``) for the operator.
     # Best-effort — a failed alert must never mask the refusal.
     owner_rows = [
         row for row in verdict.blocking

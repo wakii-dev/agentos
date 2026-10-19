@@ -49,7 +49,7 @@ from services.runtime.scoring import (
     pharma_chat_v1,
 )
 
-logger = logging.getLogger("agentops.eval.qa_bakeoff")
+logger = logging.getLogger("agentos.eval.qa_bakeoff")
 
 # The judge signature — mirrors evaluate_rubric so the real judge is the default and
 # a mock is a drop-in for tests.

@@ -1,6 +1,6 @@
 """Smart detection engine — auto-tags recording steps with phase boundaries and dynamic params.
 
-Stage 1 deliverable D5 — Agent Browser Recording (Phase B+C).
+Stage 1 deliverable D5 — Worker Browser Recording (Phase B+C).
 """
 from __future__ import annotations
 

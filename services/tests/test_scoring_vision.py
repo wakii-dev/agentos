@@ -32,7 +32,7 @@ _S3B = "https://s3-sgn10.fptcloud.com/fci-chatbot-frt-public/synthetic/rx.png"
 def test_extract_image_urls_parses_file_url_blob():
     conv = (
         f'[01:19:23] Customer: {{"type":"image","file_url":"{_S3}","file_name":"photo.jpg"}}\n'
-        "[01:19:40] Agent: Dạ em xem ảnh ạ."
+        "[01:19:40] Worker: Dạ em xem ảnh ạ."
     )
     assert extract_image_urls(conv) == [_S3]
 
@@ -66,7 +66,7 @@ def test_extract_image_urls_caps_max_images():
 
 def test_extract_image_urls_empty_and_no_images():
     assert extract_image_urls("") == []
-    assert extract_image_urls("[10:00] Agent: xin chào, no images here") == []
+    assert extract_image_urls("[10:00] Worker: xin chào, no images here") == []
 
 
 # ── V2: multimodal content builder (mocked httpx) ────────────────────────────
@@ -202,7 +202,7 @@ def test_image_fetch_ssrf_guard_rejects_internal_host(monkeypatch):
 
     monkeypatch.setattr(httpx, "Client", _boom)
     assert image_fetch.fetch_image_bytes("http://169.254.169.254/latest/meta-data") is None
-    assert image_fetch.fetch_image_bytes("http://agentops-api.ho-agentops.svc:8000/x.jpg") is None
+    assert image_fetch.fetch_image_bytes("http://agentos-api.ho-agentos.svc:8000/x.jpg") is None
     assert image_fetch.fetch_image_bytes("ftp://s3-sgn10.fptcloud.com/x.jpg") is None
     # https-only: cleartext http to an ALLOWLISTED host is still rejected (no downgrade).
     assert image_fetch.fetch_image_bytes("http://s3-sgn10.fptcloud.com/x.jpg") is None
@@ -219,7 +219,7 @@ def test_image_fetch_size_cap(monkeypatch):
 
     from services.runtime.ai import image_fetch
 
-    monkeypatch.setenv("AGENTOPS_IMAGE_MAX_BYTES", "4")
+    monkeypatch.setenv("AGENTOS_IMAGE_MAX_BYTES", "4")
     cap: dict = {}
     monkeypatch.setattr(httpx, "Client", _fake_httpx_get_factory(cap, body=b"toolongbytes"))
     assert image_fetch.fetch_image_bytes(_S3) is None  # 12 bytes > 4 cap → skipped
@@ -247,7 +247,7 @@ class _RecordingSvc:
 
 
 def test_evaluate_routes_to_vision_tier_with_images(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_SCORING_VISION_ENABLED", "true")
+    monkeypatch.setenv("AGENTOS_SCORING_VISION_ENABLED", "true")
     r = pharma_chat_v1()
     svc = _RecordingSvc()
     conv = f'[10:00] Customer: {{"type":"image","file_url":"{_S3}"}} cần mua thuốc'
@@ -258,7 +258,7 @@ def test_evaluate_routes_to_vision_tier_with_images(monkeypatch):
 
 
 def test_evaluate_text_path_when_no_images(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_SCORING_VISION_ENABLED", "true")
+    monkeypatch.setenv("AGENTOS_SCORING_VISION_ENABLED", "true")
     r = pharma_chat_v1()
     svc = _RecordingSvc()
     evaluate_rubric("[10:00] Customer: cần mua thuốc, không có ảnh", r,
@@ -268,7 +268,7 @@ def test_evaluate_text_path_when_no_images(monkeypatch):
 
 
 def test_evaluate_vision_disabled_uses_text_tier(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_SCORING_VISION_ENABLED", "false")
+    monkeypatch.setenv("AGENTOS_SCORING_VISION_ENABLED", "false")
     r = pharma_chat_v1()
     svc = _RecordingSvc()
     conv = f'{{"type":"image","file_url":"{_S3}"}}'
@@ -278,7 +278,7 @@ def test_evaluate_vision_disabled_uses_text_tier(monkeypatch):
 
 
 def test_evaluate_use_vision_false_forces_text(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_SCORING_VISION_ENABLED", "true")
+    monkeypatch.setenv("AGENTOS_SCORING_VISION_ENABLED", "true")
     r = pharma_chat_v1()
     svc = _RecordingSvc()
     conv = f'{{"type":"image","file_url":"{_S3}"}}'

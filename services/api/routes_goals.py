@@ -26,7 +26,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from .auth import Principal, require_permission, tenant_of
 from .config import settings
 
-logger = logging.getLogger("agentops.api.routes_goals")
+logger = logging.getLogger("agentos.api.routes_goals")
 
 router = APIRouter(prefix="/goals", tags=["goals"])
 

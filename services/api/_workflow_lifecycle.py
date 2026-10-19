@@ -2,7 +2,7 @@
 
 Single source of truth for "soft-delete a workflow": archive the row, cancel and
 remove its Temporal schedules, null the back-link, and deactivate the originating
-team session if one still exists. Both the ``/workflows`` and ``/teams`` delete
+team session if one still exists. Both the ``/workflows`` and ``/teach`` delete
 routes call :func:`archive_workflow` — never route→route.
 
 Guarantee (§11 of the bug-fix plan): this spans several ``store._conn()``
@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-logger = logging.getLogger("agentops.api.workflow_lifecycle")
+logger = logging.getLogger("agentos.api.workflow_lifecycle")
 
 
 @dataclass
@@ -113,7 +113,7 @@ async def archive_workflow(workflow_id: str, *, tenant_id: str) -> ArchiveWorkfl
 
     # 5. Deactivate the originating team session if it still exists (missing/other
     #    tenant/wrong-status are all non-errors — the session may have been deleted
-    #    at /teams already).
+    #    at /teach already).
     session_deactivated = False
     if session_id:
         from .teams_session_store import get_teams_session_store

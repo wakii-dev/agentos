@@ -13,7 +13,7 @@ Wire form:
     ``sig = HMAC-SHA256(key, base64url(payload_json))``.
 
 Signing key — DERIVED, not new config (config.py is at its ratchet ceiling):
-    ``key = HMAC-SHA256(base, b"agentops-ws-ticket-v1")`` where ``base`` is the
+    ``key = HMAC-SHA256(base, b"agentos-ws-ticket-v1")`` where ``base`` is the
     session-vault key (shared across all pods) or, in a dev tier, the dev JWT
     secret. The label domain-separates it so the ws-ticket key can NEVER collide
     with the vault's own use of the same base secret. Every pod derives the SAME
@@ -41,7 +41,7 @@ TICKET_TTL_SECONDS = 60
 
 #: Domain-separation label mixed into the derived key so the ws-ticket key can
 #: never equal any other use (esp. the vault's) of the same base secret.
-_TICKET_KEY_LABEL = b"agentops-ws-ticket-v1"
+_TICKET_KEY_LABEL = b"agentos-ws-ticket-v1"
 
 #: Payload schema version — ``verify`` accepts only this exact value.
 _TICKET_VERSION = 1
@@ -100,7 +100,7 @@ def mint_ws_ticket(principal: Principal, *, scope: str) -> str:
         "email": principal.email,
         "name": principal.name,
         "groups": list(principal.groups or []),
-        "agent_id": principal.agent_id,
+        "worker_id": principal.worker_id,
         "scope": scope,
         "iat": now,
         "exp": now + TICKET_TTL_SECONDS,
@@ -155,7 +155,7 @@ def verify_ws_ticket(ticket: str | None, *, scope: str) -> Principal | None:
             roles=list(payload.get("roles") or []),
             groups=list(payload.get("groups") or []),
             kind=payload.get("kind", "human") or "human",
-            agent_id=payload.get("agent_id"),
+            worker_id=payload.get("worker_id"),
             tenant_id=payload.get("tenant"),
         )
     except Exception:  # noqa: BLE001 - a validly-signed but type-malformed field

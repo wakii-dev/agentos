@@ -17,7 +17,7 @@ makes an invalid team *impossible to publish/activate*. It catches, AT THE GATE
 
 It operates on the SAME structures the executor consumes — a built
 ``WorkflowDefinition`` dict ``{steps[], inputs[]}`` whose steps carry
-``config.agent_spec`` (operations/inputs/outputs) and ``depends_on`` — so a green
+``config.skill_spec`` (operations/inputs/outputs) and ``depends_on`` — so a green
 contract means the executor's own resolution (``interpreter._resolve_data`` +
 ``_wire_inputs``) cannot fail on these classes. It NEVER mutates its input and
 NEVER calls an LLM / does I/O.
@@ -35,8 +35,7 @@ all gate-blocking findings (kept as a field so a future advisory class can be
 
 USER-FACING vs DEV text (Issue-1 humanization). Every issue carries TWO message fields:
 ``message`` (FRIENDLY VIETNAMESE — what the IntakePanel checklist + ``/intake/confirm``
-surface; NO op-param names / ${refs} / <op>.output / agent_ids; mapped by ``(code, param)``
-via :func:`humanize_issue`) and ``detail`` (the TECHNICAL English string devs need in logs
+surface; NO op-param names / ${refs} / <op>.output / skill_ids; keyed by ``(code, param)``via :func:`humanize_issue`) and ``detail`` (the TECHNICAL English string devs need in logs
 — NEVER shown to the end user). ``param`` records WHICH structural param was missing so the
 humanizer gives precise "chọn cột khớp" / "chọn 2 bảng" guidance, deterministically.
 """
@@ -89,8 +88,9 @@ CODE_COLUMN_NOT_IN_SAMPLE = "COLUMN_NOT_IN_SAMPLE"
 #: teams-unified-flow R-05 (OQ-5, HARD no-silent gate): a SYNTHESIZED no-op placeholder op
 #: that the user has NOT refined — a detect/transform op whose ONLY effect is a no-op
 #: predicate (``expr: True`` / ``expr: False`` from ``_synth_params`` / the operation
-#: synthesizer's ``needs_detail`` marker). Previously this only raised an FE warning
-#: (``AgentIOFlow.tsx``) so a chain could read "sẵn sàng" then run a no-op. It is now a
+#: synthesizer's ``needs_detail`` marker). Previously this only raised a warning in the v2
+#: builder UI (legacy ``services/ui``, not ported) so a chain could read "sẵn sàng" then
+#: run a no-op. It is now a
 #: BLOCKING gate issue: the team cannot activate until the placeholder is refined into a
 #: real predicate (or removed). An explicit, logged override can bypass it (see
 #: ``contract_validate(allow_unrefined=...)``) — default is BLOCK.
@@ -130,7 +130,7 @@ _REF = re.compile(r"\$\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}")
 # The END-USER (an accountant) reads ``message``; the dev reads ``detail``. The map is
 # keyed by ``code`` and, for a MISSING_OP_PARAM, the specific missing ``param`` — so a
 # "join needs join_key" becomes "Bước gộp cần chọn cột để khớp (join key)", never the raw
-# "merge mode=join requires 'join_key'". No op-param names / ${refs} / <op>.output / agent
+# "merge mode=join requires 'join_key'". No op-param names / ${refs} / <op>.output / skill
 # ids ever reach this text. ``None`` param falls back to the per-code default.
 _FRIENDLY_MISSING_PARAM: dict[str, str] = {
     "join_key": "Bước gộp cần chọn cột để khớp (join key) giữa hai bảng.",
@@ -157,7 +157,7 @@ _FRIENDLY_FALLBACK = "Cấu hình luồng chưa hợp lệ — hãy kiểm tra l
 
 def humanize_issue(code: str, param: str | None = None) -> str:
     """Map a contract issue ``(code, param)`` to a FRIENDLY Vietnamese line an accountant
-    understands — NO op-param names / ${refs} / <op>.output / agent ids. Deterministic +
+    understands — NO op-param names / ${refs} / <op>.output / skill ids. Deterministic +
     pure: the single source of user-facing intake-issue text (reused by the routes
     boundary humanizer so the checklist + the confirm issues never diverge)."""
     if code == CODE_MISSING_OP_PARAM and param:
@@ -259,7 +259,7 @@ def _op_required_param_issues(op: dict, where: str, *, grouping_intent: bool = F
     reported as ``COLUMN_NOT_IN_SAMPLE`` (see ``_column_fidelity_issues``); without a known
     header the deferral still holds (we cannot judge a column we have not sampled).
 
-    ``grouping_intent`` (group-key silent-drop guard, D2): when True the owning agent is MEANT
+    ``grouping_intent`` (group-key silent-drop guard, D2): when True the owning skill is MEANT
     to group per a key (its mission/description says so — :func:`spec_grouping_intent`), so a
     present-but-EMPTY ``group_by`` is NOT a legal global aggregation but a DROPPED key that
     would silently emit ONE global-sum row. Flag it MISSING (fail loud). When False (the
@@ -299,7 +299,7 @@ def _op_required_param_issues(op: dict, where: str, *, grouping_intent: bool = F
                 param="group_by",
             ))
         elif grouping_intent and _absent("group_by"):
-            # ...UNLESS the agent is MEANT to group (mission/description wording): a
+            # ...UNLESS the skill is MEANT to group (mission/description wording): a
             # present-but-EMPTY group_by would then silently collapse per-group output into
             # ONE global-sum row (the group-key silent-drop defect). Fail loud, reusing the
             # SAME friendly group_by line. After the activate-time D1 auto-reconcile from the
@@ -307,7 +307,7 @@ def _op_required_param_issues(op: dict, where: str, *, grouping_intent: bool = F
             # group meant to group cannot publish silently wrong.
             issues.append(_issue(
                 CODE_MISSING_OP_PARAM, where,
-                "aggregate is meant to group per a key (per-group intent in the agent "
+                "aggregate is meant to group per a key (per-group intent in the skill "
                 "mission/description) but group_by is empty — it would silently emit a "
                 "single global-sum row instead of one row per group",
                 param="group_by",
@@ -394,7 +394,7 @@ def _op_input_ref_heads(op: dict) -> list[str]:
 
 
 def _spec_of(step: dict) -> dict | None:
-    spec = (step.get("config") or {}).get("agent_spec")
+    spec = (step.get("config") or {}).get("skill_spec")
     return spec if isinstance(spec, dict) else None
 
 
@@ -402,7 +402,7 @@ def contract_validate(
     definition: dict,
     *,
     required_sessions: list[dict] | None = None,
-    known_columns: list[str] | None = None,
+    known_columns: list[str] | None = None, source_columns: dict[str, Any] | None = None,
     allow_unrefined: bool = False,
 ) -> list[dict]:
     """Validate a built ``WorkflowDefinition`` against the intake CONTRACT.
@@ -420,15 +420,15 @@ def contract_validate(
 
     ``required_sessions`` is the list of sessions the team has DECLARED / BOUND (the
     same shape ``derive_required_sessions`` returns, keyed by ``recording_id`` /
-    ``agent_id``). When omitted, NO recording-fetch session is considered declared, so
+    ``skill_id``). When omitted, NO recording-fetch session is considered declared, so
     every real (non-pending) recording-fetch op surfaces an UNDECLARED_SESSION issue —
     fail-closed by default.
 
-    ``known_columns`` (P0-A) is the REAL sampled header (union across uploads). When
-    supplied, an op param naming a column ABSENT from it is reported as
-    ``COLUMN_NOT_IN_SAMPLE`` — closing the old "defer a present-but-absent column to a
-    dry-run" hole (a portal/fetch team's dry-run never runs). When omitted/empty the
-    header is unknown and no column-fidelity issue is raised (we cannot judge).
+    ``known_columns`` (P0-A) is the REAL sampled header (union across uploads): an op param
+    naming a column absent from the frame THAT op reads is reported ``COLUMN_NOT_IN_SAMPLE``
+    (omitted/empty ⇒ the header is unknown, so nothing is judged). ``source_columns``
+    (TD-0568) maps a ROOT ref → that source's real header, letting the per-FRAME walk state a
+    reshape exactly; without it a multi-root reconcile degrades to the permissive union.
     """
     issues: list[dict] = []
     if not isinstance(definition, dict):
@@ -442,7 +442,7 @@ def contract_validate(
 
     # ── Producer index: every output name a step DECLARES (executor flattens step
     # outputs into ctx.vars by name) + the step id itself (a downstream ${ref} may
-    # name the producing step). Also collect each step's declared agent inputs.
+    # name the producing step). Also collect each step's declared skill inputs.
     produced_names: set[str] = set()  # downstream-resolvable output names
     step_ids: set[str] = set()
     for step in steps:
@@ -497,7 +497,7 @@ def contract_validate(
                     ))
 
         if spec:
-            # In-agent producers: the declared agent inputs (wired to ${ref}) + each
+            # In-skill producers: the declared skill inputs (wired to ${ref}) + each
             # op's id (and ``op_id.output``). The interpreter seeds the namespace with
             # exactly these (interpreter.py:193,217-218), so an op input_ref resolves
             # iff its head is one of them.
@@ -507,14 +507,14 @@ def contract_validate(
             }
             op_ids: set[str] = set()
             operations = spec.get("operations") or []
-            # Group-key silent-drop guard (D2): does this agent MEAN to group per a key
+            # Group-key silent-drop guard (D2): does this skill MEAN to group per a key
             # (mission/title/op-description wording)? Computed ONCE per spec; an aggregate op
             # with an empty group_by under this intent fails loud below (a global-total agg —
             # no wording — keeps its legal empty group_by).
             grouping_intent = spec_grouping_intent(spec, extra_text=str(step.get("title") or ""))
 
             # ── UNRESOLVED_REF (b): op input_ref / reconcile left_ref+right_ref must
-            # resolve to a declared agent input OR a PRIOR op output (same-agent
+            # resolve to a declared skill input OR a PRIOR op output (same-skill
             # blackboard). Forward refs (an op consuming a later op) are unresolved.
             for op in operations:
                 if not isinstance(op, dict):
@@ -524,8 +524,8 @@ def contract_validate(
                     if head not in local_inputs and head not in op_ids:
                         issues.append(_issue(
                             CODE_UNRESOLVED_REF, op_where,
-                            f"op input reference {head!r} is neither a declared agent "
-                            f"input nor a prior operation output in this agent",
+                            f"op input reference {head!r} is neither a declared skill "
+                            f"input nor a prior operation output in this skill",
                         ))
                 # ── MISSING_OP_PARAM
                 issues.extend(_op_required_param_issues(op, op_where, grouping_intent=grouping_intent))
@@ -533,7 +533,7 @@ def contract_validate(
                 # params → silent-wrong at run. Build-HARD (see spec_workflow).
                 issues.extend(_unfilled_param_issues(op, op_where))
                 # ── UNRESOLVED_REF (d): a DANGLING ${param} in a filter/detect op's params
-                # (B0 user-parameter refs). A ${name} value must resolve to a declared agent
+                # (B0 user-parameter refs). A ${name} value must resolve to a declared skill
                 # input (the surfaced run-input), a prior op output, a run input, or an
                 # upstream producer — else it reaches the op as the literal "${name}" and runs
                 # silently wrong. Scoped to transform/detect (the B0 comparison-value targets)
@@ -552,7 +552,7 @@ def contract_validate(
                 if oid:
                     op_ids.add(oid)
 
-            # ── UNRESOLVED_REF (c): a declared agent input that the build wired but
+            # ── UNRESOLVED_REF (c): a declared skill input that the build wired but
             # whose name is neither produced upstream nor a run input is a dangling
             # contract. _wire_inputs leaves such a name as ${name} → the interpreter
             # fail-closes at run. Catch it at the gate.
@@ -564,7 +564,7 @@ def contract_validate(
                     if head not in resolvable:
                         issues.append(_issue(
                             CODE_UNRESOLVED_REF, where,
-                            f"agent input {iname!r} resolves to ${{{head}}} which is not "
+                            f"skill input {iname!r} resolves to ${{{head}}} which is not "
                             f"produced upstream and is not a declared run input",
                         ))
 
@@ -619,16 +619,16 @@ def contract_validate(
         definition, required_sessions, make_issue=_issue, code=CODE_UNDECLARED_SESSION,
     ))
 
-    # ── COLUMN_NOT_IN_SAMPLE (P0-A): an op references a column absent from the KNOWN
-    # sampled header. Only when ``known_columns`` is supplied (else the header is unknown
-    # and the old defer-to-dry-run stance holds). The check lives in ``intake_column_check``
-    # (the SoT extractor) so the FE soft-warn, readiness gate + this gate never diverge; it
-    # is fed ``_issue`` so the issue rows carry the SAME friendly/dev text shape as the rest.
+    # ── COLUMN_NOT_IN_SAMPLE (P0-A + TD-0568): an op references a column the frame IT READS
+    # does not carry — judged per FRAME (``_intake_column_flow``) with the chain-wide union as
+    # the per-op fail-open fallback. Only when ``known_columns`` is supplied (else the header
+    # is unknown and the old defer-to-dry-run stance holds). The check lives in
+    # ``intake_column_check`` so the FE soft-warn, readiness gate + this gate never diverge.
     if known_columns:
         from services.runtime.ai.intake_column_check import column_fidelity_contract_issues
 
         issues.extend(column_fidelity_contract_issues(
-            steps, known_columns, make_issue=_issue, code=CODE_COLUMN_NOT_IN_SAMPLE,
-        ))
+            steps, known_columns, make_issue=_issue, source_columns=source_columns,
+            code=CODE_COLUMN_NOT_IN_SAMPLE))
 
     return issues

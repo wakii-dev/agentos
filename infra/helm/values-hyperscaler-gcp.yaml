@@ -1,5 +1,5 @@
 # Hyperscaler — GCP — Helm values overlay
-# Usage: helm upgrade agentops-api infra/helm/agentops-api -f infra/helm/values-hyperscaler-gcp.yaml
+# Usage: helm upgrade agentos-api infra/helm/agentos-api -f infra/helm/values-hyperscaler-gcp.yaml
 # See: docs/architecture/deployment-options.html
 
 # ── API replicas / HPA — the "in-process SSE" pin is RETIRED (2026-10-13, TD-0338) ──
@@ -8,13 +8,13 @@
 # event is mirrored onto a per-stream Redis pub/sub channel (services/api/sse_bus_redis.py,
 # sse:v1:<tenant>:<stream_id>), so an event published on pod A reaches a subscriber on
 # pod B. The base chart is HPA-owned (hpa.enabled=true, min 2 / max 10) with `replicas`
-# guarded under `{{- if not .Values.hpa.enabled }}` (agentops-api/templates/deployment.yaml).
+# guarded under `{{- if not .Values.hpa.enabled }}` (agentos-api/templates/deployment.yaml).
 #
 # This env still runs ONE api pod — NOT because of SSE, but because the safe-scale gate
 # is still open. Authoritative conditions: docs/devops-deployment/kb-selfhost-deploy-runbook.md
 # STEP 5.4 (mirrored in production-deployment-runbook.md §2.4):
-#   1. AGENTOPS_SSE_BUS_MODE=redis (fail-loud; `auto` degrades silently) → set on flip.
-#   2. Redis HA live + REDIS_URL / AGENTOPS_REDIS_PUBSUB_URL on api AND worker
+#   1. AGENTOS_SSE_BUS_MODE=redis (fail-loud; `auto` degrades silently) → set on flip.
+#   2. Redis HA live + REDIS_URL / AGENTOS_REDIS_PUBSUB_URL on api AND worker
 #      → NOT MET here: this file's `redis:` block names ONE bare IP (10.0.0.3, tls:true);
 #        nothing in this repo documents a Memorystore Standard/HA tier or failover for
 #        this env, so HA is unproven — and a failover that changes the primary IP would
@@ -25,13 +25,13 @@
 #
 # FLIP IN ONE CHANGE when the gate closes (never half of it):
 #   hpa.enabled: true            (min/max below are pre-staged at the chart story 2/10)
-#   env.AGENTOPS_SSE_BUS_MODE: "redis"  + REDIS_URL/_PUBSUB_URL → the HA endpoint
-#   and budget maxReplicas × AGENTOPS_DB_POOL_MAX_SIZE (20) against the CloudSQL
+#   env.AGENTOS_SSE_BUS_MODE: "redis"  + REDIS_URL/_PUBSUB_URL → the HA endpoint
+#   and budget maxReplicas × AGENTOS_DB_POOL_MAX_SIZE (20) against the CloudSQL
 #   instance's max_connections (production-deployment-runbook.md §2.5 — 10 × 20 = 200).
 replicaCount: 1
 
 image:
-  repository: asia-southeast1-docker.pkg.dev/agentops-prod/agentops/agentops-api
+  repository: asia-southeast1-docker.pkg.dev/agentos-prod/agentos/agentos-api
   tag: latest
   pullPolicy: IfNotPresent
 
@@ -41,7 +41,7 @@ model:
   routing: adaptive
   maxTokenBudgetPerTenant: 2000000
   vertexRegion: asia-southeast1
-  vertexProject: agentops-prod
+  vertexProject: agentos-prod
 
 storage:
   class: premium-rwo
@@ -61,53 +61,53 @@ multitenant:
 ingress:
   enabled: true
   className: gce
-  host: agentops.customer.example.com
+  host: agentos.customer.example.com
   tls:
     enabled: true
-    managedCertificate: agentops-cert
+    managedCertificate: agentos-cert
 
 env:
   # Managed CloudSQL — pgvector (KB / semantic memory) must be enabled once on
   # the instance as a privileged role (cloudsqlsuperuser): see
   # infra/helm/postgres/enable-pgvector.sql (Track B). The app migration skips
   # the KB layer gracefully until then.
-  AGENTOPS_DB_URL: "postgresql://agentops:INJECT-VIA-SECRET@10.0.1.5:5432/agentops"
-  AGENTOPS_TEMPORAL_HOST: "temporal-frontend.agentops.svc.cluster.local:7233"
+  AGENTOS_DB_URL: "postgresql://agentos:INJECT-VIA-SECRET@10.0.1.5:5432/agentos"
+  AGENTOS_TEMPORAL_HOST: "temporal-frontend.agentos.svc.cluster.local:7233"
   # PROD must fail loud if Temporal is unreachable — no non-durable in-process
   # fallback (services/api/config.get_require_temporal). Base chart default is
   # false so dev/local keeps the fallback; only prod overlays flip this true.
-  AGENTOPS_REQUIRE_TEMPORAL: "true"
+  AGENTOS_REQUIRE_TEMPORAL: "true"
   # ── SSE fan-out transport — do NOT set "memory" here, even at ONE replica ──────
   # The api is the LISTENER, not just a publisher: the Temporal worker PUBLISHES run/
   # step lifecycle events (services/runtime/store.py → sse_bus.publish_sync, and the
-  # agentops-worker chart ships AGENTOPS_SSE_BUS_MODE="auto"), so cross-PROCESS fan-out
+  # agentos-worker chart ships AGENTOS_SSE_BUS_MODE="auto"), so cross-PROCESS fan-out
   # is required even with a single api pod. "memory" starts no listener
   # (sse_bus_redis.start() returns False) ⇒ every worker-published run/step event is
   # lost from the UI. "redis" is the right value once condition 2 above holds, but it
   # fails loud at startup while Redis is unreachable ⇒ CrashLoop before then.
-  AGENTOPS_SSE_BUS_MODE: "auto"
+  AGENTOS_SSE_BUS_MODE: "auto"
   # `env` deep-merges onto the base chart, which points REDIS_URL at the LOCAL kind
-  # namespace (redis.ho-agentops-infra.svc.cluster.local). Without these two keys this
+  # namespace (redis.agentos-infra.svc.cluster.local). Without these two keys this
   # env inherits an endpoint that does not exist here and degrades silently (metric
-  # agentops_sse_bus_fallback_total). Mirrors this file's own `redis:` block (a bare
+  # agentos_sse_bus_fallback_total). Mirrors this file's own `redis:` block (a bare
   # Memorystore IP — re-check it after any instance recreate); MUST be the SAME value on
-  # the agentops-worker chart. tls:true ⇒ `rediss://` (one of the three schemes redis-py
+  # the agentos-worker chart. tls:true ⇒ `rediss://` (one of the three schemes redis-py
   # from_url accepts — verified against /redis/redis-py docs/connections.rst, 2026-10-13).
   # The Memorystore server CA may need `?ssl_cert_reqs=…` — verify before the flip.
   # NO credential here: a Redis AUTH string belongs in the Secret/ExternalSecret.
   REDIS_URL: "rediss://10.0.0.3:6379/0"
-  AGENTOPS_REDIS_PUBSUB_URL: "rediss://10.0.0.3:6379/0"
-  AGENTOPS_S3_ENDPOINT: "https://storage.googleapis.com"
-  AGENTOPS_S3_BUCKET: "agentops-artifacts-customer"
-  AGENTOPS_ENVIRONMENT: "production"
-  AGENTOPS_DATA_RESIDENCY: "gcp-asia-southeast1"
-  AGENTOPS_LINEAGE_ENABLED: "1"
-  AGENTOPS_KMS_PROVIDER: "gcp-kms"
-  AGENTOPS_KMS_KEY_NAME: "projects/agentops-prod/locations/asia-southeast1/keyRings/agentops/cryptoKeys/main"
+  AGENTOS_REDIS_PUBSUB_URL: "rediss://10.0.0.3:6379/0"
+  AGENTOS_S3_ENDPOINT: "https://storage.googleapis.com"
+  AGENTOS_S3_BUCKET: "agentos-artifacts-customer"
+  AGENTOS_ENVIRONMENT: "production"
+  AGENTOS_DATA_RESIDENCY: "gcp-asia-southeast1"
+  AGENTOS_LINEAGE_ENABLED: "1"
+  AGENTOS_KMS_PROVIDER: "gcp-kms"
+  AGENTOS_KMS_KEY_NAME: "projects/agentos-prod/locations/asia-southeast1/keyRings/agentos/cryptoKeys/main"
   # Company Keycloak (non-secret URLs/identifiers). CI overrides issuer/jwks per env.
-  AGENTOPS_KEYCLOAK_ISSUER: "https://<company-keycloak>/realms/agentops"
-  AGENTOPS_KEYCLOAK_JWKS_URL: "https://<company-keycloak>/realms/agentops/protocol/openid-connect/certs"
-  AGENTOPS_KEYCLOAK_AUDIENCE: "agentops-api"
+  AGENTOS_KEYCLOAK_ISSUER: "https://<company-keycloak>/realms/agentos"
+  AGENTOS_KEYCLOAK_JWKS_URL: "https://<company-keycloak>/realms/agentos/protocol/openid-connect/certs"
+  AGENTOS_KEYCLOAK_AUDIENCE: "agentos-api"
 
 resources:
   requests:
@@ -126,7 +126,7 @@ autoscaling:
   maxReplicas: 1
   targetCPUUtilization: 65
 
-# Operative switch: agentops-api/templates/{hpa,deployment}.yaml read .Values.hpa.*.
+# Operative switch: agentos-api/templates/{hpa,deployment}.yaml read .Values.hpa.*.
 # enabled:false = the single-pod pin above (gate conditions 2+3 open). min/max are
 # PRE-STAGED to the base-chart story so closing the gate is ONE flag flip
 # (enabled:true ⇒ min 2 / max 10) with no other edit — the old `1/1` shape would have
@@ -138,14 +138,14 @@ hpa:
 
 serviceAccount:
   annotations:
-    iam.gke.io/gcp-service-account: agentops-api@agentops-prod.iam.gserviceaccount.com
+    iam.gke.io/gcp-service-account: agentos-api@agentos-prod.iam.gserviceaccount.com
 
 # Secret delivery (2026-07-27, TD-0133): the app charts now FAIL the render while
-# `secrets.AGENTOPS_DB_URL` is still the `REPLACE-ME…` placeholder, because the Secret is
+# `secrets.AGENTOS_DB_URL` is still the `REPLACE-ME…` placeholder, because the Secret is
 # listed after the ConfigMap in envFrom — the placeholder would win and every /teams/*
 # request would 500 on pods that report Ready. This overlay is a DEPLOYED topology, where
 # the real DSN arrives from the secret manager (External Secrets Operator), so it states
 # exactly that. Supply the real value with `-f secret.yaml` or
 # `--set externalSecrets.useExternalSecrets=true`.
 secrets:
-  AGENTOPS_DB_URL: "__SET_BY_SECRET_MANAGER__"
+  AGENTOS_DB_URL: "__SET_BY_SECRET_MANAGER__"

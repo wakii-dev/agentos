@@ -6,7 +6,7 @@ description, and a ``default_resolver`` that returns the effective value when no
 per-tenant override is set (env global → Settings default).
 
 The first flag is ``validation.strict_output_schema`` (Item B): whether the
-spec-DAG validator enforces typed cross-agent contracts at activate time. Its
+spec-DAG validator enforces typed cross-worker contracts at activate time. Its
 default resolver delegates to ``config.strict_output_schema()`` (env → Settings),
 so the registry stays the single source of the flag's metadata while config.py
 remains the single source of the resolution chain.
@@ -182,16 +182,16 @@ def _fptchat_enabled_source() -> str:
     return fptchat_enabled_source()
 
 
-def _ff_rerun_agent_default() -> bool:
-    from services.api.config import ff_rerun_agent_enabled
+def _ff_rerun_skill_default() -> bool:
+    from services.api.config import ff_rerun_skill_enabled
 
-    return ff_rerun_agent_enabled()
+    return ff_rerun_skill_enabled()
 
 
-def _ff_rerun_agent_source() -> str:
-    from services.api.config import ff_rerun_agent_source
+def _ff_rerun_skill_source() -> str:
+    from services.api.config import ff_rerun_skill_source
 
-    return ff_rerun_agent_source()
+    return ff_rerun_skill_source()
 
 
 def _ai_synthetic_only_default() -> bool:
@@ -313,11 +313,11 @@ FEATURE_FLAGS: list[FlagDef] = [
         default_source_resolver=_fptchat_enabled_source,
     ),
     FlagDef(
-        key="ff.rerun_agent",
-        label_i18n_key="admin.flags.rerun_agent",
-        description_i18n_key="admin.flags.rerun_agent.desc",
-        default_resolver=_ff_rerun_agent_default,
-        default_source_resolver=_ff_rerun_agent_source,
+        key="ff.rerun_worker",
+        label_i18n_key="admin.flags.rerun_worker",
+        description_i18n_key="admin.flags.rerun_worker.desc",
+        default_resolver=_ff_rerun_skill_default,
+        default_source_resolver=_ff_rerun_skill_source,
     ),
     FlagDef(
         key="ai.synthetic_only",

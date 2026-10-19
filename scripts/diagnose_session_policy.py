@@ -24,8 +24,8 @@ production.
 
 USAGE
 -----
-    python3 scripts/diagnose_session_policy.py --dsn "$AGENTOPS_DB_URL"
-    python3 scripts/diagnose_session_policy.py --dsn "$AGENTOPS_DB_URL" --json
+    python3 scripts/diagnose_session_policy.py --dsn "$AGENTOS_DB_URL"
+    python3 scripts/diagnose_session_policy.py --dsn "$AGENTOS_DB_URL" --json
 
 Exit status: 0 when every live session can run, 1 when at least one cannot — either because
 no probe policy resolves (policy gate) or because it was never captured (metadata gate, typed
@@ -80,7 +80,7 @@ SELECT count(*) AS sessions
   FROM sessions s
  WHERE {ACTIVE}
    AND NULLIF(btrim(s.source_system), '') IS NULL
-   AND EXISTS (SELECT 1 FROM session_agent_binding b WHERE b.session_key = s.key)
+   AND EXISTS (SELECT 1 FROM session_worker_binding b WHERE b.session_key = s.key)
 """
 
 # A live row that was never CAPTURED (or whose blob cannot be decoded) is refused by the
@@ -207,11 +207,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dsn",
         default="",
-        help='PostgreSQL DSN, e.g. --dsn "$AGENTOPS_DB_URL"',
+        help='PostgreSQL DSN, e.g. --dsn "$AGENTOS_DB_URL"',
     )
     args = parser.parse_args(argv)
     if not args.dsn:
-        print('--dsn is required, e.g. --dsn "$AGENTOPS_DB_URL"', file=sys.stderr)
+        print('--dsn is required, e.g. --dsn "$AGENTOS_DB_URL"', file=sys.stderr)
         return 2
     try:
         import psycopg

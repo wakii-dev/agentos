@@ -3,7 +3,7 @@
 Backs the domain-pack review queue (orphan ``routes_domain_pack_review.py`` + the
 ``agentops-pack submit-for-review`` CLI) with a real Postgres table so a submitted
 pack survives a pod restart and is hard tenant-isolated. Mirrors the
-``agent_type_proposals`` migration: one idempotent DDL list applied via
+``skill_type_proposals`` migration: one idempotent DDL list applied via
 ``apply_postgres(conn)`` and wired into ``migrations/__init__.apply`` the same way.
 
 Storage shape (columnar, per spec §4.5): the columns the route filters / indexes

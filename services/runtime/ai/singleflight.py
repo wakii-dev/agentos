@@ -17,7 +17,7 @@ Two coordination modes, chosen automatically:
   the leader computes, stores the object directly, and signals followers.
 
 NEVER deadlocks: a follower that does not receive the result within ``wait_s``
-computes it ITSELF (``role=timeout``). ``agentops_singleflight_total{role}`` counts
+computes it ITSELF (``role=timeout``). ``agentos_singleflight_total{role}`` counts
 leader / follower / timeout.
 """
 from __future__ import annotations
@@ -34,12 +34,12 @@ from prometheus_client import Counter
 
 from services.runtime import redis_keys as rk
 
-logger = logging.getLogger("agentops.runtime.ai.singleflight")
+logger = logging.getLogger("agentos.runtime.ai.singleflight")
 
 T = TypeVar("T")
 
 SINGLEFLIGHT_TOTAL = Counter(
-    "agentops_singleflight_total",
+    "agentos_singleflight_total",
     "Single-flight participations by role",
     ["role"],  # leader | follower | timeout
 )

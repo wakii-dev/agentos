@@ -12,7 +12,9 @@ The fix: transliterate FIRST (strip accents → unaccented ASCII), THEN slug. No
 that ``đ``/``Đ`` do NOT decompose under NFKD, so they are mapped explicitly before
 normalisation — otherwise ``"Đối soát"`` would still drop the ``đ``.
 
-The FE mirror is ``services/ui/src/lib/slug.ts`` — keep the two in lock-step.
+The legacy v2 FE app carried a mirrored ``slug.ts`` that had to stay in lock-step;
+that tree was deleted from this repo (TD-0407), so this module is currently the
+single implementation. Any future FE slug helper must mirror THIS one.
 """
 
 from __future__ import annotations

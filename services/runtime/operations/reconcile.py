@@ -66,8 +66,8 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             left[k] = left[k].map(lambda v: _normalize_key_value(v, key_normalize))
             right[k] = right[k].map(lambda v: _normalize_key_value(v, key_normalize))
 
-    marker_left = "__agentops_lineage_left"
-    marker_right = "__agentops_lineage_right"
+    marker_left = "__agentos_lineage_left"
+    marker_right = "__agentos_lineage_right"
     if marker_left in left.columns or marker_right in right.columns:
         raise OperationError("input uses a reserved provenance marker column", kind="reconcile")
     left_rows, right_rows = lineage_rows(left), lineage_rows(right)

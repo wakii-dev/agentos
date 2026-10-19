@@ -2,7 +2,7 @@
 
 MR !394 package 2B (operation 3). Before this, a real (Mode B) trial replayed the taught
 recording with whatever login session was bound at capture time: a dead session degraded
-the agent to ``simulated`` (a misleading "we could not run it for real" instead of the
+the skill to ``simulated`` (a misleading "we could not run it for real" instead of the
 true root "your portal login is gone"), and an unverifiable session was replayed anyway
 and failed mid-chain on a login page.
 
@@ -21,14 +21,14 @@ import logging
 
 from ._run_session_gate import evaluate_run_session_gate, session_gate_problem
 
-logger = logging.getLogger("agentops.api.routes_teams")
+logger = logging.getLogger("agentos.api.routes_teams")
 
 
 async def assert_trial_sessions_live(vault, session_keys, *, tenant_id: str, session_id: str) -> None:
     """Refuse a Mode-B trial whose bound login sessions are dead/unverifiable.
 
-    ``session_keys`` is the capture-bound ``{session_key: agent_id}`` map (or any
-    iterable of keys). An empty map is a PASS: those agents have no session to replay and
+    ``session_keys`` is the capture-bound ``{session_key: skill_id}`` map (or any
+    iterable of keys). An empty map is a PASS: those skills have no session to replay and
     the runner already reports them honestly as ``simulated``.
     """
     from ..runtime.session_run_gate import GateLane

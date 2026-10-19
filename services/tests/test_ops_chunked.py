@@ -357,9 +357,9 @@ def test_nunique_aggregate_falls_back_parity(fake_s3, force_chunk):
 
 def _report_spec() -> dict:
     return {
-        "agent_id": "an_report", "name": "An Báo Cáo", "archetype": "transform",
+        "skill_id": "an_report", "name": "An Báo Cáo", "skill_type": "transform",
         "mission": "Lọc → tính biên lợi nhuận → tổng hợp theo shop.",
-        "inputs": [{"name": "rows", "type": "table", "source": "agent"}],
+        "inputs": [{"name": "rows", "type": "table", "source": "skill"}],
         "outputs": [{"name": "report", "type": "table"}],
         "operations": [
             {"id": "op_filter", "kind": "transform", "input_ref": "rows",
@@ -388,13 +388,13 @@ def test_interpreter_e2e_chunked_equals_materialized(fake_s3, force_chunk):
     extra = {"run_id": "r", "step_id": "an_report"}
 
     # Materialized oracle: a small FRAME input → every op runs the full-frame path.
-    full = _run(Interpreter().run_agent_spec(
+    full = _run(Interpreter().run_skill_spec(
         spec, {"rows": df.copy()}, extra=dict(extra), validate=False))
     full_report = full.outputs["report"]
 
     # Chunked: a LARGE Parquet ref input → filter+derive stream to refs, aggregate streams.
     ref = _spill(df, name="rows")
-    chunked = _run(Interpreter().run_agent_spec(
+    chunked = _run(Interpreter().run_skill_spec(
         spec, {"rows": ref}, extra=dict(extra), validate=False))
     chunked_report = chunked.outputs["report"]
 

@@ -232,7 +232,7 @@ def test_a_soft_issue_only_dents_the_score() -> None:
 
 def _violation_count(kind: str) -> float:
     value = REGISTRY.get_sample_value(
-        "agentops_kb_tone_violations_total", {"kind": kind})
+        "agentos_kb_tone_violations_total", {"kind": kind})
     return float(value or 0.0)
 
 
@@ -261,7 +261,7 @@ def test_post_check_never_raises_on_odd_input() -> None:
 
 def _frame_violation_count(kind: str) -> float:
     value = REGISTRY.get_sample_value(
-        "agentops_kb_tone_frame_violations_total", {"kind": kind})
+        "agentos_kb_tone_frame_violations_total", {"kind": kind})
     return float(value or 0.0)
 
 

@@ -25,11 +25,11 @@ from services.runtime.ai.spec_workflow import (
 )
 
 
-def _spec(agent_id: str, output_names: list[str]) -> dict:
+def _spec(skill_id: str, output_names: list[str]) -> dict:
     return {
-        "agent_id": agent_id,
-        "name": agent_id.title(),
-        "archetype": "transform",
+        "skill_id": skill_id,
+        "name": skill_id.title(),
+        "skill_type": "transform",
         "inputs": [],
         "outputs": [{"name": n, "type": "table"} for n in output_names],
         "operations": [],
@@ -114,7 +114,7 @@ def test_build_warns_but_does_not_block_on_sibling_collision(caplog):
         _spec("sibB", ["shared"]),
         _spec("sink", ["sink_out"]),
     ]
-    with caplog.at_level(logging.WARNING, logger="agentops.ai.spec_workflow"):
+    with caplog.at_level(logging.WARNING, logger="agentos.ai.spec_workflow"):
         defn = build_workflow_definition(graph, specs, workflow_id="wf_sib", name="W")
     # Build SUCCEEDED (warn is non-blocking).
     assert len(defn["steps"]) == 4

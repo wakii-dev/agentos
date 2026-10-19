@@ -21,7 +21,7 @@ DIFF SEMANTICS (the crux — must NOT false-mismatch, R-10):
 Three buckets (R-10): ``missing`` (a key in expected not in actual), ``extra`` (a key
 in actual not in expected), ``value_differs`` (same key, a shared column differs beyond
 tolerance). For a RECONCILIATION job the expected output IS "the discrepancy rows the
-analyst found by hand", so a match means the agent found the SAME discrepancies — the
+analyst found by hand", so a match means the skill found the SAME discrepancies — the
 correct acceptance criterion.
 
 HONEST (R-10): a WRONG key column (one absent from a frame, or one that does not
@@ -92,7 +92,7 @@ def _default_keys(frame: "Any", definition: dict[str, Any] | None) -> list[str]:
     cols = [str(c) for c in frame.columns]
     if definition:
         for step in definition.get("steps") or []:
-            spec = (step.get("config") or {}).get("agent_spec") or {}
+            spec = (step.get("config") or {}).get("skill_spec") or {}
             for op in spec.get("operations") or []:
                 params = op.get("params") or {}
                 # merge op carries join_key; reconcile op carries key.

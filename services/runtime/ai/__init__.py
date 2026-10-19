@@ -1,4 +1,4 @@
-"""AI integration layer — centralised LLM access for AgentOps."""
+"""AI integration layer — centralised LLM access for AgentOS."""
 
 from .llm_service import (
     BreakerOpenError,

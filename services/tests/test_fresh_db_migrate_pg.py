@@ -47,7 +47,7 @@ def fresh_pg_db():
     Never touches the dev/app database — a uniquely-named DB is created on the
     same server and dropped in teardown.
     """
-    name = f"agentops_fresh_{uuid.uuid4().hex[:12]}"
+    name = f"agentos_fresh_{uuid.uuid4().hex[:12]}"
     admin = _swap_db(_PG, "postgres")
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute(f'DROP DATABASE IF EXISTS "{name}"')
@@ -64,11 +64,11 @@ def test_fresh_db_migrate_exit_zero_and_full_schema(fresh_pg_db, monkeypatch):
     ``tenant_id`` columns (the columns whose absence is a P0 cross-tenant leak)."""
     from services.runtime import migrate as migrate_mod
 
-    monkeypatch.setenv("AGENTOPS_DB_URL", fresh_pg_db)
+    monkeypatch.setenv("AGENTOS_DB_URL", fresh_pg_db)
     assert migrate_mod.main() == 0, "fresh-DB migrate must succeed (D1)"
 
     with psycopg.connect(fresh_pg_db) as c:
-        for tbl in ("workflows", "tasks", "runs", "agents", "contributions"):
+        for tbl in ("workflows", "tasks", "runs", "skills", "contributions"):
             got = c.execute("SELECT to_regclass(%s)", (f"public.{tbl}",)).fetchone()[0]
             assert got == tbl, f"{tbl} must exist after a fresh migrate"
         for tbl in ("workflows", "tasks"):
@@ -84,7 +84,7 @@ def test_fresh_db_migrate_is_idempotent(fresh_pg_db, monkeypatch):
     """A second migrate pass on the same DB must also exit 0 (idempotent)."""
     from services.runtime import migrate as migrate_mod
 
-    monkeypatch.setenv("AGENTOPS_DB_URL", fresh_pg_db)
+    monkeypatch.setenv("AGENTOS_DB_URL", fresh_pg_db)
     assert migrate_mod.main() == 0
     assert migrate_mod.main() == 0  # re-run must not crash
 

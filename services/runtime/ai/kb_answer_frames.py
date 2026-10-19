@@ -40,7 +40,7 @@ from . import kb_clarify as clarify
 from . import kb_scope as scope_mod
 from .chat_turn_redaction import TurnRedaction
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
 #: Cascade tiers — mirrored in ``knowledge.metrics.ANSWER_TIERS`` (bounded labels).
 TIER_SCOPE = "S_scope"
@@ -61,7 +61,7 @@ TIER_CACHE = "T2_cache"
 #: rewrite/retrieval/LLM, with the surface persona's refusal copy and verdict
 #: ``abstained``. Not in ``ANSWER_TIERS`` yet, so ``record_answer`` folds it into
 #: ``tier="other"`` (same as TIER_CLARIFY below) — the guard's OWN metric
-#: (``agentops_guard_decision_total{surface,direction,category,action}``) carries
+#: (``agentos_guard_decision_total{surface,direction,category,action}``) carries
 #: the per-category observability, so the answer-tier series stays low-cardinality.
 TIER_GUARD_INPUT = "G_input"
 #: R-31: ask back inside ONE scope (section ambiguity) / ask-back budget spent.

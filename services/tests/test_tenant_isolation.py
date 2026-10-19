@@ -1,24 +1,24 @@
-"""Cross-tenant isolation across the agent-fidelity surface.
+"""Cross-tenant isolation across the worker-fidelity surface.
 
-Spec: docs/specs/agent-fidelity-capture-execute-verify.html §6 Verification —
+Spec: docs/specs/worker-fidelity-capture-execute-verify.html §6 Verification —
 "Tenant/PII: spec+fixture stamp tenant from Keycloak; audit per principal".
 
-These tests prove fail-closed isolation: a session/agent_spec/workflow owned by
+These tests prove fail-closed isolation: a session/skill_spec/workflow owned by
 tenant A (and user A) is DENIED (403/404) to a principal from tenant B — AND to
 a different user in the SAME tenant — across the full mutating + read surface:
 
-  - GET    /v1/teams/{id}                          (draft detail)
-  - GET    /v1/teams                               (draft list, owner+tenant scoped)
-  - GET    /v1/teams/{id}/agents/{id}/spec         (spec read)
-  - PATCH  /v1/teams/{id}/agents/{id}/spec         (spec edit)
-  - POST   /v1/teams/{id}/propose                  (compose)
-  - POST   /v1/teams/{id}/trial                    (contract trial)
-  - POST   /v1/teams/{id}/activate                 (workflow activate)
-  - POST   /v1/teams/{id}/directive                (chat edit — graph + spec scope)
-  - POST   /v1/teams/{id}/directive/approve
-  - POST   /v1/teams/{id}/directive/undo
-  - PATCH  /v1/teams/{id}                          (draft meta)
-  - DELETE /v1/teams/{id}
+  - GET    /teach/{id}                          (draft detail)
+  - GET    /teach                               (draft list, owner+tenant scoped)
+  - GET    /teach/{id}/workers/{id}/spec         (spec read)
+  - PATCH  /teach/{id}/workers/{id}/spec         (spec edit)
+  - POST   /teach/{id}/propose                  (compose)
+  - POST   /teach/{id}/trial                    (contract trial)
+  - POST   /teach/{id}/activate                 (workflow activate)
+  - POST   /teach/{id}/directive                (chat edit — graph + spec scope)
+  - POST   /teach/{id}/directive/approve
+  - POST   /teach/{id}/directive/undo
+  - PATCH  /teach/{id}                          (draft meta)
+  - DELETE /teach/{id}
 
 The tenant boundary comes ONLY from the verified token's `chain` claim
 (services/api/auth.py::tenant_of) — never the username. admin.platform lives in
@@ -52,6 +52,7 @@ from services.tests.test_routes_teams import (  # noqa: F401 — fixtures used b
     _seed_session_with_spec,
     _load_golden_spec,
 )
+from services.tests._workflow_owner_support import activate_owner
 
 
 # ── Shared helpers ───────────────────────────────────────────────────────────
@@ -59,12 +60,12 @@ from services.tests.test_routes_teams import (  # noqa: F401 — fixtures used b
 
 def _seed_proposed_session(client, headers) -> str:
     """Upload + propose so the session has analysis, a team_proposal, a graph,
-    and (best-effort) agent_specs — i.e. a session ready for trial/activate/
+    and (best-effort) skill_specs — i.e. a session ready for trial/activate/
     directive. Returns the session_id (owned by `headers`' principal)."""
     from services.tests.test_routes_teams import _refine_scaffolds
     up = _upload_requirement(client, headers)
     session_id = up["data"]["session_id"]
-    resp = client.post(f"/v1/teams/{session_id}/propose", headers=headers)
+    resp = client.post(f"/teach/{session_id}/propose", headers=headers)
     assert resp.status_code == 200, resp.text
     # R-05: refine the composer's `needs_detail` detect scaffold so the session is
     # activatable — the no-silent gate intentionally blocks unrefined placeholders
@@ -84,42 +85,42 @@ class TestForeignTenantDenied:
 
     def test_get_detail_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         sid = _seed_proposed_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{sid}", headers=auth_headers_operator)
+        resp = client.get(f"/teach/{sid}", headers=auth_headers_operator)
         assert resp.status_code == 403, resp.text
 
     def test_patch_meta_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.patch(
-            f"/v1/teams/{sid}", json={"phase": "propose"}, headers=auth_headers_operator
+            f"/teach/{sid}", json={"phase": "propose"}, headers=auth_headers_operator
         )
         assert resp.status_code == 403, resp.text
 
     def test_delete_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         sid = _seed_proposed_session(client, auth_headers)
-        resp = client.delete(f"/v1/teams/{sid}", headers=auth_headers_operator)
+        resp = client.delete(f"/teach/{sid}", headers=auth_headers_operator)
         assert resp.status_code == 403, resp.text
         # Owner can still read it — the foreign delete did NOT take effect.
-        assert client.get(f"/v1/teams/{sid}", headers=auth_headers).status_code == 200
+        assert client.get(f"/teach/{sid}", headers=auth_headers).status_code == 200
 
     def test_get_spec_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
-        sid, agent_id, _spec = _seed_session_with_spec(client, auth_headers)
+        sid, skill_id, _spec = _seed_session_with_spec(client, auth_headers)
         resp = client.get(
-            f"/v1/teams/{sid}/agents/{agent_id}/spec", headers=auth_headers_operator
+            f"/teach/{sid}/skills/{skill_id}/spec", headers=auth_headers_operator
         )
         assert resp.status_code == 403, resp.text
 
     def test_patch_spec_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
-        sid, agent_id, spec = _seed_session_with_spec(client, auth_headers)
+        sid, skill_id, spec = _seed_session_with_spec(client, auth_headers)
         edited = copy.deepcopy(spec)
         edited["mission"] = "Foreign tenant tampering attempt."
         resp = client.patch(
-            f"/v1/teams/{sid}/agents/{agent_id}/spec",
+            f"/teach/{sid}/skills/{skill_id}/spec",
             json={"spec": edited}, headers=auth_headers_operator,
         )
         assert resp.status_code == 403, resp.text
         # The owner's spec is untouched — no version bump, original mission.
         got = client.get(
-            f"/v1/teams/{sid}/agents/{agent_id}/spec", headers=auth_headers
+            f"/teach/{sid}/skills/{skill_id}/spec", headers=auth_headers
         ).json()["data"]
         assert got["version"] == spec["version"]
         assert got["spec"]["mission"] == spec["mission"]
@@ -127,13 +128,13 @@ class TestForeignTenantDenied:
     def test_propose_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.post(f"/v1/teams/{sid}/propose", headers=auth_headers_operator)
+        resp = client.post(f"/teach/{sid}/propose", headers=auth_headers_operator)
         assert resp.status_code == 403, resp.text
 
     def test_trial_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/trial",
+            f"/teach/{sid}/trial",
             json={"mode": "sample"}, headers=auth_headers_operator,
         )
         assert resp.status_code == 403, resp.text
@@ -141,13 +142,14 @@ class TestForeignTenantDenied:
     def test_activate_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"schedule": "0 9 * * 1-5", "department_scope": ["finance"]},
+            f"/teach/{sid}/activate",
+            json={"schedule": "0 9 * * 1-5", "department_scope": ["finance"],
+                  "worker_id": activate_owner("long_chau", "builder.longchau")},
             headers=auth_headers_operator,
         )
         assert resp.status_code == 403, resp.text
         # Session never flipped to activated by the foreign caller.
-        detail = client.get(f"/v1/teams/{sid}", headers=auth_headers).json()["data"]
+        detail = client.get(f"/teach/{sid}", headers=auth_headers).json()["data"]
         assert detail["status"] == "draft"
         assert detail["activation"] is None
 
@@ -156,18 +158,18 @@ class TestForeignTenantDenied:
         parse / graph mutation — a foreign tenant cannot even submit a directive."""
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/directive",
+            f"/teach/{sid}/directive",
             json={"directive": "add validation step after fetch", "scope": "team"},
             headers=auth_headers_operator,
         )
         assert resp.status_code == 403, resp.text
 
     def test_directive_spec_scope_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
-        """Spec-scoped chat edit is also tenant-gated before touching agent_specs."""
-        sid, agent_id, _spec = _seed_session_with_spec(client, auth_headers)
+        """Spec-scoped chat edit is also tenant-gated before touching skill_specs."""
+        sid, skill_id, _spec = _seed_session_with_spec(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/directive",
-            json={"directive": "tighten the mission", "scope": "spec", "agent_id": agent_id},
+            f"/teach/{sid}/directive",
+            json={"directive": "tighten the mission", "scope": "spec", "skill_id": skill_id},
             headers=auth_headers_operator,
         )
         assert resp.status_code == 403, resp.text
@@ -175,7 +177,7 @@ class TestForeignTenantDenied:
     def test_directive_approve_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/directive/approve",
+            f"/teach/{sid}/directive/approve",
             json={"directive_id": "anything"}, headers=auth_headers_operator,
         )
         assert resp.status_code == 403, resp.text
@@ -183,7 +185,7 @@ class TestForeignTenantDenied:
     def test_directive_undo_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/directive/undo", json={}, headers=auth_headers_operator,
+            f"/teach/{sid}/directive/undo", json={}, headers=auth_headers_operator,
         )
         assert resp.status_code == 403, resp.text
 
@@ -198,19 +200,19 @@ class TestSameTenantForeignUserDenied:
 
     def test_get_detail_same_tenant_other_user_denied(self, client, auth_headers, auth_headers_same_tenant):
         sid = _seed_proposed_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{sid}", headers=auth_headers_same_tenant)
+        resp = client.get(f"/teach/{sid}", headers=auth_headers_same_tenant)
         assert resp.status_code == 403, resp.text
 
     def test_propose_same_tenant_other_user_denied(self, client, auth_headers, auth_headers_same_tenant):
         up = _upload_requirement(client, auth_headers)
         sid = up["data"]["session_id"]
-        resp = client.post(f"/v1/teams/{sid}/propose", headers=auth_headers_same_tenant)
+        resp = client.post(f"/teach/{sid}/propose", headers=auth_headers_same_tenant)
         assert resp.status_code == 403, resp.text
 
     def test_trial_same_tenant_other_user_denied(self, client, auth_headers, auth_headers_same_tenant):
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/trial",
+            f"/teach/{sid}/trial",
             json={"mode": "sample"}, headers=auth_headers_same_tenant,
         )
         assert resp.status_code == 403, resp.text
@@ -218,26 +220,27 @@ class TestSameTenantForeignUserDenied:
     def test_activate_same_tenant_other_user_denied(self, client, auth_headers, auth_headers_same_tenant):
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"schedule": "0 9 * * 1-5"}, headers=auth_headers_same_tenant,
+            f"/teach/{sid}/activate",
+            json={"schedule": "0 9 * * 1-5", "worker_id": activate_owner()},
+            headers=auth_headers_same_tenant,
         )
         assert resp.status_code == 403, resp.text
 
     def test_directive_same_tenant_other_user_denied(self, client, auth_headers, auth_headers_same_tenant):
         sid = _seed_proposed_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{sid}/directive",
+            f"/teach/{sid}/directive",
             json={"directive": "add validation step after fetch", "scope": "team"},
             headers=auth_headers_same_tenant,
         )
         assert resp.status_code == 403, resp.text
 
     def test_spec_edit_same_tenant_other_user_denied(self, client, auth_headers, auth_headers_same_tenant):
-        sid, agent_id, spec = _seed_session_with_spec(client, auth_headers)
+        sid, skill_id, spec = _seed_session_with_spec(client, auth_headers)
         edited = copy.deepcopy(spec)
         edited["mission"] = "Same-tenant peer tampering attempt."
         resp = client.patch(
-            f"/v1/teams/{sid}/agents/{agent_id}/spec",
+            f"/teach/{sid}/skills/{skill_id}/spec",
             json={"spec": edited}, headers=auth_headers_same_tenant,
         )
         assert resp.status_code == 403, resp.text
@@ -250,25 +253,25 @@ class TestDraftListIsolation:
     def test_list_excludes_foreign_tenant_drafts(self, client, auth_headers, auth_headers_operator):
         """A tenant-B principal's draft list never includes tenant-A drafts."""
         _seed_proposed_session(client, auth_headers)  # fptshop draft
-        resp = client.get("/v1/teams", headers=auth_headers_operator)  # long_chau
+        resp = client.get("/teach", headers=auth_headers_operator)  # long_chau
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"] == []
 
     def test_list_excludes_same_tenant_other_user_drafts(self, client, auth_headers, auth_headers_same_tenant):
         """A same-tenant peer's draft list never includes another user's drafts."""
         _seed_proposed_session(client, auth_headers)  # finance.lead's draft
-        resp = client.get("/v1/teams", headers=auth_headers_same_tenant)  # finance.approver
+        resp = client.get("/teach", headers=auth_headers_same_tenant)  # finance.approver
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"] == []
         # Owner still sees exactly their own.
-        owner_rows = client.get("/v1/teams", headers=auth_headers).json()["data"]
+        owner_rows = client.get("/teach", headers=auth_headers).json()["data"]
         assert len(owner_rows) == 1
 
     def test_owner_list_does_not_leak_session_id_to_foreign_tenant(self, client, auth_headers, auth_headers_operator):
         """Even the session_id (the only thing a foreign caller would need to
         attempt direct access) must not appear in another tenant's list."""
         sid = _seed_proposed_session(client, auth_headers)
-        foreign_rows = client.get("/v1/teams", headers=auth_headers_operator).json()["data"]
+        foreign_rows = client.get("/teach", headers=auth_headers_operator).json()["data"]
         assert all(r.get("session_id") != sid for r in foreign_rows)
 
 
@@ -314,8 +317,9 @@ class TestAuditRecordsActingPrincipal:
         patcher, calls = self._capture()
         with patcher:
             resp = client.post(
-                f"/v1/teams/{sid}/activate",
-                json={"schedule": "0 9 * * 1-5", "department_scope": ["finance"], "workflow_name": "Audit Test WF"},
+                f"/teach/{sid}/activate",
+                json={"schedule": "0 9 * * 1-5", "department_scope": ["finance"],
+                      "workflow_name": "Audit Test WF", "worker_id": activate_owner()},
                 headers=auth_headers,
             )
             assert resp.status_code == 200, resp.text
@@ -327,13 +331,13 @@ class TestAuditRecordsActingPrincipal:
         assert evt["session_id"] == sid
 
     def test_spec_edit_audit_records_actor_username(self, client, auth_headers):
-        sid, agent_id, spec = _seed_session_with_spec(client, auth_headers)
+        sid, skill_id, spec = _seed_session_with_spec(client, auth_headers)
         edited = copy.deepcopy(spec)
         edited["mission"] = "Edited for audit-attribution check."
         patcher, calls = self._capture()
         with patcher:
             resp = client.patch(
-                f"/v1/teams/{sid}/agents/{agent_id}/spec",
+                f"/teach/{sid}/skills/{skill_id}/spec",
                 json={"spec": edited}, headers=auth_headers,
             )
             assert resp.status_code == 200, resp.text
@@ -371,18 +375,18 @@ class TestDenialIsNotVacuous:
         must SUCCEED for the owner — otherwise a blanket 403 (e.g. a route that
         is simply broken for everyone) would make the denial tests vacuous."""
         sid = _seed_proposed_session(client, auth_headers)
-        assert client.get(f"/v1/teams/{sid}", headers=auth_headers).status_code == 200
+        assert client.get(f"/teach/{sid}", headers=auth_headers).status_code == 200
         assert client.patch(
-            f"/v1/teams/{sid}", json={"phase": "propose"}, headers=auth_headers
+            f"/teach/{sid}", json={"phase": "propose"}, headers=auth_headers
         ).status_code == 200
         assert client.post(
-            f"/v1/teams/{sid}/trial",
+            f"/teach/{sid}/trial",
             json={"mode": "sample"}, headers=auth_headers,
         ).status_code == 200
         assert client.post(
-            f"/v1/teams/{sid}/activate",
+            f"/teach/{sid}/activate",
             json={"schedule": "0 9 * * 1-5", "department_scope": ["finance"],
-                  "workflow_name": "Owner Control WF"},
+                  "workflow_name": "Owner Control WF", "worker_id": activate_owner()},
             headers=auth_headers,
         ).status_code == 200
 
@@ -390,7 +394,7 @@ class TestDenialIsNotVacuous:
         """A truly-nonexistent session yields 404 for its *own* tenant — so the
         403 the foreign tenant gets on an EXISTING session is the tenant gate
         firing, not a 404 mislabeled. (Distinguishes 'denied' from 'not found'.)"""
-        resp = client.get("/v1/teams/does-not-exist", headers=auth_headers)
+        resp = client.get("/teach/does-not-exist", headers=auth_headers)
         assert resp.status_code == 404, resp.text
 
     def test_foreign_tenant_gets_403_not_404_on_existing_session(self, client, auth_headers, auth_headers_operator):
@@ -399,7 +403,7 @@ class TestDenialIsNotVacuous:
         not a per-tenant store partition that would 404 (which would leak the
         existence/non-existence distinction differently and isn't what we gate)."""
         sid = _seed_proposed_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{sid}", headers=auth_headers_operator)
+        resp = client.get(f"/teach/{sid}", headers=auth_headers_operator)
         assert resp.status_code == 403, resp.text
         assert resp.status_code != 404
 
@@ -411,11 +415,13 @@ class TestDenialIsNotVacuous:
         sid = _seed_proposed_session(client, auth_headers)
         # Every mutating verb stays denied despite the admin role.
         assert client.patch(
-            f"/v1/teams/{sid}", json={"phase": "propose"}, headers=auth_headers_operator
+            f"/teach/{sid}", json={"phase": "propose"}, headers=auth_headers_operator
         ).status_code == 403
-        assert client.delete(f"/v1/teams/{sid}", headers=auth_headers_operator).status_code == 403
+        assert client.delete(f"/teach/{sid}", headers=auth_headers_operator).status_code == 403
         assert client.post(
-            f"/v1/teams/{sid}/activate", json={"schedule": "0 9 * * 1-5"},
+            f"/teach/{sid}/activate",
+            json={"schedule": "0 9 * * 1-5",
+                  "worker_id": activate_owner("long_chau", "builder.longchau")},
             headers=auth_headers_operator,
         ).status_code == 403
 
@@ -424,7 +430,7 @@ class TestDenialIsNotVacuous:
 
 
 class TestStreamIsolation:
-    """GET /v1/teams/{id}/stream replays another principal's live progress
+    """GET /teach/{id}/stream replays another principal's live progress
     events — a read-leak surface. It must be tenant+owner gated BEFORE the SSE
     generator is created (a 403 status, never an open stream of foreign events).
     The router gates with _require_session synchronously, so the denial surfaces
@@ -432,10 +438,10 @@ class TestStreamIsolation:
 
     def test_stream_foreign_tenant_denied(self, client, auth_headers, auth_headers_operator):
         sid = _seed_proposed_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{sid}/stream", headers=auth_headers_operator)
+        resp = client.get(f"/teach/{sid}/stream", headers=auth_headers_operator)
         assert resp.status_code == 403, resp.text
 
     def test_stream_same_tenant_other_user_denied(self, client, auth_headers, auth_headers_same_tenant):
         sid = _seed_proposed_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{sid}/stream", headers=auth_headers_same_tenant)
+        resp = client.get(f"/teach/{sid}/stream", headers=auth_headers_same_tenant)
         assert resp.status_code == 403, resp.text

@@ -83,8 +83,8 @@ def test_factory_passes_pinned_revision(monkeypatch):
     runtime must ask for that same revision or the offline cache lookup misses."""
     from services.runtime.knowledge import embedding as emb
 
-    monkeypatch.setenv("AGENTOPS_EMBEDDING_BACKEND", "local")
-    monkeypatch.setenv("AGENTOPS_EMBEDDING_MODEL_REVISION", "abc123")
+    monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "local")
+    monkeypatch.setenv("AGENTOS_EMBEDDING_MODEL_REVISION", "abc123")
     emb.reset_provider_cache()
     try:
         p = emb.get_embedding_provider()

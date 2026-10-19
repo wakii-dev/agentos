@@ -11,14 +11,14 @@ class TestSettingsReadsFptchatEnvVars:
     """test_settings_reads_fptchat_env_vars"""
 
     def test_settings_reads_fptchat_env_vars(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_FPTCHAT_ENABLED", "true")
-        monkeypatch.setenv("AGENTOPS_FPTCHAT_BASE_URL", "https://example.com")
-        monkeypatch.setenv("AGENTOPS_FPTCHAT_BOT_TOKEN", "bot:tok")
-        monkeypatch.setenv("AGENTOPS_FPTCHAT_ESCALATION_GROUP", "grp1")
-        monkeypatch.setenv("AGENTOPS_FPTCHAT_ESCALATION_EMAIL", "a@b.com")
-        monkeypatch.setenv("AGENTOPS_FPTCHAT_RATE_LIMIT_RPM", "99")
-        monkeypatch.setenv("AGENTOPS_FPTCHAT_TIMEOUT_S", "5")
-        monkeypatch.setenv("AGENTOPS_FPTCHAT_MAX_RETRIES", "2")
+        monkeypatch.setenv("AGENTOS_FPTCHAT_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_FPTCHAT_BASE_URL", "https://example.com")
+        monkeypatch.setenv("AGENTOS_FPTCHAT_BOT_TOKEN", "bot:tok")
+        monkeypatch.setenv("AGENTOS_FPTCHAT_ESCALATION_GROUP", "grp1")
+        monkeypatch.setenv("AGENTOS_FPTCHAT_ESCALATION_EMAIL", "a@b.com")
+        monkeypatch.setenv("AGENTOS_FPTCHAT_RATE_LIMIT_RPM", "99")
+        monkeypatch.setenv("AGENTOS_FPTCHAT_TIMEOUT_S", "5")
+        monkeypatch.setenv("AGENTOS_FPTCHAT_MAX_RETRIES", "2")
 
         # Re-instantiate Settings to pick up env
         from services.api.config import Settings
@@ -37,10 +37,10 @@ class TestFptChatNotifierDisabled:
     """test_fpt_chat_notifier_disabled_returns_false"""
 
     def test_fpt_chat_notifier_disabled_returns_false(self):
-        with patch("services.runtime.agents.router.settings") as mock_settings:
+        with patch("services.runtime.workers.router.settings") as mock_settings:
             mock_settings.fptchat_enabled = False
             mock_settings.fptchat_bot_token = "some-token"
-            from services.runtime.agents.router import FptChatNotifier
+            from services.runtime.workers.router import FptChatNotifier
             notifier = FptChatNotifier()
             assert notifier.notify("test") is False
 
@@ -49,10 +49,10 @@ class TestFptChatNotifierNoToken:
     """test_fpt_chat_notifier_no_token_returns_false"""
 
     def test_fpt_chat_notifier_no_token_returns_false(self):
-        with patch("services.runtime.agents.router.settings") as mock_settings:
+        with patch("services.runtime.workers.router.settings") as mock_settings:
             mock_settings.fptchat_enabled = True
             mock_settings.fptchat_bot_token = ""
-            from services.runtime.agents.router import FptChatNotifier
+            from services.runtime.workers.router import FptChatNotifier
             notifier = FptChatNotifier()
             assert notifier.notify("test") is False
 
@@ -64,7 +64,7 @@ class TestFptChatNotifierDelegatesToService:
         # config-sot P3: the master switch is read via config.fptchat_enabled
         # (env → Settings → per-tenant override); the secret/recipient stay on
         # router.settings. Patch both surfaces.
-        with patch("services.runtime.agents.router.settings") as mock_settings, \
+        with patch("services.runtime.workers.router.settings") as mock_settings, \
              patch("services.api.config.fptchat_enabled", return_value=True):
             mock_settings.fptchat_bot_token = "bot:token"
             mock_settings.fptchat_escalation_email = "test@fpt.com"
@@ -74,7 +74,7 @@ class TestFptChatNotifierDelegatesToService:
             mock_result.sent = True
 
             with patch("services.notifications.service.notify", return_value=mock_result) as mock_notify:
-                from services.runtime.agents.router import FptChatNotifier
+                from services.runtime.workers.router import FptChatNotifier
                 notifier = FptChatNotifier()
                 result = notifier.notify("hello world")
 

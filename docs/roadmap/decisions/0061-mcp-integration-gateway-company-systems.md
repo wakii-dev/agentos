@@ -1,13 +1,13 @@
-# ADR-0061 — Cổng tích hợp MCP ra hệ thống công ty: ADOPT Kong Enterprise `ai-mcp-proxy` nếu công ty có ≥ 3.13; nếu không, tự host IBM ContextForge (hoặc agentgateway) sau Kong; LEARN Higress; policy per-tool giữ ở Governance
+# ADR-0061 — Cổng tích hợp MCP ra hệ thống công ty: **nhánh OSS** — tự host **agentgateway (Rust)** hoặc **IBM ContextForge (Python)** sau Kong OSS (spike 1 tuần chọn dứt điểm); Kong OSS **không** kiểm được token Keycloak; SSO công ty **broker vào Keycloak**; LEARN Higress; policy per-tool giữ ở Governance
 
-**Status:** Proposed — chờ B duyệt; **chặn bởi OQ-18** (phiên bản/edition Kong của công ty)
-**Date:** 2026-10-14
-**Decider:** KhoiPD (B) · cần xác nhận từ đội Platform/DevOps về Kong
+**Status:** Proposed — chờ B duyệt cùng `approve spec v3-digital-workforce` (OQ-18 **đã gỡ chặn**: Kong công ty là OSS)
+**Date:** 2026-10-14 (vòng 3)
+**Decider:** KhoiPD (B — Builder, CTO)
 **Author (M):** agent (Claude Code) · nghiên cứu bởi sub-agent (verified GitHub/PyPI/docs 2026-10-14)
-**Approver (A):** ⬜ chờ
+**Approver (A):** **KhoiPD (CTO)** — ⬜ chờ ký **Responsible AI Checklist** (`docs/governance/responsible-ai-checklist.md`) trước merge; miễn RAI phải ghi trong một ADR riêng (rules §11).
 **BMAD Delegation Level:** **L3** (biên tích hợp dùng chung toàn công ty; hành động ghi vào SSC/HRM)
 **Affected pillars / streams:** Pillar 05 (API gateway, Kong) · Pillar 04 (MCP Client Hub `services/runtime/tools/`) · Pillar 06 (policy per-tool, audit)
-**Related plan(s):** spec R-17, T-16 · kiến trúc §9–§10 (D5 Kong → Inside/SSC/HRM/BI) · ADR-0053 (5 bước), ADR-0056 (Kong là biên tích hợp), ADR-0060 (SDK MCP)
+**Related plan(s):** spec R-17, T-16 · kiến trúc §9–§10 (D5 Kong → Inside/SSC/HRM/BI) · ADR-0053 (5 bước), ADR-0056 (Kong là biên tích hợp), ADR-0060 (SDK MCP), **ADR-0067** (ngôn ngữ theo tầng), ADR-0052 (identity brokering)
 **Reuse strategy:** **ADOPT có điều kiện** (Kong Ent ≥ 3.13) · **FORK/EXTRACT** IBM ContextForge (Apache-2.0, FastAPI) hoặc **ADOPT-candidate** agentgateway (Apache-2.0, LF) · **LEARN** Higress (mẫu template REST→MCP + allow-list giao), Agent Router (policy CEL/JWT per tool), LiteLLM (registry per-key) · **AVOID** Microsoft mcp-gateway (Entra-bound), Azure APIM (control plane cloud), Docker MCP Gateway, Traefik Hub/Zuplo/Tyk (trả phí/không self-host).
 
 ---
@@ -39,10 +39,18 @@
 6. Mọi lời gọi MCP ra ngoài đi qua **một cổng** `tools/http_gateway.py` (SSRF guard, vault, timeout/retry/metric); danh tính = token Keycloak của người ủy quyền hoặc client_credentials per-agent (ADR-0062 §4).
 7. MCP server của chính AgentOS (lộ quy trình/kỹ năng) theo ADR-0060; đăng ký vào gateway thắng cuộc như một upstream MCP.
 
-## Cập nhật quyết định (B, 2026-10-14)
+## Cập nhật quyết định (B, 2026-10-14 — vòng 2 + vòng 3)
 
-- **OQ-18 trả lời: Kong công ty hầu hết là OSS ⇒ chọn nhánh OSS** (Decision §3): self-host **IBM ContextForge** (ưu tiên, Apache-2.0, FastAPI cùng stack) sau route Kong OSS (JWT plugin); spike 1 tuần song song với **agentgateway** để quyết dứt điểm theo độ sâu OpenAPI→MCP, Keycloak OIDC, chi phí vận hành. Kong Enterprise `ai-mcp-proxy` chỉ còn là phương án khi công ty nâng cấp.
-- Status: **chặn OQ-18 đã gỡ**; chờ B duyệt cùng spec.
+**Vòng 2 — OQ-18 trả lời:** Kong công ty **hầu hết là OSS** ⇒ chọn **nhánh OSS** (Decision §3). Kong Enterprise `ai-mcp-proxy` chỉ còn là phương án nếu công ty nâng cấp; Decision §2 trở thành nhánh ngủ.
+
+**Vòng 3 — bốn điều chỉnh:**
+
+1. **Hai ứng viên ngang hàng, spike quyết dứt điểm:** **agentgateway (Rust, Apache-2.0, LF)** và **IBM ContextForge (Python/FastAPI, Apache-2.0)**. Lập luận "ContextForge cùng stack Python nên team bảo trì được" của vòng 1 **không còn là lợi thế quyết định**: ADR-0067 đã công nhận **Rust** là một trong 3 ngôn ngữ của nền tảng (Edge Gateway viết Rust), nên vận hành một binary Rust không còn là ngoại lệ. Tiêu chí chọn (spike 1 tuần, song song): (a) độ sâu OpenAPI→MCP thật trên 1 API công ty, (b) OIDC/JWT Keycloak + RBAC per-tool, (c) chi phí vận hành (chart, HA, admin surface), (d) bề mặt bảo mật của admin UI. ContextForge **bus-factor 1** là rủi ro đã ghi; agentgateway nhẹ hơn nhưng độ sâu OpenAPI chưa kiểm.
+2. **Kong OSS KHÔNG kiểm được token Keycloak** (board review §8 dòng 26, verified qua Kong docs): plugin OSS `jwt` **không hỗ trợ JWKS và không kiểm `aud`**; plugin OIDC là **Enterprise**. ⇒ Kong OSS chỉ làm **route/TLS/rate-limit**; việc **xác thực thật** nằm ở (i) gateway MCP tự host (nếu bản đó có JWT/JWKS đạt yêu cầu) và (ii) **AgentOS `TokenVerifier`** (ADR-0060 §2) cho biên MCP của chính AgentOS. Không được viết "Kong OSS kiểm token Keycloak" ở bất kỳ tài liệu nào.
+3. **SSO công ty broker vào Keycloak** (B, vòng 3): Inside/SSC dùng **SSO riêng của công ty (khác Keycloak)**; AgentOS **broker IdP đó vào Keycloak** (identity brokering, ADR-0052) để hệ thống công ty nhận token của **user thật**; với SSC, user phải login qua SSO đó. **Hầu hết hệ thống công ty sẽ expose MCP thật** ⇒ ưu tiên gọi MCP trực tiếp; **phải có spike chứng minh trước**; không được ⇒ **adapter REST→MCP**; còn nghi ngờ ⇒ **human task** (không đoán). Chưa có metadata SSO ⇒ **Golden 2 chạy mock MCP**, spike sau. **`token_strategy: user` (passthrough token user tới Inside/SSC) hiện là GIẢ ĐỊNH — `unverified`**, và là **tiêu chí của spike đầu tiên** (board review §8 dòng 27).
+4. **Ràng buộc đối số cho xác nhận (B-P0-4)** áp cho kỹ năng `mcp.call` ra ngoài: bản xác nhận mang `plan_hash = sha256(tool, canonical_json(args))`, kiểm lại lúc gọi (hash khớp, dùng 1 lần, TTL ≤ 15 phút, cùng tenant) — gateway **không** chịu trách nhiệm này; HITL luôn ở AgentOS (Decision §5).
+
+**OQ còn mở sau vòng 3:** metadata SSO công ty (OIDC/SAML, client, tài khoản test) + danh sách endpoint MCP/REST của Inside/SSC.
 
 ## Consequences
 
@@ -70,17 +78,18 @@
 ## Implementation Tasks
 
 ### Infra (Pillar 05)
-- Xác nhận edition/version Kong (OQ-18); nếu Ent ≥ 3.13: cấu hình `ai-mcp-proxy` cho Inside/SSC/HRM mock→thật + ACL per-tool theo consumer group Keycloak.
-- Nếu OSS: Helm chart ContextForge (hoặc agentgateway) trong `infra/helm/`, route Kong `/mcp/*`, secret qua ExternalSecrets.
+- Nhánh OSS (đã chọn): Helm chart cho **agentgateway** hoặc **ContextForge** trong `infra/helm/` (deployment mới `agentos-*`, ADR-0069), route Kong OSS `/mcp/*` (chỉ route/TLS/rate-limit — **không** kiểm token), secret qua ExternalSecrets; admin UI của gateway **không** expose ra ingress công cộng.
+- Keycloak: cấu hình **identity brokering** IdP công ty (ADR-0052) + client/scope cho MCP; nhánh Kong Enterprise `ai-mcp-proxy` + ACL per-tool chỉ bật nếu công ty nâng cấp.
 
 ### Backend
-- `services/runtime/tools/mcp_client_hub.py` (mới) — client MCP qua `http_gateway`; đăng ký tool ngoài vào `ToolRegistry` với `risk_level`/`delegation_level`; policy per-tool là dữ liệu (`guard_policy`-style).
-- Kỹ năng `mcp.call` (archetype `action`) theo 5 bước ADR-0053 (spec T-16).
+- `services/runtime/tools/mcp_client_hub.py` (mới) — client MCP qua `services/runtime/tools/http_gateway.py` (hiện có); đăng ký tool ngoài vào `ToolRegistry` với `risk_level`/`delegation_level`; policy per-tool là **dữ liệu** (khuôn `guard_policy`).
+- Kỹ năng `mcp.call` theo 5 bước ADR-0053 + **`plan_hash`** (B-P0-4); `token_strategy: user` đánh dấu `unverified` tới khi spike xong.
 
 ### Tests
-- Contract test với MCP mock Inside/SSC (hợp đồng tool JSON schema) → golden 2 (§10); test từ chối tool ngoài allow-list; test danh tính token.
+- Contract test với MCP mock Inside/SSC (hợp đồng tool JSON schema) → golden 2 (§10); test từ chối tool ngoài allow-list; test danh tính token (issuer = Keycloak, kể cả user đến từ IdP broker); test `plan_hash` lệch ⇒ 0 lời gọi ra ngoài.
 
 ## References
 
-- Báo cáo nghiên cứu lane A (2026-10-14): Kong `ai-mcp-proxy` docs, Kong version-support-policy, Higress docs `mcp-server`/`mcp-proxy`, IBM ContextForge releases, agentgateway releases, Agent Router docs, APISIX changelog 3.19, LiteLLM MCP docs.
-- ADR-0053, 0056, 0060, 0062 · kiến trúc §9, §10, D3.
+- Báo cáo nghiên cứu lane A (2026-10-14): Kong `ai-mcp-proxy` docs, Kong version-support-policy, Kong OSS plugin `jwt` (không JWKS/`aud`), Higress docs `mcp-server`/`mcp-proxy`, IBM ContextForge releases, agentgateway releases, Agent Router docs, APISIX changelog 3.19, LiteLLM MCP docs.
+- SoT quyết định: `docs/_handoff/v3-digital-workforce-decisions-2026-10-14.md` §3, §8 · Board review `docs/architecture/v3-digital-workforce-board-review.html` §8 dòng 26, 27
+- ADR-0052, 0053, 0056, 0060, 0062, **0067**, **0069** · kiến trúc §9, §10, D3.

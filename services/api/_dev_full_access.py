@@ -10,13 +10,13 @@ is trivial:
      Keycloak role.
 
 WHY IT EXISTS: during development/UAT, a support account (``admin.platform``) needs to
-open / re-run any tenant's agent recordings to help users debug. The recording
+open / re-run any tenant's worker recordings to help users debug. The recording
 endpoints scope strictly by ``tenant_of(p)`` (no admin cross-tenant bypass, unlike
 teams/workflows/runs). Rather than entangle that bypass into ~15 query sites
 permanently, we gate it on a DEDICATED, removable role.
 
 SAFE BY DEFAULT FOR PROD (defence in depth — all three must hold to be active):
-  * ``settings.dev_full_access_enabled`` defaults to False (env ``AGENTOPS_DEV_FULL_ACCESS_ENABLED=1``
+  * ``settings.dev_full_access_enabled`` defaults to False (env ``AGENTOS_DEV_FULL_ACCESS_ENABLED=1``
     turns it on — set ONLY on dev/UAT clusters), AND
   * the caller must carry the dedicated ``dev.full_access`` role (granted ONLY in the
     dev/UAT Keycloak realm), AND
@@ -63,5 +63,5 @@ def effective_recording_tenant(store: Any, p: Any, recording_id: str) -> "str | 
         return _vault_tenant(p)
     with store._conn() as c:
         row = store._fetchone(
-            c, "SELECT tenant_id FROM agent_recordings WHERE id=%s", (recording_id,))
+            c, "SELECT tenant_id FROM skill_recordings WHERE id=%s", (recording_id,))
     return row["tenant_id"] if row else None

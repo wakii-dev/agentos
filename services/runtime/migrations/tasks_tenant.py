@@ -5,7 +5,7 @@ the hard multi-tenant isolation boundary. Before this fix the ``tasks`` table ha
 no tenant column, so any user holding ``inbox.read`` saw EVERY tenant's tasks
 (P0 cross-tenant leak).
 
-Idempotent. Mirrors ``workflows_tenant.py`` (an ``apply_postgres(conn)``
+Idempotent. Mirrors ``approvals_tenant.py`` (an ``apply_postgres(conn)``
 entrypoint registered from ``migrations.apply``).
 
 Backfill semantics (intentional — no reliable tenant source for legacy rows):

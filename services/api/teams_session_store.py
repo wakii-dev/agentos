@@ -3,7 +3,7 @@
 PostgreSQL ONLY (MR394 Stage 18 / Package 3B): one ``team_sessions`` row per
 draft, the whole draft held in the ``data`` JSONB column. There is no in-memory
 runtime backend and no selector — a non-PostgreSQL DSN fails loud at construction
-(see ``_teams_session_backend``). DSN from AGENTOPS_DB_URL through
+(see ``_teams_session_backend``). DSN from AGENTOS_DB_URL through
 ``services.api.config.get_db_url``.
 
 Ownership map:
@@ -56,7 +56,7 @@ from .teams_trial_state import (
 )
 
 # teams-unified-flow (R-01 / OQ-4): the binary entry-mode fork (``wizard`` vs
-# ``conversational``) is GONE — /teams/new is now ONE unified flow. There is no
+# ``conversational``) is GONE — /workflows/new is now ONE unified flow. There is no
 # per-session start surface to persist or rehydrate; chat is a persistent assistant
 # at every step (R-11), not a mode. The funnel is tagged by the step-1 input type
 # (text/upload/both) at the telemetry layer, not by a session field.
@@ -92,7 +92,7 @@ class TeamsSessionStore:
             "analysis": None,
             "team_proposal": None,
             "current_graph": None,
-            "agent_specs": None,
+            "skill_specs": None,
             "uploaded_file_path": None,
             "uploaded_file_name": None,
             "uploaded_file_key": None,

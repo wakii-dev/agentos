@@ -1,6 +1,6 @@
-"""Usecase 4 — Inventory / stock-movement audit (a >=10-agent golden team).
+"""Usecase 4 — Inventory / stock-movement audit (a >=10-skill golden team).
 
-A self-contained, deterministic real-life usecase: a TEAM of 14 agents ingests two
+A self-contained, deterministic real-life usecase: a TEAM of 14 skills ingests two
 slightly-dirty warehouse scan feeds, MANIPULATES them (drop blank rows, cast qty,
 fill a missing movement_type, concat-merge the two feeds, derive a signed
 quantity), AGGREGATES per SKU (net movement + line count), brings in the
@@ -11,7 +11,7 @@ per-SKU severity, REPORTS, and produces a final approval-style summary. The whol
 team runs end-to-end through the in-process Executor (NO LLM, NO web, NO Anthropic
 key) and the golden asserts the FINAL audit values are correct.
 
-SINGLE SOURCE OF TRUTH (AC-4): the team's ``AGENT_SPECS`` + ``GRAPH`` are defined
+SINGLE SOURCE OF TRUTH (AC-4): the team's ``SKILL_SPECS`` + ``GRAPH`` are defined
 ONCE in the runtime module ``services.runtime.ai.builtin_usecase4_team`` (so the
 LIVE system can seed the very same team as an activatable workflow — see
 ``builtin_usecase_teams.seed_usecase_teams``) and are RE-EXPORTED here. This golden
@@ -29,7 +29,7 @@ Team graph (producer → consumer):
                                                                                                      └─ reconcile_closing ─ compute_variance ─ score_severity ─┬─ report_audit
                                                                                                                                                                └─ approval_summary
 
-Source agents are TRUE sources (no user upload): ``ingest_a`` / ``ingest_b`` each
+Source skills are TRUE sources (no user upload): ``ingest_a`` / ``ingest_b`` each
 lead with a real ``fetch`` op whose bytes come from an embedded snapshot (so a
 one-click run with empty inputs feeds them), exactly as the live seed embeds it
 (the seed injects the SAME records; here we build the frames via the SAME
@@ -45,13 +45,13 @@ balance table via deterministic snapshots — the I/O boundary kind, no live por
 
 PIPING CONTRACT (see _harness): a consumer input ``name`` must EQUAL its producer
 output ``name`` (the executor flattens step outputs into ctx.vars by name). Every
-cross-agent name is unique + matched.
+cross-skill name is unique + matched.
 """
 
 from __future__ import annotations
 
 from services.runtime.ai.builtin_usecase4_team import (
-    USECASE4_AGENT_SPECS as AGENT_SPECS,
+    USECASE4_SKILL_SPECS as SKILL_SPECS,
     USECASE4_GRAPH as GRAPH,
 )
 
@@ -168,18 +168,18 @@ def _assert(outputs: dict) -> None:
 
 GOLDEN = UsecaseGolden(
     id="usecase4_inventory_audit",
-    description="Inventory / stock-movement audit: 14-agent team ingests two dirty "
+    description="Inventory / stock-movement audit: 14-skill team ingests two dirty "
     "warehouse scan feeds, fills a missing movement type, concat-merges, derives "
     "signed quantities, aggregates net movement per SKU, joins opening balances, "
     "derives expected closing, detects negative stock, reconciles vs reported "
     "closing, computes variance, scores severity, reports, and rolls up an "
     "approval summary.",
-    agent_specs=AGENT_SPECS,
+    skill_specs=SKILL_SPECS,
     graph=GRAPH,
     inputs={},  # one-click: ALL data arrives via embedded fetch snapshots (no upload)
     assert_fn=_assert,
-    min_agents=10,
+    min_skills=10,
     fetch_snapshots=_fetch_snapshots(),
 )
 
-__all__ = ["AGENT_SPECS", "GRAPH", "GOLDEN"]
+__all__ = ["SKILL_SPECS", "GRAPH", "GOLDEN"]

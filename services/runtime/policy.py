@@ -20,8 +20,8 @@ class SessionVaultPolicy:
     an admin can widen/narrow without a redeploy — identical to every other RBAC gate
     (config-sot P4). This is the SECONDARY gate: :meth:`SessionVault.get` enforces the
     PRIMARY controls (tenant match + ownership — a human only ever reads their OWN
-    session unless ``platform.admin``). Service (agent-runtime) callers skip this gate
-    entirely; their authority is the agent↔session binding.
+    session unless ``platform.admin``). Service (worker-runtime) callers skip this gate
+    entirely; their authority is the worker↔session binding.
     """
 
     # Vault action → RBAC permission key. An action with no mapping is denied

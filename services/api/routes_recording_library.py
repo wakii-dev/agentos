@@ -1,7 +1,7 @@
-"""Agent recording LIBRARY routes — list/get/test-run/update/detect + versioning.
+"""Worker recording LIBRARY routes — list/get/test-run/update/detect + versioning.
 
 Split out of routes_recording.py (code-health 400-LOC guardrail). These operate
-on SAVED recordings (agent_recordings table); the live capture/replay lifecycle
+on SAVED recordings (skill_recordings table); the live capture/replay lifecycle
 (start/stop/discard/stream) stays in routes_recording.py. Shared state + helpers
 (_get_store/_get_vault/_vault_tenant) are imported from routes_recording so the
 SessionVault singleton + tenant resolution remain single-sourced.
@@ -22,6 +22,7 @@ from fastapi.responses import Response
 
 from services.time_utils import utc_now_iso as _iso_now
 
+from ..runtime.skills.recording_lifecycle import promote_tested
 from .auth import Principal, current_principal_or_token, require_permission
 from .config import settings
 from ._recording_shared import TestRunBody
@@ -31,9 +32,9 @@ from ._dev_full_access import effective_recording_tenant, is_dev_full_access
 from .routes_runs import _s3_client
 from ._recording_library_scope import _content_disposition, _resolve_owner_key
 
-logger = logging.getLogger("agentops.api.routes_recording_library")
+logger = logging.getLogger("agentos.api.routes_recording_library")
 
-router = APIRouter(prefix="/v1/agents", tags=["recordings"])
+router = APIRouter(prefix="/skills", tags=["recordings"])
 
 
 def _test_run_prefix(tenant_id: str, recording_id: str) -> str:
@@ -78,7 +79,7 @@ class _TestRunArtifactWriter:
 # always timed the client out even though the browser kept going. The general fix
 # (works for ANY slow portal, not just this one): run the replay as a background
 # job, return an invocation_id immediately, and let the caller POLL for the result.
-# The job state (status/downloads/error) is persisted to agent_recordings.test_result
+# The job state (status/downloads/error) is persisted to skill_recordings.test_result
 # so the GET status endpoint can read it back regardless of which worker serves it.
 
 #: Hold references to in-flight replay tasks so the event loop does not GC them.
@@ -115,29 +116,40 @@ def _inflight_test_runs() -> int:
     return len(_test_run_tasks)
 
 
-def _attach_download_urls(agent_id: str, recording_id: str, result_dict: dict) -> dict:
+def _attach_download_urls(skill_id: str, recording_id: str, result_dict: dict) -> dict:
     """Add a streamed, tenant/recording-scoped retrieval URL to each download."""
     for d in result_dict.get("downloads") or []:
         key = d.get("minio_key")
         if key:
             d["download_url"] = (
-                f"/v1/agents/{agent_id}/recordings/{recording_id}/test-run/file?key={quote(key, safe='')}"
+                f"/skills/{skill_id}/recordings/{recording_id}/test-run/file?key={quote(key, safe='')}"
             )
     return result_dict
 
 
-def _persist_test_result(store, *, agent_id: str, recording_id: str, tid: str, payload: dict,
+def _persist_test_result(store, *, skill_id: str, recording_id: str, tid: str, payload: dict,
                          allow_provisional: bool = False) -> None:
+    """Persist a test-run result AND promote the recording when it passed (T-31).
+
+    This is the ONE place both lanes (the background replay task and the inline
+    path) write ``test_result``, so the ``draft → tested`` promotion lives here
+    rather than in each caller — the carried code only ever wrote the blob, which
+    left "has this been proven?" with no durable answer and the publish gate with
+    nothing to read. ``promote_tested`` is monotonic and status-guarded in SQL: it
+    never demotes an ``active`` recording and a re-run cannot double-promote.
+    """
     with store._conn() as c:
         if allow_provisional is True:
-            sql = ("UPDATE agent_recordings SET test_result=%s WHERE id=%s "
-                   "AND (agent_id=%s OR source_key=%s) AND tenant_id=%s")
-            params = (store._json(payload), recording_id, agent_id, agent_id, tid)
+            sql = ("UPDATE skill_recordings SET test_result=%s WHERE id=%s "
+                   "AND (skill_id=%s OR source_key=%s) AND tenant_id=%s")
+            params = (store._json(payload), recording_id, skill_id, skill_id, tid)
         else:
-            sql = ("UPDATE agent_recordings SET test_result=%s WHERE id=%s "
-                   "AND agent_id=%s AND tenant_id=%s")
-            params = (store._json(payload), recording_id, agent_id, tid)
+            sql = ("UPDATE skill_recordings SET test_result=%s WHERE id=%s "
+                   "AND skill_id=%s AND tenant_id=%s")
+            params = (store._json(payload), recording_id, skill_id, tid)
         store._exec(c, sql, params)
+    promote_tested(store, recording_id=recording_id, tenant_id=tid, result=payload,
+                   actor=str((payload or {}).get("actor") or ""))
 
 
 def _capture_download_columns(store, result_dict: dict, tid: str) -> None:
@@ -161,18 +173,18 @@ def _capture_download_columns(store, result_dict: dict, tid: str) -> None:
             d["columns"] = cols
 
 
-def _read_test_result(store, agent_id: str, recording_id: str, tid: str, *,
+def _read_test_result(store, skill_id: str, recording_id: str, tid: str, *,
                       allow_provisional: bool = False) -> tuple[bool, dict | None]:
     """Read the recording's test_result. Returns (recording_found, parsed_result)."""
     with store._conn() as c:
         if allow_provisional is True:
-            sql = ("SELECT test_result FROM agent_recordings WHERE id=%s "
-                   "AND (agent_id=%s OR source_key=%s) AND tenant_id=%s")
-            params = (recording_id, agent_id, agent_id, tid)
+            sql = ("SELECT test_result FROM skill_recordings WHERE id=%s "
+                   "AND (skill_id=%s OR source_key=%s) AND tenant_id=%s")
+            params = (recording_id, skill_id, skill_id, tid)
         else:
-            sql = ("SELECT test_result FROM agent_recordings WHERE id=%s "
-                   "AND agent_id=%s AND tenant_id=%s")
-            params = (recording_id, agent_id, tid)
+            sql = ("SELECT test_result FROM skill_recordings WHERE id=%s "
+                   "AND skill_id=%s AND tenant_id=%s")
+            params = (recording_id, skill_id, tid)
         row = store._fetchone(c, sql, params)
     if not row:
         return False, None
@@ -223,7 +235,7 @@ def _is_stale_running(tr: dict) -> bool:
     return (now - t0).total_seconds() > deadline_s
 
 
-def _touch_heartbeat(store, *, agent_id: str, recording_id: str, tid: str,
+def _touch_heartbeat(store, *, skill_id: str, recording_id: str, tid: str,
                      invocation_id: str, ts: str,
                      steps_completed: int = 0, current_step_seq: "int | None" = None,
                      allow_provisional: bool = False) -> None:
@@ -234,7 +246,7 @@ def _touch_heartbeat(store, *, agent_id: str, recording_id: str, tid: str,
     finished/superseded run. Best-effort: a transient DB error must not kill the
     replay — the caller swallows it."""
     base_sql = (
-            "UPDATE agent_recordings "
+            "UPDATE skill_recordings "
             # Every param is cast: an untyped bind inside jsonb_build_object is
             # indeterminate on Postgres ("could not determine data type of parameter
             # $1") and silently fails the whole tick — which is exactly what left a
@@ -246,18 +258,18 @@ def _touch_heartbeat(store, *, agent_id: str, recording_id: str, tid: str,
             "'steps_completed', %s::int, "
             "'current_step_seq', %s::int) ")
     if allow_provisional is True:
-        sql = base_sql + "WHERE id=%s AND (agent_id=%s OR source_key=%s) AND tenant_id=%s "
-        owner_params = (agent_id, agent_id)
+        sql = base_sql + "WHERE id=%s AND (skill_id=%s OR source_key=%s) AND tenant_id=%s "
+        owner_params = (skill_id, skill_id)
     else:
-        sql = base_sql + "WHERE id=%s AND agent_id=%s AND tenant_id=%s "
-        owner_params = (agent_id,)
+        sql = base_sql + "WHERE id=%s AND skill_id=%s AND tenant_id=%s "
+        owner_params = (skill_id,)
     sql += "AND test_result->>'invocation_id'=%s AND test_result->>'status'='running'"
     with store._conn() as c:
         store._exec(c, sql, (ts, steps_completed, current_step_seq, recording_id,
                             *owner_params, tid, invocation_id))
 
 
-async def _heartbeat_loop(*, store, agent_id: str, recording_id: str, tid: str,
+async def _heartbeat_loop(*, store, skill_id: str, recording_id: str, tid: str,
                           invocation_id: str, progress: dict,
                           allow_provisional: bool = False) -> None:
     """Tick ``heartbeat_at`` + live progress every
@@ -272,7 +284,7 @@ async def _heartbeat_loop(*, store, agent_id: str, recording_id: str, tid: str,
         await asyncio.sleep(interval)
         try:
             await asyncio.to_thread(
-                _touch_heartbeat, store, agent_id=agent_id, recording_id=recording_id,
+                _touch_heartbeat, store, skill_id=skill_id, recording_id=recording_id,
                 tid=tid, invocation_id=invocation_id, ts=_iso_now(),
                 steps_completed=int(progress.get("steps_completed", 0) or 0),
                 current_step_seq=progress.get("current_step_seq"),
@@ -283,7 +295,7 @@ async def _heartbeat_loop(*, store, agent_id: str, recording_id: str, tid: str,
 
 
 async def _run_replay_job(
-    *, agent_id: str, recording_id: str, tid: str, steps: list, storage_state,
+    *, skill_id: str, recording_id: str, tid: str, steps: list, storage_state,
     session_phase_end: int = 0,
     dynamic_params: dict, invocation_id: str, started_at: str, actor: str,
     allow_provisional: bool = False,
@@ -307,7 +319,7 @@ async def _run_replay_job(
     # stranded 'running' row (this pod dies mid-replay) is failed within
     # ``recording_test_run_liveness_timeout_s`` instead of the 90-min download budget.
     hb_task = asyncio.create_task(_heartbeat_loop(
-        store=store, agent_id=agent_id, recording_id=recording_id, tid=tid,
+        store=store, skill_id=skill_id, recording_id=recording_id, tid=tid,
         invocation_id=invocation_id, progress=progress,
         allow_provisional=allow_provisional,
     ))
@@ -360,7 +372,7 @@ async def _run_replay_job(
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await hb_task
 
-    result_dict = _attach_download_urls(agent_id, recording_id, asdict(result))
+    result_dict = _attach_download_urls(skill_id, recording_id, asdict(result))
     result_dict.update({
         "invocation_id": invocation_id, "started_at": started_at,
         "finished_at": _iso_now(), "dynamic_params": dynamic_params,
@@ -378,7 +390,7 @@ async def _run_replay_job(
         # single replica, so calling them inline would stall every other request —
         # offload to a thread.
         await asyncio.to_thread(
-            _persist_test_result, store, agent_id=agent_id, recording_id=recording_id,
+            _persist_test_result, store, skill_id=skill_id, recording_id=recording_id,
             tid=tid, payload=result_dict,
             allow_provisional=allow_provisional,
         )
@@ -392,22 +404,22 @@ async def _run_replay_job(
         _test_run_tasks.pop(invocation_id, None)
 
 
-@router.get("/{agent_id}/recordings")
+@router.get("/{skill_id}/recordings")
 async def list_recordings(
-    agent_id: str,
+    skill_id: str,
     p: Principal = Depends(require_permission("recording.manage")),
 ) -> list[dict]:
-    """List recordings for an agent, scoped to tenant."""
+    """List recordings for a skill, scoped to tenant."""
     store = _get_store()
-    # dev-full-access (temp): list this agent's recordings across ALL tenants.
+    # dev-full-access (temp): list this skill's recordings across ALL tenants.
     if is_dev_full_access(p):
         with store._conn() as c:
             rows = store._fetchall(
                 c,
                 "SELECT id, version, status, recorded_at, recorded_by, "
                 "jsonb_array_length(recorded_steps) AS step_count "
-                "FROM agent_recordings WHERE agent_id=%s ORDER BY version DESC",
-                (agent_id,),
+                "FROM skill_recordings WHERE skill_id=%s ORDER BY version DESC",
+                (skill_id,),
             )
         return [dict(r) for r in rows]
     tid = _vault_tenant(p)
@@ -416,15 +428,15 @@ async def list_recordings(
             c,
             "SELECT id, version, status, recorded_at, recorded_by, "
             "jsonb_array_length(recorded_steps) AS step_count "
-            "FROM agent_recordings WHERE agent_id=%s AND tenant_id=%s ORDER BY version DESC",
-            (agent_id, tid),
+            "FROM skill_recordings WHERE skill_id=%s AND tenant_id=%s ORDER BY version DESC",
+            (skill_id, tid),
         )
     return [dict(r) for r in rows]
 
 
-@router.get("/{agent_id}/recordings/{recording_id}")
+@router.get("/{skill_id}/recordings/{recording_id}")
 async def get_recording(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     p: Principal = Depends(require_permission("recording.manage")),
     *, allow_provisional: bool = Depends(_legacy_recording_scope),
@@ -435,23 +447,23 @@ async def get_recording(
     with store._conn() as c:
         if allow_provisional is True:
             row = store._fetchone(
-                c, "SELECT * FROM agent_recordings WHERE id=%s AND tenant_id=%s "
-                   "AND (agent_id=%s OR source_key=%s)",
-                (recording_id, tid, agent_id, agent_id),
+                c, "SELECT * FROM skill_recordings WHERE id=%s AND tenant_id=%s "
+                   "AND (skill_id=%s OR source_key=%s)",
+                (recording_id, tid, skill_id, skill_id),
             )
         else:
             row = store._fetchone(
-                c, "SELECT * FROM agent_recordings WHERE id=%s AND agent_id=%s AND tenant_id=%s",
-                (recording_id, agent_id, tid),
+                c, "SELECT * FROM skill_recordings WHERE id=%s AND skill_id=%s AND tenant_id=%s",
+                (recording_id, skill_id, tid),
             )
     if not row:
         raise HTTPException(404, "recording not found")
     return store._row(row, json_cols=["recorded_steps", "test_result"])
 
 
-@router.post("/{agent_id}/recordings/{recording_id}/test-run")
+@router.post("/{skill_id}/recordings/{recording_id}/test-run")
 async def recording_test_run(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     body: TestRunBody,
     p: Principal = Depends(require_permission("recording.manage")),
@@ -463,16 +475,16 @@ async def recording_test_run(
     provisional = allow_provisional is True
     with store._conn() as c:
         select = ("SELECT recorded_steps, session_ref, session_phase_end, dynamic_param_config "
-                  "FROM agent_recordings WHERE id=%s ")
+                  "FROM skill_recordings WHERE id=%s ")
         if provisional:
             row = store._fetchone(
-                c, select + "AND (agent_id=%s OR source_key=%s) AND tenant_id=%s",
-                (recording_id, agent_id, agent_id, tid),
+                c, select + "AND (skill_id=%s OR source_key=%s) AND tenant_id=%s",
+                (recording_id, skill_id, skill_id, tid),
             )
         else:
             row = store._fetchone(
-                c, select + "AND agent_id=%s AND tenant_id=%s",
-                (recording_id, agent_id, tid),
+                c, select + "AND skill_id=%s AND tenant_id=%s",
+                (recording_id, skill_id, tid),
             )
     if not row:
         raise HTTPException(404, "recording not found")
@@ -520,7 +532,7 @@ async def recording_test_run(
             blob = vault.get(
                 session_id, actor=p.username, roles=p.roles,
                 task_id=recording_id, action="test_run", tenant_id=tid,
-                caller_kind=p.kind, caller_agent_id=p.agent_id, is_admin=p.is_admin,
+                caller_kind=p.kind, caller_worker_id=p.worker_id, is_admin=p.is_admin,
             )
         except PermissionError as exc:
             # The captured session is stale (TTL lapsed / revoked) or the caller
@@ -579,11 +591,11 @@ async def recording_test_run(
         "dynamic_params": resolved_params,
     }
     await asyncio.to_thread(
-        _persist_test_result, store, agent_id=agent_id, recording_id=recording_id,
+        _persist_test_result, store, skill_id=skill_id, recording_id=recording_id,
         tid=tid, payload=running, allow_provisional=provisional,
     )
     task = asyncio.create_task(_run_replay_job(
-        agent_id=agent_id, recording_id=recording_id, tid=tid, steps=steps,
+        skill_id=skill_id, recording_id=recording_id, tid=tid, steps=steps,
         storage_state=storage_state,
         session_phase_end=int(rowd.get("session_phase_end") or 0),
         dynamic_params=resolved_params, invocation_id=invocation_id,
@@ -593,13 +605,13 @@ async def recording_test_run(
     _test_run_tasks[invocation_id] = task
     return {
         "status": "running", "invocation_id": invocation_id,
-        "poll_url": f"/v1/agents/{agent_id}/recordings/{recording_id}/test-run/status?invocation_id={invocation_id}",
+        "poll_url": f"/skills/{skill_id}/recordings/{recording_id}/test-run/status?invocation_id={invocation_id}",
     }
 
 
-@router.get("/{agent_id}/recordings/{recording_id}/test-run/status")
+@router.get("/{skill_id}/recordings/{recording_id}/test-run/status")
 async def recording_test_run_status(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     invocation_id: str | None = Query(None),
     p: Principal = Depends(require_permission("recording.manage")),
@@ -614,7 +626,7 @@ async def recording_test_run_status(
     tid = effective_recording_tenant(store, p, recording_id)
     provisional = allow_provisional is True
     found, tr = await asyncio.to_thread(
-        _read_test_result, store, agent_id, recording_id, tid,
+        _read_test_result, store, skill_id, recording_id, tid,
         allow_provisional=provisional,
     )
     if not found:
@@ -635,9 +647,9 @@ async def recording_test_run_status(
     return tr
 
 
-@router.get("/{agent_id}/recordings/{recording_id}/test-run/file")
+@router.get("/{skill_id}/recordings/{recording_id}/test-run/file")
 async def test_run_download_file(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     key: str = Query(..., description="S3 key returned by the test-run download entry"),
     p: Principal = Depends(current_principal_or_token),
@@ -660,7 +672,7 @@ async def test_run_download_file(
     store = _get_store()
     tid = effective_recording_tenant(store, p, recording_id)
     provisional = allow_provisional is True
-    _resolve_owner_key(store, key=agent_id, recording_id=recording_id,
+    _resolve_owner_key(store, key=skill_id, recording_id=recording_id,
                        tid=tid, allow_provisional=provisional)
     if not _valid_test_run_key(key, tid, recording_id):
         raise HTTPException(403, {"error": "KEY_OUT_OF_SCOPE",

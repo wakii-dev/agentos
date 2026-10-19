@@ -15,8 +15,8 @@ def clients(pg_store):
     PgStore on an isolated cloned cluster-PG DB) so audit reads (transfer-ownership
     test) hit real PG. Session storage is the in-memory ``TestSessionVault``."""
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": "",
         "LLM_MOCK": "1",
     }
@@ -143,49 +143,49 @@ class TestSourceSystemCaseFolding:
         assert hi_meta["target_url"] == "https://hoadondientu.gdt.gov.vn"
 
 
-class TestBoundAgentsAndTransfer:
-    """R-10: surface agent bindings; revoke unbinds; admin can transfer owner."""
+class TestBoundWorkersAndTransfer:
+    """R-10: surface worker bindings; revoke unbinds; admin can transfer owner."""
 
     @staticmethod
     def _vault():
         from services.api import routes_sessions
         return routes_sessions._get_vault()
 
-    def test_get_and_list_include_bound_agents(self, clients):
+    def test_get_and_list_include_bound_workers(self, clients):
         c = clients["client"]
         ha = {"Authorization": f"Bearer {clients['token_a']}"}
         sid = c.post("/sessions/start", json={"source_system": "cqt_portal"}, headers=ha).json()["session_id"]
-        self._vault().bind_agent(sid, "an_truy")
+        self._vault().bind_worker(sid, "an_truy")
 
         got = c.get(f"/sessions/{sid}", headers=ha).json()
-        assert got["bound_agents"] == ["an_truy"]
+        assert got["bound_workers"] == ["an_truy"]
 
         listed = c.get("/sessions", headers=ha).json()
         mine = next(s for s in listed if (s.get("key") or s.get("session_id")) == sid)
-        assert mine["bound_agents"] == ["an_truy"]
+        assert mine["bound_workers"] == ["an_truy"]
 
-    def test_revoke_unbinds_all_agents(self, clients):
+    def test_revoke_unbinds_all_workers(self, clients):
         c = clients["client"]
         ha = {"Authorization": f"Bearer {clients['token_a']}"}
         sid = c.post("/sessions/start", json={"source_system": "cqt_portal"}, headers=ha).json()["session_id"]
         v = self._vault()
-        v.bind_agent(sid, "an_truy")
-        v.bind_agent(sid, "an_quang")
+        v.bind_worker(sid, "an_truy")
+        v.bind_worker(sid, "an_quang")
 
         resp = c.post(f"/sessions/{sid}/revoke", headers=ha)
         assert resp.status_code == 200
-        # MR394 package 2B operation 4: the frozen revoke envelope. `unbound_agents` is no
+        # MR394 package 2B operation 4: the frozen revoke envelope. `unbound_workers` is no
         # longer echoed (the audit event records it); the unbind is asserted directly.
         assert resp.json()["data"] == {"status": "revoked", "session_key": sid,
                                        "remediation_id": None}
-        assert v.bound_agents(sid) == []
+        assert v.bound_workers(sid) == []
 
     def test_admin_can_transfer_ownership(self, clients):
         c = clients["client"]
         hb = {"Authorization": f"Bearer {clients['token_b']}"}  # admin.platform
         sid = c.post("/sessions/start", json={"source_system": "cqt_portal"}, headers=hb).json()["session_id"]
         # Bindings must survive the transfer.
-        self._vault().bind_agent(sid, "an_truy")
+        self._vault().bind_worker(sid, "an_truy")
 
         resp = c.post(f"/sessions/{sid}/transfer-ownership",
                       json={"new_owner": "vendor.02"}, headers=hb)
@@ -194,7 +194,7 @@ class TestBoundAgentsAndTransfer:
 
         got = c.get(f"/sessions/{sid}", headers=hb).json()
         assert got["actor"] == "vendor.02"
-        assert got["bound_agents"] == ["an_truy"]
+        assert got["bound_workers"] == ["an_truy"]
 
         # Audit trail must record who the session moved FROM (compliance:
         # "owner left the company") and TO.

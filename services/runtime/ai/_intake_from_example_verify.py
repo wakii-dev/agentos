@@ -27,7 +27,7 @@ from typing import Any
 
 from ._intake_build_parts import slugify
 
-logger = logging.getLogger("agentops.runtime.intake_from_example")
+logger = logging.getLogger("agentos.runtime.intake_from_example")
 
 
 def frames_from_input_samples(
@@ -37,8 +37,8 @@ def frames_from_input_samples(
     """Build ``{source_slug: DataFrame}`` from the input (+ portal) column/sample payloads.
 
     The frame is keyed by ``slugify(source name)`` so ``build_sample_fixtures``'s forgiving
-    stem↔run-input matcher binds it to the ingest agent's ``<slug>_upload`` input (the
-    ingest agent id == the source slug — see ``_intake_build_parts.build_ingest_agent``).
+    stem↔run-input matcher binds it to the ingest skill's ``<slug>_upload`` input (the
+    ingest skill id == the source slug — see ``_intake_build_parts.build_ingest_skill``).
     A source with no ``sample_rows`` contributes no frame (it cannot be exercised); the
     verify then reports its downstream columns ``unknown`` rather than fabricating a pass.
     Pure (no I/O); pandas is imported lazily so the module stays import-light.

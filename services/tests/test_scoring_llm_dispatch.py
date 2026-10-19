@@ -85,7 +85,7 @@ def test_complete_dispatches_openai_compat(monkeypatch):
 
     from services.runtime.ai.llm_service import LLMService
 
-    monkeypatch.setenv("AGENTOPS_AI_SYNTHETIC_ONLY", "false")
+    monkeypatch.setenv("AGENTOS_AI_SYNTHETIC_ONLY", "false")
     monkeypatch.setenv("LLM_PROVIDER_STANDARD", "openai_compat")
     monkeypatch.setenv("LLM_BASE_URL_STANDARD", "http://ollama.local:11434/v1")
     monkeypatch.setenv("LLM_MODEL_STANDARD", "qwen-test")
@@ -101,6 +101,8 @@ def test_complete_dispatches_openai_compat(monkeypatch):
     assert resp.model == "qwen-test"
     # OpenAI-style usage mapped to the internal keys.
     assert resp.usage["input_tokens"] == 12 and resp.usage["output_tokens"] == 8
+    # naming-ignore: THIRD-PARTY endpoint — the api_paths /v1 strip applies only to
+    # this platform's own routes (runtime-ai D-4), so ollama keeps /v1/chat/completions.
     assert cap["url"] == "http://ollama.local:11434/v1/chat/completions"
     # TD-0310: response_format is DROPPED on openai_compat (ollama returns HTTP 501
     # for json_object) even though the caller asked for it; the tolerant parser
@@ -118,7 +120,7 @@ def test_complete_dispatches_anthropic(monkeypatch):
 
     from services.runtime.ai.llm_service import LLMService
 
-    monkeypatch.setenv("AGENTOPS_AI_SYNTHETIC_ONLY", "false")
+    monkeypatch.setenv("AGENTOS_AI_SYNTHETIC_ONLY", "false")
     monkeypatch.setenv("LLM_PROVIDER_STANDARD", "anthropic")
     monkeypatch.setenv("LLM_MODEL_STANDARD", "claude-sonnet-4-6")
 

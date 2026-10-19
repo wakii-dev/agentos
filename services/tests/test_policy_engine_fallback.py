@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from services.runtime.agents.policy_engine import (PolicyEngine,
+from services.runtime.workers.policy_engine import (PolicyEngine,
                                                    PolicyNotFoundError)
 
 
@@ -40,9 +40,9 @@ def test_require_human_effect_maps_to_escalate(tmp_path):
     """A registry policy with effect 'require_human' surfaces as 'escalate'
     (fail-toward-human) through the legacy file-shaped path."""
     engine = PolicyEngine(policies_dir=tmp_path / "absent")
-    decision = engine.evaluate("risky_agent_human_review_v1")
+    decision = engine.evaluate("risky_worker_human_review_v1")
     assert decision.effect == "escalate"
-    assert decision.policy_name == "risky_agent_human_review_v1"
+    assert decision.policy_name == "risky_worker_human_review_v1"
 
 
 def test_empty_existing_dir_falls_back(tmp_path):

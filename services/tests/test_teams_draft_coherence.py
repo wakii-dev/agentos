@@ -14,22 +14,22 @@ from services.api.teams_draft_mutations import (
     project_specs_to_proposal,
     reconcile_membership_projection,
 )
-from services.runtime.ai.agent_identity import (
-    canonical_agent_id,
-    is_non_op_archetype,
+from services.runtime.ai.skill_identity import (
+    canonical_skill_id,
+    is_non_op_skill_type,
     is_non_op_node,
 )
 from services.runtime.ai.rule_coverage import evaluate_rule_coverage
 
 
-def _spec(agent_id: str = "agent_01", *, source_br: list[str] | None = None) -> dict:
+def _spec(skill_id: str = "worker_01", *, source_br: list[str] | None = None) -> dict:
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": "An Lọc",
-        "archetype": "transform",
+        "skill_type": "transform",
         "mission": "Lọc dữ liệu",
         "inputs": [],
-        "outputs": [{"name": f"{agent_id}_out", "type": "table"}],
+        "outputs": [{"name": f"{skill_id}_out", "type": "table"}],
         "operations": [{
             "id": "op_1", "kind": "transform",
             "params": {"rules": [{"type": "dedupe"}]},
@@ -42,20 +42,20 @@ def _spec(agent_id: str = "agent_01", *, source_br: list[str] | None = None) -> 
 
 
 def test_identity_normalises_raw_slug_and_classifies_governance():
-    assert canonical_agent_id("agent-01") == canonical_agent_id("agent_01")
-    assert is_non_op_archetype("approval")
+    assert canonical_skill_id("worker-01") == canonical_skill_id("worker_01")
+    assert is_non_op_skill_type("approval")
     assert is_non_op_node({"id": "gate", "data": {"stepType": "governance_gate"}})
-    assert not is_non_op_node({"id": "agent-01", "type": "transform"})
+    assert not is_non_op_node({"id": "worker-01", "type": "transform"})
 
 
 def test_membership_accepts_raw_graph_id_and_ignores_governance():
     graph = {"nodes": [
-        {"id": "agent-01", "type": "transform"},
+        {"id": "worker-01", "type": "transform"},
         {"id": "approve", "type": "approval"},
     ]}
-    proposal = {"agents": [
-        {"id": "agent-01", "archetype": "transform"},
-        {"id": "approve", "archetype": "approval"},
+    proposal = {"skills": [
+        {"id": "worker-01", "skill_type": "transform"},
+        {"id": "approve", "skill_type": "approval"},
     ]}
     assert_membership_coherent(graph, [_spec()], proposal)
 
@@ -63,43 +63,43 @@ def test_membership_accepts_raw_graph_id_and_ignores_governance():
 def test_membership_fails_loud_on_ghost_node():
     with pytest.raises(DraftInvariantError):
         assert_membership_coherent(
-            {"nodes": [{"id": "agent-01", "type": "transform"},
+            {"nodes": [{"id": "worker-01", "type": "transform"},
                        {"id": "ghost", "type": "transform"}]},
-            [_spec()], {"agents": [{"id": "agent-01", "archetype": "transform"}]},
+            [_spec()], {"skills": [{"id": "worker-01", "skill_type": "transform"}]},
         )
 
 
 def test_projection_updates_embedded_spec_without_touching_graph():
     old = _spec()
     new = {**old, "mission": "Lọc dữ liệu mới", "version": 2}
-    proposal = {"agents": [{
-        "id": "agent-01", "name": "cũ", "mission": "cũ",
-        "archetype": "transform", "agent_spec": old,
+    proposal = {"skills": [{
+        "id": "worker-01", "name": "cũ", "mission": "cũ",
+        "skill_type": "transform", "skill_spec": old,
     }]}
     projected = project_specs_to_proposal(proposal, [new])
-    assert projected["agents"][0]["mission"] == "Lọc dữ liệu mới"
-    assert projected["agents"][0]["agent_spec"]["version"] == 2
+    assert projected["skills"][0]["mission"] == "Lọc dữ liệu mới"
+    assert projected["skills"][0]["skill_spec"]["version"] == 2
 
 
 def test_reconcile_adds_missing_card_and_preserves_governance():
-    proposal = {"agents": [{"id": "approve", "archetype": "approval", "name": "Duyệt"}]}
+    proposal = {"skills": [{"id": "approve", "skill_type": "approval", "name": "Duyệt"}]}
     graph = {"nodes": [
-        {"id": "agent-01", "type": "transform", "data": {"config": {}}},
+        {"id": "worker-01", "type": "transform", "data": {"config": {}}},
         {"id": "approve", "type": "approval"},
     ]}
     projected = reconcile_membership_projection(proposal, [_spec()], graph)
-    assert [a["id"] for a in projected["agents"]] == ["agent-01", "approve"]
+    assert [a["id"] for a in projected["skills"]] == ["worker-01", "approve"]
 
 
 def test_reconcile_preserves_explicit_needs_spec_as_non_executable():
     graph = {"nodes": [
-        {"id": "agent-01", "type": "transform", "data": {}},
-        {"id": "draft-agent", "type": "transform",
+        {"id": "worker-01", "type": "transform", "data": {}},
+        {"id": "draft-worker", "type": "transform",
          "data": {"label": "An Mới", "needs_spec": True}},
     ]}
-    projected = reconcile_membership_projection({"agents": []}, [_spec()], graph)
-    draft = next(a for a in projected["agents"] if a["id"] == "draft-agent")
-    assert draft["needs_spec"] is True and "agent_spec" not in draft
+    projected = reconcile_membership_projection({"skills": []}, [_spec()], graph)
+    draft = next(a for a in projected["skills"] if a["id"] == "draft-worker")
+    assert draft["needs_spec"] is True and "skill_spec" not in draft
 
 
 def test_topology_only_op_ignores_pre_existing_membership_drift():
@@ -110,28 +110,28 @@ def test_topology_only_op_ignores_pre_existing_membership_drift():
     # Pre-existing drift: an orphan spec that has no node/proposal counterpart.
     before = {
         "current_graph": {
-            "nodes": [{"id": "agent_01", "type": "transform", "data": {}}],
+            "nodes": [{"id": "worker_01", "type": "transform", "data": {}}],
             "edges": [],
         },
-        "agent_specs": [_spec("agent_01"), _spec("orphan_spec")],
-        "team_proposal": {"agents": [
-            {"id": "agent_01", "archetype": "transform", "name": "An A"},
+        "skill_specs": [_spec("worker_01"), _spec("orphan_spec")],
+        "team_proposal": {"skills": [
+            {"id": "worker_01", "skill_type": "transform", "name": "An A"},
         ]},
     }
     # A pure drag should succeed despite the orphan spec.
     patch, fields, changes = build_graph_operations_patch(before, [{
-        "type": "set_position", "agent_id": "agent_01", "x": 100, "y": 200,
+        "type": "set_position", "skill_id": "worker_01", "x": 100, "y": 200,
     }])
-    assert set(fields) == {"current_graph", "agent_specs", "team_proposal"}
+    assert set(fields) == {"current_graph", "skill_specs", "team_proposal"}
     assert changes  # op did produce a change
 
     # BUT a MEMBERSHIP-mutating op on the same drifted seed must still fail-loud:
     # the invariant is meant to prevent NEW drift.
     with pytest.raises(DraftInvariantError, match="membership differs"):
         build_graph_operations_patch(before, [{
-            "type": "add_agent", "insert_after": "agent_01",
-            "agent": {
-                "id": "new_agent", "name": "An Mới", "archetype": "transform",
+            "type": "add_skill", "insert_after": "worker_01",
+            "skill": {
+                "id": "new_worker", "name": "An Mới", "skill_type": "transform",
                 "operation": {"id": "op_new", "kind": "transform",
                               "params": {"rules": [{"type": "dedupe"}]}},
             },
@@ -147,37 +147,37 @@ def test_graph_invalid_raises_structured_error_preserving_validation_list():
 
     before = {
         "current_graph": {"nodes": [{"id": "a", "type": "transform", "data": {}}], "edges": []},
-        "agent_specs": [_spec()], "team_proposal": {"agents": []},
+        "skill_specs": [_spec()], "team_proposal": {"skills": []},
     }
     original = directive_engine.validate_graph
     directive_engine.validate_graph = lambda graph: ["Graph contains a cycle", "orphan node b"]
     try:
         with pytest.raises(DraftGraphInvalidError) as excinfo:
-            build_graph_operations_patch(before, [{"type": "set_position", "agent_id": "a", "x": 1, "y": 2}])
+            build_graph_operations_patch(before, [{"type": "set_position", "skill_id": "a", "x": 1, "y": 2}])
     finally:
         directive_engine.validate_graph = original
     assert excinfo.value.code == "GRAPH_INVALID"
     assert excinfo.value.validation_errors == ["Graph contains a cycle", "orphan node b"]
 
 
-def test_add_agent_requires_executable_operation_or_explicit_provisional_flag():
+def test_add_skill_requires_executable_operation_or_explicit_provisional_flag():
     before = {
-        "current_graph": {"nodes": [{"id": "agent-01", "type": "transform", "data": {}}], "edges": []},
-        "agent_specs": [_spec()],
-        "team_proposal": {"agents": []},
+        "current_graph": {"nodes": [{"id": "worker-01", "type": "transform", "data": {}}], "edges": []},
+        "skill_specs": [_spec()],
+        "team_proposal": {"skills": []},
     }
-    with pytest.raises(DraftInvariantError, match="agent.operation"):
+    with pytest.raises(DraftInvariantError, match="skill.operation"):
         build_graph_operations_patch(before, [{
-            "type": "add_agent", "agent": {"id": "new-agent", "name": "An Mới"},
+            "type": "add_skill", "skill": {"id": "new-worker", "name": "An Mới"},
         }])
 
     patch, fields, _ = build_graph_operations_patch(before, [{
-        "type": "add_agent",
-        "agent": {"id": "draft-agent", "name": "An Nháp", "needs_spec": True},
+        "type": "add_skill",
+        "skill": {"id": "draft-worker", "name": "An Nháp", "needs_spec": True},
     }])
-    assert fields == ["current_graph", "agent_specs", "team_proposal"]
-    assert len(patch["agent_specs"]) == 1
-    assert patch["team_proposal"]["agents"][-1]["needs_spec"] is True
+    assert fields == ["current_graph", "skill_specs", "team_proposal"]
+    assert len(patch["skill_specs"]) == 1
+    assert patch["team_proposal"]["skills"][-1]["needs_spec"] is True
 
 
 def _chain_before() -> dict:
@@ -188,7 +188,7 @@ def _chain_before() -> dict:
         if input_ref is not None:
             op["input_ref"] = input_ref
         return {
-            "agent_id": aid, "name": aid, "archetype": arch, "mission": "",
+            "skill_id": aid, "name": aid, "skill_type": arch, "mission": "",
             "inputs": ins, "outputs": outs,
             "operations": [op],
             "acceptance_criteria": [], "code_gen": {"escape_hatch": False, "custom_python": None},
@@ -206,60 +206,60 @@ def _chain_before() -> dict:
                 {"source": "transform", "target": "report"},
             ],
         },
-        "agent_specs": [
+        "skill_specs": [
             sp("file", "form_upload", "fetch", {"source": "upload"},
                [], [{"name": "file_out", "type": "table"}]),
             sp("transform", "transform", "transform", {"rules": [{"type": "dedupe"}]},
-               [{"name": "file_out", "type": "table", "source": "agent"}],
+               [{"name": "file_out", "type": "table", "source": "skill"}],
                [{"name": "transform_out", "type": "table"}],
                input_ref="file_out"),
             sp("report", "report", "report", {"format": "xlsx", "filename": "x.xlsx"},
-               [{"name": "transform_out", "type": "table", "source": "agent"}],
+               [{"name": "transform_out", "type": "table", "source": "skill"}],
                [{"name": "report_out", "type": "table"}],
                input_ref="transform_out"),
         ],
-        "team_proposal": {"agents": [
-            {"id": "file", "archetype": "form_upload"},
-            {"id": "transform", "archetype": "transform"},
-            {"id": "report", "archetype": "report"},
+        "team_proposal": {"skills": [
+            {"id": "file", "skill_type": "form_upload"},
+            {"id": "transform", "skill_type": "transform"},
+            {"id": "report", "skill_type": "report"},
         ]},
     }
 
 
-def test_add_agent_splices_downstream_ref_and_orders_cards_by_topo():
-    """R-13 + R-14: inserting an agent between transform and report must (a) rewire
-    report's input to the NEW agent's output (data-flow splice, not just edges), and
+def test_add_skill_splices_downstream_ref_and_orders_cards_by_topo():
+    """R-13 + R-14: inserting a worker between transform and report must (a) rewire
+    report's input to the NEW worker's output (data-flow splice, not just edges), and
     (b) place the new card in topo position (not at the bottom).
 
     REVERT-FIX DETECTOR: without _splice_downstream_refs, report keeps reading
     transform_out → the assert on report's input goes red (and at runtime the inserted
-    agent starves = the E2E NoneType bug). Without _order_agents_by_graph, the new card
+    worker starves = the E2E NoneType bug). Without _order_skills_by_graph, the new card
     lands last → the topo-order assert goes red."""
     patch, _fields, _changes = build_graph_operations_patch(_chain_before(), [{
-        "type": "add_agent", "insert_after": "transform",
-        "agent": {
-            "id": "an_date", "name": "An Ngày", "archetype": "transform",
+        "type": "add_skill", "insert_after": "transform",
+        "skill": {
+            "id": "an_date", "name": "An Ngày", "skill_type": "transform",
             "mission": "Lọc theo ngày",
             "operation": {"id": "op_date", "kind": "transform",
                           "params": {"rules": [{"type": "dedupe"}]}},
         },
     }])
-    specs_by = {s["agent_id"]: s for s in patch["agent_specs"]}
+    specs_by = {s["skill_id"]: s for s in patch["skill_specs"]}
     new_out = specs_by["an_date"]["outputs"][0]["name"]
-    # R-14 splice: the new agent reads the upstream output; report now reads the NEW output.
+    # R-14 splice: the new worker reads the upstream output; report now reads the NEW output.
     assert specs_by["an_date"]["inputs"][0]["name"] == "transform_out"
     assert specs_by["report"]["inputs"][0]["name"] == new_out
     # R-14 splice must ALSO rewire operations[].input_ref (the exact E2E bug: without
     # this the contract validator flags UNRESOLVED_REF build-hard and blocks trial).
     assert specs_by["report"]["operations"][0].get("input_ref") == new_out
     # R-13 order: card sits in its wired position, before report and after transform.
-    ids = [a["id"] for a in patch["team_proposal"]["agents"]]
+    ids = [a["id"] for a in patch["team_proposal"]["skills"]]
     assert ids.index("transform") < ids.index("an_date") < ids.index("report")
 
 
 def test_reconcile_orders_cards_by_graph_topo():
     """R-13: reconcile_membership_projection returns cards in graph flow order even when
-    agent_specs are supplied out of order."""
+    skill_specs are supplied out of order."""
     graph = {
         "nodes": [{"id": "a", "type": "transform", "data": {}},
                   {"id": "b", "type": "transform", "data": {}},
@@ -268,20 +268,20 @@ def test_reconcile_orders_cards_by_graph_topo():
     }
     # specs deliberately in c, a, b order
     specs = [_spec("c"), _spec("a"), _spec("b")]
-    projected = reconcile_membership_projection({"agents": []}, specs, graph)
-    assert [x["id"] for x in projected["agents"]] == ["a", "b", "c"]
+    projected = reconcile_membership_projection({"skills": []}, specs, graph)
+    assert [x["id"] for x in projected["skills"]] == ["a", "b", "c"]
 
 
-def test_add_agent_synthesizes_valid_spec_before_projection():
+def test_add_skill_synthesizes_valid_spec_before_projection():
     before = {
-        "current_graph": {"nodes": [{"id": "agent-01", "type": "transform", "data": {}}], "edges": []},
-        "agent_specs": [_spec()],
-        "team_proposal": {"agents": []},
+        "current_graph": {"nodes": [{"id": "worker-01", "type": "transform", "data": {}}], "edges": []},
+        "skill_specs": [_spec()],
+        "team_proposal": {"skills": []},
     }
     patch, _, _ = build_graph_operations_patch(before, [{
-        "type": "add_agent", "insert_after": "agent-01",
-        "agent": {
-            "id": "new-agent", "name": "An Mới", "archetype": "transform",
+        "type": "add_skill", "insert_after": "worker-01",
+        "skill": {
+            "id": "new-worker", "name": "An Mới", "skill_type": "transform",
             "mission": "Chuẩn hoá dữ liệu",
             "operation": {
                 "id": "op_normalize", "kind": "transform",
@@ -289,9 +289,9 @@ def test_add_agent_synthesizes_valid_spec_before_projection():
             },
         },
     }])
-    created = next(spec for spec in patch["agent_specs"] if spec["agent_id"] == "new_agent")
+    created = next(spec for spec in patch["skill_specs"] if spec["skill_id"] == "new_worker")
     assert created["operations"][0]["id"] == "op_normalize"
-    assert any(agent["agent_spec"] == created for agent in patch["team_proposal"]["agents"])
+    assert any(worker["skill_spec"] == created for worker in patch["team_proposal"]["skills"])
 
 
 # ── Coverage = DRIFT check over analyzer-attributed rules (Design B) ─────────
@@ -320,7 +320,7 @@ def test_coverage_only_requires_analyzer_attributed_rules_not_all():
 
 def test_coverage_blocks_when_an_attributed_rule_is_dropped():
     """The drift case: analyzer attributed BR-01 to an op, but the built team no longer
-    implements it (edit removed the agent) → uncovered → block."""
+    implements it (edit removed the worker) → uncovered → block."""
     analysis = _analysis(attributed=["BR-01"], all_rules=["BR-01", "BR-02"])
     result = evaluate_rule_coverage(analysis, [_spec(source_br=[])])
     assert result["status"] == "uncovered"
@@ -342,7 +342,7 @@ def test_coverage_counts_every_authoritative_provenance_carrier():
 
 
 def test_coverage_na_when_no_team_composed_yet():
-    """Before a team exists (no agent_specs) coverage is N/A — activate's NO_GRAPH /
+    """Before a team exists (no skill_specs) coverage is N/A — activate's NO_GRAPH /
     NEEDS_SPEC gates own that state, so the checklist stays green."""
     analysis = _analysis(attributed=["BR-01"], all_rules=["BR-01"])
     assert evaluate_rule_coverage(analysis, [])["status"] == "covered"
@@ -368,7 +368,7 @@ def test_contract_validate_and_activate_share_rule_coverage_gate():
             "business_rules": [{"id": "BR-01", "condition": "x", "action": "y", "priority": 1}],
             "detailed_operations": [{"kind": "detect", "description": "check", "source_br": ["BR-01"]}],
         },
-        "agent_specs": [_spec(source_br=[])],
+        "skill_specs": [_spec(source_br=[])],
     }
     issues, definition = _contract_issues_for_session(sess, "tenant-1")
     summary = _summarize_contract_issues(issues, definition)

@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
-logger = logging.getLogger("agentops.cost_optimization.adaptive_router")
+logger = logging.getLogger("agentos.cost_optimization.adaptive_router")
 
 
 class TaskComplexity(str, Enum):

@@ -45,7 +45,7 @@ def _split_dsn(dsn: str) -> tuple[str, str]:
 def throwaway_dsn():
     """Create a uniquely-named throwaway DB; yield its DSN; drop it in teardown."""
     admin_dsn, base = _split_dsn(_PG_URL)
-    dbname = f"agentops_test_migrate_{uuid.uuid4().hex[:12]}"
+    dbname = f"agentos_test_migrate_{uuid.uuid4().hex[:12]}"
     admin = psycopg.connect(admin_dsn, autocommit=True)
     try:
         admin.execute(f'CREATE DATABASE "{dbname}"')
@@ -115,7 +115,7 @@ def test_migrate_main_bad_dsn_fails_the_gate(monkeypatch):
     pg-gated module for cohesion.)"""
     from services.runtime import migrate
 
-    monkeypatch.setenv("AGENTOPS_DB_URL", "")
+    monkeypatch.setenv("AGENTOS_DB_URL", "")
     assert migrate.main() == 1
-    monkeypatch.setenv("AGENTOPS_DB_URL", "mysql://not-postgres/db")
+    monkeypatch.setenv("AGENTOS_DB_URL", "mysql://not-postgres/db")
     assert migrate.main() == 1

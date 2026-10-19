@@ -16,9 +16,9 @@ from pydantic import BaseModel, Field
 from .auth import Principal, current_principal, require_permission, tenant_of
 from services.runtime.dataset_sample_validate import validate_dataset_sample
 
-logger = logging.getLogger("agentops.api.routes_dataset")
+logger = logging.getLogger("agentos.api.routes_dataset")
 
-router = APIRouter(prefix="/v1/datasets", tags=["datasets"])
+router = APIRouter(prefix="/datasets", tags=["datasets"])
 
 
 class DatasetCatalogItem(BaseModel):

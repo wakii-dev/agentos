@@ -50,7 +50,7 @@ OWNER_ROUTES: tuple[tuple[str, str, str], ...] = (
     ("/sessions/{session_id}/transfer-ownership", "POST", "dep(sessions.admin)"),
     ("/sessions/{session_id}/service-authorize", "POST", "dep(sessions.service_authorize)"),
     ("/sessions/{session_id}/service-authorize", "DELETE", "dep(sessions.service_authorize)"),
-    ("/sessions/{session_id}/bind-agent", "POST", "dep(sessions.manage)"),
+    ("/sessions/{session_id}/bind-worker", "POST", "dep(sessions.manage)"),
     ("/sessions/{session_id}", "PATCH", "dep(sessions.manage)"),
     ("/sessions/{session_id}/inherit-from", "POST", "dep(sessions.manage)"),
     # routes_runs (owner) ──────────────────────────────────────────────────
@@ -58,13 +58,13 @@ OWNER_ROUTES: tuple[tuple[str, str, str], ...] = (
     ("/runs", "GET", "current_principal"),
     ("/runs/{run_id}", "GET", "current_principal"),
     ("/runs/{run_id}/cancel", "POST", "dep(runs.manage)"),
-    ("/runs/{run_id}/agents/{agent_id}/rerun", "POST", "dep(runs.manage)"),
+    ("/runs/{run_id}/skills/{skill_id}/rerun", "POST", "dep(runs.manage)"),
 )
 
 # Run-scoped MUTATIONS additionally declare the fail-closed tenant gate.
 RUN_TENANT_GATED: tuple[tuple[str, str], ...] = (
     ("/runs/{run_id}/cancel", "POST"),
-    ("/runs/{run_id}/agents/{agent_id}/rerun", "POST"),
+    ("/runs/{run_id}/skills/{skill_id}/rerun", "POST"),
 )
 
 # The WS capture route authenticates IN-BAND (``_ws_authenticate`` + the dual-read
@@ -183,7 +183,7 @@ def test_routes_runs_public_symbols_stay_importable():
         "router", "_get_store", "_get_executor", "_get_temporal_client",
         "_s3_client", "_s3_presign_client", "require_run_access",
         "_bind_run_sessions", "start_run", "list_runs", "get_run", "cancel_run",
-        "rerun_run_agent", "RunRequest", "RerunAgentBody",
+        "rerun_run_skill", "RunRequest", "RerunWorkerBody",
     ):
         assert hasattr(rr, name), f"routes_runs lost {name}"
 
@@ -253,8 +253,7 @@ def _seed_workflow(store, wf_id: str, definition: dict, *, tenant_id: str) -> No
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
             "definition_json, status, created_by, created_at, updated_at, published_at, tenant_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (wf_id, definition.get("name", "WF"), "", "1.0.0", "", "finance.tax_lead",
-             store._json(definition), "active", "finance.lead", ts, ts, ts, tenant_id),
+            (wf_id, definition.get("name", "WF"), "", "1.0.0", "", "finance.tax_lead", store._json(definition), "published", "finance.lead", ts, ts, ts, tenant_id),
         )
 
 
@@ -262,10 +261,10 @@ def _seed_workflow(store, wf_id: str, definition: dict, *, tenant_id: str) -> No
 def runs_client(pg_store):
     """App on a real cloned cluster-PG database; no Temporal → in-process dev path."""
     with MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
-        mp.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
-        mp.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
+        mp.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
+        mp.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
         import importlib
         import services.api.app as app_mod
 
@@ -395,7 +394,7 @@ def test_get_run_unknown_is_run_not_found(runs_client):
 def _seed_run(store, *, tenant: str, status: str) -> str:
     with store._conn() as c:
         store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                       "ON CONFLICT (id) DO NOTHING", ("wf_char_runs", "n", "active"))
+                       "ON CONFLICT (id) DO NOTHING", ("wf_char_runs", "n", "published"))
     run_id = store.create_run("wf_char_runs", "1", {"chain": tenant},
                               workspace="/tmp/ws", initiator="finance.lead")
     store.set_run_status(run_id, status)
@@ -415,10 +414,10 @@ def test_cancel_non_cancellable_run_conflicts_and_does_not_write_status(runs_cli
 
 def test_cancel_unknown_run_is_404_not_a_durability_error(runs_client):
     """Run resolution precedes the Temporal durability gate: an unknown run answers
-    404, never 503 — even with AGENTOPS_REQUIRE_TEMPORAL set."""
+    404, never 503 — even with AGENTOS_REQUIRE_TEMPORAL set."""
     client, _store = runs_client
     with MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_REQUIRE_TEMPORAL", "true")
+        mp.setenv("AGENTOS_REQUIRE_TEMPORAL", "true")
         r = client.post("/runs/run_char_missing/cancel", headers=_auth(client))
     assert r.status_code == 404, r.text
 
@@ -436,14 +435,30 @@ def test_cancel_running_run_marks_cancelled_and_audits(runs_client):
     assert "run.cancelled" in events
 
 
+def test_cancel_run_parked_awaiting_login_is_allowed(runs_client):
+    """A shift parked waiting for its runner's login must be abandonable.
+
+    ``awaiting_login`` (v3-teach-byot O-5) is NON-TERMINAL on purpose, but the cancel
+    gate listed only ``running``/``awaiting_approval``, so a parked shift answered 409
+    ``CANCEL_INVALID_STATE`` and its only exits were "log in" or wait out the 2h
+    ``LOGIN_WAIT_TIMEOUT`` (found by the O-5 E2E). RED when ``awaiting_login`` is
+    dropped from ``_run_lifecycle_service.assert_run_cancellable``.
+    """
+    client, store = runs_client
+    run_id = _seed_run(store, tenant="fptshop", status="awaiting_login")
+    r = client.post(f"/runs/{run_id}/cancel", headers=_auth(client))
+    assert r.status_code == 200, r.text
+    assert store.get_run(run_id)["status"] == "cancelled"
+
+
 # ── Group 3b: session behaviour (real app + in-memory vault, real PG store) ──
 
 @pytest.fixture
 def sessions_client(pg_store):
     """Same wiring as test_sessions_api_tenant.py: real PG store + TestSessionVault."""
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": "",
         "LLM_MOCK": "1",
     }
@@ -520,14 +535,68 @@ def test_capture_then_get_reports_captured_status(sessions_client):
     r = client.post(f"/sessions/{sid}/capture", json={"cookies": [{"name": "a", "value": "b"}]},
                     headers=headers)
     assert r.status_code == 200, r.text
-    assert r.json() == {"status": "captured", "session_id": sid}
+    # ``resumed_runs`` is part of the envelope since v3-teach-byot O-5 (handoff
+    # v3-teach-byot-byot-done.md §3, routes_sessions_resume.py): signing in is
+    # ALSO the act that un-parks the caller's own shifts waiting on this portal,
+    # and the list says which ones so the UI can say "2 việc chạy tiếp". Empty
+    # here because nothing was parked. Kept as exact-shape equality on purpose —
+    # this is a characterization test, so a field appearing or disappearing must
+    # be a deliberate edit, not a silent drift.
+    assert r.json() == {"status": "captured", "session_id": sid, "resumed_runs": []}
     got = client.get(f"/sessions/{sid}", headers=headers)
     assert got.status_code == 200, got.text
     body = got.json()
     assert body["key"] == sid
     assert body["status"] == "captured"
-    for field in ("ttl_remaining", "bound_agents", "bound_workflows", "bound_workflow_count"):
+    for field in ("ttl_remaining", "bound_workers", "bound_workflows", "bound_workflow_count"):
         assert field in body, field
+
+
+def test_capture_resumes_the_login_waits_of_the_caller_not_the_row_owner(
+        sessions_client, monkeypatch):
+    """The post-login resume is keyed on the AUTHENTICATED caller (BYOT O-5).
+
+    Caller and row owner can differ because ``POST /sessions/{id}/capture`` is
+    owner-OR-**admin** (spec v3-stage3-unblock O-4 — before that slice the route had no
+    ownership gate at all and ANY tenant peer could capture onto a row they did not own).
+    If the resume hook keyed on the ROW's ``actor``, an admin's capture would clear the
+    OWNER's "please log in" waits and restart the owner's parked shifts — which would then
+    read a session carrying somebody else's cookies, i.e. exactly the cross-person
+    credential use O-5 exists to prevent.
+
+    RED when ``session_capture`` passes ``meta.get("actor") or p.username`` again:
+    the spy then records the re-owned row's actor instead of the caller.
+    """
+    import services.api.routes_sessions_resume as resume_mod
+
+    client, _headers = sessions_client
+    # admin.platform (platform.admin, tenant long_chau) — the one principal that may
+    # capture a row it does not own, so the caller-vs-owner distinction stays testable.
+    admin_headers = _auth(client, "admin.platform")
+    sid = _start_session(client, admin_headers)
+
+    # Re-own the row so the caller (admin.platform) is NOT its actor.
+    from services.api.routes_sessions import _get_vault, _vault_tenant
+    vault = _get_vault()
+    meta = vault._read_meta(sid)
+    vault.put(sid, b"{}", actor="other.person",
+              source_system=meta.get("source_system"),
+              tenant_id=meta.get("tenant_id"))
+    assert vault._read_meta(sid).get("actor") == "other.person"
+
+    seen: list[str] = []
+
+    async def _spy(store, *, tenant_id, actor, source_system, session_key):
+        seen.append(actor)
+        return []
+
+    monkeypatch.setattr(resume_mod, "resume_shifts_awaiting_login", _spy)
+    r = client.post(f"/sessions/{sid}/capture", json={"cookies": []}, headers=admin_headers)
+    assert r.status_code == 200, r.text
+    assert seen == ["admin.platform"], (
+        "the resume hook must be scoped to the authenticated caller, not to "
+        f"sessions.actor (got {seen!r})")
+    assert _vault_tenant is not None  # imported symbol is real (guards a silent rename)
 
 
 def test_list_sessions_row_envelope_fields(sessions_client):
@@ -539,7 +608,7 @@ def test_list_sessions_row_envelope_fields(sessions_client):
     assert isinstance(rows, list) and rows
     row = rows[0]
     for field in ("ttl_remaining", "expires_in_days", "expiry_unknown", "status",
-                  "bound_agents", "bound_workflows", "bound_workflow_count"):
+                  "bound_workers", "bound_workflows", "bound_workflow_count"):
         assert field in row, field
 
 
@@ -557,7 +626,7 @@ def test_list_sessions_hides_revoked_unless_requested(sessions_client):
 
 def test_revoke_envelope_carries_a_remediation_id(sessions_client):
     """MR394 package 2B operation 4 replaced the legacy body
-    (``{status, session_id, unbound_agents}``) with the frozen
+    (``{status, session_id, unbound_workers}``) with the frozen
     ``{ok:true,data:{status,session_key,remediation_id}}``. ``remediation_id`` is ``null``
     here because the in-memory vault double holds the binding, so PostgreSQL has no
     canonical owner row to snapshot — a proven zero-owner revoke. The unbind itself still
@@ -565,7 +634,7 @@ def test_revoke_envelope_carries_a_remediation_id(sessions_client):
     PostgreSQL owners in ``test_session_remediation_revoke_pg.py``."""
     client, headers = sessions_client
     sid = _start_session(client, headers)
-    assert client.post(f"/sessions/{sid}/bind-agent", json={"agent_id": "an_truy"},
+    assert client.post(f"/sessions/{sid}/bind-worker", json={"worker_id": "an_truy"},
                        headers=headers).status_code == 200
     r = client.post(f"/sessions/{sid}/revoke", headers=headers)
     assert r.status_code == 200, r.text
@@ -573,22 +642,22 @@ def test_revoke_envelope_carries_a_remediation_id(sessions_client):
         "ok": True,
         "data": {"status": "revoked", "session_key": sid, "remediation_id": None},
     }
-    assert client.get(f"/sessions/{sid}", headers=headers).json()["bound_agents"] == []
+    assert client.get(f"/sessions/{sid}", headers=headers).json()["bound_workers"] == []
 
 
-def test_bind_agent_envelope_and_visibility(sessions_client):
+def test_bind_worker_envelope_and_visibility(sessions_client):
     client, headers = sessions_client
     sid = _start_session(client, headers)
-    r = client.post(f"/sessions/{sid}/bind-agent", json={"agent_id": "an_truy"}, headers=headers)
+    r = client.post(f"/sessions/{sid}/bind-worker", json={"worker_id": "an_truy"}, headers=headers)
     assert r.status_code == 200, r.text
-    assert r.json() == {"status": "bound", "session_id": sid, "agent_id": "an_truy"}
-    assert "an_truy" in client.get(f"/sessions/{sid}", headers=headers).json()["bound_agents"]
+    assert r.json() == {"status": "bound", "session_id": sid, "worker_id": "an_truy"}
+    assert "an_truy" in client.get(f"/sessions/{sid}", headers=headers).json()["bound_workers"]
 
 
-def test_bind_agent_blank_id_is_validation_error(sessions_client):
+def test_bind_worker_blank_id_is_validation_error(sessions_client):
     client, headers = sessions_client
     sid = _start_session(client, headers)
-    r = client.post(f"/sessions/{sid}/bind-agent", json={"agent_id": "   "}, headers=headers)
+    r = client.post(f"/sessions/{sid}/bind-worker", json={"worker_id": "   "}, headers=headers)
     assert r.status_code == 422, r.text
     assert r.json()["code"] == "VALIDATION_ERROR"
 

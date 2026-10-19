@@ -1,0 +1,272 @@
+{
+  "pack_id": "hr-leave-request",
+  "pack_version": "1.0.0",
+  "tenant_id": "fptshop",
+  "_comment": [
+    "DATA, not code. rules.md §3.2 forbids a production file or function named after a use case,",
+    "so 'Xin nghỉ phép' exists ONLY here (a pack) and in test fixtures. The loader that installs it",
+    "(services/runtime/workforce_seed/loader.py::seed_worker_pack) knows nothing about leave.",
+    "",
+    "Steps use ONLY verified engine primitives:",
+    "  * a tool call is type='activity' + activity='mcp_call' (AD-11: EXECUTABLE_STEP_TYPES is a",
+    "    closed set in services/runtime/specs/step_vocab.py and has no 'mcp.call' member);",
+    "  * the balance rule is a step `guard`, evaluated by the ONE shared deterministic evaluator",
+    "    (services/runtime/specs/guard.py — simpleeval, compound-correct, NO LLM). Guard names are",
+    "    bare dotted paths over the run blackboard: run inputs are top-level (vars_ = dict(inputs))",
+    "    and each step's result is bound at vars_[step_id].",
+    "  * create_ticket is L3 and has manager_approval as an ancestor, which",
+    "    mcp_policy.assert_approval_ancestor re-proves at seed time (ADR-0053)."
+  ],
+  "worker": {
+    "worker_id": "wk_hr_leave_v1",
+    "display_name": "An Phép",
+    "description": "Nhân viên số phụ trách quy trình xin nghỉ phép: tra số dư phép, trình quản lý duyệt, mở phiếu SSC.",
+    "owner_role": "finance.lead",
+    "visibility": "tenant",
+    "workplace": "cluster",
+    "delegation_level": 3,
+    "status": "active",
+    "risk_level": "normal",
+    "version": "1.0.0"
+  },
+  "mcp_servers": [
+    {
+      "server_key": "inside",
+      "display_name": "Inside (mock)",
+      "base_url": "http://mcp-mock-inside.agentos.svc.cluster.local:8000",
+      "token_strategy": "user",
+      "delegation_level": "L1",
+      "timeout_s": 30,
+      "allow_tools": ["leave_balance", "manager_of"],
+      "tools": [
+        {
+          "name": "leave_balance",
+          "description": "Số ngày phép còn lại của một nhân viên.",
+          "effects": "read",
+          "delegation_level": "L1",
+          "idempotency": "none",
+          "input_schema": {
+            "type": "object",
+            "required": ["employee_id"],
+            "additionalProperties": false,
+            "properties": {
+              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          },
+          "output_schema": {
+            "type": "object",
+            "required": ["balance_days"],
+            "additionalProperties": false,
+            "properties": {
+              "balance_days": { "type": "integer", "minimum": 0 },
+              "as_of": { "type": "string", "format": "date" }
+            }
+          }
+        },
+        {
+          "name": "manager_of",
+          "description": "Người quản lý trực tiếp của một nhân viên.",
+          "effects": "read",
+          "delegation_level": "L1",
+          "idempotency": "none",
+          "input_schema": {
+            "type": "object",
+            "required": ["employee_id"],
+            "additionalProperties": false,
+            "properties": {
+              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          },
+          "output_schema": {
+            "type": "object",
+            "required": ["manager_username"],
+            "additionalProperties": false,
+            "properties": {
+              "manager_username": { "type": "string" },
+              "manager_email": { "type": "string" },
+              "manager_display_name": { "type": "string" }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "server_key": "ssc",
+      "display_name": "SSC Ticket (mock)",
+      "base_url": "http://mcp-mock-ssc.agentos.svc.cluster.local:8000",
+      "token_strategy": "user",
+      "delegation_level": "L3",
+      "timeout_s": 30,
+      "allow_tools": ["ticket_create"],
+      "tools": [
+        {
+          "name": "ticket_create",
+          "description": "Tạo phiếu yêu cầu (đơn nghỉ phép) trong hệ thống SSC.",
+          "effects": "write",
+          "delegation_level": "L3",
+          "idempotency": "run_step",
+          "input_schema": {
+            "type": "object",
+            "required": ["type", "start_date", "days", "requester"],
+            "additionalProperties": false,
+            "properties": {
+              "type": { "enum": ["annual", "sick", "unpaid"] },
+              "start_date": { "type": "string", "format": "date" },
+              "days": { "type": "integer", "minimum": 1, "maximum": 30 },
+              "requester": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "reason": { "type": "string", "maxLength": 500 }
+            }
+          },
+          "output_schema": {
+            "type": "object",
+            "required": ["ticket_id", "status", "url"],
+            "additionalProperties": false,
+            "properties": {
+              "ticket_id": { "type": "string" },
+              "status": { "enum": ["pending_approval", "approved", "rejected"] },
+              "url": { "type": "string", "format": "uri" }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "manager_overrides": [
+    {
+      "user_username": "finance.lead",
+      "manager_username": "finance.approver",
+      "manager_email": "finance.approver@example.com",
+      "manager_display_name": "Trưởng phòng Tài chính"
+    }
+  ],
+  "workflow": {
+    "id": "wf_leave_request",
+    "name": "Xin nghỉ phép",
+    "description": "Tra số dư phép, trình quản lý duyệt, rồi mở phiếu nghỉ phép trong SSC.",
+    "domain": "hr",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "status": "published",
+    "owner_role": "finance.lead",
+    "definition": {
+      "workflow_id": "wf_leave_request",
+      "name": "Xin nghỉ phép",
+      "domain": "hr",
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "inputs": [
+        {
+          "name": "start_date",
+          "type": "date",
+          "label": "Ngày bắt đầu",
+          "required": true,
+          "advanced": false,
+          "note": "Ngày tương đối (\"thứ 3 tuần sau\") được tính BẰNG CODE theo tenant_timezone, không do mô hình đoán."
+        },
+        {
+          "name": "days",
+          "type": "integer",
+          "label": "Số ngày",
+          "required": true,
+          "advanced": false,
+          "min": 1,
+          "max": 30,
+          "default": 1
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "label": "Lý do",
+          "required": false,
+          "advanced": false,
+          "max_length": 500,
+          "default": ""
+        },
+        {
+          "name": "leave_type",
+          "type": "enum",
+          "label": "Loại phép",
+          "required": true,
+          "advanced": true,
+          "values": ["annual", "sick", "unpaid"],
+          "default": "annual"
+        }
+      ],
+      "steps": [
+        {
+          "id": "check_balance",
+          "type": "activity",
+          "activity": "mcp_call",
+          "title": "Kiểm số dư phép",
+          "depends_on": [],
+          "outputs": ["balance_days"],
+          "inputs": {
+            "run_id": "${run_id}",
+            "step_id": "check_balance",
+            "server": "inside",
+            "tool": "leave_balance",
+            "idempotency": "none",
+            "arguments": { "employee_id": "${initiator}" }
+          }
+        },
+        {
+          "id": "manager_approval",
+          "type": "approval",
+          "title": "Nhờ quản lý duyệt",
+          "depends_on": ["check_balance"],
+          "approver_role": "finance.approver",
+          "guard": "check_balance.balance_days >= days",
+          "payload": {
+            "summary": "Đơn xin nghỉ phép ${days} ngày từ ${start_date}",
+            "requester": "${initiator}",
+            "start_date": "${start_date}",
+            "days": "${days}",
+            "balance_days": "${check_balance.balance_days}"
+          }
+        },
+        {
+          "id": "create_ticket",
+          "type": "activity",
+          "activity": "mcp_call",
+          "title": "Mở phiếu nghỉ phép ở SSC",
+          "depends_on": ["manager_approval"],
+          "outputs": ["ticket_id", "url"],
+          "guard": "check_balance.balance_days >= days",
+          "degrade_when_skipped": {
+            "reason": "Số dư phép không đủ cho số ngày đã xin — em chưa mở phiếu nghỉ phép ở SSC."
+          },
+          "inputs": {
+            "run_id": "${run_id}",
+            "step_id": "create_ticket",
+            "server": "ssc",
+            "tool": "ticket_create",
+            "idempotency": "run_step",
+            "arguments": {
+              "type": "${leave_type}",
+              "start_date": "${start_date}",
+              "days": "${days}",
+              "requester": "${initiator}",
+              "reason": "${reason}"
+            }
+          }
+        }
+      ],
+      "next_steps": [
+        {
+          "id": "leave_request",
+          "target": "workflow:wf_leave_request",
+          "label": "Xin nghỉ phép",
+          "title": "Xin nghỉ phép",
+          "kind": "chip"
+        },
+        {
+          "id": "leave_balance_check",
+          "target": "kb:default",
+          "label": "Xem số ngày phép còn lại",
+          "title": "Xem số ngày phép còn lại",
+          "kind": "chip"
+        }
+      ]
+    }
+  },
+  "intent_labels": ["workflow:wf_leave_request"]
+}

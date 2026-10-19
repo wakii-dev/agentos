@@ -38,7 +38,7 @@ def _join_key_columns(definition: Any) -> list[str]:
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for op in spec.get("operations") or []:
             if not isinstance(op, dict):
                 continue
@@ -64,7 +64,7 @@ def _keys_already_grouped(definition: Any) -> set[str]:
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for op in spec.get("operations") or []:
             if not isinstance(op, dict):
                 continue

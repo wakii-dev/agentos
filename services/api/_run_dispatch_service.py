@@ -6,7 +6,7 @@ canonical problem, same log lines. The endpoint still decides WHICH path runs (i
 resolves the Temporal client through ``routes_runs``' monkeypatchable accessor and
 keeps the ``start_workflow`` call itself), so dispatch semantics are unchanged.
 
-The logger deliberately keeps the ORIGINAL ``agentops.api.routes_runs`` name so the
+The logger deliberately keeps the ORIGINAL ``agentos.api.routes_runs`` name so the
 emitted log stream (logger name included) is unchanged by the split.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from fastapi import HTTPException
 from .config import get_require_temporal, get_temporal_host
 from .errors import workflow_problem
 
-logger = logging.getLogger("agentops.api.routes_runs")
+logger = logging.getLogger("agentos.api.routes_runs")
 
 
 async def persist_sources_or_fail(store, run_id: str, run_inputs: dict) -> None:
@@ -49,12 +49,12 @@ def refuse_or_warn_temporal_unavailable(workflow_id: str) -> None:
     ``app._get_temporal_client`` which logs which). Gating MR2 item B step 2:
     fail loud in prod, degrade-with-warning in dev."""
     _host = get_temporal_host()
-    _cause = "AGENTOPS_TEMPORAL_HOST unset" if not _host else "Temporal connect failed"
+    _cause = "AGENTOS_TEMPORAL_HOST unset" if not _host else "Temporal connect failed"
     if get_require_temporal():
         # Prod policy: NO non-durable fallback
         logger.error(
             "Run submission refused: durable engine (Temporal) unavailable (%s) "
-            "and AGENTOPS_REQUIRE_TEMPORAL is set",
+            "and AGENTOS_REQUIRE_TEMPORAL is set",
             _cause,
         )
         raise workflow_problem(
@@ -75,7 +75,7 @@ def refuse_or_warn_temporal_unavailable(workflow_id: str) -> None:
     # does NOT provide durability and its governance gating can diverge from the
     # Temporal workflow body.
     logger.warning(
-        "Temporal unavailable (%s) and AGENTOPS_REQUIRE_TEMPORAL not set — "
+        "Temporal unavailable (%s) and AGENTOS_REQUIRE_TEMPORAL not set — "
         "using NON-DURABLE in-process executor (dev only; prod must fail loud)",
         _cause,
     )

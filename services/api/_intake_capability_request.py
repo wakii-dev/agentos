@@ -5,7 +5,7 @@ deterministic mapper routes a verb/source to ``unmapped[]`` (``needs_capability`
 the engine genuinely cannot build it today — we do TWO things, both fail-safe:
 
 * file a capability request via the EXISTING review queue
-  (``services.runtime.ai.team_composer`` → ``agent_types.proposals.propose_type``) so the
+  (``services.runtime.ai.team_composer`` → ``skill_types.proposals.propose_type``) so the
   dev team sees it where every other new-type proposal lands; and
 * notify the dev team over FPT Chat (``services.integrations.fptchat`` ``send_message``),
   GATED behind the existing ``integrations.fptchat_enabled`` per-tenant flag.
@@ -34,7 +34,7 @@ import logging
 import uuid
 from typing import Any
 
-logger = logging.getLogger("agentops.api.intake_capability_request")
+logger = logging.getLogger("agentos.api.intake_capability_request")
 
 #: Session blob key for the per-session idempotency ledger (which capabilities have been
 #: filed + the stable user-facing reference). Lives ALONGSIDE ``intake_spec`` on the
@@ -136,7 +136,7 @@ def _notify_dev(
         text = (
             f"[Cổng vào · R-07] Tenant {tenant_id or '—'} có yêu cầu bổ sung năng lực mới "
             f"(phiên {session_id}, mã {ref}):\n{cap_lines}\n"
-            f"Đã đưa vào hàng đợi duyệt agent-type. Vui lòng xem xét."
+            f"Đã đưa vào hàng đợi duyệt skill-type. Vui lòng xem xét."
         )
 
         from services.integrations.fptchat import FPTChatClient

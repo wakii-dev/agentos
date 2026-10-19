@@ -1,15 +1,15 @@
 """Hand-authored golden requirement cases for the end-to-end fidelity suite.
 
 Each :class:`GoldenCase` is a realistic, human-authored requirement that exercises
-the capture->execute->verify->activate loop on the agent-fidelity architecture
-(spec ``docs/specs/agent-fidelity-capture-execute-verify.html``). Cases come in two
+the capture->execute->verify->activate loop on the skill-fidelity architecture
+(spec ``docs/specs/worker-fidelity-capture-execute-verify.html``). Cases come in two
 flavours, both run through the SAME interpreter + acceptance machinery:
 
 - ``analysis`` cases — a requirement ``analysis`` dict (as ``job_analyzer`` would
   emit, carrying ``detailed_operations[]``) fed through
-  ``generate_agent_specs(analysis, mock=True)``. These prove CAPTURE: the
+  ``generate_skill_specs(analysis, mock=True)``. These prove CAPTURE: the
   deterministic assembler turns a requirement into a validated, executable spec.
-- ``spec`` cases — a hand-authored ``agent_spec`` dict for shapes the single-input
+- ``spec`` cases — a hand-authored ``skill_spec`` dict for shapes the single-input
   mock assembler cannot express yet (true two-source reconcile, detect with a
   threshold, rename+cast+derive pipeline, a declared output schema). These prove
   EXECUTE+VERIFY across the full 6-kind vocabulary.
@@ -77,7 +77,7 @@ def _case_merge_six() -> GoldenCase:
             },
         ],
     }
-    team_proposal = {"agents": [{"id": "an_khoa", "name": "An Khoa", "archetype": "transform"}]}
+    team_proposal = {"skills": [{"id": "an_khoa", "name": "An Khoa", "skill_type": "transform"}]}
 
     def _assert(out: Any) -> None:
         df = _frame(out)
@@ -120,9 +120,9 @@ def _case_merge_six() -> GoldenCase:
 
 def _case_reconcile_tolerance() -> GoldenCase:
     spec = {
-        "agent_id": "an_doi",
+        "skill_id": "an_doi",
         "name": "An Đối",
-        "archetype": "reconcile",
+        "skill_type": "reconcile",
         "mission": "Đối chiếu sổ BI với CQT theo txn_id, dung sai 0.01.",
         "inputs": [
             {"name": "bi", "type": "table", "source": "user"},
@@ -192,9 +192,9 @@ def _case_reconcile_tolerance() -> GoldenCase:
 
 def _case_detect_threshold() -> GoldenCase:
     spec = {
-        "agent_id": "an_canh",
+        "skill_id": "an_canh",
         "name": "An Cảnh",
-        "archetype": "detect",
+        "skill_type": "detect",
         "mission": "Phát hiện giao dịch vượt ngưỡng 1,000,000.",
         "inputs": [{"name": "txns", "type": "table", "source": "user"}],
         "outputs": [{"name": "findings", "type": "table"}],
@@ -263,9 +263,9 @@ def _case_detect_threshold() -> GoldenCase:
 
 def _case_transform_pipeline() -> GoldenCase:
     spec = {
-        "agent_id": "an_tin",
+        "skill_id": "an_tin",
         "name": "An Tín",
-        "archetype": "transform",
+        "skill_type": "transform",
         "mission": "Đổi tên cột, ép kiểu, tính cột phái sinh (net = amount * 0.9).",
         "inputs": [{"name": "raw", "type": "table", "source": "user"}],
         "outputs": [

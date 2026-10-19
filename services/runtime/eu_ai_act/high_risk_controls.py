@@ -29,7 +29,7 @@ _AI_POLICY = pathlib.Path("docs/governance/ai-policy.md")
 _SOA = pathlib.Path("docs/governance/statement-of-applicability.md")
 _OWASP = pathlib.Path("docs/security/owasp-agentic-mapping.md")
 _MAESTRO = pathlib.Path("docs/security/maestro-threat-model.md")
-_OBSERVABILITY = pathlib.Path("services/runtime/agent_observability.py")
+_OBSERVABILITY = pathlib.Path("services/runtime/worker_observability.py")
 _HITL = pathlib.Path("services/runtime/bus.py")
 _INCIDENT_RESPONSE = pathlib.Path("docs/governance/incident-response.md")
 
@@ -105,7 +105,7 @@ def evaluate_record_keeping(workflow_id: str) -> ControlEvidence:
     if _OBSERVABILITY.exists():
         refs.append(str(_OBSERVABILITY))
     else:
-        gaps.append("Agent observability module not found")
+        gaps.append("Worker observability module not found")
     status = "conforming" if not gaps else "gap"
     return ControlEvidence(
         control_id="art12_record_keeping",

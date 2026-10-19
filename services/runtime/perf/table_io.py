@@ -52,7 +52,7 @@ from typing import Any, Iterator
 
 from services.runtime.perf import table_transport
 
-logger = logging.getLogger("agentops.perf.table_io")
+logger = logging.getLogger("agentos.perf.table_io")
 
 
 # ── settings knobs (one owner: services.api.config.Settings) ──────────────────

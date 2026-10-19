@@ -2,7 +2,7 @@
 
 Covers (per the program spec docs/specs/config-sot-migration-program.html §3C, P3):
   * Each migrated boolean flag (frtai.resubmit_live/cancel_live, redaction.enabled/
-    strict, memory.runtime_enabled, integrations.fptchat_enabled, ff.rerun_agent,
+    strict, memory.runtime_enabled, integrations.fptchat_enabled, ff.rerun_skill,
     ai.synthetic_only): per-tenant override resolves; tenant isolation; default
     unchanged when unset; per-tenant override beats env.
   * dataset_gate.verify_synthetic_dataset routes its flag through config
@@ -40,12 +40,12 @@ def _hdr(username: str) -> dict:
 _BOOL_FLAGS = [
     (config.frtai_resubmit_live, "frtai.resubmit_live", "FRTAI_RESUBMIT_LIVE", "1", "0", False),
     (config.frtai_cancel_live, "frtai.cancel_live", "FRTAI_CANCEL_LIVE", "1", "0", False),
-    (config.redaction_enabled, "redaction.enabled", "AGENTOPS_REDACTION_ENABLED", "true", "false", True),
-    (config.redaction_strict, "redaction.strict", "AGENTOPS_REDACTION_STRICT", "true", "false", False),
-    (config.get_memory_runtime_enabled, "memory.runtime_enabled", "AGENTOPS_MEMORY_RUNTIME_ENABLED", "true", "false", True),
-    (config.fptchat_enabled, "integrations.fptchat_enabled", "AGENTOPS_FPTCHAT_ENABLED", "true", "false", False),
-    (config.ff_rerun_agent_enabled, "ff.rerun_agent", "FF_RERUN_AGENT", "true", "false", False),
-    (config.ai_synthetic_only, "ai.synthetic_only", "AGENTOPS_AI_SYNTHETIC_ONLY", "true", "false", True),
+    (config.redaction_enabled, "redaction.enabled", "AGENTOS_REDACTION_ENABLED", "true", "false", True),
+    (config.redaction_strict, "redaction.strict", "AGENTOS_REDACTION_STRICT", "true", "false", False),
+    (config.get_memory_runtime_enabled, "memory.runtime_enabled", "AGENTOS_MEMORY_RUNTIME_ENABLED", "true", "false", True),
+    (config.fptchat_enabled, "integrations.fptchat_enabled", "AGENTOS_FPTCHAT_ENABLED", "true", "false", False),
+    (config.ff_rerun_skill_enabled, "ff.rerun_skill", "FF_RERUN_SKILL", "true", "false", False),
+    (config.ai_synthetic_only, "ai.synthetic_only", "AGENTOS_AI_SYNTHETIC_ONLY", "true", "false", True),
 ]
 
 
@@ -118,7 +118,7 @@ def test_db_error_falls_through(accessor, key, env, env_true, env_false, default
 class TestDatasetGate:
     def test_reads_through_config_default_on(self, monkeypatch):
         from services.runtime.ai.dataset_gate import verify_synthetic_dataset, DatasetGateError
-        monkeypatch.delenv("AGENTOPS_AI_SYNTHETIC_ONLY", raising=False)
+        monkeypatch.delenv("AGENTOS_AI_SYNTHETIC_ONLY", raising=False)
         # Default ON → production data rejected.
         with pytest.raises(DatasetGateError):
             verify_synthetic_dataset({"dataset_kind": "production"})
@@ -137,7 +137,7 @@ class TestDatasetGate:
         from services.runtime.ai.dataset_gate import verify_synthetic_dataset
         store = pg_store
         monkeypatch.setattr("services.api.app.get_store", lambda: store)
-        monkeypatch.delenv("AGENTOPS_AI_SYNTHETIC_ONLY", raising=False)
+        monkeypatch.delenv("AGENTOS_AI_SYNTHETIC_ONLY", raising=False)
         # Tenant T disables synthetic-only (M2) → production data passes for T.
         tenant_config_store.set_value(store, "T", "ai.synthetic_only", "false")
         verify_synthetic_dataset({"dataset_kind": "production"}, tenant_id="T")

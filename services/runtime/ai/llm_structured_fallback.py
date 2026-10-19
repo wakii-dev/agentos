@@ -4,7 +4,7 @@ ollama's forced ``tool_choice`` is best-effort: a large/nested schema frequently
 comes back as an EMPTY assistant turn (no ``tool_calls``), so
 ``LLMService.complete_with_tool`` sees ``tool_input=None`` and the feature
 silently degrades (``analyze_requirement`` ~80 % empty, ``extract_intake`` /
-``generate_agent_specs`` 0/3 — see docs/roadmap/decisions/0057). Rather than
+``generate_skill_specs`` 0/3 — see docs/roadmap/decisions/0057). Rather than
 route to Anthropic (ADR-0057 keeps everything self-hosted), recover
 DETERMINISTICALLY in two stages, measured per feature:
 

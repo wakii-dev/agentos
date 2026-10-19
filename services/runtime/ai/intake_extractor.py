@@ -5,7 +5,7 @@ extraction at AUTHORING; R-08 open-PII-mask-on-the-intake-path policy).
 
 CORE INVARIANT (R-01): at AUTHORING time the LLM's *only* job is to populate the
 fixed :data:`~services.runtime.ai.intake_schema.INTAKE_SCHEMA` from the doc /
-description. It must NOT emit a graph, agents, or edges — only the schema. The
+description. It must NOT emit a graph, skills, or edges — only the schema. The
 deterministic builder + the user-confirmed mappings (the mapper lane, then
 compose) turn the intake into a flow. This module enforces that constraint:
 
@@ -227,7 +227,7 @@ def extract_intake(
           "redaction_report": dict,
         }
 
-    NEVER emits agents / edges / a graph — only the schema (the invariant R-01).
+    NEVER emits skills / edges / a graph — only the schema (the invariant R-01).
     """
     from services.api.config import llm_mock_enabled
 

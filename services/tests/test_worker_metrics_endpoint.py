@@ -41,22 +41,22 @@ from services.api.config_infra import get_worker_metrics_port
 )
 def test_the_port_accessor_is_fail_safe(monkeypatch, value, expected):
     if value is None:
-        monkeypatch.delenv("AGENTOPS_WORKER_METRICS_PORT", raising=False)
+        monkeypatch.delenv("AGENTOS_WORKER_METRICS_PORT", raising=False)
     else:
-        monkeypatch.setenv("AGENTOPS_WORKER_METRICS_PORT", value)
+        monkeypatch.setenv("AGENTOS_WORKER_METRICS_PORT", value)
     assert get_worker_metrics_port() == expected
 
 
 def test_the_default_exposes_nothing(monkeypatch):
     """The whole point: a new image must not start listening on its own."""
-    monkeypatch.delenv("AGENTOPS_WORKER_METRICS_PORT", raising=False)
+    monkeypatch.delenv("AGENTOS_WORKER_METRICS_PORT", raising=False)
     assert get_worker_metrics_port() == 0
 
 
 def test_the_worker_starts_no_server_when_unconfigured(monkeypatch):
     from services.runtime import worker
 
-    monkeypatch.delenv("AGENTOPS_WORKER_METRICS_PORT", raising=False)
+    monkeypatch.delenv("AGENTOS_WORKER_METRICS_PORT", raising=False)
     started: list[int] = []
     import prometheus_client
 
@@ -68,7 +68,7 @@ def test_the_worker_starts_no_server_when_unconfigured(monkeypatch):
 def test_the_worker_serves_the_registry_when_configured(monkeypatch):
     from services.runtime import worker
 
-    monkeypatch.setenv("AGENTOPS_WORKER_METRICS_PORT", "9187")
+    monkeypatch.setenv("AGENTOS_WORKER_METRICS_PORT", "9187")
     started: list[int] = []
     import prometheus_client
 
@@ -81,7 +81,7 @@ def test_a_bind_failure_never_stops_the_worker(monkeypatch, caplog):
     """A worker that cannot publish metrics must still process workflows."""
     from services.runtime import worker
 
-    monkeypatch.setenv("AGENTOPS_WORKER_METRICS_PORT", "9187")
+    monkeypatch.setenv("AGENTOS_WORKER_METRICS_PORT", "9187")
     import prometheus_client
 
     def _boom(_port):
@@ -101,6 +101,6 @@ def test_the_worker_publishes_the_session_gate_counters():
     # prometheus_client reports a Counter's family name WITHOUT the _total suffix, which the
     # exposition format then appends — assert the family so this does not become a naming quiz.
     names = {metric.name for metric in REGISTRY.collect()}
-    assert "agentops_session_gate_infra_refusals" in names
-    assert "agentops_session_gate_decisions" in names
-    assert "agentops_session_probe_outcomes" in names
+    assert "agentos_session_gate_infra_refusals" in names
+    assert "agentos_session_gate_decisions" in names
+    assert "agentos_session_probe_outcomes" in names

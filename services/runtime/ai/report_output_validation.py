@@ -8,21 +8,21 @@ from services.runtime.report_delivery.capabilities import normalize_report_forma
 
 
 def _draft_specs(session: dict[str, Any]) -> list[dict[str, Any]]:
-    specs = [item for item in (session.get("agent_specs") or []) if isinstance(item, dict)]
+    specs = [item for item in (session.get("skill_specs") or []) if isinstance(item, dict)]
     if specs:
         return specs
     proposal = session.get("team_proposal") or {}
     return [
-        card["agent_spec"]
-        for card in (proposal.get("agents") or [])
-        if isinstance(card, dict) and isinstance(card.get("agent_spec"), dict)
+        card["skill_spec"]
+        for card in (proposal.get("skills") or [])
+        if isinstance(card, dict) and isinstance(card.get("skill_spec"), dict)
     ]
 
 
 def unsupported_report_format_issues(session: dict[str, Any]) -> list[dict[str, Any]]:
     """Return one blocking issue per unsupported requested report format.
 
-    The executable ``agent_specs`` are authoritative after editing; embedded proposal
+    The executable ``skill_specs`` are authoritative after editing; embedded proposal
     specs are only the pre-edit fallback. Unknown formats remain visible in the issue
     instead of being silently rewritten to a supported default.
     """
@@ -30,8 +30,8 @@ def unsupported_report_format_issues(session: dict[str, Any]) -> list[dict[str, 
     supported_set = frozenset(supported)
     issues: list[dict[str, Any]] = []
     for spec_index, spec in enumerate(_draft_specs(session)):
-        agent_id = str(spec.get("agent_id") or "")
-        agent_name = str(spec.get("name") or agent_id or "report")
+        skill_id = str(spec.get("skill_id") or "")
+        skill_name = str(spec.get("name") or skill_id or "report")
         for op_index, op in enumerate(spec.get("operations") or []):
             if not isinstance(op, dict) or op.get("kind") != "report":
                 continue
@@ -51,7 +51,7 @@ def unsupported_report_format_issues(session: dict[str, Any]) -> list[dict[str, 
                 requested_format = normalize_report_format(raw_format)
                 if requested_format in supported_set:
                     continue
-                where = f"agent_specs[{spec_index}].operations[{op_index}].params"
+                where = f"skill_specs[{spec_index}].operations[{op_index}].params"
                 if isinstance(raw_deliverables, list):
                     where += f".deliverables[{deliverable_index}].format"
                 else:
@@ -63,13 +63,13 @@ def unsupported_report_format_issues(session: dict[str, Any]) -> list[dict[str, 
                     "where": where,
                     "message": (
                         f"Định dạng đầu ra ‘{requested_format}’ mà bạn yêu cầu hiện chưa được hỗ trợ. "
-                        f"Vui lòng sửa config output tại {agent_name} với các định dạng đang hỗ trợ: "
+                        f"Vui lòng sửa config output tại {skill_name} với các định dạng đang hỗ trợ: "
                         f"{supported_text}."
                     ),
                     "requested_format": requested_format,
                     "supported_formats": list(supported),
-                    "agent_id": agent_id,
-                    "agent_name": agent_name,
+                    "skill_id": skill_id,
+                    "skill_name": skill_name,
                 })
     return issues
 

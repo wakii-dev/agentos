@@ -8,12 +8,12 @@ import pytest
 
 def test_adapter_registry_resolves_all_6():
     """ADAPTER_REGISTRY has all 6 required adapter types."""
-    from services.runtime.agents.runtime import ADAPTER_REGISTRY, AgentHandler
+    from services.runtime.workers.runtime import ADAPTER_REGISTRY, WorkerHandler
 
     expected = {"activity", "class", "langgraph", "human_task", "external_service", "composite_graph"}
     assert set(ADAPTER_REGISTRY.keys()) == expected
     for name, adapter in ADAPTER_REGISTRY.items():
-        assert isinstance(adapter, AgentHandler), f"{name} is not AgentHandler"
+        assert isinstance(adapter, WorkerHandler), f"{name} is not WorkerHandler"
 
 
 # ── Test 21: Schema registry resolves 4 seeded refs ────────────────────────
@@ -82,25 +82,25 @@ def test_session_vault_sqlite_revoke(tmp_path):
 # the only dialect, so the test is obsolete (Stage 3 PG-only sweep).
 
 
-# ── Test 25: AgentRegistry display_name validation ─────────────────────────
+# ── Test 25: WorkerRegistry display_name validation ─────────────────────────
 
 def test_registry_display_name_validation():
-    """AgentRegistry rejects invalid display names (regex validation)."""
-    from services.runtime.agents.registry import AgentSpec
+    """WorkerRegistry rejects invalid display names (regex validation)."""
+    from services.runtime.workers.registry import Worker
 
     # Valid names pass
-    AgentSpec(agent_id="a1", display_name="An Trung")
-    AgentSpec(agent_id="a2", display_name="An Long")
-    AgentSpec(agent_id="a3", display_name="Người duyệt")
+    Worker(worker_id="a1", display_name="An Trung")
+    Worker(worker_id="a2", display_name="An Long")
+    Worker(worker_id="a3", display_name="Người duyệt")
 
     # Invalid: lowercase
     with pytest.raises(Exception):
-        AgentSpec(agent_id="x1", display_name="an trung")
+        Worker(worker_id="x1", display_name="an trung")
 
     # Invalid: no space after An
     with pytest.raises(Exception):
-        AgentSpec(agent_id="x2", display_name="AnTrung")
+        Worker(worker_id="x2", display_name="AnTrung")
 
     # Invalid: no "An" prefix
     with pytest.raises(Exception):
-        AgentSpec(agent_id="x3", display_name="Bob Smith")
+        Worker(worker_id="x3", display_name="Bob Smith")

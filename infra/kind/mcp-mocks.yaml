@@ -1,0 +1,149 @@
+# mcp-mocks — mock Inside + SSC MCP servers for Golden 2 ("Xin nghỉ phép").
+#
+# ⚠️ MOCKS, and in-cluster ONLY. ClusterIP with NO Ingress, reachable only from the
+# api/worker pods — the same containment tools/llm_sim uses. They are deliberately
+# unauthenticated (they only ASSERT that a bearer was presented, so the platform's
+# user-token passthrough is observable — OQ-8); giving them an Ingress would publish
+# an unauthenticated write endpoint, so never add one.
+#
+# They exist because the company SSO/MCP metadata is not available yet (OQ-41,
+# decision B-b 2026-10-16): the CONTRACT is real (tracked JSON Schemas, idempotency
+# by header, call counters) while the upstream systems are stand-ins.
+#
+# ONE image serves both; `args: --server <key>` picks the fixture. No env config.
+#
+# Apply (after building + loading the image):
+#   docker build -f tools/mcp_mock/Dockerfile -t mcp-mock:dev .
+#   kind load docker-image mcp-mock:dev --name agentos
+#   kubectl --context kind-agentos apply -f infra/kind/mcp-mocks.yaml
+#
+# Register them with the platform (writes mcp_servers / mcp_server_tools):
+#   .venv/bin/python scripts/seed_worker_pack.py \
+#     --pack services/runtime/workforce_seed/packs/hr-leave-request.json --tenant fptshop
+#
+# Golden-2 controls:
+#   curl -s http://mcp-mock-inside:8000/__stats
+#   curl -s -X POST http://mcp-mock-ssc:8000/__reset
+#   curl -s -X POST http://mcp-mock-inside:8000/__fixture \
+#        -H 'Content-Type: application/json' \
+#        -d '{"inside.leave_balance":"__negative__"}'    # balance = 0 branch
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-inside
+  namespace: agentos
+  labels: { app: mcp-mock, server: inside, role: mock-only }
+spec:
+  # ONE replica on purpose: the call counters + fixture mode + idempotency map are
+  # per-process in-memory state (tools/mcp_mock/__init__.py::MockState). A second
+  # replica would split them and make `/__stats` assertions flaky — a mock that
+  # lies about how many times it was called is worse than no mock.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: inside }
+  template:
+    metadata:
+      labels: { app: mcp-mock, server: inside, role: mock-only }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never # kind-loaded; never pulled
+          args: ["--server", "inside", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-inside
+  namespace: agentos
+  labels: { app: mcp-mock, server: inside, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: inside }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-ssc
+  namespace: agentos
+  labels: { app: mcp-mock, server: ssc, role: mock-only }
+spec:
+  replicas: 1 # see mcp-mock-inside: in-memory counters must not be split
+  selector:
+    matchLabels: { app: mcp-mock, server: ssc }
+  template:
+    metadata:
+      labels: { app: mcp-mock, server: ssc, role: mock-only }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "ssc", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ssc
+  namespace: agentos
+  labels: { app: mcp-mock, server: ssc, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: ssc }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }

@@ -41,7 +41,7 @@ from typing import Any
 
 from .connectors.base import ConnectorError, SourceRecord
 
-logger = logging.getLogger("agentops.kb.sync")
+logger = logging.getLogger("agentos.kb.sync")
 
 #: Max records STAGED (downloaded + uploaded + queued for ingest) in one run. A
 #: first full sync of a large QMS would otherwise build a Temporal payload beyond

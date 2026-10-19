@@ -10,7 +10,7 @@ team are byte-identical (no duplication, no drift).
 
 Split from ``builtin_usecase_teams`` purely to keep each file under the 500-LOC
 guardrail (and the verbose demo records live in the sibling
-``builtin_usecase4_data`` module): this module is the hand-authored agent-spec DATA;
+``builtin_usecase4_data`` module): this module is the hand-authored skill-spec DATA;
 the orchestrator module is the build/seed BEHAVIOUR.
 
 Team graph (producer → consumer):
@@ -23,7 +23,7 @@ Team graph (producer → consumer):
                                                                                                      └─ reconcile_closing ─ compute_variance ─ score_severity ─┬─ report_audit
                                                                                                                                                                └─ approval_summary
 
-Source agents are TRUE sources (no user upload): ``ingest_a`` / ``ingest_b`` each
+Source skills are TRUE sources (no user upload): ``ingest_a`` / ``ingest_b`` each
 lead with a real ``fetch`` op (source="recording") whose bytes are supplied
 deterministically from an embedded snapshot (``USECASE4_FETCH_SNAPSHOTS`` below),
 then clean the fetched frame. ``ingest_balance`` already fetches the balance table.
@@ -39,7 +39,7 @@ balance table via deterministic snapshots — the I/O boundary kind, no live por
 RESERVED-NAME FOOT-GUN: the Executor hard-codes three activity names
 (``detect_anomalies``, ``reconcile_bi_cqt``, ``write_reports``) as tax-pipeline
 LLM-narrative triggers. A compiled step's ``activity`` is None so its
-``activity_name`` falls through to the NODE ID — naming an agent one of those three
+``activity_name`` falls through to the NODE ID — naming a skill one of those three
 would silently re-arm the LLM narrative path and break the NO-LLM contract. This
 team uses ``detect_negative`` / ``report_audit`` (non-colliding).
 """
@@ -62,9 +62,9 @@ _NO_CODE_GEN = {"escape_hatch": False, "custom_python": None}
 
 
 def _spec(
-    agent_id: str,
+    skill_id: str,
     name: str,
-    archetype: str,
+    skill_type: str,
     mission: str,
     inputs: list[dict],
     output: str,
@@ -72,11 +72,11 @@ def _spec(
     *,
     acceptance: list[dict] | None = None,
 ) -> dict:
-    """Assemble one agent_spec with the common boilerplate filled in."""
+    """Assemble one skill_spec with the common boilerplate filled in."""
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": name,
-        "archetype": archetype,
+        "skill_type": skill_type,
         "mission": mission,
         "inputs": inputs,
         "outputs": [{"name": output, "type": "table"}],
@@ -93,7 +93,7 @@ def _spec(
 
 
 # ── 1. ingest_a / ingest_b: fetch the recorded scan feed, drop blanks, cast qty ─
-# TRUE source agents (no upstream frame): each leads with a real ``fetch`` op
+# TRUE source skills (no upstream frame): each leads with a real ``fetch`` op
 # (source="recording") whose bytes are supplied deterministically from an embedded
 # snapshot (``USECASE4_FETCH_SNAPSHOTS``) — so a one-click live run needs NO upload
 # and the golden injects the SAME records. The cleaning (drop the blank footer, cast
@@ -137,8 +137,8 @@ _merge_feeds = _spec(
     "merge_feeds", "An Gộp Nguồn", "transform",
     "Gộp hai feed quét kho A+B thành một luồng (concat), kỳ vọng đúng 2 phần.",
     [
-        {"name": "feed_a", "type": "table", "source": "agent"},
-        {"name": "feed_b", "type": "table", "source": "agent"},
+        {"name": "feed_a", "type": "table", "source": "skill"},
+        {"name": "feed_b", "type": "table", "source": "skill"},
     ],
     "movements_raw",
     [{
@@ -152,7 +152,7 @@ _merge_feeds = _spec(
 _clean_movements = _spec(
     "clean_movements", "An Làm Sạch", "transform",
     "Làm sạch luồng nhập/xuất: bỏ dòng thiếu SKU, điền loại di chuyển còn trống.",
-    [{"name": "movements_raw", "type": "table", "source": "agent"}],
+    [{"name": "movements_raw", "type": "table", "source": "skill"}],
     "movements_clean",
     [{
         "id": "movements_clean", "kind": "transform", "input_ref": "movements_raw",
@@ -173,7 +173,7 @@ _clean_movements = _spec(
 _derive_sign = _spec(
     "derive_sign", "An Gắn Dấu", "transform",
     "Gắn dấu số lượng: nhập (+qty), xuất (-qty), để tổng hợp ra biến động ròng.",
-    [{"name": "movements_clean", "type": "table", "source": "agent"}],
+    [{"name": "movements_clean", "type": "table", "source": "skill"}],
     "movements_signed",
     [{
         "id": "movements_signed", "kind": "transform", "input_ref": "movements_clean",
@@ -191,7 +191,7 @@ _derive_sign = _spec(
 _aggregate_by_sku = _spec(
     "aggregate_by_sku", "An Tổng Hợp", "transform",
     "Tổng hợp theo SKU: biến động ròng (tổng số lượng có dấu) và số dòng di chuyển.",
-    [{"name": "movements_signed", "type": "table", "source": "agent"}],
+    [{"name": "movements_signed", "type": "table", "source": "skill"}],
     "sku_net",
     [{
         "id": "sku_net", "kind": "aggregate", "input_ref": "movements_signed",
@@ -225,8 +225,8 @@ _derive_expected = _spec(
     "derive_expected", "An Dự Tính", "transform",
     "Ghép biến động ròng với số dư đầu kỳ, tính số dư cuối kỳ kỳ vọng.",
     [
-        {"name": "sku_net", "type": "table", "source": "agent"},
-        {"name": "balance", "type": "table", "source": "agent"},
+        {"name": "sku_net", "type": "table", "source": "skill"},
+        {"name": "balance", "type": "table", "source": "skill"},
     ],
     "expected_table",
     [
@@ -254,7 +254,7 @@ _derive_expected = _spec(
 _detect_negative = _spec(
     "detect_negative", "An Cảnh Báo", "detect",
     "Phát hiện tồn kho âm: số dư cuối kỳ kỳ vọng nhỏ hơn 0 (xuất vượt tồn).",
-    [{"name": "expected_table", "type": "table", "source": "agent"}],
+    [{"name": "expected_table", "type": "table", "source": "skill"}],
     "negative_findings",
     [{
         "id": "negative_findings", "kind": "detect", "input_ref": "expected_table",
@@ -276,7 +276,7 @@ _detect_negative = _spec(
 _reconcile_closing = _spec(
     "reconcile_closing", "An Đối Chiếu", "reconcile",
     "Đối chiếu số dư cuối kỳ kỳ vọng với số dư đã khai báo theo SKU.",
-    [{"name": "expected_table", "type": "table", "source": "agent"}],
+    [{"name": "expected_table", "type": "table", "source": "skill"}],
     "recon",
     [
         {
@@ -312,7 +312,7 @@ _reconcile_closing = _spec(
 _compute_variance = _spec(
     "compute_variance", "An Lệch", "transform",
     "Tính chênh lệch số dư: kỳ vọng (closing_left) trừ đã khai báo (closing_right).",
-    [{"name": "recon", "type": "table", "source": "agent"}],
+    [{"name": "recon", "type": "table", "source": "skill"}],
     "variance_table",
     [{
         "id": "variance_table", "kind": "transform", "input_ref": "recon",
@@ -332,7 +332,7 @@ _compute_variance = _spec(
 _score_severity = _spec(
     "score_severity", "An Chấm Điểm", "evaluator",
     "Chấm điểm mức nghiêm trọng mỗi SKU: tồn âm (+2) và sai lệch số dư (+1).",
-    [{"name": "variance_table", "type": "table", "source": "agent"}],
+    [{"name": "variance_table", "type": "table", "source": "skill"}],
     "scored",
     [{
         "id": "scored", "kind": "transform", "input_ref": "variance_table",
@@ -365,7 +365,7 @@ _score_severity = _spec(
 _report_audit = _spec(
     "report_audit", "An Báo Cáo", "report",
     "Lập báo cáo kiểm kê: SKU, số dư kỳ vọng/khai báo, chênh lệch, mức nghiêm trọng.",
-    [{"name": "scored", "type": "table", "source": "agent"}],
+    [{"name": "scored", "type": "table", "source": "skill"}],
     "audit_report",
     [{
         "id": "audit_report", "kind": "report", "input_ref": "scored",
@@ -383,7 +383,7 @@ _report_audit = _spec(
 _approval_summary = _spec(
     "approval_summary", "An Phê Duyệt", "evaluator",
     "Tổng kết phê duyệt: số SKU kiểm, số SKU cần xử lý, tổng điểm nghiêm trọng.",
-    [{"name": "scored", "type": "table", "source": "agent"}],
+    [{"name": "scored", "type": "table", "source": "skill"}],
     "summary",
     [{
         "id": "summary", "kind": "aggregate", "input_ref": "scored",
@@ -399,9 +399,9 @@ _approval_summary = _spec(
 )
 
 
-#: The canonical >=10-agent usecase-4 team (single source of truth). The golden
+#: The canonical >=10-skill usecase-4 team (single source of truth). The golden
 #: fixture re-exports this exact list; the live seed compiles it.
-USECASE4_AGENT_SPECS: list[dict] = [
+USECASE4_SKILL_SPECS: list[dict] = [
     _ingest_a, _ingest_b, _merge_feeds, _clean_movements, _derive_sign,
     _aggregate_by_sku, _ingest_balance, _derive_expected, _detect_negative,
     _reconcile_closing, _compute_variance, _score_severity, _report_audit,
@@ -409,13 +409,13 @@ USECASE4_AGENT_SPECS: list[dict] = [
 ]
 
 
-def _node(agent_id: str, label: str) -> dict:
-    return {"id": agent_id, "data": {"label": label}}
+def _node(skill_id: str, label: str) -> dict:
+    return {"id": skill_id, "data": {"label": label}}
 
 
 #: The team graph (producer → consumer). See module docstring for the diagram.
 USECASE4_GRAPH: dict = {
-    "nodes": [_node(s["agent_id"], s["name"]) for s in USECASE4_AGENT_SPECS],
+    "nodes": [_node(s["skill_id"], s["name"]) for s in USECASE4_SKILL_SPECS],
     "edges": [
         {"source": "ingest_a", "target": "merge_feeds"},
         {"source": "ingest_b", "target": "merge_feeds"},
@@ -458,7 +458,7 @@ USECASE4_OWNER_ROLE = "finance.analyst"
 
 __all__ = [
     "DEFAULT_MOVEMENT_TYPE",
-    "USECASE4_AGENT_SPECS",
+    "USECASE4_SKILL_SPECS",
     "USECASE4_GRAPH",
     "USECASE4_SOURCE_A_RECORDS",
     "USECASE4_SOURCE_B_RECORDS",

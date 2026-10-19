@@ -49,6 +49,30 @@ is_test_file() {
   return 1
 }
 
+# Machine-generated output: its size is decided by the generator, not by a person,
+# and its drift already has a dedicated gate (`make contracts-check` regenerates and
+# diffs). A ratchet baseline would be WRONG here — generated output is allowed to grow
+# when the contract grows, so a baseline would turn every new endpoint into a red gate.
+is_generated_file() {
+  case "$1" in
+    contracts/generated/*|*/contracts/generated/*) return 0 ;;
+    *.gen.ts|*.gen.tsx|*_gen.py|*.generated.ts|*.generated.d.ts) return 0 ;;
+  esac
+  return 1
+}
+
+# Third-party / tooling trees that are not this repo's source: vendored deps and the
+# task-local virtualenvs (e.g. scripts/contracts/.venv from the codegen toolchain).
+# Scanning them produced ~150 phantom size BLOCKs in whole-repo mode, which made the
+# gate permanently red and therefore useless as a signal for real files.
+is_vendor_path() {
+  case "$1" in
+    */node_modules/*|*/.venv/*|*/__pycache__/*|*/.pytest_cache/*|*/.ruff_cache/*) return 0 ;;
+    */dist/*|*/build/*|*.min.js|*.min.css|*.map) return 0 ;;
+  esac
+  return 1
+}
+
 size_budget_for() {
   if is_test_file "$1"; then
     echo 800
@@ -65,6 +89,8 @@ baseline_loc_for() {
 check_file_size() {
   file="$1"
   [ -f "$file" ] || return 0
+  is_generated_file "$file" && return 0
+  is_vendor_path "$file" && return 0
   lines=$(wc -l < "$file" | tr -d ' ')
   budget=$(size_budget_for "$file")
   [ "$lines" -le "$budget" ] && return 0
@@ -76,6 +102,25 @@ check_file_size() {
     fail "$file ($lines LOC > $budget budget; no legacy baseline)"
   fi
   return 1
+}
+
+
+# ── T-20 legacy-name gate (R-2b) ─────────────────────────────────────────────
+# 0 v2 identifiers left in services/ + apps/, and 0 SQL renames in the migration
+# tree. Token list / allowlist / excluded trees all come from contracts/naming-map.json
+# (ONE source) via scripts/legacy_name_gate.py — see that file's docstring for the
+# `naming-ignore` escape hatch.
+naming_gate() {
+  gate_out="$(python3 scripts/legacy_name_gate.py "$@" 2>&1)" && gate_rc=0 || gate_rc=$?
+  if [ "$gate_rc" -eq 0 ]; then
+    pass "No v2 identifiers in services/ + apps/; no SQL rename in migrations"
+    return 0
+  fi
+  while IFS= read -r line; do
+    [ -n "$line" ] && fail "legacy name: $line"
+  done <<EOF
+$gate_out
+EOF
 }
 
 MODE="repo"
@@ -283,6 +328,12 @@ $STAGED_PY
 EOF
   [ "$boot_found" -gt 0 ] && WARNINGS=$((WARNINGS + boot_found)) || pass "Boot DB connects guarded (D-2)"
 
+  # ── 9. T-20 legacy-name gate (staged scope) ────────────────────────────────
+  echo "── Legacy Names (T-20) ──"
+  # No file list: the gate resolves the staged set itself (ACMR), so a staged
+  # .yaml/.json/.sh — which STAGED_SOURCE deliberately filters out — is still gated.
+  naming_gate --staged
+
   echo ""
   echo "═══════════════════════════════"
   if [ "$ERRORS" -gt 0 ]; then
@@ -306,7 +357,9 @@ echo "── File Size ──"
 oversized=0
 while IFS= read -r file; do
   if ! check_file_size "$file"; then oversized=$((oversized + 1)); fi
-done < <(find services/ scripts/ -type f \( -name "*.py" -o -name "*.ts" -o -name "*.tsx" \) -not -path "*/__pycache__/*" -not -path "*/node_modules/*")
+done < <(find services/ scripts/ -type f \( -name "*.py" -o -name "*.ts" -o -name "*.tsx" \) \
+         -not -path "*/__pycache__/*" -not -path "*/node_modules/*" -not -path "*/.venv/*" \
+         -not -path "*/dist/*" -not -path "*/build/*")
 [ "$oversized" -eq 0 ] && pass "All source files are within budget or legacy ceiling"
 
 # ── 2. Config scatter (os.environ.get outside config.py) ─────────────────────
@@ -433,6 +486,10 @@ EOF
 else
   pass "No hardcoded secrets detected"
 fi
+
+# ── 8. T-20 legacy-name gate (whole repo) ────────────────────────────────────
+echo "── Legacy Names (T-20) ──"
+naming_gate
 
 # ── Summary ──────────────────────────────────────────────────────────────────
 echo ""

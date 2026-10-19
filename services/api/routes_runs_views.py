@@ -8,7 +8,7 @@ and tests import. The run lifecycle (start/list/get/cancel/rerun) stays in
 routes_runs.py; shared accessors (_get_store/_s3_client/_s3_presign_client) are
 imported from it.
 
-TD-0058 (P2): the read/reporting endpoints (contributions, agent-work graph, audit
+TD-0058 (P2): the read/reporting endpoints (contributions, worker-work graph, audit
 export) moved VERBATIM to ``routes_runs_reports`` (a second router app.py also
 includes) to bring this route file under the 400-LOC budget. The tenant-gate helpers
 stay HERE because tests monkeypatch ``routes_runs_views._get_store`` /
@@ -57,7 +57,7 @@ def _artifact_get_object_params(row: dict, path_or_key: str) -> dict:
         "ResponseContentDisposition": _content_disposition(filename),
     }
 
-logger = logging.getLogger("agentops.api.routes_runs_views")
+logger = logging.getLogger("agentos.api.routes_runs_views")
 
 router = APIRouter(tags=["runs"])
 

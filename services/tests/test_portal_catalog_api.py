@@ -20,8 +20,8 @@ def clients(pg_store):
     served by the in-memory ``TestSessionVault`` (conftest monkeypatch), so the
     DB here backs app boot + audit only."""
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": "",
         "LLM_MOCK": "1",
     }
@@ -189,7 +189,7 @@ class TestPortalCatalog:
         assert "raced_slug" not in listed
 
     def test_add_gated_by_configured_role(self, clients, monkeypatch):
-        """R-9: when AGENTOPS_PORTAL_ADD_ROLE is set, a user lacking that role is denied
+        """R-9: when AGENTOS_PORTAL_ADD_ROLE is set, a user lacking that role is denied
         (403 PERMISSION_DENIED) and a user holding it succeeds — proving the ENV-driven
         gate is enforced at request time (default empty = any auth, covered elsewhere)."""
         import services.api.routes_portal_catalog as rpc

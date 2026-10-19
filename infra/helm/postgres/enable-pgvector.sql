@@ -1,7 +1,7 @@
 -- Track B (managed Postgres: AWS RDS / GCP CloudSQL) — one-time pgvector enable.
 --
 -- pgvector is NOT a trusted extension, so CREATE EXTENSION requires a privileged
--- role. On managed Postgres the app user (agentops) is usually NOT a superuser,
+-- role. On managed Postgres the app user (agentos) is usually NOT a superuser,
 -- so the knowledge-layer migration's `CREATE EXTENSION IF NOT EXISTS vector`
 -- will skip gracefully (logged) until this runs. Run ONCE per managed instance
 -- as a privileged role, then restart the app so the migration provisions the KB
@@ -12,7 +12,7 @@
 --   as the master user (has rds_superuser):
 --     psql "$RDS_ADMIN_URL" -f enable-pgvector.sql
 --   Optionally grant the app role so future CREATE/upgrades work without admin:
---     GRANT rds_superuser TO agentops;   -- run as master user, optional
+--     GRANT rds_superuser TO agentos;   -- run as master user, optional
 --
 -- GCP CloudSQL (PostgreSQL >= 14): pgvector is supported; connect as a user with
 --   the cloudsqlsuperuser role:

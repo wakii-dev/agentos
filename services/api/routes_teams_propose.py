@@ -1,4 +1,4 @@
-"""Team proposal — POST /v1/teams/{session_id}/propose.
+"""Team proposal — POST /teach/{session_id}/propose.
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The propose phase
 + its two helpers (``_analysis_input_hash`` idempotency key, ``_ensure_and_attach_specs``
@@ -8,7 +8,7 @@ routes_teams). Its router is included in ``app.py`` exactly like routes_teams_di
 teams-wizard-coherence P2a/P2b (preserved here byte-for-byte):
 * P2a convergence guard — an INTAKE-built proposal (``source == "intake"``) is
   AUTHORITATIVE: /propose returns it WITHOUT recomposing, regardless of hash drift.
-* P2b single-composer path — the classic lane is UNIFIED onto the ONE op→agent
+* P2b single-composer path — the classic lane is UNIFIED onto the ONE op→skill
   composer ``compose_team_from_analysis`` (no ``propose_team`` LLM decomposition).
 """
 from __future__ import annotations
@@ -30,9 +30,9 @@ from ._teams_helpers import (
     _emit_sse,
 )
 
-logger = logging.getLogger("agentops.api.routes_teams")
+logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/v1/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 def _analysis_input_hash(analysis: dict | None) -> str | None:
@@ -60,81 +60,81 @@ async def _ensure_and_attach_specs(
     store, session_id: str, sess: dict, team_proposal: dict,
     *, tenant_id: str, locale: str,
 ) -> list[dict]:
-    """R-1: guarantee every proposal card carries its ``agent_spec`` (root fix).
+    """R-1: guarantee every proposal card carries its ``skill_spec`` (root fix).
 
     Two responsibilities, both idempotent + best-effort (never fatal to /propose):
 
-    1. If ``sess.agent_specs`` is empty/None, run the SAME spec-generation step a
-       fresh propose runs (``generate_agent_specs`` over the EXISTING cached proposal
-       agents) and persist it. This fills specs WITHOUT re-running the LLM team
+    1. If ``sess.skill_specs`` is empty/None, run the SAME spec-generation step a
+       fresh propose runs (``generate_skill_specs`` over the EXISTING cached proposal
+       skills) and persist it. This fills specs WITHOUT re-running the LLM team
        proposal — the proposed team is unchanged (idempotency of the propose cache
        is preserved; only the missing SPEC sub-step runs).
-    2. ALWAYS attach each generated spec to its proposal-card agent (matching the raw
-       agent id OR its canonical slug ``slug_agent_id(id, "agent")``) and persist the
+    2. ALWAYS attach each generated spec to its proposal-card skill (matching the raw
+       skill id OR its canonical slug ``slug_skill_id(id, "skill")``) and persist the
        updated ``team_proposal``. So every propose response — cached or fresh —
-       returns agents that embed ``agent_spec`` and the session's ``agent_specs`` is
-       populated, which is what unblocks GET/PATCH /{session}/agents/{id}/spec.
+       returns skills that embed ``skill_spec`` and the session's ``skill_specs`` is
+       populated, which is what unblocks GET/PATCH /{session}/workers/{id}/spec.
 
     A spec-generation failure is logged at WARNING (NOT swallowed silently) and the
     function returns whatever specs already exist (possibly empty) — the activate/run
     gate then fails loud rather than letting a stepless workflow silently no-op.
 
-    Returns the (possibly newly generated) flat ``agent_specs`` list.
+    Returns the (possibly newly generated) flat ``skill_specs`` list.
     """
-    from services.runtime.specs.ids import slug_agent_id
-    from services.runtime.ai.spec_generator import _NON_OP_ARCHETYPES
+    from services.runtime.specs.ids import slug_skill_id
+    from services.runtime.ai.spec_generator import _NON_OP_SKILL_TYPES
 
-    specs = sess.get("agent_specs") or []
-    # Regenerate when the spec list is empty OR INCOMPLETE — a proposal agent that
-    # should have a spec (i.e. NOT a non-op approval/notify/orchestrate archetype) whose
-    # id (raw or canonical slug) is absent from agent_specs is missing its spec (e.g. a
-    # transform/form_upload agent the first propose rejected). Healing only the
-    # all-empty case left such sessions permanently broken — the agent's Đặc tả tab
+    specs = sess.get("skill_specs") or []
+    # Regenerate when the spec list is empty OR INCOMPLETE — a proposal skill that
+    # should have a spec (i.e. NOT a non-op approval/notify/orchestrate skill_type) whose
+    # id (raw or canonical slug) is absent from skill_specs is missing its spec (e.g. a
+    # transform/form_upload skill the first propose rejected). Healing only the
+    # all-empty case left such sessions permanently broken — the skill's Đặc tả tab
     # 404'd and "Tạo lại đặc tả" was a no-op because this short-circuited.
-    _have = {s["agent_id"] for s in specs if isinstance(s, dict) and s.get("agent_id")}
+    _have = {s["skill_id"] for s in specs if isinstance(s, dict) and s.get("skill_id")}
     _missing = any(
-        (a.get("archetype") or "").lower() not in _NON_OP_ARCHETYPES
+        (a.get("skill_type") or "").lower() not in _NON_OP_SKILL_TYPES
         and a.get("id") not in _have
-        and slug_agent_id(a.get("id") or "", "agent") not in _have
-        for a in (team_proposal.get("agents") or [])
+        and slug_skill_id(a.get("id") or "", "skill") not in _have
+        for a in (team_proposal.get("skills") or [])
     )
     if not specs or _missing:
         try:
-            from services.runtime.ai.spec_generator import generate_agent_specs
+            from services.runtime.ai.spec_generator import generate_skill_specs
             spec_result = await asyncio.to_thread(
-                generate_agent_specs, sess.get("analysis") or {}, team_proposal,
+                generate_skill_specs, sess.get("analysis") or {}, team_proposal,
                 tenant_id=tenant_id, session_id=session_id, locale=locale,
             )
             if spec_result.get("ok"):
-                specs = spec_result["data"]["agent_specs"]
+                specs = spec_result["data"]["skill_specs"]
             else:
                 logger.warning(
-                    "Agent-spec generation produced no valid specs for session %s "
+                    "Worker-spec generation produced no valid specs for session %s "
                     "(cached propose path); rejected=%s",
                     session_id, spec_result.get("rejected"),
                 )
         except Exception as exc:  # noqa: BLE001 — spec-gen must never 500 /propose
             logger.warning(
-                "Agent-spec generation failed (non-fatal) for session %s: %s",
+                "Worker-spec generation failed (non-fatal) for session %s: %s",
                 session_id, exc,
             )
 
     # ALWAYS (re)attach embedded specs to the proposal cards, even when the flat
     # list already existed — a resumed/cached proposal may have lost its embedded
-    # agent_spec while sess.agent_specs survived. Match raw id OR canonical slug.
+    # skill_spec while sess.skill_specs survived. Match raw id OR canonical slug.
     if specs:
-        by_id = {s["agent_id"]: s for s in specs if isinstance(s, dict) and s.get("agent_id")}
+        by_id = {s["skill_id"]: s for s in specs if isinstance(s, dict) and s.get("skill_id")}
         attached = False
-        for a in team_proposal.get("agents", []) or []:
+        for a in team_proposal.get("skills", []) or []:
             aid = a.get("id")
-            spec = by_id.get(aid) or by_id.get(slug_agent_id(aid, "agent"))
-            if spec is not None and a.get("agent_spec") is not spec:
-                a["agent_spec"] = spec
+            spec = by_id.get(aid) or by_id.get(slug_skill_id(aid, "skill"))
+            if spec is not None and a.get("skill_spec") is not spec:
+                a["skill_spec"] = spec
                 attached = True
         # Persist when we generated specs OR re-attached an embedded spec — keeps the
         # session SoT (flat list + embedded cards) consistent for the spec endpoints.
-        if attached or not (sess.get("agent_specs") or []):
-            store.update(session_id, team_proposal=team_proposal, agent_specs=specs)
+        if attached or not (sess.get("skill_specs") or []):
+            store.update(session_id, team_proposal=team_proposal, skill_specs=specs)
 
     return specs
 
@@ -163,8 +163,8 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
 
     # Task 2.2 (defence in depth): idempotent propose. If a proposal already exists
     # AND its stored input hash matches the current analysis hash, the proposal is
-    # current — return the cached {agents, new_types_needed, orchestration} WITHOUT
-    # invoking any LLM (propose_team / design_orchestration / generate_agent_specs).
+    # current — return the cached {skills, new_types_needed, orchestration} WITHOUT
+    # invoking any LLM (propose_team / design_orchestration / generate_skill_specs).
     # This stops a re-entered recruit + "Tiếp" from overwriting directive edits even
     # if the FE proposeStale guard is bypassed. Fail toward RECOMPUTE on any doubt:
     # a missing/garbled hash, or a hash that no longer matches, falls through to the
@@ -173,23 +173,23 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
     cached_proposal = sess.get("team_proposal")
     stored_hash = sess.get("proposal_input_hash")
     # Convergence guard (teams-wizard-coherence P2a/P2b): BOTH lanes now compose
-    # op→agent teams DETERMINISTICALLY (op-derived, role-named via resolve_persona) — the
+    # op→skill teams DETERMINISTICALLY (op-derived, role-named via resolve_persona) — the
     # structured intake via build_from_mapped, the classic analysis via
     # compose_team_from_analysis. An INTAKE-built team is AUTHORITATIVE: /propose must
     # NEVER overwrite it, REGARDLESS of proposal_input_hash drift (the hash is keyed on
     # `analysis`, which an intake team may not share / may have changed independently of
     # the built op-chain) — this fixes the reported overwrite bug. The hash-match path
     # below is the CLASSIC idempotency cache (a same-analysis re-propose returns the cached
-    # op-derived team without recomposing); P2b unified the two composers onto ONE op→agent
+    # op-derived team without recomposing); P2b unified the two composers onto ONE op→skill
     # builder, so the only branch is the op-SOURCE selection here at ingestion.
     _is_intake_built = bool(
         cached_proposal
-        and cached_proposal.get("agents")
+        and cached_proposal.get("skills")
         and cached_proposal.get("source") == "intake"
     )
     _hash_cache_hit = bool(
         cached_proposal
-        and cached_proposal.get("agents")
+        and cached_proposal.get("skills")
         and isinstance(stored_hash, str)
         and current_hash is not None
         and stored_hash == current_hash
@@ -200,8 +200,8 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
                                       tenant_id=tenant_id)
         # R-1 root fix: the short-circuit MUST NOT re-run the team proposal (idempotency
         # — a prior fix), but it MUST still guarantee specs are present. Ensure-and-attach
-        # over the EXISTING cached agents fills sess.agent_specs when it was missing (the
-        # latent bug that 404'd every agent's spec tab) and re-embeds each spec onto its
+        # over the EXISTING cached skills fills sess.skill_specs when it was missing (the
+        # latent bug that 404'd every skill's spec tab) and re-embeds each spec onto its
         # card — WITHOUT changing the proposed team. For an INTAKE team the specs already
         # exist (built deterministically), so this is idempotent (never invokes the LLM).
         locale = request.headers.get("accept-language", "")[:2] or "vi"
@@ -215,7 +215,7 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
             "parallel_groups": cached_graph.get("parallel_groups", []),
         }
         return {"ok": True, "data": {
-            "agents": cached_proposal["agents"],
+            "skills": cached_proposal["skills"],
             "new_types_needed": cached_proposal.get("new_types_needed", []),
             "orchestration": orchestration,
         }}
@@ -223,19 +223,24 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
     _emit_sse(session_id, "phase_start", {"phase": "propose", "session_id": session_id})
 
     # teams-wizard-coherence P2b: the classic propose path is UNIFIED onto the ONE
-    # op→agent composer (Option A). ``compose_team_from_analysis`` deterministically turns
-    # the analysis into a BUILDABLE canonical op-chain → op-derived, role-named agents
+    # op→skill composer (Option A). ``compose_team_from_analysis`` deterministically turns
+    # the analysis into a BUILDABLE canonical op-chain → op-derived, role-named skills
     # (resolve_persona — the ONE naming SoT), provenance ``entry_mode='analysis'``, the SAME
     # source/report factories + runnable-definition gate the structured intake uses. This
     # RETIRES propose_team (LLM decomposition + random naming) + the synthesize
-    # agent-attachment for this path (no second composition path; no LLM here). The op-SOURCE
+    # skill-attachment for this path (no second composition path; no LLM here). The op-SOURCE
     # is the ONLY branch (intake.transforms vs analysis); there is no ``if intake else
     # classic`` downstream.
+    from services.runtime.ai.sample_source_binding import read_uploaded_samples
     from services.runtime.ai.team_compose import compose_team_from_analysis
     locale = request.headers.get("accept-language", "")[:2] or "vi"
     result = await asyncio.to_thread(
         compose_team_from_analysis, sess["analysis"],
         tenant_id=tenant_id, name=sess.get("name") or "", locale=locale,
+        # AD-5: compose against the files the user already uploaded, exactly as the chat
+        # ``build_team`` tool does — one behaviour for both build entries, so a team
+        # proposed here joins on a real column too.
+        samples=read_uploaded_samples(sess),
     )
     if not result.get("ok"):
         # The runnable-definition builder + contract gate REFUSED — surface the friendly
@@ -275,15 +280,15 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
         "parallel_groups": current_graph.get("parallel_groups", []),
     }
     team_proposal = {
-        "agents": data["agents"],
+        "skills": data["skills"],
         "new_types_needed": data["new_types_needed"],
         "orchestration": orchestration,
     }
     from ._teams_trial_binding import bind_recordings_into_proposal
     bind_recordings_into_proposal(team_proposal, team_session_id=session_id,
                                   tenant_id=tenant_id)
-    # Persist the op-derived team AS-BUILT: the proposal (agents embed their agent_spec),
-    # the flat agent_specs SoT, the graph, and a reset trial_status (a freshly composed
+    # Persist the op-derived team AS-BUILT: the proposal (skills embed their skill_spec),
+    # the flat skill_specs SoT, the graph, and a reset trial_status (a freshly composed
     # team invalidates any prior trial verdict). The idempotency hash keys on the analysis
     # (the canonical chain is DERIVED from it deterministically), so a re-propose with the
     # same analysis short-circuits to this cached team.
@@ -295,13 +300,13 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
     def build_patch(fresh: dict) -> tuple[dict, list[str]]:
         if _analysis_input_hash(fresh.get("analysis")) != expected_analysis_hash:
             raise DraftInvariantError("analysis changed while the team was being proposed")
-        assert_membership_coherent(current_graph, data["agent_specs"], team_proposal)
+        assert_membership_coherent(current_graph, data["skill_specs"], team_proposal)
         return {
             "team_proposal": team_proposal,
-            "agent_specs": data["agent_specs"],
+            "skill_specs": data["skill_specs"],
             "current_graph": current_graph,
             "proposal_input_hash": expected_analysis_hash,
-        }, ["team_proposal", "agent_specs", "current_graph"]
+        }, ["team_proposal", "skill_specs", "current_graph"]
 
     try:
         receipt = mutate_draft(
@@ -325,7 +330,7 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
     _emit_sse(session_id, "phase_complete", {"phase": "propose", "session_id": session_id})
 
     return {"ok": True, "data": {
-        "agents": team_proposal["agents"],
+        "skills": team_proposal["skills"],
         "new_types_needed": team_proposal["new_types_needed"],
         "orchestration": orchestration,
     }}

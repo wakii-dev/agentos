@@ -36,8 +36,8 @@ OTHER_TENANT = "long_chau"
 OWNER = "finance.lead"
 
 GREEN_MODE_B = {"overall_status": "pass", "mode": "real_end_to_end",
-                "real_pass": True, "any_simulated": False, "agents": []}
-STALE_ROWS = [{"agent_id": "a1", "agent_name": "An Khánh", "status": "fail",
+                "real_pass": True, "any_simulated": False, "skills": []}
+STALE_ROWS = [{"skill_id": "a1", "skill_name": "An Khánh", "status": "fail",
                "duration_ms": 12, "output_summary": "cột thiếu"}]
 
 
@@ -46,7 +46,7 @@ def _pg_dsn() -> str:
 
     dsn = get_db_url()
     if not dsn.startswith(("postgresql://", "postgres://")):
-        pytest.fail("PG-only suite: AGENTOPS_DB_URL must be a postgresql:// DSN")
+        pytest.fail("PG-only suite: AGENTOS_DB_URL must be a postgresql:// DSN")
     return dsn
 
 
@@ -207,7 +207,7 @@ class TestNoVerdictTransition:
 
 class TestNotReadyTransition:
     LATEST = {"overall_status": "not_ready", "mode": "real_end_to_end",
-              "real_pass": False, "any_simulated": False, "not_ready": True, "agents": []}
+              "real_pass": False, "any_simulated": False, "not_ready": True, "skills": []}
 
     def test_not_ready_clears_rows_and_the_stale_green_atomically(self):
         store = _store()
@@ -266,7 +266,7 @@ class TestExecutedTransition:
         store = _store()
         sid = store.create_session(TENANT, owner=OWNER, name="n")
         token = store.begin_trial(sid, TENANT)
-        rows = [{"agent_id": "a1", "status": "pass"}]
+        rows = [{"skill_id": "a1", "status": "pass"}]
         store.complete_trial(sid, TENANT, generation=token.generation, run_id=token.run_id,
                              summary=GREEN_MODE_B, mode_key="mode_b", results=rows)
         blob = store.get(sid)
@@ -284,7 +284,7 @@ class TestExecutedTransition:
         sid = store.create_session(TENANT, owner=OWNER, name="n")
         token = store.begin_trial(sid, TENANT)
         mode_a = {"overall_status": "simulated", "mode": "sample",
-                  "real_pass": False, "any_simulated": True, "agents": []}
+                  "real_pass": False, "any_simulated": True, "skills": []}
         _inject(sid, {"trial_status": {"mode_a": mode_a}})
         store.complete_trial(sid, TENANT, generation=token.generation, run_id=token.run_id,
                              summary=GREEN_MODE_B, mode_key="mode_b", results=[])
@@ -418,7 +418,7 @@ class TestFailLoud:
             TeamsSessionStore(dsn)
 
     def test_a_blank_configured_dsn_cannot_produce_a_store(self):
-        """The silent-fallback case that mattered most: an unset ``AGENTOPS_DB_URL``
+        """The silent-fallback case that mattered most: an unset ``AGENTOS_DB_URL``
         used to yield a process-local in-memory store and lose every draft on restart.
         It now raises at construction. (``TeamsSessionStore("")`` means "read the
         configured DSN", so the blank case must be exercised through config.)"""

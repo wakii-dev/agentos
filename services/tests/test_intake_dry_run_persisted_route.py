@@ -26,7 +26,7 @@ class _Store:
 
 def _run(monkeypatch, *, mutate_during_run: bool,
          gate_ok: bool = True, prior_gate: bool = False) -> tuple[dict, dict]:
-    definition = {"steps": [{"id": "a", "config": {"agent_spec": {
+    definition = {"steps": [{"id": "a", "config": {"skill_spec": {
         "operations": [{"kind": "derive", "params": {"column": "x"}}],
     }}}]}
     data = {"name": "Team", "intake_spec": {
@@ -53,7 +53,7 @@ def _run(monkeypatch, *, mutate_during_run: bool,
             store.data["intake_spec"] = {
                 **store.data["intake_spec"], "source_sample_revision": 2,
             }
-        return {"ok": True, "overall_status": "pass", "per_agent": []}
+        return {"ok": True, "overall_status": "pass", "per_skill": []}
 
     monkeypatch.setattr(route, "dry_run_persisted_samples", run_samples)
     monkeypatch.setattr(route, "_dry_run_persist_updates", lambda *_args: (

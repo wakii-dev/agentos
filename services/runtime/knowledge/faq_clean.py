@@ -337,7 +337,7 @@ def _resolve_dsn(cli_dsn: str | None) -> str:
 
     dsn = get_db_url()
     if not dsn:
-        raise SystemExit("faq_clean: no DSN (pass --dsn or set AGENTOPS_DB_URL)")
+        raise SystemExit("faq_clean: no DSN (pass --dsn or set AGENTOS_DB_URL)")
     return dsn
 
 
@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tenant", help="limit to one tenant (default: all in kb_faq)")
     parser.add_argument("--status", default="published",
                         help="FAQ status to clean (default: published)")
-    parser.add_argument("--dsn", help="Postgres DSN (default: AGENTOPS_DB_URL)")
+    parser.add_argument("--dsn", help="Postgres DSN (default: AGENTOS_DB_URL)")
     args = parser.parse_args(argv)
     apply = bool(args.apply)
 

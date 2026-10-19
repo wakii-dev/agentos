@@ -1,0 +1,240 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Product funnel R-29 / T-40 (closes board P0 B-P0-6): the six agentos_* product metrics P-1..P-5 with their acceptance targets. Source: the ProductFunnelCollector in services/runtime/metrics/product_funnel_exporter.py, scraped from the API /metrics. A metric whose source does not exist yet emits NO sample (the panel reads 'No data') instead of a fabricated 0 — the funnel baseline P-6/P-7 is captured by scripts/measure-product-funnel.py, not by this dashboard.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "title": "P-1 · Máy liên kết hoạt động/tuần (mục tiêu ≥ 60 % cohort)",
+      "description": "agentos_edge_devices_active_weekly — edge_devices.status='active' có last_seen_at trong 7 ngày. Series là SỐ MÁY; đặt biến $cohort_size để quy ra tỉ lệ (cohort pilot do B chốt, OQ-25).",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        {
+          "expr": "sum(agentos_edge_devices_active_weekly{tenant=~\"$tenant\"}) / $cohort_size",
+          "legendFormat": "tỉ lệ cohort",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0.6 }
+            ]
+          }
+        }
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" }
+    },
+    {
+      "id": 2,
+      "title": "P-2 · Time-to-first-published-workflow p50 (mục tiêu ≤ 30 phút)",
+      "description": "agentos_time_to_first_workflow_seconds — histogram. Cho tới khi T-15 tạo bảng intent_event, số này là PROXY tính từ workflows.created_at (nhãn proxy ghi trong báo cáo của scripts/measure-product-funnel.py).",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum by (le) (agentos_time_to_first_workflow_seconds_bucket{tenant=~\"$tenant\"}))",
+          "legendFormat": "p50",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.9, sum by (le) (agentos_time_to_first_workflow_seconds_bucket{tenant=~\"$tenant\"}))",
+          "legendFormat": "p90",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1800 }
+            ]
+          },
+          "custom": { "thresholdsStyle": { "mode": "line" } }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "P-3 · Issue / 100 ca làm (mục tiêu: giảm 2 tuần liên tiếp)",
+      "description": "agentos_issues_per_100_runs — issues ÷ runs × 100 trong 7 ngày. Mục tiêu R-29 là XU HƯỚNG giảm sau khi 'Báo sai' (R-23) chạy, không phải một mức tuyệt đối ⇒ panel là timeseries, không phải stat.",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        {
+          "expr": "agentos_issues_per_100_runs{tenant=~\"$tenant\"}",
+          "legendFormat": "{{tenant}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 } }
+    },
+    {
+      "id": 4,
+      "title": "P-4a · Ca làm có ≥1 bước máy (mục tiêu ≥ 30 %)",
+      "description": "agentos_runs_with_device_step_ratio — runs có ≥1 run_steps.device_id IS NOT NULL ÷ tổng runs. 'No data' = chưa có ca làm nào trong cửa sổ (KHÔNG phải 0 %).",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        {
+          "expr": "agentos_runs_with_device_step_ratio{tenant=~\"$tenant\"}",
+          "legendFormat": "{{tenant}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 0.3 }
+            ]
+          }
+        }
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" }
+    },
+    {
+      "id": 5,
+      "title": "P-4b · Bước máy kết thúc degraded (mục tiêu < 10 %)",
+      "description": "agentos_edge_steps_degraded_ratio — run_steps(device_id IS NOT NULL).status='degraded' ÷ tổng bước máy. Chỉ tính trên bước THỰC SỰ nhắm vào máy người dùng, nên tenant không dùng edge sẽ hiện 'No data' chứ không phải 0 % đẹp giả.",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        {
+          "expr": "agentos_edge_steps_degraded_ratio{tenant=~\"$tenant\"}",
+          "legendFormat": "{{tenant}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 0.1 }
+            ]
+          }
+        }
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" }
+    },
+    {
+      "id": 6,
+      "title": "P-5 · Tỉ lệ clarify (mục tiêu ≤ 15 %)",
+      "description": "agentos_intent_clarify_ratio — intent_event.decision='clarify' ÷ tổng lượt. Cho tới khi T-15 tạo bảng intent_event, số này là PROXY trên kb_message.verdict ∈ (needs_scope, needs_clarify).",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 7 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        {
+          "expr": "agentos_intent_clarify_ratio{tenant=~\"$tenant\"}",
+          "legendFormat": "{{tenant}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 0.15 }
+            ]
+          }
+        }
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" }
+    },
+    {
+      "id": 7,
+      "title": "Sức khoẻ phép đo — tuổi cache + lỗi scrape",
+      "description": "agentos_product_funnel_cache_age_seconds / agentos_product_funnel_scrape_errors_total. Phép đo được cache 300 s; tuổi cache leo thang HOẶC counter lỗi tăng ⇒ mọi panel trên đang đọc số cũ. Đây là cách staleness hiện ra thay vì im lặng.",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        {
+          "expr": "agentos_product_funnel_cache_age_seconds",
+          "legendFormat": "tuổi cache (s)",
+          "refId": "A"
+        },
+        {
+          "expr": "increase(agentos_product_funnel_scrape_errors_total[15m])",
+          "legendFormat": "lỗi đo / 15 phút",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 } }
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["product-funnel", "r-29", "t-40", "b-p0-6"],
+  "templating": {
+    "list": [
+      {
+        "name": "tenant",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "mimir" },
+        "query": "label_values(agentos_edge_devices_active_weekly, tenant)",
+        "includeAll": true,
+        "allValue": ".*",
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "cohort_size",
+        "label": "Cỡ cohort pilot (OQ-25)",
+        "type": "textbox",
+        "query": "10",
+        "current": { "text": "10", "value": "10" },
+        "description": "Mẫu số của P-1. Là đầu vào của người vận hành, không đọc từ DB — đổi cohort không cần đo lại."
+      }
+    ]
+  },
+  "time": { "from": "now-30d", "to": "now" },
+  "title": "Product Funnel (R-29)",
+  "uid": "agentos-product-funnel"
+}

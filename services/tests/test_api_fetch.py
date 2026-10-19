@@ -12,8 +12,8 @@ Covers the new/changed runtime code:
     (httpx.AsyncClient monkeypatched globally — ALL HTTP, incl. the oauth2/login token
     POSTs, goes through ``client.stream`` returning an async-CM with ``status_code`` +
     ``aiter_bytes``), ``resolve_api_fetch_data``.
-  * ``services.runtime.ai._intake_build_parts.build_api_agent`` + the intake builder
-    ``build_from_mapped`` — an api source now BUILDS a runnable fetch agent.
+  * ``services.runtime.ai._intake_build_parts.build_api_skill`` + the intake builder
+    ``build_from_mapped`` — an api source now BUILDS a runnable fetch skill.
 
 All deterministic, no network: httpx is monkeypatched (respx is not installed); the
 vault is a tiny in-memory stub (no Postgres SessionVault needed).
@@ -26,15 +26,15 @@ import pytest
 
 
 # ════════════════════════════════════════════════════════════════════════════
-# FAKE in-memory vault stub — implements only put/get/bind_agent over a dict.
+# FAKE in-memory vault stub — implements only put/get/bind_worker over a dict.
 # Mirrors the SessionVault surface api_credentials wraps (key, bytes, actor,
 # source_system, ttl_seconds, tenant_id) + the access-control denial contract.
 # ════════════════════════════════════════════════════════════════════════════
 
 
 class FakeVault:
-    """Minimal SessionVault double: put/get/bind_agent over a dict. ``get`` enforces
-    the same tenant gate + agent-binding the real vault does so authz-propagation tests
+    """Minimal SessionVault double: put/get/bind_worker over a dict. ``get`` enforces
+    the same tenant gate + skill-binding the real vault does so authz-propagation tests
     are honest; ``expired`` flips a stored row to raise the ``expired`` PermissionError."""
 
     def __init__(self):
@@ -49,7 +49,7 @@ class FakeVault:
             "expired": False,
         }
 
-    def get(self, key, *, tenant_id=None, caller_kind="human", caller_agent_id=None,
+    def get(self, key, *, tenant_id=None, caller_kind="human", caller_worker_id=None,
             actor=None, roles=None, is_admin=False, **_):
         row = self.rows.get(key)
         if not row:
@@ -59,14 +59,14 @@ class FakeVault:
         if tenant_id is not None and row["tenant_id"] != tenant_id:
             raise PermissionError("tenant mismatch")
         if caller_kind == "service":
-            if not caller_agent_id or caller_agent_id not in self.bindings.get(key, set()):
-                raise PermissionError("session not bound to this agent")
+            if not caller_worker_id or caller_worker_id not in self.bindings.get(key, set()):
+                raise PermissionError("session not bound to this skill")
         if row["expired"]:
             raise PermissionError("session expired")
         return row["value"]
 
-    def bind_agent(self, key, agent_id, *, bound_by=None):
-        self.bindings.setdefault(key, set()).add(agent_id)
+    def bind_worker(self, key, skill_id, *, bound_by=None):
+        self.bindings.setdefault(key, set()).add(skill_id)
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -83,39 +83,39 @@ class TestApiCredentials:
         assert api_secret_key("", "", "token") == "api_cred:__legacy__:op:token"
         assert api_secret_key("  fptshop ", " ag.op ", " token ") == "api_cred:fptshop:ag.op:token"
 
-    def test_put_returns_key_stores_bytes_binds_agent(self):
+    def test_put_returns_key_stores_bytes_binds_skill(self):
         from services.runtime.api_credentials import api_secret_key, put_api_secret
 
         v = FakeVault()
         ref = put_api_secret(
             v, tenant_id="fptshop", op_ref="ag.op", kind="token",
-            secret="S3CRET", agent_id="ag", actor="alice")
+            secret="S3CRET", worker_id="ag", actor="alice")
         assert ref == api_secret_key("fptshop", "ag.op", "token")
         # stored ENCODED (bytes), with the tenant + source_system tagged.
         row = v.rows[ref]
         assert row["value"] == b"S3CRET"
         assert row["tenant_id"] == "fptshop"
         assert row["source_system"] == "api"
-        # the agent is bound to the key (service-caller access-control).
+        # the skill is bound to the key (service-caller access-control).
         assert "ag" in v.bindings[ref]
 
-    def test_put_no_agent_skips_binding(self):
+    def test_put_no_skill_skips_binding(self):
         from services.runtime.api_credentials import put_api_secret
 
         v = FakeVault()
         ref = put_api_secret(v, tenant_id="fptshop", op_ref="ag.op", kind="token",
                              secret="x", actor="alice")
-        assert ref not in v.bindings  # no agent_id → no binding
+        assert ref not in v.bindings  # no skill_id → no binding
 
     def test_load_round_trips(self):
         from services.runtime.api_credentials import load_api_secret, put_api_secret
 
         v = FakeVault()
         put_api_secret(v, tenant_id="fptshop", op_ref="ag.op", kind="token",
-                       secret="rt-secret", agent_id="ag", actor="alice")
+                       secret="rt-secret", worker_id="ag", actor="alice")
         got = load_api_secret(
             v, tenant_id="fptshop", op_ref="ag.op", kind="token",
-            caller_kind="service", caller_agent_id="ag")
+            caller_kind="service", caller_worker_id="ag")
         assert got == "rt-secret"
 
     def test_load_returns_none_on_missing_row(self):
@@ -124,22 +124,22 @@ class TestApiCredentials:
         v = FakeVault()
         got = load_api_secret(
             v, tenant_id="fptshop", op_ref="ag.op", kind="token",
-            caller_kind="service", caller_agent_id="ag")
+            caller_kind="service", caller_worker_id="ag")
         assert got is None
 
     def test_load_api_secret_propagates_permission_error(self):
-        # An access-control denial (unbound agent / expired) must PROPAGATE — only the
+        # An access-control denial (unbound skill / expired) must PROPAGATE — only the
         # missing-row case returns None. (A wrong tenant is a DIFFERENT vault key, so it
         # is a missing-row, not an authz denial — see test_load_wrong_tenant_is_missing.)
         from services.runtime.api_credentials import load_api_secret, put_api_secret
 
         v = FakeVault()
         put_api_secret(v, tenant_id="fptshop", op_ref="ag.op", kind="token",
-                       secret="x", agent_id="ag", actor="alice")
-        # agent NOT bound → PermissionError propagates.
+                       secret="x", worker_id="ag", actor="alice")
+        # skill NOT bound → PermissionError propagates.
         with pytest.raises(PermissionError):
             load_api_secret(v, tenant_id="fptshop", op_ref="ag.op", kind="token",
-                            caller_kind="service", caller_agent_id="other_agent")
+                            caller_kind="service", caller_worker_id="other_skill")
         # an expired row → the vault raises "expired"; load_api_secret PROPAGATES it
         # (unlike load_cached_token which swallows it).
         from services.runtime.api_credentials import api_secret_key
@@ -147,7 +147,7 @@ class TestApiCredentials:
         v.rows[api_secret_key("fptshop", "ag.op", "token")]["expired"] = True
         with pytest.raises(PermissionError):
             load_api_secret(v, tenant_id="fptshop", op_ref="ag.op", kind="token",
-                            caller_kind="service", caller_agent_id="ag")
+                            caller_kind="service", caller_worker_id="ag")
 
     def test_load_wrong_tenant_is_missing_row(self):
         # The tenant is part of the vault key, so a wrong-tenant lookup targets a key
@@ -156,10 +156,10 @@ class TestApiCredentials:
 
         v = FakeVault()
         put_api_secret(v, tenant_id="fptshop", op_ref="ag.op", kind="token",
-                       secret="x", agent_id="ag", actor="alice")
+                       secret="x", worker_id="ag", actor="alice")
         assert load_api_secret(
             v, tenant_id="long_chau", op_ref="ag.op", kind="token",
-            caller_kind="service", caller_agent_id="ag") is None
+            caller_kind="service", caller_worker_id="ag") is None
 
     def test_cache_access_token_round_trips_with_ttl(self):
         from services.runtime.api_credentials import (
@@ -168,12 +168,12 @@ class TestApiCredentials:
         v = FakeVault()
         ref = cache_access_token(
             v, tenant_id="fptshop", op_ref="ag.op", token="minted", ttl_seconds=120,
-            agent_id="ag", actor="svc")
+            worker_id="ag", actor="svc")
         assert ref == api_secret_key("fptshop", "ag.op", "access_token")
         assert v.rows[ref]["ttl_seconds"] == 120
         assert "ag" in v.bindings[ref]
         got = load_cached_token(v, tenant_id="fptshop", op_ref="ag.op",
-                                caller_kind="service", caller_agent_id="ag")
+                                caller_kind="service", caller_worker_id="ag")
         assert got == "minted"
 
     def test_cache_access_token_clamps_ttl_to_at_least_one(self):
@@ -189,7 +189,7 @@ class TestApiCredentials:
 
         v = FakeVault()
         assert load_cached_token(v, tenant_id="fptshop", op_ref="ag.op",
-                                 caller_kind="service", caller_agent_id="ag") is None
+                                 caller_kind="service", caller_worker_id="ag") is None
 
     def test_load_cached_token_swallows_permission_error(self):
         # The cache is non-authoritative — ANY vault denial (incl. expired) means
@@ -198,14 +198,14 @@ class TestApiCredentials:
 
         v = FakeVault()
         ref = cache_access_token(v, tenant_id="fptshop", op_ref="ag.op",
-                                 token="t", ttl_seconds=60, agent_id="ag")
+                                 token="t", ttl_seconds=60, worker_id="ag")
         v.rows[ref]["expired"] = True  # vault.get will raise PermissionError("expired")
         got = load_cached_token(v, tenant_id="fptshop", op_ref="ag.op",
-                                caller_kind="service", caller_agent_id="ag")
+                                caller_kind="service", caller_worker_id="ag")
         assert got is None  # swallowed, not raised
         # wrong tenant also swallowed.
         assert load_cached_token(v, tenant_id="other", op_ref="ag.op",
-                                 caller_kind="service", caller_agent_id="ag") is None
+                                 caller_kind="service", caller_worker_id="ag") is None
 
     def test_empty_secret_rejected(self):
         from services.runtime.api_credentials import put_api_secret
@@ -250,7 +250,7 @@ class TestCanonicalFetchParamsApi:
             "timeout_seconds": 45,
             "auth": {"type": "bearer", "secret_ref": "api_cred:fptshop:ag.op:token"},
         }
-        out = canonical_fetch_params("api", agent_id="ag", prior=prior)
+        out = canonical_fetch_params("api", skill_id="ag", prior=prior)
         assert out["source"] == "api"
         assert out["url"] == "https://x.test/api"
         assert out["method"] == "POST"
@@ -266,13 +266,13 @@ class TestCanonicalFetchParamsApi:
     def test_api_defaults_url_empty_method_get(self):
         from services.runtime.specs.fetch_sources import canonical_fetch_params
 
-        out = canonical_fetch_params("api", agent_id="ag", prior=None)
+        out = canonical_fetch_params("api", skill_id="ag", prior=None)
         assert out == {"source": "api", "url": "", "method": "GET"}
 
     def test_api_omits_none_config_keys(self):
         from services.runtime.specs.fetch_sources import canonical_fetch_params
 
-        out = canonical_fetch_params("api", agent_id="ag",
+        out = canonical_fetch_params("api", skill_id="ag",
                                      prior={"source": "api", "url": "https://x.test"})
         # absent keys are not materialised (no record_path/auth/etc.)
         assert "record_path" not in out
@@ -283,7 +283,7 @@ class TestCanonicalFetchParamsApi:
         from services.runtime.specs.fetch_sources import canonical_fetch_params
 
         with pytest.raises(ValueError):
-            canonical_fetch_params("nope", agent_id="ag")
+            canonical_fetch_params("nope", skill_id="ag")
 
 
 class TestLiveRegression:
@@ -299,7 +299,7 @@ class TestLiveRegression:
     def test_canonical_handles_live(self):
         from services.runtime.specs.fetch_sources import canonical_fetch_params
 
-        out = canonical_fetch_params("live", agent_id="ag", prior={"format": "csv"})
+        out = canonical_fetch_params("live", skill_id="ag", prior={"format": "csv"})
         assert out["source"] == "live"
         assert out["format"] == "csv"  # source-agnostic carry-over preserved
 
@@ -308,7 +308,7 @@ class TestApplyFetchConfig:
     def _api_spec(self, **op_params):
         params = {"source": "api", "url": "", "method": "GET", **op_params}
         return {
-            "agent_id": "ag",
+            "skill_id": "ag",
             "operations": [
                 {"id": "op_fetch", "kind": "fetch", "params": params},
                 {"id": "op_other", "kind": "transform", "params": {}},
@@ -382,7 +382,7 @@ class TestApplyFetchConfig:
         from services.runtime.specs.fetch_sources import apply_fetch_config
 
         spec = {
-            "agent_id": "ag",
+            "skill_id": "ag",
             "operations": [{"id": "op_fetch", "kind": "fetch",
                             "params": {"source": "upload"}}],
         }
@@ -577,14 +577,14 @@ class TestParseToFrame:
 # ════════════════════════════════════════════════════════════════════════════
 
 
-def _bound_vault(op_ref="ag.op_fetch", agent_id="ag", **secrets):
-    """A FakeVault pre-loaded with the given secrets (kind=value), bound to the agent."""
+def _bound_vault(op_ref="ag.op_fetch", worker_id="ag", **secrets):
+    """A FakeVault pre-loaded with the given secrets (kind=value), bound to the skill."""
     from services.runtime.api_credentials import put_api_secret
 
     v = FakeVault()
     for kind, value in secrets.items():
         put_api_secret(v, tenant_id="fptshop", op_ref=op_ref, kind=kind,
-                       secret=value, agent_id=agent_id, actor="svc")
+                       secret=value, worker_id=worker_id, actor="svc")
     return v
 
 
@@ -595,14 +595,14 @@ class TestBuildAuth:
 
         headers, httpx_auth = await _build_auth(
             {"type": "none"}, tenant_id="fptshop", op_ref="ag.op_fetch",
-            agent_id="ag", vault=None)
+            worker_id="ag", vault=None)
         assert headers == {} and httpx_auth is None
 
     async def test_none_when_auth_is_none(self):
         from services.runtime.activities.api_fetch import _build_auth
 
         headers, httpx_auth = await _build_auth(
-            None, tenant_id="fptshop", op_ref="ag.op_fetch", agent_id="ag", vault=None)
+            None, tenant_id="fptshop", op_ref="ag.op_fetch", worker_id="ag", vault=None)
         assert headers == {} and httpx_auth is None
 
     async def test_bearer(self):
@@ -611,7 +611,7 @@ class TestBuildAuth:
         v = _bound_vault(token="tok-123")
         headers, httpx_auth = await _build_auth(
             {"type": "bearer"}, tenant_id="fptshop", op_ref="ag.op_fetch",
-            agent_id="ag", vault=v)
+            worker_id="ag", vault=v)
         assert headers == {"Authorization": "Bearer tok-123"}
         assert httpx_auth is None
 
@@ -620,7 +620,7 @@ class TestBuildAuth:
 
         with pytest.raises(ApiFetchError):
             await _build_auth({"type": "bearer"}, tenant_id="fptshop",
-                              op_ref="ag.op_fetch", agent_id="ag", vault=FakeVault())
+                              op_ref="ag.op_fetch", worker_id="ag", vault=FakeVault())
 
     async def test_api_key_custom_header(self):
         from services.runtime.activities.api_fetch import _build_auth
@@ -628,7 +628,7 @@ class TestBuildAuth:
         v = _bound_vault(token="key-val")
         headers, httpx_auth = await _build_auth(
             {"type": "api_key", "header_name": "X-Api-Key"}, tenant_id="fptshop",
-            op_ref="ag.op_fetch", agent_id="ag", vault=v)
+            op_ref="ag.op_fetch", worker_id="ag", vault=v)
         assert headers == {"X-Api-Key": "key-val"}
         assert httpx_auth is None
 
@@ -638,7 +638,7 @@ class TestBuildAuth:
         v = _bound_vault(token="key-val")
         with pytest.raises(ApiFetchError):
             await _build_auth({"type": "api_key"}, tenant_id="fptshop",
-                              op_ref="ag.op_fetch", agent_id="ag", vault=v)
+                              op_ref="ag.op_fetch", worker_id="ag", vault=v)
 
     async def test_basic(self):
         import httpx
@@ -648,7 +648,7 @@ class TestBuildAuth:
         v = _bound_vault(basic_password="pw")
         headers, httpx_auth = await _build_auth(
             {"type": "basic", "username": "user"}, tenant_id="fptshop",
-            op_ref="ag.op_fetch", agent_id="ag", vault=v)
+            op_ref="ag.op_fetch", worker_id="ag", vault=v)
         assert headers == {}
         assert isinstance(httpx_auth, httpx.BasicAuth)
 
@@ -657,21 +657,21 @@ class TestBuildAuth:
 
         with pytest.raises(ApiFetchError):
             await _build_auth({"type": "basic", "username": "u"}, tenant_id="fptshop",
-                              op_ref="ag.op_fetch", agent_id="ag", vault=FakeVault())
+                              op_ref="ag.op_fetch", worker_id="ag", vault=FakeVault())
 
     async def test_no_vault_for_secret_auth_raises(self):
         from services.runtime.activities.api_fetch import ApiFetchError, _build_auth
 
         with pytest.raises(ApiFetchError):
             await _build_auth({"type": "bearer"}, tenant_id="fptshop",
-                              op_ref="ag.op_fetch", agent_id="ag", vault=None)
+                              op_ref="ag.op_fetch", worker_id="ag", vault=None)
 
     async def test_unsupported_auth_type_raises(self):
         from services.runtime.activities.api_fetch import ApiFetchError, _build_auth
 
         with pytest.raises(ApiFetchError):
             await _build_auth({"type": "wat"}, tenant_id="fptshop",
-                              op_ref="ag.op_fetch", agent_id="ag", vault=FakeVault())
+                              op_ref="ag.op_fetch", worker_id="ag", vault=FakeVault())
 
     async def test_oauth2_mints_and_caches_bearer(self, monkeypatch):
         from services.runtime.activities.api_fetch import _build_auth
@@ -686,7 +686,7 @@ class TestBuildAuth:
         auth = {"type": "oauth2_client_credentials", "token_url": "https://auth.test/token",
                 "client_id": "cid", "scope": "read"}
         headers, httpx_auth = await _build_auth(
-            auth, tenant_id="fptshop", op_ref="ag.op_fetch", agent_id="ag", vault=v)
+            auth, tenant_id="fptshop", op_ref="ag.op_fetch", worker_id="ag", vault=v)
         assert headers == {"Authorization": "Bearer minted-oauth"}
         assert httpx_auth is None
         # the token endpoint was streamed once (POST), with the client_credentials grant.
@@ -703,7 +703,7 @@ class TestBuildAuth:
 
         assert load_cached_token(
             v, tenant_id="fptshop", op_ref="ag.op_fetch", variant=_config_variant(auth),
-            caller_kind="service", caller_agent_id="ag") == "minted-oauth"
+            caller_kind="service", caller_worker_id="ag") == "minted-oauth"
 
     async def test_oauth2_reuses_cached_token(self, monkeypatch):
         from services.runtime.activities.api_fetch import _build_auth, _config_variant
@@ -714,11 +714,11 @@ class TestBuildAuth:
                 "client_id": "cid"}
         # seed the cache under the SAME config-hash variant the executor will look up.
         cache_access_token(v, tenant_id="fptshop", op_ref="ag.op_fetch",
-                           token="cached-tok", ttl_seconds=600, agent_id="ag",
+                           token="cached-tok", ttl_seconds=600, worker_id="ag",
                            variant=_config_variant(auth))
         reqs = _patch_httpx_stream_routes(monkeypatch, {})  # KeyError if any request fires
         headers, _ = await _build_auth(
-            auth, tenant_id="fptshop", op_ref="ag.op_fetch", agent_id="ag", vault=v)
+            auth, tenant_id="fptshop", op_ref="ag.op_fetch", worker_id="ag", vault=v)
         assert headers == {"Authorization": "Bearer cached-tok"}
         assert reqs == []  # no mint — cached token reused
 
@@ -731,7 +731,7 @@ class TestBuildAuth:
                 "client_id": "cid"}
         with pytest.raises(ApiFetchError):
             await _build_auth(auth, tenant_id="fptshop", op_ref="ag.op_fetch",
-                              agent_id="ag", vault=FakeVault())
+                              worker_id="ag", vault=FakeVault())
 
     async def test_oauth2_error_status_raises(self, monkeypatch):
         from services.runtime.activities.api_fetch import ApiFetchError, _build_auth
@@ -745,7 +745,7 @@ class TestBuildAuth:
                 "client_id": "cid"}
         with pytest.raises(ApiFetchError):
             await _build_auth(auth, tenant_id="fptshop", op_ref="ag.op_fetch",
-                              agent_id="ag", vault=v)
+                              worker_id="ag", vault=v)
 
     async def test_login_exchange_mints_extracts_token(self, monkeypatch):
         from services.runtime.activities.api_fetch import _build_auth
@@ -758,7 +758,7 @@ class TestBuildAuth:
         auth = {"type": "login_exchange", "login_url": "https://login.test/auth",
                 "username": "user", "token_json_path": "data.jwt"}
         headers, httpx_auth = await _build_auth(
-            auth, tenant_id="fptshop", op_ref="ag.op_fetch", agent_id="ag", vault=v)
+            auth, tenant_id="fptshop", op_ref="ag.op_fetch", worker_id="ag", vault=v)
         assert headers == {"Authorization": "Bearer logged-in-tok"}
         assert httpx_auth is None
         assert reqs[0]["method"] == "POST"
@@ -776,7 +776,7 @@ class TestBuildAuth:
                 "username": "user", "token_json_path": "data.jwt"}
         with pytest.raises(ApiFetchError):
             await _build_auth(auth, tenant_id="fptshop", op_ref="ag.op_fetch",
-                              agent_id="ag", vault=v)
+                              worker_id="ag", vault=v)
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -909,7 +909,7 @@ class TestFetchApiToFrame:
             "response_format": "json", "record_path": "data.rows",
         }
         frame = await fetch_api_to_frame(
-            params, tenant_id="fptshop", agent_id="ag", op_id="op_fetch", vault=None)
+            params, tenant_id="fptshop", worker_id="ag", op_id="op_fetch", vault=None)
         assert len(frame) == 2
         assert list(frame["sku"]) == ["A", "B"]
         # the request carried our query + headers (auth=none → no Authorization).
@@ -947,7 +947,7 @@ class TestFetchApiToFrame:
         with pytest.raises(ApiFetchError):
             await fetch_api_to_frame(
                 {"source": "api", "url": "https://10.0.0.1/x", "method": "GET"},
-                tenant_id="fptshop", agent_id="ag", op_id="op_fetch", vault=None)
+                tenant_id="fptshop", worker_id="ag", op_id="op_fetch", vault=None)
 
     async def test_injects_bearer_auth_header(self, monkeypatch):
         from services.runtime.activities.api_fetch import fetch_api_to_frame
@@ -962,7 +962,7 @@ class TestFetchApiToFrame:
         }
         # empty body → no rows → resolver would reject, but fetch_api_to_frame returns []
         frame = await fetch_api_to_frame(
-            params, tenant_id="fptshop", agent_id="ag", op_id="op_fetch", vault=v)
+            params, tenant_id="fptshop", worker_id="ag", op_id="op_fetch", vault=v)
         assert len(frame) == 0
         assert capture["request"]["headers"]["Authorization"] == "Bearer bear-tok"
 
@@ -974,7 +974,7 @@ class TestFetchApiToFrame:
         with pytest.raises(ApiFetchError):
             await fetch_api_to_frame(
                 {"source": "api", "url": "https://api.test/x", "method": "GET"},
-                tenant_id="fptshop", agent_id="ag", op_id="op_fetch", vault=None)
+                tenant_id="fptshop", worker_id="ag", op_id="op_fetch", vault=None)
 
     async def test_post_sends_body(self, monkeypatch):
         from services.runtime.activities.api_fetch import fetch_api_to_frame
@@ -986,7 +986,7 @@ class TestFetchApiToFrame:
             "source": "api", "url": "https://api.test/x", "method": "POST",
             "body": {"filter": "all"}, "record_path": None,
         }
-        await fetch_api_to_frame(params, tenant_id="fptshop", agent_id="ag",
+        await fetch_api_to_frame(params, tenant_id="fptshop", worker_id="ag",
                                  op_id="op_fetch", vault=None)
         assert capture["request"]["method"] == "POST"
         assert capture["request"]["json"] == {"filter": "all"}
@@ -997,13 +997,13 @@ class TestFetchApiToFrame:
 # ════════════════════════════════════════════════════════════════════════════
 
 
-def _api_agent_spec(op_id="op_fetch", auth=None):
+def _api_skill_spec(op_id="op_fetch", auth=None):
     params = {"source": "api", "url": "https://api.test/x", "method": "GET",
               "record_path": "data.rows"}
     if auth is not None:
         params["auth"] = auth
     return {
-        "agent_id": "ag",
+        "skill_id": "ag",
         "operations": [{"id": op_id, "kind": "fetch", "params": params}],
     }
 
@@ -1018,7 +1018,7 @@ class TestResolveApiFetchData:
             monkeypatch, status=200,
             body=b'{"data": {"rows": [{"x": 1}, {"x": 2}]}}')
         out = await mod.resolve_api_fetch_data(
-            _api_agent_spec(), {}, run_id="r1", task_id="t1", inputs={},
+            _api_skill_spec(), {}, run_id="r1", task_id="t1", inputs={},
             store=None, tenant_id="fptshop")
         assert "fetch_data" in out
         frame = out["fetch_data"]["op_fetch"]
@@ -1028,7 +1028,7 @@ class TestResolveApiFetchData:
     async def test_no_op_when_no_api_op(self):
         from services.runtime.activities import api_fetch as mod
 
-        spec = {"agent_id": "ag", "operations": [
+        spec = {"skill_id": "ag", "operations": [
             {"id": "op_up", "kind": "fetch", "params": {"source": "upload"}}]}
         out = await mod.resolve_api_fetch_data(
             spec, {"existing": 1}, run_id="r1", task_id="t1", inputs={},
@@ -1047,7 +1047,7 @@ class TestResolveApiFetchData:
         monkeypatch.setattr(httpx, "AsyncClient", boom)
         fixture_frame = object()  # sentinel; left untouched
         out = await mod.resolve_api_fetch_data(
-            _api_agent_spec(), {"fetch_data": {"op_fetch": fixture_frame}},
+            _api_skill_spec(), {"fetch_data": {"op_fetch": fixture_frame}},
             run_id="r1", task_id="t1", inputs={}, store=None, tenant_id="fptshop")
         assert out["fetch_data"]["op_fetch"] is fixture_frame
 
@@ -1058,21 +1058,21 @@ class TestResolveApiFetchData:
         _patch_httpx_stream(monkeypatch, status=200, body=b'{"data": {"rows": []}}')
         with pytest.raises(mod.ApiFetchError):
             await mod.resolve_api_fetch_data(
-                _api_agent_spec(), {}, run_id="r1", task_id="t1", inputs={},
+                _api_skill_spec(), {}, run_id="r1", task_id="t1", inputs={},
                 store=None, tenant_id="fptshop")
 
 
 # ════════════════════════════════════════════════════════════════════════════
-# 4. _intake_build_parts.build_api_agent + intake_builder.build_from_mapped
+# 4. _intake_build_parts.build_api_skill + intake_builder.build_from_mapped
 # ════════════════════════════════════════════════════════════════════════════
 
 
-class TestBuildApiAgent:
-    def test_build_api_agent_shape(self):
-        from services.runtime.ai._intake_build_parts import build_api_agent
+class TestBuildApiSkill:
+    def test_build_api_skill_shape(self):
+        from services.runtime.ai._intake_build_parts import build_api_skill
 
-        spec, node = build_api_agent(0, {"name": "API ERP", "url": "https://erp.test/api"})
-        assert spec["archetype"] == "fetch"
+        spec, node = build_api_skill(0, {"name": "API ERP", "url": "https://erp.test/api"})
+        assert spec["skill_type"] == "fetch"
         op = spec["operations"][0]
         assert op["kind"] == "fetch"
         assert op["params"]["source"] == "api"
@@ -1080,23 +1080,23 @@ class TestBuildApiAgent:
         assert op["params"]["method"] == "GET"
         assert node["type"] == "fetch"
         # the built spec is schema-valid (runnable, not a stub).
-        from services.runtime.specs.validator import validate_agent_spec
+        from services.runtime.specs.validator import validate_skill_spec
 
-        assert validate_agent_spec(spec).ok
+        assert validate_skill_spec(spec).ok
 
-    def test_build_api_agent_empty_url_ok(self):
+    def test_build_api_skill_empty_url_ok(self):
         # The url may start empty (filled post-build via fetch-config).
-        from services.runtime.ai._intake_build_parts import build_api_agent
+        from services.runtime.ai._intake_build_parts import build_api_skill
 
-        spec, _node = build_api_agent(1, {"name": "API kho"})
+        spec, _node = build_api_skill(1, {"name": "API kho"})
         assert spec["operations"][0]["params"]["url"] == ""
-        from services.runtime.specs.validator import validate_agent_spec
+        from services.runtime.specs.validator import validate_skill_spec
 
-        assert validate_agent_spec(spec).ok
+        assert validate_skill_spec(spec).ok
 
 
 class TestBuildFromMappedApiSource:
-    def test_api_source_builds_a_runnable_fetch_agent(self):
+    def test_api_source_builds_a_runnable_fetch_skill(self):
         from services.runtime.ai.intake_mapper import map_intake
         from services.runtime.ai.intake_builder import build_from_mapped
         from services.runtime.ai import intake_schema as s
@@ -1130,15 +1130,15 @@ class TestBuildFromMappedApiSource:
         issues_text = " ".join(result.get("issues") or [])
         assert "chưa dựng được" not in issues_text
 
-        # The built definition carries an api fetch agent (archetype fetch, source=api).
+        # The built definition carries an api fetch skill (skill_type fetch, source=api).
         definition = result["definition"]
         api_steps = []
         for step in definition["steps"]:
-            spec = step.get("config", {}).get("agent_spec") or {}
+            spec = step.get("config", {}).get("skill_spec") or {}
             for op in spec.get("operations") or []:
                 if op.get("kind") == "fetch" and (op.get("params") or {}).get("source") == "api":
                     api_steps.append((spec, op))
-        assert api_steps, "expected a built api fetch agent in the definition"
+        assert api_steps, "expected a built api fetch skill in the definition"
         spec, op = api_steps[0]
-        assert spec["archetype"] == "fetch"
+        assert spec["skill_type"] == "fetch"
         assert op["params"]["source"] == "api"

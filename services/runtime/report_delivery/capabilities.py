@@ -63,6 +63,26 @@ def supported_formats() -> tuple[str, ...]:
     return tuple(CAPABILITIES)
 
 
+def default_format_for_channel(channel: str | None) -> str:
+    """The DEFAULT deliverable format when only the channel was stated.
+
+    ``xlsx`` stays the default for a download (or no channel at all). An ``inline``
+    deliverable cannot be xlsx — defaulting it so produced an op the normalizer below
+    rejects at run time ("format 'xlsx' does not support channel 'inline'", teach E2E
+    2026-10-18). Rule: the first :data:`OUTPUT_FORMATS` entry whose capability supports
+    the channel — registry-driven, no per-channel table to drift. Unknown channel ⇒
+    ``xlsx`` (the explicit channel still reaches the validator and fails loud there).
+    """
+    wanted = str(channel or "").strip().lower()
+    if not wanted:
+        return "xlsx"
+    for fmt in OUTPUT_FORMATS:
+        capability = CAPABILITIES.get(fmt)
+        if capability is not None and wanted in capability.channels:
+            return fmt
+    return "xlsx"
+
+
 def normalize_report_format(value: Any, *, default: str | None = None) -> str:
     """Return the canonical id for a known user-facing report format.
 

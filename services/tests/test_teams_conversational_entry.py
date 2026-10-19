@@ -4,11 +4,11 @@ Spec: docs/specs/teams-unified-flow.html. Supersedes the W2.5 conversational-vs-
 entry-mode fork (teams-new-ai-native-redesign Nấc 3), which is REMOVED:
   * R-11: chat is a PERSISTENT ASSISTANT at every step — it ALWAYS exposes the
     ask_user interview + build_team (compose + orchestrate) tools, not gated by an
-    entry mode. The agent can interview via ask_user (turn-ending + a dedicated
+    entry mode. The worker can interview via ask_user (turn-ending + a dedicated
     ``ask_user`` SSE event {question, options?, turn_id}) THEN drive
     submit_refined_analysis + build_team, emitting ``draft_updated`` so the canvas
     shows the proposed team live.
-  * R-13: POST /v1/teams/{sid}/telemetry records an audit row + increments the
+  * R-13: POST /teach/{sid}/telemetry records an audit row + increments the
     teams_phase_transitions_total counter (+ time-to-value histogram), tagged by the
     step-1 ``input_type`` (text/upload/both) — NOT the retired entry_mode.
 
@@ -22,8 +22,8 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from services.runtime.ai.chat_agent import run_chat_turn
-from services.runtime.ai.chat_agent_tools import BUILD_TEAM_TOOL
+from services.runtime.ai.chat_worker import run_chat_turn
+from services.runtime.ai.chat_worker_tools import BUILD_TEAM_TOOL
 from services.runtime.ai.llm_service import LLMService
 from services.runtime.ai.platform_context import CHAT_TOOLS
 
@@ -65,7 +65,7 @@ def final_evt(stop_reason: str = "end_turn", content: list | None = None) -> dic
 
 class ScriptedLLM:
     """Replaces LLMService.complete_stream with a per-call script (mirrors the
-    harness in test_chat_agent.py)."""
+    harness in test_chat_worker.py)."""
 
     def __init__(self, rounds: list):
         self.rounds = list(rounds)
@@ -263,16 +263,16 @@ def test_assistant_orchestration_reaches_propose(monkeypatch, chat_session):
 
     # Stub the heavy composition functions so the test is deterministic + fast,
     # while still exercising the REAL build_team executor wiring (persist + event).
-    import services.runtime.ai.chat_agent_tools as cat
-    # teams-wizard-coherence P2b: the REAL propose_team returns op-derived agents that
-    # EMBED their agent_spec (deterministic composer). _exec_build_team extracts that flat
-    # agent_specs SoT and fail-loud (COMPOSE_FAILED) when it is empty — so the stub MUST
-    # embed a spec to faithfully mirror the contract (an agent_spec-less proposal is a shape
+    import services.runtime.ai.chat_worker_tools as cat
+    # teams-wizard-coherence P2b: the REAL propose_team returns op-derived workers that
+    # EMBED their skill_spec (deterministic composer). _exec_build_team extracts that flat
+    # skill_specs SoT and fail-loud (COMPOSE_FAILED) when it is empty — so the stub MUST
+    # embed a spec to faithfully mirror the contract (a skill_spec-less proposal is a shape
     # the real composer never emits).
-    proposal = {"agents": [{"id": "a1", "name": "An Quang", "archetype": "fetch",
+    proposal = {"skills": [{"id": "a1", "name": "An Quang", "skill_type": "fetch",
                             "mission": "Tải hoá đơn",
-                            "agent_spec": {"agent_id": "a1", "name": "An Quang",
-                                           "archetype": "fetch", "mission": "Tải hoá đơn",
+                            "skill_spec": {"skill_id": "a1", "name": "An Quang",
+                                           "skill_type": "fetch", "mission": "Tải hoá đơn",
                                            "inputs": [], "outputs": [{"name": "a1_out", "type": "table"}],
                                            "operations": [{"id": "op_a1", "kind": "fetch",
                                                            "params": {"source": "upload"}}],
@@ -300,7 +300,7 @@ def test_assistant_orchestration_reaches_propose(monkeypatch, chat_session):
             {"analysis": analysis, "reply": "Đã ghi nhận phân tích."}, "tu_a")])],
         # Round 2: build the team.
         [final_evt("tool_use", content=[tool_block(
-            "build_team", {"reply": "Đã dựng đội gồm 1 agent."}, "tu_b")])],
+            "build_team", {"reply": "Đã dựng đội gồm 1 kỹ năng."}, "tu_b")])],
         # Round 3: closing summary.
         [text_evt("Đội của bạn đã sẵn sàng."), final_evt("end_turn")],
     ])
@@ -317,7 +317,7 @@ def test_assistant_orchestration_reaches_propose(monkeypatch, chat_session):
     assert any("team_proposal" in d["data"]["fields"] for d in drafts)
     # The proposed team + graph persisted on the session (canvas SoT).
     sess = store.get(sid)
-    assert sess["team_proposal"]["agents"][0]["id"] == "a1"
+    assert sess["team_proposal"]["skills"][0]["id"] == "a1"
     assert sess["current_graph"]["nodes"][0]["id"] == "a1"
     # Persona relabel (shared with /propose): node shows "An Quang", task → desc.
     node_data = sess["current_graph"]["nodes"][0]["data"]
@@ -362,7 +362,7 @@ def test_build_team_tool_schema_shape():
 @pytest.fixture(autouse=True)
 def _http_env(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
 
 
@@ -422,25 +422,25 @@ class TestCreateFormHasNoEntryMode:
         carries no entry_mode. The unified flow has no door to persist."""
         monkeypatch.setenv("LLM_MOCK", "1")
         resp = client.post(
-            "/v1/teams/from-requirement",
+            "/teach/from-requirement",
             data={"description": "Đối soát ví điện tử", "name": "Đội form",
                   "entry_mode": "conversational"},  # legacy field — must be ignored
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
         sid = resp.json()["data"]["session_id"]
-        data = client.get(f"/v1/teams/{sid}", headers=auth_headers).json()["data"]
+        data = client.get(f"/teach/{sid}", headers=auth_headers).json()["data"]
         assert "entry_mode" not in data
 
     def test_patch_drops_legacy_entry_mode_field(self, client, auth_headers, session_id):
         """The draft PATCH body no longer declares entry_mode; a legacy client key is
         ignored (never persisted) and the session never gains an entry_mode field —
         the fork is gone, not merely hidden."""
-        resp = client.patch(f"/v1/teams/{session_id}",
+        resp = client.patch(f"/teach/{session_id}",
                             json={"entry_mode": "wizard", "name": "Đổi tên"},
                             headers=auth_headers)
         assert resp.status_code == 200, resp.text
-        data = client.get(f"/v1/teams/{session_id}", headers=auth_headers).json()["data"]
+        data = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
         assert data["name"] == "Đổi tên"  # the recognised field applied …
         assert "entry_mode" not in data   # … the legacy field never persisted
 
@@ -463,7 +463,7 @@ class TestTelemetryEndpoint:
         monkeypatch.setattr(rtc_mod, "_record_audit", _spy)
 
         resp = client.post(
-            f"/v1/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "both", "phase": "propose",
                   "event": "complete", "elapsed_seconds": 12.5},
             headers=auth_headers,
@@ -488,7 +488,7 @@ class TestTelemetryEndpoint:
             input_type="upload", phase="activate", event="complete")
         before = sample._sum.get()
         resp = client.post(
-            f"/v1/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "upload", "phase": "activate",
                   "event": "complete", "elapsed_seconds": 42.0},
             headers=auth_headers,
@@ -498,7 +498,7 @@ class TestTelemetryEndpoint:
 
     def test_invalid_input_type_rejected(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/v1/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "telepathy", "phase": "propose", "event": "enter"},
             headers=auth_headers,
         )
@@ -507,7 +507,7 @@ class TestTelemetryEndpoint:
 
     def test_invalid_event_rejected(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/v1/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "propose", "event": "boom"},
             headers=auth_headers,
         )
@@ -516,7 +516,7 @@ class TestTelemetryEndpoint:
 
     def test_invalid_phase_rejected(self, client, auth_headers, session_id):
         resp = client.post(
-            f"/v1/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "nope", "event": "enter"},
             headers=auth_headers,
         )
@@ -525,14 +525,14 @@ class TestTelemetryEndpoint:
 
     def test_requires_auth(self, client, session_id):
         resp = client.post(
-            f"/v1/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "recruit", "event": "enter"},
         )
         assert resp.status_code in (401, 403)
 
     def test_cross_tenant_denied(self, client, auth_headers_other_tenant, session_id):
         resp = client.post(
-            f"/v1/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "recruit", "event": "enter"},
             headers=auth_headers_other_tenant,
         )
@@ -540,7 +540,7 @@ class TestTelemetryEndpoint:
 
     def test_unknown_session_404(self, client, auth_headers):
         resp = client.post(
-            "/v1/teams/ts_missing/telemetry",
+            "/teach/ts_missing/telemetry",
             json={"input_type": "text", "phase": "recruit", "event": "enter"},
             headers=auth_headers,
         )
@@ -549,7 +549,7 @@ class TestTelemetryEndpoint:
     def test_metrics_endpoint_exposes_counter(self, client, auth_headers, session_id):
         """The funnel counter rides the existing shared /metrics registry."""
         client.post(
-            f"/v1/teams/{session_id}/telemetry",
+            f"/teach/{session_id}/telemetry",
             json={"input_type": "text", "phase": "recruit", "event": "enter"},
             headers=auth_headers,
         )

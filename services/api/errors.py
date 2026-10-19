@@ -94,8 +94,8 @@ def workflow_problem(
     step_task: str | None = None,
     step_task_en: str | None = None,
     resource_id: str | None = None,
-    agent_id: str | None = None,
-    agent_name: str | None = None,
+    skill_id: str | None = None,
+    skill_name: str | None = None,
     operation_id: str | None = None,
     field: str | None = None,
     json_pointer: str | None = None,
@@ -114,20 +114,20 @@ def workflow_problem(
         scope=scope,
         phase=phase,
         resource_id=resource_id,
-        agent_id=agent_id,
+        skill_id=skill_id,
         operation_id=operation_id,
         field=field,
         json_pointer=json_pointer,
     )
     context = ErrorContext(
         phase_label=phase_label,
-        agent_name=agent_name,
+        skill_name=skill_name,
         step_name=step_name,
         step_task=step_task,
     )
     context_en = ErrorContext(
         phase_label=phase_label_en,
-        agent_name=agent_name,
+        skill_name=skill_name,
         step_name=step_name_en,
         step_task=step_task_en,
     )
@@ -149,7 +149,7 @@ def spec_validation_problem(
     outcome: dict,
     *,
     session_id: str,
-    agent_id: str,
+    skill_id: str,
 ) -> AppException:
     """Convert a ``prepare_spec_edit`` outcome into a canonical AppException.
 
@@ -161,15 +161,15 @@ def spec_validation_problem(
         return workflow_problem(
             "SPEC_NOT_FOUND",
             detail="Tác nhân này chưa có đặc tả để chỉnh sửa.",
-            detail_en="This agent does not have a specification to edit.",
+            detail_en="This skill does not have a specification to edit.",
             resolution="Quay lại bước Đề xuất đội và tạo lại đặc tả cho tác nhân này.",
-            resolution_en="Return to Propose team and regenerate this agent specification.",
-            scope="agent_spec", phase="spec",
-            phase_label="Đặc tả tác nhân", phase_label_en="Agent specification",
+            resolution_en="Return to Propose team and regenerate this skill specification.",
+            scope="skill_spec", phase="spec",
+            phase_label="Đặc tả tác nhân", phase_label_en="Worker specification",
             step_name="Bước 3", step_name_en="Step 3",
             step_task="Hoàn thiện đặc tả và các bước xử lý của tác nhân.",
-            step_task_en="Complete the agent specification and operations.",
-            resource_id=session_id, agent_id=agent_id,
+            step_task_en="Complete the skill specification and operations.",
+            resource_id=session_id, skill_id=skill_id,
         )
     # status == "invalid"
     issues = [
@@ -180,8 +180,8 @@ def spec_validation_problem(
             detail=str(item.get("message") or "Giá trị chưa hợp lệ."),
             pointer=str(item.get("path") or "") or None,
             location={
-                "scope": "agent_spec", "phase": "spec",
-                "resource_id": session_id, "agent_id": agent_id,
+                "scope": "skill_spec", "phase": "spec",
+                "resource_id": session_id, "skill_id": skill_id,
                 "json_pointer": str(item.get("path") or "") or None,
             },
         )
@@ -190,13 +190,13 @@ def spec_validation_problem(
     return workflow_problem(
         "VALIDATION_ERROR",
         detail="Đặc tả tác nhân chưa hợp lệ.",
-        detail_en="The agent specification is invalid.",
+        detail_en="The skill specification is invalid.",
         resolution="Sửa tất cả trường được liệt kê trong đặc tả tác nhân rồi lưu lại.",
-        resolution_en="Correct every listed field in the agent specification, then save again.",
-        scope="agent_spec", phase="spec",
-        phase_label="Đặc tả tác nhân", phase_label_en="Agent specification",
+        resolution_en="Correct every listed field in the skill specification, then save again.",
+        scope="skill_spec", phase="spec",
+        phase_label="Đặc tả tác nhân", phase_label_en="Worker specification",
         step_name="Bước 3", step_name_en="Step 3",
         step_task="Hoàn thiện đặc tả và các bước xử lý của tác nhân.",
-        step_task_en="Complete the agent specification and operations.",
-        resource_id=session_id, agent_id=agent_id, errors=issues,
+        step_task_en="Complete the skill specification and operations.",
+        resource_id=session_id, skill_id=skill_id, errors=issues,
     )

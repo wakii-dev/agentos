@@ -24,29 +24,29 @@ import os
 
 
 def get_temporal_host(default: str | None = None) -> str | None:
-    """Temporal frontend host (``AGENTOPS_TEMPORAL_HOST``).
+    """Temporal frontend host (``AGENTOS_TEMPORAL_HOST``).
 
     Returns ``default`` (``None`` unless given) when unset — callers that gate on
     "is Temporal configured?" rely on the ``None`` sentinel, while the worker
     passes ``"localhost:7233"`` as its default.
     """
-    return os.environ.get("AGENTOPS_TEMPORAL_HOST", default)
+    return os.environ.get("AGENTOS_TEMPORAL_HOST", default)
 
 
 def get_temporal_namespace(default: str = "default") -> str:
-    """Temporal namespace (``AGENTOPS_TEMPORAL_NAMESPACE``); defaults to ``default``."""
-    return os.environ.get("AGENTOPS_TEMPORAL_NAMESPACE", default)
+    """Temporal namespace (``AGENTOS_TEMPORAL_NAMESPACE``); defaults to ``default``."""
+    return os.environ.get("AGENTOS_TEMPORAL_NAMESPACE", default)
 
 
 def get_signal_reconciler_interval_seconds(default: int = 30) -> int:
     """Sweep interval (seconds) for the approval-signal reconciler loop
-    (``AGENTOPS_SIGNAL_RECONCILER_INTERVAL_SECONDS``).
+    (``AGENTOS_SIGNAL_RECONCILER_INTERVAL_SECONDS``).
 
     MR-L / P1-7: the background loop re-delivers terminal approvals whose durable
     ``approve`` signal failed (``signal_pending``). Defaults to 30s. A non-positive
     or unparseable value falls back to the default so the loop interval is always
     sane (never a 0/negative tight spin)."""
-    raw = os.environ.get("AGENTOPS_SIGNAL_RECONCILER_INTERVAL_SECONDS")
+    raw = os.environ.get("AGENTOS_SIGNAL_RECONCILER_INTERVAL_SECONDS")
     if not raw:
         return default
     try:
@@ -58,18 +58,18 @@ def get_signal_reconciler_interval_seconds(default: int = 30) -> int:
 
 def get_require_temporal() -> bool:
     """Whether the durable workflow engine (Temporal) is REQUIRED for run
-    submission / approval-signalling (``AGENTOPS_REQUIRE_TEMPORAL``).
+    submission / approval-signalling (``AGENTOS_REQUIRE_TEMPORAL``).
 
     Gating MR2 item B (fail-loud). Default **false** so local dev keeps the
     non-durable in-process executor fallback when Temporal is unconfigured or
     unreachable. Production env overlays MUST set
-    ``AGENTOPS_REQUIRE_TEMPORAL=true`` (MR3): with it true, a missing/unreachable
+    ``AGENTOS_REQUIRE_TEMPORAL=true`` (MR3): with it true, a missing/unreachable
     Temporal client makes submission fail loud (503) instead of silently
     degrading to a non-durable, governance-divergent in-process run.
 
     Parsed as a bool: any of ``1/true/yes/on`` (case-insensitive) → True.
     """
-    return os.environ.get("AGENTOPS_REQUIRE_TEMPORAL", "").strip().lower() in (
+    return os.environ.get("AGENTOS_REQUIRE_TEMPORAL", "").strip().lower() in (
         "1", "true", "yes", "on",
     )
 
@@ -79,44 +79,44 @@ def get_require_temporal() -> bool:
 
 def get_keycloak_internal_url(default: str = "") -> str:
     """Internal (cluster-DNS) Keycloak base URL for server-to-server calls
-    (``AGENTOPS_KEYCLOAK_INTERNAL_URL``). Separate from the issuer claim string;
+    (``AGENTOS_KEYCLOAK_INTERNAL_URL``). Separate from the issuer claim string;
     callers pass their own ``default`` (the API login passes the issuer; the
     runtime keycloak client passes the realm URL) — both read the SAME env var,
     only the fallback differs, matching the prior scattered reads.
     """
-    return os.environ.get("AGENTOPS_KEYCLOAK_INTERNAL_URL", default)
+    return os.environ.get("AGENTOS_KEYCLOAK_INTERNAL_URL", default)
 
 
 def get_keycloak_client_secret(chain: str) -> str:
     """Per-chain runtime service-account client secret
-    (``AGENTOPS_KEYCLOAK_CLIENT_SECRET_<CHAIN>``). SECRET — stays in env; the var
+    (``AGENTOS_KEYCLOAK_CLIENT_SECRET_<CHAIN>``). SECRET — stays in env; the var
     name is chain-scoped (FPTShop/Long Châu have separate clients). Empty when
     unset (the token mint then fails closed)."""
-    return os.environ.get(f"AGENTOPS_KEYCLOAK_CLIENT_SECRET_{chain.upper()}", "")
+    return os.environ.get(f"AGENTOS_KEYCLOAK_CLIENT_SECRET_{chain.upper()}", "")
 
 
 def get_keycloak_admin_client_secret() -> str | None:
     """Confidential service-account secret for the realm-admin Keycloak client
-    (``AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET``). SECRET — stays in env; only the
-    read is centralized. Used by ``KeycloakAdminClient`` (client ``agentops-admin``)
+    (``AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET``). SECRET — stays in env; only the
+    read is centralized. Used by ``KeycloakAdminClient`` (client ``agentos-admin``)
     to mint a client-credentials token with realm-management ``view-users`` +
     ``manage-users`` scope for the Admin Users feature. ``None`` when unset so the
     admin client fails LOUD (RuntimeError → 503) instead of attempting an
     unauthenticated call. The secret is NEVER logged."""
-    return os.environ.get("AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET")
+    return os.environ.get("AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET")
 
 
 # ── HTTP / CORS / API base ───────────────────────────────────────────────────
 
 
 def get_cors_allowed_origins() -> list[str]:
-    """Allowed CORS origins (``AGENTOPS_CORS_ALLOWED_ORIGINS``, comma-separated).
+    """Allowed CORS origins (``AGENTOS_CORS_ALLOWED_ORIGINS``, comma-separated).
 
     Returns the parsed, stripped, non-empty list. Default mirrors the prior
     inline literal (local Vite + CRA dev servers).
     """
     raw = os.environ.get(
-        "AGENTOPS_CORS_ALLOWED_ORIGINS",
+        "AGENTOS_CORS_ALLOWED_ORIGINS",
         "http://localhost:3000,http://localhost:5173",
     )
     return [o.strip() for o in raw.split(",") if o.strip()]
@@ -124,16 +124,16 @@ def get_cors_allowed_origins() -> list[str]:
 
 def get_api_base(default: str = "http://localhost:8000") -> str:
     """Internal API base URL used by the browser worker callbacks
-    (``AGENTOPS_API_BASE``)."""
-    return os.environ.get("AGENTOPS_API_BASE", default)
+    (``AGENTOS_API_BASE``)."""
+    return os.environ.get("AGENTOS_API_BASE", default)
 
 
 def get_api_internal_url(
-    default: str = "http://agentops-api.ho-agentops.svc.cluster.local:8000",
+    default: str = "http://agentos-api.ho-agentos.svc.cluster.local:8000",
 ) -> str:
     """Cluster-internal API URL the runtime uses to read bound sessions
-    (``AGENTOPS_API_INTERNAL_URL``). Trailing slash stripped by the caller."""
-    return os.environ.get("AGENTOPS_API_INTERNAL_URL", default)
+    (``AGENTOS_API_INTERNAL_URL``). Trailing slash stripped by the caller."""
+    return os.environ.get("AGENTOS_API_INTERNAL_URL", default)
 
 
 # ── OpenTelemetry ────────────────────────────────────────────────────────────
@@ -144,7 +144,7 @@ def get_otel_endpoint(default: str = "") -> str:
     return os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", default)
 
 
-def get_otel_service_name(default: str = "ho-agentops-api") -> str:
+def get_otel_service_name(default: str = "ho-agentos-api") -> str:
     """OTel ``service.name`` resource attribute (``OTEL_SERVICE_NAME``)."""
     return os.environ.get("OTEL_SERVICE_NAME", default)
 
@@ -153,9 +153,9 @@ def get_otel_service_name(default: str = "ho-agentops-api") -> str:
 
 
 def get_browser_mode(default: str = "mock") -> str:
-    """Browser worker mode (``AGENTOPS_BROWSER_MODE``): 'mock' (default) | 'live'.
+    """Browser worker mode (``AGENTOS_BROWSER_MODE``): 'mock' (default) | 'live'.
     Returned lower-cased to match the prior ``.lower()`` call site."""
-    return os.environ.get("AGENTOPS_BROWSER_MODE", default).lower()
+    return os.environ.get("AGENTOS_BROWSER_MODE", default).lower()
 
 
 def get_browser_proxy() -> str | None:
@@ -174,7 +174,7 @@ def get_browser_worker_token(default: str = "") -> str:
 def get_deploy_environment(default: str = "development") -> str:
     """The deployment environment this process believes it is running in, normalised.
 
-    ``AGENTOPS_ENVIRONMENT`` — trimmed and lower-cased so ``" CI "`` and ``"ci"`` agree.
+    ``AGENTOS_ENVIRONMENT`` — trimmed and lower-cased so ``" CI "`` and ``"ci"`` agree.
     Default ``development``: an UNSET environment is deliberately NOT trusted, because the
     TLS policy (Package 4A) only honours a certificate bypass where the environment says
     ``ci`` explicitly. Anything else — production, staging, development, a typo, an empty
@@ -184,14 +184,14 @@ def get_deploy_environment(default: str = "development") -> str:
     THIS module, so importing settings here would be a cycle. Same variable, same default,
     read at CALL time like every other accessor.
     """
-    return os.environ.get("AGENTOPS_ENVIRONMENT", default).strip().lower()
+    return os.environ.get("AGENTOS_ENVIRONMENT", default).strip().lower()
 
 
 
 # ── Deployment-environment vocabulary (ONE list, owned here) ──────────────────
 # A 2026-07-27 audit found two independent vocabularies for the same variable: the dev-auth
 # fail-safe blocked ("production", "staging") while the browser TLS policy treated
-# ("production", "prod") as production. Measured consequence: AGENTOPS_ENVIRONMENT=prod
+# ("production", "prod") as production. Measured consequence: AGENTOS_ENVIRONMENT=prod
 # refused the TLS bypass (right) and left DEV_AUTH enabled (wrong). Nothing was exposed in
 # production because all nine Helm values files say "production" — but a typo or a new
 # environment name was one edit away from re-opening it. TD-0126 / TD-0110.
@@ -200,7 +200,7 @@ def get_deploy_environment(default: str = "development") -> str:
 PRODUCTION_ENVIRONMENTS: tuple[str, ...] = ("production", "prod")
 STAGING_ENVIRONMENTS: tuple[str, ...] = ("staging", "stage", "uat", "preprod", "pre-prod")
 CI_ENVIRONMENTS: tuple[str, ...] = ("ci",)
-#: Environments where the browser TLS-cert bypass (``AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS``)
+#: Environments where the browser TLS-cert bypass (``AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS``)
 #: may be honoured — an EXACT allowlist, NON-PROD only. ``ci`` (throwaway) + ``uat`` (added
 #: 2026-08-17, KhoiPD: the platform is internal / VPN-only → low MITM risk, and this avoids
 #: the ~6-month CA-rotation operational risk of trusting the proxy CA). ``production`` is
@@ -243,7 +243,7 @@ def dev_auth_allowed(environment: str | None = None) -> bool:
 
     Allowlist semantics: development tiers only. Production, staging, CI (the CI cluster is
     production-like and holds real secrets) and any unrecognised name all refuse, so a
-    forgotten or mistyped ``AGENTOPS_ENVIRONMENT`` fails SAFE instead of open.
+    forgotten or mistyped ``AGENTOS_ENVIRONMENT`` fails SAFE instead of open.
 
     Note: an UNSET variable reads as ``development`` because that is
     ``get_deploy_environment``'s documented default, so local development keeps working
@@ -267,13 +267,13 @@ def get_worker_metrics_port() -> int:
     pod-local scrape target), never behind a public ingress. The exported series carry only
     bounded labels (lane, reason, phase, status) — no session key, URL, token or payload.
 
-    ``AGENTOPS_WORKER_METRICS_PORT`` — an integer; anything unparseable or out of range reads
+    ``AGENTOS_WORKER_METRICS_PORT`` — an integer; anything unparseable or out of range reads
     as 0 so a typo cannot open a port on a guess. ASCII digits ONLY: reviewed 2026-07-27,
     ``str.isdigit()`` alone accepts other Unicode digit forms, so ``"９１００"`` (fullwidth)
     silently opened port 9100 and ``"²"`` (superscript — ``isdigit()`` true, ``int()``
     invalid) raised out of this accessor and killed worker startup.
     """
-    raw = os.environ.get("AGENTOPS_WORKER_METRICS_PORT", "").strip()
+    raw = os.environ.get("AGENTOS_WORKER_METRICS_PORT", "").strip()
     if not (raw.isascii() and raw.isdigit()):
         return 0
     port = int(raw)
@@ -299,12 +299,12 @@ def get_browser_ignore_https_errors() -> bool:
     validation — ON **only** where a corporate TLS-inspecting proxy (FPT) re-signs
     HTTPS with an internal CA Chromium doesn't trust, causing ERR_CERT_AUTHORITY_INVALID.
 
-    ``AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS`` — default **False = fail-safe** (full cert
+    ``AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS`` — default **False = fail-safe** (full cert
     validation), so prod / local keep MITM protection. Set ``true`` ONLY on the CI
     cluster (via env.ci) until the DURABLE fix — trusting the FPT CA in the browser
     images (TD-0054) — lands; then flip back to ``false`` and delete this bridge.
     Do NOT enable in production."""
-    return os.environ.get("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", "").strip().lower() == "true"
+    return os.environ.get("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", "").strip().lower() == "true"
 
 
 # ── S3 / MinIO (endpoint/bucket gating; client creds live in Settings) ───────
@@ -315,22 +315,22 @@ def get_browser_ignore_https_errors() -> bool:
 
 
 def get_s3_endpoint() -> str | None:
-    """S3/MinIO endpoint (``AGENTOPS_S3_ENDPOINT``); ``None`` when unset so callers
+    """S3/MinIO endpoint (``AGENTOS_S3_ENDPOINT``); ``None`` when unset so callers
     fall back to local filesystem. Mirrors the prior gating read exactly."""
-    return os.environ.get("AGENTOPS_S3_ENDPOINT")
+    return os.environ.get("AGENTOS_S3_ENDPOINT")
 
 
-def get_s3_bucket(default: str = "agentops-artifacts") -> str:
-    """S3 bucket for artifacts (``AGENTOPS_S3_BUCKET``)."""
-    return os.environ.get("AGENTOPS_S3_BUCKET", default)
+def get_s3_bucket(default: str = "agentos-artifacts") -> str:
+    """S3 bucket for artifacts (``AGENTOS_S3_BUCKET``)."""
+    return os.environ.get("AGENTOS_S3_BUCKET", default)
 
 
 def get_s3_bucket_if_set() -> str | None:
-    """The S3 bucket ONLY when ``AGENTOPS_S3_BUCKET`` is explicitly set; ``None``
+    """The S3 bucket ONLY when ``AGENTOS_S3_BUCKET`` is explicitly set; ``None``
     otherwise. Used by the artifact-upload gate that requires BOTH endpoint and
     bucket to be configured (mirrors the prior ``os.environ.get`` presence check —
     distinct from ``get_s3_bucket`` which always returns the default)."""
-    return os.environ.get("AGENTOPS_S3_BUCKET")
+    return os.environ.get("AGENTOS_S3_BUCKET")
 
 
 # ── Vault (session secrets envelope key) ─────────────────────────────────────
@@ -346,13 +346,13 @@ def get_vault_key() -> str | None:
 
 
 def get_df_backend(default: str = "pandas") -> str:
-    """Dataframe engine selector (``AGENTOPS_DF_BACKEND``): 'pandas' | 'polars'."""
-    return os.environ.get("AGENTOPS_DF_BACKEND", default)
+    """Dataframe engine selector (``AGENTOS_DF_BACKEND``): 'pandas' | 'polars'."""
+    return os.environ.get("AGENTOS_DF_BACKEND", default)
 
 
 def get_df_dual_write() -> bool:
-    """Whether the perf dual-write shadow path is on (``AGENTOPS_DF_DUAL_WRITE=1``)."""
-    return os.environ.get("AGENTOPS_DF_DUAL_WRITE", "0") == "1"
+    """Whether the perf dual-write shadow path is on (``AGENTOS_DF_DUAL_WRITE=1``)."""
+    return os.environ.get("AGENTOS_DF_DUAL_WRITE", "0") == "1"
 
 
 # ── Re-exports: the two owners carved out by MR !394 Package 4P ───────────────

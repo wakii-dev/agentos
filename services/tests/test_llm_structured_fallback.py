@@ -110,7 +110,7 @@ def _openai_compat_env(monkeypatch):
     """Route the standard tier to a self-hosted openai_compat endpoint and reset
     the breaker state between tests."""
     from services.runtime.ai.llm_service import _breaker_lock, _breakers
-    monkeypatch.setenv("AGENTOPS_AI_SYNTHETIC_ONLY", "false")
+    monkeypatch.setenv("AGENTOS_AI_SYNTHETIC_ONLY", "false")
     monkeypatch.setenv("LLM_PROVIDER_STANDARD", "openai_compat")
     monkeypatch.setenv("LLM_BASE_URL_STANDARD", "http://ollama.local:11434/v1")
     monkeypatch.setenv("LLM_MODEL_STANDARD", "gemma4-test")
@@ -188,17 +188,17 @@ def test_unrecoverable_tool_input_marks_failed_and_returns_none(monkeypatch, _op
     cap = []
     monkeypatch.setattr(httpx, "Client",
                         _scripted_httpx_client(cap, [_oai_body(content="no structured output")]))
-    before = _fallback_count("generate_agent_specs", "failed")
+    before = _fallback_count("generate_skill_specs", "failed")
 
     svc = LLMService(api_key="unused")
     resp = svc.complete_with_tool(
-        feature="generate_agent_specs", system_prompt="sys", user_prompt="hi",
+        feature="generate_skill_specs", system_prompt="sys", user_prompt="hi",
         tools=[_TOOL], tool_choice={"type": "tool", "name": "submit_analysis"},
         model_tier="standard",
     )
     assert resp.tool_input is None
     assert len(cap) == 2                                     # original + one retry
-    assert _fallback_count("generate_agent_specs", "failed") == before + 1
+    assert _fallback_count("generate_skill_specs", "failed") == before + 1
 
 
 def test_present_tool_call_is_not_touched_by_fallback(monkeypatch, _openai_compat_env):
@@ -229,7 +229,7 @@ def test_present_tool_call_is_not_touched_by_fallback(monkeypatch, _openai_compa
 def test_anthropic_empty_tool_is_not_recovered(monkeypatch):
     """The fallback is openai_compat-only: anthropic always emits the tool, so an
     (hypothetical) empty tool_input is returned as-is, with no extra call."""
-    monkeypatch.setenv("AGENTOPS_AI_SYNTHETIC_ONLY", "false")
+    monkeypatch.setenv("AGENTOS_AI_SYNTHETIC_ONLY", "false")
     monkeypatch.setenv("LLM_PROVIDER_STANDARD", "anthropic")
     monkeypatch.setenv("LLM_MODEL_STANDARD", "claude-sonnet-4-6")
 

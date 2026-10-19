@@ -1,4 +1,4 @@
-"""Builtin usecase-5 team — the canonical (AGENT_SPECS, GRAPH) data.
+"""Builtin usecase-5 team — the canonical (SKILL_SPECS, GRAPH) data.
 
 The SINGLE SOURCE OF TRUTH for the seedable web-export competitor-price-watch
 team: pure JSON-serializable dicts of the 7 deterministic operation kinds (NO
@@ -10,7 +10,7 @@ golden team are byte-identical (no duplication, no drift).
 
 THE record → fetch → replay PATH, REPRODUCIBLY
 ----------------------------------------------
-The first agent (``fetch_export``) is a TRUE source (``inputs=[]``): it leads with
+The first skill (``fetch_export``) is a TRUE source (``inputs=[]``): it leads with
 a real ``fetch`` op (``source="recording"``) whose bytes are supplied
 deterministically from an embedded snapshot (``USECASE5_FETCH_SNAPSHOTS`` below) —
 so a one-click live run needs NO upload and the golden injects the SAME records.
@@ -20,13 +20,13 @@ deterministic ``fetch`` way, so the team exercises the I/O boundary THREE times.
 Reserved-name foot-gun (see the detect node): the Executor hard-codes three
 activity names (``detect_anomalies``, ``reconcile_bi_cqt``, ``write_reports``) as
 tax-pipeline LLM-narrative triggers. A compiled step's ``activity`` is ``None`` so
-its ``activity_name`` falls through to the NODE ID — naming an agent one of those
+its ``activity_name`` falls through to the NODE ID — naming a skill one of those
 three would silently re-arm the LLM narrative path and break the NO-LLM contract.
 This team deliberately uses ``detect_undercut`` / ``reconcile_prices`` /
 ``report``.
 
 Split from ``builtin_usecase_teams`` purely to keep each file under the 500-LOC
-guardrail: this module is the verbose hand-authored agent-spec DATA; the sibling
+guardrail: this module is the verbose hand-authored skill-spec DATA; the sibling
 module is the build/seed BEHAVIOUR.
 """
 
@@ -39,9 +39,9 @@ _NO_CODE_GEN = {"escape_hatch": False, "custom_python": None}
 
 
 def _spec(
-    agent_id: str,
+    skill_id: str,
     name: str,
-    archetype: str,
+    skill_type: str,
     mission: str,
     inputs: list[dict],
     output: str,
@@ -49,11 +49,11 @@ def _spec(
     *,
     acceptance: list[dict] | None = None,
 ) -> dict:
-    """Assemble one agent_spec with the common boilerplate filled in."""
+    """Assemble one skill_spec with the common boilerplate filled in."""
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": name,
-        "archetype": archetype,
+        "skill_type": skill_type,
         "mission": mission,
         "inputs": inputs,
         "outputs": [{"name": output, "type": "table"}],
@@ -91,7 +91,7 @@ _fetch_export = _spec(
 _parse_export = _spec(
     "parse_export", "An Bóc Tách", "transform",
     "Bóc tách export thô: đổi tên cột cổng + ép giá chuỗi về số thực.",
-    [{"name": "raw_export", "type": "table", "source": "agent"}],
+    [{"name": "raw_export", "type": "table", "source": "skill"}],
     "parsed_export",
     [{
         "id": "parsed_export", "kind": "transform", "input_ref": "raw_export",
@@ -108,7 +108,7 @@ _parse_export = _spec(
 _drop_blanks = _spec(
     "drop_blanks", "An Lọc Trống", "transform",
     "Loại bỏ dòng footer trống (sku rỗng) mà cổng export sinh ra.",
-    [{"name": "parsed_export", "type": "table", "source": "agent"}],
+    [{"name": "parsed_export", "type": "table", "source": "skill"}],
     "deblanked",
     [{
         "id": "deblanked", "kind": "transform", "input_ref": "parsed_export",
@@ -123,7 +123,7 @@ _drop_blanks = _spec(
 _fill_stock = _spec(
     "fill_stock", "An Điền Khuyết", "transform",
     "Điền giá trị mặc định 'unknown' cho ô tồn kho bị thiếu.",
-    [{"name": "deblanked", "type": "table", "source": "agent"}],
+    [{"name": "deblanked", "type": "table", "source": "skill"}],
     "filled",
     [{
         "id": "filled", "kind": "transform", "input_ref": "deblanked",
@@ -138,7 +138,7 @@ _fill_stock = _spec(
 _dedupe_sku = _spec(
     "dedupe_sku", "An Khử Trùng", "transform",
     "Khử trùng theo SKU (giữ bản ghi đầu) — gộp dòng flash-sale bị liệt kê hai lần.",
-    [{"name": "filled", "type": "table", "source": "agent"}],
+    [{"name": "filled", "type": "table", "source": "skill"}],
     "unique_export",
     [{
         "id": "unique_export", "kind": "transform", "input_ref": "filled",
@@ -161,7 +161,7 @@ _dedupe_sku = _spec(
 _merge_catalog = _spec(
     "merge_catalog", "An Ghép Catalog", "transform",
     "Ghép export đã làm sạch với catalog nội bộ (giá của ta) theo SKU.",
-    [{"name": "unique_export", "type": "table", "source": "agent"}],
+    [{"name": "unique_export", "type": "table", "source": "skill"}],
     "enriched",
     [
         {
@@ -184,7 +184,7 @@ _merge_catalog = _spec(
 _derive_margin = _spec(
     "derive_margin", "An Tính Biên", "transform",
     "Tính biên lợi nhuận (our_price − comp_price) và cờ phá giá (>10% dưới giá ta).",
-    [{"name": "enriched", "type": "table", "source": "agent"}],
+    [{"name": "enriched", "type": "table", "source": "skill"}],
     "priced",
     [{
         "id": "priced", "kind": "transform", "input_ref": "enriched",
@@ -209,7 +209,7 @@ _derive_margin = _spec(
 _reconcile_prices = _spec(
     "reconcile_prices", "An Đối Chiếu", "reconcile",
     "Đối chiếu giá đối thủ kỳ này với snapshot kỳ trước, đánh dấu thay đổi giá.",
-    [{"name": "priced", "type": "table", "source": "agent"}],
+    [{"name": "priced", "type": "table", "source": "skill"}],
     "recon",
     [
         {
@@ -232,13 +232,13 @@ _reconcile_prices = _spec(
 
 # ── 9. detect_undercut: flag where the competitor undercuts us ─────────────────
 # Terminal evaluator (no downstream consumer): emits a findings row per undercut.
-# RESERVED-NAME FOOT-GUN: the agent_id must NOT be "detect_anomalies" (the Executor
+# RESERVED-NAME FOOT-GUN: the skill_id must NOT be "detect_anomalies" (the Executor
 # hard-codes that exact name as an LLM-narrative trigger). "detect_undercut" is safe.
 
 _detect_undercut = _spec(
     "detect_undercut", "An Cảnh Báo", "detect",
     "Phát hiện đối thủ phá giá: giá đối thủ thấp hơn giá ta quá 10%.",
-    [{"name": "priced", "type": "table", "source": "agent"}],
+    [{"name": "priced", "type": "table", "source": "skill"}],
     "undercuts",
     [{
         "id": "undercuts", "kind": "detect", "input_ref": "priced",
@@ -260,7 +260,7 @@ _detect_undercut = _spec(
 _aggregate_category = _spec(
     "aggregate_category", "An Tổng Hợp", "transform",
     "Tổng hợp áp lực cạnh tranh theo nhóm: số SKU, giá đối thủ TB, số lần phá giá.",
-    [{"name": "priced", "type": "table", "source": "agent"}],
+    [{"name": "priced", "type": "table", "source": "skill"}],
     "cat_agg",
     [{
         "id": "cat_agg", "kind": "aggregate", "input_ref": "priced",
@@ -282,7 +282,7 @@ _aggregate_category = _spec(
 _score_category = _spec(
     "score_category", "An Chấm Điểm", "evaluator",
     "Chấm điểm áp lực giá mỗi nhóm theo tỷ lệ SKU bị đối thủ phá giá.",
-    [{"name": "cat_agg", "type": "table", "source": "agent"}],
+    [{"name": "cat_agg", "type": "table", "source": "skill"}],
     "cat_scored",
     [{
         "id": "cat_scored", "kind": "transform", "input_ref": "cat_agg",
@@ -300,7 +300,7 @@ _score_category = _spec(
 _report = _spec(
     "report", "An Báo Cáo", "report",
     "Lập báo cáo áp lực cạnh tranh: nhóm, giá đối thủ TB, số phá giá, điểm áp lực.",
-    [{"name": "cat_scored", "type": "table", "source": "agent"}],
+    [{"name": "cat_scored", "type": "table", "source": "skill"}],
     "pressure_report",
     [{
         "id": "pressure_report", "kind": "report", "input_ref": "cat_scored",
@@ -313,22 +313,22 @@ _report = _spec(
 )
 
 
-#: The canonical >=12-agent usecase-5 team (single source of truth). The golden
+#: The canonical >=12-skill usecase-5 team (single source of truth). The golden
 #: fixture re-exports this exact list; the live seed compiles it.
-USECASE5_AGENT_SPECS: list[dict] = [
+USECASE5_SKILL_SPECS: list[dict] = [
     _fetch_export, _parse_export, _drop_blanks, _fill_stock, _dedupe_sku,
     _merge_catalog, _derive_margin, _reconcile_prices, _detect_undercut,
     _aggregate_category, _score_category, _report,
 ]
 
 
-def _node(agent_id: str, label: str) -> dict:
-    return {"id": agent_id, "data": {"label": label}}
+def _node(skill_id: str, label: str) -> dict:
+    return {"id": skill_id, "data": {"label": label}}
 
 
 #: The team graph (producer → consumer). See module docstring for the diagram.
 USECASE5_GRAPH: dict = {
-    "nodes": [_node(s["agent_id"], s["name"]) for s in USECASE5_AGENT_SPECS],
+    "nodes": [_node(s["skill_id"], s["name"]) for s in USECASE5_SKILL_SPECS],
     "edges": [
         {"source": "fetch_export", "target": "parse_export"},
         {"source": "parse_export", "target": "drop_blanks"},
@@ -423,7 +423,7 @@ USECASE5_OWNER_ROLE = "finance.analyst"
 
 __all__ = [
     "UNDERCUT_RATIO",
-    "USECASE5_AGENT_SPECS",
+    "USECASE5_SKILL_SPECS",
     "USECASE5_GRAPH",
     "USECASE5_EXPORT_RECORDS",
     "USECASE5_CATALOG_RECORDS",

@@ -74,7 +74,7 @@ export function WizardEntry({ onCreated }: { onCreated: (sessionId: string, file
   if (teaching && sessionId) {
     return (
       <RecordingStudio
-        agentId={teaching.sourceKey}
+        skillId={teaching.sourceKey}
         teamSessionId={sessionId}
         onStopped={(rid, meta) => {
           const label = (meta?.targetUrl || "").replace(/^https?:\/\//, "") || `Cổng ${portals.length + 1}`;
@@ -109,7 +109,7 @@ export function WizardEntry({ onCreated }: { onCreated: (sessionId: string, file
             ))}
           </div>
         </fieldset>
-        {usesExcel === false && <Field id="wf-desc" label="Mô tả việc cần làm" hint="Mô tả bằng lời để trợ lý hiểu công việc.">
+        {usesExcel === false && <Field id="wf-desc" label="Mô tả việc cần làm" hint="Mô tả bằng lời để nhân viên số hiểu công việc.">
           <textarea
             id="wf-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)}
             className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -165,7 +165,7 @@ export function WizardEntry({ onCreated }: { onCreated: (sessionId: string, file
         {usesExcel === true && <div className="grid gap-4 sm:grid-cols-2">
           <SampleUpload
             id="wf-inputs"
-            label="📥 File bạn tự tải lên mỗi lần chạy (không lấy từ portal)"
+            label="📥 File bạn tự tải lên mỗi ca làm (không lấy từ portal)"
             hint="Chọn được nhiều file."
             multiple
             filename={inputs.map((f) => f.name).join(", ")}

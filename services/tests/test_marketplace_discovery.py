@@ -4,7 +4,7 @@ from services.runtime.marketplace.discovery import get_featured, get_top_rated, 
 
 
 def _l(lid="l1", verified=False, rating=0.0, reviews=0, status="published"):
-    return {"id": lid, "fpt_verified": verified, "ratings_avg": rating, "ratings_count": reviews, "status": status, "name": f"Agent {lid}"}
+    return {"id": lid, "fpt_verified": verified, "ratings_avg": rating, "ratings_count": reviews, "status": status, "name": f"Worker {lid}"}
 
 
 def test_featured_verified():

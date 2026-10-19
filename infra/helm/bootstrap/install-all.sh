@@ -1,20 +1,68 @@
 #!/usr/bin/env bash
-# Idempotent end-to-end bootstrap for the HO AgentOps kind sandbox.
+# Idempotent end-to-end bootstrap for the AgentOS v3 local kind sandbox.
+#
+# AgentOS v3 runs on its OWN kind cluster `agentos` — a SEPARATE cluster from
+# AgentOS v2 (`agentos`), which keeps host ports 80/443. This one takes
+# 8080/8443 (see infra/kind/cluster.yaml). B decision 2026-10-15; this amends
+# ADR-0069 §1/A8, which had assumed a shared cluster with a second namespace.
+#
+#   app namespace   : agentos
+#   infra namespace : agentos-infra   (PostgreSQL+pgvector · Keycloak · Temporal · MinIO · Redis)
+#   host            : agentos.test    → https://agentos.test:8443
+#
+# This script NEVER touches the v2 cluster: every kubectl/helm call pins
+# --context kind-agentos, and a hard guard aborts if that context resolves to
+# anything else (see assert_target_cluster).
+#
+# /etc/hosts is deliberately NOT modified (no sudo). Reach the cluster with:
+#   curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz
+# Add the hosts entry yourself only if you want a browser to resolve the name.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 VALUES_DIR="$REPO_ROOT/infra/helm/bootstrap/values"
-CLUSTER_NAME="ho-agentops"
-INFRA_NS="ho-agentops-infra"
-APP_NS="ho-agentops"
+CLUSTER_NAME="agentos"
+KCTX="kind-agentos"
+INFRA_NS="agentos-infra"
+APP_NS="agentos"
 INGRESS_NS="ingress-nginx"
 POSTGRES_CHART_VERSION="18.6.6"
+PGVECTOR_IMAGE="agentos/postgresql-pgvector:16.4-pgvector0.8.2"
+KC_REALM="agentos"
+APP_SERVICES="api ui-v2 worker bff edge-gateway"
 
-say() { echo -e "\033[1;36m==>\033[0m $*"; }
+say()  { echo -e "\033[1;36m==>\033[0m $*"; }
+die()  { echo -e "\033[1;31m ✗\033[0m $*" >&2; exit 1; }
+
+# ── HARD GUARD ───────────────────────────────────────────────────────────────
+# AgentOS v2 is live on this machine. A single stray `helm upgrade` in its
+# namespace would take down a running system, so refuse to proceed unless the
+# target really is the AgentOS cluster.
+assert_target_cluster() {
+  case "$CLUSTER_NAME$APP_NS$INFRA_NS$KCTX" in
+    *agentops*) die "refusing to run: a target name contains 'agentops' (v2). This script only bootstraps AgentOS v3." ;;
+  esac
+  [ "$KCTX" = "kind-agentos" ] || die "refusing to run: kube context must be kind-agentos, got '$KCTX'."
+  if kubectl config get-contexts -o name | grep -qx "$KCTX"; then
+    local current_cluster
+    current_cluster="$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$KCTX\")].context.cluster}")"
+    [ "$current_cluster" = "kind-agentos" ] \
+      || die "context $KCTX points at cluster '$current_cluster', expected kind-agentos."
+  fi
+}
+assert_target_cluster
+
+kc()   { kubectl --context "$KCTX" "$@"; }
+hlm()  { helm --kube-context "$KCTX" "$@"; }
 
 # 1. kind cluster
-say "Ensure kind cluster"
-kind create cluster --name "$CLUSTER_NAME" --config "$REPO_ROOT/infra/kind/cluster.yaml" || true
+say "Ensure kind cluster '$CLUSTER_NAME' (host 8080/8443)"
+if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
+  kind create cluster --config "$REPO_ROOT/infra/kind/cluster.yaml"
+else
+  say "cluster already exists — reusing"
+fi
+assert_target_cluster   # re-assert: the context exists only after creation
 
 # 2. helm repos
 say "Add helm repos"
@@ -22,30 +70,96 @@ helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx >/dev/nul
 helm repo add bitnami https://charts.bitnami.com/bitnami >/dev/null 2>&1 || true
 helm repo add temporal https://go.temporal.io/helm-charts >/dev/null 2>&1 || true
 helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts >/dev/null 2>&1 || true
-helm repo update
+helm repo update >/dev/null
 
 # 3. namespaces
 say "Ensure namespaces"
 for ns in "$INFRA_NS" "$APP_NS" "$INGRESS_NS"; do
-  kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
+  kc create namespace "$ns" --dry-run=client -o yaml | kc apply -f -
 done
 
 # 4. ingress-nginx
 say "Install ingress-nginx"
-helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
-  -n "$INGRESS_NS" \
-  -f "$VALUES_DIR/ingress.values.yaml" \
-  --wait --timeout 5m
+hlm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+  -n "$INGRESS_NS" -f "$VALUES_DIR/ingress.values.yaml" --wait --timeout 6m
 
-# 5. Keycloak realm ConfigMap
-say "Apply Keycloak realm ConfigMap"
-kubectl create configmap keycloak-realm \
-  --from-file=realm.json="$REPO_ROOT/infra/keycloak/realm-export.json" \
-  -n "$INFRA_NS" --dry-run=client -o yaml | kubectl apply -f -
+# 5. Keycloak realm ConfigMap — rendered from the template, secrets from the env
+# The template carries ${...} placeholders for the 3 confidential client secrets.
+# Real values come from a gitignored env file (infra/keycloak/.env, matched by the
+# repo's `.env` ignore rule); without it, obvious dev placeholders are used so a
+# fresh clone still boots. The rendered realm lands under tmp/ (gitignored) — it
+# is never written back into infra/keycloak/.
+say "Render + apply Keycloak realm ConfigMap (realm=$KC_REALM)"
+KC_ENV_FILE="$REPO_ROOT/infra/keycloak/.env"
+if [ -f "$KC_ENV_FILE" ]; then
+  say "loading client secrets from infra/keycloak/.env (gitignored)"
+  # shellcheck disable=SC1090
+  set -a; . "$KC_ENV_FILE"; set +a
+fi
+export KC_REALM
+# PUBLIC base of Keycloak as a BROWSER on this machine sees it (B decision
+# 2026-10-17, closes OQ-2). Same host as everything else, under /auth — the ingress
+# in infra/k8s/local/keycloak-ingress.yaml strips that prefix, while Keycloak keeps
+# serving on the root context path INSIDE the cluster, so every in-cluster URL in the
+# app charts (JWKS, ROPC token endpoint) is unchanged.
+#
+# This one value decides the `iss` claim of every token — Cowork's PKCE login, the
+# core's ROPC /api/auth/login and the BFF all end up with the SAME issuer:
+#   https://agentos.localhost:8443/auth/realms/agentos
+# `*.localhost` resolves to the loopback on every OS with no /etc/hosts line
+# (RFC 6761), which is what lets the SYSTEM BROWSER open the login page on a
+# machine bootstrapped without sudo (TD-0469). The API stays on agentos.test.
+# which is what AGENTOS_KEYCLOAK_ISSUER must equal in the api/worker local overlays.
+# If those two ever disagree, every endpoint answers 401 "Invalid issuer" — TD-0426.
+# The previous default here was the in-cluster URL, which no browser can resolve, so
+# the PKCE flow could not even start.
+KC_PUBLIC_BASE="${KC_PUBLIC_BASE:-https://agentos.localhost:8443/auth}"
+export KC_FRONTEND_URL="${KC_FRONTEND_URL:-${KC_PUBLIC_BASE}/}"
+export WEB_ORIGIN="${WEB_ORIGIN:-https://agentos.test:8443}"
+export RUNTIME_SECRET="${RUNTIME_SECRET:-change-me-dev}"
+export RUNTIME_FPTSHOP_SECRET="${RUNTIME_FPTSHOP_SECRET:-change-me-dev}"
+export RUNTIME_LONGCHAU_SECRET="${RUNTIME_LONGCHAU_SECRET:-change-me-dev}"
+RENDERED_REALM="$REPO_ROOT/tmp/agentos-realm.rendered.json"
+mkdir -p "$REPO_ROOT/tmp"
+envsubst < "$REPO_ROOT/infra/keycloak/agentos-realm.template.json" > "$RENDERED_REALM"
+# Validate the rendered realm BEFORE it reaches Keycloak. Two checks, both of
+# which previously cost a crash-loop to discover:
+#   1. valid JSON at all;
+#   2. no string longer than 255 chars. Keycloak stores CLIENT.NAME /
+#      CLIENT.DESCRIPTION / role descriptions in varchar(255), and the importer
+#      aborts the WHOLE realm import on overflow ("value too long for type
+#      character varying(255)") — the pod then CrashLoopBackOffs with the real
+#      cause buried in a JDBC batch dump. Failing here names the JSON path.
+python3 - "$RENDERED_REALM" <<'PYEOF' || die "rendered realm failed validation: $RENDERED_REALM"
+import json, sys
+path = sys.argv[1]
+try:
+    doc = json.load(open(path))
+except Exception as exc:                      # noqa: BLE001 - report and exit
+    print(f"  not valid JSON: {exc}")
+    raise SystemExit(1)
+LIMIT = 255
+bad = []
+def walk(node, where=""):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            walk(v, f"{where}.{k}")
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            walk(v, f"{where}[{i}]")
+    elif isinstance(node, str) and len(node) > LIMIT:
+        bad.append((len(node), where))
+walk(doc)
+for n, where in bad:
+    print(f"  {n} chars > {LIMIT} at {where}  (Keycloak varchar(255) — import would abort)")
+raise SystemExit(1 if bad else 0)
+PYEOF
+kc create configmap keycloak-realm \
+  --from-file=realm.json="$RENDERED_REALM" \
+  -n "$INFRA_NS" --dry-run=client -o yaml | kc apply -f -
 
 # 6. infra helm installs
-# The pgvector PG image is built locally (not published) — build + load it first.
-PGVECTOR_IMAGE="agentops/postgresql-pgvector:16.4-pgvector0.8.2"
+# The pgvector PG image is built locally (never published) — build + load first.
 say "Build + load $PGVECTOR_IMAGE"
 if ! docker image inspect "$PGVECTOR_IMAGE" >/dev/null 2>&1; then
   DOCKER_BUILDKIT=1 docker build -t "$PGVECTOR_IMAGE" \
@@ -54,48 +168,67 @@ fi
 kind load docker-image "$PGVECTOR_IMAGE" --name "$CLUSTER_NAME"
 
 say "Install Postgres"
-helm upgrade --install postgres bitnami/postgresql \
+hlm upgrade --install postgres bitnami/postgresql \
   --version "$POSTGRES_CHART_VERSION" \
   -n "$INFRA_NS" -f "$VALUES_DIR/postgres.values.yaml" --wait --timeout 10m
 
 # The app role cannot CREATE EXTENSION (needs superuser); without it the
 # knowledge-layer migration silently skips and KB vector search stays off.
-say "Enable pgvector extension in agentops DB"
-kubectl exec -n "$INFRA_NS" postgres-postgresql-0 -- env PGPASSWORD=postgres \
-  psql -U postgres -d agentops -v ON_ERROR_STOP=1 -tAc "CREATE EXTENSION IF NOT EXISTS vector;"
+say "Enable pgvector extension in the agentos DB"
+kc exec -n "$INFRA_NS" postgres-postgresql-0 -- env PGPASSWORD=postgres \
+  psql -U postgres -d agentos -v ON_ERROR_STOP=1 -tAc "CREATE EXTENSION IF NOT EXISTS vector;"
+
+# The core migration wants to create two NOLOGIN roles (domain_reader /
+# domain_writer) for DB-level domain isolation. The app role cannot: only a role
+# with CREATEROLE may create roles, so without this the migration logs
+#   "domain reader/writer DB sandbox NOT provisioned — app DB role lacks privilege"
+# and silently degrades to app-layer validation only. Granting CREATEROLE to the
+# app role here (superuser step, same class as CREATE EXTENSION above) turns the
+# isolation ON instead of leaving a security feature quietly off.
+say "Grant CREATEROLE to the agentos app role (enables the domain reader/writer sandbox)"
+kc exec -n "$INFRA_NS" postgres-postgresql-0 -- env PGPASSWORD=postgres \
+  psql -U postgres -v ON_ERROR_STOP=1 -tAc "ALTER ROLE agentos CREATEROLE;"
 
 say "Install Keycloak"
-helm upgrade --install keycloak bitnami/keycloak \
+hlm upgrade --install keycloak bitnami/keycloak \
   -n "$INFRA_NS" -f "$VALUES_DIR/keycloak.values.yaml" --wait --timeout 15m
 
-say "Ensure Temporal role on shared Postgres"
-kubectl exec -n "$INFRA_NS" postgres-postgresql-0 -- env PGPASSWORD=postgres \
+# Browser-reachable Keycloak at $KC_PUBLIC_BASE (OQ-2). The chart's own ingress
+# cannot express this: it would need the host to carry :8443 (invalid in an Ingress
+# `host:`) and it derives KC_HOSTNAME from that host+path. So the Ingress is a plain
+# manifest, with an ALLOWLIST of the three path families a login flow needs — the
+# admin console and admin REST API stay off the LAN (kind publishes 0.0.0.0:8443).
+say "Apply Keycloak ingress (/auth on $KC_PUBLIC_BASE — login surface only)"
+kc apply -f "$REPO_ROOT/infra/k8s/local/keycloak-ingress.yaml"
+
+say "Ensure Temporal role on the agentos Postgres"
+kc exec -n "$INFRA_NS" postgres-postgresql-0 -- env PGPASSWORD=postgres \
   psql -U postgres -v ON_ERROR_STOP=1 -tAc \
   "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='temporal') THEN CREATE ROLE temporal LOGIN CREATEDB PASSWORD 'temporal'; END IF; END \$\$;"
 
 say "Install Temporal"
-helm upgrade --install temporal temporal/temporal \
+hlm upgrade --install temporal temporal/temporal \
   --version "${TEMPORAL_CHART_VERSION:-1.7.0}" \
   -n "$INFRA_NS" -f "$VALUES_DIR/temporal.values.yaml" --wait --timeout 20m
 
 say "Install MinIO"
-helm upgrade --install minio bitnami/minio \
+hlm upgrade --install minio bitnami/minio \
   -n "$INFRA_NS" -f "$VALUES_DIR/minio.values.yaml" --wait --timeout 10m
 
 say "Install OpenTelemetry Collector"
-helm upgrade --install otel open-telemetry/opentelemetry-collector \
+hlm upgrade --install otel open-telemetry/opentelemetry-collector \
   -n "$INFRA_NS" -f "$VALUES_DIR/otel.values.yaml" --wait --timeout 10m
 
 say "Install Redis (serving-tier cache + SSE fan-out; app REDIS_URL targets it)"
-kubectl apply -n "$INFRA_NS" -f "$REPO_ROOT/infra/k8s/local/redis.yaml"
-kubectl rollout status deploy/redis -n "$INFRA_NS" --timeout=5m
+kc apply -n "$INFRA_NS" -f "$REPO_ROOT/infra/k8s/local/redis.yaml"
+kc rollout status deploy/redis -n "$INFRA_NS" --timeout=5m
 
-# 7. Wait for keycloak realm to be importable
-say "Wait for Keycloak realm 'ho-agentops'"
+# 7. Wait for the realm to be importable
+say "Wait for Keycloak realm '$KC_REALM'"
 attempts=0
-until kubectl run kc-probe-$$ --rm -i --restart=Never -n "$INFRA_NS" \
+until kc run "kc-probe-$$" --rm -i --restart=Never -n "$INFRA_NS" \
         --image=curlimages/curl:8.8.0 --quiet -- \
-        curl -fsS "http://keycloak.${INFRA_NS}.svc.cluster.local/realms/ho-agentops" >/dev/null 2>&1; do
+        curl -fsS "http://keycloak.${INFRA_NS}.svc.cluster.local/realms/${KC_REALM}" >/dev/null 2>&1; do
   attempts=$((attempts + 1))
   if [ "$attempts" -gt 30 ]; then
     echo "Keycloak realm not ready after 30 attempts (continuing anyway)"; break
@@ -103,71 +236,108 @@ until kubectl run kc-probe-$$ --rm -i --restart=Never -n "$INFRA_NS" \
   sleep 10
 done
 
+# 7b. Seed LOCAL demo users into the realm (TD-0424)
+# The realm template ships `users: []` on purpose (that file is also the PROD
+# artifact), so without this step the cluster has no way to log in: no browser
+# login, no Playwright, no golden run through the ingress. The seeder clones the
+# demo roster from infra/keycloak/realm-export.json via the Keycloak Admin REST API
+# (idempotent upsert — a re-run updates, never duplicates) and refuses to run
+# outside this sandbox. LOCAL ONLY: it sets the dev password `demo`, so it must
+# never run against a real Keycloak — its own guards enforce that, and nothing in
+# scripts/deploy/** calls it.
+# Fail-loud on purpose: a bootstrap that "succeeds" with an unloggable realm is the
+# exact failure TD-0424 recorded.
+say "Seed LOCAL demo users into realm '$KC_REALM' (dev password; local sandbox only)"
+python3 "$REPO_ROOT/infra/keycloak/seed-local-users.py" \
+  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
+# 7c. Reconcile realm-level settings into a LIVE realm (OQ-2)
+# `--import-realm` only applies on the FIRST boot, so on an existing cluster a
+# template edit changes nothing: the realm would keep serving the old issuer and the
+# 30-minute default SSO idle timeout. This reconciles exactly the realm fields the
+# template owns (attributes.frontendUrl + the session/token lifespans) from the SAME
+# rendered file applied above, so import-time and reconcile-time cannot drift. It is
+# idempotent (a second run reports "nothing to do") and fail-loud: it asserts the
+# realm really SERVES the expected issuer before returning.
+say "Reconcile realm settings (issuer=$KC_PUBLIC_BASE/realms/$KC_REALM + session lifespans)"
+KC_RENDERED_REALM="$RENDERED_REALM" python3 "$REPO_ROOT/infra/keycloak/provision-realm-settings.py" \
+  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
+# 7d. The rai-cowork PKCE client (T-5, ADR-0059 §1)
+# Ships in the realm template too, so a fresh cluster imports it; this upsert is what
+# makes an ALREADY-RUNNING realm pick it up. Public client, no secret to print.
+say "Provision the rai-cowork PKCE client in realm '$KC_REALM'"
+python3 "$REPO_ROOT/infra/keycloak/provision-rai-cowork.py" \
+  --apply --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
+# 7e. agentos-admin service account (spec v3-v2-parity P-7): realm import leaves the
+# client with a random secret and no realm-management roles ⇒ /admin/users 503. Aligns
+# the secret with the API's Secret and grants the roles. Needs the agentos-api Secret,
+# so on a FIRST install it runs after the apps (step 10c); on re-runs it is a no-op.
+
 # 8. Build images
-say "Build docker images"
-docker build -t agentops-api:dev    -f "$REPO_ROOT/infra/docker/api.Dockerfile"    "$REPO_ROOT"
-docker build -t agentops-worker:dev -f "$REPO_ROOT/infra/docker/worker.Dockerfile" "$REPO_ROOT"
-docker build -t agentops-ui:dev     -f "$REPO_ROOT/infra/docker/ui.Dockerfile"     "$REPO_ROOT"
-docker build -t agentops-ui-v2:dev  -f "$REPO_ROOT/infra/docker/ui-v2.Dockerfile"  "$REPO_ROOT"
+say "Build docker images (agentos-<svc>:dev)"
+for svc in $APP_SERVICES; do
+  DOCKER_BUILDKIT=1 docker build -t "agentos-${svc}:dev" \
+    -f "$REPO_ROOT/infra/docker/${svc}.Dockerfile" "$REPO_ROOT"
+done
 
 # 9. Load into kind
 say "kind load docker-image"
-kind load docker-image agentops-api:dev    --name "$CLUSTER_NAME"
-kind load docker-image agentops-worker:dev --name "$CLUSTER_NAME"
-kind load docker-image agentops-ui:dev     --name "$CLUSTER_NAME"
-kind load docker-image agentops-ui-v2:dev  --name "$CLUSTER_NAME"
+for svc in $APP_SERVICES; do
+  kind load docker-image "agentos-${svc}:dev" --name "$CLUSTER_NAME"
+done
 
 # 10. App helm installs
-say "Install agentops apps"
-# The app charts ship `secrets.AGENTOPS_DB_URL: REPLACE-ME-DB-URL` as a deliberate
-# placeholder, and since 2026-07-27 (TD-0133) rendering it FAILS the chart: the Secret is
-# listed after the ConfigMap in envFrom, so the placeholder would win and the pods would
-# report Ready while every /teams/* request 500s. This bootstrap installs the local
-# Postgres itself (step 5, values/postgres.values.yaml), so it supplies that DSN here — a
-# chart-local `secret.yaml` (gitignored), when present, still wins.
-LOCAL_DB_URL="postgresql://agentops:agentops@postgres-postgresql.${INFRA_NS}.svc.cluster.local:5432/agentops"
-CHART_SECRET_ARGS=()
-chart_secret_args() {  # $1 = chart dir name → sets CHART_SECRET_ARGS
-  local secret_file="$REPO_ROOT/infra/helm/$1/secret.yaml"
-  if [ -f "$secret_file" ]; then
-    CHART_SECRET_ARGS=(-f "$secret_file")
-  else
-    CHART_SECRET_ARGS=(--set-string "secrets.AGENTOPS_DB_URL=$LOCAL_DB_URL")
+# The app charts ship `secrets.AGENTOS_DB_URL: REPLACE-ME-DB-URL` as a deliberate
+# placeholder and REFUSE to render while it is unchanged (the Secret is listed
+# after the ConfigMap in envFrom, so a placeholder would win and pods would report
+# Ready while every DB-backed request 500s). This bootstrap owns the local
+# Postgres, so it supplies the DSN here; a chart-local `secret.yaml` (gitignored)
+# still wins when present.
+say "Install agentos apps"
+LOCAL_DB_URL="postgresql://agentos:agentos@postgres-postgresql.${INFRA_NS}.svc.cluster.local:5432/agentos"
+chart_args() {   # $1 = service → echoes the -f / --set-string args for that chart
+  local svc="$1" chart="$REPO_ROOT/infra/helm/agentos-$1" args=()
+  if [ -f "$chart/secret.yaml" ]; then
+    args+=(-f "$chart/secret.yaml")
+  elif [ -f "$chart/secret.yaml.example" ]; then
+    args+=(--set-string "secrets.AGENTOS_DB_URL=$LOCAL_DB_URL")
   fi
+  [ -f "$chart/values-local.yaml" ] && args+=(-f "$chart/values-local.yaml")
+  printf '%s\n' "${args[@]:-}"
 }
-chart_secret_args agentops-api
-API_EXTRA_ARGS=("${CHART_SECRET_ARGS[@]}")
-API_LOCAL_VALUES="$REPO_ROOT/infra/helm/agentops-api/values-local.yaml"
-[ -f "$API_LOCAL_VALUES" ] && API_EXTRA_ARGS+=(-f "$API_LOCAL_VALUES")
-# The pre-install migrate hook envFroms {release}-config/-secret, which do not exist
-# yet on a FIRST install (non-hook manifests apply after hooks) → the Job hangs in
-# CreateContainerConfigError. First install skips hooks (boot-time migrate runs);
-# every later upgrade runs the gated migrate hook normally.
-if ! helm status agentops-api -n "$APP_NS" >/dev/null 2>&1; then
-  API_EXTRA_ARGS+=(--no-hooks)
-fi
-helm upgrade --install agentops-api    "$REPO_ROOT/infra/helm/agentops-api"    -n "$APP_NS" "${API_EXTRA_ARGS[@]}" --wait --timeout 5m
-WORKER_LOCAL_VALUES="$REPO_ROOT/infra/helm/agentops-worker/values.local.yaml"
-chart_secret_args agentops-worker
-WORKER_EXTRA_ARGS=("${CHART_SECRET_ARGS[@]}")
-# Local kind: HPA minReplicas=2 x 2Gi request does not fit a typical Docker Desktop
-# node (second pod stays Pending, --wait times out). One replica is enough locally.
-WORKER_EXTRA_ARGS+=(--set hpa.enabled=false --set replicaCount=1)
-[ -f "$WORKER_LOCAL_VALUES" ] && WORKER_EXTRA_ARGS+=(-f "$WORKER_LOCAL_VALUES")
-helm upgrade --install agentops-worker "$REPO_ROOT/infra/helm/agentops-worker" -n "$APP_NS" "${WORKER_EXTRA_ARGS[@]}" --wait --timeout 5m
-helm upgrade --install agentops-ui     "$REPO_ROOT/infra/helm/agentops-ui"     -n "$APP_NS" --wait --timeout 5m
-helm upgrade --install agentops-ui-v2  "$REPO_ROOT/infra/helm/agentops-ui-v2"  -n "$APP_NS" --wait --timeout 5m
+for svc in $APP_SERVICES; do
+  EXTRA=()
+  while IFS= read -r line; do [ -n "$line" ] && EXTRA+=("$line"); done < <(chart_args "$svc")
+  # The api chart's pre-install migrate hook envFroms {release}-config/-secret,
+  # which do not exist yet on a FIRST install (non-hook manifests apply after
+  # hooks) → the Job would hang in CreateContainerConfigError. First install
+  # skips hooks (boot-time migrate runs); later upgrades run the hook normally.
+  if [ "$svc" = "api" ] && ! hlm status agentos-api -n "$APP_NS" >/dev/null 2>&1; then
+    EXTRA+=(--no-hooks)
+  fi
+  say "helm upgrade --install agentos-$svc"
+  hlm upgrade --install "agentos-$svc" "$REPO_ROOT/infra/helm/agentos-$svc" \
+    -n "$APP_NS" ${EXTRA[@]:+"${EXTRA[@]}"} --wait --timeout 6m
+done
 
-# 11. /etc/hosts
-say "Ensure /etc/hosts has agentops.test + agentops-v2.test + keycloak.test"
-if ! grep -q "agentops.test" /etc/hosts; then
-  echo "127.0.0.1 agentops.test keycloak.test" | sudo tee -a /etc/hosts >/dev/null
-fi
-# v2 runs on its own host (agentops-v2.test); add it independently — the grep above
-# for "agentops.test" also matches this line, so it must be checked on its own.
-if ! grep -q "agentops-v2.test" /etc/hosts; then
-  echo "127.0.0.1 agentops-v2.test" | sudo tee -a /etc/hosts >/dev/null
-fi
+# 10c. agentos-admin service account (see 7e)
+say "Provision the agentos-admin service account in realm '$KC_REALM'"
+python3 "$REPO_ROOT/infra/keycloak/provision-admin-client.py" --apply \
+  --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
 
-# 12. Done
-say "READY: python3 scripts/demo_e2e.py"
+# 10b. RAI Cowork update feed — read-only front door to MinIO bucket
+# cowork-releases/updates (infra/k8s/local/cowork-updates.yaml). The bucket itself is
+# created by scripts/cowork-release.sh on the first release (mc runs inside the MinIO
+# pod, so root credentials never leave it).
+say "Apply Cowork update feed (/cowork/updates — GET/HEAD only)"
+kc apply -n "$APP_NS" -f "$REPO_ROOT/infra/k8s/local/cowork-updates.yaml"
+# 11. Done — verify without touching /etc/hosts
+say "READY. Verify (no sudo, no /etc/hosts edit needed):"
+cat <<EOF
+  curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz
+  curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/
+  kubectl --context kind-agentos get pods -n $APP_NS
+  kubectl --context kind-agentos get pods -n $INFRA_NS
+EOF

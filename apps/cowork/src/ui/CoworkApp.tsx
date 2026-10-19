@@ -1,0 +1,171 @@
+/**
+ * RAI Cowork main window on the ui-v2 design system: brand bar (portal sidebar
+ * gradient), session + sign-out, update banner, then chat | inbox.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LogIn, LogOut, UserRound } from "lucide-react";
+
+import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
+import { TimAvatar } from "@/components/kb/TimAvatar";
+
+import { activeTransport, devLogin, webAuthenticated, webSignOut } from "../api";
+import {
+  type AuthStatus, authLogin, authSignOut, authStatus, isDesktopHost, onAuthEvent,
+} from "../ipc";
+import { describeAuthError, describeSession } from "../session";
+import { ChatPanel } from "./ChatPanel";
+import { type InboxHandle, InboxPanel } from "./InboxPanel";
+import { MachinePanel } from "./MachinePanel";
+import { TeachPanel } from "./TeachPanel";
+import { UpdateBanner } from "./UpdateBanner";
+import { useCoworkChat } from "./useCoworkChat";
+
+const SIGNED_OUT: AuthStatus = { authenticated: false, username: null, expires_in_s: null, flow: "none" };
+
+/**
+ * The right-hand surfaces. Three, not three windows: the inbox is what arrives,
+ * "Máy này" is this machine as a tool surface (link, record, resume a shift
+ * waiting for a login), "Dạy việc" is teaching a new one. Desktop only — the
+ * web bundle has no host to ask, and the portal owns both surfaces there.
+ */
+const ASIDE_TABS = [
+  { id: "inbox", label: "Hộp việc" },
+  { id: "machine", label: "Máy này" },
+  { id: "teach", label: "Dạy việc" },
+] as const;
+
+type AsideTab = (typeof ASIDE_TABS)[number]["id"];
+
+function LoginCard({ desktop, onDone, onError }: {
+  desktop: boolean;
+  onDone: (status: AuthStatus) => void;
+  onError: (message: string) => void;
+}) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = () => {
+    setBusy(true);
+    const run = desktop
+      ? authLogin()
+      : devLogin(username.trim(), password).then(() => ({ ...SIGNED_OUT, authenticated: true, username: username.trim() }));
+    void run.then(onDone).catch((e: unknown) => onError(desktop ? describeAuthError(e) : `Đăng nhập không thành công: ${String(e)}`))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Card className="mx-auto mt-10 w-full max-w-md">
+      <div className="flex flex-col items-center text-center">
+        <TimAvatar size={56} />
+        <h2 className="mt-3 text-xl font-semibold text-ink">Chào anh chị 👋</h2>
+        <p className="mt-1 text-sm text-muted">Hỏi quy định, nhờ làm việc, theo dõi và duyệt — trong một cửa sổ.</p>
+      </div>
+      <form data-testid="login" className="mt-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {!desktop && (
+          <>
+            <Field label="Tài khoản" id="login-username">
+              <TextInput id="login-username" data-testid="login-username" autoComplete="username"
+                value={username} onChange={(e) => setUsername(e.target.value)} />
+            </Field>
+            <Field label="Mật khẩu" id="login-password">
+              <TextInput id="login-password" data-testid="login-password" type="password" autoComplete="current-password"
+                value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+          </>
+        )}
+        <Button type="submit" data-testid="login-submit" disabled={busy}>
+          <LogIn className="h-4 w-4" aria-hidden="true" />{desktop ? "Đăng nhập bằng tài khoản công ty" : "Đăng nhập"}
+        </Button>
+        {desktop && <p className="text-center text-xs text-muted">Trình duyệt sẽ mở trang đăng nhập của công ty.</p>}
+      </form>
+    </Card>
+  );
+}
+
+export function CoworkApp() {
+  const desktop = isDesktopHost();
+  const transport = useRef(activeTransport()).current;
+  const [status, setStatus] = useState<AuthStatus>(() => ({ ...SIGNED_OUT, authenticated: !desktop && webAuthenticated() }));
+  const [authError, setAuthError] = useState("");
+  const [aside, setAside] = useState<AsideTab>("inbox");
+  const inbox = useRef<InboxHandle | null>(null);
+  const register = useCallback((handle: InboxHandle) => { inbox.current = handle; }, []);
+  const chat = useCoworkChat(transport, () => inbox.current?.refresh());
+
+  useEffect(() => {
+    if (!desktop) return;
+    void onAuthEvent((event) => {
+      setStatus(event.status);
+      setAuthError(event.error ? describeAuthError(event.error) : "");
+    });
+    void authStatus().then(setStatus);
+  }, [desktop]);
+
+  const signOut = () => {
+    const done = (next: AuthStatus) => { setStatus(next); chat.reset(); };
+    if (desktop) void authSignOut().then(done).catch((e: unknown) => setAuthError(describeAuthError(e)));
+    else { webSignOut(); done(SIGNED_OUT); }
+  };
+
+  return (
+    <div id="app" data-authenticated={String(status.authenticated)} className="flex h-screen flex-col bg-bg text-ink">
+      <header className="bg-sidebar-gradient flex items-center justify-between gap-3 px-5 py-3 text-sidebar-ink">
+        <div className="flex items-center gap-3">
+          <TimAvatar size={32} />
+          <div>
+            <h1 className="text-base font-semibold leading-tight">RAI Cowork</h1>
+            <p className="text-xs text-sidebar-muted">Nhân viên số của anh chị</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <p data-testid="auth-status" className="flex items-center gap-1.5 text-xs text-sidebar-muted">
+            <UserRound className="h-3.5 w-3.5" aria-hidden="true" />{describeSession(status.authenticated, status.username)}
+          </p>
+          {status.authenticated && (
+            <Button variant="ghost" data-testid="sign-out" className="px-3 py-1 text-xs" onClick={signOut}>
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />Đăng xuất
+            </Button>
+          )}
+        </div>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
+        {desktop && <UpdateBanner />}
+        {authError && <ErrorNote message={authError} />}
+        {!status.authenticated ? (
+          <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />
+        ) : (
+          <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <ChatPanel chat={chat} onReview={(id) => void transport.review(id).catch((e: unknown) => setAuthError(String(e)))} />
+            <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+              {desktop && (
+                <nav aria-label="Bảng bên" className="flex gap-1 rounded-xl border border-line bg-card-2 p-1">
+                  {ASIDE_TABS.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`aside-tab-${tab.id}`}
+                      aria-current={aside === tab.id ? "page" : undefined}
+                      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition ${
+                        aside === tab.id ? "bg-card text-ink shadow-sm" : "text-muted hover:text-ink"
+                      }`}
+                      onClick={() => setAside(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </nav>
+              )}
+              <div className="min-h-0">
+                {aside === "inbox" && (
+                  <InboxPanel transport={transport} active={status.authenticated} register={register}
+                    onDecided={(row) => chat.resumeRun(row.run_id)} />
+                )}
+                {aside === "machine" && <MachinePanel />}
+                {aside === "teach" && <TeachPanel />}
+              </div>
+            </aside>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "RAI Cowork",
+  "version": "0.1.0",
+  "description": "Chạy lại các bước đã dạy trong chính phiên trình duyệt của bạn, có thanh báo và có duyệt trên máy.",
+  "minimum_chrome_version": "136",
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
+  "permissions": ["debugger", "downloads", "nativeMessaging"],
+  "host_permissions": [],
+  "optional_host_permissions": ["https://*/*"],
+  "action": {
+    "default_title": "RAI Cowork"
+  }
+}

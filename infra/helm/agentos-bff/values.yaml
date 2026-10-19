@@ -1,0 +1,132 @@
+# AgentOS BFF — Fastify token-handler / data-shaping tier (ADR-0067 §1, ADR-0068).
+#
+# Scope now (T-36): the token handler is live — cookie session (Redis), CSRF,
+# the /api proxy that attaches the Bearer server-side, and the SSE relay. Every
+# knob below is read by services/bff/src/config.ts, the ONE module that touches
+# process.env; there is no second config path.
+#
+# ≥2 replicas (ADR-0068 "Negative": BFF down = web down). Safe only because the
+# session store is Redis and the cookie-signing secret comes from the Secret, so
+# any pod can serve any session. values-local.yaml drops this to 1 for kind.
+replicaCount: 2
+image:
+  repository: agentos-bff
+  tag: dev
+  # Never: the image is built locally and `kind load`ed; a pull would fail and
+  # mask the fact that the load step was skipped.
+  pullPolicy: Never
+service:
+  type: ClusterIP
+  # Matches CONFIG_DEFAULTS.port in services/bff/src/config.ts.
+  port: 8081
+
+ingress:
+  enabled: true
+  className: nginx
+  host: agentos.test
+  # Public prefix. ingress-nginx strips it (rewrite-target /$2), so the BFF
+  # registers its routes BARE (/healthz, not /bff/healthz) — the invariant
+  # recorded in docs/_handoff/…-stage-0d-bff-done.md §5. /bff/healthz therefore
+  # reaches /healthz in the pod.
+  path: /bff
+  # Deny /bff/metrics at the edge (same mechanism as the api chart). /metrics is
+  # unauthenticated by design for in-cluster scrapers, so the ingress is the only
+  # place it can be closed.
+  blockMetrics: true
+
+env:
+  # production makes the config module FAIL LOUD when AGENTOS_BFF_CORE_BASE_URL is
+  # missing instead of guessing a core address (services/bff/src/config.ts D-6).
+  AGENTOS_BFF_ENV: "production"
+  AGENTOS_BFF_HOST: "0.0.0.0"
+  AGENTOS_BFF_PORT: "8081"
+  AGENTOS_BFF_LOG_LEVEL: "info"
+  # In-cluster core API (agentos-api Service listens on 8000).
+  AGENTOS_BFF_CORE_BASE_URL: "http://agentos-api.agentos.svc.cluster.local:8000"
+
+  # ── Session store (T-36) ────────────────────────────────────────────────────
+  # redis is MANDATORY whenever AGENTOS_BFF_ENV=production: config.ts refuses to
+  # boot with `memory` there, because a session in one pod's RAM is a random
+  # logout as soon as the next request lands on another replica.
+  AGENTOS_BFF_SESSION_STORE: "redis"
+  # Same Redis the core already uses for its SSE bus (no password in-cluster).
+  # Session keys are namespaced `agentos:bff:sess:` so they cannot collide.
+  AGENTOS_BFF_REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # 8h absolute (matches the core's dev-token TTL — a session must not outlive
+  # the token it wraps), 1h idle.
+  AGENTOS_BFF_SESSION_TTL_SECONDS: "28800"
+  AGENTOS_BFF_SESSION_IDLE_TTL_SECONDS: "3600"
+
+  # ── Cookie (T-36) ───────────────────────────────────────────────────────────
+  # __Host- prefix: the browser only accepts it with Secure + Path=/ + no
+  # Domain, which is what makes cookie-tossing from a sibling host impossible.
+  AGENTOS_BFF_COOKIE_HOST_PREFIX: "true"
+  # 'auto' = Secure only on HTTPS requests. The ingress terminates TLS, so the
+  # pod sees plain HTTP and only knows better via X-Forwarded-Proto — hence
+  # TRUST_PROXY below. Turning that off here silently drops the Secure flag and
+  # the browser then rejects every __Host- cookie.
+  AGENTOS_BFF_COOKIE_SECURE: "auto"
+  AGENTOS_BFF_TRUST_PROXY: "true"
+
+  # ── CSRF / origin ───────────────────────────────────────────────────────────
+  # Empty ⇒ strict same-origin: only an Origin equal to the request's own host
+  # is accepted. FE and BFF share the host (ADR-0068 §2), so no list is needed;
+  # set it only if the portal ever moves to another origin.
+  AGENTOS_BFF_ALLOWED_ORIGINS: ""
+  # Public prefix the ingress strips. Routes are registered BARE; this is only
+  # used to rebuild absolute URLs (the OIDC callback).
+  AGENTOS_BFF_PUBLIC_BASE_PATH: "/bff"
+
+  # ── OIDC (Authorization Code + PKCE) — intentionally UNSET ─────────────────
+  # The realm's issuer is in-cluster only
+  # (http://keycloak.agentos-infra.svc.cluster.local/realms/agentos) and there is
+  # NO Keycloak ingress, so a browser cannot reach authorization_endpoint. The
+  # code path exists and is config-gated: set the four keys below and PKCE goes
+  # live with no code change. Until then password login via the core's ROPC is
+  # the only reachable flow (handoff v3-chang1-w1-bff-auth-done.md, AD-1).
+  #   AGENTOS_BFF_OIDC_ISSUER: "https://<browser-reachable-keycloak>/realms/agentos"
+  #   AGENTOS_BFF_OIDC_CLIENT_ID: "agentos-web"
+  #   AGENTOS_BFF_OIDC_REDIRECT_URI: "https://agentos.test:8443/bff/auth/callback"
+  #   AGENTOS_BFF_OIDC_POST_LOGOUT_URI: "https://agentos.test:8443/login"
+  # (client secret, if the client is confidential, belongs in `secrets` below)
+
+# Secret values. NEVER commit real ones: copy secret.yaml.example → secret.yaml
+# (gitignored, auto-loaded by scripts/deploy-fast.sh --helm) or use
+# ExternalSecrets in prod. Leaving AGENTOS_BFF_COOKIE_SECRET out is FINE —
+# templates/secret.yaml then keeps the value already on the cluster, or
+# generates one on first install. See that file for why it must be stable.
+secrets: {}
+
+# Node + Fastify idle at ~60-80 MB RSS. Request small, limit generous enough that
+# a burst of JSON shaping cannot OOMKill the pod.
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi
+
+# The image ships no writable state (dist/ + node_modules only), so the root
+# filesystem is mounted read-only and all capabilities are dropped.
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault
+
+networkPolicy:
+  # Default-deny egress with an explicit allowlist: DNS + core API + Redis +
+  # Keycloak. The BFF must not be a free-roaming HTTP client.
+  enabled: true
+  ingressControllerNamespace: "ingress-nginx"
+  # Namespace holding Postgres/Keycloak/Redis/… (infra/kind + bootstrap).
+  infraNamespace: "agentos-infra"
+  # Matches the `app:` label on the Redis pod (infra/k8s/local/redis.yaml).
+  redisPodLabel: "redis"
+  redisPort: 6379

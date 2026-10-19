@@ -1,4 +1,10 @@
-"""Team contract-validate + activate — POST /v1/teams/{session_id}/validate|activate.
+"""Team contract-validate + the shared activate implementation.
+
+Public surface of this router: ``POST /teach/{session_id}/validate``. The
+``activate`` coroutine below is the ONE implementation of the activate phase but
+has **no route of its own** — O-7 keeps a single public activate door at
+``POST /teach/{session_id}/activate`` (``routes_teach.py``) so a published
+workflow always gets an owner (ADR-0058). See the comment above ``ActivateBody``.
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The front-door
 contract validator (R-04 / RC-4) + the activate phase with its publish gate
@@ -40,7 +46,7 @@ from ._teams_helpers import (
     _record_audit,
 )
 
-router = APIRouter(prefix="/v1/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 # ── 6b. Front-door contract validator (R-04 / RC-4) ─────────────────────────
@@ -67,7 +73,18 @@ async def validate_contract(session_id: str, p: Principal = Depends(current_prin
     return {"ok": True, "data": _summarize_contract_issues(issues, definition)}
 
 
-# ── 7. POST /{session_id}/activate ─────────────────────────────────────────
+# ── 7. activate — SHARED IMPLEMENTATION, no public route of its own ─────────
+#
+# O-7 (spec v3-stage3-unblock.html): there is exactly ONE public activate door,
+# ``POST /teach/{session_id}/activate`` (``routes_teach.py``), because a published
+# workflow must have an owner (``workflows.worker_id``, ADR-0058) and only that
+# route requires ``worker_id``. So ``activate`` below carries NO route decorator:
+# registering it on this router would re-open an owner-less door at the very same
+# path and shadow ``routes_teach``'s. It stays the single implementation of every
+# gate (field validation · publish gate · contract validator · schedule · audit)
+# and is called by ``routes_teach.activate_taught_workflow`` and by the Portal-v2
+# compose facade ``POST /v2/setup/teach/{sid}/activate``.
+
 
 class ActivateBody(BaseModel):
     schedule: str = ""
@@ -80,7 +97,6 @@ class ActivateBody(BaseModel):
     schedule_mode: Literal["auto", "manual"] = "auto"
 
 
-@router.post("/{session_id}/activate")
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID", "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
 async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(current_principal)) -> dict:
     tenant_id = _get_tenant_id(p)
@@ -150,9 +166,9 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
             # Map gate reason to a user-safe detail and resolution.
             if error_code == "TRIAL_REAL_NOT_GREEN":
                 _detail = "Lần chạy thử thật (Mode B) chưa đạt xanh hoặc còn tác nhân giả lập."
-                _detail_en = "The real trial run (Mode B) has not passed or still has simulated agents."
+                _detail_en = "The real trial run (Mode B) has not passed or still has simulated skills."
                 _res = "Chạy lại thử thật (Mode B) cho đến khi mọi tác nhân đều xanh thật."
-                _res_en = "Run the real trial (Mode B) again until all agents pass without simulation."
+                _res_en = "Run the real trial (Mode B) again until all skills pass without simulation."
             elif error_code == "TRIAL_MODE_A_NOT_GREEN":
                 _detail = "Chạy thử mẫu (Mode A) chưa đạt — cần xanh trước khi chạy thử thật."
                 _detail_en = "The sample trial run (Mode A) has not passed — it must pass before running the real trial."
@@ -232,20 +248,20 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
                 step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
                 step_task_en="Configure and activate the workflow.", resource_id=session_id,
             )
-        # NEEDS_SPEC: an editor-added node has no executable agent_spec yet → 422
+        # NEEDS_SPEC: an editor-added node has no executable skill_spec yet → 422
         # (validation class). Blocks the silent-noop activation the FE warning
         # alone can't cover (resumed session / direct API call).
         if err.startswith("NEEDS_SPEC") or err.startswith("NOT_RUNNABLE"):
             raise workflow_problem(
                 "WORKFLOW_CONTRACT_INVALID", detail="Một hoặc nhiều tác nhân chưa có đặc tả thực thi hợp lệ.",
-                detail_en="One or more agents do not have a valid executable specification.",
+                detail_en="One or more skills do not have a valid executable specification.",
                 resolution="Hoàn tất đặc tả cho các tác nhân được thêm vào rồi kích hoạt lại.",
-                resolution_en="Complete specifications for the added agents before activating again.",
-                scope="agent_spec", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
+                resolution_en="Complete specifications for the added skills before activating again.",
+                scope="skill_spec", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
                 step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
                 step_task_en="Configure and activate the workflow.", resource_id=session_id,
             )
-        # NOT_RUNNABLE: the final definition has no executable steps (agent_specs
+        # NOT_RUNNABLE: the final definition has no executable steps (skill_specs
         # absent → bare graph) → 422 (validation class). Fail loud instead of
         # persisting a stepless workflow that would silently no-op on run.
         # INVALID_SCHEDULE → 422 (validation class)

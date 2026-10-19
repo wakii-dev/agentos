@@ -1,0 +1,80 @@
+{"question": "Quy định về nghỉ phép năm thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "nghỉ phép năm được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan nghỉ phép năm gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt nghỉ phép năm?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về phụ cấp ăn trưa thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "phụ cấp ăn trưa được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan phụ cấp ăn trưa gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt phụ cấp ăn trưa?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về làm thêm giờ thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "làm thêm giờ được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan làm thêm giờ gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt làm thêm giờ?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về nghỉ không lương thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "nghỉ không lương được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan nghỉ không lương gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt nghỉ không lương?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về bảo hiểm cho nhân viên chính thức thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "bảo hiểm cho nhân viên chính thức được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan bảo hiểm cho nhân viên chính thức gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt bảo hiểm cho nhân viên chính thức?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về thời gian thử việc thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "thời gian thử việc được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan thời gian thử việc gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt thời gian thử việc?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về công tác phí thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "công tác phí được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan công tác phí gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt công tác phí?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về thưởng Tết thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "thưởng Tết được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan thưởng Tết gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt thưởng Tết?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về nghỉ thai sản thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "nghỉ thai sản được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan nghỉ thai sản gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt nghỉ thai sản?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về trợ cấp thôi việc thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "trợ cấp thôi việc được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan trợ cấp thôi việc gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt trợ cấp thôi việc?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về đánh giá cuối năm thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "đánh giá cuối năm được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan đánh giá cuối năm gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt đánh giá cuối năm?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về đăng ký làm việc từ xa thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "đăng ký làm việc từ xa được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan đăng ký làm việc từ xa gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt đăng ký làm việc từ xa?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về hoàn ứng chi phí đi lại thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "hoàn ứng chi phí đi lại được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan hoàn ứng chi phí đi lại gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt hoàn ứng chi phí đi lại?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về quy định đồng phục thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "quy định đồng phục được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan quy định đồng phục gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt quy định đồng phục?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về xin cấp lại thẻ nhân viên thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "xin cấp lại thẻ nhân viên được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan xin cấp lại thẻ nhân viên gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt xin cấp lại thẻ nhân viên?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về chuyển đổi vị trí nội bộ thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "chuyển đổi vị trí nội bộ được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan chuyển đổi vị trí nội bộ gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt chuyển đổi vị trí nội bộ?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về khám sức khỏe định kỳ thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "khám sức khỏe định kỳ được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan khám sức khỏe định kỳ gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt khám sức khỏe định kỳ?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về đào tạo nội bộ thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "đào tạo nội bộ được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan đào tạo nội bộ gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt đào tạo nội bộ?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Quy định về chấm công trễ giờ thế nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "chấm công trễ giờ được tính ra sao?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Thủ tục liên quan chấm công trễ giờ gồm những bước nào?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Ai phê duyệt chấm công trễ giờ?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Quy định về nghỉ việc riêng có lương thế nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "nghỉ việc riêng có lương được tính ra sao?", "tenant": "fptshop", "user": "finance.lead"}
+{"question": "Thủ tục liên quan nghỉ việc riêng có lương gồm những bước nào?", "tenant": "long_chau", "user": "admin.platform"}
+{"question": "Ai phê duyệt nghỉ việc riêng có lương?", "tenant": "fptshop", "user": "finance.lead"}

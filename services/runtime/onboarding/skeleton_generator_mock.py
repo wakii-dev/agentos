@@ -96,7 +96,7 @@ def infer_rbac_roles(vertical: str) -> list[str]:
         "hr": [f"{vertical}.hr_manager", f"{vertical}.employee"],
         "retail": [f"{vertical}.store_manager", f"{vertical}.warehouse"],
         "manufacturing": [f"{vertical}.qa_engineer", f"{vertical}.line_manager"],
-        "cskh": [f"{vertical}.agent", f"{vertical}.supervisor"],
+        "cskh": [f"{vertical}.worker", f"{vertical}.supervisor"],
     }
     return base_roles + vertical_roles.get(vertical, [])
 

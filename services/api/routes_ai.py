@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from .auth import Principal, current_principal, require_permission
 from .rate_limit_redis import quota_guard
 
-logger = logging.getLogger("agentops.api.routes_ai")
+logger = logging.getLogger("agentos.api.routes_ai")
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -27,11 +27,11 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 def _build_workflow_tool_schema() -> dict:
-    """Build Anthropic tool schema from agent_types registry."""
-    from ..runtime.agent_types import list_archetypes, get_config_schema
+    """Build Anthropic tool schema from skill_types registry."""
+    from ..runtime.skill_types import list_skill_types, get_config_schema
 
     step_schemas = []
-    for at in list_archetypes():
+    for at in list_skill_types():
         tid = at["type_id"]
         cfg = get_config_schema(tid)
         step_schemas.append({
@@ -168,9 +168,9 @@ async def ai_draft_workflow(
     tool_schema = _build_workflow_tool_schema()
 
     system_prompt = (
-        "You are a workflow design assistant for AgentOps finance reconciliation. "
+        "You are a workflow design assistant for AgentOS finance reconciliation. "
         "Generate a runtime workflow DSL based on the user's natural-language description. "
-        "Use ONLY the provided agent types. "
+        "Use ONLY the provided worker types. "
         "NEVER set requires_approval=false or dry_run_default=false. "
         "NEVER set permissions or approver_roles — those are governed by the platform. "
         "Return via the create_workflow tool only."
@@ -237,7 +237,7 @@ async def ai_suggest_config(
     from ..runtime.ai.llm_service import LLMService, LLMUnavailableError
     from ..runtime.ai.redactor import Redactor, PolicyRegistry
     from ..runtime.ai.dsl_bridge import validate_node_config
-    from ..runtime.agent_types import get_config_schema
+    from ..runtime.skill_types import get_config_schema
 
     try:
         config_schema = get_config_schema(body.step_type)
@@ -251,7 +251,7 @@ async def ai_suggest_config(
     redacted, _ = Redactor().redact(payload_to_redact, policy)
 
     system_prompt = (
-        f"You are a data-config assistant for AgentOps. Suggest config for a {body.step_type} step "
+        f"You are a data-config assistant for AgentOS. Suggest config for a {body.step_type} step "
         f"based on the redacted sample. Return via the suggest_config tool. "
         f"Only set fields you are confident about; leave others unset."
     )
@@ -365,8 +365,8 @@ async def ai_chat(
     from ..runtime.ai.llm_service import LLMService, LLMUnavailableError
 
     system_prompt = (
-        "You are an AI assistant for AgentOps, a workflow automation platform for finance teams. "
-        "Help users with: configuring agents, setting up workflows, understanding run results, "
+        "You are an AI assistant for AgentOS, a workflow automation platform for finance teams. "
+        "Help users with: configuring workers, setting up workflows, understanding run results, "
         "debugging errors, and suggesting filter rules or workflow connections. "
         "Be concise and actionable. Respond in Vietnamese if the user writes in Vietnamese."
     )

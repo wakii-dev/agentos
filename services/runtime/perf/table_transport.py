@@ -11,7 +11,7 @@ as records — parity-preserving and no S3 round-trip on tiny steps.
 Invariants (architecture-conformance + the perf review):
   * GENERIC: one door for every lane (ai_generated, tax, intake), no per-usecase.
   * DETERMINISM: the spill WRITE and the resolve READ both run INSIDE the
-    ``run_agent_spec`` activity (never the deterministic workflow body); the
+    ``run_skill_spec`` activity (never the deterministic workflow body); the
     ``TableRef`` is opaque JSON the body passes through unchanged. The object key
     is CONTENT-ADDRESSED so an at-least-once retry re-spills to the SAME key
     (replay-stable).
@@ -33,9 +33,9 @@ import os
 import tempfile
 from typing import Any
 
-logger = logging.getLogger("agentops.perf.table_transport")
+logger = logging.getLogger("agentos.perf.table_transport")
 
-TABLE_REF_KIND = "agentops.table_ref/v1"
+TABLE_REF_KIND = "agentos.table_ref/v1"
 
 # Inline frame-envelope: carries a 0-ROW frame's column SCHEMA alongside its
 # (empty) records across the inline-records activity boundary. A frame WITH rows
@@ -45,7 +45,7 @@ TABLE_REF_KIND = "agentops.table_ref/v1"
 # raises "column X not found". The envelope is the inline-path analogue of the
 # TableRef's ``columns`` list (which already preserves schema for SPILLED frames),
 # so BOTH transports — inline and pass-by-reference — keep columns on empty frames.
-FRAME_ENVELOPE_KIND = "agentops.frame_envelope/v1"
+FRAME_ENVELOPE_KIND = "agentos.frame_envelope/v1"
 
 
 def is_table_ref(v: Any) -> bool:
@@ -74,7 +74,7 @@ def frame_to_inline(df) -> Any:
       counts as NO sidecar (``lineage_payload``), so a workflow that carries no
       formula provenance keeps byte-identical output to before the feature.
     * A frame carrying NON-EMPTY column-lineage → a frame-envelope even when
-      non-empty, so the generic one-op-per-agent DAG does not lose provenance at the
+      non-empty, so the generic one-op-per-worker DAG does not lose provenance at the
       activity boundary.
     * A 0-ROW frame that still declares columns → a compact ``frame-envelope``
       ``{__kind__, columns, records: []}`` so the schema survives a bare ``[]`` that

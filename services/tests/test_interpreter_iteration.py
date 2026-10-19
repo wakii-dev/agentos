@@ -1,6 +1,6 @@
-"""Wave 2 ``foreach`` iteration (agent-fidelity interpreter).
+"""Wave 2 ``foreach`` iteration (skill-fidelity interpreter).
 
-Covers ``Interpreter.run_agent_spec`` when the spec carries an ``iteration``
+Covers ``Interpreter.run_skill_spec`` when the spec carries an ``iteration``
 block: the operations run once per item, outputs fan out as
 ``<output>__<item>``, and two synthetic outputs are added —
 ``_iteration_report`` (per-item status) and ``_iteration_summary`` (counts).
@@ -66,9 +66,9 @@ def _register_entity_gate():
 def _dedupe_spec(over) -> dict:
     """A minimal, schema-valid iterating spec: dedupe a table per entity."""
     return {
-        "agent_id": "an_khang_001",
+        "skill_id": "an_khang_001",
         "name": "An Khang",
-        "archetype": "transform",
+        "skill_type": "transform",
         "version": 1,
         "mission": "x",
         "iteration": {"over": over, "as": "entity", "bind_session_by": "entity"},
@@ -95,7 +95,7 @@ def _dupe_df() -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 def test_fanout_three_entities_dedupe():
     spec = _dedupe_spec(["HCM", "HNI", "DAG"])
-    res = asyncio.run(Interpreter().run_agent_spec(spec, {"raw": _dupe_df()}))
+    res = asyncio.run(Interpreter().run_skill_spec(spec, {"raw": _dupe_df()}))
 
     keys = set(res.outputs)
     assert {"clean__HCM", "clean__HNI", "clean__DAG"} <= keys
@@ -123,7 +123,7 @@ def test_fanout_three_entities_dedupe():
 def test_over_as_input_name():
     spec = _dedupe_spec("entities")
     res = asyncio.run(
-        Interpreter().run_agent_spec(
+        Interpreter().run_skill_spec(
             spec, {"entities": ["HCM", "HNI"], "raw": _dupe_df()}
         )
     )
@@ -141,14 +141,14 @@ def test_over_as_input_name():
 def test_over_not_list_or_str_raises():
     spec = _dedupe_spec(5)  # neither a list nor an input name
     with pytest.raises(InterpreterError):
-        asyncio.run(Interpreter().run_agent_spec(spec, {"raw": _dupe_df()}))
+        asyncio.run(Interpreter().run_skill_spec(spec, {"raw": _dupe_df()}))
 
 
 def test_over_input_name_not_a_list_raises():
     spec = _dedupe_spec("entities")  # names an input that isn't a list
     with pytest.raises(InterpreterError):
         asyncio.run(
-            Interpreter().run_agent_spec(
+            Interpreter().run_skill_spec(
                 spec, {"entities": "HCM", "raw": _dupe_df()}
             )
         )
@@ -163,7 +163,7 @@ def test_over_empty_input_list_raises():
     spec = _dedupe_spec("entities")
     with pytest.raises(InterpreterError):
         asyncio.run(
-            Interpreter().run_agent_spec(
+            Interpreter().run_skill_spec(
                 spec, {"entities": [], "raw": _dupe_df()}
             )
         )
@@ -178,7 +178,7 @@ def test_duplicate_items_rejected():
     spec = _dedupe_spec("entities")
     with pytest.raises(InterpreterError):
         asyncio.run(
-            Interpreter().run_agent_spec(
+            Interpreter().run_skill_spec(
                 spec, {"entities": ["HCM", "HCM"], "raw": _dupe_df()}
             )
         )
@@ -189,7 +189,7 @@ def test_distinct_items_that_stringify_collide_rejected():
     spec = _dedupe_spec("entities")
     with pytest.raises(InterpreterError):
         asyncio.run(
-            Interpreter().run_agent_spec(
+            Interpreter().run_skill_spec(
                 spec, {"entities": [1, "1"], "raw": _dupe_df()}
             )
         )
@@ -201,7 +201,7 @@ def test_distinct_items_that_stringify_collide_rejected():
 def test_output_suffix_template_honored():
     spec = _dedupe_spec(["HCM", "HNI"])
     spec["iteration"]["output_suffix"] = "_for_{item}"
-    res = asyncio.run(Interpreter().run_agent_spec(spec, {"raw": _dupe_df()}))
+    res = asyncio.run(Interpreter().run_skill_spec(spec, {"raw": _dupe_df()}))
     keys = set(res.outputs)
     assert {"clean_for_HCM", "clean_for_HNI"} <= keys
     # default suffix must NOT also appear when a template is given
@@ -212,7 +212,7 @@ def test_output_suffix_without_placeholder_appends_item():
     """A template lacking {item} still appends the item so keys stay unique."""
     spec = _dedupe_spec(["HCM", "HNI"])
     spec["iteration"]["output_suffix"] = "-"
-    res = asyncio.run(Interpreter().run_agent_spec(spec, {"raw": _dupe_df()}))
+    res = asyncio.run(Interpreter().run_skill_spec(spec, {"raw": _dupe_df()}))
     keys = set(res.outputs)
     assert {"clean-HCM", "clean-HNI"} <= keys
 
@@ -222,7 +222,7 @@ def test_output_suffix_without_placeholder_appends_item():
 # --------------------------------------------------------------------------- #
 def test_partial_failure_reports_and_keeps_survivors():
     spec = {
-        "agent_id": "a", "name": "A", "archetype": "transform", "version": 1,
+        "skill_id": "a", "name": "A", "skill_type": "transform", "version": 1,
         "mission": "x",
         "iteration": {"over": ["HCM", "HNI", "DAG"], "as": "entity",
                       "bind_session_by": "entity"},
@@ -235,7 +235,7 @@ def test_partial_failure_reports_and_keeps_survivors():
     }
     # validate=False: entity_gate is a test-only kind outside the schema vocab.
     res = asyncio.run(
-        Interpreter().run_agent_spec(spec, {"raw": _dupe_df()}, validate=False)
+        Interpreter().run_skill_spec(spec, {"raw": _dupe_df()}, validate=False)
     )
 
     summary = res.outputs["_iteration_summary"]
@@ -263,7 +263,7 @@ def test_partial_failure_reports_and_keeps_survivors():
 # --------------------------------------------------------------------------- #
 def test_all_items_fetch_only_reraises_fetch_not_available():
     spec = {
-        "agent_id": "f", "name": "F", "archetype": "fetch", "version": 1,
+        "skill_id": "f", "name": "F", "skill_type": "fetch", "version": 1,
         "mission": "x",
         "iteration": {"over": ["HCM", "HNI"], "as": "entity",
                       "bind_session_by": "entity"},
@@ -275,7 +275,7 @@ def test_all_items_fetch_only_reraises_fetch_not_available():
         ],
     }
     with pytest.raises(FetchNotAvailable):
-        asyncio.run(Interpreter().run_agent_spec(spec, {}))
+        asyncio.run(Interpreter().run_skill_spec(spec, {}))
 
 
 # --------------------------------------------------------------------------- #
@@ -284,7 +284,7 @@ def test_all_items_fetch_only_reraises_fetch_not_available():
 def test_non_iterated_spec_is_plain_runresult():
     spec = _dedupe_spec(["HCM"])  # start from the iterating spec...
     spec.pop("iteration")          # ...then strip the iteration block.
-    res = asyncio.run(Interpreter().run_agent_spec(spec, {"raw": _dupe_df()}))
+    res = asyncio.run(Interpreter().run_skill_spec(spec, {"raw": _dupe_df()}))
 
     assert "clean" in res.outputs
     assert isinstance(res.outputs["clean"], pd.DataFrame)

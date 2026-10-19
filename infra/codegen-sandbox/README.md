@@ -17,7 +17,7 @@ need **no** sandbox.
 
 ## What must pass before enabling
 
-Do **not** set `AGENTOPS_CODEGEN_SANDBOX_ENABLED=true` until ALL of:
+Do **not** set `AGENTOS_CODEGEN_SANDBOX_ENABLED=true` until ALL of:
 
 1. **gVisor on a node pool** — `runsc` + `containerd-shim-runsc-v1` installed,
    containerd handler `runsc` configured, nodes labelled `sandbox.gke.io/runtime=gvisor`.
@@ -26,7 +26,7 @@ Do **not** set `AGENTOPS_CODEGEN_SANDBOX_ENABLED=true` until ALL of:
 2. **NetworkPolicy enforced** — a CNI that enforces policy (Calico/Cilium), then
    apply `networkpolicy-deny-all.yaml`. Verify egress is actually blocked (the
    default kind CNI does **not** enforce NetworkPolicy).
-3. **Runner image** — `agentops-codegen-runner` built with a minimal harness that
+3. **Runner image** — `agentos-codegen-runner` built with a minimal harness that
    reads code+inputs from the mounted volume, executes, writes the result; no
    secrets, no service-account token (`automountServiceAccountToken: false`).
 4. **Security pen-test** — adversarial review of: gVisor escape attempts, egress
@@ -49,10 +49,10 @@ Do **not** set `AGENTOPS_CODEGEN_SANDBOX_ENABLED=true` until ALL of:
 | No credentials | `automountServiceAccountToken: false`, no env secrets |
 | No retries | `backoffLimit: 0` — a failed/timed-out run is final |
 
-## Config surface (`services/api/config.py`, `AGENTOPS_*` env)
+## Config surface (`services/api/config.py`, `AGENTOS_*` env)
 
 - `codegen_sandbox_enabled` (default `false`)
 - `codegen_sandbox_runtime_class` (`gvisor`)
-- `codegen_sandbox_namespace` (`ho-agentops`)
-- `codegen_sandbox_image` (`agentops-codegen-runner:dev`)
+- `codegen_sandbox_namespace` (`agentos`)
+- `codegen_sandbox_image` (`agentos-codegen-runner:dev`)
 - `codegen_sandbox_timeout_s` (`120`), `_cpu_limit` (`1`), `_mem_limit` (`512Mi`)

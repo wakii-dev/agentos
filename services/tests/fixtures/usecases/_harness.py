@@ -1,6 +1,6 @@
 """Shared, import-only harness for the Phase-12 real-life usecase golden tests.
 
-Each Phase-12 usecase is a TEAM of >=10 agents (a graph: nodes = agent_specs,
+Each Phase-12 usecase is a TEAM of >=10 skills (a graph: nodes = skill_specs,
 edges = consumer ``depends_on`` producer). This harness compiles a team into a
 runnable ``WorkflowDefinition`` (via the SAME
 ``services.runtime.ai.spec_workflow.build_workflow_definition`` the live activate
@@ -11,8 +11,8 @@ asserts the FINAL outputs are value-correct, not merely schema-valid.
 
 Determinism contract (the whole point of a golden):
 
-* NO LLM, NO live web, NO user, NO Anthropic key — every agent is a hand-authored
-  ``agent_spec`` of the 7 deterministic operation kinds (``fetch`` here reads a
+* NO LLM, NO live web, NO user, NO Anthropic key — every skill is a hand-authored
+  ``skill_spec`` of the 7 deterministic operation kinds (``fetch`` here reads a
   fixture snapshot, never a live portal).
 * NO wall-clock, NO RNG — fixtures are static; operations are deterministic.
 
@@ -26,7 +26,7 @@ a frame. We therefore capture the LIVE ``ctx.vars`` (real DataFrames /
 stringifies them. :func:`run_team` returns those live values so an ``assert_fn``
 can index columns, sum, etc. on the real frame.
 
-How values pipe between agents (the second gotcha)
+How values pipe between skills (the second gotcha)
 --------------------------------------------------
 ``build_workflow_definition`` wires a downstream input to ``${<name>}``. The
 Executor's ``_run_step`` flattens each step's returned ``{output_name: value}``
@@ -36,13 +36,13 @@ frame. **Convention: name a producer's declared output exactly what the consumer
 declares as its input.** When the names diverge but the consumer has exactly ONE
 dependency declaring exactly ONE output, ``build_workflow_definition`` wires it
 explicitly; ambiguous fan-in is left bare and the interpreter fail-closes. To stay
-robust, give every cross-agent edge a UNIQUE, matching output/input name.
+robust, give every cross-skill edge a UNIQUE, matching output/input name.
 
 Public API (import these from a usecase module)
 -----------------------------------------------
-* :func:`build_team` ``(nodes, edges, agent_specs) -> WorkflowDefinition`` dict.
+* :func:`build_team` ``(nodes, edges, skill_specs) -> WorkflowDefinition`` dict.
 * :func:`run_team` ``(definition, inputs) -> dict`` of final live outputs.
-* :class:`UsecaseGolden` ``(id, description, agent_specs, graph, inputs, assert_fn)``.
+* :class:`UsecaseGolden` ``(id, description, skill_specs, graph, inputs, assert_fn)``.
 * :func:`assert_golden` ``(case)`` — build + run + assert, the test entry point.
 * :func:`make_dirty_df` — a slightly-dirty fixture DataFrame builder.
 * :func:`mock_recording_fetch` — the deterministic ``fetch`` snapshot helper
@@ -63,7 +63,7 @@ from services.runtime.ai.spec_workflow import build_workflow_definition
 from services.runtime.dsl import parse_workflow
 from services.runtime.executor import Executor
 from services.runtime.store import Store
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 
 # ── team build ────────────────────────────────────────────────────────────────
@@ -72,30 +72,30 @@ from services.runtime.specs.validator import validate_agent_spec
 def build_team(
     nodes: list[dict],
     edges: list[dict],
-    agent_specs: list[dict],
+    skill_specs: list[dict],
     *,
     workflow_id: str = "wf_usecase",
     name: str = "Usecase team",
     domain: str = "finance",
     validate: bool = True,
 ) -> dict:
-    """Compile a team (graph + agent_specs) into a runnable WorkflowDefinition.
+    """Compile a team (graph + skill_specs) into a runnable WorkflowDefinition.
 
     Mirrors the live activate path exactly. When ``validate`` (default), every
-    agent_spec is run through the SAME fail-closed validator the interpreter uses,
+    skill_spec is run through the SAME fail-closed validator the interpreter uses,
     so an authoring mistake surfaces at build time, not as a confusing run error.
     """
     if validate:
-        for spec in agent_specs:
-            result = validate_agent_spec(spec)
+        for spec in skill_specs:
+            result = validate_skill_spec(spec)
             if not result.ok:
                 raise AssertionError(
-                    f"agent_spec {spec.get('agent_id')!r} is invalid: "
+                    f"skill_spec {spec.get('skill_id')!r} is invalid: "
                     + "; ".join(str(e) for e in result.errors)
                 )
     graph = {"nodes": nodes, "edges": edges}
     return build_workflow_definition(
-        graph, agent_specs, workflow_id=workflow_id, name=name, domain=domain
+        graph, skill_specs, workflow_id=workflow_id, name=name, domain=domain
     )
 
 
@@ -120,7 +120,7 @@ def run_team(
     ``{op_id: DataFrame}`` snapshot dict; it is injected into that step's
     ``config.fetch["fetch_data"]`` so the step's real ``fetch`` op returns the
     snapshot deterministically (no live portal). This wires the snapshot through
-    the SAME ``execute_agent_spec_step(..., fetch=config.fetch)`` path the live
+    the SAME ``execute_skill_spec_step(..., fetch=config.fetch)`` path the live
     trial runner uses — the team graph stays identical to a live one; only the
     fetched bytes are stubbed. See :func:`mock_recording_fetch`.
     """
@@ -137,7 +137,7 @@ def run_team(
     wf = parse_workflow(definition)
     tmp = Path(tempfile.mkdtemp(prefix="usecase_golden_"))
     # PG-only harness: a real PgStore on this test's isolated per-test PG clone
-    # (the flip lane binds AGENTOPS_DB_URL to a fresh migrated DB per test). Seed
+    # (the flip lane binds AGENTOS_DB_URL to a fresh migrated DB per test). Seed
     # the ``workflows`` FK parent so ``create_run``'s
     # ``runs.workflow_id REFERENCES workflows(id)`` is satisfied on real PG.
     store = Store()
@@ -193,7 +193,7 @@ class UsecaseGolden:
     ----------
     id : stable test id (e.g. ``"usecase1_price_intel"``).
     description : one-line human summary of the business scenario.
-    agent_specs : the >=10 hand-authored agent_specs (the team members).
+    skill_specs : the >=10 hand-authored skill_specs (the team members).
     graph : ``{"nodes": [...], "edges": [...]}`` wiring producers→consumers.
     inputs : the run inputs (fixture DataFrames keyed by source-node input name).
     assert_fn : ``(final_outputs: dict) -> None`` — asserts the FINAL report
@@ -203,14 +203,14 @@ class UsecaseGolden:
 
     id: str
     description: str
-    agent_specs: list[dict]
+    skill_specs: list[dict]
     graph: dict
     inputs: dict[str, Any]
     assert_fn: Callable[[dict[str, Any]], None]
     workflow_id: str = ""
     name: str = ""
     domain: str = "finance"
-    min_agents: int = 10
+    min_skills: int = 10
     #: Optional usecase-5 hook: ``{step_id: {op_id: DataFrame}}`` snapshots fed to
     #: a step's real ``fetch`` op (deterministic, no live portal). See
     #: :func:`mock_recording_fetch` and :func:`run_team`.
@@ -226,7 +226,7 @@ class UsecaseGolden:
 def assert_golden(case: UsecaseGolden) -> dict[str, Any]:
     """Build + run + assert a :class:`UsecaseGolden`. The single test entry point.
 
-    1. Asserts the team has at least ``case.min_agents`` agents (a "team" floor).
+    1. Asserts the team has at least ``case.min_skills`` skills (a "team" floor).
     2. Compiles the team (validating every spec) and asserts the graph bound every
        spec to a step (no silent orphan / no-op).
     3. Runs it end-to-end through the Executor and asserts ``succeeded``.
@@ -234,24 +234,24 @@ def assert_golden(case: UsecaseGolden) -> dict[str, Any]:
 
     Returns the final outputs so a caller can do extra inspection if desired.
     """
-    n_agents = len(case.agent_specs)
-    assert n_agents >= case.min_agents, (
-        f"{case.id}: a team needs >= {case.min_agents} agents, got {n_agents}"
+    n_skills = len(case.skill_specs)
+    assert n_skills >= case.min_skills, (
+        f"{case.id}: a team needs >= {case.min_skills} skills, got {n_skills}"
     )
 
     nodes = case.graph.get("nodes", [])
     edges = case.graph.get("edges", [])
     definition = build_team(
-        nodes, edges, case.agent_specs,
+        nodes, edges, case.skill_specs,
         workflow_id=case.workflow_id, name=case.name, domain=case.domain,
     )
 
-    # Every agent_spec must have compiled to an executable ``ai_generated`` step —
+    # Every skill_spec must have compiled to an executable ``ai_generated`` step —
     # a spec that bound to nothing would silently no-op (the scope-gap class of
     # bug). Assert the count matches.
     ai_steps = [s for s in definition["steps"] if s.get("type") == "ai_generated"]
-    assert len(ai_steps) == n_agents, (
-        f"{case.id}: expected {n_agents} ai_generated steps (one per agent), got "
+    assert len(ai_steps) == n_skills, (
+        f"{case.id}: expected {n_skills} ai_generated steps (one per skill), got "
         f"{len(ai_steps)} — a spec did not bind to its graph node and would no-op: "
         f"{[(s['id'], s['type']) for s in definition['steps']]}"
     )
@@ -309,7 +309,7 @@ def mock_recording_fetch(
     -------------------------------------
     A ``fetch`` op is the one I/O boundary. The two candidate mock strategies were:
 
-    (A) ``AGENTOPS_BROWSER_MODE=mock`` replaying a captured browser session against
+    (A) ``AGENTOS_BROWSER_MODE=mock`` replaying a captured browser session against
         a static HTML fixture, then parsing the DOM; and
     (B) a fixture-snapshot ``fetch`` that hands the op a pre-built DataFrame via
         ``ctx.extra["fetch_data"][op_id]``.
@@ -323,12 +323,12 @@ def mock_recording_fetch(
     parsing that is neither deterministic enough nor necessary to prove the team's
     data manipulation/compare/evaluate/report logic — which is what these goldens
     assert. So usecase 5's "recorded portal pull" is modelled as a fixture snapshot
-    injected here; the agent_spec still declares a real ``fetch`` op, so the team
+    injected here; the skill_spec still declares a real ``fetch`` op, so the team
     graph and wiring are identical to a live one — only the bytes are stubbed.
 
     The returned dict is passed to ``run_team`` as part of the run inputs ONLY if
     the source node's fetch op needs it; in practice the snapshot is fed by making
-    the source agent a plain ``upload``/``const`` input instead (simpler + equally
+    the source skill a plain ``upload``/``const`` input instead (simpler + equally
     deterministic). This helper is provided so a usecase that wants to exercise the
     real ``fetch`` op-kind end-to-end can do so — see usecase5 for the chosen wiring.
     """

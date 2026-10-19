@@ -52,17 +52,17 @@ def env(pg_store, monkeypatch):
     # test_rbac_matrix mutates via set_roles('metrics.read', …) and only resets its
     # IN-MEMORY singleton (not the PG row) — leaking a reduced role set that 403s
     # finance.lead here.
-    monkeypatch.setenv("AGENTOPS_DB_URL", store.dsn)
+    monkeypatch.setenv("AGENTOS_DB_URL", store.dsn)
     from services.runtime import rbac_permissions_store
     rbac_permissions_store.reset_store()
-    # fptshop: 1 auto agent step
+    # fptshop: 1 auto worker step
     _seed_run(store, run_id="fp1", tenant="fptshop", started=_BASE,
               finished=_BASE + timedelta(minutes=5))
-    _seed_step(store, run_id="fp1", step_id="s1", step_type="agent", status="succeeded")
-    # long_chau: 1 auto agent step (must never surface to fptshop)
+    _seed_step(store, run_id="fp1", step_id="s1", step_type="worker", status="succeeded")
+    # long_chau: 1 auto worker step (must never surface to fptshop)
     _seed_run(store, run_id="lc1", tenant="long_chau", started=_BASE,
               finished=_BASE + timedelta(minutes=9))
-    _seed_step(store, run_id="lc1", step_id="s1", step_type="agent", status="succeeded")
+    _seed_step(store, run_id="lc1", step_id="s1", step_type="worker", status="succeeded")
 
     with patch("services.api.app._store", store):
         from services.api.app import app

@@ -32,7 +32,7 @@ followed automatically (master re-discovery) instead of pinning a dead node.
 
 Short socket timeouts + a periodic health-check make a wedged node fail FAST and
 degrade, keeping Redis p99 low (R-17). Every connection failure increments
-``agentops_redis_errors_total{purpose}`` so a silently-degraded tier is visible.
+``agentos_redis_errors_total{purpose}`` so a silently-degraded tier is visible.
 
 This module also hosts the shared **bounded reverse-index** helpers (R-17 — a
 reverse index must be size-capped + TTL'd) so the answer cache + semantic index use
@@ -52,7 +52,7 @@ try:  # metric is best-effort — never let its absence break the gateway
     from prometheus_client import Counter
 
     REDIS_ERRORS = Counter(
-        "agentops_redis_errors_total",
+        "agentos_redis_errors_total",
         "Redis gateway connection/health errors by purpose",
         ["purpose"],  # cache | lock | pubsub
     )
@@ -186,7 +186,7 @@ def _get_sentinel(hosts: list[tuple[str, int]]) -> Any | None:
 def _connect(purpose: str, url: str) -> Any | None:
     """Create + health-check a client for ``purpose``. Sentinel-aware when sentinels
     are configured (master discovery, R-11), else a plain URL client. Any failure →
-    ``None`` + an ``agentops_redis_errors_total`` increment (fail-safe degrade)."""
+    ``None`` + an ``agentos_redis_errors_total`` increment (fail-safe degrade)."""
     try:
         import redis  # noqa: F401 - presence check; concrete import below
     except ImportError:
@@ -303,7 +303,7 @@ async def make_async_pubsub_client() -> Any | None:
     ``redis/asyncio/client.py::PubSub.parse_response``.
 
     Fail-safe like the rest of the gateway: any fault ⇒ ``None`` +
-    ``agentops_redis_errors_total{purpose="pubsub"}``. A caller that REQUIRES pub/sub
+    ``agentos_redis_errors_total{purpose="pubsub"}``. A caller that REQUIRES pub/sub
     (``sse_bus_mode=redis``) turns that ``None`` into its own loud startup failure.
     """
     url = _purpose_url(PURPOSE_PUBSUB)

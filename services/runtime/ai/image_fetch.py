@@ -9,10 +9,10 @@ downloads an image, so the security controls live in a single, testable spot:
     never make the server fetch an arbitrary internal address. ``fetch_image_bytes``
     therefore only downloads a url that (a) uses ``https`` (no ``http``/``ftp``/
     ``file``/``data``) and (b) whose host matches an allowlisted suffix at a DNS-label
-    boundary (config ``AGENTOPS_IMAGE_HOST_ALLOWLIST``, default ``.fptcloud.com`` —
+    boundary (config ``AGENTOS_IMAGE_HOST_ALLOWLIST``, default ``.fptcloud.com`` —
     the public FRT S3). Redirects are NOT followed (a 3xx to an internal host cannot
     bypass the allowlist), the body is STREAMED with a byte cap
-    (``AGENTOPS_IMAGE_MAX_BYTES``) so an oversize image is aborted mid-download, and a
+    (``AGENTOS_IMAGE_MAX_BYTES``) so an oversize image is aborted mid-download, and a
     timeout bounds the fetch. Everything is BEST-EFFORT: any failure (disallowed host,
     timeout, oversize, transport error) returns ``None`` so the caller simply skips
     that image rather than aborting the whole judgement.
@@ -30,7 +30,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-logger = logging.getLogger("agentops.ai.image_fetch")
+logger = logging.getLogger("agentos.ai.image_fetch")
 
 # Map a Content-Type / url suffix → the media type both providers expect.
 _MIME_BY_EXT = {

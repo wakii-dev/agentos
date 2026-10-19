@@ -19,7 +19,7 @@ from psycopg.types.json import Json
 
 from services.time_utils import utc_now_iso
 
-logger = logging.getLogger("agentops.ai.ai_team_audit")
+logger = logging.getLogger("agentos.ai.ai_team_audit")
 
 # Load DDL from migrations/ (not a Python package — use file-based import)
 _migrations_path = pathlib.Path(__file__).resolve().parent.parent / "migrations" / "ai_team_audit.py"
@@ -51,7 +51,7 @@ def record_audit_event(
 ) -> str | None:
     """Record an audit event to PostgreSQL. Never raises — catches and logs errors.
 
-    db_conn param kept for backward compat but ignored (always uses AGENTOPS_DB_URL).
+    db_conn param kept for backward compat but ignored (always uses AGENTOS_DB_URL).
     Returns event ID on success, None on failure.
     """
     try:

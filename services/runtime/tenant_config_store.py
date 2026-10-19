@@ -28,7 +28,7 @@ from typing import Any
 
 from ._store_base import now_iso
 
-logger = logging.getLogger("agentops.runtime.tenant_config_store")
+logger = logging.getLogger("agentos.runtime.tenant_config_store")
 
 # DB-layer errors we tolerate when the optional ``tenant_config`` table is absent
 # (pre-migration). Narrowed from a bare ``except Exception`` so genuine bugs still

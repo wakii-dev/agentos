@@ -60,7 +60,7 @@
     "sse.run": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher", "marketing.analyst"],
     "policy.read": ["marketing.lead", "marketing.publisher", "marketing.analyst"],
     "builder.publish": ["marketing.lead"],
-    "agent_type.review": ["marketing.publisher"],
+    "skill_type.review": ["marketing.publisher"],
     "domain_pack.review": ["marketing.publisher"],
     "cross_domain.run": ["marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher"]
   }

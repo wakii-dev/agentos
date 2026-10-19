@@ -144,7 +144,7 @@ def test_a_lineage_free_run_keeps_the_exact_legacy_records_wire_shape():
     is NOT a sidecar — writing ``{}`` would turn every frame output into an envelope."""
     from services.runtime.perf import table_transport
     from services.runtime.specs.interpreter import Interpreter
-    from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+    from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
     spec = {
         "operations": [
@@ -158,11 +158,11 @@ def test_a_lineage_free_run_keeps_the_exact_legacy_records_wire_shape():
         "outputs": [{"name": "out"}],
     }
     out = asyncio.run(
-        Interpreter().run_agent_spec(
+        Interpreter().run_skill_spec(
             spec, {"src": pd.DataFrame({"A": [1, 2], "B": [3, 4]})}, validate=False
         )
     ).outputs["out"]
-    assert out.attrs.get("agentops_column_lineage") is None
+    assert out.attrs.get("agentos_column_lineage") is None
 
     wire = jsonsafe_outputs({"out": out})["out"]
     assert isinstance(wire, list) and not table_transport.is_frame_envelope(wire)
@@ -182,7 +182,7 @@ def test_empty_lineage_does_not_resurrect_inherited_stale_provenance():
     attach_lineage(frame, ColumnLineage())
     assert FRAME_ATTR not in frame.attrs
 
-    ref = {"__kind__": "agentops.table_ref/v1", "uri": "runs/r/spill/x.parquet"}
+    ref = {"__kind__": "agentos.table_ref/v1", "uri": "runs/r/spill/x.parquet"}
     attach_lineage(ref, ColumnLineage({"CL": _arith()}))
     assert "_column_lineage" in ref
     attach_lineage(ref, ColumnLineage())
@@ -311,15 +311,15 @@ def test_interpreter_report_snapshots_lineage_from_its_exact_branch():
     result = asyncio.run(
         __import__("services.runtime.specs.interpreter", fromlist=["Interpreter"])
         .Interpreter()
-        .run_agent_spec(spec, {"src": frame}, validate=False)
+        .run_skill_spec(spec, {"src": frame}, validate=False)
     )
     artifact = result.outputs["report"]
     assert artifact.column_lineage.entries["CL"] == _arith("-")
 
 
-def test_lineage_crosses_canonical_one_op_agent_json_boundary():
+def test_lineage_crosses_canonical_one_op_skill_json_boundary():
     from services.runtime.specs.interpreter import Interpreter
-    from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+    from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
     frame = pd.DataFrame({"A": [10], "B": [3]})
     derive_spec = {
@@ -346,7 +346,7 @@ def test_lineage_crosses_canonical_one_op_agent_json_boundary():
         "outputs": [{"name": "derived"}],
     }
     derived = asyncio.run(
-        Interpreter().run_agent_spec(derive_spec, {"src": frame}, validate=False)
+        Interpreter().run_skill_spec(derive_spec, {"src": frame}, validate=False)
     ).outputs["derived"]
     wire = jsonsafe_outputs({"derived": derived})["derived"]
     from services.runtime.perf import table_transport
@@ -367,14 +367,14 @@ def test_lineage_crosses_canonical_one_op_agent_json_boundary():
         "outputs": [{"name": "report"}],
     }
     artifact = asyncio.run(
-        Interpreter().run_agent_spec(report_spec, {"upstream": wire}, validate=False)
+        Interpreter().run_skill_spec(report_spec, {"upstream": wire}, validate=False)
     ).outputs["report"]
     assert artifact.column_lineage.entries["CL"] == _arith("-")
 
 
 def test_jsonsafe_output_omits_internal_lineage_sidecar():
     from services.runtime.operations.base import ReportArtifact
-    from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+    from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
     frame = pd.DataFrame({"A": [1], "B": [2], "CL": [-1]})
     artifact = ReportArtifact(
@@ -398,7 +398,7 @@ def test_jsonsafe_omits_lineage_on_the_REAL_activity_path_with_spill_enabled(mon
     ``outputs_json`` as a Python ``repr`` string while the unit test stayed green."""
     from services.runtime.operations.base import ReportArtifact
     from services.runtime.perf import table_transport
-    from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+    from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
     # The activity path only spills when an object store is configured; a pure-unit run
     # has none, so force the branch ON instead of asserting a path we never take.
@@ -431,13 +431,13 @@ def test_terminal_report_publishes_no_lineage_while_upstream_still_carries_it(mo
     activity path (run_id/step_id + spill enabled)."""
     from services.runtime.perf import table_transport
     from services.runtime.specs.interpreter import Interpreter
-    from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+    from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
     monkeypatch.setattr(table_transport, "_s3_available", lambda: True)
     frame = pd.DataFrame({"A": [10.0, 8.0], "B": [3.0, 2.0]})
 
     derived = asyncio.run(
-        Interpreter().run_agent_spec(
+        Interpreter().run_skill_spec(
             {
                 "operations": [{
                     "id": "d", "kind": "derive_column", "input_ref": "src",
@@ -452,7 +452,7 @@ def test_terminal_report_publishes_no_lineage_while_upstream_still_carries_it(mo
     assert upstream_wire["_column_lineage"]["CL"]["func"] == "ROUND"
 
     artifact = asyncio.run(
-        Interpreter().run_agent_spec(
+        Interpreter().run_skill_spec(
             {
                 "operations": [
                     {"id": "d", "kind": "derive_column", "input_ref": "src",
@@ -478,7 +478,7 @@ def test_terminal_report_publishes_no_lineage_while_upstream_still_carries_it(mo
 def test_materializer_formula_failure_falls_back_and_normalizes_xls(monkeypatch):
     from services.runtime.operations.base import ReportArtifact
     from services.runtime.perf.artifact_streamer import XlsxWriteResult
-    from services.runtime.specs.run_agent_spec_exec import _materialize_report_artifacts
+    from services.runtime.specs.run_skill_spec_exec import _materialize_report_artifacts
 
     calls = []
 

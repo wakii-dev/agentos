@@ -78,7 +78,7 @@ def test_aggregate_records_bounded_contributors_for_each_group():
 
 def test_compact_tableref_seed_expands_with_global_batch_offset():
     ref = attach_ref_source(
-        {"__kind__": "agentops.table_ref/v1", "rows": 5},
+        {"__kind__": "agentos.table_ref/v1", "rows": 5},
         source_id="opaque", source_file="../private/source.csv", first_row_number=2,
     )
     assert ref[REF_KEY]["source_file"] == "source.csv"

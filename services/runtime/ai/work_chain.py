@@ -5,7 +5,7 @@ The teams/new wizard has TWO entry-modes: a *structured intake* (the constrained
 extractor fills ``intake.transforms[]``) and the *classic analysis* (the job
 analyzer fills ``analysis.detailed_operations[]``). Locked decision Q1 (no-branch):
 both entry-modes are normalized to the SAME canonical op-chain **at ingestion**, so
-everything downstream (distribute-to-agents, naming, provenance, wiring) sees ONE
+everything downstream (distribute-to-skills, naming, provenance, wiring) sees ONE
 shape and there is never an ``if intake else classic`` fork rippling through the
 pipeline. This module is that single shape + the two pure normalizers.
 
@@ -30,7 +30,7 @@ is the classic lane's (``team_compose.compose_team_from_analysis`` builds + cons
 P6b). So BOTH lanes literally build + consume the SAME :class:`CanonicalOpChain` — the
 true one canonical model. The chain-coherence/fan-in normalization (reconcile-as-head,
 merge-prepend, single-source reconcile-drop) lives HERE (the canonical-model home), so the
-composer only maps each canonical op → an agent (op→agent) + synthesizes buildable params.
+composer only maps each canonical op → a skill (op→skill) + synthesizes buildable params.
 """
 from __future__ import annotations
 
@@ -50,9 +50,9 @@ ENTRY_MODE_ANALYSIS = "analysis"
 #    HOME for the chain-coherence rules; moved here from ``team_compose`` so BOTH lanes
 #    literally build + consume the dataclass). The chain-coherence/fan-in normalization
 #    lives in :func:`analysis_to_chain` (n_sources given); ``team_compose`` only maps each
-#    canonical kind → an agent archetype (its ``_ARCHETYPE_FOR_KIND`` keys mirror this set).
-#: The transformation op kinds the canonical op-chain may carry (fetch → a SOURCE agent,
-#: report → a deliverable REPORT agent — neither is a transform-chain op).
+#    canonical kind → a skill_type (its ``_SKILL_TYPE_FOR_KIND`` keys mirror this set).
+#: The transformation op kinds the canonical op-chain may carry (fetch → a SOURCE skill,
+#: report → a deliverable REPORT skill — neither is a transform-chain op).
 CHAIN_OP_KINDS: frozenset[str] = frozenset({"merge", "aggregate", "transform", "reconcile", "detect"})
 
 #: op kinds that FAN IN ≥2 inputs (combine multiple sources). A coherent chain needs exactly
@@ -375,7 +375,7 @@ def source_br_for_op(op: dict[str, Any], analysis: dict[str, Any]) -> list[str]:
     return matched
 
 
-def attach_op_source_br(agent_specs: list[Any], analysis: dict[str, Any] | None) -> None:
+def attach_op_source_br(skill_specs: list[Any], analysis: dict[str, Any] | None) -> None:
     """Stamp each executable op's ``source_br`` by inheriting the analyzer's rule
     attribution for that op KIND (``detailed_operations[].source_br``).
 
@@ -391,9 +391,9 @@ def attach_op_source_br(agent_specs: list[Any], analysis: dict[str, Any] | None)
     In-place, idempotent, deterministic: only fills an op that has NO ``source_br`` yet
     (never overwrites an already-attributed op), and no-ops when ``analysis`` carries no
     op attribution. Match is by op ``kind`` (the same key ``detailed_op_for_kind`` uses)."""
-    if not isinstance(analysis, dict) or not isinstance(agent_specs, list):
+    if not isinstance(analysis, dict) or not isinstance(skill_specs, list):
         return
-    for spec in agent_specs:
+    for spec in skill_specs:
         if not isinstance(spec, dict):
             continue
         for op in spec.get("operations") or []:

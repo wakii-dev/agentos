@@ -11,7 +11,7 @@ How it works (mirrors Temporal's documented External-Storage codec pattern):
   * ``encode`` — for each outgoing payload, if its serialized proto size >= the
     offload threshold, gzip it, PUT it to object storage under a CONTENT-ADDRESSED
     key (``sha256`` of the bytes), and replace it with a compact claim-ref payload
-    (``encoding=binary/agentops-remote-ref-gzip``, ``data=<key>``). Small payloads
+    (``encoding=binary/agentos-remote-ref-gzip``, ``data=<key>``). Small payloads
     pass through untouched (no S3 round-trip).
   * ``decode`` — a claim-ref payload is fetched back, gunzipped and parsed to the
     original payload; everything else passes through.
@@ -38,10 +38,10 @@ import logging
 from temporalio.api.common.v1 import Payload
 from temporalio.converter import PayloadCodec
 
-logger = logging.getLogger("agentops.runtime.payload_codec")
+logger = logging.getLogger("agentos.runtime.payload_codec")
 
 # Distinct encoding marker so decode only touches payloads THIS codec offloaded.
-_REMOTE_ENCODING = b"binary/agentops-remote-ref-gzip"
+_REMOTE_ENCODING = b"binary/agentos-remote-ref-gzip"
 _KEY_PREFIX = "temporal-payloads"
 
 

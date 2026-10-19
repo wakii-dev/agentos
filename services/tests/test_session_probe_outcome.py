@@ -95,7 +95,7 @@ class FakeVault:
 
 
 def test_write_back_failures_do_not_log_exception_messages(caplog):
-    caplog.set_level(logging.WARNING, logger="agentops.runtime.session_outcome")
+    caplog.set_level(logging.WARNING, logger="agentos.runtime.session_outcome")
     sensitive_url = (
         "https://userinfo-secret@portal.example.test/report?query-secret=1#fragment-secret"
     )

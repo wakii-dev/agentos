@@ -66,7 +66,7 @@ def _code_half_checklist(pack) -> list[str]:
 
     lines.append("")
     lines.append("2) infra/keycloak/realm-export.json AND "
-                 "infra/keycloak/agentops-realm.template.json")
+                 "infra/keycloak/agentos-realm.template.json")
     lines.append("   roles.realm[] — add:")
     for r in missing:
         lines.append(f'      {{"name": "{r}"}},')

@@ -1,0 +1,135 @@
+# LOCAL-ONLY overlay for the AgentOS kind cluster `agentos` (ns `agentos`).
+#
+# Applied automatically by scripts/deploy-fast.sh --helm and by
+# infra/helm/bootstrap/install-all.sh; a production release never passes it.
+#
+# Verify:
+#   helm template infra/helm/agentos-worker -f infra/helm/agentos-worker/values-local.yaml \
+#     --set secrets.AGENTOS_DB_URL=postgresql://<user>:<pass>@<host>:5432/<db> \
+#     | grep -E "terminationGracePeriodSeconds|replicas"
+
+# Same as the chart default; restated next to the local replica settings so the
+# drain budget is visible (330 = worker graceful drain 300s + 30s).
+terminationGracePeriodSeconds: 330
+
+replicaCount: 1
+hpa:
+  # Single-node dev cluster: one replica proves the drain path, and a scale event
+  # here is pure noise. HPA OFF means replicaCount above is authoritative.
+  enabled: false
+
+# ── Footprint ────────────────────────────────────────────────────────────────
+# The committed values.yaml asks for 2Gi/8Gi because prod runs KB ingest +
+# Playwright in the same pod. This cluster shares a 24 GB Docker VM with the live
+# v2 cluster, so the dev worker gets a dev-sized budget.
+resources:
+  requests:
+    cpu: 100m
+    memory: 640Mi
+  limits:
+    cpu: "1"
+    memory: 2Gi
+
+browserWorker:
+  # The browser pool stays ON (the api overlay sets recording.isolationEnabled=true
+  # and points at this Service), just smaller.
+  enabled: true
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      cpu: "1"
+      memory: 1536Mi
+
+env:
+  # `auto` = best-effort publish; the worker never blocks on the bus. Points at
+  # the single plain `redis` Deployment this cluster runs
+  # (infra/k8s/local/redis.yaml) — NOT the Redis-HA/Sentinel pair v2 uses, which
+  # does not exist here.
+  AGENTOS_SSE_BUS_MODE: "auto"
+  AGENTOS_REDIS_PUBSUB_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # ── Presigned object-store host: the kind ingress, WITH its hostPort ───────
+  # Byte-identical to infra/helm/agentos-api/values-local.yaml on purpose, and
+  # this is the copy that actually matters for a machine step: the WORKER mints
+  # the presigned PUT a device uploads to (`activities/edge_dispatch.py`), so an
+  # api that is configured correctly while the worker is not produces exactly
+  # the bug the E2E found — every machine handed an upload URL for the other
+  # cluster. Read the longer note in the api overlay for why `:8080` is part of
+  # the signature and not decoration.
+  AGENTOS_S3_EXTERNAL_URL: "http://s3.agentos.test:8080"
+  # ── Device channel URL: the kind ingress, WITH its hostPort ────────────────
+  # Byte-identical to infra/helm/agentos-api/values-local.yaml: both services
+  # read AGENTOS_EDGE_GATEWAY_URL, so a difference between them would make the
+  # address a machine dials depend on which pod answered its enrolment.
+  AGENTOS_EDGE_GATEWAY_URL: "wss://agentos.test:8443/edge/connect"
+  # Explicit locally (code default is the same 300s) so `kubectl exec -- env`
+  # shows the drain budget when diagnosing a killed ingest.
+  AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S: "300"
+  AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S: "20"
+  # ── Keycloak issuer: the PUBLIC one (OQ-2, B 2026-10-17) ───────────────────
+  # Kept byte-identical to infra/helm/agentos-api/values-local.yaml on purpose: the
+  # worker verifies tokens with the same code path, so an issuer that matches for the
+  # api but not for the worker would make exactly the worker-driven calls 401 — the
+  # hardest version of that bug to see. JWKS + INTERNAL_URL stay in-cluster (a pod
+  # cannot reach the host's `agentos.test:8443`); read the longer note in the api
+  # overlay for why the split is the supported shape.
+  AGENTOS_KEYCLOAK_ISSUER: "https://agentos.localhost:8443/auth/realms/agentos"
+  # ── LLM tiers → self-hosted open-weight models (ADR-0057) ──────────────────
+  # Kept in SYNC with infra/helm/agentos-api/values-local.yaml on purpose: the
+  # worker runs the same conversational surfaces, so a tier that is warm for the
+  # api but cold for the worker reproduces the cold-start fail-closed bug on
+  # worker-driven turns.
+  # ⚠ Same note as the api overlay: infra/kind/host-ollama.yaml still hardcodes
+  # `namespace: ho-agentops` (TD-0421), which is irrelevant while these tiers name
+  # mkp-api.fptcloud.com — it only matters if a tier is pointed back at local ollama.
+  LLM_PROVIDER_LIGHT: "openai_compat"
+  LLM_BASE_URL_LIGHT: "https://mkp-api.fptcloud.com/v1"
+  LLM_MODEL_LIGHT: "gemma-4-26B-A4B-it"
+  LLM_PROVIDER_STANDARD: "openai_compat"
+  LLM_BASE_URL_STANDARD: "https://mkp-api.fptcloud.com/v1"
+  LLM_MODEL_STANDARD: "gemma-4-26B-A4B-it"
+  LLM_PROVIDER_VISION: "openai_compat"
+  LLM_BASE_URL_VISION: "https://mkp-api.fptcloud.com/v1"
+  LLM_MODEL_VISION: "gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_LIGHT: '{"reasoning_effort":"none"}'
+  LLM_EXTRA_BODY_STANDARD: '{"reasoning_effort":"none"}'
+  LLM_EXTRA_BODY_VISION: '{"reasoning_effort":"none"}'
+  LLM_PROVIDER_GUARD: "openai_compat"
+  LLM_BASE_URL_GUARD: "https://mkp-api.fptcloud.com/v1"
+  LLM_MODEL_GUARD: "gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_GUARD: '{"reasoning_effort":"none"}'
+  # ── Decision tier (ADR-0049/ADR-0063) ──────────────────────────────────────
+  # Same keys and same reasoning as infra/helm/agentos-api/values-local.yaml (read the
+  # longer note there). Set HERE TOO for the same reason the other tiers are: the worker
+  # runs the same AI code — services/runtime/ai/kb_evidence_gate.py calls
+  # llm_decision.enabled()/judge_yes_no() — so a tier that is on for the api but off for
+  # the worker makes the evidence gate degrade only on worker-driven turns, which is the
+  # hardest version of this bug to see. Bearer stays in the gitignored secret.yaml.
+  LLM_PROVIDER_DECISION: "openai_compat"
+  LLM_BASE_URL_DECISION: "https://mkp-api.fptcloud.com/v1"
+  LLM_MODEL_DECISION: "gemma-4-26B-A4B-it"
+  LLM_DECISION_ENABLED: "true"
+  LLM_DECISION_TOP_LOGPROBS: "20"
+  LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
+
+networkPolicy:
+  enabled: true
+  # Local only: dev-machine ollama via the Docker Desktop host gateway.
+  extraEgress:
+    # LLM: FPT Cloud AI Marketplace (mkp-api.fptcloud.com, B 2026-10-15). NetworkPolicy has
+    # no FQDN rules, so allow HTTPS to public addresses only (private/cluster ranges excluded).
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 192.168.65.254/32
+      ports:
+        - protocol: TCP
+          port: 11434

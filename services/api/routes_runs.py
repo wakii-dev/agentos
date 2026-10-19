@@ -1,6 +1,6 @@
 """Runs management — ``/runs/*`` mutation + read routes.
 
-Owner module for the run lifecycle: start, list, get, cancel, agent rerun. It also
+Owner module for the run lifecycle: start, list, get, cancel, skill rerun. It also
 owns the shared accessors every sibling run module resolves through (``_get_store`` /
 ``_get_executor`` / ``_get_temporal_client`` / ``_s3_client`` / ``_s3_presign_client`` /
 ``require_run_access``), which is why they stay defined HERE: tests monkeypatch them on
@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 from .auth import Principal, current_principal, require_permission
 from .config import WORKSPACE_DIR
 from .errors import canonical_errors, workflow_problem
-from ._runs_helpers import _convert_timestamps_to_local, _lookup_agent_spec
+from ._runs_helpers import _convert_timestamps_to_local, _lookup_skill_spec
 from . import _run_dispatch_service as dispatch_service
 from . import _run_lifecycle_service as lifecycle_service
 from . import _run_start_service as start_service
@@ -36,7 +36,7 @@ from ._run_start_service import (  # noqa: F401 — stable public import surface
 
 import logging
 
-logger = logging.getLogger("agentops.api.routes_runs")
+logger = logging.getLogger("agentos.api.routes_runs")
 
 router = APIRouter(tags=["runs"])
 
@@ -97,9 +97,13 @@ class RunRequest(BaseModel):
     workflow_id: str
     inputs: dict[str, Any]
     execution_options: RunExecutionOptions = Field(default_factory=RunExecutionOptions)
+    # R-21/T-26 — contract ``RunCreate.workflow_version_id``: a caller may pin an EXACT
+    # version (rerun an old shift, fixed-pin schedule). Optional while the FE still omits
+    # it (wave 2); an UNKNOWN id is 404, never a silent "latest".
+    workflow_version_id: str | None = None
 
 
-class RerunAgentBody(BaseModel):
+class RerunWorkerBody(BaseModel):
     reason: str | None = None
 
 
@@ -122,7 +126,7 @@ async def start_run(
     from .auth import tenant_of
 
     _tid = tenant_of(p)
-    wf_data = start_service.resolve_workflow_for_run(store, req.workflow_id, _tid)
+    wf_data = start_service.resolve_workflow_for_run(store, req.workflow_id, _tid, principal=p)
 
     # R-09 pre-flight: every login session this run needs must still be live.
     # Fail fast (don't half-run) + alert the owner via FPTChat to re-login.
@@ -155,10 +159,10 @@ async def start_run(
     )
 
     # R-03 live_fetch cutover: bind referenced fetch sessions to their per-portal
-    # agent (owner-authorized) and pass the key→agent map into the run so each
+    # skill (owner-authorized) and pass the key→skill map into the run so each
     # fetch activity reads its session via the service-principal endpoint.
     _bound_keys: list[str] = []
-    _agent_map = start_service.bind_run_sessions(
+    _skill_map = start_service.bind_run_sessions(
         store,
         _vault,
         req.inputs,
@@ -179,18 +183,37 @@ async def start_run(
     run_inputs, record_inputs = start_service.build_run_inputs(
         req.inputs,
         _tid,
-        _agent_map,
+        _skill_map,
         execution_options=req.execution_options.model_dump(mode="json"),
     )
 
+    # R-21/T-26: pin BEFORE dispatch — an unknown explicit version ⇒ 404 with NO run
+    # row, and the response names the exact version this shift runs (contract
+    # ``Run.workflow_version_id``, "never null").
+    from ..runtime.workflow_versions.store import VersionNotFound, pin_for_request
+    try:
+        with store._conn() as _c:
+            version_id, _ = pin_for_request(_c.cursor(), req.workflow_id,
+                                            req.workflow_version_id)
+    except VersionNotFound as exc:
+        raise workflow_problem(
+            "WORKFLOW_NOT_FOUND",
+            detail=f"Không tìm thấy phiên bản {exc} của quy trình này.",
+            detail_en=f"Version {exc} of this workflow was not found.",
+            resolution="Chọn lại phiên bản trong danh sách phiên bản của quy trình.",
+            resolution_en="Pick a version from the workflow's version list.",
+            scope="workflow", resource_id=req.workflow_id)
     client = await _get_temporal_client()
     if client is not None:
+        # No version string invented here: ``create_run`` stamps BOTH run columns from
+        # the pinned row (the old hardcoded "1.0.0" made runs claim an unexecuted version).
         run_id = store.create_run(
             workflow_id=req.workflow_id,
-            workflow_version="1.0.0",
+            workflow_version="",
             inputs=record_inputs,
             workspace=str(WORKSPACE_DIR / "temporal"),
             initiator=p.username,
+            workflow_version_id=version_id,
         )
         await dispatch_service.persist_sources_or_fail(store, run_id, run_inputs)
         workflow_inputs = {**run_inputs, "initiator": p.username, "run_id": run_id}
@@ -199,12 +222,12 @@ async def start_run(
                 "RunWorkflow",
                 args=[run_id, req.workflow_id, workflow_inputs],
                 id=run_id,
-                task_queue="agentops-default",
+                task_queue="agentos-default",
             )
         except Exception as exc:
             store.set_run_status(run_id, "failed", error=str(exc))
             raise HTTPException(500, f"failed to start workflow: {exc}")
-        return {"run_id": run_id}
+        return {"run_id": run_id, "workflow_version_id": version_id}
 
     # client is None — Temporal unavailable: fail loud in prod (raises), otherwise
     # warn and fall through to the NON-DURABLE in-process executor (dev only).
@@ -217,7 +240,10 @@ async def start_run(
         workflow_id=req.workflow_id,
         initiator=p.username,
     )
-    return {"run_id": run_id}
+    # The dev lane mints its run inside the executor (which pins per policy); read the
+    # pin back so BOTH lanes return the SAME response shape.
+    return {"run_id": run_id,
+            "workflow_version_id": (store.get_run(run_id) or {}).get("workflow_version_id")}
 
 
 @router.get("/runs")
@@ -311,15 +337,15 @@ async def cancel_run(
     return {"status": "cancelled", "run_id": run_id}
 
 
-@router.post("/runs/{run_id}/agents/{agent_id}/rerun")
-async def rerun_run_agent(
+@router.post("/runs/{run_id}/skills/{skill_id}/rerun")
+async def rerun_run_skill(
     run_id: str,
-    agent_id: str,
-    body: RerunAgentBody,
+    skill_id: str,
+    body: RerunWorkerBody,
     p: Principal = Depends(require_permission("runs.manage")),
     _gate: str = Depends(require_run_access),  # cross-tenant rerun → 403, no write
 ) -> dict:
-    """Rerun a single agent within a run (failure recovery)."""
+    """Rerun a single skill within a run (failure recovery)."""
     store = _get_store()
     run = store.get_run(run_id)
     if not run:
@@ -332,29 +358,29 @@ async def rerun_run_agent(
             scope="run", resource_id=run_id,
         )
 
-    from .config import ff_rerun_agent_enabled
+    from .config import ff_rerun_skill_enabled
     from .auth import tenant_of
 
-    # config-sot P3: honour a per-tenant ff.rerun_agent override (caller's tenant);
+    # config-sot P3: honour a per-tenant ff.rerun_skill override (caller's tenant);
     # else env → default.
-    if not ff_rerun_agent_enabled(tenant_id=tenant_of(p)):
+    if not ff_rerun_skill_enabled(tenant_id=tenant_of(p)):
         return {
             "status": "feature_disabled",
             "message": "Tính năng đang chuẩn bị",
-            "agent_id": agent_id,
+            "skill_id": skill_id,
             "run_id": run_id,
         }
 
     invocation_id = f"inv_{uuid4().hex[:16]}"
     started_at = store._now()
-    spec = _lookup_agent_spec(agent_id)
-    display_name = spec.display_name if spec else agent_id
+    spec = _lookup_skill_spec(skill_id)
+    display_name = spec.display_name if spec else skill_id
 
-    task_id = lifecycle_service.record_agent_rerun(
+    task_id = lifecycle_service.record_skill_rerun(
         store,
         run,
         run_id=run_id,
-        agent_id=agent_id,
+        skill_id=skill_id,
         invocation_id=invocation_id,
         started_at=started_at,
         display_name=display_name,
@@ -363,12 +389,12 @@ async def rerun_run_agent(
         caller_tenant_id=getattr(p, "tenant_id", None),
     )
 
-    lifecycle_service.publish_agent_rerun_event(
+    lifecycle_service.publish_skill_rerun_event(
         run_id=run_id,
         task_id=task_id,
-        agent_id=agent_id,
+        skill_id=skill_id,
         display_name=display_name,
         started_at=started_at,
     )
 
-    return {"invocation_id": invocation_id, "status": "queued", "agent_id": agent_id}
+    return {"invocation_id": invocation_id, "status": "queued", "skill_id": skill_id}

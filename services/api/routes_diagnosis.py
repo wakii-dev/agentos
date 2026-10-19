@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from .auth import Principal, require_permission, tenant_of
 
-logger = logging.getLogger("agentops.api.routes_diagnosis")
+logger = logging.getLogger("agentos.api.routes_diagnosis")
 
 router = APIRouter(prefix="/diagnosis", tags=["diagnosis"])
 

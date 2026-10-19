@@ -32,8 +32,14 @@ export interface Paginated<T> {
 }
 
 // ── Workflows ───────────────────────────────────────────────────────────────
+// Vốn từ `runs.status` của hợp đồng (`contracts/openapi/agentos-core.yaml` →
+// `RunStatus`) + `queued`/`success` là giá trị v2 còn sót trong dữ liệu ETL.
+// `| string` giữ lại vì hàng cũ có thể mang giá trị ngoài danh sách; cổng thật
+// cho "đã phủ hết vốn từ chưa" là `lib/labels.test.ts` (đọc client sinh ra).
 export type RunStatus =
-  | "queued" | "running" | "succeeded" | "success" | "failed" | "cancelled" | string;
+  | "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded"
+  | "succeeded" | "failed" | "cancelled"
+  | "queued" | "success" | string;
 
 export interface RunBrief {
   run_id: string;
@@ -214,7 +220,7 @@ export interface SessionItem {
   expiry_unknown?: boolean;
   created_at?: string;
   revoked?: boolean;
-  bound_agents?: unknown[];
+  bound_workers?: unknown[];
   bound_workflows?: unknown[];
   bound_workflow_count?: number;
 }
@@ -258,7 +264,7 @@ export interface SessionRemediation {
 // ── Recording (T-11 — dạy portal) ─────────────────────────────────────────────
 export interface RecordingStartResponse {
   recording_id: string;
-  session_id?: string; // luồng agent cũ
+  session_id?: string; // luồng kỹ năng cũ
   source_key?: string; // luồng provisional (teach trước propose)
   ws_url: string; // /v2 path
 }
@@ -281,7 +287,7 @@ export interface RecordingStep {
 }
 export interface RecordingDetail {
   recording_id: string;
-  agent_id: string;
+  skill_id: string;
   version: number;
   status: string;
   recorded_steps: RecordingStep[];
@@ -376,7 +382,7 @@ export interface DryRunPreview {
 export interface DryRunData {
   ok?: boolean;
   overall_status?: string;
-  per_agent?: unknown[];
+  per_skill?: unknown[];
   issues?: unknown[];
   preview?: DryRunPreview;
   [k: string]: unknown;

@@ -1,0 +1,580 @@
+//! The two halves of the extension channel at run time.
+//!
+//! * [`run_bridge`] is the process Chrome launched: it relays validated frames
+//!   between Chrome's stdio and the app's per-user socket, and does nothing
+//!   else. It holds no bearer, opens no network connection and shows no window.
+//! * [`ExtensionBridge`] is the app's side: it accepts one bridge connection at
+//!   a time, sends a request, and resolves the matching `*.done` frame by `id`.
+//!   `*.event` frames are handed to a progress sink so a long replay can report
+//!   without finishing.
+//!
+//! Correlation is by envelope `id`, and a reply that nobody is waiting for is
+//! dropped **and counted** rather than acted on — an extension must not be able
+//! to complete a job the host never asked for.
+//!
+//! Every wait is bounded. A browser job that hangs (a page that never loads, a
+//! user who walks away from a login) must end as a job the server can see,
+//! never as a host that waits forever.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use tokio::sync::{mpsc, oneshot};
+
+use crate::native::{
+    ExtensionFrame, NativeError, bridge_socket_path, check_origin, host_frame,
+    parse_extension_frame, pinned_origin, prepare_socket_dir, read_frame, write_frame,
+};
+
+/// How long a request to the extension may take before the host gives up and
+/// reports the job. Generous: a CQT page with a login step is slow.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+/// Queue depth toward the extension. Small on purpose — the host sends one
+/// instruction per job, so a backlog means the extension is wedged.
+const OUTBOUND_QUEUE: usize = 16;
+
+/// Where `*.event` frames go while a request is in flight.
+pub type ProgressSink = Box<dyn Fn(&ExtensionFrame) + Send + Sync>;
+
+/// The app's end of the extension channel.
+pub struct ExtensionBridge {
+    outbound: Mutex<Option<mpsc::Sender<serde_json::Value>>>,
+    pending: Mutex<HashMap<String, oneshot::Sender<ExtensionFrame>>>,
+    progress: Mutex<Option<ProgressSink>>,
+    next_id: AtomicU64,
+    /// Replies nobody was waiting for. Surfaced in the status card: a non-zero
+    /// value means the extension is answering questions the host did not ask.
+    orphan_replies: AtomicU64,
+}
+
+impl Default for ExtensionBridge {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ExtensionBridge {
+    pub fn new() -> Self {
+        Self {
+            outbound: Mutex::new(None),
+            pending: Mutex::new(HashMap::new()),
+            progress: Mutex::new(None),
+            next_id: AtomicU64::new(1),
+            orphan_replies: AtomicU64::new(0),
+        }
+    }
+
+    /// `true` when a bridge process is connected, i.e. the browser extension is
+    /// installed and running. The UI needs this to say "chưa cài tiện ích".
+    pub fn is_connected(&self) -> bool {
+        self.outbound
+            .lock()
+            .expect("bridge poisoned")
+            .as_ref()
+            .is_some_and(|tx| !tx.is_closed())
+    }
+
+    pub fn orphan_replies(&self) -> u64 {
+        self.orphan_replies.load(Ordering::Relaxed)
+    }
+
+    /// Installs the progress sink. One sink; a second call replaces it.
+    pub fn on_progress(&self, sink: ProgressSink) {
+        *self.progress.lock().expect("bridge poisoned") = Some(sink);
+    }
+
+    /// Registers the channel of a newly connected bridge, replacing any previous
+    /// one — Chrome restarts its native host freely, and the newest connection
+    /// is the live one.
+    pub fn attach(&self, sender: mpsc::Sender<serde_json::Value>) {
+        *self.outbound.lock().expect("bridge poisoned") = Some(sender);
+    }
+
+    /// Forgets **this** connection and fails its waiters, so a job does not hang
+    /// when the extension goes away.
+    ///
+    /// Scoped to the sender the caller attached, because connections overlap:
+    /// Chrome restarts its native host freely, so the old bridge's
+    /// [`serve_connection`] regularly finishes *after* the new one has already
+    /// called [`Self::attach`]. An unconditional reset would then forget the
+    /// live channel — the status card would say "chưa nối tiện ích" while the
+    /// extension is connected, and the waiter of a job running on the NEW
+    /// connection would be dropped and reported as `extension_missing`.
+    pub fn detach(&self, sender: &mpsc::Sender<serde_json::Value>) {
+        {
+            let mut outbound = self.outbound.lock().expect("bridge poisoned");
+            if !outbound
+                .as_ref()
+                .is_some_and(|live| live.same_channel(sender))
+            {
+                // A newer bridge process already took over: its channel and its
+                // waiters are not ours to clear.
+                return;
+            }
+            *outbound = None;
+        }
+        self.pending.lock().expect("bridge poisoned").clear();
+    }
+
+    /// A fresh envelope id.
+    pub fn new_id(&self) -> String {
+        format!("nm_{}", self.next_id.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// Sends one instruction and waits for its `*.done`.
+    pub async fn request(
+        &self,
+        kind: &str,
+        body: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<ExtensionFrame, NativeError> {
+        let id = self.new_id();
+        let frame = host_frame(kind, &id, body)?;
+        let sender = {
+            let guard = self.outbound.lock().expect("bridge poisoned");
+            guard.clone().ok_or(NativeError::AppNotRunning)?
+        };
+        let (tx, rx) = oneshot::channel();
+        self.pending
+            .lock()
+            .expect("bridge poisoned")
+            .insert(id.clone(), tx);
+
+        let send = sender.send(frame).await;
+        if send.is_err() {
+            self.pending.lock().expect("bridge poisoned").remove(&id);
+            return Err(NativeError::AppNotRunning);
+        }
+        match tokio::time::timeout(REQUEST_TIMEOUT, rx).await {
+            Ok(Ok(done)) => Ok(done),
+            // The waiter was dropped: the connection went away.
+            Ok(Err(_)) => Err(NativeError::AppNotRunning),
+            Err(_) => {
+                self.pending.lock().expect("bridge poisoned").remove(&id);
+                Err(NativeError::Transport("extension_timeout".into()))
+            }
+        }
+    }
+
+    /// Routes one inbound frame. Called by the accept loop.
+    pub fn deliver(&self, frame: ExtensionFrame) {
+        if frame.kind.ends_with(".event") {
+            if let Some(sink) = self.progress.lock().expect("bridge poisoned").as_ref() {
+                sink(&frame);
+            }
+            return;
+        }
+        let waiter = self
+            .pending
+            .lock()
+            .expect("bridge poisoned")
+            .remove(&frame.id);
+        match waiter {
+            Some(tx) => {
+                // A receiver that is already gone (the request timed out) is not
+                // an error worth reporting; the job has already been decided.
+                let _ = tx.send(frame);
+            }
+            None => {
+                self.orphan_replies.fetch_add(1, Ordering::Relaxed);
+                eprintln!(
+                    "agentos_cowork_native orphan_reply type={} id={}",
+                    frame.kind, frame.id
+                );
+            }
+        }
+    }
+}
+
+/// Serves one connected bridge until it closes.
+///
+/// Split rather than interleaved: inbound frames are validated and delivered,
+/// outbound frames are written as they are queued. Returns when either
+/// direction ends, which is what makes [`ExtensionBridge::detach`] run exactly
+/// once per connection.
+pub async fn serve_connection<S>(bridge: &ExtensionBridge, stream: S) -> Result<(), NativeError>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    let (mut reader, mut writer) = tokio::io::split(stream);
+    let (tx, mut rx) = mpsc::channel::<serde_json::Value>(OUTBOUND_QUEUE);
+    bridge.attach(tx.clone());
+
+    let outcome = loop {
+        tokio::select! {
+            inbound = read_frame(&mut reader) => match inbound {
+                Ok(Some(raw)) => match parse_extension_frame(&raw) {
+                    Ok(frame) => bridge.deliver(frame),
+                    // One malformed frame does not kill the channel, but it is
+                    // never half-applied either: it is dropped and logged.
+                    Err(err) => eprintln!("agentos_cowork_native rejected={}", err.code()),
+                },
+                Ok(None) => break Ok(()),
+                Err(err) => break Err(err),
+            },
+            Some(frame) = rx.recv() => {
+                if let Err(err) = write_frame(&mut writer, &frame).await {
+                    break Err(err);
+                }
+            }
+        }
+    };
+    // Only if this connection is still the live one; a newer bridge may have
+    // attached while this one was closing.
+    bridge.detach(&tx);
+    outcome
+}
+
+/// The app's accept loop: one connection served at a time.
+#[cfg(unix)]
+pub async fn listen(bridge: std::sync::Arc<ExtensionBridge>) -> Result<(), NativeError> {
+    let path = bridge_socket_path();
+    prepare_socket_dir(&path)?;
+    // A stale socket from a previous run would make bind fail with EADDRINUSE;
+    // removing it is safe because the directory is owner-only.
+    let _ = std::fs::remove_file(&path);
+    let listener = tokio::net::UnixListener::bind(&path)
+        .map_err(|e| NativeError::Transport(e.kind().to_string()))?;
+    loop {
+        let (stream, _) = listener
+            .accept()
+            .await
+            .map_err(|e| NativeError::Transport(e.kind().to_string()))?;
+        let bridge = bridge.clone();
+        tokio::spawn(async move {
+            if let Err(err) = serve_connection(&bridge, stream).await {
+                eprintln!("agentos_cowork_native connection_closed={}", err.code());
+            }
+        });
+    }
+}
+
+#[cfg(not(unix))]
+pub async fn listen(_bridge: std::sync::Arc<ExtensionBridge>) -> Result<(), NativeError> {
+    // Windows needs a named pipe; it lands with the Windows spike (DE O-7 /
+    // T-42). Failing loudly here is deliberate: a silent no-op would make the
+    // UI show "tiện ích chưa kết nối" with no reason.
+    Err(NativeError::Unsupported("bridge_listen"))
+}
+
+/// Bridge mode: relay Chrome's stdio to the app's socket.
+///
+/// Exits with an error when the app is not running, so Chrome reports a failed
+/// native host instead of the extension waiting on a port that nobody holds.
+#[cfg(unix)]
+pub async fn run_bridge(origin: &str) -> Result<(), NativeError> {
+    check_origin(origin, pinned_origin().as_deref())?;
+    let path = bridge_socket_path();
+    let stream = tokio::net::UnixStream::connect(&path)
+        .await
+        .map_err(|_| NativeError::AppNotRunning)?;
+    let (mut app_reader, mut app_writer) = tokio::io::split(stream);
+    let mut stdin = tokio::io::stdin();
+    let mut stdout = tokio::io::stdout();
+
+    loop {
+        tokio::select! {
+            // Extension → app. Validated here too: the relay must not pass a
+            // frame the app would have to re-reject.
+            from_chrome = read_frame(&mut stdin) => match from_chrome {
+                Ok(Some(raw)) => {
+                    match parse_extension_frame(&raw) {
+                        Ok(_) => write_frame(&mut app_writer, &raw).await?,
+                        Err(err) => eprintln!("agentos_cowork_bridge dropped={}", err.code()),
+                    }
+                }
+                Ok(None) => return Ok(()),
+                Err(err) => return Err(err),
+            },
+            // App → extension.
+            from_app = read_frame(&mut app_reader) => match from_app {
+                Ok(Some(raw)) => write_frame(&mut stdout, &raw).await?,
+                Ok(None) => return Ok(()),
+                Err(err) => return Err(err),
+            },
+        }
+    }
+}
+
+#[cfg(not(unix))]
+pub async fn run_bridge(_origin: &str) -> Result<(), NativeError> {
+    Err(NativeError::Unsupported("bridge_relay"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn body(pairs: &[(&str, serde_json::Value)]) -> serde_json::Map<String, serde_json::Value> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_string(), v.clone()))
+            .collect()
+    }
+
+    /// Drives one side of an in-memory duplex as if it were the extension.
+    async fn extension_side(
+        mut stream: tokio::io::DuplexStream,
+        reply: impl Fn(&ExtensionFrame) -> Vec<serde_json::Value> + Send + 'static,
+    ) {
+        while let Ok(Some(raw)) = read_frame(&mut stream).await {
+            let id = raw["id"].as_str().unwrap_or_default().to_string();
+            let kind = raw["type"].as_str().unwrap_or_default().to_string();
+            let frame = ExtensionFrame {
+                id,
+                kind,
+                body: serde_json::Map::new(),
+            };
+            for out in reply(&frame) {
+                if write_frame(&mut stream, &out).await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_resolves_with_the_matching_done_frame() {
+        let bridge = Arc::new(ExtensionBridge::new());
+        let (app, ext) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(extension_side(ext, |frame| {
+            vec![serde_json::json!({
+                "v": 1, "id": frame.id, "type": "replay.done",
+                "status": "success",
+                // AD-1 shape: Chrome's own DownloadItem, for the host to verify
+                // and move. A bare name would no longer parse (`jobs::
+                // read_download_report`), so the fixture carries the real thing.
+                "download": {
+                    "id": 42,
+                    "path": "/Users/an/Downloads/bang-ke.csv",
+                    "bytes": 17,
+                },
+            })]
+        }));
+        let serving = {
+            let bridge = bridge.clone();
+            tokio::spawn(async move { serve_connection(&bridge, app).await })
+        };
+        // Wait for attach: the accept loop registers the channel first thing.
+        while !bridge.is_connected() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+
+        let done = bridge
+            .request(
+                "replay.start",
+                body(&[("job_id", serde_json::json!("ej_1"))]),
+            )
+            .await
+            .expect("the extension answered");
+        assert_eq!(done.kind, "replay.done");
+        assert_eq!(done.str_field("status"), Some("success"));
+        assert_eq!(
+            done.get("download"),
+            Some(&serde_json::json!({
+                "id": 42, "path": "/Users/an/Downloads/bang-ke.csv", "bytes": 17,
+            })),
+            "the body is relayed verbatim — the bridge does not reshape it"
+        );
+        assert_eq!(bridge.orphan_replies(), 0);
+        serving.abort();
+    }
+
+    #[tokio::test]
+    async fn progress_events_arrive_without_finishing_the_request() {
+        let bridge = Arc::new(ExtensionBridge::new());
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        {
+            let seen = seen.clone();
+            bridge.on_progress(Box::new(move |frame| {
+                seen.lock()
+                    .unwrap()
+                    .push(frame.str_field("step").unwrap_or_default().to_string());
+            }));
+        }
+        let (app, ext) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(extension_side(ext, |frame| {
+            vec![
+                serde_json::json!({ "v": 1, "id": frame.id, "type": "replay.event", "step": "navigate" }),
+                serde_json::json!({ "v": 1, "id": frame.id, "type": "replay.event", "step": "download" }),
+                serde_json::json!({ "v": 1, "id": frame.id, "type": "replay.done", "status": "success" }),
+            ]
+        }));
+        let serving = {
+            let bridge = bridge.clone();
+            tokio::spawn(async move { serve_connection(&bridge, app).await })
+        };
+        while !bridge.is_connected() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let done = bridge.request("replay.start", body(&[])).await.unwrap();
+        assert_eq!(done.kind, "replay.done");
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec!["navigate".to_string(), "download".to_string()]
+        );
+        serving.abort();
+    }
+
+    #[tokio::test]
+    async fn an_old_connection_closing_does_not_forget_the_new_one() {
+        // RED when `detach` goes back to an unconditional reset. Chrome restarts
+        // its native host freely, so the OLD bridge's serve_connection routinely
+        // finishes after the NEW one attached: the status card would then say
+        // "chưa nối tiện ích" while the extension is connected.
+        let bridge = ExtensionBridge::new();
+        let (old, _old_rx) = mpsc::channel::<serde_json::Value>(4);
+        let (new, _new_rx) = mpsc::channel::<serde_json::Value>(4);
+        bridge.attach(old.clone());
+        bridge.attach(new.clone());
+
+        bridge.detach(&old);
+        assert!(
+            bridge.is_connected(),
+            "the newest connection is the live one and must survive"
+        );
+
+        bridge.detach(&new);
+        assert!(!bridge.is_connected(), "the live connection does detach");
+    }
+
+    #[tokio::test]
+    async fn a_stale_detach_does_not_drop_the_waiter_of_a_live_job() {
+        // RED with the same regression, one level worse: the waiter belongs to a
+        // job running on the NEW connection, so clearing it reports a job the
+        // extension is still working on as `extension_missing`.
+        let bridge = Arc::new(ExtensionBridge::new());
+        let (old, _old_rx) = mpsc::channel::<serde_json::Value>(4);
+        let (app, ext) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(extension_side(ext, |frame| {
+            vec![serde_json::json!({
+                "v": 1, "id": frame.id, "type": "replay.done", "status": "success",
+            })]
+        }));
+        let serving = {
+            let bridge = bridge.clone();
+            tokio::spawn(async move { serve_connection(&bridge, app).await })
+        };
+        while !bridge.is_connected() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // The previous bridge process finishes closing *now*.
+        bridge.detach(&old);
+
+        let done = bridge
+            .request("replay.start", body(&[]))
+            .await
+            .expect("the live connection must still answer");
+        assert_eq!(done.str_field("status"), Some("success"));
+        serving.abort();
+    }
+
+    #[tokio::test]
+    async fn a_reply_nobody_asked_for_is_dropped_and_counted() {
+        // RED when `deliver` starts trusting an unmatched id: the extension
+        // could complete a job the host never dispatched.
+        let bridge = ExtensionBridge::new();
+        bridge.deliver(ExtensionFrame {
+            id: "nm_does_not_exist".into(),
+            kind: "replay.done".into(),
+            body: serde_json::Map::new(),
+        });
+        assert_eq!(bridge.orphan_replies(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_request_without_an_extension_fails_instead_of_hanging() {
+        let bridge = ExtensionBridge::new();
+        assert!(!bridge.is_connected());
+        let err = bridge
+            .request("record.start", body(&[]))
+            .await
+            .expect_err("no extension is connected");
+        assert_eq!(err.code(), "native_app_not_running");
+    }
+
+    #[tokio::test]
+    async fn losing_the_extension_mid_job_fails_the_waiter() {
+        let bridge = Arc::new(ExtensionBridge::new());
+        let (app, ext) = tokio::io::duplex(1024);
+        // The extension connects, then closes without answering.
+        tokio::spawn(async move {
+            let mut ext = ext;
+            let _ = read_frame(&mut ext).await;
+            drop(ext);
+        });
+        let serving = {
+            let bridge = bridge.clone();
+            tokio::spawn(async move { serve_connection(&bridge, app).await })
+        };
+        while !bridge.is_connected() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let err = bridge
+            .request("replay.start", body(&[]))
+            .await
+            .expect_err("the extension went away");
+        assert_eq!(err.code(), "native_app_not_running");
+        serving.abort();
+    }
+
+    #[tokio::test]
+    async fn ids_are_unique_per_request() {
+        let bridge = ExtensionBridge::new();
+        let first = bridge.new_id();
+        let second = bridge.new_id();
+        assert_ne!(first, second);
+        assert!(first.starts_with("nm_"));
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn the_bridge_relays_over_a_real_socket() {
+        // The end-to-end shape of the two-process design, on the transport it
+        // actually uses: app listener ⇄ UnixStream ⇄ frame router.
+        let bridge = Arc::new(ExtensionBridge::new());
+        let listening = {
+            let bridge = bridge.clone();
+            tokio::spawn(async move { listen(bridge).await })
+        };
+        let path = bridge_socket_path();
+        let mut stream = None;
+        for _ in 0..50 {
+            if let Ok(connected) = tokio::net::UnixStream::connect(&path).await {
+                stream = Some(connected);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let mut stream = stream.expect("the app must be listening");
+        while !bridge.is_connected() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+
+        let request = {
+            let bridge = bridge.clone();
+            tokio::spawn(async move { bridge.request("record.start", body(&[])).await })
+        };
+        let raw = read_frame(&mut stream)
+            .await
+            .expect("read")
+            .expect("one frame");
+        assert_eq!(raw["type"], serde_json::json!("record.start"));
+        write_frame(
+            &mut stream,
+            &serde_json::json!({
+                "v": 1, "id": raw["id"], "type": "record.done",
+                "status": "success", "steps": [],
+            }),
+        )
+        .await
+        .expect("reply");
+
+        let done = request.await.expect("task").expect("done frame");
+        assert_eq!(done.kind, "record.done");
+        listening.abort();
+    }
+}

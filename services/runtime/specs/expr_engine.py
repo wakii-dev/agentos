@@ -1,7 +1,7 @@
-"""Hardened sandboxed expression engine (agent-fidelity spec, R-04).
+"""Hardened sandboxed expression engine (skill-fidelity spec, R-04).
 
 The single approved path for evaluating *untrusted* expressions authored by the
-LLM or by a human editing an agent spec — operation parameters, step guards,
+LLM or by a human editing a skill spec — operation parameters, step guards,
 derived fields, and acceptance-criteria predicates. It replaces the raw
 ``eval(safe_expr, {"__builtins__": {}}, ns)`` in ``executor.py`` (see
 ``_eval_guard``), which is brittle and not a real sandbox.
@@ -26,7 +26,7 @@ On top of that, this module:
 - normalises every failure into a small, typed exception hierarchy so callers
   can distinguish *syntax* vs *security* vs *resource-limit* errors.
 
-Determinism note: code that runs as part of an agent step must be reproducible
+Determinism note: code that runs as part of a skill step must be reproducible
 (the spec requires no wall-clock / no randomness). This engine therefore exposes
 no time/random helpers; supply any "now" value via the evaluation context.
 """
@@ -485,6 +485,11 @@ def _dt_text(value: Any, fmt: str) -> str:
         return ""
 
 
+def _map_value(value: Any, table: Any, default: Any = None) -> Any:
+    """Lookup table (`{'Ca 1': 'BO_0815', …}`) — the vocabulary form of `table.get(v, d)`."""
+    return table.get(value, default) if isinstance(table, dict) else default
+
+
 SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     # numeric — abs/round/int/float/len + min/max/sum null-propagate (None → None).
     "abs": _safe_abs,
@@ -516,6 +521,7 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "zip": zip,
     # regex (ReDoS-bounded) — extract a code from free-text / match a pattern in a filter
     "regex_extract": _regex_extract,
+    "map_value": _map_value,
     "regex_match": _regex_match,
     # Excel `&`-faithful cell text — the no-typing concat-derive builder's primitive
     # (null → "", integral float `12.0` → "12") so a composed MAP/key matches across files.
@@ -566,7 +572,7 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "tuple": (_C(0, 1),), "range": (_C(1, 3),),
     "enumerate": (_C(1, 2, allowed_keywords=("start",)),), "zip": (_C(0, None),),
     "regex_extract": (_C(2, 3, allowed_keywords=("group",)),),
-    "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),),
+    "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
     "clock_span_hours": (_C(1, 1),),
     "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
@@ -685,6 +691,10 @@ SAFE_FUNCTION_DOCS.update({
                                 "Trích khớp đầu của biểu thức chính quy (hoặc nhóm bắt); không khớp → \"\".",
                                 "First regex match in the text (or a capture group); no match → \"\".",
                                 "regex_extract(col['Diễn giải'], '58[0-9]{21}')", _CALL_SHAPES["regex_extract"]),
+    "map_value": VocabEntry("map_value(x, {'a': 'b', …}, default)", "text", "default-on-missing",
+                            "Tra bảng: đổi giá trị theo bảng ánh xạ; không có → mặc định.",
+                            "Lookup table: map a value; missing → default.",
+                            "map_value(col['Ca gốc'], {'Ca 1': 'BO_0815'}, None)", (_C(2, 3),)),
     "regex_match": VocabEntry("regex_match(text, pattern)", "text", "false-on-missing",
                               "Đúng nếu biểu thức chính quy khớp bất kỳ đâu trong văn bản.",
                               "True if the regex matches anywhere in the text.",
@@ -742,7 +752,7 @@ EXPRESSION_LANGUAGE_ARTIFACT = language_artifact(
             "comprehension_length": simpleeval.MAX_COMPREHENSION_LENGTH},
 )
 
-#: JSON-literal aliases. Agent specs are authored as JSON and predicates are
+#: JSON-literal aliases. Skill specs are authored as JSON and predicates are
 #: written by an LLM / human against that JSON, so they use the JSON spelling of
 #: the constants (``null``/``true``/``false``) — e.g. ``expr: txn_id == null``
 #: in the An Khoa fixture. These are *constants*, not names the caller can

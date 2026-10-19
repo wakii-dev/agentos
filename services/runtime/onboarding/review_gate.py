@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
-logger = logging.getLogger("agentops.onboarding.review_gate")
+logger = logging.getLogger("agentos.onboarding.review_gate")
 
 
 class SessionState(str, Enum):

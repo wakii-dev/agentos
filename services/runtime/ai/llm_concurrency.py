@@ -38,24 +38,24 @@ from .llm_errors import LLMUnavailableError
 #: LLM call sites (kb_answer | guard.input | guard.output | explain | …). Never a
 #: tenant id or free text.
 LLM_INFLIGHT = Gauge(
-    "agentops_llm_inflight_calls",
+    "agentos_llm_inflight_calls",
     "Blocking LLM calls currently holding a concurrency slot (per process)",
 )
 LLM_CONCURRENCY_REJECTED = Counter(
-    "agentops_llm_concurrency_rejected_total",
+    "agentos_llm_concurrency_rejected_total",
     "Blocking LLM calls rejected after waiting for a concurrency slot (fail as unavailable)",
     ["feature"],
 )
 LLM_CONCURRENCY_LIMIT = Gauge(
-    "agentops_llm_concurrency_limit",
+    "agentos_llm_concurrency_limit",
     "Configured max simultaneous blocking LLM calls (per process)",
 )
 #: How long a call waited for a slot — observed on EVERY attempt (success AND
 #: rejection), so the SLO dashboard shows the inner bound's queueing delay. This is
 #: the LLM-CALL wait; the admission controller observes the TURN wait separately
-#: (``agentops_admission_wait_seconds``). TD-0313 asked for this observability.
+#: (``agentos_admission_wait_seconds``). TD-0313 asked for this observability.
 LLM_CONCURRENCY_WAIT_SECONDS = Histogram(
-    "agentops_llm_concurrency_wait_seconds",
+    "agentos_llm_concurrency_wait_seconds",
     "Time a blocking LLM call waited for a concurrency slot (per feature)",
     ["feature"],
     buckets=(0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0),

@@ -53,7 +53,7 @@ from services.runtime.ai.builtin_usecase3_team import (
     USECASE3_MARKET_RECORDS,
     USECASE3_TREASURY_RECORDS,
 )
-from services.runtime.specs.run_agent_spec_exec import records_to_frame
+from services.runtime.specs.run_skill_spec_exec import records_to_frame
 
 
 def treasury_df() -> pd.DataFrame:

@@ -6,12 +6,12 @@ ride THIS HTTP response, never sse_bus; AC-8.3 rate limit + cost cap).
 
 Endpoints (pinned FE↔BE contract):
 
-* ``POST /v1/teams/{session_id}/chat`` ``{"message": str}`` →
+* ``POST /teach/{session_id}/chat`` ``{"message": str}`` →
   ``StreamingResponse text/event-stream`` with the event vocabulary
   ``delta / tool_call / draft_updated / done / error``. Tokens stream directly
   on this response; ``draft_updated`` is ADDITIONALLY fanned out over sse_bus
   (topic ``teams:{sid}``) so other open tabs reconcile (AC-8.1).
-* ``POST /v1/teams/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores the
+* ``POST /teach/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores the
   analysis snapshot recorded on that turn, returns ``{ok, analysis}``.
 
 Kept separate from ``routes_teams.py`` (921 LOC — at the file-size guardrail);
@@ -42,12 +42,12 @@ from .auth import Principal, current_principal
 from .config import llm_mock_enabled, settings
 from .teams_chat_store import get_teams_chat_store
 
-logger = logging.getLogger("agentops.api.routes_teams_chat")
+logger = logging.getLogger("agentos.api.routes_teams_chat")
 
-router = APIRouter(prefix="/v1/teams", tags=["teams-chat"])
+router = APIRouter(prefix="/teach", tags=["teach-chat"])
 
-# Contract: GET /v1/teams/{id} returns the 50 most recent transcript rows; the
-# same window is what the agent loop receives (it trims further to last-12).
+# Contract: GET /teach/{id} returns the 50 most recent transcript rows; the
+# same window is what the skill loop receives (it trims further to last-12).
 CHAT_HISTORY_LIMIT = 50
 
 # D-2.1: the deterministic mock stream emits chunks with no engine-side sleep —
@@ -281,7 +281,7 @@ async def chat(
     turn_id = f"trn_{uuid.uuid4().hex[:12]}"
     mock = llm_mock_enabled()
 
-    # History snapshot BEFORE this turn's user row (the agent receives prior
+    # History snapshot BEFORE this turn's user row (the skill receives prior
     # turns; the new message rides in the per-turn envelope).
     history = chat_history_projection(session_id, tenant_id)
 
@@ -294,7 +294,7 @@ async def chat(
     # teams-unified-flow (R-11): chat is a persistent assistant at every step — it
     # can interview-then-build OR answer/refine, driven by what the user asks, not by
     # a session mode. No entry_mode fork.
-    from services.runtime.ai.chat_agent import run_chat_turn
+    from services.runtime.ai.chat_worker import run_chat_turn
     events = run_chat_turn(
         session_id, tenant_id, message,
         history=history,
@@ -337,7 +337,7 @@ async def chat_undo(
                                   "detail": f"no analysis snapshot for turn {turn_id}"})
 
     # Same monotonic version contract as the chat mutations (draft_updated
-    # consumers reconcile by version) — chat_agent_tools._bump_draft_version
+    # consumers reconcile by version) — chat_worker_tools._bump_draft_version
     # semantics, inlined to keep the API layer free of runtime-private imports.
     version = int(sess.get("draft_version") or 0) + 1
     store.update(session_id, analysis=snapshot, draft_version=version)

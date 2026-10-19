@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-logger = logging.getLogger("agentops.api.builder_v3")
+logger = logging.getLogger("agentos.api.builder_v3")
 
 # ── Natural language helpers ─────────────────────────────────────────────────
 
@@ -88,7 +88,7 @@ REPLY_TEMPLATES = {
         "team_intro": "Tôi đã phân tích và tuyển {n} đồng nghiệp cho team:\n",
         "review_start": "\n---\nBắt đầu review **{name}**:",
         "review_ask": "\nBạn review OK không, hay cần sửa gì?",
-        "agent_ready": "✅ **{name}** đã sẵn sàng.\n",
+        "worker_ready": "✅ **{name}** đã sẵn sàng.\n",
         "next_review": "Tiếp theo — review **{name}** ({role}):",
         "next_ask": "\nOK hay cần sửa?",
         "all_ready": "✅ Tất cả {n} đồng nghiệp đã sẵn sàng!\n\nMuốn cho team chạy thử không?",
@@ -101,7 +101,7 @@ REPLY_TEMPLATES = {
         "team_intro": "I've analyzed and recruited {n} colleagues for the team:\n",
         "review_start": "\n---\nReviewing **{name}**:",
         "review_ask": "\nLooks good, or need changes?",
-        "agent_ready": "✅ **{name}** is ready.\n",
+        "worker_ready": "✅ **{name}** is ready.\n",
         "next_review": "Next — reviewing **{name}** ({role}):",
         "next_ask": "\nOK or need changes?",
         "all_ready": "✅ All {n} colleagues are ready!\n\nWant to run a trial?",

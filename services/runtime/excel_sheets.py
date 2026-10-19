@@ -21,7 +21,7 @@ from typing import Iterable
 
 from services.runtime.text_utils import alnum_key_vi
 
-logger = logging.getLogger("agentops.runtime.excel_sheets")
+logger = logging.getLogger("agentos.runtime.excel_sheets")
 
 #: Suffixes whose container can hold several sheets (CSV/TSV never do).
 WORKBOOK_SUFFIXES = frozenset({".xlsx", ".xlsm", ".xls", ".xlsb", ".ods"})

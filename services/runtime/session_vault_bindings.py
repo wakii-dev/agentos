@@ -1,10 +1,10 @@
-"""Session ↔ agent bindings for :class:`~services.runtime.session_vault.SessionVault`.
+"""Session ↔ worker bindings for :class:`~services.runtime.session_vault.SessionVault`.
 
-Owns every read/write of ``session_agent_binding`` plus the re-login inheritance sweep
-across ``agent_recordings`` / ``workflow_session_bindings``:
+Owns every read/write of ``session_worker_binding`` plus the re-login inheritance sweep
+across ``skill_recordings`` / ``workflow_session_bindings``:
 
-  * :meth:`SessionVaultBindingsMixin.bind_agent` / :meth:`unbind_agent` /
-    :meth:`bound_agents` — the agent authority the vault's service-caller read gate
+  * :meth:`SessionVaultBindingsMixin.bind_worker` / :meth:`unbind_worker` /
+    :meth:`bound_workers` — the worker authority the vault's service-caller read gate
     checks (R-02)
   * :meth:`mark_service_eligible` / :meth:`service_eligible_bindings` — tenant-level
     SERVICE SESSION delegation for unattended scheduled runs (board F-1)
@@ -39,7 +39,7 @@ class SupersedeOutcome:
     counts: dict[str, int] = field(default_factory=lambda: {
         "recordings": 0,
         "workflow_bindings": 0,
-        "agent_bindings": 0,
+        "worker_bindings": 0,
     })
     name_inherited: bool = False
     inherited_name: str | None = None
@@ -54,17 +54,17 @@ def _inherit_bindings_on_conn(con, old_key: str, new_key: str, *,
     Extracted so both :meth:`SessionVaultBindingsMixin.inherit_bindings` (own txn) and
     :meth:`supersede` (shared txn with the name-carry + revoke) run the SAME three
     statements — one place, no duplicated SQL. Returns a per-surface rowcount."""
-    counts = {"recordings": 0, "workflow_bindings": 0, "agent_bindings": 0}
+    counts = {"recordings": 0, "workflow_bindings": 0, "worker_bindings": 0}
     # 1) recording-first: re-point taught recordings to the fresh session.
     if tenant_id is not None:
         cur = con.execute(
-            "UPDATE agent_recordings SET session_ref=%s "
+            "UPDATE skill_recordings SET session_ref=%s "
             "WHERE session_ref=%s AND tenant_id=%s",
             (new_key, old_key, tenant_id),
         )
     else:
         cur = con.execute(
-            "UPDATE agent_recordings SET session_ref=%s WHERE session_ref=%s",
+            "UPDATE skill_recordings SET session_ref=%s WHERE session_ref=%s",
             (new_key, old_key),
         )
     counts["recordings"] = cur.rowcount
@@ -82,86 +82,86 @@ def _inherit_bindings_on_conn(con, old_key: str, new_key: str, *,
             (new_key, old_key),
         )
     counts["workflow_bindings"] = cur.rowcount
-    # 3) legacy global agent bindings — copy onto the new key (conflict-safe), drop old.
+    # 3) legacy global worker bindings — copy onto the new key (conflict-safe), drop old.
     con.execute(
-        "INSERT INTO session_agent_binding "
-        "(session_key, agent_id, bound_by, bound_at, service_eligible, authorized_by) "
-        "SELECT %s, agent_id, bound_by, NOW(), service_eligible, authorized_by "
-        "FROM session_agent_binding WHERE session_key=%s "
-        "ON CONFLICT (session_key, agent_id) DO UPDATE SET bound_at=NOW()",
+        "INSERT INTO session_worker_binding "
+        "(session_key, worker_id, bound_by, bound_at, service_eligible, authorized_by) "
+        "SELECT %s, worker_id, bound_by, NOW(), service_eligible, authorized_by "
+        "FROM session_worker_binding WHERE session_key=%s "
+        "ON CONFLICT (session_key, worker_id) DO UPDATE SET bound_at=NOW()",
         (new_key, old_key),
     )
     cur = con.execute(
-        "DELETE FROM session_agent_binding WHERE session_key=%s", (old_key,),
+        "DELETE FROM session_worker_binding WHERE session_key=%s", (old_key,),
     )
-    counts["agent_bindings"] = cur.rowcount
+    counts["worker_bindings"] = cur.rowcount
     return counts
 
 
 class SessionVaultBindingsMixin:
     """Binding/delegation half of :class:`SessionVault` (mixin — never instantiated)."""
 
-    # ── session ↔ agent binding (R-02) ──────────────────────────────────
-    def bind_agent(self, key: str, agent_id: str, *, bound_by: str | None = None) -> None:
+    # ── session ↔ worker binding (R-02) ──────────────────────────────────
+    def bind_worker(self, key: str, worker_id: str, *, bound_by: str | None = None) -> None:
         con = self._conn()
         try:
-            # Re-binding the SAME (session_key, agent_id) must REFRESH bound_at — every
+            # Re-binding the SAME (session_key, worker_id) must REFRESH bound_at — every
             # session resolver picks "newest wins" (ORDER BY b.bound_at DESC: see
             # session_preflight.resolve + session_vault.bound_sessions). With the prior
             # DO NOTHING a re-selected session kept its stale bound_at and lost to a
-            # later-bound one, so the agent kept running the OLD session even after the
+            # later-bound one, so the worker kept running the OLD session even after the
             # user re-assigned this one. DO UPDATE bumps the timestamp → the user's most
             # recent assignment always wins. Generic: one binding write, every UC.
             con.execute(
-                "INSERT INTO session_agent_binding (session_key, agent_id, bound_by) "
-                "VALUES (%s, %s, %s) ON CONFLICT (session_key, agent_id) DO UPDATE SET "
+                "INSERT INTO session_worker_binding (session_key, worker_id, bound_by) "
+                "VALUES (%s, %s, %s) ON CONFLICT (session_key, worker_id) DO UPDATE SET "
                 "bound_at = NOW(), bound_by = EXCLUDED.bound_by",
-                (key, agent_id, bound_by),
+                (key, worker_id, bound_by),
             )
             con.commit()
         finally:
             con.close()
 
-    def unbind_agent(self, key: str, agent_id: str) -> None:
+    def unbind_worker(self, key: str, worker_id: str) -> None:
         con = self._conn()
         try:
             con.execute(
-                "DELETE FROM session_agent_binding WHERE session_key=%s AND agent_id=%s",
-                (key, agent_id),
+                "DELETE FROM session_worker_binding WHERE session_key=%s AND worker_id=%s",
+                (key, worker_id),
             )
             con.commit()
         finally:
             con.close()
 
-    def bound_agents(self, key: str) -> list[str]:
+    def bound_workers(self, key: str) -> list[str]:
         con = self._conn()
         try:
             rows = con.execute(
-                "SELECT agent_id FROM session_agent_binding WHERE session_key=%s", (key,),
+                "SELECT worker_id FROM session_worker_binding WHERE session_key=%s", (key,),
             ).fetchall()
         finally:
             con.close()
-        return [r["agent_id"] for r in rows]
+        return [r["worker_id"] for r in rows]
 
     # ── tenant-level SERVICE SESSION (MR-O / board F-1) ──────────────────
-    def mark_service_eligible(self, key: str, agent_id: str, *, by: str,
+    def mark_service_eligible(self, key: str, worker_id: str, *, by: str,
                               eligible: bool = True) -> bool:
         """Flip a binding's ``service_eligible`` flag for UNATTENDED reuse by a
         SCHEDULED/Autopilot run (board F-1). The session's human OWNER (or admin)
-        delegates ONE binding to a fetch-agent; ``service_session_bindings``
+        delegates ONE binding to a fetch-worker; ``service_session_bindings``
         resolves only eligible, tenant-matched, non-revoked bindings at fire time.
 
         Sets ``authorized_by`` to ``by`` when authorizing (kept as the forensic
         record of who delegated, even after a later revoke). The caller (route
         layer) is responsible for ownership/role gating BEFORE this is called — this
         method assumes that check passed. Binds a real BOOLEAN. Returns True when a
-        binding row matched (the binding must already exist via ``bind_agent``)."""
+        binding row matched (the binding must already exist via ``bind_worker``)."""
         con = self._conn()
         try:
             cur = con.execute(
-                "UPDATE session_agent_binding SET service_eligible=%s, authorized_by=%s "
-                "WHERE session_key=%s AND agent_id=%s",
-                (bool(eligible), by, key, agent_id),
+                "UPDATE session_worker_binding SET service_eligible=%s, authorized_by=%s "
+                "WHERE session_key=%s AND worker_id=%s",
+                (bool(eligible), by, key, worker_id),
             )
             con.commit()
             return cur.rowcount > 0
@@ -169,26 +169,26 @@ class SessionVaultBindingsMixin:
             con.close()
 
     def service_eligible_bindings(self, *, tenant_id: str,
-                                  agent_ids: set[str] | None = None) -> list[dict]:
-        """``[{session_key, agent_id}]`` for SERVICE-ELIGIBLE, NON-revoked bindings
+                                  worker_ids: set[str] | None = None) -> list[dict]:
+        """``[{session_key, worker_id}]`` for SERVICE-ELIGIBLE, NON-revoked bindings
         whose session lives in ``tenant_id`` (board F-1). Optionally narrowed to a
-        set of ``agent_ids`` (the fetch agents a given run actually needs). Fail-
+        set of ``worker_ids`` (the fetch workers a given run actually needs). Fail-
         closed + tenant-scoped: only ``service_eligible`` bindings of NON-revoked
         sessions IN this tenant. Used by ``session_preflight.service_session_bindings``
-        to build the scheduled run's ``_session_agent_map``."""
+        to build the scheduled run's ``_session_worker_map``."""
         clauses = ["b.service_eligible = TRUE", "s.tenant_id = %s",
                    "COALESCE(s.revoked, FALSE) = FALSE"]
         params: list = [tenant_id]
-        if agent_ids is not None:
-            if not agent_ids:
+        if worker_ids is not None:
+            if not worker_ids:
                 return []
-            placeholders = ",".join(["%s"] * len(agent_ids))
-            clauses.append(f"b.agent_id IN ({placeholders})")
-            params.extend(sorted(agent_ids))
+            placeholders = ",".join(["%s"] * len(worker_ids))
+            clauses.append(f"b.worker_id IN ({placeholders})")
+            params.extend(sorted(worker_ids))
         con = self._conn()
         try:
             rows = con.execute(
-                "SELECT b.session_key, b.agent_id FROM session_agent_binding b "
+                "SELECT b.session_key, b.worker_id FROM session_worker_binding b "
                 "JOIN sessions s ON s.key = b.session_key "
                 "WHERE " + " AND ".join(clauses)
                 + " ORDER BY b.bound_at DESC",
@@ -196,7 +196,7 @@ class SessionVaultBindingsMixin:
             ).fetchall()
         finally:
             con.close()
-        return [{"session_key": r["session_key"], "agent_id": r["agent_id"]} for r in rows]
+        return [{"session_key": r["session_key"], "worker_id": r["worker_id"]} for r in rows]
 
     def inherit_bindings(self, old_key: str, new_key: str, *,
                          tenant_id: str | None = None) -> dict:
@@ -206,14 +206,14 @@ class SessionVaultBindingsMixin:
         than refreshing the old row in place, so ALL THREE surfaces the runtime
         resolves a portal login through keep pointing at the now-dead old session:
 
-          1. ``agent_recordings.session_ref``  — recording-first resolution (priority 1)
+          1. ``skill_recordings.session_ref``  — recording-first resolution (priority 1)
           2. ``workflow_session_bindings``      — workflow-scoped snapshot   (priority 2)
-          3. ``session_agent_binding``          — legacy global binding      (priority 3)
+          3. ``session_worker_binding``          — legacy global binding      (priority 3)
 
         Without this the freshly captured session is orphaned and the run keeps
         failing "no bound login session" even though the user just logged back in.
         This is the generic Session-component fix (not per-workflow): any recording /
-        workflow / agent that pointed at ``old_key`` follows the user's re-login.
+        workflow / worker that pointed at ``old_key`` follows the user's re-login.
 
         All updates run in ONE transaction; idempotent (re-running is a no-op once the
         old key has no rows left). Tenant-scoped on the tables that carry a tenant

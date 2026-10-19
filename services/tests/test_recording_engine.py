@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import jsonschema
 import pytest
 
-from services.runtime.agent_types._schemas import RECORDED_STEP_SCHEMA, RECORDED_STEPS_ARRAY_SCHEMA
+from services.runtime.skill_types._schemas import RECORDED_STEP_SCHEMA, RECORDED_STEPS_ARRAY_SCHEMA
 from services.runtime.recording_engine import BrowserRecorder, _make_description
 
 
@@ -31,7 +31,7 @@ def recorder(mock_page):
         mock_page,
         recording_id="rec_test123",
         tenant_id="tenant_a",
-        agent_id="agent_abc",
+        worker_id="worker_abc",
     )
 
 
@@ -52,7 +52,7 @@ async def test_start_records_initial_navigate(mock_page):
     # begins → no framenavigated fires. start() must capture the current URL as
     # the first navigate step so replay opens the right page before step 0.
     mock_page.url = "https://hoadondientu.gdt.gov.vn/home"
-    rec = BrowserRecorder(mock_page, recording_id="r", tenant_id="t", agent_id="a")
+    rec = BrowserRecorder(mock_page, recording_id="r", tenant_id="t", worker_id="a")
     await rec.start()
     assert len(rec._steps) == 1
     assert rec._steps[0]["action"] == "navigate"
@@ -63,7 +63,7 @@ async def test_start_records_initial_navigate(mock_page):
 @pytest.mark.asyncio
 async def test_start_skips_blank_initial_navigate(mock_page):
     mock_page.url = "about:blank"
-    rec = BrowserRecorder(mock_page, recording_id="r", tenant_id="t", agent_id="a")
+    rec = BrowserRecorder(mock_page, recording_id="r", tenant_id="t", worker_id="a")
     await rec.start()
     assert rec._steps == []
 

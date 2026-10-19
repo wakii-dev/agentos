@@ -1,6 +1,6 @@
-"""Acceptance-criteria evaluation (agent-fidelity spec, R-07).
+"""Acceptance-criteria evaluation (skill-fidelity spec, R-07).
 
-After the interpreter produces an agent's output tables, the trial asserts the
+After the interpreter produces a skill's output tables, the trial asserts the
 ``acceptance_criteria[]`` — the contract that traces back to BR-*/DP-*. This is
 what turns "the spec ran" into "the spec ran AND produced the right thing", and
 it is what makes a pre-activation trial meaningful instead of a false green.

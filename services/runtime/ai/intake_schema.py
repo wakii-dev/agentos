@@ -5,7 +5,7 @@ extraction at AUTHORING, R-02 explicit mapping + assessment).
 
 CORE INVARIANT (R-01): at AUTHORING time the LLM may ONLY extract-into-this-fixed
 -schema + propose mappings (:data:`MAPPED_PROPOSAL_SCHEMA`). It may NOT compose a
-workflow graph (agents / edges / ops). The deterministic builder + the
+workflow graph (skills / edges / ops). The deterministic builder + the
 user-confirmed mappings produce the flow. This module is the schema contract that
 makes that constraint enforceable: the extractor's LLM output is a tool_use call
 whose ``input_schema`` is :data:`INTAKE_TOOL_SCHEMA`, and :func:`validate_intake`
@@ -27,7 +27,7 @@ Two schemas live here so the extractor and the mapper SHARE them:
   (NOT a composed graph). ``unmapped[]`` are the map-or-refuse seeds (Phase 6
   turns these into ``propose_type`` + a dev notification, per R-07).
 
-Primitive catalogs (:data:`KNOWN_OP_KINDS`, :data:`KNOWN_AGENT_TYPES`,
+Primitive catalogs (:data:`KNOWN_OP_KINDS`, :data:`KNOWN_SKILL_TYPES`,
 :data:`TRANSFORM_OP_TO_PRIMITIVE`) are derived from the live registries at import
 time, so the mapper marks a transform the engine cannot run as ``unknown`` /
 ``needs_capability`` instead of silently emitting an op that will fail at run time.
@@ -88,12 +88,12 @@ def _load_known_op_kinds() -> tuple[str, ...]:
     )
 
 
-def _load_known_agent_types() -> tuple[str, ...]:
-    """The agent-type ids registered in the catalog (registry SoT)."""
+def _load_known_skill_types() -> tuple[str, ...]:
+    """The skill-type ids registered in the catalog (registry SoT)."""
     try:  # pragma: no cover - import-environment dependent
-        import services.runtime.agent_types as _at
+        import services.runtime.skill_types as _at
 
-        ids = tuple(sorted(t["type_id"] for t in _at.list_archetypes()))
+        ids = tuple(sorted(t["type_id"] for t in _at.list_skill_types()))
         if ids:
             return ids
     except Exception:  # noqa: BLE001
@@ -108,8 +108,8 @@ def _load_known_agent_types() -> tuple[str, ...]:
 #: ``pivot`` (the đối-soát DERIVE-before-filter + cross-tab capabilities).
 KNOWN_OP_KINDS: tuple[str, ...] = _load_known_op_kinds()
 
-#: Agent-type ids the catalog registers (registry SoT).
-KNOWN_AGENT_TYPES: tuple[str, ...] = _load_known_agent_types()
+#: Skill-type ids the catalog registers (registry SoT).
+KNOWN_SKILL_TYPES: tuple[str, ...] = _load_known_skill_types()
 
 #: Source kinds an IntakeSchema source may declare (R-02 source primitives).
 SOURCE_KINDS: tuple[str, ...] = ("portal", "file", "folder", "email", "api")
@@ -128,8 +128,8 @@ SESSION_LOGIN_KINDS: tuple[str, ...] = ("none", "login", "otp")
 #: The transform vocabulary the EXTRACTOR may use (spec R-01 IntakeSchema). This
 #: is the *intake* vocabulary — human-meaningful verbs — NOT the run-time op kind.
 #: The mapper translates each to a primitive via :data:`TRANSFORM_OP_TO_PRIMITIVE`.
-#: ``enrich`` was REMOVED (spec persona-inherits-archetype T-7 / task #19): its op
-#: ``agentic_enrich`` had no faithful archetype (raw httpx + embedded LLM, claiming
+#: ``enrich`` was REMOVED (spec persona-inherits-skill_type T-7 / task #19): its op
+#: ``agentic_enrich`` had no faithful skill_type (raw httpx + embedded LLM, claiming
 #: ``fetch``). Until the architecture-correct decomposition (``fetch`` recording-replay
 #: + ``llm_generate``) lands at the creds-blocked real-portal cutover, the verb is not
 #: offered — so the LLM extractor cannot emit it and I-op rejects any stray instance.
@@ -141,16 +141,16 @@ TRANSFORM_OPS: tuple[str, ...] = (
 SCHEDULE_MODES: tuple[str, ...] = ("manual", "cron")
 
 #: Primitive kinds a mapped element resolves to (R-02).
-PRIMITIVE_KINDS: tuple[str, ...] = ("source", "transform", "agent_type", "tool")
+PRIMITIVE_KINDS: tuple[str, ...] = ("source", "transform", "skill_type", "tool")
 
-#: Reserved COMPOSER vocabulary — keys that betray graph/agent composition.
+#: Reserved COMPOSER vocabulary — keys that betray graph/skill composition.
 #: R-01 mechanical gate: the intake is EXTRACT-only; an intake (LLM output or any
 #: caller) carrying one of these keys — top-level or inside a section item — is
 #: rejected fail-loud by :func:`validate_intake`, never passed downstream. The
 #: schema stays ``additionalProperties: True`` for additive evolution; these
 #: specific names are forbidden because they ARE the composition vocabulary.
 FORBIDDEN_COMPOSER_KEYS: frozenset[str] = frozenset({
-    "agents", "edges", "nodes", "graph", "workflow", "steps", "dag",
+    "skills", "edges", "nodes", "graph", "workflow", "steps", "dag",
     "team", "plan", "operations", "pipeline", "spec",
 })
 
@@ -190,7 +190,7 @@ def _transform_op_to_primitive() -> dict[str, str | None]:
         "unpivot": "unpivot",  # pandas melt → wide-to-long (schedule/weekly forms)
         "extract": "extract",
         # "enrich" → "agentic_enrich" REMOVED (T-7 / #19): the op had no faithful
-        # archetype; decompose to fetch + llm_generate at the real-portal cutover.
+        # skill_type; decompose to fetch + llm_generate at the real-portal cutover.
     }
     # Honesty gate: a verb may only claim an op the registry actually has.
     return {
@@ -378,7 +378,7 @@ def _composer_key_errors(d: dict[str, Any]) -> list[str]:
 
     The schema deliberately allows additive fields (``additionalProperties``
     True), so without THIS check an LLM that wandered into composition (an
-    ``agents``/``edges``/``graph`` key) would still validate — the exact
+    ``skills``/``edges``/``graph`` key) would still validate — the exact
     invariant breach this layer exists to prevent. Checks the top level and
     each item of the four section arrays.
     """
@@ -386,7 +386,7 @@ def _composer_key_errors(d: dict[str, Any]) -> list[str]:
     for key in sorted(set(d) & FORBIDDEN_COMPOSER_KEYS):
         errors.append(
             f"{key}: forbidden composer key — the intake is extract-only, "
-            "never a graph/agents (R-01)"
+            "never a graph/skills (R-01)"
         )
     for section in ("sources", "sessions", "transforms", "retentions", "output"):
         items = d.get(section)
@@ -398,7 +398,7 @@ def _composer_key_errors(d: dict[str, Any]) -> list[str]:
             for key in sorted(set(item) & FORBIDDEN_COMPOSER_KEYS):
                 errors.append(
                     f"{section}[{i}].{key}: forbidden composer key — "
-                    "extract-only, never a graph/agents (R-01)"
+                    "extract-only, never a graph/skills (R-01)"
                 )
     return errors
 
@@ -413,7 +413,7 @@ def validate_intake(d: Any) -> list[str]:
       * ``schedule.mode == "cron"`` ⇒ ``schedule.cron`` MUST be a non-empty string.
       * a non-empty ``schedule.cron`` with ``mode != "cron"`` is contradictory.
       * NO :data:`FORBIDDEN_COMPOSER_KEYS` anywhere (R-01: extract-only — an
-        intake that smuggles ``agents``/``edges``/``graph``/… is rejected even
+        intake that smuggles ``skills``/``edges``/``graph``/… is rejected even
         though the schema is otherwise additive-permissive).
 
     Deterministic, no I/O. An empty return means the intake is structurally
@@ -541,7 +541,7 @@ def example_mapped_proposal() -> dict[str, Any]:
 __all__ = [
     # primitive catalogs
     "KNOWN_OP_KINDS",
-    "KNOWN_AGENT_TYPES",
+    "KNOWN_SKILL_TYPES",
     "SOURCE_KINDS",
     "SOURCE_AUTH",
     "SOURCE_ROLES",

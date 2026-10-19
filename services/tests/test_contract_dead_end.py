@@ -7,10 +7,10 @@ from __future__ import annotations
 from services.runtime.ai._contract_dead_end import dead_end_issues
 
 
-def _step(sid, archetype, depends_on=None, step_type="ai_generated"):
-    spec = {"agent_id": sid, "archetype": archetype, "inputs": [], "operations": [],
+def _step(sid, skill_type, depends_on=None, step_type="ai_generated"):
+    spec = {"skill_id": sid, "skill_type": skill_type, "inputs": [], "operations": [],
             "outputs": [{"name": f"{sid}_out", "type": "table"}]}
-    step = {"id": sid, "type": step_type, "title": f"An {sid}", "config": {"agent_spec": spec}}
+    step = {"id": sid, "type": step_type, "title": f"An {sid}", "config": {"skill_spec": spec}}
     if depends_on:
         step["depends_on"] = depends_on
     return step

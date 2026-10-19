@@ -1,0 +1,144 @@
+"""Dạy việc — ``/teach/*`` (spec ``docs/specs/v3-teach-byot.html``, O-1 · O-7).
+
+Vì sao có file này: trong mô hình v3 (ADR-0058) **một quy trình phải có một nhân
+viên số chủ** (``workflows.worker_id``) — đó là cái mà quyền chạy (O-3), duyệt
+theo người được giao (O-4) và danh sách quy trình đọc. Cửa kích hoạt cũ (đường
+``activate`` dưới tiền tố ``teams`` trước đây) **không** nhận ``worker_id``, nên
+mọi quy trình mới sinh ra vô chủ và O-3/O-4 không có gì để chặn. T-12 (O-7) đã
+**bỏ hẳn** cửa đó — không alias, vì chưa go-live (rules §13.1) — nên nay chỉ còn
+**MỘT** cửa kích hoạt, chính là cửa bắt buộc có chủ dưới đây.
+
+Đây **không phải đường thứ hai** (rules §13.1.3): route này *gọi lại* hàm
+``routes_teams_activate.activate`` — một hiện thực duy nhất cho mọi cổng gate
+(publish gate, contract validator, lịch chạy, audit), nay là một hàm **không còn
+route riêng** — rồi gắn chủ cho quy trình vừa tạo trong CÙNG request. Không chép
+logic, không bỏ gate nào.
+
+Thứ tự là cố ý: **xác thực nhân viên số TRƯỚC khi kích hoạt**. Nếu kiểm sau, một
+``worker_id`` sai sẽ để lại một quy trình đã published nhưng vô chủ — đúng loại
+"silent-wrong" mà §0 cấm. Và nếu lệnh gắn chủ lỗi, quy trình bị **đưa về
+``draft``** rồi mới raise, để không có bản published vô chủ nào sống sót.
+
+Endpoint:
+
+* ``POST /teach/{session_id}/activate`` — body = ``ActivateBody`` (khuôn kích
+  hoạt dùng chung) **cộng ``worker_id`` bắt buộc** → ``{ok, data}`` (y nguyên
+  payload kích hoạt, thêm ``worker_id``).
+"""
+from __future__ import annotations
+
+import logging
+
+from fastapi import APIRouter, Depends
+from pydantic import Field
+
+from .auth import Principal, current_principal
+from .errors import canonical_errors, workflow_problem
+from ._teams_helpers import _get_tenant_id, _record_audit
+from ._workflow_owner import (
+    TEACH_SURFACE,
+    assert_worker_assignable,
+    bind_workflow_owner,
+    require_worker_id,
+)
+from .routes_teams_activate import ActivateBody, activate as _activate_team
+
+logger = logging.getLogger("agentos.api.routes_teach")
+
+router = APIRouter(prefix="/teach", tags=["teach"])
+
+
+class TeachActivateBody(ActivateBody):
+    """``ActivateBody`` + chủ sở hữu bắt buộc.
+
+    ``min_length=1`` ở tầng schema để một chuỗi rỗng bị 422 TRƯỚC khi chạm DB
+    (fail-loud ngay ở biên); khoảng trắng được xử ở route.
+    """
+
+    worker_id: str = Field(..., min_length=1, max_length=64)
+
+
+def _get_store():
+    from .app import get_store
+
+    return get_store()
+
+
+def _revert_to_draft(workflow_id: str, tenant_id: str) -> None:
+    """Hạ quy trình về ``draft`` khi không gắn được chủ — không để lại bản
+    published vô chủ. Best-effort: lỗi ở đây được log, lỗi gốc vẫn được raise."""
+    store = _get_store()
+    try:
+        with store._conn() as conn:
+            store._exec(
+                conn,
+                "UPDATE workflows SET status='draft', updated_at=NOW() "
+                "WHERE id=? AND tenant_id=?",
+                (workflow_id, tenant_id),
+            )
+    except Exception:  # noqa: BLE001 — đã có lỗi gốc để raise; chỉ log thêm
+        logger.exception("không hạ được quy trình %s về draft sau khi gắn chủ lỗi",
+                         workflow_id)
+
+
+@router.post("/{session_id}/activate")
+@canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID",
+                  "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
+async def activate_taught_workflow(
+    session_id: str, body: TeachActivateBody,
+    p: Principal = Depends(current_principal),
+) -> dict:
+    """Kích hoạt quy trình vừa dạy, **bắt buộc** có nhân viên số chủ (ADR-0058)."""
+    # Hai nửa của động từ dùng chung (``_workflow_owner``), gọi ở hai thời điểm:
+    # xác thực TRƯỚC khi kích hoạt, gắn chủ SAU khi đã có ``workflow_id``.
+    worker_id = require_worker_id(body.worker_id, session_id, surface=TEACH_SURFACE)
+    assert_worker_assignable(worker_id, p, session_id, surface=TEACH_SURFACE)
+
+    # Gọi lại ĐÚNG hiện thực dùng chung ``routes_teams_activate.activate`` (mọi
+    # gate + audit + lịch chạy giữ nguyên; nó không còn route riêng sau T-12).
+    # ``model_dump`` lọc ``worker_id`` ra vì ActivateBody không có field đó.
+    team_body = ActivateBody(**body.model_dump(exclude={"worker_id"}))
+    result = await _activate_team(session_id, team_body, p)
+
+    data = dict(result.get("data") or {})
+    workflow_id = str(data.get("workflow_id") or "")
+    if not workflow_id:
+        # Không thể gắn chủ cho một quy trình không có mã ⇒ không im lặng bỏ qua.
+        raise workflow_problem(
+            "WORKFLOW_CONTRACT_INVALID",
+            detail="Kích hoạt không trả về mã quy trình nên không gắn được người phụ trách.",
+            detail_en="Activation returned no workflow id, so no owner could be assigned.",
+            resolution="Thử kích hoạt lại; nếu vẫn lỗi, báo quản trị hệ thống.",
+            resolution_en="Try activating again; if it persists, contact an administrator.",
+            scope="team_creation", phase="activate",
+            phase_label="Kích hoạt", phase_label_en="Activate",
+            step_name="Bước 5", step_name_en="Step 5",
+            step_task="Thiết lập và kích hoạt quy trình.",
+            step_task_en="Configure and activate the workflow.", resource_id=session_id,
+        )
+
+    tenant_id = _get_tenant_id(p)
+    try:
+        bind_workflow_owner(workflow_id, worker_id, tenant_id)
+    except Exception:
+        logger.exception("gắn chủ %s cho quy trình %s thất bại", worker_id, workflow_id)
+        _revert_to_draft(workflow_id, tenant_id)
+        raise workflow_problem(
+            "DEPENDENCY_UNAVAILABLE",
+            detail="Không gắn được người phụ trách cho quy trình nên chưa kích hoạt.",
+            detail_en="The workflow owner could not be assigned, so it was not activated.",
+            resolution="Thử kích hoạt lại sau ít phút.",
+            resolution_en="Try activating again in a few minutes.",
+            scope="team_creation", phase="activate",
+            phase_label="Kích hoạt", phase_label_en="Activate",
+            step_name="Bước 5", step_name_en="Step 5",
+            step_task="Thiết lập và kích hoạt quy trình.",
+            step_task_en="Configure and activate the workflow.", resource_id=session_id,
+        ) from None
+
+    data["worker_id"] = worker_id
+    _record_audit(tenant_id, session_id, p, "teach_activate", "activate",
+                  after_state={"workflow_id": workflow_id, "worker_id": worker_id})
+    logger.info("quy trình %s (phiên %s) được gắn cho nhân viên số %s bởi %s",
+                workflow_id, session_id, worker_id, p.username)
+    return {"ok": True, "data": data}

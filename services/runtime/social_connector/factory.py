@@ -21,7 +21,7 @@ from services.api import config
 from .connector import SocialConnector
 from .mock_adapter import MockSocialConnector
 
-logger = logging.getLogger("agentops.social_connector")
+logger = logging.getLogger("agentos.social_connector")
 
 
 def get_social_connector(
@@ -29,7 +29,7 @@ def get_social_connector(
     tenant_id: str | None = None,
     vault: Any | None = None,
     actor: str | None = None,
-    caller_agent_id: str | None = None,
+    caller_worker_id: str | None = None,
 ) -> SocialConnector:
     """Return the connector for this run.
 
@@ -55,5 +55,5 @@ def get_social_connector(
         tenant_id=tenant_id or "__legacy__",
         vault=vault,
         actor=actor,
-        caller_agent_id=caller_agent_id,
+        caller_worker_id=caller_worker_id,
     )

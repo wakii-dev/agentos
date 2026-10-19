@@ -14,7 +14,7 @@ import pandas as pd
 
 from .masking import sanitized_basename
 
-ATTR_KEY = "_agentops_row_provenance_v1"
+ATTR_KEY = "_agentos_row_provenance_v1"
 REF_KEY = "_row_provenance_seed"
 DEFAULT_MAX_SOURCES = 16
 
@@ -220,7 +220,7 @@ def grouped_lineage(
     if not group_by:
         return attach_lineage(result, [aggregate_lineage(source_rows, max_sources=max_sources)])
     def normalized_key(values: tuple) -> tuple:
-        return tuple("__agentops_null_group__" if pd.isna(value) else value for value in values)
+        return tuple("__agentos_null_group__" if pd.isna(value) else value for value in values)
 
     grouped: dict[tuple, list[RowLineage]] = {}
     for position, key in enumerate(source[group_by].itertuples(index=False, name=None)):

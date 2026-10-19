@@ -230,11 +230,11 @@ def test_health_async_stays_responsive_while_slow_calls_hold_the_pool():
 def _wait_count(feature: str) -> float:
     """Observation count on the wait histogram for ``feature`` (0 if never seen)."""
     return REGISTRY.get_sample_value(
-        "agentops_llm_concurrency_wait_seconds_count", {"feature": feature}) or 0.0
+        "agentos_llm_concurrency_wait_seconds_count", {"feature": feature}) or 0.0
 
 
 def test_slot_observes_wait_on_the_histogram_on_acquire():
-    """Every acquire records one observation on agentops_llm_concurrency_wait_seconds
+    """Every acquire records one observation on agentos_llm_concurrency_wait_seconds
     — so the SLO dashboard can show how long calls queue for an LLM slot (the
     observability TD-0313 left open)."""
     llm_concurrency.reset(max_concurrency=2, wait_s=1.0)

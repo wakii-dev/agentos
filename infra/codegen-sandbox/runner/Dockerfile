@@ -5,8 +5,8 @@
 # isolation self-check before executing anything (see harness.py). Built slim +
 # non-root; carries pandas so generated data logic can run.
 #
-# Build:  docker build -t agentops-codegen-runner:dev infra/codegen-sandbox/runner
-# Load :  kind load docker-image agentops-codegen-runner:dev --name ho-agentops
+# Build:  docker build -t agentos-codegen-runner:dev infra/codegen-sandbox/runner
+# Load :  kind load docker-image agentos-codegen-runner:dev --name agentos
 FROM python:3.12-slim
 
 # Deterministic, no bytecode writes, no pip cache.

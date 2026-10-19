@@ -41,11 +41,11 @@ class LiveSocialConnector(SocialConnector):
         tenant_id: str,
         vault: Any | None = None,
         actor: str | None = None,
-        caller_agent_id: str | None = None,
+        caller_worker_id: str | None = None,
     ) -> None:
         self._tenant_id = tenant_id
         self._actor = actor
-        self._caller_agent_id = caller_agent_id
+        self._caller_worker_id = caller_worker_id
         # Lazy vault construction: a real ``SessionVault`` needs the DB + vault key,
         # so it is only built when not injected (tests inject a fake / in-memory one).
         self._vault = vault
@@ -66,7 +66,7 @@ class LiveSocialConnector(SocialConnector):
             page=page,
             actor=self._actor,
             caller_kind="service",
-            caller_agent_id=self._caller_agent_id,
+            caller_worker_id=self._caller_worker_id,
         )
         if not token:
             raise SocialNotConfiguredError(

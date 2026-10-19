@@ -1,4 +1,4 @@
-"""MA-1 contract tests — Registry Binding (13 finance agents + validation)."""
+"""MA-1 contract tests — Registry Binding (13 finance workers + validation)."""
 from __future__ import annotations
 
 import asyncio
@@ -7,19 +7,18 @@ import pytest
 
 
 def _fresh_registry():
-    """Create a fresh AgentRegistry (no singleton state)."""
-    from services.runtime.agents.registry import AgentRegistry
-    return AgentRegistry()
+    """Create a fresh WorkerRegistry (no singleton state)."""
+    from services.runtime.workers.registry import WorkerRegistry
+    return WorkerRegistry()
 
 
-def _seed_agent(store, agent_id, archetype="action"):
-    """Seed the agents FK parent (agent_invocations.agent_id → agents, RESTRICT)."""
+def _seed_worker(store, worker_id, skill_type="action"):
+    """Seed the workers FK parent (worker_invocations.worker_id → workers, RESTRICT)."""
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-            "ON CONFLICT (agent_id) DO NOTHING",
-            (agent_id, archetype),
+            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            (worker_id,),
         )
 
 
@@ -37,11 +36,11 @@ def _seed_workflow(store, wf_id):
 
 # ── Test 1 ──────────────────────────────────────────────────────────────────
 
-def test_register_finance_agents_registers_14_total(tmp_path):
-    """register_finance_agents seeds exactly 15 agents (14 system + Người duyệt)."""
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
+def test_register_finance_workers_registers_14_total(tmp_path):
+    """register_finance_workers seeds exactly 15 workers (14 system + Người duyệt)."""
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
     registry = _fresh_registry()
-    count = register_finance_agents(registry)
+    count = register_finance_workers(registry)
     assert count == 15
     assert len(registry.list_all()) == 15
 
@@ -49,10 +48,10 @@ def test_register_finance_agents_registers_14_total(tmp_path):
 # ── Test 2 ──────────────────────────────────────────────────────────────────
 
 def test_capability_mapping_per_plan_section_3(tmp_path):
-    """Each capability maps to the expected agent_id per plan §3."""
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
+    """Each capability maps to the expected worker_id per plan §3."""
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
     registry = _fresh_registry()
-    register_finance_agents(registry)
+    register_finance_workers(registry)
 
     expected = {
         "fetch.cqt": "automation_cqt_browser",
@@ -68,23 +67,23 @@ def test_capability_mapping_per_plan_section_3(tmp_path):
         "resubmit.einvoice": "api_einvoice_resubmit",
         "approve.tax_resubmit": "human_approver",
     }
-    for cap, agent_id in expected.items():
+    for cap, worker_id in expected.items():
         results = registry.find_by_capability(cap)
-        ids = [s.agent_id for s in results]
-        assert agent_id in ids, f"Expected {agent_id} for capability '{cap}', got {ids}"
+        ids = [s.worker_id for s in results]
+        assert worker_id in ids, f"Expected {worker_id} for capability '{cap}', got {ids}"
 
 
 # ── Test 3 ──────────────────────────────────────────────────────────────────
 
 def test_display_name_validation_rejects_ambiguous():
     """Ambiguous names An Bao / An Tue / An Dao are rejected."""
-    from services.runtime.agents.registry import AgentSpec, Capability
+    from services.runtime.workers.registry import Worker, Capability
 
     registry = _fresh_registry()
     for name in ("An Bao", "An Tue", "An Dao"):
         with pytest.raises(ValueError, match="banned"):
-            registry.register(AgentSpec(
-                agent_id=f"test_{name.lower().replace(' ', '_')}",
+            registry.register(Worker(
+                worker_id=f"test_{name.lower().replace(' ', '_')}",
                 capabilities=[Capability(name="test")],
                 display_name=name,
             ))
@@ -94,13 +93,13 @@ def test_display_name_validation_rejects_ambiguous():
 
 def test_display_name_validation_rejects_stale_names():
     """Stale names An Tam / An Phuc / An Bach / An Hung / An Loc are rejected."""
-    from services.runtime.agents.registry import AgentSpec, Capability
+    from services.runtime.workers.registry import Worker, Capability
 
     registry = _fresh_registry()
     for name in ("An Tam", "An Phuc", "An Bach", "An Hung", "An Loc"):
         with pytest.raises(ValueError, match="banned"):
-            registry.register(AgentSpec(
-                agent_id=f"test_{name.lower().replace(' ', '_')}",
+            registry.register(Worker(
+                worker_id=f"test_{name.lower().replace(' ', '_')}",
                 capabilities=[Capability(name="test")],
                 display_name=name,
             ))
@@ -110,38 +109,38 @@ def test_display_name_validation_rejects_stale_names():
 
 def test_find_by_activity_fallback_for_v1():
     """v1 step name 'transform_cqt' resolves via find_by_activity."""
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
     registry = _fresh_registry()
-    register_finance_agents(registry)
+    register_finance_workers(registry)
 
     # find_by_activity searches capabilities by name
     result = registry.find_by_activity("transform.cqt")
     assert result is not None
-    assert result.agent_id == "transform_cqt_v1"
+    assert result.worker_id == "transform_cqt_v1"
 
 
 # ── Test 6 ──────────────────────────────────────────────────────────────────
 
 def test_find_by_capability_works_for_v2():
-    """find_by_capability('map.columns') returns both ai_mapping_agent and heuristic_mapping_agent."""
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
+    """find_by_capability('map.columns') returns both ai_mapping_worker and heuristic_mapping_worker."""
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
     registry = _fresh_registry()
-    register_finance_agents(registry)
+    register_finance_workers(registry)
 
     results = registry.find_by_capability("map.columns")
-    ids = {s.agent_id for s in results}
-    assert "ai_mapping_agent" in ids
-    assert "heuristic_mapping_agent" in ids
+    ids = {s.worker_id for s in results}
+    assert "ai_mapping_worker" in ids
+    assert "heuristic_mapping_worker" in ids
     assert len(results) >= 2
 
 
 # ── Test 7 ──────────────────────────────────────────────────────────────────
 
-def test_risk_level_assignment_per_agent():
+def test_risk_level_assignment_per_worker():
     """Risk levels match plan: sensitive for governance/automation, risky_action for resubmit."""
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
     registry = _fresh_registry()
-    register_finance_agents(registry)
+    register_finance_workers(registry)
 
     assert registry.lookup("governance_finance_v1").risk_level == "sensitive"
     assert registry.lookup("api_einvoice_resubmit").risk_level == "risky_action"
@@ -155,25 +154,25 @@ def test_risk_level_assignment_per_agent():
 
 def test_display_name_at_decision_immutable(pg_store):
     """display_name_at_decision snapshot is immutable after invocation persisted."""
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
-    from services.runtime.agents.runtime import AgentRuntime, AgentContext
-    from services.runtime.agents.registry import AgentRegistry
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
+    from services.runtime.workers.runtime import WorkerRuntime, WorkerContext
+    from services.runtime.workers.registry import WorkerRegistry
 
     registry = _fresh_registry()
-    register_finance_agents(registry)
+    register_finance_workers(registry)
     store = pg_store
-    # FK parents: agent_invocations.agent_id → agents (RESTRICT) and
-    # agent_invocations.run_id → runs (SET NULL) are enforced on PG.
-    _seed_agent(store, "reconcile_bi_cqt_v1", archetype="transform")
+    # FK parents: worker_invocations.worker_id → workers (RESTRICT) and
+    # worker_invocations.run_id → runs (SET NULL) are enforced on PG.
+    _seed_worker(store, "reconcile_bi_cqt_v1", skill_type="transform")
     _seed_workflow(store, "wf")
     run_id = store.create_run(workflow_id="wf", workflow_version="1.0",
                               inputs={}, workspace="/tmp", initiator="test")
 
-    runtime = AgentRuntime(store=store)
+    runtime = WorkerRuntime(store=store)
     spec = registry.lookup("reconcile_bi_cqt_v1")
     assert spec.display_name == "An Hoa"
 
-    ctx = AgentContext(run_id=run_id, task_id="task_01", attempt=1, workspace="/tmp")
+    ctx = WorkerContext(run_id=run_id, task_id="task_01", attempt=1, workspace="/tmp")
 
     # Invoke — this persists the invocation row with display_name_at_decision
     result = asyncio.get_event_loop().run_until_complete(
@@ -184,17 +183,17 @@ def test_display_name_at_decision_immutable(pg_store):
     import hashlib
     invocation_id = hashlib.sha256(f"{run_id}:task_01:1".encode()).hexdigest()[:32]
     with store._conn() as c:
-        row = store._fetchone(c, "SELECT display_name_at_decision FROM agent_invocations WHERE invocation_id=?", (invocation_id,))
+        row = store._fetchone(c, "SELECT display_name_at_decision FROM worker_invocations WHERE invocation_id=?", (invocation_id,))
     assert row is not None
     val = row["display_name_at_decision"] if isinstance(row, dict) else row[0]
     assert val == "An Hoa"
 
-    # Now "rename" the agent in registry (simulate)
+    # Now "rename" the worker in registry (simulate)
     spec_copy = registry.lookup("reconcile_bi_cqt_v1")
     # Direct mutation to simulate rename (registry allows overwrite)
-    from services.runtime.agents.registry import AgentSpec, Capability
-    renamed = AgentSpec(
-        agent_id="reconcile_bi_cqt_v1",
+    from services.runtime.workers.registry import Worker, Capability
+    renamed = Worker(
+        worker_id="reconcile_bi_cqt_v1",
         display_name="An Hoa Renamed",
         capabilities=[Capability(name="reconcile.bi_cqt")],
         owner_role="finance.tax_lead",
@@ -205,6 +204,6 @@ def test_display_name_at_decision_immutable(pg_store):
 
     # Re-read the invocation row — must still be "An Hoa"
     with store._conn() as c:
-        row2 = store._fetchone(c, "SELECT display_name_at_decision FROM agent_invocations WHERE invocation_id=?", (invocation_id,))
+        row2 = store._fetchone(c, "SELECT display_name_at_decision FROM worker_invocations WHERE invocation_id=?", (invocation_id,))
     val2 = row2["display_name_at_decision"] if isinstance(row2, dict) else row2[0]
     assert val2 == "An Hoa"

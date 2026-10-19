@@ -1,24 +1,24 @@
-"""Declarative graph bindings for archetypes implemented by runtime activities."""
+"""Declarative graph bindings for skill_types implemented by runtime activities."""
 from __future__ import annotations
 
 from typing import Any
 
-# Activity-backed archetypes are registered here, not in the interpreter op-family:
+# Activity-backed skill_types are registered here, not in the interpreter op-family:
 # they perform I/O and therefore compile to executable ``activity`` steps.
-ACTIVITY_BY_ARCHETYPE = {
+ACTIVITY_BY_SKILL_TYPE = {
     "dataset_sink": "dataset_store",
     "dataset_source": "dataset_read",
 }
 
-OUTPUTS_BY_ARCHETYPE = {
+OUTPUTS_BY_SKILL_TYPE = {
     "dataset_sink": ("dataset_id",),
     "dataset_source": ("frame", "dataset_id"),
 }
 OUTPUTS_BY_ACTIVITY = {
-    activity: OUTPUTS_BY_ARCHETYPE[archetype]
-    for archetype, activity in ACTIVITY_BY_ARCHETYPE.items()
+    activity: OUTPUTS_BY_SKILL_TYPE[skill_type]
+    for skill_type, activity in ACTIVITY_BY_SKILL_TYPE.items()
 }
-REQUIRED_INPUTS_BY_ARCHETYPE = {"dataset_sink": ("rows",)}
+REQUIRED_INPUTS_BY_SKILL_TYPE = {"dataset_sink": ("rows",)}
 
 
 def bind_activity_node(node: dict[str, Any]) -> dict[str, Any]:
@@ -30,7 +30,7 @@ def bind_activity_node(node: dict[str, Any]) -> dict[str, Any]:
     """
     data = dict(node.get("data") or {})
     kind = str(data.get("stepType") or node.get("type") or "")
-    activity = data.get("_activity") or node.get("activity") or ACTIVITY_BY_ARCHETYPE.get(kind)
+    activity = data.get("_activity") or node.get("activity") or ACTIVITY_BY_SKILL_TYPE.get(kind)
     if not activity:
         return node
     config = data.get("config") if isinstance(data.get("config"), dict) else {}
@@ -59,7 +59,7 @@ def activity_output_names(node: dict[str, Any]) -> tuple[str, ...]:
     data = node.get("data") if isinstance(node.get("data"), dict) else {}
     kind = str(data.get("stepType") or node.get("type") or "")
     activity = str(data.get("_activity") or node.get("activity") or "")
-    return OUTPUTS_BY_ARCHETYPE.get(kind) or OUTPUTS_BY_ACTIVITY.get(activity, ())
+    return OUTPUTS_BY_SKILL_TYPE.get(kind) or OUTPUTS_BY_ACTIVITY.get(activity, ())
 
 
 def compile_activity_step(
@@ -72,7 +72,7 @@ def compile_activity_step(
     name, inputs, config = binding
     data = node.get("data") or {}
     kind = str(data.get("stepType") or node.get("type") or "")
-    required = REQUIRED_INPUTS_BY_ARCHETYPE.get(kind, ())
+    required = REQUIRED_INPUTS_BY_SKILL_TYPE.get(kind, ())
     dep_outputs = [out.get("name") for spec in (dependency_specs or [])
                    for out in (spec.get("outputs") or []) if out.get("name")]
     for dep in dependency_nodes or []:
@@ -102,8 +102,8 @@ def compile_activity_step(
 
 
 __all__ = [
-    "ACTIVITY_BY_ARCHETYPE", "OUTPUTS_BY_ARCHETYPE", "OUTPUTS_BY_ACTIVITY",
-    "REQUIRED_INPUTS_BY_ARCHETYPE", "activity_binding",
+    "ACTIVITY_BY_SKILL_TYPE", "OUTPUTS_BY_SKILL_TYPE", "OUTPUTS_BY_ACTIVITY",
+    "REQUIRED_INPUTS_BY_SKILL_TYPE", "activity_binding",
     "activity_output_names", "bind_activity_node",
     "compile_activity_step",
 ]

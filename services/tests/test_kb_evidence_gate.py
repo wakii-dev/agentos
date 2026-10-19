@@ -120,7 +120,7 @@ def test_probability_comes_from_logprobs(decision_on):
 
 
 def test_decide_thresholds_on_tau(monkeypatch, decision_on):
-    monkeypatch.setenv("AGENTOPS_KB_EVIDENCE_GATE_TAU", "0.8")
+    monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_TAU", "0.8")
     assert gate.threshold() == 0.8
     # P(YES) ≈ 0.97 ⇒ above τ ⇒ not weak, even though the heuristic says weak.
     strong = gate.decide(QUESTION, PASSAGES, heuristic_weak=True,
@@ -139,9 +139,9 @@ def test_tau_env_is_fail_safe(monkeypatch):
     from services.api import config_flags_extra as flags
 
     for raw in ("", "   ", "abc", "0", "-0.2", "1.5"):
-        monkeypatch.setenv("AGENTOPS_KB_EVIDENCE_GATE_TAU", raw)
+        monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_TAU", raw)
         assert flags.kb_evidence_gate_threshold() == 0.5
-    monkeypatch.setenv("AGENTOPS_KB_EVIDENCE_GATE_TAU", "0.72")
+    monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_TAU", "0.72")
     assert flags.kb_evidence_gate_threshold() == 0.72
 
 

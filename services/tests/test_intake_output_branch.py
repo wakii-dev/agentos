@@ -71,7 +71,7 @@ def _steps(defn: dict) -> dict[str, dict]:
 
 
 def _op_kind(step: dict) -> str:
-    ops = ((step.get("config") or {}).get("agent_spec") or {}).get("operations") or []
+    ops = ((step.get("config") or {}).get("skill_spec") or {}).get("operations") or []
     return ops[0].get("kind") if ops else ""
 
 
@@ -81,12 +81,12 @@ def _incoming_source(defn: dict, target_id: str) -> str:
     return srcs[0]
 
 
-def _agent_spec(step: dict) -> dict:
-    return (step.get("config") or {}).get("agent_spec") or {}
+def _skill_spec(step: dict) -> dict:
+    return (step.get("config") or {}).get("skill_spec") or {}
 
 
 def _first_op(step: dict) -> dict:
-    ops = _agent_spec(step).get("operations") or []
+    ops = _skill_spec(step).get("operations") or []
     return ops[0] if ops else {}
 
 
@@ -116,8 +116,8 @@ def test_main_report_reads_aggregate_qc_report_reads_qc_filter():
 
     # The main report's declared input_ref is the aggregate's produced output (shape check).
     main_report = steps["report_output_0"]
-    main_in = ((main_report.get("config") or {}).get("agent_spec") or {})["operations"][0]["input_ref"]
-    agg_out = ((steps[main_src].get("config") or {}).get("agent_spec") or {})["outputs"][0]["name"]
+    main_in = ((main_report.get("config") or {}).get("skill_spec") or {})["operations"][0]["input_ref"]
+    agg_out = ((steps[main_src].get("config") or {}).get("skill_spec") or {})["outputs"][0]["name"]
     assert main_in == agg_out
 
 
@@ -317,7 +317,7 @@ def test_output_branch_tap_steps_terminal_follows_confirmed_set():
 # The reported defect had a SECOND face beyond "the tap advanced the backbone": a workflow
 # step wires its input in THREE places that MUST agree —
 #   (1) the step-level node-inputs namespace   step['inputs'] = {name: '${ref}'}
-#   (2) the agent_spec.inputs[].name
+#   (2) the skill_spec.inputs[].name
 #   (3) the op's input_ref                       (+ the incoming DAG edge)
 # A MANUAL re-wire that changed (2)+(3)+edge but NOT (1) made interpreter._resolve_ref raise
 # 'unresolved input_ref' (it resolves the op input_ref against the node-inputs namespace).
@@ -337,19 +337,19 @@ def test_post_tap_transform_three_wiring_places_reference_shared_source_not_tap(
     tap = "transform_1_filter"      # T2 side/validation tap (named only by a side output)
     revenue = "transform_2_filter"  # T3 post-tap transform — MUST read the shared source
 
-    shared_out = _agent_spec(steps[shared])["outputs"][0]["name"]
-    tap_out = _agent_spec(steps[tap])["outputs"][0]["name"]
+    shared_out = _skill_spec(steps[shared])["outputs"][0]["name"]
+    tap_out = _skill_spec(steps[tap])["outputs"][0]["name"]
 
     rev = steps[revenue]
     place1 = rev.get("inputs")                                       # node-inputs namespace
-    place2 = [i["name"] for i in _agent_spec(rev).get("inputs", [])]  # agent_spec.inputs
+    place2 = [i["name"] for i in _skill_spec(rev).get("inputs", [])]  # skill_spec.inputs
     place3 = _first_op(rev).get("input_ref")                         # op input_ref
 
     # (3) op.input_ref is the SHARED source output — the tap did NOT advance prev_output.
     assert place3 == shared_out, f"op.input_ref={place3!r} should be the shared source {shared_out!r}"
     assert place3 != tap_out, "op.input_ref must NOT point at the side/validation tap (downstream-chain-emptied defect)"
 
-    # (2) agent_spec.inputs names EXACTLY the shared source output, and == op.input_ref.
+    # (2) skill_spec.inputs names EXACTLY the shared source output, and == op.input_ref.
     assert place2 == [shared_out] == [place3]
 
     # (1) the node-inputs namespace has a KEY == op.input_ref (else interpreter raises
@@ -388,7 +388,7 @@ def test_built_branched_definition_resolves_through_real_interpreter():
     outputs = {
         o["name"]: pd.DataFrame({"_probe": [1]})
         for st in steps.values()
-        for o in _agent_spec(st).get("outputs", []) or []
+        for o in _skill_spec(st).get("outputs", []) or []
         if o.get("name")
     }
     ref_pat = re.compile(r"\$\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}")

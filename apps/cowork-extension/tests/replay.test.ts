@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest";
+
+import type { CompletedDownload, DownloadWatcher } from "../src/downloads";
+import { LOGIN_URL_HINTS, detectLogin, replay, resolverSource, systemName } from "../src/replay";
+import { LOGIN_PHASE_END, type Step } from "../src/steps";
+import { LOGIN_WANTED, NO_LOGIN, fakeCdp } from "./fake-cdp";
+
+/** Answers the page probes a replay makes: the login check, then the element. */
+function page(options: {
+  login?: typeof NO_LOGIN;
+  box?: { x: number; y: number } | null;
+  select?: boolean;
+}) {
+  return (expression: string): unknown => {
+    if (expression.includes('input[type="password"]')) {
+      return options.login ?? NO_LOGIN;
+    }
+    if (expression.includes("getBoundingClientRect")) {
+      return options.box === undefined ? { x: 10, y: 20 } : options.box;
+    }
+    if (expression.includes('node.value = ')) {
+      return options.select ?? true;
+    }
+    if (expression.includes("document.title")) {
+      return { title: "Hoá đơn điện tử", url: "https://hoadondientu.gdt.gov.vn/" };
+    }
+    // `fireChange`
+    return true;
+  };
+}
+
+const watcher = (done: CompletedDownload | null): DownloadWatcher => ({
+  waitForCompleted: async () => done,
+});
+
+const completed: CompletedDownload = {
+  id: 42,
+  path: "/Users/an/Downloads/bang-ke-2026-10-17.xlsx",
+  bytes: 4096,
+};
+
+describe("a replay in the person's own session", () => {
+  it("skips the sign-in and runs the rest", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const steps: Step[] = [
+      { seq: 0, action: "navigate", url: "https://hoadondientu.gdt.gov.vn/login" },
+      { seq: 1, action: "input", value: null, sensitive: true },
+      { seq: 2, action: LOGIN_PHASE_END },
+      { seq: 3, action: "click", selectors: [{ strategy: "css", value: "#bang-ke" }] },
+    ];
+    const outcome = await replay(session, { steps });
+    expect(outcome).toEqual({ status: "success", download: undefined, steps_run: 1, steps_skipped: 3 });
+    // The login steps were never attempted: no navigation to /login happened.
+    const navigated = session.sent.filter((call) => call.method === "Page.navigate");
+    expect(navigated).toHaveLength(0);
+    // The click was a real mouse gesture at the element's centre.
+    const mouse = session.sent.filter((call) => call.method === "Input.dispatchMouseEvent");
+    expect(mouse.map((call) => call.params?.type)).toEqual(["mousePressed", "mouseReleased"]);
+    expect(mouse[0].params).toMatchObject({ x: 10, y: 20, button: "left" });
+  });
+
+  it("types a value the server resolved, then fires input and change", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, {
+      steps: [
+        {
+          seq: 0,
+          action: "input",
+          value: "${ky_bao_cao}",
+          dynamic: true,
+          selectors: [{ strategy: "css", value: "#period" }],
+        },
+      ],
+      dynamicParams: { ky_bao_cao: "10/2026" },
+    });
+    expect(outcome.status).toBe("success");
+    const typed = session.sent.find((call) => call.method === "Input.insertText");
+    expect(typed?.params).toEqual({ text: "10/2026" });
+  });
+
+  it("reports the file Chrome wrote, and never tries to choose the folder", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, {
+      steps: [
+        { seq: 0, action: "click", selectors: [{ strategy: "css", value: "#tai-ve" }] },
+        { seq: 1, action: "download", filename_pattern: "bang-ke-*.xlsx" },
+      ],
+      downloads: watcher(completed),
+    });
+    // The host gets the id, the absolute path and the size — enough to verify
+    // the file and move it into the granted folder (AD-1).
+    expect(outcome).toMatchObject({ status: "success", download: completed });
+    // RED when a download-folder command comes back: neither is reachable from
+    // a tab-scoped `chrome.debugger` session, so sending one failed the job on
+    // every real browser while this fake accepted it happily — the exact seam
+    // that made the defect invisible to 75 unit tests.
+    expect(session.sent.filter((call) => call.method.endsWith("setDownloadBehavior"))).toEqual([]);
+  });
+
+  it("fails loudly when a download step has nowhere to observe downloads", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, { steps: [{ seq: 0, action: "download" }] });
+    expect(outcome).toEqual({ status: "failed", reason: "download_watcher_missing" });
+  });
+
+  it("reports a download that never finishes rather than claiming success", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, {
+      steps: [{ seq: 0, action: "download" }],
+      downloads: watcher(null),
+    });
+    expect(outcome).toEqual({ status: "failed", reason: "step_0_download_timeout" });
+  });
+});
+
+describe("a session that has lapsed", () => {
+  it("stops the job as login_required and names the system", async () => {
+    // RED when detectLogin is dropped: the replay would click into a login page
+    // and report success with no file, which is the silent-wrong this closes.
+    const session = fakeCdp({ evaluate: page({ login: LOGIN_WANTED }) });
+    const outcome = await replay(session, {
+      steps: [{ seq: 0, action: "click", selectors: [{ strategy: "css", value: "#x" }] }],
+    });
+    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử" });
+  });
+
+  it("is detected from the DOM, not from an HTTP status", async () => {
+    const session = fakeCdp({ evaluate: () => ({ password: true, otp: false, url: "https://p.test/report", title: "" }) });
+    expect(await detectLogin(session)).toEqual({ required: true, system: "p.test" });
+
+    const otp = fakeCdp({ evaluate: () => ({ password: false, otp: true, url: "https://p.test/x", title: "CQT" }) });
+    expect(await detectLogin(otp)).toEqual({ required: true, system: "CQT" });
+
+    const fine = fakeCdp({ evaluate: () => NO_LOGIN });
+    expect(await detectLogin(fine)).toEqual({ required: false });
+  });
+
+  it.each(LOGIN_URL_HINTS)("treats %s in the path as a sign-in page", async (hint) => {
+    const session = fakeCdp({
+      evaluate: () => ({ password: false, otp: false, url: `https://p.test${hint}?next=1`, title: "P" }),
+    });
+    expect((await detectLogin(session)).required).toBe(true);
+  });
+
+  it("asks a person when a sensitive field has nothing to type", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, {
+      steps: [
+        {
+          seq: 0,
+          action: "input",
+          value: null,
+          sensitive: true,
+          selectors: [{ strategy: "css", value: "#otp" }],
+        },
+      ],
+    });
+    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử" });
+  });
+
+  it("never puts a url in the system name", () => {
+    expect(systemName("  Hoá đơn   điện tử ", "https://x/y?token=abc")).toBe("Hoá đơn điện tử");
+    expect(systemName("", "https://hoadondientu.gdt.gov.vn/a?token=abc")).toBe(
+      "hoadondientu.gdt.gov.vn",
+    );
+    expect(systemName("", "not a url")).toBe("hệ thống");
+  });
+});
+
+describe("what this build refuses to improvise", () => {
+  it.each(["new_page", "close_page", "wait_manual"] as const)(
+    "refuses %s by name instead of clicking somewhere unintended",
+    async (action) => {
+      const session = fakeCdp({ evaluate: page({}) });
+      const outcome = await replay(session, { steps: [{ seq: 0, action }] });
+      expect(outcome).toEqual({ status: "failed", reason: `unsupported_action:${action}` });
+    },
+  );
+
+  it("refuses a step with no selector", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, { steps: [{ seq: 0, action: "click" }] });
+    expect(outcome).toEqual({ status: "failed", reason: "step_0_no_selector" });
+  });
+
+  it("reports an element it could not find, after waiting", async () => {
+    const session = fakeCdp({ evaluate: page({ box: null }) });
+    const outcome = await replay(session, {
+      steps: [
+        {
+          seq: 0,
+          action: "click",
+          timeout_seconds: 1,
+          selectors: [{ strategy: "css", value: "#gone" }],
+        },
+      ],
+    });
+    expect(outcome).toEqual({ status: "failed", reason: "step_0_element_not_found" });
+  });
+
+  it("reports a missing dynamic value instead of typing nothing", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, {
+      steps: [
+        {
+          seq: 0,
+          action: "input",
+          value: "${ky}",
+          selectors: [{ strategy: "css", value: "#period" }],
+        },
+      ],
+    });
+    expect(outcome).toEqual({ status: "failed", reason: "dynamic_param_missing:ky" });
+  });
+
+  it("never throws — a thrown error would leave the job with no report", async () => {
+    const exploding = fakeCdp({ evaluate: () => new Error("page blew up") });
+    const outcome = await replay(exploding, {
+      steps: [{ seq: 0, action: "click", selectors: [{ strategy: "css", value: "#x" }] }],
+    });
+    expect(outcome.status).toBe("failed");
+  });
+});
+
+describe("selector resolution", () => {
+  it("tries the strategies in recorded order, most stable first", () => {
+    const source = resolverSource([
+      { strategy: "data-testid", value: "go" },
+      { strategy: "css", value: "#go" },
+    ]);
+    const order = JSON.parse(source.slice(source.lastIndexOf("})(") + 3, source.length - 1)) as Array<{
+      strategy: string;
+    }>;
+    expect(order.map((item) => item.strategy)).toEqual(["data-testid", "css"]);
+    // A selector value is embedded as JSON, never concatenated — a value with a
+    // quote in it must not become page code.
+    const hostile = resolverSource([{ strategy: "text", value: '"); alert(1); ("' }]);
+    expect(hostile).toContain(JSON.stringify('"); alert(1); ("'));
+  });
+});

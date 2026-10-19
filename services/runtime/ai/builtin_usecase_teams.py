@@ -3,15 +3,15 @@
 AC-4 (spec ``docs/specs/phase12-usecases-golden-set.html``) requires at least one
 Phase-12 usecase to ALSO be seeded as an activatable live team — a runnable
 ``WorkflowDefinition`` persisted into ``workflows`` / ``workflow_versions`` /
-``workflow_schedules`` so it appears in ``/v1/workflows`` and is triggerable via
-``POST /v1/runs`` on the live system (not just under ``tests/``).
+``workflow_schedules`` so it appears in ``/workflows`` and is triggerable via
+``POST /runs`` on the live system (not just under ``tests/``).
 
 This module is the build/seed BEHAVIOUR; the canonical team DATA (the
-``(AGENT_SPECS, GRAPH)`` pair + constants) lives in the sibling
+``(SKILL_SPECS, GRAPH)`` pair + constants) lives in the sibling
 ``builtin_usecase1_team`` module (split out purely to keep each file under the
 500-LOC guardrail). Both are re-exported here so callers have one import surface.
 
-Determinism contract: every agent is a hand-authored ``agent_spec``; ``fetch``
+Determinism contract: every skill is a hand-authored ``skill_spec``; ``fetch``
 reads a fixture/recorded snapshot, never a live portal. NO LLM, NO RNG, NO
 wall-clock. The seed persists through the injected ``store`` (PgStore) at boot.
 """
@@ -24,7 +24,7 @@ from uuid import uuid4
 from .builtin_usecase1_team import (
     ANOMALY_RATIO,
     USD_TO_VND,
-    USECASE1_AGENT_SPECS,
+    USECASE1_SKILL_SPECS,
     USECASE1_DOMAIN,
     USECASE1_FETCH_SNAPSHOTS,
     USECASE1_GRAPH,
@@ -34,35 +34,35 @@ from .builtin_usecase1_team import (
     USECASE1_WORKFLOW_NAME,
 )
 from .builtin_usecase2_team import (
-    USECASE2_AGENT_SPECS, USECASE2_DOMAIN, USECASE2_FETCH_SNAPSHOTS, USECASE2_GRAPH,
+    USECASE2_SKILL_SPECS, USECASE2_DOMAIN, USECASE2_FETCH_SNAPSHOTS, USECASE2_GRAPH,
     USECASE2_OWNER_ROLE, USECASE2_TENANT_ID, USECASE2_WORKFLOW_ID, USECASE2_WORKFLOW_NAME,
 )
 from .builtin_usecase3_team import (
-    USECASE3_AGENT_SPECS, USECASE3_DB_BULK_INSERT_RESULTS_STEP, USECASE3_DOMAIN, USECASE3_FETCH_SNAPSHOTS, USECASE3_GRAPH,
+    USECASE3_SKILL_SPECS, USECASE3_DB_BULK_INSERT_RESULTS_STEP, USECASE3_DOMAIN, USECASE3_FETCH_SNAPSHOTS, USECASE3_GRAPH,
     USECASE3_OWNER_ROLE, USECASE3_TENANT_ID, USECASE3_WORKFLOW_ID, USECASE3_WORKFLOW_NAME,
 )
 from .builtin_usecase4_team import (
-    USECASE4_AGENT_SPECS, USECASE4_DOMAIN, USECASE4_FETCH_SNAPSHOTS, USECASE4_GRAPH,
+    USECASE4_SKILL_SPECS, USECASE4_DOMAIN, USECASE4_FETCH_SNAPSHOTS, USECASE4_GRAPH,
     USECASE4_OWNER_ROLE, USECASE4_TENANT_ID, USECASE4_WORKFLOW_ID, USECASE4_WORKFLOW_NAME,
 )
 from .builtin_usecase5_team import (
-    USECASE5_AGENT_SPECS, USECASE5_DOMAIN, USECASE5_FETCH_SNAPSHOTS, USECASE5_GRAPH,
+    USECASE5_SKILL_SPECS, USECASE5_DOMAIN, USECASE5_FETCH_SNAPSHOTS, USECASE5_GRAPH,
     USECASE5_OWNER_ROLE, USECASE5_TENANT_ID, USECASE5_WORKFLOW_ID, USECASE5_WORKFLOW_NAME,
 )
 from .builtin_usecase6_team import (
-    USECASE6_AGENT_SPECS, USECASE6_DOMAIN, USECASE6_FETCH_SNAPSHOTS, USECASE6_GRAPH,
+    USECASE6_SKILL_SPECS, USECASE6_DOMAIN, USECASE6_FETCH_SNAPSHOTS, USECASE6_GRAPH,
     USECASE6_OWNER_ROLE, USECASE6_TENANT_ID, USECASE6_WORKFLOW_ID, USECASE6_WORKFLOW_NAME,
 )
 from .builtin_usecase7_team import (
-    USECASE7_AGENT_SPECS, USECASE7_DOMAIN, USECASE7_FETCH_SNAPSHOTS, USECASE7_GRAPH,
+    USECASE7_SKILL_SPECS, USECASE7_DOMAIN, USECASE7_FETCH_SNAPSHOTS, USECASE7_GRAPH,
     USECASE7_OWNER_ROLE, USECASE7_TENANT_ID, USECASE7_WORKFLOW_ID, USECASE7_WORKFLOW_NAME,
 )
 
-logger = logging.getLogger("agentops.ai.builtin_usecase_teams")
+logger = logging.getLogger("agentos.ai.builtin_usecase_teams")
 
 
 def build_team_definition(
-    graph: dict, agent_specs: list, *, workflow_id: str, name: str, domain: str,
+    graph: dict, skill_specs: list, *, workflow_id: str, name: str, domain: str,
     fetch_snapshots: dict, extra_steps: list | None = None,
 ) -> dict:
     """Compile a usecase team into a runnable ``WorkflowDefinition`` + embed its demo
@@ -78,7 +78,7 @@ def build_team_definition(
     from .spec_workflow import build_workflow_definition
 
     definition = build_workflow_definition(
-        graph, agent_specs, workflow_id=workflow_id, name=name, domain=domain,
+        graph, skill_specs, workflow_id=workflow_id, name=name, domain=domain,
     )
     definition = inject_fetch_snapshots(definition, fetch_snapshots)
     if extra_steps:
@@ -89,7 +89,7 @@ def build_team_definition(
 def build_usecase1_definition() -> dict:
     """Back-compat wrapper (the usecase-1 seed smoke test imports this by name)."""
     return build_team_definition(
-        USECASE1_GRAPH, USECASE1_AGENT_SPECS, workflow_id=USECASE1_WORKFLOW_ID,
+        USECASE1_GRAPH, USECASE1_SKILL_SPECS, workflow_id=USECASE1_WORKFLOW_ID,
         name=USECASE1_WORKFLOW_NAME, domain=USECASE1_DOMAIN,
         fetch_snapshots=USECASE1_FETCH_SNAPSHOTS,
     )
@@ -102,7 +102,7 @@ def inject_fetch_snapshots(definition: dict, snapshots: dict) -> dict:
     ``snapshots`` maps ``step_id`` (== graph node id) → ``{op_id: list[dict]}`` —
     JSON records, NOT DataFrames (a persisted definition is JSON). For each matching
     step we set ``config.fetch["fetch_data_records"]``. At run time the shared
-    ``execute_agent_spec_step`` rehydrates these into the DataFrame the fetch op
+    ``execute_skill_spec_step`` rehydrates these into the DataFrame the fetch op
     reads (``records_to_frame``) — the SAME construction the golden test uses — so
     the live one-click run and the in-process golden converge byte-for-byte.
 
@@ -130,44 +130,44 @@ def inject_fetch_snapshots(definition: dict, snapshots: dict) -> dict:
 # ── The registry of builtin activatable usecase teams (Phase-3) ──────────────
 # One descriptor per usecase; the seed loops over this so adding a usecase is a
 # one-line append. Every team is fptshop-owned, manual-schedule, fixture-embedded
-# (one-click runnable). The (graph, agent_specs, fetch_snapshots) come from each
+# (one-click runnable). The (graph, skill_specs, fetch_snapshots) come from each
 # team's runtime module (the single source of truth the golden test re-exports).
 _USECASE_TEAMS = [
     {"workflow_id": USECASE1_WORKFLOW_ID, "name": USECASE1_WORKFLOW_NAME,
      "domain": USECASE1_DOMAIN, "owner_role": USECASE1_OWNER_ROLE,
      "tenant_id": USECASE1_TENANT_ID, "graph": USECASE1_GRAPH,
-     "agent_specs": USECASE1_AGENT_SPECS, "fetch_snapshots": USECASE1_FETCH_SNAPSHOTS,
+     "skill_specs": USECASE1_SKILL_SPECS, "fetch_snapshots": USECASE1_FETCH_SNAPSHOTS,
      "description": "AC-4 builtin: the Phase-12 retail price-intelligence golden team."},
     {"workflow_id": USECASE2_WORKFLOW_ID, "name": USECASE2_WORKFLOW_NAME,
      "domain": USECASE2_DOMAIN, "owner_role": USECASE2_OWNER_ROLE,
      "tenant_id": USECASE2_TENANT_ID, "graph": USECASE2_GRAPH,
-     "agent_specs": USECASE2_AGENT_SPECS, "fetch_snapshots": USECASE2_FETCH_SNAPSHOTS,
+     "skill_specs": USECASE2_SKILL_SPECS, "fetch_snapshots": USECASE2_FETCH_SNAPSHOTS,
      "description": "Phase-3 builtin: dataset quality-audit golden team."},
     {"workflow_id": USECASE3_WORKFLOW_ID, "name": USECASE3_WORKFLOW_NAME,
      "domain": USECASE3_DOMAIN, "owner_role": USECASE3_OWNER_ROLE,
      "tenant_id": USECASE3_TENANT_ID, "graph": USECASE3_GRAPH,
-     "agent_specs": USECASE3_AGENT_SPECS, "fetch_snapshots": USECASE3_FETCH_SNAPSHOTS,
+     "skill_specs": USECASE3_SKILL_SPECS, "fetch_snapshots": USECASE3_FETCH_SNAPSHOTS,
      "extra_steps": [USECASE3_DB_BULK_INSERT_RESULTS_STEP],
      "description": "Phase-3 builtin: FX-rate reconciliation golden team."},
     {"workflow_id": USECASE4_WORKFLOW_ID, "name": USECASE4_WORKFLOW_NAME,
      "domain": USECASE4_DOMAIN, "owner_role": USECASE4_OWNER_ROLE,
      "tenant_id": USECASE4_TENANT_ID, "graph": USECASE4_GRAPH,
-     "agent_specs": USECASE4_AGENT_SPECS, "fetch_snapshots": USECASE4_FETCH_SNAPSHOTS,
+     "skill_specs": USECASE4_SKILL_SPECS, "fetch_snapshots": USECASE4_FETCH_SNAPSHOTS,
      "description": "Phase-3 builtin: inventory/stock-audit golden team."},
     {"workflow_id": USECASE5_WORKFLOW_ID, "name": USECASE5_WORKFLOW_NAME,
      "domain": USECASE5_DOMAIN, "owner_role": USECASE5_OWNER_ROLE,
      "tenant_id": USECASE5_TENANT_ID, "graph": USECASE5_GRAPH,
-     "agent_specs": USECASE5_AGENT_SPECS, "fetch_snapshots": USECASE5_FETCH_SNAPSHOTS,
+     "skill_specs": USECASE5_SKILL_SPECS, "fetch_snapshots": USECASE5_FETCH_SNAPSHOTS,
      "description": "Phase-3 builtin: web-export competitor-watch golden team."},
     {"workflow_id": USECASE6_WORKFLOW_ID, "name": USECASE6_WORKFLOW_NAME,
      "domain": USECASE6_DOMAIN, "owner_role": USECASE6_OWNER_ROLE,
      "tenant_id": USECASE6_TENANT_ID, "graph": USECASE6_GRAPH,
-     "agent_specs": USECASE6_AGENT_SPECS, "fetch_snapshots": USECASE6_FETCH_SNAPSHOTS,
+     "skill_specs": USECASE6_SKILL_SPECS, "fetch_snapshots": USECASE6_FETCH_SNAPSHOTS,
      "description": "Browser-download demo: fetch via taught recording → clean → price → report."},
     {"workflow_id": USECASE7_WORKFLOW_ID, "name": USECASE7_WORKFLOW_NAME,
      "domain": USECASE7_DOMAIN, "owner_role": USECASE7_OWNER_ROLE,
      "tenant_id": USECASE7_TENANT_ID, "graph": USECASE7_GRAPH,
-     "agent_specs": USECASE7_AGENT_SPECS, "fetch_snapshots": USECASE7_FETCH_SNAPSHOTS,
+     "skill_specs": USECASE7_SKILL_SPECS, "fetch_snapshots": USECASE7_FETCH_SNAPSHOTS,
      "description": "LIVE API-fetch demo: source=api → real Frankfurter FX call → report."},
 ]
 
@@ -187,11 +187,11 @@ def _upsert_team(conn, store, team: dict, definition: dict, ts) -> None:
     store._exec(
         conn,
         f"INSERT INTO workflows ({cols}) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 'seed', ?, ?, ?, ?) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 'seed', ?, ?, ?, ?) "
         "ON CONFLICT (id) DO UPDATE SET "
         "definition_json = EXCLUDED.definition_json, name = EXCLUDED.name, "
         "domain = EXCLUDED.domain, owner_role = EXCLUDED.owner_role, "
-        "status = 'active', tenant_id = EXCLUDED.tenant_id, "
+        "status = 'published', tenant_id = EXCLUDED.tenant_id, "
         "updated_at = EXCLUDED.updated_at",
         vals,
     )
@@ -220,7 +220,7 @@ def seed_usecase_teams(store) -> list[str]:
     """Seed ALL builtin activatable usecase teams into the workflow tables (AC-4 +
     Phase-3): one ``active``/manual ``workflows`` row + version + schedule per team,
     each carrying a runnable fixture-embedded ``WorkflowDefinition`` (one-click via
-    ``POST /v1/runs`` with empty inputs). Idempotent: re-running re-syncs every
+    ``POST /runs`` with empty inputs). Idempotent: re-running re-syncs every
     ``definition_json`` so a spec/graph/data change ships on the next boot.
 
     Goes through the injected ``store`` (PgStore) at boot. Returns the seeded
@@ -232,7 +232,7 @@ def seed_usecase_teams(store) -> list[str]:
     with store._conn() as conn:
         for team in _USECASE_TEAMS:
             definition = build_team_definition(
-                team["graph"], team["agent_specs"], workflow_id=team["workflow_id"],
+                team["graph"], team["skill_specs"], workflow_id=team["workflow_id"],
                 name=team["name"], domain=team["domain"],
                 fetch_snapshots=team["fetch_snapshots"],
                 extra_steps=team.get("extra_steps"),
@@ -253,7 +253,7 @@ def seed_usecase_teams(store) -> list[str]:
 __all__ = [
     "USD_TO_VND",
     "ANOMALY_RATIO",
-    "USECASE1_AGENT_SPECS",
+    "USECASE1_SKILL_SPECS",
     "USECASE1_GRAPH",
     "USECASE1_WORKFLOW_ID",
     "USECASE1_WORKFLOW_NAME",

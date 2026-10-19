@@ -31,8 +31,8 @@ RUN python -c "import sys; from sentence_transformers import SentenceTransformer
         "$EMBEDDING_MODEL" "$EMBEDDING_MODEL_REVISION" \
     && chmod -R a+rX /opt/hf
 ENV HF_HUB_OFFLINE=1 \
-    AGENTOPS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
-    AGENTOPS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
+    AGENTOS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
+    AGENTOS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
 
 # Non-root browser pool image (spec browser-record-multiuser-isolation §D-3 / R-3).
 # Mirrors api.Dockerfile's proven pattern: OS deps (`--with-deps`) are installed

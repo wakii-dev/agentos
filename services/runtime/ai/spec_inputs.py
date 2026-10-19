@@ -1,7 +1,7 @@
-"""Input-source scoping for a generated agent_spec.
+"""Input-source scoping for a generated skill_spec.
 
-Resolves WHICH external data source(s) a given agent operates on (instead of
-handing every agent every source — the "An Khoa merged all 6 sources incl. 2
+Resolves WHICH external data source(s) a given skill operates on (instead of
+handing every skill every source — the "An Khoa merged all 6 sources incl. 2
 pipeline outputs" bug), builds its declared inputs, and maps a detailed-operation
 sketch onto a concrete operation dict. Deterministic and never empty (falls back
 to declaration order / a positional guess, logged — never silent).
@@ -17,10 +17,10 @@ import logging
 import re
 from typing import Any
 
-from services.runtime.specs.ids import slug_agent_id as _slug  # canonical dual-id slug
+from services.runtime.specs.ids import slug_skill_id as _slug  # canonical dual-id slug
 from services.runtime.text_utils import slugify_vi, strip_accents_vi
 
-logger = logging.getLogger("agentops.ai.spec_inputs")
+logger = logging.getLogger("agentos.ai.spec_inputs")
 
 
 def source_part_count(src: dict) -> int | None:
@@ -34,7 +34,7 @@ def source_part_count(src: dict) -> int | None:
 
 #: Phrases that flag a "data source" the LLM actually means as a pipeline OUTPUT
 #: (a file produced mid-process), not an external input. Such a source must never
-#: become an agent input — declaring it would make a transform agent "merge" a file
+#: become a skill input — declaring it would make a transform skill "merge" a file
 #: that does not exist yet (the An Khoa "merge all 6 sources incl. 2 outputs" bug).
 #: HIGH-CONFIDENCE multi-word phrases only — bare words like "đầu ra"/"được tạo"
 #: were dropped because they false-match REAL inputs ("Báo cáo đầu ra kỳ trước",
@@ -79,15 +79,15 @@ def _is_generated_source(src: dict) -> bool:
     for field in (src.get("access_method"), src.get("description"), src.get("name")):
         fl = str(field or "").lower()
         if fl and any(m in fl for m in _GENERATED_SOURCE_MARKERS):
-            logger.debug("excluding pipeline-generated source %r from agent inputs", src.get("name"))
+            logger.debug("excluding pipeline-generated source %r from skill inputs", src.get("name"))
             return True
     return False
 
 
-#: Tokens too generic to identify which source an agent owns (archetype words,
+#: Tokens too generic to identify which source a skill owns (skill_type words,
 #: the "An" persona prefix, sequence numbers). Stripped before token matching.
-_GENERIC_AGENT_TOKENS = frozenset({
-    "agent", "an", "transform", "upload", "fetch", "reconcile", "detect", "report",
+_GENERIC_SKILL_TOKENS = frozenset({
+    "skill", "an", "transform", "upload", "fetch", "reconcile", "detect", "report",
     "mapping", "aggregate", "action", "approval", "notify", "form", "data", "file",
     "xu", "ly", "cho", "va",
     *(f"{i:02d}" for i in range(0, 40)), *(str(i) for i in range(0, 40)),
@@ -102,7 +102,7 @@ def _input_sources(analysis: dict) -> list[dict]:
 
 
 def _src_tokens(s: str) -> set[str]:
-    # Accent-fold BEFORE splitting (BUG #1 follow-through): agent ids are now cleanly
+    # Accent-fold BEFORE splitting (BUG #1 follow-through): skill ids are now cleanly
     # transliterated ("an_doi_soat" → {"doi","soat"}), so a raw-Vietnamese source name
     # must fold the same way ("Đối soát ví" → {"doi","soat","vi"}) or the token overlap
     # silently degrades to fragments ({"so"}) and source routing falls back positional.
@@ -110,7 +110,7 @@ def _src_tokens(s: str) -> set[str]:
 
 
 def _score_source(src: dict, toks: set[str]) -> int:
-    """Token-overlap score between an agent's identifying tokens and a source name.
+    """Token-overlap score between a skill's identifying tokens and a source name.
     Exact token hit = 2, substring hit (len≥3) = 1. 0 ⇒ no relationship."""
     stoks = _src_tokens(src.get("name", ""))
     score = 0
@@ -131,27 +131,27 @@ def _rank_sources(pool: list[dict], toks: set[str]) -> list[dict]:
     return [s for s, sc in sorted(scored, key=lambda x: -x[1]) if sc > 0]
 
 
-def sources_for_agent(analysis: dict, agent: dict, role: str) -> list[dict]:
-    """The SUBSET of input sources THIS agent operates on — not every source.
+def sources_for_skill(analysis: dict, skill: dict, role: str) -> list[dict]:
+    """The SUBSET of input sources THIS skill operates on — not every source.
 
-    Root-cause fix for "every agent gets all N sources": an upload/transform agent
-    handles ONE source, identified primarily by its agent **id** (e.g.
-    ``agent_04_transform_bcbh`` → the BCBH source). The id is the reliable signal;
-    the mission text is NOT (in a CQT-reconciliation job every agent's mission
-    mentions "CQT", which would mis-route every agent to the CQT source). A
-    reconcile/aggregate agent compares TWO sources. Generated outputs are excluded.
+    Root-cause fix for "every skill gets all N sources": an upload/transform skill
+    handles ONE source, identified primarily by its skill **id** (e.g.
+    ``skill_04_transform_bcbh`` → the BCBH source). The id is the reliable signal;
+    the mission text is NOT (in a CQT-reconciliation job every skill's mission
+    mentions "CQT", which would mis-route every skill to the CQT source). A
+    reconcile/aggregate skill compares TWO sources. Generated outputs are excluded.
     Deterministic and never empty (falls back to declaration order).
     """
     pool = _input_sources(analysis)
     if not pool:
         return []
-    aid = agent.get("id") or agent.get("name") or "?"
+    aid = skill.get("id") or skill.get("name") or "?"
 
-    # AUTHORITATIVE: the composer's explicit per-agent source binding. The LLM that
-    # invented the agent knows which source it owns; when it declares `sources`
+    # AUTHORITATIVE: the composer's explicit per-skill source binding. The LLM that
+    # invented the skill knows which source it owns; when it declares `sources`
     # (data_source names), honour it directly — the token heuristic below is only the
     # fallback for proposals that predate the binding or omit it.
-    declared = {str(n).strip().lower() for n in (agent.get("sources") or []) if n}
+    declared = {str(n).strip().lower() for n in (skill.get("sources") or []) if n}
     if declared:
         bound = [s for s in pool if str(s.get("name", "")).strip().lower() in declared]
         if role in ("reconcile", "aggregate"):
@@ -161,8 +161,8 @@ def sources_for_agent(analysis: dict, agent: dict, role: str) -> list[dict]:
             return bound[:1]
         # an incomplete/unmatched binding falls through to the heuristic (never empty)
 
-    id_toks = _src_tokens(agent.get("id", "")) - _GENERIC_AGENT_TOKENS
-    aux_toks = (_src_tokens(agent.get("name", "")) | _src_tokens(agent.get("mission", ""))) - _GENERIC_AGENT_TOKENS
+    id_toks = _src_tokens(skill.get("id", "")) - _GENERIC_SKILL_TOKENS
+    aux_toks = (_src_tokens(skill.get("name", "")) | _src_tokens(skill.get("mission", ""))) - _GENERIC_SKILL_TOKENS
 
     if role in ("reconcile", "aggregate"):
         # A reconcile compares two DATA sources. Only trust the id to name them
@@ -315,7 +315,7 @@ def strip_output_deliverable_inputs(specs: list[dict], analysis: dict) -> list[d
     ``derive_run_inputs``), so dropping it here removes the impossible upload.
 
     The op chain is then repaired so we never leave a DANGLING ref that
-    ``validate_agent_spec`` would reject (silently killing a legitimate agent):
+    ``validate_skill_spec`` would reject (silently killing a legitimate skill):
       * a LIST ``input_ref`` (e.g. a merge over ``[real_input, output]``) has the
         dropped names (and links to cascade-killed ops) PRUNED — the op keeps its real
         operand(s); a merge's ``expected_parts`` is recomputed and a single survivor
@@ -324,9 +324,9 @@ def strip_output_deliverable_inputs(specs: list[dict], analysis: dict) -> list[d
         dead op) CANNOT run → the op is dropped;
       * any op left with NO live source, and every op transitively chained off a
         dropped op's output, is dropped (fixpoint cascade).
-    A spec reduced to zero operations is a hallucinated agent that only "processed" a
+    A spec reduced to zero operations is a hallucinated skill that only "processed" a
     deliverable that never existed as an input — it is MARKED ``_excluded_reason`` so
-    ``generate_agent_specs`` surfaces it in ``rejected`` (not a silent noop node).
+    ``generate_skill_specs`` surfaces it in ``rejected`` (not a silent noop node).
     Mutates the freshly-built spec dicts in place (before hashing); ``analysis`` is
     read-only. Returns the same list.
     """
@@ -357,7 +357,7 @@ def strip_output_deliverable_inputs(specs: list[dict], analysis: dict) -> list[d
         # Repair the op chain to a FIXPOINT — pruning and death are interleaved so a
         # cascade-killed op's ``.output`` link is removed from a LATER op's list
         # input_ref too (a stale dead-op link would otherwise dangle and get the whole
-        # agent rejected by the validator — senior-review re-pass P1).
+        # skill rejected by the validator — senior-review re-pass P1).
         ops = list(spec.get("operations") or [])
         dead: set[str] = set()
         changed = True
@@ -409,11 +409,11 @@ def strip_output_deliverable_inputs(specs: list[dict], analysis: dict) -> list[d
         ops = [op for op in ops if op.get("id") not in dead]
         spec["operations"] = ops
         logger.info(
-            "spec sanitize: dropped output-deliverable input(s) %s from agent %r (%d ops remain)",
-            sorted(dropped), spec.get("agent_id"), len(ops),
+            "spec sanitize: dropped output-deliverable input(s) %s from skill %r (%d ops remain)",
+            sorted(dropped), spec.get("skill_id"), len(ops),
         )
         if not ops:
-            # Surface, don't bury — generate_agent_specs partitions this into `rejected`.
+            # Surface, don't bury — generate_skill_specs partitions this into `rejected`.
             spec["_excluded_reason"] = (
                 "every operation consumed an output deliverable, never a real input"
             )
@@ -422,10 +422,10 @@ def strip_output_deliverable_inputs(specs: list[dict], analysis: dict) -> list[d
 
 # ── Recording runtime-param promotion (BUG #2 — recording run-params not surfaced)
 # A browser-recording fetch op declares only ``{source:"recording", recording_id,
-# access_method}`` in its agent_spec. The recording's REQUIRED runtime parameters —
+# access_method}`` in its skill_spec. The recording's REQUIRED runtime parameters —
 # ``{{runtime.from_Date}}`` / ``{{runtime.to_Date}}`` etc. — live ONLY inside the
 # recording's ``recorded_steps`` rows (the ``value``/``url`` text the replay engine
-# substitutes via ``_substitute``). They were never promoted to the agent_spec inputs
+# substitutes via ``_substitute``). They were never promoted to the skill_spec inputs
 # nor to the workflow's declared ``inputs``, so ``derive_run_inputs`` (which only
 # scans spec inputs + ``${ref}`` wiring) produced nothing for them and the run form
 # (RunNew) had NO field to enter ``from_Date``/``to_Date``. That is the live
@@ -434,7 +434,7 @@ def strip_output_deliverable_inputs(specs: list[dict], analysis: dict) -> list[d
 # These helpers extract a recording's runtime param keys from its steps and turn them
 # into typed declared run-inputs so the run form renders a field per param. They are
 # pure (no I/O): the caller supplies the loaded ``recorded_steps`` (the API reads the
-# ``agent_recordings`` row), keeping this module import-safe everywhere.
+# ``skill_recordings`` row), keeping this module import-safe everywhere.
 
 #: ``{{runtime.<key>}}`` placeholder in a recorded step's ``value``/``url`` — the same
 #: shape ``replay_engine._substitute`` consumes and the FE ``RUNTIME_PARAM_RE`` mirrors.
@@ -444,9 +444,9 @@ _RECORDING_PARAM_RE = re.compile(r"\{\{runtime\.([^}]+)\}\}")
 _RECORDING_SOURCE = "recording"
 _RECORDING_ACCESS_METHOD = "browser_recording"
 
-#: A not-yet-taught recording sentinel (``rec_pending_<agent>``). Kept in lock-step
+#: A not-yet-taught recording sentinel (``rec_pending_<skill>``). Kept in lock-step
 #: with ``operation_synthesizer._REC_PENDING_PREFIX`` — a recording_id starting with
-#: this prefix means the agent still needs a recording taught ("Cần dạy").
+#: this prefix means the skill still needs a recording taught ("Cần dạy").
 _REC_PENDING_PREFIX = "rec_pending"
 
 
@@ -559,7 +559,7 @@ def extract_recording_param_formats(steps: list[dict] | None) -> dict[str, str]:
 def recording_fetch_ops(definition: dict) -> list[dict]:
     """Every browser-recording fetch op carried by a built workflow definition's steps.
 
-    Walks ``definition.steps[].config.agent_spec.operations`` (the shape
+    Walks ``definition.steps[].config.skill_spec.operations`` (the shape
     ``build_workflow_definition`` emits) and returns each op whose params mark it a
     taught browser recording (``source=="recording"`` AND
     ``access_method=="browser_recording"``) carrying a ``recording_id``. The caller
@@ -568,10 +568,10 @@ def recording_fetch_ops(definition: dict) -> list[dict]:
     for step in (definition.get("steps") or []):
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
-        agent_id = spec.get("agent_id")
+        skill_id = spec.get("skill_id")
         for op in (spec.get("operations") or []):
             if not isinstance(op, dict) or op.get("kind") != "fetch":
                 continue
@@ -581,7 +581,7 @@ def recording_fetch_ops(definition: dict) -> list[dict]:
                 rid = params.get("recording_id")
                 if rid:
                     ops.append({"op_id": op.get("id"), "recording_id": rid,
-                                "agent_id": agent_id})
+                                "skill_id": skill_id})
     return ops
 
 
@@ -595,7 +595,7 @@ def enrich_inputs_with_recording_params(
 
     ``declared_inputs`` is whatever the workflow already surfaces (explicit definition
     inputs and/or ``derive_run_inputs_from_definition`` free-vars). For each recording
-    fetch op, ``load_recording_steps(recording_id, agent_id)`` returns that recording's
+    fetch op, ``load_recording_steps(recording_id, skill_id)`` returns that recording's
     ``recorded_steps`` (or ``None`` if it cannot be loaded — a not-yet-taught /
     pending recording, or a permission/lookup miss); its ``{{runtime.<key>}}`` params
     are promoted to typed declared inputs and appended (de-duped by name against what
@@ -607,12 +607,12 @@ def enrich_inputs_with_recording_params(
     extra: list[dict] = []
     added: set[str] = set()
     for ro in recording_fetch_ops(definition):
-        rid, aid = ro.get("recording_id"), ro.get("agent_id")
+        rid, aid = ro.get("recording_id"), ro.get("skill_id")
         try:
             steps = load_recording_steps(rid, aid)
         except Exception:  # pragma: no cover - loader is caller-supplied
             logger.warning("recording-param enrich: failed to load recording %r for "
-                           "agent %r — skipping its run params", rid, aid)
+                           "skill %r — skipping its run params", rid, aid)
             continue
         if not steps:
             continue
@@ -627,7 +627,7 @@ def enrich_inputs_with_recording_params(
 
 
 # ── Recording-fetch garbage-input correction (BUG-v2 — fetch-recording run form) ─
-# A browser-recording FETCH agent composed by teams/new wrongly minted a USER-UPLOAD
+# A browser-recording FETCH skill composed by teams/new wrongly minted a USER-UPLOAD
 # input (``inputs_from_source_list`` types every source as ``table``/``file[]``) and
 # used it as the recording op's ``input_ref`` — e.g. wf_fc501dcd01c5's
 #   inputs = [{name:"h_th_ng_bi_fptshop", type:"table", required:true, source:"user"}]
@@ -635,26 +635,26 @@ def enrich_inputs_with_recording_params(
 #         input_ref:"h_th_ng_bi_fptshop"}
 # A recording fetch's data comes from the recording DOWNLOAD, never a user upload — so
 # that spurious table input must NOT be a run-form field. Where the mission describes a
-# date-range report ("kỳ báo cáo (dd/MM/yyyy – dd/MM/yyyy)" / from-to), the agent really
+# date-range report ("kỳ báo cáo (dd/MM/yyyy – dd/MM/yyyy)" / from-to), the skill really
 # needs ``from_Date`` + ``to_Date`` (typed ``date``) instead. These helpers (a) detect
 # that intent from the mission and (b) correct an ALREADY-stored definition on read so a
 # garbage template auto-fixes without re-creation. Pure + fail-open; they touch ONLY the
-# recording-fetch garbage pattern (never a legitimate file/table input of another agent).
+# recording-fetch garbage pattern (never a legitimate file/table input of another skill).
 
 #: Canonical date-range run inputs for a recording report (mirrors the recording's
 #: own ``{{runtime.from_Date}}``/``{{runtime.to_Date}}`` params and the FE convention).
 _DATE_RANGE_KEYS = ("from_Date", "to_Date")
 
-#: agent_spec ``inputs`` items are CLOSED (additionalProperties:false) — only
+#: skill_spec ``inputs`` items are CLOSED (additionalProperties:false) — only
 #: {name,type,source,constraint,schema} are allowed (NOT required/description, which the
 #: WORKFLOW run-form inputs carry). The WRITE-path correction (which mutates the
-#: agent_spec) must emit this restricted shape; the READ-path correction (which builds
+#: skill_spec) must emit this restricted shape; the READ-path correction (which builds
 #: the run-form inputs) uses the richer ``date_range_inputs``.
 _SPEC_INPUT_KEYS = frozenset({"name", "type", "source", "constraint", "schema"})
 
 
 def _spec_date_range_inputs() -> list[dict]:
-    """Schema-valid (closed) agent_spec date inputs for ``from_Date``/``to_Date``."""
+    """Schema-valid (closed) skill_spec date inputs for ``from_Date``/``to_Date``."""
     return [{"name": k, "type": "date", "source": "user"} for k in _DATE_RANGE_KEYS]
 
 #: Mission signals of a from→to date-range report. Accent-folded before matching so a
@@ -673,7 +673,7 @@ _DATE_RANGE_RE = re.compile(
 
 
 def mission_indicates_date_range(mission: str | None) -> bool:
-    """True when an agent's mission describes a from→to date-range report — the signal
+    """True when a skill's mission describes a from→to date-range report — the signal
     to surface ``from_Date``/``to_Date`` instead of a user-upload input. Accent-folded
     + lower-cased so the Vietnamese mission text matches deterministically."""
     folded = strip_accents_vi(mission or "").lower()
@@ -723,42 +723,42 @@ def _is_real_recording_id(recording_id: Any) -> bool:
 
 
 # ── Recording-binding propagation (BUG-v3 — pending sentinel not resolved) ───────
-# An agent taught a real browser recording carries that recording id in its
+# A skill taught a real browser recording carries that recording id in its
 # team-draft ``config_draft.recording_id`` (hydrated from the authoritative
-# ``agents.config_json`` — F-31). But the agent_spec operation minted at compose time
-# keeps the UNTAUGHT sentinel ``rec_pending_<agent>`` in ``params.recording_id`` and is
+# ``skills.config_json`` — F-31). But the skill_spec operation minted at compose time
+# keeps the UNTAUGHT sentinel ``rec_pending_<skill>`` in ``params.recording_id`` and is
 # never re-bound at build/activate — so the published workflow keeps ``rec_pending``.
 # Consequences: (a) ``pending_recordings_from_definition`` reports a FALSE "cần dạy" for
 # an already-taught recording, and (b) a real run replays ``rec_pending`` (a non-existent
-# recording) and fails. These helpers build a ``{spec agent_id → real recording id}`` map
-# from a team_proposal's agents and resolve a definition's pending recording-fetch ops
-# against it. Pure (no I/O); the caller supplies the proposal agents.
+# recording) and fails. These helpers build a ``{spec skill_id → real recording id}`` map
+# from a team_proposal's skills and resolve a definition's pending recording-fetch ops
+# against it. Pure (no I/O); the caller supplies the proposal skills.
 
 
-def recording_bindings_from_proposal(agents: Any) -> dict[str, str]:
-    """``{spec agent_id (slug) → real recording id}`` from a team_proposal's agents.
+def recording_bindings_from_proposal(skills: Any) -> dict[str, str]:
+    """``{spec skill_id (slug) → real recording id}`` from a team_proposal's skills.
 
-    Each proposal agent's ``config_draft.recording_id`` is the authoritative taught
-    recording id (hydrated from ``agents.config_json``). The agent_spec op carries the
-    SLUGGED ``agent_id`` (``slug_agent_id(raw id)``), so we key the binding under BOTH the
-    raw proposal id and its slug (and any ``config_draft.agent_id``) — a definition op
+    Each proposal skill's ``config_draft.recording_id`` is the authoritative taught
+    recording id (hydrated from ``skills.config_json``). The skill_spec op carries the
+    SLUGGED ``skill_id`` (``slug_skill_id(raw id)``), so we key the binding under BOTH the
+    raw proposal id and its slug (and any ``config_draft.skill_id``) — a definition op
     matches by whichever the spec carries. ONLY real (non-pending, non-empty) ids are kept
     so a draft that itself still holds a sentinel never "resolves" to another sentinel.
     Pure + fail-open: a malformed proposal yields ``{}``."""
     out: dict[str, str] = {}
-    if not isinstance(agents, list):
+    if not isinstance(skills, list):
         return out
-    for agent in agents:
-        if not isinstance(agent, dict):
+    for skill in skills:
+        if not isinstance(skill, dict):
             continue
-        cd = agent.get("config_draft")
+        cd = skill.get("config_draft")
         if not isinstance(cd, dict):
             continue
         rid = cd.get("recording_id")
         if not _is_real_recording_id(rid):
             continue
-        keys = {agent.get("id"), cd.get("agent_id")}
-        raw = agent.get("id")
+        keys = {skill.get("id"), cd.get("skill_id")}
+        raw = skill.get("id")
         if isinstance(raw, str) and raw:
             keys.add(_slug(raw))
         for k in keys:
@@ -775,7 +775,7 @@ def strip_recording_fetch_step_inputs(definition: dict) -> dict:
     UNRESOLVED_REFERENCE (the live wf_fc501dcd01c5 run). Strip that self-referential step
     input and clear the op's ``input_ref`` for every recording-fetch step.
 
-    Downstream steps that chain off the fetch OUTPUT (e.g. ``{name: "${agent_fetch_out}"}``)
+    Downstream steps that chain off the fetch OUTPUT (e.g. ``{name: "${skill_fetch_out}"}``)
     are NOT touched — only a recording op's own ``${name}`` self-ref is removed. Pure (a NEW
     definition when something changed, the SAME object otherwise); fail-open."""
     steps = definition.get("steps")
@@ -785,7 +785,7 @@ def strip_recording_fetch_step_inputs(definition: dict) -> dict:
     all_rec_refs: set[str] = set()
     for step in steps:
         if isinstance(step, dict):
-            spec = (step.get("config") or {}).get("agent_spec")
+            spec = (step.get("config") or {}).get("skill_spec")
             if isinstance(spec, dict):
                 for op in (spec.get("operations") or []):
                     if _is_recording_fetch_op(op):
@@ -798,7 +798,7 @@ def strip_recording_fetch_step_inputs(definition: dict) -> dict:
         if not isinstance(step, dict):
             new_steps.append(step)
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         step_rec_refs: set[str] = set()
         if isinstance(spec, dict):
             for op in (spec.get("operations") or []):
@@ -817,7 +817,7 @@ def strip_recording_fetch_step_inputs(definition: dict) -> dict:
                 if k in step_rec_refs and isinstance(v, str) and v.strip() == "${" + str(k) + "}":
                     del inputs[k]
                     changed = True
-        sp = (s.get("config") or {}).get("agent_spec")
+        sp = (s.get("config") or {}).get("skill_spec")
         if isinstance(sp, dict):
             for op in (sp.get("operations") or []):
                 if _is_recording_fetch_op(op) and op.get("input_ref") is not None:
@@ -864,7 +864,7 @@ def drop_unreferenced_recording_upload_inputs(definition: dict, inputs: list) ->
     has_recording = any(
         _is_recording_fetch_op(op)
         for s in steps if isinstance(s, dict)
-        for op in (((s.get("config") or {}).get("agent_spec") or {}).get("operations") or [])
+        for op in (((s.get("config") or {}).get("skill_spec") or {}).get("operations") or [])
     )
     if not has_recording:
         return inputs
@@ -888,22 +888,22 @@ def drop_unreferenced_recording_upload_inputs(definition: dict, inputs: list) ->
 
 
 def normalize_upload_input_types(definition: dict, inputs: list) -> list:
-    """Retroactively fix a STORED run-form input that a user UPLOAD agent_spec declares
+    """Retroactively fix a STORED run-form input that a user UPLOAD skill_spec declares
     as ``source:"upload"`` but whose top-level ``type`` is a RUNTIME frame shape
     (``table``/``string``) rather than the FORM's file type.
 
     The run form (RunNew) renders a FileDrop ONLY for ``file``/``file[]``; a ``table``
     upload (the intake builder types a single-file source ``table`` for runtime coercion —
     a folder becomes ``file[]``) was therefore drawn as a plain TEXT FIELD. Cross-reference
-    the embedded agent_specs: for each run input whose name matches a ``source:"upload"``
+    the embedded skill_specs: for each run input whose name matches a ``source:"upload"``
     spec input, coerce its ``type`` to ``file[]`` (folder/multi — spec type ends ``[]``) or
     ``file`` (single), and stamp ``source:"upload"`` so the FE can defend too.
 
     This fixes an ALREADY-STORED definition WITHOUT re-activation (mirrors the recording
-    read-time corrections). The agent_spec input ``type`` is left untouched, so RUNTIME
+    read-time corrections). The skill_spec input ``type`` is left untouched, so RUNTIME
     coercion (``interpreter._coerce_table_inputs`` + ``merge``) is unchanged. Pure;
     fail-open; returns the SAME list when nothing changes (the hot path for a workflow
-    with no upload agent)."""
+    with no upload skill)."""
     if not isinstance(inputs, list):
         return inputs
     steps = definition.get("steps")
@@ -913,7 +913,7 @@ def normalize_upload_input_types(definition: dict, inputs: list) -> list:
     for s in steps:
         if not isinstance(s, dict):
             continue
-        spec = (s.get("config") or {}).get("agent_spec") or {}
+        spec = (s.get("config") or {}).get("skill_spec") or {}
         for inp in spec.get("inputs", []) or []:
             if not isinstance(inp, dict):
                 continue
@@ -941,10 +941,10 @@ def resolve_pending_recording_ops(
     definition: dict, bindings: dict[str, str],
 ) -> dict:
     """Resolve a definition's PENDING recording-fetch ops to their real recording id
-    using ``bindings`` (``{agent id → real recording id}`` from a team_proposal).
+    using ``bindings`` (``{skill id → real recording id}`` from a team_proposal).
 
     For each recording-fetch op whose ``params.recording_id`` is the pending sentinel, if
-    the step's spec ``agent_id`` (or the step id) has a real binding, rewrite the op's
+    the step's spec ``skill_id`` (or the step id) has a real binding, rewrite the op's
     ``recording_id`` to it. After this, ``pending_recordings_from_definition`` no longer
     reports a genuinely-taught recording, and a run replays the real recording (not the
     non-existent sentinel). Pure: returns a NEW definition dict when something changed, the
@@ -961,16 +961,16 @@ def resolve_pending_recording_ops(
         if not isinstance(step, dict):
             new_steps.append(step)
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             new_steps.append(step)
             continue
-        agent_id = spec.get("agent_id")
+        skill_id = spec.get("skill_id")
         step_id = step.get("id")
         # isinstance guards: a stored definition is client-writable (PUT /workflows) —
-        # a non-str (even unhashable) agent_id/step id must degrade to "no binding",
+        # a non-str (even unhashable) skill_id/step id must degrade to "no binding",
         # never TypeError the hot GET read path.
-        real_id = (bindings.get(agent_id) if isinstance(agent_id, str) else None) or (
+        real_id = (bindings.get(skill_id) if isinstance(skill_id, str) else None) or (
             bindings.get(step_id) if isinstance(step_id, str) else None)
         ops = spec.get("operations")
         if not real_id or not isinstance(ops, list):
@@ -987,8 +987,8 @@ def resolve_pending_recording_ops(
                 new_ops.append(new_op)
                 op_changed = True
                 logger.info(
-                    "recording-binding: resolved pending op %r of agent %r → real "
-                    "recording %r", op.get("id"), agent_id, real_id,
+                    "recording-binding: resolved pending op %r of skill %r → real "
+                    "recording %r", op.get("id"), skill_id, real_id,
                 )
             else:
                 new_ops.append(op)
@@ -996,7 +996,7 @@ def resolve_pending_recording_ops(
             new_steps.append(step)
             continue
         new_spec = {**spec, "operations": new_ops}
-        new_config = {**(step.get("config") or {}), "agent_spec": new_spec}
+        new_config = {**(step.get("config") or {}), "skill_spec": new_spec}
         new_steps.append({**step, "config": new_config})
         changed = True
     if not changed:
@@ -1007,7 +1007,7 @@ def resolve_pending_recording_ops(
 
 
 def pending_recordings_from_definition(definition: dict) -> list[dict]:
-    """Steps carrying an UNTAUGHT browser recording — ``[{step_id, agent_id,
+    """Steps carrying an UNTAUGHT browser recording — ``[{step_id, skill_id,
     recording_id}]`` for every recording-fetch op whose ``recording_id`` is the pending
     sentinel. The FE (RunNew) uses this to show "cần dạy" + a "Dạy" link. Deterministic
     first-seen order; de-duped by ``recording_id`` so one recording shared across steps
@@ -1018,17 +1018,17 @@ def pending_recordings_from_definition(definition: dict) -> list[dict]:
         if not isinstance(step, dict):
             continue
         step_id = step.get("id")
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
-        agent_id = spec.get("agent_id")
+        skill_id = spec.get("skill_id")
         for op in (spec.get("operations") or []):
             if not _is_recording_fetch_op(op):
                 continue
             rid = (op.get("params") or {}).get("recording_id")
             if is_pending_recording_id(rid) and rid not in seen:
                 seen.add(rid)
-                out.append({"step_id": step_id, "agent_id": agent_id, "recording_id": rid})
+                out.append({"step_id": step_id, "skill_id": skill_id, "recording_id": rid})
     return out
 
 
@@ -1040,7 +1040,7 @@ def _recording_op_upload_refs(definition: dict) -> set[str]:
     for step in (definition.get("steps") or []):
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
         for op in (spec.get("operations") or []):
@@ -1060,7 +1060,7 @@ def _input_refs_excluding(definition: dict, exclude_recording_refs: bool) -> set
     for step in (definition.get("steps") or []):
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
         for op in (spec.get("operations") or []):
@@ -1082,11 +1082,11 @@ def correct_recording_fetch_inputs(
     re-creation.
 
     A declared input is dropped ONLY when ALL hold (so a legitimate file/table input of
-    another agent is never touched):
+    another skill is never touched):
       * it is a ``source:"user"`` upload referenced by a recording-fetch op's
         ``input_ref``;
       * it is referenced by NOTHING other than that recording op (a real upstream/transform
-        agent does not consume it).
+        skill does not consume it).
     When such a garbage input is dropped AND any recording step's mission indicates a
     from→to date-range report, ``from_Date``/``to_Date`` (typed ``date``) are appended
     (de-duped against what is already declared). Pure (returns a new list; never mutates)
@@ -1122,7 +1122,7 @@ def correct_recording_fetch_inputs(
     # Surface date-range params when a recording step's mission asks for a from→to report.
     wants_dates = any(
         mission_indicates_date_range((
-            (step.get("config") or {}).get("agent_spec") or {}
+            (step.get("config") or {}).get("skill_spec") or {}
         ).get("mission"))
         for step in (definition.get("steps") or [])
         if isinstance(step, dict)
@@ -1134,7 +1134,7 @@ def correct_recording_fetch_inputs(
         and any(_is_recording_fetch_op(op)
                 and is_pending_recording_id((op.get("params") or {}).get("recording_id"))
                 for op in
-                (((step.get("config") or {}).get("agent_spec") or {}).get("operations") or []))
+                (((step.get("config") or {}).get("skill_spec") or {}).get("operations") or []))
     )
     if wants_dates:
         existing = {i.get("name") for i in corrected if isinstance(i, dict)}
@@ -1152,8 +1152,8 @@ def correct_recording_fetch_inputs(
 def correct_recording_fetch_spec(
     inputs: list[dict], operations: list[dict], mission: str | None,
 ) -> tuple[list[dict], list[dict]]:
-    """WRITE-path twin of ``correct_recording_fetch_inputs`` at the single-agent_spec
-    level: when an agent's operations contain a browser-recording fetch op that points
+    """WRITE-path twin of ``correct_recording_fetch_inputs`` at the single-skill_spec
+    level: when a skill's operations contain a browser-recording fetch op that points
     its ``input_ref`` at a USER-upload input (the spurious "table named after the
     description" the source-list builder mints), drop that input and clear the op's
     ``input_ref`` — a recording fetch's data comes from the recording DOWNLOAD, not a
@@ -1205,14 +1205,14 @@ def correct_recording_fetch_spec(
                 corrected_inputs.append(di)
                 existing.add(di["name"])
     if not corrected_inputs:
-        # Never strip a recording agent to zero inputs when it has no date range — the
+        # Never strip a recording skill to zero inputs when it has no date range — the
         # recording IS the data source, so an empty inputs list is correct here.
-        logger.info("recording-fetch spec correction: agent has no user inputs after "
+        logger.info("recording-fetch spec correction: skill has no user inputs after "
                     "dropping spurious upload (recording is the data source)")
     return corrected_inputs, corrected_ops
 
 
-def strip_dangling_recording_input_refs(agent_spec: dict, run_inputs: dict) -> dict:
+def strip_dangling_recording_input_refs(skill_spec: dict, run_inputs: dict) -> dict:
     """RUN-path twin of the BUG-v2 correction (senior-review [P1] patch): an
     ALREADY-STORED garbage spec keeps a recording-fetch op whose ``input_ref`` names a
     user-upload input the corrected run form no longer collects. The interpreter
@@ -1231,7 +1231,7 @@ def strip_dangling_recording_input_refs(agent_spec: dict, run_inputs: dict) -> d
 
     Pure: returns a NEW spec dict when something was stripped, the SAME object when
     nothing was (the hot path for every healthy spec)."""
-    ops = (agent_spec or {}).get("operations") or []
+    ops = (skill_spec or {}).get("operations") or []
     op_ids = {op.get("id") for op in ops if isinstance(op, dict)}
     changed = False
     new_ops: list[Any] = []
@@ -1260,8 +1260,8 @@ def strip_dangling_recording_input_refs(agent_spec: dict, run_inputs: dict) -> d
             "(recording download is the data source)", ir, op.get("id"))
         new_ops.append(stripped)
     if not changed:
-        return agent_spec
-    out = dict(agent_spec)
+        return skill_spec
+    out = dict(skill_spec)
     out["operations"] = new_ops
     return out
 
@@ -1434,7 +1434,7 @@ def _json_str(v: Any) -> str:
 
 __all__ = [
     "source_part_count",
-    "sources_for_agent",
+    "sources_for_skill",
     "inputs_from_source_list",
     "operation_from_detailed",
     "strip_output_deliverable_inputs",

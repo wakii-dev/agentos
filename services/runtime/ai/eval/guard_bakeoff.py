@@ -40,7 +40,7 @@ from services.runtime.ai.guard.prompt import (
     parse_guard_verdict,
 )
 
-logger = logging.getLogger("agentops.runtime.ai.eval.guard_bakeoff")
+logger = logging.getLogger("agentos.runtime.ai.eval.guard_bakeoff")
 
 #: ``judge(system_prompt, user_prompt) -> raw_model_text``.
 Judge = Callable[[str, str], str]

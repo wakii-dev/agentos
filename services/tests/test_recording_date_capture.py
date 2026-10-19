@@ -31,7 +31,7 @@ async def test_date_input_change_captured_as_dynamic():
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             await page.set_content('<input class="ant-calendar-picker-input ant-input" placeholder="dd/mm/yyyy">')
             await page.evaluate(_RECORDER_JS)
             await page.fill("input", "01/05/2026")
@@ -55,7 +55,7 @@ async def test_calendar_popup_click_suppressed_and_value_captured():
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             await page.set_content(
                 '<input id="d" class="ant-calendar-picker-input" placeholder="dd/mm/yyyy">'
                 '<div class="ant-calendar"><div class="cell" id="c29">29</div></div>'
@@ -96,7 +96,7 @@ async def test_telerik_radpicker_wrapper_input_captured():
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             await page.set_content(
                 '<span class="RadPicker"><input id="ctl00_dpFrom_dateInput" class="riTextBox" type="text"></span>'
                 '<div class="RadCalendar"><a id="cell" href="#">15</a></div>'
@@ -127,7 +127,7 @@ async def test_value_based_date_capture_for_unrecognised_field():
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             await page.set_content('<input id="ctl00_x9q" class="riTextBox" type="text">')
             await page.evaluate(_RECORDER_JS)
             await page.fill("#ctl00_x9q", "10/06/2026")
@@ -152,7 +152,7 @@ async def test_hidden_date_mirror_not_captured():
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             await page.set_content(
                 '<input id="cbo_fromDate_dateInput" class="riTextBox" type="text">'
                 '<input id="cbo_fromDate" type="hidden" value="">'

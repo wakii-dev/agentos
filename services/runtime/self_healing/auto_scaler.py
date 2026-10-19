@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from enum import Enum
 
-logger = logging.getLogger("agentops.self_healing.auto_scaler")
+logger = logging.getLogger("agentos.self_healing.auto_scaler")
 
 
 class ScaleDirection(str, Enum):

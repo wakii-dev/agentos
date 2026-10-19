@@ -11,9 +11,9 @@ import logging
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from .auth import Principal, current_principal, login
+from .auth import Principal, current_principal, login, refresh
 
-logger = logging.getLogger("agentops.api")
+logger = logging.getLogger("agentos.api")
 
 router = APIRouter(tags=["auth"])
 
@@ -28,6 +28,10 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
 @router.post("/auth/login")
 async def auth_login(req: LoginRequest, request: Request) -> dict:
     result = login(req.username, req.password)
@@ -39,6 +43,28 @@ async def auth_login(req: LoginRequest, request: Request) -> dict:
     except Exception:
         logger.exception("login audit insert failed (non-fatal)")
     return result
+
+
+@router.post("/auth/refresh")
+async def auth_refresh(req: RefreshRequest) -> dict:
+    """Renew the access token of a web session (TD-0436 / O-6).
+
+    Pre-auth like ``/auth/login`` on purpose: the refresh token IS the
+    credential, and the access token it replaces may already be expired — so
+    requiring a valid Bearer here would make the endpoint useless exactly when
+    it is needed. Keycloak is the one that validates it (same client that
+    issued it); a rejected token comes back as an opaque 401.
+
+    Called ONLY by the BFF, server-to-server, with the refresh token kept in
+    its session record — the browser never holds one (ADR-0068 §1), and the
+    ``/api/*`` proxy refuses to forward this path (``proxy.ts``
+    ``DENIED_CORE_PATHS``) so no token-bearing response can reach a browser.
+
+    No audit row: at ~one renewal per 4 minutes per user it would bury the
+    login trail this table exists for, and the ``login`` that started the chain
+    is already audited.
+    """
+    return refresh(req.refresh_token)
 
 
 @router.get("/auth/me")

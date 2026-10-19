@@ -14,14 +14,14 @@ import asyncio
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
-from .auth import Principal, current_principal
+from .auth import Principal, current_principal, tenant_of
 from ._intake_routes_helpers import (
     IntakeBody,
     IntakeConfirmBody,
     _require_intake_session,
 )
+from .routes_teach import TeachActivateBody, activate_taught_workflow
 from .routes_teams import RefineBody
-from .routes_teams_activate import ActivateBody
 from .routes_teams_trial import TrialBody
 from ._v2_setup_contracts import (
     ApplyFixBody,
@@ -35,25 +35,16 @@ router = APIRouter(prefix="/v2/setup", tags=["portal-v2"])
 
 
 # ── B1: derive intake FROM DATA (show-me, no-description) ─────────────────────
-# spec ``portal-v2-setup-from-data`` §(c) Contract-2: the ONLY HTTP surface for the
-# engine E3 producer ``infer_intake_from_example`` (services/runtime/ai/intake_from_example.py,
-# delivered by Agent-E / T-E3). This route gates the session (auth mirror — same
-# current_principal + tenant/owner + intake flag as the sibling intake routes), then (D↔E
-# cách B) resolves the NAMED slots → the engine's pure-data example inputs via the api-layer
-# adapter ``_v2_setup_derive`` (which owns the persisted ``sample_columns`` shape) and forwards
-# to the engine, returning its Contract-1 (§b) envelope verbatim. The business logic — grounding,
-# map_intake, build, golden verify, column scoring — is ALL the engine's (E1/E2/E3); the route
-# only adapts the persisted slot shape → pure data. Registered WITHOUT ``/api/`` (ingress strips
-# it — rules.md §5.6). Contract-1 carries pure data (no self-referencing URLs), so there is no
-# ``/v1→/v2`` rewrite to do (spec R-4 vacuously satisfied).
+# The ONLY HTTP surface for engine E3 ``infer_intake_from_example``; Contract-1 is pure
+# data ⇒ no ``/v1→/v2`` rewrite (spec R-4 vacuous). Full contract + D↔E: docstring below.
 
 
 # ── B0: wizard entry — create MỚI (HANDOFF-E §C, OQ-7) ───────────────────────
-# Compose the engine team-creation ENTRY (mounted at /v1/teams) under /v2/setup so the
+# Compose the engine team-creation ENTRY (mounted at /teach) under /v2/setup so the
 # v2 UI's "Tạo mới" reaches it without touching /v1. Auth mirrors the engine
 # (current_principal; tenant/rate limits enforced inside). SSE forwarded verbatim.
 
-@router.post("/teams/from-requirement")
+@router.post("/teach/from-requirement")
 async def v2_from_requirement(
     request: Request,
     file: UploadFile | None = File(default=None),
@@ -62,7 +53,7 @@ async def v2_from_requirement(
     session_id: str = Form(""),
     p: Principal = Depends(current_principal),
 ) -> dict:
-    """Composes ``POST /v1/teams/from-requirement`` — mint a wizard session + analyze the
+    """Composes ``POST /teach/from-requirement`` — mint a wizard session + analyze the
     requirement (upload / description). Returns ``session_id`` + analysis (or
     ``status:"analyzing"``). Multipart mirrors the engine field-for-field."""
     from .routes_teams import create_from_requirement
@@ -73,11 +64,11 @@ async def v2_from_requirement(
     )
 
 
-@router.get("/teams/{session_id}/stream")
+@router.get("/teach/{session_id}/stream")
 async def v2_teams_stream(
     session_id: str, request: Request, p: Principal = Depends(current_principal)
 ):
-    """Composes ``GET /v1/teams/{id}/stream`` — analyze-progress SSE. Delegates to the
+    """Composes ``GET /teach/{id}/stream`` — analyze-progress SSE. Delegates to the
     engine handler verbatim (tenant gate + session-scoped topic are the engine's); the
     ``EventSourceResponse`` is returned as-is."""
     from .routes_teams import stream_events
@@ -85,18 +76,18 @@ async def v2_teams_stream(
     return await stream_events(session_id, request, p)
 
 
-@router.post("/teams/{session_id}/refine")
+@router.post("/teach/{session_id}/refine")
 async def v2_teams_refine(
     session_id: str, body: RefineBody, request: Request,
     p: Principal = Depends(current_principal),
 ) -> dict:
-    """Composes ``POST /v1/teams/{id}/refine`` — chat-refine the analysis."""
+    """Composes ``POST /teach/{id}/refine`` — chat-refine the analysis."""
     from .routes_teams import refine_analysis
 
     return await refine_analysis(session_id, body, request, p)
 
 
-@router.post("/teams/{session_id}/derive")
+@router.post("/teach/{session_id}/derive")
 async def v2_derive_intake(
     session_id: str, body: DeriveBody, p: Principal = Depends(current_principal)
 ) -> dict:
@@ -111,7 +102,7 @@ async def v2_derive_intake(
     enforced INSIDE the callable, not here.
 
     Returns Contract-1 (§b) verbatim under the engine's ``{ok, data}`` envelope (the SAME
-    shape the sibling intake routes use). Until Agent-E ships T-E3 the callable is absent →
+    shape the sibling intake routes use). Until Worker-E ships T-E3 the callable is absent →
     503 ``E3_UNAVAILABLE`` (an unmet dependency, like the ``LLM_UNAVAILABLE`` case — NOT a
     wrapper bug); the route itself is already reachable (auth/tenant/flag gates live).
 
@@ -155,7 +146,7 @@ async def v2_derive_intake(
     return result
 
 
-@router.post("/teams/{session_id}/describe-columns")
+@router.post("/teach/{session_id}/describe-columns")
 async def v2_describe_columns(
     session_id: str, body: DescribeColumnsBody,
     p: Principal = Depends(current_principal),
@@ -182,7 +173,7 @@ async def v2_describe_columns(
     return result
 
 
-@router.post("/teams/{session_id}/build-from-columns")
+@router.post("/teach/{session_id}/build-from-columns")
 async def v2_build_from_columns(
     session_id: str, body: BuildFromColumnsBody,
     p: Principal = Depends(current_principal),
@@ -209,7 +200,7 @@ async def v2_build_from_columns(
     )
 
 
-@router.post("/teams/{session_id}/apply-fix")
+@router.post("/teach/{session_id}/apply-fix")
 async def v2_apply_fix(
     session_id: str, body: ApplyFixBody,
     p: Principal = Depends(current_principal),
@@ -246,19 +237,19 @@ async def v2_apply_fix(
 
 # ── B2: intake (đọc dữ liệu / khớp cột) ──────────────────────────────────────
 
-@router.post("/teams/{session_id}/intake")
+@router.post("/teach/{session_id}/intake")
 async def v2_run_intake(
     session_id: str, body: IntakeBody, p: Principal = Depends(current_principal)
 ) -> dict:
-    """Composes ``POST /v1/teams/{sid}/intake`` — extract + map + persist IntakeSpec."""
+    """Composes ``POST /teach/{sid}/intake`` — extract + map + persist IntakeSpec."""
     from .routes_intake import run_intake
 
     return await run_intake(session_id, body, p)
 
 
-@router.get("/teams/{session_id}/intake")
+@router.get("/teach/{session_id}/intake")
 async def v2_get_intake(session_id: str, p: Principal = Depends(current_principal)) -> dict:
-    """Composes ``GET /v1/teams/{sid}/intake`` — restore the persisted IntakeSpec."""
+    """Composes ``GET /teach/{sid}/intake`` — restore the persisted IntakeSpec."""
     from ._intake_routes_read import get_intake
 
     response = await get_intake(session_id, p)
@@ -269,59 +260,72 @@ async def v2_get_intake(session_id: str, p: Principal = Depends(current_principa
     return response
 
 
-@router.post("/teams/{session_id}/intake/sample-columns")
+@router.post("/teach/{session_id}/intake/sample-columns")
 async def v2_sample_columns(
     session_id: str,
     file: UploadFile = File(...),
     input_name: str = Form(""),
     slot_id: str = Form(""),
+    # ``sheet`` PHẢI khai + chuyển tiếp dù route này không tự dùng: hàm bọc gọi
+    # ``sample_columns`` như hàm thường, nên field không truyền giữ mặc định là
+    # chính đối tượng ``Form(...)`` ⇒ ``sheet.strip()`` nổ (500 cho MỌI lần nạp
+    # file mẫu). Luật + test: ``services/tests/test_v2_setup_wrapper_form_forwarding.py``.
+    sheet: str = Form(""),
     p: Principal = Depends(current_principal),
 ) -> dict:
-    """Composes ``POST /v1/teams/{sid}/intake/sample-columns`` — detect columns."""
+    """Composes ``POST /teach/{sid}/intake/sample-columns`` — detect columns."""
     from ._intake_routes_read import sample_columns
 
     return await sample_columns(
-        session_id, file=file, input_name=input_name, slot_id=slot_id, p=p
+        session_id, file=file, input_name=input_name, slot_id=slot_id, sheet=sheet, p=p
     )
 
 
-@router.post("/teams/{session_id}/intake/infer-join")
+@router.post("/teach/{session_id}/intake/infer-join")
 async def v2_infer_join(
     session_id: str,
-    left: UploadFile = File(...),
-    right: UploadFile = File(...),
+    left: UploadFile | None = File(None),
+    right: UploadFile | None = File(None),
+    # Cùng lý do, hậu quả khó thấy hơn: một ``Form("")`` là **truthy** nên
+    # ``if left_source or right_source`` của ``infer_join`` luôn đúng ⇒ 422
+    # MIXED_SAMPLE_MODES cho cả request chỉ gửi file, không traceback nào.
+    left_source: str = Form(""),
+    right_source: str = Form(""),
     p: Principal = Depends(current_principal),
 ) -> dict:
-    """Composes ``POST /v1/teams/{sid}/intake/infer-join`` — value-based join discovery."""
+    """Composes ``POST /teach/{sid}/intake/infer-join`` — value-based join discovery."""
     from ._intake_routes_read import infer_join
 
-    return await infer_join(session_id, left=left, right=right, p=p)
+    return await infer_join(
+        session_id, left=left, right=right,
+        left_source=left_source, right_source=right_source, p=p,
+    )
 
 
 # ── B3: dựng team + chạy thử ─────────────────────────────────────────────────
 
-@router.post("/teams/{session_id}/propose")
+@router.post("/teach/{session_id}/propose")
 async def v2_propose(
     session_id: str, request: Request, p: Principal = Depends(current_principal)
 ) -> dict:
-    """Composes ``POST /v1/teams/{sid}/propose`` (Request forwarded — the handler reads
+    """Composes ``POST /teach/{sid}/propose`` (Request forwarded — the handler reads
     the raw body for optional proposal directives)."""
     from .routes_teams_propose import propose
 
     return await propose(session_id, request, p)
 
 
-@router.post("/teams/{session_id}/intake/confirm")
+@router.post("/teach/{session_id}/intake/confirm")
 async def v2_confirm_intake(
     session_id: str, body: IntakeConfirmBody, p: Principal = Depends(current_principal)
 ) -> dict:
-    """Composes ``POST /v1/teams/{sid}/intake/confirm`` — persist user overrides + build."""
+    """Composes ``POST /teach/{sid}/intake/confirm`` — persist user overrides + build."""
     from .routes_intake import confirm_intake
 
     return await confirm_intake(session_id, body, p)
 
 
-@router.post("/teams/{session_id}/intake/dry-run")
+@router.post("/teach/{session_id}/intake/dry-run")
 async def v2_intake_dry_run(
     session_id: str,
     files: list[UploadFile] | None = File(None),
@@ -331,7 +335,7 @@ async def v2_intake_dry_run(
     include_clusters: bool = Form(False),
     p: Principal = Depends(current_principal),
 ) -> dict:
-    """Composes ``POST /v1/teams/{sid}/intake/dry-run`` — sample run + golden diff.
+    """Composes ``POST /teach/{sid}/intake/dry-run`` — sample run + golden diff.
 
     ``files`` is OPTIONAL: when omitted the composed route runs over the session's
     PERSISTED source samples (the normal wizard flow); a multipart upload is the
@@ -347,11 +351,11 @@ async def v2_intake_dry_run(
     )
 
 
-@router.post("/teams/{session_id}/trial")
+@router.post("/teach/{session_id}/trial")
 async def v2_trial(
     session_id: str, body: TrialBody, p: Principal = Depends(current_principal)
 ) -> dict:
-    """Composes ``POST /v1/teams/{sid}/trial`` — honest sample/real trial run."""
+    """Composes ``POST /teach/{sid}/trial`` — honest sample/real trial run."""
     from .routes_teams_trial import trial_run
 
     return await trial_run(session_id, body, p)
@@ -359,28 +363,37 @@ async def v2_trial(
 
 # ── B4/B5: validate + activate ───────────────────────────────────────────────
 
-@router.post("/teams/{session_id}/validate")
+@router.post("/teach/{session_id}/validate")
 async def v2_validate(session_id: str, p: Principal = Depends(current_principal)) -> dict:
-    """Composes ``POST /v1/teams/{sid}/validate`` — front-door contract checklist."""
+    """Composes ``POST /teach/{sid}/validate`` — front-door contract checklist."""
     from .routes_teams_activate import validate_contract
 
     return await validate_contract(session_id, p)
 
 
-@router.post("/teams/{session_id}/activate")
+@router.post("/teach/{session_id}/activate")
 async def v2_activate(
-    session_id: str, body: ActivateBody, p: Principal = Depends(current_principal)
+    session_id: str, body: TeachActivateBody, p: Principal = Depends(current_principal)
 ) -> dict:
-    """Composes ``POST /v1/teams/{sid}/activate`` — publish the workflow + set schedule."""
-    from .routes_teams_activate import activate
+    """Composes ``POST /teach/{sid}/activate`` — publish the workflow + set schedule.
+
+    Through the teach DOOR (``routes_teach.activate_taught_workflow``), not the owner-less
+    implementation under it: this form must publish with the SAME mandatory owner as Dạy
+    việc (ADR-0058 · O-7, ONE activate door), else it leaves an orphan (``published`` ∧
+    ``worker_id IS NULL``) that O-3/O-4 cannot read. Replay must not publish a second
+    workflow (``activate_flow`` INSERTs per call) ⇒ short-circuit, binding the owner too."""
     from ._v2_schedule import with_v2_monthly_schedule
-    from ._v2_workflow_presentation import setup_presentation, save_snapshot
+    from ._v2_workflow_presentation import save_snapshot, setup_presentation
+    from ._workflow_owner import assign_workflow_owner
 
     session, presentation = setup_presentation(session_id, p)
     prior = session.get("activation")
-    result = {"ok": True, "data": prior} if isinstance(prior, dict) and prior.get("workflow_id") else (
-        await activate(session_id, with_v2_monthly_schedule(body), p)
-    )
+    prior_id = str(prior.get("workflow_id") or "") if isinstance(prior, dict) else ""
+    if prior_id:
+        owner = assign_workflow_owner(prior_id, body.worker_id, p, tenant_of(p))
+        result = {"ok": True, "data": {**prior, "worker_id": owner}}
+    else:
+        result = await activate_taught_workflow(session_id, with_v2_monthly_schedule(body), p)
     workflow_id = (result.get("data") or {}).get("workflow_id")
     if workflow_id:
         save_snapshot(session_id, workflow_id, p, presentation)

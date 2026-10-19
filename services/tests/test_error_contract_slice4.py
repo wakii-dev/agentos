@@ -20,66 +20,66 @@ def _app() -> FastAPI:
     app = FastAPI()
     register_error_handlers(app)
 
-    # ── Agent catalog ────────────────────────────────────────────────────
+    # ── Worker catalog ────────────────────────────────────────────────────
 
-    @app.get("/agents/not-found")
-    async def agent_not_found() -> None:
+    @app.get("/workers/not-found")
+    async def worker_not_found() -> None:
         raise workflow_problem(
-            "AGENT_NOT_FOUND",
-            detail="Agent 'agent-xyz' không tìm thấy.",
-            detail_en="Agent 'agent-xyz' was not found.",
-            resolution="Kiểm tra lại ID agent.",
-            resolution_en="Check the agent ID.",
-            scope="agent_catalog", phase="catalog",
-            phase_label="Catalog agent", phase_label_en="Agent catalog",
-            step_name="Xem agent", step_name_en="View agent",
-            step_task="Tìm agent trong catalog.", step_task_en="Find agent in catalog.",
-            resource_id="agent-xyz",
+            "WORKER_NOT_FOUND",
+            detail="Worker 'worker-xyz' không tìm thấy.",
+            detail_en="Worker 'worker-xyz' was not found.",
+            resolution="Kiểm tra lại ID worker.",
+            resolution_en="Check the worker ID.",
+            scope="worker_catalog", phase="catalog",
+            phase_label="Catalog worker", phase_label_en="Worker catalog",
+            step_name="Xem worker", step_name_en="View worker",
+            step_task="Tìm worker trong catalog.", step_task_en="Find worker in catalog.",
+            resource_id="worker-xyz",
         )
 
-    @app.get("/agents/name-invalid")
-    async def agent_name_invalid() -> None:
+    @app.get("/workers/name-invalid")
+    async def worker_name_invalid() -> None:
         raise workflow_problem(
-            "AGENT_NAME_INVALID",
-            detail="Tên agent phải bắt đầu bằng 'An '.",
-            detail_en="Agent display name must start with 'An '.",
+            "WORKER_NAME_INVALID",
+            detail="Tên worker phải bắt đầu bằng 'An '.",
+            detail_en="Worker display name must start with 'An '.",
             resolution="Đặt tên theo định dạng 'An <tên>'.",
-            resolution_en="Name the agent using 'An <name>'.",
-            scope="agent_catalog", phase="catalog",
-            phase_label="Catalog agent", phase_label_en="Agent catalog",
-            step_name="Tạo agent", step_name_en="Create agent",
+            resolution_en="Name the worker using 'An <name>'.",
+            scope="worker_catalog", phase="catalog",
+            phase_label="Catalog worker", phase_label_en="Worker catalog",
+            step_name="Tạo worker", step_name_en="Create worker",
             step_task="Đặt tên hợp lệ.", step_task_en="Set a valid name.",
             field="display_name",
         )
 
-    @app.get("/agents/duplicate")
-    async def agent_duplicate() -> None:
+    @app.get("/workers/duplicate")
+    async def worker_duplicate() -> None:
         raise workflow_problem(
-            "AGENT_DUPLICATE",
-            detail="Agent 'An Test' đã tồn tại.",
-            detail_en="An agent named 'An Test' already exists.",
-            resolution="Chọn tên khác cho agent.",
+            "WORKER_DUPLICATE",
+            detail="Worker 'An Test' đã tồn tại.",
+            detail_en="An worker named 'An Test' already exists.",
+            resolution="Chọn tên khác cho worker.",
             resolution_en="Choose a different name.",
-            scope="agent_catalog", phase="catalog",
-            phase_label="Catalog agent", phase_label_en="Agent catalog",
-            step_name="Tạo agent", step_name_en="Create agent",
+            scope="worker_catalog", phase="catalog",
+            phase_label="Catalog worker", phase_label_en="Worker catalog",
+            step_name="Tạo worker", step_name_en="Create worker",
             step_task="Đặt tên duy nhất.", step_task_en="Set a unique name.",
             field="display_name",
         )
 
-    @app.get("/agents/config-invalid")
-    async def agent_config_invalid() -> None:
+    @app.get("/workers/config-invalid")
+    async def worker_config_invalid() -> None:
         raise workflow_problem(
-            "AGENT_CONFIG_INVALID",
-            detail="Cấu hình agent không hợp lệ: missing required field 'url'.",
-            detail_en="Agent configuration is invalid: missing required field 'url'.",
+            "WORKER_CONFIG_INVALID",
+            detail="Cấu hình worker không hợp lệ: missing required field 'url'.",
+            detail_en="Worker configuration is invalid: missing required field 'url'.",
             resolution="Kiểm tra lại cấu hình theo schema.",
             resolution_en="Review the configuration against the schema.",
-            scope="agent_catalog", phase="catalog",
-            phase_label="Catalog agent", phase_label_en="Agent catalog",
-            step_name="Tạo agent", step_name_en="Create agent",
+            scope="worker_catalog", phase="catalog",
+            phase_label="Catalog worker", phase_label_en="Worker catalog",
+            step_name="Tạo worker", step_name_en="Create worker",
             step_task="Nhập cấu hình hợp lệ.", step_task_en="Enter a valid configuration.",
-            resource_id="agent-123", field="config",
+            resource_id="worker-123", field="config",
         )
 
     # ── Builder drafts ────────────────────────────────────────────────────
@@ -145,7 +145,7 @@ def _app() -> FastAPI:
             detail_en="Proposal not found.",
             resolution="Kiểm tra lại ID đề xuất.",
             resolution_en="Check the proposal ID.",
-            scope="agent_proposal", phase="proposal",
+            scope="worker_proposal", phase="proposal",
             phase_label="Quản lý đề xuất", phase_label_en="Proposal management",
             step_name="Tìm đề xuất", step_name_en="Find proposal",
             step_task="Xác minh ID đề xuất.", step_task_en="Verify the proposal ID.",
@@ -160,8 +160,8 @@ def _app() -> FastAPI:
             detail_en="Proposal ID 'action' already exists in the registry.",
             resolution="Chọn ID đề xuất duy nhất.",
             resolution_en="Choose a unique proposal ID.",
-            scope="agent_proposal", phase="proposal",
-            phase_label="Đề xuất loại agent", phase_label_en="Propose agent type",
+            scope="worker_proposal", phase="proposal",
+            phase_label="Đề xuất loại worker", phase_label_en="Propose worker type",
             step_name="Nhập thông tin", step_name_en="Enter details",
             step_task="Chọn ID duy nhất.", step_task_en="Choose a unique ID.",
             field="proposed_id",
@@ -175,7 +175,7 @@ def _app() -> FastAPI:
             detail_en="The proposal has been approved and cannot be modified.",
             resolution="Chỉ có thể chỉnh sửa đề xuất đang chờ duyệt.",
             resolution_en="Only pending proposals can be edited.",
-            scope="agent_proposal", phase="proposal",
+            scope="worker_proposal", phase="proposal",
             phase_label="Chỉnh sửa đề xuất", phase_label_en="Edit proposal",
             step_name="Kiểm tra trạng thái", step_name_en="Status check",
             step_task="Xác minh đề xuất đang chờ duyệt.", step_task_en="Verify pending.",
@@ -190,7 +190,7 @@ def _app() -> FastAPI:
             detail_en="Only the proposal owner can perform this action.",
             resolution="Liên hệ người đề xuất.",
             resolution_en="Contact the proposer.",
-            scope="agent_proposal", phase="proposal",
+            scope="worker_proposal", phase="proposal",
             phase_label="Quản lý đề xuất", phase_label_en="Proposal management",
             step_name="Kiểm tra quyền", step_name_en="Owner check",
             step_task="Xác minh quyền sở hữu.", step_task_en="Verify ownership.",
@@ -222,33 +222,33 @@ def _assert_no_internals(body: dict) -> None:
         assert forbidden not in raw, f"Internal leaked: {forbidden}"
 
 
-# ── Agent tests ───────────────────────────────────────────────────────────────
+# ── Worker tests ───────────────────────────────────────────────────────────────
 
-def test_agent_not_found_canonical_404() -> None:
-    r = _client.get("/agents/not-found")
-    body = _assert_canonical(r, code="AGENT_NOT_FOUND", status=404)
-    assert body["location"]["scope"] == "agent_catalog"
-    assert body["location"]["resource_id"] == "agent-xyz"
+def test_worker_not_found_canonical_404() -> None:
+    r = _client.get("/workers/not-found")
+    body = _assert_canonical(r, code="WORKER_NOT_FOUND", status=404)
+    assert body["location"]["scope"] == "worker_catalog"
+    assert body["location"]["resource_id"] == "worker-xyz"
     _assert_no_internals(body)
 
 
-def test_agent_name_invalid_canonical_400() -> None:
-    r = _client.get("/agents/name-invalid")
-    body = _assert_canonical(r, code="AGENT_NAME_INVALID", status=400)
+def test_worker_name_invalid_canonical_400() -> None:
+    r = _client.get("/workers/name-invalid")
+    body = _assert_canonical(r, code="WORKER_NAME_INVALID", status=400)
     assert body["location"]["field"] == "display_name"
     _assert_no_internals(body)
 
 
-def test_agent_duplicate_canonical_409() -> None:
-    r = _client.get("/agents/duplicate")
-    body = _assert_canonical(r, code="AGENT_DUPLICATE", status=409)
+def test_worker_duplicate_canonical_409() -> None:
+    r = _client.get("/workers/duplicate")
+    body = _assert_canonical(r, code="WORKER_DUPLICATE", status=409)
     assert body["retryable"] is False
     _assert_no_internals(body)
 
 
-def test_agent_config_invalid_canonical_400() -> None:
-    r = _client.get("/agents/config-invalid")
-    body = _assert_canonical(r, code="AGENT_CONFIG_INVALID", status=400)
+def test_worker_config_invalid_canonical_400() -> None:
+    r = _client.get("/workers/config-invalid")
+    body = _assert_canonical(r, code="WORKER_CONFIG_INVALID", status=400)
     assert "url" in body["detail"] or "url" in body.get("detail", "")
     _assert_no_internals(body)
 
@@ -308,8 +308,8 @@ def test_proposal_not_owner_canonical_403() -> None:
 
 def test_slice4_registry_codes_all_registered() -> None:
     for code in (
-        "AGENT_NOT_FOUND", "AGENT_NAME_INVALID", "AGENT_ARCHETYPE_UNKNOWN",
-        "AGENT_CONFIG_INVALID", "AGENT_DUPLICATE",
+        "WORKER_NOT_FOUND", "WORKER_NAME_INVALID", "WORKER_SKILL_TYPE_UNKNOWN",
+        "WORKER_CONFIG_INVALID", "WORKER_DUPLICATE",
         "DRAFT_NOT_FOUND", "DRAFT_ALREADY_PUBLISHED", "DRAFT_DSL_INVALID",
         "PROPOSAL_NOT_FOUND", "PROPOSAL_INVALID", "PROPOSAL_NOT_PENDING",
         "PROPOSAL_NOT_OWNER", "WORKFLOW_NOT_FOUND", "WORKFLOW_DUPLICATE",
@@ -317,7 +317,7 @@ def test_slice4_registry_codes_all_registered() -> None:
         assert code in ERROR_REGISTRY, f"Missing: {code}"
 
 
-def test_slice4_agent_not_found_en_locale() -> None:
-    r = _client.get("/agents/not-found", headers={"Accept-Language": "en"})
+def test_slice4_worker_not_found_en_locale() -> None:
+    r = _client.get("/workers/not-found", headers={"Accept-Language": "en"})
     body = r.json()
-    assert body["title"] == "Agent not found"
+    assert body["title"] == "Worker not found"

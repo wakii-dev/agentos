@@ -3,17 +3,17 @@ from __future__ import annotations
 
 import copy
 
-from services.runtime.specs.ids import slug_agent_id
+from services.runtime.specs.ids import slug_skill_id
 
 
 def ensure_document_url_run_inputs(definition: dict) -> dict:
     """Return a healed copy when a document fetch stored neither URL nor run input."""
     healed = definition
     for index, step in enumerate(definition.get("steps") or []):
-        spec = (step.get("config") or {}).get("agent_spec") if isinstance(step, dict) else None
+        spec = (step.get("config") or {}).get("skill_spec") if isinstance(step, dict) else None
         if not isinstance(spec, dict):
             continue
-        input_name = f"{slug_agent_id(str(spec.get('agent_id') or step.get('id') or 'document'))}_url"
+        input_name = f"{slug_skill_id(str(spec.get('skill_id') or step.get('id') or 'document'))}_url"
         for op_index, op in enumerate(spec.get("operations") or []):
             params = op.get("params") if isinstance(op, dict) else None
             if (not isinstance(params, dict) or op.get("kind") != "fetch"
@@ -22,7 +22,7 @@ def ensure_document_url_run_inputs(definition: dict) -> dict:
             if healed is definition:
                 healed = copy.deepcopy(definition)
             healed_step = healed["steps"][index]
-            healed_spec = healed_step["config"]["agent_spec"]
+            healed_spec = healed_step["config"]["skill_spec"]
             declaration = {
                 "name": input_name, "type": "string", "source": "user", "required": True,
                 "format": "uri", "description": "URL HTTPS công khai của tài liệu",

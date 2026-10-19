@@ -111,9 +111,9 @@ phase4-postgres-contract:
     - .assurance-required
   image: python:3.12-slim
   variables:
-    # The phase4 contract test reads AGENTOPS_TEST_DB_URL; .pg-test also provides
+    # The phase4 contract test reads AGENTOS_TEST_DB_URL; .pg-test also provides
     # AGENTOPS_TEST_PG_URL (required by the conftest import) + the pgvector service.
-    AGENTOPS_TEST_DB_URL: "postgresql://agentops:agentops@postgres:5432/agentops_test"
+    AGENTOS_TEST_DB_URL: "postgresql://agentops:agentops@postgres:5432/agentops_test"
   before_script:
     - pip install --no-cache-dir psycopg[binary]>=3.2 pytest pytest-rerunfailures pydantic pydantic-settings
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
@@ -148,7 +148,7 @@ fresh-db-migrate-pg:
 # ─────────────────────────────────────────────────────────────────────────────
 # MR-L / P3-1 — RUNNABLE cancel proof against a REAL Temporal service.
 # Stands up Temporal (auto-setup, Postgres-backed) + postgres:16 as service
-# containers, points AGENTOPS_TEMPORAL_HOST at the Temporal frontend, and runs
+# containers, points AGENTOS_TEMPORAL_HOST at the Temporal frontend, and runs
 # ONLY the integration-marked cancel test. The pipeline is RED if a cancelled run
 # ends 'failed' instead of 'cancelled' (the Hazard-2 regression) — the offline
 # time-skipping path stays an opportunistic fast lane in be-checks, but this is the
@@ -177,12 +177,12 @@ temporal-cancel-e2e:
     DB_PORT: "5432"
     # The API/runtime read Temporal coordinates through config (no bare os.getenv
     # outside config_infra); the fixture connects on this host + namespace.
-    AGENTOPS_TEMPORAL_HOST: "temporal:7233"
-    AGENTOPS_TEMPORAL_NAMESPACE: "default"
+    AGENTOS_TEMPORAL_HOST: "temporal:7233"
+    AGENTOS_TEMPORAL_NAMESPACE: "default"
     # Reference the service creds (set above) rather than re-embedding a literal
     # user:pass — DRY (single source) and the throwaway CI creds never appear as a
     # literal in the file.
-    AGENTOPS_DB_URL: "postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@postgres:5432/$POSTGRES_DB"
+    AGENTOS_DB_URL: "postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@postgres:5432/$POSTGRES_DB"
     # PG-only conftest requires AGENTOPS_TEST_PG_URL at import. The agentops test
     # clones are created on the SAME postgres service (temporal is a superuser, so
     # CREATE DATABASE + CREATE EXTENSION work); they are separate DBs from Temporal's.
@@ -203,7 +203,7 @@ temporal-cancel-e2e:
 # ─────────────────────────────────────────────────────────────────────────────
 # MR-Q / G-1 — runtime-proof lane. The 7 services/tests/runtime_proof/ proofs MUST
 # run on a REAL time-skipping Temporal WorkflowEnvironment, not silently skip.
-# AGENTOPS_PROOF_REQUIRE_TEMPORAL=1 turns a missing/undownloadable test-server binary
+# AGENTOS_PROOF_REQUIRE_TEMPORAL=1 turns a missing/undownloadable test-server binary
 # into a HARD FAIL (conftest._unavailable → pytest.fail), so this lane can NEVER go
 # green by skipping the real engine — the core G-1 invariant behind the "runtime-proven"
 # claim. Unlike temporal-cancel-e2e (external auto-setup service), these proofs use the
@@ -218,7 +218,7 @@ runtime-proof:
   image: python:3.12-slim
   variables:
     # G-1 invariant: a real engine is REQUIRED here — a missing binary is a hard fail.
-    AGENTOPS_PROOF_REQUIRE_TEMPORAL: "1"
+    AGENTOS_PROOF_REQUIRE_TEMPORAL: "1"
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
     - pip install --no-cache-dir pytest pytest-asyncio pytest-rerunfailures pydantic pydantic-settings 'temporalio>=1.27'
@@ -252,22 +252,102 @@ fe-checks:
   extends: .assurance-required
   image: node:20
   script:
-    - cd services/ui
-    - npm ci
-    - npm run check:fe   # Stage 7 D4.1 — mandatory: lint + check:ts + check:tokens + check:proto + check:pwa
-    - npm run test:fe
-    - npm run test:fe:coverage
-    - npm run check:tokens
-    # ui-v2 (experience layer, tầng E) — độc lập app, cùng gate FE. check:fe = lint + check:ts.
-    - cd ../ui-v2
+    # services/ui-v2 is the ONLY frontend tree since TD-0407 removed the legacy
+    # services/ui app. check:fe = lint (--max-warnings=0) + check:ts + check:e2e.
+    - cd services/ui-v2
     - npm ci
     - npm run check:fe
     - npm run test
 
+# BFF conformance (services/bff — Fastify token handler, ADR-0068).
+# Separate job from fe-checks on purpose: it is a different package with its own
+# lockfile and its own `check` script, so one `npm ci` cannot serve both, and a
+# failure must name which tier broke.
+# `npm run check` = tsc --noEmit && eslint --max-warnings=0 && vitest run.
+# `npm run build` is run too: the image builds `dist/` and a type-only emit
+# failure must not be discovered first at pod start.
+bff-checks:
+  stage: test
+  image: node:20
+  script:
+    - cd services/bff
+    - npm ci
+    - npm run check
+    - npm run build
+    - npm audit --omit=dev
+  rules:
+    # Explicit opt-in: without this rule the gate would silently not exist on a
+    # non-default branch, i.e. an absent job could be mistaken for a passed gate.
+    - if: '$RUN_CI == "true"'
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/bff/**/*
+        - contracts/generated/ts/**/*
+        - infra/docker/bff.Dockerfile
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Rust conformance (services/edge-gateway — device WSS fan-out, ADR-0066).
+# fmt + clippy -D warnings + tests, the same three gates the crate's own exit
+# gate uses, so local and CI cannot disagree.
+#
+# SCOPE NOTE (deliberate, not an oversight): apps/cowork/src-tauri is NOT built
+# here. A Tauri desktop crate needs the GTK/WebKit system libraries on Linux to
+# even `cargo check`, and this job must not guess at that dependency list. The
+# pre-commit hook DOES run fmt+clippy for apps/cowork/src-tauri on the
+# developer's machine. Closing the CI side is tracked as TD-0423 and belongs to
+# the cowork owner, who knows the real dep set.
+#
+# musl-dev: the C toolchain the build scripts need on alpine (same base the
+# release image uses, infra/docker/edge-gateway.Dockerfile).
+rust-checks:
+  stage: test
+  image: rust:1-alpine
+  before_script:
+    - apk add --no-cache musl-dev
+  script:
+    - cd services/edge-gateway
+    - cargo fmt --check
+    - cargo clippy --all-targets --locked -- -D warnings
+    - cargo test --locked
+  rules:
+    - if: '$RUN_CI == "true"'
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - services/edge-gateway/**/*
+        - contracts/generated/rust/**/*
+        - infra/docker/edge-gateway.Dockerfile
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Contract codegen drift (contracts/ is the source of truth; the TS/Python/Rust
+# clients under contracts/generated/ are machine-written and committed).
+# `make contracts-check` regenerates and fails if the tree moved — i.e. a schema
+# edit whose generated clients were not staged in the same commit. That is a
+# boundary change that only half-landed, which is exactly the silent-wrong class
+# this gate exists to catch. Mirrors step G of .githooks/pre-commit.
+contracts-check:
+  stage: test
+  image: python:3.12-slim
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git make curl nodejs npm && rm -rf /var/lib/apt/lists/*
+    - bash scripts/contracts/install.sh
+  script:
+    - make contracts-check
+  rules:
+    - if: '$RUN_CI == "true"'
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - contracts/**/*
+        - scripts/contracts/**/*
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Roadmap Reset W4.1 — CONFORMANCE GATE (mandatory; was warn-only in W2.2)
 # Reference: docs/plans/roadmap-reset-master-plan.html §6 W4.1
-# Allowlist: scripts/.fe-checks-allowlist.json + scripts/.be-checks-allowlist.json
+# Allowlist: scripts/.be-checks-allowlist.json (the FE allowlist went away with
+# the legacy FE app — TD-0407; a ui-v2 token ratchet is owed by TD-0410)
 # Policy: docs/conventions/README.md §3.5 Allowlist policy
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -311,7 +391,7 @@ error-contract-check:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       changes:
         - services/api/**/*
-        - services/ui/src/**/*
+        - services/ui-v2/src/**/*
         - scripts/error_contract_inventory.py
         - docs/reports/error-contract-inventory.json
         - .gitlab-ci.yml
@@ -397,118 +477,22 @@ security-test:
     - pytest -m security --tb=short -q
 
 # ─────────────────────────────────────────────────────────────────────────────
-# E2E stage — Playwright smoke/full + k6 performance gate (feat/ui-v2)
+# E2E stage — k6 performance gate.
+#
+# The Playwright jobs that used to live here (e2e-smoke, e2e-full,
+# e2e-visual-regression) were removed together with the legacy services/ui app
+# (TD-0407): their projects (auth-setup / smoke / contracts / visual-regression)
+# and the screenshot baseline that lived under that tree's e2e/ directory went
+# away with it.
+# services/ui-v2 ships its own Playwright lane (`npm run e2e:kb`, projects
+# kb-auth + kb) but has NO CI job yet — owed by TD-0411. Do NOT read the absence
+# of a Playwright job here as a passed E2E gate.
 # ─────────────────────────────────────────────────────────────────────────────
 
-e2e-smoke:
-  stage: e2e
-  image: mcr.microsoft.com/playwright:v1.51.0-jammy
-  # Informational gate (mirrors e2e-visual-regression): the smoke/contract Playwright
-  # projects' global-setup authenticates against a LIVE app stack (API + Keycloak + UI at
-  # BASE_URL). That stack is only present in a deployed environment, not on a bare CI
-  # runner (where global-setup aborts → 0 tests). Marked allow_failure so it never blocks
-  # merge by itself. FOLLOW-UP: point BASE_URL at a staging deploy + drop allow_failure to
-  # make this gating again.
-  allow_failure: true
-  script:
-    - cd services/ui && npm ci
-    - npx playwright install --with-deps chromium
-    - npx playwright test --project=auth-setup --project=smoke --project=contracts
-  artifacts:
-    when: always
-    paths: [services/ui/e2e/results/]
-    reports:
-      junit: services/ui/e2e/results/junit.xml
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
-# ─────────────────────────────────────────────────────────────────────────────
-# RC GATE (board gating item #6, QA P1) — the heavy suites below MUST pass before
-# a Release Candidate ships:
-#   • e2e-full  — full Playwright matrix, 4 shards (all projects, not just smoke)
-#   • perf-gate — k6 load test against SLO thresholds (p95 < 500ms, err < 1%)
-# They DO NOT run for merge-request-sourced pipelines (too heavy): those get
-# e2e-smoke plus the unit / conformance gates when a pipeline is opted in. They run on:
-#   • RC / release tags — `v<X>.<Y>.<Z>-rc.<n>` (RC, see
-#     docs/devops-deployment/release-and-versioning.md §3) AND `v<X>.<Y>.<Z>`
-#     (final release). The explicit `-rc.` rule documents the RC intent; the
-#     general `$CI_COMMIT_TAG` fallback keeps ALL release tags covered.
-#   • scheduled (nightly) pipelines on the default branch.
-# ─────────────────────────────────────────────────────────────────────────────
-e2e-full:
-  stage: e2e
-  image: mcr.microsoft.com/playwright:v1.51.0-jammy
-  parallel: 4
-  script:
-    - cd services/ui && npm ci
-    - npx playwright install --with-deps
-    - npx playwright test --shard=$CI_NODE_INDEX/$CI_NODE_TOTAL
-  artifacts:
-    when: always
-    paths: [services/ui/e2e/results/]
-    reports:
-      junit: services/ui/e2e/results/junit.xml
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: $CI_COMMIT_TAG =~ /-rc\./          # explicit RC gate: v<X>.<Y>.<Z>-rc.<n>
-    - if: $CI_COMMIT_TAG                      # fallback: all other release tags (e.g. v1.5.0)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Stage 7 D4.3 — Playwright visual-regression diff for merge-request-sourced
-# pipelines. It is NOT automatic: it only exists when an explicitly opted-in
-# (`RUN_CI=true`) pipeline's source is a merge request event AND the paths below
-# changed. Runs the `visual-regression` Playwright project (20 routes, 5% pixel
-# threshold) against the baseline at services/ui/e2e/screenshots/
-# baseline-comprehensive/. On diff:
-#   • test-results/ (Playwright traces + diff PNGs) preserved as artifacts
-#   • playwright-report/ (HTML report) preserved + browsable from job page
-#   • A Markdown comment is posted (or updated) on the MR via GitLab API
-#     so reviewers see the verdict without leaving the MR.
-# Configure CI/CD variable GITLAB_TOKEN (api scope, masked) for the bot;
-# without it the comment step silently skips (job still uploads artefacts).
-# ─────────────────────────────────────────────────────────────────────────────
-e2e-visual-regression:
-  stage: e2e
-  image: mcr.microsoft.com/playwright:v1.51.0-jammy
-  allow_failure: true                 # informational gate — never blocks merge by itself
-  script:
-    - cd services/ui && npm ci
-    - npx playwright install --with-deps chromium
-    - |
-      set +e
-      npx playwright test --project=visual-regression --reporter=html,list
-      VR_EXIT=$?
-      set -e
-      cd ../..
-      if [ "$VR_EXIT" -eq 0 ]; then
-        node scripts/post-visual-diff-comment.mjs --status pass
-      else
-        node scripts/post-visual-diff-comment.mjs --status fail
-      fi
-      exit $VR_EXIT
-  artifacts:
-    when: always
-    paths:
-      - services/ui/test-results/
-      - services/ui/playwright-report/
-    expire_in: 14 days
-    reports:
-      junit: services/ui/e2e/results/junit.xml
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
-        - services/ui/src/**/*
-        - services/ui/public/**/*
-        - services/ui/e2e/comprehensive/_visual-regression.spec.ts
-        - services/ui/playwright.config.ts
-        - docs/prototypes/shared/tokens.css
-        - .gitlab-ci.yml
-
-# perf-gate — part of the RC GATE documented above e2e-full. k6 enforces real SLO
+# perf-gate — RC GATE (board gating item #6, QA P1). k6 enforces real SLO
 # thresholds (scripts/load-test/k6-ci-gate.js: http_req_duration p95 < 500ms,
 # http_req_failed rate < 1%) so a breach FAILS the job (k6 exits non-zero) and
-# blocks the RC tag. Same RC/release-tag + schedule gating as e2e-full.
+# blocks the RC tag. Gating: RC/release tags + scheduled pipelines (see rules).
 perf-gate:
   stage: e2e
   image: grafana/k6:latest

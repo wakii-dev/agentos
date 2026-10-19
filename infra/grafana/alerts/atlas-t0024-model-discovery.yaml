@@ -7,7 +7,7 @@ description: Detects systematic probing to discover model family, version, or ca
 references:
   - https://atlas.mitre.org/techniques/AML.T0024
 logsource:
-  product: agentops
+  product: agentos
   service: model_gateway
 detection:
   selection:

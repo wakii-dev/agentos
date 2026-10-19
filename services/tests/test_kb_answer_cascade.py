@@ -1,8 +1,8 @@
 """T-5 — KB answer cascade on REAL PostgreSQL with the LLM mocked at the
-``LLMService.complete_stream`` seam (the same seam ``test_chat_agent`` uses).
+``LLMService.complete_stream`` seam (the same seam ``test_chat_worker`` uses).
 
 Runs on the PG fidelity lane (``pg_conn``: cloned, fully-migrated DB) with the
-mock embedding backend (conftest sets ``AGENTOPS_EMBEDDING_BACKEND=mock``). Mock
+mock embedding backend (conftest sets ``AGENTOS_EMBEDDING_BACKEND=mock``). Mock
 vectors are deterministic per text, so a kNN row seeded with the EXACT query text
 scores cosine 1.0 — that is how the T0 router and the T1 FAQ branch are driven
 without a real model.

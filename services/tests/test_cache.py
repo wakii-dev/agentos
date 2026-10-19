@@ -12,7 +12,7 @@ WIRING, which must hold with or without a reachable server. Covered here:
   ``REDIS_URL`` fallback (R-17 logical separation);
 * Sentinel-aware master discovery when ``redis_sentinels`` is set (R-11) — for the
   sync purposes AND the async pub/sub builder the SSE bus now uses (TD-0344);
-* fail-safe ``None`` + ``agentops_redis_errors_total{purpose}`` on connect/health
+* fail-safe ``None`` + ``agentos_redis_errors_total{purpose}`` on connect/health
   failure, and silent degrade when unconfigured;
 * the shared bounded reverse-index helpers (R-17 size-cap + TTL) under 10k inserts.
 
@@ -365,7 +365,7 @@ class TestAsyncPubSubBuilder:
         assert first is not None and second is not None and first is not second
 
     def test_connect_failure_is_fail_safe_and_counted(self, monkeypatch):
-        """Any fault ⇒ ``None`` + ``agentops_redis_errors_total{purpose="pubsub"}``;
+        """Any fault ⇒ ``None`` + ``agentos_redis_errors_total{purpose="pubsub"}``;
         a caller that REQUIRES pub/sub (``sse_bus_mode=redis``) raises on its own."""
         _install_fake_redis(monkeypatch, fail_ping=True)
         _set(monkeypatch, redis_pubsub_url="redis://ps:6379/2")

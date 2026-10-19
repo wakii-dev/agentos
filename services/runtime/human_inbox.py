@@ -1,6 +1,6 @@
 """Human-in-the-loop task inbox — OTP, captcha, manual data entry, confirmation.
 
-Stage 3 deliverable D7 — Agent Browser Recording (Phase B+C).
+Stage 3 deliverable D7 — Worker Browser Recording (Phase B+C).
 Uses bus.py signal/wait pattern with key namespace 'task:{task_id}'.
 """
 from __future__ import annotations
@@ -14,7 +14,8 @@ from .bus import bus
 
 logger = logging.getLogger(__name__)
 
-TASK_TYPES = ("otp_input", "captcha_solve", "manual_data_entry", "confirmation")
+TASK_TYPES = ("otp_input", "captcha_solve", "manual_data_entry", "confirmation", "issue",
+              "login_required")
 
 
 async def create_task(
@@ -25,12 +26,40 @@ async def create_task(
     input_fields: list[dict] | None = None,
     timeout_seconds: int = 300,
     tenant_id: str,
-    agent_id: str,
+    worker_id: str,
+    skill_id: str | None = None,
+    workflow_id: str | None = None,
     recording_id: str | None = None,
     step_seq: int | None = None,
+    run_id: str | None = None,
+    step_id: str | None = None,
+    assignee: str | None = None,
+    source_system: str | None = None,
     store=None,
 ) -> str:
-    """Create a human task and persist to DB. Returns task_id."""
+    """Create a human task and persist to DB. Returns task_id.
+
+    ``skill_id`` / ``workflow_id`` say WHAT is waiting: a taught step (OTP,
+    captcha, manual entry — ``replay_engine``) carries the skill, a reported error
+    against a whole process (``runtime/issues/notify``) carries the workflow. Both
+    are optional and both are written to their OWN column — writing a workflow id
+    into ``skill_id`` would be silent-wrong, since no FK would complain and every
+    consumer joining ``skill_id → skills.id`` would then read it as a skill.
+
+    Before this, the INSERT listed neither column while the v3 schema declared
+    ``skill_id NOT NULL``, so EVERY call raised ``NotNullViolation`` — the whole
+    HITL inbox was down on v3 (handoff lifecycle IR-L3, P1). The column is
+    nullable now (``migrations/human_tasks``) and both ids are passed through.
+
+    ``run_id`` / ``step_id`` / ``assignee`` / ``source_system`` serve the BYOT login
+    wait (``task_type='login_required'``, spec ``v3-teach-byot`` O-5): WHICH shift is
+    parked, WHERE to resume it, WHO can clear it (only the person the run acts for —
+    nobody else's login will do) and WHICH portal to log in to. They stay optional so
+    every existing caller is unaffected, and each gets its own column for the reason
+    spelled out above — see ``migrations/run_awaiting_login``. This function remains
+    the ONE writer of ``human_tasks``; a second INSERT path is how the ``skill_id``
+    break above went unnoticed.
+    """
     task_id = f"htask_{uuid4().hex[:12]}"
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(seconds=timeout_seconds)
@@ -41,10 +70,13 @@ async def create_task(
             store._exec(
                 c,
                 "INSERT INTO human_tasks (id, task_type, title, description, input_fields, "
-                "status, tenant_id, agent_id, recording_id, step_seq, created_at, expires_at) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                "status, tenant_id, skill_id, worker_id, workflow_id, recording_id, "
+                "step_seq, run_id, step_id, assignee, source_system, created_at, expires_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (task_id, task_type, title, description, Json(input_fields or []),
-                 "pending", tenant_id, agent_id, recording_id, step_seq, now, expires_at),
+                 "pending", tenant_id, skill_id, worker_id, workflow_id,
+                 recording_id, step_seq, run_id, step_id, assignee, source_system,
+                 now, expires_at),
             )
     return task_id
 
@@ -71,12 +103,18 @@ async def wait_for_task(task_id: str, timeout_seconds: int = 300, store=None) ->
         raise TimeoutError(f"Human task {task_id} expired after {timeout_seconds}s")
 
 
-async def complete_task(task_id: str, response_data: dict, completed_by: str, store=None) -> None:
-    """Mark task completed and signal waiters.
+async def complete_task(task_id: str, response_data: dict, completed_by: str, store=None) -> bool:
+    """Mark task completed and signal waiters. Returns whether THIS call did it.
 
-    Uses WHERE status='pending' to prevent double-completion race.
+    Uses WHERE status='pending' to prevent double-completion race, and now REPORTS
+    that outcome instead of only logging it: a caller that acts on the completion
+    (the BYOT login wait resumes a parked run — ``session_resume.resolve_login_wait``)
+    must be able to tell "I cleared it" from "somebody already had", or two racing
+    captures would both think they were the one who unblocked the shift. Existing
+    callers ignore the value and are unaffected.
     """
     now = datetime.now(timezone.utc)
+    completed = False
     if store:
         from psycopg.types.json import Json
         with store._conn() as c:
@@ -87,6 +125,8 @@ async def complete_task(task_id: str, response_data: dict, completed_by: str, st
                 (Json(response_data), now, completed_by, task_id),
             )
             # If no row was updated, task was already completed/expired
-            if hasattr(cur, 'rowcount') and cur.rowcount == 0:
+            completed = not hasattr(cur, 'rowcount') or (cur.rowcount or 0) > 0
+            if not completed:
                 logger.warning("complete_task: task %s already completed/expired", task_id)
     await bus.signal(f"task:{task_id}", response_data)
+    return completed

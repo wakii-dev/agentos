@@ -35,7 +35,7 @@ def test_run_server_argv_uses_settings(monkeypatch):
 
 def test_run_server_argv_failsafe_defaults(monkeypatch):
     """A settings-import failure must NOT block the launch — fall back to literals
-    that match infra/helm/agentops-worker values.yaml (9333 / 16)."""
+    that match infra/helm/agentos-worker values.yaml (9333 / 16)."""
 
     import builtins
 

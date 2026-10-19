@@ -22,9 +22,9 @@ from .golden_base import (
 
 def _case_report_after_clean() -> GoldenCase:
     spec = {
-        "agent_id": "an_bao",
+        "skill_id": "an_bao",
         "name": "An Báo",
-        "archetype": "report",
+        "skill_type": "report",
         "mission": "Làm sạch dòng thiếu số tiền rồi xuất báo cáo CSV.",
         "inputs": [{"name": "raw", "type": "table", "source": "user"}],
         "outputs": [{"name": "report_out", "type": "table"}],
@@ -79,9 +79,9 @@ def _case_report_after_clean() -> GoldenCase:
 
 def _case_multistep_chain() -> GoldenCase:
     spec = {
-        "agent_id": "an_thu",
+        "skill_id": "an_thu",
         "name": "An Thu",
-        "archetype": "report",
+        "skill_type": "report",
         "mission": "Gộp các phần, khử trùng lặp, loại CANCELLED, rồi xuất báo cáo.",
         "inputs": [{"name": "parts", "type": "table[]", "source": "user"}],
         "outputs": [{"name": "final", "type": "table"}],
@@ -175,7 +175,7 @@ def _case_assembler_join() -> GoldenCase:
             },
         ],
     }
-    team_proposal = {"agents": [{"id": "an_lan", "name": "An Lan", "archetype": "transform"}]}
+    team_proposal = {"skills": [{"id": "an_lan", "name": "An Lan", "skill_type": "transform"}]}
 
     # Explicit DIRTY input: the sample-data generator only seeds CANCELLED/null
     # dirt behind a MERGE dedupe_key, so a transform-level VOID-drop + dedupe would
@@ -253,7 +253,7 @@ def _case_assembler_schema() -> GoldenCase:
             },
         ],
     }
-    team_proposal = {"agents": [{"id": "an_so", "name": "An Sổ", "archetype": "transform"}]}
+    team_proposal = {"skills": [{"id": "an_so", "name": "An Sổ", "skill_type": "transform"}]}
 
     def _assert(out: Any) -> None:
         df = _frame(out)

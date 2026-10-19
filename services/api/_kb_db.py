@@ -20,7 +20,7 @@ from typing import Any, Iterator, Sequence
 
 from fastapi import HTTPException
 
-logger = logging.getLogger("agentops.api.kb")
+logger = logging.getLogger("agentos.api.kb")
 
 #: Collection used when an upload does not name one (matches the ingest activity).
 DEFAULT_COLLECTION = "policy"

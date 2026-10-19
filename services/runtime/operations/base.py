@@ -1,6 +1,6 @@
-"""Operation contract + registry (agent-fidelity spec, R-03).
+"""Operation contract + registry (skill-fidelity spec, R-03).
 
-An *operation* is one parameterized, deterministic step inside an agent spec
+An *operation* is one parameterized, deterministic step inside a worker spec
 (``merge`` / ``transform`` / ``reconcile`` / ``detect`` / ``report`` / ``fetch``).
 The interpreter (``services/runtime/specs/interpreter.py``) resolves each
 operation's ``input_ref`` to a concrete table (or tables), then dispatches to the
@@ -42,22 +42,46 @@ OpOutput = Any  # pd.DataFrame | ReportArtifact
 
 
 class SessionNotBoundError(OperationError):
-    """A browser-recording / live fetch op has NO login session bound to its agent.
+    """A browser-recording / live fetch op has NO login session bound to its worker.
 
     DETERMINISTIC and fail-closed: no retry can conjure a missing run-start binding —
-    the user must bind / re-authenticate a session for the agent. Subclassing
+    the user must bind / re-authenticate a session for the worker. Subclassing
     ``OperationError`` makes ``_is_deterministic_spec_error`` (workflow.py) mark it
     ``non_retryable``, so the run fails in SECONDS instead of retry-storming for many
     minutes (the "run sat in 'Đang chạy' for 30+ min then failed" bug). Carries
-    ``agent_id`` + ``recording_id`` so the failed-run UI can offer a targeted
+    ``worker_id`` + ``recording_id`` so the failed-run UI can offer a targeted
     "create + bind a login session for THIS step" call-to-action.
     """
 
     def __init__(self, message: str, *, op_id: str | None = None,
-                 agent_id: str | None = None, recording_id: str | None = None) -> None:
-        self.agent_id = agent_id
+                 worker_id: str | None = None, recording_id: str | None = None) -> None:
+        self.worker_id = worker_id
         self.recording_id = recording_id
         super().__init__(message, op_id=op_id, kind="fetch")
+
+
+class AwaitingLoginError(SessionNotBoundError):
+    """The runner has no LIVE login session of their OWN — resolvable by one action.
+
+    Spec ``docs/specs/v3-teach-byot.html`` O-5. Distinct from its parent on purpose:
+    ``SessionNotBoundError`` means "this step has no session bound at all" (a wiring
+    gap an admin fixes), while this means "the session exists but belongs to somebody
+    else / has expired, and the ONE person who can fix it is the person this run acts
+    for". The shift therefore does not end — it parks in ``awaiting_login`` until that
+    person logs in (``session_resume``).
+
+    Why a separate CLASS and not a flag on the parent: Temporal preserves only the
+    failure's TYPE NAME and message across the activity boundary
+    (``ApplicationError(str(exc), type=type(exc).__name__)`` in ``workflow.py``), so
+    the class name is the only reliable way for the deterministic workflow body to
+    tell "wait for a login" apart from "fail the run" — matching on message text
+    would break the first time the copy is reworded.
+
+    Staying a subclass keeps every existing consumer correct without a change:
+    ``_is_deterministic_spec_error`` still marks it ``non_retryable`` (surface in
+    seconds, no retry storm — the wait is the workflow's job, not the retry policy's),
+    and the run page still classifies it as a SESSION failure with a login CTA.
+    """
 
 
 class UnknownOperationKind(OperationError):

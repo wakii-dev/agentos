@@ -1,0 +1,125 @@
+{
+  "_comment": "Bảng gộp nhân viên số cho big-bang v2 → v3 (spec v3-v2-parity D-1/D-2, B duyệt 2026-10-17). DATA, không phải code: services/runtime/workforce_seed/v2_import đọc file này. Luật đọc từ trên xuống, luật đầu tiên khớp thắng.",
+  "skip": [
+    {
+      "why": "workflow kiểm thử / bản chạy thử (AD-1, OQ-2)",
+      "name_regex": "(?i)(\\[TEST|claude test|^a\\[TEST)"
+    },
+    {
+      "why": "demo đa miền không có bước",
+      "domain_in": [
+        "cross_domain_demo"
+      ]
+    },
+    {
+      "why": "đã lưu trữ trên v2",
+      "status_in": [
+        "archived"
+      ]
+    }
+  ],
+  "workers": [
+    {
+      "worker_id": "wk_fs_tax",
+      "display_name": "An Thuế",
+      "tenant": "fptshop",
+      "domain_in": [
+        "finance"
+      ],
+      "name_regex": "(?i)(tax|thuế|einvoice|hoá đơn|hóa đơn)",
+      "description": "Nhân viên số đối soát thuế và hoá đơn điện tử của FPTShop.",
+      "owner_role": "finance.tax_lead"
+    },
+    {
+      "worker_id": "wk_fs_analytics",
+      "display_name": "An Phân Tích",
+      "tenant": "fptshop",
+      "domain_in": [
+        "finance"
+      ],
+      "name_regex": "(?i)^usecase",
+      "description": "Nhân viên số phân tích giá, tỷ giá, tồn kho và chất lượng dữ liệu của FPTShop.",
+      "owner_role": "finance.operator"
+    },
+    {
+      "worker_id": "wk_fs_recon",
+      "display_name": "An Đối Soát",
+      "tenant": "fptshop",
+      "domain_in": [
+        "finance"
+      ],
+      "description": "Nhân viên số đối soát ngân hàng và thanh toán của FPTShop.",
+      "owner_role": "finance.operator"
+    },
+    {
+      "worker_id": "wk_fs_hr",
+      "display_name": "An Công",
+      "tenant": "fptshop",
+      "domain_in": [
+        "hr"
+      ],
+      "description": "Nhân viên số giờ công, tăng ca và sắp ca của FPTShop.",
+      "owner_role": "finance.operator"
+    },
+    {
+      "worker_id": "wk_fs_legal",
+      "display_name": "An Pháp Chế",
+      "tenant": "fptshop",
+      "domain_in": [
+        "legal"
+      ],
+      "description": "Nhân viên số rà soát hợp đồng của FPTShop.",
+      "owner_role": "finance.operator"
+    },
+    {
+      "worker_id": "wk_fs_ops",
+      "display_name": "An Vận Hành",
+      "tenant": "fptshop",
+      "domain_in": [
+        "ops",
+        "operations",
+        "support",
+        "customer_service",
+        "ecommerce",
+        "unknown"
+      ],
+      "description": "Nhân viên số vận hành, KPI và chăm sóc khách hàng của FPTShop.",
+      "owner_role": "finance.operator"
+    },
+    {
+      "worker_id": "wk_lc_recon",
+      "display_name": "An Đối Soát LC",
+      "tenant": "long_chau",
+      "domain_in": [
+        "finance",
+        "longchau"
+      ],
+      "description": "Nhân viên số đối soát doanh thu, tiền mặt, thuế, COD và ví điện tử của Long Châu.",
+      "owner_role": "finance.operator"
+    },
+    {
+      "worker_id": "wk_lc_ops",
+      "display_name": "An Ca LC",
+      "tenant": "long_chau",
+      "domain_in": [
+        "hr",
+        "customer_service",
+        "unknown"
+      ],
+      "description": "Nhân viên số sắp ca và KPI của Long Châu.",
+      "owner_role": "finance.operator"
+    }
+  ],
+  "system_agents": [
+    "__governance__",
+    "workflow_runtime",
+    "workflow_runtime_default",
+    "enterprise_orchestrator_default"
+  ],
+  "skill_spec_enum_values": {
+    "_comment": "Giá trị enum đổi tên trong skill spec (v2 → v3, ADR-0058: node 'agent' ⇒ 'skill'). Áp cho mọi phần tử của mảng.",
+    "inputs[].source": {
+      "agent": "skill"
+    }
+  }
+}

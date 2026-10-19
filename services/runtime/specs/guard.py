@@ -32,7 +32,7 @@ import logging
 import re
 from typing import Any
 
-logger = logging.getLogger("agentops.runtime.guard")
+logger = logging.getLogger("agentos.runtime.guard")
 
 # Bind the expr evaluator at MODULE LOAD (not lazily at call time). ``guard`` is
 # imported by ``workflow.py`` under ``workflow.unsafe.imports_passed_through()``, so
@@ -146,23 +146,88 @@ def eval_guard(expr: str | None, vars_: dict, *, default: bool) -> bool:
     Empty/``None`` guard → ``default`` (the caller's "no guard" verdict). Otherwise
     resolve names then evaluate the (compound-capable) boolean via ``expr_engine``;
     on ANY evaluation error return ``default`` and log a structured warning (parity
-    with both engines' prior except→fallback)."""
+    with both engines' prior except→fallback).
+
+    Uses the MODULE-SCOPE ``expr_engine`` binding (imported once at the top, exactly
+    like :func:`eval_guard_tristate`). It used to import lazily here, which the
+    Temporal workflow sandbox blocks: inside a workflow every guard then logged
+    "expr_engine unavailable" and returned ``default=False``, so a guarded step was
+    SILENTLY skipped (Golden 2 saw a leave request report "balance insufficient"
+    while the balance was 7 of 1 day). A lazy import in sandboxed code is not an
+    optimisation, it is a trapdoor."""
     if not expr or not str(expr).strip():
         return default
-    try:
-        from .expr_engine import ExprError, evaluate_bool
-    except Exception:  # noqa: BLE001 - expr_engine import must never crash a run
+    if _evaluate_bool is None:  # expr_engine genuinely unavailable
         logger.warning("guard: expr_engine unavailable; expr %r → default %s", expr, default)
         return default
     try:
         rewritten = _rewrite(str(expr), vars_)
-        return bool(evaluate_bool(rewritten))
-    except ExprError as exc:
+        return bool(_evaluate_bool(rewritten))
+    except _ExprError as exc:
         logger.warning("guard: invalid/unsafe expr %r → default %s (%s)", expr, default, exc)
         return default
     except Exception as exc:  # noqa: BLE001 - any resolution/eval error fails safe
         logger.warning("guard: eval error for %r → default %s (%s)", expr, default, exc)
         return default
+
+
+#: ``workflow.patched`` id of the P1-11 shared compound-correct evaluator. Spelled
+#: here because :func:`select_guard` is now the one place that reads it.
+SHARED_GUARD_PATCH = "shared-guard-evaluator-v1"
+#: ``workflow.patched`` id of the fail-loud verdict added by :func:`eval_guard_strict`.
+GUARD_STRICT_PATCH = "guard-unevaluable-fails-loud-v1"
+
+
+def select_guard(patched: Any, *, shared: Any, legacy: Any, raise_with: Any) -> Any:
+    """Pick the ``(expr, vars_) -> bool`` guard evaluator for ONE run.
+
+    Why this lives here and not in ``workflow.py``: turning an unevaluable guard
+    from "skip the step" into "fail the run" CHANGES THE COMMAND STREAM, so it
+    needs a ``workflow.patched`` gate like every other such change in the engine
+    (``shared-guard-evaluator-v1``, ``fail-loud-missing-ref-v1``,
+    ``barrier-guard-failclosed-v1``, ``run-degraded-on-declared-skip-v1``).
+    Without the gate, a run that was in flight across the deploy replays a step it
+    had SKIPPED and now raises instead — a non-deterministic replay, i.e. the
+    hazard the gate exists to prevent. ``workflow.py`` sits exactly on its size
+    ratchet (rules.md §6.2), so the decision is expressed here and called in one
+    line there — the same shape ``specs/run_terminal.py`` uses for F-2.
+
+    ``patched`` is injected (``workflow.patched``) so this module keeps importing
+    nothing from Temporal; ``raise_with`` is the caller's exception factory.
+    Order matters: the newest gate is asked FIRST, so a replay that lacks it falls
+    back to the verdict its own history recorded.
+    """
+    if patched(GUARD_STRICT_PATCH):
+        def _strict(expr: str | None, vars_: dict) -> bool:
+            return eval_guard_strict(expr, vars_, raise_with=raise_with)
+        return _strict
+    return shared if patched(SHARED_GUARD_PATCH) else legacy
+
+
+def eval_guard_strict(expr: str | None, vars_: dict, *, raise_with: Any) -> bool:
+    """Evaluate a guard for an EFFECTFUL step: unevaluable ⇒ raise, never "skip".
+
+    Reached only for a run started after :data:`GUARD_STRICT_PATCH` (see
+    :func:`select_guard`); an in-flight run keeps the lenient verdict on replay.
+
+    ``eval_guard(default=False)`` is the right answer for an optional branch, but
+    the WRONG one for the step that does the work: "I could not tell" became "do
+    not file the ticket", and the run reported a business reason that was not
+    true. Control barriers already refuse to guess (``eval_guard_tristate`` →
+    ``None`` = enforce); this gives the same honesty to the generic branch.
+
+    ``raise_with`` is the exception factory the caller needs (the engine passes
+    Temporal's ``ApplicationError``, so the run fails TERMINALLY instead of
+    retrying the workflow task forever) — this module stays free of any Temporal
+    import.
+    """
+    verdict = eval_guard_tristate(expr, vars_)
+    if verdict is None:
+        raise raise_with(
+            f"GUARD_UNEVALUABLE: {expr!r} could not be evaluated — refusing to "
+            "skip the step silently",
+            type="GuardUnevaluable", non_retryable=True)
+    return verdict
 
 
 def eval_guard_tristate(expr: str | None, vars_: dict) -> bool | None:
@@ -196,4 +261,6 @@ def eval_guard_tristate(expr: str | None, vars_: dict) -> bool | None:
         return None
 
 
-__all__ = ["eval_guard", "eval_guard_tristate", "neutralize_fallbacks"]
+__all__ = ["GUARD_STRICT_PATCH", "SHARED_GUARD_PATCH", "eval_guard",
+           "eval_guard_strict", "eval_guard_tristate", "neutralize_fallbacks",
+           "select_guard"]

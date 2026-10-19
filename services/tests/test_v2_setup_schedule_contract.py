@@ -43,22 +43,31 @@ def test_v2_monthly_schedule_is_converted_before_shared_handler(monkeypatch):
     assert body.schedule == "mỗi tháng lúc 07:00"
 
 
-def test_v2_activate_monthly_schedule_is_converted_before_v1_handler(monkeypatch):
-    from services.api import routes_v2_setup_build, routes_teams_activate, _v2_workflow_presentation
+def test_v2_activate_monthly_schedule_and_owner_reach_the_teach_door(monkeypatch):
+    """Facade chuyển tiếp lịch đã quy đổi **và** chủ sở hữu tới cửa dạy việc.
 
-    body = routes_teams_activate.ActivateBody(
+    Cửa duy nhất là ``routes_teach.activate_taught_workflow`` (O-7): nó mới bắt
+    buộc + xác thực ``worker_id``. ``with_v2_monthly_schedule`` dùng
+    ``model_copy``, nên test này cũng ghim việc bản sao KHÔNG đánh rơi
+    ``worker_id`` trên đường đi (nuốt chủ ⇒ quy trình vô chủ ⇒ đỏ)."""
+    from services.api import routes_v2_setup_build, routes_teach, _v2_workflow_presentation
+
+    body = routes_teach.TeachActivateBody(
         schedule="mỗi tháng lúc 07:00", schedule_mode="auto", workflow_name="Sales",
+        worker_id="wk_chu_so_huu",
     )
     seen = {}
 
     async def fake_activate(_session_id, forwarded, _principal):
         seen["schedule"] = forwarded.schedule
+        seen["worker_id"] = forwarded.worker_id
         return {"ok": True, "data": {"workflow_id": "wf_123"}}
 
-    monkeypatch.setattr(routes_teams_activate, "activate", fake_activate)
+    monkeypatch.setattr(routes_v2_setup_build, "activate_taught_workflow", fake_activate)
     monkeypatch.setattr(_v2_workflow_presentation, "setup_presentation", lambda *_: ({}, {"overview": "x", "steps": []}))
     monkeypatch.setattr(_v2_workflow_presentation, "save_snapshot", lambda *_: None)
     asyncio.run(routes_v2_setup_build.v2_activate("s1", body, SimpleNamespace(username="user")))
 
     assert seen["schedule"] == "0 7 1 * *"
+    assert seen["worker_id"] == "wk_chu_so_huu"
     assert body.schedule == "mỗi tháng lúc 07:00"

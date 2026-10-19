@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-# PG-only harness: do NOT pop AGENTOPS_DB_URL at module scope — that would unset
+# PG-only harness: do NOT pop AGENTOS_DB_URL at module scope — that would unset
 # the per-test PostgreSQL clone at COLLECTION time and break sibling app imports.
 # DB tests take the ``pg_store`` fixture (a real, per-test-isolated PostgreSQL clone)
 # rather than ``Store()`` — the conftest's per-test flip clone is overridden back to
@@ -15,19 +15,18 @@ import pytest
 # isolated (the established pattern from test_ma4_governance).
 
 
-def _seed_agent(store, agent_id, archetype="action"):
-    """Seed the agents FK parent (agent_invocations.agent_id → agents, RESTRICT)."""
+def _seed_worker(store, worker_id, skill_type="action"):
+    """Seed the workers FK parent (worker_invocations.worker_id → workers, RESTRICT)."""
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-            "ON CONFLICT (agent_id) DO NOTHING",
-            (agent_id, archetype),
+            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            (worker_id,),
         )
 
 
 def _seed_run(store, run_id, wf_id="wf"):
-    """Seed workflows + runs FK parents so agent_invocations.run_id → runs (SET
+    """Seed workflows + runs FK parents so worker_invocations.run_id → runs (SET
     NULL) and contributions.run_id → runs are satisfied on real PostgreSQL."""
     with store._conn() as c:
         store._exec(
@@ -46,22 +45,22 @@ def _seed_run(store, run_id, wf_id="wf"):
 
 
 def _make_spec(**overrides):
-    from services.runtime.agents.registry import AgentSpec, Capability
+    from services.runtime.workers.registry import Worker, Capability
     defaults = {
-        "agent_id": "test_agent",
+        "worker_id": "test_worker",
         "kind": "transform",
         "capabilities": [Capability(name="transform", description="test")],
         "risk_level": "normal",
     }
     defaults.update(overrides)
-    return AgentSpec(**defaults)
+    return Worker(**defaults)
 
 
 def _make_ctx(**overrides):
-    from services.runtime.agents.runtime import AgentContext
+    from services.runtime.workers.runtime import WorkerContext
     defaults = {"run_id": "run_001", "task_id": "task_001", "attempt": 1, "workspace": "/tmp"}
     defaults.update(overrides)
-    return AgentContext(**defaults)
+    return WorkerContext(**defaults)
 
 
 # ── Test 14: Fail-closed risky — missing approval ──────────────────────────
@@ -74,31 +73,31 @@ def test_risky_missing_approval(pg_store):
     human approval. To exercise the *approval* leg we must satisfy the
     earlier preconditions first.
     """
-    from services.runtime.agents.runtime import AgentRuntime, _compute_invocation_id
+    from services.runtime.workers.runtime import WorkerRuntime, _compute_invocation_id
 
     store = pg_store
-    runtime = AgentRuntime(store=store)
+    runtime = WorkerRuntime(store=store)
     spec = _make_spec(risk_level="risky_action")
     ctx = _make_ctx()
 
     inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
-    # FK parents enforced on PG: runs (for the audit/invocation), agents (RESTRICT),
-    # and the agent_invocations row that policy_decisions.invocation_id references.
+    # FK parents enforced on PG: runs (for the audit/invocation), workers (RESTRICT),
+    # and the worker_invocations row that policy_decisions.invocation_id references.
     _seed_run(store, ctx.run_id)
-    _seed_agent(store, spec.agent_id)
+    _seed_worker(store, spec.worker_id)
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, task_id, "
+            "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, task_id, "
             "attempt, status) VALUES (?, ?, ?, ?, ?, 'running') "
             "ON CONFLICT (invocation_id) DO NOTHING",
-            (inv_id, spec.agent_id, ctx.run_id, ctx.task_id, ctx.attempt),
+            (inv_id, spec.worker_id, ctx.run_id, ctx.task_id, ctx.attempt),
         )
         # Pre-condition 1: pre-action audit row.
         store._exec(
             c,
             "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
-            "VALUES (?, 'agent.pre_action', '{}', ?)",
+            "VALUES (?, 'worker.pre_action', '{}', ?)",
             (ctx.run_id, store._now()),
         )
         # Pre-condition 2: policy_decision (a non-deny effect is acceptable, deny is
@@ -136,7 +135,7 @@ def test_correlation_id_ws_header():
 # ── Test 16: Cross-process correlation_id — /finish reconciles ──────────────
 
 def test_correlation_finish_reconciles(tmp_path):
-    """POST /finish reconciles agent_invocations row."""
+    """POST /finish reconciles worker_invocations row."""
     from fastapi.testclient import TestClient
     from uuid import uuid4
 
@@ -152,25 +151,25 @@ def test_correlation_finish_reconciles(tmp_path):
 
         inv_id = f"test_inv_{uuid4().hex[:12]}"
         with _store._conn() as c:
-            # agent_invocations.agent_id has an FK → agents (enforced on PG;
-            # SQLite leaves it unenforced). Seed the referenced agent first.
+            # worker_invocations.worker_id has an FK → workers (enforced on PG;
+            # SQLite leaves it unenforced). Seed the referenced worker first.
             _store._exec(
                 c,
-                "INSERT INTO agents (agent_id, archetype) VALUES ('test', 'tax_calc') "
-                "ON CONFLICT (agent_id) DO NOTHING",
+                "INSERT INTO workers (worker_id) VALUES ('test') "
+                "ON CONFLICT (worker_id) DO NOTHING",
                 (),
             )
             _store._exec(
                 c,
-                "INSERT INTO agent_invocations "
-                "(invocation_id, agent_id, run_id, task_id, attempt, status, started_at) "
+                "INSERT INTO worker_invocations "
+                "(invocation_id, worker_id, run_id, task_id, attempt, status, started_at) "
                 "VALUES (?, 'test', NULL, 'task_1', 1, 'running', ?) "
                 "ON CONFLICT (invocation_id) DO NOTHING",
                 (inv_id, _store._now()),
             )
 
         resp = client.post(
-            f"/internal/agent-invocations/{inv_id}/finish",
+            f"/internal/worker-invocations/{inv_id}/finish",
             json={"output": {"done": True}, "evidence_refs": [], "correlation_id": "c1"},
             headers={"Authorization": f"Bearer {token}"},
         )
@@ -179,7 +178,7 @@ def test_correlation_finish_reconciles(tmp_path):
 
         with _store._conn() as c:
             row = _store._fetchone(
-                c, "SELECT status FROM agent_invocations WHERE invocation_id=?", (inv_id,)
+                c, "SELECT status FROM worker_invocations WHERE invocation_id=?", (inv_id,)
             )
         assert row is not None
         r = dict(row)
@@ -199,7 +198,7 @@ def test_retry_same_invocation_cached(pg_store):
     adapter is NOT re-invoked (idempotent), but the value handed back equals the
     first computed output, so a downstream step reading it sees real data.
     """
-    from services.runtime.agents.runtime import AgentRuntime, _compute_invocation_id
+    from services.runtime.workers.runtime import WorkerRuntime, _compute_invocation_id
     from services.runtime.activities import REGISTRY
 
     call_count = [0]
@@ -212,8 +211,8 @@ def test_retry_same_invocation_cached(pg_store):
     try:
         store = pg_store
         _seed_run(store, "run_001")
-        _seed_agent(store, "test_agent")
-        runtime = AgentRuntime(store=store)
+        _seed_worker(store, "test_worker")
+        runtime = WorkerRuntime(store=store)
         spec = _make_spec()
         ctx = _make_ctx()
         inputs = {"_adapter_type": "activity", "_activity_name": "_test_count"}
@@ -237,7 +236,7 @@ def test_retry_same_invocation_cached(pg_store):
         inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
         with store._conn() as c:
             row = store._fetchone(
-                c, "SELECT output_json FROM agent_invocations WHERE invocation_id=?",
+                c, "SELECT output_json FROM worker_invocations WHERE invocation_id=?",
                 (inv_id,))
         assert row is not None
         import json as _json
@@ -255,8 +254,8 @@ def test_cache_hit_null_output_json_reruns(pg_store):
     re-persist) rather than returning an empty/sentinel result that downstream
     would treat as data. Data-preserving by construction.
     """
-    from services.runtime.agents.runtime import (
-        AgentRuntime, AgentContext, _compute_invocation_id,
+    from services.runtime.workers.runtime import (
+        WorkerRuntime, WorkerContext, _compute_invocation_id,
     )
     from services.runtime.activities import REGISTRY
 
@@ -269,22 +268,22 @@ def test_cache_hit_null_output_json_reruns(pg_store):
     REGISTRY["_test_legacy"] = _counting_activity
     try:
         store = pg_store
-        runtime = AgentRuntime(store=store)
+        runtime = WorkerRuntime(store=store)
         spec = _make_spec()
-        ctx = AgentContext(run_id="run_legacy", task_id="task_legacy", attempt=1, workspace="/tmp")
+        ctx = WorkerContext(run_id="run_legacy", task_id="task_legacy", attempt=1, workspace="/tmp")
         inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
-        # FK parents: the legacy row's agent_id='legacy' + run_id, and the agent
-        # spec.agent_id used by the re-run's invocation start.
+        # FK parents: the legacy row's worker_id='legacy' + run_id, and the worker
+        # spec.worker_id used by the re-run's invocation start.
         _seed_run(store, ctx.run_id)
-        _seed_agent(store, "legacy")
-        _seed_agent(store, spec.agent_id)
+        _seed_worker(store, "legacy")
+        _seed_worker(store, spec.worker_id)
 
         # Simulate a legacy SUCCEEDED row: status=succeeded but output_json NULL.
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO agent_invocations "
-                "(invocation_id, agent_id, run_id, task_id, attempt, status, "
+                "INSERT INTO worker_invocations "
+                "(invocation_id, worker_id, run_id, task_id, attempt, status, "
                 "output_hash, output_json, started_at, finished_at) "
                 "VALUES (?, 'legacy', ?, ?, 1, 'succeeded', 'deadbeef', NULL, ?, ?)",
                 (inv_id, ctx.run_id, ctx.task_id, store._now(), store._now()),
@@ -299,7 +298,7 @@ def test_cache_hit_null_output_json_reruns(pg_store):
         # output_json is now persisted (self-healed the legacy row on re-run).
         with store._conn() as c:
             row = store._fetchone(
-                c, "SELECT output_json FROM agent_invocations WHERE invocation_id=?",
+                c, "SELECT output_json FROM worker_invocations WHERE invocation_id=?",
                 (inv_id,))
         import json as _json
         assert _json.loads(dict(row)["output_json"]) == {"computed": 1}
@@ -316,7 +315,7 @@ def test_at_least_once_retry_preserves_fetch_rows(pg_store):
     the idempotency cache and must hand the SAME N rows back so a downstream
     reconciliation step operates on real data, never on an empty sentinel.
     """
-    from services.runtime.agents.runtime import AgentRuntime
+    from services.runtime.workers.runtime import WorkerRuntime
     from services.runtime.activities import REGISTRY
 
     fetched_rows = [{"invoice": f"INV-{i:03d}", "amount": i * 100} for i in range(17)]
@@ -328,8 +327,8 @@ def test_at_least_once_retry_preserves_fetch_rows(pg_store):
     try:
         store = pg_store
         _seed_run(store, "run_fetch")
-        _seed_agent(store, "test_agent")
-        runtime = AgentRuntime(store=store)
+        _seed_worker(store, "test_worker")
+        runtime = WorkerRuntime(store=store)
         spec = _make_spec()
         ctx = _make_ctx(run_id="run_fetch", task_id="fetch_invoices")
         inputs = {"_adapter_type": "activity", "_activity_name": "_test_fetch"}
@@ -353,7 +352,7 @@ def test_at_least_once_retry_preserves_fetch_rows(pg_store):
 
 def test_deterministic_invocation_id():
     """invocation_id is sha256(run_id:task_id:attempt)[:32]."""
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     inv = _compute_invocation_id("run_abc", "task_xyz", 1)
     expected = hashlib.sha256(b"run_abc:task_xyz:1").hexdigest()[:32]
@@ -372,7 +371,7 @@ def test_deterministic_invocation_id():
 
 def test_idempotency_keys_per_entity(pg_store):
     """Resubmit 37 invoices, retry only re-tries pending 17."""
-    from services.runtime.agents.idempotency import (
+    from services.runtime.workers.idempotency import (
         compute_key, register_pending, mark_succeeded, check_existing,
     )
 

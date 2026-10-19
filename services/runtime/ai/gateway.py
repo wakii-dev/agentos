@@ -38,7 +38,7 @@ from .injection_defense import defended_prompt
 from .llm_cost import estimate_cost_usd
 from .redactor import PolicyRegistry, RedactionPolicy, Redactor, TokenMap, UnknownPolicyError
 
-logger = logging.getLogger("agentops.ai.gateway")
+logger = logging.getLogger("agentos.ai.gateway")
 
 # The shared "capture / spec" redaction policy (mask identity, keep de-identified
 # amounts). Most capture-side features use exactly this; resolving it here removes

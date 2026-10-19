@@ -30,8 +30,8 @@ model's raw ``block`` label is refined to the policy's per-category action
 that names no valid policy category fails closed to ``category="unknown"`` (T-14 —
 never softened to allow).
 
-Every decision increments ``agentops_guard_decision_total`` + observes
-``agentops_guard_seconds``; errors increment ``agentops_guard_errors_total``; a
+Every decision increments ``agentos_guard_decision_total`` + observes
+``agentos_guard_seconds``; errors increment ``agentos_guard_errors_total``; a
 non-allow decision writes a REDACTED ``guard_event`` row (:mod:`.events`).
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ from .policy_store import get_guard_policy
 from .prompt import build_input_prompt, build_output_prompt, parse_guard_verdict
 from .retry import CODE_RETRY_ATTEMPT, CODE_RETRY_RECOVERED, is_transient_connection
 
-logger = logging.getLogger("agentops.runtime.ai.guard.engine")
+logger = logging.getLogger("agentos.runtime.ai.guard.engine")
 
 #: Short cap — a one-line ``{"label","category"}`` verdict needs very few tokens.
 _GUARD_MAX_TOKENS = 32
@@ -239,7 +239,7 @@ _RETRY_BACKOFF_MAX_S = 0.3
 
 
 def _bump_guard_error(code: str) -> None:
-    """Count one ``agentops_guard_errors_total{code=…}`` event — best-effort, so
+    """Count one ``agentos_guard_errors_total{code=…}`` event — best-effort, so
     observability can never break a verdict (same posture as :func:`_finalize`)."""
     try:
         from ..metrics import GUARD_ERRORS
@@ -310,7 +310,7 @@ def _apply_policy_action(policy: dict, label: str, category: str) -> tuple[str, 
     attributable to any rule the company wrote — but a safety verdict is NEVER
     softened to allow, so it fails CLOSED to ``("block", "unknown")`` (the surface
     shows its generic refusal) and is counted
-    ``agentops_guard_errors_total{code="unattributed_block"}`` for observability. A
+    ``agentos_guard_errors_total{code="unattributed_block"}`` for observability. A
     known category maps to its configured action (``block`` / ``escalate`` — e.g.
     ``self_harm`` → ``escalate`` — or an admin ``allow`` override; a missing/invalid
     action fails closed to ``block``). Parse FAILURES never reach here (they fail

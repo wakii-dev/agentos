@@ -10,8 +10,8 @@ import json
 import logging
 
 from .bus import bus
-from .agents.runtime import _compute_invocation_id
-from .agent_observability import enrich_governance_span
+from .workers.runtime import _compute_invocation_id
+from .worker_observability import enrich_governance_span
 
 logger = logging.getLogger(__name__)
 
@@ -114,16 +114,16 @@ def evaluate_and_maybe_auto_approve(executor, step, ctx, *, approver_role: str,
 
 
 async def handle_governance_gate(executor, step, ctx, RunStatus) -> dict:
-    """Handle governance_gate step — invokes GovernanceAgent for real PolicyDecision."""
-    from .agents.governance_agent import GovernanceAgent
-    from .agents.registry import agent_registry
-    from .agents.runtime import AgentContext as ACtx
+    """Handle governance_gate step — invokes GovernanceWorker for real PolicyDecision."""
+    from .workers.governance_worker import GovernanceWorker
+    from .workers.registry import worker_registry
+    from .workers.runtime import WorkerContext as ACtx
 
-    spec = agent_registry.lookup("governance_finance_v1")
+    spec = worker_registry.lookup("governance_finance_v1")
     if spec is None:
-        from .agents.bootstrap_finance import register_finance_agents
-        register_finance_agents(agent_registry)
-        spec = agent_registry.lookup("governance_finance_v1")
+        from .workers.bootstrap_finance import register_finance_workers
+        register_finance_workers(worker_registry)
+        spec = worker_registry.lookup("governance_finance_v1")
 
     # Single source of truth for the policy dir (config-driven, env-overridable) —
     # the SAME dir the Temporal engine's ``policy_evaluate`` / ``governance_decide``
@@ -135,7 +135,7 @@ async def handle_governance_gate(executor, step, ctx, RunStatus) -> dict:
     # gate, AND it diverged from the Temporal engine's repo-root resolution.
     from services.api.config import get_policies_dir
     policies_dir = get_policies_dir()
-    agent = GovernanceAgent(store=executor.store, policies_dir=policies_dir)
+    worker = GovernanceWorker(store=executor.store, policies_dir=policies_dir)
 
     invocation_id = _compute_invocation_id(ctx.run_id, step.id, 1)
     # Policy context = the gate's RESOLVED declared inputs (parity with the Temporal
@@ -155,24 +155,24 @@ async def handle_governance_gate(executor, step, ctx, RunStatus) -> dict:
     # Drop any ``_``-prefixed private keys that slipped through (defense-in-depth).
     policy_context = {k: v for k, v in policy_context.items()
                       if not str(k).startswith("_")}
-    agent_ctx = ACtx(
+    worker_ctx = ACtx(
         run_id=ctx.run_id, task_id=step.id, attempt=1,
         workflow_id=ctx.vars.get("workflow_id", ""),
         invocation_id=invocation_id,
         policy_context=policy_context,
     )
     inputs = {"policy": step.policy or "", "action": step.action or ""}
-    result = await agent.execute(spec, agent_ctx, inputs)
+    result = await worker.execute(spec, worker_ctx, inputs)
 
     enrich_governance_span(ctx.vars.get("_otel_step_span"), decision=result.outputs)
 
-    # Insert accountable contribution for governance agent
+    # Insert accountable contribution for governance worker
     try:
         with executor.store._conn() as c:
             executor.store._exec(
                 c,
                 "INSERT INTO contributions "
-                "(run_id, step_id, invocation_id, agent_id, role, action, "
+                "(run_id, step_id, invocation_id, worker_id, role, action, "
                 "evidence_uri, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (ctx.run_id, step.id, invocation_id, "governance_finance_v1",
                  "accountable", step.id,
@@ -228,7 +228,7 @@ async def handle_governance_gate(executor, step, ctx, RunStatus) -> dict:
         approver_role = result.outputs.get("accountable_role", "finance.tax_lead")
         # Governance-policy enforcement (shared evaluate): resolve amount_expr →
         # auto-approve below threshold, or create with required_approvers/escalated
-        # and wait for a TERMINAL decision. (The agent already chose to escalate;
+        # and wait for a TERMINAL decision. (The worker already chose to escalate;
         # the platform policy can still auto-approve a small amount or demand a
         # quorum of approvers.)
         auto_approved, approval_id, _eff = evaluate_and_maybe_auto_approve(
@@ -251,7 +251,7 @@ async def handle_governance_gate(executor, step, ctx, RunStatus) -> dict:
                 executor.store._exec(
                     c,
                     "INSERT INTO contributions "
-                    "(run_id, step_id, invocation_id, agent_id, role, action, "
+                    "(run_id, step_id, invocation_id, worker_id, role, action, "
                     "evidence_uri, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (ctx.run_id, step.id, invocation_id, "human_approver",
                      "reviewer", step.id,
@@ -344,7 +344,7 @@ async def handle_approval(executor, wf, step, ctx, RunStatus) -> dict:
     if decision.get("status") == "approved" and step.on_approve:
         fn = get_activity(step.on_approve.activity)
         inputs = executor._resolve_value(step.on_approve.inputs, ctx.vars)
-        # W6 / OQ-3 — EMIT the ``agent.pre_action`` audit BEFORE the gated
+        # W6 / OQ-3 — EMIT the ``worker.pre_action`` audit BEFORE the gated
         # on_approve dispatch. This branch is the An Long live path
         # (resubmit_invoices / resubmit.einvoice): the risk gate below runs the
         # FULL _enforce_risky_preconditions chain, which dead-BLOCKS on a missing
@@ -354,14 +354,14 @@ async def handle_approval(executor, wf, step, ctx, RunStatus) -> dict:
         # the chain; a non-risky capability no-ops inside the evaluator. Parity
         # with the Temporal body's on_approve emit.
         if step.on_approve.capability:
-            from .agents.pre_action import evaluate_pre_action
-            from .agents.registry import agent_registry
+            from .workers.pre_action import evaluate_pre_action
+            from .workers.registry import worker_registry
 
             verdict = evaluate_pre_action(
-                executor.store, agent_registry,
+                executor.store, worker_registry,
                 run_id=ctx.run_id, step_id=step.id,
                 capability=step.on_approve.capability,
-                agent_id="", action=step.on_approve.activity)
+                worker_id="", action=step.on_approve.activity)
             if verdict.blocked:
                 # Defensive fail-closed: an approved decision without a terminal
                 # approved row in the store (should not happen — the API decides
@@ -372,12 +372,12 @@ async def handle_approval(executor, wf, step, ctx, RunStatus) -> dict:
                     "pre_action blocked: risky_action requires approval clearance")
         # MR-E (P0) RISK GATE ON THE on_approve DISPATCH. The on_approve branch
         # dispatches a SEPARATE protected activity (the roster's only risky_action
-        # agent — resubmit_invoices / capability resubmit.einvoice — posts to the
+        # worker — resubmit_invoices / capability resubmit.einvoice — posts to the
         # live CQT portal). The generic-branch gate in executor.py NEVER runs for
         # this branch, so without gating here the dev engine runs the side effect
         # un-governed. Gate it under its OWN capability (parity with the Temporal
         # worker, which now resolves api_einvoice_resubmit via the threaded
-        # _capability and runs AgentRuntime.invoke's policy gate +
+        # _capability and runs WorkerRuntime.invoke's policy gate +
         # _enforce_risky_preconditions). Fail-closed: a blocked verdict raises so
         # the step records failed and the side effect NEVER runs. The just-granted
         # human approval resolves the require_human precondition; a deny policy

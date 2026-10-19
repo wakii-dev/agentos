@@ -9,8 +9,8 @@ from unittest.mock import patch, AsyncMock
 import pytest
 
 # PG-only harness: DB tests take the per-test-isolated ``pg_store`` fixture; the seed
-# helpers create the FK parents real PostgreSQL enforces (workflows→runs, agents→
-# agent_invocations.agent_id RESTRICT, agent_invocations→policy_decisions.invocation_id)
+# helpers create the FK parents real PostgreSQL enforces (workflows→runs, workers→
+# worker_invocations.worker_id RESTRICT, worker_invocations→policy_decisions.invocation_id)
 # that the old SQLite TestStore ignored.
 
 
@@ -20,35 +20,34 @@ def _seed_workflow(store, wf_id):
                        "ON CONFLICT (id) DO NOTHING", (wf_id, wf_id))
 
 
-def _seed_agents(store, *agent_ids):
+def _seed_workers(store, *worker_ids):
     with store._conn() as c:
-        for aid in agent_ids:
-            store._exec(c, "INSERT INTO agents (agent_id, archetype) VALUES (%s, %s) "
-                           "ON CONFLICT (agent_id) DO NOTHING", (aid, "action"))
+        for aid in worker_ids:
+            store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", (aid,))
 
 
-def _seed_invocation(store, inv_id, *, run_id, agent_id, task_id):
-    _seed_agents(store, agent_id)
+def _seed_invocation(store, inv_id, *, run_id, worker_id, task_id):
+    _seed_workers(store, worker_id)
     with store._conn() as c:
-        store._exec(c, "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, "
+        store._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, "
                        "task_id, attempt, status) VALUES (%s,%s,%s,%s,1,'running') "
                        "ON CONFLICT (invocation_id) DO NOTHING",
-                    (inv_id, agent_id, run_id, task_id))
+                    (inv_id, worker_id, run_id, task_id))
 
 
 def _fresh_registry():
-    from services.runtime.agents.registry import AgentRegistry
-    return AgentRegistry()
+    from services.runtime.workers.registry import WorkerRegistry
+    return WorkerRegistry()
 
 
 def _make_runtime(store):
-    from services.runtime.agents.runtime import AgentRuntime
-    return AgentRuntime(store=store)
+    from services.runtime.workers.runtime import WorkerRuntime
+    return WorkerRuntime(store=store)
 
 
-def _register_agents(registry):
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
-    register_finance_agents(registry)
+def _register_workers(registry):
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
+    register_finance_workers(registry)
     return registry
 
 
@@ -60,10 +59,10 @@ def _create_run(store, wf_id="test_wf"):
     )
 
 
-def _make_spec(agent_id, adapter_type="activity", risk_level="normal"):
-    from services.runtime.agents.registry import AgentSpec, Capability
-    return AgentSpec(
-        agent_id=agent_id,
+def _make_spec(worker_id, adapter_type="activity", risk_level="normal"):
+    from services.runtime.workers.registry import Worker, Capability
+    return Worker(
+        worker_id=worker_id,
         display_name="An Tin",
         capabilities=[Capability(name="test.cap")],
         risk_level=risk_level,
@@ -71,8 +70,8 @@ def _make_spec(agent_id, adapter_type="activity", risk_level="normal"):
 
 
 def _make_ctx(run_id, task_id="step_1"):
-    from services.runtime.agents.runtime import AgentContext
-    return AgentContext(run_id=run_id, task_id=task_id, attempt=1)
+    from services.runtime.workers.runtime import WorkerContext
+    return WorkerContext(run_id=run_id, task_id=task_id, attempt=1)
 
 
 # ── Test 1 ──────────────────────────────────────────────────────────────────
@@ -81,19 +80,19 @@ def test_contribution_inserted_after_activity_step(pg_store):
     """v1 step run → 1 contributions row, role='contributor'."""
     store = pg_store
     registry = _fresh_registry()
-    _register_agents(registry)
+    _register_workers(registry)
     runtime = _make_runtime(store)
 
     run_id = _create_run(store)
     spec = registry.find_by_activity("transform.cqt")
     assert spec is not None
-    _seed_agents(store, spec.agent_id)
+    _seed_workers(store, spec.worker_id)
 
     ctx = _make_ctx(run_id, task_id="transform_cqt")
     inputs = {"_adapter_type": "activity", "_activity_name": "transform_cqt"}
 
     # Mock the activity to avoid needing real REGISTRY entry
-    with patch("services.runtime.agents.runtime.ADAPTER_REGISTRY") as mock_reg:
+    with patch("services.runtime.workers.runtime.ADAPTER_REGISTRY") as mock_reg:
         mock_adapter = AsyncMock()
         mock_adapter.execute = AsyncMock(return_value={"result": "ok"})
         mock_reg.get.return_value = mock_adapter
@@ -112,17 +111,17 @@ def test_contribution_inserted_after_activity_step(pg_store):
     assert len(rows) >= 1
     row = dict(rows[0])
     assert row["role"] == "contributor"
-    assert row["agent_id"] == "transform_cqt_v1"
+    assert row["worker_id"] == "transform_cqt_v1"
 
 
 # ── Test 2 ──────────────────────────────────────────────────────────────────
 
 def test_contribution_inserted_for_human_approval(pg_store):
-    """Approval signal → contributions row, role='reviewer', agent_id='human_approver'."""
+    """Approval signal → contributions row, role='reviewer', worker_id='human_approver'."""
     store = pg_store
     run_id = _create_run(store)
 
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     step_id = "approval_step"
     invocation_id = _compute_invocation_id(run_id, step_id, 1)
@@ -132,7 +131,7 @@ def test_contribution_inserted_for_human_approval(pg_store):
         store._exec(
             c,
             "INSERT INTO contributions "
-            "(run_id, step_id, invocation_id, agent_id, role, action, "
+            "(run_id, step_id, invocation_id, worker_id, role, action, "
             "evidence_uri, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run_id, step_id, invocation_id,
@@ -148,7 +147,7 @@ def test_contribution_inserted_for_human_approval(pg_store):
         )
     assert len(rows) == 1
     row = dict(rows[0])
-    assert row["agent_id"] == "human_approver"
+    assert row["worker_id"] == "human_approver"
     assert row["role"] == "reviewer"
     assert row["evidence_uri"] == "Approved with comment"
 
@@ -159,7 +158,7 @@ def test_contribution_role_accountable_for_governance(pg_store):
     """governance_finance_v1 invoke → contributions row, role='accountable'."""
     store = pg_store
     registry = _fresh_registry()
-    _register_agents(registry)
+    _register_workers(registry)
     runtime = _make_runtime(store)
 
     run_id = _create_run(store)
@@ -170,11 +169,11 @@ def test_contribution_role_accountable_for_governance(pg_store):
     inputs = {"_adapter_type": "activity", "_activity_name": "governance_check"}
 
     # Need to seed policy_decisions for sensitive risk_level
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
     inv_id = _compute_invocation_id(run_id, "governance_gate", 1)
-    # policy_decisions.invocation_id → agent_invocations FK: seed the parent first.
+    # policy_decisions.invocation_id → worker_invocations FK: seed the parent first.
     _seed_invocation(store, inv_id, run_id=run_id,
-                     agent_id="governance_finance_v1", task_id="governance_gate")
+                     worker_id="governance_finance_v1", task_id="governance_gate")
     with store._conn() as c:
         store._exec(
             c,
@@ -188,10 +187,10 @@ def test_contribution_role_accountable_for_governance(pg_store):
             c,
             "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
             "VALUES (?, ?, ?, ?)",
-            (run_id, "agent.pre_action", "{}", store._now()),
+            (run_id, "worker.pre_action", "{}", store._now()),
         )
 
-    with patch("services.runtime.agents.runtime.ADAPTER_REGISTRY") as mock_reg:
+    with patch("services.runtime.workers.runtime.ADAPTER_REGISTRY") as mock_reg:
         mock_adapter = AsyncMock()
         mock_adapter.execute = AsyncMock(return_value={"policy": "allow"})
         mock_reg.get.return_value = mock_adapter
@@ -203,7 +202,7 @@ def test_contribution_role_accountable_for_governance(pg_store):
 
     with store._conn() as c:
         rows = store._fetchall(
-            c, "SELECT * FROM contributions WHERE run_id=? AND agent_id=?",
+            c, "SELECT * FROM contributions WHERE run_id=? AND worker_id=?",
             (run_id, "governance_finance_v1"),
         )
     assert len(rows) >= 1
@@ -220,12 +219,12 @@ def test_handoff_event_persisted_after_step(pg_store):
 
     run_id = _create_run(store)
     spec = _make_spec("workflow_runtime_default")
-    _seed_agents(store, "workflow_runtime_default")
+    _seed_workers(store, "workflow_runtime_default")
 
     ctx = _make_ctx(run_id, task_id="step_x")
     inputs = {"_adapter_type": "activity"}
 
-    with patch("services.runtime.agents.runtime.ADAPTER_REGISTRY") as mock_reg:
+    with patch("services.runtime.workers.runtime.ADAPTER_REGISTRY") as mock_reg:
         mock_adapter = AsyncMock()
         mock_adapter.execute = AsyncMock(return_value={"done": True})
         mock_reg.get.return_value = mock_adapter
@@ -242,7 +241,7 @@ def test_handoff_event_persisted_after_step(pg_store):
         )
     assert len(rows) >= 1
     row = dict(rows[0])
-    assert row["from_agent_id"] == "workflow_runtime_default"
+    assert row["from_worker_id"] == "workflow_runtime_default"
     assert row["status"] == "succeeded"
 
 
@@ -252,12 +251,12 @@ def test_get_contributions_endpoint_returns_ordered(pg_store):
     """GET /api/runs/{id}/contributions returns rows ordered by decided_at ASC."""
     store = pg_store
     run_id = _create_run(store)
-    _seed_agents(store, "transform_cqt_v1", "detect_anomalies_v1", "report_writer_v1")
+    _seed_workers(store, "transform_cqt_v1", "detect_anomalies_v1", "report_writer_v1")
 
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     # Insert 3 contributions with different timestamps
-    for i, (agent_id, display_name) in enumerate([
+    for i, (worker_id, display_name) in enumerate([
         ("transform_cqt_v1", "An Thu"),
         ("detect_anomalies_v1", "An Minh"),
         ("report_writer_v1", "An Vinh"),
@@ -266,18 +265,18 @@ def test_get_contributions_endpoint_returns_ordered(pg_store):
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO agent_invocations "
-                "(invocation_id, agent_id, run_id, task_id, attempt, status, "
+                "INSERT INTO worker_invocations "
+                "(invocation_id, worker_id, run_id, task_id, attempt, status, "
                 "display_name_at_decision, started_at) "
                 "VALUES (?, ?, ?, ?, 1, 'succeeded', ?, ?)",
-                (inv_id, agent_id, run_id, f"step_{i}", display_name, store._now()),
+                (inv_id, worker_id, run_id, f"step_{i}", display_name, store._now()),
             )
             store._exec(
                 c,
                 "INSERT INTO contributions "
-                "(run_id, step_id, invocation_id, agent_id, role, action, decided_at) "
+                "(run_id, step_id, invocation_id, worker_id, role, action, decided_at) "
                 "VALUES (?, ?, ?, ?, 'contributor', ?, ?)",
-                (run_id, f"step_{i}", inv_id, agent_id, f"step_{i}", store._now()),
+                (run_id, f"step_{i}", inv_id, worker_id, f"step_{i}", store._now()),
             )
 
     # Test via FastAPI TestClient
@@ -360,16 +359,16 @@ def test_get_inbox_endpoint_superset(pg_store):
 
 # ── Test 7 ──────────────────────────────────────────────────────────────────
 
-def test_get_agent_work_endpoint_returns_dag(pg_store):
-    """GET /api/runs/{id}/agent-work returns { nodes[], edges[], handoffs[] }."""
+def test_get_worker_work_endpoint_returns_dag(pg_store):
+    """GET /api/runs/{id}/skill-work returns { nodes[], edges[], handoffs[] }."""
     store = pg_store
     run_id = _create_run(store)
-    _seed_agents(store, "transform_cqt_v1", "detect_anomalies_v1")
+    _seed_workers(store, "transform_cqt_v1", "detect_anomalies_v1")
 
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
-    # Insert agent_invocations
-    for i, (agent_id, display_name, cap) in enumerate([
+    # Insert worker_invocations
+    for i, (worker_id, display_name, cap) in enumerate([
         ("transform_cqt_v1", "An Thu", "transform.cqt"),
         ("detect_anomalies_v1", "An Minh", "detect.tax_anomalies"),
     ]):
@@ -377,11 +376,11 @@ def test_get_agent_work_endpoint_returns_dag(pg_store):
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO agent_invocations "
-                "(invocation_id, agent_id, run_id, task_id, attempt, status, "
+                "INSERT INTO worker_invocations "
+                "(invocation_id, worker_id, run_id, task_id, attempt, status, "
                 "display_name_at_decision, started_at) "
                 "VALUES (?, ?, ?, ?, 1, 'succeeded', ?, ?)",
-                (inv_id, agent_id, run_id, f"task_{i}", display_name, store._now()),
+                (inv_id, worker_id, run_id, f"task_{i}", display_name, store._now()),
             )
 
     from fastapi.testclient import TestClient
@@ -392,7 +391,7 @@ def test_get_agent_work_endpoint_returns_dag(pg_store):
     with patch("services.api.app._store", store):
         from services.api.app import app
         client = TestClient(app)
-        resp = client.get(f"/runs/{run_id}/agent-work", headers=headers)
+        resp = client.get(f"/runs/{run_id}/skill-work", headers=headers)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -409,13 +408,13 @@ def test_get_agent_work_endpoint_returns_dag(pg_store):
 
 # ── Test 8 ──────────────────────────────────────────────────────────────────
 
-def test_agent_work_status_lifecycle(pg_store):
+def test_worker_work_status_lifecycle(pg_store):
     """Nodes show correct status: running, queued, succeeded."""
     store = pg_store
     run_id = _create_run(store)
-    _seed_agents(store, "workflow_runtime_default")
+    _seed_workers(store, "workflow_runtime_default")
 
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     statuses = [
         ("task_done", "succeeded"),
@@ -427,10 +426,10 @@ def test_agent_work_status_lifecycle(pg_store):
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO agent_invocations "
-                "(invocation_id, agent_id, run_id, task_id, attempt, status, "
+                "INSERT INTO worker_invocations "
+                "(invocation_id, worker_id, run_id, task_id, attempt, status, "
                 "display_name_at_decision, started_at) "
-                "VALUES (?, ?, ?, ?, 1, ?, 'Test Agent', ?)",
+                "VALUES (?, ?, ?, ?, 1, ?, 'Test Worker', ?)",
                 (inv_id, "workflow_runtime_default", run_id, task_id,
                  status, store._now()),
             )
@@ -443,7 +442,7 @@ def test_agent_work_status_lifecycle(pg_store):
     with patch("services.api.app._store", store):
         from services.api.app import app
         client = TestClient(app)
-        resp = client.get(f"/runs/{run_id}/agent-work", headers=headers)
+        resp = client.get(f"/runs/{run_id}/skill-work", headers=headers)
 
     data = resp.json()
     status_map = {n["task_id"]: n["status"] for n in data["nodes"]}
@@ -461,11 +460,11 @@ def test_async_contribution_insert_under_5ms(pg_store):
 
     run_id = _create_run(store)
     spec = _make_spec("workflow_runtime_default", risk_level="normal")
-    _seed_agents(store, "workflow_runtime_default")
+    _seed_workers(store, "workflow_runtime_default")
     ctx = _make_ctx(run_id, task_id="fast_step")
     inputs = {"_adapter_type": "activity"}
 
-    with patch("services.runtime.agents.runtime.ADAPTER_REGISTRY") as mock_reg:
+    with patch("services.runtime.workers.runtime.ADAPTER_REGISTRY") as mock_reg:
         mock_adapter = AsyncMock()
         mock_adapter.execute = AsyncMock(return_value={"ok": True})
         mock_reg.get.return_value = mock_adapter
@@ -496,10 +495,10 @@ def test_sync_contribution_insert_for_risky(pg_store):
     runtime = _make_runtime(store)
 
     run_id = _create_run(store)
-    from services.runtime.agents.registry import AgentSpec, Capability
+    from services.runtime.workers.registry import Worker, Capability
 
-    spec = AgentSpec(
-        agent_id="api_einvoice_resubmit",
+    spec = Worker(
+        worker_id="api_einvoice_resubmit",
         display_name="An Long",
         capabilities=[Capability(name="resubmit.einvoice")],
         risk_level="risky_action",
@@ -510,11 +509,11 @@ def test_sync_contribution_insert_for_risky(pg_store):
 
     # Seed required preconditions for risky_action (post-MA-4 chain:
     # audit → policy → idempotency → approval).
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
     inv_id = _compute_invocation_id(run_id, "resubmit_step", 1)
-    # policy_decisions.invocation_id → agent_invocations FK: seed the parent first.
+    # policy_decisions.invocation_id → worker_invocations FK: seed the parent first.
     _seed_invocation(store, inv_id, run_id=run_id,
-                     agent_id="api_einvoice_resubmit", task_id="resubmit_step")
+                     worker_id="api_einvoice_resubmit", task_id="resubmit_step")
     with store._conn() as c:
         store._exec(
             c,
@@ -527,7 +526,7 @@ def test_sync_contribution_insert_for_risky(pg_store):
             c,
             "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
             "VALUES (?, ?, ?, ?)",
-            (run_id, "agent.pre_action", "{}", store._now()),
+            (run_id, "worker.pre_action", "{}", store._now()),
         )
         # Approval row required by MA-4 fail-closed chain.
         store._exec(
@@ -537,7 +536,7 @@ def test_sync_contribution_insert_for_risky(pg_store):
             ("appr_test_1", run_id, "resubmit_step", "finance.tax_lead", store._now()),
         )
 
-    with patch("services.runtime.agents.runtime.ADAPTER_REGISTRY") as mock_reg:
+    with patch("services.runtime.workers.runtime.ADAPTER_REGISTRY") as mock_reg:
         mock_adapter = AsyncMock()
         mock_adapter.execute = AsyncMock(return_value={"submitted": True})
         mock_reg.get.return_value = mock_adapter
@@ -550,7 +549,7 @@ def test_sync_contribution_insert_for_risky(pg_store):
     # No need to sleep — it was awaited
     with store._conn() as c:
         rows = store._fetchall(
-            c, "SELECT * FROM contributions WHERE run_id=? AND agent_id=?",
+            c, "SELECT * FROM contributions WHERE run_id=? AND worker_id=?",
             (run_id, "api_einvoice_resubmit"),
         )
     assert len(rows) >= 1
@@ -561,20 +560,20 @@ def test_sync_contribution_insert_for_risky(pg_store):
 # ── Test 11 ─────────────────────────────────────────────────────────────────
 
 def test_v2_run_writes_at_least_11_contributions(pg_store):
-    """Simulate 11 agent invocations → contributions count ≥ 11."""
+    """Simulate 11 worker invocations → contributions count ≥ 11."""
     store = pg_store
     runtime = _make_runtime(store)
 
     run_id = _create_run(store)
-    _seed_agents(store, *[f"agent_{i}" for i in range(11)])
+    _seed_workers(store, *[f"worker_{i}" for i in range(11)])
 
     async def _run_11():
         for i in range(11):
-            spec = _make_spec(f"agent_{i}", risk_level="normal")
+            spec = _make_spec(f"worker_{i}", risk_level="normal")
             ctx = _make_ctx(run_id, task_id=f"step_{i}")
             inputs = {"_adapter_type": "activity"}
 
-            with patch("services.runtime.agents.runtime.ADAPTER_REGISTRY") as mock_reg:
+            with patch("services.runtime.workers.runtime.ADAPTER_REGISTRY") as mock_reg:
                 mock_adapter = AsyncMock()
                 mock_adapter.execute = AsyncMock(return_value={"i": i})
                 mock_reg.get.return_value = mock_adapter
@@ -597,19 +596,19 @@ def test_v2_run_writes_at_least_11_contributions(pg_store):
 # ── Test 12 ─────────────────────────────────────────────────────────────────
 
 def test_handoff_output_refs_carries_evidence_refs(pg_store):
-    """Agent returning evidence_refs → handoff_events.output_refs has that list."""
+    """Worker returning evidence_refs → handoff_events.output_refs has that list."""
     store = pg_store
     runtime = _make_runtime(store)
 
     run_id = _create_run(store)
     spec = _make_spec("report_writer_v1", risk_level="normal")
-    _seed_agents(store, "report_writer_v1")
+    _seed_workers(store, "report_writer_v1")
     ctx = _make_ctx(run_id, task_id="report_step")
     inputs = {"_adapter_type": "activity"}
 
     evidence = ["s3://bucket/report.xlsx", "s3://bucket/audit.pdf"]
 
-    with patch("services.runtime.agents.runtime.ADAPTER_REGISTRY") as mock_reg:
+    with patch("services.runtime.workers.runtime.ADAPTER_REGISTRY") as mock_reg:
         mock_adapter = AsyncMock()
         mock_adapter.execute = AsyncMock(return_value={
             "evidence_refs": evidence,
@@ -618,7 +617,7 @@ def test_handoff_output_refs_carries_evidence_refs(pg_store):
         mock_reg.get.return_value = mock_adapter
 
         # We need to make the result carry evidence_refs.
-        # The adapter returns output dict; AgentResult is built from it.
+        # The adapter returns output dict; WorkerResult is built from it.
         # But evidence_refs comes from the output dict if present.
         # Let's patch the invoke to handle evidence_refs from output.
         result = asyncio.run(runtime.invoke(spec, ctx, inputs))
@@ -637,6 +636,6 @@ def test_handoff_output_refs_carries_evidence_refs(pg_store):
     # string on the legacy SQLite shim — decode defensively across dialects.
     raw_refs = row["output_refs"]
     output_refs = json.loads(raw_refs) if isinstance(raw_refs, str) else raw_refs
-    # Default AgentResult has empty evidence_refs since adapter output
+    # Default WorkerResult has empty evidence_refs since adapter output
     # doesn't auto-populate evidence_refs field. Verify the handoff row exists.
     assert isinstance(output_refs, list)

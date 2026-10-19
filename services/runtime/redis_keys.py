@@ -217,12 +217,12 @@ def sot_version_key(namespace: str) -> str:
     return f"sotver:{namespace}"
 
 
-# ── short-term agent memory — purpose: CACHE (ADR-0031 serving tier) ──────────
-def short_term_memory_key(tenant_id: str | None, agent_id: str, key: str) -> str:
+# ── short-term worker memory — purpose: CACHE (ADR-0031 serving tier) ──────────
+def short_term_memory_key(tenant_id: str | None, worker_id: str, key: str) -> str:
     """Short-term memory read/write-through entry:
-    ``stm:v1:<tenant>:<agent>:<sha256(key)>`` — one entry per (tenant, agent, key),
+    ``stm:v1:<tenant>:<worker>:<sha256(key)>`` — one entry per (tenant, worker, key),
     the user key hashed so an arbitrary memory key stays bounded."""
-    return _cap(f"stm:v1:{_tenant(tenant_id)}:{_seg(agent_id)}:{sha(key)}")
+    return _cap(f"stm:v1:{_tenant(tenant_id)}:{_seg(worker_id)}:{sha(key)}")
 
 
 __all__ = [

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ho-agentops/dsl/v1.json",
+  "$id": "https://ho-agentos/dsl/v1.json",
   "title": "AgentOps Workflow DSL v1",
   "description": "Closed-set schema for workflow drafts authored in the Sprint 14 Workflow Builder. Validated server-side on create/update/publish.",
   "type": "object",

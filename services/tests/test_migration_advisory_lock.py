@@ -17,7 +17,7 @@ These tests prove:
 SAFETY / ISOLATION (identical contract to test_migration_pg_integration.py):
   * Runs ONLY when ``AGENTOPS_TEST_PG_URL`` is set (a dedicated test server the
     operator opts into); otherwise the whole module is skipped. It does NOT use
-    ``AGENTOPS_DB_URL`` and never touches shared/dev infrastructure by default, so
+    ``AGENTOS_DB_URL`` and never touches shared/dev infrastructure by default, so
     it is gated like the other pg-integration tests (runs in CI's
     ``phase4-postgres-contract`` job) and never breaks the DB-free gates.
   * Each test creates a UNIQUELY-named throwaway database, runs against it, and
@@ -60,7 +60,7 @@ def pg_factory():
     lets a test open multiple INDEPENDENT sessions against it (needed to prove the
     session-scoped advisory lock blocks a *second* connection)."""
     admin_dsn, base = _split_dsn(_PG_URL)
-    dbname = f"agentops_test_lock_{uuid.uuid4().hex[:12]}"
+    dbname = f"agentos_test_lock_{uuid.uuid4().hex[:12]}"
     admin = psycopg.connect(admin_dsn, autocommit=True)
     try:
         admin.execute(f'CREATE DATABASE "{dbname}"')

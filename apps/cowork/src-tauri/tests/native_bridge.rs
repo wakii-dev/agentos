@@ -1,0 +1,293 @@
+//! The two sides of a boundary, compared in one place.
+//!
+//! Three contracts this host shares with code it does not compile:
+//!
+//! 1. **The native-messaging envelope** — `apps/cowork-extension/src/native.ts`.
+//!    A frame type one side knows and the other does not is not a compile
+//!    error anywhere; it is a job that waits for an answer that was rejected as
+//!    `unknown_type`.
+//! 2. **The recorded-step format** —
+//!    `services/runtime/skill_types/_schemas.py::RECORDED_STEP_SCHEMA`. The host
+//!    refuses to persist a recording the server would reject, which only works
+//!    while the two lists are the same list.
+//! 3. **The native host name** — the extension connects by it and the OS
+//!    resolves the host by it, so the sample manifest must carry the same
+//!    string.
+//!
+//! These are textual comparisons against the real source files on purpose: a
+//! generated binding would make them agree by construction, and there is no
+//! generator for either of these two surfaces (the job `payload` is
+//! `additionalProperties: true`, and the recorded-step schema lives in Python).
+
+use std::fs;
+use std::path::PathBuf;
+
+fn repo_root() -> PathBuf {
+    // CARGO_MANIFEST_DIR = apps/cowork/src-tauri
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .canonicalize()
+        .expect("repo root")
+}
+
+fn read(relative: &str) -> String {
+    let path = repo_root().join(relative);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+/// The same source with comment-only lines dropped.
+///
+/// Needed for the "this call must NOT exist" pins: these modules *document* the
+/// commands they deliberately do not send (that is the whole explanation of
+/// AD-1), so a plain `contains` would match the explanation and report the
+/// opposite of the truth. Line-granular on purpose — enough to tell prose from
+/// code, with no TypeScript parser in a Rust test.
+fn code_only(source: &str) -> String {
+    source
+        .lines()
+        .filter(|line| {
+            let trimmed = line.trim_start();
+            !(trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*'))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Pulls `["a", "b"]` out of a `const X = [...] as const;` in TypeScript.
+fn ts_list(source: &str, name: &str) -> Vec<String> {
+    let declaration = source
+        .find(&format!("const {name} = ["))
+        .unwrap_or_else(|| panic!("{name} must exist in native.ts"));
+    let open = source[declaration..].find('[').expect("list opens") + declaration;
+    let close = source[open..].find(']').expect("list closes") + open;
+    split_quoted(&source[open + 1..close])
+}
+
+/// Pulls `["a", "b"]` out of a Python schema `"enum": [...]`.
+fn py_enum_after(source: &str, anchor: &str) -> Vec<String> {
+    let start = source
+        .find(anchor)
+        .unwrap_or_else(|| panic!("{anchor} must exist in _schemas.py"));
+    let open = source[start..].find('[').expect("enum opens") + start;
+    let close = source[open..].find(']').expect("enum closes") + open;
+    split_quoted(&source[open + 1..close])
+}
+
+fn split_quoted(body: &str) -> Vec<String> {
+    body.split(',')
+        .map(|part| part.trim().trim_matches('"').trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+#[test]
+fn the_two_sides_agree_on_the_envelope() {
+    let extension = read("apps/cowork-extension/src/native.ts");
+
+    assert_eq!(
+        ts_list(&extension, "HOST_MESSAGE_TYPES"),
+        cowork::native::HOST_MESSAGE_TYPES
+            .iter()
+            .map(|t| t.to_string())
+            .collect::<Vec<_>>(),
+        "the host sends frame types the extension does not accept"
+    );
+    assert_eq!(
+        ts_list(&extension, "EXTENSION_MESSAGE_TYPES"),
+        cowork::native::EXTENSION_MESSAGE_TYPES
+            .iter()
+            .map(|t| t.to_string())
+            .collect::<Vec<_>>(),
+        "the extension answers with frame types the host rejects"
+    );
+    assert!(
+        extension.contains(&format!(
+            "export const ENVELOPE_VERSION = {};",
+            cowork::native::ENVELOPE_VERSION
+        )),
+        "envelope version drifted"
+    );
+    assert!(
+        extension.contains(&format!(
+            "export const NATIVE_HOST_NAME = \"{}\";",
+            cowork::native::NATIVE_HOST_NAME
+        )),
+        "native host name drifted"
+    );
+}
+
+#[test]
+fn the_sample_host_manifest_registers_the_name_the_extension_connects_by() {
+    let manifest: serde_json::Value = serde_json::from_str(&read(
+        "apps/cowork-extension/native-messaging/vn.frt.raicowork.host.json",
+    ))
+    .expect("the sample manifest must be valid JSON");
+    assert_eq!(
+        manifest["name"].as_str(),
+        Some(cowork::native::NATIVE_HOST_NAME)
+    );
+    assert_eq!(manifest["type"].as_str(), Some("stdio"));
+}
+
+#[test]
+fn the_recorded_step_format_is_the_servers() {
+    let schema = read("services/runtime/skill_types/_schemas.py");
+
+    // RED when either side adds an action alone: a recording the host accepted
+    // would be refused by the server's jsonschema after the upload, with the
+    // job already reported as succeeded.
+    assert_eq!(
+        py_enum_after(&schema, "\"action\""),
+        cowork::jobs::RECORDED_ACTIONS
+            .iter()
+            .map(|a| a.to_string())
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(
+        py_enum_after(&schema, "\"strategy\""),
+        cowork::jobs::SELECTOR_STRATEGIES
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>(),
+    );
+    // And the extension works from the same list, not a third copy.
+    let steps = read("apps/cowork-extension/src/steps.ts");
+    assert_eq!(
+        ts_list(&steps, "RECORDED_ACTIONS"),
+        cowork::jobs::RECORDED_ACTIONS
+            .iter()
+            .map(|a| a.to_string())
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(
+        ts_list(&steps, "SELECTOR_STRATEGIES"),
+        cowork::jobs::SELECTOR_STRATEGIES
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn the_extension_reads_the_payload_keys_the_host_forwards() {
+    // The job `payload` is `additionalProperties: true` by design, so there is
+    // no schema to generate from: this is the pin that the key the host sends
+    // is the key the extension looks for.
+    let worker = read("apps/cowork-extension/src/sw.ts");
+    for key in cowork::jobs::EXTENSION_PAYLOAD_KEYS {
+        // `origin` and `recording_id` are forwarded for the extension's own
+        // bookkeeping and may be unread; the ones that change behaviour must
+        // be read, or the step runs with a default nobody chose.
+        if matches!(*key, "steps" | "dynamic_params") {
+            assert!(
+                worker.contains(&format!("message.{key}")),
+                "sw.ts must read payload.{key}"
+            );
+        }
+    }
+    assert!(
+        worker.contains("message.start_url"),
+        "record.start needs it"
+    );
+    // The inverse direction, which is the half that broke (AD-1): a key the
+    // host does NOT forward must not be read either, or the extension silently
+    // runs on `undefined`. `download_dir` is the case — the host kept sending a
+    // folder no extension can honour, so both sides now agree it is absent.
+    assert!(
+        !cowork::jobs::EXTENSION_PAYLOAD_KEYS.contains(&"download_dir"),
+        "the host must not forward a folder the extension cannot write to"
+    );
+    assert!(
+        !code_only(&worker).contains("message.download_dir"),
+        "sw.ts must not read a key the host no longer sends"
+    );
+    let replay = read("apps/cowork-extension/src/replay.ts");
+    assert!(
+        !code_only(&replay).contains("setDownloadBehavior"),
+        "neither CDP download-folder command is reachable from a tab-scoped \
+         debugger session; calling one failed every downloading job"
+    );
+    // And the extension must not look for the upload grant, which never leaves
+    // this host. Comment-blind for the same reason as above: `sw.ts` explains
+    // that it holds no presigned URL, and the explanation must not satisfy the
+    // check.
+    assert!(
+        !code_only(&worker).contains("message.upload"),
+        "no presigned URL in the extension"
+    );
+}
+
+#[test]
+fn the_extension_outcome_the_host_reads_is_the_one_the_extension_sends() {
+    // The shapes `jobs::read_extension_outcome` branches on, as the service
+    // worker actually sends them (`src/sw.ts`, `src/replay.ts`).
+    let worker = read("apps/cowork-extension/src/sw.ts");
+    let replay = read("apps/cowork-extension/src/replay.ts");
+
+    for status in ["success", "login_required", "failed"] {
+        assert!(
+            replay.contains(&format!("status: \"{status}\"")),
+            "the replayer must be able to report {status}"
+        );
+    }
+    // A recording comes back as `steps`, which is what makes the host treat it
+    // as a recording rather than a plain success.
+    assert!(worker.contains("status: \"success\", steps"));
+    // And the host's two body members for the non-success cases exist.
+    assert!(
+        replay.contains("system:"),
+        "login_required names the system"
+    );
+    assert!(replay.contains("reason:"), "a failure carries a reason");
+}
+
+/// The download report, pinned member-by-member on both sides (AD-1).
+///
+/// This is the seam the old design broke at: the host asked for a folder and
+/// read back a bare *name*, the extension could do neither, and every unit test
+/// on both sides stayed green. So the three members are listed **once** here,
+/// then used to (a) build a body the host's real parser must accept and
+/// (b) assert the extension's own type declares them. Rename a member on either
+/// side and this fails.
+#[test]
+fn the_download_report_members_are_the_same_on_both_sides() {
+    const MEMBERS: [&str; 3] = ["id", "path", "bytes"];
+
+    // (a) the host's parser accepts exactly this object…
+    let mut body = serde_json::Map::new();
+    body.insert(MEMBERS[0].into(), serde_json::json!(7));
+    body.insert(
+        MEMBERS[1].into(),
+        serde_json::json!("/Users/an/Downloads/bang-ke.csv"),
+    );
+    body.insert(MEMBERS[2].into(), serde_json::json!(40));
+    let report = cowork::jobs::read_download_report(&serde_json::Value::Object(body))
+        .expect("the host must parse the report the extension sends");
+    assert_eq!(report.id, 7);
+    assert_eq!(report.bytes, 40);
+    assert_eq!(
+        report.path,
+        std::path::PathBuf::from("/Users/an/Downloads/bang-ke.csv")
+    );
+
+    // …(b) and the extension's type declares the same members.
+    let downloads = read("apps/cowork-extension/src/downloads.ts");
+    for member in MEMBERS {
+        assert!(
+            downloads.contains(&format!("readonly {member}:")),
+            "CompletedDownload must declare `{member}`"
+        );
+    }
+    // The path is absolute because it comes from `DownloadItem.filename`, and
+    // the host's containment check depends on that: a relative path is refused
+    // (`downloads::accept_downloaded`), so a change to a bare name here would
+    // fail every job rather than fall back.
+    assert!(
+        downloads.contains("item.filename"),
+        "the path must be Chrome's own absolute filename"
+    );
+    assert!(
+        downloads.contains("item.fileSize"),
+        "the size must be Chrome's own on-disk size, which the host verifies"
+    );
+}

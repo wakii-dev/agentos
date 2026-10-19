@@ -1,5 +1,7 @@
 # DevOps Handoff — HO AgentOps (1-page)
 
+> **🆕 AgentOS v3 (hệ mới, deployment riêng):** dùng [`agentos-v3-environment.html`](agentos-v3-environment.html) ([bản .md](agentos-v3-environment.md)) — môi trường CI/staging/prod + 2 card H100, sơ đồ thành phần. Trang này là handoff của **v2** (`agentops-*`, `ho-agentops*`).
+
 > **Mục đích:** trang duy nhất để forward cho DevOps. Đây là **checklist điều phối** — chi tiết từng bước nằm trong các doc được link. Đọc theo thứ tự.
 > **Trạng thái:** tất cả gating của architecture board đã đóng → **GO** (xem `../architecture/architecture-board-review-2026-06.html`). RC: tag `v0.2.0-rc.1`.
 > **Entry point đầy đủ:** [`README.md`](./README.md) (lộ trình đọc theo persona).

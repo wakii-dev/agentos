@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    // Deliberately empty: `src` is webview code, so Node globals (`process.env`,
+    // `Buffer`) must not even be typed here — a config read belongs to the host.
+    // The e2e + config lane gets Node types from tsconfig.e2e.json.
+    "types": ["vite/client"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": { "@/*": ["./../../services/ui-v2/src/*"] }
+  },
+  "include": ["src"]
+}

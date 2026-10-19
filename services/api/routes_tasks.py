@@ -1,4 +1,4 @@
-"""Human inbox tasks — /v1/tasks/* routes.
+"""Human inbox tasks — /tasks/* routes.
 
 Split out of routes_sessions.py (code-health 400-LOC guardrail). Shared helpers
 (_get_store/_vault_tenant) are imported from routes_sessions.
@@ -18,7 +18,7 @@ class TaskCompleteBody(BaseModel):
     response_data: dict = {}
 
 
-@router.get("/v1/tasks/pending")
+@router.get("/tasks/pending")
 async def list_pending_tasks(
     p: Principal = Depends(require_permission("tasks.manage")),
 ) -> list[dict]:
@@ -28,12 +28,12 @@ async def list_pending_tasks(
     with store._conn() as c:
         rows = store._fetchall(c,
             "SELECT id, task_type, title, description, input_fields, status, "
-            "agent_id, recording_id, step_seq, created_at, expires_at "
+            "skill_id, recording_id, step_seq, created_at, expires_at "
             "FROM human_tasks WHERE tenant_id=%s AND status='pending' ORDER BY created_at DESC", (tid,))
     return [store._row(r, json_cols=["input_fields"]) for r in rows]
 
 
-@router.get("/v1/tasks/{task_id}")
+@router.get("/tasks/{task_id}")
 async def get_task(
     task_id: str,
     p: Principal = Depends(require_permission("tasks.manage")),
@@ -48,7 +48,7 @@ async def get_task(
     return store._row(row, json_cols=["input_fields", "response_data"])
 
 
-@router.post("/v1/tasks/{task_id}/complete")
+@router.post("/tasks/{task_id}/complete")
 async def complete_task_endpoint(
     task_id: str, body: TaskCompleteBody,
     p: Principal = Depends(require_permission("tasks.manage")),

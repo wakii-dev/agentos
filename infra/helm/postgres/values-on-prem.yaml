@@ -1,10 +1,10 @@
-# On-prem self-hosted Postgres + pgvector. Namespace: agentops · release: postgres
-# helm upgrade --install postgres bitnami/postgresql -n agentops \
+# On-prem self-hosted Postgres + pgvector. Namespace: agentos · release: postgres
+# helm upgrade --install postgres bitnami/postgresql -n agentos \
 #   -f infra/helm/postgres/pgvector.base.values.yaml -f infra/helm/postgres/values-on-prem.yaml
-fullnameOverride: postgres   # → service postgres.agentops.svc.cluster.local (matches AGENTOPS_DB_URL)
+fullnameOverride: postgres   # → service postgres.agentos.svc.cluster.local (matches AGENTOS_DB_URL)
 image:
   registry: customer-registry.internal
-  repository: agentops/postgresql-pgvector
+  repository: agentos/postgresql-pgvector
 primary:
   persistence:
     size: 100Gi

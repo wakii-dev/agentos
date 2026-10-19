@@ -6,7 +6,7 @@ import { AUTH_STATE, USERS } from "./helpers/kb";
  * `storageState` cho các scenario dùng lại — spec kb-policy-chatbot T-9.
  *
  * Vì sao đi qua UI chứ không gọi API: `/login` là một phần của luồng cần kiểm
- * (ui-v2 giữ bearer trong `localStorage["agentops-v2.token"]`, xem
+ * (ui-v2 giữ bearer trong `localStorage["agentos-v2.token"]`, xem
  * `src/lib/authToken.ts`), nên đăng nhập bằng form đảm bảo key/format token
  * đúng thứ app thật đọc — seed tay sẽ xanh cả khi trang login hỏng.
  */

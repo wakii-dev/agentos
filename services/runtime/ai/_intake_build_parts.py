@@ -2,12 +2,12 @@
 
 Split out of ``intake_builder.py`` to keep that public module under the 500-LOC code
 guardrail (mirrors the ``intake_schema.py`` / ``intake_schema_defs.py`` split). This
-module is the pure, deterministic AGENT/OP/NODE factories the builder assembles; the
+module is the pure, deterministic SKILL/OP/NODE factories the builder assembles; the
 ORCHESTRATION (which sources/transforms/output to build + the wiring + the contract
 gate) + the public API (``build_from_mapped``) live in ``intake_builder.py``. Import
 from THERE, not from this private companion.
 
-Deterministic, no I/O. Every factory returns plain JSON-able dicts (agent_specs,
+Deterministic, no I/O. Every factory returns plain JSON-able dicts (skill_specs,
 graph nodes, sessions) — no pandas, no registry calls, no LLM.
 """
 from __future__ import annotations
@@ -15,7 +15,10 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
-from services.runtime.report_delivery.capabilities import normalize_report_format
+from services.runtime.report_delivery.capabilities import (
+    default_format_for_channel,
+    normalize_report_format,
+)
 
 from ._intake_personas import persona_name
 from ._intake_filter_rules import (
@@ -42,16 +45,16 @@ def _is_document_source(source: dict[str, Any]) -> bool:
     return any(cue in text for cue in _DOCUMENT_CUES)
 
 #: code_gen OFF by default — the builder only emits declared, registered ops. The SINGLE
-#: definition now lives in ``_agent_factory`` (shared with the classic op→agent composer,
+#: definition now lives in ``_skill_factory`` (shared with the classic op→skill composer,
 #: teams-wizard-coherence P2b); aliased here so existing importers (``_intake_build_transforms``)
 #: keep reading ``_NO_CODE_GEN`` from this module unchanged.
-from ._agent_factory import NO_CODE_GEN as _NO_CODE_GEN  # noqa: E402
+from ._skill_factory import NO_CODE_GEN as _NO_CODE_GEN  # noqa: E402
 
 
 def slugify(text: str, *, fallback: str) -> str:
     """Stable ASCII lower-snake id from a (possibly Vietnamese) name; deterministic +
     idempotent (strip diacritics, collapse non-word runs). Empty → ``fallback`` (every
-    graph key / agent_id must be a unique, non-empty string)."""
+    graph key / skill_id must be a unique, non-empty string)."""
     import unicodedata
 
     norm = unicodedata.normalize("NFKD", str(text or ""))
@@ -77,31 +80,31 @@ def confirmed_refs(mapped: list[dict[str, Any]]) -> set[str]:
 # ── Source building (R-02) ──────────────────────────────────────────────────────
 
 
-def build_portal_agent(
+def build_portal_skill(
     index: int, source: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """A PORTAL input source → (agent_spec, node, session).
+    """A PORTAL input source → (skill_spec, node, session).
 
-    The agent's ``fetch`` op replays a browser recording; ``recording_id`` is the
-    ``rec_pending_<agent>`` sentinel until taught (honest "Cần dạy" — a pending recording
+    The skill's ``fetch`` op replays a browser recording; ``recording_id`` is the
+    ``rec_pending_<skill>`` sentinel until taught (honest "Cần dạy" — a pending recording
     is NOT a build-hard issue, so the build succeeds; a later teach binds the real one).
     A session is DECLARED so the gate's UNDECLARED_SESSION never trips for the replay."""
     name = str(source.get("name") or f"source {index}")
-    agent_id = slugify(name, fallback=f"src_portal_{index}")
-    out_name = f"{agent_id}_data"
-    recording_id = f"{_REC_PENDING_PREFIX}_{agent_id}"
-    source_key = str(source.get("source_key") or source.get("key") or agent_id)
+    skill_id = slugify(name, fallback=f"src_portal_{index}")
+    out_name = f"{skill_id}_data"
+    recording_id = f"{_REC_PENDING_PREFIX}_{skill_id}"
+    source_key = str(source.get("source_key") or source.get("key") or skill_id)
     target_url = source.get("target_url") or source.get("url")
     persona = persona_name("fetch", context=name)
     spec = {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": persona,
-        "archetype": "fetch",
+        "skill_type": "fetch",
         "mission": f"Đăng nhập cổng '{name}' (dạy 1 lần) và tải dữ liệu.",
         "inputs": [],
         "outputs": [{"name": out_name, "type": "table"}],
         "operations": [{
-            "id": f"op_fetch_{agent_id}",
+            "id": f"op_fetch_{skill_id}",
             "kind": "fetch",
             "params": {
                 "source": "recording",
@@ -115,11 +118,11 @@ def build_portal_agent(
         "code_gen": dict(_NO_CODE_GEN),
         "version": 1,
     }
-    node = {"id": agent_id, "data": {"label": persona, "desc": name}, "type": "fetch"}
+    node = {"id": skill_id, "data": {"label": persona, "desc": name}, "type": "fetch"}
     session = {
         "source_system": "browser_recording",
         "kind": "browser_replay",
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "recording_id": recording_id,
         "pending": True,
         "source_key": source_key,
@@ -129,12 +132,12 @@ def build_portal_agent(
     return spec, node, session
 
 
-def build_ingest_agent(
+def build_ingest_skill(
     index: int, source: dict[str, Any], *, sheet_suffix: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """A FILE / FOLDER input source → a WIRED ingest agent (agent_spec, node).
+    """A FILE / FOLDER input source → a WIRED ingest skill (skill_spec, node).
 
-    R-02 option (b): the upload binds to this ingest agent's input (a run-level UPLOAD
+    R-02 option (b): the upload binds to this ingest skill's input (a run-level UPLOAD
     surfaced on the run form via ``${ref}``) and its identity-pass-through output is
     ``${ref}``'d into the consuming transform — so the upload is an INPUT to a real,
     edge-wired step, never a standalone/orphan receiver. ``file`` → one ``table``;
@@ -149,18 +152,18 @@ def build_ingest_agent(
     name = str(source.get("name") or f"file {index}")
     base_id = slugify(name, fallback=f"file_{index}")
     upload_name = f"{base_id}_upload"   # the run-form upload field name
-    # ``sheet_suffix`` (spec excel-multi-sheet-selection OQ-1): one ingest agent per chosen
-    # sheet of ONE workbook — distinct agent/output ids, the SAME run-form upload.
-    agent_id = f"{base_id}_{slugify(sheet_suffix, fallback='sheet')}" if sheet_suffix else base_id
+    # ``sheet_suffix`` (spec excel-multi-sheet-selection OQ-1): one ingest skill per chosen
+    # sheet of ONE workbook — distinct skill/output ids, the SAME run-form upload.
+    skill_id = f"{base_id}_{slugify(sheet_suffix, fallback='sheet')}" if sheet_suffix else base_id
     label = f"{name} · {sheet_suffix}" if sheet_suffix else name
-    out_name = f"{agent_id}_data"        # the ingest output the consumer ${ref}'s
+    out_name = f"{skill_id}_data"        # the ingest output the consumer ${ref}'s
     is_folder = source.get("kind") == "folder"
     is_document = _is_document_source(source)
     upload_type = "file[]" if is_folder else ("document" if is_document else "table")
 
     # Render facets (required/description/accept) are read by spec_workflow.derive_run_inputs
-    # and surfaced onto the run form (accept → FileDrop extension filter). The agent_spec
-    # schema explicitly allows these input facets (see agent_spec.schema.json inputs items).
+    # and surfaced onto the run form (accept → FileDrop extension filter). The skill_spec
+    # schema explicitly allows these input facets (see skill_spec.schema.json inputs items).
     upload_decl: dict[str, Any] = {
         "name": upload_name,
         "type": upload_type,
@@ -176,18 +179,18 @@ def build_ingest_agent(
     # is a concat of one frame (a `transform` with empty `rules` is schema-invalid),
     # a folder concats its like-shaped parts.
     op = (
-        {"id": f"op_fetch_{agent_id}", "kind": "fetch",
+        {"id": f"op_fetch_{skill_id}", "kind": "fetch",
          "params": {"source": "upload", "name": upload_name, "content_kind": "document"}}
         if is_document else
-        {"id": f"op_ingest_{agent_id}", "kind": "merge",
+        {"id": f"op_ingest_{skill_id}", "kind": "merge",
          "input_ref": upload_name, "params": {"mode": "concat"}}
     )
 
     persona = persona_name("form_upload", context=label)
     spec = {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": persona,
-        "archetype": "form_upload",
+        "skill_type": "form_upload",
         "mission": f"Nhận tệp '{label}' do người dùng tải lên.",
         "inputs": [upload_decl],
         "outputs": [{"name": out_name, "type": "document" if is_document else "table"}],
@@ -196,14 +199,14 @@ def build_ingest_agent(
         "code_gen": dict(_NO_CODE_GEN),
         "version": 1,
     }
-    node = {"id": agent_id, "data": {"label": persona, "desc": label}, "type": "form_upload"}
+    node = {"id": skill_id, "data": {"label": persona, "desc": label}, "type": "form_upload"}
     return spec, node
 
 
-def build_api_agent(
+def build_api_skill(
     index: int, source: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """An API input source → (agent_spec, node). Mirrors :func:`build_portal_agent` but the
+    """An API input source → (skill_spec, node). Mirrors :func:`build_portal_skill` but the
     ``fetch`` op uses ``source="api"``. The user configures url/method/auth via the
     fetch-config route (the secret rides the vault; the spec carries only
     ``auth.secret_ref``). The url may start EMPTY (filled after build via fetch-config);
@@ -211,12 +214,12 @@ def build_api_agent(
     ``api_fetch.ssrf_check_url`` raises "URL trống". Run-time data is threaded by
     ``activities.api_fetch.resolve_api_fetch_data`` (SSRF-pinned + auth-injected)."""
     name = str(source.get("name") or f"api {index}")
-    agent_id = slugify(name, fallback=f"src_api_{index}")
-    out_name = f"{agent_id}_data"
+    skill_id = slugify(name, fallback=f"src_api_{index}")
+    out_name = f"{skill_id}_data"
     persona = persona_name("fetch", context=name)
     is_document = _is_document_source(source)
     source_url = str(source.get("url") or "").strip()
-    url_input_name = f"{agent_id}_url"
+    url_input_name = f"{skill_id}_url"
     params: dict[str, Any] = (
         {"source": "url", "url": source_url or f"${{{url_input_name}}}", "content_kind": "document"}
         if is_document else
@@ -228,14 +231,14 @@ def build_api_agent(
         "description": f"URL HTTPS công khai của tài liệu '{name}'",
     }] if is_document and not source_url else [])
     spec = {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": persona,
-        "archetype": "fetch",
+        "skill_type": "fetch",
         "mission": f"Gọi API '{name}' để lấy dữ liệu.",
         "inputs": inputs,
         "outputs": [{"name": out_name, "type": "document" if is_document else "table"}],
         "operations": [{
-            "id": f"op_fetch_{agent_id}",
+            "id": f"op_fetch_{skill_id}",
             "kind": "fetch",
             "params": params,
         }],
@@ -243,7 +246,7 @@ def build_api_agent(
         "code_gen": dict(_NO_CODE_GEN),
         "version": 1,
     }
-    node = {"id": agent_id, "data": {"label": persona, "desc": name}, "type": "fetch"}
+    node = {"id": skill_id, "data": {"label": persona, "desc": name}, "type": "fetch"}
     return spec, node
 
 
@@ -253,16 +256,20 @@ def build_api_agent(
 def _report_format(output: dict[str, Any]) -> str:
     """Preserve the requested format for the proposal-time resolution surface.
 
-    Missing format retains the established XLSX default. An explicit unknown value is
-    deliberately stays visible for the shared validator and user resolution surface.
+    Missing format takes the default for the output's CHANNEL (``xlsx`` for a download or
+    no channel — the established default; a channel-compatible one for ``inline``). An
+    explicit value — known, unknown or channel-incompatible — is preserved as-is so it
+    stays visible for the shared validator and user resolution surface.
     """
-    return normalize_report_format(output.get("format"), default="xlsx")
+    return normalize_report_format(
+        output.get("format"), default=default_format_for_channel(output.get("channel")),
+    )
 
 
 def _output_template(output: dict[str, Any]) -> dict[str, str] | None:
     """``output.template {source, sheet}`` → the deliverable template naming the source's
     run-form upload field (spec excel-multi-sheet-selection R-9/R-14) — the same
-    ``<slug>_upload`` name :func:`build_ingest_agent` gives that source."""
+    ``<slug>_upload`` name :func:`build_ingest_skill` gives that source."""
     raw = output.get("template")
     if not isinstance(raw, dict):
         return None
@@ -272,35 +279,35 @@ def _output_template(output: dict[str, Any]) -> dict[str, str] | None:
     return {"input": f"{slugify(source.strip(), fallback='file')}_upload", "sheet": sheet.strip()}
 
 
-def build_report_agent(
+def build_report_skill(
     outputs: list[dict[str, Any]], input_ref: str
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The SINGLE OUTPUT deliverable → one ``report`` agent consuming ``input_ref`` (the
+    """The SINGLE OUTPUT deliverable → one ``report`` skill consuming ``input_ref`` (the
     terminal transform output). An explicit ``output.columns`` is preserved as the report
     projection; when omitted the report keeps every terminal column for backward compatibility.
 
-    Back-compat shim: this is the SINGLE-output factory (agent_id ``report_output``,
+    Back-compat shim: this is the SINGLE-output factory (skill_id ``report_output``,
     op/output ``report_file``). When the intake declares MULTIPLE outputs the orchestrator
-    calls :func:`build_report_agent_for` per output instead — see that factory + the
+    calls :func:`build_report_skill_for` per output instead — see that factory + the
     Pass-3 fan-out in ``intake_builder``. A 1-output build is byte-identical to before."""
     first = outputs[0] if outputs else {}
-    return build_report_agent_for(first, input_ref, index=None)
+    return build_report_skill_for(first, input_ref, index=None)
 
 
-def build_report_agent_for(
+def build_report_skill_for(
     output: dict[str, Any], input_ref: str, *, index: int | None,
     input_type: str = "table",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """ONE OUTPUT deliverable → ONE ``report`` agent consuming ``input_ref`` (the terminal
+    """ONE OUTPUT deliverable → ONE ``report`` skill consuming ``input_ref`` (the terminal
     transform output) and writing a DISTINCT filename — the multi-output (e.g. ALEPAY's 7
     files) per-deliverable factory. Deterministic.
 
-    ``index`` selects the id scheme so multiple report agents never collide AND a SINGLE
+    ``index`` selects the id scheme so multiple report skills never collide AND a SINGLE
     output stays byte-identical to the pre-multi-output build:
 
-      * ``index is None`` (the lone/back-compat output) → agent_id/node ``report_output``,
+      * ``index is None`` (the lone/back-compat output) → skill_id/node ``report_output``,
         op/output ``report_file`` (the historic ids the existing tests + callers expect).
-      * ``index`` is an int (≥0, the i-th of N outputs) → agent_id/node ``report_output_<i>``,
+      * ``index`` is an int (≥0, the i-th of N outputs) → skill_id/node ``report_output_<i>``,
         op/output ``report_file_<i>`` so each is a unique, schema-valid graph key.
 
     Each report has exactly ONE input (``input_ref`` = the terminal transform output) and
@@ -315,11 +322,11 @@ def build_report_agent_for(
     template = _output_template(output)
     fmt = "xlsx" if template else _report_format(output)
     if index is None:
-        agent_id = "report_output"
+        skill_id = "report_output"
         op_id = "report_file"
         filename = str(output.get("filename") or f"{out_name}.{fmt}")
     else:
-        agent_id = f"report_output_{index}"
+        skill_id = f"report_output_{index}"
         op_id = f"report_file_{index}"
         # Append the index so two outputs with the same (or blank) declared name still
         # produce DISTINCT files (the per-deliverable distinct-filename invariant).
@@ -352,11 +359,11 @@ def build_report_agent_for(
         report_params["column_map"] = column_map
 
     spec = {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": persona,
-        "archetype": "report",
+        "skill_type": "report",
         "mission": str(output.get("description") or f"Xuất báo cáo '{deliverable}'."),
-        "inputs": [{"name": input_ref, "type": input_type, "source": "agent"}],
+        "inputs": [{"name": input_ref, "type": input_type, "source": "skill"}],
         "outputs": [{"name": op_id, "type": "table"}],
         "operations": [{
             "id": op_id,
@@ -368,11 +375,11 @@ def build_report_agent_for(
         "code_gen": dict(_NO_CODE_GEN),
         "version": 1,
     }
-    node = {"id": agent_id, "data": {"label": persona, "desc": deliverable}, "type": "report"}
+    node = {"id": skill_id, "data": {"label": persona, "desc": deliverable}, "type": "report"}
     return spec, node
 
 
-def build_report_agents(
+def build_report_skills(
     outputs: list[dict[str, Any]],
     input_ref: str,
     terminal_node: str | None = None,
@@ -380,7 +387,7 @@ def build_report_agents(
     ref_for: "Callable[[dict[str, Any]], tuple[str | None, str | None]] | None" = None,
     input_type: str = "table",
 ) -> list[tuple[dict[str, Any], dict[str, Any], str | None]]:
-    """The OUTPUT deliverable(s) → ONE ``report`` agent PER declared output. Returns
+    """The OUTPUT deliverable(s) → ONE ``report`` skill PER declared output. Returns
     ``[(spec, node, producer_node), …]`` in declared order — ``producer_node`` is the node
     the CALLER must wire the incoming edge FROM (so a per-output ``from_ref`` routes the edge
     to the RIGHT producer, not always the terminal). Deterministic.
@@ -408,7 +415,7 @@ def build_report_agents(
             r, n = ref_for(out)
             if r:  # a resolved per-output producer overrides the terminal default
                 ref, src_node = r, n
-        spec, node = build_report_agent_for(
+        spec, node = build_report_skill_for(
             out, ref, index=None if single else i, input_type=input_type,
         )
         result.append((spec, node, src_node))
@@ -418,20 +425,20 @@ def build_report_agents(
 # ── Transform group re-export (back-compat) ──────────────────────────────────────
 # The TRANSFORM factories moved to ``_intake_build_transforms.py`` (this module under
 # the 500-LOC guardrail). Re-export them HERE, at the module END, so every existing
-# importer — ``intake_builder`` (``build_transform_agent``) + the tests
+# importer — ``intake_builder`` (``build_transform_skill``) + the tests
 # (``_build_transform_op``) — keeps working UNCHANGED. Importing at the END (after
 # ``_NO_CODE_GEN`` and every factory above are already bound) keeps the import direction
 # one-way new→parts and avoids a circular import (``_intake_build_transforms`` imports
 # ``_NO_CODE_GEN`` from this already-populated module namespace).
 from ._intake_build_transforms import (  # noqa: E402  (deliberate end-of-module re-export)
-    build_transform_agent,
+    build_transform_skill,
     _build_transform_op,
     transform_param_issues,
     transform_param_op_issues,
     _as_list,
     _normalize_derivations,
     _normalize_aggregations,
-    _OP_KIND_TO_AGENT_TYPE,
+    _OP_KIND_TO_SKILL_TYPE,
 )
 
 def _output_projection(columns: Any) -> tuple[list[str], list[dict[str, Any]]]:
@@ -454,15 +461,15 @@ def _output_projection(columns: Any) -> tuple[list[str], list[dict[str, Any]]]:
 __all__ = [
     "slugify",
     "confirmed_refs",
-    "build_portal_agent",
-    "build_ingest_agent",
-    "build_api_agent",
-    "build_transform_agent",
+    "build_portal_skill",
+    "build_ingest_skill",
+    "build_api_skill",
+    "build_transform_skill",
     "transform_param_issues",
     "transform_param_op_issues",
-    "build_report_agent",
-    "build_report_agent_for",
-    "build_report_agents",
+    "build_report_skill",
+    "build_report_skill_for",
+    "build_report_skills",
     # Back-compat re-exports (facade): existing callers + tests import these FROM this
     # module — keep them re-exported (do not delete) so those imports stay unchanged.
     "_filter_rules",
@@ -471,5 +478,5 @@ __all__ = [
     "_as_list",
     "_normalize_derivations",
     "_normalize_aggregations",
-    "_OP_KIND_TO_AGENT_TYPE",
+    "_OP_KIND_TO_SKILL_TYPE",
 ]

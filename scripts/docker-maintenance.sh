@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Docker disk maintenance for the local kind cluster (frt-aix-bo / AgentOps).
+# Docker disk maintenance for the local kind cluster (frt-aix-bo / AgentOS).
 #
 # Why: heavy image builds (browser-worker + Playwright) inflate Docker Desktop's
 # build cache + leave stale timestamped deploy tags. When the Docker disk image
@@ -12,18 +12,18 @@
 #   - stopped containers
 #   - old timestamped deploy tags (keeps the 2 newest per repo + the plain :dev tag)
 # It NEVER touches: running containers, volumes (data!), the kind node image,
-# the current :dev tags, or any non-agentops project images.
+# the current :dev tags, or any non-agentos project images.
 #
 # Run manually:  scripts/docker-maintenance.sh
-# Scheduled via: ~/Library/LaunchAgents/com.frt.agentops.docker-maintenance.plist
+# Scheduled via: ~/Library/LaunchWorkers/com.frt.agentos.docker-maintenance.plist
 set -euo pipefail
 
-LOG="${HOME}/Library/Logs/agentops-docker-maintenance.log"
+LOG="${HOME}/Library/Logs/agentos-docker-maintenance.log"
 mkdir -p "$(dirname "$LOG")"
 log() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" | tee -a "$LOG"; }
 
 # Repos whose old timestamped (dev-<epoch>) tags accumulate from deploy-fast.sh
-REPOS=(agentops-api agentops-worker agentops-ui agentops-browser-worker agentops-codegen-runner)
+REPOS=(agentos-api agentos-worker agentos-ui agentos-browser-worker agentos-codegen-runner)
 KEEP_NEWEST=2          # keep this many newest timestamped tags per repo
 BUILD_CACHE_CAP="15GB" # builder cache ceiling
 

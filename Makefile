@@ -1,23 +1,57 @@
-# HO AgentOps — convenience targets
+# AgentOS — convenience targets
+#
+# Local cluster: kind `agentos` (namespaces `agentos` + `agentos-infra`), reached
+# on https://agentos.test:8443. AgentOps v2 is a SEPARATE cluster (`ho-agentops`,
+# host ports 80/443) and nothing here touches it.
 
 PY ?= python3
 PIP ?= pip
 
-.PHONY: help infra-up infra-down api-up worker-up ui-install ui-up sample-data demo test test-services test-pg ci
+.PHONY: help infra-up infra-down api-up worker-up ui-install ui-up bff-up sample-data demo \
+        test test-services test-pg ci contracts-gen contracts-check bootstrap deploy deploy-api \
+        cluster-status teardown
 
 help:
 	@echo "Targets:"
-	@echo "  infra-up      Start Postgres, Keycloak, Temporal, MinIO, OTel via docker compose"
+	@echo "  bootstrap     Create the kind cluster 'agentos' + all infra + all apps (idempotent)"
+	@echo "  deploy        Rebuild + roll every app on the agentos cluster (scripts/deploy-fast.sh)"
+	@echo "  deploy-api    Same, api only"
+	@echo "  cluster-status Pods in the agentos + agentos-infra namespaces"
+	@echo "  teardown      Delete the kind cluster 'agentos' (v2 is untouched)"
+	@echo "  infra-up      Start Postgres, Keycloak, Temporal, MinIO, OTel via docker compose (no k8s)"
 	@echo "  infra-down    Stop the above"
 	@echo "  api-up        Start FastAPI service on :8080"
 	@echo "  worker-up     Start Temporal worker (requires temporal SDK)"
-	@echo "  ui-install    Install React UI deps"
-	@echo "  ui-up         Start Vite dev server on :5173"
+	@echo "  ui-install    Install Portal (services/ui-v2) deps"
+	@echo "  ui-up         Start Vite dev server on :5173 (services/ui-v2)"
+	@echo "  bff-up        Start the BFF in watch mode on :8081 (services/bff)"
 	@echo "  sample-data   Generate sample CQT + BI fixtures under sample_data/"
 	@echo "  demo          Run end-to-end demo (covers all 6 acceptance criteria)"
 	@echo "  test          Run all pytest suites"
 	@echo "  test-services Run only services/tests"
+	@echo "  contracts-gen   Regenerate TS/Python/Rust clients from contracts/"
+	@echo "  contracts-check Regenerate, then fail if contracts/generated drifted"
 
+# ── Local kind cluster (prod-like; this is what E2E must run against) ────────
+bootstrap:
+	bash infra/helm/bootstrap/install-all.sh
+
+deploy:
+	./scripts/deploy-fast.sh
+
+deploy-api:
+	./scripts/deploy-fast.sh api
+
+cluster-status:
+	kubectl --context kind-agentos get pods -n agentos
+	kubectl --context kind-agentos get pods -n agentos-infra
+
+teardown:
+	bash infra/helm/bootstrap/teardown.sh
+
+# ── Lighter loop: docker-compose infra, no k8s. NOT valid for E2E (bypasses
+#    ingress, auth, Temporal and MinIO — a pass here proves nothing about the
+#    deployed system).
 infra-up:
 	docker compose -f infra/docker-compose.dev.yml up -d
 
@@ -31,10 +65,13 @@ worker-up:
 	$(PY) -m services.runtime.worker
 
 ui-install:
-	cd services/ui && npm install
+	cd services/ui-v2 && npm install
 
 ui-up:
-	cd services/ui && npm run dev
+	cd services/ui-v2 && npm run dev
+
+bff-up:
+	cd services/bff && npm run dev
 
 sample-data:
 	$(PY) scripts/generate_sample_data.py
@@ -48,13 +85,28 @@ test:
 test-services:
 	pytest services -x -ra
 
-# Real-PostgreSQL lane (keystone of the PG-only harness migration). Set
-# AGENTOPS_TEST_PG_URL to a postgresql:// DSN — e.g. port-forward the kind PG:
-#   kubectl port-forward -n ho-agentops-infra pod/postgres-postgresql-0 5433:5432 &
-#   AGENTOPS_TEST_PG_URL=postgresql://<user>:<pass>@127.0.0.1:5433/agentops make test-pg
+# Real-PostgreSQL lane (the PG-only harness: there is no SQLite path).
+# AGENTOPS_TEST_PG_URL keeps its v2 name on purpose — ADR-0069 §6 carve-out #2
+# (it is the test harness's variable, not runtime app config). Point it at the
+# agentos cluster's Postgres:
+#   kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432 &
+#   AGENTOPS_TEST_PG_URL=postgresql://agentos:agentos@127.0.0.1:5433/agentos make test-pg
 test-pg:
-	@test -n "$(AGENTOPS_TEST_PG_URL)" || { echo "ERROR: set AGENTOPS_TEST_PG_URL=postgresql://… (see docs/plans/test-harness-pg-only-2026-06-17.html)"; exit 1; }
+	@test -n "$(AGENTOPS_TEST_PG_URL)" || { echo "ERROR: set AGENTOPS_TEST_PG_URL=postgresql://… (see the comment above this target)"; exit 1; }
 	pytest -p no:cacheprovider -o addopts='' services/tests/test_fresh_db_migrate_pg.py -v -ra
+
+# Contract-first codegen (R-38 / ADR-0067). contracts/ is the source of truth for
+# the HTTP API and the device/BFF frames; the TypeScript, Python and Rust clients
+# under contracts/generated/ are machine-written from it and committed, so a
+# shape change shows up in review.
+#   contracts-gen    regenerate all three languages
+#   contracts-check  regenerate, then fail if the tree moved (CI + pre-commit)
+# One-time toolchain install (pinned versions): bash scripts/contracts/install.sh
+contracts-gen:
+	bash scripts/contracts/gen.sh
+
+contracts-check:
+	bash scripts/contracts/check.sh
 
 # Mirror of .github/workflows/ci.yml — keep these two in sync.
 ci:
@@ -62,5 +114,5 @@ ci:
 	$(PIP) install -r services/requirements.txt
 	$(PIP) install pytest pytest-asyncio
 	pytest -ra
-	npm --prefix services/ui install
-	npm --prefix services/ui run build
+	npm --prefix services/ui-v2 install
+	npm --prefix services/ui-v2 run build

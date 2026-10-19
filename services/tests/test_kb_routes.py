@@ -358,7 +358,7 @@ def test_busy_frame_fills_every_field_the_fe_type_declares_non_null():
 
 def test_chat_records_the_slo_turn_timer(client, monkeypatch):
     """T-8 SLO wiring: a completed turn observes the per-tenant full-turn histogram
-    (``agentops_kb_turn_seconds``) at the HTTP/SSE boundary (R-2)."""
+    (``agentos_kb_turn_seconds``) at the HTTP/SSE boundary (R-2)."""
     from prometheus_client import REGISTRY
 
     scope_id = _seed_scope()
@@ -367,13 +367,13 @@ def test_chat_records_the_slo_turn_timer(client, monkeypatch):
     ScriptedLLM(f"Nghỉ 12 ngày phép mỗi năm [c:{chunk_id}].").install(monkeypatch)
 
     before = REGISTRY.get_sample_value(
-        "agentops_kb_turn_seconds_count", {"tenant": "fptshop", "tier": "T2"}) or 0.0
+        "agentos_kb_turn_seconds_count", {"tenant": "fptshop", "tier": "T2"}) or 0.0
     resp = client.post("/kb/chat", headers=_hdr(READER),
                        json={"message": "nghỉ phép bao nhiêu ngày"})
     assert resp.status_code == 200
     assert _frames(resp.text)[-1][1]["verdict"] == "answered"
     after = REGISTRY.get_sample_value(
-        "agentops_kb_turn_seconds_count", {"tenant": "fptshop", "tier": "T2"}) or 0.0
+        "agentos_kb_turn_seconds_count", {"tenant": "fptshop", "tier": "T2"}) or 0.0
     assert after == before + 1  # exactly one turn recorded for this tenant+tier
 
 
@@ -507,7 +507,7 @@ def test_upload_dispatches_the_ingest_job(client, upload_env):
     started = upload_env.temporal.started[0]
     assert started["name"] == "KbIngestWorkflow"
     assert started["id"] == job_id
-    assert started["task_queue"] == "agentops-default"
+    assert started["task_queue"] == "agentos-default"
     payload = started["payload"]
     assert payload["tenant_id"] == TENANT
     assert payload["object_key"] == key

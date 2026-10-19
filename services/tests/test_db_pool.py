@@ -7,7 +7,7 @@ Two tiers:
     Postgres. They monkeypatch the pool / direct-connect seams and assert which path
     is taken, and that the commit-on-clean-exit contract is honoured on both paths.
 
-  * **Live Postgres tests** (gated on ``AGENTOPS_TEST_DB_URL``): the load-bearing
+  * **Live Postgres tests** (gated on ``AGENTOS_TEST_DB_URL``): the load-bearing
     commit-persistence checks — an INSERT through a pooled connection MUST be visible
     from a fresh connection (commit-on-exit preserved), and the same through the
     forced-fallback direct-connect path. These are skipped when no test DB is set.
@@ -58,7 +58,7 @@ class TestPooledConnectionRouting:
 
     def test_disabled_flag_forces_direct_connect(self, monkeypatch):
         """DB_POOL_ENABLED=False → always direct connect, pool never consulted."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "false")
         calls = {"direct": 0, "pool": 0}
 
         @contextmanager
@@ -80,7 +80,7 @@ class TestPooledConnectionRouting:
 
     def test_pool_unavailable_falls_back_to_direct(self, monkeypatch):
         """get_pool returns None (pool unavailable) → direct connect."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
         calls = {"direct": 0}
 
         @contextmanager
@@ -122,7 +122,7 @@ class TestPooledConnectionRouting:
 
         Uses an exception type that is always in ``_pool_acquire_errors()`` so the
         test does not require ``psycopg_pool`` to be installed locally."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
         acquire_err = db_pool._pool_acquire_errors()[0]
 
         class FakePool:
@@ -146,7 +146,7 @@ class TestPooledConnectionRouting:
     def test_caller_exception_propagates_and_rolls_back_pooled(self, monkeypatch):
         """An error from the caller's body is NOT swallowed: it propagates after the
         pool CM rolls back. (We must never turn a caller error into a silent fallback.)"""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
         events = []
 
         class FakeCM:
@@ -180,7 +180,7 @@ class TestPooledConnectionRouting:
     def test_clean_exit_commits_pooled(self, monkeypatch):
         """On clean exit of the pooled path we issue an explicit commit (idempotent
         belt-and-suspenders so a write is never silently lost) AND return the conn."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
         committed = {"n": 0}
         exited = {"n": 0}
 
@@ -213,7 +213,7 @@ class TestPooledConnectionRouting:
         (NOT be swallowed and reported as success), and the pool CM must see the
         error so the conn is rolled back + returned cleanly. Mirrors the legacy
         direct path, where a failing ``con.commit()`` propagates."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
         exit_excs = []
 
         class FakeConn:
@@ -251,7 +251,7 @@ class TestPooledConnectionRouting:
         """If the pool CM's teardown itself raises while handling a caller error, the
         ORIGINAL caller error must still propagate (secondary teardown error swallowed),
         exactly as the legacy direct path guards ``con.rollback()``."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
 
         class FakeCM:
             def __enter__(self):
@@ -342,11 +342,11 @@ class TestCloseAllPools:
 
 # ── Live Postgres commit-persistence tests (gated) ───────────────────────────
 
-_TEST_DB = os.environ.get("AGENTOPS_TEST_DB_URL")
+_TEST_DB = os.environ.get("AGENTOS_TEST_DB_URL")
 _TABLE = "_db_pool_persist_test"
 
 
-@pytest.mark.skipif(not _TEST_DB, reason="AGENTOPS_TEST_DB_URL not set — skipping live Postgres tests")
+@pytest.mark.skipif(not _TEST_DB, reason="AGENTOS_TEST_DB_URL not set — skipping live Postgres tests")
 class TestCommitPersistenceLive:
     @pytest.fixture(autouse=True)
     def _table(self):
@@ -370,14 +370,14 @@ class TestCommitPersistenceLive:
     def test_pooled_insert_persists(self, monkeypatch):
         """INSERT via a POOLED connection is visible from a fresh connection —
         commit-on-clean-exit preserved through the pool."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
         with db_pool.pooled_connection(_TEST_DB) as con:
             con.execute(f"INSERT INTO {_TABLE} (val) VALUES (%s)", ("pooled",))
         assert self._count("pooled") == 1
 
     def test_fallback_disabled_insert_persists(self, monkeypatch):
         """With pooling DISABLED → direct-connect path; INSERT still persists."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "false")
         with db_pool.pooled_connection(_TEST_DB) as con:
             con.execute(f"INSERT INTO {_TABLE} (val) VALUES (%s)", ("fallback-disabled",))
         assert self._count("fallback-disabled") == 1
@@ -385,7 +385,7 @@ class TestCommitPersistenceLive:
     def test_fallback_pool_unavailable_insert_persists(self, monkeypatch):
         """Simulate the pool being unavailable (get_pool → None) → direct connect;
         INSERT still persists."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
         monkeypatch.setattr(db_pool, "get_pool", lambda dsn: None)
         with db_pool.pooled_connection(_TEST_DB) as con:
             con.execute(f"INSERT INTO {_TABLE} (val) VALUES (%s)", ("fallback-unavail",))
@@ -393,7 +393,7 @@ class TestCommitPersistenceLive:
 
     def test_pooled_rollback_on_error(self, monkeypatch):
         """A caller error rolls the pooled transaction back — nothing persists."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
         with pytest.raises(ValueError):
             with db_pool.pooled_connection(_TEST_DB) as con:
                 con.execute(f"INSERT INTO {_TABLE} (val) VALUES (%s)", ("rolled",))
@@ -410,12 +410,12 @@ class TestSessionOptionsBuilder:
     def test_default_sets_idle_in_txn_only(self, monkeypatch):
         """Default posture: idle-in-transaction guarded at 60s, statement_timeout
         left DISABLED (long exports/analytics are legitimate here)."""
-        monkeypatch.delenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
-        monkeypatch.delenv("AGENTOPS_DB_STATEMENT_TIMEOUT_MS", raising=False)
+        monkeypatch.delenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
+        monkeypatch.delenv("AGENTOS_DB_STATEMENT_TIMEOUT_MS", raising=False)
         assert db_pool.session_options() == "-c idle_in_transaction_session_timeout=60000"
 
     def test_statement_timeout_opt_in(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_DB_STATEMENT_TIMEOUT_MS", "30000")
+        monkeypatch.setenv("AGENTOS_DB_STATEMENT_TIMEOUT_MS", "30000")
         opts = db_pool.session_options()
         assert "-c statement_timeout=30000" in opts
         assert "-c idle_in_transaction_session_timeout=60000" in opts
@@ -423,32 +423,32 @@ class TestSessionOptionsBuilder:
     def test_zero_disables_each_flag(self, monkeypatch):
         """``0`` must OMIT the flag (not emit ``=0``), so a role/server-level
         default an operator set deliberately is inherited rather than overridden."""
-        monkeypatch.setenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", "0")
-        monkeypatch.setenv("AGENTOPS_DB_STATEMENT_TIMEOUT_MS", "0")
+        monkeypatch.setenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", "0")
+        monkeypatch.setenv("AGENTOS_DB_STATEMENT_TIMEOUT_MS", "0")
         assert db_pool.session_options() == ""
 
     def test_junk_falls_back_to_default(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", "not-a-number")
-        monkeypatch.setenv("AGENTOPS_DB_STATEMENT_TIMEOUT_MS", "-5")
+        monkeypatch.setenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", "not-a-number")
+        monkeypatch.setenv("AGENTOS_DB_STATEMENT_TIMEOUT_MS", "-5")
         assert db_pool.session_options() == "-c idle_in_transaction_session_timeout=60000"
 
     def test_connect_kwargs_omits_options_when_all_disabled(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", "0")
-        monkeypatch.setenv("AGENTOPS_DB_STATEMENT_TIMEOUT_MS", "0")
+        monkeypatch.setenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", "0")
+        monkeypatch.setenv("AGENTOS_DB_STATEMENT_TIMEOUT_MS", "0")
         assert "options" not in db_pool._connect_kwargs()
 
     def test_connect_kwargs_carries_identity_and_options(self, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
+        monkeypatch.delenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
         kwargs = db_pool._connect_kwargs()
         assert kwargs["application_name"] == db_pool.APPLICATION_NAME
         assert kwargs["options"] == "-c idle_in_transaction_session_timeout=60000"
         assert "row_factory" in kwargs
 
 
-_PG_URL = os.environ.get("AGENTOPS_DB_URL", "")
+_PG_URL = os.environ.get("AGENTOS_DB_URL", "")
 _live_pg = pytest.mark.skipif(
     not _PG_URL.startswith(("postgresql://", "postgres://")),
-    reason="AGENTOPS_DB_URL is not a Postgres DSN — skipping live timeout tests",
+    reason="AGENTOS_DB_URL is not a Postgres DSN — skipping live timeout tests",
 )
 
 
@@ -464,8 +464,8 @@ class TestSessionTimeoutsLive:
         return list(row.values())[0] if hasattr(row, "values") else row[0]
 
     def test_pooled_connection_reports_idle_timeout(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
-        monkeypatch.delenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
+        monkeypatch.delenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
         db_pool._pools.clear()  # force a fresh pool built with the current options
         with db_pool.pooled_connection(_PG_URL) as con:
             assert self._show(con, "idle_in_transaction_session_timeout") == "1min"
@@ -473,22 +473,22 @@ class TestSessionTimeoutsLive:
     def test_direct_fallback_reports_idle_timeout(self, monkeypatch):
         """The fallback is what runs during a PG incident — it must NOT be the one
         path left without the guard."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "false")
-        monkeypatch.delenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "false")
+        monkeypatch.delenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
         with db_pool.pooled_connection(_PG_URL) as con:
             assert self._show(con, "idle_in_transaction_session_timeout") == "1min"
 
     def test_statement_timeout_applies_when_enabled(self, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "false")
-        monkeypatch.setenv("AGENTOPS_DB_STATEMENT_TIMEOUT_MS", "30000")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_DB_STATEMENT_TIMEOUT_MS", "30000")
         with db_pool.pooled_connection(_PG_URL) as con:
             assert self._show(con, "statement_timeout") == "30s"
 
     def test_zero_leaves_server_default(self, monkeypatch):
         """``0`` omits the flag, so the backend keeps the server/role default
         (``0`` = disabled on this cluster) rather than being forced by us."""
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "false")
-        monkeypatch.setenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", "0")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", "0")
         with db_pool.pooled_connection(_PG_URL) as con:
             assert self._show(con, "idle_in_transaction_session_timeout") == "0"
 
@@ -500,8 +500,8 @@ class TestSessionTimeoutsLive:
 
         import psycopg
 
-        monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "false")
-        monkeypatch.setenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", "500")
+        monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", "500")
         # SQLSTATE 25P03 → psycopg maps it to InternalError, NOT OperationalError.
         with pytest.raises(psycopg.errors.IdleInTransactionSessionTimeout):
             with db_pool.pooled_connection(_PG_URL) as con:

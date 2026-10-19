@@ -1,4 +1,4 @@
-"""Builder-palette kinds — read FROM the agent-spec validator's own definitions
+"""Builder-palette kinds — read FROM the skill-spec validator's own definitions
 (sot-closeout A1, §3 Part A — "SoT = the code validator").
 
 The builder palette's operation kinds, acceptance-criterion kinds and runtime step
@@ -11,9 +11,9 @@ and the FE stops hardcoding:
     ``schemas/operation_kinds.schema.json`` (the interpreter is fail-closed on any
     kind outside this set).
   * ``ac_kinds``   — the ``acceptance_criteria[].kind`` enum in
-    ``schemas/agent_spec.schema.json``.
+    ``schemas/skill_spec.schema.json``.
   * ``step_types`` — the runtime DSL step vocabulary
-    (``ai.builder_copilot.STEP_TYPES``) the graph builder + agent-type config
+    (``ai.builder_copilot.STEP_TYPES``) the graph builder + skill-type config
     schemas consume.
 
 Reading from the schema/code (not a copied literal) means the API can never drift
@@ -28,7 +28,7 @@ from typing import Any
 
 _SCHEMA_DIR = Path(__file__).parent / "schemas"
 _OPERATION_SCHEMA_FILE = _SCHEMA_DIR / "operation_kinds.schema.json"
-_AGENT_SCHEMA_FILE = _SCHEMA_DIR / "agent_spec.schema.json"
+_SKILL_SCHEMA_FILE = _SCHEMA_DIR / "skill_spec.schema.json"
 
 
 @lru_cache(maxsize=1)
@@ -37,8 +37,8 @@ def _operation_schema() -> dict[str, Any]:
 
 
 @lru_cache(maxsize=1)
-def _agent_schema() -> dict[str, Any]:
-    return json.loads(_AGENT_SCHEMA_FILE.read_text(encoding="utf-8"))
+def _skill_schema() -> dict[str, Any]:
+    return json.loads(_SKILL_SCHEMA_FILE.read_text(encoding="utf-8"))
 
 
 def _op_kinds() -> list[str]:
@@ -54,15 +54,15 @@ def _op_kinds() -> list[str]:
 
 
 def _ac_kinds() -> list[str]:
-    """The ``acceptance_criteria[].kind`` enum from agent_spec.schema.json."""
-    schema = _agent_schema()
+    """The ``acceptance_criteria[].kind`` enum from skill_spec.schema.json."""
+    schema = _skill_schema()
     props = schema.get("properties", {}) or {}
     ac = props.get("acceptance_criteria", {}) or {}
     items = ac.get("items", {}) or {}
     kind = (items.get("properties", {}) or {}).get("kind", {})
     enum = kind.get("enum")
     if not isinstance(enum, list):
-        raise ValueError("agent_spec.schema.json: acceptance_criteria.items.properties.kind.enum missing")
+        raise ValueError("skill_spec.schema.json: acceptance_criteria.items.properties.kind.enum missing")
     return list(enum)
 
 

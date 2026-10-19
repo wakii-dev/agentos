@@ -6,9 +6,9 @@ import { defineConfig, devices } from "@playwright/test";
  * Chạy trên CLUSTER THẬT (kind), KHÔNG mock: `rules.md §5.2` cấm E2E qua
  * `uvicorn`/`vitest` đơn lẻ vì bỏ qua ingress + SSE + Temporal + MinIO + auth —
  * đúng kiểu false-pass đã để lọt lỗi route `/api/*`. Mặc định trỏ vào
- * port-forward của `svc/agentops-ui-v2`:
+ * port-forward của `svc/agentos-ui-v2`:
  *
- *     kubectl port-forward -n ho-agentops svc/agentops-ui-v2 8088:80
+ *     kubectl port-forward -n agentos svc/agentos-ui-v2 8088:80
  *     PLAYWRIGHT_BASE_URL=http://localhost:8088 npm run e2e:kb
  *
  * KHÔNG nằm trong `npm test` (vitest): lane này cần cluster sống, nên nó là một
@@ -19,6 +19,11 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8088";
 const CI = !!process.env.CI;
+// Through the REAL ingress (rules §5.8): `agentos.test` is not in /etc/hosts on a
+// machine bootstrapped without sudo, so pin it to the loopback for Chromium only.
+const INGRESS_PIN = BASE_URL.includes("agentos.test")
+  ? ["--host-resolver-rules=MAP agentos.test 127.0.0.1"]
+  : [];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -40,6 +45,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
     video: "off",
+    launchOptions: { args: INGRESS_PIN },
   },
   projects: [
     { name: "kb-auth", testMatch: /auth\.setup\.ts/ },
@@ -47,6 +53,24 @@ export default defineConfig({
       name: "kb",
       testMatch: /kb\.spec\.ts/,
       dependencies: ["kb-auth"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      // v2 parity screens (spec v3-v2-parity R-7) — same login states as kb.
+      name: "parity",
+      testMatch: /parity\.spec\.ts/,
+      dependencies: ["kb-auth"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      // Dạy việc (spec v3-teach-byot O-1 · O-2 · O-3 · O-7) — hội thoại dạy việc
+      // chạy MODEL THẬT của cụm nên một bước có thể mất vài phút; timeout của
+      // từng `expect` được nới tại chỗ trong spec, còn `timeout` chung ở trên
+      // (240s) là quá ngắn cho một lượt dựng đội ⇒ nới riêng cho project này.
+      name: "teach",
+      testMatch: /teach\.spec\.ts/,
+      dependencies: ["kb-auth"],
+      timeout: 900_000,
       use: { ...devices["Desktop Chrome"] },
     },
   ],

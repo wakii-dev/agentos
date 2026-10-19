@@ -114,18 +114,18 @@ def escalation_rows(store: Any, *, tenant_id: str | None, window: Window,
     """Per policy-decision rows for the escalation-density signal (R-03).
 
     One row per ``policy_decisions`` entry joined to its invocation/run within
-    scope, carrying ``(policy_name, agent_id, effect, reason, run_id)``. The
-    scorer groups by ``(policy_name, agent_id)`` and divides escalate/require_human
+    scope, carrying ``(policy_name, worker_id, effect, reason, run_id)``. The
+    scorer groups by ``(policy_name, worker_id)`` and divides escalate/require_human
     by total invocations.
     """
     params: list[Any] = []
     where = _scope_clause(store, params, tenant_id=tenant_id, window=window, domain=domain)
     sql = (
-        "SELECT pd.policy_name AS policy_name, ai.agent_id AS agent_id, "
+        "SELECT pd.policy_name AS policy_name, ai.worker_id AS worker_id, "
         "pd.effect AS effect, pd.reason AS reason, ai.run_id AS run_id, "
         "ai.task_id AS step_id, pd.invocation_id AS invocation_id "
         "FROM policy_decisions pd "
-        "JOIN agent_invocations ai ON ai.invocation_id = pd.invocation_id "
+        "JOIN worker_invocations ai ON ai.invocation_id = pd.invocation_id "
         "JOIN runs r ON r.run_id = ai.run_id "
         f"WHERE {where}"
     )
@@ -136,7 +136,7 @@ def escalation_rows(store: Any, *, tenant_id: str | None, window: Window,
         rd = dict(row)
         out.append({
             "policy_name": rd.get("policy_name") or "",
-            "agent_id": rd.get("agent_id") or "",
+            "worker_id": rd.get("worker_id") or "",
             "effect": (rd.get("effect") or "").lower(),
             "reason": rd.get("reason") or "",
             "run_id": rd.get("run_id"),
@@ -146,24 +146,24 @@ def escalation_rows(store: Any, *, tenant_id: str | None, window: Window,
     return out
 
 
-# ── Signal 3: retry attempts per (agent, step) (R-04) ────────────────────────
+# ── Signal 3: retry attempts per (worker, step) (R-04) ────────────────────────
 def invocation_attempt_rows(store: Any, *, tenant_id: str | None, window: Window,
                             domain: str | None = None) -> list[dict]:
     """Per-invocation attempt rows for the retry-rate signal (R-04).
 
-    One row per invocation in scope carrying ``(agent_id, step_id, run_id,
+    One row per invocation in scope carrying ``(worker_id, step_id, run_id,
     correlation_id, attempt, error_code)``. The scorer groups invocation rows
-    into logical attempt-groups (by ``(agent_id, step_id, run_id, correlation_id)``)
+    into logical attempt-groups (by ``(worker_id, step_id, run_id, correlation_id)``)
     and counts the fraction whose max attempt > 1, exposing the dominant
     ``error_code``.
     """
     params: list[Any] = []
     where = _scope_clause(store, params, tenant_id=tenant_id, window=window, domain=domain)
     sql = (
-        "SELECT ai.agent_id AS agent_id, ai.task_id AS step_id, ai.run_id AS run_id, "
+        "SELECT ai.worker_id AS worker_id, ai.task_id AS step_id, ai.run_id AS run_id, "
         "ai.correlation_id AS correlation_id, ai.attempt AS attempt, "
         "ai.error_code AS error_code "
-        "FROM agent_invocations ai JOIN runs r ON r.run_id = ai.run_id "
+        "FROM worker_invocations ai JOIN runs r ON r.run_id = ai.run_id "
         f"WHERE {where}"
     )
     with store._conn() as c:
@@ -176,7 +176,7 @@ def invocation_attempt_rows(store: Any, *, tenant_id: str | None, window: Window
         except (TypeError, ValueError):
             attempt = 1
         out.append({
-            "agent_id": rd.get("agent_id") or "",
+            "worker_id": rd.get("worker_id") or "",
             "step_id": rd.get("step_id") or "",
             "run_id": rd.get("run_id"),
             "correlation_id": rd.get("correlation_id") or "",
@@ -224,19 +224,19 @@ def handoff_rows(store: Any, *, tenant_id: str | None, window: Window,
                  domain: str | None = None) -> list[dict]:
     """Handoff rows for the handoff-friction signal (R-04).
 
-    One row per handoff in scope: ``(from_agent_id, to_agent_id, status,
+    One row per handoff in scope: ``(from_worker_id, to_worker_id, status,
     created_at, run_id)``. The scorer derives failure-rate per
-    ``(from_agent_id, to_agent_id)`` pair. Handoffs are joined to runs through
+    ``(from_worker_id, to_worker_id)`` pair. Handoffs are joined to runs through
     their invocation (or via the direct ``run_id`` column for cross-domain hops).
     """
     params: list[Any] = []
     where = _scope_clause(store, params, tenant_id=tenant_id, window=window, domain=domain)
     sql = (
-        "SELECT he.from_agent_id AS from_agent_id, he.to_agent_id AS to_agent_id, "
+        "SELECT he.from_worker_id AS from_worker_id, he.to_worker_id AS to_worker_id, "
         "he.to_capability AS to_capability, he.status AS status, "
         "he.created_at AS created_at, ai.run_id AS run_id "
         "FROM handoff_events he "
-        "JOIN agent_invocations ai ON ai.invocation_id = he.invocation_id "
+        "JOIN worker_invocations ai ON ai.invocation_id = he.invocation_id "
         "JOIN runs r ON r.run_id = ai.run_id "
         f"WHERE {where}"
     )
@@ -246,8 +246,8 @@ def handoff_rows(store: Any, *, tenant_id: str | None, window: Window,
     for row in rows:
         rd = dict(row)
         out.append({
-            "from_agent_id": rd.get("from_agent_id") or "",
-            "to_agent_id": rd.get("to_agent_id") or rd.get("to_capability") or "",
+            "from_worker_id": rd.get("from_worker_id") or "",
+            "to_worker_id": rd.get("to_worker_id") or rd.get("to_capability") or "",
             "status": (rd.get("status") or "").lower(),
             "created_at": rd.get("created_at"),
             "run_id": rd.get("run_id"),

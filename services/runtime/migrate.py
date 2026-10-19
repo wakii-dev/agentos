@@ -6,8 +6,8 @@ that runs ONCE, BEFORE the app pods roll. It applies the exact same idempotent
 
 * exits NON-ZERO on failure → the ``helm upgrade`` hook fails → the deploy STOPS and
   the old app pods stay up. The app is never rolled onto a stale/incompatible schema
-  (the class of bug behind a runtime ``UndefinedColumn`` such as the missing
-  ``agents.archetype`` column after a refactor);
+  (the class of bug behind a runtime ``UndefinedColumn`` — e.g. a column the new code
+  selects that the old schema never got);
 * records the image tag / sha in ``schema_migrations`` so each environment's schema
   version is queryable and drift is visible BEFORE it bites.
 
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 
-logger = logging.getLogger("agentops.migrate")
+logger = logging.getLogger("agentos.migrate")
 
 
 def main() -> int:
@@ -31,7 +31,7 @@ def main() -> int:
     dsn = get_db_url()
     if not dsn or not dsn.startswith(("postgresql://", "postgres://")):
         logger.error(
-            "AGENTOPS_DB_URL is missing or not a postgresql:// DSN — cannot migrate "
+            "AGENTOS_DB_URL is missing or not a postgresql:// DSN — cannot migrate "
             "(deploy gate FAILS so the app is not rolled onto an unknown schema)."
         )
         return 1
@@ -47,22 +47,24 @@ def main() -> int:
         with psycopg.connect(dsn) as conn:
             logger.info("migrate: applying schema (version=%s) …", version)
             # Full, fresh-DB-capable apply order — mirrors AND completes the app's boot
-            # sequence (PgStore.__init__ runs migrations.apply; app.py lifespan runs
+            # sequence (PgStore.__init__ runs migrations.apply; the API lifespan runs
             # ensure_phase4b + phase3 + phase4c) in ONE gated, deterministic step:
-            #   1. migrations.apply — Phase-4 base tables, ALTERs, multi-tenant, domains,
-            #      taxonomy rename kind→archetype, + the table-existence-GUARDED tenant/FK
-            #      augmentation (workflows/tasks tenant steps NO-OP here on a fresh DB
-            #      because those tables don't exist yet).
+            #   1. migrations.apply — ``agentos_core`` FIRST (the whole digital-workforce
+            #      schema: org tree, workers, skills, workflows + immutable versions, the
+            #      typed shift record, linked machines), then the platform base schema and
+            #      every per-feature step, including the table-existence-GUARDED tenant/FK
+            #      augmentation (the ``tasks`` steps NO-OP here on a fresh DB because that
+            #      table does not exist yet).
             #   2. phase4b — creates ``tasks`` + extends ``contributions`` (needs the
             #      contributions table from step 1).
-            #   3. phase3  — creates ``workflows`` (+ versions + schedules) + agent ALTERs.
-            #   4. phase4c — policy_decisions extension.
-            #   5. migrations.apply AGAIN — idempotent second pass so the guarded tenant
-            #      augmentation (tasks.tenant_id / workflows.tenant_id + indexes) now lands
-            #      on the tables created in steps 2–3. WITHOUT this pass a fresh DB is left
-            #      missing those tenant columns — the very columns whose absence is a P0
-            #      cross-tenant leak. On an EXISTING (drifted) DB every step is an
-            #      idempotent no-op past the first relevant one.
+            #   3. phase3  — no-op: its DDL moved to ``agentos_core``. Kept in the
+            #      sequence so this gate and the API lifespan stay identical.
+            #   4. phase4c — policy_decisions extension + the governance sentinel worker.
+            #   5. migrations.apply AGAIN — idempotent second pass so the guarded
+            #      augmentation (``tasks.tenant_id`` + index) lands on the table created in
+            #      step 2. WITHOUT this pass a fresh DB is left missing that tenant column,
+            #      the very absence that is a P0 cross-tenant leak. On an EXISTING DB every
+            #      step past the first relevant one is an idempotent no-op.
             # Validated on a brand-new EMPTY DB (fresh-env bootstrap / disaster recovery).
             migrations.apply(conn)
             migrations_phase4b.apply_up(conn)

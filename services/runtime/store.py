@@ -1,6 +1,6 @@
 """Persistence for runs / approvals / audit events.
 
-PostgreSQL only via psycopg (sync). AGENTOPS_DB_URL must be set.
+PostgreSQL only via psycopg (sync). AGENTOS_DB_URL must be set.
 A non-postgresql:// URL RAISES — tests run on real PostgreSQL (see
 ``services/tests/conftest.py``).
 """
@@ -18,8 +18,9 @@ from zoneinfo import ZoneInfo
 
 import psycopg  # noqa: F401 — re-exported / used in module docstring contract
 from psycopg.types.json import Json
+from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
 
-logger = logging.getLogger("agentops.runtime.store")
+logger = logging.getLogger("agentos.runtime.store")
 
 
 _TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -79,9 +80,9 @@ _TERMINAL_STATUSES = ("approved", "rejected")
 
 # Run lifecycle terminal states — once a run reaches one of these its DB row must
 # NOT be clobbered to a DIFFERENT terminal state (MR-F / Hazard-2: a cancelled run
-# must stay cancelled even if the workflow's CancelledError-driven except later
-# tries to write failed).
-_RUN_TERMINAL_STATUSES = ("succeeded", "failed", "cancelled")
+# must stay cancelled even if a later except writes failed). ``degraded`` (F-2:
+# finished but skipped the asked-for step) is terminal too — else the reaper rewrites it.
+_RUN_TERMINAL_STATUSES = ("succeeded", "failed", "cancelled", "degraded")
 
 
 def compute_decision(signatures: list[dict], required: int, status: str,
@@ -159,7 +160,7 @@ def Store(db_url: str | Any | None = None) -> "PgStore":
         scheme = target.split(":", 1)[0] if ":" in target else target
         raise RuntimeError(
             f"Store requires a postgresql:// URL (PostgreSQL-only; SQLite removed). "
-            f"Got '{scheme}://...'. Set AGENTOPS_DB_URL to a postgresql:// DSN."
+            f"Got '{scheme}://...'. Set AGENTOS_DB_URL to a postgresql:// DSN."
         )
     return PgStore(target)
 
@@ -180,7 +181,7 @@ class PgStore:
         self.dsn = db_url
         if not self.dsn or not self.dsn.startswith(("postgresql://", "postgres://")):
             raise RuntimeError(
-                "AGENTOPS_DB_URL must be a postgresql:// URL. "
+                "AGENTOS_DB_URL must be a postgresql:// URL. "
                 "Format: postgresql://<user>:<password>@<host>:5432/<database>"
             )
         # ONE schema apply per process per DSN — see ``migrations._apply_guard``.
@@ -290,25 +291,24 @@ class PgStore:
 
     # ── Runs ────────────────────────────────────────────────────────────
     def create_run(self, workflow_id: str, workflow_version: str, inputs: dict[str, Any],
-                   workspace: str, initiator: str | None = None) -> str:
+                   workspace: str, initiator: str | None = None,
+                   workflow_version_id: str | None = None) -> str:
+        # R-21/T-26: the ONLY non-test writer of ``runs`` → EVERY run is pinned HERE, at
+        # one generic path (§0 inv.3). Rules + fallbacks: ``workflow_versions/store.py``.
         run_id = f"run_{uuid.uuid4().hex[:16]}"
-        # Phase-1 schema invariant: stamp the tenant (chain) into the dedicated
-        # ``tenant_id`` column at write time so the run can be SQL-scoped before
-        # LIMIT (the column existed since value_metrics but was never written —
-        # the "dead column"). The server-authoritative tenant lives in
-        # ``inputs["chain"]`` (overwritten in routes_runs.start_run); absent →
-        # '' (legacy, visible to all per ``_run_visible_to``). Bound as TEXT.
-        tenant_id = inputs.get("chain") or ""
+        tenant_id = inputs.get("chain") or ""   # server-authoritative chain; '' = legacy
         with self._conn() as c:
+            ver_id, ver = _pin(c.cursor(), workflow_id, workflow_version, workflow_version_id)
             self._exec(
                 c,
-                "INSERT INTO runs (run_id, workflow_id, workflow_version, status, started_at, "
-                "inputs_json, workspace, initiator, tenant_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (run_id, workflow_id, workflow_version, "running", self._now(),
+                "INSERT INTO runs (run_id, workflow_id, workflow_version, workflow_version_id,"
+                " status, started_at, inputs_json, workspace, initiator, tenant_id)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (run_id, workflow_id, ver, ver_id, "running", self._now(),
                  self._json(inputs), workspace, initiator, tenant_id),
             )
-        self.audit(run_id=run_id, actor=initiator, event_type="run.created",
-                   payload={"workflow_id": workflow_id, "version": workflow_version})
+        self.audit(run_id=run_id, actor=initiator, event_type="run.created", payload={
+            "workflow_id": workflow_id, "version": ver, "workflow_version_id": ver_id})
         return run_id
 
     def set_run_status(self, run_id: str, status: str, outputs: dict | None = None,
@@ -333,7 +333,7 @@ class PgStore:
             cur = self._exec(
                 c,
                 "UPDATE runs SET status=%s, finished_at=%s, outputs_json=%s, error=%s "
-                "WHERE run_id=%s AND (status NOT IN ('succeeded','failed','cancelled') "
+                "WHERE run_id=%s AND (status NOT IN ('succeeded','failed','cancelled','degraded') "
                 "OR status=%s)",
                 (status, finished,
                  self._json(outputs) if outputs is not None else None,
@@ -359,7 +359,7 @@ class PgStore:
             rows = self._fetchall(
                 c,
                 "SELECT run_id FROM runs "
-                "WHERE status NOT IN ('succeeded','failed','cancelled') "
+                "WHERE status NOT IN ('succeeded','failed','cancelled','degraded') "
                 "AND started_at IS NOT NULL AND started_at < %s",
                 (cutoff,),
             )
@@ -504,7 +504,7 @@ class PgStore:
                       error: str | None = None, inputs: dict | None = None,
                       log: list | dict | None = None) -> None:
         # ONE cohesive per-step record: the RESOLVED inputs (the ${ref} values
-        # pulled from the run blackboard = upstream agents' outputs), the outputs,
+        # pulled from the run blackboard = upstream workers' outputs), the outputs,
         # and the per-op execution trace are written together in this single UPDATE
         # so a run_steps row IS the complete record of the step (resolve inputs ←
         # upstream → run → write {inputs, outputs, log}). inputs/log are nullable —

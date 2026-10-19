@@ -1,23 +1,29 @@
-"""Postgres schema for the AgentOps runtime store.
+"""Postgres schema for the AgentOS runtime store.
 
-9 normalized tables for multi-agent platform (MA-0):
-agents, capabilities, agent_capabilities, agent_invocations,
-policy_decisions, idempotency_keys, handoff_events, evidence_refs, contributions.
+Layout:
 
-Plus the original 5 tables (runs, run_steps, approvals, audit_events, artifacts, sessions).
-
-Layout (MR394 Stage 11 — behavior-preserving split, no DDL/order change):
-
-  * ``base_schema.POSTGRES_SCHEMA`` — the ordered base DDL statement list, applied
-    first by ``_apply_all``.
+  * ``agentos_core`` — **the one owner of the digital-workforce DDL** (organisation
+    tree, job roles, workers, skills + versions + recordings, workflows + immutable
+    versions + schedules, the typed shift record, issues/upgrade proposals, linked
+    machines). ``_apply_all`` runs it FIRST, so every later statement can reference
+    ``workers`` / ``runs`` / ``workflows`` as foreign keys.
+  * ``base_schema.POSTGRES_SCHEMA`` — the remaining platform tables (approvals,
+    audit, artifacts, sessions, portal catalog, audit core, drafts, notifications),
+    applied next.
   * ``_steps_core`` / ``_steps_platform`` — the idempotent per-migration step
     wrappers (and the ``phase4/postgres.sql`` loader ``apply_postgres``).
   * this module — the REGISTRY: the advisory-locked runner ``apply``, the deploy
-    ledger ``record_version``, and ``_apply_all``, which is the single source of
-    truth for the applied ORDER of every step.
+    ledger ``record_version``, and ``_apply_all``, the single source of truth for
+    the applied ORDER of every step.
 
-Every name that existed before the split is re-exported here, so the historical
-import surface (``migrations.POSTGRES_SCHEMA``, ``migrations.apply``,
+v3 rule (R-2b): a database is created with the FINAL names. There is no
+in-place column/table rename, no compatibility view and no alias anywhere in this
+package — the stage gate greps this tree for the SQL rename keyword and requires 0
+hits, so it must not appear even in a comment.
+Old data arrives through the one-way ETL (SDD 2.5), never through rename DDL.
+
+Every name that existed before the MR394 split is still re-exported here, so the
+historical import surface (``migrations.POSTGRES_SCHEMA``, ``migrations.apply``,
 ``migrations.apply_postgres``, ``migrations.record_version``,
 ``migrations._apply_<step>_postgres``, ``migrations._MIGRATION_ADVISORY_LOCK``) is
 unchanged for the runtime bootstrap, ``services/runtime/migrate.py``, tests and
@@ -27,32 +33,26 @@ resolves ``_apply_all`` through this module's namespace (tests substitute it), a
 """
 from __future__ import annotations
 
+from .agentos_core import apply_postgres as _apply_agentos_core_postgres
 from .base_schema import POSTGRES_SCHEMA
 from ._apply_guard import (  # noqa: F401  (package surface — see _apply_guard docstring)
     apply_once,
     ensure_schema,
+    mark_applied,
     reset_applied_cache,
     schema_applied,
 )
 from ._steps_core import (
-    _apply_workflows_tenant_postgres,
     _apply_workflow_session_link_postgres,
     _apply_tasks_tenant_postgres,
-    _apply_runs_tenant_backfill_postgres,
     _apply_teams_tenant_backfill_postgres,
     _apply_teams_workflow_name_backfill_postgres,
     _apply_policy_decisions_tenant_postgres,
     _apply_approvals_tenant_postgres,
     _apply_approvals_quorum_postgres,
     _apply_analytics_tenant_postgres,
-    _apply_runs_workflow_fk_postgres,
     _apply_audit_core_tenant_postgres,
     _apply_audit_core_fk_postgres,
-    _apply_agent_invocations_output_postgres,
-    _apply_run_steps_unique_postgres,
-    _apply_run_steps_io_log_postgres,
-    _apply_agents_drop_type_id_postgres,
-    _apply_agents_rename_kind_to_archetype_postgres,
     _apply_approvals_pending_unique_postgres,
     _apply_team_chat_messages_postgres,
     _apply_recording_sessions_live_postgres,
@@ -65,7 +65,6 @@ from ._steps_core import (
     _apply_qa_scores_postgres,
     _apply_domain_role_sandbox_postgres,
     _apply_index_hygiene_postgres,
-    _apply_status_checks_postgres,
     _apply_audit_tenant_postgres,
     _apply_sessions_target_source_postgres,
     _apply_sessions_observed_auth_gate_postgres,
@@ -76,15 +75,14 @@ from ._steps_core import (
 from ._steps_platform import (
     apply_postgres,
     _apply_multi_tenant_postgres,
-    _apply_agent_recordings_postgres,
     _apply_human_tasks_postgres,
     _apply_persistence_migration_postgres,
     _apply_value_metrics_postgres,
     _apply_cross_domain_orchestration_postgres,
     _apply_flow_diagnosis_goals_postgres,
     _apply_knowledge_layer_postgres,
-    _apply_agent_memory_postgres,
-    _apply_agent_type_proposals_postgres,
+    _apply_worker_memory_postgres,
+    _apply_skill_type_proposals_postgres,
     _apply_domain_pack_review_postgres,
     _apply_tenants_postgres,
     _apply_domains_postgres,
@@ -92,7 +90,6 @@ from ._steps_platform import (
     _apply_rbac_permissions_postgres,
     _apply_marketplace_postgres,
     _apply_sot_closeout_postgres,
-    _apply_departments_longchau_cleanup_postgres,
     _apply_user_notification_prefs_postgres,
     _apply_workflow_session_bindings_postgres,
 )
@@ -109,6 +106,19 @@ from .domain_period_dataset import apply_postgres as _apply_domain_period_datase
 from .dataset_completeness import apply_postgres as _apply_dataset_completeness
 from .guard_tables import apply_postgres as _apply_guard_tables_postgres
 from .kb_entity_layer import apply_postgres as _apply_kb_entity_layer_postgres
+# v3 chặng 1 wave 1 — intent gateway (T-15), head-office read policy (T-23),
+# ETL v2→v3 bookkeeping (T-33).
+from .intent_gateway import apply_postgres as _apply_intent_gateway_postgres
+from .mcp_hub import apply_postgres as _apply_mcp_hub_postgres
+from .cross_tenant_policies import (
+    apply_postgres as _apply_cross_tenant_policies_postgres,
+)
+from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
+from .worker_members import apply_postgres as _apply_worker_members_postgres
+from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
+from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
+from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
+from .edge_pairing_display import apply_postgres as _apply_edge_pairing_display_postgres
 
 # Fixed key for the migration advisory lock ("AGOP"). Serializes DDL across
 # replicas so concurrent pod boots don't deadlock.
@@ -184,12 +194,35 @@ REQUIRED_COLUMNS = (
     ("sessions", "success_pattern"),
     ("sessions", "source_system"),
     ("session_remediations", "legacy_reconciled_at"),
+    # v3 core invariants worth asserting by column, because their ABSENCE is the
+    # exact class of bug this guard exists for:
+    #   * a run that is not pinned to a workflow version (SDD ch.1.9), and
+    #   * a worker that still carries a skill type on the roster row — the column
+    #     OQ-22 / ADR-0058 §6 removed. A stray ``workers.archetype`` would mean a
+    #     v2-shaped CREATE won the race, so it is asserted ABSENT below.
+    ("runs", "workflow_version_id"),
+    ("run_steps", "edge_job_id"),
+    ("worker_invocations", "tenant_id"),
+)
+# Columns that must NOT exist. ``workers.archetype`` is the canary for "a v2-shaped
+# table was created instead of the v3 one".
+FORBIDDEN_COLUMNS = (
+    ("workers", "archetype"),
 )
 REQUIRED_TABLES = (
     "session_remediations", "portal_catalog", "reconciliation_projections",
     "reconciliation_projection_revisions", "unverified_questions",
     "unverified_resolutions", "unverified_answers", "resolution_dispatch_outbox",
     "resolution_step_attempts",
+    # ── agentos_core (the digital workforce) ──────────────────────────────────
+    "org_units", "job_roles", "workers", "worker_capabilities",
+    "worker_invocations", "skill_types", "skills", "skill_versions",
+    "skill_recordings", "skill_recording_versions", "workflows",
+    "workflow_versions", "workflow_schedules", "runs", "run_steps", "issues",
+    "upgrade_proposals", "edge_devices", "edge_pairings", "edge_jobs",
+    "edge_device_denylist", "edge_policy_packs",
+    # spec v3-teach-byot O-3/O-4 — the worker roster.
+    "worker_members", "worker_service_grants",
 )
 
 
@@ -217,6 +250,7 @@ def assert_required_schema(conn) -> None:
     when nothing matches.
     """
     missing: list[str] = []
+    unexpected: list[str] = []
     with conn.cursor() as cur:
         for table, column in REQUIRED_COLUMNS:
             cur.execute(
@@ -231,10 +265,27 @@ def assert_required_schema(conn) -> None:
             cur.execute("SELECT 1 WHERE to_regclass(%s) IS NOT NULL", (table,))
             if cur.fetchone() is None:
                 missing.append(table)
-    if missing:
+        for table, column in FORBIDDEN_COLUMNS:
+            cur.execute(
+                "SELECT 1 FROM pg_attribute "
+                "WHERE attrelid = to_regclass(%s) AND attname = %s "
+                "AND attnum > 0 AND NOT attisdropped",
+                (table, column),
+            )
+            if cur.fetchone() is not None:
+                unexpected.append(f"{table}.{column}")
+    if missing or unexpected:
+        detail = []
+        if missing:
+            detail.append("missing: " + ", ".join(sorted(missing)))
+        if unexpected:
+            detail.append(
+                "present but removed in v3 (a v2-shaped CREATE won): "
+                + ", ".join(sorted(unexpected))
+            )
         raise RuntimeError(
-            "migrations reported success but the schema is incomplete: "
-            + ", ".join(sorted(missing))
+            "migrations reported success but the schema is wrong — "
+            + "; ".join(detail)
             + " — refusing to let a swallowed DDL failure pass as a green deploy"
         )
 
@@ -269,23 +320,25 @@ def record_version(conn, version: str, applied_by: str = "") -> None:
 
 
 def _apply_all(conn) -> None:
-    """Apply schema to a psycopg connection (Postgres). Includes Phase 4A + AI + Multi-tenant."""
+    """Apply the whole schema to a psycopg connection (Postgres).
+
+    The ORDER below is the contract. Two rules govern it:
+
+    1. **``agentos_core`` first.** It owns the digital-workforce DDL (workers,
+       skills, workflows + immutable versions, the typed shift record, linked
+       machines), so every later statement may reference ``workers(worker_id)`` /
+       ``runs(run_id)`` / ``workflows(id)`` as a foreign key. In v2 the equivalent
+       slot held a column rename that had to run before the phase-4 SQL could
+       index it; v3 has nothing to sequence — the names are correct from the
+       first CREATE (R-2b).
+    2. **Parents before children.** Where a step adds a column or FK to a table
+       another step creates, the comment at the call site says which.
+    """
+    _apply_agentos_core_postgres(conn)
     with conn.cursor() as cur:
         for ddl in POSTGRES_SCHEMA:
             cur.execute(ddl)
     conn.commit()
-    # Taxonomy rename MUST run here — BEFORE apply_postgres. ``apply_postgres`` loads
-    # phase4/postgres.sql which references ``agents.archetype`` (``CREATE INDEX
-    # idx_agents_archetype ON agents(archetype)``). On a legacy DB whose ``agents``
-    # still has the old ``kind`` column, that index DDL raises
-    # ``UndefinedColumn: column "archetype" does not exist`` and crashes boot — which
-    # pre-empts the rename if it is ordered later, leaving the DB permanently stuck on
-    # ``kind`` (every redeploy crash-loops at the same line). Running the rename first
-    # (idempotent: no-op on a fresh/renamed DB; data-preserving) lets every downstream
-    # ``archetype`` reference resolve. Same connection ⇒ the renamed column is visible
-    # to apply_postgres without an intervening commit. (Root-cause fix 2026-06-16;
-    # previously this call sat dead-last in _apply_all and never executed on legacy DBs.)
-    _apply_agents_rename_kind_to_archetype_postgres(conn)
     apply_postgres(conn)
     _apply_domain_schema_postgres(conn)
     _apply_domain_tax_reconciliation_postgres(conn)
@@ -296,8 +349,9 @@ def _apply_all(conn) -> None:
     from ..migrations_ai import apply_postgres as apply_ai_pg
     apply_ai_pg(conn)
     _apply_multi_tenant_postgres(conn)
-    _apply_agent_recordings_postgres(conn)
     _apply_human_tasks_postgres(conn)
+    # v3-teach-byot O-5: runs.status ⊕ awaiting_login + human_tasks login-wait columns.
+    _apply_run_awaiting_login_postgres(conn)
     _apply_persistence_migration_postgres(conn)
     _apply_value_metrics_postgres(conn)
     _apply_cross_domain_orchestration_postgres(conn)
@@ -310,8 +364,8 @@ def _apply_all(conn) -> None:
     # kb_scope and its name_folded generated column uses the kb_unaccent function that
     # knowledge_policy_kb creates. Idempotent; skips itself if the KB base is absent.
     _apply_kb_entity_layer_postgres(conn)
-    _apply_agent_memory_postgres(conn)
-    _apply_agent_type_proposals_postgres(conn)
+    _apply_worker_memory_postgres(conn)
+    _apply_skill_type_proposals_postgres(conn)
     _apply_domain_pack_review_postgres(conn)
     _apply_tenants_postgres(conn)
     _apply_domains_postgres(conn)
@@ -319,23 +373,19 @@ def _apply_all(conn) -> None:
     _apply_user_domain_assignments_postgres(conn)
     _apply_rbac_permissions_postgres(conn)
     _apply_marketplace_postgres(conn)
+    # tool_catalog DDL + the tool/skill-type seed (skill_types itself belongs to
+    # agentos_core, applied first).
     _apply_sot_closeout_postgres(conn)
-    # Corrective: remove the mis-modeled ``longchau`` DEPARTMENT row (a tenant brand
-    # placed in a global department slot). Runs AFTER the sot_closeout seed (which
-    # created + seeded ``departments``) so the DELETE targets an existing table.
-    _apply_departments_longchau_cleanup_postgres(conn)
     _apply_audit_tenant_postgres(conn)
-    _apply_workflows_tenant_postgres(conn)
     _apply_workflow_session_link_postgres(conn)
     _apply_workflow_presentation(conn)
     _apply_v2_upload_objects(conn)
     _apply_tasks_tenant_postgres(conn)
-    # ── Phase-1: tenant isolation as a schema invariant ──────────────────
-    # Order matters: runs backfill first (it populates runs.tenant_id), then
-    # policy_decisions (backfills from runs.tenant_id via the invocation), then
-    # analytics (objectives/bottleneck = workspace), then the workflow FK
-    # (conditional on zero orphans, never breaks boot).
-    _apply_runs_tenant_backfill_postgres(conn)
+    # ── Tenant isolation as a schema invariant ───────────────────────────────
+    # ``runs.tenant_id`` and ``workflows.tenant_id`` are declared by agentos_core
+    # and stamped at write time, so the v2 "add the column then backfill it"
+    # steps are gone. What remains are the repairs/denormalisations on tables
+    # agentos_core does NOT own.
     _apply_teams_tenant_backfill_postgres(conn)
     _apply_teams_workflow_name_backfill_postgres(conn)
     _apply_policy_decisions_tenant_postgres(conn)
@@ -344,127 +394,106 @@ def _apply_all(conn) -> None:
     # Additive ADD COLUMN IF NOT EXISTS; safe after the tenant column lands.
     _apply_approvals_quorum_postgres(conn)
     _apply_analytics_tenant_postgres(conn)
-    _apply_runs_workflow_fk_postgres(conn)
-    # ── Phase-2a: referential integrity + tenant denormalization on the audit
-    # core. Runs AFTER the runs backfill (so runs.tenant_id is populated before
-    # the audit-core backfill reads it) and after the base schema (runs/agents
-    # exist for the FKs). Tenant denorm first (additive), then the conditional
-    # FKs (skip on orphans, never break boot).
+    # ── Referential integrity + tenant denormalisation on the audit core.
+    # Tenant denorm first (additive), then the conditional FKs (each skips on
+    # orphans, never breaks boot).
     _apply_audit_core_tenant_postgres(conn)
     _apply_audit_core_fk_postgres(conn)
-    # MR-D / P0-5: persist the real invocation output so the at-least-once
-    # idempotency cache returns the prior output (not a {_cached:True} sentinel
-    # that silently drops the fetch/agent result). Additive ADD COLUMN IF NOT
-    # EXISTS — safe after the audit core exists.
-    _apply_agent_invocations_output_postgres(conn)
-    # TD-0154: allow agent_invocations.agent_id to be NULL so a dynamic-team step
-    # (whose persona is NOT in the agents registry) still records an invocation,
-    # decoupled from the agent_id FK — instead of the FK rejecting the write and the
-    # invocation being swallowed to a WARNING (a successful run wrote ZERO
-    # agent_invocations → empty AgentOps audit/telemetry). Additive ALTER; idempotent;
-    # runs right after the output-column add (both touch agent_invocations, after the
-    # audit-core FK above so the RESTRICT FK — NULL-exempt — is already in place).
-    from .agent_invocations_agent_id_nullable import (
-        apply_postgres as apply_ai_agent_nullable_pg,
-    )
-    apply_ai_agent_nullable_pg(conn)
-    # MR-F / P1-8: run_steps idempotency. UNIQUE(run_id, step_id) so a Temporal
-    # at-least-once retry of step creation UPSERTs the existing row instead of
-    # inserting a phantom duplicate (which dragged a duplicate pending approval
-    # with it). Dedup-safe + idempotent; runs after the base schema exists.
-    _apply_run_steps_unique_postgres(conn)
-    _apply_run_steps_io_log_postgres(conn)
-    # MR-F / P1-8 (P2): approvals idempotency. Partial UNIQUE(run_id, step_id)
-    # WHERE status='pending' so a CONCURRENT duplicate pending insert (the
-    # find_open_approval→create_approval TOCTOU) is rejected at the data layer.
-    # Dedup-safe + idempotent; runs after the approvals quorum columns exist.
+    # Approvals idempotency: partial UNIQUE(run_id, step_id) WHERE status='pending'
+    # so a CONCURRENT duplicate pending insert (the find_open_approval→
+    # create_approval TOCTOU) is rejected at the data layer. Runs after the
+    # approvals quorum columns exist.
     _apply_approvals_pending_unique_postgres(conn)
-    # MR-L / P1-7: approvals signal-delivery state. signal_delivered_at +
-    # signal_pending (+ partial index WHERE signal_pending) so a terminal approval
-    # whose durable approve-signal delivery FAILED is queued + re-delivered by the
-    # background reconciler instead of wedging the run forever. Additive ADD COLUMN
-    # IF NOT EXISTS; runs after the approvals quorum/pending columns exist.
+    # Approvals signal-delivery state: signal_delivered_at + signal_pending (+
+    # partial index) so a terminal approval whose durable approve-signal delivery
+    # FAILED is queued + re-delivered by the background reconciler instead of
+    # wedging the run forever. Additive; after the quorum/pending columns.
     _apply_approvals_signal_state_postgres(conn)
     from .ai_team_audit import apply_postgres as apply_ai_team_audit_pg
     apply_ai_team_audit_pg(conn)
-    # Persistent chat transcript for the teams/new AI-native chat (R-02/AC-2.1).
-    # Runs alongside the other team-session tables; additive + idempotent.
+    # Persistent chat transcript for the AI-native team chat (R-02/AC-2.1).
     _apply_team_chat_messages_postgres(conn)
     # Live record/replay session registry (multi-user isolation, R-6/R-8).
     _apply_recording_sessions_live_postgres(conn)
-    # Owner api-pod address for owner-pod WS routing (recording-owner-pod-ws-routing).
+    # Owner api-pod address for owner-pod WS routing.
     _apply_recording_sessions_live_owner_pod_postgres(conn)
-    # ── Phase-3a: schema hygiene. Runs LAST so every table it touches
-    # (contributions, marketplace_revenue_ledger, tenant_domains, runs, run_steps,
-    # approvals, agents, ai_invocations) already exists. Index cleanup first, then
-    # the guarded status CHECK constraints (NOT VALID → guarded VALIDATE, never
-    # breaks boot on a dirty/live DB).
+    # Schema hygiene: the two indexes whose owning tables never declared them.
+    # Runs late so marketplace_revenue_ledger + tenant_domains already exist.
     _apply_index_hygiene_postgres(conn)
-    _apply_status_checks_postgres(conn)
-    # Schema hygiene: drop the vestigial ``agents.type_id`` column (always shadowed
-    # the archetype; never a behaviour selector). Idempotent DROP COLUMN IF EXISTS.
-    _apply_agents_drop_type_id_postgres(conn)
-    # NOTE: the agents.kind → archetype rename now runs near the TOP of _apply_all
-    # (before apply_postgres), because phase4/postgres.sql references agents.archetype.
-    # See the comment at that call site. Do NOT re-add the rename here.
     # Per-user notification channel prefs (backs GET/PUT /me/notifications/channels).
     _apply_user_notification_prefs_postgres(conn)
     # D4: workflow-scoped session + recording bindings (cross-workflow leak fix).
     _apply_workflow_session_bindings_postgres(conn)
-    # MR394 package 2B: sessions.target_source — the server-resolved provenance of the
-    # probe target, persisted at creation so the typed ProbeOutcome never guesses it.
-    # Additive + idempotent; runs last because it only touches the existing table.
+    # sessions.target_source — the server-resolved provenance of the probe target,
+    # persisted at creation so the typed ProbeOutcome never guesses it.
     _apply_sessions_target_source_postgres(conn)
-    # R-10 / D-5: sessions.observed_auth_gate (+ _at) — the cached differential auth-gate,
-    # so a pattern-null re-probe can skip opening a second anonymous context. Additive +
-    # idempotent; placed immediately after target_source and before portal catalog/remediation
-    # schema work (the legacy reconciliation is intentionally after that schema).
+    # R-10 / D-5: sessions.observed_auth_gate (+ _at) — the cached differential
+    # auth-gate, so a pattern-null re-probe can skip opening a second anonymous
+    # context.
     _apply_sessions_observed_auth_gate_postgres(conn)
-    # R-11 / D-6: sessions.last_probe_alive_at — probe-alive evidence so the badge can
-    # show "ready" for a pattern-null session that a live probe proved alive. Additive +
-    # idempotent; placed immediately after observed_auth_gate (same session-probe block).
+    # R-11 / D-6: sessions.last_probe_alive_at — probe-alive evidence so the badge
+    # can show "ready" for a pattern-null session a live probe proved alive.
     _apply_sessions_last_probe_alive_postgres(conn)
-    # TD-0140: portal_catalog was the last shared-by-accident table on the session path.
-    # Self-service registration makes it user-writable, so a shared row would let one
-    # tenant set the probe target + ALIVE oracle for another's sessions. Fan it out to
-    # one copy per tenant. Ordered HERE — before the remediation schema and its
-    # post-schema reconciliation — and necessarily before the policy backfill, which
-    # joins the catalog and now matches on tenant too.
+    # TD-0140: portal_catalog was the last shared-by-accident table on the session
+    # path. Self-service registration makes it user-writable, so a shared row would
+    # let one tenant set the probe target + ALIVE oracle for another's sessions. Fan
+    # it out to one copy per tenant — before the remediation schema and necessarily
+    # before the policy backfill, which joins the catalog and matches on tenant too.
     _apply_portal_catalog_tenant(conn)
-    # TD-0078: converge any legacy non-lowercase ``source_system`` slug to the canonical
-    # lowercase the write door + every lookup now use (a mixed-case slug otherwise missed
-    # the case-sensitive catalog lookup → session unknown/UNPROBEABLE). Idempotent +
-    # collision-safe; runs right after the per-tenant fan-out (needs the (tenant_id,
-    # source_system) PK) and BEFORE the policy backfill, which joins the catalog.
+    # Converge any legacy non-lowercase ``source_system`` slug to the canonical
+    # lowercase the write door + every lookup use. Runs right after the per-tenant
+    # fan-out (needs the (tenant_id, source_system) PK).
     _apply_portal_catalog_source_system_lowercase(conn)
-    # MR394 package 2B (operation 4): session_remediations — the durable pre-revoke
-    # snapshot behind an opaque remediation id. It must exist before the compatibility
-    # reconciliation below can inspect historical rows.
+    # session_remediations — the durable pre-revoke snapshot behind an opaque
+    # remediation id. Must exist before the reconciliation below inspects rows.
     _apply_session_remediations_postgres(conn)
-    # MR406 follow-up: old request paths durably swept overdue pending rows to expired.
-    # Restore the oldest ORIGINAL immutable snapshot once when no current pending/applied
-    # competitor exists; mark duplicate/covered history so a later boot cannot revive it.
     _apply_session_remediations_legacy_reconcile_postgres(conn)
-    # 2026-07-27 regression audit: every legacy session carried a blank probe policy,
-    # which the typed producer types as unknown and which now REFUSES runs. Converge the
-    # stored rows from the portal catalog once the target_source column exists.
-    # Idempotent: a rerun updates zero rows.
+    # Converge stored session probe policies from the portal catalog once
+    # target_source exists. Idempotent: a rerun updates zero rows.
     _apply_sessions_policy_backfill(conn)
     # ER-2 generic reconciliation read model. Kept outside runtime/store.py and
-    # installed last because it has no dependency on later migration steps.
+    # installed late because it has no dependency on later migration steps.
     _apply_reconciliation_projections(conn)
     # ER-3 questions/answers/resolutions depend on runs and the ER-2 revision store.
     _apply_unverified_resolutions(conn)
-    # Period dataset store + catalog (spec: dataset-persist-activity, implements parent
-    # T-2). MUST run AFTER portal_catalog_tenant (above) — dataset_catalog's composite FK
-    # (tenant, portal) references portal_catalog's per-tenant PK (tenant_id, source_system)
-    # which that migration installs. Creates domain.dataset_catalog + the partitioned
-    # domain.period_dataset_records. Idempotent.
+    # Period dataset store + catalog. MUST run AFTER portal_catalog_tenant:
+    # dataset_catalog's composite FK references portal_catalog's per-tenant PK
+    # (tenant_id, source_system).
     _apply_domain_period_dataset(conn)
-    # Completeness evidence depends on dataset_catalog and is intentionally applied
-    # immediately after the period data plane it guards.
+    # Completeness evidence depends on dataset_catalog and is applied immediately
+    # after the period data plane it guards.
     _apply_dataset_completeness(conn)
-    # Platform guardrail tables (spec llm-guardrails T-1): guard_policy + guard_event
-    # (RLS, soft-delete) + seed the default content-safety policy from the tracked
-    # fixture. Standalone tenant tables (no FK to other steps), so applied last.
+    # Platform guardrail tables (spec llm-guardrails T-1): guard_policy +
+    # guard_event (RLS, soft-delete) + seed the default content-safety policy from
+    # the tracked fixture. Standalone tenant tables, so applied last.
     _apply_guard_tables_postgres(conn)
+    # ── v3 chặng 1 wave 1 ────────────────────────────────────────────────────
+    # Intent gateway (T-15): intent_example (pgvector kNN corpus) + intent_event
+    # (every decision, also read by the product-funnel exporter). AFTER the
+    # knowledge layer, which owns the pgvector baseline both share.
+    _apply_intent_gateway_postgres(conn)
+    # MCP tool hub (T-16): mcp_servers + mcp_server_tools (schema snapshot +
+    # per-tool policy) + tool_invocations (the idempotency ledger that makes a
+    # Temporal retry unable to double-file a company ticket) +
+    # user_manager_override (the manager directory's third source). No pgvector
+    # dependency; placed next to the intent gateway so the "v3 wave 1" group
+    # stays together.
+    _apply_mcp_hub_postgres(conn)
+    # Head-office cross-tenant read policy as DATA (T-23). No row is seeded —
+    # absent row = the reviewed code default in runtime/workers/ho_access.
+    _apply_cross_tenant_policies_postgres(conn)
+    # ETL v2→v3 bookkeeping (T-33): the id bridge + the per-entity watermark that
+    # make a second pass idempotent and a failed window resumable.
+    _apply_etl_bookkeeping_postgres(conn)
+    # Worker roster (spec v3-teach-byot O-3/O-4): worker_members — who a digital
+    # worker is assigned to (person / org unit) and who approves for it. FK →
+    # workers(worker_id); reads org_units. Both are owned by agentos_core, which
+    # runs first, so this is safe anywhere after it.
+    _apply_worker_members_postgres(conn)
+    # BYOT O-6: per-tool service-identity grants + identity audit columns.
+    _apply_worker_service_grants_postgres(conn)
+    # v3-device-execution O-1: machine display name survives on the pairing row.
+    _apply_edge_pairing_display_postgres(conn)
+    # v3-teach-byot O-7: every published workflow has an owning digital worker
+    # (registered, not one-shot: seeds can land ownerless rows; idempotent no-op).
+    _apply_workflow_owner_backfill_postgres(conn)

@@ -32,12 +32,12 @@ except ImportError:  # pragma: no cover - prometheus_client is a runtime dep
 
 
 EXTERNAL_CALLS = Counter(
-    "agentops_external_calls_total",
+    "agentos_external_calls_total",
     "External infra API calls",
     ["service", "operation", "status"],  # status: ok | error
 )
 EXTERNAL_LATENCY = Histogram(
-    "agentops_external_latency_seconds",
+    "agentos_external_latency_seconds",
     "External infra call latency (seconds)",
     ["service", "operation"],
     buckets=[0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10],
@@ -49,7 +49,7 @@ EXTERNAL_LATENCY = Histogram(
 # an in-process ~1.3GB Chromium launch (the OOM source at low RAM). A rising count
 # means the pool is wedged/unreachable — page it, don't let it ride as steady state.
 BROWSER_POOL_FALLBACK = Counter(
-    "agentops_browser_pool_fallback_total",
+    "agentos_browser_pool_fallback_total",
     "In-process Chromium launches after a browser-server pool connect failure "
     "(OOM-risk degrade path; rising count = pool wedged/unreachable)",
     ["reason"],  # reason: connect_failed
@@ -64,7 +64,7 @@ BROWSER_POOL_FALLBACK = Counter(
 # deploy overlay) and ``stripped_caller_option`` > 0 means a call site tried to set the
 # option itself — both are configuration defects that would otherwise only show in logs.
 BROWSER_TLS_POLICY = Counter(
-    "agentops_browser_tls_policy_total",
+    "agentos_browser_tls_policy_total",
     "Browser TLS certificate-validation decisions by reason (ci_explicit = validation "
     "DISABLED for that context; flag_off/refused_* = validation ON)",
     ["reason"],  # reason: flag_off | ci_explicit | refused_production |

@@ -6,9 +6,9 @@ CLI
 ---
 ::
 
-    AGENTOPS_DB_URL=postgresql://... \\
+    AGENTOS_DB_URL=postgresql://... \\
         python -m services.runtime.migrations_phase4b
-    AGENTOPS_DB_URL=... \\
+    AGENTOS_DB_URL=... \\
         python -m services.runtime.migrations_phase4b --down
 
 Both paths are idempotent.
@@ -20,7 +20,7 @@ import pathlib
 import sys
 from typing import Any
 
-from services.runtime.agents.db import connect
+from services.runtime.workers.db import connect
 
 SQL_DIR = pathlib.Path(__file__).parent / "migrations" / "phase4"
 
@@ -51,7 +51,7 @@ def _apply_postgres_down(conn: Any) -> None:
         cur.execute("""
             DROP TRIGGER IF EXISTS trg_tasks_updated_at ON tasks;
             DROP INDEX IF EXISTS idx_tasks_status;
-            DROP INDEX IF EXISTS idx_tasks_assigned_agent;
+            DROP INDEX IF EXISTS idx_tasks_assigned_worker;
             DROP INDEX IF EXISTS idx_tasks_parent;
             DROP INDEX IF EXISTS idx_tasks_creator_role;
             DROP INDEX IF EXISTS idx_tasks_due_at;
@@ -100,7 +100,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--down", action="store_true",
                    help="Roll back instead of applying.")
     p.add_argument("--url", default=None,
-                   help="Override AGENTOPS_DB_URL for this invocation.")
+                   help="Override AGENTOS_DB_URL for this invocation.")
     return p.parse_args(argv)
 
 
@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         try:
             conn.close()
-        except Exception:
+        except Exception:  # noqa: BLE001 - best-effort close; the CLI process is exiting
             pass
     return 0
 

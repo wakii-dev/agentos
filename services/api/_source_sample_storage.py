@@ -13,7 +13,7 @@ from ._intake_sampling import SAMPLE_MAX_FILE_SIZE
 from .config_infra import get_s3_bucket_if_set
 from services.infra.s3_client import get_s3_client
 
-logger = logging.getLogger("agentops.api.source_samples")
+logger = logging.getLogger("agentos.api.source_samples")
 
 
 class SourceSampleStorageError(RuntimeError):

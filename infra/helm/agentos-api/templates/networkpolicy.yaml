@@ -1,0 +1,56 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    app: {{ .Release.Name }}
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agentos-infra
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.ingressControllerNamespace | default "ingress-nginx" }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agentos-infra
+    # Browser-server pool (spec browser-record-multiuser-isolation): the API connects
+    # to the pool ws to run record/replay browsers off its event loop. Same namespace
+    # → select the pool pods by label, least-privilege (only the ws port). REQUIRED
+    # for the isolation feature to work when the CNI enforces NetworkPolicy (it does
+    # in this cluster — the pool ingress allows the API, but without THIS egress rule
+    # the API's own egress policy blocks the connection).
+    - to:
+        - podSelector:
+            matchLabels:
+              app: {{ .Values.recording.poolApp | default "agentos-worker-browser" }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.recording.poolPort | default 9333 }}
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Environment-specific LLM endpoints (ADR-0057): self-hosted model servers live
+    # outside the selectors above (local: the dev machine's ollama behind the
+    # selector-less host-ollama Service; prod: the vLLM namespace). NetworkPolicy is
+    # evaluated on the DNAT'd endpoint IP, so the overlay must allow it explicitly.
+    {{- with .Values.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

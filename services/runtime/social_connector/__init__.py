@@ -17,7 +17,7 @@ Public surface:
     the existing SessionVault (Fernet at rest; no hand-rolled crypto).
 
 ``An Đăng Bài`` (publish.post — risky_action, 1 run = 1 post) is the worker entry
-point; the publish step emits an ``agent.pre_action`` audit event and is gated by a
+point; the publish step emits an ``worker.pre_action`` audit event and is gated by a
 governance check BEFORE the connector is invoked.
 """
 from __future__ import annotations

@@ -21,7 +21,7 @@ import os
 # ``{provider, base_url, model}`` so the MODEL IS CHOSEN PURELY BY CONFIG — no
 # code change to swap ollama ↔ vLLM ↔ Anthropic. Two providers are supported:
 #   - ``anthropic``     : the Claude Messages API (SDK; base_url unused).
-#   - ``openai_compat`` : any OpenAI-compatible ``/v1/chat/completions`` endpoint,
+#   - ``openai_compat`` : any OpenAI-compatible ``/chat/completions`` endpoint,
 #                          which serves BOTH local ollama (http://localhost:11434/v1)
 #                          and a deployed vLLM server.
 # Per-tier env overrides (a deploy sets these via the helm ConfigMap):
@@ -266,9 +266,9 @@ _IMAGE_FETCH_TIMEOUT_S_DEFAULT = 20.0
 
 
 def get_scoring_max_images(default: int = 6) -> int:
-    """Max images to extract per conversation (``AGENTOPS_SCORING_MAX_IMAGES``). A
+    """Max images to extract per conversation (``AGENTOS_SCORING_MAX_IMAGES``). A
     non-positive / unparseable value falls back to the default (never 0/negative)."""
-    raw = os.environ.get("AGENTOPS_SCORING_MAX_IMAGES")
+    raw = os.environ.get("AGENTOS_SCORING_MAX_IMAGES")
     if not raw:
         return default
     try:
@@ -280,18 +280,18 @@ def get_scoring_max_images(default: int = 6) -> int:
 
 def get_scoring_vision_enabled(default: bool = True) -> bool:
     """Whether the scoring judge routes image-bearing conversations to the vision
-    tier (``AGENTOPS_SCORING_VISION_ENABLED``; default on). Any of ``1/true/yes/on``
+    tier (``AGENTOS_SCORING_VISION_ENABLED``; default on). Any of ``1/true/yes/on``
     → True; ``0/false/no/off`` → False."""
-    raw = os.environ.get("AGENTOPS_SCORING_VISION_ENABLED")
+    raw = os.environ.get("AGENTOS_SCORING_VISION_ENABLED")
     if raw is None or not raw.strip():
         return default
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
 def get_image_max_bytes(default: int = _IMAGE_MAX_BYTES_DEFAULT) -> int:
-    """Byte cap for a fetched image (``AGENTOPS_IMAGE_MAX_BYTES``); an oversize
+    """Byte cap for a fetched image (``AGENTOS_IMAGE_MAX_BYTES``); an oversize
     image is skipped (best-effort). Non-positive/unparseable → default."""
-    raw = os.environ.get("AGENTOPS_IMAGE_MAX_BYTES")
+    raw = os.environ.get("AGENTOS_IMAGE_MAX_BYTES")
     if not raw:
         return default
     try:
@@ -302,9 +302,9 @@ def get_image_max_bytes(default: int = _IMAGE_MAX_BYTES_DEFAULT) -> int:
 
 
 def get_image_fetch_timeout_s(default: float = _IMAGE_FETCH_TIMEOUT_S_DEFAULT) -> float:
-    """Per-image fetch timeout in seconds (``AGENTOPS_IMAGE_FETCH_TIMEOUT_S``).
+    """Per-image fetch timeout in seconds (``AGENTOS_IMAGE_FETCH_TIMEOUT_S``).
     Non-positive/unparseable → default."""
-    raw = os.environ.get("AGENTOPS_IMAGE_FETCH_TIMEOUT_S")
+    raw = os.environ.get("AGENTOS_IMAGE_FETCH_TIMEOUT_S")
     if not raw:
         return default
     try:
@@ -315,13 +315,13 @@ def get_image_fetch_timeout_s(default: float = _IMAGE_FETCH_TIMEOUT_S_DEFAULT) -
 
 
 def get_image_host_allowlist() -> list[str]:
-    """Allowed image-host SUFFIXES (``AGENTOPS_IMAGE_HOST_ALLOWLIST``, comma-sep).
+    """Allowed image-host SUFFIXES (``AGENTOS_IMAGE_HOST_ALLOWLIST``, comma-sep).
 
     SSRF guard: the image fetcher only downloads a url whose host ENDS WITH one of
     these suffixes. Default is the public FRT S3 domain (``.fptcloud.com``) so an
     untrusted conversation cannot point the server at an internal host. Lower-cased,
     stripped, non-empty entries only; an empty/unset env var uses the default."""
-    raw = os.environ.get("AGENTOPS_IMAGE_HOST_ALLOWLIST")
+    raw = os.environ.get("AGENTOS_IMAGE_HOST_ALLOWLIST")
     if not raw or not raw.strip():
         return [_IMAGE_HOST_ALLOWLIST_DEFAULT]
     out = [h.strip().lower() for h in raw.split(",") if h.strip()]

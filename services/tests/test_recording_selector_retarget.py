@@ -32,7 +32,7 @@ async def _capture_click(html: str, click_selector: str) -> list[dict]:
         browser = await p.chromium.launch(headless=True)
         try:
             page = await browser.new_page()
-            await page.expose_function("__agentopsRecordStep", lambda raw: steps.append(json.loads(raw)))
+            await page.expose_function("__agentosRecordStep", lambda raw: steps.append(json.loads(raw)))
             await page.set_content(html)
             await page.evaluate(_RECORDER_JS)
             # dispatch_event fires a real click on the element directly — the

@@ -1,0 +1,188 @@
+# AgentOS v3 — Bảng theo dõi dự án
+
+> **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
+> Cập nhật lần cuối: **2026-10-19 10:40** · Nhánh làm việc: `feat/v3-golden2-leave-cowork` (đã push, chưa MR vào `ci`)
+
+## Cách dùng (bắt buộc — rules §1 bước 10)
+
+- File này là **bảng điều phối**: trạng thái + bằng chứng ngắn + link. Chi tiết vẫn ở nguồn gốc:
+  - phạm vi / thiết kế từng việc → `docs/specs/v3-digital-workforce.html` (§Requirements, §Tasks, §Open Questions)
+  - nợ kỹ thuật / bug / issue → `docs/techdebt/TECHDEBT.md` (ledger, nguồn duy nhất của nợ)
+  - log thực thi từng lát → `docs/_handoff/<slug>-*.md`
+- **Cập nhật mỗi khi trạng thái đổi** (xong một task, mở/đóng bug, phát bản, chốt quyết định) — trong **cùng commit** với thay đổi đó. Dòng mới vào **§6 Nhật ký** (mới nhất ở trên).
+- Bản HTML để xem: [`tracker.html`](tracker.html) — sinh từ file này bằng `python3 docs/project/_tools/gen-tracker-html.py` (chạy lại trong cùng commit khi sửa .md).
+- Ký hiệu: ✅ xong (code + test + wired + E2E) · 🟡 xong một phần · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn (ghi lý do)
+
+---
+
+## 1. Tổng quan
+
+**Gap v2 → v3:** [`v2-v3-gap.md`](v2-v3-gap.md) — API gần đủ (đổi tên), **17 màn hình v2 chưa có trên v3** (12 màn không nằm trong task nào).
+
+**Sơ đồ kiến trúc tô màu theo trạng thái:** [`architecture-status.html`](architecture-status.html) — 37 thành phần D2: ✅ 10 · 🟡 17 · ⬜ 12 (kể cả các pill X1/X2). Sinh lại bằng `python3 docs/project/_tools/gen-architecture-status.py` khi trạng thái đổi.
+
+
+| Hạng mục | Số liệu |
+|---|---|
+| Task v3 (spec §Tasks) | **53** · ✅ 5 · 🟡 16 · ⬜ 31 · ⛔ 1 |
+| Nợ / bug (TECHDEBT) | **471** dòng · Open **~250** (P1 **25**) · In-progress 8 · Deferred 18 · Done ~160 |
+| Open Questions chờ B | **8** đang mở (OQ-39 … OQ-46) |
+| Golden 2 (nghỉ phép E2E) | ✅ `golden2-leave.sh` 51/51 · host E2E Cowork ALL PASS · Playwright 6/6 |
+| App RAI Cowork | bản **0.1.8** trên feed + cài `/Applications` (ký bằng chứng chỉ local cố định) |
+
+## 2. Đang làm / Việc tiếp theo
+
+| Ưu tiên | Việc | Trạng thái | Ghi chú |
+|---|---|---|---|
+| 0 | **Big-bang v2 → v3** (spec `v3-v2-parity`, B duyệt 14:33) | 🔄 | ✅ 15 use case → 5 nhân viên số · KB thật (gồm tri thức dẫn xuất) · recording · parity 3/3 giống hệt v2 · 17 màn hình v2 trên ui-v2 (E2E 20/20) · `/admin/users` sửa. Còn: TD-0473 (TD-0373), TD-0474 (TTOL cần phiên), TD-0475 (OQ parity), cutover |
+| 1 | Mở MR `feat/v3-golden2-leave-cowork` → `ci` | 🔄 | MR **draft !1** đã mở; chờ B quyết spec nháp `v3-stage3-unblock` + A làm RAI checklist |
+| 2 | Hộp "Phiếu chờ duyệt" chỉ hiện cho người có quyền duyệt | ⬜ | hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích) |
+| 3 | TD-0471 — 33 test vitest ui-v2 đỏ sẵn | ✅ | một lỗi môi trường jsdom/Node; vitest 491/491 |
+| 4 | TD-0470 — 2 test intake builder đỏ do hành vi | ⬜ | cần chốt: report `json` có hỗ trợ không; đếm bước cụt |
+| 5 | T-3 FE `/workforce`, T-4 wizard "Dạy việc" | ⬜ | khối lớn tiếp theo của chặng 1 |
+
+### Phiên này — 2 spec song song, theo outcome end-to-end (B duyệt 2026-10-17 18:21) · Stage 2 xong, còn chặn cần B
+- [`v3-teach-byot`](../specs/v3-teach-byot.html): 7 outcome — dạy việc bằng chat (Portal + Cowork), wizard dự phòng, người được giao cho nhân viên số, duyệt theo người, BYOT, danh tính dịch vụ có cấp phép, đổi tên teams→teach.
+- [`v3-device-execution`](../specs/v3-device-execution.html): 7 outcome — liên kết máy, dạy thao tác trên trình duyệt của mình, bước chạy trên máy (CQT cần OTP), hỏi OTP khi cần, lịch chạy với bước máy, an toàn trên máy, chạy trên máy công ty.
+- Trạng thái (2026-10-18): teach TB-3/4/5 ✅ · TB-1/2/6 🟡 · device DE-5 ✅ · DE-2/3/4/6 🟡 · DE-1 ⬜. E2E qua ingress: API outcome 25/25 · Golden 2 50/50 · parity 20/20 · device 37/37 + 17/17. Chặn: **G-5** (kích hoạt sau sửa-bằng-lời 1/4) và **DE OQ-3** (tải tệp trên máy thật dừng ở cổng ghi) — xem [`v3-teach-byot-device-stage-2-done.md`](../_handoff/v3-teach-byot-device-stage-2-done.md).
+
+- Tạo quy trình = **Dạy việc** (T-4): chọn/tạo nhân viên số trước → dạy quy trình → kích hoạt **bắt buộc gán chủ**; route `/teams/new` → `/workflows/new`.
+- **Phân quyền người ↔ nhân viên số**: `worker_members` (quản lý · người dùng · người duyệt) + giao theo bộ phận; kiểm lúc chạy (`POST /runs`, chat Cowork), lọc danh sách quy trình / nhãn ý định.
+- **BYOT** (Bring Your Own Token): mọi kỹ năng gọi hệ thống công ty chạy bằng **token / phiên của chính người giao việc**, quyền không vượt quyền sẵn có của họ trong hệ thống đó.
+
+## 3. Task theo chặng (nguồn: spec §Tasks)
+
+### Chặng 0 — Nền (tên sạch · schema · hợp đồng)
+| ID | Việc | TT | Ghi chú |
+|---|---|---|---|
+| T-0 | ADR-0058 + glossary (worker = nhân viên số) | 🟡 | phần M xong, chờ B duyệt |
+| T-33 | Schema mới AgentOS | 🟡 | migrate ×2 DB trắng xanh; còn `runs.workflow_version_id` NULLABLE (TD-0382) |
+| T-34 | Hợp đồng gốc + codegen 3 ngôn ngữ | 🟡 | `make contracts-check` xanh |
+| T-35 | Scaffolding polyglot + kind `agentos` | ✅ | 19 pod Running |
+| T-20 | Gate tên sạch | ✅ | `legacy_name_gate.py` 0 hit |
+
+### Chặng 1 — Tin cậy lần chạy (web)
+| ID | Việc | TT | Ghi chú |
+|---|---|---|---|
+| T-1 | Seed cây tổ chức thật | 🟡 | BE ✅ · FE ❌ |
+| T-2 | `routes_workers.py` + org-chart | ✅ | |
+| T-3 | FE `/workforce` | ⬜ | |
+| T-4 | Wizard "Dạy việc" | ⬜ | |
+| T-26 | Ghim phiên bản workflow khi chạy | 🟡 | |
+| T-27 | `routes_skills.py` + store | 🟡 | BE ✅ · picker FE ❌ |
+| T-28 | Route vòng đời quy trình | 🟡 | 13 route có gate |
+| T-29 | `routes_issues.py` + "Báo sai" | 🟡 | BE ✅ · FE/golden ❌ |
+| T-30 | `routes_catalog.py` | ⬜ | |
+| T-31 | Recording lifecycle | ✅ | |
+| T-32 | FE vòng đời | ⬜ | |
+| T-15 | Cổng ý định | 🟡 | S0–S7 chạy; Golden 2 xanh cả T1 ON |
+| T-16 | `mcp.call` + quy trình mẫu "Xin nghỉ phép" | 🟡 | Golden 2 ✅; còn `fptchat.send` + biên MCP vào (OQ-3 của plan) |
+| T-23 | Tenant HO | 🟡 | |
+| T-36 | BFF token-handler | 🟡 | TD-0436 phiên nói dối |
+| T-37 | i18n EN | ⬜ | |
+| T-38 | Marketplace khép vòng | ⬜ | |
+| T-39 | Granian + đường nóng | 🟡 | |
+| T-40 | Số đo sản phẩm | 🟡 | |
+| T-41 | ETL v2 → v3 + cutover | 🟡 | |
+
+### Chặng 1b — Serving (T-47 … T-52)
+| ID | Việc | TT |
+|---|---|---|
+| T-47 | E10 migration + provisioning | ⬜ |
+| T-48 | Serving API runs | ⬜ |
+| T-49 | Serving sessions / chat SSE | ⬜ |
+| T-50 | Giao kết quả (outbox + webhook) | ⬜ |
+| T-51 | SDK chat nhúng | ⬜ |
+| T-52 | Kong + quan sát + Golden 3 | ⬜ |
+
+### Chặng 2 — Làm việc nơi có dữ liệu (máy user)
+| ID | Việc | TT | Ghi chú |
+|---|---|---|---|
+| T-42 | SPIKE đóng gói (gate vào chặng 2) | ⬜ | |
+| T-5 | Keycloak client `rai-cowork` (PKCE) | ✅ | đăng nhập qua `agentos.localhost:8443/auth`, không cần `/etc/hosts` |
+| T-8 | Cowork Tauri shell | 🟡 | updater ✅ · keychain ✅ · cửa sổ duyệt native ✅ · UI v2 ✅ · icon ✅; còn tray, màn liên kết máy |
+| T-6 | `routes_devices.py` | ⬜ | |
+| T-7 | Edge Gateway Rust | ⬜ | |
+| T-9 | Local runtime Rust | ⬜ | |
+| T-43 | Extension trình duyệt | ⬜ | |
+| T-10 / T-11 / T-12 / T-44 / T-13 | Placement · tay file · policy pack · 4 chế độ · Golden E2E máy | ⬜ | |
+| T-17 | Presign input + Golden 1 (MBBank) | ⬜ | |
+| T-18 | Sổ tay cá nhân | ⬜ | |
+| T-45 | Mobile | ⬜ | |
+| T-21 | Ký số + phân phối | ⛔ | chờ OQ-39 (cert Authenticode / Apple Developer ID) |
+
+### Chặng 3 — Lực lượng số
+| ID | Việc | TT |
+|---|---|---|
+| T-22 | Desktop automation Rust | ⬜ |
+| T-14 | Promote recording trên máy | ⬜ |
+| T-19 | A2A | ⬜ |
+| T-24 | Phát hành pilot + chuyển người dùng | ⬜ |
+| T-46 | Linux | ⬜ |
+
+## 4. Bug / issue đang mở cần chú ý
+
+Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + nợ mới của lát gần nhất.
+
+| ID | Mảng | Tóm tắt |
+|---|---|---|
+| TD-0198 | runtime/api | Object key run input không validate theo tenant ⇒ đọc chéo tenant (IDOR) |
+| TD-0436 | bff/auth | Phiên web 8h nhưng access token 5 phút, BFF vẫn báo phiên sống |
+| TD-0382 | migrations | `runs.workflow_version_id` còn NULLABLE (gate go-live) |
+| TD-0320 | api | SIGSEGV khi parking DB-conn dưới tải cao |
+| TD-0318 | infra | DB URL chính chưa đi qua PgBouncer |
+| TD-0306 | infra GPU | Prod chưa có endpoint LLM self-host |
+| TD-0261 · TD-0289 · TD-0167 | infra/security | secret còn literal trong env/Deployment (cluster CI) |
+| TD-0372…0375 | api/runtime | hệ quả schema v3 (skill type, FK recording, org_units tenant) |
+| TD-0468 | test/e2e | Lane Playwright Cowork chập chờn khi chạy dồn (429/503/LLM ngoài) |
+| TD-0470 | runtime/ai | 2 test intake builder đỏ do hành vi |
+| TD-0471 | ui | 33 test vitest ui-v2 đỏ sẵn |
+| … | | còn ~10 P1 Open khác — xem ledger |
+
+## 5. Quyết định chờ B (Open Questions còn mở)
+
+| ID | Câu hỏi | Chặn việc |
+|---|---|---|
+| OQ-39 | Cert ký số Windows Authenticode + Apple Developer ID | T-21 |
+| OQ-40 | Endpoint vLLM GPU cho bake-off decision tier | T-15 |
+| OQ-41 | Metadata SSO công ty (OIDC/SAML) | T-5 broker, T-16 token user |
+| OQ-42 | Máy Windows có OpenSSH cho E2E từ xa | chặng 2 |
+| OQ-43 | App nào đi đầu cho tầng Serving | T-47…T-52 |
+| OQ-44 | Ai sở hữu route Kong `/agentos/*` | T-52 |
+| OQ-45 | Chính sách version header `AgentOS-Version` | T-48 |
+| OQ-46 | Khi đối tác tăng: portal/replay/auto-… | T-50 |
+| teach OQ-4 (G-5) | Ground bước kiểm tra tất định (ghép cột khác tên + ngưỡng có cấu trúc) và/hoặc đưa `contract_validate` vào vòng chat | O-1 kích hoạt |
+| teach OQ-5 | `/workflows` có động từ gán chủ (hiện publish qua đường này luôn 422) | tạo quy trình ngoài Dạy việc |
+| teach OQ-6 | Gác chủ phiên cho `POST /sessions/{id}/capture` (có sẵn trên HEAD) | an toàn phiên |
+| teach OQ-7 | Wizard "vào bằng file" · `uploaded_samples` trên GET setup · đổi API sang `/teach/*` | O-7 mở rộng |
+| device OQ-3 | Job tải tệp: nối vòng xin duyệt ghi, hay move vào thư mục đã cấp = ghi được phép | DE O-3 trên máy thật |
+| device OQ-4/5 | presence fail-closed · replica gateway trên kind · ack trước khi chạy job | DE vận hành |
+
+## 6. Nhật ký (mới nhất ở trên)
+
+| Ngày | Việc | Commit / bằng chứng |
+|---|---|---|
+| 2026-10-19 | B chọn 10A+11A → T-14 dựng lại tham số khi luật đổi, T-15 cổng cột theo từng bước; E2E O-1 kích hoạt **5/5**; `v3-stage3-unblock` đạt toàn bộ O-1…O-8 | xem commit này |
+| 2026-10-18 | `v3-stage3-unblock` xong 4 stage: O-2…O-8 đạt qua ingress (gán chủ, chủ phiên, file mẫu sau F5, gia hạn đăng nhập, API `/teach`, máy bền vững); O-1 kích hoạt 3/5 — câu 10/11 chờ B. Tài liệu DevOps `docs/devops-deployment/agentos-v3-environment.{md,html}` | xem commit này |
+| 2026-10-18 | MR draft !1 → `ci` · spec nháp `v3-stage3-unblock` (G-5, DE OQ-3, OQ nhỏ, TD-0436) chờ duyệt · TD-0471 (vitest 33→0) · TD-0511 (harness PG: lỗi kết nối 1964→0) | xem commit này |
+| 2026-10-18 | Stage 2 `v3-teach-byot` + `v3-device-execution`: fix-teach (AD-5/6/7 + 7 lỗi generic), 20 đỏ do nhánh đóng, review 5 vùng (~25 bản vá), `awaiting_login` qua hợp đồng; E2E hồi quy xanh; chặn G-5 + DE OQ-3 chờ B | xem commit này |
+| 2026-10-17 | 2 spec `v3-teach-byot` + `v3-device-execution` (theo outcome, song song) — chờ duyệt | xem commit này |
+| 2026-10-17 | B chốt: Dạy việc + phân quyền người↔nhân viên số + BYOT cho phiên tiếp | `467d481` |
+| 2026-10-17 | Full backend test so baseline: 0 đỏ mới, 8 đỏ cũ hết | `86af6b5` |
+| 2026-10-17 | Big-bang P-7/P-8: 17 màn hình v2 trên ui-v2, `/admin/users` 503→200, tri thức KB dẫn xuất, E2E toàn bộ | `63f4deb` |
+| 2026-10-17 | Big-bang P-2…P-6: bộ dịch v2 → pack, KB thật, recording, parity 3/3 PASS | `5765ab6` |
+| 2026-10-17 | Spec `v3-v2-parity` (big-bang, bỏ v2) — B duyệt | `127970c` |
+| 2026-10-17 | Lấy snapshot dữ liệu v2 từ CI về local + ETL rehearsal (dừng ở 4 agent hệ thống — chờ quyết định) | `8358ae4` |
+| 2026-10-17 | Báo cáo gap v2 → v3 (`v2-v3-gap.md`) | `f651a3e` |
+| 2026-10-17 | Cowork 0.1.8 — hết popup keychain liên tục (cache refresh token + ký chứng chỉ cố định) | `837fd2d` |
+| 2026-10-17 | Bảng theo dõi có bản HTML (`tracker.html`, sinh từ .md) | `759b4ca` |
+| 2026-10-17 | Sơ đồ kiến trúc v3 tô màu theo trạng thái (`architecture-status.html`) | `73e8ed6` |
+| 2026-10-17 | Tạo bảng theo dõi dự án này | `49a3096` |
+| 2026-10-17 | Cowork 0.1.7 — icon chỉ còn logo tròn RAI | `6da01c0` |
+| 2026-10-17 | Cowork 0.1.6 — icon RAI từ artwork của B | `7a1e06c` |
+| 2026-10-17 | Cowork 0.1.5 — giao diện v2 dùng chung component + token với portal | `50a7b9f`, `b5c6b41` · Playwright 6/6 |
+| 2026-10-17 | Cowork 0.1.4 — nút Đăng xuất, `prompt=login`, lỗi duyệt dễ hiểu | `18dab98` |
+| 2026-10-17 | Đăng nhập không cần `/etc/hosts` (realm ở `agentos.localhost`) — đóng TD-0469 | `2dee4af` · `verify-pkce-login.py` ALL PASS |
+| 2026-10-17 | Tách người xin ≠ người duyệt (TD-0465), Idempotency-Key trả lại cùng run (TD-0466), sửa test double (TD-0467) | `2bee369` |
+| 2026-10-17 | Golden 2 nghỉ phép E2E từ Cowork + cài app desktop | `2bee369` · golden 51/51 |
+| 2026-10-16 | Golden 2 integ + senior review (Pass 6) | handoff `v3-golden2-leave-*` |

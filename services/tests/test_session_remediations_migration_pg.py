@@ -532,8 +532,8 @@ def test_the_migration_added_no_column_to_any_existing_table(pg_store):
 
     joined = " ".join(POSTGRES_SESSION_REMEDIATIONS)
     assert "ALTER TABLE sessions" not in joined
-    assert "ALTER TABLE session_agent_binding" not in joined
-    assert "ALTER TABLE agent_recordings" not in joined
+    assert "ALTER TABLE session_worker_binding" not in joined
+    assert "ALTER TABLE skill_recordings" not in joined
     assert "ALTER TABLE workflow_session_bindings" not in joined
     # Every ALTER in this migration targets the new table only.
     for stmt in POSTGRES_SESSION_REMEDIATIONS:
@@ -554,10 +554,10 @@ def test_pre_operation_4_session_paths_still_work(pg_store, monkeypatch):
                        monkeypatch=monkeypatch)
     vault.put("sess_legacy_app", b'{"cookies": []}', actor=_OWNER,
               source_system="cqt_portal", tenant_id=_TENANT)
-    vault.bind_agent("sess_legacy_app", "an_truy", bound_by=_OWNER)
-    assert vault.bound_agents("sess_legacy_app") == ["an_truy"]
+    vault.bind_worker("sess_legacy_app", "an_truy", bound_by=_OWNER)
+    assert vault.bound_workers("sess_legacy_app") == ["an_truy"]
     vault.revoke("sess_legacy_app", actor=_OWNER, tenant_id=_TENANT)
-    vault.unbind_agent("sess_legacy_app", "an_truy")
+    vault.unbind_worker("sess_legacy_app", "an_truy")
     row = _sql(pg_store, "SELECT revoked, status FROM sessions WHERE key=%s",
                ("sess_legacy_app",))[0]
     assert (row["revoked"], row["status"]) == (True, "revoked")
@@ -572,7 +572,7 @@ def test_the_new_table_is_droppable_for_an_app_rollback(pg_store):
     assert _sql(pg_store, "SELECT count(*) AS n FROM information_schema.tables "
                           "WHERE table_name=%s", (_TABLE,))[0]["n"] == 0
     # The owner tables survive untouched.
-    for table in ("sessions", "session_agent_binding", "agent_recordings",
+    for table in ("sessions", "session_worker_binding", "skill_recordings",
                   "workflow_session_bindings"):
         assert _sql(pg_store, "SELECT count(*) AS n FROM information_schema.tables "
                               "WHERE table_name=%s", (table,))[0]["n"] == 1

@@ -1,7 +1,7 @@
 """Tool-catalog metadata store (sot-closeout A1, §5 — aggressive migrate).
 
 Dual backend — mirrors ``runtime/domain_registry_store``:
-  * Postgres-backed when ``AGENTOPS_DB_URL`` is a ``postgresql://`` URL.
+  * Postgres-backed when ``AGENTOS_DB_URL`` is a ``postgresql://`` URL.
   * In-memory fallback for tests / dev, pre-seeded with the SAME metadata the
     migration seeds (materialised from the live ``builtin_tools`` registrations).
 
@@ -25,7 +25,7 @@ from typing import Any
 
 from .._store_base import now_iso, select_backend, PgConnMixin
 
-logger = logging.getLogger("agentops.tools.catalog")
+logger = logging.getLogger("agentos.tools.catalog")
 
 _lock = threading.RLock()
 
@@ -255,7 +255,7 @@ def _invalidate_caches() -> None:
 # ── Seed-then-load: apply DB metadata onto the code-registered descriptors ────
 
 def seed_and_load_registry(store, registry=None) -> None:
-    """Boot entrypoint (mirrors agents.agent_seed): the HANDLERS + JSON schemas are
+    """Boot entrypoint (mirrors workers.worker_seed): the HANDLERS + JSON schemas are
     registered by ``register_builtin_tools`` (code), then the EDITABLE METADATA
     (description/risk_level/delegation_level) is overlaid FROM the DB so an admin
     edit is live without a redeploy. DB = SoT for metadata; code = SoT for handler.

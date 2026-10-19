@@ -1,0 +1,4 @@
+# kind-only overrides (auto-applied by scripts/deploy-fast.sh --helm; never used on CI).
+endpoints:
+  # Local agentos-api Service listens on 8000 (infra/helm/agentos-api/values.yaml).
+  apiUpstream: "agentos-api.agentos.svc.cluster.local:8000"

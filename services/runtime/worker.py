@@ -1,4 +1,4 @@
-"""Temporal worker entrypoint for the AgentOps runtime."""
+"""Temporal worker entrypoint for the AgentOS runtime."""
 from __future__ import annotations
 
 import asyncio
@@ -10,7 +10,7 @@ from typing import Any
 
 from .worker_activities import all_activities
 
-logger = logging.getLogger("agentops.worker")
+logger = logging.getLogger("agentos.worker")
 
 
 def _install_shutdown_signals() -> asyncio.Event:
@@ -173,7 +173,7 @@ def _start_metrics_endpoint() -> None:
 
     The worker owns most of the session-probe and TLS-policy counters, and until now none of
     them could be scraped: only the API serves ``/metrics``. Disabled unless
-    ``AGENTOPS_WORKER_METRICS_PORT`` is set — see ``get_worker_metrics_port`` for why the
+    ``AGENTOS_WORKER_METRICS_PORT`` is set — see ``get_worker_metrics_port`` for why the
     default is "expose nothing", and for the security properties of the endpoint when it IS
     enabled (unauthenticated by scrape convention, cluster-internal only, bounded labels).
 
@@ -183,7 +183,7 @@ def _start_metrics_endpoint() -> None:
 
     port = get_worker_metrics_port()
     if not port:
-        logger.info("worker metrics endpoint disabled (AGENTOPS_WORKER_METRICS_PORT unset)")
+        logger.info("worker metrics endpoint disabled (AGENTOS_WORKER_METRICS_PORT unset)")
         return
     try:
         from prometheus_client import start_http_server
@@ -224,7 +224,7 @@ async def main() -> None:
         load_workflow_def,
         record_approval_step,
         record_governed_approval_step,
-        run_agent_spec,
+        run_skill_spec,
         set_run_status,
     )
     from .resolution_workflow import RESOLUTION_ACTIVITIES, RESOLUTION_WORKFLOWS
@@ -268,7 +268,7 @@ async def main() -> None:
     _start_health_server_thread(client_ref)
 
     # Hazard-4: explicit concurrency bounds. The SDK default is 100 concurrent
-    # activities — a burst could spawn ~100 agent invocations at once (memory /
+    # activities — a burst could spawn ~100 worker invocations at once (memory /
     # DB-connection pressure). Cap it via Settings (config-driven, env-tunable).
     max_acts = get_worker_max_concurrent_activities()
     max_wf_tasks = get_worker_max_concurrent_workflow_tasks()
@@ -287,7 +287,7 @@ async def main() -> None:
     # IMPORTANT — the default worker keeps registering ALL activities (fetch
     # included), even when the split is on. The split is only "consumer-side" so
     # far: the workflow body still dispatches every step (fetch steps included) to
-    # ``agentops-default`` because routing fetch steps to the fetch queue
+    # ``agentos-default`` because routing fetch steps to the fetch queue
     # (``execute_activity(..., task_queue=fetch_queue)``) is a determinism-sensitive
     # change deferred as a recorded follow-up (spec §MR-G Pass 7). If the default
     # worker EXCLUDED fetch activities while the body still routed them here, those
@@ -300,7 +300,7 @@ async def main() -> None:
 
     worker = Worker(
         client,
-        task_queue="agentops-default",
+        task_queue="agentos-default",
         workflows=[RunWorkflow, ScheduledRunWorkflow, *RESOLUTION_WORKFLOWS,
                    *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS],
         activities=all_activities(store=worker_store) + [
@@ -310,7 +310,7 @@ async def main() -> None:
             approval_is_terminal,
             set_run_status,
             finish_approval_step,
-            run_agent_spec,
+            run_skill_spec,
             create_scheduled_run,
             governance_decide,
             emit_pre_action_audit,
@@ -321,7 +321,7 @@ async def main() -> None:
         graceful_shutdown_timeout=grace,
     )
     logger.info(
-        "Worker started on task_queue=agentops-default "
+        "Worker started on task_queue=agentos-default "
         "(max_concurrent_activities=%d, max_concurrent_workflow_tasks=%d, "
         "fetch_split=%s, graceful_shutdown=%ss)",
         max_acts, max_wf_tasks, fetch_split, int(grace.total_seconds()),
@@ -341,7 +341,7 @@ async def main() -> None:
         # ``fetch_queue`` (an ``execute_activity(..., task_queue=fetch_queue)`` in
         # the workflow body — a determinism-sensitive change) for the split to take
         # effect end-to-end. Until that lands, NO work is dispatched to this queue
-        # (the body routes everything to ``agentops-default``, which still serves
+        # (the body routes everything to ``agentos-default``, which still serves
         # fetch activities) — so this second worker idles harmlessly and fetch runs
         # are unaffected.
         fetch_max_acts = get_worker_fetch_max_concurrent_activities()
@@ -361,7 +361,7 @@ async def main() -> None:
 
     # W5 T-5.1 price-intelligence task-queue isolation: a dedicated worker that
     # serves ONLY ``fetch_competitor_prices`` on its own queue
-    # (``agentops-price-crawler``), so a slow / rate-limited competitor crawl can
+    # (``agentos-price-crawler``), so a slow / rate-limited competitor crawl can
     # never starve the finance fetch queue or the control-plane queue. The default
     # worker keeps registering the activity too (so a run routed to the default
     # queue is still served) — this stands up the isolated consumer. SAME no-op

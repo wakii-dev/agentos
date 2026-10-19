@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v2.json",
+  "$schema": "https://ho-agentos/dsl/v2.json",
   "id": "contract_review.s4.v1",
   "name": "Contract Review — AI-Assisted Redlining",
   "description": "Review NDA/MSA contracts: extract clauses, check against playbook, generate redline suggestions via multi-agent debate.",

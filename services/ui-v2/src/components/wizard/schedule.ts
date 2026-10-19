@@ -2,7 +2,7 @@
  * Tiện ích lịch chạy cho wizard bước 4 (client-side).
  *
  * QUAN TRỌNG: workflow chưa tồn tại trước khi activate → không gọi được
- * /workflows/{id}/schedule/preview-dates. Nên "2 lần chạy kế tiếp" ở đây là DỰ KIẾN
+ * /workflows/{id}/schedule/preview-dates. Nên "2 ca làm kế tiếp" ở đây là DỰ KIẾN
  * tính client-side (giống prototype). Lịch THẬT do engine chốt khi activate: FE gửi
  * chuỗi ngôn ngữ tự nhiên (buildScheduleNL) + schedule_mode qua ActivateBody; engine
  * parse thành cron. Không tự tính cron ở FE.
@@ -73,7 +73,7 @@ function fmt(dt: Date, time: string): string {
   return `${WEEKDAYS_VI[dt.getDay()]}, ${dd}/${mo}/${dt.getFullYear()} lúc ${time}`;
 }
 
-/** 2 lần chạy kế tiếp (DỰ KIẾN) — tính client-side để user xem trước, không phải nguồn chân lý. */
+/** 2 ca làm kế tiếp (DỰ KIẾN) — tính client-side để user xem trước, không phải nguồn chân lý. */
 export function nextRunsPreview(freq: ScheduleFreq, time: string, count = 2): string[] {
   const [hh, mm] = (time || "07:00").split(":").map((x) => Number(x));
   const now = new Date();

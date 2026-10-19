@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 
 from services.runtime.ai.builtin_usecase2_team import (
-    USECASE2_AGENT_SPECS,
+    USECASE2_SKILL_SPECS,
     USECASE2_DOMAIN,
     USECASE2_FETCH_SNAPSHOTS,
     USECASE2_GRAPH,
@@ -36,7 +36,7 @@ def _build_usecase2_definition() -> dict:
     snapshots — the SAME two steps the central seed wires for every usecase."""
     definition = build_workflow_definition(
         USECASE2_GRAPH,
-        USECASE2_AGENT_SPECS,
+        USECASE2_SKILL_SPECS,
         workflow_id=USECASE2_WORKFLOW_ID,
         name=USECASE2_WORKFLOW_NAME,
         domain=USECASE2_DOMAIN,
@@ -44,12 +44,12 @@ def _build_usecase2_definition() -> dict:
     return inject_fetch_snapshots(definition, USECASE2_FETCH_SNAPSHOTS)
 
 
-def test_seeded_definition_binds_every_agent_to_a_step() -> None:
-    """Every agent_spec compiled to an ``ai_generated`` step (no silent no-op)."""
+def test_seeded_definition_binds_every_worker_to_a_step() -> None:
+    """Every skill_spec compiled to an ``ai_generated`` step (no silent no-op)."""
     definition = _build_usecase2_definition()
     ai_steps = [s for s in definition["steps"] if s.get("type") == "ai_generated"]
-    assert len(ai_steps) == len(USECASE2_AGENT_SPECS), (
-        f"expected {len(USECASE2_AGENT_SPECS)} ai_generated steps (one per agent), "
+    assert len(ai_steps) == len(USECASE2_SKILL_SPECS), (
+        f"expected {len(USECASE2_SKILL_SPECS)} ai_generated steps (one per worker), "
         f"got {len(ai_steps)} — a spec did not bind to its graph node (silent noop)"
     )
 

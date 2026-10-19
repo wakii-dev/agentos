@@ -28,7 +28,7 @@ from typing import Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-logger = logging.getLogger("agentops.api.owner_proxy")
+logger = logging.getLogger("agentos.api.owner_proxy")
 
 PROXY_MARKER = "_proxied"
 # Bounded connect to the owner pod: it is in-cluster (same node-net), so a healthy

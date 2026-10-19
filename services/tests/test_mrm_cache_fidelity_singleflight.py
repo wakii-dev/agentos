@@ -1,9 +1,9 @@
 """MR-M — cache fidelity + PostgreSQL single-flight regressions.
 
 These activity-side contracts run inside ``@activity.defn`` /
-``AgentRuntime.invoke``:
+``WorkerRuntime.invoke``:
 
-* A cache hit restores the full ``AgentResult`` from the handoff-event source of
+* A cache hit restores the full ``WorkerResult`` from the handoff-event source of
   truth and never re-executes the adapter.
 * Concurrent invocations with one invocation ID serialize on PostgreSQL's
   per-invocation advisory lock. The regression seeds every FK parent that the
@@ -26,14 +26,13 @@ def _seed_workflow(store, wf_id="wf"):
                        "ON CONFLICT (id) DO NOTHING", (wf_id, wf_id))
 
 
-def _seed_agent(store, agent_id="test_agent", archetype="action"):
+def _seed_worker(store, worker_id="test_worker", skill_type="action"):
     with store._conn() as c:
-        store._exec(c, "INSERT INTO agents (agent_id, archetype) VALUES (%s, %s) "
-                       "ON CONFLICT (agent_id) DO NOTHING", (agent_id, archetype))
+        store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
 
 
 def _seed_run(store, run_id, wf_id="wf"):
-    """Seed workflows + a run with the GIVEN run_id so agent_invocations.run_id →
+    """Seed workflows + a run with the GIVEN run_id so worker_invocations.run_id →
     runs (SET NULL) is satisfied — the ctx uses a fixed run_id, not the random one
     create_run would mint."""
     _seed_workflow(store, wf_id)
@@ -45,30 +44,30 @@ def _seed_run(store, run_id, wf_id="wf"):
 
 
 def _make_spec(**overrides):
-    from services.runtime.agents.registry import AgentSpec, Capability
+    from services.runtime.workers.registry import Worker, Capability
     defaults = {
-        "agent_id": "test_agent",
+        "worker_id": "test_worker",
         "kind": "transform",
         "capabilities": [Capability(name="transform", description="t")],
         "risk_level": "normal",
     }
     defaults.update(overrides)
-    return AgentSpec(**defaults)
+    return Worker(**defaults)
 
 
 def _make_ctx(**overrides):
-    from services.runtime.agents.runtime import AgentContext
+    from services.runtime.workers.runtime import WorkerContext
     defaults = {"run_id": "run_mrm", "task_id": "task_mrm", "attempt": 1, "workspace": "/tmp"}
     defaults.update(overrides)
-    return AgentContext(**defaults)
+    return WorkerContext(**defaults)
 
 
 # ── Cache fidelity ───────────────────────────────────────────────────────────
 
 def test_cache_hit_restores_handoff_message_and_evidence_refs(pg_store):
     """A cache hit restores handoff_message + evidence_refs from handoff_events."""
-    from services.runtime.agents.runtime import (
-        AgentRuntime, _compute_invocation_id,
+    from services.runtime.workers.runtime import (
+        WorkerRuntime, _compute_invocation_id,
     )
     from services.runtime.activities import REGISTRY
 
@@ -81,8 +80,8 @@ def test_cache_hit_restores_handoff_message_and_evidence_refs(pg_store):
     REGISTRY["_mrm_fidelity"] = _act
     try:
         store = pg_store
-        _seed_agent(store)
-        runtime = AgentRuntime(store=store)
+        _seed_worker(store)
+        runtime = WorkerRuntime(store=store)
         spec = _make_spec()
         ctx = _make_ctx()
         _seed_run(store, ctx.run_id)
@@ -101,10 +100,10 @@ def test_cache_hit_restores_handoff_message_and_evidence_refs(pg_store):
             store._exec(
                 c,
                 "INSERT INTO handoff_events "
-                "(invocation_id, from_agent_id, to_agent_id, to_capability, message, "
+                "(invocation_id, from_worker_id, to_worker_id, to_capability, message, "
                 "output_refs, status, created_at, tenant_id) "
                 "VALUES (?,?,?,?,?,?,?,?,?)",
-                (inv_id, "test_agent", None, None, "handed off to reviewer",
+                (inv_id, "test_worker", None, None, "handed off to reviewer",
                  json.dumps(["s3://evidence/a.csv", "s3://evidence/b.csv"]),
                  "succeeded", store._now(), None),
             )
@@ -123,7 +122,7 @@ def test_cache_hit_restores_handoff_message_and_evidence_refs(pg_store):
 def test_cache_hit_no_handoff_row_falls_back_to_empty(pg_store):
     """No handoff_events row → evidence_refs=[] / handoff_message=None (today's
     behaviour); the cache hit still returns the real output and never re-runs."""
-    from services.runtime.agents.runtime import AgentRuntime
+    from services.runtime.workers.runtime import WorkerRuntime
     from services.runtime.activities import REGISTRY
 
     calls = [0]
@@ -135,8 +134,8 @@ def test_cache_hit_no_handoff_row_falls_back_to_empty(pg_store):
     REGISTRY["_mrm_norow"] = _act
     try:
         store = pg_store
-        _seed_agent(store)
-        runtime = AgentRuntime(store=store)
+        _seed_worker(store)
+        runtime = WorkerRuntime(store=store)
         spec = _make_spec()
         ctx = _make_ctx(run_id="run_norow", task_id="task_norow")
         _seed_run(store, ctx.run_id)
@@ -146,7 +145,7 @@ def test_cache_hit_no_handoff_row_falls_back_to_empty(pg_store):
         assert r1.status == "succeeded"
 
         # Wipe any async-written handoff row so the fallback path is exercised.
-        from services.runtime.agents.runtime import _compute_invocation_id
+        from services.runtime.workers.runtime import _compute_invocation_id
         inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
         with store._conn() as c:
             store._exec(c, "DELETE FROM handoff_events WHERE invocation_id=?", (inv_id,))
@@ -162,7 +161,7 @@ def test_cache_hit_no_handoff_row_falls_back_to_empty(pg_store):
 
 def test_decode_output_refs_dialect_defensive():
     """output_refs accepts legacy JSON TEXT or native PostgreSQL JSONB lists."""
-    from services.runtime.agents.runtime import _decode_output_refs
+    from services.runtime.workers.runtime import _decode_output_refs
     assert _decode_output_refs(json.dumps(["a", "b"])) == ["a", "b"]   # TEXT
     assert _decode_output_refs(["a", "b"]) == ["a", "b"]               # JSONB list
     assert _decode_output_refs(None) == []
@@ -175,7 +174,7 @@ def test_decode_output_refs_dialect_defensive():
 
 def test_singleflight_repeat_uses_postgres_cache(pg_store):
     """A repeated invocation executes once and reuses the PostgreSQL cache."""
-    from services.runtime.agents.runtime import AgentRuntime
+    from services.runtime.workers.runtime import WorkerRuntime
     from services.runtime.activities import REGISTRY
 
     calls = [0]
@@ -187,8 +186,8 @@ def test_singleflight_repeat_uses_postgres_cache(pg_store):
     REGISTRY["_mrm_sf"] = _act
     try:
         store = pg_store
-        _seed_agent(store)
-        runtime = AgentRuntime(store=store)
+        _seed_worker(store)
+        runtime = WorkerRuntime(store=store)
         spec = _make_spec()
         ctx = _make_ctx(run_id="run_sf", task_id="task_sf")
         _seed_run(store, ctx.run_id)
@@ -215,7 +214,7 @@ def test_singleflight_contextmanager_yields_and_releases(pg_store):
 
 def test_singleflight_real_pg_runs_adapter_once(pg_store):
     """Two worker loops serialize on one observed PostgreSQL advisory-lock key."""
-    from services.runtime.agents.runtime import AgentRuntime
+    from services.runtime.workers.runtime import WorkerRuntime
     from services.runtime.activities import REGISTRY
 
     calls = [0]
@@ -254,7 +253,7 @@ def test_singleflight_real_pg_runs_adapter_once(pg_store):
     REGISTRY["_mrm_pg_sf"] = _slow
     try:
         _seed_workflow(store, "wf")
-        _seed_agent(store)
+        _seed_worker(store)
         run_id = store.create_run(
             workflow_id="wf",
             workflow_version="1.0.0",
@@ -272,8 +271,8 @@ def test_singleflight_real_pg_runs_adapter_once(pg_store):
 
         spec = _make_spec()
 
-        from services.runtime.agents.runtime import AgentContext
-        ctx = AgentContext(run_id=run_id, task_id="pg_sf", attempt=1, workspace="/tmp")
+        from services.runtime.workers.runtime import WorkerContext
+        ctx = WorkerContext(run_id=run_id, task_id="pg_sf", attempt=1, workspace="/tmp")
         inputs = {"_adapter_type": "activity", "_activity_name": "_mrm_pg_sf"}
 
         start = Barrier(2)
@@ -283,7 +282,7 @@ def test_singleflight_real_pg_runs_adapter_once(pg_store):
             # Giving each simulated worker its own runtime and event loop lets the
             # advisory-lock loser block while the winner's adapter can finish.
             start.wait(timeout=5)
-            runtime = AgentRuntime(store=store)
+            runtime = WorkerRuntime(store=store)
             return asyncio.run(runtime.invoke(spec, ctx, inputs))
 
         with ThreadPoolExecutor(max_workers=2) as pool:

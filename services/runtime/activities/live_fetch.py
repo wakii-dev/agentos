@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 def _workspace(ctx: dict, workspace_dir: str | None, run_id: str) -> Path:
-    ws = Path(workspace_dir or ctx.get("workspace") or f"/tmp/agentops-runs/{run_id}")
+    ws = Path(workspace_dir or ctx.get("workspace") or f"/tmp/agentos-runs/{run_id}")
     ws.mkdir(parents=True, exist_ok=True)
     return ws
 
@@ -22,22 +22,22 @@ def _nonempty(path: Path) -> bool:
     return path.exists() and path.stat().st_size > 0
 
 
-def _resolve_session_agent_map(ctx: dict) -> dict:
-    """Extract the run-start ``_session_agent_map`` regardless of run path.
+def _resolve_session_worker_map(ctx: dict) -> dict:
+    """Extract the run-start ``_session_worker_map`` regardless of run path.
 
     Two ctx shapes reach this activity:
       • In-process executor — ``ctx["inputs"]`` IS the run inputs, so the map is
-        at ``ctx["inputs"]["_session_agent_map"]``.
-      • Temporal worker (AgentRuntime/ActivityAdapter) — ``ctx["inputs"]`` is the
+        at ``ctx["inputs"]["_session_worker_map"]``.
+      • Temporal worker (WorkerRuntime/ActivityAdapter) — ``ctx["inputs"]`` is the
         worker-merged step payload, and the full run inputs are nested under the
         ``_inputs`` key, so the map is at
-        ``ctx["inputs"]["_inputs"]["_session_agent_map"]``.
+        ``ctx["inputs"]["_inputs"]["_session_worker_map"]``.
     Check both so the binding map is found on either path."""
     inputs = ctx.get("inputs") or {}
-    direct = inputs.get("_session_agent_map")
+    direct = inputs.get("_session_worker_map")
     if isinstance(direct, dict) and direct:
         return direct
-    nested = (inputs.get("_inputs") or {}).get("_session_agent_map")
+    nested = (inputs.get("_inputs") or {}).get("_session_worker_map")
     if isinstance(nested, dict):
         return nested
     return {}
@@ -55,27 +55,49 @@ async def _read_session_state(ctx: dict, key: str) -> dict:
     """Read a bound login session via the runtime service-principal endpoint.
 
     R-03 cutover: the runtime no longer reads the vault directly. It resolves the
-    fetch agent bound to ``key`` (the ``_session_agent_map`` injected at run-start
+    fetch worker bound to ``key`` (the ``_session_worker_map`` injected at run-start
     by routes_runs.start_run) and calls the authenticated API, which enforces the
-    agent↔session binding. Returns the full decrypted session payload (cookies +
+    worker↔session binding. Returns the full decrypted session payload (cookies +
     jwt + sessionStorage) the tax clients need. Raises RuntimeError on any
     auth/availability failure so the run fails fast (no silent vault fallback)."""
-    agent_map = _resolve_session_agent_map(ctx)
-    agent_id = agent_map.get(key)
-    if not agent_id:
+    worker_map = _resolve_session_worker_map(ctx)
+    worker_id = worker_map.get(key)
+    if not worker_id:
         # DETERMINISTIC binding gap → SessionNotBoundError ⊂ OperationError is
         # non_retryable, so the run fails fast instead of retry-storming for minutes.
         # Lazy import: keep ``operations.base`` (pandas) OUT of the module-load graph
         # so the Temporal workflow sandbox never sees it (it rejects pandas imports).
         from services.runtime.operations.base import SessionNotBoundError
         raise SessionNotBoundError(
-            f"session {key} has no bound fetch agent (run-start binding missing)"
+            f"session {key} has no bound fetch worker (run-start binding missing)"
         )
     chain = _resolve_run_chain(ctx)
     from services.runtime.runtime_session_client import fetch_session, RuntimeSessionError
+    from services.runtime.session_runner_gate import (
+        AWAITING_LOGIN_CODE, resolve_run_actor,
+    )
+    # BYOT O-5: name the person the run acts for. The API refuses a session owned by
+    # anyone else, so a run started by B cannot read A's portal session.
+    on_behalf_of = resolve_run_actor(ctx)
     try:
-        payload = await asyncio.to_thread(fetch_session, key, agent_id, chain)
+        payload = await asyncio.to_thread(
+            fetch_session, key, worker_id, chain, on_behalf_of)
     except RuntimeSessionError as exc:
+        if exc.resolution_code == AWAITING_LOGIN_CODE:
+            # Resolvable by one action (that person logs in) → PARK the shift
+            # (inbox notice naming the portal + `awaiting_login` status) and raise
+            # the typed, non-retryable failure the workflow waits on. No fallback to
+            # another person's session, and no dead end: session_resume re-dispatches
+            # this step once the login lands.
+            from services.runtime.session_resume import (
+                park_and_raise_awaiting_login, park_context,
+            )
+            park = park_context(ctx)
+            await park_and_raise_awaiting_login(
+                park["store"], run_id=park["run_id"],
+                tenant_id=park["tenant_id"] or chain, step_id=park["step_id"],
+                on_behalf_of=on_behalf_of, source_system=exc.source_system,
+                target_url=exc.target_url, worker_id=worker_id, session_key=key)
         raise RuntimeError(f"session {key} unavailable: {exc.code}") from exc
     return payload.get("session") or {}
 
@@ -184,7 +206,7 @@ async def fetch_cqt_sources(
             finally:
                 await client.close()
         except SessionNotBoundError:
-            # A missing run-start binding is DETERMINISTIC and per-AGENT (it affects
+            # A missing run-start binding is DETERMINISTIC and per-WORKER (it affects
             # every entity equally) — let it propagate as the typed non_retryable error
             # instead of being downgraded to a bare RuntimeError below (which would
             # retry-storm). Fail fast so the user can re-bind a session.

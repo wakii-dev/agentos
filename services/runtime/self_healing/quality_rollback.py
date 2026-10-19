@@ -10,7 +10,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 
-logger = logging.getLogger("agentops.self_healing.quality_rollback")
+logger = logging.getLogger("agentos.self_healing.quality_rollback")
 
 
 @dataclass

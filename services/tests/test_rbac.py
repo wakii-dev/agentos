@@ -1,4 +1,4 @@
-"""Role × endpoint enforcement matrix for AgentOps API."""
+"""Role × endpoint enforcement matrix for AgentOS API."""
 from __future__ import annotations
 
 import pytest

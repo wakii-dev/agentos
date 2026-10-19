@@ -1,0 +1,20 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: codegen-sandbox-deny-all
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/name: agentos-codegen-sandbox
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  # Selects the one-shot sandbox Job pods (label set by GvisorJobSandbox).
+  podSelector:
+    matchLabels:
+      app: {{ .Values.networkPolicy.podSelectorLabel }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []   # deny all ingress
+  egress: []    # deny all egress (no DNS, no DB, no internet)
+{{- end }}

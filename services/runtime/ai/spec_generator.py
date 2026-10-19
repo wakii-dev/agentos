@@ -1,12 +1,12 @@
-"""Spec generator (agent-fidelity spec, R-02) — Capture.
+"""Spec generator (skill-fidelity spec, R-02) — Capture.
 
 Turns a requirement ``analysis`` (from ``job_analyzer``, now carrying
-``detailed_operations[]``) + a ``team_proposal`` into validated ``agent_spec``
+``detailed_operations[]``) + a ``team_proposal`` into validated ``skill_spec``
 objects that the interpreter (P1) can execute and the contract trial (P3) can
 verify. This is the CAPTURE end of capture→execute→verify.
 
 Pipeline: REDACT → LLM tool_use (or deterministic mock) → ASSEMBLE → VALIDATE
-(``validate_agent_spec``, fail-closed) → enforce BR coverage. A spec that does not
+(``validate_skill_spec``, fail-closed) → enforce BR coverage. A spec that does not
 validate is rejected with structured errors — never emitted half-formed.
 
 Determinism: the mock path (``LLM_MOCK=1``) assembles specs directly from
@@ -24,36 +24,36 @@ import json
 import logging
 from typing import Any
 
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 from .llm_service import LLMService, LLMUnavailableError
 
 logger = logging.getLogger(__name__)
 
-_ARCHETYPES = {"transform", "fetch", "reconcile", "detect", "report", "approval", "notify", "orchestrate"}
+_SKILL_TYPES = {"transform", "fetch", "reconcile", "detect", "report", "approval", "notify", "orchestrate"}
 
 
-# ── LLM tool schema (submit_agent_specs) ────────────────────────────────────
-# Loose by design — the authoritative gate is validate_agent_spec(); the tool
+# ── LLM tool schema (submit_skill_specs) ────────────────────────────────────
+# Loose by design — the authoritative gate is validate_skill_spec(); the tool
 # only steers the model toward the right shape + the 7-kind vocabulary.
 SPEC_TOOL_SCHEMA: dict[str, Any] = {
-    "name": "submit_agent_specs",
-    "description": "Submit detailed, executable agent specifications for the team.",
-    # NOTE: no strict:true — the loose nested `agent_specs` items are not closed objects,
+    "name": "submit_skill_specs",
+    "description": "Submit detailed, executable skill specifications for the team.",
+    # NOTE: no strict:true — the loose nested `skill_specs` items are not closed objects,
     # and Anthropic strict mode requires additionalProperties:false on every object.
-    # tool_choice forces the call; validate_agent_spec() is the authoritative gate.
+    # tool_choice forces the call; validate_skill_spec() is the authoritative gate.
     "input_schema": {
         "type": "object",
-        "required": ["agent_specs"],
+        "required": ["skill_specs"],
         "properties": {
-            "agent_specs": {
+            "skill_specs": {
                 "type": "array",
                 "items": {
                     "type": "object",
-                    "required": ["agent_id", "name", "archetype", "inputs", "outputs", "operations"],
+                    "required": ["skill_id", "name", "skill_type", "inputs", "outputs", "operations"],
                     "properties": {
-                        "agent_id": {"type": "string"},
+                        "skill_id": {"type": "string"},
                         "name": {"type": "string"},
-                        "archetype": {"type": "string", "enum": sorted(_ARCHETYPES)},
+                        "skill_type": {"type": "string", "enum": sorted(_SKILL_TYPES)},
                         "mission": {"type": "string"},
                         "inputs": {"type": "array"},
                         "outputs": {"type": "array"},
@@ -81,7 +81,7 @@ SPEC_TOOL_SCHEMA: dict[str, Any] = {
 
 _SYSTEM_PROMPT = (
     "You are an automation architect. Convert the business analysis into DETAILED, "
-    "EXECUTABLE agent specifications. Each agent is a JSON object with typed inputs/outputs, "
+    "EXECUTABLE skill specifications. Each skill is a JSON object with typed inputs/outputs, "
     "an ORDERED list of parameterized operations, and acceptance_criteria that trace back to "
     "the business rules (BR-*).\n\n"
     "Operation vocabulary — use ONLY these kinds, always with explicit params:\n"
@@ -102,7 +102,7 @@ _SYSTEM_PROMPT = (
     "`source_br` (the BR ids it implements) so a reviewer can verify it against the requirement.\n"
     "- A multi-file input (type file[]) MUST begin with a `merge` (expected_parts + on_missing_part:fail).\n"
     "- Predicates/formulas are 'expr: <expression>' strings.\n"
-    "- Every BR an agent implements MUST have a covering acceptance_criterion "
+    "- Every BR a skill implements MUST have a covering acceptance_criterion "
     "(acceptance_criteria[].source_br includes that BR id).\n"
     "- input_ref resolves to an input name, an operation id, or '<op_id>.output'.\n"
 )
@@ -134,7 +134,7 @@ def _stamp_spec_hash(spec: dict[str, Any]) -> dict[str, Any]:
 
 # ── Deterministic assembler (mock + post-LLM normalisation) ──────────────────
 
-from services.runtime.specs.ids import slug_agent_id as _slug  # noqa: E402  (late import: assembler-section deps grouped near use)
+from services.runtime.specs.ids import slug_skill_id as _slug  # noqa: E402  (late import: assembler-section deps grouped near use)
 from .spec_inference import (  # noqa: E402  (late import: assembler-section deps grouped near use)
     acceptance_from_operations as _acceptance_from_operations,
     infer_output_schema as _infer_output_schema,
@@ -144,39 +144,39 @@ from .spec_inputs import (  # noqa: E402  (late import: assembler-section deps g
     inputs_from_source_list as _inputs_from_source_list,
     operation_from_detailed as _operation_from_detailed,
     source_part_count as _source_part_count,
-    sources_for_agent as _sources_for_agent,
+    sources_for_skill as _sources_for_skill,
     # Output-deliverable exclusion lives in spec_inputs (file-size guardrail); aliased
     # back to the historical private name so callers/tests keep importing it from here.
     strip_output_deliverable_inputs as _strip_output_deliverable_inputs,
 )
 
 
-#: Archetypes that do NOT map to a data operation (no spec generated for them).
-_NON_OP_ARCHETYPES = frozenset({"human", "approval", "notify", "orchestrate", "governance_gate"})
+#: SkillTypes that do NOT map to a data operation (no spec generated for them).
+_NON_OP_SKILL_TYPES = frozenset({"human", "approval", "notify", "orchestrate", "governance_gate"})
 
 
 def _assemble_spec_from_analysis(
-    analysis: dict, agent: dict | None = None, *, tenant_id: str = ""
+    analysis: dict, skill: dict | None = None, *, tenant_id: str = ""
 ) -> dict:
-    """Build ONE agent_spec from analysis.detailed_operations (deterministic)."""
+    """Build ONE skill_spec from analysis.detailed_operations (deterministic)."""
     from .operation_synthesizer import synthesize_operations
     from .spec_fidelity import carry_detailed_fidelity
 
     detailed = analysis.get("detailed_operations") or []
-    name = (agent or {}).get("name") or "Agent xử lý dữ liệu"
-    agent_id = _slug((agent or {}).get("id") or name, "agent")
-    # R-03: the agent's mission is its OWN role (from the proposal card), not the
+    name = (skill or {}).get("name") or "Kỹ năng xử lý dữ liệu"
+    skill_id = _slug((skill or {}).get("id") or name, "skill")
+    # R-03: the skill's mission is its OWN role (from the proposal card), not the
     # team-wide analysis summary. Fall back to the summary only if the card has none.
-    mission = ((agent or {}).get("mission") or analysis.get("summary", ""))[:300]
+    mission = ((skill or {}).get("mission") or analysis.get("summary", ""))[:300]
 
-    archetype_raw = (agent or {}).get("archetype") or ""
-    role = archetype_raw.lower()
+    skill_type_raw = (skill or {}).get("skill_type") or ""
+    role = skill_type_raw.lower()
 
-    # Scope inputs to the source(s) THIS agent actually operates on (an upload/transform
-    # agent → its one source; a reconcile agent → the two it compares) instead of every
+    # Scope inputs to the source(s) THIS skill actually operates on (an upload/transform
+    # skill → its one source; a reconcile skill → the two it compares) instead of every
     # source in the analysis. Generated outputs are excluded. This is the fix for "every
-    # agent got all N inputs and merged them into one nonsensical table".
-    sources = _sources_for_agent(analysis, agent or {}, role)
+    # skill got all N inputs and merged them into one nonsensical table".
+    sources = _sources_for_skill(analysis, skill or {}, role)
     inputs = _inputs_from_source_list(sources)
 
     # part count for a single multi-file source (e.g. "6 file CQT") so the merge op
@@ -187,14 +187,14 @@ def _assemble_spec_from_analysis(
         else None
     )
 
-    # Route by the agent's ROLE. Every SCOPED data-processing archetype gets a clean,
-    # archetype-appropriate chain from the synthesizer (canonical operation_kinds params,
-    # scoped to THIS agent's source). The raw analysis ``detailed_operations`` is the
+    # Route by the skill's ROLE. Every SCOPED data-processing skill_type gets a clean,
+    # skill_type-appropriate chain from the synthesizer (canonical operation_kinds params,
+    # scoped to THIS skill's source). The raw analysis ``detailed_operations`` is the
     # WHOLE-team pipeline carrying the analyzer's free-form ``params_sketch`` (source=
     # "Cổng BI…", merge key as a string, report format "Excel (.xlsx)", cast rules sans
     # ``to_type``, detect checks as ``expr/name``) — assigning that whole chain to a
-    # single scoped agent both MIS-SCOPES it and FAILS operation_kinds schema validation,
-    # which is exactly why transform/form_upload agents were rejected (no spec generated,
+    # single scoped skill both MIS-SCOPES it and FAILS operation_kinds schema validation,
+    # which is exactly why transform/form_upload skills were rejected (no spec generated,
     # "Tạo lại đặc tả" a silent no-op). Only a genuinely unknown role with a detailed
     # chain still falls through to the (best-effort) detailed path.
     _SYNTHESIZED_ROLES = {
@@ -211,33 +211,33 @@ def _assemble_spec_from_analysis(
             operations.append(op)
             prev_ref = f"{op['id']}.output"
     else:
-        # R-01/R-06: SYNTHESISE a real ordered chain that respects the archetype
+        # R-01/R-06: SYNTHESISE a real ordered chain that respects the skill_type
         # (reconcile → two-source reconcile; multi-file → leading merge; …), each op
         # carrying a description — NOT a lone dedupe skeleton.
         operations = synthesize_operations(
             name, mission, analysis.get("business_rules") or [],
             sources, inputs,
-            [{"name": f"{agent_id}_out", "type": "table"}],
-            archetype=archetype_raw or None, tenant_id=tenant_id, agent_id=agent_id,
+            [{"name": f"{skill_id}_out", "type": "table"}],
+            skill_type=skill_type_raw or None, tenant_id=tenant_id, skill_id=skill_id,
             mock=True,
         )
-        # PROD FIX (golden_e2e silent-green): a SYNTHESISED-role agent that ALSO has
-        # detailed ops scoped to it (a transform/upload/mapping agent carrying its own
+        # PROD FIX (golden_e2e silent-green): a SYNTHESISED-role skill that ALSO has
+        # detailed ops scoped to it (a transform/upload/mapping skill carrying its own
         # merge dedupe_key/expected_parts + transform drop-row/cast fidelity) must keep
         # that fidelity — the generic synth chain alone drops it and silent-greens dirty
         # input. Overlay the canonical fidelity onto the SCOPED synth chain (validated;
         # falls back to the synth chain on a non-canonical/whole-team sketch so the
-        # scoped-agent specs 8d89a19 fixed never regress). See carry_detailed_fidelity.
+        # scoped-skill specs 8d89a19 fixed never regress). See carry_detailed_fidelity.
         if detailed:
             operations = carry_detailed_fidelity(
-                operations, detailed, inputs, [{"name": f"{agent_id}_out", "type": "table"}]
+                operations, detailed, inputs, [{"name": f"{skill_id}_out", "type": "table"}]
             )
 
-    # BUG-v2: a browser-recording FETCH agent must NOT mint a user-upload input named
+    # BUG-v2: a browser-recording FETCH skill must NOT mint a user-upload input named
     # after the source description and use it as the recording op's input_ref — the
     # recording DOWNLOAD is the data source, not a user upload. Drop that spurious input
     # (and the op's input_ref), and surface from_Date/to_Date when the mission describes a
-    # date-range report. Surgical: a NON-recording fetch / upload agent is unchanged.
+    # date-range report. Surgical: a NON-recording fetch / upload skill is unchanged.
     inputs, operations = _correct_recording_fetch_spec(inputs, operations, mission)
 
     # R-05: claim the BRs the operations actually implement (from their source_br),
@@ -246,23 +246,23 @@ def _assemble_spec_from_analysis(
     brs = [b.get("id") for b in (analysis.get("business_rules") or []) if b.get("id")]
     claimed_brs = sorted(set(op_brs)) or (brs[:1] if brs else [])
 
-    archetype = (agent or {}).get("archetype")
-    if archetype not in _ARCHETYPES:
-        archetype = operations[-1]["kind"] if operations else "transform"
-        if archetype not in _ARCHETYPES:
-            archetype = "transform"
+    skill_type = (skill or {}).get("skill_type")
+    if skill_type not in _SKILL_TYPES:
+        skill_type = operations[-1]["kind"] if operations else "transform"
+        if skill_type not in _SKILL_TYPES:
+            skill_type = "transform"
 
     # Conservatively infer the primary output schema from the operations so the
     # always-present AC-schema criterion is a real (subset) check, not advisory.
-    output: dict[str, Any] = {"name": f"{agent_id}_out", "type": "table"}
+    output: dict[str, Any] = {"name": f"{skill_id}_out", "type": "table"}
     inferred_schema = _infer_output_schema(operations)
     if inferred_schema:
         output["schema"] = inferred_schema
 
     spec = {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": name,
-        "archetype": archetype,
+        "skill_type": skill_type,
         "mission": mission,
         "inputs": inputs,
         "outputs": [output],
@@ -284,7 +284,7 @@ def _assemble_spec_from_analysis(
 
 # ── Public API ───────────────────────────────────────────────────────────────
 
-def generate_agent_specs(
+def generate_skill_specs(
     analysis: dict,
     team_proposal: dict | None = None,
     *,
@@ -294,9 +294,9 @@ def generate_agent_specs(
     mock: bool | None = None,
     locale: str = "vi",
 ) -> dict[str, Any]:
-    """Generate validated agent_specs from a requirement analysis.
+    """Generate validated skill_specs from a requirement analysis.
 
-    Returns: {ok, data:{agent_specs:[...]}, errors:[...], rejected:[...],
+    Returns: {ok, data:{skill_specs:[...]}, errors:[...], rejected:[...],
               security_events:[...]}
     """
     # Redaction policy is registered lazily by the gateway (capture_spec_policy)
@@ -328,12 +328,12 @@ def generate_agent_specs(
     valid: list[dict] = []
     rejected: list[dict] = []
     for spec in raw_specs:
-        # An agent the sanitizer reduced to zero operations (it only ever consumed an
+        # A skill the sanitizer reduced to zero operations (it only ever consumed an
         # output deliverable) is surfaced to the caller as REJECTED — not silently
         # dropped into a hidden noop graph node (senior-review P2 observability).
         excluded = spec.pop("_excluded_reason", None)
         if excluded:
-            rejected.append({"agent_id": spec.get("agent_id"), "errors": [excluded]})
+            rejected.append({"skill_id": spec.get("skill_id"), "errors": [excluded]})
             continue
         # Stamp the tenant of origin into provenance on EVERY emitted spec (mock +
         # LLM), then a real deterministic content hash. The LLM path may omit
@@ -346,16 +346,16 @@ def generate_agent_specs(
             spec["provenance"] = prov
         prov["tenant"] = tenant_id or ""
         _stamp_spec_hash(spec)
-        result = validate_agent_spec(spec)
+        result = validate_skill_spec(spec)
         if result.ok:
             valid.append(spec)
         else:
-            rejected.append({"agent_id": spec.get("agent_id"),
+            rejected.append({"skill_id": spec.get("skill_id"),
                              "errors": [str(e) for e in result.errors]})
 
     return {
         "ok": bool(valid),
-        "data": {"agent_specs": valid},
+        "data": {"skill_specs": valid},
         "rejected": rejected,
         "security_events": security_events,
     }
@@ -364,11 +364,11 @@ def generate_agent_specs(
 def _assemble_specs_mock(
     analysis: dict, team_proposal: dict | None, *, tenant_id: str = ""
 ) -> list[dict]:
-    agents = (team_proposal or {}).get("agents") or []
-    # A spec per data-processing agent (skip human/approval/notify/orchestrate).
-    # The archetype enum the spec uses is normalised inside _assemble_spec_from_analysis,
-    # so proposal-specific archetypes like form_upload/mapping are handled.
-    processing = [a for a in agents if (a.get("archetype") or "").lower() not in _NON_OP_ARCHETYPES]
+    skills = (team_proposal or {}).get("skills") or []
+    # A spec per data-processing skill (skip human/approval/notify/orchestrate).
+    # The skill_type enum the spec uses is normalised inside _assemble_spec_from_analysis,
+    # so proposal-specific skill_types like form_upload/mapping are handled.
+    processing = [a for a in skills if (a.get("skill_type") or "").lower() not in _NON_OP_SKILL_TYPES]
     if processing:
         return [_assemble_spec_from_analysis(analysis, a, tenant_id=tenant_id) for a in processing]
     return [_assemble_spec_from_analysis(analysis, tenant_id=tenant_id)]
@@ -380,7 +380,7 @@ def _generate_specs_llm(
     from .gateway import call_tool, capture_spec_policy
 
     outcome = call_tool(
-        llm, feature="generate_agent_specs", system_prompt=_SYSTEM_PROMPT,
+        llm, feature="generate_skill_specs", system_prompt=_SYSTEM_PROMPT,
         payload=analysis, tool=SPEC_TOOL_SCHEMA, policy=capture_spec_policy(),
         tenant_id=tenant_id, locale=locale,
     )
@@ -389,7 +389,7 @@ def _generate_specs_llm(
         return None
     # Already unredacted by the gateway — masked sentinels («NAME_1») can't reach
     # the persisted spec / the user.
-    return outcome.data.get("agent_specs") or []
+    return outcome.data.get("skill_specs") or []
 
 
-__all__ = ["generate_agent_specs", "compute_spec_hash", "SPEC_TOOL_SCHEMA"]
+__all__ = ["generate_skill_specs", "compute_spec_hash", "SPEC_TOOL_SCHEMA"]

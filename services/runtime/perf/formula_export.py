@@ -315,7 +315,7 @@ def plan_formula_export(
     # in EVERY data row, so its minimum cost is ``len(frame)`` cells. When that alone
     # already exceeds the cap, no column can be live and the whole file is value-only
     # regardless of per-column validity — so skip the per-row parity work entirely (this
-    # also makes the ``AGENTOPS_XLSX_FORMULA_MAX_CELLS=1`` kill-switch cheap on a large
+    # also makes the ``AGENTOS_XLSX_FORMULA_MAX_CELLS=1`` kill-switch cheap on a large
     # report instead of parity-checking every candidate first). The multi-formula case
     # (``len(frame) <= cap`` but ``len(frame) * n_formulas > cap``) is still handled by the
     # exact budget check after planning below.

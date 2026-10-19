@@ -1,0 +1,45 @@
+{
+  "server_key": "ssc",
+  "display_name": "SSC Ticket (mock)",
+  "_comment": "SYNTHETIC. Stands in for the Shared Service Centre ticket system. ticket_create is the WRITE tool of Golden 2: it is L3, it must be gated by a human approval ancestor, and it honours Idempotency-Key so a Temporal retry or a double approval files exactly ONE ticket (asserted via GET /__stats).",
+  "tools": [
+    {
+      "name": "ticket_create",
+      "description": "Tạo phiếu yêu cầu (đơn nghỉ phép) trong hệ thống SSC.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "input_schema": {
+        "type": "object",
+        "required": ["type", "start_date", "days", "requester"],
+        "additionalProperties": false,
+        "properties": {
+          "type": { "enum": ["annual", "sick", "unpaid"] },
+          "start_date": { "type": "string", "format": "date" },
+          "days": { "type": "integer", "minimum": 1, "maximum": 30 },
+          "requester": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "reason": { "type": "string", "maxLength": 500 }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["ticket_id", "status", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "ticket_id": { "type": "string" },
+          "status": { "enum": ["pending_approval", "approved", "rejected"] },
+          "url": { "type": "string", "format": "uri" }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "ticket_id": "SSC-123",
+          "status": "pending_approval",
+          "url": "http://mcp-mock-ssc.agentos.svc.cluster.local/tickets/SSC-123"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

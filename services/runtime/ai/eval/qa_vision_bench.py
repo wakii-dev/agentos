@@ -38,7 +38,7 @@ from services.runtime.scoring import (
     pharma_chat_v1,
 )
 
-logger = logging.getLogger("agentops.eval.qa_vision_bench")
+logger = logging.getLogger("agentos.eval.qa_vision_bench")
 
 EvaluateFn = Callable[..., dict[str, Any]]
 

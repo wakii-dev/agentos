@@ -2,12 +2,12 @@
 
 Deterministic, no network, no LLM key. Asserts:
 
-  * the 2 personas (An Dò Giá / An So Giá) register into an AgentRegistry and resolve
+  * the 2 personas (An Dò Giá / An So Giá) register into a WorkerRegistry and resolve
     by capability (``fetch.competitor_prices`` / ``compare.prices``), are part of the
-    canonical seed roster (so GET /agents surfaces them), and registration is
+    canonical seed roster (so GET /workers surfaces them), and registration is
     idempotent;
   * the roster count is 29 after the +2 (27 W4 → 29 W5);
-  * An Dò Giá's default spec validates, uses archetype ``fetch``, and its step binds
+  * An Dò Giá's default spec validates, uses skill_type ``fetch``, and its step binds
     to the SHARED ``fetch_competitor_prices`` activity + the contract columns;
   * An So Giá's default spec validates and COMPOSES reconcile → detect → report (plus
     a W4 ``llm_generate`` narrative); its compose pipeline actually RUNS — undercut
@@ -23,9 +23,9 @@ import asyncio
 import pandas as pd
 import pytest
 
-from services.runtime.agents.agent_seed import register_all_rosters
-from services.runtime.agents.registry import AgentRegistry
-from services.runtime.agents.bootstrap_price_intel import (
+from services.runtime.workers.worker_seed import register_all_rosters
+from services.runtime.workers.registry import WorkerRegistry
+from services.runtime.workers.bootstrap_price_intel import (
     COMPARE_PRICES_CAPABILITY,
     COMPARE_PRICES_SPEC,
     COMPETITOR_PRICE_COLUMNS,
@@ -34,13 +34,13 @@ from services.runtime.agents.bootstrap_price_intel import (
     FETCH_COMPETITOR_PRICES_CAPABILITY,
     FETCH_PRICES_SPEC,
     OUR_PRICES_TABLE,
-    PRICE_INTEL_AGENT_SPECS,
+    PRICE_INTEL_SKILL_SPECS,
     PRICE_INTEL_DEFAULT_SPECS,
     PRICE_INTEL_GRAPH,
     UNDERCUT_RATIO,
-    register_price_intel_agents,
+    register_price_intel_workers,
 )
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 _PERSONAS = (
     (FETCH_COMPETITOR_PRICES_CAPABILITY, "An Dò Giá", FETCH_PRICES_SPEC),
@@ -50,15 +50,15 @@ _PERSONAS = (
 # The canonical full roster size: 27 (W4) → 29 (+2 price-intel, W5) → 33 (+4
 # marketing personas, W6). ``register_all_rosters`` returns the whole roster, so this
 # tracks the latest total (the +2 W5 increment is asserted in
-# ``test_personas_register_and_resolve_by_capability`` against ``register_price_intel_agents``).
+# ``test_personas_register_and_resolve_by_capability`` against ``register_price_intel_workers``).
 _EXPECTED_ROSTER = 33
 
 
 # ── T-5.2: personas register + resolve by capability ─────────────────────────
 
 def test_personas_register_and_resolve_by_capability():
-    reg = AgentRegistry()
-    count = register_price_intel_agents(reg)
+    reg = WorkerRegistry()
+    count = register_price_intel_workers(reg)
     assert count == 2
     for capability, display_name, _spec in _PERSONAS:
         found = reg.find_by_capability(capability)
@@ -68,15 +68,15 @@ def test_personas_register_and_resolve_by_capability():
 
 
 def test_persona_registration_is_idempotent():
-    reg = AgentRegistry()
-    register_price_intel_agents(reg)
-    register_price_intel_agents(reg)  # upsert — must not duplicate
+    reg = WorkerRegistry()
+    register_price_intel_workers(reg)
+    register_price_intel_workers(reg)  # upsert — must not duplicate
     assert len(reg.list_all()) == 2
 
 
 def test_personas_are_in_the_canonical_seed_roster():
-    """The catalog (registry roster surfaced by GET /agents) lists both personas."""
-    reg = AgentRegistry()
+    """The catalog (registry roster surfaced by GET /workers) lists both personas."""
+    reg = WorkerRegistry()
     register_all_rosters(reg)
     display_names = {s.display_name for s in reg.list_all()}
     for _capability, display_name, _spec in _PERSONAS:
@@ -86,16 +86,16 @@ def test_personas_are_in_the_canonical_seed_roster():
 def test_full_roster_count():
     """The price-intel personas are part of the canonical full roster (now 33 after
     the W6 +4 marketing personas; the W5 +2 increment is asserted separately)."""
-    reg = AgentRegistry()
+    reg = WorkerRegistry()
     n = register_all_rosters(reg)
-    assert n == _EXPECTED_ROSTER, f"roster has {n} agents, expected {_EXPECTED_ROSTER}"
+    assert n == _EXPECTED_ROSTER, f"roster has {n} workers, expected {_EXPECTED_ROSTER}"
 
 
 # ── T-5.2: default specs validate ────────────────────────────────────────────
 
 @pytest.mark.parametrize("capability,display_name,spec", _PERSONAS)
 def test_default_spec_validates(capability, display_name, spec):
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert result.ok, [str(e) for e in result.errors]
 
 
@@ -104,13 +104,13 @@ def test_default_spec_registry_maps_capability_to_spec():
         FETCH_COMPETITOR_PRICES_CAPABILITY, COMPARE_PRICES_CAPABILITY,
     }
     for _capability, spec in PRICE_INTEL_DEFAULT_SPECS.items():
-        assert validate_agent_spec(spec).ok
+        assert validate_skill_spec(spec).ok
 
 
-# ── An Dò Giá: fetch archetype + the shared activity/columns contract ────────
+# ── An Dò Giá: fetch skill_type + the shared activity/columns contract ────────
 
-def test_fetch_persona_uses_fetch_archetype_and_activity():
-    assert FETCH_PRICES_SPEC["archetype"] == "fetch"
+def test_fetch_persona_uses_fetch_skill_type_and_activity():
+    assert FETCH_PRICES_SPEC["skill_type"] == "fetch"
     ops = FETCH_PRICES_SPEC["operations"]
     assert [o["kind"] for o in ops] == ["fetch"], "An Dò Giá's single step is a fetch op"
     fetch_op = ops[0]
@@ -131,7 +131,7 @@ def test_contract_columns_are_the_shared_price_record_shape():
 # ── An So Giá: reconcile → detect → report compose (the quick win) ───────────
 
 def test_compare_persona_composes_reconcile_detect_report():
-    assert COMPARE_PRICES_SPEC["archetype"] == "reconcile"
+    assert COMPARE_PRICES_SPEC["skill_type"] == "reconcile"
     kinds = [o["kind"] for o in COMPARE_PRICES_SPEC["operations"]]
     # Reuses the existing op kinds: reconcile (our vs competitor) → detect (undercut)
     # → llm_generate (W4 narrative) → report. No new op kind.
@@ -213,7 +213,7 @@ def test_template_wires_fetch_into_compare():
     assert PRICE_INTEL_GRAPH["edges"] == [
         {"source": "an_do_gia", "target": "an_so_gia"}
     ]
-    # The downstream input name matches the upstream output name (the cross-agent
+    # The downstream input name matches the upstream output name (the cross-worker
     # wiring convention), so the comparator consumes the crawled competitor prices.
     fetch_out = {o["name"] for o in FETCH_PRICES_SPEC["outputs"]}
     compare_in = {i["name"] for i in COMPARE_PRICES_SPEC["inputs"]}
@@ -227,16 +227,16 @@ def test_template_compiles_with_every_spec_bound():
     from services.tests.fixtures.usecases._harness import build_team
 
     definition = build_team(
-        PRICE_INTEL_GRAPH["nodes"], PRICE_INTEL_GRAPH["edges"], PRICE_INTEL_AGENT_SPECS,
+        PRICE_INTEL_GRAPH["nodes"], PRICE_INTEL_GRAPH["edges"], PRICE_INTEL_SKILL_SPECS,
         workflow_id="price_intel_team", name="price intel", domain="finance",
     )
     ai_steps = [s for s in definition["steps"] if s.get("type") == "ai_generated"]
-    assert len(ai_steps) == len(PRICE_INTEL_AGENT_SPECS)
+    assert len(ai_steps) == len(PRICE_INTEL_SKILL_SPECS)
 
 
 def test_every_template_spec_is_valid():
-    for spec in PRICE_INTEL_AGENT_SPECS:
-        result = validate_agent_spec(spec)
+    for spec in PRICE_INTEL_SKILL_SPECS:
+        result = validate_skill_spec(spec)
         assert result.ok, (
-            f"{spec['agent_id']} invalid: {[str(e) for e in result.errors]}"
+            f"{spec['worker_id']} invalid: {[str(e) for e in result.errors]}"
         )

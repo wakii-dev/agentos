@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 
-logger = logging.getLogger("agentops.api.teams_contract")
+logger = logging.getLogger("agentos.api.teams_contract")
 
 # Codes that BLOCK publish/activate at the front-door gate. ORPHAN_NODE is filtered
 # to TRULY-disconnected nodes (0-in/0-out) by ``_hard_contract_issues`` below, mirroring
@@ -51,7 +51,7 @@ _HARD_CONTRACT_CODES = frozenset({
     "FETCH_SOURCE_COLUMNS_UNAVAILABLE",
     # teams-unified-flow R-05 (OQ-5, HARD no-silent gate): a synthesized no-op placeholder
     # op the user has not refined BLOCKS activate — promoting the old FE-only warning
-    # (AgentIOFlow) to a backend gate so readiness can never say "sẵn sàng" then run a
+    # (WorkerIOFlow) to a backend gate so readiness can never say "sẵn sàng" then run a
     # no-op. ``contract_validate`` emits it by default; an explicit logged override
     # (``allow_unrefined``) suppresses it at the source.
     "NEEDS_REFINEMENT",
@@ -96,7 +96,7 @@ def _build_definition_for_validation(
     sess: dict, tenant_id: str, *, source_store=None,
 ) -> tuple[dict | None, list[dict]]:
     """Build the candidate ``WorkflowDefinition`` for the session, mirroring the
-    activate path (graph + agent_specs + resolved recording bindings).
+    activate path (graph + skill_specs + resolved recording bindings).
 
     Returns ``(definition, build_issues)``. ``build_issues`` is non-empty when the
     build itself fails the structural contract gate (``build_workflow_definition``
@@ -108,7 +108,7 @@ def _build_definition_for_validation(
     exception that escapes to a 500."""
     current_graph = sess.get("current_graph")
     # Canonical source identity belongs to the taught recording's browser session,
-    # never to an agent/display label.  This definition boundary is shared by the
+    # never to a skill/display label.  This definition boundary is shared by the
     # readiness checklist, real trial gate and activation gate, so they all compile
     # the same source-bound candidate.
     try:
@@ -126,14 +126,14 @@ def _build_definition_for_validation(
             "where": "current_graph.dataset_sink.config.portal",
             "message": str(exc),
         }]
-    agent_specs = sess.get("agent_specs") or []
+    skill_specs = sess.get("skill_specs") or []
     nodes = current_graph.get("nodes") if isinstance(current_graph, dict) else []
     has_activity = any(
         isinstance(node, dict) and isinstance(node.get("data"), dict)
         and (node["data"].get("_activity") or node["data"].get("activity_backed"))
         for node in (nodes or [])
     )
-    if not current_graph or (not agent_specs and not has_activity):
+    if not current_graph or (not skill_specs and not has_activity):
         # No executable graph yet. Activity-backed graphs are executable without specs.
         return None, []
 
@@ -142,12 +142,12 @@ def _build_definition_for_validation(
     domain = sess.get("domain_override") or analysis.get("domain_detected") or ""
     from services.runtime.ai.spec_inputs import recording_bindings_from_proposal
     recording_bindings = recording_bindings_from_proposal(
-        (sess.get("team_proposal") or {}).get("agents")
+        (sess.get("team_proposal") or {}).get("skills")
     )
     from services.runtime.ai.spec_workflow import build_workflow_definition
     try:
         definition = build_workflow_definition(
-            current_graph, agent_specs,
+            current_graph, skill_specs,
             workflow_id=f"validate_{sess.get('session_id') or 'preview'}",
             name=name, domain=domain, recording_bindings=recording_bindings,
         )
@@ -165,11 +165,11 @@ def _declared_sessions_for_definition(definition: dict, tenant_id: str) -> list[
     """The team's DECLARED / BOUND sessions for the contract validator's
     UNDECLARED_SESSION check (Phase 1 ``derive_required_sessions`` wired through).
 
-    A recording-fetch session counts as DECLARED only when the agent has a LIVE bound
+    A recording-fetch session counts as DECLARED only when the skill has a LIVE bound
     login session (``session_preflight.browser_recording_bindings``, tenant-scoped,
     skips revoked) — the SAME binding source the trial Mode B + the run-start preflight
     use, so the gate's view of "is this session bound" matches the run path's. Returns
-    the ``derive_required_sessions`` shape (matched by recording_id / agent_id). A
+    the ``derive_required_sessions`` shape (matched by recording_id / skill_id). A
     PENDING recording is excluded (still un-taught → the teach gate owns it, and the
     validator already skips pending). Fail-closed: a binding-lookup failure yields NO
     declared sessions, so every real recording-fetch is reported undeclared."""
@@ -179,18 +179,18 @@ def _declared_sessions_for_definition(definition: dict, tenant_id: str) -> list[
         return []
     try:
         # NOTE: services.api.app.get_store is the MAIN Store (sessions +
-        # session_agent_binding tables) — distinct from the teams SESSION store
+        # session_worker_binding tables) — distinct from the teams SESSION store
         # (services.api._teams_session.get_store) used by the route handlers.
         from services.api.app import get_store as _get_app_store
         from services.runtime.session_preflight import browser_recording_bindings
-        bound_agent_ids = set(
+        bound_skill_ids = set(
             browser_recording_bindings(_get_app_store(), definition, tenant_id).values()
         )
     except Exception:  # noqa: BLE001 - fail-closed: unknown binding state ⇒ undeclared
         logger.info("session-binding lookup failed during contract validation for tenant %s", tenant_id)
         return []
-    # A needed session is declared iff its agent has a live bound login session.
-    return [s for s in needed if s.get("agent_id") in bound_agent_ids]
+    # A needed session is declared iff its skill has a live bound login session.
+    return [s for s in needed if s.get("skill_id") in bound_skill_ids]
 
 
 def _session_known_columns(sess: dict) -> list[str] | None:
@@ -240,22 +240,22 @@ def _resolve_fetch_recording_ids(definition: dict, tenant_id: str, session_id: s
                 continue
             # Pending sentinel in the definition — recover the REAL recording from the
             # team session's draft-scope binding (what the trial actually replays).
-            agent_id = s.get("agent_id")
-            if not (session_id and agent_id):
+            skill_id = s.get("skill_id")
+            if not (session_id and skill_id):
                 continue
             try:
                 with store._conn() as c:  # noqa: SLF001 - same door the gate uses
                     row = store._fetchone(
                         c,
                         "SELECT recording_id FROM workflow_session_bindings "
-                        "WHERE team_session_id = %s AND agent_id = %s AND scope = 'draft' "
+                        "WHERE team_session_id = %s AND worker_id = %s AND scope = 'draft' "
                         "ORDER BY bound_at DESC LIMIT 1",
-                        (session_id, agent_id),
+                        (session_id, skill_id),
                     )
                 if row:
                     _add(dict(row).get("recording_id"))
             except Exception:  # noqa: BLE001 - a binding-lookup miss ⇒ no fetch cols for it
-                logger.debug("draft recording-binding lookup failed for agent %s", agent_id, exc_info=True)
+                logger.debug("draft recording-binding lookup failed for skill %s", skill_id, exc_info=True)
         return rec_ids
     except Exception:  # noqa: BLE001 - fail-open: unknown fetch recordings ⇒ gate as before
         logger.info("fetch-source recording-id resolution failed for tenant %s", tenant_id)
@@ -309,13 +309,13 @@ def _contract_issues_for_session(
         sess, tenant_id, source_store=source_store,
     )
     coverage = evaluate_rule_coverage(
-        sess.get("analysis"), sess.get("agent_specs"), definition,
+        sess.get("analysis"), sess.get("skill_specs"), definition,
     )
     coverage_issues = [
         {
             "code": "BUSINESS_RULE_UNCOVERED", "severity": "error",
             "where": "analysis.business_rules",
-            "message": f"Yêu cầu nghiệp vụ chưa được agent thực thi: {rule_id}",
+            "message": f"Yêu cầu nghiệp vụ chưa được skill thực thi: {rule_id}",
         }
         for rule_id in coverage["uncovered"]
     ] + [
@@ -343,8 +343,10 @@ def _contract_issues_for_session(
     source_coverage_issues = coverage_policy_issues(
         definition, source_store, tenant_id,
     ) if source_store is not None else []
+    from services.runtime.ai.sample_source_binding import source_columns_by_input
     issues = coverage_issues + output_issues + source_coverage_issues + build_issues + contract_validate(
         definition, required_sessions=declared, known_columns=known_columns,
+        source_columns=source_columns_by_input(sess.get("skill_specs"), sess) or None,
     )
     # Fail-LOUD with the RIGHT cause when a BOUND browser-recording fetch source exists but
     # its columns could NOT be loaded (no green test-run download / unreadable file). Without

@@ -56,7 +56,7 @@ def validate_extraction_result(
 
     return {
         "content_kind": "structured_data",
-        # Phase D must not reach back into an extractor agent's config.  Carry the
+        # Phase D must not reach back into an extractor skill's config.  Carry the
         # ordered, user-authored display contract across the Phase-C boundary.
         "fields": [
             {"name": field["name"], "label": field["label"], "type": field["type"]}

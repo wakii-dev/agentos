@@ -60,7 +60,7 @@ async def test_proof_governance_deny_fails_run_and_persists_decision(
     action = "resubmit_invoices_proof"
     policies_dir = _write_deny_policy(tmp_path, action)
     # The REAL governance_decide activity resolves get_policies_dir() at call time.
-    monkeypatch.setenv("AGENTOPS_POLICIES_DIR", policies_dir)
+    monkeypatch.setenv("AGENTOS_POLICIES_DIR", policies_dir)
 
     seed_workflow(proof_store, "wf-gov")  # runs.workflow_id FK parent (PG-enforced)
     run_id = proof_store.create_run(
@@ -96,7 +96,7 @@ async def test_proof_governance_deny_fails_run_and_persists_decision(
         temporal_env, task_queue="tq-gov",
         workflows=[RunWorkflow],
         # governance_decide is the REAL activity (policy eval + policy_decisions
-        # persistence → proof_store via AGENTOPS_DB_URL).
+        # persistence → proof_store via AGENTOS_DB_URL).
         activities=[_load, governance_decide, _protected, _srs],
     ):
         with pytest.raises(WorkflowFailureError):

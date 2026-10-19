@@ -41,8 +41,8 @@ from services.runtime.browser_context_opts import (
 
 def _set(monkeypatch, flag: str | None, environment: str | None) -> None:
     for name, value in (
-        ("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", flag),
-        ("AGENTOPS_ENVIRONMENT", environment),
+        ("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", flag),
+        ("AGENTOS_ENVIRONMENT", environment),
     ):
         if value is None:
             monkeypatch.delenv(name, raising=False)
@@ -160,7 +160,7 @@ class TestApplyTlsOpts:
     def test_the_decision_is_read_at_call_time(self, monkeypatch) -> None:
         _set(monkeypatch, "true", "production")
         assert apply_tls_opts(None) == {}
-        monkeypatch.setenv("AGENTOPS_ENVIRONMENT", "ci")
+        monkeypatch.setenv("AGENTOS_ENVIRONMENT", "ci")
         assert apply_tls_opts(None) == {"ignore_https_errors": True}
 
     @pytest.mark.parametrize(
@@ -266,7 +266,7 @@ class TestAlertability:
     ops can alert on "a context was created with certificate validation disabled" and on
     "the bridge flag is set somewhere it is not approved" (observability guardrail)."""
 
-    _METRIC = "agentops_browser_tls_policy_total"
+    _METRIC = "agentos_browser_tls_policy_total"
 
     def _value(self, reason: str) -> float:
         from prometheus_client import REGISTRY

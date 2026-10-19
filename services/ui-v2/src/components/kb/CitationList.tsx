@@ -21,7 +21,9 @@ function citationMeta(c: KbCitation): string {
   return parts.join(" · ");
 }
 
-export function CitationList({ citations }: { citations: KbCitation[] }) {
+/** ``openable=false``: the host cannot open the source here (e.g. RAI Cowork,
+ * whose webview holds no token) — show the citation without a dead button. */
+export function CitationList({ citations, openable = true }: { citations: KbCitation[]; openable?: boolean }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState("");
 
@@ -59,7 +61,7 @@ export function CitationList({ citations }: { citations: KbCitation[] }) {
                 <p className="truncate text-sm font-medium text-ink">{citationHead(c)}</p>
                 {citationMeta(c) && <p className="text-xs text-muted">{citationMeta(c)}</p>}
               </div>
-              <button
+              {openable && <button
                 type="button"
                 onClick={() => openSource(c.document_id)}
                 disabled={busy === c.document_id}
@@ -71,7 +73,7 @@ export function CitationList({ citations }: { citations: KbCitation[] }) {
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 Mở văn bản gốc
-              </button>
+              </button>}
             </div>
             {c.snippet && <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-muted">{c.snippet}</p>}
           </li>

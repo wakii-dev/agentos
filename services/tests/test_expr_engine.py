@@ -1,6 +1,6 @@
-"""Tests for the hardened expression engine (agent-fidelity spec, R-04).
+"""Tests for the hardened expression engine (skill-fidelity spec, R-04).
 
-Three concerns: (1) it correctly evaluates the kinds of expressions agent specs
+Three concerns: (1) it correctly evaluates the kinds of expressions skill specs
 need, (2) it blocks sandbox-escape / injection attempts, (3) it normalises every
 failure into the typed ``ExprError`` hierarchy.
 """
@@ -20,7 +20,7 @@ from services.runtime.specs.expr_engine import (
 
 
 # --------------------------------------------------------------------------- #
-# Functional — the expressions real agent operations / guards / derives use.
+# Functional — the expressions real skill operations / guards / derives use.
 # --------------------------------------------------------------------------- #
 class TestFunctional:
     def test_arithmetic(self):
@@ -33,7 +33,7 @@ class TestFunctional:
         assert evaluate("value.strip().upper()", {"value": "  hdbr t2604  "}) == "HDBR T2604"
 
     def test_split_and_index(self):
-        assert evaluate("name.split('_')[0]", {"name": "agent_02_fetch"}) == "agent"
+        assert evaluate("name.split('_')[0]", {"name": "skill_02_fetch"}) == "skill"
 
     def test_dict_get_default(self):
         assert evaluate("row.get('missing', 'n/a')", {"row": {"a": 1}}) == "n/a"
@@ -230,7 +230,7 @@ class TestErrorNormalisation:
 
 
 # --------------------------------------------------------------------------- #
-# JSON-literal aliases — agent specs are JSON; predicates use null/true/false.
+# JSON-literal aliases — skill specs are JSON; predicates use null/true/false.
 # (regression for review P1: the An Khoa fixture predicate `txn_id == null`
 # passes check_expr at save time but must also evaluate at runtime.)
 # --------------------------------------------------------------------------- #

@@ -30,9 +30,9 @@ def _definition_with_join(group_by: list[str] | None = None) -> dict:
     ops = [{"kind": "merge", "params": {
         "mode": "join", "join_how": "outer",
         "left_on": ["BÚT TOÁN"], "right_on": ["BankTransactionId"]}}]
-    steps = [{"id": "join_step", "config": {"agent_spec": {"operations": ops}}}]
+    steps = [{"id": "join_step", "config": {"skill_spec": {"operations": ops}}}]
     if group_by is not None:
-        steps.insert(0, {"id": "group_step", "config": {"agent_spec": {"operations": [
+        steps.insert(0, {"id": "group_step", "config": {"skill_spec": {"operations": [
             {"kind": "transform", "params": {"group_by": group_by, "aggregations": {}}}]}}})
     return {"steps": steps}
 
@@ -115,7 +115,7 @@ def _chain() -> tuple[dict, dict]:
         {"element_ref": "transforms[6]", "primitive": "derive_column",
          "primitive_kind": "transform"},
         {"element_ref": "transforms[7]", "primitive": "transform", "primitive_kind": "transform"},
-        {"element_ref": "transforms[*]", "primitive": "transform", "primitive_kind": "agent_type"},
+        {"element_ref": "transforms[*]", "primitive": "transform", "primitive_kind": "skill_type"},
     ]}
     return intake, mapped
 

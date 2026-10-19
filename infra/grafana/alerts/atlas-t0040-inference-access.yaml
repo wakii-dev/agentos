@@ -7,7 +7,7 @@ description: Detects unauthorized or anomalous model inference API access patter
 references:
   - https://atlas.mitre.org/techniques/AML.T0040
 logsource:
-  product: agentops
+  product: agentos
   service: model_gateway
 detection:
   selection:
@@ -25,7 +25,7 @@ fields:
   - tenant_id
   - source_ip
 falsepositives:
-  - New agent registration before policy propagation
+  - New worker registration before policy propagation
 tags:
   - atlas.t0040
   - severity.high

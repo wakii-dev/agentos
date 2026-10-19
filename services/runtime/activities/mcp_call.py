@@ -1,0 +1,387 @@
+"""``mcp_call`` activity — run a registry tool against a company system (T-16).
+
+Harness mapping (rules.md §0): **Tool** (the call itself) + **Validation** (both
+schemas) + **Observability** (``tool_invocations`` is the audit row) + **Governance**
+(the effective delegation level, gated upstream by an ``approval`` ancestor).
+
+This is a GENERIC capability. Nothing in this module knows about any particular
+business process — the step's ``inputs`` name a server key and a tool name, and
+both are rows. A concrete process exists only as DATA under
+``services/runtime/workforce_seed/packs/`` (rules.md §3.2), which is why no
+identifier or string here refers to one.
+
+Not a new step TYPE: ``EXECUTABLE_STEP_TYPES`` (``specs/step_vocab.py``) is a
+closed set, so a tool call is ``type:"activity"`` + ``activity:"mcp_call"`` like
+every other I/O step (AD-11). Signature follows the registry convention —
+``async def fn(ctx, **inputs)`` — which ``worker_activities`` bridges from the
+single dict Temporal records (``await fn(ctx_dict, **payload)``).
+
+THE FIVE STEPS, IN THIS ORDER (ADR-0053 / §2.8)
+===============================================
+1. resolve the server + tool and intersect the policy layers → else ``not_permitted``
+2. validate ``arguments`` against the stored ``input_schema``
+3. compute the effective level ``max(tool, L3)`` and record it
+   (the *structural* requirement — an ``approval`` ancestor — is enforced at
+   seed/activate time by ``mcp_policy.assert_approval_ancestor``, deliberately NOT
+   here: at run time the side effect is already one line away)
+4. **UPSERT ``tool_invocations`` BEFORE the outbound call.** The idempotency key is
+   the PRIMARY KEY, so a Temporal retry, a double-click, or two racing workers
+   collapse to one upstream call — the database decides the winner, not a
+   read-then-write race. An already-``succeeded`` row short-circuits and returns
+   the stored output with **zero** outbound calls.
+5. call through the hub (single HTTP door), validate ``output_schema``, REDACT, then
+   write ``finished_at`` + ``response_redacted``.
+
+Steps 1, 2 and 5's validation live in
+:mod:`services.runtime.tools.mcp_client_hub`; this module owns 3, 4 and the
+redaction/audit write, because only the activity knows the run/step identity the
+ledger is keyed on.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import uuid
+from typing import Any
+
+from . import register
+from ._db_uow import activity_audit, activity_connection
+
+logger = logging.getLogger("agentos.runtime.activities.mcp_call")
+
+#: Idempotency classes a step may ask for (mirrors ``mcp_server_tools.idempotency``).
+IDEMPOTENCY_RUN_STEP = "run_step"
+IDEMPOTENCY_NONE = "none"
+
+
+class McpCallActivityError(Exception):
+    """A resolvable failure of the step. ``reason`` is the hub's bounded category
+    (``policy``/``schema``/``http``/``ssrf``/``timeout``/``auth``/``not_permitted``)
+    so a retry policy and the UI can classify without parsing a message."""
+
+    def __init__(self, message: str, *, reason: str = "http") -> None:
+        self.reason = reason
+        super().__init__(message)
+
+
+def idempotency_key(run_id: str | None, step_id: str | None) -> str:
+    """``sha256(run_id, step_id)`` — stable across retries of the SAME step.
+
+    ``\\x1f`` (unit separator) joins the parts so no pair of ids can collide by
+    concatenation (``run1``+``a_b`` vs ``run1_a``+``b``). A missing id makes the
+    key non-derivable, which the caller must treat as "cannot be idempotent"
+    rather than silently hashing ``None``.
+    """
+    if not run_id or not step_id:
+        raise McpCallActivityError(
+            "Không tạo được khoá chống trùng: thiếu run_id hoặc step_id.",
+            reason="policy")
+    digest = hashlib.sha256(f"{run_id}\x1f{step_id}".encode("utf-8")).hexdigest()
+    return f"sha256:{digest}"
+
+
+def _redact(payload: Any, tenant_id: str) -> Any:
+    """Redact before anything is persisted or logged (rules.md §4.6 — defence in
+    depth even for a self-hosted/in-cluster peer).
+
+    FAIL-CLOSED: a redaction fault must not fall through to writing the RAW
+    payload into the ledger. We store an explicit marker instead, so the audit row
+    says "there was a payload and it could not be proven clean" rather than
+    quietly leaking it.
+    """
+    from services.runtime.ai.redactor import RedactionPolicy, Redactor
+
+    policy = RedactionPolicy(
+        domain="platform", feature="tools.mcp_call", mask_identity=True)
+    try:
+        redacted, _ = Redactor().redact(payload, policy, tenant_id=tenant_id)
+        return redacted
+    except Exception as exc:  # noqa: BLE001 - fail-closed: never persist the raw payload
+        logger.warning("mcp_call: redaction failed, storing marker instead: %s", exc)
+        return {"__redaction_failed__": True}
+
+
+def _claim_or_reuse(
+    store: Any, connection: Any, *, key: str, tenant_id: str, run_id: str | None,
+    step_id: str | None, server_key: str, tool_name: str, principal_sub: str | None,
+    request_redacted: Any,
+) -> dict[str, Any] | None:
+    """Claim the key exclusively, or return the prior successful outcome.
+
+    Returns ``None`` when THIS caller owns the call, and the stored row when a
+    previous attempt already ``succeeded``.
+
+    Why it is shaped like this — the claim must be EXCLUSIVE, not merely
+    "write-first". A plain ``ON CONFLICT DO UPDATE SET status='running'`` is not
+    enough: two concurrent attempts would both end up seeing ``running`` and both
+    would call upstream, which is the exact duplicate this ledger exists to
+    prevent. So:
+
+    1. ``INSERT … ON CONFLICT DO NOTHING RETURNING`` — a returned row means we
+       created it, and the insert itself holds that row's lock until we commit.
+       Nothing more to check: we own the call.
+    2. No row returned ⇒ the key exists. ``SELECT … FOR UPDATE`` takes the row
+       lock, which BLOCKS behind any in-flight attempt until it commits. We then
+       read a settled status: ``succeeded`` ⇒ reuse (zero outbound calls);
+       anything else (a crashed ``running``, a ``failed``) ⇒ re-claim it.
+
+    Tradeoff, stated: the row lock is held across the HTTP call, so a concurrent
+    second attempt waits rather than racing. That is the desired semantics here
+    (one upstream effect), and the wait is bounded by ``mcp_servers.timeout_s``,
+    which the schema caps at 300s.
+    """
+    inserted = store._fetchone(
+        connection,
+        "INSERT INTO tool_invocations "
+        "(idempotency_key, tenant_id, run_id, step_id, server_key, tool_name, "
+        " status, attempts, request_redacted, principal_sub) "
+        "VALUES (?,?,?,?,?,?,'running',1,?,?) "
+        "ON CONFLICT (idempotency_key) DO NOTHING "
+        "RETURNING idempotency_key",
+        (key, tenant_id, run_id, step_id, server_key, tool_name,
+         store._json(request_redacted), principal_sub),
+    )
+    if inserted is not None:
+        return None  # fresh claim; we hold the row lock until commit
+
+    existing = store._fetchone(
+        connection,
+        "SELECT status, response_redacted, latency_ms, attempts "
+        "FROM tool_invocations WHERE idempotency_key = ? FOR UPDATE",
+        (key,),
+    )
+    if existing is not None and existing["status"] == "succeeded":
+        return dict(existing)
+    store._exec(
+        connection,
+        "UPDATE tool_invocations SET status = 'running', "
+        "attempts = tool_invocations.attempts + 1, started_at = NOW(), "
+        "finished_at = NULL, error_reason = NULL WHERE idempotency_key = ?",
+        (key,),
+    )
+    return None
+
+
+def _finish(
+    store: Any, connection: Any, *, key: str, status: str,
+    response_redacted: Any = None, error_reason: str | None = None,
+    latency_ms: int | None = None, identity: Any = None,
+) -> None:
+    """Close the ledger row. Parameterised; never interpolates the status.
+
+    ``identity`` (O-6) records WHICH identity the call was made as — ``user`` (the
+    requesting person, BYOT) or ``service`` (the platform, under a licensed grant)
+    plus that identity's subject. Written on the SAME row as the outcome so no
+    invocation can be audited without an answer to "who did this run as?".
+    """
+    store._exec(
+        connection,
+        "UPDATE tool_invocations SET status = ?, response_redacted = ?, "
+        "error_reason = ?, latency_ms = ?, finished_at = NOW(), "
+        "identity_kind = COALESCE(?, identity_kind), "
+        "identity_sub = COALESCE(?, identity_sub) "
+        "WHERE idempotency_key = ?",
+        (status,
+         store._json(response_redacted) if response_redacted is not None else None,
+         error_reason, latency_ms,
+         getattr(identity, "kind", None), getattr(identity, "sub", None), key),
+    )
+
+
+def _require(inputs: dict, name: str) -> str:
+    value = inputs.get(name)
+    if not value or not isinstance(value, str):
+        raise McpCallActivityError(
+            f"Bước gọi công cụ thiếu tham số {name!r}.", reason="policy")
+    return value
+
+
+@register("mcp_call")
+async def mcp_call(ctx: Any, **inputs: Any) -> dict:
+    """Execute one registry tool call. See the module docstring for the ordering.
+
+    Returns ``{"ok", "output", "idempotency_key", "server", "tool", "latency_ms",
+    "delegation_level", "reused"}`` plus every key of ``output`` flattened in, so a
+    downstream step can reference either ``${<step_id>.balance_days}`` or the flat
+    ``${balance_days}`` form the workflow blackboard also honours.
+    """
+    from services.runtime.tools.mcp_client_hub import McpCallError, call_tool
+
+    ctx = ctx if isinstance(ctx, dict) else {}
+    store = ctx.get("store")
+    if store is None:
+        raise McpCallActivityError(
+            "Không có kết nối dữ liệu để ghi sổ gọi công cụ.", reason="policy")
+
+    server_key = _require(inputs, "server")
+    tool_name = _require(inputs, "tool")
+    arguments = inputs.get("arguments") or {}
+    if not isinstance(arguments, dict):
+        raise McpCallActivityError(
+            "Tham số 'arguments' phải là một đối tượng.", reason="policy")
+    run_id = inputs.get("run_id") or ctx.get("run_id")
+    step_id = inputs.get("step_id")
+    tenant_id = (
+        inputs.get("tenant_id")
+        or (ctx.get("vars") or {}).get("chain")
+        or inputs.get("_tenant_id")
+        or ""
+    )
+    if not tenant_id:
+        raise McpCallActivityError(
+            "Không xác định được đơn vị (tenant) cho lời gọi công cụ.",
+            reason="policy")
+    # WHO this call runs as. Resolved through the canonical run-actor door
+    # (``session_runner_gate.resolve_run_actor``) — the ONE helper that knows both ctx
+    # shapes: in-process puts the run inputs at ``ctx["inputs"]``, the Temporal worker
+    # nests them under ``ctx["inputs"]["_inputs"]``. A bare ``ctx.get("initiator")``
+    # only ever saw the in-process/test shape, so on the REAL Temporal lane every
+    # ``tool_invocations`` row landed with ``principal_sub`` and ``identity_sub`` NULL
+    # (observed in the O-6 E2E: kind='user', sub=None) — the ledger knew WHICH KIND of
+    # identity reached the company system but not WHOSE, which is the one question an
+    # audit of a BYOT call has to answer. The top-level key stays as a last fallback
+    # for any lane that stamps it directly on ctx.
+    from ..session_runner_gate import resolve_run_actor
+
+    principal_sub = resolve_run_actor(ctx) or (str(ctx.get("initiator") or "").strip() or None)
+    # The vault is this activity's own door to secrets (same pattern as
+    # ``activities/api_fetch.py``: the worker context does not carry one).
+    vault = ctx.get("vault")
+    if vault is None:
+        from ..session_vault import SessionVault
+
+        vault = SessionVault()
+    # The requesting person's token for ``token_strategy="user"``. Threaded
+    # inputs first (a caller that already holds it), then the RUN-SCOPED vault
+    # slot the dispatch wrote (``tools/mcp_user_token``) — the run row never
+    # carries a live credential. Never logged, never persisted by this activity;
+    # OQ-8 keeps the passthrough itself marked unverified.
+    # The identity the run acts as: the digital worker that owns the process.
+    # The step may name it; otherwise it comes from the run inputs the dispatch
+    # stamped. It is BOTH the vault's service-read identity and the worker id a
+    # ``client_credentials`` secret is bound to.
+    worker_id = (inputs.get("worker_id")
+                 or (ctx.get("inputs") or {}).get("worker_id") or None)
+    principal_token = inputs.get("principal_token") or ctx.get("principal_token")
+    if not principal_token:
+        from ..tools.mcp_user_token import load_user_token
+
+        principal_token = load_user_token(
+            vault, tenant_id=tenant_id, run_id=str(run_id or ""),
+            worker_id=worker_id)
+
+    requested = str(inputs.get("idempotency") or IDEMPOTENCY_RUN_STEP)
+    if requested == IDEMPOTENCY_NONE:
+        # Still ledgered (the audit row is not optional) — just under a key that
+        # cannot collapse two calls into one.
+        key = f"once:{uuid.uuid4().hex}"
+    else:
+        key = idempotency_key(run_id, step_id)
+
+    request_redacted = _redact(dict(arguments), tenant_id)
+
+    with activity_connection(ctx, store) as connection:
+        prior = _claim_or_reuse(
+            store, connection, key=key, tenant_id=tenant_id, run_id=run_id,
+            step_id=step_id, server_key=server_key, tool_name=tool_name,
+            principal_sub=principal_sub, request_redacted=request_redacted,
+        )
+        if prior is not None:
+            # Already done under this key ⇒ ZERO outbound calls. This is the
+            # property that makes "approve twice" file one ticket.
+            stored = prior.get("response_redacted")
+            output = stored if isinstance(stored, dict) else {}
+            logger.info(
+                "mcp_call reuse server=%s tool=%s key=%s (no outbound call)",
+                server_key, tool_name, key)
+            return _result(
+                output=output, key=key, server_key=server_key, tool_name=tool_name,
+                latency_ms=int(prior.get("latency_ms") or 0),
+                delegation_level=str(inputs.get("delegation_level") or ""),
+                reused=True,
+            )
+
+        try:
+            outcome = await call_tool(
+                connection, tenant_id=tenant_id, server_key=server_key,
+                tool_name=tool_name, arguments=arguments, idempotency_key=key,
+                principal_token=principal_token, vault=vault,
+                worker_id=worker_id, principal_sub=principal_sub,
+            )
+        except McpCallError as exc:
+            _finish(store, connection, key=key, status="failed",
+                    error_reason=exc.reason)
+            activity_audit(
+                ctx, store, connection=connection, run_id=run_id,
+                actor=principal_sub, event_type="tool.call.failed",
+                tenant_id=tenant_id,
+                payload={"server": server_key, "tool": tool_name,
+                         "reason": exc.reason, "idempotency_key": key,
+                         "worker_id": worker_id},
+            )
+            connection.commit()
+            raise McpCallActivityError(str(exc), reason=exc.reason) from exc
+
+        response_redacted = _redact(dict(outcome.output), tenant_id)
+        _finish(store, connection, key=key, status="succeeded",
+                response_redacted=response_redacted, latency_ms=outcome.latency_ms,
+                identity=outcome.identity)
+        activity_audit(
+            ctx, store, connection=connection, run_id=run_id, actor=principal_sub,
+            event_type="tool.call.succeeded", tenant_id=tenant_id,
+            payload={"server": server_key, "tool": tool_name,
+                     "idempotency_key": key,
+                     "delegation_level": outcome.policy.delegation_level,
+                     "policy_revision": outcome.policy.policy_revision,
+                     "effects": outcome.policy.effects,
+                     # O-6: which identity reached the company system, and who is
+                     # accountable for it (the grant's accountable human when the
+                     # platform's service identity was used).
+                     "identity_kind": getattr(outcome.identity, "kind", None),
+                     "identity_sub": getattr(outcome.identity, "sub", None),
+                     "service_grant_id": getattr(outcome.identity, "grant_id", None),
+                     "worker_id": worker_id,
+                     "response": response_redacted},
+        )
+        connection.commit()
+
+    return _result(
+        output=outcome.output, key=key, server_key=server_key, tool_name=tool_name,
+        latency_ms=outcome.latency_ms,
+        delegation_level=outcome.policy.delegation_level, reused=False,
+    )
+
+
+def _result(
+    *, output: dict, key: str, server_key: str, tool_name: str, latency_ms: int,
+    delegation_level: str, reused: bool,
+) -> dict:
+    """The activity's return shape.
+
+    ``output``'s keys are flattened alongside the envelope so the DAG can bind
+    ``${balance_days}`` directly; envelope names are prefixed/explicit enough that
+    a tool output key cannot shadow one by accident — and if a tool ever did
+    publish e.g. ``ok``, the envelope wins (it is applied last), which keeps the
+    control fields trustworthy.
+    """
+    flat = {k: v for k, v in output.items() if isinstance(k, str)}
+    return {
+        **flat,
+        "ok": True,
+        "output": output,
+        "idempotency_key": key,
+        "server": server_key,
+        "tool": tool_name,
+        "latency_ms": latency_ms,
+        "delegation_level": delegation_level,
+        "reused": reused,
+    }
+
+
+__all__ = [
+    "IDEMPOTENCY_NONE",
+    "IDEMPOTENCY_RUN_STEP",
+    "McpCallActivityError",
+    "idempotency_key",
+    "mcp_call",
+]

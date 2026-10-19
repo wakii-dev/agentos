@@ -63,8 +63,8 @@ def _gucs_the_app_sends(monkeypatch) -> set[str]:
     ships disabled (``0`` ⇒ flag omitted), and it is precisely that opt-in that a
     pooler-dropped ``options`` would silently void. Values here only make the flags
     appear — the deployed values stay owned by ``config_flags_extra``."""
-    monkeypatch.setenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", "60000")
-    monkeypatch.setenv("AGENTOPS_DB_STATEMENT_TIMEOUT_MS", "30000")
+    monkeypatch.setenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", "60000")
+    monkeypatch.setenv("AGENTOS_DB_STATEMENT_TIMEOUT_MS", "30000")
     options = db_pool.session_options()
     return set(re.findall(r"-c\s+([A-Za-z_][A-Za-z0-9_.]*)=", options))
 
@@ -115,11 +115,11 @@ class TestAppStillSendsTimeoutsThroughThePooler:
     """The infra fix is worthless if the app stops putting the GUCs on the wire, so
     pin the connect kwargs for a pooler DSN too (both sides of the contract)."""
 
-    _PGB_DSN = "postgresql://u:p@pgbouncer:6432/agentops?pgbouncer=true"
+    _PGB_DSN = "postgresql://u:p@pgbouncer:6432/agentos?pgbouncer=true"
 
     def test_pooler_dsn_still_carries_options_and_disables_prepares(self, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
-        monkeypatch.setenv("AGENTOPS_DB_STATEMENT_TIMEOUT_MS", "30000")
+        monkeypatch.delenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
+        monkeypatch.setenv("AGENTOS_DB_STATEMENT_TIMEOUT_MS", "30000")
         kwargs = db_pool._connect_kwargs(self._PGB_DSN)
         assert "-c idle_in_transaction_session_timeout=60000" in kwargs["options"]
         assert "-c statement_timeout=30000" in kwargs["options"]
@@ -127,7 +127,7 @@ class TestAppStillSendsTimeoutsThroughThePooler:
         assert kwargs["prepare_threshold"] is None
 
     def test_direct_dsn_is_unchanged_by_the_pooler_path(self, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
-        kwargs = db_pool._connect_kwargs("postgresql://u:p@postgres:5432/agentops")
+        monkeypatch.delenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", raising=False)
+        kwargs = db_pool._connect_kwargs("postgresql://u:p@postgres:5432/agentos")
         assert kwargs["options"] == "-c idle_in_transaction_session_timeout=60000"
         assert "prepare_threshold" not in kwargs

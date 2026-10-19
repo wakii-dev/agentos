@@ -1,0 +1,317 @@
+/**
+ * Typed API + nhãn tiếng Việt cho hai bề mặt "người làm" của v3:
+ *   • **Phiếu duyệt** (`/approvals`, `/approvals/{id}/decide`) — màn `pages/Approvals.tsx`
+ *   • **Việc chờ tôi** (`/tasks/pending`, `/tasks/{id}/complete`) — màn `pages/Tasks.tsx`
+ *
+ * Hai nhóm route này ở cùng một file vì chúng là cùng một miền (việc đang chờ một
+ * CON NGƯỜI xử lý — human-in-the-loop), và vì lát việc P-8B chỉ được tạo
+ * `lib/approvalsApi.ts` + `lib/auditApi.ts`. Nếu sau này nhóm human-task phình ra
+ * (claim/patch/delete của `/inbox/tasks`) thì tách `lib/tasksApi.ts` — xem handoff.
+ *
+ * Cùng quy ước với `lib/guardApi.ts` / `lib/kbApi.ts`: route đăng ký THẲNG trên API
+ * app, KHÔNG có prefix `/api` (ingress strip — rules.md §5.6), nên FE gọi
+ * `<BASE>` + `/approvals/...`. Mọi page/component gọi qua đây (rules.md §3.7: cấm
+ * raw fetch ngoài lib).
+ */
+import { ApiError, call, qs } from "@/lib/http";
+import type { StatusLabel } from "@/lib/labels";
+
+// ── Phiếu duyệt ────────────────────────────────────────────────────────────
+
+export type ApprovalStatus = "pending" | "approved" | "rejected";
+
+/** Phần `payload` tự do của phiếu (do bước workflow sinh ra — mọi field đều optional). */
+export interface ApprovalPayload {
+  title?: string;
+  summary?: string;
+  why?: string;
+  template?: string;
+  submittedBy?: string;
+  deadline?: string;
+  risk?: "low" | "med" | "high";
+  evidence_uri?: string;
+  ai_summary?: { text: string; fallback?: boolean; model?: string };
+  [key: string]: unknown;
+}
+
+/** Một chữ ký đã thu được (quorum nhiều người duyệt). */
+export interface ApprovalSignature {
+  by?: string;
+  status?: string;
+  comment?: string | null;
+  at?: string;
+}
+
+/**
+ * Một phiếu duyệt — khớp `store.list_approvals` → `_approval_view`
+ * (`services/runtime/store.py:714`, `:796`). `payload` do `_row(json_cols=…)` sinh
+ * ra từ cột `payload_json` (key bỏ hậu tố `_json`).
+ */
+export interface Approval {
+  approval_id: string;
+  run_id: string;
+  step_id: string;
+  approver_role?: string | null;
+  status: ApprovalStatus | string;
+  payload?: ApprovalPayload | null;
+  comment?: string | null;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  created_at?: string | null;
+  /** Số người đã duyệt (phân biệt) — quorum. */
+  approvals?: number;
+  /** Số người duyệt cần có để phiếu thành terminal (≥1). */
+  required?: number;
+  required_approvers?: number;
+  /** Vượt ngưỡng số tiền ⇒ phải cấp cao xem. */
+  escalated?: boolean;
+  amount?: number | null;
+  signatures?: ApprovalSignature[];
+  terminal?: boolean;
+}
+
+/** Nhóm lý do bắt buộc khi quyết định (ADR-0002 — giữ snake_case cho đúng backend). */
+export const REASON_CATEGORIES = [
+  "compliance",
+  "risk",
+  "data_quality",
+  "process_exception",
+  "other",
+] as const;
+
+export type ReasonCategory = (typeof REASON_CATEGORIES)[number];
+
+export const REASON_CATEGORY_LABELS: Record<ReasonCategory, string> = {
+  compliance: "Tuân thủ quy định",
+  risk: "Rủi ro",
+  data_quality: "Chất lượng dữ liệu",
+  process_exception: "Ngoại lệ quy trình",
+  other: "Lý do khác",
+};
+
+/** Độ dài tối thiểu của ghi chú lý do (giữ nguyên luật v2 để người duyệt phải nói rõ). */
+export const REASON_NOTE_MIN = 10;
+
+export interface ApprovalDecisionBody {
+  status: "approved" | "rejected";
+  comment?: string;
+  reason_category?: string;
+  reason_note?: string;
+}
+
+/**
+ * Kết quả `POST /approvals/{id}/decide` — backend trả **hai hình dạng** (xem
+ * handoff §2.2): chưa đủ quorum (`status:"pending"` + `approvals`/`required`) hoặc
+ * đã terminal (view đầy đủ của phiếu + `terminal:true`, hoặc payload của đường
+ * re-delivery). Dùng `isQuorumPending()` để phân biệt — nếu không, một phiếu còn
+ * chờ người thứ hai sẽ bị báo nhầm là "đã duyệt".
+ */
+export interface ApprovalDecisionResult {
+  approval_id?: string;
+  status?: string;
+  approvals?: number;
+  required?: number;
+  escalated?: boolean;
+  /** Cờ CHỐT: lần quyết định này có làm phiếu thành terminal (và resume run) hay không. */
+  terminal?: boolean;
+  /** Trạng thái hàng (đã xong chưa) — khác `terminal` (cờ gating tín hiệu). */
+  settled?: boolean;
+  decided_by?: string | null;
+  comment?: string | null;
+}
+
+/** Quyết định đã ghi nhưng CHƯA đủ quorum ⇒ run chưa chạy tiếp. */
+export function isQuorumPending(result: ApprovalDecisionResult): boolean {
+  return result.status === "pending";
+}
+
+/** Số người duyệt còn thiếu (≥0) khi chưa đủ quorum. */
+export function quorumRemaining(result: ApprovalDecisionResult): number {
+  return Math.max(0, (result.required ?? 1) - (result.approvals ?? 0));
+}
+
+const APPROVAL_STATUS: Record<string, StatusLabel> = {
+  pending: { text: "Chờ duyệt", cls: "bg-status-warn-bg text-status-warn" },
+  approved: { text: "Đã duyệt", cls: "bg-status-ok-bg text-status-ok" },
+  rejected: { text: "Đã từ chối", cls: "bg-status-err-bg text-status-err" },
+};
+
+export function approvalStatusLabel(status: string | null | undefined): StatusLabel {
+  if (!status) return { text: "—", cls: "bg-line-soft text-muted" };
+  return APPROVAL_STATUS[status] ?? { text: status, cls: "bg-line-soft text-muted" };
+}
+
+export const RISK_LABELS: Record<string, StatusLabel> = {
+  low: { text: "Rủi ro thấp", cls: "bg-status-ok-bg text-status-ok" },
+  med: { text: "Rủi ro trung bình", cls: "bg-status-warn-bg text-status-warn" },
+  high: { text: "Rủi ro cao", cls: "bg-status-err-bg text-status-err" },
+};
+
+// ── Lỗi: bóc problem detail RFC 9457 ──────────────────────────────────────
+
+/** Thân lỗi canonical của API (`services/api/error_handlers.build_problem_dict`). */
+interface ProblemDetail {
+  code?: string;
+  detail?: string;
+  resolution?: { detail?: string } | null;
+  /** Extension RFC 9457 §3.1 — vd `reason: "self_approval_forbidden"`. */
+  reason?: string;
+  title?: string;
+}
+
+function problemOf(error: unknown): ProblemDetail | null {
+  if (!(error instanceof ApiError)) return null;
+  try {
+    const body = JSON.parse(error.body) as ProblemDetail & { detail?: unknown };
+    // Lỗi legacy (`HTTPException(404, "approval not found")`) có `detail` là chuỗi
+    // hoặc object không theo schema — chỉ nhận khi `detail` là chuỗi.
+    if (body && typeof body === "object") {
+      return { ...body, detail: typeof body.detail === "string" ? body.detail : undefined };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Đúng cái lỗi "tự duyệt việc của mình" (TD-0465): 403 + `code` canonical, hoặc
+ * extension `reason`. Kiểm CẢ HAI vì `reason` là extension (`setdefault`) nên về
+ * nguyên tắc có thể vắng, còn `code` thì luôn có.
+ */
+export function isSelfApprovalError(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 403) return false;
+  const problem = problemOf(error);
+  return problem?.code === "APPROVAL_SELF_DECISION" || problem?.reason === "self_approval_forbidden";
+}
+
+/**
+ * Chữ do backend viết cho NGƯỜI DÙNG — chỉ lấy từ problem **canonical** (có `code`,
+ * tức đã qua `error_registry` nên `detail`/`resolution` là tiếng Việt an toàn).
+ *
+ * Vì sao chặn ở `code`: lỗi legacy (`HTTPException(403, "run belongs to another
+ * user")`) trả `{"detail": …}` với chữ tiếng Anh/nội bộ. Hiện thẳng chuỗi đó là
+ * vừa khó hiểu vừa rò chi tiết nội bộ, nên những lỗi ấy dùng câu tiếng Việt của FE.
+ */
+function serverMessage(problem: ProblemDetail | null): string {
+  if (!problem?.code) return "";
+  return [problem.detail, problem.resolution?.detail].filter(Boolean).join(" ");
+}
+
+/**
+ * Thông điệp tiếng Việt cho lỗi khi quyết định phiếu. Ưu tiên lời backend đã viết
+ * (backend là nơi DUY NHẤT biết vì sao bị chặn — FE chỉ hiện lại, không tự diễn
+ * giải), fallback khi không bóc được hoặc khi lỗi là legacy.
+ */
+export function approvalErrorMessage(error: unknown): string {
+  const fromServer = serverMessage(problemOf(error));
+  if (isSelfApprovalError(error)) {
+    return (
+      fromServer ||
+      "Bạn là người tạo yêu cầu này nên không thể tự duyệt. Nhờ người duyệt khác trong đơn vị xử lý phiếu này."
+    );
+  }
+  if (!(error instanceof ApiError)) return "Không thực hiện được — vui lòng thử lại.";
+  if (error.status === 403) {
+    return fromServer || "Bạn không có quyền quyết định phiếu này (cần quyền approvals.decide).";
+  }
+  if (error.status === 404) return "Không tìm thấy phiếu duyệt này — có thể nó vừa bị xoá.";
+  if (error.status === 503) {
+    return (
+      fromServer ||
+      "Đã ghi quyết định nhưng chưa báo được cho quy trình. Hệ thống đã xếp hàng gửi lại — kiểm tra lại sau ít phút."
+    );
+  }
+  return fromServer || "Không thực hiện được — vui lòng thử lại.";
+}
+
+export const approvalsApi = {
+  /** `GET /approvals?status=` — mảng phẳng, mới nhất trước. */
+  list(status?: ApprovalStatus | string): Promise<Approval[]> {
+    return call(`/approvals${qs({ status })}`);
+  },
+
+  /** `POST /approvals/{id}/decide` — xem `ApprovalDecisionResult` về hai hình dạng trả về. */
+  decide(approvalId: string, body: ApprovalDecisionBody): Promise<ApprovalDecisionResult> {
+    return call(`/approvals/${encodeURIComponent(approvalId)}/decide`, { method: "POST", body });
+  },
+};
+
+// ── Việc chờ tôi (human task) ──────────────────────────────────────────────
+
+/**
+ * Một trường người dùng phải nhập (hoặc chỉ để xem) khi hoàn thành việc.
+ *
+ * Hai hình dạng THẬT đang có ở producer — mọi khoá đều optional vì vậy:
+ *   • `{name, label, type, required}` — việc hỏi người dùng (OTP, mật khẩu).
+ *   • `{name, type: "string", value}` — con trỏ ngữ cảnh do
+ *     `services/runtime/issues/notify.py:75` ghi (issue_id / workflow_id / step_id),
+ *     KHÔNG có `label`, có `value` sẵn.
+ * ⇒ FE lùi về `name` khi thiếu `label`, và điền sẵn `value` nếu có (bản v2 bỏ
+ *   `value` nên ba trường con trỏ hiện ra là ba ô trống không rõ nghĩa).
+ */
+export interface HumanTaskField {
+  name: string;
+  label?: string;
+  type?: "text" | "password" | "number" | "string" | string;
+  required?: boolean;
+  /** Giá trị producer gửi kèm (con trỏ ngữ cảnh) — dùng làm giá trị ban đầu. */
+  value?: string | number | null;
+}
+
+/**
+ * Một việc đang chờ người làm — khớp `human_tasks` qua `routes_tasks.list_pending_tasks`.
+ * ⚠ v3 dùng `skill_id` (ADR-0058: nhân viên v2 → worker/skill); bản v2 của màn này đọc
+ * id nhân viên cũ — field đó không còn.
+ */
+export interface HumanTask {
+  id: string;
+  task_type: string;
+  title: string;
+  description?: string | null;
+  input_fields?: HumanTaskField[] | null;
+  status: string;
+  skill_id?: string | null;
+  recording_id?: string | null;
+  step_seq?: number | null;
+  created_at?: string | null;
+  expires_at?: string | null;
+}
+
+const TASK_TYPE_LABELS: Record<string, string> = {
+  otp: "Nhập mã OTP",
+  credential: "Nhập thông tin đăng nhập",
+  captcha: "Giải captcha",
+  confirm: "Xác nhận",
+  input: "Nhập dữ liệu",
+};
+
+/** Nhãn tiếng Việt của loại việc; loại lạ thì hiện nguyên key (không bịa nghĩa). */
+export function taskTypeLabel(taskType: string | null | undefined): string {
+  if (!taskType) return "—";
+  return TASK_TYPE_LABELS[taskType] ?? taskType;
+}
+
+/** Thông điệp tiếng Việt khi hoàn thành việc thất bại. */
+export function taskErrorMessage(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Không gửi được — vui lòng thử lại.";
+  if (error.status === 400) return "Việc này không còn ở trạng thái chờ — có thể người khác đã xử lý.";
+  if (error.status === 404) return "Không tìm thấy việc này — có thể nó đã hết hạn.";
+  if (error.status === 403) return "Bạn không có quyền xử lý việc này (cần quyền tasks.manage).";
+  return serverMessage(problemOf(error)) || "Không gửi được — vui lòng thử lại.";
+}
+
+export const humanTasksApi = {
+  /** `GET /tasks/pending` — việc `pending` của tenant, mới nhất trước. */
+  listPending(): Promise<HumanTask[]> {
+    return call(`/tasks/pending`);
+  },
+
+  /** `POST /tasks/{id}/complete` — `response_data` là map tên-trường → giá trị. */
+  complete(taskId: string, responseData: Record<string, unknown>): Promise<{ ok: boolean; task_id: string }> {
+    return call(`/tasks/${encodeURIComponent(taskId)}/complete`, {
+      method: "POST",
+      body: { response_data: responseData },
+    });
+  },
+};

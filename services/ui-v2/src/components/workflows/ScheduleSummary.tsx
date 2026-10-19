@@ -33,7 +33,7 @@ export function ScheduleSummary({ workflowId, schedule }: {
         <Button
           variant="ghost"
           className="shrink-0"
-          onClick={() => navigate(`/teams/workflows/${encodeURIComponent(workflowId)}`)}
+          onClick={() => navigate(`/workflows/${encodeURIComponent(workflowId)}/detail`)}
         >
           Thay đổi lịch chạy
         </Button>

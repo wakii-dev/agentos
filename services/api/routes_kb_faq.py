@@ -38,7 +38,7 @@ from . import _kb_db as kbdb
 from . import _kb_faq_db as faqdb
 from .auth import Principal, require_permission, tenant_of
 
-logger = logging.getLogger("agentops.api.routes_kb_faq")
+logger = logging.getLogger("agentos.api.routes_kb_faq")
 
 router = APIRouter(tags=["kb-faq"])
 

@@ -1,4 +1,4 @@
-"""Usecase 2 — Dataset quality audit (a 14-agent deterministic golden team).
+"""Usecase 2 — Dataset quality audit (a 14-skill deterministic golden team).
 
 A self-contained, real-life finance scenario: an analyst drops a slightly-dirty
 inventory-valuation extract on the team, and the team AUDITS its quality
@@ -11,13 +11,13 @@ score against a threshold gate, and REPORTS. The whole team runs end-to-end thro
 the in-process Executor (NO LLM, NO web, NO Anthropic key) and the golden asserts
 the FINAL values are correct.
 
-SINGLE SOURCE OF TRUTH (AC-4): the team's ``AGENT_SPECS`` + ``GRAPH`` are defined
+SINGLE SOURCE OF TRUTH (AC-4): the team's ``SKILL_SPECS`` + ``GRAPH`` are defined
 ONCE in the runtime module ``services.runtime.ai.builtin_usecase2_team`` (so the
 LIVE system can seed the very same team as an activatable workflow — see
 ``services.runtime.ai.builtin_usecase_teams``) and are RE-EXPORTED here. This golden
 layers the DataFrame fixtures + value assertions on top, guaranteeing the team the
 live system runs is byte-identical to the one this golden asserts (no duplication,
-no drift). The source ``ingest`` agent is a TRUE source (``inputs=[]``, leading
+no drift). The source ``ingest`` skill is a TRUE source (``inputs=[]``, leading
 ``fetch`` op) so a one-click run with EMPTY inputs feeds it from the embedded
 snapshot — the golden injects the SAME records via ``records_to_frame``.
 
@@ -38,13 +38,13 @@ self-inequality test in ``derive`` ops (see the runtime module docstring).
 
 PIPING CONTRACT (see _harness): a consumer input ``name`` must EQUAL its producer
 output ``name`` (the executor flattens step outputs into ctx.vars by name). Every
-cross-agent name is unique + matched.
+cross-skill name is unique + matched.
 """
 
 from __future__ import annotations
 
 from services.runtime.ai.builtin_usecase2_team import (
-    USECASE2_AGENT_SPECS as AGENT_SPECS,
+    USECASE2_SKILL_SPECS as SKILL_SPECS,
     USECASE2_GRAPH as GRAPH,
 )
 
@@ -193,17 +193,17 @@ def _assert(outputs: dict) -> None:
 
 GOLDEN = UsecaseGolden(
     id="usecase2_quality_audit",
-    description="Dataset quality audit: 14-agent team ingests a slightly-dirty "
+    description="Dataset quality audit: 14-skill team ingests a slightly-dirty "
     "extract, profiles it, detects nulls/dups/outliers, cleans it (derive col A+B, "
     "drop column D, fill blanks), validates schema, reconciles vs a reference price "
     "list, scores quality, compares against a threshold, and reports.",
-    agent_specs=AGENT_SPECS,
+    skill_specs=SKILL_SPECS,
     graph=GRAPH,
     inputs={},  # one-click: ALL data arrives via embedded fetch snapshots (no upload)
     assert_fn=_assert,
-    min_agents=14,
+    min_skills=14,
     fetch_snapshots=_fetch_snapshots(),
 )
 
 # Re-exported so callers/tests can keep importing them from this module unchanged.
-__all__ = ["AGENT_SPECS", "GRAPH", "GOLDEN"]
+__all__ = ["SKILL_SPECS", "GRAPH", "GOLDEN"]

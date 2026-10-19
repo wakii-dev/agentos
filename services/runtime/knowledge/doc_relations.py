@@ -10,7 +10,7 @@ two ``van_ban`` entities — the newer document (subject) and the referenced one
 in-document date). The two never conflict: supersede-by-date owns the lifecycle
 ``status`` flip; this module only records the relation the text states.
 
-Why a separate module (not inside ``supersede.py``): the Wave-2 cache agent adds
+Why a separate module (not inside ``supersede.py``): the Wave-2 cache worker adds
 an eviction hook in ``supersede.py``; keeping relation creation here avoids a
 write-conflict on that file, and the two concerns are independent anyway.
 

@@ -531,7 +531,7 @@ describe("Hỏi đáp quy định — persona Tím (R-32)", () => {
     });
   });
 
-  it("bóng chat của trợ lý mang tên + ảnh đại diện Tím", async () => {
+  it("bóng chat của nhân viên số mang tên + ảnh đại diện Tím", async () => {
     vi.mocked(kbApi.chat).mockImplementation(streamFrames(() => [
       { event: "done", data: done({ reply: "Bạn được 12 ngày phép." }) },
     ]));

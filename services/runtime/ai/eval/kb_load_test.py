@@ -12,8 +12,8 @@ recording per-turn **time to first frame** + **total** latency, the ``verdict``
 watches two ``kubectl``-free signals that pin down the TD-0313 failure mode:
 ``/healthz`` latency every second (a rising value = the single uvicorn event
 loop being starved, the exact thing that SIGKILLed the pod), and ``/metrics``
-before/after each level for ``agentops_llm_inflight_calls`` +
-``agentops_llm_concurrency_rejected_total`` (the Stage-1 semaphore in
+before/after each level for ``agentos_llm_inflight_calls`` +
+``agentos_llm_concurrency_rejected_total`` (the Stage-1 semaphore in
 ``ai/llm_concurrency.py``).
 
 Through the ingress, not an in-process client — bypassing ingress + SSE bus +
@@ -181,9 +181,9 @@ def parse_prometheus(text: str) -> dict[str, float]:
 def llm_signals(totals: dict[str, float]) -> dict[str, float | None]:
     """Pull the TD-0313 concurrency signals out of a parsed /metrics snapshot."""
     return {
-        "inflight": totals.get("agentops_llm_inflight_calls"),
-        "rejected_total": totals.get("agentops_llm_concurrency_rejected_total", 0.0),
-        "limit": totals.get("agentops_llm_concurrency_limit"),
+        "inflight": totals.get("agentos_llm_inflight_calls"),
+        "rejected_total": totals.get("agentos_llm_concurrency_rejected_total", 0.0),
+        "limit": totals.get("agentos_llm_concurrency_limit"),
     }
 
 

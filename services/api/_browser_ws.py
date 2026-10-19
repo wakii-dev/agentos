@@ -19,7 +19,7 @@ from typing import Any, Awaitable, Callable
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-logger = logging.getLogger("agentops.api.browser_ws")
+logger = logging.getLogger("agentos.api.browser_ws")
 
 
 async def relay_input_loop(

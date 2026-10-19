@@ -45,20 +45,20 @@ def _run(coro):
 
 # ── Factory: flag OFF → mock (the default cutover) ───────────────────────────
 def test_factory_flag_off_returns_mock(monkeypatch):
-    monkeypatch.delenv("AGENTOPS_SOCIAL_PUBLISH_LIVE", raising=False)
+    monkeypatch.delenv("AGENTOS_SOCIAL_PUBLISH_LIVE", raising=False)
     conn = get_social_connector(tenant_id="fptshop")
     assert isinstance(conn, MockSocialConnector)
     assert conn.adapter_name == "mock"
 
 
 def test_factory_flag_off_explicit_false_returns_mock(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_SOCIAL_PUBLISH_LIVE", "false")
+    monkeypatch.setenv("AGENTOS_SOCIAL_PUBLISH_LIVE", "false")
     conn = get_social_connector(tenant_id="fptshop")
     assert isinstance(conn, MockSocialConnector)
 
 
 def test_factory_flag_on_returns_live(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_SOCIAL_PUBLISH_LIVE", "true")
+    monkeypatch.setenv("AGENTOS_SOCIAL_PUBLISH_LIVE", "true")
     conn = get_social_connector(tenant_id="fptshop", vault=SessionVault())
     assert isinstance(conn, LiveSocialConnector)
     assert conn.adapter_name == "live"
@@ -132,22 +132,22 @@ def test_vault_token_round_trips_via_fernet():
     assert secret.encode() not in stored
     assert vault._dec(stored) == secret.encode()   # decrypts back through the cipher
 
-    # The publish agent (service caller, bound to the token) loads it back intact.
-    vault.bind_agent(key, "an_dang_bai")
+    # The publish worker (service caller, bound to the token) loads it back intact.
+    vault.bind_worker(key, "an_dang_bai")
     loaded = load_token(vault, tenant_id="fptshop", platform="facebook",
-                        page="page-1", caller_kind="service", caller_agent_id="an_dang_bai")
+                        page="page-1", caller_kind="service", caller_worker_id="an_dang_bai")
     assert loaded == secret
 
 
-def test_vault_token_round_trips_for_bound_service_agent():
+def test_vault_token_round_trips_for_bound_service_worker():
     vault = SessionVault()
     secret = "zalo-oa-token-abcdef"
     key = put_token(vault, tenant_id="fptshop", platform="zalo",
                     page="oa-1", token=secret, actor="anh.minh")
-    # Bind the publish agent so the SERVICE read (the runtime path) is authorised.
-    vault.bind_agent(key, "an_dang_bai")
+    # Bind the publish worker so the SERVICE read (the runtime path) is authorised.
+    vault.bind_worker(key, "an_dang_bai")
     loaded = load_token(vault, tenant_id="fptshop", platform="zalo", page="oa-1",
-                        caller_kind="service", caller_agent_id="an_dang_bai")
+                        caller_kind="service", caller_worker_id="an_dang_bai")
     assert loaded == secret
 
 
@@ -157,7 +157,7 @@ def test_load_token_missing_returns_none():
     # returns None before any binding check.
     loaded = load_token(vault, tenant_id="fptshop", platform="facebook",
                         page="never-stored", caller_kind="service",
-                        caller_agent_id="an_dang_bai")
+                        caller_worker_id="an_dang_bai")
     assert loaded is None
 
 
@@ -171,7 +171,7 @@ def test_put_empty_token_rejected():
 def test_live_adapter_raises_not_configured_without_token():
     vault = SessionVault()  # empty — no token stored
     conn = LiveSocialConnector(tenant_id="fptshop", vault=vault, actor="anh.minh",
-                               caller_agent_id="an_dang_bai")
+                               caller_worker_id="an_dang_bai")
     with pytest.raises(SocialNotConfiguredError) as ei:
         _run(conn.publish_post(SocialPost(platform="facebook", page="page-1", content="hi")))
     assert "no facebook page token configured" in str(ei.value).lower()
@@ -189,9 +189,9 @@ def test_live_adapter_call_seam_not_implemented_oq2():
     vault = SessionVault()
     put_token(vault, tenant_id="fptshop", platform="facebook", page="page-1",
               token="EAAB-token", actor="anh.minh")
-    vault.bind_agent(token_key("fptshop", "facebook", "page-1"), "an_dang_bai")
+    vault.bind_worker(token_key("fptshop", "facebook", "page-1"), "an_dang_bai")
     conn = LiveSocialConnector(tenant_id="fptshop", vault=vault,
-                               caller_agent_id="an_dang_bai")
+                               caller_worker_id="an_dang_bai")
     with pytest.raises(NotImplementedError):
         _run(conn.publish_post(SocialPost(platform="facebook", page="page-1", content="hi")))
 

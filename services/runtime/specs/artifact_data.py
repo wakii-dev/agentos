@@ -151,7 +151,7 @@ def resolve_artifact_bytes(store, key: str) -> tuple[bytes, str | None]:
     bucket = get_s3_bucket_if_set()
     if not bucket:
         raise OperationError(
-            "S3 bucket not configured (AGENTOPS_S3_BUCKET unset) — cannot read "
+            "S3 bucket not configured (AGENTOS_S3_BUCKET unset) — cannot read "
             f"download {key!r}",
             kind="fetch",
         )
@@ -187,7 +187,7 @@ def _stream_object_to_file(store, key: str, dest_path: str) -> int:
     bucket = get_s3_bucket_if_set()
     if not bucket:
         raise OperationError(
-            "S3 bucket not configured (AGENTOPS_S3_BUCKET unset) — cannot read "
+            "S3 bucket not configured (AGENTOS_S3_BUCKET unset) — cannot read "
             f"download {key!r}",
             kind="fetch",
         )

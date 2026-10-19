@@ -60,7 +60,7 @@ _POLICY_READ = ("finance.tax_lead", "finance.approver", "finance.auditor", "plat
 _SSE_APPROVALS = ("finance.approver", "finance.tax_lead", "platform.admin")
 _CROSS_DOMAIN = ("finance.tax_lead", "finance.operator", "finance.approver", "platform.admin")
 # recording.manage is now OPEN to any authenticated user (= teams.list / VALID_ROLES).
-# Recording is a STEP of the open team-creation workflow ("Dạy agent (ghi lại thao tác)"),
+# Recording is a STEP of the open team-creation workflow ("Dạy worker (ghi lại thao tác)"),
 # so it must not be gated narrower than the flow that contains it. Deliberately widened
 # from the legacy ("finance.tax_lead", "platform.admin") finance-only default — credential
 # safety is per-user ownership + tenant isolation, not this role gate.
@@ -69,13 +69,16 @@ _UPLOADS_PREVIEW = ("finance.tax_lead", "finance.operator", "platform.admin")
 _AUDIT_READ = ("finance.auditor", "finance.tax_lead", "platform.admin")
 _APPROVALS_INBOX_READ = ("finance.approver", "finance.tax_lead", "platform.admin")
 _ADMIN_ONLY = ("platform.admin",)
+# Every valid app role — the code-default snapshot of an "open to any authenticated
+# user" permission (``open_to_all=True`` resolves dynamically to this set).
+_ALL_VALID_ROLES = tuple(sorted(VALID_ROLES))
 # role-parameterization P1: the ~20 require_role() sites folded into the matrix.
 _APPROVALS_DECIDE = ("finance.approver", "platform.admin")
 _RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "platform.admin")
 _RUNS_AUDIT_EXPORT = ("finance.auditor", "platform.admin")
 _DATASETS_RAW_READ = ("finance.tax_lead", "finance.operator", "finance.auditor")
-# agent_type.list = dedup(propose ∪ review), preserving discovery order.
-_AGENT_TYPE_LIST = tuple(dict.fromkeys((*_AUTHORING, *_REVIEWER)))
+# skill_type.list = dedup(propose ∪ review), preserving discovery order.
+_SKILL_TYPE_LIST = tuple(dict.fromkeys((*_AUTHORING, *_REVIEWER)))
 
 _EXPECTED_DEFAULTS = {
     "metrics.read": _FINANCE_READ,
@@ -89,9 +92,9 @@ _EXPECTED_DEFAULTS = {
     "mcp.invoke": _AUTHORING,
     "builder.publish": _BUILDER,
     "builder_v3.assist": _BUILDER,
-    "agent_type.propose": _AUTHORING,
-    "agent_type.review": _REVIEWER,
-    "agent_type.list": _AGENT_TYPE_LIST,
+    "skill_type.propose": _AUTHORING,
+    "skill_type.review": _REVIEWER,
+    "skill_type.list": _SKILL_TYPE_LIST,
     "domain_pack.review": _REVIEWER,
     "cross_domain.run": _CROSS_DOMAIN,
     "policy.read": _POLICY_READ,
@@ -100,7 +103,7 @@ _EXPECTED_DEFAULTS = {
     "admin_flags.manage": _ADMIN_ONLY,
     "tenants.admin": _ADMIN_ONLY,
     "domains.admin": _ADMIN_ONLY,
-    "agents.admin": _ADMIN_ONLY,
+    "workers.admin": _ADMIN_ONLY,
     "rbac.admin": _ADMIN_ONLY,
     # teams.list — owner-scoped draft listing; open to any authenticated user.
     # open_to_all=True → resolves dynamically to current VALID_ROLES (DB row ignored,
@@ -127,7 +130,7 @@ _EXPECTED_DEFAULTS = {
     # sot-closeout A1 admin gates (newly DB-backed catalogs).
     "departments.admin": _ADMIN_ONLY,
     "tools.admin": _ADMIN_ONLY,
-    "archetypes.admin": _ADMIN_ONLY,
+    "skill_types.admin": _ADMIN_ONLY,
     "capabilities.admin": _ADMIN_ONLY,
     # role-parameterization P1: the ~20 require_role() decorator sites migrated to
     # require_permission, each default tuple reproducing the old decorator EXACTLY.
@@ -139,7 +142,7 @@ _EXPECTED_DEFAULTS = {
     "workflows.manage": _OWNER_WRITE,             # routes_workflows schedule mgmt
     "runs.trigger": _RUNS_TRIGGER,                # routes_runs POST /runs
     "runs.manage": _OWNER_WRITE,                  # routes_runs cancel/rerun
-    "runs.read_details": _FINANCE_READ,           # routes_runs_views contributions/agent-work
+    "runs.read_details": _FINANCE_READ,           # routes_runs_views contributions/skill-work
     "runs.resolve_unverified": _APPROVALS_DECIDE, # ER-3 typed correction acceptance
     "runs.audit_export": _RUNS_AUDIT_EXPORT,      # routes_runs_views GET /runs/{id}/audit
     "datasets.raw_read": _DATASETS_RAW_READ,      # tenant-scoped accounting dataset catalog/read
@@ -158,17 +161,71 @@ _EXPECTED_DEFAULTS = {
     # llm-guardrails T-9: content-safety guard admin (policy + decision audit).
     # platform.admin-only, admin-floor (platform governance, like tenants.admin).
     "guard.admin": _ADMIN_ONLY,
+    # ── v3 chặng 1 wave 1 (T-2 · T-27 · T-28/T-29 · T-15) ─────────────────────
+    # Authoring/self-service verbs are open to any authenticated role (the REAL
+    # boundary is row-level ownership + tenant isolation, enforced per row in
+    # runtime/workers/roster_store, runtime/skills/rows and
+    # api/_workflows_lifecycle_state). The narrow ones are named explicitly:
+    # *.publish_wide needs an approver; *.unarchive / transfer_any are admin-floor.
+    # workers.* (T-2) — digital-employee roster.
+    "workers.read": _ALL_VALID_ROLES,
+    "workers.write": _ALL_VALID_ROLES,
+    "workers.publish": _OWNER_WRITE,
+    # skill.* (T-27) — teaching a skill.
+    "skill.read": _ALL_VALID_ROLES,
+    "skill.create": _ALL_VALID_ROLES,
+    "skill.edit": _ALL_VALID_ROLES,
+    "skill.clone": _ALL_VALID_ROLES,
+    "skill.publish": _ALL_VALID_ROLES,
+    "skill.publish_wide": _REVIEWER,
+    "skill.deprecate": _ALL_VALID_ROLES,
+    "skill.delete": _ALL_VALID_ROLES,
+    "skill.unarchive": _ADMIN_ONLY,
+    # workflow.* / issue.* (T-28 · T-29) — process lifecycle + report-an-error.
+    "workflow.read": _ALL_VALID_ROLES,
+    "workflow.create": _ALL_VALID_ROLES,
+    "workflow.edit": _ALL_VALID_ROLES,
+    "workflow.clone": _ALL_VALID_ROLES,
+    "workflow.publish": _ALL_VALID_ROLES,
+    "workflow.publish_wide": _REVIEWER,
+    "workflow.deprecate": _ALL_VALID_ROLES,
+    "workflow.delete": _ALL_VALID_ROLES,
+    "workflow.transfer": _ALL_VALID_ROLES,
+    "workflow.transfer_any": _ADMIN_ONLY,
+    "workflow.unarchive": _ADMIN_ONLY,
+    "issue.report": _ALL_VALID_ROLES,
+    "issue.triage": _ALL_VALID_ROLES,
+    # intent.* (T-15) — same audience + posture as kb.read, which these borrowed
+    # before they had their own keys: _ALL_ROLES as the default, but NOT
+    # open_to_all, so a tenant can narrow routing via the matrix.
+    "intent.route": _ALL_VALID_ROLES,
+    "intent.confirm": _ALL_VALID_ROLES,
+    # devices.* (spec docs/specs/v3-device-execution.html O-1/O-6, ADR-0066 §2;
+    # registered by handoff v3-device-be IR-D1 via _device_permissions.py). Two
+    # postures on purpose: linking the laptop you are ALREADY signed in on is
+    # self-service (open_to_all — the real boundary is ownership, scoped by
+    # user_sub in the handler), while seeing or retiring SOMEONE ELSE's machine
+    # is IT-only and therefore admin-class (see _ADMIN_CLASS below).
+    "devices.link": _ALL_VALID_ROLES,
+    "devices.manage": _ADMIN_ONLY,
 }
 
 # Permissions whose default set is platform.admin-only (admin-floor class).
 _ADMIN_CLASS = {"admin_flags.manage", "tenants.admin", "domains.admin",
-                "agents.admin", "rbac.admin",
-                "departments.admin", "tools.admin", "archetypes.admin",
+                "workers.admin", "rbac.admin",
+                "departments.admin", "tools.admin", "skill_types.admin",
                 "capabilities.admin",
                 # role-parameterization P1 admin-floor gates.
                 "sessions.admin", "portal_catalog.admin", "onboarding.admin",
                 # llm-guardrails T-9 content-safety guard admin.
-                "guard.admin"}
+                "guard.admin",
+                # v3 wave 1: restoring an archived skill/workflow and re-homing
+                # SOMEONE ELSE's process are admin-class (handoffs IR-S3 / IR-L1).
+                "skill.unarchive", "workflow.transfer_any", "workflow.unarchive",
+                # v3-device-execution O-1: retiring a lost laptop that belongs to
+                # someone else must stay reachable for IT, so platform.admin can
+                # never be matrix-removed from it (_device_permissions.py).
+                "devices.manage"}
 
 
 class TestCatalogCompleteness:

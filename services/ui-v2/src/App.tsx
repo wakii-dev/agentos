@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
@@ -10,13 +10,41 @@ import { RunResultPage } from "@/pages/RunResult";
 import { RunsPage } from "@/pages/Runs";
 import { SessionsPage } from "@/pages/Sessions";
 import { TeamCreatePage } from "@/pages/TeamCreate";
+import { TeachWorkflowPage } from "@/pages/TeachWorkflow";
 import { ActivatedWorkflowDetailPage } from "@/pages/ActivatedWorkflowDetail";
 import { WorkflowRunPage } from "@/pages/WorkflowRun";
 import { KbChatPage } from "@/pages/KbChat";
 import { KbAdminPage } from "@/pages/KbAdmin";
 import { GuardAdminPage } from "@/pages/GuardAdmin";
+import { WorkforcePage } from "@/pages/Workforce";
+import { WorkforceWorkerPage } from "@/pages/WorkforceWorker";
+import { WorkforceOrgChartPage } from "@/pages/WorkforceOrgChart";
+import { SkillTypeProposalsPage } from "@/pages/SkillTypeProposals";
+import { ApprovalsPage } from "@/pages/Approvals";
+import { TasksPage } from "@/pages/Tasks";
+import { AuditPage } from "@/pages/Audit";
+import { TemplatesPage } from "@/pages/Templates";
+import { TemplatesRunPage } from "@/pages/TemplatesRun";
+import { InsightsPage } from "@/pages/Insights";
+import { RecordingStudioPage } from "@/pages/RecordingStudio";
+import { RecordingStudioReviewPage } from "@/pages/RecordingStudioReview";
+import { RecordingStudioEditPage } from "@/pages/RecordingStudioEdit";
+import { SettingsPage } from "@/pages/Settings";
+import { AdminUsersPage } from "@/pages/admin/AdminUsers";
+import { AdminRbacPage } from "@/pages/admin/AdminRbac";
+import { AdminPoliciesPage } from "@/pages/admin/AdminPolicies";
+import { AdminDepartmentsPage } from "@/pages/admin/AdminDepartments";
+import { AdminTenantsPage } from "@/pages/admin/AdminTenants";
+import { AdminDomainsPage } from "@/pages/admin/AdminDomains";
+import { AdminSettingsPage } from "@/pages/admin/AdminSettings";
 
 /** Chặn truy cập khi chưa đăng nhập (auth default-DENY — spec R-8). */
+/** O-7: link cũ `/teams/...` → đường mới, giữ nguyên mã trong URL. */
+function LegacyRedirect({ to, param }: { to: (id: string) => string; param: string }) {
+  const params = useParams();
+  return <Navigate to={to(encodeURIComponent(params[param] ?? ""))} replace />;
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (!api.isAuthed()) {
@@ -43,11 +71,41 @@ export default function App() {
       <Route path="/kb-admin" element={<RequireAuth><KbAdminPage /></RequireAuth>} />
       <Route path="/content-safety" element={<RequireAuth><GuardAdminPage /></RequireAuth>} />
       <Route path="/sessions" element={<RequireAuth><SessionsPage /></RequireAuth>} />
-      <Route path="/teams" element={<RequireAuth><TeamCreatePage /></RequireAuth>} />
-      <Route path="/teams/new" element={<RequireAuth><TeamCreatePage /></RequireAuth>} />
-      <Route path="/teams/workflows/:workflowId" element={<RequireAuth><ActivatedWorkflowDetailPage /></RequireAuth>} />
-      {/* Draft/session mở theo URL (khôi phục khi refresh + Back/Forward) — pattern như /workflows/:id. */}
-      <Route path="/teams/:sessionId" element={<RequireAuth><TeamCreatePage /></RequireAuth>} />
+      {/* Dạy việc (v3-teach-byot O-1/O-2): hội thoại là bề mặt chính, wizard là biểu mẫu
+          dự phòng trên CÙNG phiên. Segment tĩnh "new"/"drafts" thắng "/workflows/:id". */}
+      <Route path="/workflows/new" element={<RequireAuth><TeachWorkflowPage /></RequireAuth>} />
+      <Route path="/workflows/new/:sessionId" element={<RequireAuth><TeachWorkflowPage /></RequireAuth>} />
+      <Route path="/workflows/drafts" element={<RequireAuth><TeamCreatePage /></RequireAuth>} />
+      <Route path="/workflows/:workflowId/detail" element={<RequireAuth><ActivatedWorkflowDetailPage /></RequireAuth>} />
+      {/* O-7: /teams/* không còn là bề mặt người dùng — chuyển hướng để link cũ không chết. */}
+      <Route path="/teams" element={<Navigate to="/workflows/new" replace />} />
+      <Route path="/teams/new" element={<Navigate to="/workflows/new" replace />} />
+      <Route path="/teams/workflows/:workflowId" element={<LegacyRedirect to={(id) => `/workflows/${id}/detail`} param="workflowId" />} />
+      <Route path="/teams/:sessionId" element={<LegacyRedirect to={(id) => `/workflows/new/${id}`} param="sessionId" />} />
+      {/* v2 parity (spec v3-v2-parity P-8) — static paths before :params */}
+      <Route path="/workforce" element={<RequireAuth><WorkforcePage /></RequireAuth>} />
+      <Route path="/workforce/org-chart" element={<RequireAuth><WorkforceOrgChartPage /></RequireAuth>} />
+      <Route path="/workforce/:workerId" element={<RequireAuth><WorkforceWorkerPage /></RequireAuth>} />
+      <Route path="/skill-type-proposals" element={<RequireAuth><SkillTypeProposalsPage /></RequireAuth>} />
+      <Route path="/approvals" element={<RequireAuth><ApprovalsPage /></RequireAuth>} />
+      <Route path="/tasks" element={<RequireAuth><TasksPage /></RequireAuth>} />
+      <Route path="/audit" element={<RequireAuth><AuditPage /></RequireAuth>} />
+      <Route path="/runs/:id/audit" element={<RequireAuth><AuditPage /></RequireAuth>} />
+      <Route path="/templates" element={<RequireAuth><TemplatesPage /></RequireAuth>} />
+      <Route path="/templates/:id/run" element={<RequireAuth><TemplatesRunPage /></RequireAuth>} />
+      <Route path="/insights" element={<RequireAuth><InsightsPage /></RequireAuth>} />
+      <Route path="/insights/:tab" element={<RequireAuth><InsightsPage /></RequireAuth>} />
+      <Route path="/recording-studio/:skillId" element={<RequireAuth><RecordingStudioPage /></RequireAuth>} />
+      <Route path="/recording-studio/:skillId/recordings/:recordingId/review" element={<RequireAuth><RecordingStudioReviewPage /></RequireAuth>} />
+      <Route path="/recording-studio/:skillId/recordings/:recordingId/edit" element={<RequireAuth><RecordingStudioEditPage /></RequireAuth>} />
+      <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
+      <Route path="/admin/users" element={<RequireAuth><AdminUsersPage /></RequireAuth>} />
+      <Route path="/admin/rbac" element={<RequireAuth><AdminRbacPage /></RequireAuth>} />
+      <Route path="/admin/policies" element={<RequireAuth><AdminPoliciesPage /></RequireAuth>} />
+      <Route path="/admin/departments" element={<RequireAuth><AdminDepartmentsPage /></RequireAuth>} />
+      <Route path="/admin/tenants" element={<RequireAuth><AdminTenantsPage /></RequireAuth>} />
+      <Route path="/admin/domains" element={<RequireAuth><AdminDomainsPage /></RequireAuth>} />
+      <Route path="/admin/settings" element={<RequireAuth><AdminSettingsPage /></RequireAuth>} />
       <Route path="*" element={<Navigate to="/workflows" replace />} />
     </Routes>
   );

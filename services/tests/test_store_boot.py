@@ -88,7 +88,7 @@ def test_non_operational_error_reraises_immediately():
     """A bad-DSN RuntimeError (Store.__init__ raises this) is NOT a transient
     condition — it must re-raise on the FIRST attempt with no sleep."""
     sleeps: list[float] = []
-    factory = _make_factory(1, RuntimeError("AGENTOPS_DB_URL must be a postgresql:// URL"))
+    factory = _make_factory(1, RuntimeError("AGENTOS_DB_URL must be a postgresql:// URL"))
 
     with pytest.raises(RuntimeError, match="postgresql"):
         store_with_retry(

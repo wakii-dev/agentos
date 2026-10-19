@@ -1,0 +1,7 @@
+{
+  "name": "vn.frt.raicowork.host",
+  "description": "RAI Cowork host — native messaging bridge for the browser extension",
+  "path": "/Applications/RAI Cowork.app/Contents/MacOS/cowork",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://REPLACE_WITH_EXTENSION_ID/"]
+}

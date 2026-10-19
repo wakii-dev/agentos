@@ -6,7 +6,7 @@ reported case (a tax reconciliation grouped "…theo từng shop" whose built ag
 its ``group_by``) is only a TEST of these two structural rules:
 
 D1 — :func:`reconcile_group_by_from_intake`  (deterministic auto-reconcile via provenance)
-    At activate — where BOTH the session's ``intake_spec`` and the activated ``agent_specs``
+    At activate — where BOTH the session's ``intake_spec`` and the activated ``skill_specs``
     are reachable — restore an aggregate op whose ``group_by`` is EMPTY from the intake
     transform it descends from (``op.provenance.intake_idx`` → ``intake.transforms[idx].by``).
     The structured intake is the COLUMN-RESOLVED source of truth (the mapper bound the real
@@ -19,7 +19,7 @@ D1 — :func:`reconcile_group_by_from_intake`  (deterministic auto-reconcile via
 D2 — :func:`spec_grouping_intent` / :func:`has_grouping_intent`  (the fail-loud signal)
     The deterministic "this aggregate is MEANT to group" predicate the contract gate reads
     to FAIL LOUD when ``group_by`` is still empty after D1. Generic wording markers over the
-    agent mission/title/op-descriptions. A genuine GLOBAL aggregate (no grouping wording) is
+    skill mission/title/op-descriptions. A genuine GLOBAL aggregate (no grouping wording) is
     NOT flagged — so a legitimate global total still passes.
 
 Leaf module: imports ONLY ``intake_schema`` (the verb→primitive SoT) + ``work_chain`` (the
@@ -36,9 +36,9 @@ from typing import Any
 from .intake_schema import TRANSFORM_OP_TO_PRIMITIVE
 from .work_chain import ENTRY_MODE_INTAKE
 
-logger = logging.getLogger("agentops.runtime.ai.group_key_reconcile")
+logger = logging.getLogger("agentos.runtime.ai.group_key_reconcile")
 
-#: GENERIC grouping-intent markers (lower-cased substring match over agent text). A team
+#: GENERIC grouping-intent markers (lower-cased substring match over skill text). A team
 #: whose aggregate is meant to produce ONE ROW PER KEY says so in its mission/description:
 #: VI ``theo từng`` / ``nhóm theo`` / ``từng <X>`` / ``mỗi <X>``, EN ``group by`` / ``per <X>``
 #: / ``for each``. Matched ACCENT-EXACT (no folding) so the VI total word ``tổng`` (t-ổ-n-g)
@@ -77,7 +77,7 @@ def has_grouping_intent(text: Any) -> bool:
 
 
 def spec_grouping_intent(spec: Any, *, extra_text: str = "") -> bool:
-    """Whether an ``agent_spec`` (its mission/title/description + each op's description) — plus
+    """Whether an ``skill_spec`` (its mission/title/description + each op's description) — plus
     an optional ``extra_text`` (e.g. the built step's title) — expresses grouping intent.
 
     The mission is where the analyst's "…theo từng shop" wording lands (the composer copies
@@ -145,22 +145,22 @@ def _intake_group_key(intake: dict, intake_idx: int) -> list[str]:
 
 
 def reconcile_group_by_from_intake(
-    agent_specs: Any, intake: Any
+    skill_specs: Any, intake: Any
 ) -> tuple[list[dict], list[str]]:
     """D1 — restore each aggregate op's EMPTY ``group_by`` from the intake transform it
     descends from (``provenance.intake_idx`` → ``intake.transforms[idx].by``).
 
     Args:
-        agent_specs: the activated agent_specs (a list of spec dicts).
+        skill_specs: the activated skill_specs (a list of spec dicts).
         intake: the structured ``IntakeSchema`` dict (``intake_spec['intake']``) — the
             column-resolved SoT. A missing/odd intake makes this a no-op.
 
     Returns ``(specs, restored)``:
-        * ``specs`` — the agent_specs with any restored ``group_by``. COPY-ON-WRITE: an
+        * ``specs`` — the skill_specs with any restored ``group_by``. COPY-ON-WRITE: an
           unchanged spec is returned by identity; only a spec that gains a key is shallow-
           copied (the input objects are never mutated — important when the session store
           hands back a shared dict).
-        * ``restored`` — the ``agent_id``\\ s whose ``group_by`` was restored (for the
+        * ``restored`` — the ``skill_id``\\ s whose ``group_by`` was restored (for the
           caller's audit log). Empty ⇒ nothing changed.
 
     CONSERVATIVE invariants (architecture-conformance — deterministic, no guessing):
@@ -170,12 +170,12 @@ def reconcile_group_by_from_intake(
 
     Pure + deterministic; never raises.
     """
-    if not isinstance(agent_specs, list):
-        return agent_specs if isinstance(agent_specs, list) else [], []
+    if not isinstance(skill_specs, list):
+        return skill_specs if isinstance(skill_specs, list) else [], []
     intake_dict = intake if isinstance(intake, dict) else {}
     out: list[dict] = []
     restored: list[str] = []
-    for spec in agent_specs:
+    for spec in skill_specs:
         if not isinstance(spec, dict):
             out.append(spec)
             continue
@@ -207,13 +207,13 @@ def reconcile_group_by_from_intake(
             new_op = dict(new_ops[idx])
             new_op["params"] = {**(new_op.get("params") or {}), "group_by": list(by)}
             new_ops[idx] = new_op
-            agent_id = str(spec.get("agent_id") or "?")
-            restored.append(agent_id)
+            skill_id = str(spec.get("skill_id") or "?")
+            restored.append(skill_id)
             logger.info(
-                "group_key_reconcile: restored aggregate group_by=%s for agent %r from intake "
+                "group_key_reconcile: restored aggregate group_by=%s for skill %r from intake "
                 "transform #%d (group_by was empty; the intake is the column-resolved SoT — a "
                 "group meant to group will not silently emit a global sum)",
-                by, agent_id, intake_idx,
+                by, skill_id, intake_idx,
             )
         out.append({**spec, "operations": new_ops} if new_ops is not None else spec)
     return out, restored

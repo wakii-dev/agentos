@@ -125,7 +125,7 @@ def test_run_visible_legacy_no_chain_is_owner_scoped():
 
 # ── P0-A: HTTP-level cross-tenant 403 on run-views read endpoints ────────────
 # Asserts the _assert_run_tenant gate is actually wired into the real routes:
-# tenant B cannot read tenant A's run contributions / agent-work / audit. The
+# tenant B cannot read tenant A's run contributions / worker-work / audit. The
 # run is stamped chain=long_chau (tenant A) and the caller is finance.auditor
 # (chain=fptshop, has the read role, NOT admin → no bypass) → 403 on all three.
 
@@ -135,8 +135,8 @@ class TestRunViewsCrossTenant403:
         from pytest import MonkeyPatch
 
         with MonkeyPatch.context() as mp:
-            mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-            mp.setenv("AGENTOPS_DEV_AUTH", "1")
+            mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+            mp.setenv("AGENTOS_DEV_AUTH", "1")
             import importlib
             import services.api.app as app_mod
             importlib.reload(app_mod)
@@ -146,7 +146,7 @@ class TestRunViewsCrossTenant403:
                 # runs.workflow_id → workflows.id FK is enforced on PG: seed parent.
                 with store._conn() as c:
                     store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                                "ON CONFLICT (id) DO NOTHING", ("wf1", "wf1", "active"))
+                                "ON CONFLICT (id) DO NOTHING", ("wf1", "wf1", "published"))
                 # A long_chau-owned run (server-authoritative chain in inputs_json).
                 rid = store.create_run(
                     workflow_id="wf1", workflow_version="1.0",
@@ -163,7 +163,7 @@ class TestRunViewsCrossTenant403:
                 h = {"Authorization": f"Bearer {token}"}
 
                 assert client.get(f"/runs/{rid}/contributions", headers=h).status_code == 403
-                assert client.get(f"/runs/{rid}/agent-work", headers=h).status_code == 403
+                assert client.get(f"/runs/{rid}/skill-work", headers=h).status_code == 403
                 assert client.get(f"/runs/{rid}/audit", headers=h).status_code == 403
 
                 # Sanity: an admin (bypasses tenant) is NOT blocked by the gate.
@@ -178,7 +178,7 @@ class TestRunViewsCrossTenant403:
 
 # ── P0-A (mutations): cross-tenant run WRITE endpoints must 403, not write ────
 # The run-views read fix left two run-scoped MUTATIONS in routes_runs.py
-# role-gated only — POST /runs/{id}/cancel and POST /runs/{id}/agents/{a}/rerun.
+# role-gated only — POST /runs/{id}/cancel and POST /runs/{id}/skills/{a}/rerun.
 # Both now call _assert_run_tenant before any write. A long_chau run + a
 # finance.tax_lead caller (chain=fptshop, holds the cancel/rerun role, not admin)
 # must 403 with the run left untouched.
@@ -189,8 +189,8 @@ class TestRunMutationsCrossTenant403:
         from pytest import MonkeyPatch
 
         with MonkeyPatch.context() as mp:
-            mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-            mp.setenv("AGENTOPS_DEV_AUTH", "1")
+            mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+            mp.setenv("AGENTOS_DEV_AUTH", "1")
             import importlib
             import services.api.app as app_mod
             importlib.reload(app_mod)
@@ -200,7 +200,7 @@ class TestRunMutationsCrossTenant403:
                 # runs.workflow_id → workflows.id FK is enforced on PG: seed parent.
                 with store._conn() as c:
                     store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                                "ON CONFLICT (id) DO NOTHING", ("wf1", "wf1", "active"))
+                                "ON CONFLICT (id) DO NOTHING", ("wf1", "wf1", "published"))
                 rid = store.create_run(
                     workflow_id="wf1", workflow_version="1.0",
                     inputs={"chain": "long_chau"}, workspace="ws",
@@ -218,14 +218,14 @@ class TestRunMutationsCrossTenant403:
 
                 # Cross-tenant mutations 403 (gate fires before any state change).
                 assert client.post(f"/runs/{rid}/cancel", headers=h).status_code == 403
-                assert client.post(f"/runs/{rid}/agents/some_agent/rerun",
+                assert client.post(f"/runs/{rid}/skills/some_worker/rerun",
                                    json={"reason": "x"}, headers=h).status_code == 403
 
                 # Run untouched: still running, no queued rerun invocation landed.
                 assert store.get_run(rid)["status"] == "running"
                 with store._conn() as c:
                     invs = store._fetchall(
-                        c, "SELECT invocation_id FROM agent_invocations WHERE run_id = ?",
+                        c, "SELECT invocation_id FROM worker_invocations WHERE run_id = ?",
                         (rid,))
                 assert len(invs) == 0
             finally:

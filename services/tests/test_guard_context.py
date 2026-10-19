@@ -3,12 +3,12 @@ surface too (spec ``llm-guardrails`` R-1/R-3). Pure/unit lane: no DB, no model.
 
 The KB surface's context wiring is pinned in ``test_kb_guard_wiring`` (the real
 cascade); here we pin the SHARED pieces for the builder adapter
-(``chat_agent_guard``):
+(``chat_worker_guard``):
 
-* :func:`chat_agent_guard._context_from_history` extracts the preceding
+* :func:`chat_worker_guard._context_from_history` extracts the preceding
   (question, answer) from the raw chat-store history and REDACTS it the same way
   the model history is (so raw PII never reaches the guard model);
-* :func:`chat_agent_guard.guard_input_frame` forwards that context into
+* :func:`chat_worker_guard.guard_input_frame` forwards that context into
   ``check_input`` (so a follow-up on the builder is judged in context, not
   stripped) — proven with a ``check_input`` spy + a fake pool, no Postgres.
 """
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import contextlib
 
-from services.runtime.ai import chat_agent_guard as cag
+from services.runtime.ai import chat_worker_guard as cag
 from services.runtime.ai.guard import GuardVerdict
 
 TENANT = "fptshop"

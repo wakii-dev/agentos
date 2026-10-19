@@ -6,7 +6,7 @@
     # a real server, password out of argv, guard endpoint reachable
     KB_CHECK_PASSWORD=… python -m services.runtime.ai.eval.kb_release_check \
         --base-url https://kb.example.com/api --user finance.lead \
-        --guard-base-url http://agentops-vllm-guard.ho-agentops-infra.svc.cluster.local:8000/v1 \
+        --guard-base-url http://agentos-vllm-guard.ho-agentos-infra.svc.cluster.local:8000/v1 \
         --guard-model google/gemma-4-E4B-it --out tmp/release-$(date +%F)
 
 Five ordered steps — ``health`` → ``auth`` → ``kb-smoke`` → ``guard-bakeoff`` →

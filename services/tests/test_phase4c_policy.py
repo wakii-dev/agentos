@@ -7,9 +7,9 @@ Covers the 7 plan exit criteria for T8:
 
 1. DSL parser rejects malformed policies (PolicyValidationError).
 2. high_value_approval_v1 — denies at 200M, allows at 50M.
-3. risky_agent_human_review_v1 — require_human for high-risk agent.
+3. risky_worker_human_review_v1 — require_human for high-risk worker.
 4. Composition: all_of / any_of / not work as documented.
-5. GovernanceAgent.decide() inserts a row in policy_decisions; effect matches.
+5. GovernanceWorker.decide() inserts a row in policy_decisions; effect matches.
 6. API: /api/policies returns 2 starter policies; /api/policies/decisions
    returns inserted rows; auth + role gating enforced.
 7. Schema/migration verification via ensure_phase4c.
@@ -31,7 +31,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.api.repos import policy_decisions as policy_decisions_repo
-from services.runtime.agents.governance_agent import GovernanceAgent
+from services.runtime.workers.governance_worker import GovernanceWorker
 from services.runtime.migrations_phase4c import (
     apply_down,
     apply_up,
@@ -56,23 +56,22 @@ def store(pg_store):
     return pg_store
 
 
-def _seed_invocation(store, invocation_id, *, agent_id="gov.agent"):
-    """Seed agents + agent_invocations so a policy_decisions row's
+def _seed_invocation(store, invocation_id, *, worker_id="gov.worker"):
+    """Seed workers + worker_invocations so a policy_decisions row's
     ``invocation_id`` FK (``policy_decisions_invocation_id_fkey``, added on a
     fresh PG DB) is satisfied. In production the invocation always exists before
     the decision is written; SQLite simply never enforced the FK."""
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-            "ON CONFLICT (agent_id) DO NOTHING",
-            (agent_id, "governance"),
+            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            (worker_id,),
         )
         store._exec(
             c,
-            "INSERT INTO agent_invocations (invocation_id, agent_id) VALUES (?, ?) "
+            "INSERT INTO worker_invocations (invocation_id, worker_id) VALUES (?, ?) "
             "ON CONFLICT (invocation_id) DO NOTHING",
-            (invocation_id, agent_id),
+            (invocation_id, worker_id),
         )
 
 
@@ -105,7 +104,7 @@ def app_client():
     ``ensure_phase4c`` against) the FIRST test's clone, which is then dropped —
     every later test errored with ``database … does not exist``. Rebuilding per
     test binds to the live clone."""
-    with patch.dict(os.environ, {"AGENTOPS_DEV_AUTH": "1"}, clear=False):
+    with patch.dict(os.environ, {"AGENTOS_DEV_AUTH": "1"}, clear=False):
         import services.api.app as app_mod
         # Make sure Phase 4C objects exist on the running singleton store
         # regardless of which module booted the app first.
@@ -193,35 +192,35 @@ def test_high_value_policy_decision_hash_stable_for_same_context():
     assert d3.decision_hash != d1.decision_hash
 
 
-# ── 3. risky_agent_human_review_v1 — require_human for high-risk agent ─────
+# ── 3. risky_worker_human_review_v1 — require_human for high-risk worker ─────
 
 
-def test_risky_agent_policy_requires_human():
+def test_risky_worker_policy_requires_human():
     body = next(
-        p for p in STARTER_POLICIES if p["name"] == "risky_agent_human_review_v1"
+        p for p in STARTER_POLICIES if p["name"] == "risky_worker_human_review_v1"
     )
     policy = compile_policy(body)
-    d = evaluate(policy, {"agent": {"risk_level": "high"}})
+    d = evaluate(policy, {"worker": {"risk_level": "high"}})
     assert d.matched is True
     assert d.effect == "require_human"
 
 
-def test_risky_agent_policy_allows_normal_agent():
+def test_risky_worker_policy_allows_normal_worker():
     body = next(
-        p for p in STARTER_POLICIES if p["name"] == "risky_agent_human_review_v1"
+        p for p in STARTER_POLICIES if p["name"] == "risky_worker_human_review_v1"
     )
     policy = compile_policy(body)
-    d = evaluate(policy, {"agent": {"risk_level": "normal"}})
+    d = evaluate(policy, {"worker": {"risk_level": "normal"}})
     assert d.matched is False
 
 
-def test_risky_agent_policy_matches_either_legacy_or_new_label():
+def test_risky_worker_policy_matches_either_legacy_or_new_label():
     """any_of: either 'high' OR 'risky_action' triggers."""
     body = next(
-        p for p in STARTER_POLICIES if p["name"] == "risky_agent_human_review_v1"
+        p for p in STARTER_POLICIES if p["name"] == "risky_worker_human_review_v1"
     )
     policy = compile_policy(body)
-    d = evaluate(policy, {"agent": {"risk_level": "risky_action"}})
+    d = evaluate(policy, {"worker": {"risk_level": "risky_action"}})
     assert d.matched is True
     assert d.effect == "require_human"
 
@@ -298,15 +297,15 @@ def test_missing_path_returns_false_not_crash():
     assert any(t.get("reason") == "missing_path" for t in d.evaluation_trace)
 
 
-# ── 5. GovernanceAgent.decide() persists policy_decisions row ──────────────
+# ── 5. GovernanceWorker.decide() persists policy_decisions row ──────────────
 
 
-def test_governance_agent_decide_persists_decision_high_value(store):
+def test_governance_worker_decide_persists_decision_high_value(store):
     # Seed the backing invocation so policy_decisions.invocation_id FK holds on PG;
     # the explicit invocation ``id`` makes the persisted invocation_id deterministic.
     _seed_invocation(store, "inv-hv")
-    agent = GovernanceAgent(store=store)
-    result = agent.decide(
+    worker = GovernanceWorker(store=store)
+    result = worker.decide(
         {"invocation": {"id": "inv-hv", "input": {"amount": 200_000_000}}},
         run_id="run-1", task_id="task-1",
     )
@@ -327,12 +326,12 @@ def test_governance_agent_decide_persists_decision_high_value(store):
     assert len(row["evaluation_trace"]) >= 1
 
 
-def test_governance_agent_decide_auto_allows_when_no_policy_matches(store):
+def test_governance_worker_decide_auto_allows_when_no_policy_matches(store):
     _seed_invocation(store, "inv-allow")
-    agent = GovernanceAgent(store=store)
-    result = agent.decide(
+    worker = GovernanceWorker(store=store)
+    result = worker.decide(
         {"invocation": {"id": "inv-allow", "input": {"amount": 1_000}},
-         "agent": {"risk_level": "normal"}},
+         "worker": {"risk_level": "normal"}},
         run_id="run-2", task_id="task-2",
     )
     assert result["effect"] == "allow"
@@ -340,15 +339,15 @@ def test_governance_agent_decide_auto_allows_when_no_policy_matches(store):
     assert result["policy_name"] == "auto_allow"
 
 
-def test_governance_agent_decide_risky_persists_require_human(store):
+def test_governance_worker_decide_risky_persists_require_human(store):
     _seed_invocation(store, "inv-risky")
-    agent = GovernanceAgent(store=store)
-    result = agent.decide(
-        {"invocation": {"id": "inv-risky"}, "agent": {"risk_level": "high"}},
+    worker = GovernanceWorker(store=store)
+    result = worker.decide(
+        {"invocation": {"id": "inv-risky"}, "worker": {"risk_level": "high"}},
         run_id="run-3", task_id="task-3",
     )
     assert result["effect"] == "require_human"
-    assert result["policy_name"] == "risky_agent_human_review_v1"
+    assert result["policy_name"] == "risky_worker_human_review_v1"
     assert result["accountable_role"] == "platform.governance"
     row = policy_decisions_repo.get_decision(store, result["policy_decision_id"])
     assert row["effect"] == "require_human"
@@ -462,7 +461,7 @@ def test_api_list_policies_returns_starter_policies(app_client: TestClient):
     body = r.json()
     names = {p["name"] for p in body}
     assert "high_value_approval_v1" in names
-    assert "risky_agent_human_review_v1" in names
+    assert "risky_worker_human_review_v1" in names
 
 
 def test_api_list_policies_requires_role(app_client: TestClient):
@@ -498,8 +497,8 @@ def test_api_list_decisions_round_trip(app_client: TestClient):
             "effect": "require_human",
             "reason": "test",
             "accountable_role": "platform.admin",
-            "context_snapshot": {"agent": {"risk_level": "high"}},
-            "evaluation_trace": [{"op": "eq", "path": "agent.risk_level", "result": True}],
+            "context_snapshot": {"worker": {"risk_level": "high"}},
+            "evaluation_trace": [{"op": "eq", "path": "worker.risk_level", "result": True}],
         },
     )
     # Phase-1 tenant scoping: this decision has no linked run (invocation
@@ -522,5 +521,5 @@ def test_api_list_decisions_round_trip(app_client: TestClient):
     assert r.status_code == 200
     assert r.json()["policy_name"] == "test_api_round_trip_v1"
     assert r.json()["evaluation_trace"] == [
-        {"op": "eq", "path": "agent.risk_level", "result": True}
+        {"op": "eq", "path": "worker.risk_level", "result": True}
     ]

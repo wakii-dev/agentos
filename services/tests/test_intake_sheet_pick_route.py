@@ -35,7 +35,7 @@ WORKBOOK_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.she
 
 def _upload(client, auth_headers, session_id: str, content: bytes) -> dict:
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns",
+        f"/teach/{session_id}/intake/sample-columns",
         files={"file": ("tang_ca.xlsx", content, WORKBOOK_MIME)},
         data={"slot_id": SLOT},
         headers=auth_headers,
@@ -70,7 +70,7 @@ def test_picking_a_sheet_restores_that_sheets_row_sample_without_reupload(
     _upload(client, auth_headers, session_id, overtime_workbook())
 
     picked = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns/sheet",
+        f"/teach/{session_id}/intake/sample-columns/sheet",
         data={"slot_id": SLOT, "sheet": "Danh bạ", "filename": "tang_ca.xlsx"},
         headers=auth_headers,
     )
@@ -91,7 +91,7 @@ def test_picking_an_absent_sheet_is_a_400_naming_what_exists(client, auth_header
     _upload(client, auth_headers, session_id, overtime_workbook())
 
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns/sheet",
+        f"/teach/{session_id}/intake/sample-columns/sheet",
         data={"slot_id": SLOT, "sheet": "Không có sheet này", "filename": "tang_ca.xlsx"},
         headers=auth_headers,
     )
@@ -108,7 +108,7 @@ def test_picking_SEVERAL_sheets_via_repeated_field(client, auth_headers, flag_on
     _upload(client, auth_headers, session_id, overtime_workbook())
 
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns/sheet",
+        f"/teach/{session_id}/intake/sample-columns/sheet",
         data={"slot_id": SLOT, "sheets": ["Danh bạ", "Tăng ca Tháng 8"],
               "filename": "tang_ca.xlsx"},
         headers=auth_headers,

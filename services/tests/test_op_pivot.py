@@ -17,7 +17,7 @@ from services.runtime.operations import OperationError, known_kinds, pivot
 from services.runtime.operations.base import OpContext
 from services.runtime.specs.expr_engine import ExprEngine
 from services.runtime.specs.interpreter import Interpreter
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 
 def _ctx() -> OpContext:
@@ -232,11 +232,11 @@ def test_mean_over_non_numeric_fails_closed():
 
 def _pivot_spec(params: dict) -> dict:
     return {
-        "agent_id": "an_pivot_001",
+        "skill_id": "an_pivot_001",
         "name": "An Xoay",
-        "archetype": "transform",
+        "skill_type": "transform",
         "mission": "Xoay bảng chéo doanh thu theo cửa hàng × tháng.",
-        "inputs": [{"name": "rows", "type": "table", "source": "agent"}],
+        "inputs": [{"name": "rows", "type": "table", "source": "skill"}],
         "outputs": [{"name": "crosstab", "type": "table"}],
         "operations": [
             {"id": "op_pivot", "kind": "pivot", "input_ref": "rows", "params": params}
@@ -252,27 +252,27 @@ def _pivot_spec(params: dict) -> dict:
 
 def test_validator_accepts_pivot_op():
     spec = _pivot_spec({"index": ["store"], "columns": ["month"], "values": ["revenue"], "aggfunc": "sum"})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert result.ok, [str(e) for e in result.errors]
 
 
 def test_validator_rejects_pivot_no_index_or_columns():
     spec = _pivot_spec({"values": ["revenue"], "aggfunc": "sum"})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
 
 def test_validator_rejects_pivot_unknown_aggfunc():
     spec = _pivot_spec({"index": ["store"], "columns": ["month"], "aggfunc": "stdev"})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
 
 def test_validator_rejects_pivot_extra_property():
     spec = _pivot_spec({"index": ["store"], "columns": ["month"], "surprise": True})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
     assert "schema" in {e.code for e in result.errors}
 
@@ -282,7 +282,7 @@ def test_validator_rejects_pivot_extra_property():
 @pytest.mark.asyncio
 async def test_interpreter_runs_pivot_end_to_end():
     spec = _pivot_spec({"index": ["store"], "columns": ["month"], "values": ["revenue"], "aggfunc": "sum"})
-    res = await Interpreter().run_agent_spec(spec, {"rows": _sales()})
+    res = await Interpreter().run_skill_spec(spec, {"rows": _sales()})
     out = res.op_outputs["op_pivot"]
     assert list(out.columns) == ["store", "1", "2"]
     assert out.set_index("store").loc["HN", "1"] == 15.0

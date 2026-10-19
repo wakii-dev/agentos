@@ -13,10 +13,10 @@ _DATE_FORMATS = (
 )
 
 
-def _output_columns(agent_id: str, intake: dict[str, Any]) -> list[str]:
+def _output_columns(skill_id: str, intake: dict[str, Any]) -> list[str]:
     transforms = intake.get("transforms") or []
     for index, transform in enumerate(transforms):
-        if not isinstance(transform, dict) or agent_id != f"transform_{index}_{transform.get('op')}":
+        if not isinstance(transform, dict) or skill_id != f"transform_{index}_{transform.get('op')}":
             continue
         params = transform.get("params") or {}
         nested = params.get("derivations") or params.get("rules") or [params]
@@ -33,14 +33,14 @@ def raw_blockers(per_op: Any, intake: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(row, dict) or row.get("status") != "error":
             continue
         meta = row.get("error_meta") if isinstance(row.get("error_meta"), dict) else {}
-        columns = _output_columns(str(row.get("agent_id") or ""), intake)
+        columns = _output_columns(str(row.get("skill_id") or ""), intake)
         code = meta.get("error_code")
         parent = owner_by_output.get(str(meta.get("input_ref") or ""))
         if code == "UNRESOLVED_INPUT" and parent is not None:
             for col in columns:
                 if col not in parent["affected_columns"]:
                     parent["affected_columns"].append(col)
-            owner_by_output[f"{row.get('agent_id')}_out"] = parent
+            owner_by_output[f"{row.get('skill_id')}_out"] = parent
             continue
         reason = "date_format_needed" if code == "DATE_FORMAT_NEEDED" else "op_error"
         source = str(meta.get("column") or "") if reason == "date_format_needed" else ""
@@ -48,9 +48,9 @@ def raw_blockers(per_op: Any, intake: dict[str, Any]) -> list[dict[str, Any]]:
         affected.extend(col for col in columns if col not in affected)
         roots.append({"reason_code": reason, "affected_columns": affected,
                       "message": str(row.get("error") or "Không chạy được bước xử lý."),
-                      "evidence": {"agent_id": row.get("agent_id"), "op_id": row.get("op_id"),
+                      "evidence": {"skill_id": row.get("skill_id"), "op_id": row.get("op_id"),
                                    **({"column": source} if source else {})}})
-        owner_by_output[f"{row.get('agent_id')}_out"] = roots[-1]
+        owner_by_output[f"{row.get('skill_id')}_out"] = roots[-1]
     return roots
 
 

@@ -1,6 +1,6 @@
 """Predicate / expression helpers shared by operations.
 
-All row-level predicates in an agent spec are ``expr:``-prefixed strings (e.g.
+All row-level predicates in a worker spec are ``expr:``-prefixed strings (e.g.
 ``"expr: txn_id == null or amount == null"``). They are evaluated by the hardened
 :class:`~services.runtime.specs.expr_engine.ExprEngine` with the row's columns
 bound as names — never with raw ``eval``.

@@ -26,7 +26,7 @@ import logging
 from ..chat_turn_redaction import TurnRedaction
 from ..redactor import RedactionPolicy
 
-logger = logging.getLogger("agentops.runtime.ai.guard.events")
+logger = logging.getLogger("agentos.runtime.ai.guard.events")
 
 #: Identity-masking only (regex layer), presidio OFF — fast + deterministic for a
 #: short audit line. mask_identity catches NAME / CCCD / TAXID / INV spans.

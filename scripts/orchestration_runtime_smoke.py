@@ -1,12 +1,12 @@
 """Live-cluster orchestration runtime smoke (MR-Q / G-1, BONUS).
 
-Runs INSIDE a pod (uses the pod's own AGENTOPS_DB_URL + AGENTOPS_TEMPORAL_HOST;
+Runs INSIDE a pod (uses the pod's own AGENTOS_DB_URL + AGENTOS_TEMPORAL_HOST;
 no secret extraction) to spot-check that the orchestration fixes hold against the
 REAL deployed Temporal service + Postgres — the live counterpart of the
 ``services/tests/runtime_proof`` WorkflowEnvironment proofs.
 
 Run:
-    kubectl exec -n ho-agentops deploy/agentops-api -- \
+    kubectl exec -n ho-agentos deploy/agentos-api -- \
         python3 scripts/orchestration_runtime_smoke.py
 
 What it checks (read-only against the SoT, self-cleaning rows):
@@ -41,9 +41,9 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 def main() -> int:
-    store = Store()  # uses AGENTOPS_DB_URL → real Postgres in-pod
+    store = Store()  # uses AGENTOS_DB_URL → real Postgres in-pod
     if not isinstance(store, PgStore):
-        print("REFUSING: not a PgStore — AGENTOPS_DB_URL is not postgresql. This "
+        print("REFUSING: not a PgStore — AGENTOS_DB_URL is not postgresql. This "
               "smoke must run on REAL Postgres in-cluster. Aborting.")
         return 2
     print(f"Store dialect: {store.dialect} (real Postgres) — orchestration smoke\n")

@@ -1,6 +1,6 @@
 """Worker graceful shutdown + long-activity heartbeats (TD-0278).
 
-The ledger symptom: an HPA scale-down (``agentops-worker`` 2–5 @ CPU 70%) or a
+The ledger symptom: an HPA scale-down (``agentos-worker`` 2–5 @ CPU 70%) or a
 rollout killed the pod mid-activity — embedding a 900-row workbook, generating
 FAQ — and the activity restarted from scratch. Three gaps, all covered here:
 
@@ -43,21 +43,21 @@ from services.runtime.kb_ingest_workflow import (
 
 
 def test_graceful_shutdown_timeout_default_and_env(monkeypatch):
-    monkeypatch.delenv("AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S", raising=False)
+    monkeypatch.delenv("AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S", raising=False)
     assert get_worker_graceful_shutdown_timeout_s() == WORKER_GRACEFUL_SHUTDOWN_S_DEFAULT
     assert WORKER_GRACEFUL_SHUTDOWN_S_DEFAULT > 0  # the SDK default (0) is the bug
 
-    monkeypatch.setenv("AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S", "45")
+    monkeypatch.setenv("AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S", "45")
     assert get_worker_graceful_shutdown_timeout_s() == 45
     # Junk / negative must fall back (never silently shorten the drain window).
-    monkeypatch.setenv("AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S", "abc")
+    monkeypatch.setenv("AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S", "abc")
     assert get_worker_graceful_shutdown_timeout_s() == WORKER_GRACEFUL_SHUTDOWN_S_DEFAULT
-    monkeypatch.setenv("AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S", "-5")
+    monkeypatch.setenv("AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S", "-5")
     assert get_worker_graceful_shutdown_timeout_s() == WORKER_GRACEFUL_SHUTDOWN_S_DEFAULT
 
 
 def test_heartbeat_interval_is_well_below_the_kb_heartbeat_timeout(monkeypatch):
-    monkeypatch.delenv("AGENTOPS_ACTIVITY_HEARTBEAT_INTERVAL_S", raising=False)
+    monkeypatch.delenv("AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S", raising=False)
     interval = get_activity_heartbeat_interval_s()
     assert 0 < interval
     # Even after the SDK's own throttling (max 60s) the window must not expire.

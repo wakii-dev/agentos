@@ -11,12 +11,12 @@ proof is the one that FAILS if that happens again:
 
   1. Create the workflow the way the PRODUCT does — the SAME API handlers a user/UI
      hits: ``routes_workflows.create_workflow`` (POST /workflows → INSERT … status
-     'draft') then ``routes_workflows.publish_workflow`` (→ status 'active' + a
+     'draft') then ``routes_workflows.publish_workflow`` (→ status 'published' + a
      ``workflow_versions`` row). NO hand-``INSERT`` of the ``workflows`` row.
   2. Run it on a REAL time-skipping ``WorkflowEnvironment`` by driving the REAL
      ``RunWorkflow`` body, where the REAL ``load_workflow_def`` activity reads the
      row the create path just persisted (canonical DB source), the REAL
-     ``run_agent_spec`` activity runs the interpreter, and the REAL
+     ``run_skill_spec`` activity runs the interpreter, and the REAL
      ``set_run_status`` activity writes the terminal row.
   3. ASSERT the run reaches ``status='succeeded'`` in the real ``Store`` AND carries
      a real output (the interpreter's transformed rows) — not empty, not a
@@ -28,16 +28,18 @@ against a workflow_def_id that was NEVER created fails FAST and NON-RETRYABLY
 counting wrapper asserts the load activity ran EXACTLY ONCE.
 
 Harness fidelity: real ``PgStore`` on an isolated cloned PG DB (``proof_store``,
-which also points ``AGENTOPS_DB_URL`` at that DB so the no-arg ``Store()`` inside
+which also points ``AGENTOS_DB_URL`` at that DB so the no-arg ``Store()`` inside
 each activity reads/writes the SAME database the create path + assertions use).
-``temporal_env`` HARD-FAILS under ``AGENTOPS_PROOF_REQUIRE_TEMPORAL=1`` if the real
+``temporal_env`` HARD-FAILS under ``AGENTOS_PROOF_REQUIRE_TEMPORAL=1`` if the real
 engine is unavailable (never a silent skip). No commit/push; no sqlite.
 """
 from __future__ import annotations
 
 import pytest
 
-from .conftest import run_proof_worker, seed_agents
+from services.tests._workflow_owner_support import give_workflow_an_owner
+
+from .conftest import run_proof_worker, seed_workers
 
 pytestmark = pytest.mark.integration
 
@@ -53,16 +55,16 @@ def _principal(tenant_id: str = _TENANT):
         roles=["platform.admin"], groups=["platform.admin"], tenant_id=tenant_id)
 
 
-def _transform_agent_spec(agent_id: str) -> dict:
-    """A minimal VALID ``ai_generated`` agent spec: a pure, deterministic transform
+def _transform_skill_spec(skill_id: str) -> dict:
+    """A minimal VALID ``ai_generated`` worker spec: a pure, deterministic transform
     that derives a boolean ``flag`` from the input table (no LLM, no network) — so
     the interpreter yields a real, re-readable output table (mirrors the established
     ai_generated proof)."""
     return {
-        "agent_id": agent_id,
-        "name": f"Agent {agent_id}",
+        "skill_id": skill_id,
+        "name": f"Worker {skill_id}",
         "version": 1,
-        "archetype": "transform",
+        "skill_type": "transform",
         "inputs": [{"name": "rows", "type": "table", "source": "const"}],
         "outputs": [{"name": "clean", "type": "table"}],
         "operations": [{
@@ -84,7 +86,7 @@ def _minimal_runnable_definition() -> dict:
         "steps": [{
             "id": "n1", "type": "ai_generated", "depends_on": [],
             "inputs": {"rows": "${seed_rows}"},
-            "config": {"agent_spec": _transform_agent_spec("agent_n1")},
+            "config": {"skill_spec": _transform_skill_spec("worker_n1")},
         }],
     }
 
@@ -119,12 +121,12 @@ async def test_proof_create_then_run_reaches_succeeded_with_output(
         WorkflowCreateBody, create_workflow, publish_workflow,
     )
     from services.runtime.workflow import (
-        RunWorkflow, load_workflow_def, run_agent_spec, set_run_status,
+        RunWorkflow, load_workflow_def, run_skill_spec, set_run_status,
     )
 
     # The create/publish routes read the app store via ``_get_store``; point it at the
     # SAME isolated PG clone the activities + assertions use (proof_store rebinds
-    # AGENTOPS_DB_URL to this DB, so the no-arg Store() inside load_workflow_def reads
+    # AGENTOS_DB_URL to this DB, so the no-arg Store() inside load_workflow_def reads
     # the row we create here).
     monkeypatch.setattr(rw, "_get_store", lambda: proof_store)
     p = _principal()
@@ -137,6 +139,12 @@ async def test_proof_create_then_run_reaches_succeeded_with_output(
         p)
     wf_id = created["id"]
     assert created["status"] == "draft", created
+    # O-7 (spec v3-teach-byot, handoff v3-teach-byot-byot-done.md IR-3): publish now
+    # refuses a process with no owning digital employee; the product assigns it at
+    # activation (POST /teach/{sid}/activate — required worker_id). This probe is
+    # about create→publish→run, so it stands in for that writer; the refusal path
+    # itself is pinned in test_workflow_lifecycle_api.py.
+    give_workflow_an_owner(proof_store, wf_id)
     published = await publish_workflow(wf_id, p)
     assert published["status"] == "active", published
 
@@ -152,9 +160,9 @@ async def test_proof_create_then_run_reaches_succeeded_with_output(
         defn = _json.loads(defn)
     assert defn.get("steps"), f"create path persisted no steps: {wrow}"
 
-    # FK parent for agent_invocations (agents.agent_id, ON DELETE RESTRICT — enforced
-    # on real PG). Seeding AGENTS is permitted; only the WORKFLOWS row must be real.
-    seed_agents(proof_store, ["agent_n1"])
+    # FK parent for worker_invocations (workers.worker_id, ON DELETE RESTRICT — enforced
+    # on real PG). Seeding WORKERS is permitted; only the WORKFLOWS row must be real.
+    seed_workers(proof_store, ["worker_n1"])
 
     # Mint the run the manual path's way (store.create_run — the SAME mint used by
     # routes_runs.start_run / create_scheduled_run; NOT a workflows seed). The
@@ -166,12 +174,12 @@ async def test_proof_create_then_run_reaches_succeeded_with_output(
         workspace="/tmp/proof-lifecycle", initiator="lifecycle.tester")
 
     # ── RUN it on the REAL engine with ALL-REAL activities ──────────────────────
-    # load_workflow_def READS the row the create path persisted; run_agent_spec runs
+    # load_workflow_def READS the row the create path persisted; run_skill_spec runs
     # the interpreter; set_run_status writes the terminal runs row.
     async with run_proof_worker(
         temporal_env, task_queue="tq-lifecycle",
         workflows=[RunWorkflow],
-        activities=[load_workflow_def, run_agent_spec, set_run_status],
+        activities=[load_workflow_def, run_skill_spec, set_run_status],
     ):
         result = await temporal_env.client.execute_workflow(
             RunWorkflow.run,

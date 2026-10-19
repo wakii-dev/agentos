@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .schema import DomainPack, DomainPackError, parse
 
-logger = logging.getLogger("agentops.domain_packs")
+logger = logging.getLogger("agentos.domain_packs")
 
 # Repo root: services/runtime/domain_packs/registry.py → up 3 → repo root.
 _REPO_ROOT = Path(__file__).resolve().parents[3]

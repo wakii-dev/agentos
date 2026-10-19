@@ -11,7 +11,7 @@ CONTRACT (the properties the tests assert):
     randomness, no clock, no I/O); same input → same SHAPE.
   * SCHEMA-VALID — the output passes :func:`validate_intake` for any input,
     including the empty string (then a minimal manual-mode skeleton).
-  * EXTRACT-ONLY (R-01) — it fills the intake schema; it NEVER emits agents,
+  * EXTRACT-ONLY (R-01) — it fills the intake schema; it NEVER emits skills,
     edges, or a graph. The keys are exactly the intake fields.
 
 The heuristic is intentionally simple (keyword matches on the ORIGINAL text), like
@@ -100,7 +100,7 @@ def mock_extract_intake(text: str, *, locale: str = "vi") -> dict[str, Any]:
 
     Pure function: no randomness, no clock, no I/O — the same ``text`` always
     yields the same dict. Fills sources/sessions/transforms/output/schedule from
-    keyword cues. EXTRACT-ONLY: no agents, no edges, no graph (R-01).
+    keyword cues. EXTRACT-ONLY: no skills, no edges, no graph (R-01).
     """
     t = text or ""
     vi = not locale.startswith("en")

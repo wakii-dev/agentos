@@ -9,13 +9,13 @@ per-op errors ("join_key 'X' absent in file B") — never a silent pass.
 Kept OUT of ``routes_intake.py`` to hold that endpoint file under the 400-LOC
 guardrail (the route is the thin lane). Two honest signals are produced:
 
-  1. ``trial_runner.run_real_trial(mode='A')`` — the canonical per-agent verdict
-     (``{agent_id, name, status, mode}``) the rest of teams/new already reads.
-     A recording-backed fetch agent honestly shows ``simulated`` (no fetch in a
+  1. ``trial_runner.run_real_trial(mode='A')`` — the canonical per-skill verdict
+     (``{skill_id, name, status, mode}``) the rest of teams/new already reads.
+     A recording-backed fetch skill honestly shows ``simulated`` (no fetch in a
      dry-run).
-  2. A CHAINED per-op preview — the interpreter is run agent-by-agent in topo
-     order, threading each agent's real outputs into the downstream agents'
-     inputs (the cross-agent chaining the trial runner deliberately does not do),
+  2. A CHAINED per-op preview — the interpreter is run skill-by-skill in topo
+     order, threading each skill's real outputs into the downstream skills'
+     inputs (the cross-skill chaining the trial runner deliberately does not do),
      capturing every op's intermediate DataFrame. This is what lets the user see
      "table after join, after group, after derive, after filter" on the SAME
      sample upload, with the precise op error if any op fails.
@@ -69,7 +69,7 @@ from ._intake_definition import (  # noqa: F401 - re-exported for existing impor
     resolve_definition,
 )
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
 # ── Sandbox bounds (OQ-3 — the dry-run runs the interpreter on USER data, so it
 #    must be bounded to protect the API pod; cf. the 490MB export eviction gotcha).
@@ -83,48 +83,48 @@ DRY_RUN_WALL_CLOCK_S = 20.0        # wall-clock deadline for the chained per-op 
 DRY_RUN_PREVIEW_ROWS = 20          # sample rows surfaced per op-table in the preview
 
 
-# ── 0a. Org-hierarchy facet (R-5): persona · Tổ (archetype) · Phòng (category) ──
+# ── 0a. Org-hierarchy facet (R-5): persona · Tổ (skill_type) · Phòng (category) ──
 
 
-def archetype_and_category(spec: dict | None) -> dict[str, str]:
-    """ADDITIVE R-5 facet: ``archetype`` (Tổ) + ``category`` (Phòng) ids PLUS their
+def skill_type_and_category(spec: dict | None) -> dict[str, str]:
+    """ADDITIVE R-5 facet: ``skill_type`` (Tổ) + ``category`` (Phòng) ids PLUS their
     EDITABLE display LABELS (R-7, SoT getters, locale ``vi``) — so the preview shows the
     renameable "An Lọc · Tổ Chuẩn hoá dữ liệu · Phòng Chuẩn hoá", not a raw English id. A
     label edit re-words the line with no FE build. Returns ``{}`` when the spec has no
-    archetype (backward-compatible — absent keys, never null); an unknown archetype
+    skill_type (backward-compatible — absent keys, never null); an unknown skill_type
     degrades to id-only, never raising (a logic check must not 500 on a registry miss)."""
     if not isinstance(spec, dict):
         return {}
-    archetype = spec.get("archetype")
-    if not archetype:
+    skill_type = spec.get("skill_type")
+    if not skill_type:
         return {}
-    aid = str(archetype)
-    facet: dict[str, str] = {"archetype": aid}
+    aid = str(skill_type)
+    facet: dict[str, str] = {"skill_type": aid}
     try:
-        from services.runtime.agent_types import get_archetype_label, get_category
-        from services.runtime.agent_types.category_labels import get_category_label
+        from services.runtime.skill_types import get_skill_type_label, get_category
+        from services.runtime.skill_types.category_labels import get_category_label
 
         # R-7 Tổ label (falls back to the id inside the getter on an unknown locale).
-        facet["archetype_label"] = get_archetype_label(aid, "vi")
+        facet["skill_type_label"] = get_skill_type_label(aid, "vi")
         category = get_category(aid)
         if category:
             facet["category"] = str(category)
             facet["category_label"] = get_category_label(str(category), "vi")
-    except Exception:  # noqa: BLE001 - an unknown/stale archetype degrades to id-only
+    except Exception:  # noqa: BLE001 - an unknown/stale skill_type degrades to id-only
         pass
     return facet
 
 
-def _archetype_facet_by_step(definition: dict[str, Any]) -> dict[str, dict[str, str]]:
-    """Map each spec-backed step id → its ``{archetype, category?}`` facet (R-5). The
-    trial agent id == the step id, so this keys the per-agent overlay back to its step."""
+def _skill_type_facet_by_step(definition: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """Map each spec-backed step id → its ``{skill_type, category?}`` facet (R-5). The
+    trial skill id == the step id, so this keys the per-skill overlay back to its step."""
     by_step: dict[str, dict[str, str]] = {}
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
         sid = step.get("id")
-        spec = (step.get("config") or {}).get("agent_spec")
-        facet = archetype_and_category(spec)
+        spec = (step.get("config") or {}).get("skill_spec")
+        facet = skill_type_and_category(spec)
         if sid and facet:
             by_step[sid] = facet
     return by_step
@@ -149,7 +149,7 @@ def dry_run_for_session(
     ``expected`` known-good output is supplied (R-10), the actual terminal frame is
     diffed against it (keyed-tolerant) and the result attached under ``preview.golden``.
     Returns the ``data`` payload the route wraps: ``{ok: False, issues: [...]}`` (not ready) or
-    ``{ok: True, per_agent, preview, …}`` — BOTH carry ``healed_row_samples`` (T-2b channel the
+    ``{ok: True, per_skill, preview, …}`` — BOTH carry ``healed_row_samples`` (T-2b channel the
     route persists then strips). Pure compute (no request/store) — safe under ``to_thread``."""
     # RC-1: read the sample frame(s) ONCE up front so the op-chain's column refs are grounded
     # (Excel-letters + fuzzy names) against the REAL uploaded header BEFORE the build + the
@@ -200,21 +200,21 @@ def run_dry_run(
     bound_samples: "Any" = None,
 ) -> dict[str, Any]:
     """R-06 entry: run the CONFIRMED op-chain (``definition``) over the uploaded
-    sample ``files`` and return the honest per-agent verdict + per-op preview.
+    sample ``files`` and return the honest per-skill verdict + per-op preview.
 
     Steps (all bounded, OQ-3):
       1. read the sample file(s) into row-capped DataFrames (keyed by stem);
-      2. map them to per-agent fixture inputs by run-input name;
+      2. map them to per-skill fixture inputs by run-input name;
       3. run ``trial_runner.run_real_trial(mode='A', sample_fixtures=…)`` for the
-         base per-agent ``{agent_id, name, status, mode}`` verdict (a
-         recording-backed fetch agent honestly shows ``simulated`` — no fetch);
+         base per-skill ``{skill_id, name, status, mode}`` verdict (a
+         recording-backed fetch skill honestly shows ``simulated`` — no fetch);
       4. run the CHAINED per-op preview (table after each op) on the SAME sample;
-      5. RECONCILE the per-agent verdict with the chained truth — ``run_real_trial``
-         runs each agent on a SYNTHESIZED stand-in for its upstream input (it does NOT
-         chain), so it can report a false GREEN for an agent whose op only fails on the
+      5. RECONCILE the per-skill verdict with the chained truth — ``run_real_trial``
+         runs each skill on a SYNTHESIZED stand-in for its upstream input (it does NOT
+         chain), so it can report a false GREEN for a skill whose op only fails on the
          REAL upstream frame (e.g. a join whose key is absent in the actual file). The
          chained pass is the honest oracle (logic ⟂ fetch); its per-op error/simulated
-         overrides the base agent status so the verdict never lies.
+         overrides the base skill status so the verdict never lies.
 
     R-10: when an ``expected`` known-good output is uploaded, the actual TERMINAL frame
     is diffed against it (keyed-tolerant, ``_intake_golden.compute_golden_diff``) and the
@@ -222,7 +222,7 @@ def run_dry_run(
     …}) — turning the dry-run into an objective golden test. Optional ``golden_keys`` /
     ``golden_tolerance`` override the default (the def's join keys / first column; 0.01).
 
-    Returns ``{ok: True, overall_status, per_agent: [...], preview: {per_op, final,
+    Returns ``{ok: True, overall_status, per_skill: [...], preview: {per_op, final,
     truncated, golden?, note?}, matched_inputs: [...]}``. PURE compute (no request/store/IO
     beyond reading the in-memory uploads) so it runs safely under ``asyncio.to_thread``.
     """
@@ -256,27 +256,27 @@ def run_dry_run(
         standin_outputs = bound_samples.standin_outputs
     proposal, graph = definition_to_proposal_and_graph(definition)
 
-    # 3. Base per-agent verdict — the SAME honest runner the trial lane uses.
+    # 3. Base per-skill verdict — the SAME honest runner the trial lane uses.
     trial = run_real_trial(proposal, graph, mode="A", sample_fixtures=fixtures)
     if not trial.get("ok"):
         raise HTTPException(
             422, {"error": trial.get("error", "DRY_RUN_FAILED"),
                   "detail": "Không chạy thử được op-chain trên dữ liệu mẫu"},
         )
-    # ADDITIVE R-5: surface each step's org facet (Tổ = archetype, Phòng = category)
-    # on its per-agent row so the preview card can show persona · Tổ · Phòng before
-    # /confirm. Keyed by step id (== trial agent id); a step without an archetype simply
+    # ADDITIVE R-5: surface each step's org facet (Tổ = skill_type, Phòng = category)
+    # on its per-skill row so the preview card can show persona · Tổ · Phòng before
+    # /confirm. Keyed by step id (== trial skill id); a step without a skill_type simply
     # contributes no chips (backward-compatible — the keys are absent, not null).
-    facet_by_step = _archetype_facet_by_step(definition)
-    per_agent = [
-        {"agent_id": r.get("agent_id"), "name": r.get("agent_name"),
+    facet_by_step = _skill_type_facet_by_step(definition)
+    per_skill = [
+        {"skill_id": r.get("skill_id"), "name": r.get("skill_name"),
          "status": r.get("status"), "mode": r.get("mode"),
-         **facet_by_step.get(r.get("agent_id"), {}),
+         **facet_by_step.get(r.get("skill_id"), {}),
          **({"error": r["error"]} if r.get("error") else {})}
         for r in (trial["data"].get("results") or [])
     ]
 
-    # 4. The per-op intermediate preview (the cross-agent chained pass — the oracle).
+    # 4. The per-op intermediate preview (the cross-skill chained pass — the oracle).
     #    The raw frames are passed so an upload can STAND IN for a fetched/produced
     #    source (logic ⟂ fetch): the user verifies the transform logic on a sample for
     #    the fetched table BEFORE teaching the expensive browser-download.
@@ -287,10 +287,10 @@ def run_dry_run(
         standin_outputs=standin_outputs,
     )
 
-    # 5. Reconcile: overlay the chained per-op truth onto the per-agent verdict so a
+    # 5. Reconcile: overlay the chained per-op truth onto the per-skill verdict so a
     #    false green (synthesized-fixture pass) becomes the real error/simulated.
-    _reconcile_per_agent(per_agent, preview["per_op"])
-    overall = _overall_status(per_agent)
+    _reconcile_per_skill(per_skill, preview["per_op"])
+    overall = _overall_status(per_skill)
 
     # 6. R-10 golden-fixture diff (optional): the ``final_frame`` handle threaded out of
     #    the chained pass is diffed against the uploaded expected output. STRIP the raw
@@ -310,7 +310,7 @@ def run_dry_run(
     out: dict[str, Any] = {
         "ok": True,
         "overall_status": overall,
-        "per_agent": per_agent,
+        "per_skill": per_skill,
         "preview": preview,
         "matched_inputs": matched,
         # OQ-1: the actual sample files processed (a .zip is shown as its extracted members).
@@ -359,38 +359,38 @@ def _compute_golden(
     )
 
 
-def _reconcile_per_agent(per_agent: list[dict], per_op: list[dict]) -> None:
-    """Overlay the chained per-op truth onto each agent's verdict IN PLACE. An agent
+def _reconcile_per_skill(per_skill: list[dict], per_op: list[dict]) -> None:
+    """Overlay the chained per-op truth onto each skill's verdict IN PLACE. A skill
     that errored on a REAL chained op becomes ``error`` (with that op's precise message);
     one whose fetch was simulated becomes ``simulated``. A chained op that ran is
     authoritative over the synthesized-fixture base verdict (which never chains)."""
-    by_agent: dict[str, list[dict]] = {}
+    by_skill: dict[str, list[dict]] = {}
     for op in per_op:
-        by_agent.setdefault(op.get("agent_id"), []).append(op)
-    for agent in per_agent:
-        ops = by_agent.get(agent.get("agent_id"))
+        by_skill.setdefault(op.get("skill_id"), []).append(op)
+    for skill in per_skill:
+        ops = by_skill.get(skill.get("skill_id"))
         if not ops:
-            continue  # agent the chained pass didn't reach (downstream of a stop) — keep base
+            continue  # skill the chained pass didn't reach (downstream of a stop) — keep base
         err = next((o for o in ops if o.get("status") == "error"), None)
         if err is not None:
-            agent["status"] = "error"
-            agent["error"] = err.get("error") or "EXEC_ERROR"
+            skill["status"] = "error"
+            skill["error"] = err.get("error") or "EXEC_ERROR"
             continue
         if any(o.get("status") == "simulated" for o in ops):
-            agent["status"] = "simulated"
-            agent["mode"] = "simulated"
+            skill["status"] = "simulated"
+            skill["mode"] = "simulated"
             continue
-        # Every chained op for this agent ran cleanly → an honest real pass.
+        # Every chained op for this skill ran cleanly → an honest real pass.
         if all(o.get("status") == "ok" for o in ops):
-            agent["status"] = "pass"
-            agent["mode"] = "executed"
+            skill["status"] = "pass"
+            skill["mode"] = "executed"
 
 
-def _overall_status(per_agent: list[dict]) -> str:
-    """Honest roll-up over the reconciled per-agent verdict (mirrors the trial runner's
+def _overall_status(per_skill: list[dict]) -> str:
+    """Honest roll-up over the reconciled per-skill verdict (mirrors the trial runner's
     gate roll-up): any error/fail → ``fail``; any simulated → ``simulated``; all pass →
     ``pass``; else ``partial``."""
-    statuses = [a.get("status") for a in per_agent]
+    statuses = [a.get("status") for a in per_skill]
     if any(s in ("fail", "error") for s in statuses):
         return "fail"
     if any(s == "simulated" for s in statuses):

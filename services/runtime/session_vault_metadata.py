@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-logger = logging.getLogger("agentops.runtime.session_vault_metadata")
+logger = logging.getLogger("agentos.runtime.session_vault_metadata")
 
 # Closed set of anonymous-side values the differential cache may persist (R-10 / D-5).
 # ``indeterminate`` is deliberately excluded — a cache miss beats a cached non-answer.
@@ -113,7 +113,7 @@ class SessionVaultMetadataMixin:
     def transfer_owner(self, key: str, new_owner: str, *, tenant_id: str | None = None) -> bool:
         """Reassign a session's owner (R-10, admin only at the route layer).
 
-        Used when the original owner leaves; the agent bindings are unchanged so
+        Used when the original owner leaves; the worker bindings are unchanged so
         runtime replay keeps working, while the new owner becomes responsible for
         re-login. Returns False if the session doesn't exist (within tenant)."""
         con = self._conn()
@@ -335,7 +335,7 @@ class SessionVaultMetadataMixin:
             #                      probe/differential can decide → neutral "needs
             #                      verification" (never green, never red).
             # Transient unknowns (pool outage) are deliberately NOT represented: they are an
-            # operator event, counted by agentops_session_gate_infra_refusals_total (TD-0131).
+            # operator event, counted by agentos_session_gate_infra_refusals_total (TD-0131).
             resolved_pattern = d.pop("_resolved_pattern", None)
             outcome = policy_outcome(
                 _PolicyProbe(resolved_pattern, d.get("target_url"),
@@ -368,7 +368,7 @@ class SessionVaultMetadataMixin:
         """Resolve the most recent ACTIVE (not revoked, not expired) captured session
         bound to ``entity`` (e.g. HCM/HNI/DAG), optionally scoped to a portal +
         tenant. Used by the Wave 2 ``foreach`` iteration to bind a per-entity
-        session/token when an agent runs once per entity. Returns the row or None.
+        session/token when a worker runs once per entity. Returns the row or None.
         """
         clauses = ["entity=%s", "revoked = FALSE",
                    "(expires_at IS NULL OR expires_at > NOW())"]

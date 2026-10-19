@@ -10,7 +10,7 @@ NEVER composes the graph (R-01); it only fills the fixed IntakeSchema.
 
 ADDITIVE + behind the per-tenant ``intake.structured`` flag (404 when OFF —
 mirrors ``teams.publish_gate``), leaving every existing analyze→propose→activate
-path untouched. Endpoints (``/v1/teams/{session_id}/intake*``): ``POST /intake``
+path untouched. Endpoints (``/teach/{session_id}/intake*``): ``POST /intake``
 (extract+map+persist), ``POST /intake/confirm`` (merge overrides+build), ``GET
 /intake`` (restore SoT), ``POST /intake/sample-columns`` (detect columns), ``POST
 /intake/dry-run`` (R-06 per-op dry-run + R-10 golden diff). Heavy lifting lives in
@@ -56,13 +56,13 @@ from ._teams_helpers import (
     _record_audit,
 )
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
-router = APIRouter(prefix="/v1/teams", tags=["teams-intake"])
+router = APIRouter(prefix="/teach", tags=["teach-intake"])
 
 # Read-side handlers (GET /intake, POST /intake/sample-columns) live in
 # ._intake_routes_read; sub-routers keep this route in the thin lane. Mounting
-# the sub-router keeps the public paths UNCHANGED (same /v1/teams prefix + tags).
+# the sub-router keeps the public paths UNCHANGED (same /teach prefix + tags).
 router.include_router(read_router)
 router.include_router(test_input_router)
 router.include_router(dry_run_router)
@@ -243,7 +243,7 @@ async def confirm_intake(
 
     # Build the WorkflowDefinition from the user's (grounded) intake via the generic
     # deterministic builder. Correctness comes from the user editing the auto-proposed team
-    # via the per-agent Đặc tả form + dry-run/golden-gate, NOT a per-case composer (arch-conformance §1).
+    # via the per-skill Đặc tả form + dry-run/golden-gate, NOT a per-case composer (arch-conformance §1).
     from services.runtime.ai.intake_builder import build_from_mapped
 
     try:
@@ -324,7 +324,7 @@ async def confirm_intake(
     # absent column surfaces as a BLOCKING COLUMN_NOT_IN_SAMPLE issue (the contract gate
     # used to defer that to a dry-run a fetch team never runs).
     known_cols = _known_sample_columns(new_spec)  # imported at module top (RC-1 grounding)
-    # Issue-1: scrub the technical ``where`` (op/agent id path) off readiness; persist it too.
+    # Issue-1: scrub the technical ``where`` (op/skill id path) off readiness; persist it too.
     readiness = _user_facing_readiness(_readiness_checklist(definition, known_cols))
     new_spec["definition"] = definition
     # Belt-and-braces: the string-form blocker (idempotent vs the structured one above) so
@@ -333,7 +333,7 @@ async def confirm_intake(
     new_spec["readiness"] = readiness
 
     # Root-cause wiring: an intake-built definition must become DIRECTLY activatable.
-    # ``/activate`` reads current_graph + agent_specs + team_proposal (none of which the
+    # ``/activate`` reads current_graph + skill_specs + team_proposal (none of which the
     # intake flow set before), so without this an intake team could be dry-run but never
     # activated AS BUILT (activate 409'd NO_GRAPH; the FE fell through to propose which
     # re-ran the LLM and discarded the deterministic definition). Persist the three

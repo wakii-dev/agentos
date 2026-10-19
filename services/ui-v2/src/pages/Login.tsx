@@ -5,6 +5,32 @@ import { ApiError } from "@/lib/http";
 import { FileCheck2, ShieldCheck, Workflow } from "lucide-react";
 import { Button, Field, TextInput, ErrorNote } from "@/components/ui";
 
+/**
+ * Trạng thái lỗi của `POST /bff/auth/login` → chữ cho người dùng.
+ *
+ * T-36 (ADR-0068) đổi phía trả lời: không còn core trả `{access_token}` mà là
+ * **BFF** trả cookie + hồ sơ, với bộ trạng thái riêng
+ * (`services/bff/src/authRoutes.ts`). Mỗi nhóm cần một chỉ dẫn **làm được**:
+ *
+ *   • 401 `invalid_credentials` → người dùng sửa được (nhập lại).
+ *   • 403 `forbidden` → kiểm `Origin` của BFF chặn: trang đang mở từ gốc khác
+ *     (tab cũ, proxy lạ). Thử lại y nguyên sẽ fail tiếp ⇒ bảo tải lại trang,
+ *     đừng bảo "thử lại sau".
+ *   • 502/503 → core hoặc store phiên chưa sẵn sàng; chờ rồi thử lại là đúng.
+ *   • còn lại (mạng chết, 500) → câu chung.
+ *
+ * Không hiển thị `reason` thô: nó là chẩn đoán cho log, không phải chỉ dẫn cho
+ * người dùng (và là bề mặt rò thông tin không cần thiết).
+ */
+export function loginErrorMessage(err: unknown): string {
+  if (!(err instanceof ApiError)) return "Không kết nối được hệ thống đăng nhập. Kiểm tra mạng rồi thử lại.";
+  if (err.status === 401) return "Sai tài khoản hoặc mật khẩu.";
+  if (err.status === 400) return "Nhập đủ tài khoản và mật khẩu.";
+  if (err.status === 403) return "Yêu cầu đăng nhập bị từ chối. Tải lại trang rồi thử lại.";
+  if (err.status === 502 || err.status === 503) return "Hệ thống đăng nhập tạm thời không sẵn sàng. Thử lại sau ít phút.";
+  return "Đăng nhập thất bại. Thử lại sau.";
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -22,10 +48,7 @@ export function LoginPage() {
       const next = params.get("next") || "/workflows";
       navigate(next, { replace: true });
     } catch (err) {
-      const msg = err instanceof ApiError && err.status === 401
-        ? "Sai tài khoản hoặc mật khẩu."
-        : "Đăng nhập thất bại. Thử lại sau.";
-      setError(msg);
+      setError(loginErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -41,11 +64,11 @@ export function LoginPage() {
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-accent/35 blur-3xl" aria-hidden="true" />
           <div className="pointer-events-none absolute -bottom-24 left-16 h-56 w-56 rounded-full bg-domain-operations/25 blur-3xl" aria-hidden="true" />
           <div className="relative flex h-full min-h-80 flex-col">
-            <div className="flex items-center justify-center gap-3 text-center"><div className="bg-gradient-ai glow-ai grid h-11 w-11 place-items-center rounded-xl font-bold">A</div><div className="text-2xl font-bold tracking-[-0.03em] text-on-ai drop-shadow-[0_0_14px_rgba(32,199,217,0.32)]">AgentOps</div></div>
+            <div className="flex items-center justify-center gap-3 text-center"><div className="bg-gradient-ai glow-ai grid h-11 w-11 place-items-center rounded-xl font-bold">A</div><div className="text-2xl font-bold tracking-[-0.03em] text-on-ai drop-shadow-[0_0_14px_rgba(32,199,217,0.32)]">AgentOS</div></div>
             <div className="my-auto py-10">
-              <h1 className="text-center text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl"><span className="text-gradient-ai ao-shimmer">Trợ lý tự động hóa</span></h1>
+              <h1 className="text-center text-3xl font-semibold leading-tight tracking-[-0.035em] sm:text-4xl"><span className="text-gradient-ai ao-shimmer">Nhân viên số tự động hóa</span></h1>
               <div className="mt-8 grid gap-3">
-                <Benefit icon={Workflow} text="Quy trình nhất quán qua mỗi lần chạy" />
+                <Benefit icon={Workflow} text="Quy trình nhất quán qua mỗi ca làm" />
                 <Benefit icon={FileCheck2} text="Kết quả có thể kiểm tra và đối chiếu" />
                 <Benefit icon={ShieldCheck} text="Dữ liệu và phiên đăng nhập được bảo vệ" />
               </div>

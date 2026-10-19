@@ -2,7 +2,7 @@
 
 ``POST /intake/confirm`` persists ``current_graph`` through ``session_blobs_from_definition``;
 ``POST /activate`` recompiles it with ``spec_workflow.build_workflow_definition``. A gate step
-has no agent spec, so the bridge used to stamp it ``stepType: "transform"`` — activate then
+has no skill spec, so the bridge used to stamp it ``stepType: "transform"`` — activate then
 compiled it to a ``noop`` and the published workflow ran straight past the approval (seen on
 ci: the overtime team's ``gate_exceptions`` let the report out with 11 unconfirmed exceptions).
 """
@@ -23,7 +23,7 @@ DEFINITION = {
 def _published_steps() -> dict[str, dict]:
     blobs = session_blobs_from_definition(DEFINITION, analysis_hash=None)
     published = build_workflow_definition(
-        blobs["current_graph"], blobs["agent_specs"], workflow_id="wf_test", name="Tăng ca",
+        blobs["current_graph"], blobs["skill_specs"], workflow_id="wf_test", name="Tăng ca",
     )
     return {step["id"]: step for step in published["steps"]}
 

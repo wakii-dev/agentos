@@ -130,7 +130,7 @@ def test_templates_reset_deletes_override(client):
 
 
 def test_test_send_with_disabled_returns_not_sent(client, monkeypatch):
-    monkeypatch.setenv("AGENTOPS_FPTCHAT_ENABLED", "false")
+    monkeypatch.setenv("AGENTOS_FPTCHAT_ENABLED", "false")
     resp = client.post(
         "/notifications/test-send",
         json={"recipient": "user@test.com", "event_type": "custom", "data": {"msg": "hi"}},

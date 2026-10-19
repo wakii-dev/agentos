@@ -6,9 +6,9 @@ surfaces the runtime resolves a portal login through kept pointing at the dead
 session and the run failed "no bound login session" even after the user logged
 back in:
 
-  1. agent_recordings.session_ref   (recording-first, priority 1)
+  1. skill_recordings.session_ref   (recording-first, priority 1)
   2. workflow_session_bindings       (workflow-scoped, priority 2)
-  3. session_agent_binding           (legacy global,   priority 3)
+  3. session_worker_binding           (legacy global,   priority 3)
 
 inherit_bindings moves ALL rows keyed by the OLD session key onto the NEW key in
 one transaction (generic Session-component fix — sweeps by session key, not
@@ -34,7 +34,7 @@ from services.runtime.session_preflight import browser_recording_bindings
 
 _TENANT = "fptshop"
 _OWNER = "finance.lead"
-_AGENT = "report_frt_portal"
+_WORKER = "report_frt_portal"
 _OTHER_TENANT = "other_co"
 _REC = "rec_inherit_1"
 
@@ -134,55 +134,61 @@ def _seed_session(
         )
 
 
-def _seed_agent(store, agent_id=_AGENT):
+def _seed_worker(store, worker_id=_WORKER):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, archetype, status) "
-            "VALUES (?,'fetch','active') ON CONFLICT (agent_id) DO NOTHING",
-            (agent_id,),
+            "INSERT INTO workers (worker_id, status) VALUES (?, 'active') ON CONFLICT (worker_id) DO NOTHING",
+            (worker_id,),
         )
 
 
-def _seed_recording(store, *, recording_id=_REC, agent_id=_AGENT, tenant=_TENANT, session_ref, version=1):
-    _seed_agent(store, agent_id)
+def _seed_recording(store, *, recording_id=_REC, worker_id=_WORKER, tenant=_TENANT, session_ref, version=1):
+    _seed_worker(store, worker_id)
     with store._conn() as c:
+        # v3: skill_recordings.skill_id → skills(id); seed the FK parent.
         store._exec(
             c,
-            "INSERT INTO agent_recordings "
-            "(id, agent_id, tenant_id, version, recorded_steps, recorded_at, "
+            "INSERT INTO skills (id, tenant_id, skill_type, name) "
+            "VALUES (?, ?, 'fetch', ?) ON CONFLICT (id) DO NOTHING",
+            (worker_id, tenant, worker_id),
+        )
+        store._exec(
+            c,
+            "INSERT INTO skill_recordings "
+            "(id, skill_id, tenant_id, version, recorded_steps, recorded_at, "
             "recorded_by, status, session_ref) VALUES (?,?,?,?,?,?,?,?,?) "
-            "ON CONFLICT (agent_id, version) DO NOTHING",
-            (recording_id, agent_id, tenant, version, store._json([]),
+            "ON CONFLICT (skill_id, version) DO NOTHING",
+            (recording_id, worker_id, tenant, version, store._json([]),
              store._now(), "test", "active", session_ref),
         )
 
 
-def _seed_global_binding(store, *, key, agent_id=_AGENT):
+def _seed_global_binding(store, *, key, worker_id=_WORKER):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO session_agent_binding (session_key, agent_id, bound_by) "
-            "VALUES (?,?,?) ON CONFLICT (session_key, agent_id) DO NOTHING",
-            (key, agent_id, "test"),
+            "INSERT INTO session_worker_binding (session_key, worker_id, bound_by) "
+            "VALUES (?,?,?) ON CONFLICT (session_key, worker_id) DO NOTHING",
+            (key, worker_id, "test"),
         )
 
 
-def _seed_wsb(store, *, workflow_id, agent_id=_AGENT, session_key, tenant=_TENANT, recording_id=_REC):
+def _seed_wsb(store, *, workflow_id, worker_id=_WORKER, session_key, tenant=_TENANT, recording_id=_REC):
     with store._conn() as c:
         store._exec(
             c,
             "INSERT INTO workflow_session_bindings "
-            "(tenant_id, workflow_id, agent_id, recording_id, session_key, scope) "
+            "(tenant_id, workflow_id, worker_id, recording_id, session_key, scope) "
             "VALUES (?,?,?,?,?, 'published')",
-            (tenant, workflow_id, agent_id, recording_id, session_key),
+            (tenant, workflow_id, worker_id, recording_id, session_key),
         )
 
 
 def _recording_session_ref(store, recording_id=_REC):
     with store._conn() as c:
         row = store._fetchone(
-            c, "SELECT session_ref FROM agent_recordings WHERE id=?", (recording_id,))
+            c, "SELECT session_ref FROM skill_recordings WHERE id=?", (recording_id,))
     return (store._row(row) or {}).get("session_ref") if row else None
 
 
@@ -194,19 +200,19 @@ def _wsb_session_key(store, workflow_id):
     return (store._row(row) or {}).get("session_key") if row else None
 
 
-def _global_binding_keys(store, agent_id=_AGENT):
+def _global_binding_keys(store, worker_id=_WORKER):
     with store._conn() as c:
         rows = store._fetchall(
-            c, "SELECT session_key FROM session_agent_binding WHERE agent_id=?", (agent_id,))
+            c, "SELECT session_key FROM session_worker_binding WHERE worker_id=?", (worker_id,))
     return sorted((store._row(r) or {}).get("session_key") for r in rows)
 
 
-def _browser_defn(agent_id=_AGENT, recording_id=_REC):
+def _browser_defn(worker_id=_WORKER, recording_id=_REC):
     return {
         "steps": [{
             "type": "ai_generated",
-            "config": {"agent_spec": {
-                "agent_id": agent_id,
+            "config": {"skill_spec": {
+                "skill_id": worker_id,
                 "operations": [{
                     "kind": "fetch",
                     "params": {"source": "recording",
@@ -249,13 +255,13 @@ class TestInheritSurfaces:
         store = pg_store
         _seed_session(store, key="sess_old", revoked=True)
         _seed_session(store, key="sess_new")
-        _seed_agent(store)
+        _seed_worker(store)
         _seed_global_binding(store, key="sess_old")
 
         counts = _real_vault(store).inherit_bindings("sess_old", "sess_new", tenant_id=_TENANT)
 
         assert _global_binding_keys(store) == ["sess_new"]
-        assert counts["agent_bindings"] == 1
+        assert counts["worker_bindings"] == 1
 
 
 class TestInheritEndToEnd:
@@ -273,10 +279,10 @@ class TestInheritEndToEnd:
 
         # Priority 2: workflow-scoped resolve now returns the fresh session.
         assert resolve_scoped_session(
-            store, workflow_id="wf_e2e", agent_id=_AGENT, tenant_id=_TENANT) == "sess_new"
-        # Priority 1: recording-first bindings map the fresh session to the agent.
+            store, workflow_id="wf_e2e", worker_id=_WORKER, tenant_id=_TENANT) == "sess_new"
+        # Priority 1: recording-first bindings map the fresh session to the worker.
         out = browser_recording_bindings(store, _browser_defn(), _TENANT, workflow_id="wf_e2e")
-        assert out == {"sess_new": _AGENT}
+        assert out == {"sess_new": _WORKER}
 
 
 class TestInheritSafety:
@@ -287,7 +293,7 @@ class TestInheritSafety:
         _seed_session(store, key="sess_old", revoked=True)
         _seed_session(store, key="sess_new")
         # A DIFFERENT tenant's recording also points at sess_old — must NOT move.
-        _seed_recording(store, recording_id="rec_other", agent_id="agent_other",
+        _seed_recording(store, recording_id="rec_other", worker_id="worker_other",
                         tenant=_OTHER_TENANT, session_ref="sess_old")
 
         _real_vault(store).inherit_bindings("sess_old", "sess_new", tenant_id=_TENANT)
@@ -298,8 +304,8 @@ class TestInheritSafety:
         store = pg_store
         _seed_session(store, key="sess_old", revoked=True)
         _seed_session(store, key="sess_new")
-        _seed_agent(store)
-        # New key already carries a binding for the same agent (idempotent re-run
+        _seed_worker(store)
+        # New key already carries a binding for the same worker (idempotent re-run
         # or a prior partial inherit) — INSERT ... ON CONFLICT must not raise.
         _seed_global_binding(store, key="sess_old")
         _seed_global_binding(store, key="sess_new")
@@ -466,7 +472,7 @@ class TestSupersedeAtomicOnRealVault:
         winner = next(o for o in outcomes if o.code is SupersedeCode.SUCCESS)
         conflict = next(o for o in outcomes if o.code is SupersedeCode.RESOURCE_CONFLICT)
         assert winner.counts == {
-            "recordings": 1, "workflow_bindings": 1, "agent_bindings": 1
+            "recordings": 1, "workflow_bindings": 1, "worker_bindings": 1
         }
         assert conflict.loser_retired is True
         assert self._session_row(store, "sess_old")["revoked"] is True

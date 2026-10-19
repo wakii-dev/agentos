@@ -51,27 +51,54 @@ class _MeteredS3Client:
         return wrapped
 
 
-def get_s3_client():
-    """S3 client using internal endpoint (pod-to-pod or localhost)."""
+# boto3>=1.36 defaults to flexible (streaming CRC/SHA256) checksums that
+# S3-compatible stores (FPT cloud S3, MinIO) reject — PutObject fails with
+# XAmzContentSHA256Mismatch. "when_required" restores the pre-1.36 behaviour
+# (checksum only when the operation itself requires it), keeping us portable across
+# non-AWS object stores. (Env override: AWS_REQUEST_CHECKSUM_CALCULATION.)
+# ONE definition, shared by every factory below — it used to be copy-pasted per
+# factory and a third copy had grown in services/runtime/etl_v2/objects.py.
+_PORTABLE_CHECKSUMS: dict[str, str] = {
+    "request_checksum_calculation": "when_required",
+    "response_checksum_validation": "when_required",
+}
+
+
+def get_s3_client_for(
+    endpoint: str,
+    access_key: str | None,
+    secret_key: str | None,
+    region: str = "us-east-1",
+):
+    """S3 client for an EXPLICITLY supplied endpoint + credential pair.
+
+    Same metering proxy and same non-AWS checksum portability as
+    :func:`get_s3_client`, but it reads NOTHING from ``settings`` — the caller owns
+    the coordinates. That is what the v2→v3 ETL needs (ADR-0069 §4.4): it talks to
+    the *source* store with ``AGENTOS_ETL_SOURCE_S3_*`` credentials while the
+    destination keeps using the settings-bound client, so a long-lived v3 process can
+    never pick up v2 credentials and "copy" can never degenerate into "copy onto
+    itself". Added for the ETL integration request rather than letting that module
+    keep its own boto3 call (rules.md §6.4: one gateway).
+    """
     import boto3
     from botocore.config import Config
     client = boto3.client(
         "s3",
-        endpoint_url=settings.s3_endpoint,
-        aws_access_key_id=settings.s3_access_key,
-        aws_secret_access_key=settings.s3_secret_key,
-        region_name="us-east-1",
-        # boto3>=1.36 defaults to flexible (streaming CRC/SHA256) checksums that
-        # S3-compatible stores (FPT cloud S3, MinIO) reject — PutObject fails with
-        # XAmzContentSHA256Mismatch. "when_required" restores the pre-1.36 behaviour
-        # (checksum only when the operation itself requires it), keeping us portable
-        # across non-AWS object stores. (Env override: AWS_REQUEST_CHECKSUM_CALCULATION.)
-        config=Config(
-            request_checksum_calculation="when_required",
-            response_checksum_validation="when_required",
-        ),
+        endpoint_url=endpoint,
+        aws_access_key_id=access_key,
+        aws_secret_access_key=secret_key,
+        region_name=region,
+        config=Config(**_PORTABLE_CHECKSUMS),
     )
     return _MeteredS3Client(client)
+
+
+def get_s3_client():
+    """S3 client using internal endpoint (pod-to-pod or localhost)."""
+    return get_s3_client_for(
+        settings.s3_endpoint, settings.s3_access_key, settings.s3_secret_key
+    )
 
 
 def get_s3_presign_client():
@@ -84,12 +111,13 @@ def get_s3_presign_client():
         aws_access_key_id=settings.s3_access_key,
         aws_secret_access_key=settings.s3_secret_key,
         region_name="us-east-1",
-        # Same non-AWS-store checksum portability as get_s3_client (see note there).
+        # Presigning needs its OWN signature/addressing config, so this factory keeps
+        # a separate Config() — but the checksum portability flags come from the one
+        # shared mapping above (same note as get_s3_client).
         config=Config(
             signature_version="s3v4",
             s3={"addressing_style": "path"},
-            request_checksum_calculation="when_required",
-            response_checksum_validation="when_required",
+            **_PORTABLE_CHECKSUMS,
         ),
     )
     return _MeteredS3Client(client)

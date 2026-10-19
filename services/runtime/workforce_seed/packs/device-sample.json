@@ -1,0 +1,140 @@
+{
+  "pack_id": "device-sample",
+  "pack_version": "1.0.0",
+  "tenant_id": "fptshop",
+  "_comment": [
+    "A process with ONE step on the person's own machine and ONE step on the server —",
+    "the reference declaration of `placement: device` (spec v3-device-execution O-3).",
+    "",
+    "WHY A PACK AND NOT A FIXTURE IN services/tests: the pack loader is the only way a",
+    "definition enters the platform (`workforce_seed/loader.py::seed_worker_pack`), so a",
+    "sample that goes through it is proof that the shape is installable, idempotent and",
+    "passes the seed-time governance gate — a test fixture would prove none of that.",
+    "",
+    "WHY THE NAME IS GENERIC: rules §3.2 — a production composition artefact may not be",
+    "named after a use case. This pack is the shape of a machine step, not 'the CQT",
+    "process'; the portal, the folder and the file name all come from the pack's inputs,",
+    "so the same shape serves every portal a tenant works with.",
+    "",
+    "HOW A MACHINE STEP IS DECLARED (the whole answer):",
+    "  { \"type\": \"activity\", \"activity\": \"edge_dispatch\", \"inputs\": { \"kind\": … } }",
+    "`placement: device` is NOT a new step type (AD-11): the closed step vocabulary is",
+    "untouched and the placement is carried by the activity name, exactly as `mcp_call`",
+    "carries 'this step talks to an MCP server'. `kind` must be one of the five in",
+    "contracts/schemas/edge-job.schema.json — there is deliberately no `op`, because no",
+    "interpreter runs on a user's machine (B 2026-10-14 §3).",
+    "",
+    "HOW IT WAITS, AND WHY max_attempts IS 0:",
+    "`edge_dispatch` raises `EdgeStepWaiting` when the laptop is closed or a portal asks",
+    "for an OTP; Temporal then re-runs the activity, which finds the SAME `edge_jobs` row",
+    "((run_id, step_id) is UNIQUE) and keeps waiting. So 'the laptop was off at 07:00 and",
+    "came back at 09:00' needs no workflow change at all — only a retry policy generous",
+    "enough to span it, which is DATA, right here. `max_attempts: 0` is Temporal's",
+    "'unlimited'; the default 3 is about ninety minutes and would abandon an overnight",
+    "schedule (O-5). Steps already finished are NOT re-run: they are completed activities",
+    "in the workflow's own history.",
+    "",
+    "WHOSE MACHINE: never stated here. The job goes to a machine of the person the shift",
+    "acts for — the schedule's creator for a scheduled firing, `runs.initiator` for a",
+    "manual one (`session_runner_gate.resolve_run_actor`). A definition cannot name",
+    "somebody else's laptop, which is the whole of BYOT."
+  ],
+  "worker": {
+    "worker_id": "wk_device_sample_v1",
+    "display_name": "An Lấy Tệp Máy",
+    "description": "Nhân viên số lấy tệp từ một cổng cần đăng nhập trên chính máy của người dùng, rồi chuyển tiếp cho bước xử lý trên server.",
+    "owner_role": "finance.lead",
+    "visibility": "tenant",
+    "workplace": "cluster",
+    "delegation_level": 2,
+    "status": "active",
+    "risk_level": "normal",
+    "version": "1.0.0"
+  },
+  "workflow": {
+    "id": "wf_device_sample",
+    "name": "Lấy tệp trên máy rồi xử lý trên server",
+    "description": "Bước 1 chạy trên máy người dùng (phiên đăng nhập của chính họ, có OTP cũng được); bước 2 chạy trên server với tệp vừa lấy.",
+    "domain": "finance",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "status": "published",
+    "owner_role": "finance.lead",
+    "definition": {
+      "workflow_id": "wf_device_sample",
+      "name": "Lấy tệp trên máy rồi xử lý trên server",
+      "domain": "finance",
+      "tenant_timezone": "Asia/Ho_Chi_Minh",
+      "inputs": [
+        {
+          "name": "file_name",
+          "type": "text",
+          "label": "Tên tệp cần lấy",
+          "required": true,
+          "advanced": false,
+          "max_length": 160,
+          "note": "Tên tệp trong thư mục đã được cấp quyền trên máy. Chỉ là TÊN — đường dẫn do policy pack quyết định, nội dung web không mở rộng được phạm vi."
+        },
+        {
+          "name": "period_label",
+          "type": "text",
+          "label": "Kỳ báo cáo",
+          "required": false,
+          "advanced": false,
+          "max_length": 32,
+          "default": "",
+          "note": "Chỉ để ghi nhãn kết quả; không ảnh hưởng tới quyền trên máy."
+        }
+      ],
+      "steps": [
+        {
+          "id": "read_file_on_device",
+          "type": "activity",
+          "activity": "edge_dispatch",
+          "title": "Lấy tệp trên máy của tôi",
+          "depends_on": [],
+          "outputs": ["object_key", "sha256", "bytes"],
+          "retry_policy": {
+            "max_attempts": 0,
+            "initial_interval_s": 60,
+            "max_interval_s": 900
+          },
+          "inputs": {
+            "run_id": "${run_id}",
+            "step_id": "read_file_on_device",
+            "kind": "file_read",
+            "path": "${file_name}",
+            "filename": "${file_name}",
+            "content_type": "application/octet-stream",
+            "timeout_s": 43200
+          }
+        },
+        {
+          "id": "record_on_server",
+          "type": "activity",
+          "activity": "noop",
+          "title": "Ghi nhận tệp đã lấy (bước server)",
+          "depends_on": ["read_file_on_device"],
+          "outputs": ["ok"],
+          "inputs": {
+            "run_id": "${run_id}",
+            "step_id": "record_on_server",
+            "object_key": "${read_file_on_device.object_key}",
+            "sha256": "${read_file_on_device.sha256}",
+            "bytes": "${read_file_on_device.bytes}",
+            "period_label": "${period_label}"
+          }
+        }
+      ],
+      "next_steps": [
+        {
+          "id": "device_sample_run",
+          "target": "workflow:wf_device_sample",
+          "label": "Lấy tệp trên máy của tôi",
+          "title": "Lấy tệp trên máy của tôi",
+          "kind": "chip"
+        }
+      ]
+    }
+  }
+}

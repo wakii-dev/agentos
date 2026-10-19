@@ -1,7 +1,7 @@
-"""Spec generator — Capture (agent-fidelity spec, R-02).
+"""Spec generator — Capture (worker-fidelity spec, R-02).
 
 Proves the capture end closes the loop: a requirement analysis becomes a VALIDATED
-agent_spec that the interpreter executes and the contract trial verifies — fully
+skill_spec that the interpreter executes and the contract trial verifies — fully
 deterministic in mock mode (no live LLM).
 """
 
@@ -13,10 +13,10 @@ import pandas as pd
 import pytest
 
 from services.runtime.ai.job_analyzer import analyze_requirement
-from services.runtime.ai.spec_generator import compute_spec_hash, generate_agent_specs
+from services.runtime.ai.spec_generator import compute_spec_hash, generate_skill_specs
 from services.runtime.ai.spec_inference import infer_output_schema as _infer_output_schema
 from services.runtime.specs.trial import contract_trial_runner
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 
 def _analysis() -> dict:
@@ -44,34 +44,34 @@ def _files() -> list[pd.DataFrame]:
 
 class TestGenerate:
     def test_produces_valid_spec(self):
-        res = generate_agent_specs(_analysis(), mock=True)
+        res = generate_skill_specs(_analysis(), mock=True)
         assert res["ok"]
         assert res["rejected"] == []
-        spec = res["data"]["agent_specs"][0]
-        assert validate_agent_spec(spec).ok
+        spec = res["data"]["skill_specs"][0]
+        assert validate_skill_spec(spec).ok
         assert [o["kind"] for o in spec["operations"]] == ["merge", "transform"]
 
     def test_input_ref_chain_wired(self):
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         ops = spec["operations"]
         assert ops[0]["input_ref"] == "cqt_files"           # from data_source
         assert ops[1]["input_ref"] == "op_0_merge.output"   # chained
 
     def test_br_coverage_enforced(self):
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         claimed = set(spec["provenance"]["source_br"])
         covered = {br for c in spec["acceptance_criteria"] for br in c.get("source_br", [])}
         assert claimed and claimed <= covered  # every claimed BR has a covering AC
 
     def test_acceptance_derived_from_dedupe_key(self):
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         ids = {c["id"] for c in spec["acceptance_criteria"]}
         assert "AC-nonnull-txn_id" in ids and "AC-unique-txn_id" in ids
 
     def test_invalid_detailed_op_is_rejected_failclosed(self):
         bad = _analysis()
         bad["detailed_operations"] = [{"kind": "frobnicate", "params_sketch": {}}]
-        res = generate_agent_specs(bad, mock=True)
+        res = generate_skill_specs(bad, mock=True)
         assert not res["ok"]
         assert res["rejected"]  # validation caught it, not emitted
 
@@ -103,19 +103,19 @@ def _analysis_with_schema() -> dict:
 
 
 class TestProvenanceTenant:
-    """generate_agent_specs stamps the tenant of origin into provenance."""
+    """generate_skill_specs stamps the tenant of origin into provenance."""
 
     def test_tenant_stamped_on_mock_path(self):
-        spec = generate_agent_specs(_analysis(), tenant_id="fptshop", mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), tenant_id="fptshop", mock=True)["data"]["skill_specs"][0]
         assert spec["provenance"]["tenant"] == "fptshop"
 
     def test_tenant_empty_string_when_absent(self):
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         assert spec["provenance"]["tenant"] == ""  # present, empty — not missing
 
     def test_tenant_is_part_of_deterministic_hash(self):
-        a = generate_agent_specs(_analysis(), tenant_id="t1", mock=True)["data"]["agent_specs"][0]
-        b = generate_agent_specs(_analysis(), tenant_id="t2", mock=True)["data"]["agent_specs"][0]
+        a = generate_skill_specs(_analysis(), tenant_id="t1", mock=True)["data"]["skill_specs"][0]
+        b = generate_skill_specs(_analysis(), tenant_id="t2", mock=True)["data"]["skill_specs"][0]
         # Different tenant -> different content -> different hash (tenant is covered).
         assert a["code_hash"] != b["code_hash"]
         # …and the stored hash still reproduces from the emitted spec (tenant incl.).
@@ -129,7 +129,7 @@ class TestInferredOutputSchema:
     acceptance.py actually verifies columns/dtypes."""
 
     def test_schema_inferred_from_rename_and_cast(self):
-        spec = generate_agent_specs(_analysis_with_schema(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis_with_schema(), mock=True)["data"]["skill_specs"][0]
         schema = spec["outputs"][0].get("schema")
         assert schema is not None, "assembler must infer an output schema"
         # code = cast-pinned source ma_gd renamed -> string (GUARANTEED, not a bare
@@ -154,7 +154,7 @@ class TestInferredOutputSchema:
                 ]}},
             ],
         }
-        spec = generate_agent_specs(analysis, mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(analysis, mock=True)["data"]["skill_specs"][0]
         schema = spec["outputs"][0].get("schema")
         assert schema == {"amount": "decimal(18,2)"}, schema  # 'code' NOT declared
         # And it must not false-fail when the rename source is absent at runtime.
@@ -183,7 +183,7 @@ class TestInferredOutputSchema:
                 {"kind": "report", "params_sketch": {"format": "csv", "columns": ["txn_id"]}},
             ],
         }
-        spec = generate_agent_specs(analysis, mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(analysis, mock=True)["data"]["skill_specs"][0]
         # report keeps only txn_id: 'amount' (cast-pinned) is dropped, txn_id is
         # the GUARANTEED report column -> declared 'any'.
         assert spec["outputs"][0].get("schema") == {"txn_id": "any"}, spec["outputs"][0]
@@ -199,7 +199,7 @@ class TestInferredOutputSchema:
         # reaching acceptance carries it. The _analysis() chain is
         # merge(dedupe txn_id) -> transform(drop_rows); txn_id is declared 'any'
         # (dtype unknown) and the real trial proves AC-schema is a true pass.
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         assert spec["outputs"][0].get("schema") == {"txn_id": "any"}, spec["outputs"][0]
         report = asyncio.run(contract_trial_runner(spec, {"cqt_files": _files()}))
         by_id = {c["id"]: c["passed"] for c in report["acceptance"]}
@@ -207,7 +207,7 @@ class TestInferredOutputSchema:
         assert by_id["AC-schema"] is True, report["acceptance"]  # declared col survives
 
     def test_ac_schema_passes_for_clean_output(self):
-        spec = generate_agent_specs(_analysis_with_schema(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis_with_schema(), mock=True)["data"]["skill_specs"][0]
         # ma_gd cast to string then renamed 'code'; amount cast to numeric -> both
         # declared dtypes hold (cast forces them) -> real pass.
         inputs = {"ledger": pd.DataFrame({"ma_gd": ["A", "B"], "amount": ["10.0", "20.0"]})}
@@ -219,7 +219,7 @@ class TestInferredOutputSchema:
         # LOAD-BEARING FALSE (reachable in the sound model): hand a spec whose
         # declared output table never materialises the declared column -> AC-schema
         # FAILS honestly (it is a true contract violation, not a silent green).
-        spec = generate_agent_specs(_analysis_with_schema(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis_with_schema(), mock=True)["data"]["skill_specs"][0]
         # Surgically declare an extra column the operations do NOT produce; the
         # interpreter output lacks it, so the always-present AC-schema must fail.
         spec["outputs"][0]["schema"]["ghost_total"] = "decimal(18,2)"
@@ -250,7 +250,7 @@ class TestInferredOutputSchema:
                 }},
             ],
         }
-        spec = generate_agent_specs(analysis, mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(analysis, mock=True)["data"]["skill_specs"][0]
         assert spec["outputs"][0].get("schema") == {"map_id": "any", "total_amount": "any"}, \
             spec["outputs"][0]
         inputs = {"ledger": pd.DataFrame(
@@ -265,10 +265,10 @@ class TestInferredOutputSchema:
         # SOUNDNESS (T-B1, merge mode=join rule): a join GUARANTEES every join_key
         # column survives (merge.py raises if a join key is absent from an input),
         # so it is declared as 'any'. A two-input join is built directly (the mock
-        # composer routes one source for a single-agent analysis) and run through
+        # composer routes one source for a single-worker analysis) and run through
         # the SAME interpreter; the join_key 'k' survives -> AC-schema is a true pass.
         spec = {
-            "agent_id": "j", "name": "J", "archetype": "transform", "version": 1,
+            "skill_id": "j", "name": "J", "skill_type": "transform", "version": 1,
             "mission": "join two tables",
             "inputs": [{"name": "a", "type": "table", "source": "user"},
                        {"name": "b", "type": "table", "source": "user"}],
@@ -301,7 +301,7 @@ class TestInferredOutputSchema:
     def test_extra_passthrough_column_does_not_false_fail(self):
         # SUBSET check: an undeclared passthrough column ('note') in the output must
         # NOT break AC-schema (we declare only confident cols; extras are ignored).
-        spec = generate_agent_specs(_analysis_with_schema(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis_with_schema(), mock=True)["data"]["skill_specs"][0]
         assert "note" not in spec["outputs"][0]["schema"]
         inputs = {"ledger": pd.DataFrame(
             {"ma_gd": ["A", "B"], "amount": ["10.0", "20.0"], "note": ["x", "y"]}
@@ -313,7 +313,7 @@ class TestInferredOutputSchema:
 
 class TestFullLoop:
     def test_generate_execute_verify(self):
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         trial = asyncio.run(contract_trial_runner(spec, {"cqt_files": _files()}))
         assert trial["status"] == "pass", trial["output_summary"]
         by_id = {c["id"]: c["passed"] for c in trial["acceptance"]}
@@ -326,21 +326,21 @@ class TestFullLoop:
         assert analyzed["ok"]
         analysis = analyzed["data"]["analysis"]
         assert analysis.get("detailed_operations"), "job_analyzer must emit detailed_operations"
-        res = generate_agent_specs(analysis, mock=True)
+        res = generate_skill_specs(analysis, mock=True)
         assert res["ok"]
-        assert all(validate_agent_spec(s).ok for s in res["data"]["agent_specs"])
+        assert all(validate_skill_spec(s).ok for s in res["data"]["skill_specs"])
 
 
-class TestTeamProposalAgents:
-    def test_uses_proposal_agent_identity(self):
-        proposal = {"agents": [{"id": "an_khoa", "name": "An Khoa", "archetype": "transform"}]}
-        spec = generate_agent_specs(_analysis(), proposal, mock=True)["data"]["agent_specs"][0]
-        assert spec["agent_id"] == "an_khoa"
+class TestTeamProposalSkills:
+    def test_uses_proposal_skill_identity(self):
+        proposal = {"skills": [{"id": "an_khoa", "name": "An Khoa", "skill_type": "transform"}]}
+        spec = generate_skill_specs(_analysis(), proposal, mock=True)["data"]["skill_specs"][0]
+        assert spec["skill_id"] == "an_khoa"
         assert spec["name"] == "An Khoa"
 
 
 class TestMultiSource:
-    """Two-source agents must keep BOTH sources — never collapse to data_sources[0]."""
+    """Two-source workers must keep BOTH sources — never collapse to data_sources[0]."""
 
     def _two_source_analysis(self) -> dict:
         return {
@@ -356,7 +356,7 @@ class TestMultiSource:
 
     def _scoped_analysis(self) -> dict:
         # CQT + BCBH are real inputs; HD_Loi is a pipeline-GENERATED output that
-        # must never become an agent input.
+        # must never become a worker input.
         return {
             "domain_detected": "finance", "summary": "Đối soát hóa đơn CQT với BCBH",
             "data_sources": [
@@ -369,53 +369,53 @@ class TestMultiSource:
             "detailed_operations": [],
         }
 
-    def test_each_agent_scoped_to_its_own_source(self):
-        # A transform_cqt agent gets ONLY the CQT source; transform_bcbh gets ONLY
+    def test_each_worker_scoped_to_its_own_source(self):
+        # A transform_cqt worker gets ONLY the CQT source; transform_bcbh gets ONLY
         # BCBH — NOT every source merged into one nonsensical table.
-        proposal = {"agents": [
-            {"id": "agent_03_transform_cqt", "name": "An Khoa", "archetype": "transform"},
-            {"id": "agent_04_transform_bcbh", "name": "An Tuyền", "archetype": "transform"},
+        proposal = {"skills": [
+            {"id": "worker_03_transform_cqt", "name": "An Khoa", "skill_type": "transform"},
+            {"id": "worker_04_transform_bcbh", "name": "An Tuyền", "skill_type": "transform"},
         ]}
-        specs = generate_agent_specs(self._scoped_analysis(), proposal, mock=True)["data"]["agent_specs"]
-        by_id = {s["agent_id"]: s for s in specs}
-        cqt_inputs = [i["name"] for i in by_id["agent_03_transform_cqt"]["inputs"]]
-        bcbh_inputs = [i["name"] for i in by_id["agent_04_transform_bcbh"]["inputs"]]
+        specs = generate_skill_specs(self._scoped_analysis(), proposal, mock=True)["data"]["skill_specs"]
+        by_id = {s["skill_id"]: s for s in specs}
+        cqt_inputs = [i["name"] for i in by_id["worker_03_transform_cqt"]["inputs"]]
+        bcbh_inputs = [i["name"] for i in by_id["worker_04_transform_bcbh"]["inputs"]]
         assert cqt_inputs == ["hdbr_cqt"], cqt_inputs
         assert bcbh_inputs == ["hdbr_bcbh"], bcbh_inputs
 
     def test_explicit_composer_source_binding_overrides_heuristic(self):
-        # The composer declares each agent's sources; the generator must honour that
+        # The composer declares each worker's sources; the generator must honour that
         # explicit binding rather than guessing by id/mission token overlap.
-        from services.runtime.ai.spec_generator import _sources_for_agent
+        from services.runtime.ai.spec_generator import _sources_for_skill
         analysis = {"data_sources": [
             {"name": "CQT portal", "type": "file"},
             {"name": "BI report", "type": "file"},
             {"name": "Ref DB", "type": "database"},
         ]}
-        # a transform agent whose id screams "cqt" but is BOUND to BI → BI wins
-        t = _sources_for_agent(analysis, {"id": "agent_03_transform_cqt", "sources": ["BI report"]}, "transform")
+        # a transform worker whose id screams "cqt" but is BOUND to BI → BI wins
+        t = _sources_for_skill(analysis, {"id": "worker_03_transform_cqt", "sources": ["BI report"]}, "transform")
         assert [s["name"] for s in t] == ["BI report"]
-        # a reconcile agent bound to a non-default pair → exactly that pair
-        r = _sources_for_agent(analysis, {"id": "agent_07_reconcile", "sources": ["CQT portal", "Ref DB"]}, "reconcile")
+        # a reconcile worker bound to a non-default pair → exactly that pair
+        r = _sources_for_skill(analysis, {"id": "worker_07_reconcile", "sources": ["CQT portal", "Ref DB"]}, "reconcile")
         assert [s["name"] for s in r] == ["CQT portal", "Ref DB"]
         # an unmatched binding falls through to the heuristic (never empty)
-        f = _sources_for_agent(analysis, {"id": "agent_x", "sources": ["does-not-exist"]}, "transform")
+        f = _sources_for_skill(analysis, {"id": "worker_x", "sources": ["does-not-exist"]}, "transform")
         assert len(f) == 1
 
     def test_generated_output_source_is_not_an_input(self):
         # The "Sinh ra tự động" source is an OUTPUT — it must not appear as an input
-        # on any agent (the "merge all 6 incl. 2 generated files" bug).
-        proposal = {"agents": [{"id": "agent_07_reconcile", "name": "An Thảo", "archetype": "reconcile"}]}
-        spec = generate_agent_specs(self._scoped_analysis(), proposal, mock=True)["data"]["agent_specs"][0]
+        # on any worker (the "merge all 6 incl. 2 generated files" bug).
+        proposal = {"skills": [{"id": "worker_07_reconcile", "name": "An Thảo", "skill_type": "reconcile"}]}
+        spec = generate_skill_specs(self._scoped_analysis(), proposal, mock=True)["data"]["skill_specs"][0]
         names = {i["name"] for i in spec["inputs"]}
         assert "hd_loi" not in names, names
         # reconcile compares the two REAL file sources
         assert names == {"hdbr_cqt", "hdbr_bcbh"}, names
 
-    def test_reconcile_agent_compares_two_distinct_inputs(self):
-        proposal = {"agents": [{"id": "an_minh", "name": "An Minh", "archetype": "reconcile"}]}
-        spec = generate_agent_specs(self._two_source_analysis(), proposal, mock=True)["data"]["agent_specs"][0]
-        assert validate_agent_spec(spec).ok
+    def test_reconcile_worker_compares_two_distinct_inputs(self):
+        proposal = {"skills": [{"id": "an_minh", "name": "An Minh", "skill_type": "reconcile"}]}
+        spec = generate_skill_specs(self._two_source_analysis(), proposal, mock=True)["data"]["skill_specs"][0]
+        assert validate_skill_spec(spec).ok
         recon = [o for o in spec["operations"] if o["kind"] == "reconcile"]
         assert recon, spec["operations"]
         p = recon[0]["params"]
@@ -430,8 +430,8 @@ class TestMultiSource:
             "data_sources": [{"name": "CQT files", "type": "file", "file_count": 6}],
             "business_rules": [{"id": "BR-06"}], "detailed_operations": [],
         }
-        proposal = {"agents": [{"id": "an_khoa", "name": "An Khoa", "archetype": "transform"}]}
-        spec = generate_agent_specs(analysis, proposal, mock=True)["data"]["agent_specs"][0]
+        proposal = {"skills": [{"id": "an_khoa", "name": "An Khoa", "skill_type": "transform"}]}
+        spec = generate_skill_specs(analysis, proposal, mock=True)["data"]["skill_specs"][0]
         merge = [o for o in spec["operations"] if o["kind"] == "merge"]
         assert merge, spec["operations"]
         assert merge[0]["params"]["expected_parts"] == 6
@@ -440,7 +440,7 @@ class TestMultiSource:
         # left_ref == right_ref compares a source to itself (always reconciles
         # clean) — the validator must reject it so it can never ship silent-green.
         bad = {
-            "agent_id": "x", "name": "x", "archetype": "reconcile", "version": 1,
+            "skill_id": "x", "name": "x", "skill_type": "reconcile", "version": 1,
             "inputs": [{"name": "only_one", "type": "table"}],
             "outputs": [{"name": "out", "type": "table"}],
             "operations": [{"id": "op0", "kind": "reconcile",
@@ -448,7 +448,7 @@ class TestMultiSource:
             "acceptance_criteria": [{"id": "AC-schema", "kind": "output_schema", "expect": "ok"}],
             "provenance": {"source_br": []},
         }
-        res = validate_agent_spec(bad)
+        res = validate_skill_spec(bad)
         assert not res.ok
         assert any("self" in str(e).lower() or "same ref" in str(e) for e in res.errors)
 
@@ -467,7 +467,7 @@ class TestMultiSource:
     def test_reconcile_bad_refs_rejected_by_validator(self):
         # A reconcile whose refs don't resolve must be caught at capture time.
         bad = {
-            "agent_id": "x", "name": "x", "archetype": "reconcile", "version": 1,
+            "skill_id": "x", "name": "x", "skill_type": "reconcile", "version": 1,
             "inputs": [{"name": "only_one", "type": "table"}],
             "outputs": [{"name": "out", "type": "table"}],
             "operations": [{"id": "op0", "kind": "reconcile",
@@ -475,7 +475,7 @@ class TestMultiSource:
             "acceptance_criteria": [{"id": "AC-schema", "kind": "output_schema", "expect": "ok"}],
             "provenance": {"source_br": []},
         }
-        res = validate_agent_spec(bad)
+        res = validate_skill_spec(bad)
         assert not res.ok
         assert any("right_ref" in str(e) for e in res.errors)
 
@@ -497,8 +497,8 @@ class TestLLMPathRedaction:
                 # Model echoes the redacted token back into the mission text.
                 return LLMResponse(
                     text="", model="stub", usage={}, latency_ms=1,
-                    tool_input={"agent_specs": [{
-                        "agent_id": "an_khoa", "name": "An Khoa", "archetype": "transform",
+                    tool_input={"skill_specs": [{
+                        "skill_id": "an_khoa", "name": "An Khoa", "skill_type": "transform",
                         "mission": "Đối soát cho «NAME_1»",
                         "inputs": [{"name": "cqt_files", "type": "file[]", "source": "user"}],
                         "outputs": [{"name": "out", "type": "table"}],
@@ -511,12 +511,12 @@ class TestLLMPathRedaction:
 
         analysis = dict(_analysis())
         analysis["summary"] = "Đối soát cho công ty Nguyễn Văn An"
-        res = generate_agent_specs(analysis, mock=False, llm=StubLLM())
+        res = generate_skill_specs(analysis, mock=False, llm=StubLLM())
         assert res["ok"], res.get("rejected")
         # Identity was masked on the way to the model …
         assert "Nguyễn Văn An" not in captured["user_prompt"]
         # … and restored on the way back (no leftover sentinel).
-        mission = res["data"]["agent_specs"][0]["mission"]
+        mission = res["data"]["skill_specs"][0]["mission"]
         assert "«NAME_1»" not in mission
         assert "Nguyễn Văn An" in mission
 
@@ -525,26 +525,26 @@ class TestDeterministicCodeHash:
     """code_hash is a real, self-excluding, reproducible content hash."""
 
     def test_code_hash_is_real_sha256_not_placeholder(self):
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         assert spec["code_hash"].startswith("sha256:")
         digest = spec["code_hash"].split(":", 1)[1]
         assert len(digest) == 64 and all(c in "0123456789abcdef" for c in digest)
         assert digest != "0" * 64  # placeholder retired
 
     def test_same_analysis_yields_identical_spec_and_hash(self):
-        a = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
-        b = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        a = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
+        b = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         assert a == b                         # byte-for-byte identical spec
         assert a["code_hash"] == b["code_hash"]
 
     def test_hash_matches_compute_spec_hash(self):
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         assert spec["code_hash"] == compute_spec_hash(spec)
 
     def test_hash_excludes_itself_recompute_reproduces(self):
         # Mutating only code_hash must NOT change what compute_spec_hash returns;
         # recomputing on the emitted spec reproduces the stored value.
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         expected = compute_spec_hash(spec)
         tampered = dict(spec)
         tampered["code_hash"] = "sha256:" + "f" * 64
@@ -552,21 +552,21 @@ class TestDeterministicCodeHash:
         assert compute_spec_hash(tampered) == spec["code_hash"]
 
     def test_changing_a_param_changes_the_hash(self):
-        base = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        base = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         changed_analysis = _analysis()
         changed_analysis["detailed_operations"][0]["params_sketch"]["dedupe_key"] = ["other_id"]
-        changed = generate_agent_specs(changed_analysis, mock=True)["data"]["agent_specs"][0]
+        changed = generate_skill_specs(changed_analysis, mock=True)["data"]["skill_specs"][0]
         assert changed["code_hash"] != base["code_hash"]
 
-    def test_changing_agent_identity_changes_the_hash(self):
-        base = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
-        proposal = {"agents": [{"id": "an_khoa", "name": "An Khoa", "archetype": "transform"}]}
-        other = generate_agent_specs(_analysis(), proposal, mock=True)["data"]["agent_specs"][0]
+    def test_changing_skill_identity_changes_the_hash(self):
+        base = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
+        proposal = {"skills": [{"id": "an_khoa", "name": "An Khoa", "skill_type": "transform"}]}
+        other = generate_skill_specs(_analysis(), proposal, mock=True)["data"]["skill_specs"][0]
         assert other["code_hash"] != base["code_hash"]
 
     def test_unicode_canonicalisation_is_stable(self):
         # ensure_ascii=False path: Vietnamese mission must hash reproducibly.
-        a = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        a = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         assert compute_spec_hash(a) == compute_spec_hash(dict(a))
 
     def test_hash_is_key_insertion_order_independent(self):
@@ -582,7 +582,7 @@ class TestDeterministicCodeHash:
         # round-tripped spec MUST reproduce the stored value (Unicode-safe).
         import json
 
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         roundtrip = json.loads(json.dumps(spec, ensure_ascii=False))
         assert compute_spec_hash(roundtrip) == spec["code_hash"]
 
@@ -593,7 +593,7 @@ class TestDeterministicCodeHash:
         import subprocess
         import sys
 
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         in_process = spec["code_hash"]
         code = (
             "import json,sys;"
@@ -610,11 +610,11 @@ class TestDeterministicCodeHash:
         assert out.stdout.strip() == in_process
 
     def test_restamp_is_idempotent(self):
-        # Re-stamping (mock assembler stamps, generate_agent_specs re-stamps) must
+        # Re-stamping (mock assembler stamps, generate_skill_specs re-stamps) must
         # never change the value — code_hash is excluded from its own input.
         from services.runtime.ai.spec_generator import _stamp_spec_hash
 
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         first = spec["code_hash"]
         _stamp_spec_hash(spec)
         _stamp_spec_hash(spec)
@@ -624,7 +624,7 @@ class TestDeterministicCodeHash:
         # Operation ORDER is semantically load-bearing (input_ref chaining), so a
         # different order must yield a different hash — the canonical form is not
         # accidentally order-insensitive for list values.
-        spec = generate_agent_specs(_analysis(), mock=True)["data"]["agent_specs"][0]
+        spec = generate_skill_specs(_analysis(), mock=True)["data"]["skill_specs"][0]
         reordered = dict(spec)
         reordered["operations"] = list(reversed(spec["operations"]))
         assert compute_spec_hash(reordered) != spec["code_hash"]
@@ -643,9 +643,9 @@ def test_unredact_obj_walks_nested_structures():
 
 
 # --- Bug B regression: real analyses often omit detailed_operations; every
-# data-processing agent must still get a valid (skeleton) spec to edit. ---
+# data-processing worker must still get a valid (skeleton) spec to edit. ---
 class TestSkeletonWhenNoDetailedOps:
-    def test_spec_per_agent_from_archetype(self):
+    def test_spec_per_worker_from_skill_type(self):
         analysis = {
             "domain_detected": "finance",
             "data_sources": [{"name": "cqt", "type": "file"}],
@@ -653,34 +653,34 @@ class TestSkeletonWhenNoDetailedOps:
             "summary": "đối soát",
             # NO detailed_operations — the real LLM analyzer may omit them.
         }
-        proposal = {"agents": [
-            {"id": "ag_up", "name": "An Hoàng", "archetype": "form_upload"},
-            {"id": "ag_tf", "name": "An Tuấn", "archetype": "transform"},
-            {"id": "ag_map", "name": "An Khoa", "archetype": "mapping"},
-            {"id": "ag_det", "name": "An Bảo", "archetype": "detect"},
-            {"id": "ag_rep", "name": "An Thu", "archetype": "report"},
-            {"id": "ag_appr", "name": "An Lan", "archetype": "approval"},
+        proposal = {"skills": [
+            {"id": "ag_up", "name": "An Hoàng", "skill_type": "form_upload"},
+            {"id": "ag_tf", "name": "An Tuấn", "skill_type": "transform"},
+            {"id": "ag_map", "name": "An Khoa", "skill_type": "mapping"},
+            {"id": "ag_det", "name": "An Bảo", "skill_type": "detect"},
+            {"id": "ag_rep", "name": "An Thu", "skill_type": "report"},
+            {"id": "ag_appr", "name": "An Lan", "skill_type": "approval"},
         ]}
-        res = generate_agent_specs(analysis, proposal, tenant_id="fptshop", mock=True)
+        res = generate_skill_specs(analysis, proposal, tenant_id="fptshop", mock=True)
         assert res["ok"]
         assert res["rejected"] == []
-        specs = res["data"]["agent_specs"]
-        # 5 processing agents get a spec; the approval agent is skipped.
+        specs = res["data"]["skill_specs"]
+        # 5 processing workers get a spec; the approval worker is skipped.
         assert len(specs) == 5
-        # Synthesis (not a lone dedupe skeleton) respects each agent's role.
-        first_kind = {s["agent_id"]: s["operations"][0]["kind"] for s in specs}
+        # Synthesis (not a lone dedupe skeleton) respects each worker's role.
+        first_kind = {s["skill_id"]: s["operations"][0]["kind"] for s in specs}
         assert first_kind["ag_up"] == "fetch"
         assert first_kind["ag_det"] == "detect"
         assert first_kind["ag_rep"] == "report"
-        # A transform agent over a multi-file source → chain starts with merge + has transform.
-        tf_ops = next(s for s in specs if s["agent_id"] == "ag_tf")["operations"]
+        # A transform worker over a multi-file source → chain starts with merge + has transform.
+        tf_ops = next(s for s in specs if s["skill_id"] == "ag_tf")["operations"]
         tf_kinds = [o["kind"] for o in tf_ops]
         assert "merge" in tf_kinds and "transform" in tf_kinds
         for s in specs:
-            assert validate_agent_spec(s).ok, s["agent_id"]
+            assert validate_skill_spec(s).ok, s["skill_id"]
             assert s["provenance"]["tenant"] == "fptshop"
             # R-02: every synthesised op carries a human-readable description (no silent skeleton).
-            assert all(o.get("description") for o in s["operations"]), s["agent_id"]
+            assert all(o.get("description") for o in s["operations"]), s["skill_id"]
 
 
 class TestOperationDescriptionSchema:
@@ -688,9 +688,9 @@ class TestOperationDescriptionSchema:
 
     def test_op_with_description_and_source_br_validates(self):
         spec = {
-            "agent_id": "p",
+            "skill_id": "p",
             "name": "p",
-            "archetype": "transform",
+            "skill_type": "transform",
             "version": 1,
             "inputs": [{"name": "tbl", "type": "table"}],
             "outputs": [{"name": "out", "type": "table"}],
@@ -705,7 +705,7 @@ class TestOperationDescriptionSchema:
                 }
             ],
         }
-        result = validate_agent_spec(spec)
+        result = validate_skill_spec(spec)
         assert result.ok, [str(e) for e in result.errors]
 
     def test_operation_kinds_schema_allows_description_and_source_br(self):
@@ -723,29 +723,29 @@ class TestOperationDescriptionSchema:
         assert "source_br" in op_props
 
 
-class TestScopedArchetypesGetSpecs:
+class TestScopedSkillTypesGetSpecs:
     """Regression for the 'An Khoa — Đặc tả chưa được tạo' bug.
 
-    Every SCOPED data-processing agent (transform / form_upload / fetch / …) must get a
-    VALID spec from the archetype-aware synthesizer, NOT inherit the whole-team
+    Every SCOPED data-processing worker (transform / form_upload / fetch / …) must get a
+    VALID spec from the skill_type-aware synthesizer, NOT inherit the whole-team
     ``detailed_operations`` chain whose free-form ``params_sketch`` (source as a human
     label, merge key as a string, report format 'Excel (.xlsx)', cast rules without
     ``to_type``, detect checks as ``expr/name``) fails operation_kinds validation — which
-    rejected transform/form_upload agents (no spec generated; 'Tạo lại đặc tả' a no-op).
-    Non-op archetypes (approval/notify) stay spec-less BY DESIGN — skipped, not rejected.
+    rejected transform/form_upload workers (no spec generated; 'Tạo lại đặc tả' a no-op).
+    Non-op skill_types (approval/notify) stay spec-less BY DESIGN — skipped, not rejected.
     """
 
     def _team(self) -> dict:
-        return {"agents": [
-            {"id": "agent_fetch_bi", "name": "An Minh", "archetype": "fetch", "sources": ["Cổng BI"]},
-            {"id": "agent_upload_cqt", "name": "An Linh", "archetype": "form_upload", "sources": ["File CQT"]},
-            {"id": "agent_transform_bi", "name": "An Khoa", "archetype": "transform", "sources": ["Cổng BI"]},
-            {"id": "agent_transform_cqt", "name": "An Tú", "archetype": "transform", "sources": ["File CQT"]},
-            {"id": "agent_reconcile", "name": "An Hà", "archetype": "reconcile", "sources": ["Cổng BI", "File CQT"]},
-            {"id": "agent_detect", "name": "An Phúc", "archetype": "detect", "sources": []},
-            {"id": "agent_report", "name": "An Thảo", "archetype": "report", "sources": []},
-            {"id": "agent_approval", "name": "An Việt", "archetype": "approval", "sources": []},
-            {"id": "agent_notify", "name": "An Châu", "archetype": "notify", "sources": []},
+        return {"skills": [
+            {"id": "worker_fetch_bi", "name": "An Minh", "skill_type": "fetch", "sources": ["Cổng BI"]},
+            {"id": "worker_upload_cqt", "name": "An Linh", "skill_type": "form_upload", "sources": ["File CQT"]},
+            {"id": "worker_transform_bi", "name": "An Khoa", "skill_type": "transform", "sources": ["Cổng BI"]},
+            {"id": "worker_transform_cqt", "name": "An Tú", "skill_type": "transform", "sources": ["File CQT"]},
+            {"id": "worker_reconcile", "name": "An Hà", "skill_type": "reconcile", "sources": ["Cổng BI", "File CQT"]},
+            {"id": "worker_detect", "name": "An Phúc", "skill_type": "detect", "sources": []},
+            {"id": "worker_report", "name": "An Thảo", "skill_type": "report", "sources": []},
+            {"id": "worker_approval", "name": "An Việt", "skill_type": "approval", "sources": []},
+            {"id": "worker_notify", "name": "An Châu", "skill_type": "notify", "sources": []},
         ]}
 
     def _analysis(self) -> dict:
@@ -769,27 +769,27 @@ class TestScopedArchetypesGetSpecs:
             ],
         }
 
-    def test_scoped_data_agents_all_get_valid_specs(self):
-        res = generate_agent_specs(self._analysis(), self._team(), mock=True)
+    def test_scoped_data_workers_all_get_valid_specs(self):
+        res = generate_skill_specs(self._analysis(), self._team(), mock=True)
         assert res["ok"] is True
-        assert res["rejected"] == [], f"no data-processing agent should be rejected: {res['rejected']}"
-        by_id = {s["agent_id"] for s in res["data"]["agent_specs"]}
-        for aid in ("agent_fetch_bi", "agent_upload_cqt", "agent_transform_bi",
-                    "agent_transform_cqt", "agent_reconcile", "agent_detect", "agent_report"):
+        assert res["rejected"] == [], f"no data-processing worker should be rejected: {res['rejected']}"
+        by_id = {s["skill_id"] for s in res["data"]["skill_specs"]}
+        for aid in ("worker_fetch_bi", "worker_upload_cqt", "worker_transform_bi",
+                    "worker_transform_cqt", "worker_reconcile", "worker_detect", "worker_report"):
             assert aid in by_id, f"{aid} must have a generated spec (was rejected before the fix)"
-        # Non-op archetypes are intentionally spec-less — skipped, NOT rejected.
-        assert "agent_approval" not in by_id
-        assert "agent_notify" not in by_id
+        # Non-op skill_types are intentionally spec-less — skipped, NOT rejected.
+        assert "worker_approval" not in by_id
+        assert "worker_notify" not in by_id
         # Defence in depth: every emitted spec re-validates against operation_kinds.
-        for s in res["data"]["agent_specs"]:
-            assert validate_agent_spec(s).ok, f"{s['agent_id']} spec must validate"
+        for s in res["data"]["skill_specs"]:
+            assert validate_skill_spec(s).ok, f"{s['skill_id']} spec must validate"
 
-    def test_transform_agent_is_scoped_not_whole_pipeline(self):
-        """A transform agent gets its OWN normalize chain (transform ops), not the whole
+    def test_transform_worker_is_scoped_not_whole_pipeline(self):
+        """A transform worker gets its OWN normalize chain (transform ops), not the whole
         team's fetch→merge→reconcile→detect→report pipeline."""
-        res = generate_agent_specs(self._analysis(), self._team(), mock=True)
-        spec = next(s for s in res["data"]["agent_specs"] if s["agent_id"] == "agent_transform_bi")
+        res = generate_skill_specs(self._analysis(), self._team(), mock=True)
+        spec = next(s for s in res["data"]["skill_specs"] if s["skill_id"] == "worker_transform_bi")
         kinds = {op["kind"] for op in spec["operations"]}
         assert "transform" in kinds
         assert "reconcile" not in kinds and "report" not in kinds, \
-            "a scoped transform agent must not carry the whole-team reconcile/report ops"
+            "a scoped transform worker must not carry the whole-team reconcile/report ops"

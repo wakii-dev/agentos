@@ -7,8 +7,8 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-HTML = ROOT / "docs/architecture/agentops-technical-architecture.html"
-PDF = ROOT / "docs/architecture/agentops-technical-architecture.pdf"
+HTML = ROOT / "docs/architecture/agentos-technical-architecture.html"
+PDF = ROOT / "docs/architecture/agentos-technical-architecture.pdf"
 
 
 async def main() -> None:
@@ -37,7 +37,7 @@ async def main() -> None:
             footer_template=(
                 '<div style="font-size:8pt;color:#7a8090;width:100%;'
                 'text-align:center;padding:0 15mm">'
-                'AgentOps Platform · Architecture v2.0 — '
+                'AgentOS Platform · Architecture v2.0 — '
                 '<span class="pageNumber"></span> / <span class="totalPages"></span>'
                 "</div>"
             ),

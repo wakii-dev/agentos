@@ -34,9 +34,31 @@ from services.runtime import rbac_permissions_store as rbac_store
 from services.runtime import user_domain_assignments_store
 
 # The exact set of permissions that must be open to any authenticated user.
+# v3 chặng 1 wave 1 added the self-service authoring verbs of the three slices
+# (handoffs workforce-be IR-W1 · skills IR-S3 · lifecycle IR-L1): composing or
+# teaching YOUR OWN digital employee / skill / process is self-service, and the
+# real boundary is row-level ownership + tenant isolation, not this role tuple.
+# Deliberately NOT here: *.publish_wide (approver), *.unarchive + transfer_any
+# (admin-floor), workers.publish (sharing beyond yourself), and intent.* (same
+# _ALL_ROLES default as kb.read but matrix-overridable, so not open_to_all).
 _OPEN_TO_ALL = {
     "teams.list", "recording.manage", "session_vault.read",
     "session_vault.test_run", "uploads.create",
+    # T-2 — digital-employee roster.
+    "workers.read", "workers.write",
+    # T-27 — skills.
+    "skill.read", "skill.create", "skill.edit", "skill.clone", "skill.publish",
+    "skill.deprecate", "skill.delete",
+    # T-28 / T-29 — workflow lifecycle + report-an-error.
+    "workflow.read", "workflow.create", "workflow.edit", "workflow.clone",
+    "workflow.publish", "workflow.deprecate", "workflow.delete",
+    "workflow.transfer", "issue.report", "issue.triage",
+    # v3-device-execution O-1 (ADR-0066 §2, handoff v3-device-be IR-D1): pairing
+    # or retiring YOUR OWN machine is self-service, same posture as the verbs
+    # above — ownership (user_sub) is the boundary, not this role tuple. Its
+    # sibling devices.manage (someone else's machine) is deliberately NOT here:
+    # that one is admin-floor.
+    "devices.link",
 }
 
 

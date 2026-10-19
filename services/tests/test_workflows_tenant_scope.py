@@ -20,8 +20,8 @@ from fastapi.testclient import TestClient
 def app_mod(pg_store):
     """Reload the API app against a real cloned-cluster PostgreSQL DB (PG lane)."""
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)
@@ -85,7 +85,7 @@ class TestWorkflowTenantIsolation:
                 c,
                 "INSERT INTO workflows (id, name, status, tenant_id, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
-                ("legacy_wf_1", "legacy finance", "active", None,
+                ("legacy_wf_1", "legacy finance", "published", None,
                  store._now(), store._now()),
             )
         fptshop = _client_for(app_mod, "finance.lead")
@@ -151,7 +151,7 @@ class TestWorkflowRequiredSessions:
         fptshop = _client_for(app_mod, "finance.lead")
         resp = fptshop.post("/workflows", json={
             "name": "Generic Team WF", "domain": "finance",
-            "definition": {"nodes": [{"id": "n1", "type": "agent"}],
+            "definition": {"nodes": [{"id": "n1", "type": "worker"}],
                            "edges": []},
         })
         wf_id = resp.json()["id"]

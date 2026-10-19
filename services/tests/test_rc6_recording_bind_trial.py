@@ -1,9 +1,9 @@
 """RC-6 — a TAUGHT portal-fetch recording must BIND into the Mode-B (real) trial so it
 REPLAYS, instead of falling back to SIMULATION ("Mô phỏng").
 
-Confirmed shape (live session ts_* / wf_fc501dcd01c5): a fetch agent is taught a real
+Confirmed shape (live session ts_* / wf_fc501dcd01c5): a fetch worker is taught a real
 browser recording (its login is bound at capture; the recording id lives on the
-authoritative ``agents.config_json``), but the team_proposal SNAPSHOT the trial walks
+authoritative ``workers.config_json``), but the team_proposal SNAPSHOT the trial walks
 still carries the ``rec_pending_*`` sentinel on the spec op and an empty
 ``config_draft``. So ``trial_runner.run_real_trial`` (Mode B) →
 ``trial_recording._replay_recording_fetch`` finds NO real recording and the fetch
@@ -15,7 +15,7 @@ The fix REUSES the build/activate/read binding mechanism in the trial path
 + ``recording_bindings_from_proposal`` + ``_resolve_recording_id_for_spec``). This test
 drives it end-to-end through the HTTP trial endpoint on a real PG store:
 
-  * positive — a TAUGHT + bound recording → the fetch agent is EXECUTED/replayed (NOT
+  * positive — a TAUGHT + bound recording → the fetch worker is EXECUTED/replayed (NOT
     simulated, NOT "Mô phỏng"), ``real_pass`` is True, and the replayed frame flows to
     the downstream transform;
   * negative (fail-loud) — the SAME proposal with NO binding stays HONESTLY simulated
@@ -32,9 +32,9 @@ from fastapi.testclient import TestClient
 
 # The live ids/shape (de-identified to the actual structure).
 _REAL_RID = "rec_d48ef865eef7"
-_PENDING_RID = "rec_pending_agent_fetch"
-_FETCH_AGENT = "agent_fetch"
-_CLEAN_AGENT = "agent_clean"
+_PENDING_RID = "rec_pending_worker_fetch"
+_FETCH_SKILL = "skill_fetch"
+_CLEAN_SKILL = "skill_clean"
 _FETCH_OP = "op_fetch"
 # A distinctive replayed frame so the downstream summary unambiguously reflects the
 # REAL fetched data (a synth fixture would carry a different row count).
@@ -45,10 +45,10 @@ _REPLAYED = pd.DataFrame({"amount": [10, 20, 30, 40, 50, 60, 70],
 # ── spec / proposal / graph builders ─────────────────────────────────────────
 
 def _fetch_spec(recording_id: str = _PENDING_RID) -> dict:
-    """An ``agent_fetch`` spec whose recording op carries ``recording_id`` (the pending
+    """An ``skill_fetch`` spec whose recording op carries ``recording_id`` (the pending
     sentinel by default — the bug shape). Output ``raw_rows`` chains to the cleaner."""
     return {
-        "agent_id": _FETCH_AGENT, "name": "An Tải", "archetype": "fetch",
+        "skill_id": _FETCH_SKILL, "name": "An Tải", "skill_type": "fetch",
         "mission": "Phát lại phiên ghi để tải báo cáo",
         "inputs": [], "outputs": [{"name": "raw_rows", "type": "table"}],
         "operations": [{
@@ -67,7 +67,7 @@ def _clean_spec() -> dict:
     """A downstream ``transform`` that consumes the fetch output ``raw_rows`` (a
     pass-through drop_rows so its row count == the fetched count — the data-flow probe)."""
     return {
-        "agent_id": _CLEAN_AGENT, "name": "An Sạch", "archetype": "transform",
+        "skill_id": _CLEAN_SKILL, "name": "An Sạch", "skill_type": "transform",
         "mission": "Bỏ dòng trống",
         "inputs": [{"name": "raw_rows", "type": "table", "source": "user"}],
         "outputs": [{"name": "cleaned", "type": "table"}],
@@ -83,22 +83,22 @@ def _clean_spec() -> dict:
 
 
 def _proposal() -> dict:
-    """The frozen proposal as stored: the fetch agent's spec op holds the PENDING
+    """The frozen proposal as stored: the fetch worker's spec op holds the PENDING
     sentinel and its ``config_draft`` is empty (a recording taught post-propose lives
-    in agents.config_json, never back in this snapshot)."""
-    return {"agents": [
-        {"id": _FETCH_AGENT, "name": "An Tải", "agent_spec": _fetch_spec(),
+    in workers.config_json, never back in this snapshot)."""
+    return {"skills": [
+        {"id": _FETCH_SKILL, "name": "An Tải", "skill_spec": _fetch_spec(),
          "config_draft": {}},
-        {"id": _CLEAN_AGENT, "name": "An Sạch", "agent_spec": _clean_spec(),
+        {"id": _CLEAN_SKILL, "name": "An Sạch", "skill_spec": _clean_spec(),
          "config_draft": {}},
     ]}
 
 
 def _graph() -> dict:
     return {
-        "nodes": [{"id": _FETCH_AGENT, "data": {"label": "An Tải"}},
-                  {"id": _CLEAN_AGENT, "data": {"label": "An Sạch"}}],
-        "edges": [{"source": _FETCH_AGENT, "target": _CLEAN_AGENT}],
+        "nodes": [{"id": _FETCH_SKILL, "data": {"label": "An Tải"}},
+                  {"id": _CLEAN_SKILL, "data": {"label": "An Sạch"}}],
+        "edges": [{"source": _FETCH_SKILL, "target": _CLEAN_SKILL}],
     }
 
 
@@ -108,8 +108,8 @@ def app_mod(pg_store):
     store singleton to the fixture's PgStore (same clone DB), reset the teams session
     store so it re-resolves PG-backed on the same DB, and force dev-auth + LLM mock."""
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         mp.setenv("LLM_MOCK", "1")
         import services.api.app as app_module
         importlib.reload(app_module)
@@ -127,20 +127,18 @@ def _client(app_mod, username: str = "finance.lead") -> TestClient:
     return c
 
 
-def _seed_agent_recording_binding(store, *, recording_id: str = _REAL_RID,
+def _seed_worker_recording_binding(store, *, recording_id: str = _REAL_RID,
                                   tenant: str = "fptshop", session_key: str = "k_bi") -> None:
-    """The authoritative TAUGHT state: the recording id on ``agents.config_json`` (what
-    a teach's PUT /agents/{id}/config writes) + a live ``session_agent_binding`` (bound
+    """The authoritative TAUGHT state: the recording id on ``workers.config_json`` (what
+    a teach's PUT /workers/{id}/config writes) + a live ``session_worker_binding`` (bound
     at capture) so the Mode-B replay resolves the login session."""
     cfg = store._json({"recording_id": recording_id, "access_method": "browser_recording"})
     with store._conn() as c:
         # UPSERT config_json; display_name='' is exempt from the partial CI-unique index.
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, display_name, archetype, config_json, status) "
-            "VALUES (%s, '', 'fetch', %s, 'active') "
-            "ON CONFLICT (agent_id) DO UPDATE SET config_json = EXCLUDED.config_json",
-            (_FETCH_AGENT, cfg),
+            "INSERT INTO workers (worker_id, display_name, config_json, status) VALUES (%s, '', %s, 'active') ON CONFLICT (worker_id) DO UPDATE SET config_json = EXCLUDED.config_json",
+            (_FETCH_SKILL, cfg),
         )
         store._exec(
             c,
@@ -151,10 +149,10 @@ def _seed_agent_recording_binding(store, *, recording_id: str = _REAL_RID,
         )
         store._exec(
             c,
-            "INSERT INTO session_agent_binding (session_key, agent_id, bound_at) "
-            "VALUES (?,?,?) ON CONFLICT (session_key, agent_id) DO UPDATE SET "
+            "INSERT INTO session_worker_binding (session_key, worker_id, bound_at) "
+            "VALUES (?,?,?) ON CONFLICT (session_key, worker_id) DO UPDATE SET "
             "bound_at=EXCLUDED.bound_at",
-            (session_key, _FETCH_AGENT, date(2026, 6, 10)),
+            (session_key, _FETCH_SKILL, date(2026, 6, 10)),
         )
 
 
@@ -166,7 +164,7 @@ def _seed_session(app_mod, *, tenant: str = "fptshop", owner: str = "finance.lea
         session_id,
         team_proposal=_proposal(),
         current_graph=_graph(),
-        agent_specs=[_fetch_spec(), _clean_spec()],
+        skill_specs=[_fetch_spec(), _clean_spec()],
         phase="trial", status="draft",
     )
     return session_id
@@ -178,22 +176,24 @@ def _fake_resolve_factory():
     It is ONLY reached when the binding fix resolved the op to a REAL recording id;
     while the op holds ``rec_pending`` the trial short-circuits to simulated BEFORE this
     is ever called, so the test exercises the BINDING, not a fabricated replay."""
-    async def _fake(agent_spec, fetch, *, run_id, task_id, inputs, store):
+    async def _fake(skill_spec, fetch, *, run_id, task_id, inputs, store):
         return {"fetch_data": {_FETCH_OP: _REPLAYED.copy()}}
     return _fake
 
 
-def _result_for(data: dict, agent_id: str) -> dict:
+def _result_for(data: dict, skill_id: str) -> dict:
+    """Trial results are keyed by the NODE id: the runner emits ``skill_id`` /
+    ``skill_name`` per entry (``ai/trial_runner``), not a roster ``worker_id``."""
     for r in data.get("results") or []:
-        if r.get("agent_id") == agent_id:
+        if r.get("skill_id") == skill_id:
             return r
-    raise AssertionError(f"no trial result for agent {agent_id!r} in {data!r}")
+    raise AssertionError(f"no trial result for skill {skill_id!r} in {data!r}")
 
 
 class TestRC6TrialReplaysTaughtRecording:
     def test_mode_b_trial_replays_taught_recording(self, app_mod, monkeypatch):
         """A TAUGHT + bound recording → the Mode-B trial RESOLVES the pending op to the
-        real recording and REPLAYS it: the fetch agent is EXECUTED (not simulated), the
+        real recording and REPLAYS it: the fetch worker is EXECUTED (not simulated), the
         run is a real green, and the replayed 7-row frame flows to the downstream op."""
         # The browser replay is stubbed (no real Chromium in a unit test); it is only
         # reachable AFTER the binding fix resolves rec_pending → real.
@@ -209,11 +209,11 @@ class TestRC6TrialReplaysTaughtRecording:
 
         probed = alive_sessions(monkeypatch)
         store = app_mod.get_store()
-        _seed_agent_recording_binding(store)
+        _seed_worker_recording_binding(store)
         session_id = _seed_session(app_mod)
 
         client = _client(app_mod)
-        resp = client.post(f"/v1/teams/{session_id}/trial", json={"mode": "real"})
+        resp = client.post(f"/teach/{session_id}/trial", json={"mode": "real"})
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
 
@@ -223,8 +223,8 @@ class TestRC6TrialReplaysTaughtRecording:
         assert data["real_pass"] is True, data
         assert data["overall_status"] == "pass", data
 
-        # The fetch agent REPLAYED — EXECUTED, never simulated / "Mô phỏng".
-        fetch = _result_for(data, _FETCH_AGENT)
+        # The fetch worker REPLAYED — EXECUTED, never simulated / "Mô phỏng".
+        fetch = _result_for(data, _FETCH_SKILL)
         assert fetch["mode"] == "executed", fetch
         assert fetch["status"] != "simulated", fetch
         assert "Mô phỏng" not in (fetch.get("output_summary") or ""), fetch
@@ -233,7 +233,7 @@ class TestRC6TrialReplaysTaughtRecording:
 
         # The replayed data FLOWS to the downstream transform (it runs on the fetched
         # 7-row frame, not a synthetic fixture).
-        clean = _result_for(data, _CLEAN_AGENT)
+        clean = _result_for(data, _CLEAN_SKILL)
         assert clean["mode"] == "executed", clean
         assert clean["status"] != "simulated", clean
         assert "7 dòng" in (clean.get("output_summary") or ""), clean
@@ -242,21 +242,21 @@ class TestRC6TrialReplaysTaughtRecording:
         assert probed and probed[0], probed
 
     def test_mode_b_trial_fail_loud_when_unbound(self, app_mod, monkeypatch):
-        """Fail-loud: the SAME proposal with NO recording binding (no agents.config_json
+        """Fail-loud: the SAME proposal with NO recording binding (no workers.config_json
         recording_id, no session binding) stays HONESTLY simulated — never silent-green."""
         monkeypatch.setattr(
             "services.runtime.activities.recording_fetch.resolve_browser_recording_fetch_data",
             _fake_resolve_factory(),
         )
-        # NOTE: deliberately NO _seed_agent_recording_binding → the op stays rec_pending.
+        # NOTE: deliberately NO _seed_worker_recording_binding → the op stays rec_pending.
         session_id = _seed_session(app_mod)
 
         client = _client(app_mod)
-        resp = client.post(f"/v1/teams/{session_id}/trial", json={"mode": "real"})
+        resp = client.post(f"/teach/{session_id}/trial", json={"mode": "real"})
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
 
-        fetch = _result_for(data, _FETCH_AGENT)
+        fetch = _result_for(data, _FETCH_SKILL)
         assert fetch["mode"] == "simulated", fetch
         assert fetch["status"] == "simulated", fetch
         assert data["any_simulated"] is True, data

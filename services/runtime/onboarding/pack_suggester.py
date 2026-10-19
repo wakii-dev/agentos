@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-logger = logging.getLogger("agentops.onboarding.pack_suggester")
+logger = logging.getLogger("agentos.onboarding.pack_suggester")
 
 # Vertical keyword mapping
 VERTICAL_KEYWORDS: dict[str, list[str]] = {

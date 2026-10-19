@@ -162,18 +162,30 @@ _DEFINITIONS = (
     ErrorDefinition("SCHEDULE_CONFLICT", "schedule-conflict", ErrorCategory.CONFLICT, 409, False,
                     "Quy trình đã có lịch chạy đang hoạt động", "The workflow already has an active schedule"),
     # Authoring/catalog codes
-    ErrorDefinition("AGENT_NOT_FOUND", "agent-not-found", ErrorCategory.VALIDATION, 404, False,
-                    "Không tìm thấy agent", "Agent not found"),
+    ErrorDefinition("WORKER_NOT_FOUND", "worker-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy worker", "Worker not found"),
     ErrorDefinition("SPEC_NOT_FOUND", "spec-not-found", ErrorCategory.VALIDATION, 404, False,
-                    "Không tìm thấy đặc tả tác nhân", "Agent specification not found"),
-    ErrorDefinition("AGENT_NAME_INVALID", "agent-name-invalid", ErrorCategory.VALIDATION, 400, False,
-                    "Tên agent không hợp lệ", "Agent name is invalid"),
-    ErrorDefinition("AGENT_ARCHETYPE_UNKNOWN", "agent-archetype-unknown", ErrorCategory.VALIDATION, 400, False,
-                    "Loại agent không tồn tại", "Unknown agent archetype"),
-    ErrorDefinition("AGENT_CONFIG_INVALID", "agent-config-invalid", ErrorCategory.VALIDATION, 400, False,
-                    "Cấu hình agent không hợp lệ", "Agent configuration is invalid"),
-    ErrorDefinition("AGENT_DUPLICATE", "agent-duplicate", ErrorCategory.CONFLICT, 409, False,
-                    "Agent với tên này đã tồn tại", "An agent with this name already exists"),
+                    "Không tìm thấy đặc tả tác nhân", "Worker specification not found"),
+    ErrorDefinition("WORKER_NAME_INVALID", "worker-name-invalid", ErrorCategory.VALIDATION, 400, False,
+                    "Tên worker không hợp lệ", "Worker name is invalid"),
+    # Slug is kebab-case ALL THE WAY: ``ProblemDetail.type`` is pinned to
+    # ``^/problems/[a-z0-9-]+$``, so the earlier ``worker-skill_type-unknown`` (one
+    # underscore, carried over from the v2 column rename) made the ERROR
+    # HANDLER ITSELF raise a pydantic ValidationError — every route raising this
+    # code answered 500 instead of its intended status. A URI is an identifier on a
+    # URL, so it follows the English kebab-case rule like every other path.
+    #
+    # 404, not 400: the ONLY producer is ``GET /skill-types/{id}/config-schema``
+    # (verified — one call site), i.e. a read of a sub-resource that does not
+    # exist. 400 would say "your request was malformed" about a perfectly
+    # well-formed GET. Same shape as SESSION_NOT_FOUND / RUN_NOT_FOUND /
+    # WORKER_NOT_FOUND, which are all VALIDATION + 404.
+    ErrorDefinition("WORKER_SKILL_TYPE_UNKNOWN", "worker-skill-type-unknown", ErrorCategory.VALIDATION, 404, False,
+                    "Loại worker không tồn tại", "Unknown worker skill type"),
+    ErrorDefinition("WORKER_CONFIG_INVALID", "worker-config-invalid", ErrorCategory.VALIDATION, 400, False,
+                    "Cấu hình worker không hợp lệ", "Worker configuration is invalid"),
+    ErrorDefinition("WORKER_DUPLICATE", "worker-duplicate", ErrorCategory.CONFLICT, 409, False,
+                    "Worker với tên này đã tồn tại", "A worker with this name already exists"),
     ErrorDefinition("DRAFT_NOT_FOUND", "draft-not-found", ErrorCategory.VALIDATION, 404, False,
                     "Không tìm thấy bản thảo", "Draft not found"),
     ErrorDefinition("DRAFT_ALREADY_PUBLISHED", "draft-already-published", ErrorCategory.CONFLICT, 409, False,
@@ -192,6 +204,24 @@ _DEFINITIONS = (
                     "Không tìm thấy quy trình", "Workflow not found"),
     ErrorDefinition("WORKFLOW_DUPLICATE", "workflow-duplicate", ErrorCategory.CONFLICT, 409, False,
                     "Quy trình với tên này đã tồn tại", "A workflow with this name already exists"),
+    # Chat confirmation gate (T-16 / R-17, plan §2.1): the three outcomes of the
+    # one-shot ``plan_hash`` consumption, so the problem+json ``type`` names the
+    # real cause instead of a generic conflict.
+    ErrorDefinition("CHAT_CONFIRMATION_NOT_FOUND", "chat-confirmation-not-found",
+                    ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy việc cần xác nhận", "Confirmation not found"),
+    ErrorDefinition("CHAT_CONFIRMATION_CONSUMED", "chat-confirmation-consumed",
+                    ErrorCategory.CONFLICT, 409, False,
+                    "Việc này đã được xác nhận", "Confirmation already used"),
+    ErrorDefinition("CHAT_PLAN_HASH_MISMATCH", "chat-plan-hash-mismatch",
+                    ErrorCategory.CONFLICT, 409, False,
+                    "Nội dung việc đã thay đổi", "The plan changed since the preview"),
+    # Separation of duties (TD-0465): whoever started a run may not decide its own
+    # approval barrier — not even platform.admin, which holds both permissions.
+    ErrorDefinition("APPROVAL_SELF_DECISION", "approval-self-decision",
+                    ErrorCategory.PERMISSION, 403, False,
+                    "Không thể tự duyệt việc của chính mình",
+                    "You cannot decide an approval on your own request"),
     # Organization structure codes
     ErrorDefinition("DEPARTMENT_EXISTS", "department-exists", ErrorCategory.CONFLICT, 409, False,
                     "Đơn vị đã tồn tại", "Department already exists"),

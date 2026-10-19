@@ -79,7 +79,7 @@ class TestDsnGuard:
 
     def test_refusal_never_echoes_the_dsn(self):
         """A DSN can embed a password — the refusal must not leak it into logs."""
-        dsn = "mysql://leak_user:leak_pw@db.internal/agentops"
+        dsn = "mysql://leak_user:leak_pw@db.internal/agentos"
         with pytest.raises(NonPostgresTeamsStoreError) as exc:
             require_postgres_dsn(dsn)
         message = str(exc.value)

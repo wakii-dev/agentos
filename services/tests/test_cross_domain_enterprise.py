@@ -1,11 +1,11 @@
 """API + service tests for cross-domain enterprise orchestration.
 
 Spec enterprise-orchestration (T-16). Proves:
-  * POST /runs/cross-domain persists agent_invocations (with domain) +
+  * POST /runs/cross-domain persists worker_invocations (with domain) +
     contributions (with role) + cross-domain handoff_events for a tax × bank flow;
   * tenant comes from identity (fptshop), never the body;
   * RBAC union: a principal missing a per-domain role gets 403;
-  * GET /runs/:id/agent-work surfaces role + domain + cross_domain_handoff edges;
+  * GET /runs/:id/skill-work surfaces role + domain + cross_domain_handoff edges;
   * bank_reconciliation "An" personas register with valid display names.
 """
 from __future__ import annotations
@@ -71,7 +71,7 @@ def enabled(monkeypatch):
     No Temporal client is wired here, so ``_get_temporal_client`` returns ``None`` →
     the route takes the SIMULATED dev fallback (persists nothing). Tests that exercise
     the REAL compile-delegate path layer the ``real_temporal`` fixture on top."""
-    monkeypatch.setenv("AGENTOPS_CROSS_DOMAIN_ENABLED", "true")
+    monkeypatch.setenv("AGENTOS_CROSS_DOMAIN_ENABLED", "true")
     from services.runtime.cross_domain import rbac as _rbac
     monkeypatch.setattr(
         _rbac, "_tenant_enabled_domains",
@@ -82,8 +82,8 @@ def enabled(monkeypatch):
 class _RecordingTemporalClient:
     """A fake Temporal client capturing the args of ``start_workflow`` so a test can
     assert the route mirrors the single-domain start (RunWorkflow, id==run_id,
-    task_queue agentops-default) WITHOUT a real worker. The route NEVER direct-INSERTs
-    an agent_invocations row — the (absent) worker would, so the table stays empty."""
+    task_queue agentos-default) WITHOUT a real worker. The route NEVER direct-INSERTs
+    a worker_invocations row — the (absent) worker would, so the table stays empty."""
 
     def __init__(self) -> None:
         self.calls: list[dict] = []
@@ -114,22 +114,22 @@ def _prod_row_counts(store, run_id: str) -> dict[str, int]:
     with store._conn() as c:
         return {
             t: store._fetchone(c, f"SELECT COUNT(*) AS n FROM {t} WHERE run_id=?", (run_id,))["n"]
-            for t in ("agent_invocations", "contributions", "handoff_events")
+            for t in ("worker_invocations", "contributions", "handoff_events")
         }
 
 
 # ── bank personas ────────────────────────────────────────────────────────────
 
 def test_bank_personas_register_with_valid_names():
-    from services.runtime.agents.registry import AgentRegistry
-    from services.runtime.agents.bootstrap_enterprise import register_enterprise_agents
+    from services.runtime.workers.registry import WorkerRegistry
+    from services.runtime.workers.bootstrap_enterprise import register_enterprise_workers
 
-    reg = AgentRegistry()
-    count = register_enterprise_agents(reg)
+    reg = WorkerRegistry()
+    count = register_enterprise_workers(reg)
     assert count == 4  # 1 enterprise orchestrator + 3 bank personas
     assert reg.lookup("enterprise_orchestrator_default").display_name == "An Khang"
     assert reg.lookup("reconcile_bank_txn_v1").display_name == "An Binh"
-    # capability resolution works (used by the service's agent resolution)
+    # capability resolution works (used by the service's worker resolution)
     assert reg.find_by_capability("reconcile.bank_txn")
 
 
@@ -145,7 +145,7 @@ def test_cross_domain_disabled_by_default(client):
     assert resp.json()["detail"]["error"] == "CROSS_DOMAIN_DISABLED"
     # Belt-and-suspenders: zero rows in the four accountability tables for ANY run.
     with store._conn() as c:
-        for t in ("runs", "agent_invocations", "contributions", "handoff_events"):
+        for t in ("runs", "worker_invocations", "contributions", "handoff_events"):
             assert store._fetchone(c, f"SELECT COUNT(*) AS n FROM {t}")["n"] == 0
 
 
@@ -165,7 +165,7 @@ def test_cross_domain_simulated_no_persist(client, enabled):
     assert body.get("run_id") is None
     # No runs row, and no invocation/contribution/handoff row anywhere.
     with store._conn() as c:
-        for t in ("runs", "agent_invocations", "contributions", "handoff_events"):
+        for t in ("runs", "worker_invocations", "contributions", "handoff_events"):
             assert store._fetchone(c, f"SELECT COUNT(*) AS n FROM {t}")["n"] == 0, t
     # The orchestrator still COMPUTED the boundary hops (detection ≠ persistence).
     pairs = {(h["from_domain"], h["to_domain"]) for h in body.get("handoffs", [])}
@@ -173,7 +173,7 @@ def test_cross_domain_simulated_no_persist(client, enabled):
 
 
 def test_prod_fails_loud_when_temporal_unavailable(client, enabled, monkeypatch):
-    """Prod policy parity with routes_runs.start_run: with AGENTOPS_REQUIRE_TEMPORAL
+    """Prod policy parity with routes_runs.start_run: with AGENTOS_REQUIRE_TEMPORAL
     set and NO durable engine, a cross-domain submission FAILS LOUD (503) instead of
     silently degrading to a non-durable simulated run."""
     import services.api.app as app_mod
@@ -263,7 +263,7 @@ def test_under_declared_domains_still_tenant_scoped(pg_store):
         if tid == "scoped" else None)
     try:
         store = pg_store
-        from services.runtime.agents.bootstrap_enterprise import (
+        from services.runtime.workers.bootstrap_enterprise import (
             bootstrap_enterprise_registry,
         )
         svc = EnterpriseOrchestrationService(store, bootstrap_enterprise_registry())
@@ -285,7 +285,7 @@ def test_under_declared_domains_still_tenant_scoped(pg_store):
 # real path: the route compiles the workflow, persists it, creates a real ``runs``
 # row, and starts ``RunWorkflow`` on the worker. Here we drive that with a recording
 # Temporal client (no real worker) and assert the persisted state the route owns —
-# the worker's terminal write + agent_invocations are exercised on a real Temporal
+# the worker's terminal write + worker_invocations are exercised on a real Temporal
 # env in MR-Q. UN-xfailed (D2 shipped).
 
 def test_tenant_taken_from_identity_not_body(client, enabled, real_temporal):
@@ -309,7 +309,7 @@ def test_real_run_starts_runworkflow_and_does_not_fabricate_invocations(
     client, enabled, real_temporal
 ):
     """(b) The REAL path calls ``client.start_workflow('RunWorkflow', id==run_id,
-    task_queue='agentops-default')`` and does NOT direct-INSERT an agent_invocations /
+    task_queue='agentos-default')`` and does NOT direct-INSERT a worker_invocations /
     contributions row — the (absent) worker owns those, so they stay EMPTY here. The
     run row is 'running' (the worker's terminal write would flip it), never a route
     'succeeded'."""
@@ -324,7 +324,7 @@ def test_real_run_starts_runworkflow_and_does_not_fabricate_invocations(
     call = real_temporal.calls[0]
     assert call["name"] == "RunWorkflow"
     assert call["id"] == run_id
-    assert call["task_queue"] == "agentops-default"
+    assert call["task_queue"] == "agentos-default"
     # args = [run_id, compiled_workflow_id, workflow_inputs] (run_id threaded in).
     assert call["args"][0] == run_id
     assert call["args"][2].get("run_id") == run_id
@@ -333,7 +333,7 @@ def test_real_run_starts_runworkflow_and_does_not_fabricate_invocations(
     # NO fabricated accountability rows: the route writes NONE; only the real
     # cross-domain handoff_events (boundary hops) + the running run exist.
     counts = _prod_row_counts(store, run_id)
-    assert counts["agent_invocations"] == 0, "route must not INSERT invocations"
+    assert counts["worker_invocations"] == 0, "route must not INSERT invocations"
     assert counts["contributions"] == 0, "route must not INSERT contributions"
     assert counts["handoff_events"] >= 1, "real boundary handoff recorded"
     run = store.get_run(run_id)
@@ -346,8 +346,8 @@ def test_real_run_starts_runworkflow_and_does_not_fabricate_invocations(
     assert wf is not None, "compiled workflow persisted to the workflows table"
 
 
-def test_capability_with_no_agent_is_refused_not_fabricated(client, enabled, real_temporal):
-    """(c) A functional node whose capability resolves NO agent → 422
+def test_capability_with_no_worker_is_refused_not_fabricated(client, enabled, real_temporal):
+    """(c) A functional node whose capability resolves NO worker → 422
     CROSS_DOMAIN_COMPILE_FAILED. The compile REFUSES; nothing is persisted (no run,
     no fabricated 'succeeded' row)."""
     cl, store = client
@@ -360,19 +360,19 @@ def test_capability_with_no_agent_is_refused_not_fabricated(client, enabled, rea
     # No run started, no fabricated rows.
     assert real_temporal.calls == []
     with store._conn() as c:
-        for t in ("runs", "agent_invocations", "contributions"):
+        for t in ("runs", "worker_invocations", "contributions"):
             assert store._fetchone(c, f"SELECT COUNT(*) AS n FROM {t}")["n"] == 0, t
 
 
-def test_agent_work_surfaces_role_domain_and_cross_domain_edge(client, enabled, real_temporal):
-    """The persisted run's agent-work view surfaces the cross-domain boundary edge
+def test_worker_work_surfaces_role_domain_and_cross_domain_edge(client, enabled, real_temporal):
+    """The persisted run's worker-work view surfaces the cross-domain boundary edge
     (handoff_events with cross_domain=TRUE). Node domains come from the compiled
     invocations once a worker runs (MR-Q); here we assert the boundary edge the route
     persists (real accountability, not fabricated)."""
     cl, _ = client
     run_id = cl.post("/runs/cross-domain", json={"workflow": _tax_bank_workflow()},
                      headers=_hdr("admin.platform")).json()["run_id"]
-    resp = cl.get(f"/runs/{run_id}/agent-work", headers=_hdr("admin.platform"))
+    resp = cl.get(f"/runs/{run_id}/skill-work", headers=_hdr("admin.platform"))
     assert resp.status_code == 200, resp.text
     work = resp.json()
     edge_types = {e.get("type") for e in work.get("edges", [])}

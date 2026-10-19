@@ -9,7 +9,7 @@ from ._intake_routes_helpers import _require_intake_session
 router = APIRouter(prefix="/v2/setup", tags=["portal-v2"])
 
 
-@router.post("/teams/{session_id}/full-validate")
+@router.post("/teach/{session_id}/full-validate")
 async def v2_full_validate_start(
     session_id: str, p: Principal = Depends(current_principal)
 ) -> dict:
@@ -26,7 +26,7 @@ async def v2_full_validate_start(
     return start_full_validate(store, session_id, tenant_id, p.username, sess)
 
 
-@router.get("/teams/{session_id}/full-validate")
+@router.get("/teach/{session_id}/full-validate")
 async def v2_full_validate_status(
     session_id: str, p: Principal = Depends(current_principal)
 ) -> dict:

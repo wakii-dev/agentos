@@ -3,11 +3,11 @@
 # cold-start, throughput and p95 numbers are measured on the GPU at deploy time
 # (acceptance gate in docs/runbook/vllm-selfhost.md).
 #
-# ONE chart, instantiated once PER ROLE as a separate Helm release in ns ho-agentops-infra:
-#   helm install agentops-vllm-composer infra/helm/vllm -n ho-agentops-infra -f infra/helm/vllm/values-composer.yaml
-#   helm install agentops-vllm-guard    infra/helm/vllm -n ho-agentops-infra -f infra/helm/vllm/values-guard.yaml
+# ONE chart, instantiated once PER ROLE as a separate Helm release in ns agentos-infra:
+#   helm install agentos-vllm-composer infra/helm/vllm -n agentos-infra -f infra/helm/vllm/values-composer.yaml
+#   helm install agentos-vllm-guard    infra/helm/vllm -n agentos-infra -f infra/helm/vllm/values-guard.yaml
 # The RELEASE NAME becomes the Service name the api/worker LLM_BASE_URL_<TIER> point at
-# (e.g. http://agentops-vllm-composer.ho-agentops-infra.svc.cluster.local:8000/v1).
+# (e.g. http://agentos-vllm-composer.agentos-infra.svc.cluster.local:8000/v1).
 #
 # The base defaults below describe the COMPOSER role so `helm lint` / a bare
 # `helm template` render a valid manifest; values-guard.yaml overrides to the E4B role.
@@ -80,7 +80,7 @@ serving:
 
 # HF token for gated models (Gemma is gated). References an EXISTING secret — this chart
 # does NOT create or template a Secret (secrets-architecture.md). Create it once:
-#   kubectl -n ho-agentops-infra create secret generic vllm-hf-token --from-literal=token=hf_xxx
+#   kubectl -n agentos-infra create secret generic vllm-hf-token --from-literal=token=hf_xxx
 hfToken:
   enabled: true
   secretName: "vllm-hf-token"
@@ -163,7 +163,7 @@ pdb:
 
 # Prometheus Operator ServiceMonitor for vLLM /metrics. OFF by default (needs the
 # Prometheus Operator CRD installed AND the networkPolicy.monitoring exception below —
-# vLLM serves /metrics on the SAME port as inference, R-14/§AgentOps observability).
+# vLLM serves /metrics on the SAME port as inference, R-14/§AgentOS observability).
 serviceMonitor:
   enabled: false
   interval: 30s
@@ -175,18 +175,18 @@ networkPolicy:
   # ONLY these apps (in allowFromNamespace) may call the vLLM endpoint (R-13 isolation).
   # The endpoint is unauthenticated unless apiKey.enabled, so this ingress IS the access
   # control. Combined namespaceSelector + podSelector peer (AND) — the portable
-  # Calico/Cilium form (mirrors the agentops-worker browser NetworkPolicy). Egress is
+  # Calico/Cilium form (mirrors the agentos-worker browser NetworkPolicy). Egress is
   # left default-allow (policyType Ingress only) so vLLM can pull the model from HF.
-  allowFromNamespace: ho-agentops
+  allowFromNamespace: agentos
   allowFromApps:
-    - agentops-api
-    - agentops-worker
+    - agentos-api
+    - agentos-worker
   # Optional metrics-scrape exception. Because /metrics shares the inference port, this
   # also permits inference from the monitoring source — enable TOGETHER with
   # serviceMonitor.enabled. Default OFF keeps the strict api/worker-only rule.
   monitoring:
     enabled: false
-    namespace: ho-agentops-infra
+    namespace: agentos-infra
     podLabels: {}
 
 # vLLM runs fine as a non-root uid when every writable cache points at the fsGroup-owned

@@ -51,7 +51,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
 
-logger = logging.getLogger("agentops.runtime.ai.kb_scope")
+logger = logging.getLogger("agentos.runtime.ai.kb_scope")
 
 #: Resolution outcomes. ``resolved`` / ``needs_scope`` map onto the SSE
 #: ``done.data.verdict`` vocabulary; ``no_evidence`` lets the caller run its own

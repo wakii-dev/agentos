@@ -1,6 +1,6 @@
 """Browser recording engine — captures user interactions as replayable steps.
 
-Stage 2 deliverable D1 — Agent Browser Recording (Phase A).
+Stage 2 deliverable D1 — Worker Browser Recording (Phase A).
 """
 from __future__ import annotations
 
@@ -11,15 +11,15 @@ from urllib.parse import urlparse
 
 import jsonschema
 
-from .agent_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
+from .skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
 
 logger = logging.getLogger(__name__)
 
 # JS injected into every frame to capture user interactions
 _RECORDER_JS = """
 (() => {
-  if (window.__agentopsRecorderActive) return;
-  window.__agentopsRecorderActive = true;
+  if (window.__agentosRecorderActive) return;
+  window.__agentosRecorderActive = true;
 
   function cssEscape(s) {
     return (window.CSS && CSS.escape) ? CSS.escape(s) : String(s);
@@ -202,7 +202,7 @@ _RECORDER_JS = """
     if (inDatePopup(el)) return;  // popup-internal inputs are transient — capture the trigger field only
     if (__dateRecorded.get(el) === el.value) return;  // de-dup same value
     __dateRecorded.set(el, el.value);
-    window.__agentopsRecordStep(JSON.stringify({
+    window.__agentosRecordStep(JSON.stringify({
       action: 'input', selectors: getSelectors(el), value: el.value,
       sensitive: false, tags: ['date_field'], dynamic: true,
     }));
@@ -274,12 +274,12 @@ _RECORDER_JS = """
     try {
       revealPath(el).forEach((t) => {
         const sels = getSelectors(t);
-        if (sels && sels.length) window.__agentopsRecordStep(JSON.stringify({
+        if (sels && sels.length) window.__agentosRecordStep(JSON.stringify({
           action: 'hover', selectors: sels, value: null, sensitive: false, tags: ['reveal'],
         }));
       });
     } catch (_e) { /* reveal capture is best-effort, never blocks the click record */ }
-    window.__agentopsRecordStep(JSON.stringify({
+    window.__agentosRecordStep(JSON.stringify({
       action: 'click',
       selectors: getSelectors(el),
       value: null,
@@ -305,14 +305,14 @@ _RECORDER_JS = """
         const wrap = el.closest('label, .ant-checkbox-wrapper, .ant-radio-wrapper, [role="checkbox"], [role="radio"]');
         if (wrap) target = wrap;
       }
-      window.__agentopsRecordStep(JSON.stringify({
+      window.__agentosRecordStep(JSON.stringify({
         action: 'click', selectors: getSelectors(target), value: null,
         sensitive: false, tags: ['toggle'],
       }));
       return;
     }
     if (tag === 'select') {
-      window.__agentopsRecordStep(JSON.stringify({
+      window.__agentosRecordStep(JSON.stringify({
         action: 'select',
         selectors: getSelectors(el),
         value: el.value,
@@ -320,7 +320,7 @@ _RECORDER_JS = """
       }));
     } else if (tag === 'input' || tag === 'textarea') {
       const sensitive = isSensitive(el);
-      window.__agentopsRecordStep(JSON.stringify({
+      window.__agentosRecordStep(JSON.stringify({
         action: 'input',
         selectors: getSelectors(el),
         value: sensitive ? null : el.value,
@@ -338,12 +338,12 @@ _NOISE_ACTIONS = frozenset({"hover", "focus", "scroll", "mousemove"})
 class BrowserRecorder:
     """Records user interactions on a Playwright page as structured steps."""
 
-    def __init__(self, page, *, recording_id: str, tenant_id: str, agent_id: str):
+    def __init__(self, page, *, recording_id: str, tenant_id: str, worker_id: str):
         self._page = page
         self._context = page.context
         self.recording_id = recording_id
         self.tenant_id = tenant_id
-        self.agent_id = agent_id
+        self.worker_id = worker_id
         self._steps: list[dict] = []
         self._started = False
         self._pages: list = [page]  # index 0 = main page
@@ -377,7 +377,7 @@ class BrowserRecorder:
         self._page.on("download", self._on_download)
         # Multi-tab: listen for new pages at context level
         self._context.on("page", self._on_new_page)
-        await self._page.expose_function("__agentopsRecordStep", self._on_js_step)
+        await self._page.expose_function("__agentosRecordStep", self._on_js_step)
         await self._page.add_init_script(script=_RECORDER_JS)
         # Inject into current page immediately
         try:
@@ -425,7 +425,7 @@ class BrowserRecorder:
 
         async def _inject():
             try:
-                await new_page.expose_function("__agentopsRecordStep", lambda raw: self._on_js_step_indexed(raw, page_index))
+                await new_page.expose_function("__agentosRecordStep", lambda raw: self._on_js_step_indexed(raw, page_index))
                 await new_page.add_init_script(script=_RECORDER_JS)
                 await new_page.evaluate(_RECORDER_JS)
             except Exception:

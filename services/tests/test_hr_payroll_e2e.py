@@ -39,7 +39,7 @@ class TestHRPayrollE2E:
 
     def test_template_is_valid_dsl(self, template):
         """Template parses and has required DSL fields."""
-        assert template["$schema"] == "https://ho-agentops/dsl/v2.json"
+        assert template["$schema"] == "https://ho-agentos/dsl/v2.json"
         assert template["id"] == "hr.payroll_anomaly.v1"
         assert template["domain"] == "hr"
         assert len(template["steps"]) >= 3

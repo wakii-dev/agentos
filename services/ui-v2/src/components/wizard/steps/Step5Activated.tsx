@@ -36,7 +36,7 @@ export function Step5Activated({
             <Plus className="h-5 w-5" aria-hidden="true" />
           </span>
           <span>
-            <span className="block text-sm font-semibold text-ink">Dạy trợ lý việc mới</span>
+            <span className="block text-sm font-semibold text-ink">Dạy nhân viên số việc mới</span>
             <span className="block text-xs text-muted">Tạo một quy trình khác từ đầu.</span>
           </span>
         </button>

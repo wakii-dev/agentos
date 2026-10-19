@@ -16,7 +16,7 @@ from typing import Any
 
 from services.runtime.ai.redactor import Redactor, RedactionPolicy, PolicyRegistry
 
-logger = logging.getLogger("agentops.finetuning.dataset_builder")
+logger = logging.getLogger("agentos.finetuning.dataset_builder")
 
 # Use case registry
 USE_CASES = ("uc1_tax_invoice", "uc2_bank_categorization")

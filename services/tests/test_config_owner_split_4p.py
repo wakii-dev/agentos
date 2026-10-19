@@ -202,21 +202,21 @@ class TestGetterEnvironmentBehaviour:
     duplicate it."""
 
     def test_tls_bypass_flag_defaults_to_off_when_unset(self, monkeypatch) -> None:
-        monkeypatch.delenv("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", raising=False)
+        monkeypatch.delenv("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", raising=False)
         assert config_infra.get_browser_ignore_https_errors() is False
 
     @pytest.mark.parametrize("raw", ["true", "TRUE", " true ", "True", "\ttrue\n"])
     def test_tls_bypass_flag_is_enabled_only_by_true_case_and_space_insensitive(
         self, monkeypatch, raw: str
     ) -> None:
-        monkeypatch.setenv("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", raw)
+        monkeypatch.setenv("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", raw)
         assert config_infra.get_browser_ignore_https_errors() is True
 
     @pytest.mark.parametrize("raw", ["1", "yes", "on", "y", "TRUE!", "false", "", "   ", "0"])
     def test_tls_bypass_flag_stays_off_for_every_other_value(self, monkeypatch, raw: str) -> None:
         """Pinned deliberately: the rule is ``strip().lower() == "true"``, so the usual
         truthy spellings do NOT enable a certificate bypass. 4A must not widen this."""
-        monkeypatch.setenv("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", raw)
+        monkeypatch.setenv("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", raw)
         assert config_infra.get_browser_ignore_https_errors() is False
 
     @pytest.mark.parametrize("raw", ["1", "yes", "on"])
@@ -224,36 +224,36 @@ class TestGetterEnvironmentBehaviour:
         self, monkeypatch, raw: str
     ) -> None:
         """The asymmetry is the safety property, not an accident: the SAME spelling that
-        switches on ``AGENTOPS_REQUIRE_TEMPORAL`` (``1/true/yes/on``) must NOT switch off
+        switches on ``AGENTOS_REQUIRE_TEMPORAL`` (``1/true/yes/on``) must NOT switch off
         certificate validation. 4A adds a policy layer over the TLS flag and must keep
         the two parsers apart rather than unifying them on the looser rule."""
-        monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", raw)
-        monkeypatch.setenv("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", raw)
+        monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", raw)
+        monkeypatch.setenv("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", raw)
         assert config_infra.get_require_temporal() is True
         assert config_infra.get_browser_ignore_https_errors() is False
 
     def test_a_carved_llm_getter_reads_the_environment_at_call_time(self, monkeypatch) -> None:
-        monkeypatch.delenv("AGENTOPS_SCORING_MAX_IMAGES", raising=False)
+        monkeypatch.delenv("AGENTOS_SCORING_MAX_IMAGES", raising=False)
         before = config_infra.get_scoring_max_images()
-        monkeypatch.setenv("AGENTOPS_SCORING_MAX_IMAGES", str(before + 3))
+        monkeypatch.setenv("AGENTOS_SCORING_MAX_IMAGES", str(before + 3))
         assert config_infra.get_scoring_max_images() == before + 3
 
     def test_a_carved_integration_getter_reads_the_environment_at_call_time(
         self, monkeypatch
     ) -> None:
-        monkeypatch.delenv("AGENTOPS_BI_BASE_URL", raising=False)
+        monkeypatch.delenv("AGENTOS_BI_BASE_URL", raising=False)
         default = config_infra.get_bi_base_url()
         assert default.startswith("https://")
-        monkeypatch.setenv("AGENTOPS_BI_BASE_URL", "https://bi.example.test")
+        monkeypatch.setenv("AGENTOS_BI_BASE_URL", "https://bi.example.test")
         assert config_infra.get_bi_base_url() == "https://bi.example.test"
         assert config.get_bi_base_url() == "https://bi.example.test"
 
     def test_the_carved_host_allowlist_still_splits_and_normalises(self, monkeypatch) -> None:
-        monkeypatch.setenv("AGENTOPS_IMAGE_HOST_ALLOWLIST", " A.Example.TEST , ,b.example.test ")
+        monkeypatch.setenv("AGENTOS_IMAGE_HOST_ALLOWLIST", " A.Example.TEST , ,b.example.test ")
         assert config_infra.get_image_host_allowlist() == ["a.example.test", "b.example.test"]
 
     def test_a_blank_allowlist_falls_back_to_the_default(self, monkeypatch) -> None:
-        monkeypatch.setenv("AGENTOPS_IMAGE_HOST_ALLOWLIST", "   ")
+        monkeypatch.setenv("AGENTOS_IMAGE_HOST_ALLOWLIST", "   ")
         assert config_infra.get_image_host_allowlist() == [".fptcloud.com"]
 
 

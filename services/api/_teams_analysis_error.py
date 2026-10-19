@@ -14,7 +14,7 @@ import logging
 
 from ._teams_helpers import _emit_sse
 
-logger = logging.getLogger("agentops.api.routes_teams")
+logger = logging.getLogger("agentos.api.routes_teams")
 
 
 def _analysis_error_canonical(code: str, message: str | None) -> dict:

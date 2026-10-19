@@ -25,7 +25,7 @@ from ._builder_v3_helpers import (
     REPLY_TEMPLATES,
 )
 
-logger = logging.getLogger("agentops.api.builder_v3")
+logger = logging.getLogger("agentos.api.builder_v3")
 
 router = APIRouter(prefix="/api/ai", tags=["builder-v3"])
 
@@ -167,7 +167,7 @@ async def draft_workflow_v3(
     review_index: int = 0
     try:
         mem_store = get_memory_store(tenant_id)
-        existing = mem_store.get(memory_key, agent_id="builder_copilot_v3")
+        existing = mem_store.get(memory_key, skill_id="builder_copilot_v3")
         if existing and existing.get("value"):
             val = existing["value"]
             history = val.get("messages", []) if isinstance(val, dict) else []
@@ -216,11 +216,11 @@ async def draft_workflow_v3(
     if is_first_draft and node_count > 0:
         lines = [t["team_intro"].format(n=node_count)]
         for i, node in enumerate(nodes):
-            name = node.get("data", {}).get("agentName") or node.get("data", {}).get("label", f"Agent {i+1}")
+            name = node.get("data", {}).get("skillName") or node.get("data", {}).get("label", f"Worker {i+1}")
             stype = node.get("data", {}).get("stepType", "")
             lines.append(f"• **{name}** — {step_type_vi(stype, locale)}")
         first = nodes[0]
-        first_name = first.get("data", {}).get("agentName") or first.get("data", {}).get("label", "Agent 1")
+        first_name = first.get("data", {}).get("skillName") or first.get("data", {}).get("label", "Worker 1")
         first_config = first.get("data", {}).get("config", {})
         first_type = first.get("data", {}).get("stepType", "")
         lines.append(t["review_start"].format(name=first_name))
@@ -229,14 +229,14 @@ async def draft_workflow_v3(
         reply = "\n".join(lines)
     elif is_confirm and review_index < node_count:
         prev_idx = review_index - 1
-        prev_name = nodes[prev_idx].get("data", {}).get("agentName") or f"Agent {prev_idx+1}" if prev_idx >= 0 else ""
+        prev_name = nodes[prev_idx].get("data", {}).get("skillName") or f"Worker {prev_idx+1}" if prev_idx >= 0 else ""
         curr = nodes[review_index]
-        curr_name = curr.get("data", {}).get("agentName") or curr.get("data", {}).get("label", f"Agent {review_index+1}")
+        curr_name = curr.get("data", {}).get("skillName") or curr.get("data", {}).get("label", f"Worker {review_index+1}")
         curr_config = curr.get("data", {}).get("config", {})
         curr_type = curr.get("data", {}).get("stepType", "")
         lines = []
         if prev_name:
-            lines.append(t["agent_ready"].format(name=prev_name))
+            lines.append(t["skill_ready"].format(name=prev_name))
         lines.append(t["next_review"].format(name=curr_name, role=step_type_vi(curr_type, locale)))
         lines.extend(config_to_natural_vi(curr_type, curr_config, locale))
         lines.append(t["next_ask"])
@@ -267,7 +267,7 @@ async def draft_workflow_v3(
     history.append({"role": "assistant", "content": reply})
     try:
         mem_store = get_memory_store(tenant_id)
-        mem_store.put(agent_id="builder_copilot_v3", key=memory_key,
+        mem_store.put(skill_id="builder_copilot_v3", key=memory_key,
                       value={"messages": history[-20:], "last_dsl": runtime_dsl, "review_index": review_index},
                       kind="short_term", ttl_seconds=3600)
     except Exception as exc:

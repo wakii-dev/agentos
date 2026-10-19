@@ -6,8 +6,8 @@ thin app.py entrypoint:
 * ``init_otel`` — OpenTelemetry tracer provider setup (no-op without an endpoint).
 * ``bootstrap_store`` — the lazy phase-4B/4C/3 migrations + workflow-template +
   builtin-usecase-team + domain-pack seeds (run once right after the Store boots).
-* ``seed_registries`` — the post-router-include tool-catalog / archetype-metadata /
-  agent-roster seeds.
+* ``seed_registries`` — the post-router-include tool-catalog / skill_type-metadata /
+  worker-roster seeds.
 * ``signal_reconciler_loop`` — the MR-L / P1-7 background task that re-delivers
   swallowed approve signals. It references the app singletons (``_store``,
   ``_get_temporal_client``, ``_signal_workflow_approve``) lazily via the app module
@@ -31,7 +31,7 @@ from .config import (
     get_signal_reconciler_interval_seconds,
 )
 
-logger = logging.getLogger("agentops.api")
+logger = logging.getLogger("agentos.api")
 
 # Backstop reaper threshold: a run still non-terminal longer than this is treated as
 # orphaned (worker/Postgres crash mid-run) and failed. Set generously — well beyond any
@@ -96,7 +96,13 @@ def bootstrap_store(store) -> None:
         raise
 
     try:
-        from ..runtime.migrations_phase3 import seed_workflow_templates as _seed_templates
+        # pin/T-26 IR-2: the carried seeder was ``ON CONFLICT (id) DO UPDATE SET
+        # definition_json = EXCLUDED.definition_json``, so EVERY pod restart pulled
+        # a template-backed workflow back to its baked definition and silently
+        # discarded the user's edits (P1). ``workflow_versions.seed_workflow_templates``
+        # is the same signature ``(store) -> dict`` but leaves a row a human has
+        # touched alone (it reports them as ``skipped_user_*``).
+        from ..runtime.workflow_versions import seed_workflow_templates as _seed_templates
         _seed_templates(store)
     except (psycopg.errors.DuplicateTable, psycopg.errors.DuplicateColumn):
         logger.warning("Workflow template seeding skipped (already applied)")
@@ -108,7 +114,7 @@ def bootstrap_store(store) -> None:
     # retail price-intelligence usecase as a builtin, ACTIVATABLE team — a runnable
     # WorkflowDefinition persisted into workflows/workflow_versions/workflow_schedules
     # (manual schedule_mode → no Temporal schedule needed) so the golden-verified team
-    # is listed in /v1/workflows and triggerable via POST /v1/runs on the live system.
+    # is listed in /workflows and triggerable via POST /runs on the live system.
     # Idempotent upsert. FAIL-SAFE: a seed error is logged, never raised — boot MUST
     # survive (mirrors the domain-pack guard below; the demo team is non-critical).
     try:
@@ -134,12 +140,12 @@ def bootstrap_store(store) -> None:
 
 
 def seed_registries(store) -> None:
-    """Seed the MCP tool catalog, base-archetype metadata overlay, and agent roster.
+    """Seed the MCP tool catalog, base-skill_type metadata overlay, and worker roster.
 
     Runs AFTER the routers are included (mirrors app.py ordering). All three are
     FAIL-SAFE: a DB error logs + falls back to the code-registered defaults so the
     registries are never empty."""
-    # Authoring-loop R-A1: seed the MCP tool catalog at boot so /v1/mcp + /v1/tools
+    # Authoring-loop R-A1: seed the MCP tool catalog at boot so /mcp + /tools
     # are populated regardless of first-request timing. Idempotent (register is a
     # dict upsert keyed by name+version).
     try:
@@ -153,26 +159,47 @@ def seed_registries(store) -> None:
     except Exception as exc:
         logger.warning("builtin tool registration failed (non-fatal): %s", exc)
 
-    # sot-closeout A1 (§5): overlay the DB-backed base-archetype METADATA (label,
-    # delegation_level, default_tools) onto the code-registered agent types (the
+    # sot-closeout A1 (§5): overlay the DB-backed base-skill_type METADATA (label,
+    # delegation_level, default_tools) onto the code-registered worker types (the
     # config_schema / validation semantics stay code). Fail-safe: DB error → code stands.
     try:
-        from ..runtime.agent_types.archetype_store import seed_and_load_registry as _archetype_seed_load
-        _archetype_seed_load()
-    except Exception as exc:  # noqa: BLE001 — boot must not crash on archetype overlay
-        logger.warning("agent archetype metadata overlay failed (non-fatal): %s", exc)
+        from ..runtime.skill_types.skill_type_store import seed_and_load_registry as _skill_type_seed_load
+        _skill_type_seed_load()
+    except Exception as exc:  # noqa: BLE001 — boot must not crash on skill_type overlay
+        logger.warning("worker skill_type metadata overlay failed (non-fatal): %s", exc)
 
     # config-sot-migration P2 / bug B2: make Postgres the source of truth for the
-    # agent roster. Seed the agents/capabilities tables from the hardcoded rosters
+    # worker roster. Seed the workers/capabilities tables from the hardcoded rosters
     # IF empty (idempotent), then load the live registry FROM the DB. On any DB
     # error this falls back to in-memory hardcode registration so the registry is
-    # never empty (see services/runtime/agents/agent_seed.py).
+    # never empty (see services/runtime/workers/worker_seed.py).
     try:
-        from ..runtime.agents.registry import agent_registry as _agent_registry
-        from ..runtime.agents.agent_seed import seed_and_load_registry as _seed_and_load_registry
-        _seed_and_load_registry(store, _agent_registry)
+        from ..runtime.workers.registry import worker_registry as _worker_registry
+        from ..runtime.workers.worker_seed import seed_and_load_registry as _seed_and_load_registry
+        _seed_and_load_registry(store, _worker_registry)
     except Exception as exc:  # noqa: BLE001 — boot must not crash on registry seed
-        logger.warning("agent registry seed/load failed (non-fatal): %s", exc)
+        logger.warning("worker registry seed/load failed (non-fatal): %s", exc)
+
+    # Golden 2 (R-17): install the tracked DEMO packs — a digital worker + its
+    # published process + its MCP tool registry (workforce pack), and the
+    # synthetic policy document + intent examples (KB pack). Both are DATA; the
+    # loaders know nothing about any particular use case (rules.md §3.2). OFF by
+    # default (``AGENTOS_SEED_DEMO_PACKS``) so no production tenant grows demo
+    # rows by accident, and FAIL-SAFE like every other seeder above: a bad pack
+    # logs and boot continues.
+    try:
+        from .config_flags import seed_demo_packs_enabled
+        if seed_demo_packs_enabled():
+            from ..runtime.workforce_seed import available_packs, seed_worker_pack
+            for pack_id in available_packs():
+                seed_worker_pack(store, pack_id)
+            from ..runtime.knowledge import kb_pack as _kb_pack
+            for path in sorted(_kb_pack.PACK_DIR.glob("*.json")):
+                pack = _kb_pack.load_pack(path)
+                with store._conn() as conn:
+                    _kb_pack.seed_kb_pack(conn, pack)
+    except Exception as exc:  # noqa: BLE001 — boot must survive a bad demo pack
+        logger.warning("demo pack seeding failed (non-fatal): %s", exc)
 
 
 async def signal_reconciler_loop() -> None:
@@ -259,6 +286,72 @@ async def signal_reconciler_loop() -> None:
             raise  # clean shutdown — propagate so the task ends
         except Exception as exc:  # noqa: BLE001 — never let the loop die on an unexpected error
             logger.warning("signal reconciler iteration error: %s", exc)
+
+
+def include_v3_routers(app: Any) -> None:
+    """Register the v3 chặng-1 routers on ``app`` (handoffs IR-S4 · IR-L2 · intent IR-3).
+
+    Registered HERE rather than inline in ``app.py`` for the same reason
+    ``_v2_bootstrap.include_tail_routers`` exists: ``app.py`` sits at its 500-LOC
+    code-health budget (§6.2), so each new surface would otherwise push it over.
+    Called BEFORE :func:`sort_routes_static_first`, so these paths take part in the
+    same specificity sort as every other router (``/skills/mine`` must win over
+    ``/skills/{skill_id}``).
+
+    ``/workers`` + ``/workforce/org-chart`` are NOT here — they were already
+    registered inline in ``app.py`` before this wave and stay where they are.
+    """
+    from . import (
+        routes_chat_gateway,
+        routes_devices,
+        routes_intent,
+        routes_issues,
+        routes_service_grants,
+        routes_skills,
+        routes_skills_lifecycle,
+        routes_teach,
+        routes_worker_members,
+    )
+
+    # T-27 — skill CRUD/versions + the lifecycle verbs (tested/archive/unarchive/
+    # clone/dependents). Two routers, one surface: included back-to-back so the
+    # registered-path set is identical to a single-router registration.
+    app.include_router(routes_skills.router)
+    app.include_router(routes_skills_lifecycle.router)
+    # T-29 — report-an-error inbox (/issues).
+    app.include_router(routes_issues.router)
+    # T-15 — intent gateway (/intent/route, /intent/confirm).
+    app.include_router(routes_intent.router)
+    # T-16 / R-17 — the ONE conversational door for the Cowork client (/chat):
+    # text | chip | form | confirm turns, answered as an AI-SDK UI message
+    # stream. It owns no intent logic of its own — it calls the same
+    # intent.gateway_turn as /intent/route, then dispatch.start_run.
+    app.include_router(routes_chat_gateway.router)
+    # v3-teach-byot: worker roster (O-3/O-4), service-identity grants (O-6),
+    # teach activation with an owning worker (O-1). v3-device-execution: devices.
+    app.include_router(routes_worker_members.router)
+    app.include_router(routes_service_grants.router)
+    app.include_router(routes_teach.router)
+    app.include_router(routes_devices.router)
+
+
+def install_funnel_metrics(store_factory: Any) -> None:
+    """Expose the 6 product-funnel series on ``/metrics`` (R-29 / T-40, metrics IR #1).
+
+    The collector describes its series without touching the DB, so registering it at
+    boot costs nothing and cannot make the process depend on a reachable Postgres;
+    each scrape queries behind a TTL cache. Fail-safe by contract
+    (``install_product_funnel_collector`` returns ``None`` instead of raising when
+    prometheus_client is absent or the collector is already registered) — but it is
+    still wrapped, because observability must never be able to stop the boot.
+    """
+    try:
+        from ..runtime.metrics.product_funnel_exporter import (
+            install_product_funnel_collector,
+        )
+        install_product_funnel_collector(store_factory)
+    except Exception as exc:  # noqa: BLE001 — metrics must never break the app
+        logger.warning("product-funnel collector install failed (non-fatal): %s", exc)
 
 
 def sort_routes_static_first(app: Any) -> None:

@@ -1,8 +1,8 @@
-"""Graph + agent_specs → runnable WorkflowDefinition (agent-fidelity spec, R-05/P2).
+"""Graph + skill_specs → runnable WorkflowDefinition (skill-fidelity spec, R-05/P2).
 
 A team's ``current_graph`` (nodes/edges) is NOT a runnable ``WorkflowDefinition``
 (which needs ``steps``). This builds the executable form on activation: each graph
-node that has a generated ``agent_spec`` becomes an ``ai_generated`` step carrying
+node that has a generated ``skill_spec`` becomes an ``ai_generated`` step carrying
 that spec (the executor's ``_run_ai_generated_step`` runs it through the
 interpreter); nodes without a spec become ``noop`` (honest — they don't act yet,
 but the workflow stays runnable). Edges become ``depends_on``.
@@ -31,7 +31,7 @@ import logging
 import re
 from typing import Any
 
-from services.runtime.specs.ids import slug_agent_id as _slug  # canonical dual-id slug
+from services.runtime.specs.ids import slug_skill_id as _slug  # canonical dual-id slug
 from services.runtime.specs.step_vocab import (  # MR-N / P2-2 canonical DSL vocab
     EXECUTABLE_STEP_TYPES,
     map_designer_kind,
@@ -43,14 +43,14 @@ from services.runtime.ai.spec_inputs import (  # BUG-v3 recording-binding resolu
     sync_user_param_inputs,  # RC2: declare source:"user" run-inputs at the shared seam
 )
 
-logger = logging.getLogger("agentops.ai.spec_workflow")
+logger = logging.getLogger("agentos.ai.spec_workflow")
 
 
 def _resolve_risky_action(spec: dict | None, data: dict) -> bool:
-    """Return True when the node's resolved agent is a ``risky_action`` persona.
+    """Return True when the node's resolved skill is a ``risky_action`` persona.
 
     W6 / OQ-3 (the pre_action audit gate). The orchestrator must EMIT an
-    ``agent.pre_action`` audit + BLOCK the side effect unless approved BEFORE a
+    ``skill.pre_action`` audit + BLOCK the side effect unless approved BEFORE a
     risky_action step (e.g. An Đăng Bài ``publish.post``, mirroring An Long
     ``resubmit.einvoice``) acts. The workflow body is deterministic and cannot query
     the registry, so the marker is STAMPED here at BUILD time (API process — registry
@@ -60,44 +60,44 @@ def _resolve_risky_action(spec: dict | None, data: dict) -> bool:
     which steps to route through the pre_action emitter + gate.
 
     Resolution order (all best-effort, fail-SAFE to NORMAL on any miss/error — a
-    risky agent that is somehow unresolved is caught fail-CLOSED by the worker's
+    risky skill that is somehow unresolved is caught fail-CLOSED by the worker's
     capability gate, so a False here never opens an un-gated hole):
       1. an explicit ``data.riskLevel`` / ``data.risk_level`` on the node —
          ESCALATE-ONLY: a declared ``risky_action`` marks the step risky without a
          registry hit, but a declared non-risky level NEVER short-circuits the
          registry (node data is client/LLM-composed; letting it DE-escalate a
          registered risky_action persona below the gate would be fail-open);
-      2. the registry, looked up by the bound spec's ``agent_id``;
+      2. the registry, looked up by the bound spec's ``skill_id``;
       3. the registry, looked up by the node's declared ``capability``.
     """
     declared = (data.get("riskLevel") or data.get("risk_level") or "").strip()
     if declared == "risky_action":
         return True
     try:
-        from services.runtime.agents.registry import agent_registry
+        from services.runtime.workers.registry import worker_registry
 
-        if spec and spec.get("agent_id"):
-            resolved = agent_registry.lookup(spec["agent_id"])
+        if spec and spec.get("skill_id"):
+            resolved = worker_registry.lookup(spec["skill_id"])
             if resolved is not None:
                 return getattr(resolved, "risk_level", "normal") == "risky_action"
         cap = data.get("capability") or data.get("capabilityId")
         if cap:
-            for s in agent_registry.find_by_capability(cap):
+            for s in worker_registry.find_by_capability(cap):
                 if getattr(s, "risk_level", "normal") == "risky_action":
                     return True
     except Exception as exc:  # noqa: BLE001 - marker is a build-time hint; a registry
         # hiccup must NOT fail the build. Fail-safe to normal (the worker-side
         # capability gate is the authoritative fail-closed backstop).
         logger.warning("risky_action marker resolution skipped for %s: %s",
-                       (spec or {}).get("agent_id"), exc)
+                       (spec or {}).get("skill_id"), exc)
     return False
 
 
-def find_unspecified_nodes(graph: dict, agent_specs: list[dict] | None) -> list[str]:
-    """Return ids of nodes flagged ``needs_spec`` that have NO matching agent_spec.
+def find_unspecified_nodes(graph: dict, skill_specs: list[dict] | None) -> list[str]:
+    """Return ids of nodes flagged ``needs_spec`` that have NO matching skill_spec.
 
     A node added in the interactive editor carries ``data.needs_spec === true`` but
-    no executable ``agent_spec`` yet. ``build_workflow_definition`` would compile
+    no executable ``skill_spec`` yet. ``build_workflow_definition`` would compile
     such a node to a SILENT ``{type: noop}`` step (it doesn't act), so activating a
     team with one is a silent no-op. The activate path uses this to BLOCK (422
     NEEDS_SPEC) instead — the UI warning alone can't cover a resumed session or a
@@ -107,9 +107,9 @@ def find_unspecified_nodes(graph: dict, agent_specs: list[dict] | None) -> list[
     Spec matching mirrors ``build_workflow_definition`` exactly (exact id, then
     slug-normalized) so "marked but actually has a spec" never false-blocks.
     """
-    raw_specs = [s for s in (agent_specs or []) if s.get("agent_id")]
-    specs_by_id = {s["agent_id"] for s in raw_specs}
-    specs_by_slug = {_slug(s["agent_id"]) for s in raw_specs}
+    raw_specs = [s for s in (skill_specs or []) if s.get("skill_id")]
+    specs_by_id = {s["skill_id"] for s in raw_specs}
+    specs_by_slug = {_slug(s["skill_id"]) for s in raw_specs}
     blocked: list[str] = []
     for n in graph.get("nodes", []) or []:
         nid = n.get("id")
@@ -166,7 +166,7 @@ def _wire_inputs(
         # Same for a ``source:"upload"`` input: it is the user's file drop on the run form.
         # A form_upload source placed downstream of another node (e.g. two sheet sources of
         # one workbook chained ``danh_ba → tang_ca_thang``) was otherwise bound to that
-        # upstream's frame — the run form lost the file field and the agent received the
+        # upstream's frame — the run form lost the file field and the skill received the
         # other source's rows ("no readable file resolved from [{…}]").
         if inp.get("source") in ("user", "upload"):
             inputs[name] = "${" + name + "}"
@@ -462,9 +462,9 @@ def derive_run_inputs(
     a file upload, a date, an enum, a string. The materializer never surfaced these to
     the workflow's top-level ``inputs`` array, so the run form (RunNew) rendered
     "no parameters needed" and the run then failed on the missing value (e.g. the
-    ``file_upload_*`` of an upload-source fetch agent). This collects every simple
+    ``file_upload_*`` of an upload-source fetch skill). This collects every simple
     ``${name}`` ref across all step inputs that is not an upstream output, and types it
-    from the agent_spec input declarations (``file``/``file[]``/``enum``/``date``/
+    from the skill_spec input declarations (``file``/``file[]``/``enum``/``date``/
     ``string``/``bool``/…) so the run form can render + require it.
 
     Order is deterministic — first appearance across the already-topo-sorted ``steps``
@@ -495,13 +495,13 @@ def derive_run_inputs(
                 decl_type = decl.get("type") or "string"
                 src = decl.get("source")
                 # An UPLOAD input (``source == "upload"``) is a user file drop on the
-                # run form. Its agent_spec ``type`` encodes the RUNTIME frame shape
+                # run form. Its skill_spec ``type`` encodes the RUNTIME frame shape
                 # (single file → ``table``, folder/multi → ``file[]``) — NOT the FORM
                 # contract. The run form (RunNew) renders a FileDrop ONLY for
                 # ``file``/``file[]``; a ``table`` upload was drawn as a text field.
                 # Map to the form's file type by cardinality (``file[]`` for a folder/
                 # multi whose declared type ends ``[]``, else a single ``file``) so the
-                # FileDrop renders. The agent_spec type is left untouched (runtime
+                # FileDrop renders. The skill_spec type is left untouched (runtime
                 # coercion unchanged). ``source`` is carried so the FE can defend even
                 # against a stored definition that predates this.
                 if src == "upload" and decl_type not in ("file", "file[]"):
@@ -531,21 +531,21 @@ def _resolve_recording_id_for_spec(
     spec: dict, nid: str | None, recording_bindings: dict[str, str] | None,
 ) -> dict:
     """Forward (build/activate) recording-binding fix (BUG-v3): when a spec carries a
-    PENDING recording-fetch op (``recording_id`` = ``rec_pending_<agent>``) and the agent
-    has a REAL taught recording in ``recording_bindings`` (keyed by spec agent_id / node
+    PENDING recording-fetch op (``recording_id`` = ``rec_pending_<skill>``) and the skill
+    has a REAL taught recording in ``recording_bindings`` (keyed by spec skill_id / node
     id / raw proposal id), rewrite the op's ``recording_id`` to the real one so the
     PUBLISHED definition stores the taught recording — not the sentinel.
 
     Returns a NEW spec dict when an op was rewritten, the SAME object otherwise (the hot
-    path for every non-recording / already-taught spec). Pure; fail-open — an agent with
+    path for every non-recording / already-taught spec). Pure; fail-open — a skill with
     no real binding keeps its sentinel (it is genuinely untaught)."""
     if not recording_bindings:
         return spec
-    agent_id = spec.get("agent_id")
+    skill_id = spec.get("skill_id")
     # isinstance guards: degrade a non-str (even unhashable) id to "no binding" rather
     # than TypeError mid-activate (same hardening as resolve_pending_recording_ops).
     real_id = (
-        recording_bindings.get(agent_id) if isinstance(agent_id, str) else None
+        recording_bindings.get(skill_id) if isinstance(skill_id, str) else None
     ) or (recording_bindings.get(nid) if isinstance(nid, str) else None)
     if not real_id and isinstance(nid, str) and nid:
         # ``nid`` may be the RAW proposal id (e.g. "An Khải"); the bindings also key by
@@ -569,8 +569,8 @@ def _resolve_recording_id_for_spec(
             new_ops.append(new_op)
             changed = True
             logger.info(
-                "build_workflow_definition: resolved pending recording op %r of agent %r "
-                "→ real recording %r", op.get("id"), agent_id, real_id,
+                "build_workflow_definition: resolved pending recording op %r of skill %r "
+                "→ real recording %r", op.get("id"), skill_id, real_id,
             )
         else:
             new_ops.append(op)
@@ -581,29 +581,29 @@ def _resolve_recording_id_for_spec(
 
 def build_workflow_definition(
     graph: dict,
-    agent_specs: list[dict] | None,
+    skill_specs: list[dict] | None,
     *,
     workflow_id: str,
     name: str,
     domain: str = "",
     recording_bindings: dict[str, str] | None = None,
 ) -> dict:
-    """Build a runnable WorkflowDefinition dict from a team graph + agent_specs.
+    """Build a runnable WorkflowDefinition dict from a team graph + skill_specs.
 
-    ``recording_bindings`` (BUG-v3, optional) maps an agent (spec agent_id / node id / raw
+    ``recording_bindings`` (BUG-v3, optional) maps a skill (spec skill_id / node id / raw
     proposal id) → the REAL taught recording id held in its ``config_draft.recording_id``.
     When provided, a node whose recording-fetch op still carries the ``rec_pending_*``
     sentinel is resolved to the real recording so the PUBLISHED definition stores it (a
     later run replays the taught recording, and the run form no longer shows a false
-    "cần dạy"). Build it with ``recording_bindings_from_proposal(team_proposal.agents)``."""
-    raw_specs = [s for s in (agent_specs or []) if s.get("agent_id")]
+    "cần dạy"). Build it with ``recording_bindings_from_proposal(team_proposal.skills)``."""
+    raw_specs = [s for s in (skill_specs or []) if s.get("skill_id")]
     # Exact-id index first; slug-normalized index as a fallback so a node id that
-    # diverges from the slugged agent_id (e.g. node "An Khoa" ↔ spec "an_khoa")
+    # diverges from the slugged skill_id (e.g. node "An Khoa" ↔ spec "an_khoa")
     # still binds instead of silently degrading to a no-op.
-    specs_by_id = {s["agent_id"]: s for s in raw_specs}
+    specs_by_id = {s["skill_id"]: s for s in raw_specs}
     specs_by_slug: dict[str, dict] = {}
     for s in raw_specs:
-        specs_by_slug.setdefault(_slug(s["agent_id"]), s)
+        specs_by_slug.setdefault(_slug(s["skill_id"]), s)
     from .activity_graph import bind_activity_node
     nodes = [bind_activity_node(n) for n in (graph.get("nodes", []) or [])]
     edges = graph.get("edges", []) or []
@@ -638,7 +638,7 @@ def build_workflow_definition(
             # activate, so a run-time parameter surfaces no matter WHERE the user toggled
             # it, and only ONCE). First canonicalize any LLM ``{{name}}`` placeholder to
             # ``${slug}`` (RC1), THEN declare the matching ``source:"user"`` run-input
-            # (RC2 — was only run on the per-agent Đặc tả save). Both are pure + idempotent
+            # (RC2 — was only run on the per-skill Đặc tả save). Both are pure + idempotent
             # (a spec with no run-param, or one already declared, is returned unchanged), so
             # this never alters the 15 shipped templates / usecase seeds. Runs BEFORE the
             # wiring + ``derive_run_inputs`` passes so the declared input flows into both.
@@ -683,13 +683,13 @@ def build_workflow_definition(
                 dependency_specs=[node_spec[d] for d in (depends_on or []) if d in node_spec],
                 dependency_nodes=[node for node in nodes if node.get("id") in (depends_on or [])])
         elif executable_type == "ai_generated" and spec:
-            matched_spec_ids.add(spec["agent_id"])
+            matched_spec_ids.add(spec["skill_id"])
             inputs = _wire_inputs(
                 spec, nid, depends_on or [], node_spec, all_output_names, workflow_id
             )
             step: dict[str, Any] = {
                 "id": nid, "type": "ai_generated", "title": title,
-                "inputs": inputs, "config": {"agent_spec": spec},
+                "inputs": inputs, "config": {"skill_spec": spec},
             }
         elif executable_type == "approval":
             # A human-in-the-loop approval node: carry its approver role + guard so
@@ -697,7 +697,7 @@ def build_workflow_definition(
             # else wait for the approve signal). Inputs (if any) flow as the
             # approval payload.
             if spec:
-                matched_spec_ids.add(spec["agent_id"])
+                matched_spec_ids.add(spec["skill_id"])
             step = {"id": nid, "type": "approval", "title": title}
             role = data.get("approverRole") or data.get("approver_role") or data.get("role")
             if role:
@@ -711,7 +711,7 @@ def build_workflow_definition(
             # governance_gate branch evaluates + ENFORCES it (deny → block,
             # escalate → human approval). Inputs flow as the policy context.
             if spec:
-                matched_spec_ids.add(spec["agent_id"])
+                matched_spec_ids.add(spec["skill_id"])
             step = {"id": nid, "type": "governance_gate", "title": title}
             policy = data.get("policy")
             action = data.get("action") or data.get("condition")
@@ -795,19 +795,19 @@ def build_workflow_definition(
     # Surface it (non-blocking) so the author prefers a namespaced ``${step.key}`` ref.
     _warn_sibling_flat_key_collisions(steps, node_spec, deps, workflow_id)
 
-    # Any spec that never bound to a node is an orphan: the user authored an agent
+    # Any spec that never bound to a node is an orphan: the user authored a skill
     # that the graph has no place for. It won't run — surface it (don't bury it),
     # so a divergence between the proposal/graph and the specs is observable.
-    orphans = [s["agent_id"] for s in raw_specs if s["agent_id"] not in matched_spec_ids]
+    orphans = [s["skill_id"] for s in raw_specs if s["skill_id"] not in matched_spec_ids]
     if orphans:
         logger.warning(
-            "build_workflow_definition(%s): %d agent_spec(s) did not match any graph node "
+            "build_workflow_definition(%s): %d skill_spec(s) did not match any graph node "
             "and will NOT execute: %s", workflow_id, len(orphans), orphans,
         )
 
     # Surface the RUN-LEVEL inputs the user must supply (free ${refs} not produced
     # upstream) as the workflow's top-level ``inputs`` so the run form (RunNew) can
-    # render + require them — without this an upload-source fetch agent's file input
+    # render + require them — without this an upload-source fetch skill's file input
     # is referenced by the steps but invisible to the form, so the run is created
     # without it and fails. Honor any inputs the graph explicitly declares
     # (authoritative type/order), then append derived free-vars for the rest.
@@ -837,7 +837,7 @@ def build_workflow_definition(
     # is now the AUTHORITATIVE structural gate. The old behaviour at this point only
     # *logged* a spec-without-node orphan; the directive engine could leak a TRULY
     # disconnected node — a spec'd node with NO incoming edge AND NO outgoing edge (the
-    # wf_7c3a1adf-2f4 add_agent-without-insert_after orphan) — or a missing required op
+    # wf_7c3a1adf-2f4 add_skill-without-insert_after orphan) — or a missing required op
     # param (merge join_key / aggregate group_by / reconcile left_ref+right_ref) that
     # was logged-then-run and failed SILENTLY at run. Run the validator on the
     # just-built definition and RAISE ``ValueError`` (→ activate_flow maps it to
@@ -855,36 +855,12 @@ def build_workflow_definition(
     return definition
 
 
-# ── Build-time HARD (build-blocking) contract issues ─────────────────────────────
-#
-# The build gate rejects the STRUCTURAL defects that would otherwise fail SILENTLY at
-# run AND have NO legitimate runtime-deferral path inside this module:
-#
-#   • MISSING_OP_PARAM — a required op param (merge join_key / aggregate group_by /
-#     reconcile left_ref+right_ref) the op implementation raises on. Always hard.
-#   • ORPHAN_NODE — but ONLY when the node is TRULY disconnected (0-in AND 0-out
-#     edges), per the orphan-guard spec RC-2/RC-3 (the wf_7c3a1adf-2f4 add_agent
-#     -without-insert_after orphan). A producer that feeds a consumer via a graph
-#     EDGE is wired into the DAG even when the consumer's spec doesn't ``${ref}`` its
-#     output by name (an ambiguous-fan-in the mock/LLM composer commonly emits) — that
-#     is a WIRING signal surfaced to the FE checklist, not a build-blocking orphan.
-#
-# UNRESOLVED_REF is intentionally NOT build-hard: ``_wire_inputs`` DELIBERATELY leaves
-# an ambiguous-fan-in input as the bare ``${name}`` (logged) so the interpreter
-# fail-closes at REF-RESOLUTION time — a documented, tested runtime contract of this
-# module. Raising at build would contradict that lower-level contract. The validator
-# still REPORTS it (the /validate readiness checklist + the activate gate surface it).
-# UNDECLARED_SESSION is likewise not build-hard — bound-login LIVENESS is a run/activate
-# preflight concern (trial Mode B + session_preflight), not a static-contract one.
-# FILTER_COMPLEMENT_OVERLAP (De Morgan cross-step guard) IS build-hard: two ``keep_rows``
-# filters meant to partition the same input that OVERLAP (both match=any negations) would
-# silently double-count the error rows into the compute branch — refuse the build so the
-# team cannot publish/activate silently wrong (reachable on both the intake + propose lanes).
-# UNFILLED_PARAM IS build-hard: an op param still holding a ``<PARAM:...>`` placeholder the
-# intake/synth never filled has NO run-input surfacing and NO runtime substitution — the op
-# would compare against the literal placeholder text and run SILENTLY WRONG. Refuse the build
-# so the team cannot publish/activate a doomed run (go-live silent-wrong guard).
-_BUILD_HARD_CONTRACT_CODES = frozenset({"MISSING_OP_PARAM", "FILTER_COMPLEMENT_OVERLAP", "UNFILLED_PARAM"})
+from services.runtime.ai._spec_build_gate import (  # noqa: E402 — split for size budget (TD-0368)
+    _BUILD_HARD_CONTRACT_CODES,
+    _is_build_hard,
+    _nodes_with_outgoing_edge,
+)
+
 
 
 def _self_declared_sessions(definition: dict) -> list[dict]:
@@ -898,64 +874,6 @@ def _self_declared_sessions(definition: dict) -> list[dict]:
     session (the teach gate owns it), so it is excluded here — but the build does not
     block on it either (``UNDECLARED_SESSION`` is non-build-hard above)."""
     return [s for s in derive_required_sessions(definition) if not s.get("pending")]
-
-
-def _nodes_with_outgoing_edge(definition: dict) -> set[str]:
-    """The ids of steps that have an OUTGOING edge — i.e. another step lists them in
-    its ``depends_on`` (the built definition's authoritative wiring). A node in this
-    set is wired into the DAG and is NOT a truly-disconnected (0-out) orphan, even if
-    no downstream ``${ref}`` consumes its output by name."""
-    out: set[str] = set()
-    for step in definition.get("steps") or []:
-        if not isinstance(step, dict):
-            continue
-        for dep in step.get("depends_on") or []:
-            out.add(dep)
-    return out
-
-
-def _is_build_hard(issue: dict, *, has_outgoing: set[str], graph_has_edges: bool) -> bool:
-    """Whether a contract issue must BLOCK the build (→ GRAPH_INVALID).
-
-    MISSING_OP_PARAM is always hard. ORPHAN_NODE is hard ONLY for a node DETACHED from a
-    REAL DAG — i.e. the graph has at least one edge AND this node has neither an incoming
-    edge (the validator already requires that) NOR an OUTGOING edge. This precisely
-    targets the confirmed defect (wf_7c3a1adf-2f4: an ``add_agent`` without
-    ``insert_after`` dropped a disconnected node ALONGSIDE the existing connected DAG)
-    while NOT flagging a pure-parallel team of independent roots (a graph with zero
-    edges is either a single-node team or N legitimately-independent agents — not the
-    detached-orphan defect). A producer feeding a consumer via a graph edge is likewise
-    not a build-orphan (it is wired into the DAG even if the consumer's spec doesn't
-    ``${ref}`` its output by name — that ambiguous wiring fail-closes at run).
-
-    NOTE on the zero-edge leniency: on the teams/new path ``validate_graph`` (stricter:
-    every node in a >1-node graph must touch an edge) runs FIRST — at every graph edit
-    AND at activate — so a zero-edge multi-node graph never reaches this gate there.
-    The leniency only matters for DIRECT ``build_workflow_definition`` callers (seeded
-    templates / programmatic builds), where N independent agents are a deliberate
-    authoring choice, not the add_agent-without-insert_after defect."""
-    code = issue.get("code")
-    if code in _BUILD_HARD_CONTRACT_CODES:
-        return True
-    if code == "UNRESOLVED_REF":
-        text = str(issue.get("detail") or issue.get("message") or "")
-        # Only sub-case (b) — a dangling OP input_ref (an op consuming a name that is
-        # neither a declared agent input nor a PRIOR op output) — is a genuine build
-        # defect and must hard-block. The producer wording is anchored here (contract_
-        # validator.py: "op input reference '<h>' is neither a declared agent input
-        # nor a prior operation output"). Sub-cases (a)/(c) ("input reference …",
-        # "agent input … resolves to …") are the DELIBERATE ambiguous fan-in that
-        # _wire_inputs runtime-defers → intentionally NOT build-hard (see below).
-        if "op input reference" in text:
-            return True
-    if code == "ORPHAN_NODE":
-        if not graph_has_edges:
-            return False  # no real DAG to be detached from → not the orphan defect
-        # ``where`` is ``step:<id>`` — extract the node id and check for an out-edge.
-        where = issue.get("where") or ""
-        node_id = where[len("step:"):] if where.startswith("step:") else where
-        return node_id not in has_outgoing
-    return False
 
 
 def _raise_on_hard_contract_issues(definition: dict, *, workflow_id: str) -> None:
@@ -996,7 +914,7 @@ def _raise_on_hard_contract_issues(definition: dict, *, workflow_id: str) -> Non
 
 
 def derive_required_sessions(
-    source: dict | list, *, agent_specs: list[dict] | None = None,
+    source: dict | list, *, skill_specs: list[dict] | None = None,
 ) -> list[dict]:
     """R-07: the LOGIN SESSIONS a team needs so the trial (Mode B) + the run form gate
     on the right portal binding.
@@ -1015,24 +933,24 @@ def derive_required_sessions(
 
         {"source_system": "browser_recording",
          "kind": "browser_replay",
-         "agent_id": <spec agent_id>,
+         "skill_id": <spec skill_id>,
          "recording_id": <recording_id>,
          "pending": <True iff the recording is the rec_pending_* sentinel>}
 
     ``pending`` lets the gate distinguish "needs a session bound" (a real, taught
     recording) from "needs teaching first" (still a sentinel — no session to bind yet).
 
-    ``source`` may be a built ``WorkflowDefinition`` (``.steps[].config.agent_spec``),
-    a raw graph + ``agent_specs`` (proposal-time, before build), or a bare list of
-    agent_specs. De-duped by ``recording_id`` (a recording shared across steps counts
+    ``source`` may be a built ``WorkflowDefinition`` (``.steps[].config.skill_spec``),
+    a raw graph + ``skill_specs`` (proposal-time, before build), or a bare list of
+    skill_specs. De-duped by ``recording_id`` (a recording shared across steps counts
     once), first-seen order. Pure + fail-open (a malformed input yields ``[]``)."""
-    specs: list[tuple[str | None, dict]] = []  # (node/step id, agent_spec)
+    specs: list[tuple[str | None, dict]] = []  # (node/step id, skill_spec)
 
     def _collect_from_steps(steps: Any) -> None:
         for step in steps if isinstance(steps, list) else []:
             if not isinstance(step, dict):
                 continue
-            spec = (step.get("config") or {}).get("agent_spec")
+            spec = (step.get("config") or {}).get("skill_spec")
             if isinstance(spec, dict):
                 specs.append((step.get("id"), spec))
 
@@ -1041,28 +959,28 @@ def derive_required_sessions(
     elif isinstance(source, list):
         for s in source:
             if isinstance(s, dict):
-                specs.append((s.get("agent_id"), s))
-    # Explicit agent_specs (proposal-time: raw graph carries no embedded specs).
-    for s in (agent_specs or []):
+                specs.append((s.get("skill_id"), s))
+    # Explicit skill_specs (proposal-time: raw graph carries no embedded specs).
+    for s in (skill_specs or []):
         if isinstance(s, dict):
-            specs.append((s.get("agent_id"), s))
+            specs.append((s.get("skill_id"), s))
 
     out: list[dict] = []
     seen: set[str] = set()
     for _nid, spec in specs:
-        agent_id = spec.get("agent_id")
+        skill_id = spec.get("skill_id")
         for op in (spec.get("operations") or []):
             if not _is_recording_fetch_op(op):
                 continue
             rid = (op.get("params") or {}).get("recording_id")
-            dedupe_key = str(rid) if rid else f"__norec__{agent_id}"
+            dedupe_key = str(rid) if rid else f"__norec__{skill_id}"
             if dedupe_key in seen:
                 continue
             seen.add(dedupe_key)
             out.append({
                 "source_system": "browser_recording",
                 "kind": "browser_replay",
-                "agent_id": agent_id,
+                "skill_id": skill_id,
                 "recording_id": rid,
                 "pending": is_pending_recording_id(rid),
             })
@@ -1074,7 +992,7 @@ def derive_run_inputs_from_definition(definition: dict) -> list[dict]:
 
     A legacy team-built workflow whose top-level ``inputs`` was never populated
     (materialized before the build-time fix) still carries everything needed to
-    reconstruct them: each persisted step holds its ``config.agent_spec`` (with
+    reconstruct them: each persisted step holds its ``config.skill_spec`` (with
     declared inputs/outputs) and its ``${ref}`` wiring. This lets the run form render
     + require the file/date/enum inputs WITHOUT re-activating the team."""
     steps = definition.get("steps") or []
@@ -1085,9 +1003,9 @@ def derive_run_inputs_from_definition(definition: dict) -> list[dict]:
         if not isinstance(step, dict):
             continue
         all_output_names.update(activity_output_names(step))
-        spec = (step.get("config") or {}).get("agent_spec")
-        if isinstance(spec, dict) and spec.get("agent_id"):
-            node_spec[step.get("id") or spec["agent_id"]] = spec
+        spec = (step.get("config") or {}).get("skill_spec")
+        if isinstance(spec, dict) and spec.get("skill_id"):
+            node_spec[step.get("id") or spec["skill_id"]] = spec
             for out in spec.get("outputs", []) or []:
                 if isinstance(out, dict) and out.get("name"):
                     all_output_names.add(out["name"])

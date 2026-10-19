@@ -31,7 +31,7 @@ asker may still see it).
 FAIL-SAFE (ADR-0031, like :mod:`services.runtime.cache`): Redis unavailable or any
 Redis fault ⇒ behave as a miss, never raise — a cache outage must not take a turn
 down. ``kind=exact|semantic`` and ``result=hit|miss|stale|acl_miss|error`` are
-reported on ``agentops_answer_cache_total``.
+reported on ``agentos_answer_cache_total``.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ from prometheus_client import Counter
 from services.runtime import cache as _cache
 from services.runtime import redis_keys as rk
 
-logger = logging.getLogger("agentops.runtime.ai.answer_cache")
+logger = logging.getLogger("agentos.runtime.ai.answer_cache")
 
 #: Mirrors the central answer-cache schema version (:mod:`redis_keys`) so ONE number
 #: governs the whole feature: a bump there both rotates the Redis keyspace (old keys
@@ -63,7 +63,7 @@ _INDEX_TTL_BUFFER = rk.ANSWER_INDEX_TTL_BUFFER_S
 
 # ── metric (lives in THIS module per task; NOT services/runtime/ai/metrics.py) ──
 ANSWER_CACHE_TOTAL = Counter(
-    "agentops_answer_cache_total",
+    "agentos_answer_cache_total",
     "Verified-answer cache lookups by result and match kind",
     ["result", "kind"],  # result: hit|miss|stale|acl_miss|error · kind: exact|semantic
 )

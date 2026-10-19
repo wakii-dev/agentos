@@ -150,7 +150,7 @@ class KnowledgeRetriever:
 
         Kill-switch (ADR-0031): when store tiering is disabled we bypass the
         configured serving backend and bind pgvector directly to this connection
-        — fail-safe degrade so a mis-set ``AGENTOPS_VECTOR_BACKEND`` or a
+        — fail-safe degrade so a mis-set ``AGENTOS_VECTOR_BACKEND`` or a
         serving-tier outage still answers from Postgres.
         """
         from services.api.config import get_store_tiering_enabled

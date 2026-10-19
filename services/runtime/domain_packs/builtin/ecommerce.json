@@ -54,7 +54,7 @@
     "sse.run": ["ecommerce.lead", "ecommerce.operator", "ecommerce.approver", "ecommerce.auditor"],
     "policy.read": ["ecommerce.lead", "ecommerce.approver", "ecommerce.auditor"],
     "builder.publish": ["ecommerce.lead"],
-    "agent_type.review": ["ecommerce.approver"],
+    "skill_type.review": ["ecommerce.approver"],
     "domain_pack.review": ["ecommerce.approver"],
     "cross_domain.run": ["ecommerce.lead", "ecommerce.operator", "ecommerce.approver"]
   }

@@ -15,15 +15,15 @@ def _step(rubric, sid):
 
 
 def test_analyze_last_speaker_and_no_reply():
-    t = "[08:00] Customer: có thuốc ho không\n[08:01] Agent: dạ có ạ 50k"
+    t = "[08:00] Customer: có thuốc ho không\n[08:01] Worker: dạ có ạ 50k"
     f = analyze(t)
-    assert f.last_speaker == "agent"
+    assert f.last_speaker == "worker"
     assert f.customer_no_reply_at_end is True
-    assert f.n_customer == 1 and f.n_agent == 1
+    assert f.n_customer == 1 and f.n_worker == 1
 
 
 def test_analyze_customer_last_no_autopass_signal():
-    t = "[08:00] Agent: dạ em chào\n[08:01] Customer: ok cảm ơn"
+    t = "[08:00] Worker: dạ em chào\n[08:01] Customer: ok cảm ơn"
     f = analyze(t)
     assert f.last_speaker == "customer"
     assert f.customer_no_reply_at_end is False
@@ -38,7 +38,7 @@ def test_phone_and_checkout_detection():
 
 def test_autopass_when_customer_ghosted_and_no_checkout():
     r = pharma_chat_ai_v2()
-    t = "[08:00] Customer: thuốc ho giá nhiêu\n[08:01] Agent: dạ 50k ạ\n[08:02] Agent: anh cần thêm gì không ạ"
+    t = "[08:00] Customer: thuốc ho giá nhiêu\n[08:01] Worker: dạ 50k ạ\n[08:02] Worker: anh cần thêm gì không ạ"
     f = analyze(t)
     ap, _ = should_autopass(_step(r, "pt_giao_hang"), f)
     assert ap is True  # flow never reached checkout + customer stopped replying
@@ -47,7 +47,7 @@ def test_autopass_when_customer_ghosted_and_no_checkout():
 def test_no_autopass_when_real_order_missing_payment():
     r = pharma_chat_ai_v2()
     # customer clearly checked out (2 hộp) but never mentioned a payment method
-    t = "[08:00] Customer: cho mình lấy 2 hộp canxi nhé\n[08:01] Agent: dạ vâng ạ"
+    t = "[08:00] Customer: cho mình lấy 2 hộp canxi nhé\n[08:01] Worker: dạ vâng ạ"
     f = analyze(t)
     ap, _ = should_autopass(_step(r, "pt_thanh_toan"), f)
     assert ap is False  # real order + no payment keyword → a genuine omission still counts
@@ -55,7 +55,7 @@ def test_no_autopass_when_real_order_missing_payment():
 
 def test_autopass_when_customer_provided_delivery_keyword():
     r = pharma_chat_ai_v2()
-    t = "[08:00] Customer: ship về nhà giúp mình\n[08:01] Agent: dạ vâng"
+    t = "[08:00] Customer: ship về nhà giúp mình\n[08:01] Worker: dạ vâng"
     f = analyze(t)
     ap, why = should_autopass(_step(r, "pt_giao_hang"), f)
     assert ap is True and "cung cấp" in why
@@ -63,7 +63,7 @@ def test_autopass_when_customer_provided_delivery_keyword():
 
 def test_gating_clears_flagged_violations_on_ghosted_chat():
     r = pharma_chat_ai_v2()
-    f = analyze("[08:00] Customer: hỏi giá\n[08:01] Agent: dạ 50k")
+    f = analyze("[08:00] Customer: hỏi giá\n[08:01] Worker: dạ 50k")
     ev = {
         "intent": "tu_van_mua",
         "per_step": {

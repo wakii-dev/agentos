@@ -23,7 +23,7 @@ from typing import Any, Sequence
 
 from . import kb_conversation_page
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer_store")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer_store")
 
 #: Context window handed back to the model (R-09 "cửa sổ ngữ cảnh giới hạn").
 HISTORY_WINDOW = 6

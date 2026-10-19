@@ -1,5 +1,5 @@
 # Composer release — Gemma 4 26B-A4B FP8 (serves the light / standard / vision tiers).
-#   helm install agentops-vllm-composer infra/helm/vllm -n ho-agentops-infra \
+#   helm install agentos-vllm-composer infra/helm/vllm -n agentos-infra \
 #     -f infra/helm/vllm/values-composer.yaml \
 #     --set persistence.storageClass=<gpu-sc> \
 #     --set-json 'nodeSelector={"nvidia.com/gpu.product":"NVIDIA-H100-80GB-HBM3"}'

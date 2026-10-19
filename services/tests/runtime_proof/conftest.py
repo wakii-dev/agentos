@@ -15,14 +15,14 @@ Two fixtures + one helper, shared by every ``test_proof_*.py``:
   * ``temporal_env`` — a real ``WorkflowEnvironment.start_time_skipping()``.
 
       **Never-silently-pass guard (the whole point of G-1).** Under
-      ``AGENTOPS_PROOF_REQUIRE_TEMPORAL=1`` a binary-unavailable error becomes a
+      ``AGENTOS_PROOF_REQUIRE_TEMPORAL=1`` a binary-unavailable error becomes a
       HARD FAIL (``pytest.fail``), so a CI lane that sets the flag can NEVER go
       green by skipping the real engine. With the flag UNSET (offline dev) the
       same error degrades to an honest ``pytest.skip`` so a laptop without the
       downloaded test-server binary is not blocked.
 
   * ``proof_store`` — a real ``PgStore`` on an isolated per-test cloned cluster-PG
-    DB (parent-conftest ``pg_store``), AND it points ``AGENTOPS_DB_URL`` at that
+    DB (parent-conftest ``pg_store``), AND it points ``AGENTOS_DB_URL`` at that
     DB's DSN for the duration of the
     test so an activity that constructs ``Store()`` with NO args (the production
     pattern — ``governance_decide`` / ``create_scheduled_run`` / ``set_run_status``)
@@ -48,10 +48,10 @@ import pytest_asyncio
 
 
 def _require_real_temporal() -> bool:
-    """``AGENTOPS_PROOF_REQUIRE_TEMPORAL=1`` (CI proof lane) → a missing test
+    """``AGENTOS_PROOF_REQUIRE_TEMPORAL=1`` (CI proof lane) → a missing test
     server is a HARD FAIL, never a silent skip. Anything else (unset / 0) keeps
     the honest offline-dev skip."""
-    return os.environ.get("AGENTOPS_PROOF_REQUIRE_TEMPORAL", "").strip() in (
+    return os.environ.get("AGENTOS_PROOF_REQUIRE_TEMPORAL", "").strip() in (
         "1", "true", "True", "yes")
 
 
@@ -63,7 +63,7 @@ def _unavailable(reason: str) -> None:
     silent skips when the engine is required)."""
     if _require_real_temporal():
         pytest.fail(
-            f"AGENTOPS_PROOF_REQUIRE_TEMPORAL=1 but the real Temporal engine is "
+            f"AGENTOS_PROOF_REQUIRE_TEMPORAL=1 but the real Temporal engine is "
             f"unavailable: {reason}. The proof lane MUST run on the real engine — "
             f"refusing to silently skip.")
     pytest.skip(f"real Temporal engine unavailable (offline dev): {reason}")
@@ -106,32 +106,31 @@ def seed_workflow(store, wf_id: str, *, tenant_id: str = "fptshop",
             c,
             "INSERT INTO workflows (id, name, version, definition_json, status, "
             "tenant_id) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-            (wf_id, name, "1.0.0", store._json(definition), "active", tenant_id),
+            (wf_id, name, "1.0.0", store._json(definition), "published", tenant_id),
         )
 
 
-def seed_agents(store, agent_ids, *, archetype: str = "transform") -> None:
-    """Seed minimal ``agents`` rows so the ``agent_invocations.agent_id`` FK
-    (→ ``agents.agent_id``, ``ON DELETE RESTRICT`` — ENFORCED on real PG) is
-    satisfied when a proof's ``run_agent_spec`` / ``AgentRuntime`` persists an
+def seed_workers(store, worker_ids, *, skill_type: str = "transform") -> None:
+    """Seed minimal ``workers`` rows so the ``worker_invocations.worker_id`` FK
+    (→ ``workers.worker_id``, ``ON DELETE RESTRICT`` — ENFORCED on real PG) is
+    satisfied when a proof's ``run_skill_spec`` / ``WorkerRuntime`` persists an
     invocation row for an ``ai_generated`` step. The former SQLite ``TestStore``
-    did not enforce the FK, so the proofs ran specs whose agent ids were never in
-    ``agents``. ``status`` is bound to the CHECK-valid ``active``; idempotent via
-    ``ON CONFLICT (agent_id) DO NOTHING``."""
+    did not enforce the FK, so the proofs ran specs whose worker ids were never in
+    ``workers``. ``status`` is bound to the CHECK-valid ``active``; idempotent via
+    ``ON CONFLICT (worker_id) DO NOTHING``."""
     with store._conn() as c:
-        for aid in agent_ids:
+        for aid in worker_ids:
             store._exec(
                 c,
-                "INSERT INTO agents (agent_id, display_name, archetype, status) "
-                "VALUES (?, ?, ?, ?) ON CONFLICT (agent_id) DO NOTHING",
-                (aid, aid, archetype, "active"),
+                "INSERT INTO workers (worker_id, display_name, status) VALUES (?, ?, ?) ON CONFLICT (worker_id) DO NOTHING",
+                (aid, aid, "active"),
             )
 
 
 @pytest.fixture
 def proof_store(pg_store, monkeypatch):
     """A real ``PgStore`` on an isolated cloned cluster-PG DB whose DSN is ALSO set
-    as ``AGENTOPS_DB_URL`` so a no-arg ``Store()`` inside a production activity body
+    as ``AGENTOS_DB_URL`` so a no-arg ``Store()`` inside a production activity body
     (``governance_decide`` / ``create_scheduled_run`` / ``set_run_status``) resolves
     to the SAME database the assertions read.
 
@@ -142,7 +141,7 @@ def proof_store(pg_store, monkeypatch):
     autouse per-test flip-isolation clone a no-op (it skips when ``pg_store`` is in
     the fixture set), so there is exactly ONE DB per proof and the proofs run on
     real Postgres (not SQLite)."""
-    monkeypatch.setenv("AGENTOPS_DB_URL", pg_store.dsn)
+    monkeypatch.setenv("AGENTOS_DB_URL", pg_store.dsn)
     return pg_store
 
 

@@ -291,7 +291,7 @@ def _get_store() -> _PgRbacStore | _InMemoryRbacStore:
 
 
 def reset_store() -> None:
-    """Drop the store singleton (tests; also re-reads AGENTOPS_DB_URL)."""
+    """Drop the store singleton (tests; also re-reads AGENTOS_DB_URL)."""
     global _store
     with _lock:
         _store = None

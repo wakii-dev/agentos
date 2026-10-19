@@ -86,7 +86,7 @@ _SOURCE_SYSTEM_BY_FIELD = {
 _CAPABILITY_KEYS = {"capability", "capability_id", "activity"}
 
 # Bound activity name → fetch capability (the live_fetch activities the per-portal
-# fetch agents run). Lets a step that declares only ``"activity": "fetch_cqt_
+# fetch workers run). Lets a step that declares only ``"activity": "fetch_cqt_
 # sources"`` (no explicit capability field) still resolve to its portal.
 _CAPABILITY_BY_ACTIVITY = {
     "fetch_cqt_sources": "fetch.cqt",
@@ -107,9 +107,9 @@ def portal_for_capability(capability: str) -> str | None:
 def collect_session_capabilities(*sources: Any) -> dict[str, str]:
     """Map each referenced session key → the fetch capability that uses it.
 
-    Drives run-start agent binding (R-03 live_fetch cutover): the resolved
-    capability is looked up in the agent registry to find the per-portal fetch
-    agent the session must be bound to. Only fields in
+    Drives run-start worker binding (R-03 live_fetch cutover): the resolved
+    capability is looked up in the worker registry to find the per-portal fetch
+    worker the session must be bound to. Only fields in
     ``_FETCH_CAPABILITY_BY_FIELD`` are considered — generic session_ref/auth_key
     refs are out (they belong to recording replay, which binds at capture)."""
     mapping: dict[str, str] = {}
@@ -312,15 +312,15 @@ def required_sessions_for_inputs(definition: Any, inputs: dict) -> list[dict]:
     return [{"source_system": slug} for slug in found]
 
 
-def browser_recording_agent_ids(definition: Any) -> set[str]:
-    """Agent ids of the definition's ai_generated steps whose spec carries a
+def browser_recording_worker_ids(definition: Any) -> set[str]:
+    """Worker ids of the definition's ai_generated steps whose spec carries a
     browser-recording fetch op (``source=recording`` + ``access_method=browser_recording``).
 
-    These agents authenticate by replaying a TAUGHT browser session; their login
+    These workers authenticate by replaying a TAUGHT browser session; their login
     session is bound at CAPTURE (not run-start), so they are intentionally absent from
     ``collect_session_capabilities`` / ``derive_required_sessions`` (no run-wizard
     gate → the team stays one-click). The run still needs the capture-time binding
-    threaded into ``_session_agent_map`` so the replay reads the right session — that
+    threaded into ``_session_worker_map`` so the replay reads the right session — that
     is what ``browser_recording_bindings`` does."""
     out: set[str] = set()
     steps = definition.get("steps") if isinstance(definition, dict) else None
@@ -328,7 +328,7 @@ def browser_recording_agent_ids(definition: Any) -> set[str]:
         if not isinstance(step, dict):
             continue
         spec = (
-            (step.get("config") or {}).get("agent_spec")
+            (step.get("config") or {}).get("skill_spec")
             if isinstance(step.get("config"), dict)
             else None
         )
@@ -341,7 +341,7 @@ def browser_recording_agent_ids(definition: Any) -> set[str]:
                 and p.get("source") == "recording"
                 and p.get("access_method") == "browser_recording"
             ):
-                aid = spec.get("agent_id")
+                aid = spec.get("skill_id")
                 if aid:
                     out.add(str(aid))
     return out
@@ -351,7 +351,7 @@ def definition_fetch_capabilities(definition: Any) -> set[str]:
     """The set of fetch CAPABILITIES (``fetch.cqt/bi/einvoice``) a definition's steps
     declare — the AUTHORITATIVE binding signal (``_step_capability``, the same one the
     runtime binds on). Used to map a scheduled run's fetch needs to the per-portal
-    fetch AGENTS via the registry (``find_by_capability``). A definition with no fetch
+    fetch WORKERS via the registry (``find_by_capability``). A definition with no fetch
     step → empty set."""
     caps: set[str] = set()
 

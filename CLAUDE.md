@@ -31,7 +31,7 @@ is Vietnamese (`vi`); EN overlaid. Compliance-heavy (CASAN / ISO 42001 / EU AI A
 ## Architecture (request → execution)
 
 ```
-React UI (services/ui-v2 portal v2 · services/ui legacy+wizard, Vite)
+React UI (services/ui-v2 — Portal, Vite + React + TS)
    │  REST + SSE
 FastAPI app (services/api)            ── auth (Keycloak), RBAC (domain×archetype),
    │  enqueue                            intake/builder, teams, admin, marketplace, KB
@@ -64,8 +64,7 @@ Self-hosted LLM via openai_compat     ── ollama (local) / vLLM in-cluster on
 |------|---------|
 | `services/api/` | FastAPI app. `app.py` (entry), `auth.py`/`permissions.py`/`authz_evaluator.py` (Keycloak + RBAC), `routes_*.py` (intake, builder, agents, teams, admin, marketplace, KB…), `config*.py` incl. `config_llm.py` (LLM tiers, ADR-0057), `repos/`, `middleware/`. |
 | `services/runtime/` | Temporal worker + domain logic. `worker.py`, `workflow.py` (flow DAG), `executor.py`, `store.py`, `migrate.py` + `migrations*/`, `dag_scheduler.py`. Subpkgs: `agent_types/`, `agents/`, `ai/` (LLM agents: team_compose/_agent_factory/intake_*, eval/, **guard/** topic-safety, kb_* persona/verify), `tools/`, `activities/`, compliance packs (`governance/`, `eu_ai_act/`, `knowledge/`, `memory/`…). |
-| `services/ui-v2/` | **Portal v2** — independent Vite/React/TS app (own `package.json`, `e2e/`, `playwright.config.ts`); KB golden E2E lane (`npm run e2e:kb`). Current forward direction. |
-| `services/ui/` | **Legacy FE** (React 19 + Vite) — still hosts the teams/new wizard; the FE rules in rules.md §3.7 target this tree. |
+| `services/ui-v2/` | **Portal — the ONLY frontend tree.** Independent Vite/React/TS app (own `package.json`, `e2e/`, `playwright.config.ts`); Tailwind v4 `@theme` tokens, react-router-dom, TanStack Query; KB golden E2E lane (`npm run e2e:kb`). The FE rules in rules.md §3.7 target this tree. *(The legacy v2 `services/ui` app was deleted 2026-10-15 — TD-0407; it still lives in the `frt-aix-bo` repo.)* |
 | `services/notifications/` | Email/notification send (MS Graph), recipients/guardrails/templates — drives `notify`. |
 | `services/{integrations,marketplace,sdk,domain}/` | Connectors (`fptchat/`), agent/domain-pack marketplace, SDK (`domain_pack/`), domain-pack defs. |
 | `services/{iso42001,infra}/`, `services/runtime/{eu_ai_act,governance}/` | Compliance/CASAN + shared infra (`services/infra/metrics.py`). |
@@ -83,7 +82,7 @@ Self-hosted LLM via openai_compat     ── ollama (local) / vLLM in-cluster on
 bash infra/helm/bootstrap/install-all.sh      # app at https://agentops.test (seed user finance.lead / demo)
 
 # Redeploy a code change (fast local-kind path): rebuild image + roll pods
-./scripts/deploy-fast.sh api ui ui-v2 worker  # or `all` (default); `--helm` when chart/values change; FAST_NO_BUILD=1 to just restart
+./scripts/deploy-fast.sh api ui-v2 worker     # or `all` (default); `--helm` when chart/values change; FAST_NO_BUILD=1 to just restart
 
 # Lighter loop (no kind — NOT for E2E; bypasses ingress/auth)
 make infra-up        # docker-compose infra       make api-up (:8080)    make ui-up (:5173)
@@ -92,7 +91,7 @@ make infra-up        # docker-compose infra       make api-up (:8080)    make ui
 kubectl port-forward -n ho-agentops-infra pod/postgres-postgresql-0 5433:5432 &
 AGENTOPS_TEST_PG_URL=postgresql://<user>:<pass>@127.0.0.1:5433/agentops .venv/bin/python -m pytest services -x -ra
 AGENTOPS_TEST_PG_URL=postgresql://…@127.0.0.1:5433/agentops make test-pg   # fresh-DB migrate check
-cd services/ui && npx vitest run              # FE unit (services/ui-v2 has its own suite)
+cd services/ui-v2 && npm run test             # FE unit (vitest)
 cd services/ui-v2 && npm run e2e:kb           # KB golden E2E (playwright --project=kb)
 
 # Inspect DB with TablePlus against the port-forwarded in-cluster PG (127.0.0.1:5433)
@@ -105,7 +104,7 @@ cd services/ui-v2 && npm run e2e:kb           # KB golden E2E (playwright --proj
   `bash scripts/install-pre-commit.sh` (sets `core.hooksPath=.githooks`). Never `--no-verify`.
 - **Tenancy:** multi-tenant Postgres RLS via `SET LOCAL ROLE` (isolate `SET ROLE` in a SAVEPOINT;
   resolve/propagate `tenant_id` fail-closed on the worker path).
-- **UI docs:** every change to a `services/ui` component/screen updates the matching section of
+- **UI docs:** every change to a `services/ui-v2` component/screen updates the matching section of
   `docs/guide/user-guide.html` (VN) + `agentops-user-guide.html` (EN) in the same change.
 - **Canonical convention docs:** `docs/conventions/` (frontend/backend architecture); deviations
   need an ADR (`docs/adr/`).

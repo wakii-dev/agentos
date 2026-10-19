@@ -1,6 +1,6 @@
 """Root-cause regression tests for AF-team bugs 2.1 + 2.4.
 
-2.1 — session_vault.bind_agent must REFRESH bound_at on re-bind so the
+2.1 — session_vault.bind_worker must REFRESH bound_at on re-bind so the
       "newest wins" resolver (ORDER BY b.bound_at DESC) picks the session the
       user most recently assigned, not a stale one.
 2.4 — the analysis lane must read TABLE content (not just paragraphs); the shared
@@ -14,8 +14,8 @@ import uuid
 import pytest
 
 
-# ── 2.1 bind_agent newest-wins ───────────────────────────────────────────────
-class TestBindAgentNewestWins:
+# ── 2.1 bind_worker newest-wins ───────────────────────────────────────────────
+class TestBindWorkerNewestWins:
     """The vault double mirrors production's ON CONFLICT DO UPDATE bound_at=NOW():
     a re-bind refreshes the newest-wins order. (The real SQL is verified against PG
     in-cluster; the double must honour the SAME contract so resolver-dependent tests
@@ -24,28 +24,28 @@ class TestBindAgentNewestWins:
     def test_rebind_bumps_order_so_reselected_session_wins(self):
         from services.runtime.session_vault import SessionVault
         vault = SessionVault()
-        agent = f"an_test_{uuid.uuid4().hex[:8]}"
+        worker = f"an_test_{uuid.uuid4().hex[:8]}"
         sess_a = f"sess_a_{uuid.uuid4().hex[:8]}"
         sess_b = f"sess_b_{uuid.uuid4().hex[:8]}"
 
-        vault.bind_agent(sess_a, agent, bound_by="user1")
-        vault.bind_agent(sess_b, agent, bound_by="user1")
+        vault.bind_worker(sess_a, worker, bound_by="user1")
+        vault.bind_worker(sess_b, worker, bound_by="user1")
         # B bound later → it currently wins.
-        assert vault.newest_session_for(agent) == sess_b
+        assert vault.newest_session_for(worker) == sess_b
 
         # User RE-assigns A. With the old DO NOTHING this kept A's stale order and B
         # still won (the bug). The refresh must make A win now.
-        vault.bind_agent(sess_a, agent, bound_by="user2")
-        assert vault.newest_session_for(agent) == sess_a
+        vault.bind_worker(sess_a, worker, bound_by="user2")
+        assert vault.newest_session_for(worker) == sess_a
 
     def test_rebind_updates_bound_by(self):
         from services.runtime.session_vault import SessionVault
         vault = SessionVault()
-        agent = f"an_test_{uuid.uuid4().hex[:8]}"
+        worker = f"an_test_{uuid.uuid4().hex[:8]}"
         sess = f"sess_{uuid.uuid4().hex[:8]}"
-        vault.bind_agent(sess, agent, bound_by="user1")
-        vault.bind_agent(sess, agent, bound_by="user2")
-        assert vault._bound_by[(sess, agent)] == "user2"
+        vault.bind_worker(sess, worker, bound_by="user1")
+        vault.bind_worker(sess, worker, bound_by="user2")
+        assert vault._bound_by[(sess, worker)] == "user2"
 
 
 # ── 2.4 flatten_doc_content (shared text+tables) ─────────────────────────────
@@ -101,38 +101,38 @@ class TestTaughtStatusSingleSource:
     def test_op_is_resolved_to_match_config_draft(self):
         from services.api._teams_trial_binding import bind_recordings_into_proposal
         rid = f"rec_real_{uuid.uuid4().hex[:8]}"
-        proposal = {"agents": [{
-            "id": "agent_fetch", "name": "An Tải",
+        proposal = {"skills": [{
+            "id": "skill_fetch", "name": "An Tải",
             "config_draft": {"recording_id": rid},  # badge source (authoritative taught id)
-            "agent_spec": {"agent_id": "agent_fetch", "operations": [
+            "skill_spec": {"skill_id": "skill_fetch", "operations": [
                 {"id": "op_fetch", "kind": "fetch",
                  "params": {"source": "recording", "access_method": "browser_recording",
-                            "recording_id": "rec_pending_agent_fetch"}},
+                            "recording_id": "rec_pending_skill_fetch"}},
             ]},
         }]}
         bind_recordings_into_proposal(proposal)
-        a = proposal["agents"][0]
-        op = a["agent_spec"]["operations"][0]
+        a = proposal["skills"][0]
+        op = a["skill_spec"]["operations"][0]
         # Single source: the detail (op) now reflects the SAME real recording as the badge.
         assert a["config_draft"]["recording_id"] == rid
         assert op["params"]["recording_id"] == rid  # was rec_pending_* → resolved to match
 
-    def test_untaught_agent_stays_consistent_not_taught(self):
-        """An agent with no real recording (op pending, config_draft empty) must stay
+    def test_untaught_skill_stays_consistent_not_taught(self):
+        """An skill with no real recording (op pending, config_draft empty) must stay
         consistently 'needs teaching' on BOTH surfaces — no phantom badge."""
         from services.api._teams_trial_binding import bind_recordings_into_proposal
-        proposal = {"agents": [{
-            "id": "agent_fetch2", "name": "An Tải 2",
+        proposal = {"skills": [{
+            "id": "skill_fetch2", "name": "An Tải 2",
             "config_draft": {},
-            "agent_spec": {"agent_id": "agent_fetch2", "operations": [
+            "skill_spec": {"skill_id": "skill_fetch2", "operations": [
                 {"id": "op_fetch", "kind": "fetch",
                  "params": {"source": "recording", "access_method": "browser_recording",
-                            "recording_id": "rec_pending_agent_fetch2"}},
+                            "recording_id": "rec_pending_skill_fetch2"}},
             ]},
         }]}
         bind_recordings_into_proposal(proposal)
-        a = proposal["agents"][0]
-        op = a["agent_spec"]["operations"][0]
+        a = proposal["skills"][0]
+        op = a["skill_spec"]["operations"][0]
         # No real binding → both surfaces stay pending/empty (consistent "needs teaching").
         assert not a["config_draft"].get("recording_id")
         assert op["params"]["recording_id"].startswith("rec_pending_")

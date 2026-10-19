@@ -1,4 +1,4 @@
-"""Run REPORTING views — contributions, agent-work graph, audit export.
+"""Run REPORTING views — contributions, worker-work graph, audit export.
 
 TD-0058 (P2): split out of routes_runs_views.py (code-health 400-LOC route
 guardrail). VERBATIM move of the read/reporting endpoints — identical paths +
@@ -28,7 +28,7 @@ from ._runs_helpers import (
 from .routes_runs import _get_store
 from .routes_runs_views import require_run_access, _run_chain
 
-logger = logging.getLogger("agentops.api.routes_runs_reports")
+logger = logging.getLogger("agentos.api.routes_runs_reports")
 
 router = APIRouter(tags=["runs"])
 
@@ -44,12 +44,12 @@ async def get_run_contributions(
     with store._conn() as c:
         rows = store._fetchall(
             c,
-            "SELECT c.invocation_id, c.agent_id, c.role, c.action, "
+            "SELECT c.invocation_id, c.worker_id, c.role, c.action, "
             "c.evidence_uri, c.decided_at, "
             "COALESCE(ai.display_name_at_decision, '') AS display_name, "
             "COALESCE(ai.status, 'succeeded') AS status "
             "FROM contributions c "
-            "LEFT JOIN agent_invocations ai ON ai.invocation_id = c.invocation_id "
+            "LEFT JOIN worker_invocations ai ON ai.invocation_id = c.invocation_id "
             "WHERE c.run_id = %s ORDER BY c.decided_at ASC",
             (run_id,),
         )
@@ -81,7 +81,7 @@ def _resolve_run_definition(store, run: dict, workflow_id: str) -> dict | None:
                 row = store._fetchone(
                     c, "SELECT definition_json FROM workflows WHERE id=%s", (workflow_id,))
     except Exception as exc:  # pragma: no cover — DB hiccup must not break the view
-        logger.warning("agent-work: workflow definition lookup failed for %s: %s",
+        logger.warning("worker-work: workflow definition lookup failed for %s: %s",
                        workflow_id, exc)
         return None
     if not row:
@@ -99,8 +99,8 @@ def _resolve_run_definition(store, run: dict, workflow_id: str) -> dict | None:
     return defn if isinstance(defn, dict) and defn else None
 
 
-@router.get("/runs/{run_id}/agent-work")
-async def get_run_agent_work(
+@router.get("/runs/{run_id}/skill-work")
+async def get_run_skill_work(
     run_id: str,
     p: Principal = Depends(require_permission("runs.read_details")),
     _gate: str = Depends(require_run_access),  # fail-closed: no cross-tenant read
@@ -117,32 +117,32 @@ async def get_run_agent_work(
 
     with store._conn() as c:
         inv_rows = store._fetchall(c,
-            "SELECT invocation_id, agent_id, task_id, status, "
+            "SELECT invocation_id, worker_id, task_id, status, "
             "display_name_at_decision, started_at, finished_at, error_code, domain "
-            "FROM agent_invocations WHERE run_id = %s ORDER BY started_at ASC", (run_id,))
+            "FROM worker_invocations WHERE run_id = %s ORDER BY started_at ASC", (run_id,))
         step_rows = store._fetchall(c,
             "SELECT step_id, step_type, status, started_at, finished_at, outputs_json, "
             "inputs_json, log_json, error "
             "FROM run_steps WHERE run_id = %s ORDER BY id ASC", (run_id,))
         # Handoffs come from two sources, UNIONed: (a) per-invocation handoffs
-        # (single-domain, joined via agent_invocations) and (b) cross-domain
+        # (single-domain, joined via worker_invocations) and (b) cross-domain
         # boundary hops recorded directly against the run (run_id column, R-03).
         handoff_rows = store._fetchall(c,
-            "SELECT he.from_agent_id, he.to_agent_id, he.to_capability, "
+            "SELECT he.from_worker_id, he.to_worker_id, he.to_capability, "
             "he.message, he.status, he.created_at, he.cross_domain, "
             "he.from_domain, he.to_domain "
             "FROM handoff_events he "
-            "JOIN agent_invocations ai ON ai.invocation_id = he.invocation_id "
+            "JOIN worker_invocations ai ON ai.invocation_id = he.invocation_id "
             "WHERE ai.run_id = %s "
             "UNION ALL "
-            "SELECT he.from_agent_id, he.to_agent_id, he.to_capability, "
+            "SELECT he.from_worker_id, he.to_worker_id, he.to_capability, "
             "he.message, he.status, he.created_at, he.cross_domain, "
             "he.from_domain, he.to_domain "
             "FROM handoff_events he "
             "WHERE he.run_id = %s AND he.cross_domain "
             "ORDER BY created_at ASC", (run_id, run_id))
         contrib_rows = store._fetchall(c,
-            "SELECT step_id, invocation_id, agent_id, role, action, evidence_uri, decided_at "
+            "SELECT step_id, invocation_id, worker_id, role, action, evidence_uri, decided_at "
             "FROM contributions WHERE run_id = %s ORDER BY decided_at ASC", (run_id,))
 
     # Index contributions by task_id
@@ -180,23 +180,23 @@ async def get_run_agent_work(
         if definition else None
     )
     if built is not None:
-        nodes, task_order, node_by_agent, edges = built
+        nodes, task_order, node_by_worker, edges = built
         # Definition control edges already capture the dependency graph; append
         # only the live handoff / cross-domain edges (no spurious linear chain).
-        edges = _build_handoff_only_edges(task_order, handoff_rows, node_by_agent, existing=edges)
+        edges = _build_handoff_only_edges(task_order, handoff_rows, node_by_worker, existing=edges)
     else:
         # Backward-compat fallback: definition missing/unresolvable → derive
         # nodes from invocations, then run_steps. No regression.
-        nodes, task_order, node_by_agent = _build_nodes_from_invocations(
+        nodes, task_order, node_by_worker = _build_nodes_from_invocations(
             inv_rows, contrib_by_task, rerun_counts)
         if not nodes:
             nodes, task_order = _build_nodes_from_steps(step_rows)
-            node_by_agent = {}
-        edges = _build_edges(task_order, handoff_rows, node_by_agent)
+            node_by_worker = {}
+        edges = _build_edges(task_order, handoff_rows, node_by_worker)
 
     handoffs = [
-        {"from_agent_id": dict(r)["from_agent_id"],
-         "to_agent_id_or_capability": (dict(r)["to_agent_id"] or dict(r)["to_capability"] or None),
+        {"from_worker_id": dict(r)["from_worker_id"],
+         "to_worker_id_or_capability": (dict(r)["to_worker_id"] or dict(r)["to_capability"] or None),
          "message": dict(r)["message"], "status": dict(r)["status"], "created_at": dict(r)["created_at"],
          "cross_domain": bool(dict(r).get("cross_domain")),
          "from_domain": dict(r).get("from_domain"), "to_domain": dict(r).get("to_domain")}
@@ -206,7 +206,7 @@ async def get_run_agent_work(
     # Domains present in this run (swimlane buckets). Empty for single-domain
     # runs → FE keeps the existing flat (un-swimlaned) layout.
     domains = sorted({n["domain"] for n in nodes if n.get("domain")})
-    phases = _build_phases(workflow_id, task_order, node_by_agent, nodes=nodes)
+    phases = _build_phases(workflow_id, task_order, node_by_worker, nodes=nodes)
     status = run.get("status") or ""
     trust_signals = _build_trust_signals(status, nodes, rerun_counts)
 
@@ -237,11 +237,11 @@ async def get_run_audit_export(
         contributions = store._fetchall(c, "SELECT * FROM contributions WHERE run_id=%s ORDER BY decided_at ASC", (run_id,))
         policy_decisions = store._fetchall(c,
             "SELECT pd.* FROM policy_decisions pd "
-            "JOIN agent_invocations ai ON ai.invocation_id = pd.invocation_id "
+            "JOIN worker_invocations ai ON ai.invocation_id = pd.invocation_id "
             "WHERE ai.run_id=%s", (run_id,))
         if not policy_decisions:
             policy_decisions = store._fetchall(c, "SELECT * FROM policy_decisions WHERE invocation_id LIKE %s", (f"%{run_id[:8]}%",))
-        invocations = store._fetchall(c, "SELECT * FROM agent_invocations WHERE run_id=%s ORDER BY started_at ASC", (run_id,))
+        invocations = store._fetchall(c, "SELECT * FROM worker_invocations WHERE run_id=%s ORDER BY started_at ASC", (run_id,))
 
     contrib_by_step: dict[str, list[dict]] = {}
     for cr in contributions:
@@ -267,14 +267,14 @@ async def get_run_audit_export(
         step_contribs = contrib_by_step.get(step_id, [])
 
         contributors = [
-            {"agent_id": c["agent_id"], "display_name": "", "role": c["role"], "decided_at": c.get("decided_at", "")}
+            {"worker_id": c["worker_id"], "display_name": "", "role": c["role"], "decided_at": c.get("decided_at", "")}
             for c in step_contribs if c.get("role") == "contributor"
         ]
         reviewer = next(
-            ({"agent_id": c["agent_id"], "display_name": "", "role": "reviewer", "decided_at": c.get("decided_at", "")}
+            ({"worker_id": c["worker_id"], "display_name": "", "role": "reviewer", "decided_at": c.get("decided_at", "")}
              for c in step_contribs if c.get("role") == "reviewer"), None)
         accountable = next(
-            ({"agent_id": c["agent_id"], "display_name": "", "role": "accountable", "decided_at": c.get("decided_at", "")}
+            ({"worker_id": c["worker_id"], "display_name": "", "role": "accountable", "decided_at": c.get("decided_at", "")}
              for c in step_contribs if c.get("role") == "accountable"), None)
 
         inv_id = inv.get("invocation_id", "")
@@ -285,7 +285,7 @@ async def get_run_audit_export(
                                "policy_name": pd_entry.get("policy_name", ""), "policy_version": pd_entry.get("version", "")}
 
         export_steps.append({
-            "step_id": step_id, "agent_id": inv.get("agent_id") or "",  # TD-0154: nullable agent_id → "" keeps string contract
+            "step_id": step_id, "worker_id": inv.get("worker_id") or "",  # TD-0154: nullable worker_id → "" keeps string contract
             "display_name_at_decision": inv.get("display_name_at_decision", ""),
             "capability": sd.get("step_type", ""), "status": sd.get("status", ""),
             "contributors": contributors, "reviewer": reviewer, "accountable": accountable,

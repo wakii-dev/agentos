@@ -1,0 +1,124 @@
+"""The terminal run status: ``succeeded`` vs the DECLARED ``degraded`` (gap F-2).
+
+Why these tests exist: before this, a run whose guard skipped the step that was
+the whole point ("file the ticket") still ended ``succeeded`` — the API reported
+success for work that never happened (rules.md §0 silent-wrong). Each test below
+goes RED if the writer, its ``workflow.patched`` gate, the DATA declaration or
+the store's terminal-status protection is removed.
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+
+import pytest
+
+from services.runtime.specs.run_terminal import (
+    DECLARE_KEY,
+    STATUS_DEGRADED,
+    STATUS_SUCCEEDED,
+    terminal_run_status,
+)
+from services.runtime.store import _RUN_TERMINAL_STATUSES
+from services.runtime.workforce_seed.loader import PackValidationError, load_pack
+
+PACK_DIR = (pathlib.Path(__file__).resolve().parents[1]
+            / "runtime" / "workforce_seed" / "packs")
+
+#: A two-step definition: one plain step, one that declares the degrade meaning.
+STEPS = [
+    {"id": "check_balance", "type": "activity", "activity": "mcp_call"},
+    {"id": "create_ticket", "type": "activity", "activity": "mcp_call",
+     "guard": "check_balance.balance_days >= days",
+     DECLARE_KEY: {"reason": "Số dư phép không đủ — chưa mở phiếu."}},
+]
+
+
+def test_a_declared_step_that_was_skipped_degrades_the_run():
+    status, _outputs, error = terminal_run_status(
+        STEPS,
+        {"check_balance": {"balance_days": 0}, "create_ticket": {"skipped": True}},
+        degrade_enabled=True,
+    )
+    assert status == STATUS_DEGRADED
+    assert error == "Số dư phép không đủ — chưa mở phiếu."
+
+
+def test_the_happy_path_is_untouched():
+    status, _outputs, error = terminal_run_status(
+        STEPS,
+        {"check_balance": {"balance_days": 12}, "create_ticket": {"ticket_id": "SSC-1"}},
+        degrade_enabled=True,
+    )
+    assert (status, error) == (STATUS_SUCCEEDED, None)
+
+
+def test_a_skip_nobody_declared_does_not_degrade():
+    """Blast radius zero: an existing workflow with guards keeps ending
+    ``succeeded``, because the meaning of a skip is DECLARED, never guessed."""
+    undeclared = [{"id": "optional_step", "guard": "x > 1"}]
+    status, _outputs, error = terminal_run_status(
+        undeclared, {"optional_step": {"skipped": True}}, degrade_enabled=True)
+    assert (status, error) == (STATUS_SUCCEEDED, None)
+
+
+def test_the_patch_gate_reproduces_the_pre_patch_decision():
+    """An in-flight run replaying pre-patch history must see the OLD command
+    (``succeeded``), or Temporal replay is non-deterministic."""
+    status, _outputs, error = terminal_run_status(
+        STEPS, {"create_ticket": {"skipped": True}}, degrade_enabled=False)
+    assert (status, error) == (STATUS_SUCCEEDED, None)
+
+
+def test_outputs_are_passed_through_unchanged():
+    outputs = {"create_ticket": {"skipped": True}}
+    _status, passed, _error = terminal_run_status(
+        STEPS, outputs, degrade_enabled=True)
+    assert passed is outputs
+
+
+def test_degraded_is_a_terminal_status_in_the_store():
+    """Else ``reap_stale_runs`` would later rewrite a degraded run to ``failed``
+    and the real outcome would be lost."""
+    assert STATUS_DEGRADED in _RUN_TERMINAL_STATUSES
+
+
+def test_the_shipped_pack_declares_the_degrade_reason():
+    """The negative branch of Golden 2 (balance = 0) is DATA, not code."""
+    pack = load_pack("hr-leave-request")
+    steps = pack["workflow"]["definition"]["steps"]
+    declared = [s for s in steps if s.get(DECLARE_KEY)]
+    assert len(declared) == 1, "exactly one step should own the degrade meaning"
+    assert declared[0]["id"] == "create_ticket"
+    assert declared[0][DECLARE_KEY]["reason"].strip()
+    assert declared[0].get("guard"), "a declaration without a guard never fires"
+
+
+@pytest.mark.parametrize("bad,expected", [
+    ("not-an-object", "must be an object"),
+    ({"reason": "   "}, "non-empty sentence"),
+])
+def test_the_loader_refuses_a_malformed_declaration(tmp_path, bad, expected):
+    """Fail LOUD at the seam where definitions enter the platform: a workflow
+    body cannot raise usefully (a non-FailureError retries the task forever)."""
+    raw = json.loads((PACK_DIR / "hr-leave-request.json").read_text())
+    for step in raw["workflow"]["definition"]["steps"]:
+        if step["id"] == "create_ticket":
+            step[DECLARE_KEY] = bad
+    target = tmp_path / "broken.json"
+    target.write_text(json.dumps(raw, ensure_ascii=False))
+    with pytest.raises(PackValidationError) as err:
+        load_pack(str(target))
+    assert expected in str(err.value)
+
+
+def test_the_loader_refuses_a_declaration_with_no_guard(tmp_path):
+    raw = json.loads((PACK_DIR / "hr-leave-request.json").read_text())
+    for step in raw["workflow"]["definition"]["steps"]:
+        if step["id"] == "create_ticket":
+            step.pop("guard", None)
+    target = tmp_path / "noguard.json"
+    target.write_text(json.dumps(raw, ensure_ascii=False))
+    with pytest.raises(PackValidationError) as err:
+        load_pack(str(target))
+    assert "guard" in str(err.value)

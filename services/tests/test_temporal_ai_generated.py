@@ -5,15 +5,15 @@ in-process dev Executor.
 Root cause this guards
 ----------------------
 ``spec_workflow.build_workflow_definition`` compiles a team-graph node that has a
-generated ``agent_spec`` into a ``{type: ai_generated, config.agent_spec: …}``
+generated ``skill_spec`` into a ``{type: ai_generated, config.skill_spec: …}``
 step (and a spec-less node into ``{type: noop}``). The dev Executor runs the spec
-through ``Interpreter().run_agent_spec``; the Temporal workflow body used to fall
+through ``Interpreter().run_skill_spec``; the Temporal workflow body used to fall
 through to the generic activity branch and dispatch an activity named after the
 bare node id (e.g. ``an_khoa``) — which is NOT a registered activity → "Activity
 task failed". So NO AI-composed team ran on prod. MR-A adds:
 
-  * a ``run_agent_spec`` ``@activity.defn`` that calls the SHARED
-    ``specs.run_agent_spec_exec.execute_agent_spec_step`` (the exact path the dev
+  * a ``run_skill_spec`` ``@activity.defn`` that calls the SHARED
+    ``specs.run_skill_spec_exec.execute_skill_spec_step`` (the exact path the dev
     Executor uses — structural parity); and
   * ``RunWorkflow.run`` branches for ``ai_generated`` (→ that activity) and
     ``noop`` (→ short-circuit skip, no activity).
@@ -24,7 +24,7 @@ What this asserts
     (no "Activity task failed");
 (2) the ``ai_generated`` step produced REAL outputs (the cleaned table — not a
     noop, not None);
-(3) OUTPUT + ``agent_invocations`` PARITY between the two engines for the
+(3) OUTPUT + ``worker_invocations`` PARITY between the two engines for the
     ai_generated step;
 (4) the ``noop`` step is SKIPPED (not an activity error) on BOTH engines.
 
@@ -42,7 +42,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 
 
 def _seed_workflow(store, wf_id: str) -> None:
@@ -56,25 +56,24 @@ def _seed_workflow(store, wf_id: str) -> None:
             c,
             "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
             "ON CONFLICT (id) DO NOTHING",
-            (wf_id, wf_id, "active"),
+            (wf_id, wf_id, "published"),
         )
 
 
-def _seed_agent(store, agent_id: str, archetype: str = "transform") -> None:
-    """Seed the parent ``agents`` row so the ``agent_invocations_agent_id_fkey`` FK
-    is satisfied on the PG-flip lane. The ai_generated spec's own ``agent_id``
-    (e.g. ``an_khoa_001``) is NOT a registered DB agent, so the best-effort
-    invocation write (``run_agent_spec_exec._record_invocation_start``) silently
+def _seed_worker(store, worker_id: str, skill_type: str = "transform") -> None:
+    """Seed the parent ``workers`` row so the ``worker_invocations_worker_id_fkey`` FK
+    is satisfied on the PG-flip lane. The ai_generated spec's own ``worker_id``
+    (e.g. ``an_khoa_001``) is NOT a registered DB worker, so the best-effort
+    invocation write (``run_skill_spec_exec._record_invocation_start``) silently
     drops the row on PG (FK violation → logged + swallowed) without this — making
-    the agent_invocations parity assertion observe ZERO rows. SQLite did not
+    the worker_invocations parity assertion observe ZERO rows. SQLite did not
     enforce the FK so the write (and the assertion) passed. Dialect-safe via
     ``store._exec``; status='active' satisfies the PG CHECK; ON CONFLICT idempotent."""
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agents (agent_id, display_name, archetype, status) "
-            "VALUES (?, ?, ?, ?) ON CONFLICT (agent_id) DO NOTHING",
-            (agent_id, agent_id, archetype, "active"),
+            "INSERT INTO workers (worker_id, display_name, status) VALUES (?, ?, ?) ON CONFLICT (worker_id) DO NOTHING",
+            (worker_id, worker_id, "active"),
         )
 
 
@@ -124,7 +123,7 @@ def _definition() -> dict:
                 "type": "ai_generated",
                 "title": "An Khoa — gộp & làm sạch CQT",
                 "inputs": {"cqt_files": "${cqt_files}"},
-                "config": {"agent_spec": _spec()},
+                "config": {"skill_spec": _spec()},
             },
             {
                 "id": "an_placeholder",
@@ -147,7 +146,7 @@ def _records(value):
 
 def _spec_with_inputs() -> dict:
     """Return the an_khoa spec and ASSERT its ``inputs`` declaration is present
-    right before it is handed to ``execute_agent_spec_step``.
+    right before it is handed to ``execute_skill_spec_step``.
 
     This is the explicit, call-site guard the MR-A reviewer asked for (P2): a
     stripped-inputs state (e.g. from in-process pollution mutating a cached spec)
@@ -166,7 +165,7 @@ def _spec_with_inputs() -> dict:
 async def test_ai_generated_and_noop_execute_on_temporal():
     from temporalio import activity
     from temporalio.worker import Worker
-    from services.runtime.workflow import RunWorkflow, run_agent_spec
+    from services.runtime.workflow import RunWorkflow, run_skill_spec
     from services.runtime.store import Store
 
     try:
@@ -176,7 +175,7 @@ async def test_ai_generated_and_noop_execute_on_temporal():
 
     store = Store()  # TestStore on the per-worker sqlite file (conftest)
     _seed_workflow(store, "wf_ai_gen_test")  # PG flip: satisfy runs_workflow_id_fkey
-    _seed_agent(store, "an_khoa_001")  # PG flip: satisfy agent_invocations_agent_id_fkey
+    _seed_worker(store, "an_khoa_001")  # PG flip: satisfy worker_invocations_worker_id_fkey
     run_id = store.create_run(
         workflow_id="wf_ai_gen_test", workflow_version="1.0.0",
         inputs={"chain": "fptshop"}, workspace="/tmp/ws_ai_gen", initiator="test")
@@ -213,7 +212,7 @@ async def test_ai_generated_and_noop_execute_on_temporal():
         async with Worker(
             env.client, task_queue="tq-aigen",
             workflows=[RunWorkflow],
-            activities=[_load, _srs, run_agent_spec],
+            activities=[_load, _srs, run_skill_spec],
         ):
             result = await env.client.execute_workflow(
                 RunWorkflow.run,
@@ -238,16 +237,16 @@ async def test_ai_generated_and_noop_execute_on_temporal():
     # (4) The noop step was SKIPPED (not an activity error).
     assert result["an_placeholder"] == {"skipped": True}, result["an_placeholder"]
 
-    # (3a) agent_invocations PARITY (Temporal side): the run_agent_spec activity
+    # (3a) worker_invocations PARITY (Temporal side): the run_skill_spec activity
     # persisted a SUCCEEDED invocation for the ai_generated node, keyed by
-    # task_id == node id (the contract the run-page Agent Work diagram reads).
+    # task_id == node id (the contract the run-page Worker Work diagram reads).
     with store._conn() as c:
         inv = store._fetchall(
-            c, "SELECT task_id, agent_id, status, tenant_id FROM agent_invocations "
+            c, "SELECT task_id, worker_id, status, tenant_id FROM worker_invocations "
             "WHERE run_id=?", (run_id,))
     inv = [dict(r) for r in inv]
     an_khoa_inv = [r for r in inv if r["task_id"] == "an_khoa"]
-    assert an_khoa_inv, f"no agent_invocations row for ai_generated node; got {inv}"
+    assert an_khoa_inv, f"no worker_invocations row for ai_generated node; got {inv}"
     assert an_khoa_inv[0]["status"] == "succeeded", an_khoa_inv[0]
     # tenant stamped from the run (parity with dev — both resolve it from the run).
     assert an_khoa_inv[0]["tenant_id"] == "fptshop", an_khoa_inv[0]
@@ -277,7 +276,7 @@ def test_inprocess_executor_runs_ai_generated_and_noop(tmp_path):
 
     wf = WorkflowDefinition(**_definition())
     _seed_workflow(store, wf.id)  # PG: satisfy runs_workflow_id_fkey (run_sync uses wf.id)
-    _seed_agent(store, "an_khoa_001")  # PG: satisfy agent_invocations_agent_id_fkey
+    _seed_worker(store, "an_khoa_001")  # PG: satisfy worker_invocations_worker_id_fkey
     run_id = asyncio.run(
         executor.run_sync(wf, {"cqt_files": _cqt_files(), "chain": "fptshop"},
                           initiator="test"))
@@ -291,12 +290,12 @@ def test_inprocess_executor_runs_ai_generated_and_noop(tmp_path):
     assert steps["an_khoa"]["status"] == "succeeded", steps["an_khoa"]
     assert steps["an_placeholder"]["status"] == "skipped", steps["an_placeholder"]
 
-    # agent_invocations parity (dev side): the shared executor wrote a SUCCEEDED
+    # worker_invocations parity (dev side): the shared executor wrote a SUCCEEDED
     # invocation for the ai_generated node, tenant-stamped — identical contract to
     # the Temporal side. The noop node writes NONE (mirrors the skip).
     with store._conn() as c:
         inv = store._fetchall(
-            c, "SELECT task_id, status, tenant_id FROM agent_invocations "
+            c, "SELECT task_id, status, tenant_id FROM worker_invocations "
             "WHERE run_id=?", (run_id,))
     inv = [dict(r) for r in inv]
     an_khoa_inv = [r for r in inv if r["task_id"] == "an_khoa"]
@@ -308,10 +307,10 @@ def test_inprocess_executor_runs_ai_generated_and_noop(tmp_path):
     # Executor's ai_generated branch calls) — captured for the head-to-head parity
     # check. (The run_steps.outputs_json column is lossy for live DataFrames; the
     # shared executor's serialized form is the engine-boundary contract.)
-    from services.runtime.specs.run_agent_spec_exec import (
-        execute_agent_spec_step, jsonsafe_outputs,
+    from services.runtime.specs.run_skill_spec_exec import (
+        execute_skill_spec_step, jsonsafe_outputs,
     )
-    dev_out = asyncio.run(execute_agent_spec_step(
+    dev_out = asyncio.run(execute_skill_spec_step(
         _spec_with_inputs(), {"cqt_files": _cqt_files()},
         run_id="r_devB", step_id="an_khoa", store=None, persist=False))
     dev_clean = jsonsafe_outputs(dev_out)["cqt_clean"]
@@ -332,10 +331,10 @@ def test_engines_agree_on_ai_generated_output():
     dev = _PARITY.get("dev_clean")
     if dev is None:
         # Re-derive the dev output directly (Part B not yet run / different order).
-        from services.runtime.specs.run_agent_spec_exec import (
-            execute_agent_spec_step, jsonsafe_outputs,
+        from services.runtime.specs.run_skill_spec_exec import (
+            execute_skill_spec_step, jsonsafe_outputs,
         )
-        out = asyncio.run(execute_agent_spec_step(
+        out = asyncio.run(execute_skill_spec_step(
             _spec_with_inputs(), {"cqt_files": _cqt_files()},
             run_id="r_parity", step_id="an_khoa", store=None, persist=False))
         dev = jsonsafe_outputs(out)["cqt_clean"]
@@ -345,11 +344,11 @@ def test_engines_agree_on_ai_generated_output():
         # Part A skipped (offline). Re-derive the Temporal-boundary form from the
         # SAME shared executor (records-serialized inputs, then jsonsafe outputs)
         # so the contract is always checked.
-        from services.runtime.specs.run_agent_spec_exec import (
-            execute_agent_spec_step, jsonsafe_outputs,
+        from services.runtime.specs.run_skill_spec_exec import (
+            execute_skill_spec_step, jsonsafe_outputs,
         )
         cqt_records = [df.to_dict(orient="records") for df in _cqt_files()]
-        out = asyncio.run(execute_agent_spec_step(
+        out = asyncio.run(execute_skill_spec_step(
             _spec_with_inputs(), {"cqt_files": cqt_records},
             run_id="r_parity_t", step_id="an_khoa", store=None, persist=False))
         temporal = jsonsafe_outputs(out)["cqt_clean"]
@@ -365,18 +364,18 @@ def test_engines_agree_on_ai_generated_output():
 # must surface a TYPED, specific cause — NOT the opaque "Activity task failed"
 # and NOT a silent "succeeded")
 # ═══════════════════════════════════════════════════════════════════════════
-def test_run_agent_spec_activity_fails_typed_and_records_failed_step():
-    """Unit-call the ``run_agent_spec`` activity with an INVALID spec (missing
-    ``config.agent_spec``) and assert it (1) raises a Temporal ``ApplicationError``
+def test_run_skill_spec_activity_fails_typed_and_records_failed_step():
+    """Unit-call the ``run_skill_spec`` activity with an INVALID spec (missing
+    ``config.skill_spec``) and assert it (1) raises a Temporal ``ApplicationError``
     whose ``type`` is the inner error class (not a bare wrapper), (2) marks the
     deterministic failure ``non_retryable`` (a retry re-runs to the same outcome),
     and (3) writes a ``failed`` ``run_steps`` row for the node (not ``succeeded``).
 
     This is the failure-path regression guard for the literal bug the user hit —
-    a future edit that swallows the ``run_agent_spec`` failure (drops the re-raise
+    a future edit that swallows the ``run_skill_spec`` failure (drops the re-raise
     / catches too broadly) would otherwise pass CI silently."""
     from temporalio.exceptions import ApplicationError
-    from services.runtime.workflow import run_agent_spec
+    from services.runtime.workflow import run_skill_spec
     from services.runtime.store import Store
 
     store = Store()
@@ -386,10 +385,10 @@ def test_run_agent_spec_activity_fails_typed_and_records_failed_step():
         inputs={"chain": "fptshop"}, workspace="/tmp/ws_ai_gen_fail",
         initiator="test")
 
-    # agent_spec is None → execute_agent_spec_step raises ValueError (deterministic).
+    # skill_spec is None → execute_skill_spec_step raises ValueError (deterministic).
     with pytest.raises(ApplicationError) as exc_info:
-        asyncio.run(run_agent_spec({
-            "agent_spec": None,
+        asyncio.run(run_skill_spec({
+            "skill_spec": None,
             "inputs": {},
             "run_id": run_id,
             "step_id": "an_broken",
@@ -400,7 +399,7 @@ def test_run_agent_spec_activity_fails_typed_and_records_failed_step():
     # (1) typed cause surfaced — the inner class, not "Activity task failed".
     assert err.type == "ValueError", err.type
     assert "Activity task failed" not in str(err)
-    assert "missing config.agent_spec" in str(err), str(err)
+    assert "missing config.skill_spec" in str(err), str(err)
     # (2) a deterministic spec error is NON-retryable (retry can't fix it).
     assert err.non_retryable is True, err
 
@@ -410,13 +409,13 @@ def test_run_agent_spec_activity_fails_typed_and_records_failed_step():
     assert steps["an_broken"]["status"] == "failed", steps["an_broken"]
 
 
-def test_run_agent_spec_unknown_op_kind_is_non_retryable_typed():
+def test_run_skill_spec_unknown_op_kind_is_non_retryable_typed():
     """An ``ai_generated`` spec referencing an unknown op ``kind`` is a
     DETERMINISTIC interpreter failure → typed, non-retryable. Guards the
     classifier's InterpreterError/OperationError branch (the most common authored
     mistake) so a transient-vs-deterministic regression is caught."""
     from temporalio.exceptions import ApplicationError
-    from services.runtime.workflow import run_agent_spec
+    from services.runtime.workflow import run_skill_spec
     from services.runtime.store import Store
 
     store = Store()
@@ -427,7 +426,7 @@ def test_run_agent_spec_unknown_op_kind_is_non_retryable_typed():
         initiator="test")
 
     bad_spec = {
-        "agent_id": "an_badop", "name": "An BadOp", "archetype": "transform",
+        "skill_id": "an_badop", "name": "An BadOp", "skill_type": "transform",
         "version": 1, "mission": "x",
         "inputs": [{"name": "raw", "type": "table"}],
         "outputs": [{"name": "out", "type": "table"}],
@@ -436,8 +435,8 @@ def test_run_agent_spec_unknown_op_kind_is_non_retryable_typed():
         "operations": [{"id": "op1", "kind": "no_such_kind", "input_ref": "raw"}],
     }
     with pytest.raises(ApplicationError) as exc_info:
-        asyncio.run(run_agent_spec({
-            "agent_spec": bad_spec,
+        asyncio.run(run_skill_spec({
+            "skill_spec": bad_spec,
             "inputs": {"raw": [{"a": 1}]},
             "run_id": run_id,
             "step_id": "an_badop",

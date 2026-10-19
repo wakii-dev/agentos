@@ -4,14 +4,14 @@ from __future__ import annotations
 from typing import Any
 
 
-def _agent_specs(definition: dict[str, Any] | None) -> list[dict[str, Any]]:
+def _skill_specs(definition: dict[str, Any] | None) -> list[dict[str, Any]]:
     if not isinstance(definition, dict):
         return []
     specs: list[dict[str, Any]] = []
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if isinstance(spec, dict):
             specs.append(spec)
     return specs
@@ -24,7 +24,7 @@ def has_tabular_upload_source(definition: dict[str, Any] | None) -> bool:
     participate in this decision. A document upload is intentionally excluded
     from the CSV/Excel header preflight.
     """
-    for spec in _agent_specs(definition):
+    for spec in _skill_specs(definition):
         inputs = {
             str(item.get("name")): item
             for item in spec.get("inputs") or []

@@ -287,7 +287,7 @@ def _resolve_dsn(cli_dsn: str | None) -> str:
 
     dsn = get_db_url()
     if not dsn:
-        raise SystemExit("fact_normalize: no DSN (pass --dsn or set AGENTOPS_DB_URL)")
+        raise SystemExit("fact_normalize: no DSN (pass --dsn or set AGENTOS_DB_URL)")
     return dsn
 
 
@@ -301,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tenant", help="limit to one tenant (default: every tenant in kb_fact)")
     parser.add_argument("--conflicts", action="store_true",
                         help="also run the T-4 conflict re-scan (always dry-run)")
-    parser.add_argument("--dsn", help="Postgres DSN (default: AGENTOPS_DB_URL / AGENTOPS_TEST_PG_URL)")
+    parser.add_argument("--dsn", help="Postgres DSN (default: AGENTOS_DB_URL / AGENTOPS_TEST_PG_URL)")
     args = parser.parse_args(argv)
     apply = bool(args.apply)
 

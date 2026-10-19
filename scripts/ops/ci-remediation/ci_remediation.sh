@@ -22,9 +22,9 @@
 set -euo pipefail
 
 # ===== CONFIG — verify these match the target cluster =====
-NS="${NS:-ho-agentops}"                       # app namespace
-API_DEPLOY="${API_DEPLOY:-agentops-api}"
-WORKER_DEPLOY="${WORKER_DEPLOY:-agentops-worker}"
+NS="${NS:-ho-agentos}"                       # app namespace
+API_DEPLOY="${API_DEPLOY:-agentos-api}"
+WORKER_DEPLOY="${WORKER_DEPLOY:-agentos-worker}"
 APPLY="${APPLY:-0}"                            # 0 = dry-run cleanup only · 1 = real terminate/delete + restart
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CLEANUP_PY="${CLEANUP_PY:-$HERE/ci_temporal_cleanup.py}"
@@ -36,7 +36,7 @@ err(){ printf '\033[1;31m!! %s\033[0m\n' "$*" >&2; }
 
 # ===== 0. PRE-FLIGHT (read-only) =====
 say "0. Pre-flight — context: $(kubectl config current-context)  ns: $NS  APPLY=$APPLY"
-kubectl get pods -n "$NS" 2>/dev/null | grep -E "NAME|agentops-(api|worker)" || true
+kubectl get pods -n "$NS" 2>/dev/null | grep -E "NAME|agentos-(api|worker)" || true
 echo "-- arity-error lines in worker (last 200):"
 kubectl logs -n "$NS" deploy/"$WORKER_DEPLOY" --tail=200 2>/dev/null \
   | grep -c "missing 2 required positional" || true
@@ -63,7 +63,7 @@ fi
 
 # ===== 4. VERIFY =====
 say "4. Verify"
-kubectl get pods -n "$NS" 2>/dev/null | grep -E "agentops-(api|worker)" || true
+kubectl get pods -n "$NS" 2>/dev/null | grep -E "agentos-(api|worker)" || true
 if [ "$APPLY" = "1" ]; then
   echo "-- wait 25s then count NEW arity errors (expect 0):"
   sleep 25
@@ -73,7 +73,7 @@ fi
 echo "-- schema version stamped (latest 3):"
 kubectl exec -n "$NS" deploy/"$API_DEPLOY" -- python -c "
 import os, psycopg
-with psycopg.connect(os.environ['AGENTOPS_DB_URL']) as c:
+with psycopg.connect(os.environ['AGENTOS_DB_URL']) as c:
     cur = c.cursor()
     cur.execute('select version, applied_by, applied_at from schema_migrations order by applied_at desc limit 3')
     [print('   ', *r) for r in cur.fetchall()]

@@ -26,7 +26,7 @@ from fastapi.testclient import TestClient
 @pytest.fixture(scope="module")
 def client():
     """Dev-auth FastAPI TestClient logged in as platform.admin."""
-    with patch.dict(os.environ, {"AGENTOPS_DEV_AUTH": "1"}, clear=False):
+    with patch.dict(os.environ, {"AGENTOS_DEV_AUTH": "1"}, clear=False):
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)
@@ -42,7 +42,7 @@ def client():
 @pytest.fixture
 def operator_client():
     """A second client logged in as finance.operator — has no publish role."""
-    with patch.dict(os.environ, {"AGENTOPS_DEV_AUTH": "1"}, clear=False):
+    with patch.dict(os.environ, {"AGENTOS_DEV_AUTH": "1"}, clear=False):
         import services.api.app as app_mod
         c = TestClient(app_mod.app)
         resp = c.post("/auth/login", json={"username": "finance.lead", "password": "demo"})

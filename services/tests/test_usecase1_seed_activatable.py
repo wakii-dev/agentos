@@ -8,7 +8,7 @@ system (the bridge to Phase 3) — not just under ``tests/fixtures/usecases/``.
 This proves the seed:
 
 1. Persists an ``active`` ``workflows`` row carrying a RUNNABLE
-   ``WorkflowDefinition`` (12 ``ai_generated`` steps, one per agent — no silent
+   ``WorkflowDefinition`` (12 ``ai_generated`` steps, one per worker — no silent
    noop), a matching ``workflow_versions`` row, and a ``manual`` schedule (no
    Temporal needed) — exactly mirroring ``activate_workflow``'s manual-mode INSERTs.
 2. Is idempotent (re-running does not duplicate or break the rows).
@@ -35,7 +35,7 @@ from services.tests.fixtures.usecases.usecase1_price_intel import GOLDEN
 
 def _fresh_store() -> Store:
     """A real PgStore on this test's isolated per-test PG clone (the PG-only flip
-    lane gives every test a fresh migrated DB via AGENTOPS_DB_URL)."""
+    lane gives every test a fresh migrated DB via AGENTOS_DB_URL)."""
     return Store()
 
 
@@ -52,7 +52,7 @@ def test_seed_persists_active_runnable_workflow() -> None:
             conn, "SELECT * FROM workflows WHERE id = ?", (USECASE1_WORKFLOW_ID,)
         )
     assert row is not None, "seed did not persist a workflows row"
-    assert row["status"] == "active"
+    assert row["status"] == "published"
     assert row["tenant_id"] == USECASE1_TENANT_ID
 
     # The persisted definition must be the runnable form (steps), not a bare graph.
@@ -62,8 +62,8 @@ def test_seed_persists_active_runnable_workflow() -> None:
     if isinstance(definition, str):
         definition = json.loads(definition)
     ai_steps = [s for s in definition["steps"] if s.get("type") == "ai_generated"]
-    assert len(ai_steps) == len(GOLDEN.agent_specs), (
-        f"expected {len(GOLDEN.agent_specs)} ai_generated steps (one per agent), "
+    assert len(ai_steps) == len(GOLDEN.skill_specs), (
+        f"expected {len(GOLDEN.skill_specs)} ai_generated steps (one per worker), "
         f"got {len(ai_steps)} — a spec did not bind to its node (silent noop)"
     )
     # Steps are topologically ordered: every step appears after its depends_on.

@@ -1,9 +1,9 @@
 """Domain-pack review queue API (honest-gaps closeout R-D1).
 
-Closes the orphan path: the ``agentops-pack submit-for-review`` CLI now POSTs a
+Closes the orphan path: the ``agentos-pack submit-for-review`` CLI now POSTs a
 validated pack manifest here, where it is persisted (Postgres, tenant-scoped) and
 worked through by a reviewer. Backed by ``runtime/domain_pack_review_store`` (dual
-Postgres / in-memory, mirroring ``agent_type_proposals``).
+Postgres / in-memory, mirroring ``skill_type_proposals``).
 
 Endpoints:
   - ``POST /domain-packs/review``               — submit a pack for review        [R-D1]
@@ -14,7 +14,7 @@ Endpoints:
 Auth / tenant: submit is open to any authenticated principal but the tenant is
 taken from the verified identity (``tenant_of``), never the request body — there
 is no anonymous submit. Queue / approve / reject are gated to the reviewer roles
-(``finance.approver`` / ``platform.admin``, same as ``/agent-type-proposals``) and
+(``finance.approver`` / ``platform.admin``, same as ``/skill-type-proposals``) and
 are likewise tenant-scoped: a reviewer never sees or acts on another tenant's row
 (404 — do not leak existence across tenants).
 
@@ -37,7 +37,7 @@ from ..runtime import domain_pack_review_store as review_store
 
 # config-sot P4 (§3D): the reviewer role tuple moved into the DB-overridable RBAC
 # matrix as ``domain_pack.review`` (default = finance.approver + platform.admin,
-# the same set ``/agent-type-proposals`` gates approve/reject on). Submit below
+# the same set ``/skill-type-proposals`` gates approve/reject on). Submit below
 # stays on ``current_principal`` (any authed caller in their own tenant). Code
 # default lives in ``permissions.PERMISSIONS``.
 

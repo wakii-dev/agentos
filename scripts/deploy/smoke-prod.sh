@@ -14,8 +14,8 @@ Optional env: APP_NAMESPACE, INFRA_NAMESPACE, SMOKE_USERNAME, SMOKE_PASSWORD,
 USAGE
 }
 
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentops}"
-INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentops-infra}"
+APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
+INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentos-infra}"
 RUN_BUSINESS_SMOKE="${RUN_BUSINESS_SMOKE:-0}"
 EXTERNAL_ONLY=0
 
@@ -46,16 +46,16 @@ pass "UI root responded through ingress"
 if [ "$EXTERNAL_ONLY" != "1" ]; then
   command -v kubectl >/dev/null || fail "Missing kubectl"
   say "G6 - pod rollouts"
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-api --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-ui --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-worker --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-worker-browser --timeout=2m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-api --timeout=2m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-ui --timeout=2m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-worker --timeout=2m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-worker-browser --timeout=2m
   pass "Application deployments are rolled out"
 
   say "G6 - worker log heartbeat"
-  kubectl -n "$APP_NAMESPACE" logs deployment/agentops-worker --tail=80 | grep -Ei 'worker|temporal|task' >/dev/null \
+  kubectl -n "$APP_NAMESPACE" logs deployment/agentos-worker --tail=80 | grep -Ei 'worker|temporal|task' >/dev/null \
     || fail "Temporal worker logs do not show startup/polling signal"
-  kubectl -n "$APP_NAMESPACE" logs deployment/agentops-worker-browser --tail=80 | grep -Ei 'browser|worker|mode' >/dev/null \
+  kubectl -n "$APP_NAMESPACE" logs deployment/agentos-worker-browser --tail=80 | grep -Ei 'browser|worker|mode' >/dev/null \
     || fail "Browser worker logs do not show startup signal"
   pass "Worker logs show expected startup signals"
 fi

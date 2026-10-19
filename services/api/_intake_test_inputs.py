@@ -16,7 +16,7 @@ from ._source_sample_writer import persist_source_url
 import asyncio
 from services.runtime.ai._intake_build_parts import slugify
 
-test_input_router = APIRouter(tags=["teams-intake"])
+test_input_router = APIRouter(tags=["teach-intake"])
 
 
 class TestInputBody(BaseModel):
