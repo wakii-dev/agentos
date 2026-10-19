@@ -402,7 +402,7 @@ def contract_validate(
     definition: dict,
     *,
     required_sessions: list[dict] | None = None,
-    known_columns: list[str] | None = None,
+    known_columns: list[str] | None = None, source_columns: dict[str, Any] | None = None,
     allow_unrefined: bool = False,
 ) -> list[dict]:
     """Validate a built ``WorkflowDefinition`` against the intake CONTRACT.
@@ -424,11 +424,11 @@ def contract_validate(
     every real (non-pending) recording-fetch op surfaces an UNDECLARED_SESSION issue —
     fail-closed by default.
 
-    ``known_columns`` (P0-A) is the REAL sampled header (union across uploads). When
-    supplied, an op param naming a column ABSENT from it is reported as
-    ``COLUMN_NOT_IN_SAMPLE`` — closing the old "defer a present-but-absent column to a
-    dry-run" hole (a portal/fetch team's dry-run never runs). When omitted/empty the
-    header is unknown and no column-fidelity issue is raised (we cannot judge).
+    ``known_columns`` (P0-A) is the REAL sampled header (union across uploads): an op param
+    naming a column absent from the frame THAT op reads is reported ``COLUMN_NOT_IN_SAMPLE``
+    (omitted/empty ⇒ the header is unknown, so nothing is judged). ``source_columns``
+    (TD-0568) maps a ROOT ref → that source's real header, letting the per-FRAME walk state a
+    reshape exactly; without it a multi-root reconcile degrades to the permissive union.
     """
     issues: list[dict] = []
     if not isinstance(definition, dict):
@@ -619,16 +619,16 @@ def contract_validate(
         definition, required_sessions, make_issue=_issue, code=CODE_UNDECLARED_SESSION,
     ))
 
-    # ── COLUMN_NOT_IN_SAMPLE (P0-A): an op references a column absent from the KNOWN
-    # sampled header. Only when ``known_columns`` is supplied (else the header is unknown
-    # and the old defer-to-dry-run stance holds). The check lives in ``intake_column_check``
-    # (the SoT extractor) so the FE soft-warn, readiness gate + this gate never diverge; it
-    # is fed ``_issue`` so the issue rows carry the SAME friendly/dev text shape as the rest.
+    # ── COLUMN_NOT_IN_SAMPLE (P0-A + TD-0568): an op references a column the frame IT READS
+    # does not carry — judged per FRAME (``_intake_column_flow``) with the chain-wide union as
+    # the per-op fail-open fallback. Only when ``known_columns`` is supplied (else the header
+    # is unknown and the old defer-to-dry-run stance holds). The check lives in
+    # ``intake_column_check`` so the FE soft-warn, readiness gate + this gate never diverge.
     if known_columns:
         from services.runtime.ai.intake_column_check import column_fidelity_contract_issues
 
         issues.extend(column_fidelity_contract_issues(
-            steps, known_columns, make_issue=_issue, code=CODE_COLUMN_NOT_IN_SAMPLE,
-        ))
+            steps, known_columns, make_issue=_issue, source_columns=source_columns,
+            code=CODE_COLUMN_NOT_IN_SAMPLE))
 
     return issues

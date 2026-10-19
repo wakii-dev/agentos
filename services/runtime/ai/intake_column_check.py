@@ -17,6 +17,11 @@ the chain meets the real sample columns. Unlike the FE's deliberately INCOMPLETE
 it parses derive/predicate expressions via Python ``ast`` (the expr engine uses Python
 syntax) and covers every column-bearing param of every op shape.
 
+"Does not exist" is judged PER STEP, not against one chain-wide union: the chain walk lives
+in ``intake_column_thread`` and the per-FRAME column model in ``_intake_column_flow``
+(TD-0568), so a name an upstream ``rename``/``reconcile`` dropped is reported at the step
+that still references it instead of failing at trial.
+
 Pure + deterministic, no I/O, no LLM. Safe to import from the mapper lane, the gate, the
 readiness checklist, and the dry-run preview path.
 """
@@ -178,9 +183,12 @@ def produced_columns(op: dict) -> set[str]:
     + suffixed compare pairs.
 
     PERMISSIVE — it only ADDS names, never models a reshape DROP. That bias is deliberate:
-    the gate must never FALSE-POSITIVE on a column a prior step genuinely produced (the
-    đối-soát ``derive CL → filter CL`` pattern); a rarer miss (a ref to a column an upstream
-    group/pivot dropped) is caught by the run engine. Pure; never raises."""
+    this primitive feeds the chain-wide UNION model, which must never FALSE-POSITIVE on a
+    column a prior step genuinely produced (the đối-soát ``derive CL → filter CL`` pattern).
+    A ref to a name an upstream reshape DROPPED is caught by the per-FRAME model instead
+    (``_intake_column_flow.ColumnFlow`` + ``_synth_params.columns_after_op``, TD-0568), which
+    the gate walks alongside this one and falls back FROM, per op, whenever a frame cannot be
+    stated exactly. Pure; never raises."""
     if not isinstance(op, dict):
         return set()
     kind = str(op.get("op") or op.get("kind") or "").strip().lower()

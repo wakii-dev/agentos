@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-19 00:30** · Nhánh làm việc: `feat/v3-golden2-leave-cowork` (đã push, chưa MR vào `ci`)
+> Cập nhật lần cuối: **2026-10-19 10:40** · Nhánh làm việc: `feat/v3-golden2-leave-cowork` (đã push, chưa MR vào `ci`)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -162,6 +162,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-19 | B chọn 10A+11A → T-14 dựng lại tham số khi luật đổi, T-15 cổng cột theo từng bước; E2E O-1 kích hoạt **5/5**; `v3-stage3-unblock` đạt toàn bộ O-1…O-8 | xem commit này |
 | 2026-10-18 | `v3-stage3-unblock` xong 4 stage: O-2…O-8 đạt qua ingress (gán chủ, chủ phiên, file mẫu sau F5, gia hạn đăng nhập, API `/teach`, máy bền vững); O-1 kích hoạt 3/5 — câu 10/11 chờ B. Tài liệu DevOps `docs/devops-deployment/agentos-v3-environment.{md,html}` | xem commit này |
 | 2026-10-18 | MR draft !1 → `ci` · spec nháp `v3-stage3-unblock` (G-5, DE OQ-3, OQ nhỏ, TD-0436) chờ duyệt · TD-0471 (vitest 33→0) · TD-0511 (harness PG: lỗi kết nối 1964→0) | xem commit này |
 | 2026-10-18 | Stage 2 `v3-teach-byot` + `v3-device-execution`: fix-teach (AD-5/6/7 + 7 lỗi generic), 20 đỏ do nhánh đóng, review 5 vùng (~25 bản vá), `awaiting_login` qua hợp đồng; E2E hồi quy xanh; chặn G-5 + DE OQ-3 chờ B | xem commit này |

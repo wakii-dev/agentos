@@ -80,6 +80,8 @@
 
 <h2>Changelog</h2>
 <section class="card"><table><tr><th>Date</th><th>Change</th></tr>
+<tr><td>2026-10-19</td><td><b>T-14 + T-15 xong.</b> Dựng lại tất định tham số do composer sinh khi luật có cấu trúc đổi (hook trong <code>mutate_draft</code>, giữ bước sửa tay theo hash); cổng cột theo từng bước + nối <code>source_columns</code> ở đường kích hoạt thật. E2E O-1 5/5. Review: 1 P1 (dựng lại có thể làm hỏng lượt ghi analysis) đã sửa; 1 P1 (cổng chưa nối vào đường thật) đã nối + test đường thật.</td></tr>
+<tr><td>2026-10-19</td><td><b>B chọn 10A + 11A</b> (08:07, "ok cả 2 lựa chọn"): T-14 dựng lại tất định tham số do hệ thống sinh khi luật có cấu trúc đổi (giữ bước người dùng sửa tay); T-15 cổng cột theo dõi cột theo từng bước. Exit gate O-1 giữ nguyên: ≥4/5 lượt lane <code>teach</code> với model thật.</td></tr>
 <tr><td>2026-10-18</td><td><b>Stage 1–4 xong.</b> O-2…O-8 đạt cột Chứng minh qua ingress kind; O-1 3/5 (câu 10, 11 chờ B). Autonomous Decisions: (AD-a) T-4 dùng <b>PUT</b> <code>/workflows/{id}</code> đang có (spec ghi PATCH — sai method); (AD-b) T-12b: biểu mẫu dự phòng cũng bắt buộc chọn nhân viên số phụ trách và đi qua cùng hàm kích hoạt của Dạy việc (một hiện thực, hai đường); (AD-c) job máy báo <code>failed</code> ⇒ bước thất bại không retry (hàng job là duy nhất theo bước); (AD-d) cổng cột phủ thêm predicate của bước kiểm tra + giá trị <code>_match</code>; (AD-e) phản hồi hợp đồng kèm <code>fix</code> theo mã lỗi (chuỗi nền tảng, không lấy từ dữ liệu người dùng); (AD-f) test O-1 theo đúng câu Chứng minh: không có lượt sửa thêm.</td></tr>
 <tr><td>2026-10-18</td><td><b>B duyệt</b> (18:02, "approve spec v3-stage3-unblock") với câu trả lời 1C 2A 3A 4A 5A 6B 7A 8B 9B. Chạy tự động tới xong. Autonomous Decision: T-4 không sửa <code>contracts/</code> trong Stage 1 (codegen của T-3 sinh lại toàn bộ client ⇒ trùng file) — delta OpenAPI của T-4 ghi trong handoff, orchestrator áp rồi sinh lại một lần ở cổng Stage 1.</td></tr>
 <tr><td>2026-10-18</td><td><b>B trả lời 9 câu:</b> 6 = B (đổi API <code>/teach/*</code> làm luôn), 8 = B (làm cả hai việc gateway), 9 = B (MR !1 merge sau); các câu còn lại theo đề nghị (1C 2A 3A 4A 5A 7A). Thêm O-7, O-8 và Stage 3 (T-12, T-13); E2E dời sang Stage 4. Chờ <code>approve spec v3-stage3-unblock</code>.</td></tr>
@@ -378,7 +380,7 @@
 <div class="flabel">Stage 4 — E2E thật qua kind · review · scan · tracker</div>
 <table>
 <tr><th>ID</th><th>Việc</th><th>Exit gate</th><th>TT</th></tr>
-<tr><td>T-9</td><td><code>deploy-fast.sh</code> TRƯỚC, rồi E2E qua ingress: lane <code>teach</code> <b>5 lượt O-1</b> · device E2E 2 headed có tải tệp · E2E API gán chủ + capture · phiên BFF 30 phút</td><td>Cột "Chứng minh" của O-1…O-8 đều đạt; log pod sạch (<code>kubectl logs … | grep -iE "error|traceback"</code>)</td><td>🟡 O-2…O-8 đạt; <b>O-1 3/5</b> (mục tiêu ≥4/5) — OQ-9</td></tr>
+<tr><td>T-9</td><td><code>deploy-fast.sh</code> TRƯỚC, rồi E2E qua ingress: lane <code>teach</code> <b>5 lượt O-1</b> · device E2E 2 headed có tải tệp · E2E API gán chủ + capture · phiên BFF 30 phút</td><td>Cột "Chứng minh" của O-1…O-8 đều đạt; log pod sạch (<code>kubectl logs … | grep -iE "error|traceback"</code>)</td><td>✅ O-1…O-8 đạt; O-1 <b>5/5</b> lượt lane <code>teach</code> sau T-14/T-15 (2 lượt phải chạy lại do kind 504, không do sản phẩm)</td></tr>
 <tr><td>T-10</td><td>Không thoái lui: Golden 2 <code>golden2-leave.sh</code> · Playwright <code>parity</code> · <code>teach_byot_e2e.py</code> · <code>v2_parity_run.py</code></td><td>50/50 · 20/20 · 25/25 · parity PASS</td><td>✅ Golden 2 50/50 · parity 20/20 · API 25/25 · device 48/48 + 17/17</td></tr>
 <tr><td>T-11</td><td>Senior review (§8.8, model cao nhất) · <code>secret-scan.sh</code> · <code>lint-guardrails.sh</code> · cập nhật <code>docs/project/tracker.md</code> + đóng TD-0436/TD-0499/TD-0502 kèm bằng chứng · commit (KHÔNG push)</td><td>0 finding P0–P1 · scan CLEAN · 0 BLOCKED · <code>AGENTOPS_DEV_AUTH</code> = 0</td><td>✅ review 2 vùng (1 P0 BFF đã sửa + verify ingress) · scan CLEAN</td></tr>
 </table>
@@ -465,14 +467,14 @@
 <div class="q" id="q10"><h3>Câu 10 — Kích hoạt sau khi dạy mới đạt 3/5 lượt (mục tiêu ≥4/5)</h3>
 <div class="now"><b>Đang xảy ra:</b> Khi phần phân tích có ngưỡng có cấu trúc ngay lúc dựng đội, hệ thống tự dựng đúng bước kiểm tra và kích hoạt được (3/5 lượt chạy thật). 2 lượt còn lại: AI ghi ngưỡng có cấu trúc <b>sau</b> khi đội đã dựng xong, mà hệ thống không tự dựng lại các bước theo ngưỡng mới ⇒ bước kiểm tra vẫn trống ⇒ khoá kích hoạt. Em đã sửa 2 lần ở vùng này nên theo luật dừng lại hỏi anh.</div>
 <div class="ask">Khi luật/ngưỡng đổi sau khi đã dựng đội, hệ thống làm gì?</div>
-<div class="opt pick"><b class="k">A</b> <b>Tự dựng lại</b> các tham số do hệ thống sinh (đối soát, kiểm tra, đổi tên cột) theo ngưỡng mới; bước người dùng đã sửa tay thì giữ nguyên. <span class="rec">em đề nghị</span><span class="pc">Tất định, không phụ thuộc AI nhớ gọi lại. Cần đánh dấu tham số nào "do hệ thống sinh".</span></div>
+<div class="opt pick"><b class="k">A</b> <b>Tự dựng lại</b> các tham số do hệ thống sinh (đối soát, kiểm tra, đổi tên cột) theo ngưỡng mới; bước người dùng đã sửa tay thì giữ nguyên. <span class="rec">B đã chọn</span><span class="pc">Tất định, không phụ thuộc AI nhớ gọi lại. Cần đánh dấu tham số nào "do hệ thống sinh".</span></div>
 <div class="opt"><b class="k">B</b> Tự gọi lại "dựng đội" toàn bộ khi ngưỡng đổi.<span class="pc">Đơn giản, nhưng xoá các chỉnh tay người dùng đã làm trên đội.</span></div>
 <div class="opt"><b class="k">C</b> Giữ như hiện tại (nút khoá + nói rõ lý do), chấp nhận ~3/5.<span class="pc">Không thêm việc; người dùng phải nói lại.</span></div>
 <div class="tech">Chi tiết: ledger TD-0554; phiên ts_a4689bd5a0a6, ts_b3a66f48bba2 có <code>check</code> nhưng <code>tolerance=0</code>, <code>expr: True</code>.</div></div>
 <div class="q" id="q11"><h3>Câu 11 — Cổng cột chưa hiểu cột bị đổi tên giữa chừng</h3>
 <div class="now"><b>Đang xảy ra:</b> Nếu người dùng tự viết điều kiện dùng tên cột gốc (vd <code>so_tien_ghi</code>) sau khi hệ thống đã đổi tên cột đó, cổng kiểm tra không phát hiện, tới lúc chạy thử mới lỗi.</div>
 <div class="ask">Có cho cổng theo dõi cột theo từng bước (bắt được lỗi sớm) không?</div>
-<div class="opt pick"><b class="k">A</b> <b>Có</b>, theo dõi cột theo từng bước. <span class="rec">em đề nghị</span><span class="pc">Bắt lỗi trước khi chạy thử. Rủi ro: có thể chặn nhầm nhánh song song hiếm gặp — sẽ đo trên các quy trình mẫu trước.</span></div>
+<div class="opt pick"><b class="k">A</b> <b>Có</b>, theo dõi cột theo từng bước. <span class="rec">B đã chọn</span><span class="pc">Bắt lỗi trước khi chạy thử. Rủi ro: có thể chặn nhầm nhánh song song hiếm gặp — sẽ đo trên các quy trình mẫu trước.</span></div>
 <div class="opt"><b class="k">B</b> Giữ như hiện tại.<span class="pc">Lỗi vẫn được báo ở bước chạy thử.</span></div>
 <div class="tech">Chi tiết: TD-0568; dùng lại <code>_synth_params.columns_after_op</code>.</div></div>
 </section>
@@ -491,6 +493,6 @@
 
 <h2>Reviewer Log</h2>
 <section class="card">
-<h3>Pass 1 — 2026-10-18</h3><ul><li><b>Backend</b> (<code>docs/_handoff/v3-stage3-unblock-review-backend.md</code>): 0 P0/P1; full pytest 82 failed = đúng danh sách đỏ sẵn (comm rỗng); P2 <code>PUT /workflows</code> ghi chủ trước cổng 409 (ledger, file ở trần LOC).</li><li><b>Client</b> (<code>…-review-clients.md</code>): <b>P0</b> denylist BFF lách bằng percent-encoding (<code>/auth%2Flogin</code> ⇒ token ra trình duyệt) — đã sửa, verify qua ingress ⇒ 404; P2 journal không xoá entry hỏng; P2 hook ứng viên chủ bị nhân đôi.</li></ul>
+<h3>Pass 2 — 2026-10-19</h3><ul><li><b>T-14/T-15</b> (<code>docs/_handoff/v3-stage3-unblock-review-T14-T15.md</code>): P1 <code>reground_draft</code> ném lỗi trong row lock khi analysis lệch kiểu ⇒ đã bọc ranh giới, trả <code>{}</code>; P1 <code>source_columns</code> chưa có caller ⇒ orchestrator nối ở <code>_teams_contract</code> + test đường thật đỏ-khi-gỡ.</li></ul><h3>Pass 1 — 2026-10-18</h3><ul><li><b>Backend</b> (<code>docs/_handoff/v3-stage3-unblock-review-backend.md</code>): 0 P0/P1; full pytest 82 failed = đúng danh sách đỏ sẵn (comm rỗng); P2 <code>PUT /workflows</code> ghi chủ trước cổng 409 (ledger, file ở trần LOC).</li><li><b>Client</b> (<code>…-review-clients.md</code>): <b>P0</b> denylist BFF lách bằng percent-encoding (<code>/auth%2Flogin</code> ⇒ token ra trình duyệt) — đã sửa, verify qua ingress ⇒ 404; P2 journal không xoá entry hỏng; P2 hook ứng viên chủ bị nhân đôi.</li></ul>
 </section>
 </div></body></html>

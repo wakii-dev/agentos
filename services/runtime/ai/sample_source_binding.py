@@ -339,7 +339,18 @@ def columns_by_skill(
     return out
 
 
+
+def source_columns_by_input(skill_specs: list[dict[str, Any]] | None,
+                            sess: dict[str, Any] | None) -> dict[str, list[str]]:
+    """``{declared upload input name: THAT file's real header}`` — the ROOT frames the
+    per-step column gate walks from (TD-0568 / spec v3-stage3-unblock câu 11). Same
+    evidence-only binding as every other consumer; an unbound input is simply absent, so
+    the gate falls back to the permissive union for that branch (fail-open)."""
+    bound = bind_upload_inputs(skill_specs or [], read_uploaded_samples(sess))
+    return {name: list(sample.columns) for name, sample in bound.items()}
+
 __all__ = [
+    "source_columns_by_input",
     "UploadedSample",
     "bind_upload_inputs",
     "columns_by_skill",

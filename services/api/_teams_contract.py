@@ -343,8 +343,10 @@ def _contract_issues_for_session(
     source_coverage_issues = coverage_policy_issues(
         definition, source_store, tenant_id,
     ) if source_store is not None else []
+    from services.runtime.ai.sample_source_binding import source_columns_by_input
     issues = coverage_issues + output_issues + source_coverage_issues + build_issues + contract_validate(
         definition, required_sessions=declared, known_columns=known_columns,
+        source_columns=source_columns_by_input(sess.get("skill_specs"), sess) or None,
     )
     # Fail-LOUD with the RIGHT cause when a BOUND browser-recording fetch source exists but
     # its columns could NOT be loaded (no green test-run download / unreadable file). Without

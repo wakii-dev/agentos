@@ -438,6 +438,8 @@ def mutate_draft(
                 f"found v{before_version}); reload the draft and rebuild"
             )
         patch, fields = build_patch(before)
+        from services.runtime.ai._reground_ops import reground_analysis_change  # T-14
+        patch, fields = reground_analysis_change(before, patch, fields)  # see its docstring
         changed_fields = tuple(dict.fromkeys(fields))
         unknown = set(changed_fields) - CANONICAL_DRAFT_FIELDS
         if unknown:

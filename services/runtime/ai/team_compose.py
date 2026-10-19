@@ -32,6 +32,7 @@ from typing import Any
 
 from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
+from ._reground_ops import synth_provenance
 from ._source_adapter import build_source_skill, recording_id_of, source_descriptor
 from ._synth_params import (
     ordered_union,
@@ -168,7 +169,9 @@ def _build_op_chain(
                     merge_id, merge_op, skill_type="transform", op_label="merge",
                     mission="Gộp các nguồn còn lại trước khi đối soát.",
                     node_desc="Gộp các nguồn còn lại", input_refs=list(src_refs[1:]),
-                    provenance={"intake_idx": idx, "entry_mode": ENTRY_MODE_ANALYSIS},
+                    provenance=synth_provenance(
+                        {"intake_idx": idx, "entry_mode": ENTRY_MODE_ANALYSIS},
+                        merge_op["params"]),
                 )
                 specs.append(m_spec)
                 nodes.append(m_node)
@@ -187,7 +190,9 @@ def _build_op_chain(
                     align_id, align_op, skill_type="transform", op_label="transform",
                     mission=f"Đổi tên cột để so sánh được: {renamed}.",
                     node_desc=f"Đổi tên cột: {renamed}"[:120], input_refs=[right_ref],
-                    provenance={"intake_idx": idx, "entry_mode": ENTRY_MODE_ANALYSIS},
+                    provenance=synth_provenance(
+                        {"intake_idx": idx, "entry_mode": ENTRY_MODE_ANALYSIS},
+                        align_op["params"]),
                 )
                 specs.append(a_spec)
                 nodes.append(a_node)
@@ -217,7 +222,10 @@ def _build_op_chain(
             mission=desc or f"Bước {kind}.", node_desc=(desc or f"Bước {kind}")[:120],
             input_refs=input_refs,
             node_type=skill_type if skill_type in ("reconcile", "detect") else "transform",
-            provenance=dict(canonical_op.provenance),
+            # T-14: stamped with the FINAL params (the wiring refs above are already
+            # merged in), so a later rule change can tell this op apart from one the
+            # user edited by hand and re-derive ONLY the former.
+            provenance=synth_provenance(canonical_op.provenance, op["params"]),
         )
         specs.append(spec)
         nodes.append(node)

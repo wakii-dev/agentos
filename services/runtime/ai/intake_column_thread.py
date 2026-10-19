@@ -1,29 +1,44 @@
-"""Phantom-column THREADING — does an op-chain reference a column the sample header
-does not have AND no upstream op produced?
+"""Phantom-column THREADING — does an op-chain reference a column the frame AT THAT STEP
+does not have?
 
 Split out of ``intake_column_check`` (500-LOC guardrail) — the "extract column refs"
 primitives (``referenced_columns`` / ``produced_columns``) stay there; the chain-level
-THREADING that walks an op-chain accumulating produced columns lives here. ``intake_
-column_check`` re-exports :func:`unresolved_columns` + :func:`column_fidelity_contract_issues`
-at its module end so every existing importer keeps working UNCHANGED.
+THREADING that walks an op-chain lives here. ``intake_column_check`` re-exports
+:func:`unresolved_columns` + :func:`column_fidelity_contract_issues` at its module end so
+every existing importer keeps working UNCHANGED.
 
 Both consumers (the confirm-time readiness gate via ``unresolved_columns`` and the
-activate/contract gate via ``column_fidelity_contract_issues``) thread the SAME way
-(:func:`_thread_known_after_op`) so they judge fidelity IDENTICALLY — a composed
-reconciliation chain whose ops reference UPSTREAM-derived columns (MAP / NetAmount_left /
-_match …) does NOT trip the gate, while a genuine phantom SOURCE column still fails loud.
+activate/contract gate via ``column_fidelity_contract_issues``) walk the SAME two models so
+they judge fidelity IDENTICALLY:
+
+* **per-FRAME flow** (``_intake_column_flow.ColumnFlow``, TD-0568) — the columns each op
+  may reference come from the frames it really READS (its ``input_ref`` / ``left_ref`` /
+  ``right_ref`` DAG edges) stepped through ``columns_after_op``. This is what catches a name
+  a reshape DROPPED mid-chain (``rename so_tien_ghi→so_tien`` → ``reconcile`` leaves
+  ``so_tien_left``/``so_tien_right``/``_match``, so a predicate still naming ``so_tien`` or
+  ``so_tien_ghi`` is reported instead of failing at trial);
+* **chain-wide UNION** (:func:`_thread_known_after_op`) — the accumulating
+  ``known |= produced_columns(op)`` model, now the FAIL-OPEN fallback: an op whose input
+  frame the flow cannot state (an aggregate/pivot/fetch output, an intake-verb op with no
+  refs) is judged exactly as before, per branch, so a correct chain is never blocked.
+
+A composed reconciliation chain whose ops reference UPSTREAM-derived columns (MAP /
+NetAmount_left / _match …) does NOT trip the gate; a genuine phantom column — now including
+one that existed EARLIER in the chain but not at the step that reads it — still fails loud.
 
 Pure + deterministic, no I/O. Imports ``referenced_columns`` / ``produced_columns`` from
 ``intake_column_check`` LAZILY (inside the functions) — ``intake_column_check`` re-exports
 the two public functions here at its module end, so a top-level import either way would
 cycle; the deferred import makes the load order irrelevant (importing EITHER module first
-works). The leaf ``_intake_column_refs`` imports nothing from here, so it is a plain
-top-level import.
+works). The leaves ``_intake_column_refs`` / ``_intake_column_flow`` import nothing from
+here, so they are plain top-level imports.
 """
 from __future__ import annotations
 
 import difflib
+from typing import Any, Iterable
 
+from ._intake_column_flow import ColumnFlow, declared_root_refs
 from ._intake_column_refs import (
     CLOSED_VALUE_DOMAINS,
     closed_domain_violations,
@@ -62,59 +77,83 @@ def _thread_known_after_op(known: set[str], op: dict) -> set[str]:
     return out
 
 
-def unresolved_columns(transforms: list[dict], known_columns: list[str]) -> list[str]:
-    """The column refs across ``transforms`` that are NOT in ``known_columns`` NOR produced
-    by an upstream step — the phantom columns a chain references but neither the real sample
-    header nor any prior op supplies.
+def unresolved_columns(
+    transforms: list[dict],
+    known_columns: list[str],
+    *,
+    source_columns: dict[str, Iterable[Any]] | None = None,
+) -> list[str]:
+    """The column refs across ``transforms`` that do NOT exist in the frame the referencing
+    op READS — the phantom columns a chain names but neither the real sample header, nor any
+    prior op, supplies AT THAT STEP.
 
-    Threads PRODUCED columns through the chain (``known`` accumulates each op's
-    :func:`produced_columns`, plus a ``reconcile``'s ``_left``/``_right``/``_match`` fan-out
-    via :func:`_thread_known_after_op`) so a legitimate ``derive MAP → group by MAP`` — or
-    the composed reconciliation's ``rename → reconcile → classify`` — never false-flags a
-    produced column. CASE-SENSITIVE, DEDUPED, ORDER-STABLE (first appearance). EMPTY
-    ``known_columns`` ⇒ ``[]`` (cannot judge before a sample). Pure; never raises."""
+    Walks the chain per FRAME (``ColumnFlow``: each op is judged against the frames its
+    ``input_ref``/``left_ref``/``right_ref`` really read, stepped through
+    ``columns_after_op``) and FALLS BACK, per op, to the accumulating chain-wide union
+    (:func:`_thread_known_after_op`) whenever that frame cannot be stated — so a legitimate
+    ``derive MAP → group by MAP``, or the composed ``rename → reconcile → classify``, never
+    false-flags a produced column, while a name the reconcile's suffixing DROPPED is now
+    reported. An intake-verb chain (no ``input_ref`` at all) is entirely fail-open ⇒
+    byte-identical to the previous union behaviour.
+
+    ``source_columns`` (optional) maps a ROOT ref name → that source's REAL header; supply
+    it to let the flow model a reshape EXACTLY across differently-shaped sources (without
+    it the sampled union cannot be split per source, so a multi-root reconcile stays
+    permissive — never a false block). CASE-SENSITIVE, DEDUPED, ORDER-STABLE (first
+    appearance). EMPTY ``known_columns`` ⇒ ``[]`` (cannot judge before a sample). Pure;
+    never raises."""
     if not known_columns:
         return []  # cannot judge yet — no sample columns
     referenced_columns, _produced = _primitives()
     known = {c for c in known_columns if isinstance(c, str)}
+    flow = ColumnFlow(known_columns, source_columns=source_columns)
     seen: set[str] = set()
     out: list[str] = []
     for op in transforms or []:
         if not isinstance(op, dict):
             continue
+        available = flow.input_columns(op, fallback=known)
         for col in sorted(referenced_columns(op)):
-            if col not in known and col not in seen:
+            if col not in available and col not in seen:
                 seen.add(col)
                 out.append(col)
-        # A later op may reference THIS op's output (derived/aggregated/renamed column, or
-        # a reconcile's _left/_right/_match) — thread it into the known set.
+        # Record what THIS op emits for the ops that read it: the exact frame (flow) and
+        # the permissive chain-wide union (the fail-open fallback for an unmodelled op).
+        flow.record(op)
         known = _thread_known_after_op(known, op)
     return out
 
 
 def column_fidelity_contract_issues(
     steps: list, known_columns: list[str] | None, *, make_issue, code: str,
+    source_columns: dict[str, Iterable[Any]] | None = None,
 ) -> list[dict]:
     """P0-A: contract issues for an op-chain judged against the columns that really exist at
-    each step — a column the data does not have, or a VALUE the column can never hold.
+    each step — a column the frame AT THAT STEP does not have, or a VALUE the column can
+    never hold.
 
     ``make_issue(code, where, detail)`` builds the issue row (same shape as every other
     contract issue); ``code`` is COLUMN_NOT_IN_SAMPLE. ``known_columns`` empty/None ⇒ []
     (header unknown, cannot judge — the documented defer-to-dry-run stance).
+    ``source_columns`` maps a ROOT ref name → that source's REAL header (optional; see
+    :func:`unresolved_columns`).
 
-    Threads PRODUCED columns through the chain (the SAME :func:`_thread_known_after_op`
-    accumulation :func:`unresolved_columns` uses) so the FE soft-warn, the readiness gate and
-    this contract gate judge fidelity IDENTICALLY — a composed chain whose ops reference
-    UPSTREAM-derived columns (the reconciliation ``rename → derive MAP → reconcile → classify``
-    shape: MAP / NetAmount_left / _match …) does NOT trip the gate. Only a column NO upstream
-    op produced (a genuine phantom SOURCE column) is reported — fail-loud preserved.
+    Walks the chain the SAME two ways :func:`unresolved_columns` does — per FRAME
+    (``ColumnFlow``, following the ops' real ``input_ref``/``left_ref``/``right_ref`` edges
+    and the step wiring) with the chain-wide union (:func:`_thread_known_after_op`) as the
+    per-op FAIL-OPEN fallback — so the FE soft-warn, the readiness gate and this contract
+    gate judge fidelity identically. A composed chain whose ops reference UPSTREAM-derived
+    columns (the ``rename → derive MAP → reconcile → classify`` shape: MAP /
+    NetAmount_left / _match …) does NOT trip the gate. Reported: a column NO frame on the
+    op's own input path carries — a genuine phantom SOURCE column, and (TD-0568) a name that
+    existed earlier but was RENAMED away or suffixed by a reconcile before this step.
 
     TWO findings, both silent-wrong at run and both fixable from the message alone:
 
-    * a PHANTOM COLUMN — the message now NAMES the columns, the nearest real name and what
-      IS available at that step (:func:`humanize_missing_columns`), because the static
-      per-code line ("hãy chọn lại đúng tên cột thật") told neither the user nor the model
-      WHICH name to pick;
+    * a PHANTOM COLUMN — the message NAMES the columns, the nearest real names and what IS
+      available AT THAT STEP (:func:`humanize_missing_columns`), because the static per-code
+      line ("hãy chọn lại đúng tên cột thật") told neither the user nor the model WHICH name
+      to pick;
     * a PHANTOM VALUE on a closed-vocabulary column (:func:`closed_domain_violations`) —
       ``col['_match'] == 'none'`` parses, runs, and matches nothing, so the check reports no
       row and the flow looks healthy. Reported only when an upstream op PRODUCED that column
@@ -125,6 +164,9 @@ def column_fidelity_contract_issues(
         return []
     referenced_columns, produced_columns = _primitives()
     known = {c for c in known_columns if isinstance(c, str)}
+    flow = ColumnFlow(
+        known_columns, source_columns=source_columns, root_refs=declared_root_refs(steps),
+    )
     #: Closed-vocabulary columns PRODUCED by an upstream op (``_match`` after a reconcile) —
     #: the only ones whose value domain this gate knows, hence the only ones it judges.
     closed: set[str] = set()
@@ -136,20 +178,22 @@ def column_fidelity_contract_issues(
         if not isinstance(spec, dict):
             continue
         sid = step.get("id") or "<unknown>"
+        flow.enter_step(step)  # the step's declared-input wiring → upstream frames
         for op in spec.get("operations") or []:
             if not isinstance(op, dict):
                 continue
             where = f"step:{sid}:op:{op.get('id') or op.get('kind') or '?'}"
-            missing = sorted(c for c in referenced_columns(op) if c not in known)
+            available = flow.input_columns(op, fallback=known)
+            missing = sorted(c for c in referenced_columns(op) if c not in available)
             if missing:
                 named = ", ".join(repr(c) for c in missing)
                 row = make_issue(
                     code, where,
-                    f"op references column(s) {named} not present in the sampled header",
+                    f"op references column(s) {named} not present in the data at this step",
                 )
                 # Dynamic friendly message (column names + did_you_mean cannot flow through
                 # the static per-code humanizer — same split as filter_complement_check).
-                row["message"] = humanize_missing_columns(missing, sorted(known))
+                row["message"] = humanize_missing_columns(missing, sorted(available))
                 out.append(row)
             for column, literal, allowed in _op_closed_domain_violations(op, closed):
                 row = make_issue(
@@ -159,10 +203,12 @@ def column_fidelity_contract_issues(
                 )
                 row["message"] = humanize_closed_domain(column, literal, allowed)
                 out.append(row)
-            # Thread this op's produced columns so a downstream op referencing them
-            # (the composed reconciliation chain) is not false-flagged.
+            # Thread this op's output BOTH ways so a downstream op referencing it is not
+            # false-flagged: the exact frame (flow) and the permissive union (fail-open).
             closed |= produced_columns(op) & set(CLOSED_VALUE_DOMAINS)
+            flow.record(op)
             known = _thread_known_after_op(known, op)
+        flow.leave_step(step)  # bind the step's declared outputs for the next step's refs
     return out
 
 
@@ -196,6 +242,12 @@ def _op_closed_domain_violations(
 #: model's token budget; the elision is always REPORTED (never a silent truncation).
 _MAX_AVAILABLE_LISTED = 12
 
+#: How many nearest real names are offered per missing column. TWO, not one: a reconcile
+#: splits a shared column into a ``_left``/``_right`` PAIR, and naming only one half led the
+#: model to rewrite ``abs(so_tien - so_tien_ghi)`` as ``abs(so_tien_left - so_tien_left)``.
+#: Both halves are equally close, so both are offered and the model picks per side.
+_MAX_SUGGESTIONS = 2
+
 
 def _available_hint(available: list[str]) -> str:
     """``Các cột có ở bước này: a, b, c (…và N cột khác).`` — elision always reported."""
@@ -209,14 +261,16 @@ def _available_hint(available: list[str]) -> str:
 
 def humanize_missing_columns(missing: list[str], available: list[str]) -> str:
     """The friendly VI line for a phantom-column finding: which column is absent, the
-    nearest real name (difflib, DISPLAY-ONLY — never auto-applied to the op), and what IS
+    nearest real names (difflib, DISPLAY-ONLY — never auto-applied to the op), and what IS
     available at that step."""
     named = ", ".join(f"“{c}”" for c in missing)
     near = [
-        f"“{m}” → “{n[0]}”"
-        for m, n in ((m, difflib.get_close_matches(m, available, n=1, cutoff=0.6))
-                     for m in missing)
-        if n
+        f"“{m}” → {' / '.join(f'“{n}”' for n in matches)}"
+        for m, matches in (
+            (m, difflib.get_close_matches(m, available, n=_MAX_SUGGESTIONS, cutoff=0.6))
+            for m in missing
+        )
+        if matches
     ]
     hint = f" Có phải ý bạn là {', '.join(near)}?" if near else ""
     return (
