@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, Route, RouterProvider, createRoutesFromElements, useParams } from "react-router-dom";
 import { WizardFlow } from "@/components/wizard/WizardFlow";
+import { useTeachSession } from "@/components/teach/useTeachSession";
 import { api } from "@/lib/api";
 import { workforceApi } from "@/lib/workforceApi";
 
@@ -10,6 +11,23 @@ vi.mock("@/lib/api", () => ({
   api: { getDraft: vi.fn(), getWorkflow: vi.fn(), patchDraft: vi.fn(), activate: vi.fn(), me: vi.fn() },
 }));
 vi.mock("@/lib/workforceApi", () => ({ workforceApi: { listWorkers: vi.fn() } }));
+
+/**
+ * Biểu mẫu KHÔNG còn tự giữ state: nó nhận phiên dạy việc (state + writer duy nhất)
+ * từ chỗ gọi, đúng như trang Dạy việc truyền vào (R-5 · INV-1 §3.4). Harness này vì
+ * thế dựng CHÍNH `useTeachSession` thật — nếu ai đó mang `useState` trở lại
+ * `WizardFlow`, test vẫn xanh nhưng `teach.state` sẽ không còn là nguồn duy nhất,
+ * nên các assertion dưới đây (bước nào đang mở, tên nào đi vào activate) mới là thứ
+ * khoá hành vi.
+ */
+function WizardHarness({ sessionId }: { sessionId: string }) {
+  const teach = useTeachSession({
+    sessionId,
+    onSessionCreated: () => {},
+    onActivated: () => {},
+  });
+  return <WizardFlow teach={teach} sessionId={sessionId} initialFiles={null} onExit={() => {}} />;
+}
 
 /** Một nhân viên số thật để chọn làm chủ — kích hoạt bắt buộc có (ADR-0058 · O-7). */
 const AN_DOI_SOAT = {
@@ -47,7 +65,7 @@ describe("step 5 activated workflow", () => {
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter(createRoutesFromElements(<>
-      <Route path="/workflows/new/:sessionId" element={<WizardFlow sessionId="session-1" initialFiles={null} onExit={() => {}} />} />
+      <Route path="/workflows/new/:sessionId" element={<WizardHarness sessionId="session-1" />} />
       <Route path="/workflows/:id" element={<WorkflowTarget />} />
     </>), { initialEntries: ["/workflows/new/session-1"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
@@ -81,7 +99,7 @@ describe("step 5 activated workflow", () => {
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createMemoryRouter(createRoutesFromElements(<>
-      <Route path="/workflows/new/:sessionId" element={<WizardFlow sessionId="session-2" initialFiles={null} onExit={() => {}} />} />
+      <Route path="/workflows/new/:sessionId" element={<WizardHarness sessionId="session-2" />} />
       <Route path="/workflows/:id" element={<WorkflowTarget />} />
     </>), { initialEntries: ["/workflows/new/session-2"] });
     render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);

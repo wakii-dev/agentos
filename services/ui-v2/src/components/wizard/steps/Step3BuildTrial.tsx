@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, Spinner, ErrorNote, Button } from "@/components/ui";
@@ -9,7 +9,8 @@ import { OutputConfigCard } from "@/components/wizard/steps/OutputConfigCard";
 import { FullValidatePanel } from "@/components/wizard/steps/FullValidatePanel";
 import { UnderstandingTable } from "@/components/wizard/steps/UnderstandingTable";
 import { VerifyClusterCard } from "@/components/wizard/steps/VerifyClusterCard";
-import { persistedV2Setup, sampleSlotSelection } from "@/components/wizard/wizardResume";
+import { sampleSlotSelection } from "@/components/wizard/wizardResume";
+import type { TeachBuildState } from "@/components/teach/teachReducer";
 
 /**
  * Bước 3 — Dựng báo cáo (spec portal-v2-setup-from-data §g/§j).
@@ -17,31 +18,44 @@ import { persistedV2Setup, sampleSlotSelection } from "@/components/wizard/wizar
  * 3.2 edit: user sửa chip nguồn (thêm/xóa) + mô tả (DescribeColumnsTable). Không build/verify.
  * 3.3 build: user chốt CẢ output delivery (format+filename) → build-from-columns; LLM chỉ sinh
  *     calculation, engine canonicalize delivery deterministically → verify + đội persist.
+ *
+ * State của bước này (cách tính, đội đã dựng, phán quyết dữ liệu thật) KHÔNG ở đây:
+ * nó là state bền của phiên nên sống trong `teachReducer` và vào đây qua `build` +
+ * các callback ghi (R-5 · INV-1 §3.4). Nhờ vậy mở lại phiên hay đóng/mở biểu mẫu là
+ * thấy đúng thứ server đang giữ, thay vì một bản sao sống-chết theo lần mount này.
  */
 export function Step3BuildTrial({
   sessionId,
+  build,
+  onColumnsChange,
+  onOutputConfigChange,
+  onOutputConfigSeed,
+  onBuilt,
+  onBuildCleared,
+  onFullValidateChange,
   onBack,
   onNext,
 }: {
   sessionId: string;
+  build: TeachBuildState;
+  onColumnsChange: (columns: DescribeColumn[]) => void;
+  onOutputConfigChange: (config: OutputConfig) => void;
+  /** Mầm mặc định suy từ file kết quả mẫu — reducer bỏ qua nếu đã có lựa chọn. */
+  onOutputConfigSeed: (config: OutputConfig) => void;
+  onBuilt: (built: DeriveResponse) => void;
+  onBuildCleared: () => void;
+  /** PHẢI ổn định (`useCallback`): `FullValidatePanel` gọi từ trong `useEffect`. */
+  onFullValidateChange: (status: FullValidateStatus | undefined) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
-  const [cols, setCols] = useState<DescribeColumn[] | null>(null);
-  const [outputConfig, setOutputConfig] = useState<OutputConfig | null>(null);
-  const [built, setBuilt] = useState<DeriveResponse | null>(null);
-  // Bumped on every (re)build/fix so FullValidatePanel remounts fresh — a prior full-data
-  // result was computed against the OLD cách tính and must not be shown as current (§k).
-  const [buildNonce, setBuildNonce] = useState(0);
-  // Gate to step 4: must pass "kiểm chứng trên dữ liệu thật" first (§k / publish-gate parity).
-  const [fvStatus, setFvStatus] = useState<FullValidateStatus | undefined>(undefined);
+  const { columns: cols, outputConfig, built, nonce: buildNonce, fullValidate: fvStatus } = build;
   const queryClient = useQueryClient();
 
-  // Drop any stale full-validation result (server cleared it too) + force a fresh panel.
-  const invalidateFullValidate = () => {
+  // Kết quả chạy trên dữ liệu thật của cách tính CŨ phải biến mất khỏi cache (server
+  // cũng xoá bản persist). Cờ trạng thái + nonce remount do reducer lo khi đội đổi.
+  const dropStaleFullValidate = () => {
     queryClient.removeQueries({ queryKey: ["full-validate", sessionId] });
-    setFvStatus(undefined);
-    setBuildNonce((n) => n + 1);
   };
 
   // Nguồn cột khả dụng (cho picker thêm nguồn) — từ sample_columns đã persist ở bước 1/2.
@@ -56,23 +70,17 @@ export function Step3BuildTrial({
   const describe = useMutation({
     mutationFn: (): Promise<DescribeResponse> =>
       api.describeColumns(sessionId, { input_slots: inputSlots, expected_slot: expectedSlot }),
-    onSuccess: (d) => setCols(d.columns ?? []),
+    onSuccess: (d) => onColumnsChange(d.columns ?? []),
   });
   useEffect(() => {
-    if (!intakeResp) return;
-    const saved = persistedV2Setup(intakeResp);
-    if (!outputConfig) setOutputConfig(saved.output_config ?? defaultOutputConfig(intakeResp));
-    if (saved.built) {
-      setCols(saved.columns ?? saved.built.columns ?? []);
-      setBuilt(saved.built);
-      return;
-    }
-    if (saved.columns?.length) {
-      setCols(saved.columns);
-      return;
-    }
+    // Chờ response intake vì mầm "tên file kết quả" suy từ nó. KHÔNG phải chờ bản
+    // nháp: `WizardFlow` chỉ render bước này khi phiên đã hydrate, nên `build` ở đây
+    // đã mang đúng thứ server giữ (không có cửa sổ nào gọi describe đè lên nó).
+    if (!intakeResp || describe.status !== "idle") return;
+    onOutputConfigSeed(defaultOutputConfig(intakeResp));
+    if (built || cols?.length) return;
     describe.mutate();
-    // outputConfig is initialized once from this durable response; do not re-seed user edits.
+    // Chạy một lần cho mỗi phiên/intake; `onOutputConfigSeed` không re-seed bản đã có.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, intakeResp]);
 
@@ -89,7 +97,7 @@ export function Step3BuildTrial({
   }, [cols, outputConfig, sessionId]);
 
   // 3.3 — sinh đội từ cột + output delivery user đã chốt, rồi verify.
-  const build = useMutation({
+  const buildTeam = useMutation({
     mutationFn: (): Promise<DeriveResponse> =>
       api.buildFromColumns(sessionId, {
         input_slots: inputSlots,
@@ -98,8 +106,8 @@ export function Step3BuildTrial({
         output_config: outputConfig ?? defaultOutputConfig(intakeResp),
       }),
     onSuccess: (d) => {
-      setBuilt(d);
-      invalidateFullValidate();
+      dropStaleFullValidate();
+      onBuilt(d);
     },
   });
 
@@ -109,9 +117,9 @@ export function Step3BuildTrial({
       api.applyFix(sessionId, vars),
     // A successful deterministic fix supersedes a prior LLM/build failure; never leave stale "504" visible.
     onSuccess: (d) => {
-      build.reset();
-      setBuilt(d);
-      invalidateFullValidate();
+      buildTeam.reset();
+      dropStaleFullValidate();
+      onBuilt(d);
     },
   });
 
@@ -175,12 +183,12 @@ export function Step3BuildTrial({
           </Card>
         )}
         {fixables.length === 0 && (
-          <FullValidatePanel key={buildNonce} sessionId={sessionId} onStatusChange={setFvStatus} />
+          <FullValidatePanel key={buildNonce} sessionId={sessionId} onStatusChange={onFullValidateChange} />
         )}
         <div className="mb-4">
           <Button variant="ghost" onClick={() => {
-            setBuilt(null);
-            invalidateFullValidate();
+            dropStaleFullValidate();
+            onBuildCleared();
             void api.patchV2Setup(sessionId, { columns: cols ?? built.columns, clear_built: true });
           }}>← Sửa lại cách tính</Button>
         </div>
@@ -210,23 +218,23 @@ export function Step3BuildTrial({
       )}
 
       {cols && (
-        <DescribeColumnsTable columns={cols} available={available} onChange={setCols} disabled={build.isPending} />
+        <DescribeColumnsTable columns={cols} available={available} onChange={onColumnsChange} disabled={buildTeam.isPending} />
       )}
 
       {cols && outputConfig && (
-        <OutputConfigCard config={outputConfig} disabled={build.isPending} onChange={setOutputConfig} />
+        <OutputConfigCard config={outputConfig} disabled={buildTeam.isPending} onChange={onOutputConfigChange} />
       )}
 
       {cols && outputConfig && cols.length > 0 && (
         <div className="mb-4 flex items-center gap-3">
-          <Button disabled={build.isPending} onClick={() => build.mutate()}>
-            {build.isPending ? "Đang tạo nhân viên số…" : "Tạo nhân viên số →"}
+          <Button disabled={buildTeam.isPending} onClick={() => buildTeam.mutate()}>
+            {buildTeam.isPending ? "Đang tạo nhân viên số…" : "Tạo nhân viên số →"}
           </Button>
           <span className="text-xs text-muted">Nhân viên số sẽ được dựng theo cách tính và file kết quả bạn đã chốt.</span>
         </div>
       )}
-      {build.isError && (
-        <div className="mb-4"><ErrorNote message={(build.error as Error)?.message || "Không tạo được nhân viên số. Kiểm tra lại cách tính rồi thử lại."} /></div>
+      {buildTeam.isError && (
+        <div className="mb-4"><ErrorNote message={(buildTeam.error as Error)?.message || "Không tạo được nhân viên số. Kiểm tra lại cách tính rồi thử lại."} /></div>
       )}
 
       <WizardNav onBack={onBack} onNext={onNext} nextDisabled />

@@ -236,7 +236,7 @@ inclusion: always
 
 - Wizard là MỘT workflow, KHÔNG phải N màn độc lập: output step N = input step N+1.
 - **KHÔNG fork theo entry-mode**: chrome step-tab là MỘT `<nav>` bấm-được chung; chat là trợ lý thường trực ở mọi bước, không phải một "mode". *(Op-provenance `entry_mode` 'intake'/'analysis' trong `work_chain`/`OpProvenance` là thứ KHÁC — GIỮ.)*
-- **MỘT state container durable là SINGLE SOURCE OF TRUTH** cho mọi thứ bền (analysis → nhân viên số + graph → graph edits → trial → activation), và là **WRITER DUY NHẤT** (một pure reducer; mọi merge rule sống trong đó). Persist server-side; re-hydrate khi resume (shell hiện có `wizardResume.ts` làm mầm, chưa phải SoT).
+- **MỘT state container durable là SINGLE SOURCE OF TRUTH** cho mọi thứ bền (analysis → nhân viên số + graph → graph edits → trial → activation), và là **WRITER DUY NHẤT** (một pure reducer; mọi merge rule sống trong đó). Persist server-side; re-hydrate khi resume. *(Trạng thái 2026-10-19, R-5/TO-2A: reducer SoT = `services/ui-v2/src/components/teach/teachReducer.ts`; `WizardFlow`/`Step3BuildTrial` đã fold hết `useState` bản nháp vào đó, `wizardResume.ts` chỉ còn phần không-phải-state (`STEP_PHASE` + `sampleSlotSelection`). Mảnh còn lại: `TeachActivatePanel.tsx` vẫn giữ 6 `useState` — nợ TD-0583.)*
 - Chain liền mạch + kế thừa từng step. Sửa step sớm → invalidate downstream (stale flag; trial high-water reset). Tôn trọng nó.
 
 ### 3.5 Op-chain edit surface — INV-2: nếu có, PHẢI là MỘT shared surface

@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   initialTeachState, teachReducer, type TeachState,
 } from "@/components/teach/teachReducer";
-import type { TeachDraft, TeachSamplePreview } from "@/lib/teachApi";
+import type { TeachDraft, TeachSamplePreview, TeachV2Setup } from "@/lib/teachApi";
 
 function draftOf(partial: Partial<TeachDraft> = {}): TeachDraft {
   return { session_id: "sess_1", name: "Đối soát sổ phụ", ...partial };
@@ -236,5 +236,223 @@ describe("teachReducer — kho file mẫu từ bản nháp server (O-5)", () => 
       draft: draftOf({ uploaded_samples: [{ slot: "sao-ke.csv", filename: "", columns: ["ref"] }] }),
     });
     expect(after.samples[0].filename).toBe("sao-ke.csv");
+  });
+});
+
+/**
+ * R-5 — biểu mẫu dự phòng (wizard) dùng CHÍNH state container này (INV-1 §3.4).
+ *
+ * Trước R-5: `WizardFlow` giữ `step/name/mode/freq/time/workerId` bằng `useState`,
+ * `Step3BuildTrial` giữ thêm `cols/outputConfig/built/fvStatus`, và bước đang dở suy
+ * ở một module riêng (`wizardResume.resumeWizardStep`). Mỗi test dưới đây đỏ khi gỡ
+ * đúng một luật đã gom về đây:
+ *
+ *   • suy bước từ NHIỀU field durable, lấy `max` (gỡ ⇒ bản nháp cũ `phase: recruit`
+ *     kéo người dùng về làm lại từ bước 2 dù đội đã dựng xong);
+ *   • hydrate KHÔNG ghi đè field người dùng đang sửa, nhưng field chưa sửa thì luôn
+ *     theo server (gỡ một trong hai ⇒ mất chữ đang gõ, hoặc mất O-2);
+ *   • đội dựng lại / bị bỏ ⇒ nonce đổi + phán quyết dữ liệu thật hết hiệu lực +
+ *     chạy thử cũ bị đánh dấu stale (gỡ ⇒ xanh cũ mở được kích hoạt — silent-wrong);
+ *   • `FULL_VALIDATE_CHANGED` cùng trạng thái ⇒ trả về CHÍNH state cũ (gỡ ⇒ vòng
+ *     lặp render vô hạn, vì panel báo lên từ trong `useEffect`).
+ */
+describe("teachReducer — biểu mẫu dự phòng là cùng một SoT (R-5)", () => {
+  const BUILT = {
+    intake: { transforms: [] },
+    columns: [{ output_col: "tong", sources: [], description: "Tổng tiền", verified: "match" }],
+    mapped: {},
+    readiness: { ok: true, issues: [] },
+    verify: { match_pct: 1, checked_columns: 1, mismatch_columns: 0 },
+  } as unknown as NonNullable<TeachV2Setup["built"]>;
+
+  it("nạp tên + lịch + bước đang dở từ bản nháp server", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE",
+      draft: draftOf({
+        name: "Đối soát sổ phụ",
+        phase: "trial",
+        form_draft: { scheduleMode: "auto", schedule: "mỗi tuần lúc 08:30" },
+      }),
+    });
+    expect(after.form.step).toBe(4);
+    expect(after.form.name).toBe("Đối soát sổ phụ");
+    expect(after.form.scheduleMode).toBe("auto");
+    expect(after.form.scheduleFreq).toBe("weekly");
+    expect(after.form.scheduleTime).toBe("08:30");
+  });
+
+  it("chưa lưu chuỗi lịch ⇒ giữ mặc định, không suy từ chuỗi rỗng", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE", draft: draftOf({ form_draft: { scheduleMode: "auto" } }),
+    });
+    expect(after.form.scheduleMode).toBe("auto");
+    expect(after.form.scheduleFreq).toBe("daily");
+    expect(after.form.scheduleTime).toBe("07:00");
+  });
+
+  it("bản nháp cũ đứng ở recruit nhưng đã có đội ⇒ vẫn về bước 3", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE", draft: draftOf({ phase: "recruit", team_proposal: { skills: [] } }),
+    });
+    expect(after.form.step).toBe(3);
+  });
+
+  it("phase mới hơn thì KHÔNG bị v2_setup.step cũ kéo lùi", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE", draft: draftOf({ phase: "trial", v2_setup: { step: 3 } }),
+    });
+    expect(after.form.step).toBe(4);
+  });
+
+  it("đã kích hoạt ⇒ bước 5 và giữ kết quả kích hoạt của phiên", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE",
+      draft: draftOf({ phase: "recruit", activation: { workflow_id: "wf-7", schedule_mode: "auto" } }),
+    });
+    expect(after.form.step).toBe(5);
+    expect(after.activation?.workflow_id).toBe("wf-7");
+  });
+
+  it("người dùng điều hướng rồi ⇒ nạp lại bản nháp KHÔNG kéo về bước suy từ server", () => {
+    const after = reduce(
+      initialTeachState,
+      { type: "HYDRATE", draft: draftOf({ phase: "orchestrate" }) },
+      { type: "STEP_CHANGED", step: 4 },
+      { type: "HYDRATE", draft: draftOf({ phase: "orchestrate" }) },
+    );
+    expect(after.form.step).toBe(4);
+  });
+
+  it("tên người dùng đang gõ KHÔNG bị bản server ghi đè, field chưa sửa thì vẫn theo server", () => {
+    const after = reduce(
+      initialTeachState,
+      { type: "HYDRATE", draft: draftOf({ name: "Tên cũ" }) },
+      { type: "FORM_CHANGED", patch: { name: "Tên tôi vừa gõ" } },
+      {
+        type: "HYDRATE",
+        draft: draftOf({ name: "Tên cũ", form_draft: { scheduleMode: "auto", schedule: "mỗi tháng lúc 09:00" } }),
+      },
+    );
+    expect(after.form.name).toBe("Tên tôi vừa gõ");
+    // Lịch chưa ai sửa tay ⇒ vẫn nhận bản server (nếu không thì mất O-2).
+    expect(after.form.scheduleFreq).toBe("monthly");
+    expect(after.form.scheduleTime).toBe("09:00");
+  });
+
+  it("lịch người dùng đã chọn KHÔNG bị bản server ghi đè", () => {
+    const after = reduce(
+      initialTeachState,
+      { type: "FORM_CHANGED", patch: { scheduleFreq: "weekly", scheduleTime: "06:15" } },
+      { type: "HYDRATE", draft: draftOf({ form_draft: { scheduleMode: "auto", schedule: "mỗi ngày lúc 07:00" } }) },
+    );
+    expect(after.form.scheduleFreq).toBe("weekly");
+    expect(after.form.scheduleTime).toBe("06:15");
+  });
+
+  it("nhân viên số phụ trách không bền ⇒ nạp lại bản nháp không xoá lựa chọn đang chọn", () => {
+    const after = reduce(
+      initialTeachState,
+      { type: "FORM_CHANGED", patch: { workerId: "wk_1" } },
+      { type: "HYDRATE", draft: draftOf() },
+    );
+    expect(after.form.workerId).toBe("wk_1");
+  });
+
+  it("nạp lại cách tính + đội đã dựng + file kết quả từ v2_setup", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE",
+      draft: draftOf({
+        v2_setup: {
+          step: 3,
+          columns: [{ output_col: "tong", sources: [], description: "Tổng tiền" }],
+          output_config: { format: "xlsx", filename: "Bao_cao.xlsx" },
+          built: BUILT,
+        },
+      }),
+    });
+    expect(after.build.columns?.[0].output_col).toBe("tong");
+    expect(after.build.outputConfig?.filename).toBe("Bao_cao.xlsx");
+    expect(after.build.built).toBe(BUILT);
+  });
+
+  it("bản nháp không có khoá v2_setup ⇒ không xoá cách tính đang hiển thị", () => {
+    const after = reduce(
+      initialTeachState,
+      { type: "COLUMNS_CHANGED", columns: [{ output_col: "tong", sources: [], description: "Tổng" }] },
+      { type: "HYDRATE", draft: draftOf() },
+    );
+    expect(after.build.columns?.[0].output_col).toBe("tong");
+  });
+
+  it("cột đang sửa chưa kịp persist ⇒ một lần nạp lại không trả về bản cũ", () => {
+    const after = reduce(
+      initialTeachState,
+      { type: "COLUMNS_CHANGED", columns: [{ output_col: "tong_moi", sources: [], description: "Tổng mới" }] },
+      {
+        type: "HYDRATE",
+        draft: draftOf({
+          v2_setup: { columns: [{ output_col: "tong_cu", sources: [], description: "Tổng cũ" }] },
+        }),
+      },
+    );
+    expect(after.build.columns?.[0].output_col).toBe("tong_moi");
+  });
+
+  it("mầm file kết quả mặc định KHÔNG đè lựa chọn người dùng đã chốt", () => {
+    const after = reduce(
+      initialTeachState,
+      { type: "OUTPUT_CONFIG_CHANGED", config: { format: "csv", filename: "cua_toi.csv" } },
+      { type: "OUTPUT_CONFIG_SEEDED", config: { format: "xlsx", filename: "Bao_cao.xlsx" } },
+    );
+    expect(after.build.outputConfig).toEqual({ format: "csv", filename: "cua_toi.csv" });
+  });
+
+  it("dựng xong đội ⇒ remount panel kiểm chứng, xoá phán quyết cũ, đánh dấu chạy thử stale", () => {
+    const withTrial = reduce(
+      initialTeachState,
+      { type: "TRIAL_DONE", verdict: { overall_status: "passed" } },
+      { type: "FULL_VALIDATE_CHANGED", status: "passed" },
+    );
+    expect(withTrial.trialStale).toBe(false);
+
+    const after = teachReducer(withTrial, { type: "BUILD_DONE", built: BUILT });
+    expect(after.build.built).toBe(BUILT);
+    expect(after.build.nonce).toBe(withTrial.build.nonce + 1);
+    expect(after.build.fullValidate).toBeUndefined();
+    expect(after.trialStale).toBe(true);
+  });
+
+  it("“Sửa lại cách tính” ⇒ bỏ đội đã dựng, giữ cột, và nạp lại không mang đội cũ về", () => {
+    const built = reduce(
+      initialTeachState,
+      { type: "COLUMNS_CHANGED", columns: [{ output_col: "tong", sources: [], description: "Tổng" }] },
+      { type: "BUILD_DONE", built: BUILT },
+    );
+    const cleared = teachReducer(built, { type: "BUILD_CLEARED" });
+    expect(cleared.build.built).toBeNull();
+    expect(cleared.build.columns?.[0].output_col).toBe("tong");
+    expect(cleared.build.nonce).toBe(built.build.nonce + 1);
+
+    const rehydrated = teachReducer(cleared, {
+      type: "HYDRATE", draft: draftOf({ v2_setup: { built: BUILT } }),
+    });
+    expect(rehydrated.build.built).toBeNull();
+  });
+
+  it("báo lại ĐÚNG trạng thái kiểm chứng đang có ⇒ trả về chính state cũ (không vòng lặp render)", () => {
+    const passed = teachReducer(initialTeachState, { type: "FULL_VALIDATE_CHANGED", status: "passed" });
+    expect(passed.build.fullValidate).toBe("passed");
+    expect(teachReducer(passed, { type: "FULL_VALIDATE_CHANGED", status: "passed" })).toBe(passed);
+    expect(teachReducer(passed, { type: "FULL_VALIDATE_CHANGED", status: "failed" })).not.toBe(passed);
+  });
+
+  it("kích hoạt xong ⇒ bước 5 + giữ mã quy trình vừa tạo kể cả khi bản nháp chưa kịp kể", () => {
+    const after = reduce(
+      initialTeachState,
+      { type: "ACTIVATED", activation: { workflow_id: "wf-new", schedule_mode: "manual" } },
+      { type: "HYDRATE", draft: draftOf({ activation: null }) },
+    );
+    expect(after.form.step).toBe(5);
+    expect(after.activation?.workflow_id).toBe("wf-new");
   });
 });
