@@ -22,12 +22,14 @@
 #   teach_byot  scripts/e2e/teach_byot_e2e.py             O-3…O-7 API outcomes
 #   device1     scripts/e2e/device_e2e.py                 device/Cowork API outcomes
 #   device2     scripts/e2e/device_browser_e2e.sh         extension in a real browser
+#   device_recon scripts/e2e/device_recon_e2e.py          3+1 machine downloads → union → reconcile
 #   parity      playwright --project=parity               v2 parity screens
 #   teach       playwright --project=teach                Dạy việc — REAL MODEL, ~8 min
 #   kb          playwright --project=kb                   KB chat — REAL MODEL (if the
 #                                                         project exists in the config)
+#   intent_chat scripts/e2e/intent_chat_e2e.py            intent golden, Portal + Cowork — REAL MODEL
 #
-# `--quick` drops `teach` + `kb` (the real-model lanes); everything else runs.
+# `--quick` drops `teach`, `kb` + `intent_chat` (the real-model lanes); everything else runs.
 #
 # What this script adds over running the seven commands by hand:
 #   1. Pre-flight that FAILS LOUD instead of letting a lane report a cluster
@@ -108,8 +110,8 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 parity teach kb"
-LANES_QUICK="golden2 teach_byot device1 device2 parity"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity teach kb intent_chat"
+LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity"
 
 pw_run() { # pw_run <project>
   cd "$UI_DIR" || return 1
@@ -121,6 +123,8 @@ lane_golden2()    { bash "$REPO_ROOT/scripts/golden2-leave.sh"; }
 lane_teach_byot() { "$PY" "$REPO_ROOT/scripts/e2e/teach_byot_e2e.py"; }
 lane_device1()    { "$PY" "$REPO_ROOT/scripts/e2e/device_e2e.py"; }
 lane_device2()    { bash "$REPO_ROOT/scripts/e2e/device_browser_e2e.sh"; }
+lane_device_recon() { "$PY" -u "$REPO_ROOT/scripts/e2e/device_recon_e2e.py"; }
+lane_intent_chat()  { "$PY" -u "$REPO_ROOT/scripts/e2e/intent_chat_e2e.py"; }
 lane_parity()     { pw_run parity; }
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
@@ -131,6 +135,8 @@ lane_desc() {
     teach_byot) echo "Dạy việc + BYOT O-3…O-7 (API, qua ingress)" ;;
     device1)    echo "Device/Cowork outcomes (API)" ;;
     device2)    echo "Extension replay in a real browser (headed)" ;;
+    device_recon) echo "3+1 machine downloads → union → reconcile (API)" ;;
+    intent_chat) echo "Intent golden · Portal + Cowork (REAL MODEL)" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
     kb)         echo "Playwright · KB chat (REAL MODEL)" ;;

@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | Lane E2E `device_recon` (đường ống, 24/24) + `intent_chat` (cổng strict ≥0.95, false-run 0 — chưa đạt) | `make e2e-device-recon` · `make e2e-intent-chat` |
 | 2026-10-20 | Cowork: deep link ghi cho bước Dạy việc, thẻ teach/status, báo đăng nhập — R-1/R-4/R-6 | cargo 295+18+8 · vitest 104 |
 | 2026-10-20 | Dạy việc đề xuất bước làm trên máy + nút Ghi trên Cowork — R-3/R-4 | ui-v2 vitest 583; `test_teach_device_steps.py` |
 | 2026-10-20 | Bước chạy trên máy theo bản ghi + file máy thành bảng — R-4/R-5/R-7 | test edge_dispatch/device_recordings/download_table xanh; lane `device_recon` 24/24 |
