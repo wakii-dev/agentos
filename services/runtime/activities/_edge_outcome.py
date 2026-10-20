@@ -1,0 +1,151 @@
+"""What a machine step's job state means for the step — split from `edge_dispatch`.
+
+Holds the step's error types, its wait states, and `raise_for`, the one place
+that turns a job row (plus the lifecycle verdict from
+`devices.jobs_transitions.job_lifecycle`) into "return / wait / fail". Moved out
+of `edge_dispatch.py` for the size budget (rules §6.2); `edge_dispatch`
+re-exports every public name, so callers are unchanged.
+
+Retryability is the contract (spec `overnight-debt-burndown` S1, TD-0596): only a
+wait that something can still end is retryable. A job past `timeout_at`, or one
+whose run has ended, raises a NON-retryable `ApplicationError`, which is what
+bounds the step's `max_attempts: 0` retry policy (`ai/device_step.py`).
+"""
+from __future__ import annotations
+
+from temporalio.exceptions import ApplicationError
+
+from ..devices import jobs as jobs_module
+
+#: Wait states this activity reports. `degrade_reason` on the job maps onto these.
+WAIT_AWAITING_DEVICE = "awaiting_device"
+WAIT_AWAITING_LOGIN = "awaiting_login"
+WAIT_AWAITING_GRANT = "awaiting_grant"
+
+_REASON_TO_WAIT_STATE: dict[str, str] = {
+    jobs_module.DEGRADE_LOGIN_REQUIRED: WAIT_AWAITING_LOGIN,
+    jobs_module.DEGRADE_DEVICE_REVOKED: WAIT_AWAITING_DEVICE,
+    jobs_module.DEGRADE_GRANT_MISS: WAIT_AWAITING_GRANT,
+    jobs_module.DEGRADE_APPROVAL_TIMEOUT: WAIT_AWAITING_GRANT,
+}
+
+#: `degrade_reason`s the host's enforcer reports when its POLICY refuses a job
+#: (apps/cowork/src-tauri/src/enforcer.rs + policy.rs). Waiting fixes none of
+#: them — the pack, the level, the write rule or the allowlist has to change — so
+#: they fail the step at once, naming the reason (B-4), instead of parking it as
+#: `awaiting_device` for a laptop that is in fact online. `grant_miss` is NOT
+#: here: a person resolves it by granting a folder (`awaiting_grant`).
+HOST_HARD_DENIALS: frozenset[str] = frozenset({
+    "policy_invalid", "level_exceeded", "write_denied", "allowlist_miss",
+})
+
+
+class EdgeDispatchError(RuntimeError):
+    """The machine step could not be completed. `reason` is a bounded category."""
+
+    def __init__(self, message: str, *, reason: str = "failed") -> None:
+        self.reason = reason
+        super().__init__(message)
+
+
+class EdgeStepWaiting(EdgeDispatchError):
+    """The step is parked on a person: no machine online, or a login is needed.
+
+    A `RuntimeError`, deliberately — Temporal's default policy marks `ValueError`
+    non-retryable, and this state *must* be retried: the retry is how the shift
+    resumes when the laptop comes back.
+    """
+
+    def __init__(self, state: str, message: str, *, job_id: str = "") -> None:
+        self.state = state
+        self.job_id = job_id
+        super().__init__(message, reason=state)
+
+
+class EdgeStepGrantMissing(ValueError):
+    """No machine of this person holds the capability the step needs.
+
+    A `ValueError` so Temporal does **not** retry: no amount of waiting grants a
+    capability. The person resolves it by approving it on their machine, and the
+    shift is re-run.
+    """
+
+
+def _wait_state_for(job: dict) -> str:
+    reason = (job.get("degrade_reason") or "").strip()
+    return _REASON_TO_WAIT_STATE.get(reason, WAIT_AWAITING_DEVICE)
+
+
+_DENIAL_HINTS: dict[str, str] = {
+    "policy_invalid": "máy chưa có chính sách hợp lệ (thiếu, hết hạn hoặc sai chữ ký).",
+    "level_exceeded": "mức uỷ quyền của bước cao hơn mức tối đa máy cho phép.",
+    "write_denied": "chính sách máy không cho phép ghi/xoá/gửi.",
+    "allowlist_miss": "trang web hoặc ứng dụng không nằm trong danh sách cho phép.",
+}
+
+
+def _wait_message(state: str) -> str:
+    return {
+        WAIT_AWAITING_DEVICE: (
+            "Đang chờ máy của bạn mở và kết nối Bàn làm việc để chạy bước này."),
+        WAIT_AWAITING_LOGIN: (
+            "Cần bạn đăng nhập trên máy (cổng yêu cầu OTP), sau đó bấm chạy tiếp."),
+        WAIT_AWAITING_GRANT: (
+            "Bước này cần bạn cấp thêm quyền cho máy, sau đó bấm chạy tiếp."),
+    }.get(state, "Đang chờ máy báo kết quả của bước này.")
+
+
+def _expiry_cause(job: dict, *, linked_devices: int) -> str:
+    """Why the deadline passed, in words a person can act on (TD-0605)."""
+    if linked_devices == 0:
+        return ("không có máy nào đang liên kết (máy cũ đã bị thu hồi hoặc chưa "
+                "liên kết máy) — hãy liên kết máy trong Bàn làm việc rồi chạy lại ca làm.")
+    reason = (job.get("degrade_reason") or "").strip()
+    if reason and reason != jobs_module.DEGRADE_TIMEOUT:
+        return f"việc vẫn đang chờ ({reason}) khi hết hạn."
+    return "máy không báo kết quả trước hạn."
+
+
+def raise_for(job: dict, end: str | None, *, linked_devices: int) -> None:
+    """Raise for every job state the step cannot return from; return if it may
+    keep waiting in this attempt (`queued` / `leased` / `running`, within bounds).
+
+    `succeeded` is the caller's to handle (it validates the result first).
+    """
+    if end == "run_ended":
+        raise ApplicationError(
+            "Ca làm đã kết thúc (huỷ hoặc xong) — bước trên máy dừng lại, không gửi "
+            "việc cho máy nữa.", type="EdgeRunEnded", non_retryable=True)
+    status = job["status"]
+    if status == "failed":
+        # Terminal on the machine: the job row is unique per (run_id, step_id), so a
+        # Temporal retry would only re-read the SAME failed row (O-8k E2E).
+        raise ApplicationError(
+            f"Bước chạy trên máy thất bại: {job.get('error') or 'không rõ lý do'}",
+            type="EdgeJobFailed", non_retryable=True)
+    reason = (job.get("degrade_reason") or "").strip()
+    if status == "degraded" and reason in HOST_HARD_DENIALS:
+        raise ApplicationError(
+            f"Máy từ chối chạy bước này theo chính sách ({reason}): "
+            f"{_DENIAL_HINTS[reason]}",
+            reason, type="EdgeJobDenied", non_retryable=True)
+    if end == "expired":
+        raise ApplicationError(
+            "Bước chạy trên máy đã quá hạn chờ: "
+            f"{_expiry_cause(job, linked_devices=linked_devices)}",
+            type="EdgeJobExpired", non_retryable=True)
+    if status in ("degraded", "cancelled"):
+        state = _wait_state_for(job)
+        raise EdgeStepWaiting(state, _wait_message(state), job_id=job["job_id"])
+
+
+__all__ = [
+    "EdgeDispatchError",
+    "EdgeStepGrantMissing",
+    "EdgeStepWaiting",
+    "HOST_HARD_DENIALS",
+    "WAIT_AWAITING_DEVICE",
+    "WAIT_AWAITING_GRANT",
+    "WAIT_AWAITING_LOGIN",
+    "raise_for",
+]
