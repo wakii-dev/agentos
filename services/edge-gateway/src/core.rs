@@ -200,9 +200,12 @@ struct ResumeReply {
     resume_from: u64,
 }
 
+/// `seq` is `null` when the core will not number a frame for this machine —
+/// it is no longer active (`services/api/_devices_internal.py::issue_seq`).
+/// That is an answer, not a malformed reply (TD-0603).
 #[derive(Debug, Deserialize)]
 struct SeqReply {
-    seq: u64,
+    seq: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -353,7 +356,10 @@ impl CoreClient {
     }
 
     /// One server→machine `seq` for a frame that is not a job.
-    pub async fn next_seq(&self, device_id: &str) -> Result<u64, CoreError> {
+    ///
+    /// `Ok(None)` ⇒ the core refused to number one (the machine is not active):
+    /// the caller sends nothing, since an un-numbered frame is what D-6 was.
+    pub async fn next_seq(&self, device_id: &str) -> Result<Option<u64>, CoreError> {
         let op = "seq";
         let url = format!("{}/internal/edge/devices/{device_id}/seq", self.base);
         let reply: SeqReply = self.send(op, self.http.post(url)).await?;
@@ -498,6 +504,18 @@ mod tests {
                 .expect("the minimal reply must parse");
         assert!(!parsed.is_usable());
         assert_eq!(parsed.status, STATUS_UNKNOWN);
+    }
+
+    /// TD-0603: the core answers `{"seq": null}` for a machine that is not
+    /// active. RED if `SeqReply.seq` goes back to a bare `u64` — the reply
+    /// would fail to parse and be treated as a transport error.
+    #[test]
+    fn a_null_seq_is_a_refusal_not_a_malformed_reply() {
+        let refused: SeqReply = serde_json::from_str(r#"{"seq":null,"error":"inactive"}"#)
+            .expect("a null seq must parse");
+        assert_eq!(refused.seq, None);
+        let issued: SeqReply = serde_json::from_str(r#"{"seq":42}"#).expect("must parse");
+        assert_eq!(issued.seq, Some(42));
     }
 
     #[test]

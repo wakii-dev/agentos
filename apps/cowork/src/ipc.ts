@@ -216,7 +216,7 @@ export async function deviceLink(
   });
 }
 
-/** Forgets this machine locally (revoking is a portal admin action, not this). */
+/** "Huỷ liên kết": revokes this machine on the server, closes its channel, then forgets it locally. */
 export async function deviceUnlink(): Promise<DeviceStatus> {
   return await invoke<DeviceStatus>("device_unlink");
 }

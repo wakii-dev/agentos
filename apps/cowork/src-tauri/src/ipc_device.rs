@@ -95,16 +95,57 @@ pub async fn device_link(
     Ok(state.device().status())
 }
 
-/// `device_unlink` — forget this machine locally.
+/// `device_unlink` — "Huỷ liên kết": revoke this machine, stop its channel,
+/// then forget it locally.
 ///
-/// Deliberately local-only: revoking server-side is an administrative action in
-/// the portal (`PATCH /devices/{id}`), and a machine must not be able to delete
-/// its own audit trail. The key is dropped too, so re-linking enrols a new
-/// device rather than resurrecting a revoked one.
+/// Forgetting locally is not enough (TD-0598): the registration would stay
+/// `active` on the server with a live socket, and the supervisor would keep the
+/// old channel, so a re-link could not start a new one. So, in this order:
+///
+/// 1. `PATCH /devices/{id}` `status=revoked` with the person's own token — the
+///    route lets an owner revoke their own machine with `devices.link`, in one
+///    transaction with cancelling its queued work and denying the credential.
+///    The audit trail stays on the server; revoking does not delete it. If the
+///    server cannot be reached, nothing changes here and the error is shown, so
+///    a machine is never "unlinked" on the laptop while still active upstream.
+/// 2. [`supervisor::stop`] — the socket closes now, rather than at the
+///    gateway's next presence check; running jobs are aborted.
+/// 3. Forget the link **and** the key, so re-linking enrols a new device rather
+///    than resurrecting the revoked one.
 #[tauri::command]
-pub fn device_unlink(state: tauri::State<'_, HostState>) -> Result<DeviceStatus, IpcError> {
+pub async fn device_unlink(state: tauri::State<'_, HostState>) -> Result<DeviceStatus, IpcError> {
+    if let Some(link) = state.device().link() {
+        let bearer = state.bearer().await?;
+        let device_id = crate::http::safe_id("device_id", &link.device_id)?;
+        let request = state
+            .core()
+            .request(
+                reqwest::Method::PATCH,
+                &["devices", &device_id],
+                &bearer,
+                &[],
+            )?
+            .json(&unlink_revoke_body());
+        if let Err(err) = state.core().json("devices.unlink", request).await {
+            if !already_gone(&err) {
+                return Err(err.into());
+            }
+        }
+    }
+    supervisor::stop();
     state.device().forget()?;
     Ok(state.device().status())
+}
+
+/// The body of the self-revoke an unlink sends.
+fn unlink_revoke_body() -> serde_json::Value {
+    serde_json::json!({ "status": "revoked", "reason": "unlinked_from_cowork" })
+}
+
+/// A 404 means the server no longer has this machine for this person (already
+/// removed): there is nothing left to revoke, so the local unlink goes ahead.
+fn already_gone(err: &crate::http::HttpError) -> bool {
+    matches!(err, crate::http::HttpError::Status { status: 404, .. })
 }
 
 /// `device_jobs_waiting` — shifts that stopped and need this person.
@@ -313,6 +354,24 @@ const MAX_RECORDING_NAME_CHARS: usize = 200;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_unlink_revokes_on_the_server_and_only_a_404_is_already_done() {
+        // TD-0598. RED when the unlink stops sending the revoke body, or treats
+        // every server error as "already gone" (a local-only unlink again).
+        let body = super::unlink_revoke_body();
+        assert_eq!(body["status"], "revoked");
+        assert_eq!(body["reason"], "unlinked_from_cowork");
+        use crate::http::HttpError;
+        let status = |status| HttpError::Status {
+            status,
+            detail: "x".into(),
+        };
+        assert!(super::already_gone(&status(404)));
+        assert!(!super::already_gone(&status(403)));
+        assert!(!super::already_gone(&status(500)));
+        assert!(!super::already_gone(&HttpError::Transport("dns".into())));
+    }
+
     #[test]
     fn a_refused_record_start_is_an_error_not_a_recording() {
         assert!(super::record_start_outcome(Some("started"), None).is_ok());

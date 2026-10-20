@@ -26,7 +26,7 @@ spec `docs/specs/v3-device-execution.html` (O-2, O-3, O-4).
 ```bash
 cd apps/cowork-extension
 npm install
-npm run typecheck && npx vitest run && npm run build
+npm run typecheck && npm run lint && npx vitest run && npm run build
 # → dist/  (Chrome: chrome://extensions → Developer mode → Load unpacked → chọn dist/)
 ```
 
@@ -96,7 +96,10 @@ npm run typecheck && npx vitest run && npm run build
 
 ## Phiên bản đã verify (2026-10-15, `npm view`)
 
-`typescript` 7.0.2 · `vitest` 5.0.4 · `esbuild` 0.28.2 · `@types/chrome` 0.3.5 ·
-`@types/node` 26.6.5. Pin exact, lock trong `package-lock.json`.
+`typescript` 5.9.3 · `vitest` 5.0.4 · `esbuild` 0.28.2 · `@types/chrome` 0.3.5 ·
+`@types/node` 26.6.5 · `eslint` 10.12.0 · `@eslint/js` 10.0.1 · `typescript-eslint` 8.71.2.
+Pin exact, lock trong `package-lock.json`. `typescript` hạ từ 7.0.2 về 5.9.3 (2026-10-20,
+TD-0422) giống `services/bff`: `typescript-eslint@8` peer `typescript >=4.8.4 <6.1.0`, và gói
+TS 7 không còn JS API mà parser cần — không có lint nếu giữ TS 7.
 `minimum_chrome_version: 136` — Chrome 136+ chặn CDP trên profile mặc định, nên
 thiết kế dựa trên phiên user + extension, không clone profile (ADR-0059 A7).

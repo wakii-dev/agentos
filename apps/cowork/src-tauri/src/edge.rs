@@ -170,9 +170,15 @@ pub struct SeqTracker {
 }
 
 impl SeqTracker {
+    /// `true` when `seq` is newer than anything taken so far. Read-only: the
+    /// frame is only *taken* once it is durably written ([`Self::accept_in`]).
+    pub fn would_accept(&self, seq: u64) -> bool {
+        seq > self.last_in
+    }
+
     /// Records an inbound sequence. `false` means "already seen — drop it".
     pub fn accept_in(&mut self, seq: u64) -> bool {
-        if seq <= self.last_in {
+        if !self.would_accept(seq) {
             return false;
         }
         self.last_in = seq;

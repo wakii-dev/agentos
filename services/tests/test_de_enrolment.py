@@ -20,6 +20,7 @@ Each test is red when its guard is removed, which is the point:
 | `test_an_expired_pairing_cannot_be_redeemed` | the deadline moves out of SQL |
 | `test_enrolment_without_a_valid_proof_is_refused` | the proof check is skipped |
 | `test_a_leaked_pairing_token_cannot_be_redeemed_by_someone_else` | the owner filter goes |
+| `test_one_person_cannot_hold_more_than_the_cap_of_open_pairings` | the open-pairing cap goes |
 | `test_the_credential_the_core_mints_verifies_against_the_published_key` | claims drift |
 | `test_the_policy_pack_signature_covers_the_canonical_body` | the canonical form changes |
 | `test_revoking_denylists_the_credential_and_retires_the_policy` | revoke stops doing either |
@@ -129,6 +130,40 @@ def test_an_expired_pairing_cannot_be_redeemed(client, pg_store):
 
     assert outcome.status_code == 409
     assert "hết hạn" in outcome.json()["detail"]
+
+
+def test_one_person_cannot_hold_more_than_the_cap_of_open_pairings(client, pg_store):
+    """TD-0526: each open pairing is a live bearer token, so they are capped per
+    person — and only *open* ones count, so the cap clears itself. Red when the
+    count leaves `pairings.issue`."""
+    from services.runtime.devices.pairings import MAX_OPEN_PAIRINGS_PER_USER
+
+    api, headers = client
+    ids = []
+    for n in range(MAX_OPEN_PAIRINGS_PER_USER):
+        created = api.post("/devices/pairings", headers=_headers(headers, OWNER),
+                           json={"display_name": f"Máy {n}"})
+        assert created.status_code == 201, created.text
+        ids.append(created.json()["pairing_id"])
+
+    refused = api.post("/devices/pairings", headers=_headers(headers, OWNER),
+                       json={"display_name": "Máy thừa"})
+    assert refused.status_code == 409, refused.text
+    assert "chưa dùng" in refused.json()["detail"]
+
+    # Somebody else's quota is their own.
+    other = api.post("/devices/pairings", headers=_headers(headers, OTHER),
+                     json={"display_name": "Máy của người khác"})
+    assert other.status_code == 201, other.text
+
+    # An expired pairing no longer counts.
+    with pg_store._conn() as c:
+        pg_store._exec(c, "UPDATE edge_pairings SET expires_at = NOW() - "
+                          "make_interval(mins => 1) WHERE pairing_id = ?", (ids[0],))
+        c.commit()
+    again = api.post("/devices/pairings", headers=_headers(headers, OWNER),
+                     json={"display_name": "Máy mới"})
+    assert again.status_code == 201, again.text
 
 
 def test_a_leaked_pairing_token_cannot_be_redeemed_by_someone_else(client):

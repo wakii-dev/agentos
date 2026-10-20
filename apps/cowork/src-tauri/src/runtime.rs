@@ -341,10 +341,17 @@ impl DeviceRuntime {
         Ok(resolved)
     }
 
-    /// Reads a granted file: resolve, check the ceiling, then open.
+    /// Reads a granted file: resolve, open, check the ceiling, then read at
+    /// most `cap + 1` bytes.
+    ///
+    /// The size is taken from the open handle, not a separate `stat` of the
+    /// path, and the read itself is bounded (TD-0602): a file that grows past
+    /// the grant's ceiling after the check is refused without ever being held
+    /// in memory whole.
     pub fn read_granted(&self, path: &std::path::Path) -> Result<Vec<u8>, String> {
         let (resolved, max_bytes) = self.resolve_read(path).map_err(|r| r.to_string())?;
-        let meta = std::fs::metadata(&resolved).map_err(|_| "file:unreadable".to_string())?;
+        let file = std::fs::File::open(&resolved).map_err(|_| "file:unreadable".to_string())?;
+        let meta = file.metadata().map_err(|_| "file:unreadable".to_string())?;
         if !meta.is_file() {
             return Err("file:not_a_file".to_string());
         }
@@ -353,22 +360,25 @@ impl DeviceRuntime {
                 return Err(format!("file:over_grant_cap:{}", meta.len()));
             }
         }
-        let bytes = std::fs::read(&resolved).map_err(|_| "file:unreadable".to_string())?;
-        // Re-checked after the read: a file can grow between the stat and the
-        // open, and the cap is the grant's promise, not an estimate.
-        if let Some(cap) = max_bytes {
-            if bytes.len() as u64 > cap {
-                return Err(format!("file:over_grant_cap:{}", bytes.len()));
-            }
-        }
-        Ok(bytes)
+        read_capped(file, max_bytes)
     }
 
     pub fn seq(&self) -> SeqTracker {
         self.seq.lock().expect("seq poisoned").clone()
     }
 
-    pub fn accept_in(&self, seq: u64) -> bool {
+    /// `true` when an inbound `seq` has not been taken yet. Does not move the
+    /// mark: [`classify`] asks this, and the channel calls [`Self::commit_in`]
+    /// only after the frame is on disk (TD-0564). Moving it first meant a frame
+    /// the journal could not write was later dropped as a "duplicate" when the
+    /// gateway re-sent it.
+    pub fn would_accept_in(&self, seq: u64) -> bool {
+        self.seq.lock().expect("seq poisoned").would_accept(seq)
+    }
+
+    /// Moves the inbound mark to `seq` (monotonic; an older `seq` is a no-op).
+    /// Call only once the frame is durably taken.
+    pub fn commit_in(&self, seq: u64) -> bool {
         self.seq.lock().expect("seq poisoned").accept_in(seq)
     }
 
@@ -819,23 +829,53 @@ impl ChannelAction {
     }
 }
 
+/// Reads `reader` to the end, but never more than `cap + 1` bytes.
+///
+/// One byte over the ceiling is enough to know the source is too large, so
+/// that is all that is read; the error names the bytes seen, not the size.
+pub(crate) fn read_capped<R: std::io::Read>(
+    reader: R,
+    cap: Option<u64>,
+) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    let read = match cap {
+        Some(cap) => reader.take(cap.saturating_add(1)).read_to_end(&mut bytes),
+        None => {
+            let mut reader = reader;
+            reader.read_to_end(&mut bytes)
+        }
+    };
+    read.map_err(|_| "file:unreadable".to_string())?;
+    if let Some(cap) = cap {
+        if bytes.len() as u64 > cap {
+            return Err(format!("file:over_grant_cap:{}", bytes.len()));
+        }
+    }
+    Ok(bytes)
+}
+
 /// Decides what to do with a frame, applying the duplicate rule.
+///
+/// Pure with respect to the sequence mark: a sequenced frame is a duplicate when
+/// its `seq` is not newer than the last one **durably** taken, and the caller
+/// commits the new mark after the journal write ([`DeviceRuntime::commit_in`]).
 pub fn classify(runtime: &DeviceRuntime, frame: &EdgeFrame) -> ChannelAction {
     match frame {
         EdgeFrame::Job(job) => {
-            if !runtime.accept_in(job.seq.0) {
+            if !runtime.would_accept_in(job.seq.0) {
                 return ChannelAction::Ignore("duplicate_job");
             }
             ChannelAction::Run(Box::new(job.job.clone()))
         }
         EdgeFrame::PolicyPack(pack) => {
-            if !runtime.accept_in(pack.seq.0) {
+            if !runtime.would_accept_in(pack.seq.0) {
                 return ChannelAction::Ignore("duplicate_policy");
             }
             ChannelAction::Policy(pack.seq.0)
         }
         EdgeFrame::ApprovalResult(result) => {
-            if !runtime.accept_in(result.seq.0) {
+            if !runtime.would_accept_in(result.seq.0) {
                 return ChannelAction::Ignore("duplicate_approval");
             }
             ChannelAction::Approval {
@@ -1043,6 +1083,8 @@ mod tests {
             classify(&runtime, &job_frame(1, "ej_11111111")),
             ChannelAction::Run(_)
         ));
+        // The channel commits the mark once the job is on disk.
+        runtime.commit_in(1);
         assert_eq!(
             classify(&runtime, &job_frame(1, "ej_11111111")).label(),
             "duplicate_job"
@@ -1052,6 +1094,45 @@ mod tests {
             classify(&runtime, &job_frame(2, "ej_22222222")),
             ChannelAction::Run(_)
         ));
+    }
+
+    #[test]
+    fn a_capped_read_stops_one_byte_past_the_ceiling() {
+        // TD-0602. RED when the read is unbounded: the source is drained whole
+        // (here 1 MiB) before the size is checked.
+        struct Counting<R>(R, std::rc::Rc<std::cell::Cell<usize>>);
+        impl<R: std::io::Read> std::io::Read for Counting<R> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let n = self.0.read(buf)?;
+                self.1.set(self.1.get() + n);
+                Ok(n)
+            }
+        }
+        let seen = std::rc::Rc::new(std::cell::Cell::new(0));
+        let big = std::io::Read::take(std::io::repeat(7), 1 << 20);
+        let err = read_capped(Counting(big, seen.clone()), Some(16)).unwrap_err();
+        assert_eq!(err, "file:over_grant_cap:17");
+        assert_eq!(seen.get(), 17, "read at most cap + 1 bytes");
+        assert_eq!(read_capped(&b"abc"[..], Some(3)).unwrap(), b"abc");
+        assert_eq!(read_capped(&b"abcd"[..], None).unwrap(), b"abcd");
+    }
+
+    #[test]
+    fn a_frame_that_was_not_written_down_is_not_a_duplicate_when_resent() {
+        // TD-0564. RED when classify() moves the mark itself: the journal write
+        // failed, nothing was acked, the gateway re-sends seq 1 — and it must
+        // run then, not be dropped as already handled.
+        let runtime = runtime();
+        for _ in 0..2 {
+            assert!(matches!(
+                classify(&runtime, &job_frame(1, "ej_11111111")),
+                ChannelAction::Run(_)
+            ));
+        }
+        assert_eq!(runtime.seq().last_in, 0, "classify must not move the mark");
+        assert!(runtime.commit_in(1));
+        assert!(!runtime.commit_in(1), "committing twice is a no-op");
+        assert_eq!(runtime.seq().last_in, 1);
     }
 
     #[test]

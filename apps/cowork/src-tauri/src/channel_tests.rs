@@ -359,6 +359,9 @@ async fn a_long_job_does_not_stop_heartbeats_or_frame_reading() {
     assert!(channel.running().is_empty());
 }
 
+#[path = "channel_tests_redelivery.rs"]
+mod redelivery;
+
 // ── M4: a report is owed until acked ───────────────────────────────────────
 
 #[tokio::test]

@@ -8,12 +8,10 @@ openapi: 3.1.1
 # it (`make contracts-gen`). `make contracts-check` fails when code and contract
 # drift apart. Never hand-edit a generated client.
 #
-# Scope of THIS stage (0a): shape only — the six new resource families
-# (/workers, /skills, /runs, /devices, /issues, /catalog). Route implementation
-# lands in later stages (T-2, T-6, …). Other families already named in the SDD
-# (/workflows, /upgrade-proposals, /skill-types, /workforce/org-chart) are
-# deliberately NOT here yet: they are owned by their own tasks and get added to
-# this same file when those tasks run.
+# Scope: the resource families (/workers, /skills, /runs, /devices, /issues,
+# /catalog) plus /workflows, /skill-types and /workforce/org-chart. The SDD also
+# names /upgrade-proposals; it has no route yet and is added to this same file
+# by the task that builds it.
 #
 # Naming rules encoded here (spec D-4b, decisions 2026-10-14 §2):
 #   · Paths are resource-first with NO version prefix — /workers, not /v3/workers.
@@ -290,6 +288,48 @@ paths:
                 items: { $ref: '#/components/schemas/OrgChartNode' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ── skill types (platform registry, read-only) ────────────────────────────
+  /skill-types:
+    get:
+      operationId: list_skill_types
+      summary: The registered skill types and their config schemas.
+      description: |
+        Any authenticated caller. The registry is platform code (14 types, see
+        `services/runtime/skill_types/`), not tenant data. Each entry carries its
+        catalog category label in Vietnamese and English.
+      tags: [skills]
+      responses:
+        '200':
+          description: Every registered skill type, as a bare array.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SkillType' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /skill-types/{type_id}/config-schema:
+    parameters:
+      - name: type_id
+        in: path
+        required: true
+        schema: { type: string, minLength: 1 }
+    get:
+      operationId: get_skill_type_config_schema
+      summary: The JSON Schema for one skill type's config.
+      description: Any authenticated caller. An unregistered type is a 404.
+      tags: [skills]
+      responses:
+        '200':
+          description: A JSON Schema document (its shape is the schema itself).
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # ── skills ────────────────────────────────────────────────────────────────
   /skills:
@@ -674,21 +714,58 @@ paths:
     get:
       operationId: list_workflows
       summary: List processes visible to the caller.
-      description: Requires `workflow.read`.
+      description: |
+        Requires `workflow.read`. Archived processes are never listed. Every
+        filter is applied server-side to the same query that produces `total`,
+        so the pager is accurate across the whole filtered set.
       tags: [workflows]
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: page_size
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
+        - name: q
+          in: query
+          required: false
+          description: Free-text search over name, description and domain (case-insensitive).
+          schema: { type: string }
+        - name: domains
+          in: query
+          required: false
+          description: Comma-separated domain substrings (a department filter); a process matching ANY of them is kept.
+          schema: { type: string }
+        - name: created_after
+          in: query
+          required: false
+          description: |
+            ISO-8601 cutoff — only processes created on/after it. An unparseable
+            value is ignored rather than rejected.
+          schema: { type: string }
+        - name: trigger
+          in: query
+          required: false
+          description: |
+            `manual` or `scheduled` (scheduled = an enabled auto schedule exists).
+            Any other value applies no trigger filter.
+          schema: { type: string }
+        - name: sort
+          in: query
+          required: false
+          description: |
+            `name_asc` or `name_desc`. Any other value (or none) sorts by most
+            recently updated first.
+          schema: { type: string }
       responses:
         '200':
-          description: |
-            The carried v2-shaped listing. Deliberately NOT frozen field-by-field
-            yet: this route predates the contract and its shape is owned by the
-            workflow slice, so pinning it here from the outside would risk
-            documenting something different from what it returns. The lifecycle
-            verbs below ARE pinned.
+          description: One page of processes, newest-updated first unless `sort` says otherwise.
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/WorkflowListPage'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -732,12 +809,11 @@ paths:
       tags: [workflows]
       responses:
         '200':
-          description: The carried v2-shaped detail (see `list_workflows`).
+          description: The process, with the run form it needs.
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/WorkflowDetail'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -757,12 +833,11 @@ paths:
               $ref: '#/components/schemas/WorkflowUpdate'
       responses:
         '200':
-          description: The updated process.
+          description: Update acknowledgement. Re-read the process for its new state.
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/WorkflowUpdated'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -779,12 +854,11 @@ paths:
       tags: [workflows]
       responses:
         '200':
-          description: Deletion acknowledgement.
+          description: Deletion acknowledgement — the process is now archived.
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/WorkflowDeleted'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -827,12 +901,14 @@ paths:
       tags: [workflows]
       responses:
         '200':
-          description: Versions, newest first.
+          description: |
+            Versions, newest first, as a bare array (not an envelope — the
+            /templates UI consumes the array as-is).
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                type: array
+                items: { $ref: '#/components/schemas/WorkflowVersion' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -885,8 +961,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: true
+                $ref: '#/components/schemas/WorkflowVersion'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1340,9 +1415,10 @@ paths:
       summary: Revoke a workstation or change its approved capabilities.
       description: |
         Revoking must also close the live channel and drop the Cowork session at
-        the identity provider — a lost laptop keeps working otherwise. Widening
-        capabilities returns the device to `pending` for re-approval on the
-        machine.
+        the identity provider — a lost laptop keeps working otherwise. Changing
+        `capabilities` re-publishes the machine's signed policy; the device keeps
+        its current status. A revocation cannot be undone by a patch — a revoked
+        machine re-enrols with a new key (ADR-0066 §5).
       tags: [devices]
       requestBody:
         required: true
@@ -2481,9 +2557,13 @@ components:
       additionalProperties: false
     DevicePatch:
       type: object
-      description: Supply `status` to revoke, or `capabilities` to change the approved set.
+      description: |
+        Supply `status` to revoke, `display_name` to rename, or `capabilities` to
+        change the approved set. `status` accepts ONLY `revoked`: un-revoking is a
+        new enrolment, never an edit (ADR-0066 §5), so the other `DeviceStatus`
+        values are deliberately not settable here.
       properties:
-        status: { $ref: '#/components/schemas/DeviceStatus' }
+        status: { type: string, enum: [revoked] }
         display_name: { type: string, minLength: 1 }
         capabilities:
           type: array
@@ -2935,6 +3015,190 @@ components:
             type: object
             additionalProperties: true
       additionalProperties: false
+
+    # ── skill types ───────────────────────────────────────────────────────
+    SkillType:
+      type: object
+      description: |
+        One entry of the platform skill-type registry (`register_skill_type`),
+        plus the category labels the route adds.
+      required: [type_id, display_name, display_name_en, description, config_schema,
+                 input_schema, output_schema, delegation_level, default_tools,
+                 execution_mode, category, category_label, category_label_en]
+      properties:
+        type_id: { type: string }
+        display_name: { type: string, description: Vietnamese label. }
+        display_name_en: { type: string }
+        description: { type: string }
+        config_schema:
+          type: object
+          description: JSON Schema of this type's config.
+          additionalProperties: true
+        input_schema: { type: object, additionalProperties: true }
+        output_schema: { type: object, additionalProperties: true }
+        delegation_level:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: CASAN delegation level L0–L5; L3+ needs human approval.
+        default_tools:
+          type: array
+          description: Tool allow-list a skill of this type inherits (deny-by-default).
+          items: { type: string }
+        execution_mode: { type: string, enum: [deterministic, llm, conditional] }
+        category:
+          type: string
+          enum: [ingest, transform, assess, decide, output, govern, monitor]
+        category_label: { type: string }
+        category_label_en: { type: string }
+      additionalProperties: false
+
+    # ── workflow reads (TD-0458 / TD-0548) ────────────────────────────────
+    WorkflowStatus:
+      type: string
+      description: Lifecycle vocabulary (migrations `_status_vocab.workflows.status`).
+      enum: [draft, tested, published, deprecated, archived]
+    WorkflowSummary:
+      type: object
+      description: |
+        One row of `GET /workflows`. Exactly the columns the list query selects
+        plus `is_scheduled` — frozen field-by-field.
+      required: [id, name, description, version, domain, owner_role, status, based_on,
+                 created_by, created_at, updated_at, published_at, input_count, step_count,
+                 is_scheduled]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        version: { type: string, description: Semver of the live definition. }
+        domain: { type: string }
+        owner_role: { type: string }
+        status: { $ref: '#/components/schemas/WorkflowStatus' }
+        based_on:
+          type: [string, 'null']
+          description: The process this one was forked from, if any.
+        created_by: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        published_at: { type: [string, 'null'], format: date-time }
+        input_count: { type: integer, minimum: 0 }
+        step_count: { type: integer, minimum: 0 }
+        is_scheduled:
+          type: boolean
+          description: An enabled auto schedule exists.
+      additionalProperties: false
+    WorkflowListPage:
+      type: object
+      description: Offset-paged envelope (this carried route pages by number, not by cursor).
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/WorkflowSummary' }
+        page: { type: integer, minimum: 1 }
+        page_size: { type: integer, minimum: 1, maximum: 200 }
+        total: { type: integer, minimum: 0 }
+      additionalProperties: false
+    WorkflowPendingRecording:
+      type: object
+      required: [step_id, skill_id, recording_id]
+      properties:
+        step_id: { type: [string, 'null'] }
+        skill_id: { type: [string, 'null'] }
+        recording_id: { type: string }
+      additionalProperties: false
+    WorkflowDetail:
+      type: object
+      description: |
+        `GET /workflows/{wf_id}`. The keys below are always present; the object is
+        deliberately left OPEN because the route reads the row with `SELECT *`,
+        so every column a migration adds (e.g. `activated_by_session`) appears in
+        the body without a contract change, and it still echoes `tenant_id` and
+        the raw `definition_json`. Closing it needs the route to project an
+        explicit column list first (server-side change, same fix as TD-0450).
+      required: [id, name, status, definition, inputs, required_sessions,
+                 pending_recordings, is_scheduled]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        description: { type: string }
+        version: { type: string }
+        domain: { type: string }
+        owner_role: { type: string }
+        status: { $ref: '#/components/schemas/WorkflowStatus' }
+        visibility: { type: string }
+        owner_sub: { type: string }
+        worker_id: { type: [string, 'null'] }
+        current_version_id: { type: [string, 'null'] }
+        based_on: { type: [string, 'null'] }
+        created_by: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        published_at: { type: [string, 'null'], format: date-time }
+        definition:
+          type: object
+          description: The served (run-safe) process definition.
+          additionalProperties: true
+        inputs:
+          type: array
+          description: The run-level inputs the run form must collect.
+          items: { type: object, additionalProperties: true }
+        required_sessions:
+          type: array
+          description: Logged-in sessions the steps need before a run can start.
+          items: { type: object, additionalProperties: true }
+        pending_recordings:
+          type: array
+          description: Steps whose browser recording has not been taught yet.
+          items: { $ref: '#/components/schemas/WorkflowPendingRecording' }
+        is_scheduled:
+          type: boolean
+          description: An enabled auto schedule exists.
+      additionalProperties: true
+    WorkflowUpdated:
+      type: object
+      required: [id, updated]
+      properties:
+        id: { type: string }
+        updated: { type: boolean, enum: [true] }
+      additionalProperties: false
+    WorkflowDeleted:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [archived] }
+      additionalProperties: false
+    WorkflowVersion:
+      type: object
+      description: |
+        One immutable published version (`workflow_versions` row). Every key
+        below is always present. Left OPEN only because the route still reads
+        the row with `SELECT *`, which also echoes `tenant_id` and the raw
+        `definition_json` (TD-0450, server-side). Once the route projects
+        exactly these keys this becomes `additionalProperties: false`.
+      required: [id, workflow_id, version, definition, definition_hash, gate_signature,
+                 changelog, skill_refs, published_by, published_at]
+      properties:
+        id: { type: string, description: Version id (`wfv_…`) — what a shift pins to. }
+        workflow_id: { type: string }
+        version: { type: string, description: Semver assigned at publish. }
+        definition:
+          type: object
+          description: The frozen definition this version runs.
+          additionalProperties: true
+        definition_hash:
+          type: string
+          description: sha256 of the canonical JSON of `definition`.
+        gate_signature: { type: [string, 'null'] }
+        changelog: { type: string }
+        skill_refs:
+          type: array
+          description: The skill versions this version pins.
+          items: { type: object, additionalProperties: true }
+        published_by: { type: string }
+        published_at: { type: string, format: date-time }
+      additionalProperties: true
 
     # ── workflow lifecycle (T-28) ─────────────────────────────────────────
     WorkflowCreate:

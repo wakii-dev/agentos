@@ -150,6 +150,21 @@ describe("a recording in progress", () => {
     expect(steps[0].url).toBe("https://p.test/a");
   });
 
+  it("records nothing while the new tab is still blank (TD-0606)", async () => {
+    const session = fakeCdp();
+    const recorder = await startRecording(session, { openedAtStartUrl: true });
+    // Before any navigation the tab is on about:blank: a click there is not a step.
+    session.emit(reported({ action: "click", selectors: [{ strategy: "css", value: "body" }] }));
+    session.emit({ method: "Page.frameNavigated", params: { frame: { url: "https://p.test/a" } } });
+    session.emit(reported({ action: "click", selectors: [{ strategy: "css", value: "#go" }] }));
+    // Back on a blank page (the person cleared the address): dropped again.
+    session.emit({ method: "Page.frameNavigated", params: { frame: { url: "about:blank" } } });
+    session.emit(reported({ action: "click", selectors: [{ strategy: "css", value: "body" }] }));
+    const steps = await recorder.stop();
+    expect(steps.map((step) => step.action)).toEqual(["navigate", "click"]);
+    expect(steps[1].selectors?.[0].value).toBe("#go");
+  });
+
   it("ignores a binding call that is not ours", async () => {
     const session = fakeCdp();
     const recorder = await startRecording(session);

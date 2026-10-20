@@ -45,6 +45,16 @@ from .ids import (
 
 logger = logging.getLogger("agentos.runtime.devices.pairings")
 
+#: Most still-redeemable (``issued`` and not yet expired) pairings one person may
+#: hold in one tenant at a time (TD-0526). Linking a machine needs one; a few
+#: more covers re-clicking "link" or setting up two laptops side by side inside
+#: one TTL window. Above that it is a script or a stuck client minting bearer
+#: tokens, and each one is a live 10-minute way in — so the request is refused
+#: (``conflict`` → 409), never silently granted. Expired or consumed pairings do
+#: not count, so the cap clears itself within one TTL. A constant, not config:
+#: nobody has a reason to tune it per deployment (rules §13.1.6).
+MAX_OPEN_PAIRINGS_PER_USER = 5
+
 #: Columns every read returns, with the derived "is it still redeemable?" flag
 #: computed in SQL (`NOW()` is the database's clock, not the caller's).
 _READ_COLUMNS = (
@@ -102,6 +112,19 @@ def issue(
         caps = normalise_capabilities(requested_caps)
     except DeviceCapabilityError as exc:
         raise DevicePairingError(str(exc)) from exc
+
+    open_row = _row(store._fetchone(
+        connection,
+        "SELECT COUNT(*) AS n FROM edge_pairings "
+        "WHERE tenant_id = ? AND user_sub = ? "
+        "AND status = 'issued' AND expires_at > NOW()",
+        (tenant_id, user_sub),
+    ))
+    if int(open_row.get("n") or 0) >= MAX_OPEN_PAIRINGS_PER_USER:
+        raise DevicePairingError(
+            f"Đang có {MAX_OPEN_PAIRINGS_PER_USER} mã liên kết chưa dùng. "
+            "Hãy dùng một mã đã tạo hoặc đợi chúng hết hạn rồi thử lại.",
+            reason="conflict")
 
     token = mint_pairing_token()
     pairing_id = mint_pairing_id()
@@ -247,6 +270,7 @@ def list_open(
 
 
 __all__ = [
+    "MAX_OPEN_PAIRINGS_PER_USER",
     "DevicePairingError",
     "attach_device",
     "consume",
