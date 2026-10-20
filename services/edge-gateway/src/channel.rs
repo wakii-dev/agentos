@@ -12,14 +12,23 @@
 //!     │                                                   cred.jti == row.credential_kid ?
 //!     │  ◄─────────────── challenge (nonce, lease_hint) ──
 //!     │  ── auth (Ed25519 over nonce||lease_hint) ──────►  verify_strict
-//!     │  ◄────────── hello (lease_id, SIGNED policy_pack) ─  ACCEPTED
-//!     │  ◄─────────────── job (queued work) ──────────────  outbox tick
+//!     │     (auth also carries last_seq_in / last_seq_out) ►  core.resume
+//!     │  ◄── hello (lease_id, SIGNED policy_pack, resume_from) ─  ACCEPTED
+//!     │  ◄─────────── job × N (still-leased, ORIGINAL seq) ──  re-delivery
+//!     │  ◄─────────────── job (queued work, core seq) ──────  outbox tick
+//!     │  ── ack{seq} ──────────────────────────────────►  core.ack
 //!     │  ── job (running / succeeded / degraded) ───────►  forwarded to the core
+//!     │  ◄─────────────── ack{seq of that report} ────────  core answered
 //!     │  ── heartbeat ─────────────────────────────────►
+//!     │  ◄─────────────── policy_pack (core seq) ─────────  presence: new version
 //!     │  ── approval_request ──────────────────────────►
 //!     │  ◄─────────────── approval_result (rejected) ─────  fail closed, T-12
 //!     │  ◄─────────────── revoke, then close ─────────────  presence said inactive
 //! ```
+//!
+//! Every server→machine frame that carries a `seq` gets it from the core
+//! (`edge_devices.seq_out`), never from this process: the sequence is per
+//! **machine**, so it must survive a reconnect and a different pod (D-6).
 //!
 //! How a job gets here: **the gateway pulls** (`core.lease`) on the
 //! `outbox_poll` timer, once per attached machine, and only the pod holding that
@@ -64,12 +73,13 @@ use tracing::{debug, info, warn};
 use crate::auth::{AuthError, CredentialVerifier, mint_nonce, verify_device_signature};
 use crate::config::ChannelConfig;
 use crate::contracts::{
-    EdgeFrame, EdgeFrameApprovalResult, EdgeFrameApprovalResultDecision, EdgeFrameApprovalResultT,
-    EdgeFrameChallenge, EdgeFrameChallengeT, EdgeFrameHello, EdgeFrameHelloT, EdgeFrameJob,
-    EdgeFrameJobT, EdgeFrameRevoke, EdgeFrameRevokeT, EdgeFrameSeq, EdgeFrameVersion, EdgeJob,
-    PolicyPack,
+    EdgeFrame, EdgeFrameAck, EdgeFrameAckT, EdgeFrameApprovalResult,
+    EdgeFrameApprovalResultDecision, EdgeFrameApprovalResultT, EdgeFrameChallenge,
+    EdgeFrameChallengeT, EdgeFrameHello, EdgeFrameHelloT, EdgeFrameJob, EdgeFrameJobT,
+    EdgeFramePolicyPack, EdgeFramePolicyPackT, EdgeFrameRevoke, EdgeFrameRevokeT, EdgeFrameSeq,
+    EdgeFrameVersion, EdgeJob, PolicyPack,
 };
-use crate::core::{CoreClient, CoreError, DeviceRecord, JobReport};
+use crate::core::{CoreClient, CoreError, DeviceRecord, JobReport, Presence, STATUS_UNKNOWN};
 use crate::metrics::Metrics;
 
 /// Protocol version carried on every frame.
@@ -150,6 +160,19 @@ pub mod outcome {
     pub const PROTOCOL: &str = "protocol";
 }
 
+/// Values of the `X-Edge-Refusal` header on a pre-upgrade **403** (A5). The host
+/// keys "forget this link" on them, so they are contract, not prose. A missing
+/// or invalid token stays a plain 401 with no header: that is "get a new
+/// token", not "this machine is gone".
+pub mod refusal {
+    pub const HEADER: &str = "x-edge-refusal";
+    /// Revoked, expired, pending, or incomplete — not usable, whatever the cause.
+    pub const REVOKED: &str = "revoked";
+    pub const NOT_OWNER: &str = "not_owner";
+    /// The core does not know this machine.
+    pub const UNKNOWN: &str = "unknown";
+}
+
 #[derive(Debug, Error)]
 pub enum ChannelError {
     #[error("{0}")]
@@ -158,6 +181,8 @@ pub enum ChannelError {
     NotOwner,
     #[error("this machine is not active")]
     NotActive,
+    #[error("the core does not know this machine")]
+    UnknownDevice,
     #[error("the core API is unavailable: {0}")]
     Core(#[from] CoreError),
     #[error("the handshake did not complete in time")]
@@ -178,12 +203,37 @@ impl ChannelError {
             }
             Self::Auth(_) => (close_code::UNAUTHORIZED, outcome::UNAUTHORIZED),
             Self::NotOwner => (close_code::UNAUTHORIZED, outcome::NOT_OWNER),
-            Self::NotActive => (close_code::NOT_ACTIVE, outcome::NOT_ACTIVE),
+            Self::NotActive | Self::UnknownDevice => (close_code::NOT_ACTIVE, outcome::NOT_ACTIVE),
             Self::Core(_) => (close_code::GOING_AWAY, outcome::CORE_UNAVAILABLE),
             Self::Timeout => (close_code::AUTH_TIMEOUT_CODE, outcome::AUTH_TIMEOUT),
             Self::Protocol(_) => (close_code::GOING_AWAY, outcome::PROTOCOL),
         }
     }
+
+    /// The `X-Edge-Refusal` value for a pre-upgrade refusal that is about the
+    /// MACHINE rather than the token, or `None` (⇒ plain 401).
+    ///
+    /// Only reachable once the credential has verified **and** names this very
+    /// device, so the caller already proved it holds this machine's credential;
+    /// telling it "revoked" discloses nothing it is not entitled to.
+    pub fn refusal(&self) -> Option<&'static str> {
+        match self {
+            Self::NotActive => Some(refusal::REVOKED),
+            Self::NotOwner => Some(refusal::NOT_OWNER),
+            Self::UnknownDevice => Some(refusal::UNKNOWN),
+            _ => None,
+        }
+    }
+}
+
+/// What the machine's `auth` frame carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AuthProof {
+    pub sig: String,
+    /// Highest server→machine `seq` the host has processed.
+    pub last_seq_in: Option<u64>,
+    /// Highest machine→server `seq` the host has sent.
+    pub last_seq_out: Option<u64>,
 }
 
 /// Everything a connection needs, shared by every connection.
@@ -236,6 +286,9 @@ impl Channel {
             return Err(ChannelError::Auth(AuthError::CredentialDeviceMismatch));
         }
         let device = self.core.device(device_id).await?;
+        if device.status == STATUS_UNKNOWN {
+            return Err(ChannelError::UnknownDevice);
+        }
         if !device.is_usable() {
             return Err(ChannelError::NotActive);
         }
@@ -282,10 +335,10 @@ impl Channel {
 
         // ── Prove possession of the key ──────────────────────────────────────
         send(&mut sink, challenge_frame(&nonce, &lease_id)?).await?;
-        let signature = match tokio::time::timeout(AUTH_TIMEOUT, read_auth(&mut stream)).await {
+        let proof = match tokio::time::timeout(AUTH_TIMEOUT, read_auth(&mut stream)).await {
             Ok(result) => result?,
             Err(_) => {
-                close(&mut sink, ChannelError::Timeout).await;
+                close(&mut sink, &ChannelError::Timeout).await;
                 return Err(ChannelError::Timeout);
             }
         };
@@ -293,11 +346,30 @@ impl Channel {
             .pubkey_ed25519
             .as_deref()
             .ok_or(ChannelError::NotActive)?;
-        if let Err(error) = verify_device_signature(pubkey, &signature, &nonce, Some(&lease_id)) {
-            let error = ChannelError::Auth(error);
-            close(&mut sink, error).await;
+        if let Err(error) = verify_device_signature(pubkey, &proof.sig, &nonce, Some(&lease_id)) {
+            close(&mut sink, &ChannelError::Auth(error)).await;
             return Err(ChannelError::Auth(AuthError::SignatureMismatch));
         }
+
+        // ── Resume ───────────────────────────────────────────────────────────
+        // Jobs leased on a socket that died are still the machine's: the core
+        // moves them onto this lease and hands them back under the `seq` they
+        // were first sent with, so the host either runs them or recognises a
+        // duplicate it already holds (A2/A6/D-6). Without this answer `hello`
+        // cannot say where to resume, so a core that cannot give it ends the
+        // attempt; the host reconnects with backoff.
+        let resumption = match self
+            .core
+            .resume(&device_id, &lease_id, proof.last_seq_in, proof.last_seq_out)
+            .await
+        {
+            Ok(resumption) => resumption,
+            Err(error) => {
+                let error = ChannelError::Core(error);
+                close(&mut sink, &error).await;
+                return Err(error);
+            }
+        };
 
         // ── Accepted ─────────────────────────────────────────────────────────
         // The pack travels here, in `hello`, rather than being fetched by the
@@ -306,9 +378,24 @@ impl Channel {
         // add a window in which the machine is attached but unable to work.
         send(
             &mut sink,
-            hello_frame(&lease_id, device.policy_pack.clone())?,
+            hello_frame(
+                &lease_id,
+                device.policy_pack.clone(),
+                resumption.resume_from,
+            )?,
         )
         .await?;
+        for leased in resumption.jobs {
+            let job_id = leased.job.job_id.to_string();
+            send(&mut sink, job_frame(leased.seq, leased.job)?).await?;
+            self.metrics.record_job_event("redelivered");
+            info!(
+                device_id,
+                job_id,
+                seq = leased.seq,
+                "leased job re-delivered"
+            );
+        }
         if device.policy_pack.is_none() {
             // Not an error — the machine denies every job, which is the correct
             // fail-closed state — but it is operationally invisible otherwise,
@@ -343,8 +430,12 @@ impl Channel {
     ) -> Result<(), ChannelError> {
         let mut outbox = tokio::time::interval(self.config.outbox_poll);
         let mut presence = tokio::time::interval(self.config.presence_interval);
-        let mut seq: u64 = 0;
         let mut last_heard = Instant::now();
+        // The pack version this socket last delivered (in `hello` or a push).
+        let mut pushed_policy: Option<u64> = device
+            .policy_pack
+            .as_ref()
+            .map(|pack| pack.policy_version.get());
 
         loop {
             tokio::select! {
@@ -357,8 +448,7 @@ impl Channel {
                     match message {
                         Ok(Message::Text(text)) => {
                             if let Some(reply) = self.handle_frame(&text, device).await? {
-                                seq += 1;
-                                send(sink, with_seq(reply, seq)).await?;
+                                send(sink, reply).await?;
                             }
                         }
                         Ok(Message::Close(_)) => return Ok(()),
@@ -390,10 +480,10 @@ impl Channel {
                     // revocation travels in its reply, so an unanswered
                     // heartbeat must close the socket (fail-closed).
                     match self.core.lease(&device.device_id, lease_id).await {
-                        Ok(Some(job)) => {
-                            seq += 1;
-                            let job_id = job.job_id.to_string();
-                            send(sink, job_frame(seq, job)?).await?;
+                        Ok(Some(leased)) => {
+                            let seq = leased.seq;
+                            let job_id = leased.job.job_id.to_string();
+                            send(sink, job_frame(seq, leased.job)?).await?;
                             self.metrics.record_job_event("delivered");
                             info!(device_id = %device.device_id, job_id, seq,
                                   "job delivered");
@@ -409,7 +499,8 @@ impl Channel {
 
                 // Still alive, still allowed?
                 _ = presence.tick() => {
-                    if !self.core.presence(&device.device_id).await? {
+                    let reply = self.core.presence(&device.device_id).await?;
+                    if !reply.active {
                         // Revoked (or expired) — say so, then go. The machine
                         // wipes its sealed secrets on this frame (ADR-0066 §5),
                         // keyed on the CREDENTIAL's kid: the pubkey fingerprint
@@ -420,23 +511,98 @@ impl Channel {
                         if let Ok(frame) = revoke_frame(&device.device_id, &kid) {
                             let _ = send(sink, frame).await;
                         }
-                        close(sink, ChannelError::NotActive).await;
+                        close(sink, &ChannelError::NotActive).await;
                         info!(device_id = %device.device_id, "channel closed: machine revoked");
                         return Err(ChannelError::NotActive);
                     }
                     if last_heard.elapsed() > HEARTBEAT_TIMEOUT {
-                        close(sink, ChannelError::Timeout).await;
+                        close(sink, &ChannelError::Timeout).await;
                         return Err(ChannelError::Timeout);
                     }
+                    self.refresh_policy(sink, &device.device_id, reply, &mut pushed_policy)
+                        .await?;
                 }
             }
         }
     }
 
+    /// Push the pack in force when its version differs from the one this socket
+    /// last delivered (A3/B-1/B-5) — so a new grant, a withdrawn one or a pack
+    /// about to expire reaches the machine without waiting for a reconnect.
+    ///
+    /// A failed core read here is NOT fatal: presence already answered, so
+    /// revocation is unaffected, and the push is retried on the next beat
+    /// because `pushed` is left unchanged. Only a failed socket write ends the
+    /// channel.
+    async fn refresh_policy(
+        &self,
+        sink: &mut (impl SinkExt<Message, Error = axum::Error> + Unpin),
+        device_id: &str,
+        presence: Presence,
+        pushed: &mut Option<u64>,
+    ) -> Result<(), ChannelError> {
+        if presence.policy_version == *pushed {
+            return Ok(());
+        }
+        let Some(version) = presence.policy_version else {
+            // The pack was withdrawn. There is no frame for "no pack" outside
+            // `hello`, so nothing is pushed; the host keeps enforcing the last
+            // one until it expires or the channel re-attaches (hello null ⇒ the
+            // host forgets it). Said once per change, not once per beat.
+            warn!(
+                device_id,
+                "the policy pack was withdrawn; nothing to push until re-attach"
+            );
+            self.metrics.record_job_event("policy_missing");
+            *pushed = None;
+            return Ok(());
+        };
+        let record = match self.core.device(device_id).await {
+            Ok(record) => record,
+            Err(error) => {
+                self.metrics.record_job_event("policy_push_error");
+                warn!(device_id, %error, "could not read the new policy pack; retrying next beat");
+                return Ok(());
+            }
+        };
+        let Some(pack) = record.policy_pack else {
+            warn!(
+                device_id,
+                version, "presence names a policy version but the core returned no pack"
+            );
+            self.metrics.record_job_event("policy_missing");
+            *pushed = Some(version);
+            return Ok(());
+        };
+        let seq = match self.core.next_seq(device_id).await {
+            Ok(seq) => seq,
+            Err(error) => {
+                self.metrics.record_job_event("policy_push_error");
+                warn!(device_id, %error, "could not number the policy push; retrying next beat");
+                return Ok(());
+            }
+        };
+        let delivered = pack.policy_version.get();
+        send(sink, policy_pack_frame(seq, pack)?).await?;
+        *pushed = Some(delivered);
+        self.metrics.record_job_event("policy_pushed");
+        info!(
+            device_id,
+            seq,
+            policy_version = delivered,
+            "policy pack pushed"
+        );
+        Ok(())
+    }
+
     /// One inbound frame, and the reply it deserves (if any).
     ///
-    /// A `job` frame is a report; a `heartbeat` is liveness; an `ack` is
-    /// bookkeeping. An `approval_request` is the local enforcer asking for a
+    /// A `job` frame is a report, answered with `ack{seq}` once the core has
+    /// ruled on it (M4) — the host keeps the report journalled until then. A
+    /// core that fails on a report is logged and counted but does NOT end the
+    /// socket (M8): the report stays in the host's journal and is re-sent on the
+    /// next attach. An `ack` is forwarded to the core so the job it names is no
+    /// longer re-delivered on resume. A `heartbeat` is liveness. An `approval_request` is the local enforcer asking for a
     /// person — answered, **fail closed**, with `approval_result{rejected}`
     /// until the approval-mirroring task (T-12) can raise a real human task:
     /// the machine then degrades that job to a resolvable state, which a person
@@ -472,11 +638,31 @@ impl Channel {
                     policy_version: job.policy_version.map(|value| value.get() as i64),
                     decision_hash: job.decision_hash.as_ref().map(|hash| hash.to_string()),
                 };
-                self.core.report(&job_id, &report).await?;
-                self.metrics.record_job_event(&status);
+                match self.core.report(&job_id, &report).await {
+                    // Accepted, a duplicate, or refused as stale/terminal: in
+                    // every case the core has decided, and re-sending will not
+                    // change its answer — so the host may drop its journal.
+                    Ok(_) => {
+                        self.metrics.record_job_event(&status);
+                        Ok(Some(ack_frame(*reported.seq, Some(&job_id))?))
+                    }
+                    Err(error) => {
+                        self.metrics.record_job_event("report_error");
+                        warn!(device_id = %device.device_id, job_id, %error,
+                              "core API failed on a job report; keeping the channel, not acking");
+                        Ok(None)
+                    }
+                }
+            }
+            EdgeFrame::Ack(ack) => {
+                if let Err(error) = self.core.ack(&device.device_id, *ack.seq).await {
+                    self.metrics.record_job_event("ack_error");
+                    warn!(device_id = %device.device_id, seq = *ack.seq, %error,
+                          "core API failed on an ack; the job may be re-delivered on resume");
+                }
                 Ok(None)
             }
-            EdgeFrame::Heartbeat(_) | EdgeFrame::Ack(_) => Ok(None),
+            EdgeFrame::Heartbeat(_) => Ok(None),
             EdgeFrame::ApprovalRequest(request) => {
                 let job_id = request.job_id.to_string();
                 warn!(
@@ -485,11 +671,26 @@ impl Channel {
                     level = %request.level,
                     "approval mirroring is not enabled: rejecting (fail closed)"
                 );
+                let seq = match self.core.next_seq(&device.device_id).await {
+                    Ok(seq) => seq,
+                    Err(error) => {
+                        // No number ⇒ no frame: an un-numbered or locally
+                        // numbered result is what D-6 was. The host's own
+                        // approval timeout resolves the job.
+                        self.metrics.record_job_event("seq_error");
+                        warn!(device_id = %device.device_id, job_id, %error,
+                              "could not number the approval result; not sent");
+                        return Ok(None);
+                    }
+                };
                 self.metrics.record_job_event("approval_rejected");
-                Ok(Some(approval_rejected_frame(
-                    &job_id,
-                    request.decision_hash.as_ref().map(|h| h.to_string()),
-                )?))
+                Ok(Some(with_seq(
+                    approval_rejected_frame(
+                        &job_id,
+                        request.decision_hash.as_ref().map(|h| h.to_string()),
+                    )?,
+                    seq,
+                )))
             }
             other => Err(ChannelError::Protocol(format!(
                 "a device may not send `{}`",
@@ -514,17 +715,22 @@ fn frame_name(frame: &EdgeFrame) -> &'static str {
     }
 }
 
-/// Wait for the `auth` frame and return the signature it carries.
+/// Wait for the `auth` frame and return what it carries — the signature and the
+/// host's sequence marks (A6), which the resume needs.
 async fn read_auth(
     stream: &mut (impl StreamExt<Item = Result<Message, axum::Error>> + Unpin),
-) -> Result<String, ChannelError> {
+) -> Result<AuthProof, ChannelError> {
     while let Some(message) = stream.next().await {
         match message.map_err(|error| ChannelError::Protocol(error.to_string()))? {
             Message::Text(text) => {
                 let frame: EdgeFrame = serde_json::from_str(&text)
                     .map_err(|error| ChannelError::Protocol(error.to_string()))?;
                 return match frame {
-                    EdgeFrame::Auth(auth) => Ok(auth.sig.to_string()),
+                    EdgeFrame::Auth(auth) => Ok(AuthProof {
+                        sig: auth.sig.to_string(),
+                        last_seq_in: auth.last_seq_in.map(|seq| *seq),
+                        last_seq_out: auth.last_seq_out.map(|seq| *seq),
+                    }),
                     other => Err(ChannelError::Protocol(format!(
                         "expected `auth`, got `{}`",
                         frame_name(&other)
@@ -557,6 +763,7 @@ pub(crate) fn challenge_frame(nonce: &str, lease_hint: &str) -> Result<EdgeFrame
 pub(crate) fn hello_frame(
     lease_id: &str,
     policy_pack: Option<PolicyPack>,
+    resume_from: u64,
 ) -> Result<EdgeFrame, ChannelError> {
     Ok(EdgeFrame::Hello(EdgeFrameHello {
         v: version()?,
@@ -570,16 +777,18 @@ pub(crate) fn hello_frame(
         // job — and is what a machine with no published policy must receive:
         // the gateway has no key and so cannot invent one.
         policy_pack,
-        resume_from: Some(EdgeFrameSeq(0)),
+        // Where the core says the machine→server stream resumes — never a
+        // constant: a hard-coded 0 told the host to re-send everything (D-6).
+        resume_from: Some(EdgeFrameSeq(resume_from)),
         server_time: Some(Utc::now()),
     }))
 }
 
 /// `approval_result{rejected}` for a job whose enforcer asked for a person.
 ///
-/// `seq` is filled in by the caller ([`with_seq`]) from the connection's own
-/// outbound counter, so every frame this service sends numbers monotonically on
-/// one channel regardless of which branch produced it.
+/// `seq` is filled in by the caller ([`with_seq`]) with a number the core
+/// issued (`POST /internal/edge/devices/{id}/seq`): the sequence is per machine,
+/// not per connection.
 pub(crate) fn approval_rejected_frame(
     job_id: &str,
     decision_hash: Option<String>,
@@ -605,7 +814,7 @@ pub(crate) fn approval_rejected_frame(
     }))
 }
 
-/// Stamp a connection sequence onto an outbound frame.
+/// Stamp a core-issued sequence onto an outbound frame.
 ///
 /// Only the frames that carry a `seq` are touched; `challenge`, `hello` and
 /// `revoke` have none in the contract, so this is a no-op for them rather than
@@ -631,6 +840,29 @@ pub(crate) fn job_frame(seq: u64, job: EdgeJob) -> Result<EdgeFrame, ChannelErro
         seq: EdgeFrameSeq(seq),
         job,
         evidence_manifest: None,
+    }))
+}
+
+pub(crate) fn policy_pack_frame(seq: u64, pack: PolicyPack) -> Result<EdgeFrame, ChannelError> {
+    Ok(EdgeFrame::PolicyPack(EdgeFramePolicyPack {
+        v: version()?,
+        t: EdgeFramePolicyPackT::PolicyPack,
+        seq: EdgeFrameSeq(seq),
+        // Whole, as published: the host verifies the signature over it.
+        policy_pack: pack,
+    }))
+}
+
+/// `ack{seq}` for a machine→server frame the core has ruled on.
+pub(crate) fn ack_frame(seq: u64, job_id: Option<&str>) -> Result<EdgeFrame, ChannelError> {
+    Ok(EdgeFrame::Ack(EdgeFrameAck {
+        v: version()?,
+        t: EdgeFrameAckT::Ack,
+        seq: EdgeFrameSeq(seq),
+        job_id: job_id
+            .map(str::parse)
+            .transpose()
+            .map_err(|_| ChannelError::Protocol("invalid job id".to_owned()))?,
     }))
 }
 
@@ -664,7 +896,7 @@ async fn send(
 /// told anything, and that is not a new failure to report.
 async fn close(
     sink: &mut (impl SinkExt<Message, Error = axum::Error> + Unpin),
-    error: ChannelError,
+    error: &ChannelError,
 ) {
     let (code, label) = error.close();
     let _ = sink
@@ -687,8 +919,14 @@ mod tests {
     fn every_outbound_frame_round_trips_through_the_contract() {
         let frames = [
             challenge_frame("nonce-0123456789abcdef", "lease_abc").expect("challenge"),
-            hello_frame("lease_abc", None).expect("hello"),
+            hello_frame("lease_abc", None, 0).expect("hello"),
             revoke_frame("dev_0123456789abcdef", "fp_0123").expect("revoke"),
+            ack_frame(5, Some("ej_0123456789abcdef")).expect("ack"),
+            policy_pack_frame(
+                6,
+                serde_json::from_value(policy_pack_fixture()).expect("a valid pack"),
+            )
+            .expect("policy_pack"),
         ];
         for frame in frames {
             let text = serde_json::to_string(&frame).expect("must serialise");
@@ -707,11 +945,36 @@ mod tests {
         assert!(text.contains("\"v\":1"), "{text}");
     }
 
+    /// `hello.resume_from` is the core's answer, never a constant (D-6).
+    #[test]
+    fn hello_resumes_from_the_value_the_core_gave() {
+        let value = serde_json::to_value(hello_frame("lease_abc", None, 9).expect("hello"))
+            .expect("must serialise");
+        assert_eq!(value["resume_from"], 9, "{value}");
+    }
+
+    /// The host acks frame N and the push carries the pack whole and numbered.
+    #[test]
+    fn an_ack_names_the_frame_and_a_policy_push_carries_the_whole_pack() {
+        let ack = serde_json::to_value(ack_frame(5, Some("ej_0123456789abcdef")).expect("ack"))
+            .expect("must serialise");
+        assert_eq!(ack["t"], "ack");
+        assert_eq!(ack["seq"], 5);
+        assert_eq!(ack["job_id"], "ej_0123456789abcdef");
+
+        let pack = serde_json::from_value(policy_pack_fixture()).expect("a valid pack");
+        let push = serde_json::to_value(policy_pack_frame(6, pack).expect("push"))
+            .expect("must serialise");
+        assert_eq!(push["t"], "policy_pack");
+        assert_eq!(push["seq"], 6);
+        assert_eq!(push["policy_pack"], policy_pack_fixture());
+    }
+
     /// `null` is the fail-closed value: the machine denies every job until a
     /// signed pack arrives.
     #[test]
     fn hello_ships_no_policy_pack_rather_than_an_empty_one() {
-        let frame = hello_frame("lease_abc", None).expect("hello");
+        let frame = hello_frame("lease_abc", None, 0).expect("hello");
         let value = serde_json::to_value(&frame).expect("must serialise");
         assert!(value.get("policy_pack").is_none(), "{value}");
     }
@@ -724,7 +987,7 @@ mod tests {
         let pack: PolicyPack = serde_json::from_value(policy_pack_fixture())
             .expect("the fixture must be a valid pack");
 
-        let frame = hello_frame("lease_abc", Some(pack)).expect("hello");
+        let frame = hello_frame("lease_abc", Some(pack), 0).expect("hello");
         let value = serde_json::to_value(&frame).expect("must serialise");
         let shipped = value.get("policy_pack").expect("the pack must travel");
 
@@ -758,7 +1021,7 @@ mod tests {
     /// than gaining a field the schema forbids.
     #[test]
     fn stamping_a_sequence_leaves_a_frame_that_has_none_alone() {
-        let hello = hello_frame("lease_abc", None).expect("hello");
+        let hello = hello_frame("lease_abc", None, 0).expect("hello");
         let before = serde_json::to_string(&hello).expect("must serialise");
 
         let after = serde_json::to_string(&with_seq(hello, 7)).expect("must serialise");

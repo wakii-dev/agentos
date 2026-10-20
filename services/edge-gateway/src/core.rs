@@ -2,16 +2,24 @@
 //!
 //! The gateway holds no database connection. `services/runtime/devices` owns the
 //! `edge_devices` / `edge_jobs` tables, so everything this process needs to know
-//! about a machine or its work arrives over four calls (ADR-0067: one owner per
+//! about a machine or its work arrives over these calls (ADR-0067: one owner per
 //! concept, a contract across the language boundary). A second writer in a
 //! second language is how two different meanings of "revoked" come to exist.
 //!
 //! | Call | Answers |
 //! |---|---|
-//! | [`CoreClient::device`] | who is this machine, is it active, what is its key |
-//! | [`CoreClient::presence`] | heartbeat — and "should I close this socket?" |
-//! | [`CoreClient::lease`] | the next job for this machine, or nothing |
+//! | [`CoreClient::device`] | who is this machine, is it active, what is its key and pack |
+//! | [`CoreClient::presence`] | heartbeat — "should I close this socket?" and the pack version in force |
+//! | [`CoreClient::lease`] | the next job for this machine (and the `seq` it travels under), or nothing |
+//! | [`CoreClient::resume`] | the jobs still leased to this machine, under their original `seq` |
+//! | [`CoreClient::ack`] | the machine acknowledged server→machine frame `seq` |
+//! | [`CoreClient::next_seq`] | a `seq` for a frame that is not a job (`policy_pack`, `approval_result`) |
 //! | [`CoreClient::report`] | what the machine said about a job it holds |
+//!
+//! **The server→machine `seq` is per MACHINE and owned by the core**
+//! (`edge_devices.seq_out`, contract `EdgeFrameSeq`). The gateway never numbers a
+//! frame itself: a per-connection counter restarts at 0 on every reconnect, and
+//! the host then drops every new job as a duplicate of one it already saw (D-6).
 //!
 //! Every request carries the internal bearer token, has a timeout, and is
 //! counted and timed (rules §6.6-§6.7: no external call without a deadline and a
@@ -91,6 +99,12 @@ pub struct DeviceRecord {
     /// `None` then means "deny everything", the fail-closed reading.
     #[serde(default)]
     pub policy_pack: Option<PolicyPack>,
+    /// Highest server→machine `seq` the core has issued for this machine.
+    #[serde(default)]
+    pub seq_out: Option<u64>,
+    /// Highest machine→server `seq` the core has accepted from this machine.
+    #[serde(default)]
+    pub seq_in: Option<u64>,
 }
 
 impl DeviceRecord {
@@ -124,10 +138,42 @@ pub struct JobReport {
     pub decision_hash: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
-struct PresenceReply {
+/// The answer to a heartbeat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Presence {
+    /// `false` ⇒ the machine is no longer active and the socket must close.
     #[serde(default)]
-    active: bool,
+    pub active: bool,
+    /// Version of the pack currently in force for this machine; `None` when it
+    /// has none. A change from what this socket last pushed means "push the new
+    /// pack" (A3/B-1/B-5).
+    #[serde(default)]
+    pub policy_version: Option<u64>,
+}
+
+/// A job together with the server→machine `seq` the core assigned to it.
+#[derive(Debug, Clone)]
+pub struct SequencedJob {
+    pub seq: u64,
+    pub job: EdgeJob,
+}
+
+/// What `resume` hands back: the jobs to re-send and where the host resumes.
+#[derive(Debug, Clone)]
+pub struct Resumption {
+    pub jobs: Vec<SequencedJob>,
+    /// Highest machine→server `seq` the core holds; goes into `hello.resume_from`.
+    pub resume_from: u64,
+}
+
+/// What the core decided about one report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct ReportOutcome {
+    #[serde(default)]
+    pub accepted: bool,
+    /// The core already had a report with this `seq` or higher (M5).
+    #[serde(default)]
+    pub duplicate: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -136,18 +182,46 @@ struct LeaseReply {
     /// than collapsing the whole reply into "could not parse".
     #[serde(default)]
     job: Option<serde_json::Value>,
+    #[serde(default)]
+    seq: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
-struct ReportReply {
+struct ResumeEntry {
+    job: serde_json::Value,
+    seq: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct ResumeReply {
     #[serde(default)]
-    accepted: bool,
+    jobs: Vec<ResumeEntry>,
+    #[serde(default)]
+    resume_from: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct SeqReply {
+    seq: u64,
 }
 
 #[derive(Debug, Serialize)]
 struct LeaseRequest<'a> {
     lease_id: &'a str,
     lease_pod: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+struct ResumeRequest<'a> {
+    lease_id: &'a str,
+    lease_pod: &'a str,
+    last_seq_in: Option<u64>,
+    last_seq_out: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+struct AckRequest {
+    seq: u64,
 }
 
 /// Cheap to clone: the inner `reqwest::Client` is a connection pool.
@@ -190,27 +264,28 @@ impl CoreClient {
         })
     }
 
-    /// Refresh presence. `false` means "this machine is no longer active" — the
-    /// caller must close the socket. That is the revocation path (ADR-0066 §5):
-    /// the answer to a heartbeat, rather than a separate notification that could
-    /// be missed.
-    pub async fn presence(&self, device_id: &str) -> Result<bool, CoreError> {
+    /// Refresh presence. `active == false` means "this machine is no longer
+    /// active" — the caller must close the socket. That is the revocation path
+    /// (ADR-0066 §5): the answer to a heartbeat, rather than a separate
+    /// notification that could be missed.
+    pub async fn presence(&self, device_id: &str) -> Result<Presence, CoreError> {
         let op = "presence";
         let url = format!("{}/internal/edge/devices/{device_id}/presence", self.base);
-        let reply: PresenceReply = self.send(op, self.http.post(url)).await?;
-        Ok(reply.active)
+        self.send(op, self.http.post(url)).await
     }
 
-    /// Lease the next job for this machine, if there is one.
+    /// Lease the next job for this machine, if there is one, with the `seq` the
+    /// core assigned to it.
     ///
     /// A job the contract cannot describe is **not** forwarded: it is an error
     /// here, with the parse detail, so the mismatch is fixed rather than
-    /// delivered to a host that will reject it anyway.
+    /// delivered to a host that will reject it anyway. Likewise a job with no
+    /// `seq`: numbering it locally is exactly the bug (D-6) this replaces.
     pub async fn lease(
         &self,
         device_id: &str,
         lease_id: &str,
-    ) -> Result<Option<EdgeJob>, CoreError> {
+    ) -> Result<Option<SequencedJob>, CoreError> {
         let op = "lease";
         let url = format!("{}/internal/edge/devices/{device_id}/lease", self.base);
         let request = self.http.post(url).json(&LeaseRequest {
@@ -220,26 +295,113 @@ impl CoreClient {
         let reply: LeaseReply = self.send(op, request).await?;
         match reply.job {
             None | Some(serde_json::Value::Null) => Ok(None),
-            Some(raw) => serde_json::from_value::<EdgeJob>(raw)
-                .map(Some)
-                .map_err(|error| CoreError::Shape {
+            Some(raw) => {
+                let seq = reply.seq.ok_or_else(|| CoreError::Shape {
                     op,
-                    detail: error.to_string(),
-                }),
+                    detail: "a leased job arrived without a `seq`".to_owned(),
+                })?;
+                Ok(Some(SequencedJob {
+                    seq,
+                    job: parse_job(op, raw)?,
+                }))
+            }
         }
     }
 
-    /// Forward what the machine said. `false` means the core refused it — a
-    /// stale lease or an already-terminal job — which is information, not a
-    /// failure to retry.
-    pub async fn report(&self, job_id: &str, report: &JobReport) -> Result<bool, CoreError> {
+    /// Re-attach: move this machine's still-unacknowledged leased jobs onto the
+    /// new lease, and learn where the host resumes. Jobs come back in
+    /// `dispatch_seq` order, each under the `seq` it was first sent with.
+    pub async fn resume(
+        &self,
+        device_id: &str,
+        lease_id: &str,
+        last_seq_in: Option<u64>,
+        last_seq_out: Option<u64>,
+    ) -> Result<Resumption, CoreError> {
+        let op = "resume";
+        let url = format!("{}/internal/edge/devices/{device_id}/resume", self.base);
+        let request = self.http.post(url).json(&ResumeRequest {
+            lease_id,
+            lease_pod: &self.pod,
+            last_seq_in,
+            last_seq_out,
+        });
+        let reply: ResumeReply = self.send(op, request).await?;
+        let jobs = reply
+            .jobs
+            .into_iter()
+            .map(|entry| {
+                Ok(SequencedJob {
+                    seq: entry.seq,
+                    job: parse_job(op, entry.job)?,
+                })
+            })
+            .collect::<Result<Vec<_>, CoreError>>()?;
+        Ok(Resumption {
+            jobs,
+            resume_from: reply.resume_from,
+        })
+    }
+
+    /// The machine acknowledged server→machine frame `seq`. Idempotent on the
+    /// core side; the reply body carries nothing the gateway needs.
+    pub async fn ack(&self, device_id: &str, seq: u64) -> Result<(), CoreError> {
+        let op = "ack";
+        let url = format!("{}/internal/edge/devices/{device_id}/ack", self.base);
+        self.send_discarding_body(op, self.http.post(url).json(&AckRequest { seq }))
+            .await
+    }
+
+    /// One server→machine `seq` for a frame that is not a job.
+    pub async fn next_seq(&self, device_id: &str) -> Result<u64, CoreError> {
+        let op = "seq";
+        let url = format!("{}/internal/edge/devices/{device_id}/seq", self.base);
+        let reply: SeqReply = self.send(op, self.http.post(url)).await?;
+        Ok(reply.seq)
+    }
+
+    /// Forward what the machine said. `accepted == false` means the core refused
+    /// it — a stale lease, an already-terminal job, or (with `duplicate`) a frame
+    /// it has already seen — which is information, not a failure to retry.
+    pub async fn report(
+        &self,
+        job_id: &str,
+        report: &JobReport,
+    ) -> Result<ReportOutcome, CoreError> {
         let op = "report";
         let url = format!("{}/internal/edge/jobs/{job_id}/report", self.base);
-        let reply: ReportReply = self.send(op, self.http.post(url).json(report)).await?;
-        if !reply.accepted {
+        let reply: ReportOutcome = self.send(op, self.http.post(url).json(report)).await?;
+        if !reply.accepted && !reply.duplicate {
             warn!(job_id, status = %report.status, "core API refused a job report");
         }
-        Ok(reply.accepted)
+        Ok(reply)
+    }
+
+    /// [`Self::send`] for a call whose success is the status alone.
+    async fn send_discarding_body(
+        &self,
+        op: &'static str,
+        request: reqwest::RequestBuilder,
+    ) -> Result<(), CoreError> {
+        let started = Instant::now();
+        let outcome = match request.bearer_auth(&self.token).send().await {
+            Err(source) => Err(CoreError::Transport { op, source }),
+            Ok(response) if !response.status().is_success() => Err(CoreError::Status {
+                op,
+                status: response.status().as_u16(),
+            }),
+            Ok(_) => Ok(()),
+        };
+        self.metrics.observe_core_call(
+            op,
+            match &outcome {
+                Ok(()) => "ok",
+                Err(CoreError::Status { .. }) => "status",
+                Err(_) => "error",
+            },
+            started.elapsed(),
+        );
+        outcome
     }
 
     /// One request: bearer token, timing, counting, status check, decode.
@@ -287,6 +449,13 @@ impl CoreClient {
     }
 }
 
+fn parse_job(op: &'static str, raw: serde_json::Value) -> Result<EdgeJob, CoreError> {
+    serde_json::from_value::<EdgeJob>(raw).map_err(|error| CoreError::Shape {
+        op,
+        detail: error.to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,6 +471,8 @@ mod tests {
             status: status.to_owned(),
             capabilities: None,
             policy_pack: None,
+            seq_out: None,
+            seq_in: None,
         }
     }
 

@@ -15,6 +15,7 @@ Bề mặt đã có:
 | WSS `GET /edge/connect` + authorize trước upgrade | `app.rs:95`, `app.rs:168` |
 | Ed25519 challenge → `hello` → policy pack ký → outbox pull → job report | `channel.rs`, `auth.rs` |
 | revocation ≤5 s; frame bounded (1 MiB/512 KiB/2 MiB, compile-time assert) | `channel.rs:1-60` |
+| `seq` server→máy do core cấp (theo máy, D-6); `resume` khi nối lại (gửi lại job `leased` theo seq gốc, `hello.resume_from` từ core); `ack` hai chiều; lỗi core khi report ⇒ giữ socket (M8); đẩy `policy_pack` khi version đổi (A3); 403 + `X-Edge-Refusal: revoked\|not_owner\|unknown` trước upgrade (A5) | `core.rs`, `channel.rs`, `app.rs::refusal_response`; hợp đồng `docs/_handoff/device-real-machine-mac.md` §4 |
 | generated contract types + boundary tests; graceful shutdown | `tests/*.rs` |
 
 Còn lại (ngoài crate này): E2E chặng native-messaging với Chrome thật (DE-1, kiểm tay).

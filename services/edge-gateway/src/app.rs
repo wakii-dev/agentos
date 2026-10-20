@@ -24,14 +24,16 @@ use axum::Json;
 use axum::Router;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{MatchedPath, Query, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::{Deserialize, Serialize};
 use tracing::{error, warn};
 
-use crate::channel::{Channel, MAX_FRAME_BYTES, MAX_MESSAGE_BYTES, MAX_WRITE_BUFFER_BYTES};
+use crate::channel::{
+    Channel, ChannelError, MAX_FRAME_BYTES, MAX_MESSAGE_BYTES, MAX_WRITE_BUFFER_BYTES, refusal,
+};
 use crate::config::ChannelConfig;
 use crate::metrics::{METHOD_OTHER, Metrics, ROUTE_UNMATCHED, TEXT_CONTENT_TYPE};
 use crate::{SERVICE_NAME, VERSION};
@@ -181,10 +183,7 @@ async fn edge_connect(
             let (_, label) = error.close();
             state.metrics().record_connection(label);
             warn!(device_id = %params.device_id, %error, "channel refused before upgrade");
-            // One body for every refusal: which of "no token", "not your
-            // machine" and "revoked" applies is not something an unauthenticated
-            // caller gets to learn by reading the response.
-            return (StatusCode::UNAUTHORIZED, "unauthorized\n").into_response();
+            return refusal_response(&error);
         }
     };
 
@@ -197,6 +196,27 @@ async fn edge_connect(
         .max_frame_size(MAX_FRAME_BYTES)
         .max_write_buffer_size(MAX_WRITE_BUFFER_BYTES)
         .on_upgrade(move |socket| channel.serve(socket, device))
+}
+
+/// The HTTP answer to a pre-upgrade refusal (A5).
+///
+/// * A missing, invalid, expired or superseded token — or a core that could not
+///   be asked — is **401** with one body for every cause: "get a new token and
+///   try again" is all a caller without a valid credential learns.
+/// * A valid credential **for this very device** whose machine is not usable is
+///   **403** with `X-Edge-Refusal: revoked|not_owner|unknown`. The host keys
+///   "stop dialling and forget the link" on it; without the distinction it kept
+///   re-dialling a revoked machine forever, reading the 401 as an expired token.
+pub(crate) fn refusal_response(error: &ChannelError) -> Response {
+    match error.refusal() {
+        Some(reason) => (
+            StatusCode::FORBIDDEN,
+            [(HeaderName::from_static(refusal::HEADER), reason)],
+            "forbidden\n",
+        )
+            .into_response(),
+        None => (StatusCode::UNAUTHORIZED, "unauthorized\n").into_response(),
+    }
 }
 
 /// `Authorization: Bearer <token>`, or `None`.
@@ -284,5 +304,41 @@ mod tests {
         assert_eq!(bearer_token(&headers_with("Basic dXNlcjpwYXNz")), None);
         assert_eq!(bearer_token(&headers_with("Bearer ")), None);
         assert_eq!(bearer_token(&HeaderMap::new()), None);
+    }
+
+    /// A5: a refusal about the MACHINE is a 403 the host can act on; a refusal
+    /// about the TOKEN stays a plain 401. Red if the handler goes back to one
+    /// 401 for everything (the host then re-dials a revoked machine forever).
+    #[test]
+    fn a_machine_refusal_is_a_403_with_its_reason_and_a_token_refusal_stays_401() {
+        use crate::auth::AuthError;
+
+        for (error, reason) in [
+            (ChannelError::NotActive, "revoked"),
+            (ChannelError::NotOwner, "not_owner"),
+            (ChannelError::UnknownDevice, "unknown"),
+        ] {
+            let response = refusal_response(&error);
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{error}");
+            assert_eq!(
+                response
+                    .headers()
+                    .get("x-edge-refusal")
+                    .map(|v| v.to_str().unwrap()),
+                Some(reason),
+                "{error}"
+            );
+        }
+        for error in [
+            ChannelError::Auth(AuthError::TokenMissing),
+            ChannelError::Auth(AuthError::CredentialSuperseded),
+        ] {
+            let response = refusal_response(&error);
+            assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{error}");
+            assert!(
+                response.headers().get("x-edge-refusal").is_none(),
+                "{error}"
+            );
+        }
     }
 }
