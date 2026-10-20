@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# device_browser_e2e.sh — E2E 2: the extension replaying in a real browser.
+# device_browser_e2e.sh — E2E 2: the extension replaying AND recording in a real browser.
 #
 # Builds the test-only harness extension from the production `src/` modules,
 # then drives a real Chromium (Playwright's Chrome for Testing) against a local
@@ -9,10 +9,16 @@
 # only), so it is borrowed from the one install the repo already has in
 # `services/ui-v2` via NODE_PATH — no new dependency, no second browser download.
 #
+# Two lanes, one browser, one command: REPLAY (tests/e2e/browser-e2e.mjs) and
+# RECORD (tests/e2e/record-e2e.mjs — the production src/sw.ts driven by
+# record.start/record.stop frames over a fake native port). Exit != 0 on any
+# failed check.
+#
 # What this does NOT cover: the native-messaging leg (Chrome → `cowork` bridge →
 # the running Tauri app). That needs a GUI app, the OS keychain and an
 # interactive PKCE sign-in; see docs/_handoff/v3-e2e-device-done.md for the
-# manual steps and the evidence.
+# manual steps and the evidence. The relay's lifetime is pinned by
+# `cargo test the_relay_exits_when_the_app_socket_closes` (apps/cowork/src-tauri).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
