@@ -74,6 +74,24 @@ def get_require_temporal() -> bool:
     )
 
 
+# ── Database: migration DSN ──────────────────────────────────────────────────
+
+
+def get_db_migrate_url(default: str = "") -> str:
+    """DSN the gated migrate Job connects with (``AGENTOS_DB_MIGRATE_URL``), else the
+    runtime ``AGENTOS_DB_URL`` (TD-0318).
+
+    Migrations hold a SESSION advisory lock across several commits
+    (``migrations.apply``), which a PgBouncer pool in TRANSACTION mode cannot honour: the
+    lock lands on one server connection and the unlock/DDL on another. Pointing this at a
+    DIRECT (non-pooler) PG endpoint lets the runtime DSN move behind PgBouncer while the
+    migration keeps a real session. Unset/blank ⇒ the runtime DSN (today's behaviour).
+    Read at call time; never logged (it carries credentials)."""
+    from .config import get_db_url  # lazy: config re-exports this module (no import cycle)
+
+    return (os.environ.get("AGENTOS_DB_MIGRATE_URL") or "").strip() or get_db_url(default)
+
+
 # ── Keycloak (server-to-server internal URL) ─────────────────────────────────
 
 

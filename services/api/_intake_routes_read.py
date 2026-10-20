@@ -260,6 +260,8 @@ async def infer_join(
     right: UploadFile | None = File(None),
     left_source: str = Form(""),
     right_source: str = Form(""),
+    left_sheet: str = Form(""),
+    right_sheet: str = Form(""),
     p: Principal = Depends(current_principal),
 ) -> dict:
     """Discover the JOIN KEY between two uploaded sample files by VALUE overlap — the #1
@@ -270,7 +272,9 @@ async def infer_join(
     pre-fills the join_key picker with — turning "user must figure it out" into "user
     confirms" — plus a ``pre_join_aggregate`` suggestion per side when the key repeats
     (group-by-sum is MANDATORY before a one-to-many join or amounts inflate). Deterministic,
-    no LLM, no PII leaves the process. Behind the ``intake.structured`` flag (404 when OFF)."""
+    no LLM, no PII leaves the process. Behind the ``intake.structured`` flag (404 when OFF).
+    Raw-file mode reads ONE sheet per workbook: ``left_sheet``/``right_sheet`` name it, and a
+    workbook with several visible sheets and no name is a 400 ``SHEET_REQUIRED`` (TD-0195)."""
     tenant_id, store, sess = _require_intake_session(session_id, p)
 
     from services.runtime.ai._intake_join_inference import (
@@ -279,7 +283,7 @@ async def infer_join(
     )
 
     if left_source or right_source:
-        if left or right:
+        if left or right or left_sheet or right_sheet:
             raise HTTPException(422, {"error": "MIXED_SAMPLE_MODES"})
         try:
             frames = await asyncio.to_thread(
@@ -290,13 +294,15 @@ async def infer_join(
             raise HTTPException(exc.status_code, {"error": exc.code, "source_name": exc.source_name}) from exc
     elif left and right:
         frames = []
-        for up in (left, right):
+        for up, sheet in ((left, left_sheet), (right, right_sheet)):
             content = await up.read(SAMPLE_MAX_FILE_SIZE + 1)
             if len(content) > SAMPLE_MAX_FILE_SIZE:
                 raise HTTPException(413, {"error": "FILE_TOO_LARGE", "detail": "Tối đa 64MB"})
             raw_name, content = expand_zip_single(up.filename, content)
             filename = sanitize_sample_filename(raw_name)
-            frames.append(await asyncio.to_thread(read_frame_from_bytes, filename, content))
+            frames.append(await asyncio.to_thread(
+                read_frame_from_bytes, filename, content, sheet=sheet.strip() or None,
+            ))
     else:
         raise HTTPException(422, {"error": "MISSING_SOURCE_BINDING"})
 

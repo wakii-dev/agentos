@@ -25,14 +25,18 @@ logger = logging.getLogger("agentos.migrate")
 def main() -> int:
     """Apply schema once and stamp the ledger. Returns 0 on success, 1 on failure
     (the deploy gate keys on the exit code)."""
-    from services.api.config import get_db_url, get_migrate_version, get_pod_hostname
+    from services.api.config import get_migrate_version, get_pod_hostname
+    from services.api.config_infra import get_db_migrate_url
     from services.runtime import migrations, migrations_phase3, migrations_phase4b, migrations_phase4c
 
-    dsn = get_db_url()
+    # TD-0318: a DIRECT (non-PgBouncer) DSN when AGENTOS_DB_MIGRATE_URL is set — the
+    # advisory lock in ``migrations.apply`` is session-scoped — else AGENTOS_DB_URL.
+    dsn = get_db_migrate_url()
     if not dsn or not dsn.startswith(("postgresql://", "postgres://")):
         logger.error(
-            "AGENTOS_DB_URL is missing or not a postgresql:// DSN — cannot migrate "
-            "(deploy gate FAILS so the app is not rolled onto an unknown schema)."
+            "AGENTOS_DB_MIGRATE_URL / AGENTOS_DB_URL is missing or not a postgresql:// DSN "
+            "— cannot migrate (deploy gate FAILS so the app is not rolled onto an unknown "
+            "schema)."
         )
         return 1
 

@@ -74,10 +74,12 @@ def _serialize_output_json(outputs: dict[str, Any] | None) -> str | None:
 #: the already-seeded sentinel instead of widening the schema. The node identity is NOT
 #: lost — it stays in ``task_id`` + ``display_name_at_decision`` (and ``skill_id`` where
 #: the caller has it), which is what the run diagram overlays by.
-#: DEBT: attributing a dynamic node to the governance sentinel blurs PER-WORKER
-#: telemetry. T-26 should either seed a dedicated ``__unattributed__`` worker or
-#: re-open nullability with an ADR; tracked in the ledger.
-_UNATTRIBUTED_WORKER_ID = "__governance__"
+#: TD-0373/TD-0473: the sentinel is the DEDICATED ``__unattributed__`` worker, seeded by
+#: ``migrations/unattributed_worker.py`` (it used to be ``__governance__``, which blurred
+#: real governance gates with owner-less nodes in per-worker telemetry).
+from services.runtime.migrations.unattributed_worker import (  # noqa: E402
+    UNATTRIBUTED_WORKER_ID as _UNATTRIBUTED_WORKER_ID,
+)
 
 
 def _is_registered_worker(store: Any, worker_id: str) -> bool:

@@ -286,19 +286,18 @@ async def v2_infer_join(
     session_id: str,
     left: UploadFile | None = File(None),
     right: UploadFile | None = File(None),
-    # Cùng lý do, hậu quả khó thấy hơn: một ``Form("")`` là **truthy** nên
-    # ``if left_source or right_source`` của ``infer_join`` luôn đúng ⇒ 422
-    # MIXED_SAMPLE_MODES cho cả request chỉ gửi file, không traceback nào.
+    # Form("") chưa giải là truthy ⇒ MỌI field phải chuyển tiếp (test_v2_setup_wrapper_form_forwarding).
     left_source: str = Form(""),
     right_source: str = Form(""),
+    left_sheet: str = Form(""), right_sheet: str = Form(""),  # TD-0195: sheet của từng workbook
     p: Principal = Depends(current_principal),
 ) -> dict:
     """Composes ``POST /teach/{sid}/intake/infer-join`` — value-based join discovery."""
     from ._intake_routes_read import infer_join
 
     return await infer_join(
-        session_id, left=left, right=right,
-        left_source=left_source, right_source=right_source, p=p,
+        session_id, left=left, right=right, left_source=left_source,
+        right_source=right_source, left_sheet=left_sheet, right_sheet=right_sheet, p=p,
     )
 
 
