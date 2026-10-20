@@ -163,6 +163,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | **CI v3 bring-up**: 4/6 pod CrashLoop ⇒ gốc + vá tạm ⇒ 6/6 Running; 4 MR env.ci (LLM sang H100); việc DevOps còn lại | `docs/devops-deployment/ci-v3-bringup-fixes.md` · TD-0610/0611 |
 | 2026-10-20 | **TD-0612**: cổng pre-commit [H] `scripts/check-status-sync.sh` — code sản phẩm staged ⇒ phải kèm `tracker.md` ngày hôm nay; file sinh (tracker.html, architecture-status.html) phải đi cùng nguồn | thử tay 3 kịch bản (chặn / skip có lý do / thiếu html) |
 | 2026-10-20 | **TD-0609**: `Settings()` không còn catch-all — env sai kiểu (vd `4096'` trên CI) làm pod dừng lúc boot và nêu tên biến thay vì rơi về `_Fallback` | `test_config_fail_loud.py` đỏ-khi-gỡ; 510 test config xanh |
 | 2026-10-20 | **Test máy thật Mac** (Chrome thật + Cowork): KB-1 liên kết · KB-4 bước máy (`run_06ae28babc0b423c`, sha256 khớp) · KB-5 `host_restarted` 1 s · KB-6 thu hồi 0,97 s — ✅; KB-2/3 chờ B. 13 lỗi luồng thiết bị (Keycloak scope, danh tính chủ máy, seq theo máy, gửi lại job, heartbeat khi chạy job, đẩy policy, level, presign, thu hồi) sửa ở app/gateway/server, Cowork **0.1.13**. Còn mở TD-0598…0605. Backlog: `docs/_handoff/device-real-machine-mac.md` | `384296f` `bc3f1fa` `f218327` `4cc30fd` |
