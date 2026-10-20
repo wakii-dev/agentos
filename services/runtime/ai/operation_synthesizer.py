@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from services.runtime.specs.fetch_sources import FETCH_SOURCES
+from services.runtime.specs.fetch_sources import DEVICE_ACCESS_METHOD, FETCH_SOURCES
 from services.runtime.specs.validator import validate_skill_spec
 from services.runtime.text_utils import slugify_vi
 
@@ -45,7 +45,8 @@ _REC_PENDING_PREFIX = "rec_pending_"
 # Sources the schema accepts.
 _VALID_FETCH_SOURCES = frozenset(FETCH_SOURCES)
 # Keys params_fetch permits (additionalProperties:false) — anything else is stripped.
-_ALLOWED_FETCH_PARAM_KEYS = frozenset({"source", "recording_id", "access_method", "url", "params"})
+_ALLOWED_FETCH_PARAM_KEYS = frozenset({"source", "recording_id", "access_method", "url", "params",
+                                       "dynamic_params"})
 
 # Mission/data-source signals that the fetch is a web-UI/portal download (no API),
 # i.e. it must be replayed from a browser recording rather than uploaded.
@@ -285,6 +286,29 @@ def _needs_detail_op(inputs: list[dict]) -> dict:
     return op
 
 
+def _repair_recording_params(params: dict[str, Any], skill_id: str) -> dict[str, Any]:
+    """Deterministic repair of a ``source=recording`` op: a known recording mode (the
+    ``device_recording`` mode is KEPT — it decides where the browser runs), an unknown
+    mode falls back to the server-side replay, the pending sentinel when no id, and
+    ``dynamic_params`` reduced to the string map the schema accepts (scalars become
+    strings; anything else is dropped rather than failing the whole skill)."""
+    from ._device_source import fixed_params_of
+    from services.runtime.specs.fetch_sources import RECORDING_ACCESS_METHODS
+
+    out = dict(params)
+    if out.get("access_method") not in RECORDING_ACCESS_METHODS:
+        out["access_method"] = BROWSER_ACCESS_METHOD
+    if not out.get("recording_id"):
+        out["recording_id"] = _pending_recording_id(skill_id)
+    if "dynamic_params" in out:
+        fixed = fixed_params_of(out.get("dynamic_params"))
+        if fixed:
+            out["dynamic_params"] = fixed
+        else:
+            out.pop("dynamic_params")
+    return out
+
+
 def _normalize_fetch_ops(ops: list[dict] | None, *, skill_id: str = "skill",
                          mission: str = "", data_sources: list | None = None) -> list[dict] | None:
     """R-4 REPAIR: coerce every fetch op into the valid params_fetch shape.
@@ -333,7 +357,8 @@ def _normalize_fetch_ops(ops: list[dict] | None, *, skill_id: str = "skill",
             rid = params.get("recording_id") or _pending_recording_id(skill_id)
             new_params: dict[str, Any] = {
                 "source": "recording",
-                "access_method": BROWSER_ACCESS_METHOD,
+                # A device replay stays on the device — only WHERE differs (stage 1b §0).
+                "access_method": am if am == DEVICE_ACCESS_METHOD else BROWSER_ACCESS_METHOD,
                 "recording_id": rid,
             }
             # Preserve a real URL if one was given (harmless, schema-allowed).
@@ -346,8 +371,8 @@ def _normalize_fetch_ops(ops: list[dict] | None, *, skill_id: str = "skill",
         else:
             # Keep an already-valid source; drop unknown keys (additionalProperties:false).
             params = {k: v for k, v in params.items() if k in _ALLOWED_FETCH_PARAM_KEYS}
-            if params.get("source") == "recording" and not params.get("recording_id"):
-                params["recording_id"] = _pending_recording_id(skill_id)
+            if params.get("source") == "recording":
+                params = _repair_recording_params(params, skill_id)
         op["params"] = params
         out.append(op)
     return out

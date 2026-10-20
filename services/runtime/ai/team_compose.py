@@ -33,6 +33,7 @@ from typing import Any
 from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
+from ._device_source import device_card_config, order_for_fan_in
 from ._source_adapter import build_source_skill, recording_id_of, source_descriptor
 from ._synth_params import (
     ordered_union,
@@ -263,7 +264,7 @@ def _deliverables(analysis: dict[str, Any], *, extraction: bool = False) -> list
 def _card_from_spec(spec: dict[str, Any], *, sources: list[str] | None = None) -> dict[str, Any]:
     """A team_proposal skill CARD from a built skill_spec (id/name/skill_type/mission +
     embedded spec + config_draft carrying a recording_id when the spec has one)."""
-    config_draft: dict[str, Any] = {}
+    config_draft: dict[str, Any] = device_card_config(spec)  # step_key of a device step
     rid = recording_id_of(spec)
     if rid:
         config_draft["recording_id"] = rid
@@ -378,7 +379,7 @@ def compose_team_from_analysis(
     if not isinstance(analysis, dict):
         return {"ok": False, "issues": ["analysis must be an object"]}
 
-    sources = _input_sources(analysis)
+    sources = order_for_fan_in(_input_sources(analysis))  # a recording_group fans in last
     # ── 1. SOURCE skills (intake source factories — role-named, fetch/upload/api ops). ──
     source_specs: list[dict] = []
     source_nodes: list[dict] = []

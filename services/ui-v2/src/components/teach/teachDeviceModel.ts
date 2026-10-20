@@ -1,0 +1,103 @@
+/**
+ * Bước "làm trên máy" của bản nháp — chiếu **thuần** (không I/O) từ bản nháp + danh
+ * sách bản ghi của phiên sang thứ khung "Bước làm trên máy" hiển thị.
+ *
+ * Bước máy = thẻ kỹ năng có thao tác `fetch` với `source: "recording"` và
+ * `access_method: "device_recording"` (hợp đồng stage 1b §2.4 — cùng vị từ với
+ * `services/runtime/ai/device_step.py::is_device_recording_fetch_op`). Khoá bước
+ * (`step_key`) = `config_draft.step_key`, không có thì là `id` của thẻ — đúng luật
+ * backend dùng để gắn bản ghi (`_provisional_recording_binding`).
+ */
+import type { TeachDraft, TeachSkillCard, TeachSpecOperation } from "@/lib/teachApi";
+import type { TeachStepRecording } from "@/lib/deviceStepApi";
+
+export const DEVICE_ACCESS_METHOD = "device_recording";
+
+export interface DeviceStepView {
+  stepKey: string;
+  /** Id kỹ năng cho cổng sửa đặc tả. */
+  skillId: string;
+  opId: string;
+  name: string;
+  /** Tham số cố định đã lưu trên server (`dynamic_params`). */
+  fixedParams: Record<string, string>;
+  targetUrl: string;
+  /** Bản ghi đang gắn vào bước (null = chưa ghi). */
+  recording: TeachStepRecording | null;
+}
+
+export function isDeviceOp(op: TeachSpecOperation | undefined | null): boolean {
+  if (!op || op.kind !== "fetch") return false;
+  const params = op.params ?? {};
+  return params.source === "recording" && params.access_method === DEVICE_ACCESS_METHOD;
+}
+
+function stringMap(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof raw === "string") out[key] = raw;
+  }
+  return out;
+}
+
+function stepFromCard(card: TeachSkillCard, recordings: TeachStepRecording[]): DeviceStepView | null {
+  const op = (card.skill_spec?.operations ?? []).find(isDeviceOp);
+  if (!op) return null;
+  const stepKey = card.config_draft?.step_key || card.id;
+  const params = op.params ?? {};
+  return {
+    stepKey,
+    skillId: card.skill_spec?.skill_id || card.id,
+    opId: op.id,
+    name: (card.name ?? "").trim(),
+    fixedParams: stringMap(params.dynamic_params),
+    targetUrl: typeof params.target_url === "string" ? params.target_url : "",
+    recording: recordings.find((row) => row.step_key === stepKey) ?? null,
+  };
+}
+
+/** Các bước máy của bản nháp, theo thứ tự thẻ. */
+export function deviceSteps(draft: TeachDraft | null, recordings: TeachStepRecording[]): DeviceStepView[] {
+  const cards = draft?.team_proposal?.skills ?? [];
+  return cards
+    .map((card) => stepFromCard(card, recordings))
+    .filter((step): step is DeviceStepView => step !== null);
+}
+
+export interface ReusableRecording {
+  recordingId: string;
+  label: string;
+}
+
+/**
+ * Bản ghi có thể dùng lại cho `stepKey`: mọi bản ghi đã gắn vào bước KHÁC của phiên,
+ * mỗi bản ghi một lần, trừ bản đang gắn vào chính bước này.
+ */
+export function reusableRecordings(
+  recordings: TeachStepRecording[],
+  stepKey: string,
+  stepNames: Record<string, string> = {},
+): ReusableRecording[] {
+  const current = recordings.find((row) => row.step_key === stepKey)?.recording_id;
+  const seen = new Set<string>();
+  const out: ReusableRecording[] = [];
+  for (const row of recordings) {
+    if (row.step_key === stepKey || row.recording_id === current || seen.has(row.recording_id)) continue;
+    seen.add(row.recording_id);
+    const owner = stepNames[row.step_key] || row.step_key;
+    out.push({
+      recordingId: row.recording_id,
+      label: `${row.name || "Bản ghi"} — ${row.step_count} bước (từ “${owner}”)`,
+    });
+  }
+  return out;
+}
+
+/** Tham số đang hiển thị = bản server, đè bằng phần người dùng đang sửa (nếu có). */
+export function effectiveParams(
+  step: DeviceStepView,
+  edits: Record<string, string> | undefined,
+): Record<string, string> {
+  return { ...step.fixedParams, ...(edits ?? {}) };
+}

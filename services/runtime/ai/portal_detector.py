@@ -27,7 +27,10 @@ _PORTAL_HINT = re.compile(
     r"(?i)(portal|đăng nhập|\blogin\b|\bcổng\b|merchant|web app|webapp|website|\bsso\b)"
 )
 # Non-portal access methods that never need a browser login session.
-_NON_PORTAL_ACCESS = {"upload", "sql_query"}
+# ``device_recording``: the login happens on the person's own machine (BYOT) — the
+# server never needs a portal session for it (spec tax-reconciliation-onboarding R-6).
+_DEVICE_ACCESS = {"device_recording"}
+_NON_PORTAL_ACCESS = {"upload", "sql_query", *_DEVICE_ACCESS}
 
 
 def _slug(name: str) -> str:
@@ -99,6 +102,8 @@ def detect_required_portals(
     # Haystack = every data source's text + the chat message, lowercased.
     parts: list[str] = []
     for ds in data_sources:
+        if str(ds.get("access_method") or "").lower() in _DEVICE_ACCESS:
+            continue  # logged in on the person's machine — never a server session
         parts.append(str(ds.get("name", "")))
         parts.append(str(ds.get("description", "")))
         parts.append(str(ds.get("access_method", "")))

@@ -88,6 +88,19 @@ export interface TeachSkillCard {
   skill_type: string;
   mission?: string;
   sources?: string[];
+  /** `step_key` = khoá Cowork ghi theo (bước làm trên máy); `recording_id` đã gắn. */
+  config_draft?: { step_key?: string; recording_id?: string; access_method?: string };
+  /** Đặc tả nhúng — chỉ ĐỌC (bước máy, câu quy tắc); sửa đi qua cổng có kiểm. */
+  skill_spec?: { skill_id?: string; operations?: TeachSpecOperation[] };
+}
+
+/** Một thao tác trong đặc tả (`operation_kinds.schema.json`) — dạng đọc. */
+export interface TeachSpecOperation {
+  id: string;
+  kind: string;
+  input_ref?: string | string[];
+  description?: string;
+  params?: Record<string, unknown>;
 }
 
 /** Một dòng kết quả chạy thử (`trial_runner` results[]). */

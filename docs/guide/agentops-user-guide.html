@@ -222,6 +222,15 @@
 <p>Sau phase phân tích, hệ thống <strong>tự phát hiện domain</strong> (ví dụ một tài liệu hợp đồng → <code>legal</code>) dựa trên từ khóa (DB-backed). Nếu phát hiện sai hoặc bạn muốn ép domain khác, dùng <strong>bộ chọn override domain</strong>: danh sách domain lấy từ Domain SoT (<code>GET /domains</code>). Lựa chọn được lưu server-side để bước activate ưu tiên domain bạn chọn.</p>
 <blockquote>Domain quyết định <em>chính sách che PII (redaction)</em> và <em>hồ sơ NIST</em> áp cho run — nên chọn đúng domain rất quan trọng về tuân thủ.</blockquote>
 
+<h3 id="s3-device-steps">Teach by chat · Steps on your machine &amp; file rules (<code>/workflows/new/:sessionId</code>)</h3>
+<p>When the work you describe opens a website on your own machine, logs in (captcha included) and downloads a file, the draft shows a <strong>Steps on your machine</strong> panel. Record each website once in the Cowork app; steps that differ only by one value (e.g. a code) reuse the same recording.</p>
+<ol>
+  <li><strong>Record on Cowork</strong> (<em>Ghi trên Cowork</em>): click <em>Mở Cowork để ghi</em>, or <em>Copy mã</em> and paste the code into Cowork. Cowork opens a new tab — work as usual, then press <em>Dừng</em>. The step then shows <em>Đã ghi: N bước</em> (N recorded actions).</li>
+  <li><strong>Reuse a recording</strong>: pick another step's recording under <em>Dùng lại bản ghi có sẵn</em> and click <em>Dùng cho bước này</em>.</li>
+  <li><strong>Fixed parameters</strong>: edit a value (or add one) and click <em>Lưu tham số</em>; every run of that step uses it.</li>
+</ol>
+<p>The <strong>File rules</strong> panel (<em>Quy tắc xử lý file</em>) lists, in plain Vietnamese, the filter / normalise / merge / reconcile rules the workflow applies on every run. It is read-only; change a rule by saying so in the chat. Attaching a recording or saving parameters changes the draft — run the trial again before activating. Passwords and captchas are never stored; at run time Cowork waits for you to log in.</p>
+
 <!-- ════════════════════ 4. TEMPLATES ════════════════════ -->
 <h2 id="s4">Templates / Công việc (<code>/templates</code>)</h2>
 <div class="who"><b>Ai dùng được</b> · Mọi người dùng xem được; chạy/clone tùy theo workflow &amp; quyền của bạn. Sửa/publish template thuộc nhóm builder: <span class="role">workflow.publish</span> <span class="role">builder.finance</span> <span class="role">builder.tax</span> <span class="role admin">platform.admin</span>.</div>

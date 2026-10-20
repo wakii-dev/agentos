@@ -43,6 +43,10 @@ import {
   appendDelta, hydratedBuild, hydratedForm, hydratedSamples, hydratedTurns,
   settleAssistantTurn,
 } from "@/components/teach/teachReducerHydrate";
+import {
+  initialTeachDeviceState, isDeviceAction, reduceDevice,
+  type TeachDeviceAction, type TeachDeviceState,
+} from "@/components/teach/teachDeviceReducer";
 
 /** Một lượt hiển thị trong cột hội thoại. `streaming` = đang nhận chữ. */
 export interface TeachTurn extends TeachMessage {
@@ -160,6 +164,8 @@ export interface TeachState {
   build: TeachBuildState;
   /** Kết quả kích hoạt (bước 5) — từ phiên đã kích hoạt hoặc lần vừa bấm. */
   activation: TeachActivation | null;
+  /** Bước làm trên máy: bản ghi đã gắn + phần đang sửa (`teachDeviceReducer`). */
+  device: TeachDeviceState;
 }
 
 const initialFormState: TeachFormState = {
@@ -202,6 +208,7 @@ export const initialTeachState: TeachState = {
   stepPinned: false,
   build: initialBuildState,
   activation: null,
+  device: initialTeachDeviceState,
 };
 
 export type TeachAction =
@@ -239,13 +246,20 @@ export type TeachAction =
   | { type: "BUILD_DONE"; built: DeriveResponse }
   | { type: "BUILD_CLEARED" }
   | { type: "FULL_VALIDATE_CHANGED"; status: FullValidateStatus | undefined }
-  | { type: "ACTIVATED"; activation: TeachActivation };
+  | { type: "ACTIVATED"; activation: TeachActivation }
+  // ── Bước làm trên máy — vẫn cùng một writer, chỉ tách hàm thuần ra file riêng ──
+  | TeachDeviceAction;
 
 
 /**
  * Writer DUY NHẤT của state phiên dạy. Thuần: cùng (state, action) ⇒ cùng kết quả.
  */
 export function teachReducer(state: TeachState, action: TeachAction): TeachState {
+  if (isDeviceAction(action)) {
+    const { device, draftChanged } = reduceDevice(state.device, action);
+    // Gắn bản ghi / sửa tham số là bản nháp đổi ⇒ chạy thử cũ hết hiệu lực (như DRAFT_CHANGED).
+    return { ...state, device, trialStale: draftChanged ? state.trial !== null : state.trialStale };
+  }
   switch (action.type) {
     case "SESSION_CREATED":
       return { ...state, sessionId: action.sessionId, error: null };

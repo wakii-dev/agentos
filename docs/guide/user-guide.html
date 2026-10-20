@@ -84,7 +84,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   </header>
   <nav class="toc">
     <h2>Mục lục</h2>
-    <ul><li class="toc-group">Bắt đầu<ul><li><a href="#concepts">Khái niệm cốt lõi</a></li><li><a href="#login">Đăng nhập & điều hướng</a></li></ul></li><li class="toc-group">Vận hành hằng ngày<ul><li><a href="#dashboard">Tổng quan (Dashboard)</a></li><li><a href="#templates">Công việc (Templates)</a></li><li><a href="#runs">Lịch sử (Runs)</a></li><li><a href="#run-detail">Chi tiết thực hiện (Run Detail)</a></li><li><a href="#approvals">Phê duyệt & Việc cho người</a></li><li><a href="#audit">Nhật ký</a></li></ul></li><li class="toc-group">Xây dựng đội nhóm AI<ul><li><a href="#teams">Đội nhóm AI — danh sách</a></li><li><a href="#team-creation">Tạo đội nhóm AI</a></li><li><a href="#recording">Dạy đồng đội (Recording Studio)</a></li><li><a href="#agents">Danh mục Agent & Đề xuất loại</a></li><li><a href="#sessions">Phiên truy cập</a></li></ul></li><li class="toc-group">Phân tích, cài đặt & gói nghiệp vụ<ul><li><a href="#insights">Giá trị & Phân tích</a></li><li><a href="#settings">Cài đặt cá nhân</a></li><li><a href="#marketplace">Marketplace & Onboarding gói</a></li></ul></li><li class="toc-group">Quản trị (Admin)<ul><li><a href="#admin-users">Người dùng & Phân quyền</a></li><li><a href="#admin-policies">Chính sách phê duyệt</a></li><li><a href="#admin-departments">Phòng ban</a></li><li><a href="#admin-tenants">Quản trị chuỗi (Tenants)</a></li><li><a href="#admin-domains">Quản trị · Domain</a></li><li><a href="#admin-rbac">RBAC · Ma trận quyền</a></li><li><a href="#admin-settings">Cài đặt hệ thống (Cờ tính năng)</a></li></ul></li><li class="toc-group">Tham chiếu<ul><li><a href="#roles-matrix">Vai trò & quyền</a></li><li><a href="#glossary">Thuật ngữ</a></li></ul></li></ul>
+    <ul><li class="toc-group">Bắt đầu<ul><li><a href="#concepts">Khái niệm cốt lõi</a></li><li><a href="#login">Đăng nhập & điều hướng</a></li></ul></li><li class="toc-group">Vận hành hằng ngày<ul><li><a href="#dashboard">Tổng quan (Dashboard)</a></li><li><a href="#templates">Công việc (Templates)</a></li><li><a href="#runs">Lịch sử (Runs)</a></li><li><a href="#run-detail">Chi tiết thực hiện (Run Detail)</a></li><li><a href="#approvals">Phê duyệt & Việc cho người</a></li><li><a href="#audit">Nhật ký</a></li></ul></li><li class="toc-group">Xây dựng đội nhóm AI<ul><li><a href="#teams">Đội nhóm AI — danh sách</a></li><li><a href="#team-creation">Tạo đội nhóm AI</a></li><li><a href="#teach-device-steps">Dạy việc · Bước làm trên máy</a></li><li><a href="#recording">Dạy đồng đội (Recording Studio)</a></li><li><a href="#agents">Danh mục Agent & Đề xuất loại</a></li><li><a href="#sessions">Phiên truy cập</a></li></ul></li><li class="toc-group">Phân tích, cài đặt & gói nghiệp vụ<ul><li><a href="#insights">Giá trị & Phân tích</a></li><li><a href="#settings">Cài đặt cá nhân</a></li><li><a href="#marketplace">Marketplace & Onboarding gói</a></li></ul></li><li class="toc-group">Quản trị (Admin)<ul><li><a href="#admin-users">Người dùng & Phân quyền</a></li><li><a href="#admin-policies">Chính sách phê duyệt</a></li><li><a href="#admin-departments">Phòng ban</a></li><li><a href="#admin-tenants">Quản trị chuỗi (Tenants)</a></li><li><a href="#admin-domains">Quản trị · Domain</a></li><li><a href="#admin-rbac">RBAC · Ma trận quyền</a></li><li><a href="#admin-settings">Cài đặt hệ thống (Cờ tính năng)</a></li></ul></li><li class="toc-group">Tham chiếu<ul><li><a href="#roles-matrix">Vai trò & quyền</a></li><li><a href="#glossary">Thuật ngữ</a></li></ul></li></ul>
   </nav>
   <main><div class="group" id="grp-start"><div class="group-band">Bắt đầu</div><section id="concepts" class="feature"><h2>Khái niệm cốt lõi &amp; mô hình hệ thống</h2>
 <p class="meta">Vị trí: <b>Áp dụng toàn hệ thống</b> · Đường dẫn <code>—</code> · Vai trò: <b>Mọi người</b> (từ người chạy việc hàng ngày, quản lý bộ phận đến quản trị nền tảng).</p>
@@ -1086,7 +1086,30 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout role">
   <b>Quyền.</b> Mọi người dùng đã đăng nhập đều có thể tạo và kích hoạt đội nhóm. Mỗi người chỉ thấy và thao tác trên đội nhóm do <b>chính mình</b> tạo (phân tách theo chủ sở hữu và theo chuỗi) — không cần quyền đặc biệt.
-</div></section><section id="recording" class="feature"><h2>Dạy đồng đội bằng ghi thao tác (Recording Studio)</h2>
+</div></section><section id="teach-device-steps" class="feature"><h2>Dạy việc · Bước làm trên máy &amp; quy tắc xử lý file</h2>
+
+<p class="meta">Vị trí: <b>Dạy việc</b> · Đường dẫn <code>/workflows/new/:sessionId</code> · Vai trò: <b>Người xây dựng</b></p>
+
+<p class="lead">Khi bạn kể một việc cần mở trang web trên máy mình, đăng nhập (kể cả có captcha) rồi tải file, bản nháp có khung <b>Bước làm trên máy của bạn</b>. Mỗi trang web chỉ cần ghi một lần trên app Cowork; các bước chỉ khác nhau một giá trị (ví dụ một mã) dùng lại cùng bản ghi.</p>
+
+<h3>Ghi một bước trên Cowork</h3>
+<ol class="steps">
+  <li>Ở bước máy, bấm <b>Ghi trên Cowork</b>.</li>
+  <li>Bấm <b>Mở Cowork để ghi</b>; nếu trình duyệt không mở được app, bấm <b>Copy mã</b> rồi dán mã vào Cowork.</li>
+  <li>Cowork mở tab mới: làm như thường ngày (mở trang, đăng nhập, tải file) rồi bấm <b>Dừng</b>.</li>
+  <li>Bước tự chuyển sang <b>Đã ghi: N bước</b>.</li>
+</ol>
+
+<h3>Dùng lại bản ghi &amp; sửa tham số cố định</h3>
+<ul>
+  <li><b>Dùng lại bản ghi có sẵn</b>: chọn bản ghi của bước khác rồi bấm <b>Dùng cho bước này</b>.</li>
+  <li><b>Tham số cố định của bước</b>: sửa giá trị (hoặc <b>Thêm</b> tham số mới) rồi bấm <b>Lưu tham số</b>. Mỗi lần chạy, bước dùng đúng giá trị này.</li>
+</ul>
+
+<h3>Quy tắc xử lý file</h3>
+<p>Khung <b>Quy tắc xử lý file</b> liệt kê bằng lời các quy tắc lọc, chuẩn hoá, gộp, đối soát mà quy trình sẽ làm mỗi lần chạy. Khung này <b>chỉ để đọc</b>; muốn đổi một quy tắc, hãy nói ở khung hội thoại.</p>
+
+<div class="callout warn"><b>Lưu ý.</b> Gắn bản ghi hoặc sửa tham số là bản nháp đã đổi — hãy <b>Chạy thử</b> lại trước khi kích hoạt. Mật khẩu và captcha không bao giờ được lưu; khi chạy, Cowork dừng chờ bạn đăng nhập.</div></section><section id="recording" class="feature"><h2>Dạy đồng đội bằng ghi thao tác (Recording Studio)</h2>
 
 <p class="meta">Vị trí: <b>— (Dạy đồng đội)</b> · Đường dẫn <code>/builder/agents/:agentId/recording-studio</code> · Vai trò: <b>Người xây dựng</b></p>
 
