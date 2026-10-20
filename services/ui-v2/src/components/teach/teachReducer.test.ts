@@ -313,6 +313,19 @@ describe("teachReducer — biểu mẫu dự phòng là cùng một SoT (R-5)", 
     expect(after.activation?.workflow_id).toBe("wf-7");
   });
 
+  it("hội thoại tiến tiếp sau lần nạp đầu ⇒ mở biểu mẫu thấy bước MỚI, không bước cũ (review P1)", () => {
+    // Trang Dạy việc hydrate phiên NGAY khi mở (đội chưa dựng ⇒ bước 2), rồi hội thoại
+    // dựng đội và mỗi lượt đổi lại hydrate. Người dùng chưa từng điều hướng trong biểu
+    // mẫu, nên bước phải theo bản nháp MỚI NHẤT — nếu khoá ở lần nạp đầu, "Xem chi
+    // tiết" mở ở bước 2 và `WizardFlow` còn ghi `phase` lùi về server.
+    const after = reduce(
+      initialTeachState,
+      { type: "HYDRATE", draft: draftOf({ phase: "propose" }) },
+      { type: "HYDRATE", draft: draftOf({ phase: "propose", team_proposal: { skills: [] } }) },
+    );
+    expect(after.form.step).toBe(3);
+  });
+
   it("người dùng điều hướng rồi ⇒ nạp lại bản nháp KHÔNG kéo về bước suy từ server", () => {
     const after = reduce(
       initialTeachState,

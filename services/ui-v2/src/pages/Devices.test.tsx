@@ -123,6 +123,22 @@ describe("trang Thiết bị — danh sách", () => {
     expect(within(card).queryByRole("button", { name: /Cấp quyền thư mục cho máy Máy mất/ })).toBeNull();
   });
 
+  it("máy chưa 'Đang dùng' (chờ liên kết / hết hiệu lực) KHÔNG mời cấp thư mục — backend 409 (review P3)", async () => {
+    // `routes_device_grants` từ chối mọi máy `status != "active"` bằng 409 kèm câu "Máy đã
+    // bị thu hồi…" — với máy CHỜ LIÊN KẾT câu đó còn sai sự thật. Không mời bấm vào lỗi.
+    vi.mocked(devicesApi.listDevices).mockResolvedValue(page([
+      device("dev_1", "Máy chờ", { status: "pending", online: false }),
+      device("dev_2", "Máy cũ", { status: "expired", online: false }),
+    ]));
+    renderPage();
+    for (const name of ["Máy chờ", "Máy cũ"]) {
+      const card = await screen.findByRole("region", { name });
+      expect(within(card).queryByRole("button", { name: `Cấp quyền thư mục cho máy ${name}` })).toBeNull();
+      // Thu hồi vẫn được — dọn một máy chờ/hết hạn là thao tác hợp lệ.
+      expect(within(card).getByRole("button", { name: `Thu hồi máy ${name}` })).toBeTruthy();
+    }
+  });
+
   it("lọc ở SERVER: trạng thái và 'hiện cả máy đã thu hồi' đi vào query GET /devices", async () => {
     vi.mocked(devicesApi.listDevices).mockResolvedValue(page([device("dev_1", "Laptop công ty")]));
     renderPage();

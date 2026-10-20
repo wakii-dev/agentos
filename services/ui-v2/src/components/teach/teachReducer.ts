@@ -149,8 +149,13 @@ export interface TeachState {
   form: TeachFormState;
   /** Field biểu mẫu đang do FE giữ ⇒ `HYDRATE` không ghi đè. */
   formEdits: TeachFormEdits;
-  /** Đã suy bước từ phiên server một lần; sau đó người dùng điều hướng là chủ. */
-  stepHydrated: boolean;
+  /**
+   * Người dùng (hoặc lần kích hoạt) đã CHỐT bước ở biểu mẫu. Trước đó bước luôn suy lại
+   * từ bản nháp server MỚI NHẤT ở mỗi `HYDRATE`: trang Dạy việc hydrate ngay khi mở
+   * phiên, rồi hội thoại dựng đội — khoá ở lần nạp đầu thì "Xem chi tiết" mở ở bước cũ
+   * và `WizardFlow` ghi `phase` lùi về server (review P1, Stage 4).
+   */
+  stepPinned: boolean;
   /** Bước 3 — cách tính, đội đã dựng, kiểm chứng dữ liệu thật. */
   build: TeachBuildState;
   /** Kết quả kích hoạt (bước 5) — từ phiên đã kích hoạt hoặc lần vừa bấm. */
@@ -194,7 +199,7 @@ export const initialTeachState: TeachState = {
   trialStale: false,
   form: initialFormState,
   formEdits: {},
-  stepHydrated: false,
+  stepPinned: false,
   build: initialBuildState,
   activation: null,
 };
@@ -267,7 +272,8 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         trial,
         samples: hydratedSamples(draft, state.samples),
         form: hydratedForm(draft, state),
-        stepHydrated: true,
+        // KHÔNG chốt bước ở đây: chỉ hành động của người dùng (`STEP_CHANGED`) hoặc
+        // `ACTIVATED` mới chốt — nạp lại bản nháp thì bước vẫn theo server.
         build: hydratedBuild(draft, state),
         // Phiên đã kích hoạt thì server là chủ; nhưng một bản nháp chưa kịp mang
         // `activation` về KHÔNG được xoá kết quả vừa kích hoạt xong (bước 5 đang mở).
@@ -376,9 +382,9 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
     }
 
     case "STEP_CHANGED":
-      // Người dùng điều hướng ⇒ bước do FE giữ (`stepHydrated`), và backend được
+      // Người dùng điều hướng ⇒ bước do FE giữ (`stepPinned`), và backend được
       // ghi `phase` ở chỗ gọi nên mở lại phiên vẫn về đúng bước này.
-      return { ...state, form: { ...state.form, step: action.step }, stepHydrated: true };
+      return { ...state, form: { ...state.form, step: action.step }, stepPinned: true };
 
     case "COLUMNS_CHANGED":
       return {
@@ -440,7 +446,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         ...state,
         activation: action.activation,
         form: { ...state.form, step: 5 },
-        stepHydrated: true,
+        stepPinned: true,
       };
 
     default:

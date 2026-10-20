@@ -36,19 +36,23 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
   const archived = worker.status === "archived";
 
   /** Hồ sơ này + mọi trang danh sách đều cũ sau khi ghi ⇒ nạp lại cả hai. */
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ["workers", "detail", workerId] }),
-      queryClient.invalidateQueries({ queryKey: ["workers"] }),
-    ]);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["workers"] });
 
   /**
-   * ĐỊNH DANH PHẢI ỔN ĐỊNH (`useCallback`): `components/sessions/Modal` khai
-   * `useEffect(..., [open, onClose])` và effect đó tự focus lại phần tử đầu tiên
-   * trong hộp. Truyền một closure mới mỗi lần render ⇒ mỗi ký tự người dùng gõ sẽ
-   * làm effect chạy lại và GIÀNH focus khỏi ô đang nhập (chỉ ký tự đầu lọt vào).
-   * Đã ghi vào sổ nợ kỹ thuật để sửa tận gốc ở Modal (TD-0581).
+   * Sau khi CHUYỂN thì KHÔNG đọc lại hồ sơ: chuyển một nhân viên số "Riêng tôi" làm
+   * người chuyển mất quyền xem ngay (`roster_store._scope_sql`), nên `GET` hồ sơ là
+   * 404 và màn sẽ biến một lần chuyển thành công thành màn lỗi. Backend trả đúng bản
+   * vừa ghi (`routes_workers._written`) ⇒ đặt nó làm hồ sơ, chỉ nạp lại danh sách.
    */
+  const applyTransferred = (updated: Worker) => {
+    queryClient.setQueryData(["workers", "detail", workerId], updated);
+    return queryClient.invalidateQueries({
+      queryKey: ["workers"],
+      predicate: (query) => query.queryKey[1] !== "detail",
+    });
+  };
+
+  /** Đóng hộp + xoá dữ liệu đang nhập (focus không còn phụ thuộc định danh hàm này: TD-0581 đã sửa ở `Modal`). */
   const close = useCallback(() => {
     setAction(null);
     setToSub("");
@@ -58,7 +62,7 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
   const transfer = useMutation({
     mutationFn: () => workforceApi.transferWorker(workerId, toSub.trim()),
     onSuccess: async (updated) => {
-      await refresh();
+      await applyTransferred(updated);
       setDone(`Đã chuyển ${worker.display_name} cho ${updated.owner_sub ?? toSub.trim()}.`);
       close();
     },

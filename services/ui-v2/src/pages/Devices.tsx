@@ -92,13 +92,16 @@ function DeviceRow({
           </div>
           {device.status !== "revoked" && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button
-                variant="ghost"
-                aria-label={`Cấp quyền thư mục cho máy ${device.display_name}`}
-                onClick={onGrant}
-              >
-                Cấp quyền thư mục
-              </Button>
+              {/* `routes_device_grants` chỉ nhận máy `active` (còn lại 409). */}
+              {device.status === "active" && (
+                <Button
+                  variant="ghost"
+                  aria-label={`Cấp quyền thư mục cho máy ${device.display_name}`}
+                  onClick={onGrant}
+                >
+                  Cấp quyền thư mục
+                </Button>
+              )}
               <Button
                 variant="danger"
                 aria-label={`Thu hồi máy ${device.display_name}`}

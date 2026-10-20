@@ -166,6 +166,26 @@ describe("vòng đời nhân viên số (R-3)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("chuyển nhân viên số 'Riêng tôi' đi ⇒ đọc lại hồ sơ là 404, nhưng màn vẫn báo ĐÃ CHUYỂN (review P1)", async () => {
+    // Backend: người chuyển mất quyền XEM ngay khi ghi xong (`roster_store._scope_sql`),
+    // nên `GET /workers/{id}` sau đó là 404 — vì thế route trả `_written()` thay vì đọc
+    // lại có khoanh phạm vi. FE phải dùng chính bản đó, không refetch hồ sơ rồi biến một
+    // lần chuyển THÀNH CÔNG thành màn lỗi "không tìm thấy".
+    const personal = { ...WORKER, visibility: "personal" };
+    vi.mocked(workforceApi.getWorker).mockResolvedValueOnce(personal)
+      .mockRejectedValue(new ApiError(404, "Not Found", ""));
+    vi.mocked(workforceApi.transferWorker).mockResolvedValue({ ...personal, owner_sub: "tax.lead" });
+    const { user, dialog } = await openAction("Chuyển người sở hữu");
+
+    await user.type(within(dialog).getByLabelText("Người sở hữu mới"), "tax.lead");
+    await user.click(within(dialog).getByRole("button", { name: "Chuyển" }));
+
+    expect(await screen.findByText(/Đã chuyển An Kế cho tax\.lead/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "An Kế" })).toBeTruthy();
+    expect(screen.getByText("tax.lead")).toBeTruthy();
+    expect(vi.mocked(workforceApi.getWorker)).toHaveBeenCalledTimes(1);
+  });
+
   it("chưa nhập người nhận thì không gửi được", async () => {
     const { user, dialog } = await openAction("Chuyển người sở hữu");
     const submit = within(dialog).getByRole("button", { name: "Chuyển" });

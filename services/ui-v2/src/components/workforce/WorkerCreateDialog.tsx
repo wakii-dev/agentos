@@ -16,7 +16,7 @@
  * (`roster_store._delegation_for`) — hộp này chỉ NÓI RÕ mức sẽ nhận được, để người
  * tạo biết trước là nhân viên số có cần người duyệt hay không.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import { Modal } from "@/components/sessions/Modal";
@@ -45,19 +45,6 @@ export function WorkerCreateDialog({
   const [visibility, setVisibility] = useState("personal");
   const [workplace, setWorkplace] = useState("cluster");
   const [managerSub, setManagerSub] = useState("");
-
-  /**
-   * `Modal` khai `useEffect(..., [open, onClose])` và effect đó focus lại phần tử
-   * đầu tiên trong hộp. Nếu `onClose` đổi định danh giữa các lần render (trang cha
-   * render lại khi query tươi), effect chạy lại và GIÀNH focus khỏi ô đang nhập.
-   * Giữ một `onClose` ổn định ở đây để hộp không phụ thuộc vào việc người gọi có
-   * `useCallback` hay không (sửa tận gốc ở Modal: sổ nợ TD-0581).
-   */
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-  const dismiss = useCallback(() => onCloseRef.current(), []);
 
   const orgChart = useQuery({
     queryKey: ["workforce", "org-chart"],
@@ -93,7 +80,7 @@ export function WorkerCreateDialog({
   const canSubmit = nameValid && !create.isPending;
 
   return (
-    <Modal open onClose={dismiss} title="Tạo nhân viên số">
+    <Modal open onClose={onClose} title="Tạo nhân viên số">
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
@@ -232,7 +219,7 @@ export function WorkerCreateDialog({
 
         <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
           {create.isPending && <Spinner label="Đang tạo…" />}
-          <Button type="button" variant="ghost" onClick={dismiss} disabled={create.isPending}>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={create.isPending}>
             Huỷ
           </Button>
           <Button type="submit" disabled={!canSubmit}>

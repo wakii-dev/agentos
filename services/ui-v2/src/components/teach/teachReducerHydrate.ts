@@ -79,7 +79,8 @@ export function resumedStep(draft: TeachDraft): WizardStep {
  */
 export function hydratedForm(draft: TeachDraft, state: TeachState): TeachFormState {
   const form = state.form;
-  const step = state.stepHydrated ? form.step : resumedStep(draft);
+  // Chưa ai chốt bước ⇒ suy lại từ bản nháp MỚI NHẤT (không phải lần nạp đầu).
+  const step = state.stepPinned ? form.step : resumedStep(draft);
   const name = state.formEdits.name ? form.name : draft.name || form.name;
   if (state.formEdits.schedule) return { ...form, step, name };
   const saved = draft.form_draft ?? {};

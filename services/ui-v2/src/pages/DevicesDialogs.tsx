@@ -88,7 +88,7 @@ export function DeviceGrantsDialog({ device, onClose }: { device: Device; onClos
           </p>
           <ul className="flex flex-col gap-1">
             {saved.grants.map((g) => (
-              <li key={g.root} className="text-muted">
+              <li key={`${g.mode}:${g.root}`} className="text-muted">
                 <code className="text-ink">{g.root}</code> — {grantModeLabel(g.mode)}
               </li>
             ))}
