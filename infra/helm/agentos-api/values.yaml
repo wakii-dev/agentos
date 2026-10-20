@@ -319,6 +319,9 @@ pdb:
 minio:
   ingress:
     host: s3.agentos.test
+    # Portal origin(s) allowed to fetch() presigned URLs (comma-separated).
+    # scripts/deploy/render-helm.sh sets it to https://$PROD_HOST.
+    corsAllowOrigin: "http://agentos.test,https://agentos.test"
 
 networkPolicy:
   enabled: true

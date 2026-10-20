@@ -78,10 +78,11 @@ is not duplicated here.
    users were created fine and read back with `attributes = None`, and every request
    would have failed `tenant_of()` with 403 `NO_TENANT`. The seeder now reconciles the
    policy through `GET`/`PUT /admin/realms/{realm}/users/profile` before writing any
-   user, and fails loudly if it does not stick. **The prod path has the same gap** —
-   `provision-keycloak.sh` upserts the same JSON and never touches `/users/profile`
-   → **TD-0425**. (Note: `DISABLED` is not a writable enum value; the default is the
-   field being absent.)
+   user, and fails loudly if it does not stick. The prod path does the same:
+   `provision-keycloak.sh` step 5d `ensure_user_profile_policy` (GET → PUT → re-GET,
+   fail-closed) and `verify()` asserts the effective policy (TD-0425; offline test
+   `services/tests/test_provision_keycloak_user_profile.py`). (Note: `DISABLED` is not
+   a writable enum value; the default is the field being absent.)
 2. **`firstName`/`lastName` are REQUIRED** (TD-0211). Keycloak's declarative user
    profile reports *"Account is not fully set up"* and ROPC returns `invalid_grant`
    without both. The seeder refuses to create such a user instead of seeding a broken

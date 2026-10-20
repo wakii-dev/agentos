@@ -618,7 +618,7 @@ def test_refine_analysis_persists_snapshot_and_flags_done(monkeypatch, teams_ses
     done = events[-1]["data"]
     assert done["analysis_changed"] is True
     assert done["analysis"]["summary"] == "Đối soát kèm quy tắc lệch"
-    assert done["analysis_snapshot"]["summary"] == old_summary
+    assert done["analysis_snapshot"]["fields"]["analysis"]["summary"] == old_summary  # TD-0169
     assert done["reply"] == "Đã cập nhật phân tích."
     # Persisted in the session store (undo snapshot lives in done/chat-store).
     assert store.get(session_id)["analysis"]["summary"] == "Đối soát kèm quy tắc lệch"

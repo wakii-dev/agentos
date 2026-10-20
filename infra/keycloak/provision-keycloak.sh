@@ -57,6 +57,11 @@ RUNTIME_CLIENTS=(agentos-runtime agentos-runtime-fptshop agentos-runtime-long_ch
 # manage-users. Without it, PUT /admin/users/{id}/roles 403s on the role lookup.
 ADMIN_REALM_MGMT_ROLES=(view-users manage-users query-users view-realm)
 
+# Declarative user-profile policy that lets the unmanaged user attributes the
+# token mappers read (`chain` = tenant boundary, `departments`) persist. Same value
+# as the local seeder (seed-local-users.py::UNMANAGED_POLICY). TD-0425.
+USER_PROFILE_UNMANAGED_POLICY="ENABLED"
+
 # ── 1. Validate required env (fail fast; NEVER print values) ─────────────────
 require_env() {
   local missing=()
@@ -275,6 +280,49 @@ grant_admin_realm_management_roles() {
   rm -f "${to_add}"
 }
 
+# ── 5d. User-profile unmanagedAttributePolicy (TD-0425) ─────────────────────
+# Both realm files declare the policy as a realm ATTRIBUTE
+# (`kc.user.profile.config`), but Keycloak 26 reads the user profile from the
+# `declarative-user-profile` COMPONENT, so on a freshly provisioned realm the
+# effective policy is still the default (field absent = DISABLED) and Keycloak
+# SILENTLY DROPS `chain`/`departments` on every user write -> tokens without
+# `chain` -> every request 403 NO_TENANT. Reconcile it through the canonical
+# Admin REST surface (GET/PUT /admin/realms/{realm}/users/profile, UPConfig),
+# keeping the managed attribute/group definitions. Idempotent; fail-closed.
+# Note: `DISABLED` is not a writable value (PUT -> 400); the default is absence.
+user_profile_policy() {
+  kc_api GET "/admin/realms/${KC_REALM}/users/profile" \
+    | jq -r '.unmanagedAttributePolicy // empty'
+}
+
+ensure_user_profile_policy() {
+  local current body after
+  current="$(user_profile_policy)"
+  if [ "${current}" = "${USER_PROFILE_UNMANAGED_POLICY}" ]; then
+    log "user-profile unmanagedAttributePolicy already ${USER_PROFILE_UNMANAGED_POLICY}"
+    return 0
+  fi
+  body="$(mktemp /tmp/kc-userprofile.XXXXXX)"
+  kc_api GET "/admin/realms/${KC_REALM}/users/profile" \
+    | jq --arg p "${USER_PROFILE_UNMANAGED_POLICY}" '. + {unmanagedAttributePolicy: $p}' \
+    > "${body}"
+  kc_api PUT "/admin/realms/${KC_REALM}/users/profile" "${body}" >/dev/null
+  rm -f "${body}"
+  after="$(user_profile_policy)"
+  [ "${after}" = "${USER_PROFILE_UNMANAGED_POLICY}" ] \
+    || fail "unmanagedAttributePolicy is '${after:-<absent>}' after PUT, expected ${USER_PROFILE_UNMANAGED_POLICY} (chain/departments would be dropped)"
+  log "user-profile unmanagedAttributePolicy '${current:-<absent>}' -> ${USER_PROFILE_UNMANAGED_POLICY}"
+}
+
+# Assertion used by verify(): the EFFECTIVE policy (the users/profile component,
+# not the realm attribute) must be the one chain/departments need.
+verify_user_profile_policy() {
+  local effective
+  effective="$(user_profile_policy)"
+  [ "${effective}" = "${USER_PROFILE_UNMANAGED_POLICY}" ] \
+    || fail "verify: user-profile unmanagedAttributePolicy is '${effective:-<absent>}', expected ${USER_PROFILE_UNMANAGED_POLICY} (chain/departments would be dropped -> 403 NO_TENANT)"
+}
+
 # ── 6. Verify (fail-closed) ─────────────────────────────────────────────────
 verify() {
   # Derive the expected role set from the rendered template (the SoT) so the
@@ -354,7 +402,9 @@ verify() {
       || fail "verify: 'agentos-admin' service account missing realm-management role '${role}'"
   done
 
-  log "SUCCESS — realm='${KC_REALM}' roles=${role_count}/${role_count} present; clients agentos-web + agentos-api present; chain + audience mappers present; worker_id claim mapper present on ${#RUNTIME_CLIENTS[@]} runtime clients; ${#RUNTIME_CLIENTS[@]} runtime client secrets set; agentos-admin service account holds realm-management roles (${ADMIN_REALM_MGMT_ROLES[*]})."
+  verify_user_profile_policy
+
+  log "SUCCESS — realm='${KC_REALM}' roles=${role_count}/${role_count} present; clients agentos-web + agentos-api present; chain + audience mappers present; worker_id claim mapper present on ${#RUNTIME_CLIENTS[@]} runtime clients; ${#RUNTIME_CLIENTS[@]} runtime client secrets set; agentos-admin service account holds realm-management roles (${ADMIN_REALM_MGMT_ROLES[*]}); user-profile unmanagedAttributePolicy=${USER_PROFILE_UNMANAGED_POLICY}."
 }
 
 main() {
@@ -371,7 +421,12 @@ main() {
   set_runtime_secrets
   set_admin_secret
   grant_admin_realm_management_roles
+  ensure_user_profile_policy
   verify
 }
 
-main "$@"
+# Run only when executed; sourcing (services/tests/test_provision_keycloak_user_profile.py)
+# loads the functions without touching any Keycloak.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi

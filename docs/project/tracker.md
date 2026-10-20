@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | **S1-f** render-helm v3, policy user-profile Keycloak, undo lượt chat đầy đủ (TD-0142/0425/0169) | test_deploy_render_helm · test_provision_keycloak_user_profile · test_chat_undo_full_snapshot |
 | 2026-10-20 | **S1-d** dữ liệu runtime: bulk insert fail-loud, infer-join theo sheet, worker __unattributed__, URL migrate riêng (TD-0235/0195/0373/0473, 0318 một phần) | 384 passed; 9 đỏ giống baseline |
 | 2026-10-20 | **S1-a** vòng đời job máy: run huỷ/hỏng không còn gửi job xuống máy, hết retry vô hạn (I-2, TD-0596/0601/0605) | 15 file test device: 246 passed |
 | 2026-10-20 | **Đợt qua đêm S0**: kiểm 373 dòng nợ với code ⇒ Done 35 · Obsolete 18 · External 61 (giữ Open + owner) · Fix-now 259. Sổ nợ cập nhật theo kết luận | `overnight-debt-burndown-s0-{1..6}.md` |
