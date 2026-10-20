@@ -2,8 +2,8 @@
 
 The gateway (Rust, `services/edge-gateway`) holds **no database connection**.
 Every piece of state it needs — is this machine still active, what is its public
-key, what work is queued for it, here is what the machine reported — comes
-through these four calls. That is deliberate: `services/runtime/devices` is the
+key, what work is queued for it, which frame seq comes next, here is what the
+machine reported — comes through these calls. That is deliberate: `services/runtime/devices` is the
 one owner of the `edge_*` tables (rules §13: no second path to the same data),
 and a second writer in another language is exactly how two vocabularies of
 "revoked" appear.
@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..runtime import devices
 from ..runtime.devices import (
+    channel_seq as seq_module,
     denylist as denylist_module,
     jobs as jobs_module,
     policy_pack as policy_module,
@@ -56,6 +57,22 @@ class LeaseBody(BaseModel):
 
     lease_id: str = Field(min_length=1, max_length=128)
     lease_pod: str = Field(default="", max_length=128)
+
+
+class ResumeBody(LeaseBody):
+    """A re-authenticated socket asking for what it should have had: the new
+    lease plus the host's own resume points from its `auth` frame (logged)."""
+
+    last_seq_in: int = Field(default=0, ge=0)
+    last_seq_out: int = Field(default=0, ge=0)
+
+
+class AckBody(BaseModel):
+    """The host's `ack{seq}` for a server→device frame, forwarded verbatim."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    seq: int = Field(ge=0)
 
 
 class ReportBody(BaseModel):
@@ -111,6 +128,7 @@ async def device_auth_material(
             denied = denylist_module.is_denied(
                 store, connection,
                 credential_kid=material.get("credential_kid") or "")
+            marks = seq_module.seq_marks(store, connection, device_id=device_id)
     except devices.DeviceRegistryError as exc:
         # Not an HTTP 404 with a body the caller could probe: the gateway only
         # ever needs "usable or not".
@@ -123,7 +141,7 @@ async def device_auth_material(
         logger.warning("edge device %s presents a denylisted credential",
                        device_id)
         return {"device_id": device_id, "status": "revoked"}
-    return {**material, "policy_pack": pack}
+    return {**material, **marks, "policy_pack": pack}
 
 
 @router.post("/internal/edge/devices/{device_id}/presence")
@@ -139,9 +157,21 @@ async def device_presence(
     a revoked machine cannot keep itself looking alive by heartbeating.
     """
     store = _store()
+    policy_version = None
     with store._conn() as connection:
         active = devices.touch_presence(store, connection, device_id=device_id)
-    return {"device_id": device_id, "active": bool(active)}
+        if active:
+            # The version in force NOW, so the gateway can push a fresh
+            # `policy_pack` frame the beat after it changes (A3/B-1) instead of
+            # waiting for the socket to drop.
+            material = registry_module.device_auth_material(
+                store, connection, device_id=device_id)
+            pack = policy_module.active_pack(
+                store, connection, tenant_id=material.get("tenant_id") or "",
+                device_id=device_id, user_sub=material.get("user_sub"))
+            policy_version = (pack or {}).get("policy_version")
+    return {"device_id": device_id, "active": bool(active),
+            "policy_version": policy_version}
 
 
 @router.post("/internal/edge/devices/{device_id}/lease")
@@ -158,16 +188,69 @@ async def lease_job(
     store = _store()
     try:
         with store._conn() as connection:
-            job = jobs_module.lease_next(
+            # `job` is projected onto the published `EdgeJob` shape (the gateway
+            # forwards it into an `EdgeFrameJob` verbatim); `seq` is the per-
+            # machine number it must travel under, stored as `dispatch_seq`.
+            return seq_module.lease(
                 store, connection, device_id=device_id, lease_id=body.lease_id,
                 lease_pod=body.lease_pod)
     except jobs_module.DeviceJobError as exc:
         logger.info("edge lease refused device=%s: %s", device_id, exc)
-        return {"job": None, "error": getattr(exc, "reason", "invalid")}
-    # Projected onto the published `EdgeJob` shape: the gateway forwards this
-    # body into an `EdgeFrameJob` verbatim, and that frame rejects any member the
-    # schema does not declare.
-    return {"job": jobs_module.to_wire(job) if job else None}
+        return {"job": None, "seq": None, "error": getattr(exc, "reason", "invalid")}
+
+
+@router.post("/internal/edge/devices/{device_id}/resume")
+async def resume_jobs(
+    device_id: str, body: ResumeBody,
+    _caller: dict = Depends(verify_internal_token),
+) -> dict:
+    """After auth on a (re)connected socket: the leased, unacknowledged jobs to
+    re-send under their original seq, and `resume_from` for `hello` (D-6/M7)."""
+    store = _store()
+    try:
+        with store._conn() as connection:
+            return seq_module.resume(
+                store, connection, device_id=device_id, lease_id=body.lease_id,
+                lease_pod=body.lease_pod, last_seq_in=body.last_seq_in,
+                last_seq_out=body.last_seq_out)
+    except jobs_module.DeviceJobError as exc:
+        logger.info("edge resume refused device=%s: %s", device_id, exc)
+        return {"jobs": [], "resume_from": None,
+                "error": getattr(exc, "reason", "invalid")}
+
+
+@router.post("/internal/edge/devices/{device_id}/ack")
+async def ack_frame(
+    device_id: str, body: AckBody,
+    _caller: dict = Depends(verify_internal_token),
+) -> dict:
+    """The host durably took the frame sent under `seq`. Idempotent."""
+    store = _store()
+    try:
+        with store._conn() as connection:
+            acked = seq_module.ack(store, connection, device_id=device_id,
+                                   seq=body.seq)
+    except jobs_module.DeviceJobError as exc:
+        logger.info("edge ack refused device=%s: %s", device_id, exc)
+        return {"device_id": device_id, "acked": False, "seq": body.seq,
+                "error": getattr(exc, "reason", "invalid")}
+    return {"device_id": device_id, "acked": acked, "seq": body.seq}
+
+
+@router.post("/internal/edge/devices/{device_id}/seq")
+async def issue_seq(
+    device_id: str, _caller: dict = Depends(verify_internal_token),
+) -> dict:
+    """One server→device seq for a frame that is not a job (`policy_pack`,
+    `approval_result`). `null` when the machine is not active."""
+    store = _store()
+    try:
+        with store._conn() as connection:
+            return {"seq": seq_module.allocate_seq(
+                store, connection, device_id=device_id)}
+    except jobs_module.DeviceJobError as exc:
+        logger.info("edge seq refused device=%s: %s", device_id, exc)
+        return {"seq": None, "error": getattr(exc, "reason", "invalid")}
 
 
 @router.post("/internal/edge/jobs/{job_id}/report")
@@ -205,6 +288,9 @@ async def report_job(
                            "degrade_reason": body.degrade_reason,
                            "policy_version": body.policy_version,
                            "decision_hash": body.decision_hash})
+    except jobs_module.DuplicateReport:
+        # M5: already applied. Not an error — the gateway still acks the host.
+        return {"accepted": False, "duplicate": True}
     except jobs_module.DeviceJobError as exc:
         logger.warning("edge job report refused job=%s: %s", job_id, exc)
         return {"accepted": False, "error": getattr(exc, "reason", "invalid")}

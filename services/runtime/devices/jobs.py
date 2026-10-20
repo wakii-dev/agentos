@@ -67,7 +67,8 @@ _LEASE_SCAN_LIMIT = 20
 _JOB_COLUMNS = (
     "job_id, tenant_id, run_id, step_id, device_id, user_scope, kind, payload, "
     "status, seq_last, lease_id, result_ref, error, degrade_reason, "
-    "timeout_at, signaled_at, created_at, started_at, finished_at"
+    "timeout_at, signaled_at, created_at, started_at, finished_at, "
+    "dispatch_seq, acked_at"
 )
 
 # Fails at import if a kind ever gains an entry without a capability decision.
@@ -82,6 +83,16 @@ class DeviceJobError(RuntimeError):
     def __init__(self, message: str, *, reason: str = "invalid") -> None:
         self.reason = reason
         super().__init__(message)
+
+
+class DuplicateReport(DeviceJobError):
+    """A device->server frame at or below the job's `seq_last` (contract
+    `EdgeFrameSeq`: "drop it, count it, do not error"). Raised so the caller can
+    answer `{"accepted": false, "duplicate": true}` without writing anything —
+    no status change, no audit row for a frame that was already applied."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, reason="duplicate")
 
 
 def _row(record: Any) -> dict:
@@ -334,6 +345,19 @@ def report(
         raise DeviceJobError(
             f"Máy không còn hoạt động ({device_status or 'không tìm thấy'}) — "
             "không nhận kết quả.", reason="conflict")
+    if seq is not None:
+        if int(seq) <= int(job.get("seq_last") or 0):
+            # M5: a resend after a reconnect. Dropped, never re-applied — a stale
+            # `running` must not pull a finished job back, nor audit it twice.
+            logger.info("edge job report duplicate dropped id=%s seq=%s seq_last=%s",
+                        job_id, seq, job.get("seq_last"))
+            raise DuplicateReport("Khung báo cáo đã nhận trước đó.")
+        # The machine's per-device device->server high-water mark; `resume`
+        # hands it back to the gateway as `hello.resume_from`.
+        store._exec(
+            connection,
+            "UPDATE edge_devices SET seq_in = GREATEST(seq_in, ?) WHERE device_id = ?",
+            (int(seq), device_id))
     if job["status"] in TERMINAL_STATUSES:
         logger.info("edge job report ignored (already %s) id=%s", job["status"],
                     job_id)
@@ -400,7 +424,9 @@ def requeue(
         connection,
         "UPDATE edge_jobs SET status = 'queued', device_id = NULL, "
         "lease_id = NULL, lease_pod = NULL, degrade_reason = NULL, "
-        "error = NULL, finished_at = NULL "
+        "error = NULL, finished_at = NULL, dispatch_seq = NULL, acked_at = NULL, "
+        # Frame seqs are per machine: the next holder starts its own numbering.
+        "seq_last = 0 "
         "WHERE job_id = ? AND status = 'degraded' AND timeout_at > NOW()",
         (job_id,),
     )
@@ -458,6 +484,7 @@ __all__ = [
     "DEGRADE_LOGIN_REQUIRED",
     "DEGRADE_TIMEOUT",
     "DeviceJobError",
+    "DuplicateReport",
     "JOB_KIND_VALUES",
     "RESOLVABLE_DEGRADE_REASONS",
     "TERMINAL_STATUSES",

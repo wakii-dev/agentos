@@ -63,7 +63,7 @@
       "properties": {
         "user_sub": {
           "type": ["string", "null"],
-          "description": "Keycloak `sub`, never a username."
+          "description": "The owner identity: the Keycloak `preferred_username` the server records as the machine's owner (`Principal.username`, `edge_devices.user_sub`) — NOT the Keycloak `sub` UUID. The host compares it with the owner it stored at link time."
         },
         "device_id": {
           "type": ["string", "null"],

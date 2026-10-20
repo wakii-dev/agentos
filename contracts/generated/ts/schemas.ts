@@ -261,6 +261,13 @@ export type EdgeFrameType =
   | "approval_request"
   | "approval_result"
   | "revoke";
+/**
+ * `payload.level` — delegation level of the step (L0–L5, the scale of PolicyPack.max_level). Kept out of `payload.required` on purpose: a typed payload would make the generated Rust/TS clients drop every other payload member. The server always sets it (services/runtime/activities/edge_dispatch.py) and the host treats a missing value as 5.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobLevel".
+ */
+export type EdgeJobLevel = number;
 
 /**
  * Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary.
@@ -396,7 +403,7 @@ export interface PolicyPack {
  */
 export interface PolicyPackScope {
   /**
-   * Keycloak `sub`, never a username.
+   * The owner identity: the Keycloak `preferred_username` the server records as the machine's owner (`Principal.username`, `edge_devices.user_sub`) — NOT the Keycloak `sub` UUID. The host compares it with the owner it stored at link time.
    */
   user_sub?: string | null;
   device_id?: string | null;
@@ -516,14 +523,14 @@ export interface EdgeJob {
   user_scope?: string | null;
   kind: EdgeJobKind;
   /**
-   * Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema.
+   * Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed).
    */
   payload: {
     [k: string]: unknown;
   };
   status: EdgeJobStatus;
   /**
-   * Highest device->server frame sequence accepted for this job. 64-bit, so it never wraps; a frame at or below it is a duplicate and is dropped, not an error.
+   * Highest device->server frame sequence accepted for this job. 64-bit, so it never wraps. The server drops a report at or below it as a duplicate (the internal report answers `accepted: false, duplicate: true`, nothing is re-applied or re-audited) — not an error. Reset to 0 when the job is requeued, because device->server sequences are per machine; the machine-wide high-water mark is `edge_devices.seq_in`.
    */
   seq_last?: number;
   result_ref?: EdgeJobResultRef | null;

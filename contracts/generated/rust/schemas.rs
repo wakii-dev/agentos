@@ -2419,7 +2419,7 @@ pub struct EdgeJob {
     pub finished_at: ::std::option::Option<::chrono::DateTime<::chrono::offset::Utc>>,
     pub job_id: EdgeJobId,
     pub kind: EdgeJobKind,
-    #[doc = "Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema."]
+    #[doc = "Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed)."]
     pub payload: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     #[doc = "Version of the policy pack the machine enforced for this job. Pinned into evidence so a decision can be replayed against the rules that were actually in force."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -2428,7 +2428,7 @@ pub struct EdgeJob {
     pub result_ref: ::std::option::Option<EdgeJobResultRef>,
     #[doc = "The shift ('Ca làm') this job belongs to."]
     pub run_id: EdgeJobRunId,
-    #[doc = "Highest device->server frame sequence accepted for this job. 64-bit, so it never wraps; a frame at or below it is a duplicate and is dropped, not an error."]
+    #[doc = "Highest device->server frame sequence accepted for this job. 64-bit, so it never wraps. The server drops a report at or below it as a duplicate (the internal report answers `accepted: false, duplicate: true`, nothing is re-applied or re-audited) — not an error. Reset to 0 when the job is requeued, because device->server sequences are per machine; the machine-wide high-water mark is `edge_devices.seq_in`."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub seq_last: ::std::option::Option<u64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -2606,6 +2606,49 @@ impl ::std::convert::TryFrom<::std::string::String> for EdgeJobKind {
     fn try_from(
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`payload.level` — delegation level of the step (L0–L5, the scale of PolicyPack.max_level). Kept out of `payload.required` on purpose: a typed payload would make the generated Rust/TS clients drop every other payload member. The server always sets it (services/runtime/activities/edge_dispatch.py) and the host treats a missing value as 5."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct EdgeJobLevel(pub i64);
+impl ::std::ops::Deref for EdgeJobLevel {
+    type Target = i64;
+    fn deref(&self) -> &i64 {
+        &self.0
+    }
+}
+impl ::std::convert::From<EdgeJobLevel> for i64 {
+    fn from(value: EdgeJobLevel) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<i64> for EdgeJobLevel {
+    fn from(value: i64) -> Self {
+        Self(value)
+    }
+}
+impl ::std::fmt::Display for EdgeJobLevel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl ::std::str::FromStr for EdgeJobLevel {
+    type Err = <i64 as ::std::str::FromStr>::Err;
+    fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
+        Ok(Self(value.parse()?))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EdgeJobLevel {
+    type Error = <i64 as ::std::str::FromStr>::Err;
+    fn try_from(value: &str) -> ::std::result::Result<Self, Self::Error> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<String> for EdgeJobLevel {
+    type Error = <i64 as ::std::str::FromStr>::Err;
+    fn try_from(value: String) -> ::std::result::Result<Self, Self::Error> {
         value.parse()
     }
 }
@@ -3364,7 +3407,7 @@ impl<'de> ::serde::Deserialize<'de> for PolicyPackGrantRoot {
 pub struct PolicyPackScope {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub device_id: ::std::option::Option<PolicyPackScopeDeviceId>,
-    #[doc = "Keycloak `sub`, never a username."]
+    #[doc = "The owner identity: the Keycloak `preferred_username` the server records as the machine's owner (`Principal.username`, `edge_devices.user_sub`) — NOT the Keycloak `sub` UUID. The host compares it with the owner it stored at link time."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub user_sub: ::std::option::Option<::std::string::String>,
 }
