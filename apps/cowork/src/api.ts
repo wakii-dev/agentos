@@ -17,7 +17,7 @@
  * No token is ever persisted. The web transport keeps the bearer in a module
  * variable that dies with the page; nothing here writes to browser storage.
  */
-import type { DecisionStatus } from "./cards";
+import { type DecisionStatus, isPortalPath } from "./cards";
 import type { FormValues } from "./form";
 import {
   approvalsList,
@@ -26,6 +26,7 @@ import {
   isDesktopHost,
   onStreamChunk,
   onStreamEnd,
+  portalOpen,
   runsSubscribe,
   type StreamChunk,
   type StreamEnd,
@@ -208,6 +209,8 @@ export interface Transport {
   review(approvalId: string): Promise<void>;
   /** Sends a decision. Rejects on the desktop transport. */
   decide(approvalId: string, status: DecisionStatus, comment?: string): Promise<unknown>;
+  /** Opens a Portal page (a `link` chat option) in the browser. */
+  openPortal(path: string): Promise<void>;
 }
 
 /** Thrown for a non-2xx response, so callers can branch on the status. */
@@ -380,6 +383,12 @@ export function desktopTransport(): Transport {
         new ApiError(403, "Quyết định duyệt chỉ thực hiện trong cửa sổ duyệt của ứng dụng."),
       );
     },
+
+    async openPortal(path) {
+      // The webview holds no opener permission: the host validates the path
+      // and opens it on the core's own origin.
+      await portalOpen(path);
+    },
   };
 }
 
@@ -456,6 +465,12 @@ export function webTransport(): Transport {
         throw new ApiError(response.status, `Không ghi được quyết định (${response.status}).`);
       }
       return (await response.json()) as unknown;
+    },
+
+    async openPortal(path) {
+      // Same origin as this bundle (the ingress serves the Portal too).
+      if (!isPortalPath(path)) throw new ApiError(0, "Liên kết không hợp lệ.");
+      window.open(path, "_blank", "noopener,noreferrer");
     },
   };
 }

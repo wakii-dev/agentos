@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | Cowork: deep link ghi cho bước Dạy việc, thẻ teach/status, báo đăng nhập — R-1/R-4/R-6 | cargo 295+18+8 · vitest 104 |
 | 2026-10-20 | Dạy việc đề xuất bước làm trên máy + nút Ghi trên Cowork — R-3/R-4 | ui-v2 vitest 583; `test_teach_device_steps.py` |
 | 2026-10-20 | Bước chạy trên máy theo bản ghi + file máy thành bảng — R-4/R-5/R-7 | test edge_dispatch/device_recordings/download_table xanh; lane `device_recon` 24/24 |
 | 2026-10-20 | Intent chat chung cho Portal + Cowork (chạy / dạy / trạng thái) — spec `tax-reconciliation-onboarding` R-1/R-2 | golden intent 0.914–0.943, false-run 0–2 (TD-0613/0614 mở) |

@@ -49,6 +49,7 @@ pub mod files;
 pub mod http;
 pub mod ipc;
 pub mod ipc_device;
+pub mod ipc_links;
 pub mod ipc_teach;
 pub mod jobs;
 pub mod journal;
@@ -429,8 +430,21 @@ pub fn run() {
     builder
         .manage(state)
         .manage(UpdateState::new(env!("CARGO_PKG_VERSION")))
+        .manage(ipc_links::PendingRecord::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            // `rai-cowork://record?…` from Dạy việc (R-4): a link that arrives
+            // while running, and the one that launched the app (cold start).
+            {
+                use tauri_plugin_deep_link::DeepLinkExt as _;
+                let links = handle.clone();
+                app.deep_link().on_open_url(move |event| {
+                    ipc_links::handle_urls(&links, &event.urls());
+                });
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    ipc_links::handle_urls(&handle, &urls);
+                }
+            }
             spawn_session_keeper(handle.clone());
             #[cfg(desktop)]
             updater::spawn_watcher(handle.clone());
@@ -479,6 +493,8 @@ pub fn run() {
             ipc_device::record_start,
             ipc_device::record_stop,
             ipc_device::record_save,
+            ipc_links::record_request_take,
+            ipc_links::portal_open,
             ipc_teach::teach_pick_files,
             ipc_teach::teach_start,
             ipc_teach::teach_attach,

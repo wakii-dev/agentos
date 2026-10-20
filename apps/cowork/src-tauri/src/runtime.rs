@@ -413,7 +413,7 @@ impl DeviceRuntime {
 /// What running a job produced, plus what the user should be told.
 pub struct JobReport {
     pub job: EdgeJob,
-    /// A notification to raise, e.g. "Cần đăng nhập Thuế điện tử".
+    /// A notification to raise, e.g. "Đăng nhập thuedientu.gdt.gov.vn để chạy tiếp bước …".
     pub notice: Option<String>,
     /// Recorded steps to persist as a skill recording (`record_web`).
     pub recording: Option<serde_json::Value>,
@@ -549,7 +549,7 @@ async fn run_browser_job(
                 policy_version,
                 hash,
             ),
-            notice: Some(jobs::login_notice(system.as_deref())),
+            notice: Some(jobs::login_notice(job, system.as_deref())),
             recording: None,
         },
         ExtensionOutcome::Failed { reason } => JobReport {

@@ -18,9 +18,9 @@
  * device channel.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Laptop, Link2, Link2Off, Loader2, Play, Square } from "lucide-react";
+import { Laptop, Link2, Link2Off } from "lucide-react";
 
-import { Badge, Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
 
 import {
   type DeviceNotice,
@@ -37,20 +37,28 @@ import {
   type WaitingJob,
   describeDevice,
   describeDeviceDetail,
-  describeRecordProgress,
   describeWaiting,
   readWaitingJobs,
 } from "../machine";
+import type { RecordRequest } from "../recordRequest";
+import { RecordCard } from "./RecordCard";
 import { useRecording } from "./useRecording";
 
-export function MachinePanel() {
+/**
+ * `request` is a teach step's recording request (R-4), held by the app so it
+ * survives this tab not being mounted when the link arrived.
+ */
+export function MachinePanel({ request = null, onRequestDone = () => {} }: {
+  request?: RecordRequest | null;
+  onRequestDone?: () => void;
+} = {}) {
   const [status, setStatus] = useState<DeviceStatus | null>(null);
   const [waiting, setWaiting] = useState<WaitingJob[]>([]);
   const [notice, setNotice] = useState<DeviceNotice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const rec = useRecording({ setBusy, setError, setNote });
+  const rec = useRecording({ setBusy, setError, setNote, request, onRequestDone });
 
   const refreshWaiting = useCallback(() => {
     void deviceJobsWaiting()
@@ -147,57 +155,7 @@ export function MachinePanel() {
       </Card>
 
       {status.linked && status.local_runtime && (
-        <Card>
-          <h3 className="text-sm font-semibold text-ink">Ghi thao tác trên máy</h3>
-          <p className="mt-1 text-xs text-muted">
-            Bấm “Bắt đầu ghi”: Chrome mở một tab mới (mở sẵn trang bắt đầu nếu anh chị điền). Làm
-            một lượt như thường trong tab đó (kể cả nhập OTP) rồi bấm “Dừng ghi”. Mật khẩu và OTP
-            không được lưu lại.
-          </p>
-          <div className="mt-3 flex flex-col gap-3">
-            <Field label="Trang bắt đầu (không bắt buộc)" id="record-start-url">
-              <TextInput
-                id="record-start-url"
-                data-testid="record-start-url"
-                placeholder="https://hoadondientu.gdt.gov.vn/"
-                value={rec.startUrl}
-                onChange={(event) => rec.setStartUrl(event.target.value)}
-              />
-            </Field>
-            {rec.recording ? (
-              <>
-                <p className="text-sm text-ink" data-testid="record-progress" role="status">
-                  {describeRecordProgress(rec.progress)}
-                </p>
-                <Button
-                  variant="danger"
-                  data-testid="record-stop"
-                  disabled={busy}
-                  onClick={rec.end}
-                >
-                  <Square className="h-4 w-4" aria-hidden="true" />Dừng ghi
-                </Button>
-              </>
-            ) : (
-              <Button
-                data-testid="record-start"
-                disabled={busy}
-                aria-busy={rec.starting}
-                onClick={rec.begin}
-              >
-                {rec.starting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />Đang mở Chrome…
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4 w-4" aria-hidden="true" />Bắt đầu ghi
-                  </>
-                )}
-              </Button>
-            )}
-          </div>
-        </Card>
+        <RecordCard rec={rec} busy={busy} request={request} onDismiss={onRequestDone} />
       )}
       {/* Right under the action the person just took — not below the waiting list,
           where a refused start used to be invisible. */}

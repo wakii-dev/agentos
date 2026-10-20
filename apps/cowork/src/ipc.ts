@@ -139,6 +139,8 @@ export const DEVICE_EVENT = "cowork://device";
 export const NOTICE_EVENT = "cowork://notice";
 /** Host → main window: files the person dropped onto the window. */
 export const FILES_DROPPED_EVENT = "cowork://files-dropped";
+/** Host → main window: a `rai-cowork://record` request (`ipc_links.rs`). */
+export const RECORD_REQUEST_EVENT = "cowork://record-request";
 /** Host → main window: one more step recorded (name must match the Rust emit). */
 export const RECORD_PROGRESS_EVENT = "record_progress";
 export type RecordProgress = { readonly steps: number; readonly last_action: string };
@@ -164,6 +166,8 @@ export const IPC_COMMANDS = [
   "record_start",
   "record_stop",
   "record_save",
+  "record_request_take",
+  "portal_open",
   "teach_pick_files",
   "teach_start",
   "teach_attach",
@@ -191,13 +195,7 @@ export function isDesktopHost(): boolean {
   return typeof window !== "undefined" && "isTauri" in window;
 }
 
-/**
- * Read-only device link state.
- *
- * Nine fields, not a guess: `linked` is enrolment, `status` is the server's
- * view (`pending`/`active`/`revoked`/`expired`) and `online` is this channel's,
- * so the UI can tell "approved but the app was closed" apart from "not linked".
- */
+/** Read-only device link state (see [`DeviceStatus`]). */
 export async function deviceStatus(): Promise<DeviceStatus> {
   return await invoke<DeviceStatus>("device_status");
 }
@@ -218,12 +216,7 @@ export async function deviceLink(
   });
 }
 
-/**
- * Forgets this machine locally and drops its key.
- *
- * Deliberately local: revoking server-side is an administrative action in the
- * portal, so a machine cannot delete its own audit trail.
- */
+/** Forgets this machine locally (revoking is a portal admin action, not this). */
 export async function deviceUnlink(): Promise<DeviceStatus> {
   return await invoke<DeviceStatus>("device_unlink");
 }
@@ -254,18 +247,11 @@ export async function recordStop(): Promise<unknown> {
 }
 
 /**
- * Saves recorded steps as a skill recording.
- *
- * `recordingId` left out creates the recording (`POST /devices/recordings` — no
- * server-side browser); passing one saves into that existing recording. The
- * reply carries the `recording_id` to follow, because an `active` recording
- * forks into a new draft version instead of being edited in place.
- *
- * The owner is whichever pair the caller holds, and the **server** enforces
- * that exactly one is named: a published `skillId`, or the provisional
- * `sourceKey` + `teamSessionId` for steps recorded before any skill exists
- * (what "Ghi thao tác" on the Máy này tab has). Passing a `recordingId`
- * additionally requires `skillId` — that path is addressed by skill.
+ * Saves recorded steps as a skill recording. No `recordingId` ⇒ `POST
+ * /devices/recordings`; with one (and `skillId`) ⇒ save into that recording.
+ * The owner — the **server** enforces exactly one — is a published `skillId`,
+ * a teach step (`teachStep`, R-4) or the free recording's provisional
+ * `sourceKey` + `teamSessionId`.
  */
 export async function recordSave(args: {
   steps: unknown;
@@ -273,6 +259,7 @@ export async function recordSave(args: {
   recordingId?: string;
   sourceKey?: string;
   teamSessionId?: string;
+  teachStep?: { teachSessionId: string; stepKey: string };
   name?: string;
 }): Promise<unknown> {
   return await invoke<unknown>("record_save", {
@@ -281,8 +268,24 @@ export async function recordSave(args: {
     recordingId: args.recordingId,
     sourceKey: args.sourceKey,
     teamSessionId: args.teamSessionId,
+    teachStep: args.teachStep ?? null,
     name: args.name,
   });
+}
+
+/** The recording request a `rai-cowork://record` link left before the window listened. */
+export async function recordRequestTake(): Promise<unknown> {
+  return await invoke<unknown>("record_request_take");
+}
+
+/** A recording request (or a refused link) pushed by the host. */
+export async function onRecordRequest(handler: (payload: unknown) => void): Promise<UnlistenFn> {
+  return await listen<unknown>(RECORD_REQUEST_EVENT, (event) => handler(event.payload));
+}
+
+/** Opens a Portal PATH in the browser; the host joins it to the core origin. */
+export async function portalOpen(path: string): Promise<void> {
+  await invoke<null>("portal_open", { path });
 }
 
 /** Opens the host's file picker; returns tokens, never paths. */
@@ -327,12 +330,7 @@ export async function teachWorkers(): Promise<TeachWorker[]> {
   return await invoke<TeachWorker[]>("teach_workers");
 }
 
-/**
- * Publishes what was taught. `workerId` is **required**: a workflow with no
- * owning digital worker has nobody to run or approve it (ADR-0058).
- *
- * Sent as one `input` payload, which is also the shape the route takes.
- */
+/** Publishes what was taught; `workerId` is required (ADR-0058). One `input` payload. */
 export async function teachActivate(input: {
   sessionId: string;
   workerId: string;

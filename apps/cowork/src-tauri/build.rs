@@ -21,6 +21,8 @@ fn main() {
             "record_start",
             "record_stop",
             "record_save",
+            "record_request_take",
+            "portal_open",
             "teach_pick_files",
             "teach_start",
             "teach_attach",

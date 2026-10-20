@@ -10,11 +10,14 @@ import { TimAvatar } from "@/components/kb/TimAvatar";
 
 import { activeTransport, devLogin, webAuthenticated, webSignOut } from "../api";
 import {
-  type AuthStatus, authLogin, authSignOut, authStatus, isDesktopHost, onAuthEvent,
+  type AuthStatus, authLogin, authSignOut, authStatus, isDesktopHost, onAuthEvent, onRecordRequest,
+  recordRequestTake,
 } from "../ipc";
+import { type RecordRequest, describeRefusedLink, readRecordRequest } from "../recordRequest";
 import { describeAuthError, describeSession } from "../session";
 import { ChatPanel } from "./ChatPanel";
 import { type InboxHandle, InboxPanel } from "./InboxPanel";
+import { LoginPrompt } from "./LoginPrompt";
 import { MachinePanel } from "./MachinePanel";
 import { TeachPanel } from "./TeachPanel";
 import { UpdateBanner } from "./UpdateBanner";
@@ -90,6 +93,30 @@ export function CoworkApp() {
   const inbox = useRef<InboxHandle | null>(null);
   const register = useCallback((handle: InboxHandle) => { inbox.current = handle; }, []);
   const chat = useCoworkChat(transport, () => inbox.current?.refresh());
+  // A teach step's recording request (R-4). Held here, not in the panel, so a
+  // link that arrives while another tab is open still reaches "Máy này".
+  const [recordRequest, setRecordRequest] = useState<RecordRequest | null>(null);
+  const [linkError, setLinkError] = useState("");
+
+  useEffect(() => {
+    if (!desktop) return;
+    const take = (payload: unknown) => {
+      const event = readRecordRequest(payload);
+      if (event?.kind === "request") {
+        setRecordRequest(event.request);
+        setLinkError("");
+        setAside("machine");
+      } else if (event?.kind === "refused") {
+        setLinkError(describeRefusedLink());
+      }
+    };
+    const pending = onRecordRequest(take);
+    // The link that launched the app arrived before this listener existed.
+    void recordRequestTake().then(take).catch(() => {});
+    return () => {
+      void pending.then((off) => off());
+    };
+  }, [desktop]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -130,6 +157,8 @@ export function CoworkApp() {
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
         {desktop && <UpdateBanner />}
         {authError && <ErrorNote message={authError} />}
+        {linkError && <ErrorNote message={linkError} />}
+        {desktop && status.authenticated && <LoginPrompt onOpen={() => setAside("machine")} />}
         {!status.authenticated ? (
           <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />
         ) : (
@@ -159,7 +188,9 @@ export function CoworkApp() {
                   <InboxPanel transport={transport} active={status.authenticated} register={register}
                     onDecided={(row) => chat.resumeRun(row.run_id)} />
                 )}
-                {aside === "machine" && <MachinePanel />}
+                {aside === "machine" && (
+                  <MachinePanel request={recordRequest} onRequestDone={() => setRecordRequest(null)} />
+                )}
                 {aside === "teach" && <TeachPanel />}
               </div>
             </aside>
