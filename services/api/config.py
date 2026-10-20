@@ -511,17 +511,17 @@ class Settings(DatasetSettings):  # type: ignore[misc]
         model_config = SettingsConfigDict(env_prefix="AGENTOS_", extra="ignore")
 
 
-try:
-    settings = Settings()
-except Exception:  # pragma: no cover - fallback if pydantic-settings missing
+if BaseSettings is object:  # pragma: no cover - only when pydantic-settings is missing
     # TD-0114 [P3]: the pydantic-missing ``_Fallback`` (mirrors every Settings field via
-    # os.environ) was extracted VERBATIM to config_fallback.py to keep this app-wide
-    # module under the 500-LOC code-health ceiling. Imported back here so this fallback
-    # path stays byte-identical to the inline definition it replaced. TD-0112 [P2]
-    # normalises ``_Fallback.environment`` (strip + lower) there, mirroring the Settings
-    # @field_validator above.
+    # os.environ) lives in config_fallback.py to keep this module under the 500-LOC
+    # ceiling. TD-0112 [P2] normalises ``_Fallback.environment`` there.
     from .config_fallback import _Fallback  # noqa: E402  (re-import — single config surface)
     settings = _Fallback()  # type: ignore
+else:
+    # TD-0609 [P1]: no catch-all here. A malformed env value (e.g. "4096'") is a
+    # deploy error: it must stop boot with pydantic's ValidationError naming the
+    # field, not degrade to ``_Fallback`` and crash later on an unrelated attribute.
+    settings = Settings()
 
 
 # ── Dynamic env accessors ────────────────────────────────────────────────────
