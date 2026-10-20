@@ -3,7 +3,9 @@
 
 Spec ``docs/specs/tax-reconciliation-onboarding.html`` R-1/R-2, Verification row 1:
 the 70-turn blind golden (``services/tests/fixtures/intent_golden/chat_routes.json``)
-is sent as a real user (Keycloak password grant, ``finance.lead``) to
+is sent as a real, DEDICATED user (Keycloak password grant, ``E2E_INTENT_USER``,
+default ``e2e-api-peer`` — never ``finance.lead``, whose corpus other lanes and B's own
+Cowork machine share) to
 
 * the Portal door  ``POST /api/kb/chat``  (Tím, SSE), and
 * the Cowork door  ``POST /api/chat``     (AI-SDK stream, surface ``cowork``),
@@ -12,12 +14,14 @@ and each turn is graded from the gateway's own audit row (``intent_event``: ``t0
 ``t1``, ``decision``, ``target``) — the record of what the router and the decision
 tier actually did, not the reply text.
 
-Setup is real too: the golden's three workflows are created through the teach path
-(chat → session → propose → activate, the T-30 hook writes their intent examples),
-reusing ``device_recon_e2e.teach_workflow``; an existing published workflow of the same
-name owned by the user is reused. Golden ids are mapped to the created ids by name.
-Workflow examples therefore come from what activation stores (name; description is
-whatever activation writes) — exactly the production corpus.
+Setup is real too, and CLEAN (TD-0613): the run first retires what an earlier run of
+this lane left published (shared teardown ``e2e_teardown``), then refuses to measure
+if the user still owns any other published workflow (fail loud: a foreign workflow in
+the corpus would make the number meaningless). The golden's three workflows are then
+created FRESH through the teach path (chat → session → propose → activate, the T-30
+hook writes their intent examples), reusing ``device_recon_e2e.teach_workflow``, and
+retired again in a ``finally``. Golden ids are mapped to the created ids by name.
+Workflow examples therefore come from what activation stores — the production corpus.
 
 Metrics per door (rules §7.2: strict headline, lenient separate):
   strict      final routed label == expected (``kb`` = any ``kb:*`` / smalltalk / OOS)
@@ -28,11 +32,13 @@ Metrics per door (rules §7.2: strict headline, lenient separate):
 Gate: strict ≥ 0.95 and false_run = 0 on both doors, else exit 1.
 
     python3 scripts/e2e/intent_chat_e2e.py [--door portal|cowork] [--limit N] [--out DIR]
+                                           [--golden FILE]
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import uuid
@@ -42,33 +48,47 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 
 import device_e2e_lib as L  # noqa: E402
 import device_recon_e2e as R  # noqa: E402
+import e2e_teardown as T  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 GOLDEN = ROOT / "services" / "tests" / "fixtures" / "intent_golden" / "chat_routes.json"
 STRICT_MIN = 0.95
 KB_LIKE = ("kb:", "smalltalk", "out_of_scope")
 SURFACE = {"portal": "kb_chat", "cowork": "cowork"}
+#: The dedicated golden user (``runs.trigger`` holder with no machine and no other lane
+#: publishing under its name while this lane runs).
+USER = os.environ.get("E2E_INTENT_USER", "e2e-api-peer")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
+PASSWORD = os.environ.get("E2E_INTENT_PASSWORD", "demo")  # guardrail-ignore: standalone E2E CLI against the kind cluster, runs outside the app (no Settings import) — TD-0366
 
 
 def kind_of(label: str) -> str:
     return "kb" if label.startswith(KB_LIKE) or label == "kb" else label.split(":", 1)[0]
 
 
+def clean_fixture(ctx: dict, golden: dict) -> None:
+    """Retire this lane's leftovers, then fail loud if the corpus is still not clean."""
+    names = {wf["name"] for wf in golden["workflows"]}
+    swept, errors = T.retire_leftovers(
+        ctx["http"], ctx["token"], USER, min_age_s=0, reason="e2e-intent leftover",
+        match=lambda name: name in names or name.startswith(T.LANE_PREFIX))
+    print(f"    {L.DIM}teardown sweep: retired {len(swept)} leftover(s){L.RESET}")
+    foreign = [f"{w['id']} {w['name']!r}" for w in
+               T.published_by(ctx["http"], ctx["token"], USER)]
+    if errors or foreign:
+        raise SystemExit(f"intent fixture is NOT clean for {USER}: "
+                         f"could not retire {errors}; still published {foreign}")
+
+
 def ensure_workflows(ctx: dict, golden: dict) -> dict[str, str]:
-    """golden workflow id → real published id (created through the teach path)."""
+    """golden workflow id → a FRESH published id (created through the teach path)."""
     mapping: dict[str, str] = {}
     for wf in golden["workflows"]:
-        name = wf["name"].replace("'", "''")
-        found = L.sql(f"SELECT id FROM workflows WHERE tenant_id='{R.TENANT}' AND "
-                      f"name='{name}' AND status='published' AND created_by='{L.OWNER}' "
-                      f"ORDER BY created_at DESC LIMIT 1")
+        report = L.Report()
+        found = R.teach_workflow(ctx, report, record=False, tag="G",
+                                 workflow_name=wf["name"])
         if not found:
-            report = L.Report()
-            found = R.teach_workflow(ctx, report, record=False, tag="G",
-                                     workflow_name=wf["name"])
-            if not found:
-                raise SystemExit(f"could not create workflow {wf['name']!r}: "
-                                 f"{[r.detail for r in report.failed]}")
+            raise SystemExit(f"could not create workflow {wf['name']!r}: "
+                             f"{[r.detail for r in report.failed]}")
         mapping[wf["id"]] = found
         print(f"    {L.DIM}{wf['id']} → {found} ({wf['name']}){L.RESET}")
     return mapping
@@ -76,12 +96,12 @@ def ensure_workflows(ctx: dict, golden: dict) -> dict[str, str]:
 
 def last_event_id(surface: str) -> int:
     return int(L.sql(f"SELECT coalesce(max(id),0) FROM intent_event WHERE "
-                     f"surface='{surface}' AND principal_sub='{L.OWNER}'") or 0)
+                     f"surface='{surface}' AND principal_sub='{USER}'") or 0)
 
 
 def event_after(surface: str, after: int) -> dict | None:
     raw = L.sql(f"SELECT row_to_json(e) FROM intent_event e WHERE surface='{surface}' "
-                f"AND principal_sub='{L.OWNER}' AND id > {after} ORDER BY id DESC LIMIT 1")
+                f"AND principal_sub='{USER}' AND id > {after} ORDER BY id DESC LIMIT 1")
     return json.loads(raw) if raw else None
 
 
@@ -185,14 +205,30 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--door", action="append", choices=list(SURFACE), default=[])
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--golden", default=str(GOLDEN),
+                        help="golden file (same schema; e.g. the held-out set in "
+                             "scripts/e2e/fixtures/intent_heldout/)")
     parser.add_argument("--out", default=str(ROOT / "tmp" / "intent-chat" /
                                               time.strftime("%Y%m%d-%H%M%S")))
     args = parser.parse_args()
     L._assert_sandbox()
-    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    golden_path = Path(args.golden)
+    golden = json.loads(golden_path.read_text(encoding="utf-8"))
     items = golden["items"][: args.limit or None]
-    ctx = {"http": L._client(), "token": L.Session(L.OWNER, L.OWNER_PASSWORD)}
-    mapping = ensure_workflows(ctx, golden)
+    ctx = {"http": L._client(), "token": L.Session(USER, PASSWORD)}
+    ctx["published"] = T.Published(ctx["http"], ctx["token"], reason="e2e-intent lane artefact")
+    print(f"{L.DIM}ingress {L.BASE} · user {USER} · golden {golden_path.name}{L.RESET}")
+    try:
+        clean_fixture(ctx, golden)
+        mapping = ensure_workflows(ctx, golden)
+        return measure(ctx, args, items, mapping)
+    finally:
+        errors = ctx["published"].retire_all()
+        print(f"teardown: retired {len(ctx['published'].ids) - len(errors)}/"
+              f"{len(ctx['published'].ids)} workflow(s) this run published")
+
+
+def measure(ctx: dict, args: argparse.Namespace, items: list, mapping: dict) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     ok = True

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from .config import IntentSettings
 from .labels import END_TURN_LABELS, FALLBACK_LABEL, is_effectful_prefix
@@ -131,6 +131,7 @@ def knn(
 
 def decide(
     top: Sequence[Candidate], settings: IntentSettings, *, question: str = "",
+    names: Mapping[str, str] | None = None,
 ) -> RouterDecision:
     """Pure T0 decision over scored candidates (no DB, no LLM, no clock).
 
@@ -152,6 +153,12 @@ def decide(
         X") ⇒ ``t1`` as well, but as a command (:mod:`.mood`): the noun no longer
         reads as "asks how", so T1 picks the label without overturning the mood;
       * otherwise ⇒ ``route``.
+
+    ``names`` (workflow id → name, the caller's ALLOWED workflows) switches on name
+    grounding (:mod:`.grounding`): a progress question resolves to the workflow it
+    names, or to bare ``status`` when it names none; a COMMAND that names exactly
+    one workflow routes to it (folded tokens, so an unaccented command matches an
+    accented name). Without ``names`` the rules above apply unchanged.
     """
     if not top:
         return RouterDecision(DECISION_FALLBACK, FALLBACK_LABEL, 0.0, 0.0, (),
@@ -162,7 +169,7 @@ def decide(
     if best.sim < settings.tau_route:
         return RouterDecision(DECISION_FALLBACK, FALLBACK_LABEL, best.sim,
                               margin, tuple(top), "below_tau_route")
-    mood_label = _mood_label(best.label, question)
+    mood_label = _mood_label(best.label, question, names)
     if mood_label is not None:
         # Deterministic mood decides between a label and its READ-ONLY sibling before
         # any margin test: a run/status twin pair always sits inside the margin, and
@@ -170,6 +177,14 @@ def decide(
         # the ingress, 2026-10-20). Only non-effectful labels are produced here.
         return RouterDecision(DECISION_ROUTE, mood_label, best.sim, margin,
                               tuple(top), "mood_resolved")
+    grounded = _command_target(question, names, top)
+    if grounded is not None:
+        # A command that names exactly one of the caller's workflows: Context
+        # grounding decides, not the decision tier (which read the unaccented
+        # "chay quy trinh sao ke ngan hang" as a KB question). The gateway still
+        # applies the near-duplicate check and the S5 gate.
+        return RouterDecision(DECISION_ROUTE, grounded, best.sim, margin,
+                              tuple(top), "name_grounded")
     if margin < settings.margin_clarify:
         return RouterDecision(DECISION_T1, best.label, best.sim, margin,
                               tuple(top), "ambiguous")
@@ -197,11 +212,14 @@ def decide(
                           tuple(top))
 
 
-def _mood_label(best_label: str, question: str) -> str | None:
+def _mood_label(best_label: str, question: str,
+                names: Mapping[str, str] | None = None) -> str | None:
     """The read-only label a turn's MOOD selects, or ``None`` (pure, no model).
 
     * asks how far a run has got ("xong chưa", "chạy tới đâu") and the best label
-      is a workflow or its status twin ⇒ ``status:<id>`` (or bare ``status``);
+      is a workflow or its status twin ⇒ ``status:<id>`` (or bare ``status``).
+      With ``names`` the WORKFLOW comes from the turn, not from the neighbour: the
+      one workflow the turn names, else bare ``status`` (the caller's latest runs);
     * asks to CREATE an automation and is not a question ⇒ ``teach``.
     Neither can start anything, so a wrong mood costs a card, never a run.
     """
@@ -211,10 +229,39 @@ def _mood_label(best_label: str, question: str) -> str | None:
 
     family, _, ident = best_label.partition(":")
     if family in ("workflow", "status") and asks_status(question):
+        if names is not None:
+            from .grounding import named_workflow
+
+            named = named_workflow(question, names, prefer=ident or None)
+            return f"status:{named}" if named else "status"
         return f"status:{ident}" if ident else "status"
-    if asks_to_teach(question) and not asks_how(question):
+    from .mood import asks_beyond_topic
+
+    if asks_to_teach(question) and not asks_beyond_topic(question):
+        # The procedure noun is the OBJECT of the creation verb ("thiết lập quy trình
+        # mới …"), so only a marker other than that noun makes it a question.
         return "teach"
     return None
+
+
+def _command_target(question: str, names: Mapping[str, str] | None,
+                    top: Sequence[Candidate] = ()) -> str | None:
+    """``workflow:<id>`` when the turn is a command naming exactly one workflow.
+
+    Only workflows the kNN OFFERED for this turn (``top``) may be grounded — the same
+    "choose within the candidates" rule the decision tier follows. A workflow with no
+    examples (never offered) cannot win on a shared word alone.
+    """
+    if not question or not names:
+        return None
+    from .grounding import is_command, named_workflow
+
+    if not is_command(question):
+        return None
+    offered = {c.label.split(":", 1)[1] for c in top
+               if c.label.startswith(("workflow:", "status:"))}
+    named = named_workflow(question, {w: n for w, n in names.items() if w in offered})
+    return f"workflow:{named}" if named else None
 
 
 def asks_how(question: str) -> bool:

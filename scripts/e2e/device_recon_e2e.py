@@ -45,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 
 import device_e2e_lib as L  # noqa: E402
+import e2e_teardown as T  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "device_recon"
 PREFIX = "e2e-recon-"
@@ -207,7 +208,8 @@ def teach_workflow(ctx: dict, report: L.Report, *, record: bool, tag: str,
                   activated.status_code == 200 and workflow_id.startswith("wf_"),
                   f"HTTP {activated.status_code} {workflow_id or activated.text[:300]}")
     if workflow_id:
-        ctx.setdefault("created", []).append(workflow_id)
+        if "published" in ctx:
+            ctx["published"].add(workflow_id)
         definition = json.loads(L.sql(
             f"SELECT definition_json FROM workflows WHERE id = '{workflow_id}'") or "{}")
         machine = [st for st in definition.get("steps", [])
@@ -226,6 +228,8 @@ def start_run(ctx: dict, workflow_id: str) -> str:
         "execution_options": {"reconciliation_projection": True}}), "POST /runs")
     run_id = str(body.get("run_id") or body.get("id") or (body.get("data") or {}).get("run_id"))
     print(f"    {L.DIM}run_id={run_id}{L.RESET}")
+    if "published" in ctx:
+        ctx["published"].add_run(run_id)     # cancelled at teardown if still live
     return run_id
 
 
@@ -356,6 +360,13 @@ async def main() -> int:
     print(f"{L.DIM}ingress {L.BASE} · realm {L.REALM} · user {USER}{L.RESET}")
     report = L.Report()
     ctx: dict = {"http": L._client(), "token": L.Session(USER, PASSWORD)}
+    ctx["published"] = T.Published(ctx["http"], ctx["token"], reason=f"{PREFIX}lane artefact")
+    # TD-0613: retire what a CRASHED earlier run of this lane left published.
+    swept, errors = T.retire_leftovers(ctx["http"], ctx["token"], USER, q=PREFIX,
+                                       match=lambda name: name.startswith(PREFIX),
+                                       reason=f"{PREFIX}leftover")
+    print(f"{L.DIM}teardown sweep: retired {len(swept)} leftover(s){L.RESET}"
+          + (f" {L.RED}errors: {errors}{L.RESET}" if errors else ""))
     chosen = [(n, f) for n, f in SCENARIOS if not args.only or n in args.only or n == "T"]
     try:
         for name, scenario in chosen:
@@ -366,13 +377,12 @@ async def main() -> int:
                 if name == "T":
                     break
     finally:
-        # Retire what this run published (deprecate = leaves ``published``), so the
-        # lane's workflows never join the user's intent candidates (they did once and
-        # stole routes from the intent golden).
-        for workflow_id in ctx.get("created", []):
-            ctx["http"].post(f"/workflows/{workflow_id}/deprecate",
-                             headers=ctx["token"].headers,
-                             json={"reason": f"{PREFIX}lane artefact"})
+        # Retire what this run published (shared teardown, TD-0613), so the lane's
+        # workflows never join the user's intent candidates (they did once and stole
+        # routes from the intent golden). A failed retire is a failed check.
+        errors = ctx["published"].retire_all()
+        report.record("teardown: mọi quy trình lane đã publish đều được thu hồi",
+                      not errors, f"{len(ctx['published'].ids)} id; {errors or 'ok'}")
         machine = ctx.get("machine")
         if machine is not None:
             await machine.close()

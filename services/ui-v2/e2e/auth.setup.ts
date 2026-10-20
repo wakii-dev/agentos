@@ -6,9 +6,9 @@ import { AUTH_STATE, USERS } from "./helpers/kb";
  * `storageState` cho các scenario dùng lại — spec kb-policy-chatbot T-9.
  *
  * Vì sao đi qua UI chứ không gọi API: `/login` là một phần của luồng cần kiểm
- * (ui-v2 giữ bearer trong `localStorage["agentos-v2.token"]`, xem
- * `src/lib/authToken.ts`), nên đăng nhập bằng form đảm bảo key/format token
- * đúng thứ app thật đọc — seed tay sẽ xanh cả khi trang login hỏng.
+ * (T-36: phiên là cookie `HttpOnly` của BFF + cookie CSRF, xem `src/lib/http.ts`),
+ * nên đăng nhập bằng form đảm bảo đúng phiên app thật dùng — seed tay sẽ xanh cả
+ * khi trang login hỏng. API trong test gọi qua `helpers/api.ts::apiCall`.
  */
 async function login(page: Page, username: string, password: string, statePath: string) {
   await page.goto("/login");
@@ -16,7 +16,7 @@ async function login(page: Page, username: string, password: string, statePath: 
   await page.getByLabel("Mật khẩu").fill(password);
   await page.getByRole("button", { name: "Đăng nhập" }).click();
 
-  // Điều hướng xong ⇒ token đã nằm trong localStorage (App.RequireAuth cho qua).
+  // Điều hướng xong ⇒ phiên cookie đã có (App.RequireAuth cho qua).
   await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
   await expect(page.getByRole("navigation", { name: "Điều hướng chính" })).toBeVisible();
 

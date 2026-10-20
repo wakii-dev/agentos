@@ -21,6 +21,7 @@
  * của ai). File mẫu là CSV TỔNG HỢP sinh tại chỗ, không lấy từ dữ liệu khách hàng.
  */
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { apiCall, laneMarkerAgeMs, retireWorkflows } from "./helpers/api";
 import { AUTH_STATE } from "./helpers/kb";
 
 /** Một lượt hội thoại = một (hoặc nhiều) lượt LLM thật + vòng gọi công cụ. */
@@ -172,6 +173,15 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
   });
 
   test.afterAll(async () => {
+    // TD-0613: thu hồi quy trình lần chạy này đã kích hoạt (và phần lần chạy trước bỏ
+    // lại > 1 giờ) ⇒ không còn là ứng viên định tuyến ý định của người đăng nhập.
+    if (page) {
+      const errors = await retireWorkflows(page, "e2e-ui-", (name) => {
+        const age = laneMarkerAgeMs(name, "e2e-ui-");
+        return name.startsWith(MARKER) || (age !== null && age > 3_600_000);
+      });
+      expect(errors, errors.join("; ")).toEqual([]);
+    }
     await page?.context().close();
   });
 
@@ -441,47 +451,6 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
 });
 
 // ── O-3 · nhân viên số có người được giao ────────────────────────────────────
-
-/**
- * Gọi API của core **từ trong trình duyệt**, không qua `context.request`.
- *
- * Vì sao: `agentos.test` CỐ Ý không nằm trong `/etc/hosts` (bootstrap không dùng
- * `sudo`), nên lane này ghim host bằng `--host-resolver-rules` của Chromium —
- * một cờ chỉ áp cho network stack của trình duyệt. `context.request` chạy ở phía
- * Node nên nó sẽ `ENOTFOUND agentos.test`. Chạy `fetch` trong trang vừa giải
- * đúng host, vừa dùng CHÍNH phiên cookie + CSRF double-submit mà app thật dùng
- * (`src/lib/http.ts`) — nên nó kiểm cả đường đi thật, không mint credential riêng.
- */
-async function apiCall<T>(
-  page: Page, path: string, init: { method?: string; body?: unknown } = {},
-): Promise<{ status: number; body: T | null; text: string }> {
-  return page.evaluate(
-    async ({ path: p, method, body }) => {
-      const csrf = document.cookie
-        .split("; ")
-        .map((pair) => pair.split("="))
-        .find(([name]) => name === "__Host-agentos_csrf" || name === "agentos_csrf")?.[1];
-      const res = await fetch(`/bff/api${p}`, {
-        method,
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf) } : {}),
-        },
-        ...(body === null ? {} : { body: JSON.stringify(body) }),
-      });
-      const text = await res.text();
-      let parsed: unknown = null;
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = null;
-      }
-      return { status: res.status, body: parsed, text };
-    },
-    { path, method: init.method ?? "GET", body: init.body ?? null },
-  ) as Promise<{ status: number; body: T | null; text: string }>;
-}
 
 test.describe.serial("O-3 · giao và thu hồi người được giao của nhân viên số", () => {
   /**

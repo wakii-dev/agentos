@@ -101,6 +101,10 @@ class AllowedLabels:
     titles: dict[str, str] = field(default_factory=dict)
     #: families that hit :data:`MAX_PER_FAMILY`.
     capped: tuple[str, ...] = ()
+    #: workflow id → its NAME (no description), for name grounding
+    #: (:mod:`.grounding`): which workflow a turn names, and which names are
+    #: near-duplicates (TD-0614).
+    names: dict[str, str] = field(default_factory=dict)
 
     def __contains__(self, label: object) -> bool:
         return label in self.labels
@@ -183,6 +187,7 @@ def allowed_labels(
     workflow_params = {**params,
                        **assignment_params(conn, principal, tenant_id=tenant_id)}
 
+    names: dict[str, str] = {}
     workflows = _rows(conn, _workflow_sql(), workflow_params)
     if len(workflows) > MAX_PER_FAMILY:
         capped.append("workflow")
@@ -193,6 +198,8 @@ def allowed_labels(
         if description:
             title = f"{title} — {str(description)[:120]}"
         pairs.append((f"workflow:{wid}", title))
+        if name:
+            names[str(wid)] = str(name)
         # Same RBAC row, read-only twin: "how far has it got" (spec
         # tax-reconciliation-onboarding R-1). Derived HERE so a workflow the caller
         # may not run cannot even be asked about — one rule, not a second query.
@@ -216,7 +223,7 @@ def allowed_labels(
 
     titles = dict(pairs)
     return AllowedLabels(labels=tuple(titles), titles=titles,
-                         capped=tuple(capped))
+                         capped=tuple(capped), names=names)
 
 
 _BARE_TITLES: dict[str, str] = {

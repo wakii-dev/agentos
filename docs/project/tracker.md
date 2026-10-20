@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | **S1-b** intent: hỏi lại khi tên quy trình gần trùng, grounding không dấu; lane E2E tự dọn — golden 1.000, held-out mù 0.927 (TD-0618) | kb 15/15 · device_recon 25/25 · 401 test intent |
 | 2026-10-20 | **S1-e** test đỏ có sẵn: vòng import config, rò harness, lệch format report — suite PG 98 → 76 ID đỏ (TD-0193/0203/0551; còn lại TD-0617) | `overnight-debt-burndown-s1-e.md` |
 | 2026-10-20 | **S2-4** ui-v2/bff/tài liệu: ratchet token FE vào check:fe, 6 dòng Done, nâng React + react-query, guide thêm Thiết bị/Nhân viên số | vitest 597 · bff 142 |
 | 2026-10-20 | **S2-3** hạ tầng/script/contract: 20 dòng Done, deploy-fast hết exit 143, cổng assert-real-llm, ratchet token FE + psycopg thô | scripts/ci/tests 390 passed (1 đỏ do file đang sửa của agent khác) |

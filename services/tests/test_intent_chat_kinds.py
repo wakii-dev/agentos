@@ -243,7 +243,10 @@ def test_run_command_with_procedure_noun_routes_to_the_workflow(intent_db, monke
                             monkeypatch, choose=f"workflow:{WF}", noul=0.0)
     assert outcome.plan.kind == "run_workflow"
     assert outcome.plan.target == f"workflow:{WF}"
-    assert calls == {"choose": 1, "noul": 0}   # no mood veto on a command
+    # No mood veto on a command. The decision tier is no longer consulted either:
+    # the command names exactly one allowed workflow, so name grounding routes it
+    # (``router._command_target``, overnight-debt-burndown S1).
+    assert calls == {"choose": 0, "noul": 0}
 
 
 def test_how_question_about_the_procedure_stays_kb(intent_db, monkeypatch):

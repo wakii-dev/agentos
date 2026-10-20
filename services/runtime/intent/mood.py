@@ -69,6 +69,24 @@ STATUS_MARKERS: tuple[str, ...] = (
     "trang thai", "buoc may",
 )
 
+#: Folded CREATION verbs and the automation nouns they take as object: "tạo giúp chị
+#: một quy trình …", "thiết lập quy trình mới …", "tạo automation …". A verb of this
+#: class within a few words of such a noun asks for something NEW (teach). Classes,
+#: not phrases: the fixed ``TEACH_MARKERS`` missed every word order but one.
+CREATE_VERBS: tuple[str, ...] = ("tao", "them", "thiet lap", "xay dung", "cai dat")
+AUTOMATION_NOUNS: tuple[str, ...] = (
+    "quy trinh", "viec tu dong", "tu dong", "automation", "workflow", "nhan vien so", "bot",
+)
+_CREATE_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(v) for v in CREATE_VERBS) + r")\b(?:\s+\w+){0,4}?\s+"
+    r"(?:" + "|".join(re.escape(n) for n in AUTOMATION_NOUNS) + r")\b")
+
+#: Run-progress frames beyond ``STATUS_MARKERS``: "lần chạy …" asked as a question,
+#: and "đang (ở/chạy/tới) bước …" (which step it is on now). "bước" alone is not one:
+#: "gồm những bước gì" asks about the procedure.
+_RUN_NOUN_RE = re.compile(r"\blan chay\b")
+_AT_STEP_RE = re.compile(r"\bdang (?:o |chay |toi |den )?buoc\b")
+
 _TEACH_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in TEACH_MARKERS) + r")\b")
 _STATUS_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in STATUS_MARKERS) + r")\b")
 _TOPIC_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in TOPIC_NOUNS) + r")\b")
@@ -87,9 +105,10 @@ def _has_marker(text: str) -> bool:
     return asks_for_information(text)
 
 
-def leads_with_imperative(text: str) -> bool:
-    """``True`` when the folded turn opens with a command verb (after politeness)."""
+def strip_leads(text: str) -> str:
+    """The folded turn with leading politeness removed ("em ơi giúp em chạy …")."""
     rest = re.sub(r"[^\w\s]", " ", _fold(text)).strip()
+    rest = re.sub(r"\s+", " ", rest)
     changed = True
     while changed and rest:
         changed = False
@@ -98,7 +117,12 @@ def leads_with_imperative(text: str) -> bool:
                 rest = rest[len(lead):].strip()
                 changed = True
                 break
-    return bool(_HEAD_RE.match(rest))
+    return rest
+
+
+def leads_with_imperative(text: str) -> bool:
+    """``True`` when the folded turn opens with a command verb (after politeness)."""
+    return bool(_HEAD_RE.match(strip_leads(text)))
 
 
 def imperative_over_topic(text: str) -> bool:
@@ -113,7 +137,15 @@ def imperative_over_topic(text: str) -> bool:
 
 def asks_to_teach(text: str) -> bool:
     """``True`` when the turn asks to CREATE / teach an automation."""
-    return bool(_TEACH_RE.search(re.sub(r"[^\w\s]", " ", _fold(text))))
+    folded = re.sub(r"[^\w\s]", " ", _fold(text))
+    folded = re.sub(r"\s+", " ", folded)
+    return bool(_TEACH_RE.search(folded) or _CREATE_RE.search(folded))
+
+
+def asks_beyond_topic(text: str) -> bool:
+    """``True`` when the turn carries an informational marker OTHER than a procedure
+    noun — the noun is the OBJECT of a create/run verb, not a question."""
+    return _has_marker(_TOPIC_RE.sub(" ", _fold(text)))
 
 
 #: The Vietnamese "has it happened yet?" frame: "đã <verb> … chưa".
@@ -122,8 +154,12 @@ _DONE_YET_RE = re.compile(r"\bda\b.*\bchua\b")
 
 def asks_status(text: str) -> bool:
     """``True`` when the turn asks how far a run has got (read-only)."""
-    folded = re.sub(r"[^\w\s]", " ", _fold(text))
-    return bool(_STATUS_RE.search(folded) or _DONE_YET_RE.search(folded))
+    from .grounding import is_question
+
+    folded = re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", _fold(text)))
+    return bool(_STATUS_RE.search(folded) or _DONE_YET_RE.search(folded)
+                or _AT_STEP_RE.search(folded)
+                or (_RUN_NOUN_RE.search(folded) and is_question(text)))
 
 
 def asks_how(text: str) -> bool:
@@ -139,6 +175,8 @@ def asks_how(text: str) -> bool:
 
 
 __all__ = [
-    "IMPERATIVE_HEADS", "STATUS_MARKERS", "TEACH_MARKERS", "TOPIC_NOUNS", "asks_how",
+    "AUTOMATION_NOUNS", "CREATE_VERBS", "IMPERATIVE_HEADS", "STATUS_MARKERS",
+    "TEACH_MARKERS", "TOPIC_NOUNS", "asks_beyond_topic", "asks_how",
     "asks_status", "asks_to_teach", "imperative_over_topic", "leads_with_imperative",
+    "strip_leads",
 ]
