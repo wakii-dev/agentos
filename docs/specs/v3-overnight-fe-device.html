@@ -18,10 +18,11 @@
 </head>
 <body>
 <h1>Spec — <code>v3-overnight-fe-device</code></h1>
-<p class="muted">Owner: KhoiPD@fpt.com (B kiêm A) · Nhánh: <code>feat/v3-overnight-fe-device</code> (cắt từ <code>ci</code>, đã mang commit TD-0579 <code>e3dfdac</code>) · Trạng thái: <b>chờ <code>approve spec v3-overnight-fe-device</code></b></p>
+<p class="muted">Owner: KhoiPD@fpt.com (B kiêm A) · Nhánh: <code>feat/v3-overnight-fe-device</code> (rebase lên <code>origin/ci</code> 2026-10-20; commit TD-0579 nay là <code>aa9dac9</code>) · Trạng thái: <b>đã duyệt 2026-10-19 · Stage 0–3A xong · Stage 4 đang chạy · R-4 ❌</b></p>
 
 <h2>Changelog</h2>
 <ul>
+  <li><b>2026-10-20</b> — Stage 4: rebase lên <code>origin/ci</code> (bỏ 2 commit MR !3 bản cũ đã merge dưới SHA khác); senior review Pass 1; terminate 91 workflow cũ kẹt retry <code>edge_dispatch</code> trên cụm <code>agentos</code> (B đồng ý). <b>R-4 không có task trong DAG ⇒ ❌, tách làm sau (B quyết 2026-10-20)</b>. Số "hiện 1/4" của R-6 lạc hậu ⇒ thay bằng số đo Stage 4.</li>
   <li><b>2026-10-19</b> — Tạo spec. Gom scope đêm từ 2 audit read-only (sub-agent, model mạnh nhất, đã chạy test thật) + tracker §5 + handoff §6. Quyết định B: A1=c, A2=làm, A3=giữ skill picker chọn-qua-chat, B4=làm đủ, B5=được push, B6=nhánh mới từ ci, C=cụm/PG tự do, D=không đụng Chrome-thật/prod/GPU/ký số/SSO.</li>
 </ul>
 
@@ -42,9 +43,9 @@
 <tr><td>R-1</td><td>Đồng bộ tài liệu với code thật</td><td>tracker/README/spec không còn ghi sai trạng thái khối đã xong</td></tr>
 <tr><td>R-2</td><td>Màn "Thiết bị" trên Portal: liên kết máy mới + cấp quyền thư mục + thu hồi</td><td>người dùng tự liên kết/grant/thu hồi máy qua UI, không cần CLI</td></tr>
 <tr><td>R-3</td><td>Worker lifecycle trên /workforce: tạo / chuyển / lưu trữ nhân viên số</td><td>quản trị tạo-sửa nhân viên số qua UI (BE endpoint đã có)</td></tr>
-<tr><td>R-4</td><td>Chọn kỹ năng khi tạo quy trình — <b>qua chat</b> (không dựng op-chain editor)</td><td>người dùng chọn kỹ năng bằng lời trong luồng Dạy việc</td></tr>
+<tr><td>R-4</td><td>Chọn kỹ năng khi tạo quy trình — <b>qua chat</b> (không dựng op-chain editor)</td><td>người dùng chọn kỹ năng bằng lời trong luồng Dạy việc · <b>❌ chưa làm</b> — DAG không có task cho R-4 (T-27 picker); B quyết 2026-10-20: tách làm sau (OQ-R4)</td></tr>
 <tr><td>R-5</td><td>Wizard về MỘT SoT (INV-1): gom state <code>WizardFlow</code> vào <code>teachReducer</code>; xoá <code>WizardEntry.tsx</code> dead code</td><td>không còn state song song; resume + stale-reset vẫn đúng</td></tr>
-<tr><td>R-6</td><td>G-5: đóng grounding (A1=c) — ground bước kiểm tra tất định <b>VÀ</b> đưa <code>contract_validate</code> vào vòng chat</td><td>kích hoạt sau sửa-bằng-lời đạt 4/4 (hiện 1/4)</td></tr>
+<tr><td>R-6</td><td>G-5: đóng grounding (A1=c) — ground bước kiểm tra tất định <b>VÀ</b> đưa <code>contract_validate</code> vào vòng chat</td><td>kích hoạt sau sửa-bằng-lời đạt 4/4 (trước đợt này: 5/5 theo TD-0554 — số "1/4" cũ là trước <code>v3-stage3-unblock</code>; số đo sau R-6: xem TO-4)</td></tr>
 <tr><td>R-7</td><td>Mọi thay đổi đồng bộ tài liệu trong cùng commit (rule §1 bước 10)</td><td>không để gap code↔docs</td></tr>
 </table>
 
@@ -90,7 +91,7 @@
 <tr><td>TO-1C ✅</td><td>1</td><td>Xoá <code>WizardEntry.tsx</code> dead code + ref</td><td><code>components/wizard/WizardEntry.tsx</code> (xoá), test liên quan</td><td>vitest xanh; grep 0 import <code>WizardEntry</code></td></tr>
 <tr><td>TO-2A ✅</td><td>2</td><td>Gom state wizard vào <code>teachReducer</code> (INV-1); bỏ <code>useState</code> song song + heuristic resume</td><td><code>components/wizard/WizardFlow.tsx</code>, <code>Step3BuildTrial.tsx</code>, <code>teach/teachReducer.ts</code>, <code>wizardResume.ts</code></td><td>WizardFlow/Step3 fold xong (grep 0 draft useState); tsc/lint 0, vitest 55/551. Lane teach cần redeploy → Stage 4. Mảnh còn lại TeachActivatePanel = TD-0583.</td></tr>
 <tr><td>TO-3A ✅</td><td>3</td><td>G-5: ground bước kiểm tra tất định + đưa <code>contract_validate</code> vào vòng chat</td><td><code>services/runtime/ai/_synth_params.py</code> (+ tách <code>_op_columns.py</code>, <code>_op_check_refusal.py</code>), <code>chat_worker*.py</code>, <code>_chat_contract_feedback.py</code></td><td>Đóng 2 lỗ silent-wrong (ngưỡng áp-vào-hư-không ⇒ cổng chặn <code>NEEDS_REFINEMENT</code>; verdict tới CẢ user). Đỏ-khi-gỡ 4/4 nhóm; 157 test xanh. Nửa phụ-thuộc-model (lane teach) → Stage 4 (deploy + model thật). TD-0584..0587 ghi phần cố ý chưa làm.</td></tr>
-<tr><td>TO-4</td><td>4</td><td>E2E hồi quy (gồm lane extension E2E 17/17 làm gate) + senior review (model mạnh nhất, 0 P0–P1) + đồng bộ tracker/spec/ledger + commit từng stage + push</td><td>docs sync + commits</td><td><code>make e2e-local-quick</code> + lane teach/parity/device xanh; scan CLEAN</td></tr>
+<tr><td>TO-4 ✅</td><td>4</td><td>E2E hồi quy (gồm lane extension E2E 17/17 làm gate) + senior review (model mạnh nhất, 0 P0–P1) + đồng bộ tracker/spec/ledger + commit từng stage + push</td><td>docs sync + commits</td><td><b>TO-4 ✅</b> — E2E qua ingress kind (2026-10-20): device2 (extension) <b>17/17</b> · parity <b>20/20</b> · teach (model thật) <b>19/19</b> · golden2 <b>50/50</b> · device1 <b>48/48</b> · teach_byot <b>25/25</b> (sau khi terminate 91 run kẹt, TD-0596; o3e chập chờn 1/3, TD-0597) · senior review Pass 1: 0 P0–P1 còn lại · FE vitest 556/556, tsc 0 · test PG: nhánh 13.002 passed · 130 đỏ = <b>trùng khít</b> 130 đỏ của baseline <code>origin/ci</code> (0 net-new, 0 fixed); container <code>agentos-test-pg</code> :5434, 6 chunk <code>-n 4</code>, 2026-10-20 · còn: scan + commit + MR (merge = B) · R-4 ❌ (OQ-R4)</td></tr>
 </table>
 
 <h2>Verification</h2>
@@ -112,6 +113,7 @@
 <tr><td>OQ-B5</td><td>Được push?</td><td><b>Có</b> — push nhánh feature (không push protected)</td></tr>
 <tr><td>OQ-B6</td><td>Nhánh?</td><td>Nhánh mới từ <code>ci</code> — <code>feat/v3-overnight-fe-device</code></td></tr>
 <tr><td>OQ-C7/8</td><td>Cụm kind + PG?</td><td><b>Tự do</b> dùng suốt đêm</td></tr>
+<tr><td>OQ-R4</td><td>R-4 không có task trong DAG — làm đêm nay hay tách?</td><td><b>Tách làm sau</b> (2026-10-20) — MR ghi rõ R-4 ❌; cần spec/lát riêng cho picker kỹ năng qua chat (T-27)</td></tr>
 <tr><td>OQ-D9</td><td>Không đụng?</td><td>Chrome-thật/native-messaging, prod/staging/GPU, ký số Cowork, SSO — <b>không đụng</b></td></tr>
 </table>
 <p class="muted">Extension E2E: lane tự động đã 17/17 → đưa vào Stage 4 làm <b>gate hồi quy</b>, không phải việc phát triển mới. Chặng Chrome-thật thuộc OQ-D9 (không đụng).</p>
@@ -127,6 +129,8 @@
 <p class="muted">(append-only — mỗi pass thêm "Pass N — YYYY-MM-DD")</p>
 <ul>
   <li><b>Pass 0 — 2026-10-19</b> — B (KhoiPD, kiêm A) duyệt qua prompt <code>approve spec v3-overnight-fe-device</code>. Ủy quyền chạy autonomous theo DAG. Quyết định OQ-A1..D9 đã phản ánh ở §Open Questions.</li>
+  <li><b>Pass 1 — 2026-10-20</b> — Senior review TO-4 (diff <code>origin/ci...HEAD</code>, 5 commit). Đã vá: <b>[P1]</b> <code>teachReducer</code> chốt bước biểu mẫu ở lần <code>HYDRATE</code> đầu ⇒ "Xem chi tiết" mở ở bước cũ khi hội thoại đã dựng đội và <code>WizardFlow</code> ghi <code>phase</code> lùi (R-5) — nay chỉ <code>STEP_CHANGED</code>/<code>ACTIVATED</code> chốt bước (<code>stepPinned</code>); <b>[P1]</b> chuyển nhân viên số "Riêng tôi" ⇒ refetch hồ sơ 404 biến thành công thành màn lỗi (R-3) — nay đặt hồ sơ từ response <code>_written</code>; <b>[P2]</b> TD-0581 <code>Modal</code> giành focus — sửa tận gốc, bỏ workaround ở consumer; <b>[P3]</b> chỉ máy <code>active</code> mới có "Cấp quyền thư mục". Mỗi bản vá có test đỏ-khi-gỡ. Ghi sổ TD-0588…TD-0595. Còn ❌: <b>R-4</b> không có task trong DAG (không gì trên nhánh hiện thực); <b>TO-4</b> E2E kind + lane teach/parity/device + extension 17/17 chưa chạy; R-6 "hiện 1/4" trong §Requirements là số lạc hậu (handoff 3A §1).</li>
+  <li><b>Pass 2 — 2026-10-20</b> — Kết quả Stage 4 sau Pass 1: rebase lên <code>origin/ci</code> (5 commit, không conflict), deploy api/worker/ui-v2/bff, ui-v2 deploy lại sau bản vá review. E2E qua ingress: device2 17/17 · parity 20/20 · teach 19/19 · golden2 50/50 · device1 48/48 · teach_byot 25/25. Lần chạy đầu golden2 31/50, teach_byot 5/13, device1 27/33 do <b>91 run cũ kẹt retry <code>edge_dispatch</code></b> chiếm slot activity — đã terminate 91 run (B đồng ý) ⇒ TD-0596 (P1, Open); o3e chập chờn 1/3 ⇒ TD-0597 (P3). Số "hiện 1/4" của R-6 thay bằng số đo này. <b>R-4 ❌</b> tách làm sau (OQ-R4, B quyết). Test PG: nhánh 13.002 passed · 130 đỏ = <b>trùng khít</b> 130 đỏ của baseline <code>origin/ci</code> (0 net-new, 0 fixed); container <code>agentos-test-pg</code> :5434, 6 chunk <code>-n 4</code>, 2026-10-20. Còn: scan CLEAN + commit + MR (merge = B); RAI checklist trước mọi deploy ngoài kind (ADR-0071).</li>
 </ul>
 </body>
 </html>
