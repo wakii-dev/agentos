@@ -39,7 +39,7 @@ services/runtime/specs/expr_engine.py	500	1062
 services/runtime/specs/interpreter.py	500	748
 services/runtime/store.py	500	956
 services/runtime/worker.py	500	717
-services/runtime/workflow.py	500	2547
+services/runtime/workflow.py	500	2561
 services/tests/conftest.py	800	1270
 services/tests/test_api_fetch.py	800	1144
 services/tests/test_chat_worker.py	800	857

@@ -142,7 +142,7 @@
 <tr><td>DE-1</td><td>O-7 spike trên máy thật (song song với các lát dưới, chặn phát hành pilot không chặn dev)</td><td>⬜ chưa chạy trong lượt này</td></tr>
 <tr><td>DE-2</td><td>O-1: <code>routes_devices.py</code> + Edge Gateway WSS + màn Thiết bị (Portal) + "Liên kết máy" (Cowork)</td><td>🟡 API + gateway + Cowork ✅ (E2E 1 37/37); màn Thiết bị trên Portal chưa có</td></tr>
 <tr><td>DE-3</td><td>O-2: extension ghi thao tác + native messaging + lưu recording</td><td>🟡 extension ghi/replay ✅ (E2E 2 17/17); chặng native-messaging chưa E2E tự động</td></tr>
-<tr><td>DE-4</td><td>O-3 + O-4: placement=device, dispatch, replay trong phiên người dùng, presigned, awaiting_login</td><td>🟡 dispatch/replay/presigned ✅ server-side; tải tệp trên máy thật chặn ở cổng ghi (OQ-3)</td></tr>
+<tr><td>DE-4</td><td>O-3 + O-4: placement=device, dispatch, replay trong phiên người dùng, presigned, awaiting_login</td><td>✅ server-side (dispatch/replay/presigned/awaiting_login); tải tệp trên máy: cổng ghi đã thông theo grant (OQ-3 chốt b); còn xác nhận E2E trên máy thật (DE-1)</td></tr>
 <tr><td>DE-5</td><td>O-5 + O-6: lịch chạy với bước máy, grant thư mục, audit, revoke</td><td>✅ E2E 1: lịch có bước máy, grant thư mục, audit, revoke</td></tr>
 <tr><td>DE-6</td><td>E2E toàn bộ trên máy thật + senior review + scan + tracker</td><td>🟡 review 2 vùng xong (device, cowork); còn OQ-3 + E2E máy thật</td></tr></table></section>
 
@@ -153,7 +153,7 @@
 <section class="card"><table><tr><th>ID</th><th>Câu hỏi</th><th>Đang chạy theo</th></tr>
 <tr><td>OQ-1</td><td>Portal nào đi đầu cho bước máy (CQT, hoá đơn điện tử, ngân hàng)?</td><td>CQT (tải bảng kê) theo yêu cầu B</td></tr>
 <tr><td>OQ-2</td><td>Chế độ A (profile trình duyệt riêng) có cần trong lần này?</td><td>chỉ chế độ B (phiên đang dùng)</td></tr>
-<tr><td>OQ-3</td><td><b>[cần B, P1]</b> Job trình duyệt có tải tệp luôn mang <code>download_dir</code> ⇒ effect ghi ⇒ enforcer <code>Ask</code>/<code>Deny</code>, mà runtime chưa có nhánh Ask ⇒ không tới presigned trên máy thật</td><td>đã ghim bằng test <code>runtime.rs::a_downloading_browser_job_currently_stops_at_the_write_gate</code>; chọn (a) nối vòng xin duyệt hay (b) move vào thư mục đã cấp là ghi được phép theo grant</td></tr>
+<tr><td>OQ-3</td><td><b>[ĐÃ CHỐT — B chọn (b), 2026-10-19]</b> Job trình duyệt tải tệp mang <code>download_dir</code>: <b>move vào thư mục đã cấp = ghi được phép theo grant</b> (không nối vòng xin duyệt). Đã làm trong code: <code>policy_pack.py:43,181</code> emit <code>write_effects="grant"</code>; test ghim đổi thành <code>runtime.rs:1060 a_downloading_browser_job_reaches_the_browser_when_the_folder_is_granted</code> (review 2026-10-18, TD-0499/TD-0543). Spec trước lạc hậu so với code.</td><td>Đóng. Còn: E2E trên máy thật (DE-1/DE-6, kiểm tay).</td></tr>
 <tr><td>OQ-4</td><td><b>[cần B]</b> Presence fail-closed + bắt client backoff-jitter, hay cho bỏ N nhịp presence; kind có hạ <code>replicaCount</code> gateway về 1; giữ cả <code>scope=tenant</code> lẫn <code>user_sub</code> ở <code>GET /devices</code>?</td><td>giữ fail-closed, replica 2, giữ cả hai — <code>docs/_handoff/v3-stage2-review-device.md</code></td></tr>
 <tr><td>OQ-5</td><td><b>[cần B]</b> Supervisor ack <code>seq</code> trước khi chạy job (job + tracker chỉ trong bộ nhớ) ⇒ crash giữa chừng mất job tới <code>timeout_at</code></td><td>giữ; đổi ngữ nghĩa ack chạm hợp đồng gateway</td></tr></table></section>
 

@@ -317,7 +317,8 @@ def test_the_generated_predicate_is_accepted_by_the_expression_engine():
     from services.runtime.operations._predicate import strip_expr_prefix
     from services.runtime.specs.expr_engine import ExprError, check_bool_expr
 
-    predicate = detect_predicate_from_rule(AMOUNT_DIFF_RULE, ["ref", "_match"])
+    predicate = detect_predicate_from_rule(
+        AMOUNT_DIFF_RULE, ["ref", "so_tien_left", "so_tien_right", "_match"])
     check_bool_expr(strip_expr_prefix(predicate))
     with pytest.raises(ExprError):
         check_bool_expr("_match != 'match'")
@@ -346,7 +347,12 @@ def test_a_role_other_than_amount_diff_names_a_real_column():
 
 
 def test_several_rules_become_several_checks_deduped_by_predicate():
-    columns = ["ref", "so_tien", "so_luong", "_match"]
+    # A REAL reconcile output: a column both sides carry comes back as the suffixed pair
+    # (``so_tien_left``/``so_tien_right``), a one-sided column keeps its bare name. Written
+    # this way because an ``amount_diff`` reading now REQUIRES that the reconcile really
+    # compared an amount (R-6) — a bare ``so_tien`` beside ``_match`` is a shape no reconcile
+    # can emit.
+    columns = ["ref", "so_tien_left", "so_tien_right", "so_luong", "_match"]
     rules = [
         AMOUNT_DIFF_RULE,
         {"check": {"column_role": "amount", "op": "gt", "value": 5000}},
@@ -355,7 +361,7 @@ def test_several_rules_become_several_checks_deduped_by_predicate():
     ]
     assert [c["id"] for c in detect_checks_from_rules(rules, columns)] == ["chk_1", "chk_2"]
     assert [c["predicate"] for c in detect_checks_from_rules(rules, columns)] == [
-        "expr: col['_match'] != 'match'", "expr: col['so_tien'] > 5000"]
+        "expr: col['_match'] != 'match'", "expr: col['so_tien_left'] > 5000"]
 
 
 def test_columns_after_op_states_the_reconcile_output_exactly():

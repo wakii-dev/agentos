@@ -493,11 +493,21 @@ async fn post_token(
         .map_err(|_| AuthError::Token("decode".into()))?;
     Ok(Tokens {
         username: unverified_claim(&payload.access_token, "preferred_username"),
-        subject: unverified_claim(&payload.access_token, "sub"),
+        subject: owner_identity(&payload.access_token),
         access: Secret::new(payload.access_token),
         refresh: payload.refresh_token.map(Secret::new),
         expires_in: payload.expires_in,
     })
+}
+
+/// The identity the server keys this person on: `preferred_username`, falling back
+/// to `sub` — byte-for-byte `services/api/auth.py` (`Principal.username`). It is what
+/// `edge_devices.user_sub` and a policy pack's `scope.user_sub` hold, so the
+/// enrolment proof (`pairing_token || owner`) and the pack scope check must use it;
+/// signing over the Keycloak `sub` UUID made every real enrolment a 403.
+fn owner_identity(access_token: &str) -> Option<String> {
+    unverified_claim(access_token, "preferred_username")
+        .or_else(|| unverified_claim(access_token, "sub"))
 }
 
 /// Reads a string claim out of a JWT **without verifying the signature**.
@@ -773,11 +783,14 @@ mod tests {
             unverified_claim(&token, "preferred_username").as_deref(),
             Some("finance.lead")
         );
-        // The subject is read the same way, for the enrolment proof.
-        assert_eq!(
-            unverified_claim(&token, "sub").as_deref(),
-            Some("f1d2c3b4-a596-4c7d-8e9f-0a1b2c3d4e5f")
+        // The owner identity (enrolment proof, policy-pack scope) is the username,
+        // exactly as the server's Principal.username — never the `sub` UUID.
+        assert_eq!(owner_identity(&token).as_deref(), Some("finance.lead"));
+        let only_sub = format!(
+            "eyJhbGciOiJSUzI1NiJ9.{}.sig",
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(br#"{"sub":"svc-1"}"#)
         );
+        assert_eq!(owner_identity(&only_sub).as_deref(), Some("svc-1"));
         assert_eq!(unverified_claim(&token, "missing_claim"), None);
         assert_eq!(unverified_claim("not-a-jwt", "sub"), None);
         assert_eq!(unverified_claim("a.!!!.c", "sub"), None);

@@ -1,9 +1,11 @@
 # RAI Cowork — host (Tauri 2)
 
-Vỏ máy trạm của AgentOS: host Rust + WebView, chạy trên máy nhân viên. **Đây là
-khung (T-35)** — build được, test được, chưa có tính năng. Năng lực thật nằm ở
-T-8 (shell đầy đủ: pairing, keychain, updater, overlay duyệt), T-9 (extension +
-native messaging), T-43 (mobile).
+Vỏ máy trạm của AgentOS: host Rust + WebView, chạy trên máy nhân viên.
+**Trạng thái (2026-10-19): có tính năng, có test** — `cargo test --offline` →
+**282 passed** (1 ignored: `golden2_host_e2e` cần cụm kind sống). 22 module gồm
+`device`, `edge`, `enforcer`, `jobs`, `runtime`, `supervisor`, `native`, `bridge`,
+`journal`, `policy`, `keychain`, `updater`. Còn: tray + màn liên kết máy trên UI
+(T-8 🟡), và E2E chặng native-messaging với Chrome thật (kiểm tay).
 
 Quyết định nền: [ADR-0059](../../docs/roadmap/decisions/0059-rai-cowork-client-shell-runtime-reuse.md)
 (Tauri 2, không sidecar Python) · [ADR-0066](../../docs/roadmap/decisions/0066-device-link-edge-gateway-pairing-clean-room.md)

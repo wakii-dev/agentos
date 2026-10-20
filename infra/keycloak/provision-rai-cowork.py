@@ -46,6 +46,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from _client_scopes import resolve_scopes, sync_client_scopes  # sibling module (script dir on sys.path)
+
 # ── Sandbox coordinates (must match infra/helm/bootstrap/install-all.sh) ─────
 KUBE_CONTEXT = "kind-agentos"
 KUBE_CLUSTER = "kind-agentos"
@@ -63,7 +65,10 @@ CLIENT_ID = "rai-cowork"
 API_AUDIENCE = "agentos-api"
 #: Client scopes on top of realm defaults, filtered against the realm (`openid` is
 #: an OIDC protocol scope, NOT a Keycloak client scope — it would be rejected).
-WANTED_DEFAULT_SCOPES = ("profile", "email", "roles")
+# `basic` carries the `sub` claim since Keycloak 25: without it the access token has
+# no subject and the desktop host cannot sign the enrolment proof (`not_authenticated`
+# on "Liên kết máy này"). verify-pkce-login.py step 4 asserts `sub` is present.
+WANTED_DEFAULT_SCOPES = ("basic", "profile", "email", "roles")
 WANTED_OPTIONAL_SCOPES = ("offline_access",)
 
 
@@ -315,22 +320,6 @@ def find_client(kc: KC, realm: str) -> dict | None:
     return None
 
 
-def resolve_scopes(kc: KC, realm: str, wanted: tuple) -> list:
-    """Keeps only scopes the realm actually has, reporting what it skipped.
-
-    `openid` is an OIDC protocol scope rather than a Keycloak client scope, so a
-    literal read of the plan would make the whole call fail; filtering turns that
-    into a visible note instead of a broken provision.
-    """
-    available = {s.get("name") for s in (kc.get("/admin/realms/%s/client-scopes" % realm) or [])}
-    kept = [name for name in wanted if name in available]
-    skipped = [name for name in wanted if name not in available]
-    if skipped:
-        log("note: realm %s has no client scope(s) %s — skipped (not an error; "
-            "`openid` is a protocol scope, not a client scope)" % (realm, ", ".join(skipped)))
-    return kept
-
-
 def diff_of(existing: dict, desired: dict) -> list:
     """Top-level members that would change, for the dry-run report."""
     changes = []
@@ -374,8 +363,8 @@ def upsert_mappers(kc: KC, realm: str, uuid: str, apply: bool) -> None:
 
 def upsert_client(kc: KC, realm: str, apply: bool) -> str:
     desired = desired_client()
-    desired["defaultClientScopes"] = resolve_scopes(kc, realm, WANTED_DEFAULT_SCOPES)
-    desired["optionalClientScopes"] = resolve_scopes(kc, realm, WANTED_OPTIONAL_SCOPES)
+    desired["defaultClientScopes"] = resolve_scopes(kc, realm, WANTED_DEFAULT_SCOPES, log)
+    desired["optionalClientScopes"] = resolve_scopes(kc, realm, WANTED_OPTIONAL_SCOPES, log)
     existing = find_client(kc, realm)
 
     if existing is None:
@@ -407,6 +396,9 @@ def upsert_client(kc: KC, realm: str, apply: bool) -> str:
                 kc.req("PUT", "/admin/realms/%s/clients/%s" % (realm, uuid),
                        {**existing, **desired})
 
+    # Keycloak drops scope lists on a client PUT — attach through the sub-resources.
+    for kind in ("default", "optional"):
+        sync_client_scopes(kc, realm, uuid, kind, desired["%sClientScopes" % kind], apply, log)
     upsert_mappers(kc, realm, uuid, apply)
     return uuid
 
@@ -446,6 +438,12 @@ def verify(kc: KC, realm: str) -> None:
                         "(auth.py verify_aud=True)")
     if (mappers.get("chain-tenant") or {}).get("claim.name") != "chain":
         problems.append("chain mapper missing — every tenant-scoped call would be 403 NO_TENANT")
+
+    for kind, wanted in (("default", WANTED_DEFAULT_SCOPES), ("optional", WANTED_OPTIONAL_SCOPES)):
+        missing = sync_client_scopes(kc, realm, client["id"], kind,
+                                     resolve_scopes(kc, realm, wanted, log), False, log)
+        if missing:
+            problems.append("%s client scope(s) %s not attached" % (kind, ", ".join(missing)))
 
     if problems:
         fail("verify FAILED:\n  - " + "\n  - ".join(problems))

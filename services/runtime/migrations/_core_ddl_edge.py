@@ -25,7 +25,7 @@ EDGE: list[str] = [
     CREATE TABLE IF NOT EXISTS edge_devices (
         device_id      TEXT PRIMARY KEY,                      -- 'dev_' + 16 hex, server-minted
         tenant_id      TEXT NOT NULL,
-        user_sub       TEXT NOT NULL,                         -- Keycloak sub claim
+        user_sub       TEXT NOT NULL,                         -- owner: preferred_username (Principal.username), not the sub UUID
         display_name   TEXT NOT NULL DEFAULT '',
         pubkey_ed25519 TEXT NOT NULL,                         -- base64url raw 32 bytes (the MACHINE's key)
         pubkey_fp      TEXT NOT NULL UNIQUE,                  -- sha256(pubkey) hex — binds the credential
@@ -39,7 +39,9 @@ EDGE: list[str] = [
         updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         revoked_at     TIMESTAMPTZ,
         revoked_by     TEXT,
-        revoke_reason  TEXT
+        revoke_reason  TEXT,
+        seq_out        BIGINT NOT NULL DEFAULT 0,             -- highest server->device frame seq issued
+        seq_in         BIGINT NOT NULL DEFAULT 0              -- highest device->server frame seq accepted
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_edge_devices_tenant_user_status "
@@ -86,9 +88,23 @@ EDGE: list[str] = [
         created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         started_at  TIMESTAMPTZ,
         finished_at TIMESTAMPTZ,
+        dispatch_seq BIGINT,                                  -- server->device frame seq it was sent under
+        acked_at    TIMESTAMPTZ,                              -- host durably took the job frame
         CONSTRAINT uq_edge_jobs_run_step UNIQUE (run_id, step_id)
     )
     """,
+    # ── Per-device frame sequence (handoff device-real-machine-mac §4, D-6) ──
+    # The server->device `seq` is per MACHINE and owned by the core, so a
+    # reconnect continues the numbering instead of restarting at 0 (the host
+    # drops anything at or below its high-water mark). Additive + idempotent for
+    # databases created before these columns were part of the CREATE above.
+    "ALTER TABLE edge_devices ADD COLUMN IF NOT EXISTS seq_out BIGINT NOT NULL DEFAULT 0",
+    "ALTER TABLE edge_devices ADD COLUMN IF NOT EXISTS seq_in BIGINT NOT NULL DEFAULT 0",
+    "ALTER TABLE edge_jobs ADD COLUMN IF NOT EXISTS dispatch_seq BIGINT",
+    "ALTER TABLE edge_jobs ADD COLUMN IF NOT EXISTS acked_at TIMESTAMPTZ",
+    # Resume scan: this machine's delivered-but-unacknowledged jobs, in seq order.
+    "CREATE INDEX IF NOT EXISTS idx_edge_jobs_device_dispatch_seq "
+    "ON edge_jobs(device_id, dispatch_seq) WHERE acked_at IS NULL",
     "CREATE INDEX IF NOT EXISTS idx_edge_jobs_tenant_status ON edge_jobs(tenant_id, status)",
     "CREATE INDEX IF NOT EXISTS idx_edge_jobs_device_status ON edge_jobs(device_id, status)",
     # Reconciler scan: finished jobs whose signal never landed.

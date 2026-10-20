@@ -29,6 +29,14 @@ export function Modal({
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
+  // `onClose` qua ref, KHÔNG nằm trong deps của effect focus/trap (TD-0581): người gọi
+  // thường truyền closure mới mỗi lần render, và mỗi lần effect chạy lại là một lần
+  // cleanup trả focus đi + focus lại phần tử đầu tiên ⇒ ô đang gõ mất focus sau ký tự
+  // đầu. Esc vẫn gọi đúng `onClose` mới nhất.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -40,7 +48,7 @@ export function Modal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -61,7 +69,7 @@ export function Modal({
       document.removeEventListener("keydown", onKey, true);
       prevActive?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (

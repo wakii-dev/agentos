@@ -38,6 +38,7 @@ else raises:
 | machine asked for a login (OTP) | `EdgeStepWaiting("awaiting_login")` | yes |
 | machine lacks the capability | `EdgeStepGrantMissing` (a `ValueError`) | no — deterministic |
 | the job failed on the machine | `ApplicationError(EdgeJobFailed)` | no — the row is terminal |
+| the host's policy refused it (`HOST_HARD_DENIALS`) | `ApplicationError(EdgeJobDenied)` | no — waiting changes nothing |
 | the job passed its deadline | `EdgeDispatchError` | yes, bounded |
 
 The alternative — returning `{"ok": false}` — would let the next step read a file
@@ -93,6 +94,18 @@ DEFAULT_JOB_TIMEOUT_SECONDS = 12 * 3600
 #: Kinds whose output is a file, so the job carries a presigned upload grant.
 ARTIFACT_KINDS: frozenset[str] = frozenset({"replay_web", "record_web", "file_read"})
 
+#: Delegation level a machine job carries when its step does not declare one
+#: (`payload.level`, contracts/schemas/edge-job.schema.json $defs/EdgeJobLevel).
+#: The host denies a job above the policy pack's `max_level` and reads a missing
+#: level as 5, so the server always states one. B 2026-10-20: file_read L1,
+#: replay_web L2; the rest chosen conservatively — a person drives a recording
+#: (L1), a write changes their disk (L2), desktop automation stays above the
+#: default ceiling (L3) until a pack raises it.
+DEFAULT_LEVEL_BY_KIND: dict[str, int] = {
+    "file_read": 1, "record_web": 1, "replay_web": 2, "file_write": 2,
+    "desktop_action": 3,
+}
+
 #: Wait states this activity reports. `degrade_reason` on the job maps onto these.
 WAIT_AWAITING_DEVICE = "awaiting_device"
 WAIT_AWAITING_LOGIN = "awaiting_login"
@@ -104,6 +117,16 @@ _REASON_TO_WAIT_STATE: dict[str, str] = {
     jobs_module.DEGRADE_GRANT_MISS: WAIT_AWAITING_GRANT,
     jobs_module.DEGRADE_APPROVAL_TIMEOUT: WAIT_AWAITING_GRANT,
 }
+
+#: `degrade_reason`s the host's enforcer reports when its POLICY refuses a job
+#: (apps/cowork/src-tauri/src/enforcer.rs + policy.rs). Waiting fixes none of
+#: them — the pack, the level, the write rule or the allowlist has to change — so
+#: they fail the step at once, naming the reason (B-4), instead of parking it as
+#: `awaiting_device` for a laptop that is in fact online. `grant_miss` is NOT
+#: here: a person resolves it by granting a folder (`awaiting_grant`).
+HOST_HARD_DENIALS: frozenset[str] = frozenset({
+    "policy_invalid", "level_exceeded", "write_denied", "allowlist_miss",
+})
 
 #: Inputs the workflow engine threads in; they are not part of the job payload.
 _CONTROL_KEYS = frozenset({
@@ -194,7 +217,25 @@ def _resolve_run(
         reason="no_owner")
 
 
-def _job_payload(inputs: dict, *, kind: str, tenant_id: str, run_id: str,
+def job_level(inputs: dict, kind: str) -> int:
+    """The delegation level this machine job runs at: the step's `level`, else
+    the per-kind default. A malformed level, or a kind with no default, is a
+    configuration error raised HERE — never a job pushed down without a level
+    for the host to read as "5" and refuse after the shift has already waited."""
+    declared = inputs.get("level")
+    if declared is None:
+        if kind not in DEFAULT_LEVEL_BY_KIND:
+            raise EdgeStepGrantMissing(
+                f"Bước trên máy loại {kind!r} chưa có mức uỷ quyền mặc định — "
+                "khai `level` (0–5) trong bước.")
+        return DEFAULT_LEVEL_BY_KIND[kind]
+    if isinstance(declared, bool) or not isinstance(declared, int) or not 0 <= declared <= 5:
+        raise EdgeStepGrantMissing(
+            f"`level` của bước trên máy phải là số nguyên 0–5, nhận {declared!r}.")
+    return declared
+
+
+def _job_payload(inputs: dict, *, kind: str, level: int, tenant_id: str, run_id: str,
                  step_id: str) -> tuple[dict, str]:
     """`(payload, expected_object_key)` — what the machine is told to do.
 
@@ -215,6 +256,7 @@ def _job_payload(inputs: dict, *, kind: str, tenant_id: str, run_id: str,
     payload = {k: v for k, v in inputs.items()
                if not k.startswith("_") and k not in _CONTROL_KEYS}
     payload["kind"] = kind
+    payload["level"] = level
     expected_key = ""
     if kind in ARTIFACT_KINDS:
         expected_key = artifacts.mint_object_key(
@@ -304,6 +346,7 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
         raise EdgeStepGrantMissing(
             f"`kind` của bước trên máy không hợp lệ: {kind!r}. "
             f"Chỉ nhận: {list(jobs_module.JOB_KIND_VALUES)}.")
+    level = job_level(inputs, kind)
     timeout_s = int(inputs.get("timeout_s") or DEFAULT_JOB_TIMEOUT_SECONDS)
 
     # ── Queue (or re-find) the job ───────────────────────────────────────────
@@ -312,7 +355,7 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
         _assert_capability_reachable(
             store, connection, tenant_id=tenant_id, user_sub=user_sub, kind=kind)
         payload, expected_key = _job_payload(
-            inputs, kind=kind, tenant_id=tenant_id, run_id=str(run_id),
+            inputs, kind=kind, level=level, tenant_id=tenant_id, run_id=str(run_id),
             step_id=str(step_id))
         job = jobs_module.create_or_reuse(
             store, connection, tenant_id=tenant_id, run_id=str(run_id),
@@ -351,6 +394,14 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                 raise ApplicationError(
                     f"Bước chạy trên máy thất bại: {job.get('error') or 'không rõ lý do'}",
                     type="EdgeJobFailed", non_retryable=True)
+            reason = (job.get("degrade_reason") or "").strip()
+            if status == "degraded" and reason in HOST_HARD_DENIALS:
+                from temporalio.exceptions import ApplicationError
+
+                raise ApplicationError(
+                    f"Máy từ chối chạy bước này theo chính sách ({reason}): "
+                    f"{_DENIAL_HINTS[reason]}",
+                    reason, type="EdgeJobDenied", non_retryable=True)
             if status in ("degraded", "cancelled"):
                 state = _wait_state_for(job)
                 raise EdgeStepWaiting(
@@ -365,6 +416,14 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
             with activity_connection(ctx, store) as connection:
                 job = jobs_module.get_job(
                     store, connection, job_id=job["job_id"], tenant_id=tenant_id)
+
+
+_DENIAL_HINTS: dict[str, str] = {
+    "policy_invalid": "máy chưa có chính sách hợp lệ (thiếu, hết hạn hoặc sai chữ ký).",
+    "level_exceeded": "mức uỷ quyền của bước cao hơn mức tối đa máy cho phép.",
+    "write_denied": "chính sách máy không cho phép ghi/xoá/gửi.",
+    "allowlist_miss": "trang web hoặc ứng dụng không nằm trong danh sách cho phép.",
+}
 
 
 def _wait_message(state: str) -> str:
@@ -398,10 +457,13 @@ def _record_outcome(
 
 __all__ = [
     "ARTIFACT_KINDS",
+    "DEFAULT_LEVEL_BY_KIND",
+    "job_level",
     "DEFAULT_JOB_TIMEOUT_SECONDS",
     "EdgeDispatchError",
     "EdgeStepGrantMissing",
     "EdgeStepWaiting",
+    "HOST_HARD_DENIALS",
     "MAX_WAIT_SECONDS",
     "POLL_INTERVAL_SECONDS",
     "WAIT_AWAITING_DEVICE",

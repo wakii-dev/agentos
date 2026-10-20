@@ -18,7 +18,8 @@
 //!   Python's `json.dumps(pack, sort_keys=True, separators=(",", ":"),
 //!   ensure_ascii=False)` (handoff assumption A-3).
 //! * [`PolicyState::apply`] — monotonic version per scope, so a replayed older
-//!   pack cannot loosen the rules.
+//!   pack cannot loosen the rules; the SAME version re-offered with identical
+//!   signed bytes is a no-op, and with different bytes is an equivocation.
 //! * [`PolicyState::current`] — returns `None` once the pack has expired, even
 //!   though it verified when it arrived. There is no grace period: a machine
 //!   that cannot refresh its policy stops acting rather than acting on stale
@@ -44,12 +45,37 @@ pub enum PolicyError {
     /// `expires_at` is in the past.
     #[error("policy_invalid:expired")]
     Expired,
-    /// A `policy_version` at or below the one already held.
-    #[error("policy_invalid:rollback:{held}>={offered}")]
+    /// A `policy_version` below the one already held.
+    #[error("policy_invalid:rollback:{held}>{offered}")]
     Rollback { held: u64, offered: u64 },
     /// The pack is scoped to another user or another machine.
     #[error("policy_invalid:scope:{0}")]
     Scope(String),
+    /// A pack at the version already held whose content differs from the held
+    /// one: two different rulebooks were signed under one version. Both cannot
+    /// be the server's truth, so neither the new one nor a silent "same
+    /// version, ignore" is acceptable — it is refused and said out loud (D-7).
+    #[error("policy_invalid:equivocation:{version}")]
+    Equivocation { version: u64 },
+}
+
+/// What [`PolicyState::apply`] did with a pack that verified.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Applied {
+    /// A newer version is now in force.
+    Installed(u64),
+    /// The pack already in force, offered again (every `hello` re-sends it):
+    /// nothing changed and nothing is wrong.
+    Unchanged(u64),
+}
+
+impl Applied {
+    /// The version in force after the call.
+    pub fn version(self) -> u64 {
+        match self {
+            Self::Installed(version) | Self::Unchanged(version) => version,
+        }
+    }
 }
 
 impl PolicyError {
@@ -143,6 +169,9 @@ pub fn verify_pack(
 #[derive(Debug, Default)]
 pub struct PolicyState {
     held: Option<PolicyPack>,
+    /// The signed bytes ([`signing_payload`]) of the held pack, so a re-offer of
+    /// the same version can be told apart from a different pack at that version.
+    held_payload: Vec<u8>,
 }
 
 impl PolicyState {
@@ -162,7 +191,7 @@ impl PolicyState {
         device_id: &str,
         user_sub: Option<&str>,
         now: DateTime<Utc>,
-    ) -> Result<u64, PolicyError> {
+    ) -> Result<Applied, PolicyError> {
         let pack = verify_pack(raw, server_key, now)?;
 
         if let Some(scoped) = pack.scope.device_id.as_ref() {
@@ -176,18 +205,32 @@ impl PolicyState {
             }
         }
 
+        // The bytes the signature covers — over the RAW value as received, the
+        // same bytes `verify_pack` just checked (B-7).
+        let payload = signing_payload(raw)?;
         let offered = pack.policy_version.get();
         if let Some(held) = self.held.as_ref() {
             let current = held.policy_version.get();
-            if offered <= current {
+            if offered < current {
                 return Err(PolicyError::Rollback {
                     held: current,
                     offered,
                 });
             }
+            if offered == current {
+                // Every `hello` re-sends the pack in force, so the same version
+                // arriving again is ordinary. The same version with DIFFERENT
+                // signed content is not: refused, and the held pack stays.
+                return if payload == self.held_payload {
+                    Ok(Applied::Unchanged(offered))
+                } else {
+                    Err(PolicyError::Equivocation { version: offered })
+                };
+            }
         }
         self.held = Some(pack);
-        Ok(offered)
+        self.held_payload = payload;
+        Ok(Applied::Installed(offered))
     }
 
     /// The pack in force **now**, or `None` when there is none or it has lapsed.
@@ -204,6 +247,7 @@ impl PolicyState {
     /// everything instead of running on the rules it last held.
     pub fn forget(&mut self) {
         self.held = None;
+        self.held_payload.clear();
     }
 }
 
@@ -315,6 +359,23 @@ mod tests {
     }
 
     #[test]
+    fn a_pack_re_serialised_through_the_typed_struct_no_longer_matches_its_signature() {
+        // B-7, why the host must verify the RAW frame value. The generated
+        // `PolicyPackScope` skips `None` members when serialising, so a tenant-
+        // wide pack (`"scope": {"user_sub": null, "device_id": null}`) comes
+        // back as `"scope": {}` — different bytes, so a perfectly authentic
+        // pack "fails" its signature. `edge::Inbound::policy_pack` hands the
+        // channel the value as received for exactly this reason.
+        let signed = sign(&pack_body(1, far_future()));
+        let key = signing_key().verifying_key();
+        assert!(verify_pack(&signed, &key, now()).is_ok());
+        let typed: PolicyPack = serde_json::from_value(signed).unwrap();
+        let reserialised = serde_json::to_value(&typed).unwrap();
+        assert_eq!(reserialised["scope"], serde_json::json!({}));
+        assert!(verify_pack(&reserialised, &key, now()).is_err());
+    }
+
+    #[test]
     fn a_pack_signed_by_another_key_is_refused() {
         let other = ed25519_dalek::SigningKey::from_bytes(&[9u8; 32]);
         let err = verify_pack(
@@ -386,11 +447,11 @@ mod tests {
                     now()
                 )
                 .unwrap(),
-            4
+            Applied::Installed(4)
         );
         // RED when the monotonic check is dropped: replaying an older pack would
         // roll the rules back to a looser state.
-        for replayed in [4, 3, 1] {
+        for replayed in [3, 1] {
             let err = state
                 .apply(
                     &sign(&pack_body(replayed, far_future())),
@@ -399,7 +460,7 @@ mod tests {
                     None,
                     now(),
                 )
-                .expect_err("a pack at or below the held version must be refused");
+                .expect_err("a pack below the held version must be refused");
             assert!(
                 matches!(err, PolicyError::Rollback { held: 4, .. }),
                 "{err}"
@@ -416,8 +477,58 @@ mod tests {
                     now()
                 )
                 .unwrap(),
-            5
+            Applied::Installed(5)
         );
+    }
+
+    #[test]
+    fn the_pack_in_force_offered_again_is_a_quiet_no_op() {
+        // D-7. Every `hello` re-sends the pack in force, so on a real machine the
+        // same version arrives on every reconnect. RED when "same version" is
+        // folded back into Rollback: each reconnect then raised
+        // `policy_invalid:rollback` into the status card for a pack that was
+        // perfectly fine.
+        let mut state = PolicyState::new();
+        let key = signing_key().verifying_key();
+        let pack = sign(&pack_body(7, far_future()));
+        assert_eq!(
+            state.apply(&pack, &key, "dev_1", None, now()).unwrap(),
+            Applied::Installed(7)
+        );
+        assert_eq!(
+            state.apply(&pack, &key, "dev_1", None, now()).unwrap(),
+            Applied::Unchanged(7)
+        );
+        assert_eq!(state.version(), Some(7));
+    }
+
+    #[test]
+    fn two_different_packs_under_one_version_are_an_equivocation() {
+        // D-7, the other half. RED when "same version" is treated as a no-op
+        // without comparing content: a widened pack signed under the version
+        // already held would be silently ignored on this machine while the
+        // server believes it applied — or, if the comparison were dropped the
+        // other way, silently installed without a version bump.
+        let mut state = PolicyState::new();
+        let key = signing_key().verifying_key();
+        state
+            .apply(
+                &sign(&pack_body(7, far_future())),
+                &key,
+                "dev_1",
+                None,
+                now(),
+            )
+            .unwrap();
+        let mut other = pack_body(7, far_future());
+        other["max_level"] = serde_json::json!(4);
+        let err = state
+            .apply(&sign(&other), &key, "dev_1", None, now())
+            .expect_err("same version, different content");
+        assert_eq!(err, PolicyError::Equivocation { version: 7 });
+        assert_eq!(err.code(), "policy_invalid");
+        // The held pack is untouched: max_level is still the original 2.
+        assert_eq!(state.current(now()).map(|p| p.max_level.0), Some(2));
     }
 
     #[test]

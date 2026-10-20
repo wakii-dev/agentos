@@ -248,3 +248,66 @@ async def test_stepless_workflow_fails_loud_not_silent_success():
     assert "NOT_RUNNABLE" in (failed[-1]["error"] or "")
     # And — critically — NO silent succeeded was recorded for the zero-work run.
     assert not any(c["status"] == "succeeded" for c in calls)
+
+
+@pytest.mark.asyncio
+async def test_step_missing_id_fails_loud_not_keyerror_hang():
+    """TD-0579: a step MISSING its ``id`` must FAIL the run terminally with an
+    actionable ``INVALID_STEP`` error — NOT raise a bare ``KeyError`` in the
+    workflow body. A bare ``KeyError`` only fails the workflow TASK, so Temporal
+    retries it FOREVER and the run hangs in ``running`` with nobody notified
+    (observed: run_c6853208256b41b9 / run_27f69e50fff14f93 / run_7bba3cd03b5a46a3
+    looped ≥3h on ``services/runtime/workflow.py:_run_frontier`` ``sid = s["id"]``).
+    This asserts the terminal failure, which is the whole point of fail-loud.
+
+    RED-WHEN-REVERTED: remove the INVALID_STEP guard in ``RunWorkflow.run`` and the
+    body raises ``KeyError('id')`` instead — no ``WorkflowFailureError`` carrying
+    ``INVALID_STEP`` is surfaced and no ``failed`` status is recorded."""
+    from temporalio import activity
+    from temporalio.client import WorkflowFailureError
+    from temporalio.exceptions import ApplicationError
+    from temporalio.worker import Worker
+    try:
+        from temporalio.testing import WorkflowEnvironment
+    except Exception as exc:  # pragma: no cover - SDK guaranteed present
+        pytest.skip(f"temporalio testing unavailable: {exc}")
+
+    captured: dict = {}
+
+    @activity.defn(name="load_workflow_def")
+    async def _load(workflow_def_id: str) -> dict:
+        # A def whose single step is MISSING ``id`` — exactly the shape that pinned
+        # the three stuck runs (the frontier dereferences ``s["id"]``).
+        return {"id": workflow_def_id,
+                "steps": [{"type": "fetch", "activity": "fetch_cqt_sources",
+                           "inputs": {}}]}
+
+    @activity.defn(name="set_run_status")
+    async def _srs(run_id: str, status: str, outputs=None, error=None) -> dict:
+        captured.setdefault("calls", []).append(
+            {"run_id": run_id, "status": status, "error": error})
+        return {"run_id": run_id, "status": status}
+
+    try:
+        env = await WorkflowEnvironment.start_time_skipping()
+    except Exception as exc:  # pragma: no cover - offline / binary unavailable
+        pytest.skip(f"time-skipping Temporal test server unavailable: {exc}")
+
+    async with env:
+        async with Worker(env.client, task_queue="tq", workflows=[RunWorkflow],
+                          activities=[_load, _srs]):
+            with pytest.raises(WorkflowFailureError) as exc_info:
+                await env.client.execute_workflow(
+                    RunWorkflow.run, args=["run-badstep-1", "wf-badstep", {}],
+                    id="run-badstep-1", task_queue="tq")
+    assert isinstance(exc_info.value.cause, ApplicationError)
+    assert "INVALID_STEP" in str(exc_info.value.cause)
+
+    calls = captured.get("calls", [])
+    # Fail loud: the run is marked FAILED with the offending step index in error.
+    failed = [c for c in calls if c["status"] == "failed"]
+    assert failed, f"expected a set_run_status(failed) call, got {calls}"
+    assert "INVALID_STEP" in (failed[-1]["error"] or "")
+    assert "step[0]" in (failed[-1]["error"] or "")
+    # And NO silent succeeded for the never-runnable def.
+    assert not any(c["status"] == "succeeded" for c in calls)

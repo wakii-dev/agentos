@@ -23,7 +23,7 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::extract::{Path, State};
@@ -94,8 +94,12 @@ fn mint_credential() -> String {
 }
 
 fn policy_pack() -> Value {
+    policy_pack_v(3)
+}
+
+fn policy_pack_v(version: u64) -> Value {
     json!({
-        "policy_version": 3,
+        "policy_version": version,
         "issued_at": "2026-10-17T00:00:00Z",
         "expires_at": "2036-10-18T00:00:00Z",
         "tenant_id": "fptshop",
@@ -135,6 +139,24 @@ struct CoreState {
     reports: tokio::sync::Mutex<Vec<Value>>,
     /// Unauthenticated calls — must stay zero.
     unauthorised: AtomicUsize,
+    /// The per-machine server→machine counter (`edge_devices.seq_out`). Starts
+    /// far from 0 in `stub_core` so a gateway numbering frames itself (1, 2, …)
+    /// cannot pass by coincidence.
+    seq_out: AtomicU64,
+    /// Calls to `POST …/seq` (non-job frames only).
+    seq_calls: AtomicUsize,
+    /// Pack version in force; `device` and `presence` both report it.
+    policy_version: AtomicU64,
+    /// `status` the device row reports. `None` ⇒ "active".
+    status: tokio::sync::Mutex<Option<String>>,
+    /// What `resume` hands back, and the bodies it was called with.
+    resume_jobs: tokio::sync::Mutex<Vec<Value>>,
+    resume_from: AtomicU64,
+    resumes: tokio::sync::Mutex<Vec<Value>>,
+    /// `seq`s the gateway forwarded to `…/ack`.
+    acks: tokio::sync::Mutex<Vec<u64>>,
+    /// How many of the next report calls must fail with HTTP 500.
+    report_failures: tokio::sync::Mutex<usize>,
 }
 
 fn authorised(headers: &axum::http::HeaderMap, state: &CoreState) -> bool {
@@ -150,7 +172,11 @@ fn authorised(headers: &axum::http::HeaderMap, state: &CoreState) -> bool {
 }
 
 async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
-    let state = Arc::new(CoreState::default());
+    let state = Arc::new(CoreState {
+        seq_out: AtomicU64::new(41),
+        policy_version: AtomicU64::new(3),
+        ..CoreState::default()
+    });
 
     async fn device(
         State(state): State<Arc<CoreState>>,
@@ -160,6 +186,15 @@ async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
         if !authorised(&headers, &state) {
             return Json(json!({"device_id": device_id, "status": "unknown"}));
         }
+        let status = state
+            .status
+            .lock()
+            .await
+            .clone()
+            .unwrap_or_else(|| "active".to_owned());
+        if status == "unknown" {
+            return Json(json!({"device_id": device_id, "status": "unknown"}));
+        }
         Json(json!({
             "device_id": device_id,
             "tenant_id": "fptshop",
@@ -167,9 +202,11 @@ async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
             "pubkey_ed25519": URL_SAFE_NO_PAD.encode(device_key().verifying_key().to_bytes()),
             "pubkey_fp": "f".repeat(64),
             "credential_kid": CREDENTIAL_KID,
-            "status": "active",
+            "status": status,
             "capabilities": ["replay_web"],
-            "policy_pack": policy_pack(),
+            "policy_pack": policy_pack_v(state.policy_version.load(Ordering::SeqCst)),
+            "seq_out": state.seq_out.load(Ordering::SeqCst),
+            "seq_in": 0,
         }))
     }
 
@@ -186,7 +223,11 @@ async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
                 return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "boom").into_response();
             }
         }
-        Json(json!({"active": !state.revoked.load(Ordering::SeqCst)})).into_response()
+        Json(json!({
+            "active": !state.revoked.load(Ordering::SeqCst),
+            "policy_version": state.policy_version.load(Ordering::SeqCst),
+        }))
+        .into_response()
     }
 
     async fn lease(
@@ -206,9 +247,10 @@ async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
         // One job, on the first poll only: a stub that kept handing out the same
         // job would make "delivered exactly once" untestable.
         if state.leases.fetch_add(1, Ordering::SeqCst) > 0 {
-            return Json(json!({"job": null})).into_response();
+            return Json(json!({"job": null, "seq": null})).into_response();
         }
-        Json(json!({"job": {
+        let seq = state.seq_out.fetch_add(1, Ordering::SeqCst) + 1;
+        Json(json!({"seq": seq, "job": {
             "job_id": JOB_ID,
             "run_id": "run_1",
             "step_id": "tai-bang-ke",
@@ -226,13 +268,42 @@ async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
         State(state): State<Arc<CoreState>>,
         Path(job_id): Path<String>,
         Json(body): Json<Value>,
-    ) -> Json<Value> {
+    ) -> axum::response::Response {
+        use axum::response::IntoResponse;
+
+        {
+            let mut left = state.report_failures.lock().await;
+            if *left > 0 {
+                *left -= 1;
+                return (axum::http::StatusCode::INTERNAL_SERVER_ERROR, "boom").into_response();
+            }
+        }
         state
             .reports
             .lock()
             .await
             .push(json!({"job_id": job_id, "body": body}));
-        Json(json!({"accepted": true}))
+        Json(json!({"accepted": true})).into_response()
+    }
+
+    async fn resume(State(state): State<Arc<CoreState>>, Json(body): Json<Value>) -> Json<Value> {
+        state.resumes.lock().await.push(body);
+        let jobs = state.resume_jobs.lock().await.clone();
+        Json(json!({"jobs": jobs, "resume_from": state.resume_from.load(Ordering::SeqCst)}))
+    }
+
+    async fn ack(State(state): State<Arc<CoreState>>, Json(body): Json<Value>) -> Json<Value> {
+        state
+            .acks
+            .lock()
+            .await
+            .push(body["seq"].as_u64().expect("ack carries a seq"));
+        Json(json!({"ok": true}))
+    }
+
+    async fn next_seq(State(state): State<Arc<CoreState>>) -> Json<Value> {
+        state.seq_calls.fetch_add(1, Ordering::SeqCst);
+        Json(json!({"seq": state.seq_out.fetch_add(1, Ordering::SeqCst) + 1}))
     }
 
     let app = Router::new()
@@ -242,6 +313,9 @@ async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
             post(presence),
         )
         .route("/internal/edge/devices/{device_id}/lease", post(lease))
+        .route("/internal/edge/devices/{device_id}/resume", post(resume))
+        .route("/internal/edge/devices/{device_id}/ack", post(ack))
+        .route("/internal/edge/devices/{device_id}/seq", post(next_seq))
         .route("/internal/edge/jobs/{job_id}/report", post(report))
         .with_state(Arc::clone(&state));
 
@@ -444,7 +518,9 @@ async fn a_machine_authenticates_receives_its_policy_takes_a_job_and_reports_it(
     let job = next_frame(&mut socket, "job").await;
     assert_eq!(job["job"]["job_id"], JOB_ID);
     assert_eq!(job["job"]["kind"], "replay_web");
-    assert_eq!(job["seq"], 1);
+    // The seq is the one the CORE issued (seq_out 41 → 42), not a connection
+    // counter starting at 1 (D-6). Red if the local counter comes back.
+    assert_eq!(job["seq"], 42);
 
     // 5. The machine reports the outcome; the gateway forwards it to the core.
     let mut done = job["job"].clone();
@@ -474,8 +550,14 @@ async fn a_machine_authenticates_receives_its_policy_takes_a_job_and_reports_it(
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    // 6. The core ruled on it, so the host is told it may drop its journal (M4).
+    let ack = next_frame(&mut socket, "ack").await;
+    assert_eq!(ack["seq"], 1, "the ack names the HOST's frame seq: {ack}");
+    assert_eq!(ack["job_id"], JOB_ID);
+
     let reports = state.reports.lock().await;
     assert_eq!(reports[0]["job_id"], JOB_ID);
+    assert_eq!(reports[0]["body"]["seq"], 1);
     assert_eq!(reports[0]["body"]["status"], "succeeded");
     assert_eq!(reports[0]["body"]["device_id"], DEVICE_ID);
     assert_eq!(
@@ -758,4 +840,227 @@ async fn revocation_still_lands_within_five_seconds_while_the_outbox_is_failing(
         "revocation took {:?} while the outbox was failing, over the 5 s promise",
         started.elapsed()
     );
+}
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// The handshake, with extra members on the `auth` frame (the host's sequence
+/// marks). Returns the socket and the `hello`.
+async fn attach_with(gateway: SocketAddr, auth_extra: Value) -> (Socket, Value) {
+    let mut socket = connect(gateway, &mint_credential()).await;
+    let challenge = next_frame(&mut socket, "challenge").await;
+    let nonce = challenge["nonce"].as_str().expect("a nonce").to_owned();
+    let hint = challenge["lease_hint"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let signature = device_key().sign(format!("{nonce}{hint}").as_bytes());
+    let mut auth =
+        json!({"v": 1, "t": "auth", "sig": URL_SAFE_NO_PAD.encode(signature.to_bytes())});
+    if let (Some(auth), Some(extra)) = (auth.as_object_mut(), auth_extra.as_object()) {
+        auth.extend(extra.clone());
+    }
+    socket
+        .send(Message::Text(auth.to_string().into()))
+        .await
+        .expect("the auth frame must send");
+    let hello = next_frame(&mut socket, "hello").await;
+    (socket, hello)
+}
+
+async fn send_json(socket: &mut Socket, frame: Value) {
+    socket
+        .send(Message::Text(frame.to_string().into()))
+        .await
+        .expect("the frame must send");
+}
+
+/// Poll `check` until it holds or 5 s pass.
+async fn eventually<F, Fut>(what: &str, mut check: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while !check().await {
+        assert!(tokio::time::Instant::now() < deadline, "{what}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+const RESUMED_JOB_ID: &str = "ej_fedcba9876543210";
+
+/// D-6 / A2 / A6: on re-attach the gateway hands the host's sequence marks to
+/// the core, takes `resume_from` from it, and re-sends the jobs still leased to
+/// this machine under their ORIGINAL `seq`.
+///
+/// Red when the auth frame's marks are dropped again (the resume body has
+/// nulls), when `resume_from` goes back to a constant 0, or when the leased job
+/// is not re-sent / is re-numbered.
+#[tokio::test]
+async fn re_attaching_resumes_from_the_core_and_re_sends_leased_jobs_with_their_original_seq() {
+    let (core, state) = stub_core().await;
+    state.resume_jobs.lock().await.push(json!({
+        "seq": 17,
+        "job": {
+            "job_id": RESUMED_JOB_ID,
+            "run_id": "run_1",
+            "step_id": "doc-file",
+            "kind": "file_read",
+            "payload": {"path": "~/Documents/a.xlsx", "level": 1},
+            "status": "leased",
+            "timeout_at": "2036-10-18T06:00:00Z"
+        }
+    }));
+    state.resume_from.store(9, Ordering::SeqCst);
+    let gateway = start_gateway(core).await;
+
+    let (mut socket, hello) =
+        attach_with(gateway, json!({"last_seq_in": 16, "last_seq_out": 9})).await;
+
+    assert_eq!(hello["resume_from"], 9, "{hello}");
+    let resumes = state.resumes.lock().await.clone();
+    assert_eq!(resumes.len(), 1);
+    assert_eq!(resumes[0]["last_seq_in"], 16);
+    assert_eq!(resumes[0]["last_seq_out"], 9);
+    assert_eq!(resumes[0]["lease_pod"], "edge-test-0");
+    assert_eq!(resumes[0]["lease_id"], hello["lease_id"]);
+
+    // The first job after hello is the re-delivered one, under seq 17.
+    let job = next_frame(&mut socket, "job").await;
+    assert_eq!(job["job"]["job_id"], RESUMED_JOB_ID);
+    assert_eq!(job["seq"], 17);
+    // New work then follows under the core's next number.
+    let fresh = next_frame(&mut socket, "job").await;
+    assert_eq!(fresh["job"]["job_id"], JOB_ID);
+    assert_eq!(fresh["seq"], 42);
+}
+
+/// M4 (host → core): an `ack{seq}` from the host reaches `…/ack`, so the job it
+/// names stops being re-delivered on resume. Red if `Ack` is swallowed again.
+#[tokio::test]
+async fn a_host_ack_is_forwarded_to_the_core() {
+    let (core, state) = stub_core().await;
+    let gateway = start_gateway(core).await;
+    let (mut socket, _) = attach_with(gateway, json!({})).await;
+    let job = next_frame(&mut socket, "job").await;
+
+    send_json(
+        &mut socket,
+        json!({"v": 1, "t": "ack", "seq": job["seq"], "job_id": JOB_ID}),
+    )
+    .await;
+
+    eventually("the core never received the ack", || async {
+        state.acks.lock().await.as_slice() == [42]
+    })
+    .await;
+}
+
+/// M8: a core that fails on a report must not cost the machine its channel,
+/// and the failed report must NOT be acked (the host keeps it journalled).
+///
+/// Red if the report error propagates again (the socket closes and the second
+/// report never lands), or if the gateway acks a report the core never took.
+#[tokio::test]
+async fn a_report_the_core_fails_on_keeps_the_socket_and_is_not_acked() {
+    let (core, state) = stub_core().await;
+    *state.report_failures.lock().await = 1;
+    let gateway = start_gateway(core).await;
+    let (mut socket, _) = attach_with(gateway, json!({})).await;
+    let job = next_frame(&mut socket, "job").await;
+
+    let mut running = job["job"].clone();
+    running["status"] = json!("running");
+    send_json(
+        &mut socket,
+        json!({"v": 1, "t": "job", "seq": 1, "job": running}),
+    )
+    .await;
+    let mut done = job["job"].clone();
+    done["status"] = json!("succeeded");
+    send_json(
+        &mut socket,
+        json!({"v": 1, "t": "job", "seq": 2, "job": done}),
+    )
+    .await;
+
+    // The first ack the host sees is for frame 2: frame 1 was never acked, and
+    // the socket survived to carry the second report.
+    let ack = next_frame(&mut socket, "ack").await;
+    assert_eq!(ack["seq"], 2, "{ack}");
+    let reports = state.reports.lock().await;
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0]["body"]["status"], "succeeded");
+}
+
+/// A3/B-1/B-5: a new pack version reaches an attached machine as a
+/// `policy_pack` frame numbered by the core — and an unchanged version pushes
+/// nothing.
+///
+/// Red if the presence branch stops comparing versions (no frame arrives), or
+/// if it pushes on every beat (`seq_calls` is non-zero before the bump).
+#[tokio::test]
+async fn a_new_policy_version_is_pushed_and_an_unchanged_one_is_not() {
+    let (core, state) = stub_core().await;
+    let gateway = start_gateway(core).await;
+    let (mut socket, hello) = attach_with(gateway, json!({})).await;
+    assert_eq!(hello["policy_pack"]["policy_version"], 3);
+
+    // Over one presence interval (1 s in tests) with the version unchanged.
+    tokio::time::sleep(Duration::from_millis(1300)).await;
+    assert_eq!(
+        state.seq_calls.load(Ordering::SeqCst),
+        0,
+        "nothing must be pushed while the version is unchanged"
+    );
+
+    state.policy_version.store(4, Ordering::SeqCst);
+    let push = next_frame(&mut socket, "policy_pack").await;
+    assert_eq!(push["policy_pack"], policy_pack_v(4));
+    assert_eq!(state.seq_calls.load(Ordering::SeqCst), 1);
+    assert!(
+        push["seq"].as_u64().expect("a seq") > 41,
+        "the push must carry a core-issued seq: {push}"
+    );
+}
+
+/// A5: a machine the core says is revoked (or does not know) is refused BEFORE
+/// the upgrade with 403 and a reason the host can act on — not the 401 that
+/// means "refresh your token".
+#[tokio::test]
+async fn a_revoked_or_unknown_machine_is_refused_with_403_and_its_reason() {
+    use tokio_tungstenite::tungstenite::Error as WsError;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    for (status, reason) in [("revoked", "revoked"), ("unknown", "unknown")] {
+        let (core, state) = stub_core().await;
+        *state.status.lock().await = Some(status.to_owned());
+        let gateway = start_gateway(core).await;
+
+        let mut request = format!("ws://{gateway}/edge/connect?device_id={DEVICE_ID}")
+            .into_client_request()
+            .expect("a valid request");
+        request.headers_mut().insert(
+            axum::http::header::AUTHORIZATION,
+            format!("Bearer {}", mint_credential())
+                .parse()
+                .expect("a header"),
+        );
+        let outcome = tokio_tungstenite::connect_async(request).await;
+
+        let Err(WsError::Http(response)) = outcome else {
+            panic!("a {status} machine must be refused with an HTTP status");
+        };
+        assert_eq!(response.status(), 403, "{status}");
+        assert_eq!(
+            response
+                .headers()
+                .get("x-edge-refusal")
+                .and_then(|value| value.to_str().ok()),
+            Some(reason),
+            "{status}"
+        );
+    }
 }

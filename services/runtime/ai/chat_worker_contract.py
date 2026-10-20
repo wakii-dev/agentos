@@ -97,6 +97,11 @@ class TurnState:
     # Last outcome per action/target: same-target retries can recover, while a
     # different failed target cannot be hidden by a later success.
     mutation_outcomes: dict[tuple[str, str], bool] = field(default_factory=dict)
+    # O-1b / R-6: the activation gate's verdict for the LAST committed mutation, computed
+    # once by ``_chat_contract_feedback.attach_contract_feedback``. The loop reads it to
+    # append a deterministic caveat, so a draft the gate will refuse can never be presented
+    # as ready — the same server-authored authority as ``mutation_outcomes`` above.
+    contract_verdict: dict[str, Any] | None = None
 
 
 def mutation_target(name: str, tool_input: dict[str, Any]) -> str:

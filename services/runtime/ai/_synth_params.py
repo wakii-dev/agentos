@@ -5,13 +5,40 @@ guardrail) so the per-kind BUILDABLE op params live in ONE module reused by BOTH
 per-skill deterministic mock (``operation_synthesizer._mock_synthesize``) AND the classic
 ``analysis``-lane composer (``team_compose.compose_team_from_analysis``). No duplicated
 param shapes, no drift. Pure + deterministic, no I/O.
+
+R-6 / G-5: the column model (header ranking + the exact columns an op emits) now lives in
+:mod:`._op_columns` — this module is about *which params a rule becomes*, that one about
+*which columns exist where*. Every public name is re-exported here, so every existing
+importer is unchanged.
 """
 from __future__ import annotations
 
 import math
-import re
-import unicodedata
 from typing import Any
+
+from ._op_check_refusal import (
+    REFUSAL_CHECK_INVALID,
+    REFUSAL_CHECK_MISSING,
+    REFUSAL_DIFF_AMBIGUOUS,
+    REFUSAL_DIFF_NEEDS_RECONCILE,
+    REFUSAL_DIFF_NOTHING_COMPARED,
+    REFUSAL_DIFF_OP_NOT_A_TOLERANCE,
+    REFUSAL_HINTS,
+    REFUSAL_ROLE_COLUMN_ABSENT,
+    REFUSAL_ROLE_HAS_NO_READING,
+)
+from ._op_columns import (
+    _AMOUNT_TOKENS,
+    _KEY_TOKENS,
+    RECONCILE_STATUS_COLUMN,
+    columns_after_op,
+    is_amount_column,
+    norm_header,
+    ordered_union,
+    rank_by_tokens,
+    reconciled_pair_bases,
+    shared_headers,
+)
 
 # ── Generic reconciliation column hints ──────────────────────────────────────
 # A multi-source reconciliation names the column it joins on ("đối soát … theo <khóa>" /
@@ -63,56 +90,18 @@ def _reconcile_key_compare(business_rules: list, mission: str) -> tuple[list[str
 #: per-skill mock and the classic analysis-lane composer.
 _RECONCILE_KEY_NORMALIZE = ["trim", "upper", "strip_leading_zeros"]
 
-# ── Grounded reconcile columns (AD-5) ───────────────────────────────────────
-# When the sources' REAL headers are known, the join key and the compared value are PICKED
-# OUT OF THEM instead of guessed from prose. The vocabularies below only RANK real headers —
-# they never contribute a name, so an op can no longer reference a column the file does not
-# have (the ``left missing key columns ['mã giao dịch']`` failure this replaces).
-# ``reconcile`` requires the same name on BOTH sides, so only shared headers qualify.
-_KEY_TOKENS: tuple[str, ...] = (
-    "ref", "ma", "id", "code", "so", "sohoadon", "invoice", "txn", "transaction",
-    "chungtu", "voucher", "order", "donhang",
-)
-_AMOUNT_TOKENS: tuple[str, ...] = (
-    "sotien", "tien", "amount", "value", "giatri", "thanhtien", "debit", "credit",
-    "balance", "sodu", "total", "tongtien",
-)
-
-
-def _norm_header(name: str) -> str:
-    """Accent-folded alphanumeric form of a header, for TOKEN RANKING only."""
-    text = unicodedata.normalize("NFD", str(name or ""))
-    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
-    return re.sub(r"[^a-z0-9]+", "", text.lower())
-
-
-def _shared_headers(headers: list[list[str]]) -> list[str]:
-    """Columns present in EVERY source, in the first source's order (deterministic)."""
-    if len(headers) < 2 or not all(headers[:2]):
-        return []
-    shared = set(headers[0])
-    for other in headers[1:]:
-        shared &= set(other)
-    return [c for c in headers[0] if c in shared]
-
-
-def _rank_by_tokens(columns: list[str], tokens: tuple[str, ...]) -> list[str]:
-    """``columns`` ordered by which token they carry (token priority, then position).
-    Columns matching no token keep their relative order at the end."""
-    def rank(col: str) -> tuple[int, int]:
-        norm = _norm_header(col)
-        for i, token in enumerate(tokens):
-            if token in norm:
-                return (i, columns.index(col))
-        return (len(tokens), columns.index(col))
-    return sorted(columns, key=rank)
-
 
 def grounded_reconcile_columns(
     headers: list[list[str]] | None,
 ) -> tuple[list[str], list[str]] | None:
     """``(key, compare_fields)`` taken from the sources' real headers, or ``None`` when
     no header is known at all (nothing sampled yet → the caller keeps the prose hints).
+
+    When the sources' REAL headers are known, the join key and the compared value are PICKED
+    OUT OF THEM instead of guessed from prose (AD-5). The vocabularies only RANK real headers
+    — they never contribute a name, so an op can no longer reference a column the file does
+    not have (the ``left missing key columns ['mã giao dịch']`` failure this replaces).
+    ``reconcile`` requires the same name on BOTH sides, so only shared headers qualify.
 
     * ``key`` — ONE shared column, preferring an identifier-looking name.
     * ``compare_fields`` — the shared amount-looking columns (key excluded). **Empty is a
@@ -129,12 +118,12 @@ def grounded_reconcile_columns(
     known = [h for h in (headers or []) if h]
     if not known:
         return None
-    shared = _shared_headers(known)
+    shared = shared_headers(known)
     candidates = shared or list(known[0])
-    key = _rank_by_tokens(candidates, _KEY_TOKENS)[0]
+    key = rank_by_tokens(candidates, _KEY_TOKENS)[0]
     compare = [
         col for col in shared
-        if col != key and any(token in _norm_header(col) for token in _AMOUNT_TOKENS)
+        if col != key and any(token in norm_header(col) for token in _AMOUNT_TOKENS)
     ]
     return [key], compare
 
@@ -158,11 +147,6 @@ _CHECK_OPERATORS: dict[str, str] = {
 #: that map onto ``reconcile.tolerance`` (the largest difference still counted as a match).
 _DIFF_TOLERANCE_OPS: frozenset[str] = frozenset({"gt", "gte"})
 
-#: The status column ``reconcile`` emits per joined row (``operations/reconcile.py``): match /
-#: mismatch / missing_left / missing_right. The ONE column a check step downstream of a
-#: reconcile can rely on — hence the amount_diff role grounds onto it.
-RECONCILE_STATUS_COLUMN = "_match"
-
 #: column_role → header tokens that RANK a real column for that role (ranking only, never a
 #: source of names). ``amount_diff`` is absent on purpose (it grounds onto the status column);
 #: so is ``date`` (a date vs a plain number has no honest reading ⇒ stays unrefined).
@@ -170,7 +154,6 @@ _ROLE_TOKENS: dict[str, tuple[str, ...]] = {
     "amount": _AMOUNT_TOKENS,
     "count": ("soluong", "soluongban", "quantity", "qty", "count", "solan", "sodong", "sl"),
 }
-
 
 def _column_ref(name: str) -> str:
     """A header reference the expr engine accepts, for ANY header — always the ``col['…']``
@@ -237,36 +220,77 @@ def reconcile_tolerance(business_rules: list | None) -> float | int:
     return math.nextafter(value, float("-inf"))
 
 
+def _usable_columns(columns: list[str] | None) -> list[str]:
+    return [c for c in (columns or []) if isinstance(c, str) and c.strip()]
+
+
+def _ground_check(
+    check: dict[str, Any], cols: list[str] | None, *, ambiguous_diff: bool = False,
+) -> tuple[str | None, dict[str, Any] | None]:
+    """``(predicate, refusal)`` for ONE validated ``check`` at a step whose REAL input
+    columns are ``cols``.
+
+    Three-state on purpose. With ``cols`` a list, **exactly one of the two is non-None**: the
+    predicate and the reason there is none come out of the same decision, because the chat
+    lane's previous dead end was a gate that refused while the only available hint described
+    a different (already-done) repair — a refusal that could drift from the actual decision
+    is the bug, not a nicety. ``cols=None`` means "the columns at this step are not known
+    here" and yields ``(None, None)`` for every column-DEPENDENT reading: a caller that
+    cannot see the step's input (``_chat_contract_feedback``) then reports only what is
+    decidable from the rules alone, instead of asserting a cause it cannot establish
+    (rules §12).
+
+    * ``amount_diff`` — the number went into ``reconcile.tolerance``, so what is left here is
+      "everything the reconcile did not call a match". That reading is honest ONLY when the
+      reconcile really compared an amount: ``compare_fields`` is the shared amount-looking
+      column, and a shared column is exactly one that comes back as a ``<base>_left`` /
+      ``<base>_right`` pair. With no such pair the reconcile only reports present/missing, so
+      the threshold the user stated would apply to NOTHING while the step still looked
+      grounded and the gate still passed — silently wrong (rules §0 invariant 4). Refused
+      instead, with the pairing as the next move.
+    * ``amount`` / ``count`` — the top-ranked REAL column for that role vs the number.
+    * ``date`` — no reading. ``dt_days_between`` returns null for a date column that was not
+      parsed at the intake boundary (``expr_engine``: ``coerce_scalar`` never guesses a
+      format), so a date predicate would quietly flag nothing; a worse outcome than refusing.
+    """
+    role, op = check["column_role"], check["op"]
+    if role == "amount_diff":
+        if ambiguous_diff:
+            return None, {"code": REFUSAL_DIFF_AMBIGUOUS}
+        if op not in _DIFF_TOLERANCE_OPS:
+            return None, {"code": REFUSAL_DIFF_OP_NOT_A_TOLERANCE}
+        if cols is None:
+            return None, None
+        if RECONCILE_STATUS_COLUMN not in cols:
+            return None, {"code": REFUSAL_DIFF_NEEDS_RECONCILE}
+        if not [b for b in reconciled_pair_bases(cols) if is_amount_column(b)]:
+            return None, {"code": REFUSAL_DIFF_NOTHING_COMPARED, "columns": list(cols)}
+        return f"expr: {_column_ref(RECONCILE_STATUS_COLUMN)} != 'match'", None
+    tokens = _ROLE_TOKENS.get(role)
+    if not tokens:
+        return None, {"code": REFUSAL_ROLE_HAS_NO_READING}
+    if cols is None:
+        return None, None
+    ranked = [c for c in rank_by_tokens(cols, tokens)
+              if any(token in norm_header(c) for token in tokens)]
+    if not ranked:
+        return None, {"code": REFUSAL_ROLE_COLUMN_ABSENT, "columns": list(cols)}
+    value = check["value"]  # rendered whole (``1000``, not ``1000.0``) for the step's form
+    literal = str(int(value)) if value.is_integer() else repr(value)
+    return f"expr: {_column_ref(ranked[0])} {_CHECK_OPERATORS[op]} {literal}", None
+
+
 def detect_predicate_from_rule(rule: Any, columns: list[str] | None) -> str | None:
     """The ``expr:`` predicate ONE business rule becomes, grounded in ``columns`` (the
     columns that really exist at the check step's input — the caller threads them through
     the chain). A predicate is produced ONLY when the column it names is in there, so the
-    step can never reference something the data does not have.
-
-    * ``amount_diff`` — the number went into ``reconcile.tolerance``, so what is left here is
-      "everything the reconcile did not call a match"; needs the reconcile status column, i.e.
-      the step really IS downstream of a reconcile.
-    * ``amount`` / ``count`` — the top-ranked REAL column for that role vs the number.
-    * ``date`` / nothing matched — ``None`` (no honest deterministic reading)."""
+    step can never reference something the data does not have. See :func:`_ground_check` for
+    the per-role readings and :func:`check_grounding_refusals` for the reason a rule yields
+    nothing."""
     check = rule_check(rule)
     if check is None:
         return None
-    cols = [c for c in (columns or []) if isinstance(c, str) and c.strip()]
-    role, op = check["column_role"], check["op"]
-    if role == "amount_diff":
-        if RECONCILE_STATUS_COLUMN not in cols or op not in _DIFF_TOLERANCE_OPS:
-            return None
-        return f"expr: {_column_ref(RECONCILE_STATUS_COLUMN)} != 'match'"
-    tokens = _ROLE_TOKENS.get(role)
-    if not tokens:
-        return None
-    ranked = [c for c in _rank_by_tokens(cols, tokens)
-              if any(token in _norm_header(c) for token in tokens)]
-    if not ranked:
-        return None
-    value = check["value"]  # rendered whole (``1000``, not ``1000.0``) for the step's form
-    literal = str(int(value)) if value.is_integer() else repr(value)
-    return f"expr: {_column_ref(ranked[0])} {_CHECK_OPERATORS[op]} {literal}"
+    return _ground_check(check, _usable_columns(columns))[0]
 
 
 def detect_checks_from_rules(
@@ -278,14 +302,16 @@ def detect_checks_from_rules(
     the single tolerance the reconcile carries, so a rival threshold is skipped here too —
     otherwise the step would report a rule nobody stated. ``[]`` keeps the scaffold +
     NEEDS_REFINEMENT."""
+    cols = _usable_columns(columns)
     checks: list[dict[str, Any]] = []
     seen: set[str] = set()
     actionable_diff = amount_diff_check(business_rules)
     for rule in business_rules or []:
         check = rule_check(rule)
-        if check and check["column_role"] == "amount_diff" and check != actionable_diff:
+        if check is None:
             continue
-        predicate = detect_predicate_from_rule(rule, columns)
+        ambiguous = check["column_role"] == "amount_diff" and check != actionable_diff
+        predicate = _ground_check(check, cols, ambiguous_diff=ambiguous)[0]
         if not predicate or predicate in seen:
             continue
         seen.add(predicate)
@@ -294,9 +320,39 @@ def detect_checks_from_rules(
     return checks
 
 
-def _is_amount_column(column: str) -> bool:
-    norm = _norm_header(column)
-    return any(token in norm for token in _AMOUNT_TOKENS)
+def check_grounding_refusals(
+    business_rules: list | None, columns: list[str] | None,
+) -> list[dict[str, Any]]:
+    """One refusal per rule the composer could NOT turn into a real condition, rule order.
+
+    ``[]`` means every rule is grounded (or there are no rules). Each entry is
+    ``{rule_id, code, hint}`` (+ ``columns`` when the reason is about which columns exist) —
+    ``code``/``hint`` platform-authored, ``rule_id``/``columns`` session content the caller
+    redacts. The chat lane turns this into the next move behind a NEEDS_REFINEMENT block
+    (``_chat_contract_feedback``); nothing here weakens the gate, which keeps refusing
+    exactly what it refused before.
+
+    ``columns=None`` = "the step's real input is not known here" ⇒ only the reasons decidable
+    from the RULES alone are reported (:func:`_ground_check`), never a column-dependent cause
+    this caller cannot establish.
+    """
+    cols = None if columns is None else _usable_columns(columns)
+    actionable_diff = amount_diff_check(business_rules)
+    out: list[dict[str, Any]] = []
+    for index, rule in enumerate(business_rules or []):
+        rule_id = str((rule.get("id") if isinstance(rule, dict) else "") or f"#{index + 1}")
+        check = rule_check(rule)
+        if check is None:
+            stated = isinstance(rule, dict) and rule.get("check") is not None
+            refusal = {"code": REFUSAL_CHECK_INVALID if stated else REFUSAL_CHECK_MISSING}
+        else:
+            ambiguous = check["column_role"] == "amount_diff" and check != actionable_diff
+            _, refusal = _ground_check(check, cols, ambiguous_diff=ambiguous)
+            if refusal is None:
+                continue
+        out.append({"rule_id": rule_id, **refusal,
+                    "hint": REFUSAL_HINTS.get(str(refusal["code"]), "")})
+    return out
 
 
 def reconcile_rename_map(
@@ -320,7 +376,13 @@ def reconcile_rename_map(
     and conservative — ``{}`` whenever anything is unclear: needs exactly two known headers
     and no already-shared amount column, then pairs each side's amount-looking columns BY
     RANK. A pair is skipped when the target already exists on the right or was taken: a
-    rename collapsing two columns into one name is fail-closed in the op, never emitted."""
+    rename collapsing two columns into one name is fail-closed in the op, never emitted.
+
+    When the bridge cannot be built (one side's amount header is outside the ranking
+    vocabulary), the threshold has nothing to apply to — :func:`_ground_check` then REFUSES
+    the check step rather than letting an inert tolerance pass the gate, and the refusal
+    names the pairing as the repair.
+    """
     if amount_diff_check(business_rules) is None:
         return {}
     known = [[c for c in (h or []) if isinstance(c, str) and c.strip()] for h in (headers or [])]
@@ -335,10 +397,10 @@ def reconcile_rename_map(
     if compare:
         return {}  # already comparable BY NAME — no bridge needed
     skip = set(key) | (set(left) & set(right))
-    left_amounts = [c for c in _rank_by_tokens(left, _AMOUNT_TOKENS)
-                    if c not in skip and _is_amount_column(c)]
-    right_amounts = [c for c in _rank_by_tokens(right, _AMOUNT_TOKENS)
-                     if c not in skip and _is_amount_column(c)]
+    left_amounts = [c for c in rank_by_tokens(left, _AMOUNT_TOKENS)
+                    if c not in skip and is_amount_column(c)]
+    right_amounts = [c for c in rank_by_tokens(right, _AMOUNT_TOKENS)
+                     if c not in skip and is_amount_column(c)]
     out: dict[str, str] = {}
     taken: set[str] = set()
     for source, target in zip(right_amounts, left_amounts):
@@ -347,82 +409,6 @@ def reconcile_rename_map(
         out[source] = target
         taken.add(target)
     return out
-
-
-def ordered_union(column_lists: list[list[str]]) -> list[str]:
-    """Every column across ``column_lists``, first-appearance order, deduped."""
-    return list(dict.fromkeys(c for columns in column_lists for c in columns))
-
-
-def _reconcile_output_columns(left: list[str], right: list[str], key: list[str]) -> list[str]:
-    """The columns a ``reconcile`` really emits: ``left.merge(right, on=key, how='outer',
-    suffixes=('_left','_right'))`` plus the status column — a join key appears ONCE under its
-    own name, a column shared by both sides becomes the suffixed pair, a one-sided column
-    keeps its bare name (mirrors ``operations/reconcile.py``)."""
-    keys = [k for k in key if k in left and k in right]
-    shared = set(left) & set(right)
-    out = [c if c in keys or c not in shared else f"{c}_left" for c in left]
-    out += [f"{c}_right" if c in shared else c for c in right if c not in keys]
-    out.append(RECONCILE_STATUS_COLUMN)
-    return ordered_union([out])
-
-
-def _transform_output_columns(columns: list[str], rules: list) -> list[str] | None:
-    """Columns after a ``transform``, or ``None`` when a rule's effect is unmodelled. Row
-    filters / dedupe / cast / fill keep the header; ``rename`` remaps it; ``derive`` and an
-    explicit ``normalize as`` append one column."""
-    out = list(columns)
-    for rule in rules or []:
-        if not isinstance(rule, dict):
-            return None
-        rtype = str(rule.get("type") or "").strip().lower()
-        if rtype in ("drop_rows", "keep_rows", "filter", "dedupe", "cast", "fill"):
-            continue
-        if rtype == "rename":
-            mapping = rule.get("map")
-            if not isinstance(mapping, dict):
-                return None
-            out = [str(mapping.get(c, c)) for c in out]
-        elif rtype in ("derive", "normalize"):
-            produced = rule.get("field") if rtype == "derive" else rule.get("as")
-            if isinstance(produced, str) and produced.strip() and produced not in out:
-                out.append(produced.strip())
-        else:
-            return None
-    return out
-
-
-def columns_after_op(
-    op: dict[str, Any] | None, input_columns: list[list[str]] | None,
-) -> list[str] | None:
-    """The EXACT columns ``op`` emits given its inputs' real headers — or ``None`` when they
-    cannot be stated exactly.
-
-    Used to GROUND a generated predicate in a column that really exists at the next step's
-    input. Deliberately a DIFFERENT contract from ``intake_column_check.produced_columns``
-    (PERMISSIVE: lists only ADDED names, over-credits on purpose so a gate cannot
-    false-positive): generation needs exactness, and ``None`` — not a guess — is the answer for
-    an unmodelled reshape, so the next step falls back to the scaffold + the gate."""
-    kind = str((op or {}).get("kind") or "").strip().lower()
-    params = (op or {}).get("params")
-    params = params if isinstance(params, dict) else {}
-    inputs = [[c for c in (cols or []) if isinstance(c, str) and c.strip()]
-              for cols in (input_columns or [])]
-    inputs = [cols for cols in inputs if cols]
-    if not inputs:
-        return None
-    if kind == "reconcile":
-        if len(inputs) < 2:
-            return None
-        return _reconcile_output_columns(
-            inputs[0], inputs[1], [k for k in (params.get("key") or []) if isinstance(k, str)])
-    if kind == "merge":
-        return ordered_union(inputs)  # concat/union of the parts
-    if kind == "transform":
-        return _transform_output_columns(inputs[0], params.get("rules") or [])
-    # ``detect`` emits a findings table (row_index/check_id/severity), not the input frame;
-    # ``aggregate`` and every other kind are unmodelled. Both are an honest "cannot say".
-    return None
 
 
 def synthesize_op_params(
@@ -454,7 +440,8 @@ def synthesize_op_params(
     op. ``available_columns`` = the columns that really exist at THIS op's input (the composer
     threads them with :func:`columns_after_op`); omitted ⇒ the sources' headers. A rule that
     cannot be grounded leaves the ``expr: True`` scaffold, i.e. the activate gate keeps
-    refusing — unchanged."""
+    refusing — unchanged; :func:`check_grounding_refusals` states WHY, so the refusal is
+    resolvable instead of a loop."""
     k = (kind or "").strip().lower()
     if k == "reconcile":
         grounded = grounded_reconcile_columns(source_headers)
@@ -494,5 +481,10 @@ def synthesize_op_params(
 __all__ = ["grounded_reconcile_columns", "synthesize_op_params", "ordered_union",
            "RECONCILE_STATUS_COLUMN", "rule_check", "amount_diff_check",
            "reconcile_tolerance", "detect_predicate_from_rule", "detect_checks_from_rules",
+           "check_grounding_refusals", "REFUSAL_HINTS", "REFUSAL_CHECK_MISSING",
+           "REFUSAL_CHECK_INVALID", "REFUSAL_ROLE_HAS_NO_READING",
+           "REFUSAL_ROLE_COLUMN_ABSENT", "REFUSAL_DIFF_OP_NOT_A_TOLERANCE",
+           "REFUSAL_DIFF_AMBIGUOUS", "REFUSAL_DIFF_NEEDS_RECONCILE",
+           "REFUSAL_DIFF_NOTHING_COMPARED",
            "reconcile_rename_map", "columns_after_op",
            "_reconcile_key_compare"]

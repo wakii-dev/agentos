@@ -43,7 +43,7 @@ use futures_util::{SinkExt, StreamExt as _};
 use reqwest_websocket::{Message, Upgrade as _, WebSocket};
 
 use crate::contracts::EdgeFrame;
-use crate::device::{DeviceKey, upgrade_scheme};
+use crate::device::{DeviceKey, channel_url};
 use crate::http::{CoreClient, HttpError};
 
 /// Heartbeat period. Short enough to hold a lease and to keep a proxy from
@@ -79,6 +79,11 @@ pub enum EdgeError {
     Rejected(u16),
     #[error("edge_frame_too_large:{0}")]
     TooLarge(usize),
+    /// The gateway refused the upgrade because this machine is revoked or is
+    /// not its owner's any more (403 + `X-Edge-Refusal`, see [`refusal`]). Not
+    /// a retry case: the credential is dead (A5/M1).
+    #[error("edge_revoked:{0}")]
+    Revoked(&'static str),
     #[error("{0}")]
     Http(#[from] HttpError),
 }
@@ -91,21 +96,69 @@ impl EdgeError {
             Self::Handshake(_) => "edge_handshake",
             Self::Rejected(_) => "edge_rejected",
             Self::TooLarge(_) => "edge_frame_too_large",
+            Self::Revoked(_) => "edge_revoked",
             Self::Http(inner) => inner.code(),
         }
+    }
+
+    /// `true` when the gateway said this machine is revoked: the caller must
+    /// forget the link and key, not merely stop dialling.
+    pub fn is_revocation(&self) -> bool {
+        matches!(self, Self::Revoked(_))
     }
 
     /// `true` when retrying is pointless until something changes: the device was
     /// rejected (4001 bad signature / 4003 not active), so a reconnect loop
     /// would hammer the gateway with the same refusal.
     pub fn is_terminal(&self) -> bool {
-        matches!(self, Self::Rejected(4001 | 4003))
+        matches!(self, Self::Rejected(4001 | 4003) | Self::Revoked(_))
     }
 }
 
 /// Close codes the gateway uses, per `edge-frame.schema.json`.
 pub const CLOSE_BAD_SIGNATURE: u16 = 4001;
 pub const CLOSE_NOT_ACTIVE: u16 = 4003;
+
+/// Header the gateway sets on a pre-upgrade 403 to say WHY it refused.
+pub const REFUSAL_HEADER: &str = "x-edge-refusal";
+
+/// Reads a refused upgrade: `Some(reason)` when the gateway said this machine is
+/// revoked or no longer its owner's (`403` + `X-Edge-Refusal: revoked|not_owner`).
+///
+/// Everything else is `None` and stays an ordinary, retryable failure — in
+/// particular `401` (a token the gateway could not read is not a verdict on the
+/// machine) and a `403` with `unknown` or no header at all.
+pub fn refusal(status: u16, header: Option<&str>) -> Option<&'static str> {
+    if status != 403 {
+        return None;
+    }
+    match header.map(str::trim) {
+        Some("revoked") => Some("revoked"),
+        Some("not_owner") => Some("not_owner"),
+        _ => None,
+    }
+}
+
+/// One inbound frame, typed **and** as it was received.
+///
+/// The raw value is kept because a policy pack's signature covers the bytes the
+/// server signed, and re-serialising the generated struct does not reproduce
+/// them (B-7: `PolicyPackScope` drops `null` members). Everything else acts on
+/// the typed frame.
+#[derive(Debug, Clone)]
+pub struct Inbound {
+    pub frame: EdgeFrame,
+    pub raw: serde_json::Value,
+}
+
+impl Inbound {
+    /// The `policy_pack` member as received, for `hello` and `policy_pack`
+    /// frames. `None` when absent or `null` — which on a `hello` means "no
+    /// valid policy" (A4).
+    pub fn policy_pack(&self) -> Option<&serde_json::Value> {
+        self.raw.get("policy_pack").filter(|pack| !pack.is_null())
+    }
+}
 
 /// Per-direction sequence bookkeeping.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -182,6 +235,11 @@ pub fn auth_payload(nonce: &str, lease_hint: Option<&str>) -> Vec<u8> {
 /// so a malformed `job` would otherwise come back as "data did not match any
 /// variant of untagged enum EdgeFrame" — true, but useless in a support bundle.
 pub fn parse_frame(text: &str) -> Result<EdgeFrame, EdgeError> {
+    parse_inbound(text).map(|inbound| inbound.frame)
+}
+
+/// [`parse_frame`], keeping the raw value alongside the typed frame.
+pub fn parse_inbound(text: &str) -> Result<Inbound, EdgeError> {
     if text.len() > MAX_FRAME_BYTES {
         return Err(EdgeError::TooLarge(text.len()));
     }
@@ -201,7 +259,9 @@ pub fn parse_frame(text: &str) -> Result<EdgeFrame, EdgeError> {
             )));
         }
     }
-    serde_json::from_value(value).map_err(|_| EdgeError::Frame(format!("shape:{kind}")))
+    let frame = serde_json::from_value(value.clone())
+        .map_err(|_| EdgeError::Frame(format!("shape:{kind}")))?;
+    Ok(Inbound { frame, raw: value })
 }
 
 /// Builds the `auth` frame.
@@ -308,9 +368,10 @@ pub fn approval_request_frame(
 pub async fn connect(
     core: &CoreClient,
     gateway: &url::Url,
+    device_id: &str,
     device_credential: &str,
 ) -> Result<WebSocket, EdgeError> {
-    let http_url = upgrade_scheme(gateway)?;
+    let http_url = channel_url(gateway, device_id)?;
     let response = core
         .shared()
         .get(http_url)
@@ -319,6 +380,15 @@ pub async fn connect(
         .send()
         .await
         .map_err(|e| EdgeError::Transport(describe(&e)))?;
+    // Read before `into_websocket`, which turns any non-101 into an opaque
+    // handshake error and drops the header that says why.
+    let header = response
+        .headers()
+        .get(REFUSAL_HEADER)
+        .and_then(|value| value.to_str().ok());
+    if let Some(reason) = refusal(response.status().as_u16(), header) {
+        return Err(EdgeError::Revoked(reason));
+    }
     response
         .into_websocket()
         .await
@@ -326,13 +396,6 @@ pub async fn connect(
 }
 
 /// Sends one JSON frame.
-pub async fn send_frame(
-    socket: &mut WebSocket,
-    frame: &serde_json::Value,
-) -> Result<(), EdgeError> {
-    send_frame_on(socket, frame).await
-}
-
 /// Sends one JSON frame on anything that accepts WebSocket messages.
 ///
 /// Generic over the sink rather than taking `&mut WebSocket` so that the *order*
@@ -358,10 +421,15 @@ where
 /// `Ok(None)` is a clean close. A close frame carrying a rejection code is an
 /// error, so the reconnect loop can tell "the gateway went away" from "this
 /// device is not welcome".
-pub async fn next_frame(socket: &mut WebSocket) -> Result<Option<EdgeFrame>, EdgeError> {
+///
+/// Generic over the stream so the channel loop can be driven by a test.
+pub async fn next_frame<S>(socket: &mut S) -> Result<Option<Inbound>, EdgeError>
+where
+    S: futures_util::Stream<Item = Result<Message, reqwest_websocket::Error>> + Unpin,
+{
     while let Some(message) = socket.next().await {
         match message.map_err(|e| EdgeError::Transport(describe(&e)))? {
-            Message::Text(text) => return parse_frame(&text).map(Some),
+            Message::Text(text) => return parse_inbound(&text).map(Some),
             // The contract is JSON text; binary is not part of it.
             Message::Binary(_) => return Err(EdgeError::Frame("binary".into())),
             Message::Close { code, .. } => {
@@ -380,13 +448,19 @@ pub async fn next_frame(socket: &mut WebSocket) -> Result<Option<EdgeFrame>, Edg
     Ok(None)
 }
 
-/// Runs the handshake and returns the `hello`.
-pub async fn handshake(
-    socket: &mut WebSocket,
+/// Runs the handshake and returns the `hello`, with its `policy_pack` member as
+/// received (`None` when the gateway sent `null` — see [`Inbound::policy_pack`]).
+pub async fn handshake<S>(
+    socket: &mut S,
     key: &DeviceKey,
     seq: &mut SeqTracker,
-) -> Result<crate::contracts::EdgeFrameHello, EdgeError> {
-    let challenge = match next_frame(socket).await? {
+) -> Result<(crate::contracts::EdgeFrameHello, Option<serde_json::Value>), EdgeError>
+where
+    S: futures_util::Stream<Item = Result<Message, reqwest_websocket::Error>>
+        + SinkExt<Message, Error = reqwest_websocket::Error>
+        + Unpin,
+{
+    let challenge = match next_frame(socket).await?.map(|inbound| inbound.frame) {
         Some(EdgeFrame::Challenge(challenge)) => challenge,
         Some(other) => {
             return Err(EdgeError::Handshake(format!(
@@ -402,20 +476,23 @@ pub async fn handshake(
         challenge.lease_hint.as_deref(),
         seq,
     );
-    send_frame(socket, &frame).await?;
+    send_frame_on(socket, &frame).await?;
 
-    match next_frame(socket).await? {
-        Some(EdgeFrame::Hello(hello)) => {
+    let Some(inbound) = next_frame(socket).await? else {
+        return Err(EdgeError::Handshake("closed_before_hello".into()));
+    };
+    let pack = inbound.policy_pack().cloned();
+    match inbound.frame {
+        EdgeFrame::Hello(hello) => {
             if let Some(resume) = hello.resume_from.as_ref() {
                 seq.resume_from(resume.0);
             }
-            Ok(hello)
+            Ok((hello, pack))
         }
-        Some(other) => Err(EdgeError::Handshake(format!(
+        other => Err(EdgeError::Handshake(format!(
             "expected_hello_got:{}",
             frame_name(&other)
         ))),
-        None => Err(EdgeError::Handshake("closed_before_hello".into())),
     }
 }
 
@@ -666,6 +743,58 @@ mod tests {
         // An ordinary drop IS retried.
         assert!(!EdgeError::Transport("connect".into()).is_terminal());
         assert!(!EdgeError::Rejected(1006).is_terminal());
+    }
+
+    #[test]
+    fn only_a_403_naming_revoked_or_not_owner_is_a_revocation() {
+        // A5/M1. RED when a refusal stops being recognised: the host keeps a
+        // dead credential and redials for ever. RED the other way when 401 is
+        // folded in: a token the gateway could not read would wipe the key.
+        assert_eq!(refusal(403, Some("revoked")), Some("revoked"));
+        assert_eq!(refusal(403, Some("not_owner")), Some("not_owner"));
+        assert_eq!(refusal(403, Some("unknown")), None);
+        assert_eq!(refusal(403, None), None);
+        assert_eq!(refusal(401, Some("revoked")), None);
+        assert_eq!(refusal(503, Some("revoked")), None);
+        let err = EdgeError::Revoked("revoked");
+        assert!(err.is_revocation());
+        assert!(err.is_terminal(), "a revoked machine does not redial");
+        assert_eq!(err.code(), "edge_revoked");
+        assert!(!EdgeError::Transport("http 401".into()).is_revocation());
+    }
+
+    #[test]
+    fn the_raw_policy_pack_is_kept_exactly_as_received() {
+        // B-7. RED when `Inbound::policy_pack` is re-derived from the typed
+        // frame: the null scope members vanish and the signature no longer
+        // covers what is handed to the verifier.
+        let pack = crate::policy::fixtures::sign(&crate::policy::fixtures::pack_body(
+            3,
+            crate::policy::fixtures::far_future(),
+        ));
+        let text = serde_json::json!({
+            "v": 1, "t": "hello", "lease_id": "lease-1", "policy_pack": pack,
+        })
+        .to_string();
+        let inbound = parse_inbound(&text).unwrap();
+        assert_eq!(inbound.policy_pack(), Some(&pack));
+        assert_eq!(
+            inbound.policy_pack().unwrap()["scope"],
+            serde_json::json!({ "user_sub": null, "device_id": null })
+        );
+        crate::policy::verify_pack(
+            inbound.policy_pack().unwrap(),
+            &crate::policy::fixtures::signing_key().verifying_key(),
+            crate::policy::fixtures::now(),
+        )
+        .expect("the raw member verifies");
+        // And `null` is "no pack", not a pack.
+        let empty = parse_inbound(
+            &serde_json::json!({ "v": 1, "t": "hello", "lease_id": "l", "policy_pack": null })
+                .to_string(),
+        )
+        .unwrap();
+        assert!(empty.policy_pack().is_none());
     }
 
     #[test]

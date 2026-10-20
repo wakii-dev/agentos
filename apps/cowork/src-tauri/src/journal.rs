@@ -27,9 +27,14 @@
 //!   gets a new `device_id` and therefore a new, empty journal — otherwise the
 //!   high-water mark of the *previous* registration would make every frame of
 //!   the new one look like a duplicate.
-//! * **Entries are deleted, not flagged.** An entry exists exactly while this
-//!   machine owes the server a report for it, so the directory cannot grow and
-//!   [`Journal::unfinished`] needs no filtering.
+//! * **An entry lives until the gateway acks its report** (M4). It is written
+//!   when the job is taken, gains the terminal report when the job finishes
+//!   ([`Journal::job_finished`] — the payload stripped, like the entry itself),
+//!   records the outbound `seq` that report went out on
+//!   ([`Journal::report_sent`]), and is deleted only when `ack{seq}` for that
+//!   report arrives ([`Journal::report_acked`]). A report the core never took
+//!   (socket dropped, core error) is therefore still on disk at the next attach
+//!   and is sent again; the server treats a repeated report as a no-op.
 //! * **`last_out` is deliberately not persisted.** The server dictates the
 //!   outbound resume point in `hello.resume_from` (the gateway sends `0`), so a
 //!   remembered outbound counter would be overwritten on the next handshake.
@@ -110,6 +115,15 @@ pub struct JournalEntry {
     pub kind: String,
     /// The job's hard deadline, RFC 3339.
     pub timeout_at: String,
+    /// The terminal report, once the job finished — the generated `EdgeJob`
+    /// body with an EMPTY payload. Absent while the job is still running (or
+    /// was running when the previous process died).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<serde_json::Value>,
+    /// Outbound sequence the report last went out on; the gateway's `ack`
+    /// names it. Absent until the report is sent on the current connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_seq: Option<u64>,
 }
 
 impl JournalEntry {
@@ -122,7 +136,19 @@ impl JournalEntry {
             step_id: job.step_id.as_str().to_string(),
             kind: job.kind.to_string(),
             timeout_at: job.timeout_at.to_rfc3339(),
+            report: None,
+            report_seq: None,
         }
+    }
+
+    /// The stored terminal report, if the job finished. An entry whose report
+    /// no longer parses is an error, not "unfinished": re-running is not an
+    /// option and inventing an outcome would be a wrong answer.
+    pub fn finished_report(&self) -> Option<Result<EdgeJob, JournalError>> {
+        self.report.as_ref().map(|report| {
+            serde_json::from_value(report.clone())
+                .map_err(|err| JournalError::Shape(err.to_string()))
+        })
     }
 
     /// Rebuilds the job body a report travels in.
@@ -207,10 +233,7 @@ impl Journal {
         // revoke) removes the directory, and `write_atomic` would otherwise
         // recreate it with default permissions.
         prepare(&self.root)?;
-        let entry = JournalEntry::of(seq, job);
-        let body =
-            serde_json::to_vec(&entry).map_err(|err| JournalError::Shape(err.to_string()))?;
-        write_atomic(&self.job_path(&entry.job_id)?, &body)?;
+        self.write_entry(&JournalEntry::of(seq, job))?;
         self.take_seq(seq)
     }
 
@@ -228,13 +251,8 @@ impl Journal {
         write_atomic(&self.root.join(SEQ_FILE), &body)
     }
 
-    /// Forgets one job, because its report is away.
-    ///
-    /// Called **after** the report frame has been sent, never before: a crash in
-    /// between repeats the report on the next attach, and the server ignores a
-    /// report for a job that already reached a terminal state
-    /// (`services/runtime/devices/jobs.py::report`). The other order would drop
-    /// the report entirely, which is the failure this module exists to remove.
+    /// Forgets one job outright. Used for an entry this build cannot turn into
+    /// a report, and by [`Self::report_acked`] once the gateway took it.
     pub fn job_reported(&self, job_id: &str) -> Result<(), JournalError> {
         match fs::remove_file(self.job_path(job_id)?) {
             Ok(()) => Ok(()),
@@ -243,6 +261,58 @@ impl Journal {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(err) => Err(unwritable(err)),
         }
+    }
+
+    /// Records a job's terminal report, durably, **before** it is sent.
+    ///
+    /// The payload is cleared first: the report body is the dispatched job with
+    /// an outcome, and the dispatched payload carries the presigned upload URL.
+    /// An entry that does not exist (the job was never journaled) is created
+    /// from the report itself, so the outcome is still owed.
+    pub fn job_finished(&self, report: &EdgeJob) -> Result<(), JournalError> {
+        prepare(&self.root)?;
+        let job_id = report.job_id.as_str();
+        let mut entry = match read_entry(&self.job_path(job_id)?) {
+            Ok(entry) => entry,
+            Err(_) => JournalEntry::of(0, report),
+        };
+        let mut body = report.clone();
+        body.payload = serde_json::Map::new();
+        entry.report =
+            Some(serde_json::to_value(&body).map_err(|err| JournalError::Shape(err.to_string()))?);
+        entry.report_seq = None;
+        self.write_entry(&entry)
+    }
+
+    /// Records the outbound sequence a stored report just went out on, so the
+    /// gateway's `ack{seq}` can be matched to it.
+    pub fn report_sent(&self, job_id: &str, seq: u64) -> Result<(), JournalError> {
+        let mut entry = read_entry(&self.job_path(job_id)?)?;
+        entry.report_seq = Some(seq);
+        self.write_entry(&entry)
+    }
+
+    /// The gateway acked outbound `seq`: the report it carried is durably with
+    /// the server, so the entry goes. Returns the job it settled, if any — an
+    /// ack for a sequence that carried no stored report is ordinary.
+    pub fn report_acked(&self, seq: u64) -> Result<Option<String>, JournalError> {
+        for entry in self.unfinished().into_iter().flatten() {
+            if entry.report_seq == Some(seq) {
+                self.job_reported(&entry.job_id)?;
+                return Ok(Some(entry.job_id));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The entry for one job, if this machine still holds one.
+    pub fn entry(&self, job_id: &str) -> Option<JournalEntry> {
+        read_entry(&self.job_path(job_id).ok()?).ok()
+    }
+
+    fn write_entry(&self, entry: &JournalEntry) -> Result<(), JournalError> {
+        let body = serde_json::to_vec(entry).map_err(|err| JournalError::Shape(err.to_string()))?;
+        write_atomic(&self.job_path(&entry.job_id)?, &body)
     }
 
     /// Jobs this machine took and never reported, oldest sequence first.
@@ -564,6 +634,43 @@ mod tests {
         journal.job_reported("ej_111111111111").expect("idempotent");
         // The sequence mark is untouched: the frame was still handled.
         assert_eq!(journal.seq().last_in, 2);
+    }
+
+    #[test]
+    fn a_finished_job_stays_on_disk_until_the_gateway_acks_its_report() {
+        // M4. RED when the entry is dropped as soon as the report is written or
+        // sent: a report the core never took (socket closed, core error) is
+        // then lost, and the run waits for `timeout_at` again.
+        let journal = journal("acked");
+        let dispatched = job(
+            "ej_777777777777",
+            serde_json::json!({ "upload": { "url": "https://m.test/x?X-Amz-Signature=s" } }),
+        );
+        journal.take_job(3, &dispatched).expect("take");
+        let mut report = dispatched.clone();
+        report.status = crate::contracts::EdgeJobStatus::Succeeded;
+        journal.job_finished(&report).expect("finished");
+
+        let entry = journal.entry("ej_777777777777").expect("still owed");
+        let stored = entry.finished_report().expect("a report").expect("parses");
+        assert_eq!(stored.status, crate::contracts::EdgeJobStatus::Succeeded);
+        assert!(stored.payload.is_empty(), "no presigned URL on disk");
+        assert!(
+            !fs::read_to_string(journal.job_path("ej_777777777777").unwrap())
+                .unwrap()
+                .contains("X-Amz-Signature")
+        );
+
+        journal.report_sent("ej_777777777777", 12).expect("sent");
+        // An ack for some other sequence settles nothing.
+        assert_eq!(journal.report_acked(11).unwrap(), None);
+        assert!(journal.entry("ej_777777777777").is_some());
+        // The ack for the report's own sequence does.
+        assert_eq!(
+            journal.report_acked(12).unwrap().as_deref(),
+            Some("ej_777777777777")
+        );
+        assert!(journal.unfinished().is_empty());
     }
 
     #[test]

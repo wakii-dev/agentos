@@ -9,10 +9,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Network, Search } from "lucide-react";
+import { Network, Search, UserPlus } from "lucide-react";
 import { Button, EmptyState, ErrorNote, PageHeader, Spinner, TextInput } from "@/components/ui";
 import { useCapability } from "@/lib/useCapability";
 import { WorkerCard } from "@/components/workforce/WorkerCard";
+import { WorkerCreateDialog } from "@/components/workforce/WorkerCreateDialog";
 import {
   VISIBILITY_LABELS, type Worker, workforceApi, workforceErrorMessage,
 } from "@/lib/workforceApi";
@@ -40,6 +41,8 @@ export function WorkforcePage() {
   // Mỗi trang keyset là một phần tử; cursor = con trỏ của trang kế.
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [loaded, setLoaded] = useState<Worker[]>([]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [created, setCreated] = useState<Worker | null>(null);
 
   const reset = () => {
     setCursor(undefined);
@@ -73,15 +76,36 @@ export function WorkforcePage() {
         title="Nhân viên số"
         desc="Những nhân viên số đang làm việc trong phạm vi bạn được xem: ai phụ trách quy trình nào, chạy bao nhiêu ca và có việc gì cần xử lý."
         actions={
-          <Button variant="ghost" onClick={() => navigate("/workforce/org-chart")}>
-            <Network className="h-4 w-4" aria-hidden="true" /> Sơ đồ tổ chức
-          </Button>
+          <>
+            <Button variant="ghost" onClick={() => navigate("/workforce/org-chart")}>
+              <Network className="h-4 w-4" aria-hidden="true" /> Sơ đồ tổ chức
+            </Button>
+            <Button onClick={() => { setCreated(null); setCreateOpen(true); }}>
+              <UserPlus className="h-4 w-4" aria-hidden="true" /> Tạo nhân viên số
+            </Button>
+          </>
         }
       />
 
       {capability.resolved && !capability.allowed && (
         <div className="mb-5">
           <ErrorNote message="Bạn chưa được cấp quyền xem nhân viên số (workers.read). Liên hệ quản trị nền tảng — danh sách bên dưới sẽ bị từ chối." />
+        </div>
+      )}
+
+      {created && (
+        <div
+          className="mb-5 flex flex-wrap items-center gap-3 rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok"
+          role="status"
+        >
+          <span>Đã tạo nhân viên số “{created.display_name}”.</span>
+          <Button
+            variant="ghost"
+            className="px-3 py-1"
+            onClick={() => navigate(`/workforce/${encodeURIComponent(created.worker_id)}`)}
+          >
+            Xem hồ sơ
+          </Button>
         </div>
       )}
 
@@ -178,6 +202,20 @@ export function WorkforcePage() {
             <span className="text-xs text-muted">Đang hiện {items.length} nhân viên số</span>
           </div>
         </>
+      )}
+
+      {/* Hộp tạo chỉ MOUNT khi mở ⇒ đóng rồi mở lại là biểu mẫu trắng, không sót
+          dữ liệu lần trước. Tạo xong phải trả về trang ĐẦU: nhân viên số mới có
+          thể rơi vào trang keyset khác, giữ cursor cũ sẽ không thấy nó. */}
+      {createOpen && (
+        <WorkerCreateDialog
+          onClose={() => setCreateOpen(false)}
+          onCreated={(worker) => {
+            setCreateOpen(false);
+            setCreated(worker);
+            reset();
+          }}
+        />
       )}
     </div>
   );

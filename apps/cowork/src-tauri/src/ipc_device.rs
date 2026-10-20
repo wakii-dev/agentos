@@ -82,7 +82,8 @@ pub async fn device_link(
             "os_info": OsInfo::current(env!("CARGO_PKG_VERSION")),
         }));
     let body = state.core().json("devices.enroll", request).await?;
-    let link = DeviceLink::from_enroll_response(&body, state.core().config().host())?;
+    let mut link = DeviceLink::from_enroll_response(&body, state.core().config().host())?;
+    link.owner = Some(sub.clone());
     let active = link.is_active();
     state.device().adopt(link)?;
 

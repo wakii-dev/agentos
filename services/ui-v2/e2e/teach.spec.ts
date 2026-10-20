@@ -357,10 +357,11 @@ test.describe.serial("O-1 · dạy quy trình đối soát bằng hội thoại 
     const wizardSteps = page.getByRole("list", { name: "Các bước tạo quy trình" });
     await expect(wizardSteps).toBeVisible({ timeout: 120_000 });
 
-    // Và nó mở trên CÙNG bản nháp: `wizardResume.resumeWizardStep` chỉ nhảy được
-    // tới bước 3+ khi bản nháp ĐÃ có `team_proposal`/`current_graph` — thứ mà
-    // hội thoại vừa dựng. Nếu biểu mẫu mở một phiên khác (hoặc phiên trắng) nó
-    // sẽ dừng ở "Cung cấp thông tin"/"Nhân viên số đọc dữ liệu".
+    // Và nó mở trên CÙNG bản nháp: bước đang dở được suy trong state container của
+    // phiên (`teachReducer.resumedStep`) và chỉ nhảy được tới bước 3+ khi bản nháp
+    // ĐÃ có `team_proposal`/`current_graph` — thứ mà hội thoại vừa dựng. Nếu biểu mẫu
+    // mở một phiên khác (hoặc phiên trắng) nó sẽ dừng ở "Cung cấp thông tin"/"Nhân
+    // viên số đọc dữ liệu".
     await expect(wizardSteps.locator('li[aria-current="step"]')).toHaveText(
       /Dựng báo cáo & chạy thử|Xem lại & lịch chạy|Kích hoạt/,
     );

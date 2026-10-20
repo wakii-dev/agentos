@@ -336,6 +336,8 @@ def test_shape_names_the_non_blocking_warning_count_when_nothing_blocks():
     assert shaped == {
         "ok": True, "blocking": [], "counts": {"total": 1, "blocking": 0},
         "message_vi": "Cổng kích hoạt không chặn bản nháp hiện tại. Còn 1 cảnh báo không chặn.",
+        # R-6: nothing blocks ⇒ no user-facing caveat, so the loop appends nothing.
+        "user_message_vi": "",
     }
 
 

@@ -357,7 +357,7 @@ def test_edit_skill_operations_uses_spec_path_and_emits_receipt(monkeypatch, tea
     saved = next(s for s in store.get(session_id)["skill_specs"] if s["skill_id"] == "a2")
     assert saved["operations"] == operations
     assert events[-1]["data"]["mutation_receipts"][-1]["target"] == "a2"
-    assert events[-1]["data"]["reply"] == "Đã cập nhật bước lọc."
+    assert events[-1]["data"]["reply"].startswith("Đã cập nhật bước lọc.\n\nLưu ý:")  # R-6
 
 
 def test_requirement_change_is_one_atomic_receipt_across_all_lanes(monkeypatch, teams_session):

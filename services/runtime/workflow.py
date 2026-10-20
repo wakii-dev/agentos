@@ -2230,6 +2230,20 @@ class RunWorkflow:
 
             steps = wf_def.get("steps", [])
 
+            # TD-0579: a step missing ``id``/``type`` would raise a bare KeyError that
+            # fails the Temporal task and retries FOREVER (run pinned in ``running``).
+            # Validate here (before either branch) and raise the terminal non_retryable
+            # error so a malformed def is recorded FAILED with the offending index.
+            for _i, _s in enumerate(steps):
+                if not isinstance(_s, dict) or not _s.get("id") or not _s.get("type"):
+                    raise ApplicationError(
+                        f"INVALID_STEP: step[{_i}] is missing a required 'id' or "
+                        f"'type' (run_id={run_id}); refusing to run a malformed "
+                        "definition instead of hanging on KeyError",
+                        type="INVALID_STEP",
+                        non_retryable=True,
+                    )
+
             # MR-N / P1-3 (true intra-run parallelism). Decided ONCE per run
             # (deterministic) and gated by workflow.patched: a pre-patch in-flight
             # workflow replays the LEGACY linear loop (the ``else`` below, preserved

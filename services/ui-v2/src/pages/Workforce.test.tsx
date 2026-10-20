@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { WorkforcePage } from "@/pages/Workforce";
-import { workforceApi, type Worker, type WorkerPage } from "@/lib/workforceApi";
+import { ApiError } from "@/lib/http";
+import { workforceApi, type OrgUnitNode, type Worker, type WorkerPage } from "@/lib/workforceApi";
 import { api } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
@@ -13,7 +14,10 @@ vi.mock("@/lib/api", () => ({
 
 vi.mock("@/lib/workforceApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/workforceApi")>();
-  return { ...actual, workforceApi: { listWorkers: vi.fn() } };
+  return {
+    ...actual,
+    workforceApi: { listWorkers: vi.fn(), createWorker: vi.fn(), getOrgChart: vi.fn() },
+  };
 });
 
 function worker(id: string, name: string, over: Partial<Worker> = {}): Worker {
@@ -33,6 +37,29 @@ function worker(id: string, name: string, over: Partial<Worker> = {}): Worker {
 const page = (items: Worker[], over: Partial<WorkerPage> = {}): WorkerPage =>
   ({ items, next_cursor: null, has_more: false, ...over });
 
+/**
+ * Cây bộ phận cho biểu mẫu tạo: một khối có con, cộng rổ "chưa thuộc bộ phận"
+ * (`org_unit_id: null`) mà backend dựng — rổ này KHÔNG được thành lựa chọn.
+ */
+const ORG: OrgUnitNode[] = [
+  {
+    org_unit_id: "ou_fin", tenant_id: "ho", slug: "finance", name: "Khối Tài chính",
+    kind: "division", head_sub: null, job_roles: [], workers: [], worker_count: 1,
+    children: [{
+      org_unit_id: "ou_acc", tenant_id: "ho", slug: "accounting", name: "Phòng Kế toán",
+      kind: "department", head_sub: null, workers: [], children: [], worker_count: 1,
+      job_roles: [{
+        job_role_id: "jr_led", name: "Kế toán tổng hợp",
+        default_skill_types: ["reconcile"], delegation_level: 3, workers: [],
+      }],
+    }],
+  },
+  {
+    org_unit_id: null, tenant_id: null, slug: "_orphans", name: "Chưa thuộc bộ phận",
+    kind: "unit", head_sub: null, job_roles: [], workers: [], children: [], worker_count: 0,
+  },
+];
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -46,6 +73,8 @@ describe("trang Nhân viên số", () => {
   beforeEach(() => {
     vi.mocked(api.me).mockResolvedValue({ username: "finance.lead", capabilities: ["workers.read"] });
     vi.mocked(workforceApi.listWorkers).mockReset();
+    vi.mocked(workforceApi.createWorker).mockReset();
+    vi.mocked(workforceApi.getOrgChart).mockReset().mockResolvedValue(ORG);
   });
 
   it("hiện thẻ kèm chức danh, bộ phận, số đo và việc cần xử lý", async () => {
@@ -128,5 +157,136 @@ describe("trang Nhân viên số", () => {
     vi.mocked(workforceApi.listWorkers).mockResolvedValue(page([]));
     renderPage();
     expect(await screen.findByText(/workers\.read/)).toBeTruthy();
+  });
+});
+
+/**
+ * Tạo nhân viên số — `POST /workers` (spec v3-overnight-fe-device R-3).
+ *
+ * Chốt BODY gửi lên theo đúng `routes_workers.py::WorkerCreateBody` (`extra="forbid"`):
+ * thừa một khoá là 422, nên test khẳng định body ĐÚNG BẰNG chứ không `objectContaining`.
+ */
+describe("tạo nhân viên số (R-3)", () => {
+  beforeEach(() => {
+    vi.mocked(api.me).mockResolvedValue({ username: "finance.lead", capabilities: ["workers.read", "workers.write"] });
+    vi.mocked(workforceApi.listWorkers).mockReset().mockResolvedValue(page([]));
+    vi.mocked(workforceApi.createWorker).mockReset();
+    vi.mocked(workforceApi.getOrgChart).mockReset().mockResolvedValue(ORG);
+  });
+
+  /** Mở hộp tạo, trả về chính phần tử dialog để mọi truy vấn khoanh trong hộp. */
+  async function openDialog() {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Chưa có nhân viên số nào");
+    await user.click(screen.getByRole("button", { name: "Tạo nhân viên số" }));
+    const dialog = await screen.findByRole("dialog");
+    return { user, dialog };
+  }
+
+  it("gửi đúng body của POST /workers rồi báo đã tạo", async () => {
+    vi.mocked(workforceApi.createWorker).mockResolvedValue(worker("wk_new", "An Mới"));
+    const { user, dialog } = await openDialog();
+
+    // a11y: overlay phải là dialog modal (focus-trap của components/sessions/Modal).
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+
+    await user.type(within(dialog).getByLabelText("Tên nhân viên số"), "An Mới");
+    await within(dialog).findByRole("option", { name: "Khối Tài chính › Phòng Kế toán" });
+    await user.selectOptions(within(dialog).getByLabelText("Bộ phận"), "ou_acc");
+    await user.selectOptions(within(dialog).getByLabelText("Chức danh"), "jr_led");
+    await user.click(within(dialog).getByRole("button", { name: "Tạo" }));
+
+    await waitFor(() =>
+      expect(vi.mocked(workforceApi.createWorker)).toHaveBeenCalledWith({
+        display_name: "An Mới",
+        visibility: "personal",
+        workplace: "cluster",
+        org_unit_id: "ou_acc",
+        job_role_id: "jr_led",
+      }));
+    expect(await screen.findByText(/Đã tạo nhân viên số “An Mới”/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("không chọn bộ phận/chức danh thì KHÔNG gửi khoá rỗng", async () => {
+    vi.mocked(workforceApi.createWorker).mockResolvedValue(worker("wk_new", "An Trống"));
+    const { user, dialog } = await openDialog();
+
+    await user.type(within(dialog).getByLabelText("Tên nhân viên số"), "  An Trống  ");
+    await user.click(within(dialog).getByRole("button", { name: "Tạo" }));
+
+    // "" không phải là "không chọn": gửi org_unit_id="" là 422 unknown org_unit.
+    await waitFor(() =>
+      expect(vi.mocked(workforceApi.createWorker)).toHaveBeenCalledWith({
+        display_name: "An Trống", visibility: "personal", workplace: "cluster",
+      }));
+  });
+
+  it("chưa nhập tên thì không gửi được", async () => {
+    const { user, dialog } = await openDialog();
+    const submit = within(dialog).getByRole("button", { name: "Tạo" });
+    expect(submit).toHaveProperty("disabled", true);
+    await user.click(submit);
+    expect(vi.mocked(workforceApi.createWorker)).not.toHaveBeenCalled();
+  });
+
+  it("trùng tên: hiện NGUYÊN chữ của backend ngay trong hộp", async () => {
+    vi.mocked(workforceApi.createWorker).mockRejectedValue(
+      new ApiError(409, "Conflict", JSON.stringify({
+        detail: {
+          code: "WORKER_DUPLICATE",
+          detail: "Tên 'An Kế' đã được dùng cho một nhân viên số khác.",
+        },
+      })));
+    const { user, dialog } = await openDialog();
+
+    await user.type(within(dialog).getByLabelText("Tên nhân viên số"), "An Kế");
+    await user.click(within(dialog).getByRole("button", { name: "Tạo" }));
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent", "Tên 'An Kế' đã được dùng cho một nhân viên số khác.",
+    );
+    // Lỗi thì hộp VẪN mở để sửa tên, không đóng mất dữ liệu vừa nhập.
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("trường kỹ thuật nằm trong phần nâng cao, không chắn biểu mẫu", async () => {
+    const { dialog } = await openDialog();
+    expect(within(dialog).getByText("Thiết lập nâng cao")).toBeTruthy();
+    for (const label of ["Phạm vi chia sẻ", "Nơi làm việc", "Người quản lý"]) {
+      expect(within(dialog).getByLabelText(label).closest("details")).not.toBeNull();
+    }
+    // Ba trường thân thiện thì KHÔNG bị gói trong phần nâng cao.
+    for (const label of ["Tên nhân viên số", "Bộ phận", "Chức danh"]) {
+      expect(within(dialog).getByLabelText(label).closest("details")).toBeNull();
+    }
+  });
+
+  it("rổ “chưa thuộc bộ phận” của backend không thành lựa chọn gán được", async () => {
+    const { dialog } = await openDialog();
+    await within(dialog).findByRole("option", { name: "Khối Tài chính" });
+    const select = within(dialog).getByLabelText("Bộ phận") as HTMLSelectElement;
+    // Chỉ 2 bộ phận THẬT + ô "chưa gán" của chính FE; node org_unit_id=null bị loại.
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(["", "ou_fin", "ou_acc"]);
+  });
+
+  it("đổi bộ phận thì bỏ chức danh đã chọn của bộ phận cũ", async () => {
+    vi.mocked(workforceApi.createWorker).mockResolvedValue(worker("wk_new", "An Mới"));
+    const { user, dialog } = await openDialog();
+
+    await user.type(within(dialog).getByLabelText("Tên nhân viên số"), "An Mới");
+    await within(dialog).findByRole("option", { name: "Khối Tài chính › Phòng Kế toán" });
+    await user.selectOptions(within(dialog).getByLabelText("Bộ phận"), "ou_acc");
+    await user.selectOptions(within(dialog).getByLabelText("Chức danh"), "jr_led");
+    // Khối Tài chính không có chức danh nào ⇒ chức danh cũ phải bị bỏ.
+    await user.selectOptions(within(dialog).getByLabelText("Bộ phận"), "ou_fin");
+    await user.click(within(dialog).getByRole("button", { name: "Tạo" }));
+
+    await waitFor(() =>
+      expect(vi.mocked(workforceApi.createWorker)).toHaveBeenCalledWith({
+        display_name: "An Mới", visibility: "personal", workplace: "cluster",
+        org_unit_id: "ou_fin",
+      }));
   });
 });

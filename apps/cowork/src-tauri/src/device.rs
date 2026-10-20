@@ -227,6 +227,12 @@ pub struct DeviceLink {
     pub expires_at: String,
     pub gateway_url: Url,
     pub server_signing_key: VerifyingKey,
+    /// The person this machine was enrolled for — the identity signed into the
+    /// enrolment proof and the one a policy pack's `scope.user_sub` names. Kept
+    /// with the link so a pack that arrives before the session is restored (the
+    /// channel needs only the device credential) is still checked against the
+    /// right owner. `None` only for links stored before this field existed.
+    pub owner: Option<String>,
 }
 
 impl DeviceLink {
@@ -269,6 +275,7 @@ impl DeviceLink {
             expires_at: text("expires_at")?,
             gateway_url,
             server_signing_key,
+            owner: None,
         })
     }
 
@@ -331,6 +338,29 @@ pub fn upgrade_scheme(url: &Url) -> Result<Url, HttpError> {
     http.set_scheme(scheme)
         .map_err(|()| HttpError::Config("gateway_scheme".into()))?;
     Ok(http)
+}
+
+/// The URL the channel is opened on: the gateway URL as an `https`/`http` upgrade
+/// request, carrying `?device_id=` — the gateway's `ConnectParams.device_id` is a
+/// REQUIRED query field (`services/edge-gateway/src/app.rs`), and without it every
+/// dial is refused with 400 before the credential is even looked at. Any
+/// `device_id` already on the URL is replaced, never duplicated.
+pub fn channel_url(gateway: &Url, device_id: &str) -> Result<Url, HttpError> {
+    let mut url = upgrade_scheme(gateway)?;
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(key, _)| key != "device_id")
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    {
+        let mut query = url.query_pairs_mut();
+        query.clear();
+        for (key, value) in &kept {
+            query.append_pair(key, value);
+        }
+        query.append_pair("device_id", device_id);
+    }
+    Ok(url)
 }
 
 #[cfg(test)]
@@ -434,6 +464,21 @@ mod tests {
                 .expect_err(&format!("{hostile:?} must be refused"));
             assert_eq!(err.code(), "pairing_link_invalid");
         }
+    }
+
+    #[test]
+    fn the_channel_url_carries_the_device_id_the_gateway_requires() {
+        let wss = Url::parse("wss://agentos.test:8443/edge/connect").unwrap();
+        let url = channel_url(&wss, "dev_21dede0f7d737481").unwrap();
+        assert_eq!(
+            url.as_str(),
+            "https://agentos.test:8443/edge/connect?device_id=dev_21dede0f7d737481"
+        );
+        let stale = Url::parse("wss://agentos.test:8443/edge/connect?device_id=old&x=1").unwrap();
+        assert_eq!(
+            channel_url(&stale, "dev_new").unwrap().query(),
+            Some("x=1&device_id=dev_new")
+        );
     }
 
     #[test]

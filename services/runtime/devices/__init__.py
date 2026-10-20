@@ -23,6 +23,7 @@ Module map
 | [`policy_pack`] | the signed rule set a machine enforces locally |
 | [`registry`] | enroll / list / patch / revoke / presence of a machine |
 | [`jobs`] | the per-device outbox: create, lease, report, requeue |
+| [`channel_seq`] | per-machine frame seqs: numbered lease, resume, ack (D-6) |
 | [`artifacts`] | the server-minted object key + presigned PUT for a result |
 
 The invariants, because they are the reason this package exists

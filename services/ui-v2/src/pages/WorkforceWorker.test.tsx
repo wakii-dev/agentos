@@ -1,15 +1,20 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { WorkforceWorkerPage } from "@/pages/WorkforceWorker";
+import { ApiError } from "@/lib/http";
 import { workforceApi, type OrgUnitNode, type SkillType, type Worker } from "@/lib/workforceApi";
 
 vi.mock("@/lib/workforceApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/workforceApi")>();
   return {
     ...actual,
-    workforceApi: { getWorker: vi.fn(), getOrgChart: vi.fn(), listSkillTypes: vi.fn() },
+    workforceApi: {
+      getWorker: vi.fn(), getOrgChart: vi.fn(), listSkillTypes: vi.fn(),
+      transferWorker: vi.fn(), archiveWorker: vi.fn(),
+    },
   };
 });
 
@@ -119,5 +124,119 @@ describe("hồ sơ nhân viên số", () => {
       "textContent", "Không tải được hồ sơ nhân viên số.",
     );
     expect(screen.getByRole("link", { name: /Danh sách nhân viên số/ }).getAttribute("href")).toBe("/workforce");
+  });
+});
+
+/**
+ * Vòng đời trên hồ sơ — `POST /workers/{id}/transfer` và `…/archive` (R-3).
+ *
+ * Hai thao tác này đổi quyền sở hữu và trạng thái, nên test chốt ĐÚNG endpoint
+ * nào được gọi với đúng tham số, và chốt rằng lưu trữ phải đi qua một bước xác
+ * nhận (không có đường bấm một nhát là lưu trữ).
+ */
+describe("vòng đời nhân viên số (R-3)", () => {
+  beforeEach(() => {
+    vi.mocked(workforceApi.getWorker).mockReset().mockResolvedValue(WORKER);
+    vi.mocked(workforceApi.getOrgChart).mockReset().mockResolvedValue(ORG);
+    vi.mocked(workforceApi.listSkillTypes).mockReset().mockResolvedValue(CATALOG);
+    vi.mocked(workforceApi.transferWorker).mockReset();
+    vi.mocked(workforceApi.archiveWorker).mockReset();
+  });
+
+  async function openAction(name: string) {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: "An Kế" });
+    await user.click(screen.getByRole("button", { name }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    return { user, dialog };
+  }
+
+  it("chuyển người sở hữu gọi POST transfer với to_sub đã trim", async () => {
+    vi.mocked(workforceApi.transferWorker).mockResolvedValue({ ...WORKER, owner_sub: "tax.lead" });
+    const { user, dialog } = await openAction("Chuyển người sở hữu");
+
+    await user.type(within(dialog).getByLabelText("Người sở hữu mới"), "  tax.lead  ");
+    await user.click(within(dialog).getByRole("button", { name: "Chuyển" }));
+
+    await waitFor(() =>
+      expect(vi.mocked(workforceApi.transferWorker)).toHaveBeenCalledWith("wk_01", "tax.lead"));
+    expect(await screen.findByText(/Đã chuyển An Kế cho tax\.lead/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("chuyển nhân viên số 'Riêng tôi' đi ⇒ đọc lại hồ sơ là 404, nhưng màn vẫn báo ĐÃ CHUYỂN (review P1)", async () => {
+    // Backend: người chuyển mất quyền XEM ngay khi ghi xong (`roster_store._scope_sql`),
+    // nên `GET /workers/{id}` sau đó là 404 — vì thế route trả `_written()` thay vì đọc
+    // lại có khoanh phạm vi. FE phải dùng chính bản đó, không refetch hồ sơ rồi biến một
+    // lần chuyển THÀNH CÔNG thành màn lỗi "không tìm thấy".
+    const personal = { ...WORKER, visibility: "personal" };
+    vi.mocked(workforceApi.getWorker).mockResolvedValueOnce(personal)
+      .mockRejectedValue(new ApiError(404, "Not Found", ""));
+    vi.mocked(workforceApi.transferWorker).mockResolvedValue({ ...personal, owner_sub: "tax.lead" });
+    const { user, dialog } = await openAction("Chuyển người sở hữu");
+
+    await user.type(within(dialog).getByLabelText("Người sở hữu mới"), "tax.lead");
+    await user.click(within(dialog).getByRole("button", { name: "Chuyển" }));
+
+    expect(await screen.findByText(/Đã chuyển An Kế cho tax\.lead/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "An Kế" })).toBeTruthy();
+    expect(screen.getByText("tax.lead")).toBeTruthy();
+    expect(vi.mocked(workforceApi.getWorker)).toHaveBeenCalledTimes(1);
+  });
+
+  it("chưa nhập người nhận thì không gửi được", async () => {
+    const { user, dialog } = await openAction("Chuyển người sở hữu");
+    const submit = within(dialog).getByRole("button", { name: "Chuyển" });
+    expect(submit).toHaveProperty("disabled", true);
+    await user.click(submit);
+    expect(vi.mocked(workforceApi.transferWorker)).not.toHaveBeenCalled();
+  });
+
+  it("chuyển bị từ chối (403) thì nói rõ là thiếu quyền, hộp vẫn mở", async () => {
+    vi.mocked(workforceApi.transferWorker).mockRejectedValue(new ApiError(403, "Forbidden", ""));
+    const { user, dialog } = await openAction("Chuyển người sở hữu");
+
+    await user.type(within(dialog).getByLabelText("Người sở hữu mới"), "tax.lead");
+    await user.click(within(dialog).getByRole("button", { name: "Chuyển" }));
+
+    // Khoanh trong hộp: ngoài hộp còn một ErrorNote khác (danh sách người được
+    // giao gọi API thật trong môi trường test) — `screen` sẽ bắt được cả hai.
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toHaveProperty(
+        "textContent",
+        "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng.",
+      ));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("lưu trữ phải xác nhận; lý do đi kèm vào vết kiểm toán", async () => {
+    vi.mocked(workforceApi.archiveWorker).mockResolvedValue({ status: "archived", worker_id: "wk_01" });
+    const { user, dialog } = await openAction("Lưu trữ nhân viên số");
+
+    // Bước xác nhận phải nói rõ KHÔNG xoá dữ liệu (soft-delete) và cảnh báo quy
+    // trình đang phụ trách — người dùng không được bấm trong vô thức.
+    expect(within(dialog).getByText(/KHÔNG bị xoá/)).toBeTruthy();
+    expect(within(dialog).getByText(/Đang phụ trách 1 quy trình/)).toBeTruthy();
+    expect(vi.mocked(workforceApi.archiveWorker)).not.toHaveBeenCalled();
+
+    await user.type(within(dialog).getByLabelText(/Lý do/), "Đã giao lại cho An Thuế.");
+    await user.click(within(dialog).getByRole("button", { name: "Lưu trữ" }));
+
+    await waitFor(() =>
+      expect(vi.mocked(workforceApi.archiveWorker))
+        .toHaveBeenCalledWith("wk_01", "Đã giao lại cho An Thuế."));
+    expect(await screen.findByText(/Đã lưu trữ An Kế/)).toBeTruthy();
+  });
+
+  it("đã lưu trữ rồi thì không còn nút lưu trữ", async () => {
+    vi.mocked(workforceApi.getWorker).mockResolvedValue({ ...WORKER, status: "archived" });
+    renderPage();
+    await screen.findByRole("heading", { name: "An Kế" });
+    expect(screen.queryByRole("button", { name: "Lưu trữ nhân viên số" })).toBeNull();
+    expect(screen.getByText("Nhân viên số này đã được lưu trữ.")).toBeTruthy();
+    // Chuyển người sở hữu vẫn còn: bàn giao một nhân viên số đã lưu trữ là hợp lệ.
+    expect(screen.getByRole("button", { name: "Chuyển người sở hữu" })).toBeTruthy();
   });
 });

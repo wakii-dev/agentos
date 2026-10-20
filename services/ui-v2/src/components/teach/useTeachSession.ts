@@ -10,14 +10,14 @@
  * và nạp lại → `HYDRATE`. Đó là cơ chế làm cho hội thoại ↔ biểu mẫu luôn nói
  * cùng một chuyện (O-2), thay vì hai bản sao cạnh nhau.
  */
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, type Dispatch } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { teachApi, teachErrorMessage } from "@/lib/teachApi";
 import {
   useOwnerCandidates, type OwnerCandidates,
 } from "@/components/wizard/ownerCandidates";
 import {
-  initialTeachState, teachReducer, type TeachState,
+  initialTeachState, teachReducer, type TeachAction, type TeachState,
 } from "@/components/teach/teachReducer";
 
 /**
@@ -79,6 +79,12 @@ export function sampleSlotId(filename: string): string {
 
 export interface UseTeachSession {
   state: TeachState;
+  /**
+   * Writer DUY NHẤT của state phiên. Biểu mẫu dự phòng (wizard) ghi state của nó
+   * qua đây thay vì giữ `useState` riêng (R-5 · INV-1 §3.4) — `dispatch` của
+   * `useReducer` ổn định qua các lần render nên truyền xuống được an toàn.
+   */
+  dispatch: Dispatch<TeachAction>;
   /** Đang nạp bản nháp từ server (mở lại phiên). */
   loadingDraft: boolean;
   draftError: string | null;
@@ -269,6 +275,7 @@ export function useTeachSession(options: {
 
   return {
     state,
+    dispatch,
     loadingDraft: draftQuery.isLoading,
     draftError: draftQuery.isError
       ? teachErrorMessage(draftQuery.error, "Không mở được bản nháp của phiên này.")

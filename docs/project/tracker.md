@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-19 10:55** · Nhánh làm việc: `ci` (MR !1 đã merge `1a17d4b`)
+> Cập nhật lần cuối: **2026-10-20** · Nhánh làm việc: `ci` (MR !1 đã merge `1a17d4b`)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -24,7 +24,7 @@
 
 | Hạng mục | Số liệu |
 |---|---|
-| Task v3 (spec §Tasks) | **53** · ✅ 5 · 🟡 16 · ⬜ 31 · ⛔ 1 |
+| Task v3 (spec §Tasks) | **53** · ✅ 5 · 🟡 22 · ⬜ 25 · ⛔ 1 |
 | Nợ / bug (TECHDEBT) | **471** dòng · Open **~250** (P1 **25**) · In-progress 8 · Deferred 18 · Done ~160 |
 | Open Questions chờ B | **8** đang mở (OQ-39 … OQ-46) |
 | Golden 2 (nghỉ phép E2E) | ✅ `golden2-leave.sh` 51/51 · host E2E Cowork ALL PASS · Playwright 6/6 |
@@ -66,8 +66,8 @@
 |---|---|---|---|
 | T-1 | Seed cây tổ chức thật | 🟡 | BE ✅ · FE ❌ |
 | T-2 | `routes_workers.py` + org-chart | ✅ | |
-| T-3 | FE `/workforce` | ⬜ | |
-| T-4 | Wizard "Dạy việc" | ⬜ | |
+| T-3 | FE `/workforce` | 🟡 | pages `Workforce*.tsx` + components wired router + nav (`workers.read`); **write path đã có** (`WorkerCreateDialog.tsx` tạo · `WorkerLifecycle.tsx` chuyển/lưu trữ, TO-1B); còn nợ gate quyền ghi + cache org-chart (TD-0593/0594), hướng dẫn người dùng (TD-0588) |
+| T-4 | Wizard "Dạy việc" | 🟡 | chat teach flow chạy E2E thật (`teach.spec.ts:419`); reducer SoT `teachReducer.ts`; INV-1 đã fold ở `WizardFlow`/`Step3BuildTrial` (TO-2A), `WizardEntry.tsx` đã xoá; còn `TeachActivatePanel.tsx` giữ `useState` song song (TD-0583); G-5 đã đóng (TO-3A, `test_g5_grounding_close.py`); đo model thật qua E2E teach 19/19 (Stage 4) |
 | T-26 | Ghim phiên bản workflow khi chạy | 🟡 | |
 | T-27 | `routes_skills.py` + store | 🟡 | BE ✅ · picker FE ❌ |
 | T-28 | Route vòng đời quy trình | 🟡 | 13 route có gate |
@@ -101,10 +101,10 @@
 | T-42 | SPIKE đóng gói (gate vào chặng 2) | ⬜ | |
 | T-5 | Keycloak client `rai-cowork` (PKCE) | ✅ | đăng nhập qua `agentos.localhost:8443/auth`, không cần `/etc/hosts` |
 | T-8 | Cowork Tauri shell | 🟡 | updater ✅ · keychain ✅ · cửa sổ duyệt native ✅ · UI v2 ✅ · icon ✅; còn tray, màn liên kết máy |
-| T-6 | `routes_devices.py` | ⬜ | |
-| T-7 | Edge Gateway Rust | ⬜ | |
-| T-9 | Local runtime Rust | ⬜ | |
-| T-43 | Extension trình duyệt | ⬜ | |
+| T-6 | `routes_devices.py` | 🟡 | BE ✅ — `services/api/routes_devices.py` 7 route (pairings/enroll/list/get/patch/job-retry/waiting) + `routes_device_grants.py` + `_devices_internal.py`, registered `_app_bootstrap.py:335`; màn FE Thiết bị ✅ (`pages/Devices.tsx`, route `/devices`, nav `devices.link`; liên kết/cấp thư mục/thu hồi — còn TD-0589 chưa có route đọc grants) |
+| T-7 | Edge Gateway Rust | 🟡 | `services/edge-gateway` `cargo test` **74 passed** — WSS `/edge/connect`, Ed25519 challenge, policy pack, outbox, revocation ≤5s; còn E2E máy thật (DE-1) |
+| T-9 | Local runtime Rust | 🟡 | `apps/cowork/src-tauri` `cargo test` **282 passed** (device/edge/enforcer/jobs/runtime/supervisor…); còn E2E máy thật |
+| T-43 | Extension trình duyệt | 🟡 | `apps/cowork-extension` vitest **89 passed** + lane E2E tự nạp extension **17/17**; chặng native-messaging Chrome-thật = kiểm tay (OQ-D9) |
 | T-10 / T-11 / T-12 / T-44 / T-13 | Placement · tay file · policy pack · 4 chế độ · Golden E2E máy | ⬜ | |
 | T-17 | Presign input + Golden 1 (MBBank) | ⬜ | |
 | T-18 | Sổ tay cá nhân | ⬜ | |
@@ -122,10 +122,11 @@
 
 ## 4. Bug / issue đang mở cần chú ý
 
-Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + nợ mới của lát gần nhất.
+Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + nợ mới của lát gần nhất (Stage 4: TD-0588…TD-0597, trong đó P1 = TD-0596).
 
 | ID | Mảng | Tóm tắt |
 |---|---|---|
+| TD-0596 | worker | Retry `edge_dispatch` không giới hạn khi máy không về ⇒ 91 run kẹt chiếm slot, run mới kẹt `running` (đã terminate 91 run 2026-10-20) |
 | TD-0198 | runtime/api | Object key run input không validate theo tenant ⇒ đọc chéo tenant (IDOR) |
 | TD-0436 | bff/auth | Phiên web 8h nhưng access token 5 phút, BFF vẫn báo phiên sống |
 | TD-0382 | migrations | `runs.workflow_version_id` còn NULLABLE (gate go-live) |
@@ -162,6 +163,9 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | **Test máy thật Mac** (Chrome thật + Cowork): KB-1 liên kết · KB-4 bước máy (`run_06ae28babc0b423c`, sha256 khớp) · KB-5 `host_restarted` 1 s · KB-6 thu hồi 0,97 s — ✅; KB-2/3 chờ B. 13 lỗi luồng thiết bị (Keycloak scope, danh tính chủ máy, seq theo máy, gửi lại job, heartbeat khi chạy job, đẩy policy, level, presign, thu hồi) sửa ở app/gateway/server, Cowork **0.1.13**. Còn mở TD-0598…0605. Backlog: `docs/_handoff/device-real-machine-mac.md` | `384296f` `bc3f1fa` `f218327` `4cc30fd` |
+| 2026-10-20 | **Stage 4 `v3-overnight-fe-device`**: rebase lên `origin/ci` (5 commit); E2E qua ingress: device2 17/17 · parity 20/20 · teach 19/19 · golden2 50/50 · device1 48/48 · teach_byot 25/25 sau khi terminate 91 run kẹt retry `edge_dispatch` (TD-0596 P1, B đồng ý); senior review Pass 1 0 P0–P1 (vá 2 P1 + 1 P2 + 1 P3; FE vitest 556/556); **R-4 ❌ tách làm sau** (T-27 picker FE vẫn ❌); ghi sổ TD-0588…TD-0597 | handoff `v3-overnight-fe-device-stage-4-done.md` · spec TO-4 🟡 · chờ commit/MR |
+| 2026-10-19 | **TD-0579 đóng**: guard fail-loud step thiếu `id`/`type` + test red-when-reverted (9/9); 3 run kẹt đã terminate trên Temporal. **Đồng bộ tracker với code thật** (rule §1 bước 10 mới): flip T-3/T-4/T-6/T-7/T-9/T-43 ⬜→🟡 kèm bằng chứng cargo/vitest; spec `v3-overnight-fe-device` duyệt. TD-0580 (tách `workflow.py`) ghi ledger | `e3dfdac` + commit này |
 | 2026-10-19 | `make e2e-local` (7 lane, tự chữa kind) · hướng dẫn demo `docs/demo/agentos-v3-local-demo.{md,html}` + seed · Cowork 0.1.9 cài máy dev (sửa cầu nối native host chưa được nối) — chờ B nạp extension | xem commit này |
 | 2026-10-19 | MR !1 merge vào `ci` theo yêu cầu B; ADR-0071 ghi miễn RAI checklist tới trước deploy | `1a17d4b` |
 | 2026-10-19 | B chọn 10A+11A → T-14 dựng lại tham số khi luật đổi, T-15 cổng cột theo từng bước; E2E O-1 kích hoạt **5/5**; `v3-stage3-unblock` đạt toàn bộ O-1…O-8 | xem commit này |

@@ -230,7 +230,20 @@ where
 /// The app's accept loop: one connection served at a time.
 #[cfg(unix)]
 pub async fn listen(bridge: std::sync::Arc<ExtensionBridge>) -> Result<(), NativeError> {
-    let path = bridge_socket_path();
+    listen_at(bridge, bridge_socket_path()).await
+}
+
+/// [`listen`] on an explicit socket path.
+///
+/// The path is a parameter so a test listens on a socket of its own (D-8): on
+/// the real per-user path a test would unlink the RUNNING app's socket and
+/// steal its bridge connections — and then wait for ever on a Chrome native
+/// host that is talking to someone else.
+#[cfg(unix)]
+pub async fn listen_at(
+    bridge: std::sync::Arc<ExtensionBridge>,
+    path: std::path::PathBuf,
+) -> Result<(), NativeError> {
     prepare_socket_dir(&path)?;
     // A stale socket from a previous run would make bind fail with EADDRINUSE;
     // removing it is safe because the directory is owner-only.
@@ -554,12 +567,19 @@ mod tests {
     async fn the_bridge_relays_over_a_real_socket() {
         // The end-to-end shape of the two-process design, on the transport it
         // actually uses: app listener ⇄ UnixStream ⇄ frame router.
+        //
+        // On a socket of the test's own (D-8). RED when this goes back to
+        // `listen()` / `bridge_socket_path()`: with RAI Cowork open, the test
+        // unlinks the app's socket, and `cargo test` can hang.
         let bridge = Arc::new(ExtensionBridge::new());
+        let dir = std::env::temp_dir().join(format!("cowork-bridge-test-{}", std::process::id()));
+        let path = dir.join("native.sock");
+        assert_ne!(path, bridge_socket_path(), "never the app's own socket");
         let listening = {
             let bridge = bridge.clone();
-            tokio::spawn(async move { listen(bridge).await })
+            let path = path.clone();
+            tokio::spawn(async move { listen_at(bridge, path).await })
         };
-        let path = bridge_socket_path();
         let mut stream = None;
         for _ in 0..50 {
             if let Ok(connected) = tokio::net::UnixStream::connect(&path).await {
@@ -595,5 +615,6 @@ mod tests {
         let done = request.await.expect("task").expect("done frame");
         assert_eq!(done.kind, "record.done");
         listening.abort();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

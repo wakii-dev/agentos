@@ -47,6 +47,7 @@ export function TeachWorkflowPage() {
   if (formOpen && sessionId) {
     return (
       <WizardFlow
+        teach={teach}
         sessionId={sessionId}
         initialFiles={null}
         onExit={() => {

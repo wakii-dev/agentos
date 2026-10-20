@@ -30,7 +30,9 @@
 import { api } from "@/lib/api";
 import { ApiError, call } from "@/lib/http";
 import { streamSse } from "@/lib/sse";
-import type { SampleColumnsData } from "@/lib/types";
+import type {
+  DescribeColumn, DeriveResponse, OutputConfig, SampleColumnsData, WorkflowPresentation,
+} from "@/lib/types";
 
 // ── Kiểu dữ liệu của phiên dạy (đọc từ GET /v2/setup/teach/{id}) ─────────────
 
@@ -117,6 +119,43 @@ export interface TeachActivation {
   cron?: string | null;
 }
 
+/**
+ * Bản nháp của BIỂU MẪU dự phòng (`form_draft`) — khoá nào bền thì backend quyết
+ * định: `routes_teams_drafts._FORM_DRAFT_KEYS` chỉ nhận
+ * `{schedule, scheduleMode, departments, notifyOn, supervisor, workflow_name}`, còn
+ * `scheduleFreq`/`scheduleTime` do **facade v2** tách ra lưu trong `v2_setup` rồi
+ * gộp trả lại vào `form_draft` khi đọc (`routes_v2_setup.v2_get_draft`). Vì thế hai
+ * khoá đó CÓ trong kiểu này dù engine v1 không biết tới chúng.
+ *
+ * `departments`/`notifyOn`/`supervisor` là khoá của wizard v1 — `ui-v2` không đọc
+ * cũng không ghi, nên không khai ở đây (khai một field không ai dùng là mời người
+ * sau tưởng nó là hợp đồng sống).
+ */
+export interface TeachFormDraft {
+  workflow_name?: string;
+  /** Chuỗi lịch bằng lời (engine parse → cron). Rỗng = chạy thủ công. */
+  schedule?: string;
+  scheduleMode?: string;
+  scheduleFreq?: string;
+  scheduleTime?: string;
+}
+
+/**
+ * `v2_setup` — phần bền của bước 3 (dựng báo cáo). Chỉ **facade v2** projection nó
+ * (`routes_v2_setup.v2_get_draft`), nên nó là thứ cho phép mở lại phiên và thấy lại
+ * đúng cách tính / đội đã dựng thay vì bắt người dùng làm lại từ đầu.
+ */
+export interface TeachV2Setup {
+  /** Bước xa nhất đã tới (2..5) — một trong các nguồn suy bước khi mở lại phiên. */
+  step?: number;
+  /** Cách tính từng cột người dùng đã chốt (có thể đã sửa tay). */
+  columns?: DescribeColumn[];
+  /** Lựa chọn file kết quả (định dạng + tên) — do NGƯỜI DÙNG sở hữu. */
+  output_config?: OutputConfig;
+  /** Đội đã dựng + kết quả đối chiếu trên dữ liệu mẫu. */
+  built?: DeriveResponse;
+}
+
 /** Bản nháp durable của một phiên dạy — nguồn sự thật nằm ở server. */
 export interface TeachDraft {
   session_id: string;
@@ -138,6 +177,17 @@ export interface TeachDraft {
   trial_status?: Record<string, unknown>;
   activation?: TeachActivation | null;
   publish_gate_enabled?: boolean;
+  /**
+   * Hai khoá dưới là state BỀN của biểu mẫu dự phòng (wizard bước 2→5). Chúng ở
+   * đây — trên CHÍNH bản nháp của phiên — vì biểu mẫu và hội thoại là hai bề mặt
+   * của cùng một phiên (O-2): một state container duy nhất (`teachReducer`) nạp cả
+   * hai từ MỘT lần đọc `GET /v2/setup/teach/{id}`, thay vì biểu mẫu tự mở query +
+   * `useState` riêng (INV-1 §3.4).
+   */
+  form_draft?: TeachFormDraft;
+  v2_setup?: TeachV2Setup;
+  /** Tóm tắt quy trình đã dựng (bước 4) — facade v2 sinh từ `v2_setup`. */
+  presentation?: WorkflowPresentation | null;
 }
 
 // ── Hợp đồng SSE của một lượt hội thoại ─────────────────────────────────────

@@ -107,6 +107,53 @@ def presign_put(object_key: str, *, content_type: str | None = None) -> dict:
     }
 
 
+def refresh_upload(payload: object) -> object:
+    """`payload` with its `upload` grant re-signed NOW, for the same object key.
+
+    B-2: the grant minted at dispatch lives `PRESIGN_TTL_SECONDS`; a job that
+    waits for a laptop, is requeued or is re-sent after a reconnect would carry
+    an expired URL and fail as a 403 on the machine. So a grant is minted every
+    time a job is handed to a machine (lease, resume) and the stored one is never
+    reused. The key is the one the server minted at dispatch — re-signing never
+    moves where the output lands, which is what `verify_result_ref` holds the
+    report to. A payload without `upload` is returned unchanged; an `upload`
+    whose key is not a server-minted one fails loud rather than being signed.
+    """
+    if not isinstance(payload, dict) or payload.get("upload") is None:
+        return payload
+    upload = payload["upload"]
+    key = upload.get("object_key") if isinstance(upload, dict) else None
+    if not isinstance(key, str) or not key.startswith(f"{KEY_PREFIX}/"):
+        raise ValueError("`payload.upload` không mang khoá đối tượng do máy chủ cấp.")
+    headers = upload.get("headers") if isinstance(upload.get("headers"), dict) else {}
+    content_type = headers.get("Content-Type")
+    return {**payload, "upload": presign_put(
+        key, content_type=content_type if isinstance(content_type, str) else None)}
+
+
+def _stored_size(object_key: str) -> int:
+    """`ContentLength` of the stored object; `ValueError` when it is not there.
+
+    Through the one S3 gateway (`get_s3_client`, metered). A store error other
+    than "no such object" is NOT turned into a verdict about the machine's
+    output — it propagates, so the activity retries instead of failing the step.
+    """
+    from botocore.exceptions import ClientError
+
+    from services.api.config import settings
+    from services.infra.s3_client import get_s3_client
+
+    try:
+        head = get_s3_client().head_object(Bucket=settings.s3_bucket, Key=object_key)
+    except ClientError as exc:
+        code = str(exc.response.get("Error", {}).get("Code", ""))
+        if code in {"404", "NoSuchKey", "NotFound"}:
+            raise ValueError(
+                "Máy báo đã tải lên nhưng không có đối tượng nào ở khoá đã cấp.") from exc
+        raise
+    return int(head.get("ContentLength", -1))
+
+
 def verify_result_ref(result_ref: object, *, expected_key: str) -> dict:
     """Validate a reported `{object_key, sha256, bytes}` against the minted key.
 
@@ -115,6 +162,10 @@ def verify_result_ref(result_ref: object, *, expected_key: str) -> dict:
     either a bug or an attempt to point a later step at a file of the machine's
     choosing. `sha256` must be the lower-case hex the contract specifies
     (`EdgeJobSha256Hex`), and `bytes` a non-negative integer.
+
+    M6: the claim is then checked against the store itself — the object must
+    exist and its size must equal the reported `bytes`. A report is the
+    machine's word; a later step reads the object, so the object is what counts.
     """
     if not isinstance(result_ref, dict):
         raise ValueError("Kết quả phải là một đối tượng {object_key, sha256, bytes}.")
@@ -128,6 +179,10 @@ def verify_result_ref(result_ref: object, *, expected_key: str) -> dict:
     size = result_ref.get("bytes")
     if isinstance(size, bool) or not isinstance(size, int) or size < 0:
         raise ValueError("`bytes` phải là số nguyên không âm.")
+    stored = _stored_size(key)
+    if stored != size:
+        raise ValueError(
+            f"Kích thước đối tượng đã lưu ({stored} byte) khác với máy báo ({size} byte).")
     return {"object_key": key, "sha256": digest, "bytes": size}
 
 
@@ -136,6 +191,7 @@ __all__ = [
     "PRESIGN_TTL_SECONDS",
     "mint_object_key",
     "presign_put",
+    "refresh_upload",
     "safe_filename",
     "verify_result_ref",
 ]
