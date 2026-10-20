@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | **S2-3** hạ tầng/script/contract: 20 dòng Done, deploy-fast hết exit 143, cổng assert-real-llm, ratchet token FE + psycopg thô | scripts/ci/tests 390 passed (1 đỏ do file đang sửa của agent khác) |
 | 2026-10-20 | **S2-2** máy/gateway/extension: huỷ liên kết thu hồi phía server, tách channel.rs, lô 11 dòng P2/P3 | lane trình duyệt 60/60 · test device 243 |
 | 2026-10-20 | **S1-c** bảo mật: key object theo tenant, WS chỉ dùng ticket, vá bypass denylist BFF (TD-0198/0148/0562) | backend 1258 passed (10 đỏ có sẵn) · ui-v2 590 · BFF 142 |
 | 2026-10-20 | **S1-f** render-helm v3, policy user-profile Keycloak, undo lượt chat đầy đủ (TD-0142/0425/0169) | test_deploy_render_helm · test_provision_keycloak_user_profile · test_chat_undo_full_snapshot |

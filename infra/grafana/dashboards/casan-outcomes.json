@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "CASAN WS 1.6 — Outcome-based KPI dashboard: Operations, Business, AI Cost, Data Standards.",
+  "description": "CASAN WS 1.6 — Outcome-based KPI dashboard: Operations, AI Cost (LLM gateway llm_cost_usd_total / llm_tokens_total). Business-outcome and data-standard panels removed (TD-0432): no exporter produces those series.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -66,74 +66,14 @@
       "fieldConfig": { "defaults": { "unit": "percentunit", "custom": { "drawStyle": "line", "fillOpacity": 10 } } }
     },
     {
-      "id": 4,
-      "title": "Business — Tax: Reconciled Records/Day",
-      "type": "stat",
-      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
-      "datasource": { "type": "prometheus", "uid": "mimir" },
-      "targets": [
-        {
-          "expr": "sum(increase(agentos_business_outcome_total{domain_pack=\"tax_reconciliation\", metric_name=\"reconciled_records\", tenant_id=~\"$tenant\"}[1d]))",
-          "legendFormat": "records/day",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "short" } }
-    },
-    {
-      "id": 5,
-      "title": "Business — Tax: Accuracy %",
-      "type": "gauge",
-      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 8 },
-      "datasource": { "type": "prometheus", "uid": "mimir" },
-      "targets": [
-        {
-          "expr": "agentos_business_outcome_value{domain_pack=\"tax_reconciliation\", metric_name=\"accuracy_pct\", tenant_id=~\"$tenant\"}",
-          "legendFormat": "accuracy",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "thresholds": { "steps": [{"value": 0, "color": "red"}, {"value": 90, "color": "yellow"}, {"value": 98, "color": "green"}] } } }
-    },
-    {
-      "id": 6,
-      "title": "Business — Bank: Auto-match %",
-      "type": "gauge",
-      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 8 },
-      "datasource": { "type": "prometheus", "uid": "mimir" },
-      "targets": [
-        {
-          "expr": "agentos_business_outcome_value{domain_pack=\"bank_reconciliation\", metric_name=\"auto_match_pct\", tenant_id=~\"$tenant\"}",
-          "legendFormat": "auto-match",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "thresholds": { "steps": [{"value": 0, "color": "red"}, {"value": 70, "color": "yellow"}, {"value": 90, "color": "green"}] } } }
-    },
-    {
-      "id": 7,
-      "title": "Business — Cash: Variance Found (VND)",
-      "type": "stat",
-      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 8 },
-      "datasource": { "type": "prometheus", "uid": "mimir" },
-      "targets": [
-        {
-          "expr": "sum(agentos_business_outcome_value{domain_pack=\"longchau_cash\", metric_name=\"variance_found_vnd\", tenant_id=~\"$tenant\"})",
-          "legendFormat": "variance",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": { "defaults": { "unit": "short" } }
-    },
-    {
       "id": 8,
       "title": "AI Cost — Tokens/Run",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 14 },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(rate(agentos_ai_tokens_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
+          "expr": "sum(rate(llm_tokens_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
           "legendFormat": "tokens/run",
           "refId": "A"
         }
@@ -144,11 +84,11 @@
       "id": 9,
       "title": "AI Cost — $/Transaction",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 14 },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum(rate(agentos_ai_cost_usd_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
+          "expr": "sum(rate(llm_cost_usd_total{tenant_id=~\"$tenant\"}[5m])) / sum(rate(traces_spanmetrics_calls_total{service_name=\"agentos-api\", tenant_id=~\"$tenant\"}[5m]))",
           "legendFormat": "$/txn",
           "refId": "A"
         }
@@ -157,34 +97,17 @@
     },
     {
       "id": 10,
-      "title": "AI Cost — Model Mix",
+      "title": "AI Cost — Spend by Model",
       "type": "piechart",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 14 },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
       "datasource": { "type": "prometheus", "uid": "mimir" },
       "targets": [
         {
-          "expr": "sum by (model) (increase(agentos_ai_tokens_total{tenant_id=~\"$tenant\"}[$__range]))",
+          "expr": "sum by (model) (increase(llm_cost_usd_total{tenant_id=~\"$tenant\"}[$__range]))",
           "legendFormat": "{{model}}",
           "refId": "A"
         }
       ]
-    },
-    {
-      "id": 11,
-      "title": "Data Standards — Pass/Fail per Standard",
-      "type": "table",
-      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 22 },
-      "datasource": { "type": "prometheus", "uid": "mimir" },
-      "targets": [
-        {
-          "expr": "agentos_data_standard_status{tenant_id=~\"$tenant\"}",
-          "legendFormat": "{{standard}} — {{domain_pack}}",
-          "refId": "A",
-          "format": "table",
-          "instant": true
-        }
-      ],
-      "fieldConfig": { "defaults": { "mappings": [{"type": "value", "options": {"1": {"text": "PASS", "color": "green"}, "0": {"text": "FAIL", "color": "red"}}}] } }
     }
   ],
   "schemaVersion": 39,

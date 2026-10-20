@@ -444,20 +444,38 @@ class ManifestCoverageGuards(unittest.TestCase):
         return [chunk.decode("utf-8") for chunk in out.split(b"\0") if chunk]
 
     def test_every_tracked_path_is_classified(self) -> None:
-        """No tracked file may be unknown to the manifest."""
+        """No tracked file may be unknown to the manifest — except the ratchet baseline.
+
+        TD-0415(b): the legacy unclassified paths live in
+        ``assurance-unclassified-baseline.txt`` (hold-or-shrink). A NEW unclassified tracked
+        path fails, and so does a STALE baseline entry (untracked or now classified).
+        """
+        baseline = assurance.load_unclassified_baseline()
+        result = assurance.check_unclassified_baseline(
+            self._tracked_paths(), self.manifest, baseline
+        )
+        self.assertEqual(
+            result["new"],
+            [],
+            "these tracked paths would abort assurance-bootstrap; add a matcher or a class "
+            "(never extend the unclassified baseline)",
+        )
+        self.assertEqual(
+            result["stale"],
+            [],
+            "stale unclassified-baseline entries (untracked or now classified); delete them",
+        )
+
+    def test_test_matcher_agrees_with_module_classifier(self) -> None:
+        """The guard's own matcher and the module classifier must not drift apart."""
         classes = self.manifest["path_classes"]
         docs = self.manifest["docs_fallback"]["matchers"]
-        unknown = [
-            path
-            for path in self._tracked_paths()
-            if not any(self._matches(path, cls["matchers"]) for cls in classes)
-            and not self._matches(path, docs)
-        ]
-        self.assertEqual(
-            unknown,
-            [],
-            "these tracked paths would abort assurance-bootstrap; add a matcher or a class",
-        )
+        for path in self._tracked_paths():
+            local = any(self._matches(path, cls["matchers"]) for cls in classes) or (
+                self._matches(path, docs)
+            )
+            self.assertEqual(local, assurance.is_classified(path, self.manifest), path)
+
 
     def test_every_exact_matcher_names_a_file_that_exists(self) -> None:
         """An ``exact`` matcher for a non-existent path can never fire (TD-0125)."""
@@ -475,6 +493,105 @@ class ManifestCoverageGuards(unittest.TestCase):
         for cls in self.manifest["path_classes"]:
             with self.subTest(cls=cls["id"]):
                 self.assertLessEqual(set(cls["required_jobs"]), declared)
+
+
+class UnclassifiedBaselineRatchetTests(unittest.TestCase):
+    """TD-0415(b): hermetic proofs that the baseline ratchet is hold-or-shrink."""
+
+    CLASSIFIED = "services/ui-v2/src/App.tsx"
+    LEGACY = "vendor/unclassified/legacy.bin"
+    NEW = "vendor/unclassified/new.bin"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.manifest = assurance.load_manifest(MANIFEST_PATH)
+
+    def check(self, tracked: list[str], baseline: list[str]) -> dict:
+        return assurance.check_unclassified_baseline(tracked, self.manifest, baseline)
+
+    def test_baselined_unclassified_path_passes(self) -> None:
+        self.assertEqual(
+            self.check([self.CLASSIFIED, self.LEGACY], [self.LEGACY]),
+            {"new": [], "stale": []},
+        )
+
+    def test_new_unclassified_path_fails(self) -> None:
+        result = self.check([self.CLASSIFIED, self.LEGACY, self.NEW], [self.LEGACY])
+        self.assertEqual(result["new"], [self.NEW])
+        self.assertEqual(result["stale"], [])
+
+    def test_baseline_entry_no_longer_tracked_is_stale(self) -> None:
+        result = self.check([self.CLASSIFIED], [self.LEGACY])
+        self.assertEqual(result, {"new": [], "stale": [self.LEGACY]})
+
+    def test_baseline_entry_now_classified_is_stale(self) -> None:
+        result = self.check([self.CLASSIFIED, self.LEGACY], [self.CLASSIFIED, self.LEGACY])
+        self.assertEqual(result, {"new": [], "stale": [self.CLASSIFIED]})
+
+    FAMILY = "vendor/family/"
+
+    def test_family_prefix_covers_new_files_inside_it(self) -> None:
+        tracked = [self.CLASSIFIED, "vendor/family/a.rs", "vendor/family/sub/b.rs"]
+        self.assertEqual(self.check(tracked, [self.FAMILY]), {"new": [], "stale": []})
+
+    def test_family_prefix_does_not_cover_a_sibling_or_outside_path(self) -> None:
+        tracked = ["vendor/family/a.rs", "vendor/family-ext/b.js", self.NEW]
+        result = self.check(tracked, [self.FAMILY])
+        self.assertEqual(result["new"], ["vendor/family-ext/b.js", self.NEW])
+
+    def test_empty_family_prefix_is_stale(self) -> None:
+        result = self.check([self.CLASSIFIED], [self.FAMILY])
+        self.assertEqual(result, {"new": [], "stale": [self.FAMILY]})
+
+    def test_family_prefix_of_only_classified_paths_is_stale(self) -> None:
+        result = self.check([self.CLASSIFIED], ["services/ui-v2/"])
+        self.assertEqual(result["stale"], ["services/ui-v2/"])
+
+    def test_row_under_a_family_prefix_is_stale_as_redundant(self) -> None:
+        tracked = ["vendor/family/a.rs"]
+        result = self.check(tracked, ["vendor/family/", "vendor/family/a.rs"])
+        self.assertEqual(result, {"new": [], "stale": ["vendor/family/a.rs"]})
+
+    def test_repo_families_are_exactly_the_documented_no_manifest_job_trees(self) -> None:
+        families = [e for e in assurance.load_unclassified_baseline() if e.endswith("/")]
+        self.assertEqual(
+            families,
+            [
+                "apps/cowork-extension/",
+                "apps/cowork/",
+                "services/bff/",
+                "services/edge-gateway/",
+            ],
+            "a new family prefix needs the same documented reason as these four",
+        )
+
+    def _write(self, text: str) -> Path:
+        handle = tempfile.NamedTemporaryFile(
+            "w", suffix=".txt", delete=False, encoding="utf-8"
+        )
+        with handle:
+            handle.write(text)
+        path = Path(handle.name)
+        self.addCleanup(path.unlink)
+        return path
+
+    def test_baseline_loader_ignores_comments_and_blank_lines(self) -> None:
+        path = self._write("# header\n\na/x.bin\nb/y.bin\n")
+        self.assertEqual(assurance.load_unclassified_baseline(path), ["a/x.bin", "b/y.bin"])
+
+    def test_baseline_loader_rejects_unsorted_duplicate_or_unnormalized(self) -> None:
+        bad = ("b/y.bin\na/x.bin\n", "a/x.bin\na/x.bin\n", "a/./x.bin\n", "../x\n", "a//\n", "/\n")
+        for text in bad:
+            with self.subTest(text=text), self.assertRaises(assurance.AssuranceError):
+                assurance.load_unclassified_baseline(self._write(text))
+
+    def test_missing_baseline_fails_closed(self) -> None:
+        with self.assertRaises(assurance.AssuranceError):
+            assurance.load_unclassified_baseline(ROOT / "scripts" / "ci" / "no-such-baseline.txt")
+
+    def test_repo_baseline_is_well_formed(self) -> None:
+        entries = assurance.load_unclassified_baseline()
+        self.assertEqual(entries, sorted(set(entries)))
 
 
 if __name__ == "__main__":

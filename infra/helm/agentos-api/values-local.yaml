@@ -65,6 +65,8 @@ env:
   # plain `redis` Deployment from infra/k8s/local/redis.yaml, so the HA
   # addresses would resolve to nothing and mode=redis would fail loud at boot.)
   AGENTOS_SSE_BUS_MODE: "auto"
+  # Kind endpoints moved here from values.yaml (TD-0358): the base chart names none.
+  REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
   AGENTOS_REDIS_PUBSUB_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
   # CORS + the OIDC redirect target: this cluster is reached on the ingress
   # hostPort 8443, so the origin carries the port (v2 is the one on :443).

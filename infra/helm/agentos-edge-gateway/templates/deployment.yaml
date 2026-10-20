@@ -15,6 +15,11 @@ spec:
       labels:
         app: {{ .Release.Name }}
         app.kubernetes.io/name: {{ .Release.Name }}
+      # TD-0523: a Secret change must roll the pods (envFrom is read at start only),
+      # same as agentos-api/templates/deployment.yaml. No checksum/config: this chart
+      # has no ConfigMap — `.Values.env` is inlined in the pod spec, so it already rolls.
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
     spec:
       securityContext:
         runAsNonRoot: {{ .Values.securityContext.runAsNonRoot }}

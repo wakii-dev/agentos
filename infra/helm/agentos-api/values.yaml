@@ -105,14 +105,19 @@ env:
   # registry caching layer (services.runtime.sot_cache) is fail-safe: if this is
   # unset or Redis is unreachable, every read degrades to a direct Postgres read.
   # Deploy the Redis pod via infra/k8s/local/redis.yaml (agentos-infra ns).
-  REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # NO endpoint here (TD-0358, 2026-10-20): the base chart carries no environment
+  # endpoint — same rule as "chart ships no default LLM". The kind value lives in
+  # values-local.yaml; every deployed overlay (infra/helm/values-*.yaml) / env.ci MUST set
+  # REDIS_URL + AGENTOS_REDIS_PUBSUB_URL on api AND worker. Unset ⇒ fail-safe degrade
+  # (direct Postgres read; SSE `auto` → in-process + agentos_sse_bus_fallback_total),
+  # never a silent publish into a Redis namespace that does not exist.
   # Cross-replica SSE fan-out transport (spec enterprise-scale-25k T-1 / R-7):
   #   auto   — Redis pub/sub when reachable, else in-process bus + a warning
   #            metric (agentos_sse_bus_fallback_total). Safe default.
   #   redis  — REQUIRED: fail loud at startup if Redis is unreachable (multi-replica).
   #   memory — in-process only (single replica; replicaCount MUST be 1).
   # The transport uses AGENTOS_REDIS_PUBSUB_URL when set (R-17 logical-DB split),
-  # else falls back to REDIS_URL above.
+  # else falls back to REDIS_URL (both set by the overlay — see the note above).
   AGENTOS_SSE_BUS_MODE: "auto"
   AGENTOS_TEMPORAL_HOST: "temporal-frontend.agentos-infra.svc.cluster.local:7233"
   # Issuer MUST equal the `iss` the realm actually mints. The bootstrap sets

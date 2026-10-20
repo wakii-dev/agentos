@@ -125,10 +125,13 @@ spec:
     spec:
       containers:
         - name: pgbouncer
-          # Pinned community image (PgBouncer 1.24.1 ≥ 1.22 → prepared-statement tracking
-          # available). Mounts our own ini + userlist (the image uses them when present
-          # and DATABASE_URL is unset).
-          image: edoburu/pgbouncer:v1.24.1-p1
+          # Pinned community image. PgBouncer ≥ 1.22 → prepared-statement tracking; ≥ 1.26 →
+          # `track_extra_parameters` that Postgres does not report ARE reset for the next
+          # client (upstream PR #1576), so a GUC cannot "stick" on a reused server
+          # connection (TD-0355). Tag verified on Docker Hub 2026-10-20 (v1.26.1-p0, amd64 +
+          # arm64). Mounts our own ini + userlist (the image uses them when present and
+          # DATABASE_URL is unset).
+          image: edoburu/pgbouncer:v1.26.1-p0
           imagePullPolicy: IfNotPresent
           ports:
             - name: pgbouncer

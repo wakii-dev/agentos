@@ -247,7 +247,7 @@
     {
       "clientId": "rai-cowork",
       "name": "RAI Cowork (desktop/mobile native client)",
-      "description": "PUBLIC native client (T-5, ADR-0059 §1): Authorization Code + PKCE S256 in the SYSTEM browser, refresh token in the OS keychain, no client secret. Direct access grants stay OFF — a native app must not handle passwords. Mappers cloned from agentos-web: without the audience mapper every API call is 401, without the chain mapper every tenant call is 403 NO_TENANT. Provisioned into a live realm by infra/keycloak/provision-rai-cowork.py.",
+      "description": "PUBLIC native client (ADR-0059): Auth Code + PKCE S256 in the system browser, refresh token in OS keychain, no secret, no direct grants. Needs the agentos-web audience + chain mappers (else 401 / 403 NO_TENANT). See provision-rai-cowork.py.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,

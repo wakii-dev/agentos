@@ -91,10 +91,9 @@ env:
   # lost from the UI. "redis" is the right value once condition 2 above holds, but it
   # fails loud at startup while Redis is unreachable ⇒ CrashLoop before then.
   AGENTOS_SSE_BUS_MODE: "auto"
-  # `env` deep-merges onto the base chart, which points REDIS_URL at the LOCAL kind
-  # namespace (redis.agentos-infra.svc.cluster.local). Without these two keys this
-  # env inherits an endpoint that does not exist here and degrades silently (metric
-  # agentos_sse_bus_fallback_total). Mirrors this file's own `redis:` block; MUST be
+  # The base chart names NO Redis endpoint (TD-0358, 2026-10-20 — the kind value lives in
+  # values-local.yaml). Without these two keys this env has no Redis at all and degrades
+  # silently (metric agentos_sse_bus_fallback_total). Mirrors this file's own `redis:` block; MUST be
   # the SAME value on the agentos-worker chart (L2 cache invalidate-on-write + the
   # worker's publish side). No credential here — an auth token belongs in the Secret.
   REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"

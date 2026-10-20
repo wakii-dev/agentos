@@ -10,7 +10,10 @@
 #
 #   helm upgrade --install agentos-api infra/helm/agentos-api \
 #     -f infra/helm/agentos-api/values.yaml \
+#     -f infra/helm/agentos-api/values-local.yaml \
 #     -f infra/helm/agentos-api/values-perf.yaml
+#   (values-local.yaml is REQUIRED on kind: it carries REDIS_URL / AGENTOS_REDIS_PUBSUB_URL —
+#    the base values.yaml names no Redis endpoint since TD-0358.)
 #
 # Verify it took:
 #   helm template infra/helm/agentos-api -f infra/helm/agentos-api/values.yaml \

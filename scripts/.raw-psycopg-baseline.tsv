@@ -1,0 +1,17 @@
+# repo-relative path	raw psycopg.connect( count — hold-or-shrink (TD-0274). Route a site through
+# services/runtime/db_pool.py, then lower/remove its row (scripts/ci/tests/test_code_health_guardrails.py checks staleness).
+services/api/_builder_v3_helpers.py	2
+services/api/routes_notification.py	1
+services/api/routes_onboarding.py	3
+services/api/teams_chat_store.py	1
+services/api/teams_session_store.py	1
+services/notifications/recipients.py	1
+services/runtime/ai/ai_team_audit.py	3
+services/runtime/etl_v2/job.py	1
+services/runtime/knowledge/fact_normalize.py	1
+services/runtime/knowledge/faq_clean.py	1
+services/runtime/knowledge/reembed.py	1
+services/runtime/memory/maintenance.py	1
+services/runtime/session_vault.py	1
+services/runtime/worker_activities.py	1
+services/runtime/workers/db.py	2

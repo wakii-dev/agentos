@@ -49,6 +49,8 @@ env:
   # (infra/k8s/local/redis.yaml) — NOT the Redis-HA/Sentinel pair v2 uses, which
   # does not exist here.
   AGENTOS_SSE_BUS_MODE: "auto"
+  # Kind endpoints moved here from values.yaml (TD-0358): the base chart names none.
+  REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
   AGENTOS_REDIS_PUBSUB_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
   # ── Presigned object-store host: the kind ingress, WITH its hostPort ───────
   # Byte-identical to infra/helm/agentos-api/values-local.yaml on purpose, and

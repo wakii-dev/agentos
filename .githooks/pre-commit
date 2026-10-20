@@ -16,7 +16,10 @@
 #                files (R-1: no "agent"/"archetype"/"op-chain"/"trợ lý" in a
 #                display string; banned terms + allowlist come from
 #                contracts/naming-map.json, one source).
-#   C. PY/TS   — scripts/lint-guardrails.sh --staged (code-health).
+#   B3. FE TOKENS — scripts/check-fe-tokens.mjs --staged on staged ui-v2 src
+#                files (rules §3.7: raw Tailwind palette is P0; hold-or-shrink
+#                ratchet against scripts/.fe-tokens-baseline.tsv — TD-0410).
+#   C. PY/TS/RS — scripts/lint-guardrails.sh --staged (code-health).
 #   D. RUST    — cargo fmt --check + clippy -D warnings for each Rust crate with
 #                staged .rs files (services/edge-gateway, apps/cowork/src-tauri).
 #   E. PROTO   — docs/prototypes/* staged → node scripts/check-proto-drift.mjs.
@@ -111,8 +114,26 @@ else
   ok "[B2] No staged ui-v2 copy — jargon gate skipped."
 fi
 
+# ── B3. FE palette/token ratchet (TD-0410) ───────────────────────────────────
+# ui-v2 lost its repo-wide token scanner with the v1 tree (TD-0407). The tree is
+# at 0 raw-palette findings today; this keeps it there (any growth vs the
+# baseline BLOCKs). Reuses STAGED_COPY (same file set: staged ui-v2 src ts/tsx).
+if [ -n "$STAGED_COPY" ]; then
+  bold "[B3] scripts/check-fe-tokens.mjs --staged — raw palette ratchet (§3.7)"
+  if node scripts/check-fe-tokens.mjs --staged; then
+    ok "No raw Tailwind palette growth in staged ui-v2 files"
+  else
+    err "Raw Tailwind palette class(es) — use a semantic token from services/ui-v2/src/styles.css @theme."
+    FAIL=1
+  fi
+else
+  ok "[B3] No staged ui-v2 copy — token ratchet skipped."
+fi
+
 # ── C. Code-health (when guarded source is staged) ───────────────────────────
-STAGED_GUARDED="$(staged | grep -E '\.(py|ts|tsx)$' || true)"
+# .rs is guarded too: the size ratchet counts Rust code LOC without the
+# #[cfg(test)] module (TD-0518, scripts/rs-code-loc.awk).
+STAGED_GUARDED="$(staged | grep -E '\.(py|ts|tsx|rs)$' || true)"
 if [ -n "$STAGED_GUARDED" ]; then
   bold "[C] scripts/lint-guardrails.sh --staged (code-health)"
   if [ -x scripts/lint-guardrails.sh ]; then
@@ -127,7 +148,7 @@ if [ -n "$STAGED_GUARDED" ]; then
     FAIL=1
   fi
 else
-  ok "[C] No staged .py/.ts/.tsx files — code-health gate skipped."
+  ok "[C] No staged .py/.ts/.tsx/.rs files — code-health gate skipped."
 fi
 
 # ── D. Rust gate (per crate with staged .rs) ─────────────────────────────────

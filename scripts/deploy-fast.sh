@@ -13,7 +13,8 @@
 #   1. BuildKit on (cache reuse across rebuilds, parallel layer fetching).
 #   2. build + kind-load + rollout in parallel across services.
 #   3. Defaults to `kubectl rollout restart` (faster than `helm upgrade --wait`);
-#      --helm is only needed when values.yaml / a template / a secret changed.
+#      --helm is only needed when values.yaml / a template / a secret changed,
+#      and it ALSO rolls the pods afterwards (a `:dev` tag never changes the spec).
 #   4. Times each phase so a regression is obvious next time.
 #
 # ⚠ AgentOps v2 is LIVE on this machine (cluster `ho-agentops`, namespace
@@ -91,7 +92,10 @@ hlm() { helm --kube-context "$KCTX" "$@"; }
   exec sleep "$SCRIPT_TIMEOUT"
 ) >&- 2>&- &
 TIMEOUT_WATCHDOG_PID=$!
-trap 'kill $TIMEOUT_WATCHDOG_PID 2>/dev/null; wait $TIMEOUT_WATCHDOG_PID 2>/dev/null; true' EXIT
+# `|| true`: under set -e a failing `wait` (143, the watchdog we just killed)
+# would otherwise become the script's exit status — every successful deploy
+# exited 143.
+trap 'kill $TIMEOUT_WATCHDOG_PID 2>/dev/null || true; wait $TIMEOUT_WATCHDOG_PID 2>/dev/null || true' EXIT
 
 # ─── parse args ───────────────────────────────────────────────────────────────
 ALL_TARGETS=(api ui-v2 worker bff edge-gateway)
@@ -244,7 +248,10 @@ rollout() {
     }
     heartbeat_stop
     ok "[$svc] helm upgrade in $(( $(date +%s) - ROLLOUT_T0 ))s"
-    return
+    # Fall through to the restart (TD-0454): the image tag is a fixed `:dev` with
+    # pullPolicy Never, so a values-only upgrade often leaves the Deployment spec
+    # unchanged and helm reports success without rolling a single pod — the new
+    # image (or a changed Secret without a checksum annotation) never goes live.
   fi
 
   # Fast path: rollout restart + status (skips re-templating).

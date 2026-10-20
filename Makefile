@@ -11,7 +11,7 @@ PIP ?= pip
         test test-services test-pg e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat \
         ci contracts-gen contracts-check \
         bootstrap deploy deploy-api \
-        cluster-status teardown
+        cluster-status assert-real-llm teardown
 
 help:
 	@echo "Targets:"
@@ -19,6 +19,7 @@ help:
 	@echo "  deploy        Rebuild + roll every app on the agentos cluster (scripts/deploy-fast.sh)"
 	@echo "  deploy-api    Same, api only"
 	@echo "  cluster-status Pods in the agentos + agentos-infra namespaces"
+	@echo "  assert-real-llm Fail if the api/worker pods point at llm-sim (run before any golden)"
 	@echo "  teardown      Delete the kind cluster 'agentos' (v2 is untouched)"
 	@echo "  infra-up      Start Postgres, Keycloak, Temporal, MinIO, OTel via docker compose (no k8s)"
 	@echo "  infra-down    Stop the above"
@@ -49,6 +50,11 @@ deploy-api:
 cluster-status:
 	kubectl --context kind-agentos get pods -n agentos
 	kubectl --context kind-agentos get pods -n agentos-infra
+
+# TD-0457 / rules §7.1: a golden or real-model lane is only a gate on a real model.
+# Reads the LIVE pod env; exits non-zero when any LLM_BASE_URL_* is the simulator.
+assert-real-llm:
+	bash scripts/assert-real-llm.sh
 
 teardown:
 	bash infra/helm/bootstrap/teardown.sh
