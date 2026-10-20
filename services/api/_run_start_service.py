@@ -13,6 +13,7 @@ Gate order (unchanged):
   2. ``parse_definition``              → definition_json decode
   3. ``assert_workflow_runnable``      → RUN_NOT_RUNNABLE (no executable steps)
   4. ``assert_input_date_ranges``      → INVALID_DATE_RANGE
+     ``assert_input_object_keys_in_tenant`` → PERMISSION_DENIED (TD-0198)
   5. ``assert_sessions_live``          → SESSION_EXPIRED / SESSION_NOT_READY (typed
                                          keyed probe; owned by ``_run_session_gate``)
   6. ``bind_run_sessions``             → owner-authorized session→worker binding
@@ -192,6 +193,41 @@ def assert_input_date_ranges(inputs: dict | None, workflow_id: str) -> None:
             step_task_en="Verify the date range is valid.",
             resource_id=workflow_id,
         )
+
+
+def assert_input_object_keys_in_tenant(inputs: dict | None, tenant_id: str) -> None:
+    """TD-0198 fail-fast: a run input naming a tenant-owned object key
+    (``tenants/…``) must name the CALLER's tenant — refuse before any run row exists.
+
+    The authoritative check is the worker's read (``specs/upload_data`` + the report
+    template loader), which covers every run door; this only stops a forged key at the
+    request so it never becomes a failed run. Same helper, same rule."""
+    from services.infra.object_key_scope import (
+        TENANT_KEY_ROOT, ObjectKeyScopeError, require_tenant_scoped_key,
+    )
+
+    for name, value in (inputs or {}).items():
+        refs = value if isinstance(value, (list, tuple)) else [value]
+        for ref in refs:
+            if not (isinstance(ref, str) and ref.lstrip("/").startswith(TENANT_KEY_ROOT + "/")):
+                continue
+            try:
+                require_tenant_scoped_key(ref, tenant_id)
+            except ObjectKeyScopeError:
+                logger.warning("run start refused: input %r names an object outside the "
+                               "caller's tenant", name)
+                raise workflow_problem(
+                    "PERMISSION_DENIED",
+                    detail=f"Tệp của tham số '{name}' không thuộc đơn vị của bạn.",
+                    detail_en=f"The file in input '{name}' does not belong to your tenant.",
+                    resolution="Tải lại tệp từ máy của bạn rồi chạy lại.",
+                    resolution_en="Upload the file again from your machine and re-run.",
+                    scope="run", phase="start",
+                    phase_label="Khởi chạy", phase_label_en="Run start",
+                    step_name="Kiểm tra tham số", step_name_en="Parameter check",
+                    step_task="Xác minh tệp đầu vào thuộc đơn vị của bạn.",
+                    step_task_en="Verify the input files belong to your tenant.",
+                ) from None
 
 
 # ── 5. Session liveness gate ─────────────────────────────────────────────────

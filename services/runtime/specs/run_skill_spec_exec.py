@@ -230,7 +230,8 @@ async def execute_skill_spec_step_detailed(
     # BEFORE the interpreter runs — mirroring _rehydrate_fetch_data. No-op unless the
     # spec declares an upload input; fail-loud if a declared upload can't be read.
     from .upload_data import materialize_upload_inputs
-    inputs = materialize_upload_inputs(skill_spec, inputs, store=store, run_id=run_id, step_id=step_id)
+    inputs = materialize_upload_inputs(
+        skill_spec, inputs, store=store, run_id=run_id, step_id=step_id, tenant_id=tenant_id)
 
     invocation_id = _compute_invocation_id(run_id, step_id, attempt)
     skill_id = _resolve_skill_id(skill_spec, step_id)
@@ -263,6 +264,7 @@ async def execute_skill_spec_step_detailed(
         # spec excel-multi-sheet-selection R-14: a report deliverable that fills a sheet of an
         # input workbook reads it from the run-level inputs (threaded as ``_inputs``) + store.
         "store": store,
+        "tenant_id": tenant_id,  # TD-0198: a run-form template key is read only in this tenant
         "run_inputs": inputs.get("_inputs") if isinstance(inputs.get("_inputs"), dict) else inputs,
     }
     try:

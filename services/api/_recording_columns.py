@@ -72,8 +72,9 @@ def _recording_test_result(store: Any, *, tenant_id: str, session_id: str,
 
 
 def _validate_object_key(key: Any, *, tenant_id: str, recording_id: str) -> str:
-    prefix = f"tenants/{tenant_id}/test-runs/{recording_id}/"
-    if not isinstance(key, str) or not key or ".." in key or not key.startswith(prefix):
+    from services.infra.object_key_scope import is_tenant_scoped_key  # TD-0198: one rule
+
+    if not is_tenant_scoped_key(key, tenant_id, "test-runs", recording_id):
         raise HTTPException(
             409,
             {"error": "TEST_RUN_FILE_INVALID", "detail": "Artifact chạy thử nằm ngoài phạm vi recording."},

@@ -53,15 +53,14 @@ async def v2_session_browser_ticket(
 async def v2_session_browser_ws(
     ws: WebSocket,
     session_id: str,
-    token: str | None = Query(None),
     ticket: str | None = Query(None),
 ) -> None:
     """Live-capture browser stream — DELEGATES to the engine WS coroutine verbatim
-    (ticket/token auth + frame pump are the engine's). Only exposes the ``/v2`` entrypoint
+    (ticket-only auth + frame pump are the engine's). Only exposes the ``/v2`` entrypoint
     path so the v2 UI stays on ``/v2`` (spec R-4). No reshape possible on a raw WebSocket."""
     from .routes_sessions_ws import browser_ws
 
-    await browser_ws(session_id, ws, token, ticket)
+    await browser_ws(session_id, ws, ticket)
 
 
 # ── B3–B7: session actions ────────────────────────────────────────────────────

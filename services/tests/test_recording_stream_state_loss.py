@@ -105,7 +105,16 @@ def app_client(pg_store):
 
 
 def _ws_url(token: str, worker_id: str, recording_id: str) -> str:
-    return f"/skills/{worker_id}/recordings/{recording_id}/stream?token={token}"
+    """Stream URL authenticated the ONLY way the WS accepts (TD-0148): a scoped ticket
+    minted for the caller's principal (``token``). ``"garbage"`` yields a forged ticket."""
+    if token == "garbage":
+        return f"/skills/{worker_id}/recordings/{recording_id}/stream?ticket=garbage"
+    from services.api._recording_shared import ws_authenticate
+    from services.api._ws_ticket import mint_ws_ticket
+
+    principal = ws_authenticate(token, allowed_roles=())
+    ticket = mint_ws_ticket(principal, scope=f"rec:{worker_id}:{recording_id}")
+    return f"/skills/{worker_id}/recordings/{recording_id}/stream?ticket={ticket}"
 
 
 # ── Cases that don't depend on a registry row (run on the PG lane) ───────────
@@ -192,13 +201,11 @@ def test_ws_garbage_ticket_closes_4001(app_client):
     assert code == 4001, code
 
 
-def test_ws_token_path_regression_closes_4004(app_client):
-    """Regression: with no ticket, a valid JWT ``?token=`` still authenticates (a
-    local miss then reaches the unchanged 4004, NOT 4001)."""
-    code = _close_code(
-        app_client["client"], _ws_url(app_client["token"], "an_x", "rec_tok")
-    )
-    assert code == 4004, code
+def test_ws_valid_jwt_in_query_is_refused_4001(app_client):
+    """TD-0148 close-out: a VALID login JWT as ``?token=`` is not a WS credential any
+    more — closed 4001 (it used to authenticate and reach the 4004 lookup)."""
+    url = f"/skills/an_x/recordings/rec_tok/stream?token={app_client['token']}"
+    assert _close_code(app_client["client"], url) == 4001
 
 
 def test_mint_stream_ticket_requires_auth(app_client):

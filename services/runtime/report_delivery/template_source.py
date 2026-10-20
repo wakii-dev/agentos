@@ -30,7 +30,8 @@ def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict
             ref = ref[0] if ref else None
         if isinstance(ref, (bytes, bytearray)):
             return bytes(ref)
-        if not isinstance(ref, str) or not ref.strip():
+        client_supplied = isinstance(ref, str) and bool(ref.strip())
+        if not client_supplied:
             # Not a run-form upload ⇒ a PORTAL source: its download was registered as a run
             # artifact by the browser worker. Use it only when it is the ONE workbook the run
             # downloaded — never guess between several.
@@ -46,6 +47,12 @@ def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict
             )
         if store is None:
             raise ValueError(f"không đọc được workbook mẫu của input '{name}': thiếu kho lưu trữ")
+        if client_supplied:
+            # A run-form key is client-controlled: read it only inside the run's tenant
+            # (TD-0198, the one shared helper; ObjectKeyScopeError is a ValueError).
+            from services.infra.object_key_scope import require_tenant_scoped_key
+
+            require_tenant_scoped_key(ref, extra.get("tenant_id"))
         from services.runtime.specs.artifact_data import resolve_artifact_bytes
 
         body, _content_type = resolve_artifact_bytes(store, ref)

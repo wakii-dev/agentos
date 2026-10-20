@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | **S1-c** bảo mật: key object theo tenant, WS chỉ dùng ticket, vá bypass denylist BFF (TD-0198/0148/0562) | backend 1258 passed (10 đỏ có sẵn) · ui-v2 590 · BFF 142 |
 | 2026-10-20 | **S1-f** render-helm v3, policy user-profile Keycloak, undo lượt chat đầy đủ (TD-0142/0425/0169) | test_deploy_render_helm · test_provision_keycloak_user_profile · test_chat_undo_full_snapshot |
 | 2026-10-20 | **S1-d** dữ liệu runtime: bulk insert fail-loud, infer-join theo sheet, worker __unattributed__, URL migrate riêng (TD-0235/0195/0373/0473, 0318 một phần) | 384 passed; 9 đỏ giống baseline |
 | 2026-10-20 | **S1-a** vòng đời job máy: run huỷ/hỏng không còn gửi job xuống máy, hết retry vô hạn (I-2, TD-0596/0601/0605) | 15 file test device: 246 passed |

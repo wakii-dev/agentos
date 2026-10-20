@@ -43,8 +43,11 @@ def _test_run_prefix(tenant_id: str, recording_id: str) -> str:
 
 def _valid_test_run_key(key: str, tenant_id: str, recording_id: str) -> bool:
     """A test-run download key must live under the caller's tenant + recording
-    prefix and contain no traversal — prevents cross-tenant/cross-recording reads."""
-    return bool(key) and ".." not in key and key.startswith(_test_run_prefix(tenant_id, recording_id))
+    prefix and contain no traversal — prevents cross-tenant/cross-recording reads.
+    One shared rule for every client-supplied key (TD-0198)."""
+    from services.infra.object_key_scope import is_tenant_scoped_key
+
+    return is_tenant_scoped_key(key, tenant_id, "test-runs", recording_id)
 
 
 class _TestRunArtifactWriter:

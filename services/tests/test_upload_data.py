@@ -254,7 +254,8 @@ class TestLocalPathFailsLoud:
             return pd.DataFrame({"a": [1]})
 
         monkeypatch.setattr(ad, "load_download_frame", fake)
-        out = _read_one_ref("tenants/fptshop/uploads/up_1/data.csv", store=None, input_name="f")
+        out = _read_one_ref("tenants/fptshop/uploads/up_1/data.csv", store=None, input_name="f",
+                            tenant_id="fptshop")
         assert isinstance(out, pd.DataFrame)
         assert seen["key"] == "tenants/fptshop/uploads/up_1/data.csv"
 

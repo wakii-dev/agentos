@@ -52,19 +52,18 @@ def is_proxied(value: Optional[str]) -> bool:
 
 
 async def proxy_ws_to_owner(
-    ws: WebSocket, owner_addr: str, *, path: str, token: Optional[str],
-    ticket: Optional[str] = None,
+    ws: WebSocket, owner_addr: str, *, path: str, ticket: Optional[str],
 ) -> None:
     """Reverse-proxy an accepted-or-not client WS to the owner pod and relay both ways.
 
-    Opens ``ws://{owner_addr}{path}?token=…&_proxied=1`` (pod IP direct). On a
+    Opens ``ws://{owner_addr}{path}?ticket=…&_proxied=1`` (pod IP direct). On a
     successful upstream connect the client WS is accepted and frames are relayed in
     both directions until either side closes. On an upstream connect failure raises
     ``OwnerUnreachable`` (the client WS is left un-accepted so the caller can close
     with a clear code). Never raises for a mid-stream disconnect — that ends the relay
     cleanly.
 
-    TD-0148: when a short-lived ``ticket`` is supplied it is forwarded verbatim so the
+    TD-0148: the short-lived ``ticket`` (the only WS credential) is forwarded verbatim so the
     OWNER pod re-verifies the SAME stateless ticket (the derived signing key is shared
     across pods, so a ticket valid within its 60s TTL is valid on the owner too — this
     is why the ticket is deliberately multi-use, not single-use)."""
@@ -73,8 +72,6 @@ async def proxy_ws_to_owner(
     params = {PROXY_MARKER: "1"}
     if ticket:
         params["ticket"] = ticket
-    if token:
-        params["token"] = token
     url = f"ws://{owner_addr}{path}"
     timeout = aiohttp.ClientTimeout(total=None, sock_connect=_CONNECT_TIMEOUT_S)
     session = aiohttp.ClientSession(timeout=timeout)

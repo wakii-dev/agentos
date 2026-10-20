@@ -22,6 +22,20 @@ export function v2WebSocketUrl(value: string): string {
 }
 
 /**
+ * URL WS `/v2/...` kèm **vé ngắn hạn** — cách DUY NHẤT gắn xác thực cho WS (TD-0148).
+ * Core chỉ nhận `?ticket=`; mọi `token` lỡ có trên path đều bị bỏ để token đăng nhập không
+ * bao giờ nằm trên URL WS (access log, lịch sử trình duyệt). Không có vé ⇒ ném lỗi: caller
+ * phải báo lỗi rõ thay vì mở WS không xác thực.
+ */
+export function v2TicketedWebSocketUrl(value: string, ticket: string): string {
+  if (!ticket) throw new Error("Missing WebSocket ticket");
+  const url = new URL(v2WebSocketUrl(value));
+  url.searchParams.delete("token");
+  url.searchParams.set("ticket", ticket);
+  return url.toString();
+}
+
+/**
  * Link tải một artifact `/v2/...` — đi qua **BFF** (`/bff/api/...`).
  *
  * Trước T-36 link này trỏ thẳng core (`/api/...`) kèm `?t=<bearer>` lấy từ

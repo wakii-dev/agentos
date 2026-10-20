@@ -144,6 +144,7 @@ async def resolve_trial_fetch_inputs(
         if inputs:
             inputs = materialize_upload_inputs(
                 spec, inputs, store=store, run_id=run_id, step_id=skill_id,
+                tenant_id=tenant_id,
             )
             real_inputs[skill_id] = inputs
         resolved: dict = {}

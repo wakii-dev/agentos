@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { authToken } from "@/lib/authToken";
-import { v2WebSocketUrl } from "@/lib/v2ResourceUrl";
+import { v2TicketedWebSocketUrl } from "@/lib/v2ResourceUrl";
 import { useBrowserStream, STREAM_W, STREAM_H, type BrowserStreamMessage } from "@/lib/useBrowserStream";
 import { useSelectOverlay } from "@/lib/useSelectOverlay";
 import { SelectOverlay } from "@/components/SelectOverlay";
@@ -125,17 +124,10 @@ export function RecordingStudio({ skillId, teamSessionId, onStopped, onExit }: R
       recordingIdRef.current = res.recording_id;
       finalizedRef.current = false;
 
-      // Chỉ chấp nhận path /v2; dựng URL qua wsBase rồi gắn auth ticket (fallback token).
-      const base = v2WebSocketUrl(res.ws_url);
-      let query: string;
-      try {
-        const t = await api.recordingStreamTicket(skillId, res.recording_id);
-        query = `ticket=${encodeURIComponent(t.ticket)}`;
-      } catch {
-        query = `token=${encodeURIComponent(authToken() ?? "")}`;
-      }
-      const sep = base.includes("?") ? "&" : "?";
-      setWsUrl(`${base}${sep}${query}`);
+      // Chỉ chấp nhận path /v2; WS xác thực DUY NHẤT bằng vé ngắn hạn (TD-0148). Không
+      // mint được vé ⇒ rơi vào catch dưới (báo lỗi), KHÔNG bao giờ gắn token đăng nhập.
+      const t = await api.recordingStreamTicket(skillId, res.recording_id);
+      setWsUrl(v2TicketedWebSocketUrl(res.ws_url, t.ticket));
       setConnectKey((k) => k + 1);
     } catch (e) {
       const httpStatus = (e as { status?: number } | null)?.status;
