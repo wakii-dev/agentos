@@ -107,6 +107,15 @@ export function sleep(ms: number): Promise<void> {
 const attached = new Set<number>();
 
 /**
+ * Chrome can end a session on its own — the person pressed "Cancel" on the
+ * debugging bar, the tab closed or crashed. The bookkeeping must follow, or the
+ * tab stays "attached" here and every later job is refused as busy.
+ */
+export function forgetDetachedTab(tabId: number): void {
+  attached.delete(tabId);
+}
+
+/**
  * Attaches to a tab.
  *
  * Fails with `tab_busy` when this extension is already driving that tab: two
@@ -187,4 +196,42 @@ export async function activeTabId(): Promise<number> {
     throw new CdpError("no_active_tab");
   }
   return id;
+}
+
+/** What a new recording tab opens at when no start address was given. */
+export const BLANK_URL = "about:blank";
+
+/**
+ * Opens the tab a recording happens in, in front of the person.
+ *
+ * Always a NEW tab (spec cowork-recording-reliability R-1): "the tab in focus"
+ * is ambiguous when the person pressed the button in another app, and was the
+ * root of recordings landing in the wrong tab or in a `chrome://` page (G-1).
+ * The window is focused too, so the tab the person sees is the tab recorded.
+ */
+export async function openRecordingTab(url: string): Promise<number> {
+  const tab = await chrome.tabs.create({ url, active: true });
+  if (typeof tab.id !== "number") {
+    throw new CdpError("tab_create_failed");
+  }
+  if (typeof tab.windowId === "number") {
+    try {
+      await chrome.windows.update(tab.windowId, { focused: true });
+    } catch (error) {
+      // Focus is a courtesy: the tab exists and is active in its window, so
+      // recording proceeds; the failure is logged, not swallowed.
+      console.warn(`[cowork] could not focus window ${tab.windowId}`, error);
+    }
+  }
+  return tab.id;
+}
+
+/** Whether a tab still exists (the debugger detaching does not say). */
+export async function tabExists(tabId: number): Promise<boolean> {
+  try {
+    await chrome.tabs.get(tabId);
+    return true;
+  } catch {
+    return false;
+  }
 }
