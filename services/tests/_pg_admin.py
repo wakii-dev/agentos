@@ -44,8 +44,10 @@ Two correctness fixes ride along, both previously silent:
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import threading
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
 # Advisory-lock id guarding template creation+migration. Unchanged from the
@@ -153,11 +155,62 @@ def _template_is_migrated(admin_dsn: str, template: str) -> bool:
         return False
 
 
-def ensure_template(admin_dsn: str, template: str, migrate: Callable[[str], None]) -> None:
+def migration_fingerprint(root: Path) -> str:
+    """sha256 over the migration SOURCES (``services/runtime/migrat*`` + ``migrate.py``).
+
+    The template DB outlives the process that migrated it (its name is fixed), so
+    "``schema_migrations`` exists" only proves the template was migrated by SOME
+    earlier code — not by this tree. A migration added since then (e.g. a new table)
+    is then missing from every clone and surfaces as ``relation "…" does not exist``
+    in tests that never touched the migration. The fingerprint ties the template to
+    the migration code that built it.
+    """
+    runtime = root / "services" / "runtime"
+    files = sorted(
+        [*runtime.glob("migrations/**/*.py"), *runtime.glob("migrations_*.py"),
+         runtime / "migrate.py"],
+        key=lambda f: f.as_posix(),
+    )
+    digest = hashlib.sha256()
+    for f in files:
+        if f.is_file():
+            digest.update(f.relative_to(root).as_posix().encode())
+            digest.update(f.read_bytes())
+    return "mig:" + digest.hexdigest()[:32]
+
+
+def database_fingerprint(admin_dsn: str, db: str) -> str | None:
+    """The fingerprint recorded on ``db`` (``COMMENT ON DATABASE``), or ``None``."""
+    row = execute(
+        admin_dsn,
+        "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=%s",
+        (db,), fetch="one",
+    )
+    return row[0] if row else None
+
+
+def set_database_fingerprint(admin_dsn: str, db: str, fingerprint: str) -> None:
+    """Record ``fingerprint`` on ``db`` (utility statements take no bind params, so
+    both parts are composed as quoted SQL identifiers/literals)."""
+    from psycopg import sql
+
+    execute(admin_dsn, sql.SQL("COMMENT ON DATABASE {} IS {}").format(
+        sql.Identifier(db), sql.Literal(fingerprint)))
+
+
+def ensure_template(
+    admin_dsn: str, template: str, migrate: Callable[[str], None],
+    *, fingerprint: str | None = None,
+) -> None:
     """Create + migrate ``template`` ONCE per process; cross-process race-safe.
 
     The advisory lock is held across BOTH the create and the migrate so a
     concurrent worker can never clone a partially-migrated template.
+
+    With ``fingerprint`` (see :func:`migration_fingerprint`) an EXISTING template whose
+    recorded fingerprint differs is migrated again — the production sequence is
+    idempotent, so this is exactly the upgrade path a deployed database takes — and
+    then stamped. Without it a template migrated by older code is reused forever.
     """
     if template in _TEMPLATE_READY:
         return
@@ -176,8 +229,12 @@ def ensure_template(admin_dsn: str, template: str, migrate: Callable[[str], None
                 execute(admin_dsn, f'CREATE DATABASE "{template}"')
             # Migrate when freshly created OR when a previous run left it half-built.
             # ``migrate`` is the production idempotent sequence, so re-running is safe.
-            if not exists or not _template_is_migrated(admin_dsn, template):
+            stale = fingerprint is not None and (
+                database_fingerprint(admin_dsn, template) != fingerprint)
+            if not exists or stale or not _template_is_migrated(admin_dsn, template):
                 migrate(swap_db(admin_dsn, template))
+                if fingerprint is not None:
+                    set_database_fingerprint(admin_dsn, template, fingerprint)
         finally:
             execute(admin_dsn, "SELECT pg_advisory_unlock(%s)", (TEMPLATE_LOCK_ID,))
         _TEMPLATE_READY.add(template)

@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-20** · Nhánh làm việc: `ci` (MR !1 đã merge `1a17d4b`)
+> Cập nhật lần cuối: **2026-10-20 (tối)** · Tích hợp: `ci` (MR !4 đã merge `ea6451c`) · Đang mở: MR !5 `feat/v3-device-real-machine-2` · Đang làm: `feat/v3-tax-recon-onboarding` (xếp chồng trên !5)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -35,7 +35,10 @@
 | Ưu tiên | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
 | 0 | **Big-bang v2 → v3** (spec `v3-v2-parity`, B duyệt 14:33) | 🔄 | ✅ 15 use case → 5 nhân viên số · KB thật (gồm tri thức dẫn xuất) · recording · parity 3/3 giống hệt v2 · 17 màn hình v2 trên ui-v2 (E2E 20/20) · `/admin/users` sửa. Còn: TD-0473 (TD-0373), TD-0474 (TTOL cần phiên), TD-0475 (OQ parity), cutover |
-| 1 | MR !1 → `ci` | ✅ | merge `1a17d4b` (2026-10-19). **A phải làm RAI checklist trước mọi deploy ngoài kind** (ADR-0071) |
+| 1 | **Onboarding đối soát thuế** — spec [`tax-reconciliation-onboarding`](../specs/tax-reconciliation-onboarding.html) (B duyệt 2026-10-20) | 🔄 | Stage 1 ✅ (intent chat Portal+Cowork chung Gateway; bước máy theo bản ghi; file máy → bảng) · Stage 2 ✅ (Dạy việc đề xuất bước máy + nút Ghi; Cowork deep link `rai-cowork://record`, thẻ teach/status, báo đăng nhập) · Stage 3 🟡: lane đường ống `device_recon` **24/24** (kiểm lại 21:14) · hồi quy golden2 50/50 · teach_byot 25/25 · device1 48/48 · device2 60/60 · parity 20/20 · teach 19/19 · golden intent **0.943** strict (<0.95), chạy nhầm 0; 4 câu hụt chờ B (handoff stage-3 §2.3). **Chưa có BRD** ⇒ nghiệp vụ (R-8/9/10) chờ B dạy thật (T-0) rồi cùng trace (T-6) |
+| 1b | **CI v3 (cụm CI, ns `agentos`)** | 🟡 | 6/6 pod Running sau vá tạm (2026-10-20); 4 MR `env.ci` chờ DevOps merge; còn: Jenkins template bff/edge, khoá vào Vault, mạng tới H100 + `ci-keycloak`, Ingress, client Keycloak `ain-dev` — `docs/devops-deployment/ci-v3-bringup-fixes.md` (nhánh `fix/v3-config-fail-loud`), TD-0609…0611 |
+| 1c | MR !5 → `ci` (ghi thao tác máy thật, Cowork 0.1.17) | 🟡 | mở, chờ review/merge; KB-2 cổng thuế thật ✅ `rec_ec45ff999e0f` |
+| — | MR !1 / !4 → `ci` | ✅ | !1 `1a17d4b` (2026-10-19) · !4 `ea6451c` (2026-10-20). **A phải làm RAI checklist trước mọi deploy ngoài kind** (ADR-0071) |
 | 2 | Hộp "Phiếu chờ duyệt" chỉ hiện cho người có quyền duyệt | ⬜ | hiện người xin vẫn thấy nút Duyệt (bị chặn 403 + lời giải thích) |
 | 3 | TD-0471 — 33 test vitest ui-v2 đỏ sẵn | ✅ | một lỗi môi trường jsdom/Node; vitest 491/491 |
 | 4 | TD-0470 — 2 test intake builder đỏ do hành vi | ⬜ | cần chốt: report `json` có hỗ trợ không; đếm bước cụt |
@@ -102,9 +105,9 @@
 | T-5 | Keycloak client `rai-cowork` (PKCE) | ✅ | đăng nhập qua `agentos.localhost:8443/auth`, không cần `/etc/hosts` |
 | T-8 | Cowork Tauri shell | 🟡 | updater ✅ · keychain ✅ · cửa sổ duyệt native ✅ · UI v2 ✅ · icon ✅; còn tray, màn liên kết máy |
 | T-6 | `routes_devices.py` | 🟡 | BE ✅ — `services/api/routes_devices.py` 7 route (pairings/enroll/list/get/patch/job-retry/waiting) + `routes_device_grants.py` + `_devices_internal.py`, registered `_app_bootstrap.py:335`; màn FE Thiết bị ✅ (`pages/Devices.tsx`, route `/devices`, nav `devices.link`; liên kết/cấp thư mục/thu hồi — còn TD-0589 chưa có route đọc grants) |
-| T-7 | Edge Gateway Rust | 🟡 | `services/edge-gateway` `cargo test` **74 passed** — WSS `/edge/connect`, Ed25519 challenge, policy pack, outbox, revocation ≤5s; còn E2E máy thật (DE-1) |
-| T-9 | Local runtime Rust | 🟡 | `apps/cowork/src-tauri` `cargo test` **282 passed** (device/edge/enforcer/jobs/runtime/supervisor…); còn E2E máy thật |
-| T-43 | Extension trình duyệt | 🟡 | `apps/cowork-extension` vitest **89 passed** + lane E2E tự nạp extension **17/17**; chặng native-messaging Chrome-thật = kiểm tay (OQ-D9) |
+| T-7 | Edge Gateway Rust | 🟡 | `services/edge-gateway` `cargo test` **82 passed** (2026-10-20) — WSS `/edge/connect`, Ed25519 challenge, policy pack, outbox, revocation ≤5s; còn E2E máy thật (DE-1) |
+| T-9 | Local runtime Rust | 🟡 | `apps/cowork/src-tauri` `cargo test` **294 + 18 + 8 passed** (2026-10-20, gồm deep link ghi + báo đăng nhập) (device/edge/enforcer/jobs/runtime/supervisor…); còn E2E máy thật |
+| T-43 | Extension trình duyệt | 🟡 | `apps/cowork-extension` vitest **136 passed** + lane E2E Chrome thật **60/60** (replay 17 · ghi 43); ghi trên cổng thuế thật ✅ (KB-2) |
 | T-10 / T-11 / T-12 / T-44 / T-13 | Placement · tay file · policy pack · 4 chế độ · Golden E2E máy | ⬜ | |
 | T-17 | Presign input + Golden 1 (MBBank) | ⬜ | |
 | T-18 | Sổ tay cá nhân | ⬜ | |
@@ -163,6 +166,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | Harness test PG: template tự migrate lại khi migration đổi (fingerprint) — hết đỏ giả do schema cũ | `test_pg_admin_template_fingerprint.py` |
+| 2026-10-20 | **Đồng bộ tracker với code** (rules §1.10): mục 2 thêm onboarding đối soát thuế, CI v3, MR !5; số test chặng 2 cập nhật (edge 82, Cowork 294+18+8, extension 136 + lane 60/60). **CI v3**: 4/6 pod CrashLoop ⇒ gốc: typo `4096'` + `config.py` nuốt lỗi (TD-0609), thiếu khoá Vault, template Jenkins sai cho bff/edge; vá tạm ⇒ 6/6 Running, 4 MR env.ci (LLM sang H100) | handoff `tax-reconciliation-onboarding-stage-{1a,1b,2c,2d}-done.md` · `ci-v3-bringup-fixes.md` |
 | 2026-10-20 | **Ghi thao tác trên máy thật** (spec `cowork-recording-reliability`, B duyệt): Bắt đầu ghi mở Chrome / tab mới (tại URL người dùng nhập nếu có), đếm bước trực tiếp, Chrome cắt phiên (`target_closed` do extension khác) ⇒ gắn lại có giới hạn, giữ bước; captcha/OTP nhận diện chung ⇒ không lưu giá trị; mốc kết thúc đăng nhập. **KB-2 ✅** cổng thuế `rec_ec45ff999e0f` (37 bước, captcha + mật khẩu NULL). Lane extension 60/60, vitest ext 136 · app 91 · cargo 284+18+8; Cowork **0.1.17**. Ghi sổ TD-0606…0608 | `32fbac6` `9fa3bdb` `5b184a3` `dda183c` + commit này |
 | 2026-10-20 | **Test máy thật Mac** (Chrome thật + Cowork): KB-1 liên kết · KB-4 bước máy (`run_06ae28babc0b423c`, sha256 khớp) · KB-5 `host_restarted` 1 s · KB-6 thu hồi 0,97 s — ✅; KB-2/3 chờ B. 13 lỗi luồng thiết bị (Keycloak scope, danh tính chủ máy, seq theo máy, gửi lại job, heartbeat khi chạy job, đẩy policy, level, presign, thu hồi) sửa ở app/gateway/server, Cowork **0.1.13**. Còn mở TD-0598…0605. Backlog: `docs/_handoff/device-real-machine-mac.md` | `384296f` `bc3f1fa` `f218327` `4cc30fd` |
 | 2026-10-20 | **Stage 4 `v3-overnight-fe-device`**: rebase lên `origin/ci` (5 commit); E2E qua ingress: device2 17/17 · parity 20/20 · teach 19/19 · golden2 50/50 · device1 48/48 · teach_byot 25/25 sau khi terminate 91 run kẹt retry `edge_dispatch` (TD-0596 P1, B đồng ý); senior review Pass 1 0 P0–P1 (vá 2 P1 + 1 P2 + 1 P3; FE vitest 556/556); **R-4 ❌ tách làm sau** (T-27 picker FE vẫn ❌); ghi sổ TD-0588…TD-0597 | handoff `v3-overnight-fe-device-stage-4-done.md` · spec TO-4 🟡 · chờ commit/MR |

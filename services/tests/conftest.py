@@ -15,6 +15,7 @@ import base64
 import os
 import tempfile
 import time
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -60,6 +61,9 @@ _PG_FLIP_URL = os.environ.get("AGENTOPS_TEST_PG_URL", "")
 _PG_FLIP_ON = _PG_FLIP_URL.startswith(("postgresql://", "postgres://"))
 _PG_FLIP_TEMPLATE = "agentos_flip_tmpl"
 _flip_ready_workers: set[str] = set()
+# The template + per-worker DBs persist across runs; this ties them to the migration
+# code of THIS tree so a newly added migration is never missing from a reused clone.
+_MIGRATION_FINGERPRINT = _pg_admin.migration_fingerprint(Path(__file__).resolve().parents[2])
 
 
 def _flip_swap(dsn: str, db: str) -> str:
@@ -98,7 +102,8 @@ def _flip_ensure_template() -> None:
     memoises per process, reuses the shared admin connection, and holds the
     advisory lock across the migration so a concurrent worker can no longer clone
     a half-migrated template."""
-    _pg_admin.ensure_template(_flip_admin_dsn(), _PG_FLIP_TEMPLATE, _flip_migrate)
+    _pg_admin.ensure_template(_flip_admin_dsn(), _PG_FLIP_TEMPLATE, _flip_migrate,
+                              fingerprint=_MIGRATION_FINGERPRINT)
 
 
 def _flip_worker_url(worker: str) -> str:
@@ -107,11 +112,17 @@ def _flip_worker_url(worker: str) -> str:
     if worker not in _flip_ready_workers:
         admin = _flip_admin_dsn()
         _flip_ensure_template()
-        if _pg_admin.execute(
+        exists = _pg_admin.execute(
             admin, "SELECT 1 FROM pg_database WHERE datname=%s", (db,), fetch="one",
-        ) is None:
+        ) is not None
+        if exists and _pg_admin.database_fingerprint(admin, db) != _MIGRATION_FINGERPRINT:
+            # Cloned from a template built by older migration code — rebuild it.
+            _pg_admin.drop_clone(admin, db)
+            exists = False
+        if not exists:
             try:
                 _pg_admin.create_clone(admin, db, _PG_FLIP_TEMPLATE)
+                _pg_admin.set_database_fingerprint(admin, db, _MIGRATION_FINGERPRINT)
             except Exception:  # noqa: BLE001 — race: another worker created it
                 pass
         _flip_ready_workers.add(worker)
