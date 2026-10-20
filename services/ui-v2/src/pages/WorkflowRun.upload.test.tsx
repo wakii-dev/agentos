@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { WorkflowRunPage } from "@/pages/WorkflowRun";
@@ -22,6 +22,18 @@ function renderRun() {
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
+/**
+ * TD-0582: "Chạy" chỉ bật khi upload xong VÀ `uploading` đã về null (hai lần setState
+ * khác nhau). Bấm ngay khi thấy "Đã tải lên…" là đua với lần render bật nút — một click
+ * vào nút còn `disabled` bị bỏ qua và case đỏ khi cả suite chạy chậm. Chờ nút bật rồi
+ * mới bấm, thay vì nâng timeout.
+ */
+async function clickRunWhenEnabled(): Promise<void> {
+  const button = screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement;
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.runWorkflow).mockResolvedValue({ run_id: "run_1" });
@@ -42,7 +54,7 @@ describe("workflow run inputs", () => {
     fireEvent.change(fileField, { target: { files: [new File(["data"], "report.xlsx")] } });
     expect(await screen.findByText("Đã tải lên 1 tệp.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Ghi chú"), { target: { value: "đối chiếu" } });
-    fireEvent.click(screen.getByRole("button", { name: "Chạy" }));
+    await clickRunWhenEnabled();
     expect(await screen.findByText("Run started")).toBeTruthy();
     expect(api.runWorkflow).toHaveBeenCalledWith("wf_1", {
       report_file: "tenants/t/uploads/u/report.xlsx", note: "đối chiếu",
@@ -64,7 +76,7 @@ describe("workflow run inputs", () => {
     expect((screen.getByLabelText("legacy") as HTMLInputElement).type).toBe("file");
     fireEvent.change(files, { target: { files: [new File(["a"], "a.csv"), new File(["b"], "b.csv")] } });
     expect(await screen.findByText("Đã tải lên 2 tệp.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Chạy" }));
+    await clickRunWhenEnabled();
     expect(await screen.findByText("Run started")).toBeTruthy();
     expect(api.runWorkflow).toHaveBeenCalledWith("wf_1", { tables: ["k/a.csv", "k/b.csv"] });
   });

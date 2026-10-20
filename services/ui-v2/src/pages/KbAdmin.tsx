@@ -18,6 +18,7 @@ import { SourcesTab } from "@/components/kb/SourcesTab";
 import { UnansweredTab } from "@/components/kb/UnansweredTab";
 import { FaqTab } from "@/components/kb/FaqTab";
 import { GateLogTab } from "@/components/kb/GateLogTab";
+import { refreshAfterIngest } from "@/components/kb/kbIngestRefresh";
 
 const TABS = [
   { id: "documents", label: "Văn bản" },
@@ -35,9 +36,7 @@ function DocumentsPanel() {
   const documents = useQuery({ queryKey: ["kb", "documents"], queryFn: () => kbApi.listDocuments() });
   const scopes = useQuery({ queryKey: ["kb", "scopes"], queryFn: () => kbApi.listScopes(true) });
 
-  const refresh = useCallback(() => {
-    qc.invalidateQueries({ queryKey: ["kb", "documents"] });
-  }, [qc]);
+  const refresh = useCallback(() => refreshAfterIngest(qc), [qc]);
 
   return (
     <div className="flex flex-col gap-5">

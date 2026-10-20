@@ -10,16 +10,17 @@
     "lint": "eslint src --max-warnings=0",
     "check:ts": "tsc --noEmit",
     "check:e2e": "tsc -p tsconfig.e2e.json",
-    "check:fe": "npm run lint && npm run check:ts && npm run check:e2e",
+    "check:tokens": "node ../../scripts/check-fe-tokens.mjs",
+    "check:fe": "npm run lint && npm run check:tokens && npm run check:ts && npm run check:e2e",
     "test": "vitest run",
     "e2e:kb": "playwright test --project=kb"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.90.0",
+    "@tanstack/react-query": "^5.104.5",
     "clsx": "^2.1.1",
     "lucide-react": "^0.544.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-router-dom": "^6.28.0",
     "tailwind-merge": "^3.3.0"
   },

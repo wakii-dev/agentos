@@ -28,7 +28,7 @@
  * handoff).
  */
 import { api } from "@/lib/api";
-import { ApiError, call } from "@/lib/http";
+import { call } from "@/lib/http";
 import { streamSse } from "@/lib/sse";
 import type {
   DescribeColumn, DeriveResponse, OutputConfig, SampleColumnsData, WorkflowPresentation,
@@ -241,38 +241,10 @@ function unwrap<T>(response: Record<string, unknown>): T {
   return (response.data ?? response) as T;
 }
 
-/**
- * Chữ tiếng Việt cho một lỗi HTTP. Ưu tiên `detail.detail` do backend soạn (một
- * nguồn chữ — FE không viết lại luật nghiệp vụ).
- */
-export function teachErrorMessage(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
-  if (!(error instanceof ApiError)) return fallback;
-  if (error.status === 403) return "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng.";
-  if (error.status === 429) return "Bạn vừa gửi quá nhiều yêu cầu — chờ một chút rồi thử lại.";
-  try {
-    const body = JSON.parse(error.body) as {
-      detail?: { detail?: string } | string;
-      errors?: { detail?: string }[];
-    };
-    // RFC 9457 `errors[]` (`error_handlers.build_problem_dict`) mang LÝ DO CỤ THỂ (vd
-    // "Có một bước AI mới dựng khung…"); chỉ hiện `detail` chung chung thì người dùng
-    // không biết sửa gì (degrade-to-resolvable, rules §0). Nối chúng vào, bỏ trùng.
-    const reasons = (Array.isArray(body.errors) ? body.errors : [])
-      .map((issue) => (typeof issue?.detail === "string" ? issue.detail.trim() : ""))
-      .filter((text, index, all) => text !== "" && all.indexOf(text) === index);
-    const withReasons = (head: string): string =>
-      reasons.length > 0 ? `${head} ${reasons.join(" ")}` : head;
-    if (typeof body.detail === "string" && body.detail) return withReasons(body.detail);
-    if (body.detail && typeof body.detail === "object" && body.detail.detail) {
-      return withReasons(body.detail.detail);
-    }
-    if (reasons.length > 0) return reasons.join(" ");
-  } catch {
-    // không phải body canonical — dùng mặc định bên dưới
-  }
-  if (error.status === 404) return "Không tìm thấy dữ liệu — có thể đã bị đổi hoặc bạn không có quyền xem.";
-  return fallback;
-}
+/** Chữ lỗi tiếng Việt — tách sang `teachErrors.ts` (ngân sách 500 LOC); giữ export cũ. */
+import { teachErrorMessage } from "@/lib/teachErrors";
+
+export { teachErrorMessage };
 
 // ── Thành viên của nhân viên số (O-3 — hồ sơ nhân viên số) ───────────────────
 

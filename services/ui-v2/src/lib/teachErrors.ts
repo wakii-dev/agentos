@@ -1,0 +1,62 @@
+/**
+ * Chữ tiếng Việt cho lỗi HTTP của các cổng Dạy việc / nhân viên số. Tách khỏi
+ * `teachApi.ts` (ngân sách 500 LOC, rules §6.2); `teachApi` re-export để mọi chỗ gọi
+ * cũ giữ nguyên. Một nguồn chữ: ưu tiên chữ backend soạn (`detail`, `errors[]`).
+ */
+import { ApiError } from "@/lib/http";
+
+/** Một mục lỗi validate của FastAPI (`RequestValidationError.errors()`). */
+interface ValidationIssue {
+  loc?: unknown[];
+  msg?: unknown;
+}
+
+/** `loc[-1]: msg` cho mỗi mục hợp lệ; bỏ mục rỗng/trùng. */
+function validationLines(issues: ValidationIssue[]): string[] {
+  return issues
+    .map((issue) => {
+      const msg = typeof issue?.msg === "string" ? issue.msg.trim() : "";
+      if (!msg) return "";
+      const loc = Array.isArray(issue.loc) && issue.loc.length > 0 ? issue.loc[issue.loc.length - 1] : "";
+      return loc === "" || loc === null || loc === undefined ? msg : `${String(loc)}: ${msg}`;
+    })
+    .filter((line, index, all) => line !== "" && all.indexOf(line) === index);
+}
+
+/**
+ * Chữ tiếng Việt cho một lỗi HTTP. Ưu tiên `detail.detail` do backend soạn (một
+ * nguồn chữ — FE không viết lại luật nghiệp vụ).
+ */
+export function teachErrorMessage(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
+  if (!(error instanceof ApiError)) return fallback;
+  if (error.status === 403) return "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng.";
+  if (error.status === 429) return "Bạn vừa gửi quá nhiều yêu cầu — chờ một chút rồi thử lại.";
+  try {
+    const body = JSON.parse(error.body) as {
+      detail?: { detail?: string } | string | ValidationIssue[];
+      errors?: { detail?: string }[];
+    };
+    // RFC 9457 `errors[]` (`error_handlers.build_problem_dict`) mang LÝ DO CỤ THỂ (vd
+    // "Có một bước AI mới dựng khung…"); chỉ hiện `detail` chung chung thì người dùng
+    // không biết sửa gì (degrade-to-resolvable, rules §0). Nối chúng vào, bỏ trùng.
+    const reasons = (Array.isArray(body.errors) ? body.errors : [])
+      .map((issue) => (typeof issue?.detail === "string" ? issue.detail.trim() : ""))
+      .filter((text, index, all) => text !== "" && all.indexOf(text) === index);
+    const withReasons = (head: string): string =>
+      reasons.length > 0 ? `${head} ${reasons.join(" ")}` : head;
+    if (typeof body.detail === "string" && body.detail) return withReasons(body.detail);
+    // FastAPI 422 (`error_handlers.request_validation_handler`) trả `detail` là MẢNG
+    // `{loc, msg, type}` — liệt kê từng trường sai thay vì rơi về câu chung chung.
+    if (Array.isArray(body.detail)) {
+      const lines = validationLines(body.detail);
+      if (lines.length > 0) return lines.join("; ");
+    } else if (body.detail && typeof body.detail === "object" && body.detail.detail) {
+      return withReasons(body.detail.detail);
+    }
+    if (reasons.length > 0) return reasons.join(" ");
+  } catch {
+    // không phải body canonical — dùng mặc định bên dưới
+  }
+  if (error.status === 404) return "Không tìm thấy dữ liệu — có thể đã bị đổi hoặc bạn không có quyền xem.";
+  return fallback;
+}
