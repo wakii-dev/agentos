@@ -9,8 +9,8 @@
 | KB | Việc | Trạng thái | Bằng chứng / chặn |
 |---|---|---|---|
 | KB-1 | Liên kết máy + nối extension | ✅ | API `status=active, online=true`; app "đã nối tiện ích trình duyệt"; native host `cowork chrome-extension://fhelficappedojciglgdampmonnfiifi/` chạy |
-| KB-2 | Ghi thao tác trên cổng thật | ⬜ | cần B đăng nhập + OTP — gom 1 lần cuối đợt |
-| KB-3 | Lưu bản ghi | ⬜ | theo KB-2 |
+| KB-2 | Ghi thao tác trên cổng thật | ✅ | `rec_ec45ff999e0f` 37 bước: captcha `#cvalue` ×6 + mật khẩu đều `sensitive/NULL`; `__login_phase_end` @20 sau lần bấm Đăng nhập cuối (gồm lần sai captcha); 16 bước sau đăng nhập tới tải file; không notice. Spec `cowork-recording-reliability` (F-1 gốc: 2 ô trùng `id="cvalue"` ⇒ `label for=` gắn ô đầu) |
+| KB-3 | Lưu bản ghi | ✅ | `rec_fb771c51e606` (`hoadondientu.gdt.gov.vn`, 7 bước, v1) + `rec_953bbd0e67b7`; `#password` `sensitive:true value:NULL` (R-6) |
 | KB-4 | Chạy quy trình có bước máy (`wf_device_sample`, file_read) | ✅ | `run_06ae28babc0b423c` succeeded · job `dispatch_seq=1`, acked · `result_ref` 32 B, sha256 `eba51632…` = file gốc (đã đối chiếu `shasum`) · máy `dev_f37c55de91f5052a` (liên kết lại sau D-4) |
 | KB-5 | Tắt app giữa chừng (`host_restarted`) | ✅ | `run_65641ef3ce6f4550`: kill -9 0,34 s sau khi job vào journal (job `leased`) → mở lại: `journal_recovered` → job `failed host_restarted`, report acked, run `failed` sau **1 s** |
 | KB-6 | Thu hồi máy ≤ 5 s | ✅ | PATCH revoked → host `revoked`/`wiped`/`channel_abandoned device_revoked` sau **0,97 s**; 20 s không redial; app hiện "Máy này đã bị thu hồi"; run mới: job `queued`, không giao cho máy đã thu hồi |
