@@ -254,8 +254,19 @@ async fn attach_once(
 }
 
 /// Starts the native-messaging listener, so the browser extension can attach.
+///
+/// Also installs the bridge's progress sink: every `record.event` becomes a
+/// [`crate::recording::RECORD_PROGRESS_EVENT`] to the main window, so the
+/// person sees the step counter move while they work in Chrome (R-3).
 pub fn spawn_bridge(app: tauri::AppHandle) {
     let bridge = app.state::<HostState>().device().bridge();
+    let progress = app.state::<HostState>().device().record_progress();
+    let emitter = app.clone();
+    bridge.on_progress(Box::new(move |frame| {
+        if let Some(event) = progress.on_frame(frame) {
+            let _ = emitter.emit_to(MAIN_WINDOW, crate::recording::RECORD_PROGRESS_EVENT, event);
+        }
+    }));
     tauri::async_runtime::spawn(async move {
         if let Err(err) = crate::bridge::listen(bridge).await {
             // Fail loud in the log: without this listener "ghi thao tác" cannot
