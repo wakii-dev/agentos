@@ -260,6 +260,13 @@ def main() -> None:
     else:
         ok("4-token", "access_token minted via PKCE: iss=%s, expires_in=%s"
            % (claims["iss"], tokens.get("expires_in")))
+    # The host signs the device-enrolment proof with the token's `sub`; Keycloak >= 25
+    # only emits it through the `basic` client scope (provision-rai-cowork.py).
+    if not claims.get("sub"):
+        bad("4-sub", "access_token has no `sub` claim — client is missing the `basic` "
+            "scope; device linking fails with not_authenticated")
+    else:
+        ok("4-sub", "access_token carries `sub` (device enrolment can sign its proof)")
     aud = claims.get("aud")
     aud_list = aud if isinstance(aud, list) else [aud]
     if API_AUDIENCE not in aud_list:
