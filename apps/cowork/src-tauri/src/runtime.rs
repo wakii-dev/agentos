@@ -31,6 +31,9 @@ use crate::policy::PolicyState;
 /// Keychain account holding the link record.
 pub const DEVICE_LINK_ACCOUNT: &str = "device-link";
 
+/// `last_error` (and status) of a machine the gateway revoked.
+pub const REVOKED: &str = "device_revoked";
+
 /// What the webview may know about the machine. No credential, no key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DeviceStatus {
@@ -67,6 +70,8 @@ struct StoredLink {
     expires_at: String,
     gateway_url: String,
     server_signing_pubkey: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner: Option<String>,
 }
 
 /// Everything the machine knows about itself.
@@ -79,6 +84,12 @@ pub struct DeviceRuntime {
     online: AtomicBool,
     jobs_in_flight: AtomicU64,
     last_error: Mutex<Option<String>>,
+    /// Set once the gateway said this machine is revoked (a `revoke` frame, or
+    /// a pre-upgrade 403 `X-Edge-Refusal: revoked|not_owner`). Holds the device
+    /// id for the status card; the link, key and rules themselves are already
+    /// gone. In memory only: after a restart there is no link, so the card says
+    /// "chưa liên kết", which is equally true.
+    revoked: Mutex<Option<String>>,
     bridge: std::sync::Arc<crate::bridge::ExtensionBridge>,
 }
 
@@ -93,6 +104,7 @@ impl DeviceRuntime {
             online: AtomicBool::new(false),
             jobs_in_flight: AtomicU64::new(0),
             last_error: Mutex::new(None),
+            revoked: Mutex::new(None),
             bridge: std::sync::Arc::new(crate::bridge::ExtensionBridge::new()),
         }
     }
@@ -117,10 +129,19 @@ impl DeviceRuntime {
 
     pub fn status(&self) -> DeviceStatus {
         let link = self.link.lock().expect("link poisoned");
+        let revoked = self.revoked.lock().expect("revoked poisoned").clone();
+        // A revoked machine has no link any more, but the person must be told
+        // why it stopped ("Máy này đã bị thu hồi"), not shown a fresh,
+        // never-linked machine as if nothing happened.
+        let (linked, device_id, status) = match (link.as_ref(), revoked) {
+            (Some(l), _) => (true, Some(l.device_id.clone()), Some(l.status.clone())),
+            (None, Some(id)) => (true, Some(id), Some("revoked".to_string())),
+            (None, None) => (false, None, None),
+        };
         DeviceStatus {
-            linked: link.is_some(),
-            device_id: link.as_ref().map(|l| l.device_id.clone()),
-            status: link.as_ref().map(|l| l.status.clone()),
+            linked,
+            device_id,
+            status,
             policy_version: self.policy.lock().expect("policy poisoned").version(),
             online: self.online.load(Ordering::Acquire),
             extension: self.bridge.is_connected(),
@@ -141,11 +162,13 @@ impl DeviceRuntime {
             expires_at: link.expires_at.clone(),
             gateway_url: link.gateway_url.to_string(),
             server_signing_pubkey: device::B64.encode(link.server_signing_key.to_bytes()),
+            owner: link.owner.clone(),
         };
         let json = serde_json::to_string(&stored)
             .map_err(|e| DeviceError::Response(format!("store:{e}")))?;
         self.links.save(&Secret::new(json))?;
         *self.link.lock().expect("link poisoned") = Some(link);
+        *self.revoked.lock().expect("revoked poisoned") = None;
         Ok(())
     }
 
@@ -167,6 +190,7 @@ impl DeviceRuntime {
             // keychain, and this URL is where a signing key answers a challenge.
             gateway_url: device::validate_gateway_url(&stored.gateway_url, core_host)?,
             server_signing_key: device::parse_verifying_key(&stored.server_signing_pubkey)?,
+            owner: stored.owner,
         };
         *self.link.lock().expect("link poisoned") = Some(link);
         Ok(true)
@@ -176,11 +200,17 @@ impl DeviceRuntime {
     /// device rather than resurrecting a revoked one.
     pub fn forget(&self) -> Result<(), DeviceError> {
         *self.link.lock().expect("link poisoned") = None;
+        *self.revoked.lock().expect("revoked poisoned") = None;
         self.policy.lock().expect("policy poisoned").forget();
         *self.seq.lock().expect("seq poisoned") = SeqTracker::default();
         self.online.store(false, Ordering::Release);
-        self.links.clear()?;
-        self.keys.clear()?;
+        // Both stores are cleared even if the first refuses: a key left behind
+        // because the link record could not be removed is the one thing that
+        // would let a revoked registration come back.
+        let links = self.links.clear();
+        let keys = self.keys.clear();
+        links?;
+        keys?;
         Ok(())
     }
 
@@ -202,15 +232,18 @@ impl DeviceRuntime {
         &self,
         raw: &serde_json::Value,
         user_sub: Option<&str>,
-    ) -> Result<u64, crate::policy::PolicyError> {
+    ) -> Result<crate::policy::Applied, crate::policy::PolicyError> {
         let link = self
             .link()
             .ok_or(crate::policy::PolicyError::Scope("unlinked".into()))?;
+        // The enrolled owner wins over the live session: the pack can arrive
+        // before the session is restored, and it is the owner the server scoped.
+        let owner = link.owner.as_deref().or(user_sub);
         self.policy.lock().expect("policy poisoned").apply(
             raw,
             &link.server_signing_key,
             &link.device_id,
-            user_sub,
+            owner,
             chrono::Utc::now(),
         )
     }
@@ -224,10 +257,34 @@ impl DeviceRuntime {
         (enforcer::decide(pack, request), version)
     }
 
-    /// Drops the policy pack — a revoked machine denies everything.
-    pub fn revoke(&self) {
+    /// Drops the policy pack without touching the link: the gateway's `hello`
+    /// said there is no valid policy (`policy_pack: null`), so every job is
+    /// denied until a new pack arrives (A4 — fail closed, not "keep the old").
+    pub fn forget_policy(&self) {
         self.policy.lock().expect("policy poisoned").forget();
-        self.online.store(false, Ordering::Release);
+    }
+
+    /// The gateway revoked this machine (A5/M1): forget the link, the key and
+    /// the rules — the credential is dead, so nothing may be attempted with it
+    /// again — and remember only enough to tell the person why.
+    pub fn revoke(&self) {
+        let device_id = self
+            .link
+            .lock()
+            .expect("link poisoned")
+            .as_ref()
+            .map(|l| l.device_id.clone())
+            .or_else(|| self.revoked.lock().expect("revoked poisoned").clone());
+        if let Err(err) = self.forget() {
+            // The in-memory link, rules and online flag are gone regardless;
+            // only the keychain refused. Said out loud, not swallowed.
+            edge::observe("revoke_forget_failed", err.code());
+        }
+        *self.revoked.lock().expect("revoked poisoned") = device_id;
+        // The channel aborts every running job before calling this, so their
+        // `leave_job` never runs; the counter would otherwise stay stuck.
+        self.jobs_in_flight.store(0, Ordering::Relaxed);
+        self.set_error(Some(REVOKED.to_string()));
     }
 
     /// Resolves a path against the grants in force, returning the path to
@@ -729,6 +786,8 @@ pub enum ChannelAction {
     Approval { job_id: String, approved: bool },
     /// The credential is dead: wipe and stop.
     Revoked,
+    /// The gateway durably took this host's outbound frame `seq` (a report).
+    Acked(u64),
     /// Nothing to do (ack, heartbeat, duplicate).
     Ignore(&'static str),
 }
@@ -742,6 +801,7 @@ impl ChannelAction {
             Self::Policy(_) => "policy",
             Self::Approval { .. } => "approval",
             Self::Revoked => "revoked",
+            Self::Acked(_) => "acked",
             Self::Ignore(reason) => reason,
         }
     }
@@ -780,7 +840,7 @@ pub fn classify(runtime: &DeviceRuntime, frame: &EdgeFrame) -> ChannelAction {
             }
         }
         EdgeFrame::Revoke(_) => ChannelAction::Revoked,
-        EdgeFrame::Ack(_) => ChannelAction::Ignore("ack"),
+        EdgeFrame::Ack(ack) => ChannelAction::Acked(ack.seq.0),
         EdgeFrame::Heartbeat(_) => ChannelAction::Ignore("heartbeat"),
         // Handshake frames outside the handshake are a protocol error the loop
         // logs; acting on them would be worse than ignoring them.
@@ -819,6 +879,7 @@ mod tests {
             expires_at: "2026-12-31T00:00:00Z".into(),
             gateway_url: url::Url::parse("wss://agentos.test:8443/edge/connect").unwrap(),
             server_signing_key: server_key.verifying_key(),
+            owner: Some("finance.lead".into()),
         }
     }
 
@@ -891,6 +952,30 @@ mod tests {
         assert_eq!(
             second.restore("other.host").unwrap_err().code(),
             "gateway_url_rejected"
+        );
+    }
+
+    #[test]
+    fn a_user_scoped_pack_applies_before_the_session_is_restored() {
+        // The channel attaches with the device credential alone, so the pack can
+        // land while there is no session yet: the enrolled owner must decide.
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        let mut body = pack_body(1, far_future());
+        body["scope"] =
+            serde_json::json!({ "user_sub": "finance.lead", "device_id": "dev_7c4ab9e1" });
+        assert_eq!(
+            runtime
+                .apply_policy(&sign(&body), None)
+                .expect("owner from the link")
+                .version(),
+            1
+        );
+        body["policy_version"] = serde_json::json!(2);
+        body["scope"]["user_sub"] = serde_json::json!("someone.else");
+        assert!(
+            runtime.apply_policy(&sign(&body), None).is_err(),
+            "another owner is refused"
         );
     }
 
@@ -971,7 +1056,7 @@ mod tests {
                 &frame(serde_json::json!({ "v": 1, "t": "ack", "seq": 1 }))
             )
             .label(),
-            "ack"
+            "acked"
         );
         assert_eq!(
             classify(
@@ -1047,6 +1132,68 @@ mod tests {
                 .deny_reason(),
             Some("policy_invalid")
         );
+    }
+
+    #[test]
+    fn a_revoked_machine_forgets_its_credential_and_says_why_it_stopped() {
+        // A5/M1. RED when `revoke` goes back to "drop the rules only": the link
+        // (and its `device_credential`) stays, `supervise` finds a link and
+        // dials again with a dead credential for ever, and the card keeps
+        // saying "Đã liên kết".
+        let keys = std::sync::Arc::new(MemorySecretStore::default());
+        struct Shared(std::sync::Arc<MemorySecretStore>);
+        impl SecretStore for Shared {
+            fn save(&self, v: &Secret) -> Result<(), crate::keychain::KeychainError> {
+                self.0.save(v)
+            }
+            fn load(&self) -> Result<Option<Secret>, crate::keychain::KeychainError> {
+                self.0.load()
+            }
+            fn clear(&self) -> Result<(), crate::keychain::KeychainError> {
+                self.0.clear()
+            }
+        }
+        let runtime = DeviceRuntime::new(
+            Box::new(Shared(keys.clone())),
+            Box::new(MemorySecretStore::default()),
+        );
+        runtime.adopt(link(&signing_key())).unwrap();
+        let _ = runtime.key().unwrap();
+        assert!(keys.load().unwrap().is_some());
+
+        runtime.revoke();
+
+        assert!(
+            runtime.link().is_none(),
+            "no link ⇒ the loop does not redial"
+        );
+        assert!(keys.load().unwrap().is_none(), "the device key is gone");
+        let status = runtime.status();
+        // What the window needs for "Máy này đã bị thu hồi" (`machine.ts`).
+        assert!(status.linked);
+        assert_eq!(status.status.as_deref(), Some("revoked"));
+        assert_eq!(status.device_id.as_deref(), Some("dev_7c4ab9e1"));
+        assert_eq!(status.last_error.as_deref(), Some(REVOKED));
+        let json = serde_json::to_string(&status).unwrap();
+        assert!(!json.contains("cred"), "{json}");
+
+        // "Gỡ liên kết" afterwards really is a clean slate.
+        runtime.forget().unwrap();
+        assert!(!runtime.status().linked);
+    }
+
+    #[test]
+    fn a_hello_without_a_pack_withdraws_the_one_in_force() {
+        // A4 at the runtime level: `forget_policy` drops the rules, keeps the
+        // link — the machine is still enrolled, it just may not act.
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        runtime
+            .apply_policy(&sign(&pack_body(1, far_future())), None)
+            .unwrap();
+        runtime.forget_policy();
+        assert_eq!(runtime.status().policy_version, None);
+        assert!(runtime.status().linked);
     }
 
     #[test]

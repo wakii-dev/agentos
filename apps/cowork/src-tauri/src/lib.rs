@@ -38,6 +38,7 @@
 
 pub mod auth;
 pub mod bridge;
+pub mod channel;
 pub mod chat;
 pub mod contracts;
 pub mod device;
