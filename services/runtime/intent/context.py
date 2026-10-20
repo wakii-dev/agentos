@@ -35,13 +35,18 @@ _SHARED_VISIBILITY: tuple[str, ...] = ("tenant", "ho")
 #: word; ``published`` is its v3 equivalent (SDD 2.5 maps active → published).
 _RUNNABLE_STATUS = "published"
 
+#: Ownership = ``owner_sub``, else the legacy ``created_by`` (the ONE rule,
+#: ``_workflows_lifecycle_state.owner_of``): teach activation writes ``created_by`` and a
+#: ``personal`` row, so without the fallback a person could not route to a workflow they
+#: just taught (intent golden over the ingress, 2026-10-20: every workflow turn → kb).
 _WORKFLOW_SQL_TEMPLATE = """
     SELECT id, name, description
     FROM workflows w
     WHERE tenant_id = %(tenant)s
       AND status = %(status)s
       AND NOT ephemeral
-      AND (visibility = ANY(%(shared)s::text[]) OR owner_sub = %(sub)s)
+      AND (visibility = ANY(%(shared)s::text[]) OR owner_sub = %(sub)s
+           OR (coalesce(owner_sub, '') = '' AND created_by = %(sub)s))
       AND {assignment}
     ORDER BY id
     LIMIT %(cap)s
@@ -188,6 +193,10 @@ def allowed_labels(
         if description:
             title = f"{title} — {str(description)[:120]}"
         pairs.append((f"workflow:{wid}", title))
+        # Same RBAC row, read-only twin: "how far has it got" (spec
+        # tax-reconciliation-onboarding R-1). Derived HERE so a workflow the caller
+        # may not run cannot even be asked about — one rule, not a second query.
+        pairs.append((f"status:{wid}", f"Xem tình hình chạy — {name or wid}"))
 
     skills = _rows(conn, _SKILL_SQL, params)
     if len(skills) > MAX_PER_FAMILY:
@@ -213,6 +222,7 @@ def allowed_labels(
 _BARE_TITLES: dict[str, str] = {
     "teach": "Dạy việc cho một nhân viên số",
     "brain": "Tra sổ tay cá nhân của tôi",
+    "status": "Xem tình hình các lượt chạy gần đây của tôi",
     "smalltalk": "Chào hỏi / nói chuyện thường",
     "out_of_scope": "Ngoài phạm vi công việc",
 }

@@ -274,8 +274,23 @@ def _run_t1(
     verdict_t0: router.RouterDecision, allowed: AllowedLabels, redacted: str,
     settings: intent_config.IntentSettings, *, transport: Any = None,
 ) -> tuple[str, str, dict[str, Any] | None, str | None]:
-    """S3. Returns ``(label, label_source, t1_payload, clarify_reason|None)``."""
-    options = t1.letter_options([c.label for c in verdict_t0.top])
+    """S3. Returns ``(label, label_source, t1_payload, clarify_reason|None)``.
+
+    The KB fallback is ALWAYS one of the options (spec tax-reconciliation-
+    onboarding R-2): it is the safe target of the whole gateway, so the decision
+    tier must be able to choose "answer it" even when the kNN top-k is filled by
+    run/status twins of the same workflow — otherwise a policy question that sits
+    near a workflow could only ever be offered effectful choices.
+    """
+    candidates = [c.label for c in verdict_t0.top]
+    if router.leads_with_imperative(redacted) and not router.asks_status(redacted):
+        # A command ("chạy …") is never a progress question (those were resolved at
+        # T0 by ``router._mood_label``): drop the read-only ``status:*`` twins, which
+        # share the workflow's name and drew T1 off the run (intent golden 2026-10-20).
+        candidates = [c for c in candidates if not c.startswith("status")]
+    if FALLBACK_LABEL not in candidates:
+        candidates = candidates[: len(t1.SYMBOLS) - 1] + [FALLBACK_LABEL]
+    options = t1.letter_options(candidates)
     choice = t1.choose_label(
         text_redacted=redacted, options=options,
         temperature=settings.t1_temperature_choice, titles=allowed.titles,

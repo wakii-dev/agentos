@@ -24,7 +24,7 @@ function done(partial: Partial<KbDone>): KbDone {
     reply: "", verdict: "answered", tier: "T2", intent: "policy_question",
     scope: null, scope_options: [], citations: [], contact: "", turn_id: "kbt_1",
     conversation_id: CONVERSATION, message_id: "kbm_1",
-    standalone_question: null, clarify_options: [],
+    standalone_question: null, clarify_options: [], cards: [],
     ...partial,
   };
 }

@@ -1,0 +1,144 @@
+"""Turn MOOD for the Intent Gateway: asking HOW vs asking to DO (spec R-2).
+
+Harness component: **Validation** — a closed, diacritic-folded marker set,
+deterministic and free, decides what the embedding cannot (two sentences that
+share every content word but differ in mood).
+
+The marker set itself is NOT redefined here: it is ``kb_answer_router.
+asks_for_information``, measured and tuned on real HR turns (§6.4 — one copy).
+This module only fixes ONE generic gap in how the gateway READS it
+(spec tax-reconciliation-onboarding G-1 / R-2):
+
+* ``quy trình`` / ``thủ tục`` are NOUNS that name a procedure. In "quy trình
+  nghỉ phép thế nào" they sit next to a real question marker, but in
+  "chạy quy trình đối soát thuế" they are just the object of an imperative verb.
+  Treating the noun alone as "asks how" made every such command look like a
+  question and pushed it to the KB.
+
+Rule (pure, no model): a turn ASKS HOW when it carries an informational marker
+OTHER than those nouns, or when it carries only the nouns and does NOT open with
+an imperative verb. A turn whose only marker is the noun AND which opens with an
+imperative verb is a COMMAND about a named procedure — the gateway sends it to
+the decision tier (``router.decide`` → ``t1``), which chooses among the
+candidates the kNN offered. The marker no longer FORCES the outcome either way.
+
+The KB router (``kb_answer_router.decide_intent``) is deliberately left as it
+is: Portal turns now reach it only after the gateway has routed them to
+``kb:*`` (R-1), so its closed-label downgrade can no longer swallow a command.
+"""
+from __future__ import annotations
+
+import re
+
+#: Folded nouns that NAME a procedure rather than ask about one.
+TOPIC_NOUNS: tuple[str, ...] = ("quy trinh", "thu tuc")
+
+#: Folded verbs that open a command ("chạy …", "thực hiện …", "run …").
+IMPERATIVE_HEADS: tuple[str, ...] = (
+    "chay", "thuc hien", "bat dau", "khoi chay", "kich hoat", "tien hanh",
+    "run", "start", "lam",
+    # Creation verbs are imperatives too: in "dạy em quy trình X" / "tạo quy trình
+    # mới …" the procedure noun is their OBJECT, not a question (same rule as "chạy").
+    "day", "tao", "them",
+)
+
+#: Folded politeness that may precede the verb ("em ơi chạy …", "giúp em chạy …").
+#: Longest first so "giup em" is consumed before "giup".
+_LEADS: tuple[str, ...] = tuple(sorted((
+    "em oi", "anh oi", "chi oi", "tim oi", "ban oi", "oi", "hay", "lam on",
+    "giup em", "giup anh", "giup chi", "giup minh", "giup", "cho em", "cho anh",
+    "cho chi", "nho em", "nho", "em", "anh", "chi", "minh", "vui long",
+), key=len, reverse=True))
+
+#: Folded phrases that ask to CREATE an automation (teach), not run one. A run
+#: label on such a turn goes to the decision tier, which sees ``teach`` among the
+#: candidates (same pattern as asks-how: the marker routes to T1, never decides).
+#: VERB phrases only — the noun "việc tự động" (an automation) names the thing, it
+#: does not ask to create one ("tiến độ mấy việc tự động" is a status question).
+TEACH_MARKERS: tuple[str, ...] = (
+    "day em", "day he thong", "day cho", "day nhan vien so", "day viec",
+    "tao quy trinh", "tao viec", "tao nhan vien so", "tao mot nhan vien so",
+    "them viec tu dong", "them quy trinh", "tu dong hoa",
+)
+
+#: Folded phrases that ask HOW FAR a run has got ("xong chưa", "chạy tới đâu rồi").
+#: Read-only by construction: they select the ``status`` twin of a workflow label,
+#: never a run (spec tax-reconciliation-onboarding R-1).
+STATUS_MARKERS: tuple[str, ...] = (
+    "xong chua", "chua xong", "toi dau", "den dau", "sao roi", "tien do",
+    "trang thai", "buoc may",
+)
+
+_TEACH_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in TEACH_MARKERS) + r")\b")
+_STATUS_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in STATUS_MARKERS) + r")\b")
+_TOPIC_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in TOPIC_NOUNS) + r")\b")
+_HEAD_RE = re.compile(r"^(?:" + "|".join(re.escape(h) for h in IMPERATIVE_HEADS) + r")\b")
+
+
+def _fold(text: str) -> str:
+    from services.runtime.ai.kb_scope import fold
+
+    return fold(text)
+
+
+def _has_marker(text: str) -> bool:
+    from services.runtime.ai.kb_answer_router import asks_for_information
+
+    return asks_for_information(text)
+
+
+def leads_with_imperative(text: str) -> bool:
+    """``True`` when the folded turn opens with a command verb (after politeness)."""
+    rest = re.sub(r"[^\w\s]", " ", _fold(text)).strip()
+    changed = True
+    while changed and rest:
+        changed = False
+        for lead in _LEADS:
+            if rest == lead or rest.startswith(lead + " "):
+                rest = rest[len(lead):].strip()
+                changed = True
+                break
+    return bool(_HEAD_RE.match(rest))
+
+
+def imperative_over_topic(text: str) -> bool:
+    """``True`` when the ONLY informational marker is a procedure noun and the
+    turn opens with an imperative verb — a command naming a procedure."""
+    folded = _fold(text)
+    if not _has_marker(folded):
+        return False
+    without_topic = _TOPIC_RE.sub(" ", folded)
+    return not _has_marker(without_topic) and leads_with_imperative(folded)
+
+
+def asks_to_teach(text: str) -> bool:
+    """``True`` when the turn asks to CREATE / teach an automation."""
+    return bool(_TEACH_RE.search(re.sub(r"[^\w\s]", " ", _fold(text))))
+
+
+#: The Vietnamese "has it happened yet?" frame: "đã <verb> … chưa".
+_DONE_YET_RE = re.compile(r"\bda\b.*\bchua\b")
+
+
+def asks_status(text: str) -> bool:
+    """``True`` when the turn asks how far a run has got (read-only)."""
+    folded = re.sub(r"[^\w\s]", " ", _fold(text))
+    return bool(_STATUS_RE.search(folded) or _DONE_YET_RE.search(folded))
+
+
+def asks_how(text: str) -> bool:
+    """``True`` when the turn asks HOW/WHERE/WHEN something works.
+
+    The gateway's reading of the shared marker set: identical to
+    ``asks_for_information`` except that a command naming a procedure
+    (:func:`imperative_over_topic`) is NOT a question.
+    """
+    if not _has_marker(text):
+        return False
+    return not imperative_over_topic(text)
+
+
+__all__ = [
+    "IMPERATIVE_HEADS", "STATUS_MARKERS", "TEACH_MARKERS", "TOPIC_NOUNS", "asks_how",
+    "asks_status", "asks_to_teach", "imperative_over_topic", "leads_with_imperative",
+]

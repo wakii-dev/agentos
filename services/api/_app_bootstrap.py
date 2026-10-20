@@ -306,6 +306,7 @@ def include_v3_routers(app: Any) -> None:
         routes_devices,
         routes_intent,
         routes_issues,
+        routes_kb_chat_intent,
         routes_service_grants,
         routes_skills,
         routes_skills_lifecycle,
@@ -327,6 +328,9 @@ def include_v3_routers(app: Any) -> None:
     # stream. It owns no intent logic of its own — it calls the same
     # intent.gateway_turn as /intent/route, then dispatch.start_run.
     app.include_router(routes_chat_gateway.router)
+    # tax-reconciliation-onboarding R-1: Portal Tím's "Đồng ý" on a run confirm
+    # card — the SAME confirm/plan_hash door as /chat, answered as JSON.
+    app.include_router(routes_kb_chat_intent.router)
     # v3-teach-byot: worker roster (O-3/O-4), service-identity grants (O-6),
     # teach activation with an owning worker (O-1). v3-device-execution: devices.
     app.include_router(routes_worker_members.router)

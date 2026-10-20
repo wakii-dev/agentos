@@ -140,4 +140,18 @@ describe("kbApi — đường dẫn & method khớp backend", () => {
     await expect(kbApi.listUnanswered()).resolves.toEqual([{ id: 3 }]);
     expect(lastCall()[0]).toBe(`${BASE}/kb/unanswered`);
   });
+
+  it("xác nhận chạy (R-1): POST /kb/chat/confirm + Idempotency-Key, trả `data`", async () => {
+    const data = { cancelled: false, run_id: "run_1", workflow_id: "wf_1",
+      run_path: "/runs/run_1", card: null };
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true, data }));
+    await expect(kbApi.confirmPlan(
+      { turn_id: "turn_a", plan_hash: "sha256:abcd1234", decision: "approve" }, "kb-turn_a-abcd",
+    )).resolves.toEqual(data);
+    expect(lastCall()[0]).toBe(`${BASE}/kb/chat/confirm`);
+    expect(lastCall()[1].method).toBe("POST");
+    expect((lastCall()[1].headers as Record<string, string>)["Idempotency-Key"]).toBe("kb-turn_a-abcd");
+    expect(JSON.parse(lastCall()[1].body as string)).toEqual(
+      { turn_id: "turn_a", plan_hash: "sha256:abcd1234", decision: "approve" });
+  });
 });

@@ -290,8 +290,18 @@ _VN_DIACRITICS = re.compile(
     "[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệịỉĩọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE)
 
 
+#: Unaccented Vietnamese words that are not English: chat typed without diacritics
+#: ("doi soat thue xong chua") must follow the Vietnamese NER rule too, or English NER
+#: masks "xong chua" as «NAME_n» (intent golden over the ingress, 2026-10-20).
+_VN_PLAIN_WORDS = frozenset(
+    "khong ko duoc chua roi giup nhe nha voi cua nhung nhieu cach viec xong chay quy "
+    "trinh doi soat thue phep nghi ngay thang toi minh bao gio sau truoc dau nao hop "
+    "tong hang thi phai nhan vien".split())
+
+
 def _looks_vietnamese(text: str) -> bool:
-    return len(_VN_DIACRITICS.findall(text or "")) >= 2
+    words = set(re.findall(r"[a-z]+", (text or "").lower()))
+    return len(_VN_DIACRITICS.findall(text or "")) >= 2 or len(words & _VN_PLAIN_WORDS) >= 2
 
 
 def _starts_with_vn_surname(name: str) -> bool:

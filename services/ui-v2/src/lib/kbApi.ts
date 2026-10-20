@@ -12,6 +12,7 @@
 import { call, qs } from "@/lib/http";
 import { streamSse, type SseEvent } from "@/lib/sse";
 import type {
+  KbConfirmRequest, KbConfirmResult,
   KbConversationDetail, KbConversationPage, KbDocument, KbDocumentSource,
   KbIngestJob, KbMyScopesResponse, KbScope, KbUnanswered, KbUploadAccepted,
   KbUploadInput,
@@ -49,6 +50,8 @@ export interface KbChatRequest {
    * "đổi được bất kỳ lúc nào").
    */
   clear_scope?: boolean;
+  /** Lựa chọn trên thẻ hỏi lại của Cổng ý định — server kiểm lại theo quyền. */
+  intent_label?: string | null;
 }
 
 export const kbApi = {
@@ -57,6 +60,17 @@ export const kbApi = {
   /** Một lượt hỏi → stream `rewrite` / `delta` / `tool_call` / `done` / `error`. */
   chat(body: KbChatRequest, onEvent: (e: SseEvent) => void, signal?: AbortSignal): Promise<void> {
     return streamSse(`/kb/chat`, { method: "POST", body, signal, onEvent });
+  },
+
+  /**
+   * "Đồng ý"/"Thôi" trên thẻ xác nhận chạy (spec tax-reconciliation-onboarding R-1).
+   * Cùng cửa `plan_hash` với Cowork; `Idempotency-Key` để bấm lại không chạy hai lần.
+   */
+  async confirmPlan(body: KbConfirmRequest, idempotencyKey: string): Promise<KbConfirmResult> {
+    const r = await call<{ ok: boolean; data: KbConfirmResult }>(`/kb/chat/confirm`, {
+      method: "POST", body, headers: { "Idempotency-Key": idempotencyKey },
+    });
+    return r.data;
   },
 
   /**

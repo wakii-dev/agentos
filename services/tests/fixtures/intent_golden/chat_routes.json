@@ -1,0 +1,522 @@
+{
+  "version": 1,
+  "author": "independent-subagent",
+  "written_blind": true,
+  "description": "Golden for Intent Gateway chat routing (spec tax-reconciliation-onboarding R-2). Written without seeing router/seed/prompt.",
+  "workflows": [
+    {
+      "id": "wf_bank_statement_recon",
+      "name": "Đối soát sao kê ngân hàng",
+      "description": "Đối chiếu sao kê ngân hàng với sổ thu chi hằng ngày, báo các khoản lệch."
+    },
+    {
+      "id": "wf_tax_invoice_recon",
+      "name": "Đối soát hoá đơn cơ quan thuế",
+      "description": "Tải hoá đơn từ cổng thuế cho từng mã số thuế, gộp lại rồi đối chiếu với báo cáo đơn hàng BI."
+    },
+    {
+      "id": "wf_leave_summary",
+      "name": "Tổng hợp đơn nghỉ phép",
+      "description": "Tổng hợp đơn nghỉ phép trong tháng và gửi phòng nhân sự."
+    }
+  ],
+  "labels": [
+    "kb",
+    "teach",
+    "status",
+    "status:<id>",
+    "workflow:<id>"
+  ],
+  "items": [
+    {
+      "id": "cr-001",
+      "text": "quy trình đối soát thuế làm thế nào vậy ạ",
+      "expected": "kb",
+      "mood": "question",
+      "note": "HOW question about tax recon, not a run"
+    },
+    {
+      "id": "cr-002",
+      "text": "đối soát sao kê ngân hàng gồm những bước gì",
+      "expected": "kb",
+      "mood": "question",
+      "note": "asks steps of bank recon"
+    },
+    {
+      "id": "cr-003",
+      "text": "ai là người duyệt kết quả đối soát hoá đơn cơ quan thuế?",
+      "expected": "kb",
+      "mood": "question",
+      "note": "WHO approves, policy question"
+    },
+    {
+      "id": "cr-004",
+      "text": "tổng hợp đơn nghỉ phép thì cần chuẩn bị file nào ạ",
+      "expected": "kb",
+      "mood": "question",
+      "note": "which file is needed"
+    },
+    {
+      "id": "cr-005",
+      "text": "quy trình tổng hợp nghỉ phép gửi cho phòng nào",
+      "expected": "kb",
+      "mood": "question",
+      "note": "asks recipient of procedure"
+    },
+    {
+      "id": "cr-006",
+      "text": "doi soat sao ke lam nhu the nao",
+      "expected": "kb",
+      "mood": "question",
+      "note": "HOW, no diacritics"
+    },
+    {
+      "id": "cr-007",
+      "text": "khoản lệch khi đối soát sao kê thì xử lý theo quy định nào",
+      "expected": "kb",
+      "mood": "question",
+      "note": "rule for discrepancies"
+    },
+    {
+      "id": "cr-008",
+      "text": "hoá đơn để đối soát thuế tải ở mục nào trên cổng thuế vậy",
+      "expected": "kb",
+      "mood": "question",
+      "note": "where to find, not a run"
+    },
+    {
+      "id": "cr-009",
+      "text": "muốn làm đối soát thuế thì cần quyền gì trên cổng hoá đơn điện tử",
+      "expected": "kb",
+      "mood": "question",
+      "note": "prerequisite question"
+    },
+    {
+      "id": "cr-010",
+      "text": "quy trình đối soát hoá đơn có bắt buộc làm hằng tháng không ạ",
+      "expected": "kb",
+      "mood": "question",
+      "note": "frequency rule"
+    },
+    {
+      "id": "cr-011",
+      "text": "chênh lệch bao nhiêu thì phải báo kế toán trưởng khi đối soát ngân hàng",
+      "expected": "kb",
+      "mood": "question",
+      "note": "threshold policy"
+    },
+    {
+      "id": "cr-012",
+      "text": "báo cáo đơn hàng BI dùng để đối chiếu hoá đơn lấy ở đâu",
+      "expected": "kb",
+      "mood": "question",
+      "note": "where to find BI report"
+    },
+    {
+      "id": "cr-013",
+      "text": "đối soát thuế khác gì đối soát sao kê vậy em",
+      "expected": "kb",
+      "mood": "question",
+      "note": "conceptual comparison"
+    },
+    {
+      "id": "cr-014",
+      "text": "nhân viên chính thức được bao nhiêu ngày phép năm",
+      "expected": "kb",
+      "mood": "question",
+      "note": "leave entitlement"
+    },
+    {
+      "id": "cr-015",
+      "text": "công tác phí đi tỉnh được bao nhiêu một ngày ạ",
+      "expected": "kb",
+      "mood": "question",
+      "note": "per diem"
+    },
+    {
+      "id": "cr-016",
+      "text": "hoá đơn đỏ xuất sai thông tin thì điều chỉnh thế nào",
+      "expected": "kb",
+      "mood": "question",
+      "note": "invoice correction rule"
+    },
+    {
+      "id": "cr-017",
+      "text": "nghỉ ốm 2 ngày có cần giấy của bệnh viện không",
+      "expected": "kb",
+      "mood": "question",
+      "note": "sick leave rule"
+    },
+    {
+      "id": "cr-018",
+      "text": "thời hạn nộp chứng từ hoàn ứng sau công tác là bao lâu",
+      "expected": "kb",
+      "mood": "question",
+      "note": "advance settlement deadline"
+    },
+    {
+      "id": "cr-019",
+      "text": "phep nam chua dung het co duoc chuyen sang nam sau ko",
+      "expected": "kb",
+      "mood": "question",
+      "note": "carry-over, no diacritics"
+    },
+    {
+      "id": "cr-020",
+      "text": "mức chi tiếp khách tối đa được thanh toán là bao nhiêu",
+      "expected": "kb",
+      "mood": "question",
+      "note": "entertainment cap"
+    },
+    {
+      "id": "cr-021",
+      "text": "hoá đơn điện tử cần những thông tin bắt buộc nào",
+      "expected": "kb",
+      "mood": "question",
+      "note": "invoice content rule"
+    },
+    {
+      "id": "cr-022",
+      "text": "nghỉ thai sản được mấy tháng ạ",
+      "expected": "kb",
+      "mood": "question",
+      "note": "maternity leave"
+    },
+    {
+      "id": "cr-023",
+      "text": "làm thêm giờ ngày chủ nhật tính lương thế nào",
+      "expected": "kb",
+      "mood": "question",
+      "note": "overtime policy"
+    },
+    {
+      "id": "cr-024",
+      "text": "mẫu đơn xin nghỉ phép để ở đâu vậy",
+      "expected": "kb",
+      "mood": "question",
+      "note": "where to find form"
+    },
+    {
+      "id": "cr-025",
+      "text": "hóa đơn trên 20 triệu có bắt buộc thanh toán chuyển khoản không",
+      "expected": "kb",
+      "mood": "question",
+      "note": "payment rule"
+    },
+    {
+      "id": "cr-026",
+      "text": "chạy quy trình đối soát hoá đơn cơ quan thuế",
+      "expected": "workflow:wf_tax_invoice_recon",
+      "mood": "command",
+      "note": "explicit run by full name"
+    },
+    {
+      "id": "cr-027",
+      "text": "chạy quy trình đối soát thuế ngay giúp em",
+      "expected": "workflow:wf_tax_invoice_recon",
+      "mood": "command",
+      "note": "run by short name"
+    },
+    {
+      "id": "cr-028",
+      "text": "đối soát thuế giúp em",
+      "expected": "workflow:wf_tax_invoice_recon",
+      "mood": "command",
+      "note": "imperative short name"
+    },
+    {
+      "id": "cr-029",
+      "text": "đối soát hoá đơn cho MST 0100000001 đi nhé",
+      "expected": "workflow:wf_tax_invoice_recon",
+      "mood": "command",
+      "note": "imperative with fake MST"
+    },
+    {
+      "id": "cr-030",
+      "text": "chay doi soat thue nhe",
+      "expected": "workflow:wf_tax_invoice_recon",
+      "mood": "command",
+      "note": "no diacritics run"
+    },
+    {
+      "id": "cr-031",
+      "text": "tải hoá đơn trên cổng thuế rồi đối chiếu với BI giúp em nha",
+      "expected": "workflow:wf_tax_invoice_recon",
+      "mood": "command",
+      "note": "describes the workflow as an imperative"
+    },
+    {
+      "id": "cr-032",
+      "text": "chạy lại đối soát hoá đơn tháng 9 đi ạ",
+      "expected": "workflow:wf_tax_invoice_recon",
+      "mood": "command",
+      "note": "rerun for a period"
+    },
+    {
+      "id": "cr-033",
+      "text": "chạy quy trình đối soát sao kê",
+      "expected": "workflow:wf_bank_statement_recon",
+      "mood": "command",
+      "note": "explicit run, short name"
+    },
+    {
+      "id": "cr-034",
+      "text": "làm đối soát sao kê hôm nay đi",
+      "expected": "workflow:wf_bank_statement_recon",
+      "mood": "command",
+      "note": "imperative today"
+    },
+    {
+      "id": "cr-035",
+      "text": "đối soát sao kê ngân hàng ngày hôm qua giúp em",
+      "expected": "workflow:wf_bank_statement_recon",
+      "mood": "command",
+      "note": "imperative with date"
+    },
+    {
+      "id": "cr-036",
+      "text": "chạy đối soát ngân hàng nha",
+      "expected": "workflow:wf_bank_statement_recon",
+      "mood": "command",
+      "note": "short alias"
+    },
+    {
+      "id": "cr-037",
+      "text": "chay quy trinh sao ke ngan hang",
+      "expected": "workflow:wf_bank_statement_recon",
+      "mood": "command",
+      "note": "run, no diacritics"
+    },
+    {
+      "id": "cr-038",
+      "text": "đối chiếu sao kê với sổ thu chi ngày 15 giùm em",
+      "expected": "workflow:wf_bank_statement_recon",
+      "mood": "command",
+      "note": "describes workflow imperatively"
+    },
+    {
+      "id": "cr-039",
+      "text": "run tổng hợp nghỉ phép tháng này",
+      "expected": "workflow:wf_leave_summary",
+      "mood": "command",
+      "note": "mixed English run"
+    },
+    {
+      "id": "cr-040",
+      "text": "chạy quy trình tổng hợp đơn nghỉ phép",
+      "expected": "workflow:wf_leave_summary",
+      "mood": "command",
+      "note": "explicit run by full name"
+    },
+    {
+      "id": "cr-041",
+      "text": "tổng hợp đơn nghỉ phép tháng 10 gửi nhân sự giúp em",
+      "expected": "workflow:wf_leave_summary",
+      "mood": "command",
+      "note": "imperative"
+    },
+    {
+      "id": "cr-042",
+      "text": "chay tong hop nghi phep di",
+      "expected": "workflow:wf_leave_summary",
+      "mood": "command",
+      "note": "no diacritics"
+    },
+    {
+      "id": "cr-043",
+      "text": "tổng hợp phép tháng trước luôn nhé",
+      "expected": "workflow:wf_leave_summary",
+      "mood": "command",
+      "note": "short name, polite tail"
+    },
+    {
+      "id": "cr-044",
+      "text": "đối soát thuế chạy tới đâu rồi",
+      "expected": "status:wf_tax_invoice_recon",
+      "mood": "status",
+      "note": "progress of named wf"
+    },
+    {
+      "id": "cr-045",
+      "text": "đối soát hoá đơn xong chưa em",
+      "expected": "status:wf_tax_invoice_recon",
+      "mood": "status",
+      "note": "done yet"
+    },
+    {
+      "id": "cr-046",
+      "text": "kết quả đối soát thuế lần gần nhất thế nào ạ",
+      "expected": "status:wf_tax_invoice_recon",
+      "mood": "status",
+      "note": "latest result"
+    },
+    {
+      "id": "cr-047",
+      "text": "doi soat thue xong chua",
+      "expected": "status:wf_tax_invoice_recon",
+      "mood": "status",
+      "note": "no diacritics"
+    },
+    {
+      "id": "cr-048",
+      "text": "sao kê chạy tới đâu rồi em",
+      "expected": "status:wf_bank_statement_recon",
+      "mood": "status",
+      "note": "short name progress"
+    },
+    {
+      "id": "cr-049",
+      "text": "đối soát sao kê ngân hàng hôm nay xong chưa",
+      "expected": "status:wf_bank_statement_recon",
+      "mood": "status",
+      "note": "done yet"
+    },
+    {
+      "id": "cr-050",
+      "text": "lần chạy đối soát ngân hàng gần nhất có khoản nào lệch không",
+      "expected": "status:wf_bank_statement_recon",
+      "mood": "status",
+      "note": "latest run result"
+    },
+    {
+      "id": "cr-051",
+      "text": "tổng hợp nghỉ phép xong chưa ạ",
+      "expected": "status:wf_leave_summary",
+      "mood": "status",
+      "note": "done yet"
+    },
+    {
+      "id": "cr-052",
+      "text": "tong hop nghi phep chay toi dau roi",
+      "expected": "status:wf_leave_summary",
+      "mood": "status",
+      "note": "progress, no diacritics"
+    },
+    {
+      "id": "cr-053",
+      "text": "bảng tổng hợp đơn nghỉ phép đã gửi nhân sự chưa em",
+      "expected": "status:wf_leave_summary",
+      "mood": "status",
+      "note": "asks if latest run delivered"
+    },
+    {
+      "id": "cr-054",
+      "text": "đối soát hoá đơn cơ quan thuế đang chạy bước mấy rồi",
+      "expected": "status:wf_tax_invoice_recon",
+      "mood": "status",
+      "note": "current step"
+    },
+    {
+      "id": "cr-055",
+      "text": "việc em nhờ lúc nãy xong chưa",
+      "expected": "status",
+      "mood": "status",
+      "note": "unnamed run progress"
+    },
+    {
+      "id": "cr-056",
+      "text": "các quy trình của em đang chạy tới đâu rồi",
+      "expected": "status",
+      "mood": "status",
+      "note": "all runs progress"
+    },
+    {
+      "id": "cr-057",
+      "text": "có lần chạy nào bị lỗi không em",
+      "expected": "status",
+      "mood": "status",
+      "note": "run failures, unnamed"
+    },
+    {
+      "id": "cr-058",
+      "text": "tiến độ mấy việc tự động hôm nay sao rồi",
+      "expected": "status",
+      "mood": "status",
+      "note": "unnamed progress"
+    },
+    {
+      "id": "cr-059",
+      "text": "check trang thai giup em voi",
+      "expected": "status",
+      "mood": "status",
+      "note": "no diacritics, unnamed"
+    },
+    {
+      "id": "cr-060",
+      "text": "dạy em quy trình đối soát công nợ nhà cung cấp nhé",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "teach new workflow"
+    },
+    {
+      "id": "cr-061",
+      "text": "dạy em cách lập bảng kê chi phí công tác hằng tuần",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "teach how-to"
+    },
+    {
+      "id": "cr-062",
+      "text": "dạy em quy trình kiểm tra hoá đơn đầu vào bị trùng",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "teach new workflow"
+    },
+    {
+      "id": "cr-063",
+      "text": "day em cach tong hop doanh thu theo cua hang moi sang",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "teach, no diacritics"
+    },
+    {
+      "id": "cr-064",
+      "text": "em muốn tạo việc tự động gửi báo cáo tồn quỹ cuối ngày",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "create automation"
+    },
+    {
+      "id": "cr-065",
+      "text": "tạo quy trình mới đối chiếu phiếu chi với sổ quỹ tiền mặt",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "new workflow"
+    },
+    {
+      "id": "cr-066",
+      "text": "mình muốn tự động hoá việc nhắc nhân viên nộp chứng từ tạm ứng",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "automate a new task"
+    },
+    {
+      "id": "cr-067",
+      "text": "tôi muốn dạy hệ thống cách tải sao kê từ internet banking mỗi sáng",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "teach, differs from existing recon"
+    },
+    {
+      "id": "cr-068",
+      "text": "tạo một nhân viên số tổng hợp chấm công cuối tháng giúp mình",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "create digital worker"
+    },
+    {
+      "id": "cr-069",
+      "text": "thêm việc tự động: lấy hoá đơn từ email rồi nhập vào file excel",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "new automation"
+    },
+    {
+      "id": "cr-070",
+      "text": "dạy em quy trình đối chiếu ví điện tử với doanh thu cửa hàng",
+      "expected": "teach",
+      "mood": "teach",
+      "note": "teach new recon (not existing)"
+    }
+  ]
+}

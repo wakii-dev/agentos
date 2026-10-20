@@ -148,6 +148,9 @@ def decide(
         "log nghỉ phép ở đâu" and "log nghỉ phép giúp em" share every content
         word, so the embedding cannot separate the two MOODS — the deterministic
         marker set says they differ, and T1 arbitrates;
+      * an effectful label on a COMMAND that names a procedure ("chạy quy trình
+        X") ⇒ ``t1`` as well, but as a command (:mod:`.mood`): the noun no longer
+        reads as "asks how", so T1 picks the label without overturning the mood;
       * otherwise ⇒ ``route``.
     """
     if not top:
@@ -159,32 +162,105 @@ def decide(
     if best.sim < settings.tau_route:
         return RouterDecision(DECISION_FALLBACK, FALLBACK_LABEL, best.sim,
                               margin, tuple(top), "below_tau_route")
+    mood_label = _mood_label(best.label, question)
+    if mood_label is not None:
+        # Deterministic mood decides between a label and its READ-ONLY sibling before
+        # any margin test: a run/status twin pair always sits inside the margin, and
+        # the decision tier measured 6/11 "dạy em …" turns as KB (intent golden over
+        # the ingress, 2026-10-20). Only non-effectful labels are produced here.
+        return RouterDecision(DECISION_ROUTE, mood_label, best.sim, margin,
+                              tuple(top), "mood_resolved")
     if margin < settings.margin_clarify:
         return RouterDecision(DECISION_T1, best.label, best.sim, margin,
                               tuple(top), "ambiguous")
     if best.label in END_TURN_LABELS and best.sim < settings.tau_short_circuit:
         return RouterDecision(DECISION_FALLBACK, FALLBACK_LABEL, best.sim,
                               margin, tuple(top), "short_circuit_guard")
-    if question and is_effectful_prefix(best.label) and asks_how(question):
-        return RouterDecision(DECISION_T1, best.label, best.sim, margin,
-                              tuple(top), "mood_conflict")
+    if question and is_effectful_prefix(best.label):
+        if asks_how(question):
+            return RouterDecision(DECISION_T1, best.label, best.sim, margin,
+                                  tuple(top), "mood_conflict")
+        if asks_to_teach(question):
+            # "dạy em quy trình …", "thêm việc tự động …": a request to CREATE an
+            # automation that happens to resemble an existing one. T1 chooses
+            # (``teach`` is in the candidates); the marker never decides alone.
+            return RouterDecision(DECISION_T1, best.label, best.sim, margin,
+                                  tuple(top), "mood_teach")
+        if imperative_over_topic(question):
+            # "chạy quy trình X": the procedure noun is not a question, but it is
+            # also not proof of WHICH procedure — the decision tier chooses among
+            # the candidates (spec tax-reconciliation-onboarding R-2). Its mood
+            # check then stays silent because ``asks_how`` is False.
+            return RouterDecision(DECISION_T1, best.label, best.sim, margin,
+                                  tuple(top), "mood_imperative")
     return RouterDecision(DECISION_ROUTE, best.label, best.sim, margin,
                           tuple(top))
+
+
+def _mood_label(best_label: str, question: str) -> str | None:
+    """The read-only label a turn's MOOD selects, or ``None`` (pure, no model).
+
+    * asks how far a run has got ("xong chưa", "chạy tới đâu") and the best label
+      is a workflow or its status twin ⇒ ``status:<id>`` (or bare ``status``);
+    * asks to CREATE an automation and is not a question ⇒ ``teach``.
+    Neither can start anything, so a wrong mood costs a card, never a run.
+    """
+    if not question:
+        return None
+    from .mood import asks_status
+
+    family, _, ident = best_label.partition(":")
+    if family in ("workflow", "status") and asks_status(question):
+        return f"status:{ident}" if ident else "status"
+    if asks_to_teach(question) and not asks_how(question):
+        return "teach"
+    return None
 
 
 def asks_how(question: str) -> bool:
     """``True`` when the turn asks HOW/WHERE/WHEN something works.
 
     Reuses the deterministic, diacritic-folded marker set already measured and
-    tuned on real HR turns (``kb_answer_router.asks_for_information``) rather
-    than growing a second copy that would drift from it (§6.4).
+    tuned on real HR turns (``kb_answer_router.asks_for_information``) through
+    :mod:`.mood`, which only stops a procedure NOUN in a command ("chạy quy
+    trình X") from reading as a question (spec tax-reconciliation-onboarding R-2).
     """
-    from services.runtime.ai.kb_answer_router import asks_for_information
+    from .mood import asks_how as _asks_how
 
-    return asks_for_information(question)
+    return _asks_how(question)
+
+
+def asks_to_teach(question: str) -> bool:
+    """See :func:`services.runtime.intent.mood.asks_to_teach`."""
+    from .mood import asks_to_teach as _teach
+
+    return _teach(question)
+
+
+def asks_status(question: str) -> bool:
+    """See :func:`services.runtime.intent.mood.asks_status`."""
+    from .mood import asks_status as _status
+
+    return _status(question)
+
+
+def leads_with_imperative(question: str) -> bool:
+    """See :func:`services.runtime.intent.mood.leads_with_imperative`."""
+    from .mood import leads_with_imperative as _leads
+
+    return _leads(question)
+
+
+def imperative_over_topic(question: str) -> bool:
+    """See :func:`services.runtime.intent.mood.imperative_over_topic`."""
+    from .mood import imperative_over_topic as _imperative
+
+    return _imperative(question)
 
 
 __all__ = [
     "DECISION_FALLBACK", "DECISION_ROUTE", "DECISION_T1", "Candidate",
-    "RouterDecision", "asks_how", "decide", "embed", "knn",
+    "RouterDecision", "asks_how", "asks_to_teach", "decide", "embed",
+    "imperative_over_topic",
+    "knn",
 ]

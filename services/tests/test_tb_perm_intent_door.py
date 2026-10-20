@@ -264,3 +264,17 @@ def test_chat_confirm_refuses_a_workflow_outside_the_callers_tenant(db):
             _start(store, client, P(ME), wf_id)
     assert store.created == []
     assert client.started == []
+
+
+def test_my_own_taught_personal_workflow_is_offered_by_its_created_by(db):
+    """RED when the workflow query ignores the legacy owner ``created_by``: teach
+    activation writes ``created_by`` + a ``personal`` row with an empty ``owner_sub``,
+    so the person who taught it could never route to it from chat."""
+    with db.cursor() as cur:
+        cur.execute(
+            "INSERT INTO workflows (id, tenant_id, name, description, owner_sub, created_by,"
+            " visibility, status) VALUES ('wf_taught', %s, 'wf_taught', '', '', %s,"
+            " 'personal', 'published')", (TENANT, ME))
+    db.commit()
+    assert "workflow:wf_taught" in _labels(db, P(ME))
+    assert "workflow:wf_taught" not in _labels(db, P(OTHER))
