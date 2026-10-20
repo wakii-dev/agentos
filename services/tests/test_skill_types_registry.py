@@ -2,17 +2,24 @@
 import pytest
 
 
-def test_registry_has_13_types():
+#: The platform skill types (TD-0311). ``extractor`` registers inline in
+#: skill_types/__init__ (register_extractor); ``dataset_sink`` / ``dataset_source``
+#: register next to their activities in activities/__init__ (spec
+#: period_dataset_retention/dataset-persist-activity) — all deliberate, so 17.
+EXPECTED_SKILL_TYPES = {
+    "form_upload",
+    "transform", "fetch", "reconcile", "detect",
+    "report", "mapping", "approval", "action", "notify",
+    "narrative", "sentinel", "evaluator", "db_insert",
+    "extractor", "dataset_sink", "dataset_source",
+}
+
+
+def test_registry_has_17_types():
     from services.runtime.skill_types import list_skill_types
     types = list_skill_types()
-    assert len(types) == 14
-    type_ids = {t["type_id"] for t in types}
-    assert type_ids == {
-        "form_upload",
-        "transform", "fetch", "reconcile", "detect",
-        "report", "mapping", "approval", "action", "notify",
-        "narrative", "sentinel", "evaluator", "db_insert",
-    }
+    assert len(types) == len(EXPECTED_SKILL_TYPES) == 17
+    assert {t["type_id"] for t in types} == EXPECTED_SKILL_TYPES
 
 
 def test_get_type_returns_schema():
@@ -114,7 +121,7 @@ def test_api_list_skill_types(api_client):
     resp = api_client.get("/skill-types")
     assert resp.status_code == 200
     data = resp.json()
-    assert len(data) == 14
+    assert {t["type_id"] for t in data} == EXPECTED_SKILL_TYPES
     assert all("config_schema" in t for t in data)
 
 

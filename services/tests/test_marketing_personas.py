@@ -238,7 +238,7 @@ def test_every_template_spec_is_valid():
     for spec in MARKETING_SKILL_SPECS:
         result = validate_skill_spec(spec)
         assert result.ok, (
-            f"{spec['worker_id']} invalid: {[str(e) for e in result.errors]}"
+            f"{spec['skill_id']} invalid: {[str(e) for e in result.errors]}"
         )
 
 

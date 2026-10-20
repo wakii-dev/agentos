@@ -220,12 +220,14 @@ PUBLISH_POST_SPEC: dict[str, Any] = _spec(
                            "đường risky_action đã được kiểm duyệt.",
             "source_br": [],
             "params": {
-                "format": "json",
+                # A format from report_delivery.CAPABILITIES (the schema enum and the
+                # runtime normaliser both reject anything else — "json" never rendered).
+                "format": "csv",
                 # The exact fields SocialConnector.publish_post(page, content, ...)
                 # consumes — the orchestrator reads this rendered payload then calls
                 # the connector (mock/sandbox by default under social_publish_live OFF).
                 "columns": ["page", "content", "status"],
-                "filename": "publish_post_payload.json",
+                "filename": "publish_post_payload.csv",
             },
         },
     ],

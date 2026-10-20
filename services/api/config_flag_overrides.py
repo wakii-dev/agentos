@@ -1,5 +1,37 @@
-"""Lazy tenant flag overrides shared by config resolvers."""
+"""Lazy tenant flag overrides + a lazy ``settings`` handle shared by config resolvers.
+
+Leaf module: it imports nothing from ``services.api`` at module load, so every
+``config_*`` sub-module can depend on it without re-entering ``config.py``.
+"""
 from __future__ import annotations
+
+from typing import Any
+
+
+class _LazySettings:
+    """Attribute-forwarding handle to ``services.api.config.settings``.
+
+    ``config.py`` re-exports ``config_flags`` / ``config_flags_extra`` /
+    ``config_tunables`` through late imports at its END, and those modules used to do
+    ``from .config import settings`` at THEIR top. That was only safe when ``config``
+    was imported first: a caller importing a sub-module directly (``worker.py``,
+    ``db_pool.py``, ``knowledge/*`` import ``config_flags_extra``) re-entered
+    ``config`` → its late import → the still half-initialised sub-module →
+    ``ImportError: cannot import name …``. Resolving ``settings`` at attribute
+    ACCESS (call time) removes the import-time edge, so the import order no longer
+    matters. ``getattr(settings, name, default)`` keeps working (a missing field
+    raises ``AttributeError`` from the real object).
+    """
+
+    __slots__ = ()
+
+    def __getattr__(self, name: str) -> Any:
+        from .config import settings as _settings
+
+        return getattr(_settings, name)
+
+
+settings: Any = _LazySettings()
 
 def _tenant_str_override(key: str, tenant_id: str) -> str | None:
     """Return a per-tenant STRING override for ``key`` from ``tenant_config``, or

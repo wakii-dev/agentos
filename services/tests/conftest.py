@@ -16,6 +16,7 @@ import os
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -774,6 +775,40 @@ def _pg_template():
         _pg_terminate_and_drop(admin, template)
 
 
+def _pg_snapshot_app_bindings() -> tuple[Any, Any, str | None]:
+    """``(app._store, app._executor, AGENTOS_DB_URL)`` as they are before a ``pg_store``
+    test runs — the values :func:`_pg_restore_app_bindings` puts back."""
+    import sys
+
+    app_mod = sys.modules.get("services.api.app")
+    return (getattr(app_mod, "_store", None), getattr(app_mod, "_executor", None),
+            os.environ.get("AGENTOS_DB_URL"))
+
+
+def _pg_restore_app_bindings(snapshot: tuple[Any, Any, str | None], dsn: str) -> None:
+    """TD-0551. ``pg_store`` tests rebind the API app (``app_mod._store = pg_store``,
+    often after ``importlib.reload(app_mod)``) and the per-test isolation fixture is
+    skipped for them, so nothing restored it: after the clone was DROPPED the singleton
+    still pointed at it and a LATER test failed on a database that no longer exists.
+    Restore every binding that still points at ``dsn``; leave anything else alone."""
+    import sys
+
+    prev_store, prev_executor, prev_url = snapshot
+    if os.environ.get("AGENTOS_DB_URL") == dsn:
+        if prev_url is None:
+            os.environ.pop("AGENTOS_DB_URL", None)
+        else:
+            os.environ["AGENTOS_DB_URL"] = prev_url
+    app_mod = sys.modules.get("services.api.app")
+    if app_mod is None:
+        return
+    if getattr(getattr(app_mod, "_store", None), "dsn", None) == dsn:
+        app_mod._store = prev_store
+    executor_store = getattr(getattr(app_mod, "_executor", None), "store", None)
+    if getattr(executor_store, "dsn", None) == dsn:
+        app_mod._executor = prev_executor
+
+
 @pytest.fixture
 def pg_store(_pg_template):
     """A real ``PgStore`` on an isolated DB cloned from the migrated template.
@@ -793,9 +828,12 @@ def pg_store(_pg_template):
     _pg_admin.create_clone(admin, name, template)
     _pg_mark_clone_migrated(_pg_swap_db(_AGENTOPS_TEST_PG_URL, name))
     store = Store(_pg_swap_db(_AGENTOPS_TEST_PG_URL, name))
+    app_snapshot = _pg_snapshot_app_bindings()
     try:
         yield store
     finally:
+        # TD-0551: unbind the API singletons / env from THIS clone BEFORE it is dropped.
+        _pg_restore_app_bindings(app_snapshot, store.dsn)
         close = getattr(store, "close", None)
         if callable(close):
             try:

@@ -140,6 +140,13 @@ def test_field_states_demote_fabrication_without_hiding_it():
         "outcome": "partial",
         "unverified_fields": ["authority"],
     }
+    # TD-0193: ``label`` is optional in params_extract — a label-less field displays
+    # under its canonical name instead of crashing the verifier with KeyError.
+    assert output["fields"] == [
+        {"name": "number", "label": "number", "type": "string"},
+        {"name": "date", "label": "date", "type": "date"},
+        {"name": "authority", "label": "authority", "type": "string"},
+    ]
 
 
 @pytest.mark.parametrize(

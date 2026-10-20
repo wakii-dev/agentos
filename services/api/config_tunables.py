@@ -15,7 +15,7 @@ tunables read no env, only ``tenant_config`` → ``Settings`` default.
 """
 from __future__ import annotations
 
-from .config import settings
+from .config_flag_overrides import settings  # lazy handle — no import-time edge to config
 
 # Default reporting/schedule timezone (matches the tenants DDL column default and
 # tenant_registry._DEFAULT_TIMEZONE).

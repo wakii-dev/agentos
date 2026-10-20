@@ -309,7 +309,12 @@ def test_mock_doisoat_chain_builds_end_to_end():
     from services.runtime.ai.intake_builder import build_from_mapped
     from services.runtime.ai.intake_mapper import map_intake
 
-    intake = extract_intake(_DOC_DOISOAT_SHORT, tenant_id="fptshop", mock=True)["data"]["intake"]
+    # TD-0182/TD-0193: the extractor declares a deliverable ONLY when the doc asks for one
+    # ("Absence is meaningful" — intake_extractor_mock; the builder adds an implicit report
+    # only for structured_data). The short doc has no report cue, so state it explicitly.
+    doc = _DOC_DOISOAT_SHORT + " Cuối cùng xuất báo cáo kết quả."
+    intake = extract_intake(doc, tenant_id="fptshop", mock=True)["data"]["intake"]
+    assert intake["output"], "an explicit report cue must yield a declared output"
     # The short generic doc has no second source cue; add one so the join has 2 inputs.
     if len([s for s in intake["sources"] if s.get("role") == "input"]) < 2:
         intake["sources"].insert(1, {
@@ -324,6 +329,13 @@ def test_mock_doisoat_chain_builds_end_to_end():
     report = next(s for s in res["definition"]["steps"]
                   if (s.get("config") or {}).get("skill_spec", {}).get("skill_type") == "report")
     assert report["config"]["skill_spec"]["operations"][0]["input_ref"] == "transform_2_filter_out"
+
+
+def test_mock_doisoat_without_report_cue_declares_no_output():
+    """The other half of the contract above: no report cue in the doc ⇒ no invented
+    deliverable (implicit vs explicitly requested delivery stays distinguishable)."""
+    intake = extract_intake(_DOC_DOISOAT_SHORT, tenant_id="fptshop", mock=True)["data"]["intake"]
+    assert intake["output"] == []
 
 
 # ── STRUCTURED-FILTER teaching (uc10 BLOCKER root-cause) ──────────────────────
