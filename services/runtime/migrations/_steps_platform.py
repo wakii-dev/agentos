@@ -198,3 +198,20 @@ def _apply_workflow_session_bindings_postgres(conn) -> None:
     """Apply workflow_session_bindings table (D4 cross-workflow leak fix). Idempotent."""
     from .workflow_session_bindings import apply_postgres as apply_wsb_pg
     apply_wsb_pg(conn)
+
+
+# ── Device-execution layer ───────────────────────────────────────────────────
+
+def _apply_device_layer_postgres(conn) -> None:
+    """Device-execution additive DDL, in order. Idempotent.
+
+    1. ``edge_pairings.display_name`` (spec v3-device-execution O-1) — the machine
+       name survives on the pairing row.
+    2. ``teach_step_recordings`` (spec tax-reconciliation-onboarding R-4) — which
+       recording a Dạy việc step replays; FK → ``skill_recordings`` (agentos_core).
+    """
+    from .edge_pairing_display import apply_postgres as _apply_pairing_display
+    from .teach_step_recordings import apply_postgres as _apply_teach_step_recordings
+
+    _apply_pairing_display(conn)
+    _apply_teach_step_recordings(conn)

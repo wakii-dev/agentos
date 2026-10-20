@@ -25,7 +25,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..runtime import devices
 from ..runtime.devices import (
@@ -65,6 +65,16 @@ class ResumeBody(LeaseBody):
 
     last_seq_in: int = Field(default=0, ge=0)
     last_seq_out: int = Field(default=0, ge=0)
+
+    @field_validator("last_seq_in", "last_seq_out", mode="before")
+    @classmethod
+    def _absent_is_zero(cls, value: Any) -> Any:
+        # `EdgeFrameAuth.last_seq_*` are OPTIONAL in contracts/schemas/edge-frame.schema.json
+        # and the gateway forwards them verbatim as `Option<u64>` (core.rs::ResumeRequest),
+        # so a host that has not received/sent anything yet arrives as `null`. "Nothing
+        # reported" is high-water mark 0; refusing it 422'd every such channel
+        # (`core_unavailable`, device1 lane 2026-10-20).
+        return 0 if value is None else value
 
 
 class AckBody(BaseModel):

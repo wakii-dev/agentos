@@ -153,6 +153,7 @@ tr.blocked{background:color-mix(in srgb,var(--blocked) 7%,transparent)}
 </tbody></table></div>
 <h2>6. Nhật ký (mới nhất ở trên)</h2>
 <div class="tw"><table><thead><tr><th>Ngày</th><th>Việc</th><th>Commit / bằng chứng</th></tr></thead><tbody>
+<tr class=""><td>2026-10-20</td><td>Bước chạy trên máy theo bản ghi + file máy thành bảng — R-4/R-5/R-7</td><td>test edge_dispatch/device_recordings/download_table xanh; lane <code>device_recon</code> 24/24</td></tr>
 <tr class=""><td>2026-10-20</td><td>Intent chat chung cho Portal + Cowork (chạy / dạy / trạng thái) — spec <code>tax-reconciliation-onboarding</code> R-1/R-2</td><td>golden intent 0.914–0.943, false-run 0–2 (TD-0613/0614 mở)</td></tr>
 <tr class=""><td>2026-10-20</td><td>Harness test PG: template tự migrate lại khi migration đổi (fingerprint) — hết đỏ giả do schema cũ</td><td><code>test_pg_admin_template_fingerprint.py</code></td></tr>
 <tr class=""><td>2026-10-20</td><td><strong>Đồng bộ tracker với code</strong> (rules §1.10): mục 2 thêm onboarding đối soát thuế, CI v3, MR !5; số test chặng 2 cập nhật (edge 82, Cowork 294+18+8, extension 136 + lane 60/60). <strong>CI v3</strong>: 4/6 pod CrashLoop ⇒ gốc: typo <code>4096&#x27;</code> + <code>config.py</code> nuốt lỗi (TD-0609), thiếu khoá Vault, template Jenkins sai cho bff/edge; vá tạm ⇒ 6/6 Running, 4 MR env.ci (LLM sang H100)</td><td>handoff <code>tax-reconciliation-onboarding-stage-{1a,1b,2c,2d}-done.md</code> · <code>ci-v3-bringup-fixes.md</code></td></tr>

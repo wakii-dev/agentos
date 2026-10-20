@@ -419,7 +419,11 @@ def all_activities(name_filter=None, *, store=None) -> list:
                 sid = None
                 if run_id:
                     try:
-                        sid = _store_singleton.step_started(run_id, name, "activity")
+                        # Keyed on the NODE (``task_id`` = the threaded ``_task_id``, else
+                        # the activity name) like the worker path above: keyed on the
+                        # activity name, N steps of one activity in a run (e.g. four
+                        # ``edge_dispatch`` machine steps) UPSERTed into ONE row.
+                        sid = _store_singleton.step_started(run_id, task_id, "activity")
                     except Exception as exc:
                         logger.warning("step_started failed (run=%s activity=%s): %s", run_id, name, exc)
                 try:

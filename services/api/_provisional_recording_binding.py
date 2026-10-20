@@ -4,6 +4,13 @@ The portal-v2 wizard records sources before skills exist.  This module attaches
 those draft-owned recordings after the generic composer creates fetch skills.
 Matching is deterministic: stable source key, exact URL, URL host, then remaining
 declaration order. Explicit duplicate identities fail loud instead of guessing.
+
+R-4 (spec tax-reconciliation-onboarding): a recording made FOR a step is bound by an
+explicit key — ``teach_step_recordings`` (teach session, step_key) — before any of
+the heuristics above run. A card's step key is ``config_draft.step_key``, else its
+``id``. One recording may back several steps (the same portal with different
+params); step-bound recordings and cards are then left out of the heuristic pass,
+so it can neither re-guess them nor count them as "unmatched".
 """
 from __future__ import annotations
 
@@ -42,6 +49,74 @@ def _portal_skills(proposal: dict) -> list[dict]:
                 "target_url": cfg.get("target_url") or params.get("target_url"),
             })
     return [item for item in found if item["skill_id"]]
+
+
+_RECORDING_METHODS = ("browser_recording", "device_recording")
+
+
+def _recording_op(spec: dict) -> dict | None:
+    return next((
+        op for op in spec.get("operations") or []
+        if isinstance(op, dict) and op.get("kind") == "fetch"
+        and (op.get("params") or {}).get("source") == "recording"
+        and (op.get("params") or {}).get("access_method") in _RECORDING_METHODS
+    ), None)
+
+
+def _bind_card(store, c, card: dict, *, recording_id: str, tenant_id: str) -> str:
+    """Point one proposal card (its draft config AND its spec op) at a recording and
+    let the recording adopt this skill when it has no owner yet. Returns the skill id.
+
+    No ``workers`` (roster) row is minted here: the binding's record is
+    ``teach_step_recordings`` (re-applied on every propose/trial/activate read), and a
+    roster row named after the card's persona collided with the roster's unique
+    display name (``uq_workers_display_name_ci``) — persona names come from a small
+    pool — which 500'd activation (device_recon lane, 2026-10-20)."""
+    spec = card.get("skill_spec") or {}
+    op = _recording_op(spec)
+    method = (op.get("params") or {}).get("access_method")
+    aid = str(card.get("id") or spec.get("skill_id"))
+    cfg = card.setdefault("config_draft", {})
+    cfg["recording_id"] = recording_id
+    cfg["access_method"] = method
+    op["params"] = {**(op.get("params") or {}), "recording_id": recording_id}
+    from ._recording_shared import ensure_skill_row
+
+    ensure_skill_row(store, c, skill_id=aid, tenant_id=tenant_id, name=card.get("name") or aid)
+    store._exec(
+        c, "UPDATE skill_recordings SET skill_id=%s, version=(SELECT COALESCE(MAX(version),0)+1 "
+           "FROM skill_recordings WHERE skill_id=%s) WHERE id=%s AND tenant_id=%s "
+           "AND skill_id IS NULL",
+        (aid, aid, recording_id, tenant_id))
+    return aid
+
+
+def bind_teach_step_recordings(store, proposal: dict, *, team_session_id: str,
+                               tenant_id: str) -> tuple[int, set[str]]:
+    """Bind every card whose step has a ``teach_step_recordings`` row (R-4).
+
+    Returns ``(bound_cards, bound_skill_ids)``. A card without a recording-fetch op
+    is never bound (a binding to a step that reads no recording is ignored, not
+    forced onto a skill that cannot replay it)."""
+    from services.runtime.devices import step_recordings
+
+    with store._conn() as c:
+        bindings = step_recordings.bindings_for_session(
+            store, c, tenant_id=tenant_id, teach_session_id=team_session_id)
+    if not bindings:
+        return 0, set()
+    bound: set[str] = set()
+    with store._conn() as c:
+        for card in proposal.get("skills") or []:
+            if not isinstance(card, dict) or not _recording_op(card.get("skill_spec") or {}):
+                continue
+            cfg = card.get("config_draft") or {}
+            step_key = cfg.get("step_key") or card.get("id")
+            recording_id = bindings.get(step_key) if isinstance(step_key, str) else None
+            if recording_id:
+                bound.add(_bind_card(store, c, card, recording_id=recording_id,
+                                     tenant_id=tenant_id))
+    return len(bound), bound
 
 
 def _unique_match(recording: dict, remaining: list[dict], field: str) -> dict | None:
@@ -94,19 +169,23 @@ def reconcile_provisional_recordings(store, proposal: dict, *, team_session_id: 
         raise RecordingBindingAmbiguous(
             "tenant_id is required for provisional recording reconciliation"
         )
-    skills = _portal_skills(proposal)
+    step_bound, bound_skills = bind_teach_step_recordings(
+        store, proposal, team_session_id=team_session_id, tenant_id=tenant_id)
+    skills = [s for s in _portal_skills(proposal) if str(s["skill_id"]) not in bound_skills]
     if not skills:
-        return 0
+        return step_bound
     with store._conn() as c:
         rows = store._fetchall(
             c, "SELECT ar.id, ar.tenant_id, ar.source_key, ar.target_url, ar.session_ref "
                "FROM skill_recordings ar WHERE ar.team_session_id=%s AND ar.tenant_id=%s "
-               "AND ar.skill_id IS NULL ORDER BY ar.recorded_at, ar.id",
+               "AND ar.skill_id IS NULL AND NOT EXISTS (SELECT 1 FROM teach_step_recordings b "
+               "WHERE b.tenant_id=ar.tenant_id AND b.teach_session_id=ar.team_session_id "
+               "AND b.recording_id=ar.id) ORDER BY ar.recorded_at, ar.id",
             (team_session_id, tenant_id),
         )
     recordings = [dict(row) for row in rows]
     if not recordings:
-        return 0
+        return step_bound
     tenant_ids = {row["tenant_id"] for row in recordings}
     if len(tenant_ids) != 1:
         raise RecordingBindingAmbiguous("draft recordings span multiple tenants")
@@ -157,7 +236,8 @@ def reconcile_provisional_recordings(store, proposal: dict, *, team_session_id: 
         if rec.get("session_ref"):
             vault.bind_worker(rec["session_ref"], str(match["skill_id"]),
                               bound_by="proposal_reconcile")
-    return len(pairs)
+    return step_bound + len(pairs)
 
 
-__all__ = ["RecordingBindingAmbiguous", "reconcile_provisional_recordings"]
+__all__ = ["RecordingBindingAmbiguous", "bind_teach_step_recordings",
+           "reconcile_provisional_recordings"]

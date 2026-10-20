@@ -51,6 +51,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..runtime.session_recording_policy import login_boundary_seq
 from ..runtime.skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
 from ..runtime.skills.recording_lifecycle import next_version
+from ..runtime.devices import step_recordings
+from .teams_session_store import get_teams_session_store
 from ._devices_shapes import audit
 from .auth import Principal, require_permission, tenant_of
 
@@ -87,8 +89,21 @@ class DeviceRecordingCreateBody(BaseModel):
     skill_id: str | None = Field(default=None, min_length=1, max_length=128)
     source_key: str | None = Field(default=None, min_length=1, max_length=128)
     team_session_id: str | None = Field(default=None, min_length=1, max_length=128)
+    # R-4: the Dạy việc step this recording was made for. Both or neither; with
+    # them the recording is bound to that step (`teach_step_recordings`).
+    teach_session_id: str | None = Field(default=None, min_length=1, max_length=128)
+    step_key: str | None = Field(default=None, min_length=1, max_length=128)
     name: str | None = Field(default=None, max_length=200)
     target_url: str | None = Field(default=None, max_length=2048)
+
+
+class StepBindingBody(BaseModel):
+    """Attach an existing recording to a step of a Dạy việc session (R-4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    teach_session_id: str = Field(min_length=1, max_length=128)
+    step_key: str = Field(min_length=1, max_length=128)
 
 
 def _get_store() -> Any:
@@ -113,16 +128,35 @@ def _validate_steps(steps: list[dict]) -> None:
         ) from exc
 
 
+def _teach_step(body: DeviceRecordingCreateBody) -> tuple[str, str] | None:
+    """`(teach_session_id, step_key)` or None. Half a pair is a 400, and so is a
+    second session id next to it: two session ids would make the binding a guess."""
+    teach = (body.teach_session_id or "").strip() or None
+    step_key = (body.step_key or "").strip() or None
+    if bool(teach) != bool(step_key):
+        raise HTTPException(400, "Cần cả `teach_session_id` lẫn `step_key` để gắn bản ghi vào bước.")
+    if teach and (body.team_session_id or "").strip():
+        raise HTTPException(
+            400, "Chỉ gửi `teach_session_id` (phiên Dạy việc), không kèm `team_session_id`.")
+    return (teach, step_key) if teach and step_key else None
+
+
 def _resolve_owner(body: DeviceRecordingCreateBody) -> tuple[str | None, str | None, str | None]:
     """`(skill_id, source_key, team_session_id)` after the owner rule.
 
     Fail-loud on both halves of the rule: naming both owners is ambiguous (which
     one would a later reader trust?), and naming neither would hit a database
     CHECK as a 500 instead of telling the caller what is missing.
+
+    A recording made FOR a Dạy việc step (R-4) is provisional under that session
+    with the step as its source — so re-recording the same step versions up.
     """
+    teach = _teach_step(body)
     skill_id = (body.skill_id or "").strip() or None
     source_key = (body.source_key or "").strip() or None
     session_id = (body.team_session_id or "").strip() or None
+    if teach and not skill_id:
+        session_id, source_key = teach[0], source_key or teach[1]
     if skill_id and (source_key or session_id):
         raise HTTPException(
             400,
@@ -188,6 +222,7 @@ async def create_device_recording(
     sign-in the person performed by hand and nothing else.
     """
     tenant_id, actor = tenant_of(p), p.username
+    teach = _teach_step(body)
     skill_id, source_key, session_id = _resolve_owner(body)
     _validate_steps(body.steps)
     boundary = login_boundary_seq(body.steps)
@@ -195,6 +230,9 @@ async def create_device_recording(
 
     store = _get_store()
     with store._conn() as connection:
+        if teach:
+            _require_session(store, connection, tenant_id=tenant_id,
+                             teach_session_id=teach[0], actor=actor)
         if skill_id:
             _assert_skill_exists(store, connection, skill_id=skill_id,
                                  tenant_id=tenant_id)
@@ -214,19 +252,102 @@ async def create_device_recording(
              version, version, store._json(body.steps), store._now(), actor,
              actor, boundary, session_id, source_key, body.target_url),
         )
+        if teach:
+            step_recordings.bind(
+                store, connection, tenant_id=tenant_id, teach_session_id=teach[0],
+                step_key=teach[1], recording_id=recording_id, actor=actor,
+                recorded_here=True)
         audit(store, connection, actor=f"user:{actor}",
               event_type="device.recording.saved", tenant_id=tenant_id,
               payload={"recording_id": recording_id, "skill_id": skill_id,
                        "source_key": source_key,
                        "team_session_id": session_id,
+                       "teach_session_id": teach[0] if teach else None,
+                       "step_key": teach[1] if teach else None,
                        "step_count": len(body.steps),
                        "session_phase_end": boundary})
     logger.info("device recording saved id=%s skill=%s steps=%d boundary=%d",
                 recording_id, skill_id or source_key, len(body.steps), boundary)
     return {"recording_id": recording_id, "skill_id": skill_id,
             "source_key": source_key, "team_session_id": session_id,
+            "teach_session_id": teach[0] if teach else None,
+            "step_key": teach[1] if teach else None,
             "version": version, "status": "draft",
             "step_count": len(body.steps), "session_phase_end": boundary}
+
+
+def _require_session(store: Any, connection: Any, *, tenant_id: str,
+                     teach_session_id: str, actor: str) -> None:
+    """404 for a session that is not the caller's — never a binding to a session id
+    somebody made up (the G-3 failure: a capture id filed as one), nor to a
+    co-worker's draft in the same tenant.
+
+    Owner rule = ``_teams_session.require_session`` (a session with an ``owner``
+    is that person's; a legacy one without stays tenant-scoped), answered as 404
+    rather than 403 so a session id is not an existence oracle across users."""
+    # The ONE owner of `team_sessions` SQL is the session store (guarded by
+    # test_teams_session_store_dsn_guard); `store`/`connection` stay in the
+    # signature so callers keep their transaction for the binding itself.
+    del store, connection
+    session = get_teams_session_store().get_scoped(teach_session_id, tenant_id)
+    owner = (session or {}).get("owner") if isinstance(session, dict) else None
+    if session is None or (owner and owner != actor):
+        raise HTTPException(404, f"Không tìm thấy phiên Dạy việc {teach_session_id!r}.")
+
+
+@router.get("/devices/recordings/sessions/{teach_session_id}")
+async def list_session_recordings(
+    teach_session_id: str,
+    p: Principal = Depends(require_permission(RECORDING_PERMISSION)),
+) -> dict:
+    """The recordings bound to each step of a Dạy việc session (R-4: the step
+    shows "Đã ghi: N bước"; the list also offers recordings to reuse)."""
+    tenant_id = tenant_of(p)
+    store = _get_store()
+    with store._conn() as connection:
+        _require_session(store, connection, tenant_id=tenant_id,
+                         teach_session_id=teach_session_id, actor=p.username)
+        rows = step_recordings.list_for_session(
+            store, connection, tenant_id=tenant_id, teach_session_id=teach_session_id)
+    return {"teach_session_id": teach_session_id, "steps": [
+        {"step_key": r["step_key"], "recording_id": r["recording_id"],
+         "recorded_here": bool(r["recorded_here"]), "name": r.get("name") or "",
+         "version": r.get("version"), "status": r.get("status"),
+         "target_url": r.get("target_url"), "step_count": int(r.get("step_count") or 0),
+         "recorded_at": _iso(r.get("recorded_at")), "bound_at": _iso(r.get("bound_at"))}
+        for r in rows]}
+
+
+@router.post("/devices/recordings/{recording_id}/attach")
+async def attach_recording_to_step(
+    recording_id: str, body: StepBindingBody,
+    p: Principal = Depends(require_permission(RECORDING_PERMISSION)),
+) -> dict:
+    """Reuse an existing recording for another step (R-4: three tax codes, one
+    portal recording). Replaces the step's previous binding. 404 for a session
+    or recording outside the caller's tenant."""
+    tenant_id, actor = tenant_of(p), p.username
+    teach_session_id, step_key = body.teach_session_id.strip(), body.step_key.strip()
+    if not teach_session_id or not step_key:
+        raise HTTPException(400, "`teach_session_id` và `step_key` không được rỗng.")
+    store = _get_store()
+    with store._conn() as connection:
+        _require_session(store, connection, tenant_id=tenant_id,
+                         teach_session_id=teach_session_id, actor=actor)
+        if step_recordings.recording_in_tenant(
+                store, connection, tenant_id=tenant_id, recording_id=recording_id) is None:
+            raise HTTPException(404, f"Không tìm thấy bản ghi {recording_id!r}.")
+        binding = step_recordings.bind(
+            store, connection, tenant_id=tenant_id, teach_session_id=teach_session_id,
+            step_key=step_key, recording_id=recording_id, actor=actor, recorded_here=False)
+        audit(store, connection, actor=f"user:{actor}",
+              event_type="device.recording.attached", tenant_id=tenant_id,
+              payload=binding)
+    return binding
+
+
+def _iso(value: Any) -> str | None:
+    return value.isoformat() if hasattr(value, "isoformat") else (value or None)
 
 
 __all__ = ["MAX_STEPS", "RECORDING_PERMISSION", "router"]

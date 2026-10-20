@@ -71,6 +71,7 @@ from typing import Any
 
 from .. import devices
 from ..devices import artifacts, capabilities as caps_module, jobs as jobs_module
+from ..devices import replay_payload
 from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, resolve_run_actor
 from . import register
 from ._db_uow import activity_audit, activity_connection
@@ -357,6 +358,21 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
         payload, expected_key = _job_payload(
             inputs, kind=kind, level=level, tenant_id=tenant_id, run_id=str(run_id),
             step_id=str(step_id))
+        if kind == "replay_web":  # R-5: steps come from the recording, never the definition
+            try:
+                payload.update(replay_payload.replay_web_material(
+                    store, connection, tenant_id=tenant_id,
+                    recording_id=inputs.get("recording_id"),
+                    fixed_params=inputs.get("dynamic_params"),
+                    run_inputs=ctx.get("inputs") or inputs.get("_inputs")))
+            except replay_payload.ReplayPayloadError as exc:
+                activity_audit(
+                    ctx, store, connection=connection, run_id=str(run_id),
+                    actor=f"user:{user_sub}", event_type="edge.job.refused",
+                    tenant_id=tenant_id, payload={"step_id": str(step_id), "reason": exc.reason,
+                                                  "recording_id": inputs.get("recording_id")})
+                connection.commit()
+                raise replay_payload.refusal(exc) from exc
         job = jobs_module.create_or_reuse(
             store, connection, tenant_id=tenant_id, run_id=str(run_id),
             step_id=str(step_id), kind=kind, payload=payload,

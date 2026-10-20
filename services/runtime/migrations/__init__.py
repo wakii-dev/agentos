@@ -118,7 +118,7 @@ from .worker_members import apply_postgres as _apply_worker_members_postgres
 from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
 from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
-from .edge_pairing_display import apply_postgres as _apply_edge_pairing_display_postgres
+from ._steps_platform import _apply_device_layer_postgres
 
 # Fixed key for the migration advisory lock ("AGOP"). Serializes DDL across
 # replicas so concurrent pod boots don't deadlock.
@@ -492,8 +492,8 @@ def _apply_all(conn) -> None:
     _apply_worker_members_postgres(conn)
     # BYOT O-6: per-tool service-identity grants + identity audit columns.
     _apply_worker_service_grants_postgres(conn)
-    # v3-device-execution O-1: machine display name survives on the pairing row.
-    _apply_edge_pairing_display_postgres(conn)
+    # Device layer (v3-device-execution O-1, tax-reconciliation-onboarding R-4).
+    _apply_device_layer_postgres(conn)
     # v3-teach-byot O-7: every published workflow has an owning digital worker
     # (registered, not one-shot: seeds can land ownerless rows; idempotent no-op).
     _apply_workflow_owner_backfill_postgres(conn)

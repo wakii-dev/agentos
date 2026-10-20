@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-20 | Bước chạy trên máy theo bản ghi + file máy thành bảng — R-4/R-5/R-7 | test edge_dispatch/device_recordings/download_table xanh; lane `device_recon` 24/24 |
 | 2026-10-20 | Intent chat chung cho Portal + Cowork (chạy / dạy / trạng thái) — spec `tax-reconciliation-onboarding` R-1/R-2 | golden intent 0.914–0.943, false-run 0–2 (TD-0613/0614 mở) |
 | 2026-10-20 | Harness test PG: template tự migrate lại khi migration đổi (fingerprint) — hết đỏ giả do schema cũ | `test_pg_admin_template_fingerprint.py` |
 | 2026-10-20 | **Đồng bộ tracker với code** (rules §1.10): mục 2 thêm onboarding đối soát thuế, CI v3, MR !5; số test chặng 2 cập nhật (edge 82, Cowork 294+18+8, extension 136 + lane 60/60). **CI v3**: 4/6 pod CrashLoop ⇒ gốc: typo `4096'` + `config.py` nuốt lỗi (TD-0609), thiếu khoá Vault, template Jenkins sai cho bff/edge; vá tạm ⇒ 6/6 Running, 4 MR env.ci (LLM sang H100) | handoff `tax-reconciliation-onboarding-stage-{1a,1b,2c,2d}-done.md` · `ci-v3-bringup-fixes.md` |

@@ -324,3 +324,16 @@ def test_refresh_upload_refuses_a_key_the_server_did_not_mint(signer):
     with pytest.raises(ValueError):
         artifacts.refresh_upload({"upload": {"object_key": "elsewhere/x"}})
     assert artifacts.refresh_upload({"path": "a"}) == {"path": "a"}
+
+
+def test_resume_accepts_a_host_that_reported_no_seq_yet(client, pg_store):
+    # RED when `ResumeBody` refuses `null`: the auth frame's `last_seq_*` are optional
+    # (edge-frame.schema.json) and the gateway forwards them as `Option<u64>` → `null`,
+    # so a first-time host was cut off with `core_unavailable` (resume → 422).
+    c, _ = client
+    seed_run(pg_store, run_id="run_seq_null")
+    device_id = seed_device(pg_store, user_sub=OWNER, capabilities=["file.read"])
+    body = _post(c, f"/internal/edge/devices/{device_id}/resume",
+                 {"lease_id": "l", "lease_pod": "p", "last_seq_in": None,
+                  "last_seq_out": None})
+    assert body["jobs"] == [] and body["resume_from"] == 0
