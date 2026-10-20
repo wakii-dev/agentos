@@ -95,7 +95,7 @@ export function PageHeader({ title, desc, actions }: { title: string; desc?: str
 
 export function ErrorNote({ message }: { message: string }) {
   return (
-    <div className="rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err" role="alert">
+    <div className="rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err break-words [overflow-wrap:anywhere]" role="alert">
       {message}
     </div>
   );
