@@ -22,30 +22,30 @@ OUT = ROOT / "docs/project/architecture-status.html"
 # done = code + test + wired + E2E · partial = works for part of the scope · todo = not built
 STATUS: dict[str, tuple[str, str]] = {
     # L0 — channels
-    "A1": ("partial", "Chat · form · xác nhận · duyệt native · PKCE · keychain · updater · UI v2 xong (0.1.7). Chưa: local runtime, tray, liên kết máy (T-8, T-9)"),
-    "A2": ("partial", "ui-v2 chạy (KB chat, runs, workflows). Chưa: /workforce (T-3), wizard Dạy việc (T-4)"),
+    "A1": ("partial", "0.1.17: chat · form · duyệt native · PKCE · keychain · updater · liên kết máy · ghi thao tác (KB-1…KB-6 máy thật ✅); deep link rai-cowork://record (nhánh feat/v3-tax-recon-onboarding, chưa merge). Chưa: tray (T-8), ký số (T-21)"),
+    "A2": ("partial", "ui-v2 vitest 580: /workforce, /workflows/new (Dạy việc), /devices, KB chat; Tím qua Cổng ý định + Dạy việc đề xuất bước máy + nút Ghi (nhánh feat/v3-tax-recon-onboarding, chưa merge). Chưa: TeachActivatePanel còn useState (TD-0583), FE vòng đời (T-32), picker skill (T-27)"),
     "A5": ("todo", "T-45"),
     "A3": ("todo", "fptchat.send chưa làm (T-16 phần sau)"),
     "A4": ("todo", "A2A/MCP vào chưa làm (T-19)"),
-    "A6": ("partial", "Token-handler, cookie HttpOnly chạy; TD-0436 phiên/refresh (T-36)"),
+    "A6": ("partial", "Token-handler, cookie HttpOnly, CSRF, refresh chủ động (TD-0436 Done), vitest 138. Chưa: endpoint ghép theo màn hình (T-36)"),
     "A8": ("todo", "T-47…T-52"),
     # L1 — intent / orchestration
-    "B1": ("done", "check_input/check_output mọi surface (kb_chat, teams_chat, cowork) + redact; test_guard_surfaces"),
-    "B2": ("partial", "S0–S7 + T1 decision chạy, Golden 2 xanh. Chưa: 4 chế độ làm việc, golden ý định ≥300 (T-15)"),
+    "B1": ("done", "check_input/check_output mọi surface (kb_chat, teams_chat, cowork) + redact; test_guard_surfaces; lượt Portal qua S0 guard của Cổng ý định (nhánh feat/v3-tax-recon-onboarding, chưa merge)"),
+    "B2": ("partial", "S0–S7 + T1 chạy, đứng trước Portal Tím + chat Cowork (nhánh feat/v3-tax-recon-onboarding, chưa merge); nhãn teach/status, golden chat 70 câu (77 test xanh). Chưa: golden ý định ≥300 + runner exit≠0 (T-15)"),
     "B3": ("partial", "Approval barrier + delegation L0–L5 + tách người xin/duyệt (TD-0465). Chưa: xem trước + Undo 30 s (T-44)"),
-    "B4": ("partial", "placement=server chạy (Golden 2). Chưa: placement=device, child run (T-10, T-19)"),
+    "B4": ("partial", "placement=server (Golden 2) + placement=device qua edge_dispatch (KB-4 máy thật); bước máy chạy theo bản ghi (nhánh feat/v3-tax-recon-onboarding, chưa merge). Chưa: child run (T-19), Golden E2E máy (T-13)"),
     "B5": ("todo", "T-19"),
-    "B6": ("todo", "Biên MCP vào /mcp tools/call chưa làm (chỉ có chiều ra D1)"),
+    "B6": ("todo", "/mcp chỉ có tools/list (catalog); tools/call vào chưa làm (T-19)"),
     "B7": ("done", "human_tasks + chat_confirm (plan_hash, TOCTOU, Idempotency-Key)"),
     "B8": ("done", "/runs/{id}/events + relay run_status trong /chat"),
     # L2 — execution
     "C1": ("done", "Interpreter op kế thừa v2 + activity mcp_call"),
     "C2": ("done", "KB cascade + verifier, giữ chữ tới khi kiểm xong (Golden 2 b1–b4)"),
     "C3": ("done", "agentos-worker-browser Running"),
-    "C4": ("partial", "Chỉ scaffold Rust/axum + pod Running (T-35). Chưa: WSS, lease, dispatcher (T-7)"),
-    "C5": ("todo", "T-9"),
-    "C6": ("todo", "T-12"),
-    "C7": ("partial", "Chỉ scaffold extension MV3 (apps/cowork-extension). Chưa: CDP, 2 chế độ phiên (T-43)"),
+    "C4": ("done", "WSS /edge/connect, Ed25519 challenge, seq theo máy + resume/ack, đẩy policy_pack, thu hồi ≤5 s; cargo test 82; 2 pod Running; KB-1…KB-6 máy thật ✅"),
+    "C5": ("partial", "Rust trong Cowork: supervisor, journal, enforcer, file_read/replay_web/record_web; cargo test 294+18+8; KB-4/KB-5 máy thật ✅. Chưa: file_write (T-11), desktop_action (T-22)"),
+    "C6": ("partial", "Enforcer deny-by-default + policy pack ký Ed25519 (devices/policy_pack.py ↔ policy.rs), từ chối level/grant/allowlist; KB-4/KB-6 máy thật ✅. Chưa: duyệt trên máy dùng chung human_tasks với Portal (T-12), 4 chế độ (T-44)"),
+    "C7": ("partial", "Extension MV3 (chrome.debugger, downloads, native messaging): vitest 136 + Chrome thật 60/60 (replay 17, ghi 43); ghi cổng thuế thật KB-2 ✅. Chưa: ghi file (T-11), 2 chế độ phiên (T-43)"),
     "C8": ("todo", "T-18"),
     # L3 — integration
     "D1": ("done", "mcp_client_hub + mcp_call: policy-as-data, idempotency, SSRF qua http_gateway (Golden 2, mock MCP)"),
@@ -55,7 +55,7 @@ STATUS: dict[str, tuple[str, str]] = {
     "D5": ("partial", "Chỉ mock Inside/SSC có hợp đồng (OQ-41: chưa có SSO/metadata thật)"),
     "D8": ("todo", "T-50"),
     # L4 — data / models
-    "E1": ("partial", "Schema v3 migrate ×2 xanh; còn runs.workflow_version_id NULLABLE (TD-0382)"),
+    "E1": ("partial", "Schema v3 migrate ×2 xanh; + seq máy, teach_step_recordings (nhánh feat/v3-tax-recon-onboarding, chưa merge); còn runs.workflow_version_id NULLABLE (TD-0382)"),
     "E2": ("done", "MinIO: artifact + feed cập nhật Cowork"),
     "E3": ("done", "Redis Running (cache, SSE fan-out)"),
     "E4": ("partial", "Tier LLM qua FPT Cloud trên local; prod chưa có vLLM self-host (TD-0306, OQ-40)"),
@@ -64,14 +64,14 @@ STATUS: dict[str, tuple[str, str]] = {
     "E7": ("partial", "ETL idempotent chạy 2 lần; cutover theo bộ phận chưa (T-41)"),
     "E10": ("todo", "T-47"),
     # cross-cutting
-    "X1": ("partial", "Keycloak + PKCE rai-cowork + RBAC + tách nhiệm vụ xong. Chưa: broker SSO công ty (OQ-41), policy pack ký (T-12)"),
+    "X1": ("partial", "Keycloak + PKCE rai-cowork + RBAC + tách nhiệm vụ + policy pack ký (thiết bị). Chưa: broker SSO công ty (OQ-41)"),
     "X2": ("partial", "ai_invocations, audit_events, tool_invocations, metric agentos_*. Chưa: dashboard đủ (T-40)"),
 }
 
 # Cross-cutting pills (X1/X2 rows), by their label text.
 PILLS: dict[str, str] = {
     "SSO công ty → broker": "todo", "Keycloak": "done", "BFF cookie": "partial",
-    "RBAC tenant_of": "done", "L0–L5 · policy_dsl": "done", "pack ký": "todo",
+    "RBAC tenant_of": "done", "L0–L5 · policy_dsl": "done", "pack ký": "done",
     "ai_invocations": "done", "audit agent+skill": "done", "intent_event": "done",
     "metrics": "partial", "OTel BFF→edge": "partial", "guard_event": "done",
 }
