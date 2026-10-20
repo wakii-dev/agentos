@@ -96,6 +96,10 @@ qa_bakeoff_report*.json
 # External copyrighted reference PDFs (keep local, do NOT commit)
 docs/vision/references/
 .env
+# Env/credential files and folders of any environment (rules §9.8); templates stay tracked.
+.env.*
+!.env.example
+!*.env.example
 
 # ── Secrets & certificate material (rules.md §9.8) ────────────────
 # Added by MR!394 Package 4B.0: this repository now carries a certificate-evidence
