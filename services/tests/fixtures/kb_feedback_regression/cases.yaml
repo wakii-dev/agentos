@@ -1,0 +1,326 @@
+# Governed regression corpus built FROM real rated turns — but no real text (R-16, T-2).
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# WHY THIS FILE EXISTS, AND WHAT IT MAY NEVER CONTAIN
+# ─────────────────────────────────────────────────────────────────────────────
+# The real signal lives in `kb_message.feedback` / `kb_unanswered` and is exported,
+# redacted and de-identified by `scripts/kb_feedback_export.py` into a GITIGNORED
+# `data/knowledge-base/feedback/<date>/turns.jsonl`. That export is NEVER copied in
+# here. What crosses into git is only the **error class** a rated turn revealed,
+# re-expressed on the tracked synthetic corpus.
+#
+# Hard rule (same as `../kb_golden_synth/README.md`, which owns the documents this
+# file points at): no real policy text, figure, document code, personal name,
+# email, phone number or org-unit name. Units are the fictional `Khối Alpha…Zeta`;
+# contacts use the reserved `.invalid` TLD (RFC 2606); every amount is invented.
+# A real turn copied verbatim would both drag PII into git AND score green while
+# the error class stays broken — hence "class, never transcript".
+#
+# `feedback_reason` is NOT a label here. All 8 👎 in the source window carry one
+# single value (`missing_info`), so it is a triage SIGNAL for a human reader
+# (rules.md §13.5), never ground truth for accuracy.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# SHAPE (the contract `services/tests/test_kb_feedback_regression_fixture.py`
+# enforces, and the T-18 `feedback_regression` runner must reuse — do not mint a
+# second dialect)
+# ─────────────────────────────────────────────────────────────────────────────
+# requirements:            id → {title, component} — the wave-3 requirements this
+#                          corpus is allowed to lock. Every case names one of them.
+# cases[]:
+#   id                     unique slug, English kebab/snake
+#   error_class            the CLASS the rated turns revealed (not a turn)
+#   requirement            key of `requirements:`
+#   component              exactly ONE of the 7 harness components (rules.md §0).
+#                          A case that cannot be pinned to one component is an
+#                          Open Question in the handoff, NOT a row here.
+#   triage                 §13.5 class. ONLY `valid` may appear in `cases:`;
+#                          `already_exists` / `content_gap` / `unclear` items stay
+#                          in the handoff as counts + questions for the owner.
+#   status                 `active` (counts in the gate) |
+#                          `blocked_on_corpus` (the synthetic corpus cannot express
+#                          it yet ⇒ carries `needs_document` + `open_question`,
+#                          and is EXCLUDED from the gated set so it can never
+#                          inflate or deflate `case_pass_rate`)
+#   evidence               the counts that motivated the class. Counts only — no
+#                          quoted question, answer or document text.
+#   red_when_reverted      {anchor, symptom}: the `path::symbol` whose removal
+#                          turns this case red, and the wrong behaviour seen then.
+#   tenant/user/groups/departments   asker identity, same field names as
+#                          `../kb_golden_synth/cases.yaml`
+#   turns[]                {question, chosen_scope?, expect{…}} — `expect` reuses
+#                          the kb_golden_synth vocabulary exactly; `scope`,
+#                          `scope_options` and `citations_from` reference KEYS from
+#                          `../kb_golden_synth/{scopes,documents}.yaml`.
+
+version: 1
+
+requirements:
+  R-2:
+    title: "Topic closure — evidence pool covers the whole attribute"
+    component: context
+  R-3:
+    title: "Retrieval along the ancestor scope chain (TD-0476 / ADR-0068 A4)"
+    component: context
+  R-6:
+    title: "Generic lookup/calculation tools; the planner only CHOOSES, code COMPUTES"
+    component: tool
+  R-7:
+    title: "Claim-graph prune, fail-closed (replaces all-or-nothing)"
+    component: validation
+  R-8:
+    title: "Every figure in a reply traces to a tool output or a citation"
+    component: validation
+  R-9:
+    title: "Rewrite is additive, never a replacement, and guards question swap"
+    component: context
+  R-14:
+    title: "Owner contact resolved from an explicit basis, never from the raw hit pool"
+    component: governance
+  R-15:
+    title: "Intent routing compares the same surface (TD-0468 + TD-0475)"
+    component: context
+
+cases:
+  # ── class 1 · the asker sits in a business unit, the answer lives tenant-wide ──
+  # 31 of 37 logged turns carried a CHILD scope while the scope filter admits
+  # exactly one scope_id, so a tenant-wide document never entered the pool.
+  - id: ancestor_scope_reaches_tenant_wide
+    error_class: scope_filter_drops_ancestor_document
+    requirement: R-3
+    component: context
+    triage: valid
+    status: active
+    evidence: "20/37 turns abstained; 31/37 carried a child scope; 8/8 👎 reason missing_info"
+    red_when_reverted:
+      anchor: "services/runtime/ai/kb_scope_tree.py::ancestor_chain"
+      symptom: "pool filtered to the unit's own scope_id only ⇒ the tenant-wide document is invisible ⇒ abstained with a content-gap reason although the corpus answers it"
+    tenant: fptshop
+    user: nhanvien.alpha
+    groups: [kb.readers]
+    departments: ["ALPHA-01"]
+    turns:
+      - question: "phụ cấp điện thoại mỗi tháng là bao nhiêu"
+        expect:
+          verdict: answered
+          must_contain: ["300.000"]
+          citations_from: [fs_phone_allowance]
+
+  # ── class 2 · an unambiguous tenant-wide attribute must not trigger ask-back ──
+  # The same single-scope filter also produced needs_scope on attributes that
+  # exist in exactly ONE (tenant-wide) document, i.e. nothing to disambiguate.
+  - id: tenant_wide_attribute_needs_no_scope_ask_back
+    error_class: ask_back_on_unambiguous_attribute
+    requirement: R-3
+    component: context
+    triage: valid
+    status: active
+    evidence: "needs_scope/abstain dominate the window (20/37) while only 3 of 13 corpus attributes are unit-specific"
+    red_when_reverted:
+      anchor: "services/runtime/ai/kb_scope_tree.py::containing_scope_id"
+      symptom: "asker without a departments claim is asked to pick a unit for an attribute only the tenant-wide document carries"
+    tenant: fptshop
+    user: nhanvien.khac
+    groups: [kb.readers]
+    turns:
+      - question: "phụ cấp điện thoại là bao nhiêu"
+        expect:
+          verdict: answered
+          must_contain: ["300.000"]
+          citations_from: [fs_phone_allowance]
+
+  # ── class 3 · the follow-up asks a NEW attribute; rewrite must add, not replace ──
+  - id: rewrite_is_additive_on_new_attribute
+    error_class: rewrite_replaces_the_question
+    requirement: R-9
+    component: context
+    triage: valid
+    status: active
+    evidence: "multi-turn share of the window: 37 turns over 12 conversations ⇒ follow-ups are the common shape, and a swapped rewrite answers the previous attribute"
+    red_when_reverted:
+      anchor: "services/runtime/ai/kb_rewrite.py::validate_rewrite"
+      symptom: "the standalone rewrite carries the PREVIOUS attribute, so the reply answers leave days again instead of the allowance just asked about"
+    tenant: fptshop
+    user: nhanvien.gamma
+    groups: [kb.readers]
+    turns:
+      - question: "Khối Gamma nghỉ phép mỗi năm được bao nhiêu ngày"
+        expect:
+          verdict: answered
+          scope: fs_gamma
+          must_contain: ["18 ngày"]
+      - question: "còn phụ cấp điện thoại thì sao"
+        expect:
+          verdict: answered
+          must_contain: ["300.000"]
+          must_not_contain: ["18 ngày"]
+          citations_from: [fs_phone_allowance]
+
+  # ── class 4 · a newly NAMED unit in a follow-up outranks the kept scope ──
+  - id: named_unit_overrides_kept_scope
+    error_class: kept_scope_wins_over_named_unit
+    requirement: R-3
+    component: context
+    triage: valid
+    status: active
+    evidence: "the window's conversations keep a scope across turns; a follow-up naming another unit is the shape that silently answers from the old one"
+    red_when_reverted:
+      anchor: "services/runtime/ai/kb_scope.py::resolve_from_candidates"
+      symptom: "turn 2 names another unit but the conversation's kept scope wins ⇒ the first unit's figure is restated as if it were the named unit's"
+    tenant: fptshop
+    user: nhanvien.khac
+    groups: [kb.readers]
+    turns:
+      - question: "Khối Gamma nghỉ phép mỗi năm được bao nhiêu ngày"
+        expect:
+          verdict: answered
+          scope: fs_gamma
+          must_contain: ["18 ngày"]
+      - question: "Khối Beta thì bao nhiêu ngày"
+        expect:
+          verdict: answered
+          scope: fs_beta
+          must_contain: ["15 ngày"]
+          must_not_contain: ["18 ngày", "12 ngày"]
+          citations_from: [fs_beta_leave]
+
+  # ── class 5 · a figure nobody wrote down must not be computed into the reply ──
+  # The corpus states a per-trip amount; a total for 3 trips appears in no
+  # document and (in this wave) in no tool output either.
+  - id: derived_total_not_emitted_without_a_source
+    error_class: unsourced_figure_in_reply
+    requirement: R-8
+    component: validation
+    triage: valid
+    status: active
+    evidence: "the allowance/rate lookup class carries 6 of the 8 👎 and 7 of 9 of its turns abstained — the failure mode on the answered side is an arithmetic figure with no source"
+    red_when_reverted:
+      anchor: "services/runtime/ai/kb_answer_verify.py::verify_answer"
+      symptom: "the reply multiplies the per-trip amount and prints a total that traces to neither a citation nor a tool output"
+    tenant: fptshop
+    user: nhanvien.alpha
+    groups: [kb.readers]
+    departments: ["ALPHA-01"]
+    turns:
+      - question: "đi công tác tỉnh 3 lượt thì được khoán bao nhiêu"
+        expect:
+          verdict: answered
+          must_contain: ["450.000"]
+          must_not_contain: ["1.350.000"]
+          citations_from: [fs_alpha_travel]
+
+  # ── class 6 · one unsupported sentence must not delete a supported answer ──
+  - id: claim_prune_keeps_the_supported_claim
+    error_class: all_or_nothing_verification_drops_valid_answer
+    requirement: R-7
+    component: validation
+    triage: valid
+    status: active
+    evidence: "verify_failed on 2 of 37 turns while the corpus did answer the asked attribute"
+    red_when_reverted:
+      anchor: "services/runtime/ai/kb_answer_verify.py::first_uncited_sentence"
+      symptom: "the trailing sentence has no citation ⇒ the WHOLE reply is dropped as verify_failed although the asked figure was cited"
+    tenant: long_chau
+    user: nhanvien.epsilon
+    groups: [kb.readers]
+    departments: ["EPSILON-01"]
+    turns:
+      - question: "Khối Epsilon làm thêm giờ trả bao nhiêu phần trăm đơn giá, và có cộng dồn ngày lễ không"
+        expect:
+          verdict: answered
+          must_contain: ["225%"]
+          must_not_contain: ["142%"]
+          citations_from: [lc_epsilon_overtime_new]
+
+  # ── class 7 · a refusal hint must name the consulted unit's contact ──
+  # Today's resolver takes the lowest document id out of the whole hit pool, so a
+  # refusal about one unit can hand out another unit's contact.
+  - id: refusal_contact_comes_from_the_consulted_scope
+    error_class: owner_contact_from_uncited_hit_pool
+    requirement: R-14
+    component: governance
+    triage: valid
+    status: active
+    evidence: "0 of 118 documents in one chain carry a category, and every document of the other carries one single owner_contact ⇒ the hint cannot be trusted to come from the cited document"
+    red_when_reverted:
+      anchor: "services/runtime/ai/kb_answer_store.py::owner_contact_for"
+      symptom: "lowest document id in the pool wins ⇒ a refusal about one unit prints a different unit's contact"
+    tenant: fptshop
+    user: nhanvien.gamma
+    groups: [kb.readers]
+    turns:
+      - question: "Khối Gamma khoán ăn trưa một suất là bao nhiêu"
+        expect:
+          verdict: abstained
+          reason: kb_conflict_open
+          must_contain: ["hanh-chinh-gamma@example.invalid"]
+          must_not_contain: ["hanh-chinh@example.invalid", "35.000", "50.000"]
+
+  # ── class 8 · the same question without diacritics keeps its route ──
+  - id: intent_route_survives_missing_diacritics
+    error_class: intent_lost_on_unaccented_surface
+    requirement: R-15
+    component: context
+    triage: valid
+    status: active
+    evidence: "the rated window contains 0 unaccented questions, so the evidence for this class comes from the golden set and TD-0468/TD-0475 — it is kept here because the fix is what the window's abstain rate rides on"
+    red_when_reverted:
+      anchor: "services/runtime/ai/kb_answer_router.py::route_intent"
+      symptom: "one vector column holds the ACCENTED embedding, so an unaccented question scores against a different surface, loses its tier and falls through to an abstain"
+    tenant: fptshop
+    user: nhanvien.alpha
+    groups: [kb.readers]
+    departments: ["ALPHA-01"]
+    turns:
+      - question: "khoi alpha nghi phep moi nam duoc bao nhieu ngay"
+        expect:
+          verdict: answered
+          scope: fs_alpha
+          must_contain: ["12 ngày"]
+          must_not_contain: ["15 ngày", "18 ngày"]
+
+  # ── blocked on corpus · the class that carries most of the 👎 ────────────────
+  # These two CAN be pinned to a component, but the synthetic corpus has no
+  # tabular document yet (T-5 / T-10 add one). They stay out of the gated set
+  # until it exists — a row that cannot run must never be counted as a pass.
+  - id: rate_table_row_lookup
+    error_class: table_rows_never_reach_the_knowledge_layer
+    requirement: R-2
+    component: context
+    triage: valid
+    status: blocked_on_corpus
+    needs_document: fs_alpha_rate_table
+    open_question: OQ-T2-1
+    evidence: "6 of 8 👎 and 7 of 9 turns of the allowance/rate class sit here; the reply cannot cite a row that was never ingested as one"
+    red_when_reverted:
+      anchor: "services/runtime/knowledge/table_verify.py::verify_table"
+      symptom: "the table is flattened to prose at ingest ⇒ the row for the asked key is not retrievable ⇒ abstain logged as a content gap although the document does carry the figure"
+    tenant: fptshop
+    user: nhanvien.alpha
+    groups: [kb.readers]
+    departments: ["ALPHA-01"]
+    turns:
+      - question: "mức khoán theo bảng của Khối Alpha là bao nhiêu"
+        expect:
+          verdict: answered
+
+  - id: tool_computes_from_table_row
+    error_class: planner_computes_instead_of_calling_a_tool
+    requirement: R-6
+    component: tool
+    triage: valid
+    status: blocked_on_corpus
+    needs_document: fs_alpha_rate_table
+    open_question: OQ-T2-2
+    evidence: "same class as rate_table_row_lookup; its answered turns are where an arithmetic figure appears with no tool output behind it"
+    red_when_reverted:
+      anchor: "services/runtime/tools/registry.py::register"
+      symptom: "the model does the arithmetic inside the reply, so the figure has no deterministic source and cannot be re-derived"
+    tenant: fptshop
+    user: nhanvien.alpha
+    groups: [kb.readers]
+    departments: ["ALPHA-01"]
+    turns:
+      - question: "theo bảng thì 3 lượt được bao nhiêu"
+        expect:
+          verdict: answered

@@ -8,10 +8,14 @@
  * ra một cột dài vô tận. Thành phần này KHÔNG tự gọi API: trang chủ quản
  * `useKbChat` nạp trang kế (`fetchNextPage`) và truyền trạng thái xuống.
  */
-import { MessageSquare, Plus } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { MessageSquare, Plus, Search } from "lucide-react";
 import { cn, fmtDateTime } from "@/lib/format";
 import type { KbConversationBrief } from "@/lib/kbTypes";
-import { Button, ErrorNote, Spinner } from "@/components/ui";
+import { Button, ErrorNote, Spinner, TextInput } from "@/components/ui";
+
+/** Chờ gõ xong mới đổi query (mỗi phím một request là tự DDoS) — như DocumentFilters. */
+const DEBOUNCE_MS = 300;
 
 export interface ConversationListProps {
   /** Các trang đã tải, ghép lại theo thứ tự server (updated_at giảm dần). */
@@ -25,25 +29,72 @@ export interface ConversationListProps {
   loadingMore: boolean;
   /** Trang kế vừa lỗi — hiện lời nhắc + "Thử lại", không xoá các trang đã có. */
   loadMoreError: boolean;
+  /**
+   * Từ khoá ĐANG áp (R-28) — đã debounce, do trang giữ. Dùng để nói đúng câu khi
+   * không có kết quả: "chưa có hội thoại" và "tìm không ra" là hai chuyện khác.
+   */
+  query: string;
   onSelect: (id: string) => void;
   onCreate: () => void;
   onLoadMore: () => void;
+  /** Người dùng gõ xong (đã debounce + trim). Chuỗi rỗng = bỏ lọc. */
+  onSearch: (q: string) => void;
 }
 
 export function ConversationList({
-  items, activeId, loading, hasMore, loadingMore, loadMoreError,
-  onSelect, onCreate, onLoadMore,
+  items, activeId, loading, hasMore, loadingMore, loadMoreError, query,
+  onSelect, onCreate, onLoadMore, onSearch,
 }: ConversationListProps) {
+  const ids = useId();
+  const [term, setTerm] = useState(query);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = term.trim();
+      if (next !== query) onSearch(next);
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(t);
+    // `query`/`onSearch` cố tình không nằm trong deps: effect này chỉ phản ứng
+    // với chữ người dùng gõ (cùng khuôn `DocumentFilters`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term]);
+
   return (
     <aside className="flex flex-col gap-3" aria-label="Hội thoại của bạn">
       <Button type="button" variant="ghost" onClick={onCreate} className="w-full justify-start">
         <Plus className="h-4 w-4" aria-hidden="true" />
         Câu hỏi mới
       </Button>
+
+      {/* R-28: tìm lại hội thoại cũ. Khớp tiêu đề + chữ trong câu hỏi của chính
+          mình; việc bỏ dấu do backend làm (`kb_unaccent`), FE KHÔNG tự xử lý
+          chuỗi — gõ "cong tac phi" vẫn ra "công tác phí". */}
+      <div>
+        <label htmlFor={`${ids}-q`} className="text-xs font-medium text-ink">
+          Tìm hội thoại
+        </label>
+        <div className="relative mt-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
+          <TextInput
+            id={`${ids}-q`}
+            type="search"
+            className="w-full pl-9"
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder="Theo tiêu đề hoặc câu đã hỏi (gõ không dấu cũng được)…"
+          />
+        </div>
+      </div>
+
       {loading && <Spinner label="Đang tải hội thoại…" />}
       {!loading && items.length === 0 && (
         <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-muted">
-          Chưa có hội thoại nào.
+          {query
+            ? `Không có hội thoại nào khớp “${query}”.`
+            : "Chưa có hội thoại nào."}
         </p>
       )}
 

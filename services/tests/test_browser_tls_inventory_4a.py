@@ -149,15 +149,54 @@ def _is_context_creator(node: ast.Call) -> bool:
     return False
 
 
+#: Constructors that PROVE their result is not a Playwright object: a receiver bound from
+#: one of these, in the same function, owns a ``new_page`` that has nothing to do with
+#: TLS (PyMuPDF ``Document.new_page(width=, height=)`` draws a PDF page). Data, not a
+#: per-file exception; the fail-safe default for every other receiver is unchanged.
+_NON_BROWSER_CONSTRUCTORS = frozenset({"pymupdf.open", "fitz.open"})
+
+
+def _non_browser_receivers(scope: ast.AST) -> set[str]:
+    """Names bound in ``scope`` (one function, or the module) from a non-browser constructor."""
+    names: set[str] = set()
+    for node in ast.walk(scope):
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Call)
+            and _call_name(node.value.func) in _NON_BROWSER_CONSTRUCTORS
+        ):
+            names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+    return names
+
+
+def _proven_non_browser(node: ast.Call, scopes: list[tuple[ast.AST, set[str]]]) -> bool:
+    """True when ``node`` is ``<name>.new_page(...)`` and ``<name>`` was bound from a
+    non-browser constructor in the innermost function that contains the call."""
+    if node.func.attr != "new_page" or not isinstance(node.func.value, ast.Name):
+        return False
+    owner = None
+    for scope, names in scopes:  # innermost wins: scopes are listed outermost first
+        if any(child is node for child in ast.walk(scope)):
+            owner = names
+    return owner is not None and node.func.value.id in owner
+
+
 def _classify_source(rel: str, src: str) -> tuple[list[str], list[str]]:
     """``(creators, unwrapped)`` for one module — ONE walker, so the inventory test and
     its anti-vacuity guard cannot disagree about what a creator is."""
     tree = ast.parse(src)
     aliases = _policy_aliases(tree)
+    scopes = [
+        (fn, _non_browser_receivers(fn))
+        for fn in ast.walk(tree)
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
     creators: list[str] = []
     unwrapped: list[str] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not _is_context_creator(node):
+            continue
+        if _proven_non_browser(node, scopes):
             continue
         where = f"{rel}:{node.lineno}"
         creators.append(where)
@@ -277,6 +316,32 @@ class TestOneDecisionPoint:
             "synthetic.py", f"async def f(context, ctx, self):\n    return {receiver}.new_page()\n"
         )
         assert creators == []
+
+    def test_a_pymupdf_document_new_page_is_not_a_browser_context(self) -> None:
+        """``pymupdf.open()`` returns a PDF document; its ``new_page(width=, height=)`` draws a
+        page and creates no browser context (kb-v2-port: the golden synth renderer)."""
+        src = (
+            "import pymupdf\n"
+            "def render():\n"
+            "    doc = pymupdf.open()\n"
+            "    return doc.new_page(width=100.0, height=200.0)\n"
+        )
+        assert _classify_source("synthetic.py", src) == ([], [])
+
+    def test_the_non_browser_proof_does_not_leak_to_another_function(self) -> None:
+        """The proof is per function: the same name bound to a Browser elsewhere, or a
+        different receiver in the same function, is still an unwrapped creator."""
+        src = (
+            "import pymupdf\n"
+            "def render():\n"
+            "    doc = pymupdf.open()\n"
+            "    doc.new_page(width=1.0, height=1.0)\n"
+            "    return browser.new_page(viewport=None)\n"
+            "async def leak(doc):\n"
+            "    return await doc.new_page(ignore_https_errors=True)\n"
+        )
+        _, unwrapped = _classify_source("synthetic.py", src)
+        assert unwrapped == ["synthetic.py:5", "synthetic.py:7"]
 
     def test_only_the_policy_module_sets_the_bypass_option(self) -> None:
         """The Playwright option itself may be written in exactly one production module.

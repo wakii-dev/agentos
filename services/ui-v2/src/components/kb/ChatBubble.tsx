@@ -10,6 +10,7 @@ import type {
   KbChatCard, KbCitation, KbClarifyOption, KbProgress, KbScopeOption, KbVerdict,
 } from "@/lib/kbTypes";
 import { Badge } from "@/components/ui";
+import { Linkify } from "@/components/kb/Linkify";
 import { CitationList } from "@/components/kb/CitationList";
 import { ClarifyOptions } from "@/components/kb/ClarifyOptions";
 import { FeedbackButtons } from "@/components/kb/FeedbackButtons";
@@ -25,6 +26,12 @@ export interface ChatBubbleProps {
   /** Trạng thái tiến trình khi đang trả lời (T-14) — hiện dòng trạng thái tới khi có chữ. */
   progress?: KbProgress | null;
   verdict?: KbVerdict | null;
+  /**
+   * `tier` của lượt (R-15): phân biệt "ngoài phạm vi kho văn bản" / "chưa hỗ trợ
+   * thao tác" với "thiếu căn cứ" — cả ba đều về `verdict="abstained"`, nên nhãn
+   * chỉ đúng khi đọc thêm trường này (`kbLabels.verdictLabel`).
+   */
+  tier?: string | null;
   citations?: KbCitation[] | null;
   /** Phạm vi của câu trả lời — luôn hiện khi có (R-17 "Áp dụng cho: …"). */
   scope?: KbScopeOption | null;
@@ -47,12 +54,12 @@ export interface ChatBubbleProps {
 }
 
 export function ChatBubble({
-  role, text, streaming, toolNote, progress, verdict, citations, scope, scopeOptions,
+  role, text, streaming, toolNote, progress, verdict, tier, citations, scope, scopeOptions,
   standaloneQuestion, clarifyOptions, contact, messageId, feedback,
   onPickScope, onPickSection, citationsOpenable = true, cards, onPickIntent,
 }: ChatBubbleProps) {
   const isUser = role === "user";
-  const badge = verdictLabel(verdict);
+  const badge = verdictLabel(verdict, tier);
   const refused = !!verdict && verdict !== "answered";
 
   if (isUser) {
@@ -105,7 +112,10 @@ export function ChatBubble({
       )}
 
       <p className={cn("whitespace-pre-wrap text-sm leading-6", refused ? "text-muted" : "text-ink")}>
-        {text}
+        {/* R-14: URL trong câu trả lời của Tím phải bấm được, mở tab mới. Tách
+            chuỗi thành text + <a> bằng React (không dangerouslySetInnerHTML) nên
+            chữ đang stream cũng an toàn. */}
+        <Linkify text={text} />
         {streaming && !text && !progress && !toolNote && <span className="text-muted">{TIM.composing}</span>}
         {streaming && text && <span className="ml-0.5 animate-pulse text-accent">▍</span>}
       </p>

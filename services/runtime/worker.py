@@ -234,6 +234,11 @@ async def main() -> None:
     # KB multisource sync (spec T-15/T-16): stages changes from a declarative
     # connector, then starts KbIngestWorkflow as a child per changed record.
     from .kb_sync_workflow import KB_SYNC_WORKFLOWS
+    # KB derive-only (v2 spec kb-harness-wave-3 R-18/T-21): re-runs ONLY the derive
+    # activity for a document whose text was released by an OCR approval — ingest
+    # skipped derivation while it sat in `ocr_review`, and nothing else ever
+    # re-ran it (scanned documents stayed at zero FAQ forever).
+    from .kb_derive_workflow import KB_DERIVE_WORKFLOWS
 
     from services.api.config import (
         get_price_crawler_max_concurrent_activities,
@@ -302,7 +307,8 @@ async def main() -> None:
         client,
         task_queue="agentos-default",
         workflows=[RunWorkflow, ScheduledRunWorkflow, *RESOLUTION_WORKFLOWS,
-                   *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS],
+                   *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS,
+                   *KB_DERIVE_WORKFLOWS],
         activities=all_activities(store=worker_store) + [
             load_workflow_def,
             record_approval_step,

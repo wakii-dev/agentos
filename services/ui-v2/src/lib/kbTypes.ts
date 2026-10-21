@@ -7,8 +7,14 @@
  * services/api/_kb_db.py (document/scope/job), kb_answer_store.py (hội thoại).
  */
 
-/** done.data.verdict — mirror CHECK constraint của kb_message.verdict. */
-export type KbVerdict = "answered" | "abstained" | "verify_failed" | "needs_scope" | "needs_clarify";
+/**
+ * Từ vựng `verdict` / `tier` của frame `done` sống trong `kbVerdict.ts` (tệp này ở
+ * đúng trần 500 LOC — rules.md §6.2) và được RE-EXPORT ở đây, nên `@/lib/kbTypes`
+ * vẫn là một bề mặt import duy nhất cho cả hợp đồng.
+ */
+export type { KbVerdict } from "@/lib/kbVerdict";
+export { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE } from "@/lib/kbVerdict";
+import type { KbVerdict } from "@/lib/kbVerdict";
 
 /** done.data.scope và scope_options[] — kb_scope.Scope.as_option(). */
 export interface KbScopeOption {
@@ -22,19 +28,52 @@ export interface KbScopeOption {
  */
 export interface KbClarifyOption {
   section_id: number;
-  /** Tiêu đề mục (vd "Điều 4. Phụ cấp trực cuối tuần cho nhân sự chính thức"). */
+  /**
+   * Nhãn nút = TỪ PHÂN BIỆT của trường hợp (vd "nhân sự chính thức"), do backend
+   * rút ra từ tiêu đề mục (spec kb-clarify-intent-first R-3) — KHÔNG phải tiêu đề
+   * kỹ thuật ("Điều 4…", "<sheet> · dòng N"). FE chỉ hiển thị, không tự rút gọn.
+   */
   label: string;
   document_title: string;
+}
+
+/**
+ * `section_id` của lối thoát "không phải mấy trường hợp trên" (R-4) — mục CUỐI
+ * của mọi `clarify_options`. Gửi lại qua ĐÚNG field `section_id` như một lựa chọn
+ * thật: backend (`kb_clarify.restrict`) hiểu sentinel này là "đừng thu hẹp", nên
+ * lượt đó trả lời theo mục sát nhất của cả phạm vi thay vì một trường hợp.
+ *
+ * Giá trị = `Number.MAX_SAFE_INTEGER` (2^53 − 1) — nguồn sự thật
+ * `services/runtime/ai/kb_clarify.py :: ESCAPE_SECTION_ID`; chọn số này để
+ * round-trip JSON/JS không mất chính xác và không bao giờ trùng id thật của
+ * `kb_section`. Sửa thì sửa CẢ HAI phía.
+ */
+export const CLARIFY_ESCAPE_SECTION_ID = Number.MAX_SAFE_INTEGER;
+
+/** Lựa chọn này là lối thoát R-4, không phải một trường hợp quy định. */
+export function isClarifyEscape(option: KbClarifyOption): boolean {
+  return option.section_id === CLARIFY_ESCAPE_SECTION_ID;
 }
 
 /** done.data.citations[] — kb_answer_frames.citation_from_hit/_faq (một shape duy nhất). */
 export interface KbCitation {
   /** null khi nguồn là FAQ (trích theo mục văn bản, không theo chunk retrieve). */
   chunk_id: number | null;
+  /** CHỈ có ở citation của FAQ (R-25 attribution) — thiếu/null với citation chunk. */
+  faq_id?: number | null;
   document_id: number;
   doc_code: string | null;
   title: string;
   section_path: string;
+  /**
+   * Lá đọc được của thang mục (R-4): "Phụ cấp · Trực đêm" thay cho cả
+   * `section_path` ("Phụ cấp › Phụ cấp · Trực đêm"), ≤ 140 ký tự. Nguồn sự thật
+   * `services/runtime/ai/kb_citation_compact.py :: section_label`.
+   *
+   * OPTIONAL có chủ đích: `kb_answer_cache` replay bản ghi ghi TRƯỚC R-4 KHÔNG có
+   * khoá này, nên chỗ hiển thị phải tự rơi về `section_path` thay vì hiện trống.
+   */
+  section_label?: string | null;
   page_from: number | null;
   effective_from: string | null;
   snippet: string;
@@ -72,102 +111,10 @@ export interface KbDone {
   cards: KbChatCard[];
 }
 
-// ── Thẻ chat của Cổng ý định (tập con của union `chat_card` mà Tím Portal vẽ) ──
-// Hợp đồng nguồn: `services/runtime/ai/chat_card_schema.py`. Thẻ lạ ⇒ bỏ qua
-// (union đóng — client gặp `card` chưa biết thì vẫn hiện chữ, không vỡ lượt).
-
-export interface KbConfirmRow {
-  label: string;
-  value: string;
-}
-
-export interface KbConfirmCard {
-  card: "confirm";
-  turn_id: string;
-  plan_hash: string;
-  title: string;
-  effects: "read" | "write" | "irreversible_external";
-  delegation_level: string;
-  rows: KbConfirmRow[];
-  confirm_label: string;
-  cancel_label: string;
-}
-
-export type KbRunPhase =
-  | "pending" | "running" | "awaiting_approval" | "awaiting_login"
-  | "degraded" | "succeeded" | "failed" | "cancelled";
-
-export interface KbRunStatusCard {
-  card: "run_status";
-  run_id: string;
-  workflow_id: string;
-  phase: KbRunPhase;
-  step_index: number;
-  steps_total: number;
-  step_id: string | null;
-  status_text: string;
-  degraded_reason: string | null;
-  artifacts: string[];
-}
-
-export interface KbNextStepOption {
-  /** `kind: "link"` ⇒ đường dẫn trong Portal (vd `/workflows/new/ts_…`). */
-  id: string;
-  label: string;
-  kind: "chip" | "link";
-}
-
-export interface KbNextStepsCard {
-  card: "next_steps";
-  turn_id?: string | null;
-  options: KbNextStepOption[];
-}
-
-export interface KbIntentOption {
-  /** Nhãn ý định — gửi lại qua `intent_label` khi người dùng chọn. */
-  label: string;
-  title: string;
-  p: number;
-}
-
-export interface KbIntentClarifyCard {
-  card: "clarify";
-  turn_id: string;
-  reason: string;
-  question: string;
-  allow_free_text: boolean;
-  options: KbIntentOption[];
-}
-
-export interface KbHeldCard {
-  card: "held";
-  reason: string;
-  text: string;
-}
-
-export type KbChatCard =
-  | KbConfirmCard | KbRunStatusCard | KbNextStepsCard | KbIntentClarifyCard | KbHeldCard;
-
-/** Body `POST /kb/chat/confirm` (routes_kb_chat_intent.KbConfirmBody). */
-export interface KbConfirmRequest {
-  turn_id: string;
-  plan_hash: string;
-  decision: "approve" | "cancel";
-}
-
-/** `POST /kb/chat/confirm` → `data`. */
-export interface KbConfirmResult {
-  cancelled: boolean;
-  run_id: string | null;
-  workflow_id: string | null;
-  run_path: string | null;
-  card: KbRunStatusCard | null;
-  /**
-   * Câu trả lời trích kết quả hệ thống khi việc là MỘT công cụ MCP và chạy xong kịp
-   * (mcp-enablement R-7) — đã qua guard đầu ra ở server. Vắng/`null` ⇒ chỉ có thẻ lượt chạy.
-   */
-  reply?: string | null;
-}
+// Thẻ chat của Cổng ý định: tách sang `kbCardTypes.ts` (budget 500 LOC, rules §6.2);
+// re-export để mọi nơi gọi vẫn import từ `@/lib/kbTypes`.
+export type * from "@/lib/kbCardTypes";
+import type { KbChatCard } from "@/lib/kbCardTypes";
 
 /** Frame `delta` — một đoạn chữ đã unredact. */
 export interface KbDelta {
@@ -291,7 +238,8 @@ export interface KbMyScopesResponse {
 /** GET/POST/PATCH /kb/scopes — danh mục phạm vi áp dụng (quản trị). */
 export interface KbScope {
   id: number;
-  tenant_id: string | null;
+  /** Hàng dùng chung (không thuộc chuỗi nào, chỉ đọc). R-21: API không trả `tenant_id`. */
+  shared: boolean;
   business_unit: string | null;
   label: string;
   aliases: string[];
@@ -327,24 +275,128 @@ export interface KbDocument {
   audience: KbAudienceEntry[];
   scopes: KbScopeOption[];
   chunk_count: number;
+  /**
+   * `kb_document.provenance` — `'ocr'` = chữ do OCR sinh từ PDF scan
+   * (spec kb-ocr-scanned-pdf R-7). Optional vì cột là additive (T-5): bản backend
+   * chưa có migration KHÔNG trả field này, và FE coi "thiếu ⇒ không phải OCR"
+   * thay vì suy diễn thêm.
+   */
+  provenance?: string | null;
+  /**
+   * R-5 (#4) — cho tải bản gốc về hay chỉ xem trong trình duyệt. Mặc định của
+   * backend là **false**; optional ở đây cùng lý do với `provenance` (additive),
+   * và "thiếu ⇒ không cho tải" là mặc định AN TOÀN đúng chiều của R-5.
+   *
+   * ⚠️ Quyền tải THỰC SỰ không đọc từ field này mà từ
+   * `KbDocumentSource.download_url !== null` (backend không cấp presign thứ hai
+   * khi không được tải) — cờ này chỉ để hiển thị/sửa ở màn quản trị.
+   */
+  allow_download?: boolean;
+  /** AD-2 — link bản gốc trên hệ thống ngoài (QMS). Backend CHECK `^https?://`. */
+  external_url?: string | null;
+  /** R-12 — danh mục nghiệp vụ (`kb_category.id`); null ⇒ chưa gán. */
+  category_id?: number | null;
+  /** R-12 — slug máy đọc của danh mục (đi trên `?category_id=`/filter đã lưu). */
+  category_slug?: string | null;
+  /** R-12 — nhãn tiếng Việt của danh mục, backend join sẵn (không gọi thêm). */
+  category_label?: string | null;
+  /**
+   * R-10 — số thô về mức độ đã xử lý, CHỈ có ở `GET /kb/documents/{id}` (không có
+   * trong danh sách). Backend cố tình KHÔNG trả verdict: chữ "Xử lý một phần" /
+   * "Hoàn tất" là của FE (`kbLabels.processingLabel`), đổi được không cần release BE.
+   */
+  processing?: KbDocumentProcessing | null;
+}
+
+/**
+ * `GET /kb/documents/{id}.processing` — số thô của một văn bản đã ingest (R-10).
+ *
+ * Ở cùng file với `KbDocument` (chứ không nằm cùng các shape quản trị trong
+ * `kbDocTypes`) vì nó là MỘT PHẦN của chính dòng văn bản; để nơi khác thì hai file
+ * phải import vòng lẫn nhau.
+ *
+ * `status='ready'` + `chunk_count=0` = parse ra rỗng (một "sẵn dùng" không trả lời
+ * được câu nào) — đây là chỗ duy nhất màn quản trị thấy được việc đó.
+ */
+export interface KbDocumentProcessing {
+  chunk_count: number;
+  section_count: number;
+  provenance: string | null;
+  status: string;
+  faq_total: number;
+  faq_published: number;
+  faq_candidate: number;
+}
+
+/**
+ * Quyết định của người duyệt văn bản đang `ocr_review` (spec kb-ocr-scanned-pdf
+ * R-8) = **status đích**, không phải động từ: `ready` ⇒ chữ được dùng để trả lời,
+ * `archived` ⇒ soft-delete.
+ *
+ * Từ vựng ĐÓNG, nguồn sự thật là `services/runtime/knowledge/doc_ingest.py ::
+ * OCR_REVIEW_DECISIONS = ("ready", "archived")` — backend raise 422 với giá trị
+ * khác. FE giữ ĐÚNG hai chuỗi này, không tự dịch sang approve/reject (nhãn tiếng
+ * Việt "Duyệt"/"Bỏ" chỉ là chữ trên nút).
+ */
+export type KbOcrReviewDecision = "ready" | "archived";
+
+/**
+ * POST /kb/documents/{id}/ocr-review — envelope của `routes_kb_ocr.review_ocr_document`.
+ * Giữ nguyên shape backend trả (không bóc `document` ra ngoài): `gate_log_id` là
+ * vết trong `kb_gate_log` của chính quyết định này (R-8).
+ *
+ * `superseded_ids` = các bản TRƯỚC bị quyết định này cho nghỉ (TD-0374): văn bản
+ * OCR chưa duyệt KHÔNG được retire bản `ready` đang sống, nên việc thay thế dồn
+ * sang đúng lúc người duyệt bấm `ready`. Gộp CẢ BA căn cứ: `supersedes_id`, cùng
+ * `source_id`+`external_id`, và ngày trong văn bản (TD-0375) — nên sau khi duyệt mỗi
+ * `doc_code` chỉ còn ĐÚNG 1 dòng `ready`. `decision="archived"` ⇒ luôn rỗng.
+ * Backend LUÔN trả khoá này (rỗng khi không retire gì) — không optional, để consumer
+ * không thể nhầm "thiếu khoá" với "không thay thế bản nào".
+ *
+ * `self_superseded` = bản vừa duyệt lại CŨ HƠN bản đang sống (so theo ngày trong văn
+ * bản, ADR-0054) ⇒ nó bị cho nghỉ ngay khi duyệt và `document.status` trả về là
+ * `superseded`, KHÔNG phải `ready`. Cũng không optional, vì "không có khoá" và
+ * "duyệt xong vẫn không sống" là hai việc khác nhau.
+ */
+export interface KbOcrReviewResult {
+  document: KbDocument;
+  decision: string;
+  gate_log_id: number | null;
+  superseded_ids: number[];
+  self_superseded: boolean;
 }
 
 /** GET /kb/jobs/{id} — _kb_db.sync_ingest_job. */
 export interface KbIngestJob {
   job_id: string;
   document_id: number | null;
+  /**
+   * ⚠ `failed` KHÔNG còn nghĩa "ingest sụp": 4 giá trị của `INGEST_JOB_STATUSES`
+   * không nói được "có văn bản nhưng bị GIỮ" (R-8/R-12 `incomplete` · R-17b
+   * `link_only`), nên cả hai ca về đây — phân biệt bằng `document_status`.
+   */
   status: "processing" | "ready" | "failed" | "duplicate";
   error_code: string | null;
   filename: string | null;
   title: string | null;
   created_at: string | null;
+  /** `kb_document.status`/`error_code` NGUYÊN VĂN (`_kb_jobs_db._reported`); `null` khi không có dòng văn bản. Optional: backend trước đợt này không trả. Cách màn nạp đọc hai trường: `DocumentIngestOutcome.heldStatus` + `kbLabels.isDocOnHold`. */
+  document_status?: string | null;
+  document_error_code?: string | null;
 }
 
-/** POST /kb/documents — biên nhận upload (document_id tạo trong activity ⇒ null). */
+/**
+ * POST /kb/documents — biên nhận upload (document_id tạo trong activity ⇒ null).
+ *
+ * `category_id` là ECHO của giá trị đã được KIỂM (khác tenant/đã lưu trữ ⇒ 422 ngay
+ * lúc bấm Tải lên), **chưa phải đã ghi**: dòng `kb_document` được tạo bên trong
+ * ingest activity, nên FE phải PATCH danh mục sau khi job xong (xem `KbUploadInput`).
+ */
 export interface KbUploadAccepted {
   document_id: number | null;
   job_id: string;
   status: string;
+  category_id?: number | null;
 }
 
 /** GET /kb/unanswered — backlog câu hỏi chưa trả lời được (R-07). */
@@ -358,14 +410,46 @@ export interface KbUnanswered {
   resolved_at: string | null;
 }
 
-/** GET /kb/documents/{id}/source — presigned ngắn hạn cho link citation. */
+/**
+ * `GET /kb/documents/{id}/source` — presigned ngắn hạn cho link citation
+ * (R-1 · R-4 · R-5).
+ *
+ * `url` GIỮ NGUYÊN làm alias của `view_url` (trước R-5 nó là link tải) nên màn
+ * trích dẫn cũ không vỡ.
+ */
 export interface KbDocumentSource {
   document_id: number;
+  /** = `view_url`. Alias lịch sử, vẫn được backend trả. */
   url: string;
+  /** `Content-Disposition: inline` ⇒ mở tab để XEM, không tải (R-4). */
+  view_url: string;
+  /**
+   * `null` ⇔ KHÔNG được tải (R-5). Đây CHÍNH LÀ cơ chế enforce: backend không cấp
+   * presign thứ hai, nên FE chỉ hiện nút "Tải về" khi field này có giá trị — không
+   * cần hỏi `/auth/me`, cũng không suy từ `KbDocument.allow_download`.
+   */
+  download_url: string | null;
   expires_in: number;
   mime_type: string | null;
   title: string | null;
+  /** R-4: trích dẫn = mã hiệu + tên văn bản. */
+  doc_code: string | null;
+  /** AD-2: link bản gốc trên hệ thống ngoài (QMS) nếu đã khai. */
+  external_url: string | null;
 }
+
+/**
+ * Lý do nhanh của 👎 (R-9) — từ vựng ĐÓNG, nguồn sự thật
+ * `services/runtime/ai/kb_feedback_store.py :: FEEDBACK_REASONS` (+ CHECK trong DB).
+ * Nhãn tiếng Việt sống ở `lib/kbFeedbackTypes.ts` (một chỗ cho cả màn chat và màn
+ * quản trị); chuỗi ở đây là giá trị gửi lên API, KHÔNG dịch.
+ */
+export type KbFeedbackReason =
+  | "wrong_info"
+  | "missing_info"
+  | "irrelevant"
+  | "hard_to_understand"
+  | "other";
 
 /** Body upload văn bản — khớp tên Form field của POST /kb/documents. */
 export interface KbUploadInput {
@@ -379,4 +463,12 @@ export interface KbUploadInput {
   audience: KbAudienceEntry[];
   owner_contact: string;
   supersedes_id: string;
+  /**
+   * R-12 — danh mục nghiệp vụ, chuỗi số (Form field). Backend KIỂM ngay ở bước
+   * upload (sai ⇒ 422 `fields.category_id`) nhưng **không ghi** vào `kb_document`:
+   * dòng đó được tạo trong ingest activity. Màn Tải lên vì thế làm 2 bước — upload
+   * rồi `PATCH /kb/documents/{id}` với `category_id` khi job trả `document_id`
+   * (handoff stage-1-E §2.8 + OQ-3). Bỏ bước 2 = danh mục bị drop lặng lẽ.
+   */
+  category_id?: string;
 }

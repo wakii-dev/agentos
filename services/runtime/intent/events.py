@@ -24,6 +24,7 @@ import json
 from typing import Any, Mapping, Sequence
 
 from .schema_ddl import TABLE_EVENT, TABLE_EXAMPLE
+from services.runtime.knowledge.kb_acl_predicates import row_active
 
 #: ``origin`` of an example learned from a confirmed turn.
 ORIGIN_CONFIRMED = "confirmed"
@@ -121,7 +122,7 @@ _IMPORT_KB = f"""
     FROM kb_intent_example k
     JOIN unnest(%(intents)s::text[], %(labels)s::text[]) AS m(intent, label)
       ON m.intent = k.intent
-    WHERE k.tenant_id = %(tenant)s AND k.embedding IS NOT NULL
+    WHERE k.tenant_id = %(tenant)s AND k.embedding IS NOT NULL AND {row_active("k")}
     ORDER BY k.id DESC
     LIMIT %(cap)s
     ON CONFLICT (tenant_id, COALESCE(owner_sub, ''), label, text) DO NOTHING

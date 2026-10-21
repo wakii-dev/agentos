@@ -73,6 +73,35 @@ def _host_allowed(url: str) -> bool:
     return False
 
 
+def can_deliver_image(url: str, *, size_bytes: int | None = None) -> bool:
+    """Whether the builders below can actually deliver this image to a model.
+
+    The builders are best-effort BY DESIGN: a url that fails the guard or the fetch
+    is skipped so one bad image cannot abort a whole judgement. That is wrong for a
+    caller whose entire output IS the image — OCR, where a text-only call makes the
+    model invent the page (measured 2026-10-17: ``tokens_in=242``,
+    ``tokens_out=3000`` for a page the model never saw, TD-0451). Such a caller asks
+    FIRST and fails loud instead of shipping fabricated text.
+
+    Pure: ``urlparse`` + config, NO network. It reports the two deterministic
+    reasons a delivery is dropped downstream: the SSRF guard's verdict (``https`` +
+    allowlisted host — exactly what silently dropped every page image on a deploy
+    whose object store is not in ``AGENTOS_IMAGE_HOST_ALLOWLIST``), and, when the
+    caller already knows the image size, the ``AGENTOS_IMAGE_MAX_BYTES`` cap
+    :func:`fetch_image_bytes` aborts on. Deliberately conservative for
+    ``url``-passthrough mode (a remote VL server fetches it itself, so our allowlist
+    would not apply): a loud refusal naming the env var beats a silent text-only
+    call, and the fix is the same one that makes inline mode work.
+    """
+    if not _host_allowed(url):
+        return False
+    if size_bytes is None:
+        return True
+    from services.api.config import get_image_max_bytes
+
+    return int(size_bytes) <= get_image_max_bytes()
+
+
 def _guess_mime(url: str, content_type: str | None) -> str:
     """Resolve the image media type from the response Content-Type, falling back to
     the url extension, then a jpeg default."""
@@ -191,6 +220,6 @@ def _is_local_endpoint(base_url: str) -> bool:
 
 
 __all__ = [
-    "fetch_image_bytes", "fetch_image_as_data_uri",
+    "can_deliver_image", "fetch_image_bytes", "fetch_image_as_data_uri",
     "build_openai_image_parts", "build_anthropic_image_blocks",
 ]

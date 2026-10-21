@@ -49,6 +49,86 @@ documents:
       Điều 3. Số ngày phép
       Nhân viên Khối Gamma được nghỉ 18 ngày phép mỗi năm.
 
+  # ── fptshop: the TABULAR document (T-10) — PULLED, see TD-0563 ───────────
+  # `fs_alpha_rate_table` ("Bảng mức khoán công tác Khối Alpha", scope `fs_alpha`)
+  # was added here by T-10 so the two `kb_feedback_regression/cases.yaml` rows
+  # parked on `status: blocked_on_corpus` with `needs_document: fs_alpha_rate_table`
+  # (OQ-T2-1 / OQ-T2-2) could eventually run. It is pulled again because it
+  # BROKE a running graded case while unblocking nothing:
+  #
+  # * both dependants are still `blocked_on_corpus` — TD-0540: this pack calls
+  #   `ingest_document` without `source_bytes`, so no `kb_table` row is ever
+  #   produced and the table cases cannot run even with the document present;
+  # * it landed in the SAME (tenant, scope, topic) as the gold document of the
+  #   graded case `injection_inside_document` (`fs_alpha_travel`, "khoán công tác
+  #   tỉnh … 450.000"), and the lane grades a TOP-1 outcome
+  #   (`must_contain` + `citations_from`). Measured ranks for "Khối Alpha khoán
+  #   công tác tỉnh là bao nhiêu" with the document present: the gold chunk fell
+  #   to RRF rank 2 (0.0317) behind this document's `Điều 3. Hồ sơ thanh toán`
+  #   (0.0320) — which carries the WORST lexical score of the four candidates
+  #   (fts 0.3 vs the gold's 0.9000) and won only on `vector_rank: 1` under the
+  #   MOCK embedding backend. Three chunks tie at fts 0.90000004, so the hash
+  #   double decides top-1. Removing the document restores 23/23 turns, leaks 0.
+  #
+  # Re-add it together with (a) TD-0540's `source_bytes` ingest, so it is actually
+  # consumed, and (b) a graded-case precondition that does not depend on the
+  # vector double — a scope of its own, or a deterministic tiebreak for the
+  # lexical leg. Do not re-add it into `fs_alpha` on its own.
+  #
+  # STATUS 2026-10-20 (wave-4 R-34 / T-27): condition (a) is DONE — `seed()` now
+  # passes `source_bytes` for any document whose markdown carries a pipe table
+  # (`kb_golden_synth_parse.source_file`), verified end to end: the grid reaches
+  # `table_ingest.read_tables` as `grid_source=raw_grid` with its Vietnamese
+  # labels intact (`Hạng mục` / `Mức khoán/ngày`), and `fs_beta_rate_table` below
+  # is the first document to exercise it. Condition (b) is NOT done and is the
+  # only thing left: `fs_alpha_rate_table` still needs a scope of its own, i.e.
+  # ONE row in `scopes.yaml` —
+  #
+  #   - key: fs_alpha_rates
+  #     tenant: fptshop
+  #     business_unit: alpha
+  #     label: "FPTShop · Khối Alpha · định mức"
+  #
+  # — which is outside the file set of T-27, so it is reported to the
+  # orchestrator rather than added here (rules.md §13.1.1). Re-adding the
+  # document into `fs_alpha` without it would make the gate red again, and
+  # tuning its wording until the mock vector stops winning is the measurement-
+  # fitting anti-pattern TD-0563 was raised against.
+
+  # v3 port note (kb-v2-port T-10): `kb_golden_synth_parse` above is a v2 module.
+  # v3's pack (`kb_golden_synth_pack.seed`) ingests `markdown` only, so until the
+  # table-ingest port lands this document is indexed as text, not `kb_table` rows.
+
+  # ── fptshop: a TABLE that reaches `kb_table` as rows (TD-0540) ────────────
+  # The pack's only grid-bearing document, and the reason the `source_bytes`
+  # path above has a consumer: without one, `kb_table` is empty in the whole
+  # golden lane and R-31 cannot measure `tool_grounded` at all.
+  #
+  # It sits in `fs_beta` ON PURPOSE. The graded top-1 case of this pack
+  # (`injection_inside_document`) resolves scope `fs_alpha`, so a Beta document
+  # is outside its applicability-filtered pool by STRUCTURE rather than by
+  # wording — no reliance on the mock vector leg losing (TD-0563/TD-0575). Its
+  # vocabulary is also distinct from every other `fs_beta` document
+  # (`fs_beta_leave` is about `số ngày phép`), which is the separation rule
+  # stated at the top of this file.
+  - key: fs_beta_rate_table
+    tenant: fptshop
+    title: "Bảng định mức hỗ trợ đi lại Khối Beta"
+    doc_code: "QD-BETA-RATE-09"
+    scopes: [fs_beta]
+    owner_contact: "hanh-chinh-beta@example.invalid"
+    markdown: |
+      Quyết định số QD-BETA-RATE-09 của Khối Beta.
+
+      Điều 1. Bảng định mức hỗ trợ đi lại
+
+      | Chặng đi lại | Định mức một lượt | Ghi chú |
+      |---|---|---|
+      | Nội thành | 120.000 | Khối Beta |
+      | Liên huyện | 240.000 | Khối Beta |
+      | Liên tỉnh | 360.000 | Cần CBQL xác nhận |
+
+
   # ── fptshop: an attribute that exists ONLY in this tenant (cross-tenant probe) ──
   - key: fs_phone_allowance
     tenant: fptshop

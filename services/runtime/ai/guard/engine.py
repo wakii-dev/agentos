@@ -48,7 +48,8 @@ from typing import Any, Literal
 from services.runtime import redis_keys as rk
 
 from .policy_store import get_guard_policy
-from .prompt import build_input_prompt, build_output_prompt, parse_guard_verdict
+from .prompt import (build_input_prompt, build_output_prompt, parse_guard_verdict,
+                     policy_fingerprint)
 from .retry import CODE_RETRY_ATTEMPT, CODE_RETRY_RECOVERED, is_transient_connection
 
 logger = logging.getLogger("agentos.runtime.ai.guard.engine")
@@ -153,13 +154,16 @@ def _cache_ttl() -> int:
 
 
 def _cache_key(direction: str, surface: str, tenant_id: str | None,
-               policy_version: int, *parts: str) -> str:
+               policy_version: int, *parts: str,
+               fingerprint: str | None = None) -> str:
     """Guard verdict cache key, built by the central :mod:`redis_keys`
     (``guard:v<ver>:<tenant>:<direction>:<surface>:pv<policy_version>:<sha256(parts)>``).
 
-    ``parts`` are the normalised message (and, for a follow-up, the preceding
-    context): a different context forks the key, while no context reproduces the
-    single-part key — backward-compatible with the pre-T-15 behaviour."""
+    ``parts`` are the normalised message (+ follow-up context: a different context
+    forks the key). ``fingerprint`` (R-15, :func:`.prompt.policy_fingerprint`) is a
+    leading hashed part: a policy/prompt content edit at the same version rotates it."""
+    if fingerprint:
+        parts = (f"pf={fingerprint}", *parts)
     return rk.guard_verdict_key(direction, surface, tenant_id, policy_version, *parts)
 
 
@@ -405,13 +409,13 @@ def check_input(text: str, *, conn, surface: str, tenant_id: str | None,
 
     client = _redis()
     ctx = (context or "").strip()
-    # T-15: context is part of the key (an extra hashed part) so a verdict is only
-    # reused for the SAME (message, context). When ctx is empty the key is the
-    # pre-T-15 single-part key — backward compatible with existing cached verdicts.
+    # T-15: context is an extra hashed key part — a verdict is reused only for the
+    # SAME (message, context); R-15: the policy fingerprint rotates it on a policy edit.
     key_parts = [_normalize(text)]
     if ctx:
         key_parts.append(_normalize(ctx))
-    key = _cache_key(direction, surface, tenant_id, version, *key_parts)
+    key = _cache_key(direction, surface, tenant_id, version, *key_parts,
+                     fingerprint=policy_fingerprint(policy))
     cached = _cache_get(client, key)
     if cached is not None:
         action, category = cached
@@ -457,7 +461,8 @@ def check_output(question: str, answer: str, *, conn, surface: str,
 
     client = _redis()
     key = _cache_key(direction, surface, tenant_id, version,
-                     _normalize(question), _normalize(answer))
+                     _normalize(question), _normalize(answer),
+                     fingerprint=policy_fingerprint(policy))
     cached = _cache_get(client, key)
     if cached is not None:
         action, category = cached

@@ -51,16 +51,9 @@ from typing import Any
 # ``dlg.is_procedural`` / ``dlg.ARTEFACT_LABELS`` remain this module's public API for
 # the scorer, the report and the tests — the split must not become a second surface.
 from .kb_golden_dialog_rules import (
-    ARTEFACT_LABELS,
-    LEAD_IN_MARKERS,
-    MAX_FRAME_WORDS,
-    PROCEDURAL_MARKERS,
-    frame_kind,
-    is_procedural,
-    paragraphs,
-    salutation_artefact,
-    scan_head,
-    states_fact,
+    ARTEFACT_LABELS, CURATED_BODY_TIERS, MAX_FRAME_WORDS,
+    PROCEDURAL_MARKERS, body_lint, frame_kind, is_procedural, meta_lead_in,
+    paragraphs, repeat_counts, salutation_artefact, scan_head, states_fact,
 )
 
 # ── thresholds (data — the gate reads these, nothing is hardcoded below) ─────
@@ -89,8 +82,24 @@ MAX_MULTIPLE_OPENER_CONVERSATIONS = 0
 MAX_REPEATED_OPENER_SHARE = 0.0
 
 #: Hard tone issues (wrong self/other-reference, officialese, slang, English-only)
-#: found INSIDE the answer body. Zero: the body is what the employee reads.
+#: found INSIDE the answer body. Reported, NOT gated since OQ-7 — see
+#: :data:`MAX_BODY_VOICE_HARD_EXCL_THIRD_PERSON`, the gate that replaced it.
 MAX_BODY_VOICE_HARD = 0
+
+#: Hard tone issues in the body that are NOT a third-person read of the address
+#: word (``kb_tone.is_third_person``). Zero: a wrong self-reference ("chúng tôi")
+#: or a real "bạn …" is a voice defect, and the body is what the employee reads.
+#: The OQ-7 split, approved by B 2026-10-19. ``body_voice_hard`` counted sentences
+#: ABOUT a third person ("bạn ấy đã nộp"), which :mod:`kb_address` refuses to
+#: rewrite because that changes WHO the sentence is about (TD-0507); that leg is
+#: now informational (``wrong_pronoun_third_person``). Real self-reference pronouns
+#: keep threshold 0: the carve-out reads ``kb_tone.PRONOUN_NOT_ADDRESS``, which has
+#: no shape for ``tôi`` / ``quý khách``, so they can never be excused by it.
+#:
+#: OQ-21 (B 2026-10-20) took one more leg out: a body the product serves VERBATIM
+#: (:data:`CURATED_BODY_TIERS`) is source content, counted in
+#: ``body_voice_curated`` instead. A composed (T2) body keeps threshold 0.
+MAX_BODY_VOICE_HARD_EXCL_THIRD_PERSON = 0
 
 #: Q&A-sheet artefacts at the start of the body — a ``TRẢ LỜI:``-style label, a
 #: ``Chào Anh/Chị!`` greeting, or a "xin trả lời anh chị …:" meta lead-in. Zero:
@@ -99,14 +108,16 @@ MAX_ARTEFACT_LABELS = 0
 
 #: ``metric → (limit, comparison)``. ``"<="`` reads "observed must be ≤ limit".
 #: Only what the approved policy requires; a merely informative metric
-#: (``frame_rate``, ``lead_in_generic``, ``frame_heuristic``, ``misplaced_empathy``)
-#: is reported and deliberately absent, so no report colours a number against a
-#: limit nobody agreed to.
+#: (``frame_rate``, ``lead_in_generic``, ``frame_heuristic``, ``misplaced_empathy``,
+#: and since OQ-7 ``body_voice_hard`` / ``wrong_pronoun_third_person``) is reported
+#: and deliberately absent, so no report colours a number against a limit nobody
+#: agreed to.
 THRESHOLDS: dict[str, tuple[float, str]] = {
     "conversations_with_multiple_openers": (MAX_MULTIPLE_OPENER_CONVERSATIONS, "<="),
     "repeated_opener_share": (MAX_REPEATED_OPENER_SHARE, "<="),
     "back_to_back": (MAX_BACK_TO_BACK, "<="),
-    "body_voice_hard": (MAX_BODY_VOICE_HARD, "<="),
+    "body_voice_hard_excl_third_person": (
+        MAX_BODY_VOICE_HARD_EXCL_THIRD_PERSON, "<="),
     "artefact_labels": (MAX_ARTEFACT_LABELS, "<="),
 }
 
@@ -138,6 +149,8 @@ class PersonaVoice:
     lint: Callable[[str], Sequence[str]] | None = None
     is_hard: Callable[[str], bool] | None = None
     issue_kind: Callable[[str], str] | None = None
+    #: ``kb_tone.is_third_person``; absent ⇒ nothing is excused (fail-loud).
+    third_person: Callable[[str, str], bool] | None = None
     available: bool = False
     reason: str = "unavailable"
 
@@ -146,6 +159,12 @@ class PersonaVoice:
         if not self.lint or not self.is_hard or not (text or "").strip():
             return []
         return [issue for issue in self.lint(text) if self.is_hard(issue)]
+
+    def third_person_in(self, issues: Sequence[str], text: str) -> tuple[str, ...]:
+        """The subset of ``issues`` that only read as a third person in ``text``."""
+        if not self.third_person:
+            return ()
+        return tuple(issue for issue in issues if self.third_person(issue, text))
 
     def kind_of(self, issue: str) -> str:
         return self.issue_kind(issue) if self.issue_kind else issue
@@ -167,6 +186,7 @@ def default_voice() -> PersonaVoice:
         sensitive_openers=frozenset(
             line.strip() for line in kb_persona.FAQ_SENSITIVE_OPENERS if line.strip()),
         lint=kb_tone.lint, is_hard=kb_tone.is_hard, issue_kind=kb_tone.issue_kind,
+        third_person=kb_tone.is_third_person,
         available=True, reason="kb_persona + kb_tone")
 
 
@@ -180,6 +200,10 @@ class DialogTurn:
     ``expected_intent`` is the probe's optional ``expect.intent`` — a tuple of
     ACCEPTABLE intent labels (empty ⇒ not checked), because "informational, not
     an action" is a set of labels rather than one.
+
+    ``tier`` is the answer tier the run recorded for this reply. It is here for
+    one reason: a body served VERBATIM from curated content is not the dialog's
+    voice (:data:`CURATED_BODY_TIERS`). Empty ⇒ unknown ⇒ nothing is waived.
     """
 
     index: int
@@ -188,6 +212,7 @@ class DialogTurn:
     answered: bool
     intent: str = ""
     expected_intent: tuple[str, ...] = ()
+    tier: str = ""
 
     @property
     def intent_ok(self) -> bool:
@@ -208,12 +233,23 @@ class ReplyShape:
     lead_in_meta: int = 0
     lead_in_generic: int = 0
     body_voice: tuple[str, ...] = ()
+    #: The subset of :attr:`body_voice` that only reads as a third person, kept as
+    #: its own field so the gated count is a subtraction, never a re-lint.
+    body_voice_third_person: tuple[str, ...] = ()
+    #: Findings on a body the product serves VERBATIM (:data:`CURATED_BODY_TIERS`):
+    #: NOT in :attr:`body_voice` at all, because they are a defect of the source
+    #: content, not of the dialog (OQ-21). Published so the waiver is countable.
+    body_voice_curated: tuple[str, ...] = ()
     misplaced_empathy: bool = False
 
     @property
     def framed(self) -> bool:
         return bool(self.opener_kind)
 
+    @property
+    def body_voice_hard_excl_third_person(self) -> int:
+        """What the gate counts (OQ-7): hard body issues minus third-person reads."""
+        return len(self.body_voice) - len(self.body_voice_third_person)
     @property
     def artefacts(self) -> int:
         """Debris at the head of the body — what :data:`MAX_ARTEFACT_LABELS` gates."""
@@ -243,6 +279,10 @@ def shape_reply(turn: DialogTurn, voice: PersonaVoice, *,
     if closer and answer_blocks and answer_blocks[-1] == closer:
         answer_blocks = answer_blocks[:-1]
     head = scan_head(answer_blocks)
+    # OQ-21: on a curated tier the body IS the published source text (R-32 forbids
+    # editing it at serve time), so its voice belongs to publish-time lint, not to
+    # the dialog gate. Same vocabulary ``kb_golden_score.score_turn`` reads.
+    body_voice, body_curated = body_lint(voice.hard_issues(body), turn.tier)
     return ReplyShape(
         opener=opener, opener_kind=opener_kind, closer=closer, body=body,
         artefact_line=head.line,
@@ -250,30 +290,15 @@ def shape_reply(turn: DialogTurn, voice: PersonaVoice, *,
         salutation=head.salutations,
         lead_in_meta=head.lead_in_meta,
         lead_in_generic=head.lead_in_generic,
-        body_voice=tuple(voice.hard_issues(body)),
+        body_voice=body_voice,
+        body_voice_third_person=voice.third_person_in(body_voice, body),
+        body_voice_curated=body_curated,
         misplaced_empathy=bool(opener and opener in voice.sensitive_openers
                                and procedural(turn.question)),
     )
 
 
 # ── one conversation ────────────────────────────────────────────────────────
-
-
-def _repeat_counts(lines: Sequence[str]) -> tuple[int, int]:
-    """``(replies sharing a line with another, back-to-back pairs)``.
-
-    Order matters for the second number: ``back_to_back`` counts *adjacent*
-    answered replies with the identical line, which is the lived defect ("it just
-    said that"). Empty lines (no frame used) never count as a repeat.
-    """
-    present = [line for line in lines if line]
-    counts: dict[str, int] = {}
-    for line in present:
-        counts[line] = counts.get(line, 0) + 1
-    repeated = sum(1 for line in present if counts[line] > 1)
-    back_to_back = sum(1 for before, after in zip(lines, lines[1:])
-                       if before and before == after)
-    return repeated, back_to_back
 
 
 def score_conversation(conversation_id: str, turns: Sequence[DialogTurn], *,
@@ -284,9 +309,10 @@ def score_conversation(conversation_id: str, turns: Sequence[DialogTurn], *,
     voice = voice or default_voice()
     answered = [turn for turn in turns if turn.answered and (turn.reply or "").strip()]
     shapes = [shape_reply(turn, voice, procedural=procedural) for turn in answered]
-    repeated_opener, btb_opener = _repeat_counts([s.opener for s in shapes])
-    repeated_closer, btb_closer = _repeat_counts([s.closer for s in shapes])
+    repeated_opener, btb_opener = repeat_counts([s.opener for s in shapes])
+    repeated_closer, btb_closer = repeat_counts([s.closer for s in shapes])
     issues: list[str] = [issue for shape in shapes for issue in shape.body_voice]
+    third_person = [i for shape in shapes for i in shape.body_voice_third_person]
     framed = [s for s in shapes if s.framed]
     checked_intent = [t for t in turns if t.expected_intent]
     row: dict[str, Any] = {
@@ -305,7 +331,16 @@ def score_conversation(conversation_id: str, turns: Sequence[DialogTurn], *,
         "back_to_back_closer": btb_closer,
         "back_to_back": btb_opener + btb_closer,
         "body_voice_hard": len(issues),
+        # OQ-7: the GATED count + the leg taken out of it, both published so the
+        # split is auditable from the report alone.
+        "body_voice_hard_excl_third_person": len(issues) - len(third_person),
+        "wrong_pronoun_third_person": len(third_person),
+        # OQ-21: findings the gate no longer sees because the body is curated
+        # (verbatim) content — informational, and the publish-time lint backlog.
+        "body_voice_curated": sum(len(s.body_voice_curated) for s in shapes),
         "body_voice_replies": sum(1 for s in shapes if s.body_voice),
+        "body_voice_replies_excl_third_person": sum(
+            1 for s in shapes if s.body_voice_hard_excl_third_person),
         "body_voice_kinds": sorted({voice.kind_of(issue) for issue in issues}),
         "artefact_labels": sum(s.artefacts for s in shapes),
         "artefact_label_replies": sum(1 for s in shapes if s.artefact_labels),
@@ -370,7 +405,9 @@ def _share(hits: int, total: int) -> float | None:
 _SUMS = ("turns", "answered_replies", "frame_replies", "frame_curated",
          "frame_heuristic", "closer_replies", "repeated_opener", "repeated_closer",
          "back_to_back_opener", "back_to_back_closer", "back_to_back",
-         "body_voice_hard", "body_voice_replies", "artefact_labels",
+         "body_voice_hard", "body_voice_hard_excl_third_person",
+         "wrong_pronoun_third_person", "body_voice_curated", "body_voice_replies",
+         "body_voice_replies_excl_third_person", "artefact_labels",
          "artefact_label_replies", "salutation", "lead_in_meta", "lead_in_generic",
          "multiple_openers", "sensitive_opener_replies", "misplaced_empathy",
          "intent_checked", "intent_mismatch")
@@ -402,8 +439,10 @@ def aggregate(rows: Sequence[dict[str, Any]], *,
                                                if row.get("back_to_back")),
         "conversations_with_artefact": sum(1 for row in rows
                                            if row.get("artefact_labels")),
-        "conversations_with_body_voice": sum(1 for row in rows
-                                             if row.get("body_voice_hard")),
+        "conversations_with_body_voice": sum(
+            1 for row in rows if row.get("body_voice_hard")),
+        "conversations_with_body_voice_excl_third_person": sum(
+            1 for row in rows if row.get("body_voice_hard_excl_third_person")),
         "body_voice_kinds": sorted({kind for row in rows
                                     for kind in (row.get("body_voice_kinds") or [])}),
         "voice_backend": (voice or PersonaVoice()).reason,
@@ -444,13 +483,15 @@ def worst_conversations(rows: Sequence[dict[str, Any]],
 
 
 __all__ = [
-    "ARTEFACT_LABELS", "DialogTurn", "FLAG_ARTEFACT_LABEL", "FLAG_BODY_VOICE",
-    "FLAG_BACK_TO_BACK_CLOSER", "FLAG_BACK_TO_BACK_OPENER", "FLAG_LEAD_IN_META",
-    "FLAG_MISPLACED_EMPATHY", "FLAG_SALUTATION", "LEAD_IN_MARKERS",
-    "MAX_ARTEFACT_LABELS", "MAX_BACK_TO_BACK", "MAX_BODY_VOICE_HARD",
+    "ARTEFACT_LABELS", "CURATED_BODY_TIERS", "DialogTurn", "FLAG_ARTEFACT_LABEL",
+    "FLAG_BODY_VOICE", "FLAG_BACK_TO_BACK_CLOSER", "FLAG_BACK_TO_BACK_OPENER",
+    "FLAG_LEAD_IN_META", "FLAG_MISPLACED_EMPATHY", "FLAG_SALUTATION",
+    "MAX_ARTEFACT_LABELS", "MAX_BACK_TO_BACK",
+    "MAX_BODY_VOICE_HARD", "MAX_BODY_VOICE_HARD_EXCL_THIRD_PERSON",
     "MAX_FRAME_WORDS", "MAX_MULTIPLE_OPENER_CONVERSATIONS",
     "MAX_REPEATED_OPENER_SHARE", "PROCEDURAL_MARKERS", "PersonaVoice", "ReplyShape",
-    "THRESHOLDS", "aggregate", "default_voice", "frame_kind", "gate",
-    "is_procedural", "paragraphs", "salutation_artefact", "score_conversation",
-    "shape_reply", "states_fact", "worst_conversations",
+    "THRESHOLDS", "aggregate", "body_lint", "default_voice", "frame_kind", "gate",
+    "is_procedural", "meta_lead_in", "paragraphs", "repeat_counts",
+    "salutation_artefact",
+    "score_conversation", "shape_reply", "states_fact", "worst_conversations",
 ]

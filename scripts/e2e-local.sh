@@ -29,12 +29,14 @@
 #   teach       playwright --project=teach                Dạy việc — REAL MODEL, ~8 min
 #   kb          playwright --project=kb                   KB chat — REAL MODEL (if the
 #                                                         project exists in the config)
+#   kb_admin    playwright --project=kb-admin             KbAdmin 11 tabs + KB quality w2 —
+#                                                         REAL MODEL (needs hr.* realm users)
 #   intent_chat scripts/e2e/intent_chat_e2e.py            intent golden, Portal + Cowork — REAL MODEL
 #   mcp_admin   playwright --project=mcp-admin            "Kết nối hệ thống" admin (R-12)
 #   mcp_onboarding scripts/e2e/mcp_onboarding_e2e.py      "Onboarding nhân sự mới" taught by chat,
 #               + playwright --project=mcp-onboarding     run on the MCP mocks → golden (T-8)
 #
-# `--quick` drops `teach`, `kb` + `intent_chat` (the real-model lanes); everything else runs.
+# `--quick` drops `teach`, `kb`, `kb_admin` + `intent_chat` (the real-model lanes); everything else runs.
 #
 # What this script adds over running the seven commands by hand:
 #   1. Pre-flight that FAILS LOUD instead of letting a lane report a cluster
@@ -115,7 +117,7 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb intent_chat mcp_admin mcp_onboarding"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin intent_chat mcp_admin mcp_onboarding"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding"
@@ -140,6 +142,7 @@ lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --app
                     "$PY" "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply && pw_run sso; }
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
+lane_kb_admin()   { pw_run kb-admin; }
 lane_mcp_admin()  { pw_run mcp-admin; }
 # The driver first (catalog refresh + allow-list, then teach → run → golden on the mocks),
 # then the UI half. Both must pass; the UI half runs even when the driver failed so one
@@ -174,6 +177,7 @@ lane_desc() {
     sso)        echo "Playwright · SSO công ty qua BFF (IdP giả lập idp-sim)" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
     kb)         echo "Playwright · KB chat (REAL MODEL)" ;;
+    kb_admin)   echo "Playwright · KbAdmin 11 tabs + KB quality w2 (REAL MODEL)" ;;
     *)          echo "?" ;;
   esac
 }
@@ -234,7 +238,7 @@ fi
 # declares its project, so a config change degrades to "skipped", not a red lane.
 # (mcp_onboarding is NOT here: its driver half always runs; the lane itself skips
 # a missing UI project with a warning.)
-for pair in kb:kb mcp_admin:mcp-admin; do
+for pair in kb:kb kb_admin:kb-admin mcp_admin:mcp-admin; do
   lane="${pair%%:*}"; project="${pair#*:}"
   if in_list "$lane" "$SELECTED" && ! has_pw_project "$project"; then
     warn "playwright project '$project' not found in services/ui-v2/playwright.config.ts — skipping lane $lane"
@@ -334,7 +338,7 @@ heal_cluster() {
 need_pg_forward() { in_list teach_byot "$SELECTED"; }
 need_playwright() {
   in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
-    || in_list mcp_admin "$SELECTED" || in_list mcp_onboarding "$SELECTED"
+    || in_list kb_admin "$SELECTED" || in_list mcp_admin "$SELECTED" || in_list mcp_onboarding "$SELECTED"
 }
 
 dsn_port() { # the local port teach_byot_e2e.py will dial, read from the DSN

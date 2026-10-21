@@ -23,14 +23,22 @@ The answer of a generated FAQ is a **list of spans**, never prose: the gate requ
 each span to appear verbatim in the section (condition 1), and the serving layer
 (``kb_answer_router._answer_text``) joins those spans. A question, by contrast, is
 free text — it is only ever a search key (R-24), never shown as an assertion.
+
+Coverage (spec kb-harness-hardening R-12): the prompt carries the aspect checklist of
+:mod:`faq_aspects` (data) so a section yields a question per aspect it STATES; the
+per-section cap is configuration (``config_tunables.get_kb_faq_max_per_section``); and a
+span the gate refuses for a fixable reason is re-asked (:mod:`faq_revise`) instead of
+dropped. All three move RECALL only — the gate still decides what may be published.
 """
 from __future__ import annotations
 
 import logging
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Sequence
+
+from . import faq_aspects
 
 logger = logging.getLogger(__name__)
 
@@ -40,16 +48,29 @@ FEATURE = "kb_derive"
 
 PROPOSER_LLM = "llm"
 PROPOSER_MOCK = "mock"
+#: A curated HR Q&A row (:func:`qa_row_proposal`) — a third proposer, deterministic and
+#: free, whose wording is the one HR approved. Recorded on the PROPOSAL (not just on the
+#: run) because one LLM run carries both kinds, and only an ``llm`` proposal may ever be
+#: re-asked (:mod:`faq_revise`): "fixing" an approved answer cell would lose it.
+PROPOSER_CURATED = "curated"
 
 #: Section text longer than this is truncated before the LLM call. The gate verifies
 #: spans against the FULL section text, so truncation can only cost recall.
 MAX_SECTION_CHARS = 6000
 
-#: Cap on how many FAQ / fact proposals we accept per section. A runaway model must
-#: not be able to inflate one document into thousands of rows.
-MAX_FAQ_PER_SECTION = 5
+#: FAQ / fact proposals accepted per section. A runaway model must not be able to
+#: inflate one document into thousands of rows. The FAQ half is configuration since
+#: R-12 (``config_tunables.get_kb_faq_max_per_section``) because the aspect checklist
+#: legitimately asks a dense article for more than the historical 5; facts keep the
+#: literal (no requirement asked for a knob, and §13.1 forbids inventing one).
 MAX_FACTS_PER_SECTION = 5
-MAX_PARAPHRASES = 4
+#: Ways-of-asking per FAQ (R-11 #8). The band is 3–5: fewer than three leaves the
+#: abbreviation / no-diacritics families unrepresented, and the ceiling bounds what
+#: one section can push into the question index. ``paraphrases`` are search keys the
+#: gate does NOT verify (only ``answer_spans`` are), so widening this band can cost
+#: recall precision — never answer correctness.
+MIN_PARAPHRASES = 3
+MAX_PARAPHRASES = 5
 
 _VALUE_TYPES = ("number", "date", "duration", "money", "text")
 
@@ -66,10 +87,28 @@ _SYSTEM_PROMPT = (
     "translate. If no span answers the question, omit the FAQ.\n"
     "2. `question` and `paraphrases` are search keys written by you in Vietnamese; "
     "they are never shown as statements.\n"
+    f"2b. Give EVERY faq {MIN_PARAPHRASES}–{MAX_PARAPHRASES} `paraphrases`: other "
+    "ways a Vietnamese employee would ASK the same thing — everyday spoken phrasing, "
+    "common abbreviations ('bn' = bao nhiêu, 'nv' = nhân viên, 'ko' = không), and at "
+    "least one with NO diacritics ('nghi phep nam bao nhieu ngay'). Same meaning "
+    "only: never add a condition, number, date or audience the question did not "
+    "have. Being search keys, they are NOT verified against the section — so a "
+    "paraphrase must never carry a claim.\n"
     "3. A fact's `value` (and `unit`, when present) MUST appear inside its "
     "`evidence_span`, and `evidence_span` MUST be copied verbatim from the section.\n"
     "4. Propose nothing the section does not state. Fewer, certain items beat many "
     "uncertain ones.\n"
+    # R-12: ASK for a question per aspect the section states. The checklist is DATA
+    # (``faq_aspects.ASPECTS``) rendered here, so adding an aspect never touches this
+    # module. Rule 4 still outranks it (an aspect the section is silent about must not
+    # be invented), and the order is kept because the per-section cap truncates the
+    # model's list from the end.
+    "5. COVERAGE — for EVERY aspect below that the section ACTUALLY states, propose one "
+    "faq asking about that aspect, in the order listed. Skip, silently, every aspect the "
+    "section does not state: rule 4 wins over this rule. One aspect may need several "
+    "faqs, and one faq may answer several aspects — the list is what to LOOK for, not a "
+    "quota.\n"
+    f"{faq_aspects.checklist_block()}\n"
     "Text fields in Vietnamese."
 )
 
@@ -88,7 +127,21 @@ _PROPOSE_TOOL: dict[str, Any] = {
                     "required": ["question", "answer_spans"],
                     "properties": {
                         "question": {"type": "string"},
-                        "paraphrases": {"type": "array", "items": {"type": "string"}},
+                        # R-11 #8: asked for in the schema AND the system prompt, but
+                        # deliberately NOT in `required` — a model that omits them
+                        # must still yield its (verified) FAQ, because a row with no
+                        # paraphrase answers, while a dropped tool call answers
+                        # nothing.
+                        "paraphrases": {
+                            "type": "array",
+                            "minItems": MIN_PARAPHRASES, "maxItems": MAX_PARAPHRASES,
+                            "description": (
+                                "3–5 other ways to ASK the same question: everyday "
+                                "spoken phrasing, common Vietnamese abbreviations, "
+                                "and at least one with no diacritics"
+                            ),
+                            "items": {"type": "string"},
+                        },
                         "answer_spans": {"type": "array", "items": {"type": "string"}},
                     },
                 },
@@ -115,12 +168,19 @@ _PROPOSE_TOOL: dict[str, Any] = {
 
 @dataclass(frozen=True)
 class FaqProposal:
-    """A candidate FAQ. ``answer_spans`` are claimed-verbatim extracts (unverified)."""
+    """A candidate FAQ. ``answer_spans`` are claimed-verbatim extracts (unverified).
+
+    ``proposer`` records WHO proposed this one — ``llm`` / ``mock`` / ``curated`` (or ``""``
+    for a hand-built proposal, e.g. a test fixture). It gates the R-12 revise loop, which
+    may only re-ask the model about its OWN output; the default is the closed answer "do
+    not re-ask", so a new construction site cannot opt into revision by forgetting it.
+    """
 
     section_ord: int
     question: str
     answer_spans: tuple[str, ...]
     paraphrases: tuple[str, ...] = ()
+    proposer: str = ""
 
 
 @dataclass(frozen=True)
@@ -197,6 +257,7 @@ def _mock_section(section: Any) -> tuple[list[FaqProposal], list[FactProposal]]:
     faq = FaqProposal(
         section_ord=int(getattr(section, "ord", 0)), question=question,
         answer_spans=(sentence,), paraphrases=(leaf,) if leaf else (),
+        proposer=PROPOSER_MOCK,
     )
     numbers = _NUMBER_RE.findall(sentence)
     facts: list[FactProposal] = []
@@ -231,6 +292,10 @@ def qa_row_proposal(section: Any) -> FaqProposal | None:
     by label ("câu hỏi" / "trả lời", diacritic-insensitive; dated variants such as
     "TRẢ LỜI (cập nhật 30/09/2026)" included); the LAST answer column wins because
     sheets append newer answers to the right.
+
+    The row is tagged :data:`PROPOSER_CURATED`: it is HR's approved wording, so the R-12
+    revise loop must never ask a model to "correct" it — a span the gate refuses here means
+    the SHEET and the stored section disagree, which is a source problem for a human.
     """
     text = str(getattr(section, "text", "") or "")
     question, answer = "", ""
@@ -244,12 +309,16 @@ def qa_row_proposal(section: Any) -> FaqProposal | None:
     if len(question) < 5 or len(answer) < 2:
         return None
     return FaqProposal(section_ord=int(getattr(section, "ord", 0)), question=question,
-                       answer_spans=(answer,))
+                       answer_spans=(answer,), proposer=PROPOSER_CURATED)
 
 
 def _coerce_faqs(raw: Any, section_ord: int) -> list[FaqProposal]:
+    from ..kb_settings_store import effective  # DB override → env seed (R-23)
+
     out: list[FaqProposal] = []
-    for item in (raw or [])[:MAX_FAQ_PER_SECTION]:
+    # Truncates from the END, which is why the prompt asks for the aspects in
+    # ``faq_aspects.ASPECTS`` order: an over-long list loses its least-central items.
+    for item in (raw or [])[:int(effective("kb.faq.max_per_section"))]:
         if not isinstance(item, dict):
             continue
         question = str(item.get("question") or "").strip()
@@ -264,7 +333,8 @@ def _coerce_faqs(raw: Any, section_ord: int) -> list[FaqProposal]:
             if isinstance(p, str) and p.strip() and p.strip() != question
         )
         out.append(FaqProposal(section_ord=section_ord, question=question[:1000],
-                               answer_spans=spans, paraphrases=paraphrases))
+                               answer_spans=spans, paraphrases=paraphrases,
+                               proposer=PROPOSER_LLM))
     return out
 
 
@@ -359,8 +429,10 @@ def _with_full_sentences(faq: FaqProposal, text: str) -> FaqProposal:
         wide = expand_to_sentence(span, text)
         if wide not in spans:
             spans.append(wide)
-    return FaqProposal(section_ord=faq.section_ord, question=faq.question,
-                       answer_spans=tuple(spans), paraphrases=faq.paraphrases)
+    # ``replace`` rather than a fresh FaqProposal: widening must carry EVERY other field
+    # (``paraphrases``, ``proposer``) forward, and a re-construction silently drops any
+    # field added later — which is how a revise-eligibility tag would get lost.
+    return replace(faq, answer_spans=tuple(spans))
 
 
 def propose_for_sections(
@@ -420,7 +492,8 @@ def propose_for_sections(
 
 
 __all__ = [
-    "FEATURE", "MAX_FAQ_PER_SECTION", "expand_to_sentence", "qa_row_proposal", "MAX_SECTION_CHARS", "PROPOSER_LLM",
+    "FEATURE", "MAX_PARAPHRASES", "MIN_PARAPHRASES", "expand_to_sentence",
+    "qa_row_proposal", "MAX_SECTION_CHARS", "PROPOSER_CURATED", "PROPOSER_LLM",
     "PROPOSER_MOCK", "DerivedProposals", "FactProposal", "FaqProposal",
     "first_sentence", "propose_for_sections", "section_body",
 ]

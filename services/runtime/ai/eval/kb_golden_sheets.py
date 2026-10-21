@@ -14,6 +14,7 @@ hardcode).
 """
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -131,4 +132,46 @@ def dedupe(items: list[QaItem]) -> list[QaItem]:
     return kept
 
 
-__all__ = ["QaItem", "dedupe", "load_sheet"]
+def load_corpus(path: Path) -> list[QaItem]:
+    """Every Q&A row of an already-built ``conversations.jsonl`` (R-34).
+
+    The second way into the same :class:`QaItem` list, so this module stays the
+    one place that produces Q&A rows. A rebuild needs the exact row set the
+    corpus was built from; the source workbooks are company files kept outside
+    the repo, so ``--source`` is not reproducible for anyone else — but every
+    ``direct`` conversation already carries the whole row verbatim (question,
+    reference answer, tenant, category, ``source={sheet,row}``), field for field.
+    Reading them back makes the rebuild deterministic from a file the next person
+    actually has, and makes any diff against the frozen ``baseline_v1``
+    attributable to the generator alone (ADR-0075 §3).
+
+    Fail-loud: a ``direct`` record missing its provenance or reference answer
+    raises. Dropping rows silently would shrink the corpus and quietly make the
+    eval easier — the exact failure mode R-34 exists to close.
+    """
+    rows: list[QaItem] = []
+    with path.open(encoding="utf-8") as fh:
+        for number, line in enumerate(fh, start=1):
+            if not line.strip():
+                continue
+            conv = json.loads(line)
+            if conv.get("kind") != "direct":
+                continue
+            turn = (conv.get("turns") or [{}])[0]
+            source = conv.get("source") or {}
+            answer = str((turn.get("expect") or {}).get("reference_answer") or "")
+            if not (turn.get("user") and answer and source.get("sheet")):
+                raise ValueError(
+                    f"{path}:{number}: direct conversation {conv.get('id')!r} has "
+                    "no question / reference_answer / source — cannot rebuild")
+            rows.append(QaItem(
+                tenant=str(conv["tenant"]),
+                category=str(conv.get("category") or "Chung"),
+                question=str(turn["user"]), answer=answer,
+                sheet=str(source["sheet"]), row=int(source["row"])))
+    if not rows:
+        raise ValueError(f"{path}: no direct conversations to rebuild from")
+    return rows
+
+
+__all__ = ["QaItem", "dedupe", "load_corpus", "load_sheet"]

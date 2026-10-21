@@ -83,7 +83,7 @@ def test_the_generator_does_not_embed_the_routing_thresholds():
 def test_the_generator_does_not_embed_the_informational_marker_set():
     """The deterministic "asks how" markers are what separates the two moods.
     Handing them to the generator would be dictating the answer key."""
-    from services.runtime.ai.kb_answer_router import _INFORMATIONAL
+    from services.runtime.ai.kb_intent_guards import _INFORMATIONAL
 
     leaked = [marker for marker in _INFORMATIONAL
               if f'"{marker}"' in _GENERATOR_SOURCE]

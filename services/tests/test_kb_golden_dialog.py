@@ -20,9 +20,11 @@ import json
 
 import pytest
 
+from services.runtime.ai import kb_display as display
 from services.runtime.ai import kb_persona as persona
 from services.runtime.ai import kb_tone
 from services.runtime.ai.eval import kb_golden_dialog as dlg
+from services.runtime.ai.eval import kb_golden_dialog_rules as rules
 from services.runtime.ai.eval import kb_golden_report as report_mod
 from services.runtime.ai.eval import kb_golden_score as scorer
 from services.runtime.ai.eval.kb_golden_probes import (
@@ -219,9 +221,12 @@ def test_real_conversation_fails_the_gate(transcript_voice):
     row = dlg.score_conversation("c", _turns(REAL_REPLIES), voice=transcript_voice)
     agg = dlg.aggregate([row], voice=transcript_voice)
     assert agg["gate"]["pass"] is False
+    # OQ-7 (T-18): the body-voice gate is the split metric. The transcript's
+    # violations are real self-references, so moving the gate does NOT excuse them
+    # — red when the split starts excusing a wrong address.
     assert {f["metric"] for f in agg["gate"]["failures"]} == {
         "conversations_with_multiple_openers", "repeated_opener_share",
-        "back_to_back", "body_voice_hard", "artefact_labels"}
+        "back_to_back", "body_voice_hard_excl_third_person", "artefact_labels"}
 
 
 # ── the gate measures the POLICY, not the corpus's turn length ──────────────
@@ -293,7 +298,6 @@ def test_frame_rate_is_reported_but_never_gated():
 
 # ── a meta lead-in is debris wherever it sits (no opener needed) ────────────
 
-
 @pytest.mark.parametrize("reply", [
     # live reply g_multi_000537: no persona opener at all, 22 words ⇒ not even a
     # heuristic frame, so the old "only right after an opener" check saw nothing.
@@ -321,6 +325,26 @@ def test_a_meta_lead_in_behind_a_curated_opener_is_still_caught(voice):
              "- Lương trả vào ngày 15.")
     row = dlg.score_conversation("c", _turns([("q", reply)]), voice=voice)
     assert row["lead_in_meta"] == 1 and row["frame_curated"] == 1
+
+
+def test_the_gate_reads_the_rule_the_display_stage_removes_with(voice):
+    """§6.4: one vocabulary, two readers — and the reword that proved it matters.
+
+    ``lead_in_kind`` held a list of contiguous phrases, so this line
+    (``g_multi_000245#3`` of ``t0-s200-seed23``) read ``generic`` while its
+    baseline sibling one modifier shorter read ``meta``: the gate scored 0 on a
+    reply carrying the defect (TD-0574). It now classifies with what the display
+    stage REMOVES such a line with (:func:`kb_display.meta_lead_in`).
+    """
+    escaped = ("Tím xin gửi anh chị thông tin về một số định mức Chế độ Công "
+               "đoàn viên như sau ạ:")
+    assert rules.meta_lead_in is display.meta_lead_in is dlg.meta_lead_in
+    assert rules.lead_in_kind(escaped) == "meta"
+    reply = f"{escaped}\n\n- Thăm hỏi: 500.000 đồng."
+    row = dlg.score_conversation("c", _turns([("định mức công đoàn?", reply)]),
+                                 voice=voice)
+    assert row["lead_in_meta"] == 1 and row["artefact_labels"] >= 1
+    assert dlg.aggregate([row], voice=voice)["gate"]["pass"] is False
 
 
 # ── salutation artefact (what fix (1) removes from the FAQ bodies) ──────────
@@ -554,7 +578,13 @@ def test_score_run_emits_the_dialog_section(voice):
     dialog = out["dialog"]
     assert dialog["conversations"] == 1 and dialog["answered_replies"] == 7
     assert dialog["frame_rate"] == 1.0 and dialog["back_to_back"] == 2
-    assert dialog["artefact_labels"] == 2 and dialog["body_voice_hard"] == 1
+    # OQ-21 (B 2026-10-20): these replies are recorded at tier ``T1_faq``, i.e.
+    # curated text served verbatim, so the one body voice finding ("TRẢ LỜI: Bạn
+    # có thể …" — the workbook's own wording) is waived out of the gated count and
+    # published as ``body_voice_curated``. RED if ``tier`` stops crossing the
+    # score_run → dialog boundary, which is the whole mechanism.
+    assert dialog["artefact_labels"] == 2 and dialog["body_voice_hard"] == 0
+    assert dialog["body_voice_curated"] == 1
     assert dialog["gate"]["pass"] is False
     assert dialog["rows"][0]["conversation_id"] == "c1"
     assert dialog["rows"][0]["kind"] == "real_dialog"

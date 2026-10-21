@@ -384,3 +384,31 @@ def _col_letters_to_index(letters: str) -> int:
         idx = idx * 26 + (ord(ch) - ord("A") + 1)
     return idx - 1
 
+
+
+def open_workbook(content: bytes, *, max_inflated: int = _XLSX_SHEET_SCAN_MAX_BYTES):
+    """An openpyxl workbook (``read_only``, ``data_only``) over an UNTRUSTED ``.xlsx``.
+
+    The ONE door for a caller that needs the raw cell grid rather than
+    :func:`csv_io.read_excel_robust`'s DataFrame (the KB sheet renderer, kb-v2-port T-7).
+    openpyxl inflates ``sharedStrings.xml`` whole, so the whole archive is first streamed
+    through :class:`_CappedStream`: the bytes ACTUALLY inflated (never the declared size)
+    are counted against ``max_inflated`` and a bomb raises :class:`XlsxPartTooLarge`
+    before openpyxl touches it. Fail-loud — this caller has no cell-values-only fallback.
+    Raises ``zipfile.BadZipFile`` / ``KeyError`` / ``OSError`` / ``ValueError`` exactly as
+    ``load_workbook`` would for a malformed file. The caller closes the workbook.
+    """
+    import zipfile
+
+    from openpyxl import load_workbook
+
+    buf = io.BytesIO(content)
+    seen = 0
+    with zipfile.ZipFile(buf) as zf:
+        for info in zf.infolist():
+            with zf.open(info) as raw:
+                stream = _CappedStream(raw, max(max_inflated - seen, 0), info.filename)
+                while chunk := stream.read(1 << 20):
+                    seen += len(chunk)
+    buf.seek(0)
+    return load_workbook(buf, read_only=True, data_only=True)

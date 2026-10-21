@@ -43,8 +43,14 @@ PROMOTE_SOURCE = "cache-promote"
 def _section_for_path(
     sections: dict[int, dict[str, Any]], section_path: str,
 ) -> dict[str, Any] | None:
-    """The loaded section whose ``section_path`` matches (first match). ``None``
-    when the citation points at no current section (source changed / re-split)."""
+    """FALLBACK resolution of a citation that carries only a path string.
+
+    R-23: ``section_path`` is not an identity — a re-ingest re-splits the document and
+    R-5 rewrites the label, so a path that matched yesterday can match nothing today.
+    The durable key is ``(document_id, ord)``, which is why
+    :func:`promote_cached_question` prefers ``section_ord`` when the caller has it and
+    always STORES it on the row. This stays for citations that predate that field.
+    """
     wanted = str(section_path or "")
     for section in sections.values():
         if str(section.get("section_path") or "") == wanted:
@@ -54,15 +60,20 @@ def _section_for_path(
 
 def promote_cached_question(
     conn: Any, tenant_id: str, *, question: str, document_id: int, section_path: str,
-    actor: str = PROMOTE_SOURCE,
+    section_ord: int | None = None, actor: str = PROMOTE_SOURCE,
 ) -> int | None:
     """Surface a frequently cache-answered question as a ``kb_faq`` CANDIDATE (R-7).
 
     Returns the FAQ id (new, or the existing one on a dedupe), or ``None`` when it
     could not be grounded (missing / non-``ready`` document, no applicability scope,
     the cited section is gone, or its first sentence is empty). Caller commits.
+
+    The row enters the approval chain's first stage when one is configured (R-19) and
+    stays ``candidate`` either way: the cache proves a question is asked often, never
+    that an answer may be released — so unlike the generated-FAQ path this one does not
+    fall back to a direct publish on a tenant without a chain.
     """
-    from . import faq_clean, faq_gen
+    from . import faq_approval, faq_clean, faq_gen
     from .structure import PATH_SEPARATOR
 
     doc = gate.load_document(conn, tenant_id, document_id)
@@ -72,7 +83,8 @@ def promote_cached_question(
     if not scope_ids:
         return None  # unlabelled content is never servable (R-17)
     sections = gate.load_sections(conn, tenant_id, int(doc["id"]), doc.get("content") or "")
-    section = _section_for_path(sections, section_path)
+    section = (sections.get(int(section_ord)) if section_ord is not None
+               else _section_for_path(sections, section_path))
     if section is None:
         return None
     parts = [p.strip() for p in str(section_path or "").split(PATH_SEPARATOR) if p.strip()]
@@ -92,15 +104,23 @@ def promote_cached_question(
     if existing is not None:
         return int(existing["id"])  # already surfaced — never duplicate
 
+    _status, stage_id = faq_approval.entry_state(conn, tenant_id)
     faq_id = faq_store.insert_faq(
         conn, tenant_id, question=question,
         answer=faq_store.answer_from_spans([span]), answer_spans=[span],
         document_id=int(document_id), section_id=int(section["id"]),
         section_path=str(section.get("section_path") or ""), origin="generated",
-        status="candidate", published_by=actor,
+        status="candidate", approval_stage_id=stage_id,
+        section_ord=int(section["ord"]), published_by=actor,
         source_content_hash=section.get("content_hash"),
         embedding=faq_store.embed_question(question))
     faq_store.write_applicability(conn, tenant_id, faq_id, scope_ids)
+    faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
+                       decision=faq_approval.DECISION_SUBMITTED, subject_id=faq_id,
+                       document_id=int(document_id),
+                       section_path=str(section.get("section_path") or ""),
+                       reason_code=gate.REASON_OK, detail=PROMOTE_SOURCE,
+                       actor=actor, approval_stage_id=stage_id)
     logger.info("kb cache-promote: tenant=%s doc=%s section=%s → candidate faq %s",
                 tenant_id, document_id, section["id"], faq_id)
     return faq_id

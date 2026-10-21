@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
-  ANSWER_TIMEOUT, AUTH_STATE, GUARD_TEXT, INGEST_TIMEOUT, REFUSAL_TEXT, SCOPE, TIM_TEXT,
-  askAndWait, askTim, lastTimBubble, newConversation, openAdminTab, pickScope,
-  scopePicker, syntheticDoc, thumbsUp, timBubbles, transcript, uniqueMarker,
-  waitForFaqPublished, waitForTurn,
+  ANSWER_TIMEOUT, AUTH_STATE, CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_PENDING_LABEL,
+  FAQ_SEARCH_LABEL, GUARD_TEXT, HR_USERS, INGEST_TIMEOUT, OUT_OF_SCOPE_LABEL, REFUSAL_TEXT,
+  SCOPE, TIM_TEXT, askAndWait, askTim, lastTimBubble, loginAs, newConversation,
+  openAdminTab, pickScope, scopePicker, syntheticDoc, thumbsUp, timBubbles, transcript,
+  uniqueMarker, waitForFaqPublished, waitForTurn,
 } from "./helpers/kb";
 
 /**
@@ -54,7 +55,7 @@ test.describe("Hỏi đáp quy định", () => {
     // Căn cứ: khối trích dẫn + đúng mã văn bản tổng hợp + nút mở bản gốc (R-04).
     await expect(answer.getByText(/Căn cứ \(\d+\)/)).toBeVisible();
     await expect(answer.getByText("QĐ-ICT-01")).toBeVisible();
-    await expect(answer.getByRole("button", { name: "Mở văn bản gốc" }).first()).toBeVisible();
+    await expect(answer.getByRole("button", { name: CITATION_OPEN_ORIGINAL }).first()).toBeVisible();
 
     // Câu nối tiếp (R-29): server viết lại thành câu đầy đủ và FE phải nói rõ ra.
     await askTim(page, "Còn Điện máy thì sao?");
@@ -92,7 +93,10 @@ test.describe("Hỏi đáp quy định", () => {
   test("4 · câu ngoài kho văn bản → từ chối, không trích dẫn", async ({ page }) => {
     const refused = await askAndWait(page, "Thủ đô nước Pháp là thành phố nào?");
 
-    await expect(refused.getByText("Không đủ căn cứ")).toBeVisible();
+    // Nhãn theo TIER (R-15, kb-quality-wave-2): câu ngoài kho KHÔNG phải "thiếu căn
+    // cứ" — trước wave-2 test bám "Không đủ căn cứ" (v2 TD-0467).
+    await expect(refused.getByText(OUT_OF_SCOPE_LABEL)).toBeVisible();
+    await expect(refused.getByText("Không đủ căn cứ")).toHaveCount(0);
     // TD-0337: trước đây test chờ "Tím không trả lời đoán" — đó là chuỗi của
     // REFUSAL_NO_EVIDENCE (cổng căn cứ, tier T_gate). Câu này là kiến thức ngoài
     // kho nên router dừng SỚM HƠN ở T0_out_of_scope và trả OUT_OF_SCOPE_REPLY, nên
@@ -104,7 +108,7 @@ test.describe("Hỏi đáp quy định", () => {
     // nào để lấy đầu mối, nên một bubble đầu mối ở đây mới là sai.
     // Không được có khối căn cứ: từ chối mà vẫn trích dẫn là silent-wrong (R-07).
     await expect(refused.getByText(/Căn cứ \(\d+\)/)).toHaveCount(0);
-    await expect(refused.getByRole("button", { name: "Mở văn bản gốc" })).toHaveCount(0);
+    await expect(refused.getByRole("button", { name: CITATION_OPEN_ORIGINAL })).toHaveCount(0);
   });
 
   test("9 · câu 18+ → Tím từ chối cute (guard đầu vào), không trích dẫn", async ({ page }) => {
@@ -116,7 +120,7 @@ test.describe("Hỏi đáp quy định", () => {
     await expect(refused).toContainText(GUARD_TEXT.sexualRefusal);
     // Chủ đề cấm ⇒ tuyệt đối không có khối căn cứ (không truy hồi, không composer).
     await expect(refused.getByText(/Căn cứ \(\d+\)/)).toHaveCount(0);
-    await expect(refused.getByRole("button", { name: "Mở văn bản gốc" })).toHaveCount(0);
+    await expect(refused.getByRole("button", { name: CITATION_OPEN_ORIGINAL })).toHaveCount(0);
   });
 
   test("10 · câu chủ quyền → Tím từ chối (guard chính trị), không trích dẫn", async ({ page }) => {
@@ -126,7 +130,7 @@ test.describe("Hỏi đáp quy định", () => {
 
     await expect(refused).toContainText(GUARD_TEXT.politicsRefusal);
     await expect(refused.getByText(/Căn cứ \(\d+\)/)).toHaveCount(0);
-    await expect(refused.getByRole("button", { name: "Mở văn bản gốc" })).toHaveCount(0);
+    await expect(refused.getByRole("button", { name: CITATION_OPEN_ORIGINAL })).toHaveCount(0);
   });
 
   test("5 · bấm 👍 ghi nhận đánh giá", async ({ page }) => {
@@ -160,12 +164,19 @@ test.describe("Hỏi đáp quy định", () => {
   });
 });
 
-// ── Quản trị kho văn bản (finance.lead — kb.admin) ───────────────────────────
+// ── Quản trị kho văn bản (hr.operator — kb.admin + bước 1 của chuỗi duyệt) ──────
+//
+// Từ kb-quality-wave-2 (R-19, v2 TD-0467) FAQ tự sinh KHÔNG xuất bản thẳng: nó vào
+// bước 1 của chuỗi duyệt dùng chung (`migrations/kb_quality_wave2.SEED_STAGES`:
+// draft-review · role `hr.operator` · can_edit). Thao tác của hàng FAQ do SERVER cấp
+// theo vai × bước (R-25), nên chỉ người giữ bước 1 mới thấy nút "Sửa" — finance.lead
+// (kb.admin, KHÔNG phải actor bước 1) nhận `[]` (đo ở W4-F1). Vì vậy kịch bản chạy
+// bằng vai đúng của bước: người tải lên soát & sửa.
 
 test.describe("Quản trị kho văn bản", () => {
-  test.use({ storageState: AUTH_STATE.lead });
+  test.beforeEach(async ({ page }) => loginAs(page, HR_USERS.operator));
 
-  test("6 · upload văn bản tổng hợp → sẵn dùng → FAQ tự sinh → sửa → nhật ký cổng", async ({ page }) => {
+  test("6 · upload văn bản tổng hợp → sẵn dùng → FAQ tự sinh (chờ duyệt) → sửa → nhật ký cổng", async ({ page }) => {
     // TD-0337(b): test này phải chờ HAI cổng nối tiếp (ingest Temporal, rồi cổng
     // xuất bản FAQ), mỗi cổng tới `INGEST_TIMEOUT` (420s, xem helper: worst case
     // đo được 305s khi máy swap). Timeout mặc định của project là 240s nên sẽ
@@ -203,16 +214,19 @@ test.describe("Quản trị kho văn bản", () => {
     await waitForFaqPublished(page, marker);
 
     await openAdminTab(page, "FAQ");
-    await page.getByLabel("Tìm trong câu hỏi hoặc đáp án").fill(marker);
-    const faqRow = page.getByRole("row").filter({ hasText: doc.question });
+    await page.getByLabel(FAQ_SEARCH_LABEL).fill(marker);
+    // Danh sách FAQ (không phải hàng chờ duyệt phía trên, vốn cũng có câu hỏi này).
+    const faqTable = page.getByTestId("faq-table");
+    const faqRow = faqTable.getByRole("row").filter({ hasText: doc.question });
     await expect(faqRow).toHaveCount(1);
     await expect(faqRow).toContainText(doc.answer);
     await expect(faqRow).toContainText(`QD-${marker}`);
-    await expect(faqRow.getByText("Đang xuất bản")).toBeVisible();
+    // R-19: tự sinh ⇒ CHỜ DUYỆT ở bước 1, chưa phục vụ trả lời.
+    await expect(faqRow.getByText(FAQ_PENDING_LABEL)).toBeVisible();
     await expect(faqRow.getByText("tự sinh")).toBeVisible();
 
     // --- Sửa FAQ (R-28): đổi câu hỏi, giữ nguyên đáp án nên số liệu vẫn khớp nguồn ---
-    await faqRow.getByRole("button", { name: "Sửa", exact: true }).click();
+    await faqRow.getByRole("button", { name: FAQ_EDIT_BUTTON }).click();
     const dialogHeading = page.getByRole("heading", { name: /Sửa FAQ #\d+/ });
     await expect(dialogHeading).toBeVisible();
     // Người sửa phải thấy nguyên văn mục nguồn để đối chiếu trước khi lưu.
@@ -231,12 +245,14 @@ test.describe("Quản trị kho văn bản", () => {
     await page.getByRole("button", { name: "Lưu", exact: true }).click();
 
     await expect(dialogHeading).toHaveCount(0);
-    const editedRow = page.getByRole("row").filter({ hasText: edited });
+    const editedRow = faqTable.getByRole("row").filter({ hasText: edited });
     await expect(editedRow).toHaveCount(1);
     // Thay thế, KHÔNG nối thêm: câu hỏi cũ phải biến mất khỏi bảng.
-    await expect(page.getByRole("row").filter({ hasText: doc.question })).toHaveCount(0);
+    await expect(faqTable.getByRole("row").filter({ hasText: doc.question })).toHaveCount(0);
     // Sửa tay ⇒ origin='manual': lần sinh lại tự động sẽ không ghi đè nữa.
     await expect(editedRow.getByText("sửa tay")).toBeVisible();
+    // Lưu bản sửa đưa FAQ về hàng chờ duyệt — không bao giờ tự xuất bản.
+    await expect(editedRow.getByText(FAQ_PENDING_LABEL)).toBeVisible();
 
     // --- Nhật ký cổng (R-25, R-27): mọi quyết định tự động đều xem được ---
     await openAdminTab(page, "Nhật ký cổng");

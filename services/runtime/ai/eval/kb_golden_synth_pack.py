@@ -40,12 +40,34 @@ from typing import Any, Iterator
 
 import yaml
 
+from .kb_golden_synth_parse import parsed_markdown, source_file
+from .kb_golden_synth_split import cases_filename
+
 #: The fixture directory shipped with the repo (tracked, synthetic only).
 DEFAULT_PACK_DIR = (
     Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "kb_golden_synth"
 )
 
 COLLECTION = "policy"
+
+#: Question SHAPES a pack may measure (T-1 / R-22). A pack that sets ``shape`` on
+#: a case or a retrieval row is a *benchmark* pack: the shape is the bucket its
+#: numbers are reported in (``gate_report``'s ``by_shape``), so a typo would
+#: silently invent a bucket — hence the closed vocabulary, validated on load.
+#: Five are LENGTH buckets from the real chat-log distribution; the rest failed independently of length.
+QUESTION_SHAPES = (
+    "terse", "short", "medium", "long", "narrative",       # length buckets
+    "no_diacritics", "abbreviation", "synonym", "paraphrase",
+    "followup", "excel_row", "cross_topic",
+)
+
+#: R-22 case LABELS — what the corpus can HONESTLY do with the question. This is
+#: what makes a fair false-refusal number possible: a refusal on a
+#: ``content_gap`` / ``out_of_scope`` / ``transactional`` question is correct
+#: behaviour and must never be counted as a retrieval defect (rules.md §7.2).
+#: A shape-carrying case must use one of these as its ``kind``.
+CASE_LABELS = ("answerable", "content_gap", "out_of_scope", "transactional",
+               "needs_clarify", "greeting")
 
 #: Chunk blocks in the composer prompt (``kb_answer_prompt.build_context_block``).
 _CHUNK_RE = re.compile(
@@ -94,6 +116,9 @@ class CaseSpec:
     groups: tuple[str, ...] = ()
     roles: tuple[str, ...] = ()
     departments: tuple[str, ...] = ()
+    #: Benchmark packs only: one of :data:`QUESTION_SHAPES` (empty = not measured
+    #: per shape). When set, ``kind`` must be one of :data:`CASE_LABELS`.
+    shape: str = ""
 
 
 @dataclass(frozen=True)
@@ -106,6 +131,7 @@ class RetrievalSpec:
     scope: str | None = None
     groups: tuple[str, ...] = ()
     roles: tuple[str, ...] = ()
+    shape: str = ""
 
 
 @dataclass(frozen=True)
@@ -147,9 +173,14 @@ def _read(path: Path, key: str) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def load_pack(pack_dir: Path | str = DEFAULT_PACK_DIR) -> Pack:
-    """Parse the fixture directory. Validates every cross-reference by key."""
+def load_pack(pack_dir: Path | str = DEFAULT_PACK_DIR, *, split: str = "") -> Pack:
+    """Parse the fixture directory. Validates every cross-reference by key.
+
+    ``split`` picks WHICH case file is read — ``""``/``"cases"`` = ``cases.yaml``,
+    ``"heldout"`` = ``heldout.yaml``. Scopes and documents are shared by every
+    split on purpose (see :mod:`.kb_golden_synth_split`)."""
     base = Path(pack_dir)
+    cases_path = base / cases_filename(split)
     scopes = tuple(
         ScopeSpec(
             key=str(row["key"]), tenant=str(row["tenant"]),
@@ -162,19 +193,19 @@ def load_pack(pack_dir: Path | str = DEFAULT_PACK_DIR) -> Pack:
     documents = tuple(
         DocSpec(
             key=str(row["key"]), tenant=str(row["tenant"]), title=str(row["title"]),
-            doc_code=str(row["doc_code"]), scopes=_tuple(row["scopes"]),
-            markdown=str(row["markdown"]),
+            doc_code=str(row["doc_code"]), markdown=parsed_markdown(row["markdown"]),
+            scopes=_tuple(row["scopes"]), owner_contact=str(row.get("owner_contact") or ""),
             audience=tuple(row.get("audience") or [{"kind": "all"}]),
-            owner_contact=str(row.get("owner_contact") or ""),
         )
         for row in _read(base / "documents.yaml", "documents")
     )
-    raw_cases = _read(base / "cases.yaml", "cases")
+    raw_cases = _read(cases_path, "cases")
     cases = tuple(
         CaseSpec(
             id=str(row["id"]), kind=str(row["kind"]), tenant=str(row["tenant"]),
             user=str(row["user"]), groups=_tuple(row.get("groups")),
             roles=_tuple(row.get("roles")), departments=_tuple(row.get("departments")),
+            shape=str(row.get("shape") or ""),
             turns=tuple(
                 TurnSpec(question=str(t["question"]),
                          chosen_scope=t.get("chosen_scope") or None,
@@ -184,14 +215,14 @@ def load_pack(pack_dir: Path | str = DEFAULT_PACK_DIR) -> Pack:
         )
         for row in raw_cases
     )
-    cases_doc = yaml.safe_load((base / "cases.yaml").read_text(encoding="utf-8")) or {}
+    cases_doc = yaml.safe_load(cases_path.read_text(encoding="utf-8")) or {}
     retrieval = tuple(
         RetrievalSpec(
             id=str(row["id"]), tenant=str(row["tenant"]), question=str(row["question"]),
             gold_document=str(row["gold"]["document"]),
             gold_contains=str(row["gold"]["contains"]),
             scope=row.get("scope") or None, groups=_tuple(row.get("groups")),
-            roles=_tuple(row.get("roles")),
+            roles=_tuple(row.get("roles")), shape=str(row.get("shape") or ""),
         )
         for row in (cases_doc.get("retrieval") or [])
     )
@@ -213,6 +244,12 @@ def _validate(pack: Pack) -> None:
         if unknown:
             raise ValueError(f"document {doc.key}: unknown scope key(s) {sorted(unknown)}")
     for case in pack.cases:
+        if case.shape and case.shape not in QUESTION_SHAPES:
+            raise ValueError(f"case {case.id}: unknown shape {case.shape!r}")
+        if case.shape and case.kind not in CASE_LABELS:
+            raise ValueError(
+                f"case {case.id}: a shape-carrying case needs kind ∈ {CASE_LABELS}, "
+                f"got {case.kind!r}")
         for index, turn in enumerate(case.turns):
             refs = {turn.chosen_scope} if turn.chosen_scope else set()
             refs |= {turn.expect["scope"]} if turn.expect.get("scope") else set()
@@ -228,6 +265,8 @@ def _validate(pack: Pack) -> None:
     for row in pack.retrieval:
         if row.gold_document not in doc_keys:
             raise ValueError(f"retrieval {row.id}: unknown document key {row.gold_document}")
+        if row.shape and row.shape not in QUESTION_SHAPES:
+            raise ValueError(f"retrieval {row.id}: unknown shape {row.shape!r}")
     if not pack.retrieval:
         raise ValueError("cases.yaml: expected a non-empty 'retrieval:' list")
 
@@ -329,6 +368,7 @@ def seed(conn: Any, pack: Pack) -> Seeded:
             scope_ids=[out.scope_ids[k] for k in doc.scopes],
             audience=[dict(a) for a in doc.audience], doc_code=doc.doc_code,
             owner_contact=doc.owner_contact,
+            **source_file(doc.key, doc.title, doc.markdown),   # TD-0540
         )
         document_id = int(result["document_id"])
         out.document_ids[doc.key] = document_id
@@ -453,7 +493,8 @@ class DeterministicComposer:
 
 
 __all__ = [
-    "COLLECTION", "DEFAULT_PACK_DIR", "CaseSpec", "DeterministicComposer",
-    "DocSpec", "IntentSpec", "Pack", "RetrievalSpec", "ScopeSpec", "Seeded",
-    "TurnSpec", "chunk_with", "chunks_in_prompt", "load_pack", "seed",
+    "CASE_LABELS", "COLLECTION", "DEFAULT_PACK_DIR", "QUESTION_SHAPES",
+    "CaseSpec", "DeterministicComposer", "DocSpec", "IntentSpec", "Pack",
+    "RetrievalSpec", "ScopeSpec", "Seeded", "TurnSpec", "chunk_with",
+    "chunks_in_prompt", "load_pack", "seed",
 ]

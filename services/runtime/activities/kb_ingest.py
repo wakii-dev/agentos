@@ -21,7 +21,6 @@ Flow — every step fails loud, nothing degrades to a silently empty document:
 from __future__ import annotations
 
 import asyncio
-
 import logging
 from datetime import date, datetime
 from typing import Any
@@ -31,7 +30,23 @@ from . import register
 logger = logging.getLogger(__name__)
 
 KB_INGEST_ACTIVITY = "kb_ingest_document"
+#: Compensating activity started by ``KbIngestWorkflow`` when the ingest activity
+#: has exhausted its retries (R-4, TD-0452 (b)). MUST equal
+#: ``kb_ingest_workflow.KB_MARK_INTERRUPTED_ACTIVITY_NAME`` (asserted in tests).
+KB_INGEST_MARK_INTERRUPTED_ACTIVITY = "kb_ingest_mark_interrupted"
 DEFAULT_COLLECTION = "policy"
+
+#: ``error_code`` the compensation writes. No new vocabulary: ``error_code`` is free
+#: TEXT on ``kb_document`` and ``kb_ingest_job`` (no CHECK) and ``failed`` is already
+#: in ``DOC_STATUSES`` + ``INGEST_JOB_STATUSES`` — verified in the stage-0 handoff.
+INGEST_INTERRUPTED_ERROR_CODE = "ingest_interrupted"
+
+#: The ONLY ``kb_document.status`` the compensation may overwrite. Every other value
+#: is terminal and owned by someone who knows more than "the attempt died":
+#: ``ready``/``ocr_review`` are real outcomes, ``incomplete``/``link_only`` carry the
+#: content gate's reason, ``failed`` already records the FIRST cause, and
+#: ``superseded``/``archived`` belong to the supersede rule / an admin.
+INTERRUPTIBLE_DOC_STATUSES = ("processing",)
 
 
 def _as_date(value: Any, field: str) -> date | None:
@@ -112,8 +127,15 @@ async def kb_ingest_document(
                            job_id, exc)
         raise
     _finish_job(ctx, store, tenant_id, job_id,
-                status="duplicate" if result.get("status") == "duplicate" else "ready",
+                status=_job_status_for(str(result.get("status") or "")),
                 document_id=result.get("document_id"))
+
+    # Parse-time quality flags (R-3): pages that show a picture the text layer does
+    # not carry. The document is already in service — this records WHAT could not be
+    # read so an admin sees it on the row, instead of OCR-ing the whole file and
+    # taking it out of service. Best-effort for the same reason as the blocks below.
+    if not result.get("skipped") and result.get("document_id"):
+        _record_parse_flags(ctx, store, int(result["document_id"]), parsed)
 
     # In-document date + date-based supersede (R-27, T-20). Runs AFTER the document is
     # ready and only for a real new row: a duplicate created nothing to order. Failing
@@ -159,15 +181,48 @@ async def kb_ingest_document(
     }
 
 
+def _record_parse_flags(ctx: dict | None, store: Any, document_id: int,
+                        parsed: Any) -> dict[str, Any]:
+    """Persist the parse-time quality flags of ``parsed`` (R-3). Own transaction.
+
+    Must run AFTER ``ingest_document``: ``doc_quality.write_terminal_status`` (inside
+    it) rewrites ``quality_flags`` from the stored content, and this merges the facts
+    only the parser holds on top — see ``doc_quality.record_parse_flags``.
+
+    Best-effort like the two blocks below it: the document is already ``ready`` and
+    retrievable, and an advisory flag must never fail an upload that succeeded. A
+    failure here is logged and the next ingest re-records it (the write is idempotent).
+    """
+    from services.runtime.knowledge.doc_quality import record_parse_flags
+
+    from ._db_uow import activity_connection
+
+    if not getattr(parsed, "image_pages_unread", ()):
+        return {}
+    try:
+        with activity_connection(ctx or {}, store) as conn:
+            flags = record_parse_flags(
+                conn, document_id, image_pages_unread=parsed.image_pages_unread)
+            conn.commit()
+            return flags
+    except Exception as exc:  # noqa: BLE001 — justified: advisory flag, never terminal
+        logger.warning("kb_ingest_document: quality flags skipped for doc=%s (%s: %s)",
+                       document_id, type(exc).__name__, exc)
+        return {}
+
+
 def _apply_dates_and_supersede(ctx: dict | None, store: Any, tenant_id: str,
                                document_id: int) -> dict[str, Any]:
     """Extract the in-document date, store it, then order versions by it (R-27).
 
     Any document retired by the comparison (a peer, or this one when it turns out to
     be the older version) also loses its derived FAQ/facts: gate condition 5 says
-    nothing derived from a document that is not live may be served.
+    nothing derived from a document that is not live may be served. That order-then-
+    retract chain is ONE unit shared with the OCR review gate — the other moment a
+    document becomes live (``supersede_cascade``, TD-0375) — so neither copy of it
+    can drift from the other.
     """
-    from services.runtime.knowledge import faq_lifecycle, supersede
+    from services.runtime.knowledge import supersede, supersede_cascade
     from services.runtime.knowledge.doc_dates import extract_doc_date
 
     from ._db_uow import activity_connection
@@ -186,15 +241,10 @@ def _apply_dates_and_supersede(ctx: dict | None, store: Any, tenant_id: str,
                 supersede.store_doc_date(conn, document_id, doc_date)
                 out["doc_date"] = doc_date.iso
                 out["doc_date_kind"] = doc_date.kind
-            result = supersede.apply_date_supersede(conn, tenant_id, document_id)
+            result = supersede_cascade.apply_date_supersede_cascade(
+                conn, tenant_id, document_id)
             out.update({k: result[k] for k in
                         ("superseded_ids", "self_superseded", "conflict_ids")})
-            for retired in result["superseded_ids"]:
-                faq_lifecycle.retract_for_document(
-                    conn, tenant_id, retired, reason="source_changed")
-            if result["self_superseded"]:
-                faq_lifecycle.retract_for_document(
-                    conn, tenant_id, document_id, reason="source_changed")
             conn.commit()
     except (ValueError, KeyError, TypeError) as exc:
         logger.warning("kb_ingest_document: date supersede skipped for doc=%s (%s: %s)",
@@ -222,6 +272,68 @@ def _apply_doc_relations(ctx: dict | None, store: Any, tenant_id: str,
         logger.warning("kb_ingest_document: doc-relations skipped for doc=%s (%s: %s)",
                        document_id, type(exc).__name__, exc)
         return {}
+
+
+@register(KB_INGEST_MARK_INTERRUPTED_ACTIVITY)
+async def kb_ingest_mark_interrupted(
+    ctx: dict | None = None, *, params: dict | None = None, **fields: Any,
+) -> dict:
+    """Record the terminal state of an ingest that never reached its own ``except``.
+
+    A heartbeat timeout / OOM / SIGKILL kills the attempt from OUTSIDE, so the
+    activity's handler does not run and the row it committed early stays
+    ``processing`` forever: the admin keeps polling and ``kb_reingest`` cannot pick
+    it up either (it accepts ``REINGESTABLE_STATUSES``) — TD-0452 (b).
+    ``KbIngestWorkflow`` runs this once the retries are exhausted.
+
+    Payload: ``tenant_id`` + ``object_key`` (required), ``job_id`` (optional). Writes
+    NOTHING unless the document is still :data:`INTERRUPTIBLE_DOC_STATUSES` or absent
+    — relabelling a real outcome "failed" is the same silent-wrong reversed.
+    """
+    from services.runtime.knowledge import doc_ingest, faq_lifecycle
+    from services.runtime.knowledge.object_keys import validate_kb_object_key
+
+    from ._db_uow import activity_connection
+
+    payload: dict[str, Any] = {**(params or {}), **fields}
+    tenant_id = _resolve_tenant(ctx, payload)
+    object_key = validate_kb_object_key(payload.get("object_key"), tenant_id)
+    job_id = str(payload.get("job_id") or "") or None
+    store = _store_of(ctx)
+
+    with activity_connection(ctx or {}, store) as conn:
+        with conn.cursor() as cur:
+            # Tenant scope from the collection, as in ``_kb_db.document_by_object_key``;
+            # locked before the status is read so a concurrent last-gasp ``mark_ready``
+            # cannot be overwritten.
+            cur.execute(
+                "SELECT d.id, d.status FROM kb_document d "
+                "JOIN kb_collection col ON col.id = d.collection_id "
+                "WHERE d.object_key = %s AND col.tenant_id = %s "
+                "ORDER BY d.id DESC LIMIT 1 FOR UPDATE OF d",
+                (object_key, tenant_id),
+            )
+            row = cur.fetchone()
+        document_id = int(row["id"]) if row else None
+        status = str((row or {}).get("status") or "") or None
+        marked = bool(row) and status in INTERRUPTIBLE_DOC_STATUSES
+        if marked:
+            doc_ingest.mark_failed(conn, int(document_id), INGEST_INTERRUPTED_ERROR_CODE)
+            # R-1: `failed` is not servable ⇒ retract what it derived (one shared rule).
+            faq_lifecycle.sync_for_document(conn, int(document_id), tenant_id=tenant_id)
+        conn.commit()
+    # No row at all ⇒ the attempt died before committing one, so the upload produced
+    # nothing and the job row is the only place that can say so.
+    job_marked = bool(job_id) and (marked or row is None)
+    if job_marked:
+        _finish_job(ctx, store, tenant_id, job_id, status="failed",
+                    document_id=document_id,
+                    error_code=INGEST_INTERRUPTED_ERROR_CODE)
+    logger.warning("kb ingest interrupted tenant=%s key=%s document=%s status=%s "
+                   "document_marked=%s job_marked=%s",
+                   tenant_id, object_key, document_id, status, marked, job_marked)
+    return {"document_id": document_id, "document_status": status,
+            "document_marked": marked, "job_marked": job_marked}
 
 
 def _is_non_retryable(exc: BaseException) -> bool:
@@ -276,6 +388,31 @@ def _finish_job(ctx: dict | None, store: Any, tenant_id: str, job_id: str | None
         conn.commit()
 
 
+def _job_status_for(document_status: str) -> str:
+    """``ingest_document`` result status → the ``kb_ingest_job.status`` to record.
+
+    ``ocr_review`` is **not** a finished upload (R-7): the text exists but a human
+    with ``kb.admin`` must still release it, so the job stays ``processing`` and
+    ``_kb_db.sync_ingest_job`` keeps reconciling against the document until the
+    review lands. Reporting ``ready`` here would tell the admin screen "nạp xong"
+    about text nobody has approved — the same silent-wrong the gate exists to stop.
+
+    The mapping itself is :func:`~services.runtime.knowledge.ingest_job_status.
+    job_status_for`, shared with the READ side so the two cannot drift: when R-8/
+    R-12 added ``incomplete`` this function's own ``everything-else → ready`` line
+    labelled a HELD document "nạp xong" (TD-0402). ``duplicate`` stays here because
+    it is not a document status at all — the ingest created no row, so the job is
+    the only place that outcome exists.
+
+    No new value is minted: ``INGEST_JOB_STATUSES`` (and its CHECK) stay as they are.
+    """
+    from services.runtime.knowledge.ingest_job_status import job_status_for
+
+    if document_status == "duplicate":
+        return "duplicate"
+    return job_status_for(document_status)
+
+
 async def _run_ingest(ctx, store, payload, tenant_id, object_key, filename,
                       effective_from, effective_to):
     from services.runtime.knowledge import metrics as _m
@@ -289,14 +426,35 @@ async def _run_ingest(ctx, store, payload, tenant_id, object_key, filename,
     with _m.measure_ingest("activity"):
         with _m.measure_ingest("fetch"):
             content = download_bytes_from_s3(object_key)
-        with _m.measure_ingest("parse"):
-            parsed = to_markdown(
+        def _parse_blocking():
+            # `tenant_id` is consulted ONLY on the scanned-PDF branch: OCR writes one
+            # page image per page under this document's own `kb/<tenant>/…` prefix, so
+            # without it that branch stays fail-closed and OCR never runs (R-4).
+            return to_markdown(
                 content, filename,
                 str(payload.get("content_type") or payload.get("mime_type") or "") or None,
+                tenant_id=tenant_id,
             )
+
+        # Parse used to be milliseconds of CPU. For a SCANNED pdf it is now minutes of
+        # blocking I/O — render, object-store write and ONE vision call per page
+        # (measured 2026-10-15: 99 s for 8 pages, and `AGENTOS_KB_OCR_MAX_PAGES`
+        # allows 30) — so it gets the SAME treatment as the embed phase below, for the
+        # same two reasons:
+        #   * on the event loop it freezes every other workflow task on the pod (the
+        #     "Workflow task exceeded 10 seconds" failure the comment below records);
+        #   * a thread sends nothing to Temporal, so without a heartbeat the server
+        #     declares the activity dead after `INGEST_HEARTBEAT_TIMEOUT` (2 min) and
+        #     RETRIES it — re-OCR-ing the whole document, up to 3 attempts of model
+        #     spend, for any scan past ~10 pages, which is exactly the per-document
+        #     cost cap R-5 exists to bound.
+        async with heartbeating("kb_ingest", detail={"object_key": object_key,
+                                                     "phase": "parse"}):
+            with _m.measure_ingest("parse"):
+                parsed = await asyncio.to_thread(_parse_blocking)
         ingestor_kwargs = dict(
             collection_name=str(payload.get("collection_name") or DEFAULT_COLLECTION),
-            markdown=parsed.markdown,
+            markdown=parsed.markdown, source_bytes=content,  # bytes ⇒ kb_table (R-1/R-6)
             title=str(payload.get("title") or filename),
             scope_ids=list(payload.get("scope_ids") or []),
             audience=list(payload.get("audience") or []),
@@ -312,6 +470,10 @@ async def _run_ingest(ctx, store, payload, tenant_id, object_key, filename,
             external_id=payload.get("external_id") or None,
             source_uri=str(payload.get("source_uri") or f"s3://{object_key}"),
             metadata={"format": parsed.format_id, "pages": parsed.page_count},
+            # How the Markdown was produced decides the terminal status: OCR text is
+            # parked on `ocr_review` for a human instead of published (R-7). Dropping
+            # this kwarg silently publishes unverified machine-read text.
+            provenance=parsed.provenance,
         )
         def _ingest_blocking() -> dict:
             with activity_connection(ctx or {}, store) as conn:
@@ -331,4 +493,8 @@ async def _run_ingest(ctx, store, payload, tenant_id, object_key, filename,
     return result, parsed
 
 
-__all__ = ["KB_INGEST_ACTIVITY", "kb_ingest_document"]
+__all__ = [
+    "INGEST_INTERRUPTED_ERROR_CODE", "INTERRUPTIBLE_DOC_STATUSES",
+    "KB_INGEST_ACTIVITY", "KB_INGEST_MARK_INTERRUPTED_ACTIVITY",
+    "kb_ingest_document", "kb_ingest_mark_interrupted",
+]

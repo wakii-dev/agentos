@@ -44,7 +44,8 @@ export interface KbSyncError {
 export interface KbSyncRun {
   id: number;
   source_id: number;
-  tenant_id: string;
+  /** Hàng dùng chung (không thuộc chuỗi nào, chỉ đọc). R-21: API không trả `tenant_id`. */
+  shared: boolean;
   status: KbSyncRunStatus;
   trigger: KbSyncTrigger;
   workflow_id: string;
@@ -79,7 +80,8 @@ export interface KbConnectorConfig {
 
 export interface KbSource {
   id: number;
-  tenant_id: string;
+  /** Hàng dùng chung (không thuộc chuỗi nào, chỉ đọc). R-21: API không trả `tenant_id`. */
+  shared: boolean;
   name: string;
   kind: KbSourceKind;
   config: KbConnectorConfig;

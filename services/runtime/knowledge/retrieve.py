@@ -24,6 +24,60 @@ logger = logging.getLogger(__name__)
 _cosine_similarity = cosine_similarity
 
 
+def _embed_query(text: str) -> list[float]:
+    """Embed the search text, NAMING the leg when the embedder is down (R-1).
+
+    The provider fails as a plain ``RuntimeError`` (missing dependency, model/dim
+    mismatch) or as whatever the model library raises — types far too generic for the
+    answer cascade to classify safely. Wrapping it HERE, at the call site that knows
+    what it was doing, is what lets ``ai.kb_turn_outcome.shielding`` end the turn with
+    "hệ thống đang bận" instead of a refusal that reads like a missing document (and
+    files our own outage as a documentation gap).
+
+    The typed failure (:mod:`ai.kb_turn_outcome`, kb-v2-port T-11) is imported on the
+    failure path only, so the happy path never depends on the answer layer; if that
+    import itself fails, the ImportError propagates chained to the embedder's error —
+    still loud, never swallowed.
+    """
+    try:
+        return _embed_text(text, kind="query")
+    except Exception as exc:  # noqa: BLE001 — re-raised, typed, with the leg named
+        from services.runtime.ai.kb_turn_outcome import STAGE_EMBEDDING, InfraFailure
+
+        raise InfraFailure(STAGE_EMBEDDING, exc) from exc
+
+
+def lexical_expansion_for(query: str, *, tenant_id: str) -> str:
+    """Dictionary/synonym wording the LEXICAL leg may ALSO match on — R-7.
+
+    ``kb_query_norm.expand_query`` APPENDS the other wording of every synonym the
+    query contains and never rewrites it (its own contract: "ADDS, never replaces";
+    the result always ``startswith`` the input). Only that ADDED tail belongs to the
+    lexical leg:
+
+    * the VECTOR leg must embed the question the employee actually asked — a tail of
+      dictionary words dilutes the embedding (``test_kb_synonyms`` already warns
+      "an unbounded tail would dilute the vector leg's embedding");
+    * the RERANKER scores "does this passage answer THIS question" — scoring against
+      words nobody typed is scoring the wrong question.
+
+    This is exactly how the entity-expansion path has always worked
+    (``hybrid._expansion_qtext`` → the FTS statement's ``exp_qtext`` bind only); R-7
+    aligns the dictionary path with it instead of widening the query for all three
+    legs at once.
+
+    Returns ``""`` when nothing was added — and also if the append contract ever
+    stops holding, in which case the leg simply matches on the question's own words
+    (pre-R-8 lexical behaviour: a lost widening, never a wrong query).
+    """
+    from services.runtime.ai.kb_query_norm import expand_query
+
+    widened = expand_query(query, tenant_id=tenant_id)
+    if widened == query or not widened.startswith(query):
+        return ""
+    return widened[len(query):].strip()
+
+
 def _cross_encoder_rerank(query: str, chunks: list[dict], top_n: int = 5) -> list[dict]:
     """Re-rank chunks using a keyword-overlap heuristic.
 
@@ -77,7 +131,7 @@ class KnowledgeRetriever:
         """
         from .rls import set_tenant_scope
 
-        query_embedding = _embed_text(query, kind="query")
+        query_embedding = _embed_query(query)
         set_tenant_scope(self.conn, self.tenant_id)  # RLS defense-in-depth (R-03)
 
         backend = self._backend()
@@ -130,19 +184,25 @@ class KnowledgeRetriever:
         vector_score, fts_score, scope_ids}``. Dates are ISO strings (JSON-safe);
         ``score`` is the RRF score; a leg's ``*_rank`` is ``None`` when that leg did
         not return the chunk.
+
+        R-7: ``query`` is embedded and reranked AS GIVEN; the synonym/shorthand
+        dictionary widens the LEXICAL leg only (:func:`lexical_expansion_for`), the
+        same seam the entity expansion uses. Callers therefore pass the employee's
+        normalised question — never a pre-widened one.
         """
         from .hybrid import hybrid_search
         from .rls import set_tenant_scope
 
         if not (query or "").strip():
             return []
-        query_embedding = _embed_text(query, kind="query")
+        query_embedding = _embed_query(query)
         set_tenant_scope(self.conn, self.tenant_id)  # RLS defense-in-depth (R-03)
         return hybrid_search(
             self.conn, tenant_id=self.tenant_id, query_text=query,
             query_vector=query_embedding, groups=groups or [], roles=roles or [],
             scope_ids=scope_ids, collection_name=collection_name,
             top_k=top_k, top_n=top_n,
+            lexical_expansion=lexical_expansion_for(query, tenant_id=self.tenant_id),
         )
 
     def _backend(self):

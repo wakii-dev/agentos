@@ -29,6 +29,7 @@ from typing import Any
 
 from .kb_golden_dialog import THRESHOLDS as DIALOG_THRESHOLDS
 from .kb_golden_report_css import CSS
+from .kb_golden_tiers import cache_tier_card, tier_shares  # noqa: F401 - re-exported
 from .kb_golden_probes import VERDICTS
 
 #: KPI → (label, format, "higher is better"?)
@@ -57,7 +58,11 @@ DIALOG_KPIS: tuple[tuple[str, str, str], ...] = (
     ("frame_rate", "Lượt có câu mở", "pct"),
     ("conversations_with_multiple_openers", "Hội thoại mở >1 lần", "int"),
     ("back_to_back", "Mở/kết lặp liền nhau", "int"),
-    ("body_voice_hard", "Lỗi giọng trong thân", "int"),
+    # OQ-7: the GATED card is the split one; the unsplit count keeps its card
+    # beside it (informational) so a reader sees which leg moved.
+    ("body_voice_hard_excl_third_person", "Lỗi giọng trong thân (trừ ngôi ba)", "int"),
+    ("body_voice_hard", "Lỗi giọng trong thân (gộp, quan sát)", "int"),
+    ("wrong_pronoun_third_person", "\"bạn\" ngôi thứ ba (quan sát)", "int"),
     ("artefact_labels", "Nhãn rác đầu thân", "int"), ("salutation", "Chào hỏi rác", "int"),
     ("repeated_opener_share", "Câu mở trùng nhau", "pct"),
     ("misplaced_empathy", "Đồng cảm sai chỗ", "int"),
@@ -358,6 +363,11 @@ def render(report: dict[str, Any], *, title: str, run_meta: dict[str, Any] | Non
 # ── compare ──────────────────────────────────────────────────────────────────
 
 
+def _cache_tier_card(tiers_a: dict[str, Any], tiers_b: dict[str, Any],
+                     name_a: str, name_b: str) -> str:
+    return cache_tier_card(tiers_a, tiers_b, name_a, name_b, _fmt)
+
+
 def _delta_cell(before: Any, after: Any, kind: str, higher_better: bool) -> str:
     if before is None or after is None:
         return '<td class="n">—</td>'
@@ -372,7 +382,8 @@ def _delta_cell(before: Any, after: Any, kind: str, higher_better: bool) -> str:
 
 
 def render_compare(a: dict[str, Any], b: dict[str, Any], *, name_a: str,
-                   name_b: str) -> str:
+                   name_b: str, tiers_a: dict[str, Any] | None = None,
+                   tiers_b: dict[str, Any] | None = None) -> str:
     rows = []
     for key, label, kind, higher in KPIS:
         before = (a.get("overall") or {}).get(key)
@@ -402,6 +413,7 @@ def render_compare(a: dict[str, Any], b: dict[str, Any], *, name_a: str,
     body = (
         "<h1>So sánh hai lần chạy</h1>"
         f'<p class="sub">{html.escape(name_a)} → {html.escape(name_b)}</p>'
+        f'{_cache_tier_card(tiers_a or {}, tiers_b or {}, name_a, name_b)}'
         f'<h2>Chỉ số tổng</h2><div class="card"><table><thead><tr><th>Chỉ số</th>'
         f'<th class="n">{html.escape(name_a)}</th>'
         f'<th class="n">{html.escape(name_b)}</th>'
@@ -443,7 +455,9 @@ def main(argv: list[str] | None = None) -> int:
         report_b, _ = _load(dir_b)
         out = Path(args.out) if args.out else dir_b / "compare.html"
         out.write_text(render_compare(report_a, report_b, name_a=dir_a.name,
-                                      name_b=dir_b.name), encoding="utf-8")
+                                      name_b=dir_b.name,
+                                      tiers_a=tier_shares(dir_a),
+                                      tiers_b=tier_shares(dir_b)), encoding="utf-8")
         print(str(out))
         return 0
     if not args.run:

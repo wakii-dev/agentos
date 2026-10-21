@@ -57,6 +57,9 @@ class UpdateTenantBody(BaseModel):
     logo: str | None = None
     brand_color: str | None = None
     status: str | None = None
+    # kb-v2-port R-19: read-side parent (child reads the parent's KB documents).
+    # ``""`` clears it; the registry refuses unknown/self/cyclic/too-deep parents (422).
+    parent_slug: str | None = None
 
 
 # ── Public read (switcher list) ──────────────────────────────────────────────
@@ -151,6 +154,12 @@ async def admin_update_tenant(
             step_task="Điền thông tin cần thay đổi.",
             step_task_en="Fill in the fields to change.",
         )
+    before = None
+    if "parent_slug" in fields:
+        try:
+            before = (tenant_registry.get_tenant(slug) or {}).get("parent_slug")
+        except TenantValidationError:
+            before = None  # malformed slug — update_tenant below reports it (422)
     try:
         updated = tenant_registry.update_tenant(slug, **fields)
     except TenantValidationError as exc:
@@ -158,8 +167,8 @@ async def admin_update_tenant(
             "VALIDATION_ERROR",
             detail=str(exc),
             detail_en=str(exc),
-            resolution="Kiểm tra giá trị các trường: slug, status và display_name.",
-            resolution_en="Check the field values: slug, status, and display_name.",
+            resolution="Kiểm tra giá trị các trường: slug, status, display_name và chuỗi cha.",
+            resolution_en="Check the field values: slug, status, display_name and parent.",
             scope="admin_tenants", phase="admin",
             phase_label="Quản lý tenant", phase_label_en="Tenant management",
             step_name="Cập nhật tenant", step_name_en="Update tenant",
@@ -181,8 +190,9 @@ async def admin_update_tenant(
             step_task_en="Find the tenant to update.",
             resource_id=slug,
         )
-    _get_store().audit(
-        event_type="admin.tenant.updated", actor=p.username,
-        payload={"slug": updated["slug"], "fields": sorted(fields.keys())},
-    )
+    payload: dict = {"slug": updated["slug"], "fields": sorted(fields.keys())}
+    if "parent_slug" in fields:
+        # Who may read whose KB changed — record the edge itself, not just the key.
+        payload["parent_slug"] = {"before": before, "after": updated.get("parent_slug")}
+    _get_store().audit(event_type="admin.tenant.updated", actor=p.username, payload=payload)
     return updated

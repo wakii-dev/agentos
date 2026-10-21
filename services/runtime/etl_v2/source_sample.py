@@ -32,6 +32,8 @@ from __future__ import annotations
 
 import datetime as _dt
 
+from services.runtime.etl_v2.source_sample_kb import KB_EXPECTED_ROWS, KB_SAMPLE, vec
+
 _NOW = _dt.datetime(2026, 10, 1, 8, 30, tzinfo=_dt.timezone.utc)
 IN_WINDOW = _NOW - _dt.timedelta(days=3)
 #: Older than the 90-day shift window — the row that must stay in v2.
@@ -115,7 +117,8 @@ SAMPLE: dict[str, list[dict[str, object]]] = {
         {"id": 11, "collection_id": 1, "source_uri": "s3://kb/hr.pdf",
          "content": "Nội dung tài liệu", "hash": "h1", "version": 1,
          "title": "Quy định nghỉ phép", "status": "ready", "doc_code": "HR-01",
-         "object_key": "kb/hr.pdf", "mime_type": "application/pdf",
+         "object_key": "kb/frt/hr.pdf", "mime_type": "application/pdf",
+         "category_id": 11, "allow_download": False, "quality_flags": [],
          "doc_date": _dt.date(2026, 1, 15), "doc_date_kind": "effective",
          # kb_document_doc_date_span_chk (identical in v2 and v3): a doc_date
          # requires both a kind and a non-blank span.
@@ -132,9 +135,10 @@ SAMPLE: dict[str, list[dict[str, object]]] = {
     "kb_chunk": [
         {"id": 31, "document_id": 11, "ord": 0, "text": "Nghỉ phép 12 ngày/năm",
          "metadata": {"page": 1}, "section_path": "1.1", "page_from": 1,
-         "section_id": 21},
+         "section_id": 21, "embedding": vec(31)},
         {"id": 32, "document_id": 11, "ord": 1, "text": "Nghỉ không lương",
-         "metadata": {}, "section_path": "1.2", "page_from": 2, "section_id": 21},
+         "metadata": {}, "section_path": "1.2", "page_from": 2, "section_id": 21,
+         "embedding": vec(32)},
     ],
     "kb_faq": [
         {"id": 41, "tenant_id": "frt", "question": "Nghỉ phép bao nhiêu ngày?",
@@ -142,7 +146,8 @@ SAMPLE: dict[str, list[dict[str, object]]] = {
          "section_id": 21, "section_path": "1.1", "origin": "manual",
          "status": "published", "published_by": "hr.lead", "published_at": _NOW,
          "paraphrases": [], "needs_review": False, "revision": 1,
-         "created_at": _NOW, "updated_at": _NOW},
+         "approval_stage_id": 1, "source_unanswered_id": 51, "section_ord": 0,
+         "embedding": vec(41), "created_at": _NOW, "updated_at": _NOW},
     ],
     "runs": [
         {"run_id": "run-in", "workflow_id": "wf-1", "workflow_version": "1.2.0",
@@ -173,6 +178,8 @@ SAMPLE: dict[str, list[dict[str, object]]] = {
     ],
 }
 
+SAMPLE.update(KB_SAMPLE)  # kb-v2-port: v2-only KB data (source_sample_kb)
+
 #: Rows the ETL must move, per entity, given :data:`SAMPLE` and a 90-day window.
 #: Written out rather than computed so a change in behaviour has to be acknowledged
 #: here (and reviewed) instead of silently re-deriving its own expectation.
@@ -197,7 +204,8 @@ EXPECTED_DESTINATION_ROWS: dict[str, int] = {
     # v3-v2-parity P-5: 5.290 applicability · 2.187 facts … reconciled), not here.
     "kb_scope": 0, "kb_entity_type": 0, "kb_attribute_registry": 0, "kb_entity": 0,
     "kb_applicability": 0, "kb_fact": 0, "kb_relation": 0, "kb_conflict": 0,
-    "kb_faq_revision": 0, "kb_faq_feedback": 0, "kb_intent_example": 0,
+    "kb_faq_revision": 0, "kb_faq_feedback": 0, "kb_intent_example": 1,
+    **KB_EXPECTED_ROWS,
     "runs": 1,                      # the 200-day-old shift stays in v2
     "run_steps": 2,                 # its step stays with it
 }

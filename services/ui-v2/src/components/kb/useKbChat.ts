@@ -78,15 +78,23 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
   const [scopeTouched, setScopeTouched] = useState(false);
 
   /**
-   * Lịch sử hội thoại phân trang theo con trỏ (api-contract §3). GIỮ NGUYÊN
-   * queryKey `["kb","conversations"]` để `invalidateQueries` sau mỗi lượt vẫn
-   * nạp lại — react-query nạp lại TỪNG trang đã tải (trang đầu trước), nên hội
-   * thoại vừa trả lời nhảy lên đầu mà không mất các trang đã bấm "Xem thêm".
-   * `next_cursor === null` ⇒ `undefined` ⇒ `hasNextPage === false` (hết).
+   * Lịch sử hội thoại phân trang theo con trỏ (api-contract §3). GIỮ NGUYÊN tiền
+   * tố queryKey `["kb","conversations"]` để `invalidateQueries` sau mỗi lượt vẫn
+   * nạp lại (react-query khớp theo TIỀN TỐ) — react-query nạp lại TỪNG trang đã
+   * tải (trang đầu trước), nên hội thoại vừa trả lời nhảy lên đầu mà không mất
+   * các trang đã bấm "Xem thêm". `next_cursor === null` ⇒ `undefined` ⇒
+   * `hasNextPage === false` (hết).
+   *
+   * R-28: `q` nằm TRONG queryKey — đổi từ khoá là một tập kết quả KHÁC, nên phải
+   * đi lại từ trang 1. Giữ con trỏ cũ sẽ định vị vào giữa tập đã lọc khác (`q`
+   * không được mã hoá trong cursor — handoff 2-I §3.3), và `q` được gửi lại cùng
+   * MỌI trang vì nó là điều kiện WHERE.
    */
+  const [conversationQuery, setConversationQuery] = useState("");
   const conversations = useInfiniteQuery({
-    queryKey: ["kb", "conversations"],
-    queryFn: ({ pageParam }) => kbApi.listConversations({ cursor: pageParam }),
+    queryKey: ["kb", "conversations", conversationQuery],
+    queryFn: ({ pageParam }) =>
+      kbApi.listConversations({ cursor: pageParam, q: conversationQuery || null }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
@@ -304,6 +312,7 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
   return {
     conversations, conversationItems, detail, messages, detailScope, myScopes,
     live, streamError, activeScope,
+    conversationQuery, searchConversations: setConversationQuery,
     send, resendWithScope, resendWithSection, resendWithIntent, stop, chooseScope,
   };
 }

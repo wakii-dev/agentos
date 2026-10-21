@@ -1,29 +1,29 @@
 """Deterministic verifier for a composed KB answer (ADR-0050 §2; spec D-8, R-06).
 
 Reliability must come from validation, not from a prompt that asks nicely
-(rules.md §0). Every T2 answer therefore passes four checks, all of them
-decidable without a model:
-
-1. **At least one citation marker** ``[c:<chunk_id>]``.
-2. **Every cited id is in the retrieved set of THIS turn.** A plausible-looking
-   id the model invented, or one left over from an earlier turn, fails.
-3. **Every numeric/date claim appears in the cited passages.** Claims are
-   extracted with the SAME extractor on both sides
-   (:func:`services.runtime.ai.eval.grounding.extract_atomic_claims`) and
-   normalised identically, so "1.500.000" in the answer matches "1500000" in the
-   source and "15" never matches a source that only says "12".
-4. **No redaction sentinel survived.** A leftover «NAME_1» means unredact could
-   not restore a masked value — the text is unsafe to show or persist.
+(rules.md §0). Every T2 answer therefore passes these checks, all decidable
+without a model: (1) at least one citation marker ``[c:<chunk_id>]``; (2) every
+cited id is in the retrieved set of THIS turn (an invented or stale id fails);
+(3) every numeric/date claim traces to a legal source — a cited passage, or a
+tool result of this turn (R-8), compared through the one claim vocabulary in
+:mod:`kb_number_grounding`; (4) no redaction sentinel survived (a leftover
+«NAME_1» means unredact could not restore a masked value, so the text is unsafe
+to show or persist); (5) every content sentence carries a marker (R-6 / T-5).
 
 A failure is NOT a crash: the caller swaps the whole reply for the standard
-refusal and records ``verdict='verify_failed'`` (ADR-0050 §3/§4).
+refusal and records ``verdict='verify_failed'`` (ADR-0050 §3/§4). R-7 added
+:attr:`VerifyResult.offending` — WHERE each failure is, so the caller can prune a
+claim instead of discarding the answer. Information only, no assertion relaxed:
+this module stays the only place that decides ``ok``.
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
+from . import kb_number_grounding as numbers
 from .kb_answer_prompt import NO_ANSWER_TOKEN
 from .kb_persona import PERSONA_FRAME_LINES
 
@@ -44,10 +44,6 @@ _SENTINEL_RE = re.compile(r"«[A-Z]+_\d+»")
 #: redactor's own (NAME/PHONE/EMAIL/TAXID/CCCD/INV/…): upper-case word + _digits.
 _BARE_SENTINEL_RE = re.compile(r"(?<![A-Za-z0-9_])(?:NAME|PHONE|EMAIL|TAXID|CCCD|INV|PHONE_NUMBER|EMAIL_ADDRESS|CREDIT_CARD|BANK|ADDR)_\d+(?![A-Za-z0-9_])")
 
-#: Vietnamese grouped-thousands form (1.500.000) → dotless, so both sides of the
-#: comparison normalise to the same token.
-_GROUPED_RE = re.compile(r"^\d{1,3}(?:\.\d{3})+$")
-
 REASON_NO_MARKER = "no_citation_marker"
 REASON_UNKNOWN_CITATION = "citation_not_retrieved"
 REASON_UNGROUNDED_CLAIM = "claim_not_in_cited_chunk"
@@ -57,15 +53,26 @@ REASON_LEFTOVER_SENTINEL = "redaction_sentinel_leftover"
 #: prose that must not be shown.
 REASON_UNCITED_SENTENCE = "uncited_content_sentence"
 
+#: R-7 (1) — WHERE a failure is. Defined in the claim layer (locating a claim is
+#: that module's job) and re-exported, so consumers import it from the verifier.
+Offence = numbers.Offence
+UNLOCATED = numbers.UNLOCATED
+
 
 @dataclass(frozen=True)
 class VerifyResult:
-    """Outcome of the gate. ``ok`` false ⇒ the answer MUST NOT be shown."""
+    """Outcome of the gate. ``ok`` false ⇒ the answer MUST NOT be shown.
+
+    ``offending`` carries EVERY offence of the reason that decided the verdict
+    (R-7 (1)) and defaults to ``()`` so the three pre-R-7 consumers are unchanged.
+    It widens the INFORMATION only: ``ok``/``reason``/``detail`` are byte-for-byte
+    what they were."""
 
     ok: bool
     reason: str = ""
     cited_ids: tuple[int, ...] = ()
     detail: tuple[str, ...] = field(default=())
+    offending: tuple[Offence, ...] = ()
 
 
 def parse_markers(text: str) -> list[int]:
@@ -162,26 +169,10 @@ class DeltaFilter:
         return out
 
 
-def _normalize_claim(value: str) -> str:
-    """Canonical form of one claim token: drop the ``%``/rank decoration and the
-    Vietnamese thousands dots so the two sides compare on the digits."""
-    token = (value or "").strip().lower()
-    if token.startswith("top-"):
-        token = token[4:]
-    token = token.rstrip("%")
-    if _GROUPED_RE.match(token):
-        token = token.replace(".", "")
-    return token
-
-
-def _claim_set(text: str) -> set[str]:
-    from .eval.grounding import extract_atomic_claims
-
-    return {
-        _normalize_claim(claim.value)
-        for claim in extract_atomic_claims(text or "")
-        if _normalize_claim(claim.value)
-    }
+# Pre-R-8 private names, kept because two test modules import them directly; the
+# definitions now live in :mod:`kb_number_grounding` (ONE claim vocabulary).
+_claim_set = numbers.claim_set
+_strip_list_ordinals = numbers.strip_list_ordinals
 
 
 # ── per-sentence citation (R-6 / T-5) ────────────────────────────────────────
@@ -255,103 +246,111 @@ def _is_list_lead_in(line: str, following: list[str],
     return figures <= (allowed | grounded)
 
 
-def _first_uncited_sentence(
+def content_sentences(
     text: str, by_id: dict[int, dict[str, Any]] | None = None,
-) -> str | None:
-    """First content sentence lacking a ``[c:id]`` marker, or ``None`` if every
-    content sentence is cited (R-6 / T-5).
+) -> Iterator[tuple[int, int, str, bool]]:
+    """``(line_index, sentence_index, sentence, cited)`` for every CONTENT sentence.
 
-    A whole line — or a split sentence — that EXACTLY matches a closed persona
-    frame line (:data:`~services.runtime.ai.kb_persona.PERSONA_FRAME_LINES`) is
-    exempt: those openers/closers state no fact. A model-invented opener is NOT in
-    that closed list, so an added un-cited commentary line still fails.
-
-    ``by_id`` (this turn's hits) lets a lead-in state a figure proven in its own
-    block's chunks; omitted, it may state only the item count.
-
-    Marker placement is tolerated both ways: a marker INSIDE the sentence
-    ("…năm [c:1].") and the trailing convention ("…năm. [c:1] …") where the marker
-    opens the NEXT fragment both count as citing the sentence — otherwise a
-    perfectly-cited answer would false-fail on punctuation spacing alone."""
+    The ONE walk behind both the per-sentence rule and R-7's claim graph, so a node
+    the graph reasons about is exactly a sentence the verifier judges. NOT yielded:
+    blank lines; lines/sentences EXACTLY matching a closed persona frame line
+    (:data:`~kb_persona.PERSONA_FRAME_LINES` — they state no fact, while a
+    model-invented opener is not in that closed list and still fails); list lead-ins
+    (:func:`_is_list_lead_in`); fragments with no real word (a bare number, a lone
+    marker, a bullet glyph). ``cited`` tolerates marker placement both ways — inside
+    the sentence ("…năm [c:1].") and the trailing convention ("…năm. [c:1] …") —
+    else a well-cited answer false-fails on spacing alone."""
     lines = [ln for ln in _LINE_SPLIT_RE.split(text or "") if ln.strip()]
     for idx, line in enumerate(lines):
-        if not line.strip() or line.strip() in PERSONA_FRAME_LINES:
+        if line.strip() in PERSONA_FRAME_LINES:
             continue
         if _is_list_lead_in(line, lines[idx + 1:], by_id):
             continue
         sentences = split_sentences(line)
         for i, sentence in enumerate(sentences):
             s = sentence.strip()
-            if not s or s in PERSONA_FRAME_LINES:
-                continue
-            if not _HAS_WORDS_RE.search(s):
-                continue  # pure number / marker / punctuation — not a claim
-            if CITATION_RE.search(s):
+            if not s or s in PERSONA_FRAME_LINES or not _HAS_WORDS_RE.search(s):
                 continue
             if i == len(sentences) - 1 and _is_list_lead_in(s, lines[idx + 1:], by_id):
                 continue  # "… [c:1]. Cụ thể như sau:" — lead-in closing a cited line
-            # Trailing-marker convention: the citation opens the NEXT fragment.
             nxt = sentences[i + 1].lstrip() if i + 1 < len(sentences) else ""
-            if nxt.startswith("[") and CITATION_RE.match(nxt):
-                continue
-            return s
-    return None
+            cited = bool(CITATION_RE.search(s)) or bool(
+                nxt.startswith("[") and CITATION_RE.match(nxt))
+            yield idx, i, s, cited
 
 
-#: A list ordinal at line start ("1.", "2)", "**3." in a bold heading) is layout,
-#: not a policy figure — counting it as a claim rejected well-cited numbered lists.
-_LIST_ORDINAL_RE = re.compile(r"(?m)^(\s*(?:[*_]{1,2})?)\d{1,2}[.)](?=\s)")
+def first_uncited_sentence(text: str,
+                           by_id: dict[int, dict[str, Any]] | None = None) -> str | None:
+    """First content sentence lacking a ``[c:id]`` marker, or ``None`` when every
+    content sentence is cited (R-6 / T-5). See :func:`content_sentences`."""
+    return next((s for _l, _i, s, cited in content_sentences(text, by_id)
+                 if not cited), None)
 
 
-def _strip_list_ordinals(text: str) -> str:
-    return _LIST_ORDINAL_RE.sub(r"\1", text or "")
+_first_uncited_sentence = first_uncited_sentence  # pre-R-10 name, still imported
 
 
-def verify_answer(
-    text: str, hits: Sequence[dict[str, Any]],
-) -> VerifyResult:
+def uncited_offences(
+    text: str, by_id: dict[int, dict[str, Any]] | None = None,
+) -> tuple[Offence, ...]:
+    """EVERY uncited content sentence of ``text``, located (R-7 (1))."""
+    return numbers.uncited_offences(list(content_sentences(text, by_id)))
+
+
+def verify_answer(text: str, hits: Sequence[dict[str, Any]], *,
+                  tool_numbers: Sequence[numbers.ToolNumber] = ()) -> VerifyResult:
     """Run the deterministic checks over a composed answer.
 
-    ``hits`` is the retrieved set of THIS turn (``KnowledgeRetriever.search``
-    output); only the chunks the answer actually cites are used as the grounding
-    corpus, so citing a weakly-related chunk cannot launder a number that lives
-    in a different one.
-    """
+    ``hits`` is the retrieved set of THIS turn; only the chunks the answer actually
+    cites are the grounding corpus, so citing a weakly-related chunk cannot launder
+    a number living in a different one. ``tool_numbers`` are the values the R-6
+    tools produced for this turn (:func:`kb_number_grounding.from_turn`) — R-8's
+    second legal source of a figure, and empty for every turn that ran no plan,
+    which is why adding it changed no existing verdict."""
     answer = text or ""
     if _SENTINEL_RE.search(answer) or _BARE_SENTINEL_RE.search(answer):
+        leftover = tuple(sorted(set(_SENTINEL_RE.findall(answer))
+                                | set(_BARE_SENTINEL_RE.findall(answer))))
         return VerifyResult(
-            False, REASON_LEFTOVER_SENTINEL,
-            detail=tuple(sorted(set(_SENTINEL_RE.findall(answer))
-                                | set(_BARE_SENTINEL_RE.findall(answer)))),
+            False, REASON_LEFTOVER_SENTINEL, detail=leftover,
+            offending=numbers.unlocated_offences(REASON_LEFTOVER_SENTINEL, leftover),
         )
     cited = parse_markers(answer)
     if not cited:
-        return VerifyResult(False, REASON_NO_MARKER)
+        return VerifyResult(
+            False, REASON_NO_MARKER,
+            offending=numbers.unlocated_offences(REASON_NO_MARKER, ("",)))
     by_id = {int(hit["chunk_id"]): hit for hit in hits if hit.get("chunk_id") is not None}
     unknown = [cid for cid in cited if cid not in by_id]
     if unknown:
         return VerifyResult(
             False, REASON_UNKNOWN_CITATION, cited_ids=tuple(cited),
             detail=tuple(str(cid) for cid in unknown),
+            offending=numbers.unlocated_offences(
+                REASON_UNKNOWN_CITATION, [str(c) for c in unknown]),
         )
     source = " \n ".join(str(by_id[cid].get("text") or "") for cid in cited)
-    grounded = _claim_set(source)
     # Markers themselves are numeric; strip them before claim extraction or every
-    # chunk id would be read as a claim about the policy.
-    ungrounded = sorted(_claim_set(_strip_list_ordinals(strip_markers(answer))) - grounded)
+    # chunk id would be read as a claim about the policy. R-8 owns the comparison.
+    ungrounded = numbers.ungrounded_numbers(strip_markers(answer), source,
+                                            tool_numbers=tool_numbers)
     if ungrounded:
         return VerifyResult(
             False, REASON_UNGROUNDED_CLAIM, cited_ids=tuple(cited),
             detail=tuple(ungrounded),
+            offending=numbers.claim_offences(
+                list(content_sentences(answer, by_id)), ungrounded,
+                REASON_UNGROUNDED_CLAIM),
         )
     # R-6 / T-5: every content sentence must be cited; only closed-list persona
     # opener/closer lines are exempt. Catches an added un-cited commentary sentence
     # that carries no number (so the grounded-claim check above would miss it).
-    uncited = _first_uncited_sentence(answer, by_id)
+    uncited = first_uncited_sentence(answer, by_id)
     if uncited is not None:
         return VerifyResult(
             False, REASON_UNCITED_SENTENCE, cited_ids=tuple(cited),
             detail=(uncited[:160],),
+            offending=uncited_offences(answer, by_id),
         )
     return VerifyResult(True, "", cited_ids=tuple(cited))
 
@@ -494,7 +493,8 @@ def count_content_sentences(text: str) -> int:
 __all__ = [
     "CITATION_RE", "REASON_LEFTOVER_SENTINEL", "REASON_NO_MARKER",
     "REASON_UNCITED_SENTENCE", "REASON_UNGROUNDED_CLAIM", "REASON_UNKNOWN_CITATION",
-    "DeltaFilter", "VerifyResult", "count_content_sentences", "parse_markers",
+    "UNLOCATED", "DeltaFilter", "Offence", "VerifyResult", "content_sentences",
+    "count_content_sentences", "parse_markers", "first_uncited_sentence",
     "split_sentences", "stable_boundary", "strip_markers", "to_display_text",
-    "verify_answer",
+    "uncited_offences", "verify_answer",
 ]

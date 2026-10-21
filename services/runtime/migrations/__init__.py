@@ -117,6 +117,28 @@ from .unattributed_worker import apply_postgres as _apply_unattributed_worker_po
 from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
 from ._steps_platform import _apply_device_layer_postgres
+# kb-v2-port T-2 (R-19, R-26): the v2 KB schema waves, in v2 order (see _apply_all).
+from .kb_shorthand import apply_postgres as _apply_kb_shorthand_postgres
+from .kb_feedback_wave import apply_postgres as _apply_kb_feedback_wave_postgres
+from .kb_quality_wave2 import apply_postgres as _apply_kb_quality_wave2_postgres
+from .kb_harness_hardening import apply_postgres as _apply_kb_harness_hardening_postgres
+from .kb_table import apply_postgres as _apply_kb_table_postgres
+from .kb_intent_folded import apply_postgres as _apply_kb_intent_folded_postgres
+from .kb_governance_wave3 import apply_postgres as _apply_kb_governance_wave3_postgres
+from .kb_governance_wave4 import apply_postgres as _apply_kb_governance_wave4_postgres
+from .kb_faq_delete_wave4 import apply_postgres as _apply_kb_faq_delete_wave4_postgres
+from .kb_shorthand_group import apply_postgres as _apply_kb_shorthand_group_postgres
+from .kb_category_wave4 import apply_postgres as _apply_kb_category_wave4_postgres
+from .kb_chunk_status import apply_postgres as _apply_kb_chunk_status_postgres
+from .kb_retire_status import apply_postgres as _apply_kb_retire_status_postgres
+# Post-migrate schema canary (split out for the 500-LOC budget; re-exported so ``apply``
+# resolves it through THIS namespace and tests can monkeypatch it).
+from ._schema_assert import (  # noqa: F401  (package surface)
+    FORBIDDEN_COLUMNS,
+    REQUIRED_COLUMNS,
+    REQUIRED_TABLES,
+    assert_required_schema,
+)
 
 # Fixed key for the migration advisory lock ("AGOP"). Serializes DDL across
 # replicas so concurrent pod boots don't deadlock.
@@ -185,107 +207,6 @@ def apply(conn, *, lock_wait_seconds: int = 120) -> None:
             conn.commit()
         except Exception:  # noqa: BLE001 - unlock best-effort; session close also frees it
             pass
-
-
-REQUIRED_COLUMNS = (
-    ("sessions", "target_source"),
-    ("sessions", "success_pattern"),
-    ("sessions", "source_system"),
-    ("session_remediations", "legacy_reconciled_at"),
-    # v3 core invariants worth asserting by column, because their ABSENCE is the
-    # exact class of bug this guard exists for:
-    #   * a run that is not pinned to a workflow version (SDD ch.1.9), and
-    #   * a worker that still carries a skill type on the roster row — the column
-    #     OQ-22 / ADR-0058 §6 removed. A stray ``workers.archetype`` would mean a
-    #     v2-shaped CREATE won the race, so it is asserted ABSENT below.
-    ("runs", "workflow_version_id"),
-    ("run_steps", "edge_job_id"),
-    ("worker_invocations", "tenant_id"),
-)
-# Columns that must NOT exist. ``workers.archetype`` is the canary for "a v2-shaped
-# table was created instead of the v3 one".
-FORBIDDEN_COLUMNS = (
-    ("workers", "archetype"),
-)
-REQUIRED_TABLES = (
-    "session_remediations", "portal_catalog", "reconciliation_projections",
-    "reconciliation_projection_revisions", "unverified_questions",
-    "unverified_resolutions", "unverified_answers", "resolution_dispatch_outbox",
-    "resolution_step_attempts",
-    # ── agentos_core (the digital workforce) ──────────────────────────────────
-    "org_units", "job_roles", "workers", "worker_capabilities",
-    "worker_invocations", "skill_types", "skills", "skill_versions",
-    "skill_recordings", "skill_recording_versions", "workflows",
-    "workflow_versions", "workflow_schedules", "runs", "run_steps", "issues",
-    "upgrade_proposals", "edge_devices", "edge_pairings", "edge_jobs",
-    "edge_device_denylist", "edge_policy_packs",
-    # spec v3-teach-byot O-3/O-4 — the worker roster.
-    "worker_members", "worker_service_grants",
-)
-
-
-def assert_required_schema(conn) -> None:
-    """Fail loud if a step reported success while leaving the schema incomplete.
-
-    Historically ~twenty migration steps wrapped their DDL in ``EXCEPTION WHEN others THEN
-    NULL``. A 2026-07-27 audit proved what that enabled: under a lock timeout the ALTER
-    failed, the exception was swallowed, the migration exited 0 — and the application then
-    blocked every run and raised on every session write, behind a green deploy. TD-0122 has
-    since narrowed every guard to its specific expected exception (duplicate_column /
-    duplicate_object / undefined_table / undefined_column / invalid_text_representation), so
-    a lock-timeout or any other unexpected error now PROPAGATES instead of being swallowed.
-    This assertion remains as defense-in-depth: it makes the CLASS of failure impossible for
-    the objects the running code actually depends on, whichever step was supposed to create
-    them — and catches a future guard regression.
-
-    Resolution is SEARCH-PATH EXACT (``to_regclass`` + ``pg_attribute``), deliberately not
-    ``information_schema`` filtered by name alone: an unqualified ``information_schema``
-    lookup matches a same-named leftover in ANY schema, so a stray ``legacy.sessions``
-    would have satisfied the guard while ``public.sessions`` was still missing the column
-    the application reads — the guard passing while the app breaks (verified on real
-    PostgreSQL, senior review 2026-07-27). ``to_regclass`` resolves exactly the relation
-    the application's own unqualified SQL will hit, and returns NULL instead of raising
-    when nothing matches.
-    """
-    missing: list[str] = []
-    unexpected: list[str] = []
-    with conn.cursor() as cur:
-        for table, column in REQUIRED_COLUMNS:
-            cur.execute(
-                "SELECT 1 FROM pg_attribute "
-                "WHERE attrelid = to_regclass(%s) AND attname = %s "
-                "AND attnum > 0 AND NOT attisdropped",
-                (table, column),
-            )
-            if cur.fetchone() is None:
-                missing.append(f"{table}.{column}")
-        for table in REQUIRED_TABLES:
-            cur.execute("SELECT 1 WHERE to_regclass(%s) IS NOT NULL", (table,))
-            if cur.fetchone() is None:
-                missing.append(table)
-        for table, column in FORBIDDEN_COLUMNS:
-            cur.execute(
-                "SELECT 1 FROM pg_attribute "
-                "WHERE attrelid = to_regclass(%s) AND attname = %s "
-                "AND attnum > 0 AND NOT attisdropped",
-                (table, column),
-            )
-            if cur.fetchone() is not None:
-                unexpected.append(f"{table}.{column}")
-    if missing or unexpected:
-        detail = []
-        if missing:
-            detail.append("missing: " + ", ".join(sorted(missing)))
-        if unexpected:
-            detail.append(
-                "present but removed in v3 (a v2-shaped CREATE won): "
-                + ", ".join(sorted(unexpected))
-            )
-        raise RuntimeError(
-            "migrations reported success but the schema is wrong — "
-            + "; ".join(detail)
-            + " — refusing to let a swallowed DDL failure pass as a green deploy"
-        )
 
 
 def record_version(conn, version: str, applied_by: str = "") -> None:
@@ -495,3 +416,44 @@ def _apply_all(conn) -> None:
     # v3-teach-byot O-7: every published workflow has an owning digital worker
     # (registered, not one-shot: seeds can land ownerless rows; idempotent no-op).
     _apply_workflow_owner_backfill_postgres(conn)
+    # ── kb-v2-port T-2 (R-26): the v2 KB schema waves, in v2 order ───────────
+    # Each module's docstring carries its object inventory; only ORDERING lives here.
+    # All gate lock-free (``schema_complete``) and self-skip without the KB layer
+    # (no pgvector), except the parts that need no KB table (kb_shorthand,
+    # kb_category, kb_approval_stage, kb_category_suggestion), which always apply.
+    # v3 creates the FINAL shape: every widened CHECK has ONE writer
+    # (``_kb_vocab.FINAL_CHECKS``) and the per-chain approval keys are created final.
+    # AFTER the KB layer (FKs to kb_document/kb_faq/kb_section/…), rbac_permissions
+    # (wave 2 converges kb.* rows) and tenants.
+    #   * kb_shorthand — chat-shorthand dictionary as DATA (+ shared seed).
+    _apply_kb_shorthand_postgres(conn)
+    #   * kb_feedback_wave — kb_category (+ seed), Δ columns on kb_document/kb_faq/
+    #     kb_message, kb_shorthand.kind; ONE writer of kb_faq(_revision)_status_chk and
+    #     kb_gate_log_decision_chk (final vocabularies).
+    _apply_kb_feedback_wave_postgres(conn)
+    #   * kb_quality_wave2 — kb_approval_stage (final shape + seed chain), Δ columns,
+    #     section FKs ON DELETE SET NULL, ONE writer of kb_message_outcome_chk.
+    _apply_kb_quality_wave2_postgres(conn)
+    #   * kb_harness_hardening — kb_faq_variant (+HNSW), near-dup flags, kb_message
+    #     category/department_codes; ONE replacement of kb_message_verdict_check.
+    _apply_kb_harness_hardening_postgres(conn)
+    #   * kb_table — kb_table/kb_table_row; ONE replacement of the inline
+    #     kb_applicability subject_kind CHECK (admits 'table').
+    _apply_kb_table_postgres(conn)
+    #   * kb_intent_folded — kb_intent_example.text_folded (GENERATED) +
+    #     embedding_folded + partial HNSW.
+    _apply_kb_intent_folded_postgres(conn)
+    #   * kb_governance_wave3 — role-id + sod_mode CHECKs, kb_category owner columns.
+    _apply_kb_governance_wave3_postgres(conn)
+    #   * kb_governance_wave4 / kb_faq_delete_wave4 — VERIFY (no DDL) that the single
+    #     writer admitted their verbs; fail loud otherwise.
+    _apply_kb_governance_wave4_postgres(conn)
+    _apply_kb_faq_delete_wave4_postgres(conn)
+    #   * kb_shorthand_group — kb_shorthand.group_id + per-tenant synonym components.
+    _apply_kb_shorthand_group_postgres(conn)
+    #   * kb_category_wave4 — kb_category_suggestion (HITL verdict counter).
+    _apply_kb_category_wave4_postgres(conn)
+    #   * kb_chunk_status — kb_chunk.status soft-retire (AD-S4-3, ETL --retire-missing).
+    _apply_kb_chunk_status_postgres(conn)
+    #   * kb_retire_status — status soft-retire on section/audience/intent/conflict (AD-S4-5).
+    _apply_kb_retire_status_postgres(conn)

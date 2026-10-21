@@ -42,7 +42,7 @@ from services.runtime._csv_io_xlsx import (  # noqa: F401
     _parse_meta_xml,
     _resolve_sheet_xml_path,
     _xlsx_opener,
-    read_merged_ranges,
+    open_workbook, read_merged_ranges,
     read_row_styles,
 )
 from services.runtime._csv_io_values import columns_with_values

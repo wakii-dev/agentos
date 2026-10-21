@@ -109,3 +109,13 @@ def register_builtin_tools(registry: ToolRegistry | None = None) -> None:
     from services.runtime.knowledge.search_tool import knowledge_search_descriptor
 
     reg.register(knowledge_search_descriptor())
+
+    # 5. tbl_describe / tbl_lookup / tbl_date_span / tbl_rate_total — the four GENERIC
+    # rate-table tools (kb-v2-port R-3; v2 spec kb-harness-wave-3 R-6). All read-only,
+    # low/L0, no HITL. Declared HERE so /tools, /mcp and the tool_catalog seed pick them
+    # up through this single registration path; the descriptors + handlers live next to
+    # the ONE kb_table reader (``knowledge.table_verify.served_rows``) in
+    # ``kb_table_tools``.
+    from .kb_table_tools import register_table_tools
+
+    register_table_tools(reg)

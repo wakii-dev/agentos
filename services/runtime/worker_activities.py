@@ -12,6 +12,13 @@ from typing import Any
 
 logger = logging.getLogger("agentos.worker")
 
+# R-4: the memory-heavy KB activities share ONE bounded pool per process.
+from .activity_slots import (  # noqa: E402 — re-exported for callers/tests
+    MEMORY_BOUND_ACTIVITIES,
+    _memory_bounded,
+    _memory_slot,  # noqa: F401 — re-exported (tests read the live limit)
+)
+
 
 def _connect_memory(dsn: str):
     """Open a dict-row psycopg connection for the memory store (test seam).
@@ -202,6 +209,10 @@ def all_activities(name_filter=None, *, store=None) -> list:
     # from config) and runs the migrations in its ctor, so the transient-Postgres
     # window is ridden out HERE — by the time this returns, PG is reachable.
     _store_singleton = store or store_with_retry(store_factory=Store)
+    # kb-v2-port R-23: KB tunables resolve DB override → env seed; the worker has no
+    # ``services.api.app`` to find the store through, so bind it here.
+    from .kb_settings_store import bind_store
+    bind_store(_store_singleton)
     # config-sot-migration P2 / bug B2: load the live registry FROM the DB (SoT),
     # seeding it from the hardcoded rosters if empty. ``seed_and_load_registry`` is
     # ALREADY fail-safe (it catches every DB error internally and falls back to the
@@ -241,6 +252,9 @@ def all_activities(name_filter=None, *, store=None) -> list:
     for name, fn in REGISTRY.items():
         if name_filter is not None and not name_filter(name):
             continue
+        # R-4: the memory-heavy KB activities share ONE bounded pool per process.
+        if name in MEMORY_BOUND_ACTIVITIES:
+            fn = _memory_bounded(name, fn)
         def _make(name=name, fn=fn):
             @activity.defn(name=name)
             async def _wrapped(payload: dict) -> dict:

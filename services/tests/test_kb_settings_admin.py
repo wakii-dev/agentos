@@ -1,0 +1,241 @@
+"""KB settings admin (spec kb-v2-port T-16 / R-23).
+
+Each test is red when its piece is reverted:
+  * the registry holds every non-secret KB key T-3 declared and NONE of the secrets /
+    the L3-gated claim prune;
+  * typed validation is strict (bool ≠ int, "5" ≠ 5, range, enum, pattern);
+  * runtime resolution is DB override → env seed → code default, a corrupt row is
+    never served, and a DB save is visible to the next read without a redeploy;
+  * the admin API: default-DENY, unknown key 400, read-only / out-of-range 422,
+    audit row per write, cross-field refusal (rerank ON without an endpoint).
+"""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from services.api.app import app, get_store
+from services.api.auth import make_dev_token
+from services.runtime import kb_settings_store as kbs
+from services.runtime.admin_settings import (
+    SettingDef, SettingValueError, coerce_setting, parse_setting, serialize_setting,
+)
+from services.runtime.governance_policy_store import PLATFORM_TENANT
+from services.runtime.tenant_config_store import set_value
+
+_ADMIN = "admin.platform"
+_NON_ADMIN = "finance.approver"
+
+_EDITABLE = {
+    "kb.ingest.max_concurrency", "kb.faq.max_per_section", "kb.faq.near_dup_tau",
+    "kb.ocr.enabled", "kb.ocr.dpi", "kb.ocr.max_pages", "kb.ocr.jpeg_quality",
+    "kb.rerank.backend", "kb.rerank.model", "kb.rerank.top_k", "kb.rerank.timeout_s",
+    "kb.rerank.max_doc_chars", "kb.answer.condition_audit",
+    "kb.answer.evidence_gate_decision",
+}
+_READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
+
+
+def _bust() -> None:
+    from services.runtime.sot_cache import invalidate
+    invalidate("tenant_config")
+
+
+@pytest.fixture(autouse=True)
+def _clean(monkeypatch):
+    for d in kbs.KB_SETTINGS:
+        monkeypatch.delenv(d.env_key, raising=False)
+    _bust()
+    yield
+    _bust()
+
+
+@pytest.fixture
+def client():
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def _hdr(user: str) -> dict:
+    return {"Authorization": f"Bearer {make_dev_token(user)}"}
+
+
+def _row(client, key: str) -> dict:
+    rows = client.get("/admin/kb-settings", headers=_hdr(_ADMIN)).json()["settings"]
+    return next(r for r in rows if r["key"] == key)
+
+
+def _audits() -> list[dict]:
+    rows = get_store().list_audit(page_size=200)[0]
+    return [r for r in rows if r.get("event_type") == "admin.kb_setting.set"]
+
+
+# ── registry ────────────────────────────────────────────────────────────────
+
+class TestRegistry:
+    def test_editable_and_read_only_sets(self):
+        assert {d.key for d in kbs.KB_SETTINGS if not d.read_only} == _EDITABLE
+        assert {d.key for d in kbs.KB_SETTINGS if d.read_only} == _READ_ONLY
+
+    def test_secrets_and_claim_prune_are_never_registered(self):
+        envs = {d.env_key for d in kbs.KB_SETTINGS}
+        assert not envs & {"AGENTOS_RERANK_API_KEY", "AGENTOS_KB_CHECK_PASSWORD",
+                           "AGENTOS_KB_CLAIM_PRUNE"}
+
+    def test_every_seed_resolves_without_env(self):
+        for d in kbs.KB_SETTINGS:
+            value = d.seed_resolver()
+            if not d.read_only and d.key != "kb.rerank.model":
+                # the code default must itself be a valid value of its own definition
+                assert coerce_setting(d, value) == value, d.key
+
+    def test_ocr_bounds_match_the_config_ceilings(self):
+        from services.api import config_tunables as ct
+        dpi = kbs.get_setting_def("kb.ocr.dpi")
+        assert (dpi.minimum, dpi.maximum) == (ct.KB_OCR_DPI_MIN, ct.KB_OCR_DPI_MAX)
+        assert kbs.get_setting_def("kb.ocr.jpeg_quality").maximum == ct.KB_OCR_JPEG_QUALITY_MAX
+
+
+# ── typed validation ────────────────────────────────────────────────────────
+
+_INT = SettingDef("x", "X", "int", "g", lambda: 1, minimum=1, maximum=10)
+_FLOAT = SettingDef("y", "Y", "float", "g", lambda: 0.5, minimum=0.0, maximum=1.0,
+                    min_exclusive=True)
+_BOOL = SettingDef("z", "Z", "bool", "g", lambda: True)
+_ENUM = SettingDef("e", "E", "enum", "g", lambda: "off", choices=("off", "vllm"))
+
+
+class TestCoerce:
+    @pytest.mark.parametrize("defn,value", [
+        (_INT, True), (_INT, "5"), (_INT, 2.5), (_INT, 0), (_INT, 11), (_INT, float("nan")),
+        (_FLOAT, 0.0), (_FLOAT, 1.01), (_FLOAT, "0.5"),
+        (_BOOL, 1), (_BOOL, "true"), (_ENUM, "mock"), (_ENUM, 1),
+    ])
+    def test_rejects(self, defn, value):
+        with pytest.raises(SettingValueError):
+            coerce_setting(defn, value)
+
+    def test_accepts_and_round_trips(self):
+        for defn, value in [(_INT, 10), (_INT, 4.0), (_FLOAT, 1), (_BOOL, False),
+                            (_ENUM, " vllm ")]:
+            canon = coerce_setting(defn, value)
+            assert parse_setting(defn, serialize_setting(defn, canon)) == canon
+
+    def test_model_pattern(self):
+        model = kbs.get_setting_def("kb.rerank.model")
+        assert coerce_setting(model, "BAAI/bge-reranker-v2-m3") == "BAAI/bge-reranker-v2-m3"
+        with pytest.raises(SettingValueError):
+            coerce_setting(model, "x; rm -rf /")
+
+
+# ── runtime resolution ──────────────────────────────────────────────────────
+
+class TestEffective:
+    def test_code_default_then_env_then_db(self, monkeypatch):
+        store = get_store()
+        assert kbs.effective("kb.ocr.dpi", store) == 150
+        monkeypatch.setenv("AGENTOS_KB_OCR_DPI", "200")
+        assert kbs.effective("kb.ocr.dpi", store) == 200
+        kbs.set_setting(store, "kb.ocr.dpi", 300)
+        assert kbs.effective("kb.ocr.dpi", store) == 300  # live, no redeploy
+
+    def test_api_process_resolves_the_app_store_without_bind(self):
+        kbs.set_setting(get_store(), "kb.faq.max_per_section", 7)
+        assert kbs.effective("kb.faq.max_per_section") == 7
+
+    def test_corrupt_row_is_never_served(self, client):
+        set_value(get_store(), PLATFORM_TENANT, "kb.ocr.dpi", "9999")
+        assert kbs.effective("kb.ocr.dpi", get_store()) == 150
+        row = _row(client, "kb.ocr.dpi")
+        assert (row["source"], row["value"], row["stored_raw"]) == ("invalid", 150, "9999")
+
+    def test_unknown_key_is_a_code_bug(self):
+        with pytest.raises(KeyError):
+            kbs.effective("kb.nope")
+
+
+# ── admin API ───────────────────────────────────────────────────────────────
+
+class TestAdminApi:
+    def test_default_deny(self, client):
+        assert client.get("/admin/kb-settings").status_code in (401, 403)
+        assert client.get("/admin/kb-settings", headers=_hdr(_NON_ADMIN)).status_code == 403
+        r = client.put("/admin/kb-settings/kb.ocr.dpi", json={"value": 200},
+                       headers=_hdr(_NON_ADMIN))
+        assert r.status_code == 403
+
+    def test_list_shape_and_sources(self, client, monkeypatch):
+        monkeypatch.setenv("AGENTOS_KB_OCR_MAX_PAGES", "40")
+        rows = client.get("/admin/kb-settings", headers=_hdr(_ADMIN)).json()["settings"]
+        assert {r["key"] for r in rows} == _EDITABLE | _READ_ONLY
+        by = {r["key"]: r for r in rows}
+        assert (by["kb.ocr.max_pages"]["value"], by["kb.ocr.max_pages"]["source"]) == (40, "env")
+        assert by["kb.ocr.dpi"]["source"] == "default"
+        assert by["kb.rerank.base_url"]["read_only"] is True
+        assert by["kb.rerank.backend"]["choices"] == ["off", "vllm", "tei"]
+
+    def test_put_saves_audits_and_reports_db(self, client):
+        r = client.put("/admin/kb-settings/kb.ocr.dpi", json={"value": 200},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 200, r.text
+        assert (r.json()["value"], r.json()["source"]) == (200, "db")
+        audit = _audits()[0]
+        assert audit["payload"]["key"] == "kb.ocr.dpi"
+        assert (audit["payload"]["before"], audit["payload"]["after"]) == (150, 200)
+
+    @pytest.mark.parametrize("key,value", [
+        ("kb.ocr.dpi", 401), ("kb.ocr.dpi", "200"), ("kb.ocr.enabled", 1),
+        ("kb.faq.near_dup_tau", 0), ("kb.rerank.backend", "mock"),
+        ("kb.rerank.base_url", "http://evil.example"), ("kb.embedding.backend", "local"),
+    ])
+    def test_invalid_or_read_only_is_422_and_not_saved(self, client, key, value):
+        r = client.put(f"/admin/kb-settings/{key}", json={"value": value},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 422, r.text
+        assert _row(client, key)["source"] != "db"
+        assert _audits() == []
+
+    def test_unknown_key_is_400(self, client):
+        r = client.put("/admin/kb-settings/kb.claim_prune", json={"value": True},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 400
+        assert r.json()["code"] == "UNKNOWN_FLAG"
+
+    def test_rerank_on_needs_a_deployed_endpoint(self, client, monkeypatch):
+        r = client.put("/admin/kb-settings/kb.rerank.backend", json={"value": "vllm"},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 422
+        monkeypatch.setenv("AGENTOS_RERANK_BASE_URL", "http://agentos-vllm-rerank:8000/v1")
+        r = client.put("/admin/kb-settings/kb.rerank.backend", json={"value": "vllm"},
+                       headers=_hdr(_ADMIN))
+        assert r.status_code == 200, r.text
+        assert kbs.effective("kb.rerank.backend", get_store()) == "vllm"
+
+
+class TestEvidenceGateDecisionSwitch:
+    """TD-0716: the KB switch for the evidence gate's decision path — default OFF
+    (= v2), editable, audited, and independent of the global decision tier."""
+
+    def test_get_lists_it_default_off_even_with_the_global_tier_on(
+            self, client, monkeypatch):
+        monkeypatch.setenv("LLM_DECISION_ENABLED", "1")
+        row = _row(client, "kb.answer.evidence_gate_decision")
+        assert (row["kind"], row["group"], row["read_only"]) == ("bool", "answer", False)
+        assert (row["value"], row["source"]) == (False, "default")
+        assert row["env_key"] == "AGENTOS_KB_EVIDENCE_GATE_DECISION"
+
+    def test_env_seed_only_true_or_1_enables(self, monkeypatch):
+        from services.api.config_flags_extra import kb_evidence_gate_decision_enabled
+        for raw, want in (("1", True), ("true", True), (" TRUE ", True), ("0", False),
+                          ("yes", False), ("", False)):
+            monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_DECISION", raw)
+            assert kb_evidence_gate_decision_enabled() is want
+
+    def test_put_true_is_audited_and_live(self, client):
+        r = client.put("/admin/kb-settings/kb.answer.evidence_gate_decision",
+                       json={"value": True}, headers=_hdr(_ADMIN))
+        assert r.status_code == 200, r.text
+        assert (r.json()["value"], r.json()["source"]) == (True, "db")
+        audit = _audits()[0]
+        assert audit["payload"]["key"] == "kb.answer.evidence_gate_decision"
+        assert (audit["payload"]["before"], audit["payload"]["after"]) == (False, True)
+        assert kbs.effective("kb.answer.evidence_gate_decision", get_store()) is True

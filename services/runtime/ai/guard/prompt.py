@@ -14,6 +14,7 @@ unreadable safety verdict must never pass content through).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any
@@ -107,6 +108,32 @@ def build_policy_prompt(policy: dict[str, Any]) -> str:
     lines.append(allow)
     lines.append(_json_instruction(categories))
     return "\n".join(lines)
+
+
+def policy_fingerprint(policy: dict[str, Any]) -> str:
+    """A short, stable fingerprint of the EXACT guard behaviour a verdict was
+    computed under — the content that must rotate the verdict cache (kb-v2-port R-15;
+    ported from v2 R-38 / TD-0577).
+
+    The verdict cache key already folds in ``policy_version`` + ``GUARD_SCHEMA_VERSION``
+    (:func:`services.runtime.redis_keys.guard_verdict_key`). That is enough for a DB
+    policy edited through :func:`~services.runtime.ai.guard.policy_store.
+    update_guard_policy`, which BUMPS ``version``. It is NOT enough for the two content
+    changes that leave ``version`` untouched and so silently replay a stale verdict
+    for the whole TTL:
+
+      1. an edit to the tracked fixture ``default_policy.json`` — the fail-safe default
+         is always ``version = 0``, so adding an ``allow_examples`` line changes the
+         SYSTEM PROMPT without changing the key; and
+      2. an edit to the prompt BUILDER here (``_INTRO`` / ``_json_instruction`` / the
+         allow clause) — the policy row is unchanged, but every verdict is now computed
+         under different instructions.
+
+    Both are captured by hashing the built policy system prompt itself (``sha256`` of
+    :func:`build_policy_prompt`, 16 hex). The verdict never enters the fingerprint, so
+    it only ROTATES the keyspace on a behaviour change; it never softens a verdict.
+    """
+    return hashlib.sha256(build_policy_prompt(policy).encode("utf-8")).hexdigest()[:16]
 
 
 def build_input_prompt(
@@ -260,4 +287,5 @@ __all__ = [
     "format_guard_context",
     "parse_guard_label",
     "parse_guard_verdict",
+    "policy_fingerprint",
 ]

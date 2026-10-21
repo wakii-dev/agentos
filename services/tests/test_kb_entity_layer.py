@@ -160,3 +160,51 @@ def test_rls_enabled_on_entity_and_relation(pg_conn):
         policied = {r["tablename"] for r in cur.fetchall()}
     assert secured == {"kb_entity", "kb_relation"}
     assert policied == {"kb_entity", "kb_relation"}
+
+
+def test_seed_uses_admin_area_not_the_v2_type_id(pg_conn):
+    """T-14 renamed ``pham_vi`` → ``admin_area`` (the PII gazetteer's type)."""
+    seeded = {t for t, _label in ENTITY_TYPE_SEED}
+    assert "admin_area" in seeded and "pham_vi" not in seeded
+
+
+def test_renamed_entity_type_moves_rows_and_fks_idempotently(pg_conn):
+    """A DB seeded before the rename: ``pham_vi`` rows move to ``admin_area``; a name
+    already present under ``admin_area`` is merged (FKs repointed, old row archived,
+    never deleted); the old type is deprecated; a second run changes nothing."""
+    def one(sql, params=()):
+        with pg_conn.cursor() as cur:
+            cur.execute(sql, params)
+            return cur.fetchone()
+
+    with pg_conn.cursor() as cur:
+        cur.execute("INSERT INTO kb_entity_type (type, label) VALUES ('pham_vi', 'Phạm vi') "
+                    "ON CONFLICT (type) DO UPDATE SET status = 'active'")
+    moved = one("INSERT INTO kb_entity (tenant_id, type, canonical_name) "
+                "VALUES (%s, 'pham_vi', 'Quận Một') RETURNING id", (TENANT,))["id"]
+    dup = one("INSERT INTO kb_entity (tenant_id, type, canonical_name, aliases) "
+              "VALUES (%s, 'pham_vi', 'Bình Dương', '{BD}') RETURNING id", (TENANT,))["id"]
+    keep = one("INSERT INTO kb_entity (tenant_id, type, canonical_name) "
+               "VALUES (%s, 'admin_area', 'Bình Dương') RETURNING id", (TENANT,))["id"]
+    rel = one("INSERT INTO kb_relation (tenant_id, subject_entity_id, predicate, "
+              "object_entity_id, evidence_span) VALUES (%s, %s, %s, %s, 's') RETURNING id",
+              (TENANT, dup, RELATION_PREDICATES[0], dup))["id"]
+    pg_conn.commit()
+
+    apply_postgres(pg_conn)
+    state = lambda: (  # noqa: E731 — one snapshot, compared across runs
+        one("SELECT type, status FROM kb_entity WHERE id = %s", (moved,)),
+        one("SELECT type, status FROM kb_entity WHERE id = %s", (dup,)),
+        one("SELECT aliases FROM kb_entity WHERE id = %s", (keep,)),
+        one("SELECT subject_entity_id, object_entity_id FROM kb_relation WHERE id = %s", (rel,)),
+        one("SELECT status FROM kb_entity_type WHERE type = 'pham_vi'"),
+        one("SELECT updated_at FROM kb_entity WHERE id = %s", (keep,)),
+    )
+    first = state()
+    assert first[0] == {"type": "admin_area", "status": "candidate"}
+    assert first[1] == {"type": "pham_vi", "status": "archived"}
+    assert first[2]["aliases"] == ["BD"]
+    assert first[3] == {"subject_entity_id": keep, "object_entity_id": keep}
+    assert first[4] == {"status": "deprecated"}
+    apply_postgres(pg_conn)
+    assert state() == first, "the rename step is not idempotent"

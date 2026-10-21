@@ -1,36 +1,61 @@
-"""Recording artifacts: copy the objects the migrated recordings point at.
+"""Object-store copy: the bytes behind every migrated row that names an object key.
 
-ADR-0069 §4 scopes "thao tác đã ghi" as the recording rows **plus** their artifact on
-the S3-compatible store. The rows move in the plan like everything else; the bytes
-move here, keyed by ``skill_recordings.source_key`` — the only link v2 stores between
-a recording and its object.
+ADR-0069 §4 moves recording rows *and* their artifact; kb-v2-port R-27 adds the
+original KB files (``kb_document.object_key``). Before R-27 only
+``skill_recordings.source_key`` was copied, so ~279 of 288 migrated documents on v3
+local pointed at objects that did not exist (diff report §c). Now the set of key
+columns is DATA — every plan entry declaring ``EntitySpec.object_keys`` — and this is
+the one copier for all of them.
 
-Two stores, never one client
-============================
-The destination client is the canonical gateway (``services.infra.s3_client``, which
-reads the v3 settings and carries the non-AWS checksum portability config). The
-source client is built from the ETL's **own** keys (``AGENTOS_ETL_SOURCE_S3_*``,
-ADR-0069 §4.4) so a long-lived v3 process can never pick up v2 credentials, and so
-"copy" can never silently degenerate into "copy onto itself".
+Which objects
+=============
+For each declared ``(entity, column)``: the rows the ETL migrated (``etl_id_map``),
+their key read from the SOURCE row (the v2 truth), and the destination key computed
+with :func:`~services.runtime.etl_v2.spec.translate_object_key` — the same function
+the plan used to write the row, so row and object can never disagree (``kb/frt/…``
+becomes ``kb/ho/…`` in both places).
 
-Unconfigured source ⇒ ``skipped``, loudly
------------------------------------------
-When the source store is not configured the job reports ``skipped`` with the key
-count it did not move. It does not report success: a cutover whose recordings replay
-against missing artifacts must be visible in the report, and the runbook carries the
-artifact backfill as its own numbered step.
+Idempotent, verified, never silent
+----------------------------------
+* already present = same size AND (when the source reports an ETag) the destination
+  carries that ETag in its ``etl-source-etag`` metadata ⇒ not re-uploaded;
+* every upload is read back and its SHA-256 compared with the source bytes; a
+  mismatch fails the copy (``status = failed``) — nothing is reported copied that
+  was not verified;
+* a key missing in v2 is counted and its ROW ID listed (never the key or content).
+
+Two stores, never one client: the destination is the canonical gateway
+(``services.infra.s3_client.get_s3_client``); the source is built from the ETL's own
+``AGENTOS_ETL_SOURCE_S3_*`` keys through ``get_s3_client_for`` (ADR-0069 §4.4).
 """
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 
+from services.runtime.etl_v2 import schema as sch
 from services.runtime.etl_v2.config import SourceObjectStore, get_dest_bucket
 from services.runtime.etl_v2.metrics import ETL_ERRORS, ETL_OBJECTS
+from services.runtime.etl_v2.spec import translate_object_key
+
+#: Destination object metadata written by the copy (S3 lower-cases user metadata).
+META_SHA256 = "etl-sha256"
+META_SOURCE_ETAG = "etl-source-etag"
+
+
+@dataclass(frozen=True)
+class ObjectRef:
+    """One plan column that holds an object key."""
+
+    entity: str
+    src_table: str
+    src_column: str
+    tenant_segment: int | None
 
 
 @dataclass
 class ObjectCopyResult:
-    """What happened to the recording artifacts."""
+    """What happened to the objects behind the migrated rows."""
 
     status: str = "skipped"  # skipped | ok | failed
     keys: int = 0
@@ -38,55 +63,60 @@ class ObjectCopyResult:
     already_present: int = 0
     missing_at_source: int = 0
     reason: str = ""
-    missing_keys: list[str] = field(default_factory=list)
+    per_entity: dict[str, int] = field(default_factory=dict)
+    missing_keys: list[str] = field(default_factory=list)  # in memory only
+    missing_ids: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
         return {
             "status": self.status,
             "keys": self.keys,
+            "per_entity": dict(self.per_entity),
             "copied": self.copied,
             "already_present": self.already_present,
             "missing_at_source": self.missing_at_source,
             "reason": self.reason,
-            # Bounded: a report is evidence, not a dump.
-            "missing_keys_sample": self.missing_keys[:20],
+            # Bounded, and row ids only: an object key is row content (a file name).
+            "missing_row_ids_sample": self.missing_ids[:20],
         }
 
 
-def source_keys(dst_conn, limit: int | None = None) -> list[str]:
-    """Distinct non-empty ``source_key`` values on migrated recordings.
+def object_refs(specs) -> list[ObjectRef]:
+    """Every object-key column the selected plan declares."""
+    refs = []
+    for spec in specs:
+        reverse = {dst: src for src, dst in {**spec.column_map,
+                                             **spec.optional_column_map}.items()}
+        for dst_col, segment in spec.object_keys.items():
+            refs.append(ObjectRef(spec.entity, spec.src_table, reverse[dst_col], segment))
+    return refs
 
-    Read from the DESTINATION: those are precisely the recordings that crossed over,
-    so the artifact set follows the row set instead of being guessed from v2.
-    """
-    sql = (
-        "SELECT DISTINCT r.source_key FROM skill_recordings r "
-        "JOIN (SELECT DISTINCT dst_id FROM etl_id_map WHERE entity = 'skill_recordings') m "
-        "  ON m.dst_id = r.id "
-        "WHERE r.source_key IS NOT NULL AND r.source_key <> '' "
-        "ORDER BY r.source_key"
-    )
-    if limit is not None:
-        sql += " LIMIT %s"
-        rows = dst_conn.execute(sql, (limit,)).fetchall()
-    else:
-        rows = dst_conn.execute(sql).fetchall()
-    return [r[0] for r in rows]
+
+def key_pairs(src_conn, dst_conn, ref: ObjectRef) -> list[tuple[str, str, str]]:
+    """``(row id, source key, destination key)`` for every migrated row of ``ref``."""
+    pk = sch.primary_key_columns(src_conn, ref.src_table)
+    if len(pk) != 1:
+        raise ValueError(f"{ref.entity}: object copy needs a single-column source PK")
+    src_ids = [r[0] for r in dst_conn.execute(
+        "SELECT DISTINCT src_id FROM etl_id_map WHERE entity = %s", (ref.entity,)
+    ).fetchall()]
+    if not src_ids:
+        return []
+    rows = src_conn.execute(
+        f'SELECT "{pk[0]}"::text, "{ref.src_column}" FROM "{ref.src_table}" '
+        f'WHERE "{pk[0]}"::text = ANY(%s) AND COALESCE("{ref.src_column}", \'\') <> \'\' '
+        f'ORDER BY 1',
+        (src_ids,),
+    ).fetchall()
+    src_conn.rollback()
+    return [
+        (row_id, key, str(translate_object_key(key, ref.tenant_segment)))
+        for row_id, key in rows
+    ]
 
 
 def build_source_client(store: SourceObjectStore):
-    """Client for the v2 store, built through the canonical S3 gateway.
-
-    Uses ``services.infra.s3_client.get_s3_client_for`` — the explicit-credentials
-    factory added for this exact case (ETL integration request #2) — so there is ONE
-    place that knows the non-AWS checksum portability config and ONE metering proxy,
-    instead of a second boto3 call living here.
-
-    Still deliberately NOT ``get_s3_client()``: that factory is bound to the v3
-    settings. The source coordinates come from ``AGENTOS_ETL_SOURCE_S3_*`` only, so a
-    long-lived v3 process cannot pick up v2 credentials and a copy cannot silently
-    become a copy-onto-itself.
-    """
+    """Client for the v2 store, through the canonical explicit-credentials factory."""
     from services.infra.s3_client import get_s3_client_for
 
     return get_s3_client_for(
@@ -94,42 +124,62 @@ def build_source_client(store: SourceObjectStore):
     )
 
 
-def copy_recording_artifacts(
+def _present(dst, bucket: str, key: str, head: dict) -> bool:
+    try:
+        existing = dst.head_object(Bucket=bucket, Key=key)
+    except Exception:  # noqa: BLE001 — absent (or unreadable) ⇒ copy it
+        return False
+    if existing.get("ContentLength") != head.get("ContentLength"):
+        return False
+    etag = head.get("ETag")
+    return not etag or (existing.get("Metadata") or {}).get(META_SOURCE_ETAG) == etag
+
+
+def _copy_one(src, dst, store, bucket: str, src_key: str, dst_key: str, head: dict) -> None:
+    body = src.get_object(Bucket=store.bucket, Key=src_key)["Body"].read()
+    digest = hashlib.sha256(body).hexdigest()
+    dst.put_object(
+        Bucket=bucket, Key=dst_key, Body=body,
+        Metadata={META_SHA256: digest, META_SOURCE_ETAG: head.get("ETag") or ""},
+    )
+    back = dst.get_object(Bucket=bucket, Key=dst_key)["Body"].read()
+    if hashlib.sha256(back).hexdigest() != digest:
+        raise ValueError("checksum mismatch after upload")
+
+
+def copy_objects(
+    src_conn,
     dst_conn,
     store: SourceObjectStore,
+    refs: list[ObjectRef],
     *,
     dry_run: bool = False,
     source_client=None,
     dest_client=None,
 ) -> ObjectCopyResult:
-    """Copy every migrated recording's artifact from the v2 store to the v3 bucket.
-
-    Idempotent: an object already present at the destination with the same size is
-    counted as ``already_present`` and not re-uploaded, so a second pass transfers
-    nothing. Clients are injectable so the behaviour is testable without a live store.
-    """
+    """Copy (and verify) every object behind the migrated rows of ``refs``."""
     result = ObjectCopyResult()
     if dry_run:
-        # Nothing was written, so ``etl_id_map`` does not even exist yet: there is no
-        # migrated recording set to derive an artifact set from. Say that, rather
-        # than reporting a count the run did not establish.
         result.reason = (
-            "dry run — no recording rows were written, so the artifact set is not "
-            "known yet. Re-run the artifact step after the first write pass."
+            "dry run — no rows were written, so the migrated object set is not known "
+            "yet. The object copy runs with the first write pass."
         )
         return result
-    keys = source_keys(dst_conn)
-    result.keys = len(keys)
+    pairs = []
+    for ref in refs:
+        found = key_pairs(src_conn, dst_conn, ref)
+        result.per_entity[ref.entity] = len(found)
+        pairs += [(ref.entity, *p) for p in found]
+    result.keys = len(pairs)
     if not store.configured:
         result.reason = (
-            "AGENTOS_ETL_SOURCE_S3_ENDPOINT / _BUCKET not set — recording rows "
-            "migrated but their artifacts did NOT. Run the runbook's artifact "
-            "backfill step before the department goes live."
+            "AGENTOS_ETL_SOURCE_S3_ENDPOINT / _BUCKET not set — rows migrated but their "
+            "objects did NOT. Run the runbook's object step before go-live."
         )
         ETL_OBJECTS.labels("skipped").inc(result.keys)
         return result
-    dest_bucket = get_dest_bucket()
-    if not dest_bucket:
+    bucket = get_dest_bucket()
+    if not bucket:
         result.reason = "AGENTOS_S3_BUCKET (destination) is not set"
         ETL_OBJECTS.labels("skipped").inc(result.keys)
         return result
@@ -138,39 +188,44 @@ def copy_recording_artifacts(
 
     src = source_client or build_source_client(store)
     dst = dest_client or get_s3_client()
-    for key in keys:
+    for entity, row_id, src_key, dst_key in pairs:
         try:
-            head = src.head_object(Bucket=store.bucket, Key=key)
+            head = src.head_object(Bucket=store.bucket, Key=src_key)
         except Exception:  # noqa: BLE001 — any source-side failure is "missing here"
             result.missing_at_source += 1
-            result.missing_keys.append(key)
+            result.missing_keys.append(src_key)
+            result.missing_ids.append(f"{entity}:{row_id}")
             ETL_OBJECTS.labels("missing").inc()
             continue
+        if _present(dst, bucket, dst_key, head):
+            result.already_present += 1
+            ETL_OBJECTS.labels("present").inc()
+            continue
         try:
-            existing = dst.head_object(Bucket=dest_bucket, Key=key)
-            if existing.get("ContentLength") == head.get("ContentLength"):
-                result.already_present += 1
-                ETL_OBJECTS.labels("present").inc()
-                continue
-        except Exception:  # noqa: BLE001 — absent (or unreadable) ⇒ copy it
-            pass
-        try:
-            body = src.get_object(Bucket=store.bucket, Key=key)["Body"].read()
-            dst.put_object(Bucket=dest_bucket, Key=key, Body=body)
+            _copy_one(src, dst, store, bucket, src_key, dst_key, head)
         except Exception as exc:
-            ETL_ERRORS.labels("skill_recordings", "object_store").inc()
+            ETL_ERRORS.labels(entity, "object_store").inc()
             result.status = "failed"
-            result.reason = f"copy failed for key {key!r}: {type(exc).__name__}: {exc}"
+            result.reason = f"copy failed for {entity} row {row_id}: {type(exc).__name__}"
             return result
         result.copied += 1
         ETL_OBJECTS.labels("copied").inc()
     result.status = "ok"
     if result.missing_at_source:
         result.reason = (
-            f"{result.missing_at_source} artifact(s) referenced by a migrated "
-            f"recording do not exist in the v2 bucket (replay would fail for those)"
+            f"{result.missing_at_source} object(s) referenced by a migrated row do not "
+            f"exist in the v2 bucket (download / re-ingest would fail for those rows)"
         )
     return result
 
 
-__all__ = ["ObjectCopyResult", "build_source_client", "copy_recording_artifacts", "source_keys"]
+__all__ = [
+    "META_SHA256",
+    "META_SOURCE_ETAG",
+    "ObjectCopyResult",
+    "ObjectRef",
+    "build_source_client",
+    "copy_objects",
+    "key_pairs",
+    "object_refs",
+]

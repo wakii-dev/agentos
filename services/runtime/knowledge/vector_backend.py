@@ -33,7 +33,12 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Protocol, runtime_checkable
 
+from .kb_acl_predicates import chunk_servable
+
 logger = logging.getLogger(__name__)
+
+#: ETL-retired chunks are never served (AD-S4-3) — the ONE predicate.
+_SERVABLE = chunk_servable("c")
 
 # Logical namespaces (collections) served behind the backend. Bounded set — safe
 # to use as a metric label; never derived from tenant/worker/query.
@@ -183,7 +188,7 @@ class PgVectorBackend:
                 "FROM kb_chunk c "
                 "JOIN kb_document d ON c.document_id = d.id "
                 "JOIN kb_collection col ON d.collection_id = col.id "
-                "WHERE col.tenant_id=%s AND col.name=%s "
+                "WHERE " + _SERVABLE + " AND col.tenant_id=%s AND col.name=%s "
                 "ORDER BY c.embedding <=> %s::vector "
                 "LIMIT %s"
             )
@@ -195,7 +200,7 @@ class PgVectorBackend:
                 "FROM kb_chunk c "
                 "JOIN kb_document d ON c.document_id = d.id "
                 "JOIN kb_collection col ON d.collection_id = col.id "
-                "WHERE col.tenant_id=%s "
+                "WHERE " + _SERVABLE + " AND col.tenant_id=%s "
                 "ORDER BY c.embedding <=> %s::vector "
                 "LIMIT %s"
             )
@@ -226,7 +231,7 @@ class PgVectorBackend:
                 "FROM kb_chunk c "
                 "JOIN kb_document d ON c.document_id = d.id "
                 "JOIN kb_collection col ON d.collection_id = col.id "
-                "WHERE col.tenant_id=%s AND col.name=%s"
+                "WHERE " + _SERVABLE + " AND col.tenant_id=%s AND col.name=%s"
             )
             params: tuple = (tenant_id, collection_name)
         else:
@@ -235,7 +240,7 @@ class PgVectorBackend:
                 "FROM kb_chunk c "
                 "JOIN kb_document d ON c.document_id = d.id "
                 "JOIN kb_collection col ON d.collection_id = col.id "
-                "WHERE col.tenant_id=%s"
+                "WHERE " + _SERVABLE + " AND col.tenant_id=%s"
             )
             params = (tenant_id,)
         with self.conn.cursor() as cur:

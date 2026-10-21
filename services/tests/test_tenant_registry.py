@@ -40,9 +40,10 @@ class TestSeed:
         row = reg.list_tenants()[0]
         # config-sot P3 / B5 added the per-tenant reporting ``timezone`` (additive
         # metadata, defaults to Asia/Ho_Chi_Minh).
+        # kb-v2-port R-19 added the read-side ``parent_slug`` (additive, null = none).
         assert set(row.keys()) == {
             "slug", "display_name", "sub_label", "logo", "brand_color",
-            "timezone", "status"}
+            "timezone", "status", "parent_slug"}
         assert row["timezone"] == "Asia/Ho_Chi_Minh"
 
 

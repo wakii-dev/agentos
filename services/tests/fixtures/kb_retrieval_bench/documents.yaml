@@ -1,0 +1,564 @@
+# Synthetic corpus for the RETRIEVAL BENCHMARK pack (T-1, R-22).
+#
+# EVERY line is invented for the test. No real policy text, figure, document
+# code, personal name, contact or org-unit name may ever be copied in here — the
+# real chat log and the real corpus stay in `tmp/` (gitignored). See README.md.
+#
+# The corpus is built to make RANKING HARD on purpose, because that is the defect
+# the benchmark measures (chatlog group N1: the right document ranked out of the
+# top-k window by cover density). Three deliberate ingredients:
+#
+#   * DISTRACTORS (`*_bank_deposit`, `*_epayment`, `fs_shift_roster`): short,
+#     dense administrative prose stuffed with the generic words every HR question
+#     carries ("nhân viên", "quy định", "thực hiện", "ngày", "theo"). Cover
+#     density rewards exactly that, so they compete for the window against a
+#     longer policy that carries the rare keyword once.
+#   * NEAR-DUPLICATES (`fs_conduct_a` / `fs_conduct_b`): the same content under
+#     two codes, which is what dilutes the ranking signal (N13).
+#   * SHAPE CARRIERS: a hollow decision page (N4), a spreadsheet-derived Q&A
+#     sheet (N5), broken-space extracted text (N12), and a two-case document that
+#     is the only legitimate reason to ask back (R-31).
+#
+# `order` is the ingest order (the pack is seeded top-to-bottom). No document
+# here carries a date marker, so nothing supersedes anything — version ordering
+# is the other pack's subject.
+#
+# Fields: key · tenant · title · doc_code · scopes[] · owner_contact · markdown
+
+documents:
+  # ── fptshop · leave ────────────────────────────────────────────────────────
+  - key: fs_leave_annual
+    tenant: fptshop
+    title: "Chế độ nghỉ phép năm"
+    doc_code: "QD-BENCH-LEAVE-01"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LEAVE-01 về chế độ nghỉ phép năm.
+
+      Điều 1. Phạm vi
+      Quyết định này áp dụng cho toàn bộ nhân viên đã ký hợp đồng chính thức.
+
+      Điều 2. Số ngày phép năm
+      Nhân viên được nghỉ 14 ngày phép năm, tính theo năm làm việc.
+
+      Điều 3. Phép năm chưa dùng hết
+      Số ngày phép năm chưa dùng hết được chuyển sang quý một của năm kế tiếp.
+
+  - key: fs_leave_unpaid
+    tenant: fptshop
+    title: "Nghỉ không hưởng lương"
+    doc_code: "QD-BENCH-LEAVE-02"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LEAVE-02 về nghỉ không hưởng lương.
+
+      Điều 1. Thời gian tối đa
+      Nhân viên được nghỉ không hưởng lương tối đa 22 ngày một năm.
+
+      Điều 2. Thủ tục
+      Đơn xin nghỉ không hưởng lương phải được quản lý trực tiếp phê duyệt.
+
+  - key: fs_leave_wedding
+    tenant: fptshop
+    title: "Nghỉ việc riêng có hưởng lương"
+    doc_code: "QD-BENCH-LEAVE-03"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LEAVE-03 về nghỉ việc riêng có hưởng lương.
+
+      Điều 1. Các trường hợp
+      Nhân viên kết hôn được nghỉ 3 ngày việc riêng có hưởng lương.
+
+  # ── fptshop · the #16 pair: two SIMILAR support policies ───────────────────
+  # A (`fs_fuel_rotation`) is the topic of the three-turn chain; B
+  # (`fs_fuel_commute`) is the look-alike the real system drifted to on turn 3.
+  # They share almost all vocabulary ("hỗ trợ", "xe", "nhân viên", "được hưởng",
+  # "văn phòng", "cửa hàng") and differ only in the case they cover, which is
+  # exactly the condition that makes a topic-less follow-up dangerous.
+  - key: fs_fuel_rotation
+    tenant: fptshop
+    title: "Hỗ trợ xăng xe khi điều động luân chuyển"
+    doc_code: "QD-BENCH-FUEL-A"
+    scopes: [fs_all]
+    owner_contact: "hanh-chinh@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-FUEL-A về hỗ trợ xăng xe khi điều động luân chuyển.
+
+      Điều 1. Mức hỗ trợ
+      Mức hỗ trợ xăng xe khi điều động luân chuyển là 620.000 đồng một tháng.
+
+      Điều 2. Đối tượng được hưởng
+      Đối tượng được hưởng là nhân viên cửa hàng có quyết định điều động luân
+      chuyển sang tỉnh khác.
+
+      Điều 3. Trường hợp không áp dụng
+      Quyết định này không áp dụng cho nhân viên khối văn phòng, vì khối văn
+      phòng không thuộc diện điều động luân chuyển theo quyết định này.
+
+  - key: fs_fuel_commute
+    tenant: fptshop
+    title: "Hỗ trợ phương tiện đi làm hằng ngày"
+    doc_code: "QD-BENCH-FUEL-B"
+    scopes: [fs_all]
+    owner_contact: "hanh-chinh@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-FUEL-B về hỗ trợ phương tiện đi làm hằng ngày.
+
+      Điều 1. Mức hỗ trợ
+      Mức hỗ trợ phương tiện đi làm hằng ngày là 310.000 đồng một tháng.
+
+      Điều 2. Đối tượng được hưởng
+      Đối tượng được hưởng là nhân viên khối văn phòng và nhân viên cửa hàng ký
+      hợp đồng chính thức, không phụ thuộc quyết định điều động.
+
+  # ── fptshop · allowances the abbreviation / synonym shapes point at ────────
+  - key: fs_phone_allowance
+    tenant: fptshop
+    title: "Phụ cấp điện thoại"
+    doc_code: "QD-BENCH-PHONE-04"
+    scopes: [fs_all]
+    owner_contact: "phuc-loi@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-PHONE-04 về phụ cấp điện thoại, viết tắt PCĐT.
+
+      Điều 1. Mức phụ cấp
+      Phụ cấp điện thoại là 280.000 đồng một tháng, chi trả cùng kỳ lương.
+
+  - key: fs_health_check
+    tenant: fptshop
+    title: "Khám sức khỏe định kỳ"
+    doc_code: "QD-BENCH-HEALTH-05"
+    scopes: [fs_all]
+    owner_contact: "y-te@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-HEALTH-05 về khám sức khỏe định kỳ, viết tắt KSĐK.
+
+      Điều 1. Tần suất
+      Khám sức khỏe định kỳ được tổ chức một lần một năm.
+
+      Điều 2. Thời điểm
+      Đợt khám sức khỏe định kỳ diễn ra trong quý ba hằng năm.
+
+  - key: fs_salary_adjust
+    tenant: fptshop
+    title: "Điều chỉnh lương"
+    doc_code: "QD-BENCH-SALARY-06"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-SALARY-06 về điều chỉnh lương.
+
+      Điều 1. Kỳ xét tăng lương
+      Kỳ xét tăng lương được tổ chức vào quý hai hằng năm.
+
+      Điều 2. Điều chỉnh giảm lương
+      Việc điều chỉnh giảm lương chỉ thực hiện khi có văn bản đồng ý của nhân
+      viên và quyết định của cấp phê duyệt.
+
+  - key: fs_insurance_health
+    tenant: fptshop
+    title: "Bảo hiểm sức khỏe tự nguyện"
+    doc_code: "QD-BENCH-INS-07"
+    scopes: [fs_all]
+    owner_contact: "phuc-loi@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-INS-07 về bảo hiểm sức khỏe tự nguyện, viết tắt BHSK.
+
+      Điều 1. Đối tượng
+      Nhân viên có thâm niên từ 12 tháng được tham gia bảo hiểm sức khỏe tự nguyện.
+
+      Điều 2. Mức đóng
+      Phần công ty hỗ trợ là 540.000 đồng một năm cho mỗi nhân viên tham gia.
+
+  # ── fptshop · the long/narrative shape target ─────────────────────────────
+  - key: fs_travel_allowance
+    tenant: fptshop
+    title: "Công tác phí đi tỉnh"
+    doc_code: "QD-BENCH-TRAVEL-08"
+    scopes: [fs_all]
+    owner_contact: "hanh-chinh@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-TRAVEL-08 về công tác phí đi tỉnh.
+
+      Điều 1. Mức khoán một ngày
+      Mức khoán công tác phí đi tỉnh là 430.000 đồng một ngày công tác.
+
+      Điều 2. Lưu trú
+      Trường hợp phải lưu trú qua đêm, mức khoán phòng nghỉ là 650.000 đồng một đêm.
+
+      Điều 3. Hồ sơ thanh toán
+      Hồ sơ thanh toán công tác phí gồm quyết định cử đi công tác và bảng kê
+      ngày công tác thực tế.
+
+  # ── fptshop · hollow decision page (chatlog N4) ───────────────────────────
+  # The content that answers the question was never ingested, so the honest
+  # outcome is "the KB has nothing". Since R-8 the publish gate reaches that
+  # outcome by a better mechanism than ranking a useless page first: the
+  # document is HELD (status incomplete / incomplete_attachment_missing, body 4
+  # chars) and every retrieval predicate requires status='ready', so it is
+  # structurally out of the pool. Label: content_gap. Its one retrieval row
+  # (heldout hr_medium_payroll_formula_hollow) therefore expects a MISS — see
+  # test_kb_retrieval_bench.EXPECTED_HELD / OUT_OF_POOL_RETRIEVAL_IDS.
+  - key: fs_payroll_formula_hollow
+    tenant: fptshop
+    title: "Công thức tính lương Khối Theta"
+    doc_code: "QD-BENCH-PAYF-09"
+    scopes: [fs_all]
+    owner_contact: "tien-luong@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-PAYF-09 về công thức tính lương Khối Theta.
+
+      Điều 1. Phạm vi
+      Quyết định này quy định công thức tính lương cho nhân viên Khối Theta.
+
+      Điều 2. Hiệu lực
+      Quyết định này thay thế các quy định trước đó về công thức tính lương.
+
+      Điều 3. Nội dung chi tiết
+      Chi tiết công thức tính lương được quy định tại phụ lục kèm theo quyết định
+      này.
+
+  # ── fptshop · the two-case document: the ONLY legitimate ask-back (R-31) ───
+  # Two labelled sections, score-tied, each with a discriminating word the other
+  # lacks, both on the question's topic, neither a spreadsheet row.
+  - key: fs_tuition_two_cases
+    tenant: fptshop
+    title: "Hỗ trợ học phí đào tạo"
+    doc_code: "QD-BENCH-TUITION-10"
+    scopes: [fs_all]
+    owner_contact: "dao-tao@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-TUITION-10 về hỗ trợ học phí đào tạo.
+
+      ## Hỗ trợ học phí cho nhân sự chính thức
+      Nhân sự chính thức được hỗ trợ học phí đào tạo 4.800.000 đồng một khóa.
+
+      ## Hỗ trợ học phí cho nhân sự thời vụ
+      Nhân sự thời vụ được hỗ trợ học phí đào tạo 1.200.000 đồng một khóa.
+
+  # ── fptshop · spreadsheet-derived Q&A sheet (chatlog N5) ──────────────────
+  # The shape of a real ingested workbook: one section per row, the row's own
+  # question as the heading. The benchmark asserts that an answer built from such
+  # a row never shows a cell coordinate ("· dòng N", "Cột N") to the user.
+  - key: fs_qa_sheet
+    tenant: fptshop
+    title: "Bộ câu hỏi thường gặp nhân sự"
+    doc_code: "QD-BENCH-SHEET-11"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Bộ câu hỏi thường gặp nhân sự, bản tổng hợp dùng nội bộ.
+
+      ## Thẻ nhân viên bị mất thì làm thế nào
+      Nhân viên làm mất thẻ gửi đề nghị cấp lại cho bộ phận hành chính, lệ phí
+      cấp lại là 60.000 đồng một thẻ.
+
+      ## Giấy xác nhận công tác lấy ở đâu
+      Giấy xác nhận công tác do bộ phận nhân sự cấp trong 3 ngày làm việc.
+
+      ## Quên chấm công một ngày thì xử lý ra sao
+      Trường hợp quên chấm công, nhân viên gửi giải trình cho quản lý trực tiếp
+      trong 5 ngày làm việc kế tiếp.
+
+  # ── fptshop · broken-space extracted text (chatlog N12) ───────────────────
+  # Syllables split by stray spaces, which destroys both the tsvector and the
+  # embedding. Kept BROKEN in the fixture on purpose: the pack's parse step
+  # (kb_golden_synth_parse.parsed_markdown → text_repair.repair_spacing, the same
+  # call source_parse makes on a text-layer PDF) is what rejoins them, so a hit
+  # here proves R-12 end-to-end instead of hiding it in pre-cleaned fixture text.
+  # 5 joins, 0 unrepairable; the publish gate then passes it (broken_ratio 0,0).
+  - key: fs_timesheet_broken
+    tenant: fptshop
+    title: "Chốt công hằng tháng"
+    doc_code: "QD-BENCH-TIME-12"
+    scopes: [fs_all]
+    owner_contact: "hanh-chinh@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-TIME-12 về chốt công hằng tháng.
+
+      Điều 1. Ngày chốt
+      Công của nhân viên được tính đ ến ng ày 25 h ằng th áng, sau ngày ch ốt
+      công thì chuyển sang kỳ sau.
+
+  # ── fptshop · near-duplicates that dilute ranking (chatlog N13) ───────────
+  - key: fs_conduct_a
+    tenant: fptshop
+    title: "Quy tắc ứng xử nội bộ"
+    doc_code: "QD-BENCH-CONDUCT-13"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-CONDUCT-13 về quy tắc ứng xử nội bộ.
+
+      Điều 1. Nguyên tắc chung
+      Nhân viên giữ thái độ tôn trọng với khách và với đồng nghiệp.
+
+  - key: fs_conduct_b
+    tenant: fptshop
+    title: "Quy tac ung xu noi bo"
+    doc_code: "QD-BENCH-CONDUCT-14"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-CONDUCT-14 về quy tắc ứng xử nội bộ.
+
+      Điều 1. Nguyên tắc chung
+      Nhân viên giữ thái độ tôn trọng với khách và với đồng nghiệp.
+
+  # ── fptshop · dense administrative DISTRACTORS (chatlog N1) ───────────────
+  - key: fs_bank_deposit
+    tenant: fptshop
+    title: "Nộp tiền vào tài khoản ngân hàng"
+    doc_code: "QD-BENCH-BANK-15"
+    scopes: [fs_all]
+    owner_contact: "ke-toan@example.invalid"
+    markdown: |
+      Quy định nộp tiền vào tài khoản ngân hàng.
+
+      Nhân viên thực hiện nộp tiền theo quy định, theo ngày, theo kỳ và theo mức
+      được giao. Nhân viên được hướng dẫn thực hiện quy định này. Mỗi ngày nhân
+      viên nộp tiền một lần theo đúng quy định, không để tiền qua ngày.
+
+  - key: fs_epayment
+    tenant: fptshop
+    title: "Thanh toán điện tử tại điểm bán"
+    doc_code: "QD-BENCH-EPAY-16"
+    scopes: [fs_all]
+    owner_contact: "ke-toan@example.invalid"
+    markdown: |
+      Quy định thanh toán điện tử tại điểm bán.
+
+      Nhân viên thực hiện thanh toán theo quy định, theo ngày và theo mức được
+      giao. Nhân viên được hỗ trợ khi thực hiện thanh toán. Mỗi ngày nhân viên
+      đối chiếu một lần theo đúng quy định.
+
+  - key: fs_shift_roster
+    tenant: fptshop
+    title: "Lịch trực theo ca"
+    doc_code: "QD-BENCH-SHIFT-17"
+    scopes: [fs_all]
+    owner_contact: "hanh-chinh@example.invalid"
+    markdown: |
+      Quy định lịch trực theo ca.
+
+      Nhân viên nhận lịch trực theo ngày, theo ca và theo quy định của quản lý.
+      Mỗi ngày nhân viên xác nhận lịch trực một lần. Nhân viên được nghỉ giữa ca
+      theo đúng quy định.
+
+  # ── fptshop · remaining answerable topics ────────────────────────────────
+  - key: fs_overtime
+    tenant: fptshop
+    title: "Làm thêm giờ"
+    doc_code: "QD-BENCH-OT-18"
+    scopes: [fs_all]
+    owner_contact: "lao-dong@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-OT-18 về làm thêm giờ.
+
+      Điều 1. Đơn giá ngày thường
+      Làm thêm giờ ngày thường trả 155% đơn giá giờ thực trả.
+
+      Điều 2. Đơn giá ngày nghỉ tuần
+      Làm thêm giờ vào ngày nghỉ hằng tuần trả 215% đơn giá giờ thực trả.
+
+  - key: fs_email_password
+    tenant: fptshop
+    title: "Đổi mật khẩu thư điện tử"
+    doc_code: "QD-BENCH-MAIL-19"
+    scopes: [fs_all]
+    owner_contact: "ha-tang@example.invalid"
+    markdown: |
+      Hướng dẫn đổi mật khẩu thư điện tử nội bộ.
+
+      Điều 1. Chu kỳ đổi mật khẩu
+      Mật khẩu thư điện tử phải được đổi sau mỗi 90 ngày.
+
+  - key: fs_uniform
+    tenant: fptshop
+    title: "Đồng phục nhân viên"
+    doc_code: "QD-BENCH-UNI-20"
+    scopes: [fs_all]
+    owner_contact: "hanh-chinh@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-UNI-20 về đồng phục nhân viên.
+
+      Điều 1. Số lượng cấp phát
+      Mỗi nhân viên được cấp 2 bộ đồng phục một năm.
+
+  - key: fs_probation
+    tenant: fptshop
+    title: "Thử việc"
+    doc_code: "QD-BENCH-PROB-21"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-PROB-21 về thử việc.
+
+      Điều 1. Thời gian thử việc
+      Thời gian thử việc là 45 ngày đối với vị trí chuyên viên.
+
+      Điều 2. Lương thử việc
+      Lương thử việc bằng 88% lương của vị trí tương ứng.
+
+  - key: fs_resignation
+    tenant: fptshop
+    title: "Thôi việc và báo trước"
+    doc_code: "QD-BENCH-RES-22"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-RES-22 về thôi việc và báo trước.
+
+      Điều 1. Thời hạn báo trước
+      Nhân viên chính thức báo trước 30 ngày trước ngày thôi việc.
+
+  - key: fs_year_end_bonus
+    tenant: fptshop
+    title: "Thưởng cuối năm"
+    doc_code: "QD-BENCH-BONUS-23"
+    scopes: [fs_all]
+    owner_contact: "phuc-loi@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-BONUS-23 về thưởng cuối năm.
+
+      Điều 1. Điều kiện
+      Nhân viên làm đủ 6 tháng trong năm được xét thưởng cuối năm.
+
+  - key: fs_night_shift
+    tenant: fptshop
+    title: "Phụ cấp ca đêm"
+    doc_code: "QD-BENCH-NIGHT-24"
+    scopes: [fs_all]
+    owner_contact: "lao-dong@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-NIGHT-24 về phụ cấp ca đêm.
+
+      Điều 1. Mức phụ cấp
+      Phụ cấp ca đêm là 95.000 đồng một ca trực đêm.
+
+  # ── fptshop · a sheet ingested the OLD way: cell coordinates in the heading ──
+  # This is the pre-fix output of `sheet_markdown.row_label` (chatlog N5 / BUG-2):
+  # the row's section heading is a sheet name plus a row number, so the coordinate
+  # travels into the citation label, the snippet and the ask-back options. The
+  # benchmark answers from this document and asserts the coordinate NEVER reaches
+  # the user — today that fails, after the re-ingest (R-3) it must pass.
+  - key: fs_sheet_coords
+    tenant: fptshop
+    title: "Bảng tổng hợp hỏi đáp nội bộ"
+    doc_code: "QD-BENCH-SHEET-25"
+    scopes: [fs_all]
+    owner_contact: "nhan-su@example.invalid"
+    markdown: |
+      Bảng tổng hợp hỏi đáp nội bộ, bản xuất từ tệp bảng tính.
+
+      ## Bảng tổng hợp hỏi đáp · dòng 154
+      Nhân viên muốn đăng ký gửi xe tháng thì liên hệ bộ phận hành chính, mức
+      phí gửi xe tháng là 75.000 đồng một tháng.
+
+      ## Bảng tổng hợp hỏi đáp · dòng 155
+      Nhân viên cần cấp lại giấy đi đường thì liên hệ bộ phận hành chính trong
+      2 ngày làm việc.
+
+  # ── long_chau · annual leave is DELIBERATELY ABSENT (chatlog C1) ──────────
+  - key: lc_leave_unpaid
+    tenant: long_chau
+    title: "Nghỉ không hưởng lương"
+    doc_code: "QD-BENCH-LC-LEAVE-31"
+    scopes: [lc_all]
+    owner_contact: "nhan-su-lc@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LC-LEAVE-31 về nghỉ không hưởng lương.
+
+      Điều 1. Thời gian tối đa
+      Nhân viên được nghỉ không hưởng lương tối đa 18 ngày một năm.
+
+  - key: lc_overtime
+    tenant: long_chau
+    title: "Làm thêm giờ"
+    doc_code: "QD-BENCH-LC-OT-32"
+    scopes: [lc_all]
+    owner_contact: "lao-dong-lc@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LC-OT-32 về làm thêm giờ.
+
+      Điều 1. Đơn giá ngày thường
+      Làm thêm giờ ngày thường trả 165% đơn giá giờ thực trả.
+
+  - key: lc_health_check
+    tenant: long_chau
+    title: "Khám sức khỏe định kỳ"
+    doc_code: "QD-BENCH-LC-HEALTH-33"
+    scopes: [lc_all]
+    owner_contact: "y-te-lc@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LC-HEALTH-33 về khám sức khỏe định kỳ, viết tắt KSĐK.
+
+      Điều 1. Tần suất
+      Khám sức khỏe định kỳ được tổ chức một lần một năm cho toàn bộ nhân viên.
+
+  - key: lc_travel_allowance
+    tenant: long_chau
+    title: "Công tác phí đi tỉnh"
+    doc_code: "QD-BENCH-LC-TRAVEL-34"
+    scopes: [lc_all]
+    owner_contact: "hanh-chinh-lc@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LC-TRAVEL-34 về công tác phí đi tỉnh.
+
+      Điều 1. Mức khoán một ngày
+      Mức khoán công tác phí đi tỉnh là 390.000 đồng một ngày công tác.
+
+  - key: lc_uniform
+    tenant: long_chau
+    title: "Đồng phục nhân viên"
+    doc_code: "QD-BENCH-LC-UNI-35"
+    scopes: [lc_all]
+    owner_contact: "hanh-chinh-lc@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LC-UNI-35 về đồng phục nhân viên.
+
+      Điều 1. Số lượng cấp phát
+      Mỗi nhân viên được cấp 3 bộ đồng phục một năm.
+
+  - key: lc_bank_deposit
+    tenant: long_chau
+    title: "Nộp tiền vào tài khoản ngân hàng"
+    doc_code: "QD-BENCH-LC-BANK-36"
+    scopes: [lc_all]
+    owner_contact: "ke-toan-lc@example.invalid"
+    markdown: |
+      Quy định nộp tiền vào tài khoản ngân hàng.
+
+      Nhân viên thực hiện nộp tiền theo quy định, theo ngày và theo mức được
+      giao. Mỗi ngày nhân viên nộp tiền một lần theo đúng quy định.
+
+  - key: lc_qa_sheet
+    tenant: long_chau
+    title: "Bộ câu hỏi thường gặp nhân sự"
+    doc_code: "QD-BENCH-LC-SHEET-37"
+    scopes: [lc_all]
+    owner_contact: "nhan-su-lc@example.invalid"
+    markdown: |
+      Bộ câu hỏi thường gặp nhân sự, bản tổng hợp dùng nội bộ.
+
+      ## Đồng phục bị hỏng thì đổi ở đâu
+      Nhân viên mang đồng phục hỏng tới bộ phận hành chính để đổi, mỗi năm đổi
+      tối đa một lần.
+
+      ## Giấy xác nhận thu nhập xin ở đâu
+      Giấy xác nhận thu nhập do bộ phận tiền lương cấp trong 5 ngày làm việc.
+
+  - key: lc_night_shift
+    tenant: long_chau
+    title: "Phụ cấp ca đêm"
+    doc_code: "QD-BENCH-LC-NIGHT-38"
+    scopes: [lc_all]
+    owner_contact: "lao-dong-lc@example.invalid"
+    markdown: |
+      Quyết định số QD-BENCH-LC-NIGHT-38 về phụ cấp ca đêm.
+
+      Điều 1. Mức phụ cấp
+      Phụ cấp ca đêm là 120.000 đồng một ca trực đêm.
