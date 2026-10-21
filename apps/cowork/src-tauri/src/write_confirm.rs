@@ -133,6 +133,12 @@ pub fn read_confirm(
             sensitive: field.sensitive,
         });
     }
+    // The person confirms a form on `summary.origin`; the pack allowlist checks
+    // `payload.origin`. They must be the same site, or a job could be confirmed
+    // for one portal and submitted on another.
+    if payload.get("origin").and_then(|v| v.as_str()) != Some(typed.summary.origin.as_str()) {
+        return Err("confirm_origin_mismatch");
+    }
     let summary = raw.get("summary").ok_or("confirm_shape")?;
     if sha256_canonical(summary) != *typed.summary_hash {
         return Err("confirm_hash_mismatch");
@@ -146,6 +152,31 @@ pub fn read_confirm(
         origin: typed.summary.origin.clone(),
         fields,
     })
+}
+
+/// The R-13 level gate of [`crate::enforcer::decide`]: `Ok(lifted)` — whether the job
+/// sits above the pack's `max_level` and may only run as a `Confirm` — or the deny
+/// reason. A form submit is only ever a `replay_web` whose block reads: a block that
+/// is present but unreadable, or one on another kind, is refused by name and never
+/// run as a plain replay (review Pass 2). A lift is exactly one level, never past
+/// [`CONFIRMABLE_LEVEL`].
+pub fn level_gate(
+    max_level: u64,
+    request: &crate::enforcer::JobRequest,
+) -> Result<bool, &'static str> {
+    if request.confirm_invalid
+        || (request.write_confirm && request.kind != crate::contracts::EdgeJobKind::ReplayWeb)
+    {
+        return Err(WRITE_CONFIRM_MISMATCH);
+    }
+    let lifted = u64::from(request.level) > max_level;
+    let confirmable = request.write_confirm
+        && u64::from(request.level) == max_level + 1
+        && request.level <= CONFIRMABLE_LEVEL;
+    if lifted && !confirmable {
+        return Err(crate::enforcer::LEVEL_EXCEEDED);
+    }
+    Ok(lifted)
 }
 
 /// When this machine stops waiting: now + the smallest of `timeout_s`,
@@ -315,7 +346,21 @@ pub fn verify_ref(
     if reference.expires_at <= now {
         return Err("ref_expired");
     }
+    if reference.issued_at > now + chrono::Duration::seconds(ISSUED_SKEW_S) {
+        return Err("ref_issued_future");
+    }
     Ok(())
+}
+
+/// Clock skew tolerated on `issued_at`: a reference "issued" further in the
+/// future than this was not minted by a server sharing our clock.
+pub const ISSUED_SKEW_S: i64 = 60;
+
+/// `(approval_id, expires_at)` of a reference that already passed [`verify_ref`]
+/// — what the single-use check keys on.
+pub fn ref_identity(raw: &serde_json::Value) -> Option<(String, DateTime<Utc>)> {
+    let reference: EdgeWriteApprovalRef = serde_json::from_value(raw.clone()).ok()?;
+    Some((reference.approval_id.to_string(), reference.expires_at))
 }
 
 #[cfg(test)]

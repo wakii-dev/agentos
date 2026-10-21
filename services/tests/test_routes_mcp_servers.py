@@ -20,6 +20,12 @@ _TOOLS = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _gateway_transport(monkeypatch):
+    """Admin endpoint writes exist only on the gateway transport (see the legacy test)."""
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+
+
 @pytest.fixture
 def client():
     return TestClient(app, raise_server_exceptions=False)
@@ -236,3 +242,23 @@ def test_server_responses_match_the_openapi_contract(client):
     req = spec["components"]["schemas"]["McpServerUpdateRequest"]["properties"]
     from services.runtime.tools.mcp_server_admin import EDITABLE
     assert set(EDITABLE) | {"tenant_id", "reason"} == set(req)
+
+
+def test_a_server_endpoint_cannot_be_written_on_the_legacy_transport(client, monkeypatch):
+    """Review Pass 2 (SSRF / BYOT exfiltration): on ``legacy_http`` the admin-entered
+    host is dialled with every caller's bearer. RED when ``_check_url`` stops refusing."""
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "legacy_http")
+    h = _hdr(_ADMIN)
+    created = client.post("/admin/mcp/servers", json={**_NEW, "base_url": "http://10.0.0.5/"},
+                          headers=h)
+    assert created.status_code == 422 and "base_url_locked" in created.text
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+    assert client.post("/admin/mcp/servers", json=_NEW, headers=h).status_code == 201
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "legacy_http")
+    moved = client.patch("/admin/mcp/servers/hrm", json={
+        "tenant_id": TENANT, "base_url": "https://evil.example.test/", "reason": "move it"},
+        headers=h)
+    assert moved.status_code == 422
+    off = client.patch("/admin/mcp/servers/hrm", json={"tenant_id": TENANT, "enabled": False,
+                                                      "reason": "incident"}, headers=h)
+    assert off.status_code == 200  # the kill-switch still works on legacy

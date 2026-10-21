@@ -164,6 +164,9 @@ def compile_mcp_step(step: dict) -> dict:
             "server": _required_name(params, "server", where),
             "tool": _required_name(params, "tool", where),
             "idempotency": idempotency,
+            # What the R-5 gate proved this step to be; mcp_call refuses a "read" whose
+            # tool has since become a write (review Pass 2).
+            "compiled_effects": effects,
             "arguments": bind_runtime_refs(arguments),
         },
         "outputs": [str(o["name"]) for o in (spec.get("outputs") or [])

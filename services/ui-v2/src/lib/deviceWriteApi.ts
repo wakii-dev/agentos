@@ -186,6 +186,7 @@ export const SENSITIVE_MASK = "•••• (ẩn)";
 
 /** Giá trị một ô để hiện: ô nhạy cảm luôn che, ô rỗng hiện "(để trống)". */
 export function fieldDisplayValue(field: DeviceWriteFormField): string {
-  if (field.sensitive) return SENSITIVE_MASK;
-  return field.value == null || field.value === "" ? "(để trống)" : field.value;
+  // A null value is withheld, never "empty" — same rule as Cowork (review Pass 2).
+  if (field.sensitive || field.value == null) return SENSITIVE_MASK;
+  return field.value === "" ? "(để trống)" : field.value;
 }

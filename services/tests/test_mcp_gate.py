@@ -314,3 +314,35 @@ def test_an_ad_hoc_write_plan_is_refused_not_run(pg_conn):
 
     with pytest.raises(intent_dispatch.DispatchError, match="ERR_MCP_APPROVAL_REQUIRED"):
         intent_dispatch.compile_ephemeral(plan, principal=_P(), conn=pg_conn)
+
+
+# ── review Pass 2: every path that makes a definition runnable ──────────────
+
+
+def test_a_draft_run_snapshot_refuses_an_ungated_write(catalog_store):
+    """RED when ``_snapshot_pin`` drops the gate: POST/PUT /workflows store a draft
+    without it and ``POST /runs`` snapshots the draft and runs it — the write (catalog
+    L3) would run with no approval ancestor."""
+    from services.runtime.workflow_versions import PublishRefused
+    from services.runtime.workflow_versions.store import pin_for_request
+
+    with catalog_store._conn() as conn:
+        catalog_store._exec(
+            conn, "INSERT INTO workflows (id, name, status, tenant_id, definition_json) "
+            "VALUES (%s, %s, 'draft', %s, %s)",
+            ("wf_draft_w", "draft", TENANT, catalog_store._json(_read_only_definition())))
+        conn.commit()
+        with conn.cursor() as cur, pytest.raises(PublishRefused) as exc:
+            pin_for_request(cur, "wf_draft_w")
+    assert exc.value.reason == "approval_required"
+
+
+def test_a_form_submit_step_is_governed_by_its_shape_not_its_provenance():
+    """RED when ``mcp_steps`` matches device writes by ``device_for`` only: a
+    hand-written replay that reads a result back (a form submit) with no approval
+    in front of it must not be runnable."""
+    step = {"id": "submit_x", "activity": "edge_dispatch",
+            "inputs": {"kind": "replay_web", "recording_id": "rec_1", "expect": "result"}}
+    assert mcp_gate.mcp_step_levels({"steps": [step]}) == {"submit_x": "L3"}
+    reason = mcp_gate.activation_block_reason({"steps": [step]}, tenant_id=TENANT, store=None)
+    assert reason and reason.startswith(mcp_gate.ERR_APPROVAL_REQUIRED)

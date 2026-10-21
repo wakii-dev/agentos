@@ -45,6 +45,7 @@ def client(monkeypatch):
         return list(_TOOLS)
 
     monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GW)
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")  # admin endpoint writes: gateway only
     monkeypatch.setattr(mcp_wire, "list_tools", _list_tools)
     return TestClient(app, raise_server_exceptions=False)
 

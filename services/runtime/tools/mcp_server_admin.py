@@ -10,10 +10,11 @@ row is ``enabled = FALSE`` for that tenant, so "disable" here is the kill-switch
 admin needs — soft (rules §5.3), reversible, audited by the route.
 
 ``base_url`` is the egress allow-list of the ``legacy_http`` transport (a workflow
-step names a ``server_key``, never a URL). Only an admin writes it here, and only an
-absolute ``http(s)`` URL without credentials is accepted — the outbound call still
-goes through ``http_gateway.fetch`` (SSRF pin) at call time. On the ``gateway``
-transport the endpoint is the gateway's, and this value is informational.
+step names a ``server_key``, never a URL). An admin may write it ONLY on the
+``gateway`` transport, where the endpoint is the gateway's and this value is
+informational (``_check_url``); on ``legacy_http`` it is operator-seeded only, because
+that host receives every caller's bearer. Only an absolute ``http(s)`` URL without
+credentials is accepted.
 
 An admin-created row carries ``source = 'seed'`` (operator-provisioned): a gateway
 refresh never disables it.
@@ -43,6 +44,18 @@ EDITABLE = ("display_name", "base_url", "token_strategy", "timeout_s", "enabled"
 
 
 def _check_url(url: str) -> str:
+    """An admin-entered endpoint. On the ``legacy_http`` transport this host becomes the
+    egress allow-list AND receives every caller's bearer (BYOT), so a Portal form must not
+    be able to aim it anywhere (SSRF / token exfiltration — review Pass 2): there the
+    endpoint is operator-seeded only. On the ``gateway`` transport (spec R-3: AgentOS
+    knows ONE endpoint) the value is informational and never dialled."""
+    from services.api.config_integrations import get_mcp_transport
+
+    if get_mcp_transport() != "gateway":
+        raise CatalogError(
+            "base_url_locked",
+            "Địa chỉ máy chủ chỉ sửa được khi gọi MCP qua cổng (AGENTOS_MCP_TRANSPORT=gateway); "
+            "ở chế độ cũ, địa chỉ do người vận hành khai qua seed.")
     url = (url or "").strip()
     parts = urlsplit(url)
     if (parts.scheme not in ("http", "https") or not parts.hostname

@@ -39,6 +39,11 @@ function RefreshSummary({ report }: { report: McpRefreshReport }) {
         Cổng trả {report.seen} công cụ · cập nhật {report.upserted.length} · tắt {report.disabled.length} · bỏ qua {report.skipped.length}
       </p>
       {report.disabled.length > 0 && <p className="text-muted">Đã tắt (không còn trên cổng): {report.disabled.join(", ")}</p>}
+      {report.label_drift.length > 0 && (
+        <p className="text-status-warn">
+          Hệ thống nguồn nay ghi là chỉ đọc, vẫn giữ nhãn GHI cho tới khi quản trị đổi nhãn (kèm lý do): {report.label_drift.join(", ")}
+        </p>
+      )}
       {report.skipped.map((s) => (
         <p key={s.name} className="text-status-warn">Bỏ qua {s.name}: {s.reason}</p>
       ))}

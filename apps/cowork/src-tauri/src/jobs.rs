@@ -163,6 +163,10 @@ pub fn job_request(job: &EdgeJob) -> JobRequest {
     }
     // R-13: only a confirm block that parses and hashes right may lift the level.
     request.write_confirm = crate::write_confirm::read_confirm(&job.payload).is_ok();
+    // A confirm block that is THERE but does not read is a form submit we cannot
+    // pause safely — never a plain replay (review Pass 2).
+    request.confirm_invalid =
+        job.payload.contains_key(crate::write_confirm::CONFIRM) && !request.write_confirm;
     // A browser job that downloads writes into the folder the server named, so
     // the grant check covers the download before the browser is told anything.
     if let Some(dir) = job

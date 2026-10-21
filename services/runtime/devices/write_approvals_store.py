@@ -223,6 +223,19 @@ def handle_request(store: Any, connection: Any, *, device_id: str, request: dict
         return _answer(DECISION_REJECTED, reason=refusal, decided_at=now,
                        confirmation_id=confirmation_id, decision_hash=asked_hash)
 
+    # One decision per job (review Pass 2): serialise asks for this job, and never sign
+    # a second reference for a job that was already approved — a redelivered job asking
+    # again could otherwise submit the same form twice.
+    store._exec(connection, "SELECT pg_advisory_xact_lock(hashtext(?))",  # noqa: SLF001
+                (f"edge_write:{job['job_id']}",))
+    if _conf_row(store, connection, "c.job_id = ? AND c.status IN ('confirmed', "
+                 "'auto_approved') AND c.result_delivered_at IS NOT NULL",
+                 (job["job_id"],)) is not None:
+        _audit(store, connection, actor=f"device:{device_id}", event_type="edge.write.refused",
+               tenant_id=tenant_id, run_id=job["run_id"],
+               payload={**audit_base, "reason": "already_approved"})
+        return _answer(DECISION_REJECTED, reason=jobs_module.DEGRADE_WRITE_REF_INVALID,
+                       decided_at=now, decision_hash=asked_hash)
     waiting = _conf_row(
         store, connection,
         "c.job_id = ? AND (c.status = 'pending' OR (c.status IN ('confirmed', 'cancelled', "
@@ -333,7 +346,10 @@ def decide(store: Any, connection: Any, *, tenant_id: str, principal_sub: str,
                payload={**audit_base, "standing": bool(standing)})
         if standing:
             _create_standing(store, connection, row=row, principal_sub=principal_sub)
-    return _conf_row(store, connection, "c.confirmation_id = ?", (confirmation_id,)) or {}
+    # The Portal's row shape (device name joined), not the bare table row.
+    rows = wa.list_confirmations(store, connection, tenant_id=tenant_id, user_sub=None,
+                                 pending_only=False, confirmation_id=confirmation_id)
+    return rows[0] if rows else {}
 
 
 def _create_standing(store: Any, connection: Any, *, row: dict, principal_sub: str) -> str:
@@ -396,17 +412,29 @@ def _result_of(row: dict) -> dict:
                       decision_hash=row["summary_hash"])}
 
 
-def next_result(store: Any, connection: Any, *, device_id: str) -> dict:
+def next_result(store: Any, connection: Any, *, device_id: str,
+                lease_id: str | None = None) -> dict:
     """``{"result": null}`` or ``{"result": {...}, "seq": n}`` — ONE decided,
     undelivered answer for this machine, marked delivered under a fresh seq. No seq
-    (machine no longer active) ⇒ nothing is marked, nothing is returned."""
+    (machine no longer active) ⇒ nothing is marked, nothing is returned.
+
+    ``lease_id`` (the gateway socket's lease): only the pod whose lease holds the
+    asking job is handed — and consumes — its answer; a stale pod gets nothing and
+    the row stays undelivered (review Pass 2: a lost decision is a needless
+    ``write_confirm_timeout``)."""
     expire_overdue(store, connection, device_id=device_id)
+    lease_sql, params = "", [device_id]
+    if lease_id is not None:
+        lease_sql = ("AND EXISTS (SELECT 1 FROM edge_jobs j WHERE j.job_id = c.job_id "
+                     "AND j.lease_id = ?) ")
+        params.append(lease_id)
     record = store._fetchone(  # noqa: SLF001
         connection,
         f"SELECT {_CONF_COLUMNS} FROM edge_write_confirmations c WHERE c.device_id = ? "
         "AND c.status IN ('confirmed', 'cancelled', 'expired') "
-        "AND c.result_delivered_at IS NULL ORDER BY c.decided_at, c.created_at LIMIT 1 "
-        "FOR UPDATE SKIP LOCKED", (device_id,))
+        f"AND c.result_delivered_at IS NULL {lease_sql}"
+        "ORDER BY c.decided_at, c.created_at LIMIT 1 "
+        "FOR UPDATE OF c SKIP LOCKED", tuple(params))
     if record is None:
         return {"result": None}
     row = dict(record)

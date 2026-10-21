@@ -10,9 +10,9 @@ summary hash binds the decision to exactly what the machine filled), **Observabi
 This module is the ONE place the confirmation is BUILT (one algorithm, never
 re-implemented in Rust or TS — the host only compares):
 
-* :func:`commit_point` — ``before_seq``: the first ``click`` after the last
-  ``input``/``select`` of the recording ("Gửi"/"Tạo"). None ⇒ ``recording_invalid``
-  at dispatch, never a guess.
+* :func:`commit_point` — ``before_seq``: the recorder's ``submits`` marker after
+  filling begins, else the first state-changing step after it (AD-R13-1). None ⇒
+  ``recording_invalid`` at dispatch, never a guess.
 * :func:`build_summary` / :func:`summary_hash` — the ``EdgeJobFormSummary`` the
   person sees, built from the SAME substituted steps the job carries, and its
   ``sha256(canonical_json)``.
@@ -111,12 +111,27 @@ def replayed_steps(steps: list[dict]) -> list[dict]:
     return list(steps) if marker is None else list(steps[marker + 1:])
 
 
+def _assert_ordered_seqs(steps: list[dict], hint: str) -> None:
+    """The machine pauses by ``seq`` and the summary selects fields by ``seq``: a
+    duplicate or out-of-order ``seq`` would let a step slip past the pause (or be
+    summarised twice and refused on the host, which then fell back to a plain
+    replay). Fail closed at dispatch."""
+    seqs = [_seq_of(step, hint) for step in steps]
+    if any(b <= a for a, b in zip(seqs, seqs[1:])):
+        raise ReplayPayloadError(
+            "recording_invalid",
+            f"Bản ghi thao tác{hint} có số thứ tự (seq) trùng hoặc lộn xộn — máy không "
+            "thể dừng đúng trước bước gửi biểu mẫu.")
+
+
 def commit_point(steps: list[dict], *, recording_id: str = "") -> int:
     """``seq`` of the step the machine must NOT run before a signed reference
     (AD-R13-1 — never inferred from "the last field", fail closed):
 
-    1. the FIRST step the recorder marked ``submits`` (a click on a submit-type
-       control, or the default button an Enter activated) — explicit, so a form with
+    1. the FIRST step AFTER filling begins that the recorder marked ``submits`` (a
+       click on a submit-type control, or the default button an Enter activated; a
+       marker before the first field — a search submitted to find the record — is
+       not this form's submit) — explicit, so a form with
        a field AFTER its submit button (a search box used to read the result back)
        still pauses before the submit;
     2. no marker (an older recording, the server recorder): the FIRST step after
@@ -128,13 +143,15 @@ def commit_point(steps: list[dict], *, recording_id: str = "") -> int:
     field or nothing can change state after filling: a submit we cannot locate is
     refused at dispatch, never guessed at on the machine."""
     hint = f" {recording_id!r}" if recording_id else ""
+    _assert_ordered_seqs(steps, hint)
     first_field = next((i for i, s in enumerate(steps) if s.get("action") in FIELD_ACTIONS),
                        None)
-    marked = next((s for s in steps if s.get(SUBMIT_MARKER) is True), None)
-    commit = marked if first_field is not None and marked is not None else (
-        None if first_field is None else next(
-            (s for s in steps[first_field + 1:] if s.get("action") in STATE_CHANGING_ACTIONS),
-            None))
+    after_fill = [] if first_field is None else steps[first_field + 1:]
+    # A marker BEFORE filling begins (a search box submitted to find the record) is
+    # not this form's submit: pausing there would confirm an empty form and let the
+    # fill and the real submit run unasked.
+    commit = next((s for s in after_fill if s.get(SUBMIT_MARKER) is True), None) or next(
+        (s for s in after_fill if s.get("action") in STATE_CHANGING_ACTIONS), None)
     if commit is None:
         raise ReplayPayloadError(
             "recording_invalid",
@@ -332,6 +349,8 @@ _CONF_COLUMNS = (
     "c.summary_hash, c.mode, c.standing_id, c.status, c.decided_by, c.decided_at, "
     "c.reason, c.approval_ref, c.expires_at, c.result_delivered_at, c.created_at"
 )
+_STATUS_NOW = ("CASE WHEN c.status = 'pending' AND c.expires_at <= NOW() THEN 'expired' "
+               "ELSE c.status END AS status")
 _STANDING_COLUMNS = (
     "s.standing_id, s.tenant_id, s.workflow_id, s.step_id, s.user_sub, s.device_id, "
     "s.workflow_fingerprint, s.status, s.created_from, s.created_by, s.created_at, "
@@ -360,17 +379,21 @@ def _iso_or_none(value: Any) -> str | None:
 
 
 def list_confirmations(store: Any, connection: Any, *, tenant_id: str,
-                       user_sub: str | None, pending_only: bool) -> list[dict]:
-    """Newest first, capped. ``user_sub`` None ⇒ the whole tenant (devices.manage)."""
+                       user_sub: str | None, pending_only: bool,
+                       confirmation_id: str | None = None) -> list[dict]:
+    """Newest first, capped. ``user_sub`` None ⇒ the whole tenant (devices.manage).
+    A ``pending`` row past ``expires_at`` reads as ``expired`` even before the sweep."""
     where, params = ["c.tenant_id = ?"], [tenant_id]
-    if user_sub is not None:
-        where.append("c.user_sub = ?")
-        params.append(user_sub)
+    for column, value in (("c.user_sub", user_sub), ("c.confirmation_id", confirmation_id)):
+        if value is not None:
+            where.append(f"{column} = ?")
+            params.append(value)
     if pending_only:
         where.append("c.status = 'pending' AND c.expires_at > NOW()")
     rows = store._fetchall(  # noqa: SLF001
         connection,
-        f"SELECT {_CONF_COLUMNS}, d.display_name AS device_name "
+        f"SELECT {_CONF_COLUMNS.replace('c.status,', _STATUS_NOW + ',')}, "
+        "d.display_name AS device_name "
         "FROM edge_write_confirmations c LEFT JOIN edge_devices d ON d.device_id = c.device_id "
         f"WHERE {' AND '.join(where)} ORDER BY c.created_at DESC LIMIT {LIST_LIMIT}",
         tuple(params))

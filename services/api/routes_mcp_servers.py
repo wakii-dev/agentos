@@ -76,7 +76,7 @@ class LabelBody(BaseModel):
     tenant_id: str
     effects: Literal["read", "write"] | None = None
     delegation_level: Literal["L0", "L1", "L2", "L3", "L4", "L5"] | None = None
-    reason: str = Field(min_length=1, max_length=500)
+    reason: str = Field(min_length=5, max_length=500)
     clear: bool = False
 
 
@@ -104,7 +104,7 @@ class AllowToolsBody(BaseModel):
     tenant_id: str
     #: ``null`` = not narrowed (inherit the catalog); ``[]`` = deny all.
     tools: list[str] | None
-    reason: str = Field(min_length=1, max_length=500)
+    reason: str = Field(min_length=5, max_length=500)
 
 
 @router.get("/admin/mcp/servers")

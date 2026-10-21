@@ -2525,6 +2525,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <h3>Xác nhận nhãn đọc/ghi và mức uỷ quyền</h3>
 <p>Công cụ mà máy chủ không khai báo gì sẽ được coi là <b>Ghi / thay đổi</b> ở mức <b>L3</b> (cần duyệt) cho an toàn — cột <b>Nguồn nhãn</b> hiện chữ màu vàng "Mặc định an toàn". Hãy xác nhận lại các công cụ này.</p>
+<p>Khi làm mới, nếu hệ thống nguồn đổi một công cụ đang là <b>Ghi</b> thành <b>chỉ đọc</b>, AgentOS <b>vẫn giữ nhãn Ghi</b> (vẫn cần duyệt) và liệt kê công cụ đó trong tóm tắt làm mới ("vẫn giữ nhãn GHI…"). Muốn hạ xuống đọc, quản trị đổi nhãn kèm lý do. Địa chỉ máy chủ chỉ sửa được khi AgentOS gọi MCP qua cổng.</p>
 <ol class="steps">
 <li>Ở dòng công cụ, nhấp <b>Chỉnh nhãn</b>.</li>
 <li>Chọn <b>Loại thao tác</b> (Chỉ đọc / Ghi / thay đổi) và <b>Mức uỷ quyền</b> (L0–L5). Công cụ ghi không thể đặt dưới <b>L3</b>.</li>

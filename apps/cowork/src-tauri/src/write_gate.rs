@@ -75,6 +75,10 @@ pub struct ApprovalGate {
     tx: mpsc::UnboundedSender<PendingAsk>,
     rx: tokio::sync::Mutex<mpsc::UnboundedReceiver<PendingAsk>>,
     waiters: Mutex<HashMap<String, oneshot::Sender<ApprovalAnswer>>>,
+    /// `approval_id` → `expires_at` of every reference this host has acted on.
+    /// A reference is single use: the same one handed back again (a redelivered
+    /// job, a replaying relay) is refused until it would have expired anyway.
+    consumed: Mutex<HashMap<String, DateTime<Utc>>>,
 }
 
 impl Default for ApprovalGate {
@@ -84,11 +88,30 @@ impl Default for ApprovalGate {
             tx,
             rx: tokio::sync::Mutex::new(rx),
             waiters: Mutex::new(HashMap::new()),
+            consumed: Mutex::new(HashMap::new()),
         }
     }
 }
 
 impl ApprovalGate {
+    /// Marks a verified reference used. `false` = it was already used (refuse
+    /// it). Entries past their expiry are dropped — an expired reference fails
+    /// `verify_ref` on its own.
+    pub fn consume_ref(
+        &self,
+        approval_id: &str,
+        expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> bool {
+        let mut consumed = self.consumed.lock().expect("gate poisoned");
+        consumed.retain(|_, until| *until > now);
+        if consumed.contains_key(approval_id) {
+            return false;
+        }
+        consumed.insert(approval_id.to_string(), expires_at);
+        true
+    }
+
     /// Registers the waiter, THEN queues the question — an answer can never
     /// arrive before someone is waiting for it. A second ask for the same job
     /// replaces the first waiter (its receiver sees a closed channel).

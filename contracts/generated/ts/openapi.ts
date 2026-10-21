@@ -2341,6 +2341,12 @@ export interface components {
         McpEffects: "read" | "write";
         McpRefreshReport: {
             disabled: string[];
+            /**
+             * @description Write tools the upstream now annotates read-only. A refresh never relabels a
+             *     write as a read (annotations are untrusted); they stay write until an admin
+             *     overrides the label with a reason.
+             */
+            label_drift: string[];
             seen: number;
             skipped: {
                 name: string;

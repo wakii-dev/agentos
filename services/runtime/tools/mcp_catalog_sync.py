@@ -75,7 +75,10 @@ def label_from_annotations(annotations: Any) -> tuple[str, str]:
     """``(effects, label_source)`` from MCP ``ToolAnnotations`` (fail-safe WRITE)."""
     if not isinstance(annotations, dict) or "readOnlyHint" not in annotations:
         return "write", "default"
-    return ("read" if annotations.get("readOnlyHint") is True else "write"), "annotation"
+    # readOnlyHint AND destructiveHint is a contradiction (the conformance checker
+    # flags it): the destructive side wins — never label a possible delete a read.
+    read = annotations.get("readOnlyHint") is True and annotations.get("destructiveHint") is not True
+    return ("read" if read else "write"), "annotation"
 
 
 def derived_level(effects: str) -> str:
@@ -94,10 +97,13 @@ class RefreshReport:
     upserted: list[str] = field(default_factory=list)
     disabled: list[str] = field(default_factory=list)
     skipped: list[dict[str, str]] = field(default_factory=list)
+    #: Write tools the upstream now annotates read: kept WRITE until an admin decides.
+    label_drift: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {"tenant_id": self.tenant_id, "seen": self.seen, "upserted": self.upserted,
-                "disabled": self.disabled, "skipped": self.skipped}
+                "disabled": self.disabled, "skipped": self.skipped,
+                "label_drift": self.label_drift}
 
 
 def parse_gateway_tool(tool: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
@@ -139,9 +145,16 @@ def _ensure_server(cur, tenant_id: str, server_key: str, endpoint: str, actor: s
         (f"mcps_{tenant_id}_{server_key}", tenant_id, server_key, server_key, endpoint, actor))
 
 
-def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> None:
-    """Upsert one source row. EFFECTIVE label = the admin override when present,
-    else the freshly derived one; a write always carries ``run_step`` idempotency."""
+def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
+    """Upsert one source row. EFFECTIVE label = the admin override when present, else
+    the freshly derived one — EXCEPT that a refresh never relabels a known write tool
+    as a read (annotations are untrusted: an upstream flipping ``readOnlyHint`` must not
+    drop a write below its approval with no admin action, review Pass 2). Such a tool
+    stays write and is returned as drift (``True``) for the admin to decide. A seeded
+    row keeps ``source='seed'`` (a refresh never disables it). A write always carries
+    ``run_step`` idempotency."""
+    effective = ("COALESCE(t.override_effects, CASE WHEN t.effects = 'write' AND "
+                 "EXCLUDED.effects = 'read' THEN 'write' ELSE EXCLUDED.effects END)")
     cur.execute(
         f"""
         INSERT INTO {TABLE_SERVER_TOOLS} AS t (id, tenant_id, server_key, tool_name, description,
@@ -158,18 +171,22 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> None:
             annotations = EXCLUDED.annotations,
             upstream_effects = EXCLUDED.upstream_effects,
             schema_hash = EXCLUDED.schema_hash,
-            source = 'gateway',
+            source = CASE WHEN t.source = 'seed' THEN 'seed' ELSE 'gateway' END,
             enabled = TRUE,
-            effects = COALESCE(t.override_effects, EXCLUDED.effects),
+            effects = {effective},
             delegation_level = COALESCE(t.override_delegation_level,
-                CASE WHEN COALESCE(t.override_effects, EXCLUDED.effects) = 'read'
+                CASE WHEN {effective} = 'read'
                      THEN %(read_level)s ELSE %(write_level)s END),
-            idempotency = CASE WHEN COALESCE(t.override_effects, EXCLUDED.effects) = 'write'
+            idempotency = CASE WHEN {effective} = 'write'
                                THEN 'run_step' ELSE EXCLUDED.idempotency END,
             label_source = CASE WHEN t.override_effects IS NOT NULL
                                   OR t.override_delegation_level IS NOT NULL
-                                THEN 'admin' ELSE EXCLUDED.label_source END,
+                                THEN 'admin'
+                                WHEN t.effects = 'write' AND EXCLUDED.effects = 'read'
+                                THEN t.label_source ELSE EXCLUDED.label_source END,
             last_seen_at = NOW(), updated_at = NOW(), updated_by = %(actor)s
+        RETURNING (effects = 'write' AND upstream_effects = 'read'
+                   AND override_effects IS NULL) AS drift
         """,
         {"id": f"mcpt_{tenant_id}_{row['server_key']}_{row['tool_name']}"[:200],
          "tenant": tenant_id, "server": row["server_key"], "tool": row["tool_name"],
@@ -179,6 +196,8 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> None:
          "hash": row["schema_hash"], "label": row["label_source"],
          "ann": json.dumps(row["annotations"]) if row["annotations"] is not None else None,
          "actor": actor, "read_level": READ_LEVEL, "write_level": WRITE_LEVEL})
+    drift = cur.fetchone()
+    return bool(drift and (drift["drift"] if isinstance(drift, dict) else drift[0]))
 
 
 def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint: str,
@@ -195,7 +214,8 @@ def apply_refresh(conn, *, tenant_id: str, tools: list[dict[str, Any]], endpoint
     with conn.cursor() as cur:
         for row in rows:
             _ensure_server(cur, tenant_id, row["server_key"], endpoint, actor)
-            _upsert_tool(cur, tenant_id, row, actor)
+            if _upsert_tool(cur, tenant_id, row, actor):
+                report.label_drift.append(catalog_name(row["server_key"], row["tool_name"]))
             report.upserted.append(catalog_name(row["server_key"], row["tool_name"]))
         if rows:
             keep = [f"{r['server_key']}\x1f{r['tool_name']}" for r in rows]

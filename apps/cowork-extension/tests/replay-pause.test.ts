@@ -190,6 +190,9 @@ describe("ending a paused session without resuming", () => {
     });
     expect(liveKind()).toBe("replay_paused");
     expect(chrome.detachedTabs).toEqual([]);
+    // Review Pass 2: a cancel naming no job is not this job's cancel either.
+    expect(answer(await host("replay.cancel"))).toEqual({ status: "failed", reason: "paused_job_mismatch" });
+    expect(liveKind()).toBe("replay_paused");
   });
 
   it("replay.cancel detaches it, answers cancelled, and a later resume is not_paused", async () => {

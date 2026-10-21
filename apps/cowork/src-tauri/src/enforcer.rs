@@ -97,6 +97,8 @@ pub struct JobRequest {
     pub app_id: Option<String>,
     /// R-13: `payload.confirm` parsed and hash-checked (`write_confirm::read_confirm`).
     pub write_confirm: bool,
+    /// R-13: `payload.confirm` present but unreadable (always denied).
+    pub confirm_invalid: bool,
 }
 
 impl JobRequest {
@@ -111,6 +113,7 @@ impl JobRequest {
             origin: None,
             app_id: None,
             write_confirm: false,
+            confirm_invalid: false,
         }
     }
 
@@ -156,17 +159,10 @@ pub fn decide(pack: Option<&PolicyPack>, request: &JobRequest) -> Decision {
         };
     };
 
-    let max_level = pack.max_level.0.max(0) as u64;
-    let lifted = u64::from(request.level) > max_level;
-    let confirmable = request.write_confirm
-        && request.kind == EdgeJobKind::ReplayWeb
-        && u64::from(request.level) == max_level + 1
-        && request.level <= crate::write_confirm::CONFIRMABLE_LEVEL;
-    if lifted && !confirmable {
-        return Decision::Deny {
-            reason: LEVEL_EXCEEDED,
-        };
-    }
+    let lifted = match crate::write_confirm::level_gate(pack.max_level.0.max(0) as u64, request) {
+        Ok(lifted) => lifted,
+        Err(reason) => return Decision::Deny { reason },
+    };
     match decide_in_bounds(pack, request) {
         Decision::Allow if lifted || request.write_confirm => Decision::Confirm,
         decided => decided,

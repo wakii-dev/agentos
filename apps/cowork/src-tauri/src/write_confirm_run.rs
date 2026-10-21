@@ -140,6 +140,16 @@ pub async fn run(
             } else {
                 Err("decision_hash_echo")
             };
+            // Single use: a reference already acted on is refused (review Pass 2).
+            let verified = verified.and_then(|()| {
+                let raw = verdict.approval_ref.as_ref().ok_or("ref_missing")?;
+                let (approval_id, expires_at) = wc::ref_identity(raw).ok_or("ref_shape")?;
+                if gate.consume_ref(&approval_id, expires_at, chrono::Utc::now()) {
+                    Ok(())
+                } else {
+                    Err("ref_reused")
+                }
+            });
             match verified {
                 Ok(()) => None,
                 Err(detail) => {

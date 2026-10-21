@@ -65,6 +65,7 @@ def test_ddl_is_idempotent(pg_conn):
     (WRITE, "write", "annotation", "L3"),
     ({"destructiveHint": False}, "write", "default", "L3"),  # no readOnlyHint ⇒ write
     (None, "write", "default", "L3"),           # OpenAPI-generated: no annotations
+    ({"readOnlyHint": True, "destructiveHint": True}, "write", "annotation", "L3"),  # Pass 2
 ])
 def test_label_mapping_is_fail_safe_write(db, annotations, effects, label, level):
     _refresh(db, [_tool("inside_t", annotations)])
@@ -213,3 +214,35 @@ def test_projection_takes_the_stricter_label_across_tenants(db):
     [desc] = [d for d in sync.registry_descriptors(db) if d.name == "mcp:inside.t"]
     assert (desc.risk_level, desc.delegation_level) == ("high", "L3")
 
+
+
+def test_refresh_never_relabels_a_write_tool_as_a_read(db):
+    """Review Pass 2 P1: annotations are untrusted. An upstream flipping ``readOnlyHint``
+    on a known write tool must not drop it to read/L0 (and out of its approval) with no
+    admin action: it stays write/L3 and is reported as drift. RED when ``_upsert_tool``
+    takes ``EXCLUDED.effects`` unconditionally again."""
+    _refresh(db, [_tool("inside_t", None)])                  # first seen: write by default
+    report = _refresh(db, [_tool("inside_t", READ)])
+    row = _row(db, "inside", "t")
+    assert (row["effects"], row["delegation_level"], row["upstream_effects"]) == (
+        "write", "L3", "read")
+    assert report.label_drift == ["mcp:inside.t"]
+    assert report.as_dict()["label_drift"] == ["mcp:inside.t"]
+    # The admin decides — an audited override takes it to read, and drift stops.
+    sync.set_tool_override(db, tenant_id=TENANT, server_key="inside", tool_name="t",
+                           effects="read", delegation_level=None, reason="upstream ok",
+                           actor="admin")
+    assert _refresh(db, [_tool("inside_t", READ)]).label_drift == []
+    assert _row(db, "inside", "t")["effects"] == "read"
+
+
+def test_refresh_keeps_a_seeded_row_seeded(db):
+    """A refresh that re-sees a seeded tool must not turn it into a 'gateway' row that
+    a later refresh missing it would disable."""
+    _refresh(db, [_tool("inside_t", WRITE)])
+    with db.cursor() as cur:
+        cur.execute("UPDATE mcp_server_tools SET source='seed' WHERE tenant_id=%s", (TENANT,))
+    db.commit()
+    _refresh(db, [_tool("inside_t", WRITE)])
+    assert _row(db, "inside", "t")["source"] == "seed"
+    assert _refresh(db, [_tool("inside_other", WRITE)]).disabled == []

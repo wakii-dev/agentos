@@ -316,7 +316,8 @@ async def approval_results(
     outbox beat (`confirmation_id` is ours, not a frame field)."""
     store = _store()
     with store._conn() as connection:
-        out = write_store.next_result(store, connection, device_id=device_id)
+        out = write_store.next_result(store, connection, device_id=device_id,
+                                      lease_id=body.lease_id)
     if out.get("result") is not None:
         logger.info("edge approval result device=%s job=%s decision=%s lease=%s pod=%s",
                     device_id, out["result"]["job_id"], out["result"]["decision"],

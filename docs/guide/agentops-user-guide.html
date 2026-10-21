@@ -381,6 +381,7 @@
   <tr><td>Set the tools a tenant may use (<code>allowed_tools</code>)</td><td><code>PUT /admin/mcp/servers/{server_key}/allow-tools</code></td></tr>
 </table>
 <p><b>How to use:</b> pick the tenant → <b>Refresh catalog</b> → review each tool's label (a tool without MCP annotations defaults to <em>write</em> at L3 and is flagged "safe default" until an admin confirms it; a write tool can never go below L3) → optionally narrow the tools the tenant may use and save with a reason. <b>Disable server</b> is the kill-switch: every call to that server for that tenant is refused until it is re-enabled.</p>
+<p>A refresh never relabels a <em>write</em> tool as read-only just because the upstream now says so: it stays write (approval still required) and is listed in the refresh summary as label drift until an admin overrides the label with a reason. A server's endpoint can only be edited while AgentOS calls MCP through the gateway.</p>
 
 <h3 id="s7-agents">Agents (<code>/admin/...</code> — quản trị roster)</h3>
 <p><b>Làm gì:</b> quản trị roster agent ở cấp nền tảng (tạo/sửa agent, gán archetype, owner_role…). Permission <code>agents.admin</code>. API <code>GET/POST/PUT /admin/agents</code>.</p>

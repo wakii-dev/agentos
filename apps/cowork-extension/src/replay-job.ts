@@ -183,13 +183,16 @@ export async function resumeReplayJob(host: ReplayJobHost, message: HostMessage,
 /** A paused session is held for another job than the one named. */
 export const PAUSED_JOB_MISMATCH = "paused_job_mismatch";
 
-/** `true` when `replay.cancel {job_id}` names a job other than the paused one. */
+/**
+ * `true` when `replay.cancel` does not name the paused job — another job, or no
+ * job at all (review Pass 2: a paused session is ended only by its own job,
+ * exactly as `replay.resume` is bound).
+ */
 export function cancelNamesAnotherJob(current: { kind: string } | undefined, message: HostMessage): boolean {
   if (current?.kind !== "replay_paused") {
     return false;
   }
-  const named = readJobId(message.job_id);
-  return named !== undefined && named !== (current as Extract<ReplayLive, { kind: "replay_paused" }>).jobId;
+  return readJobId(message.job_id) !== (current as Extract<ReplayLive, { kind: "replay_paused" }>).jobId;
 }
 
 function readJobId(raw: unknown): string | undefined {

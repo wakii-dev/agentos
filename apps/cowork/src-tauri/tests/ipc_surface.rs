@@ -550,3 +550,31 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
     }
     out
 }
+
+#[test]
+fn no_webview_can_emit_an_event_to_another_window() {
+    // Review Pass 2 (B-P0-5): the decision window shows the row the HOST emitted.
+    // A window that may emit (core:default ⊃ core:event:default ⊃ allow-emit /
+    // allow-emit-to) could forge that row with a real pending id and fake fields,
+    // and the person would confirm content they never saw. RED when either
+    // capability grants core:default, core:event:default or an emit permission.
+    for capability in ["capabilities/main.json", "capabilities/approval.json"] {
+        let permissions: Vec<String> = read_json(capability)["permissions"]
+            .as_array()
+            .expect("capability must list permissions")
+            .iter()
+            .filter_map(|p| p.as_str().map(str::to_string))
+            .collect();
+        for banned in [
+            "core:default",
+            "core:event:default",
+            "core:event:allow-emit",
+            "core:event:allow-emit-to",
+        ] {
+            assert!(
+                !permissions.iter().any(|p| p == banned),
+                "{capability} grants {banned}"
+            );
+        }
+    }
+}

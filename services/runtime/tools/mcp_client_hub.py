@@ -366,8 +366,14 @@ async def call_tool(
     vault: Any = None,
     worker_id: str | None = None,
     principal_sub: str | None = None,
+    compiled_effects: str | None = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output.
+
+    ``compiled_effects`` is what the step was proven to be when its definition was made
+    runnable (``mcp_step`` stamps it; the R-5 gate ran on it). A step compiled as a READ
+    whose tool the catalog NOW says writes is refused here (``not_permitted``) — the
+    approval-ancestor proof was made for a read, so it does not cover this write.
 
     Ordering is the contract (ADR-0053): policy BEFORE schema BEFORE credential
     BEFORE network. A refusal therefore never performs a side effect, and a
@@ -384,6 +390,12 @@ async def call_tool(
     except McpPolicyDenied as exc:
         MCP_CALL_ERRORS.labels(server_key, tool_name, "not_permitted").inc()
         raise McpCallError(str(exc), reason="not_permitted") from exc
+    if compiled_effects == "read" and policy.is_write:
+        MCP_CALL_ERRORS.labels(server_key, tool_name, "not_permitted").inc()
+        raise McpCallError(
+            f"Công cụ {server_key}.{tool_name} nay là công cụ GHI nhưng bước này được kích "
+            "hoạt như bước đọc (không có bước duyệt) — kích hoạt lại quy trình.",
+            reason="not_permitted")
 
     if not policy.input_schema:
         MCP_CALL_ERRORS.labels(server_key, tool_name, "policy").inc()

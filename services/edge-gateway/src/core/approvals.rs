@@ -225,7 +225,9 @@ fn decided(
         .map(|raw| {
             serde_json::from_value::<EdgeWriteApprovalRef>(raw.clone())
                 .map(|contract| SignedApprovalRef { contract, raw })
-                .map_err(|error| shape(op, &format!("approval_ref: {error}")))
+                // The category only: a serde message quotes the offending value,
+                // and this detail reaches a log line (review Pass 2).
+                .map_err(|error| shape(op, &format!("approval_ref: {:?}", error.classify())))
         })
         .transpose()?;
     Ok(ApprovalDecision {
@@ -298,5 +300,28 @@ mod tests {
             fields,
         );
         assert!(matches!(outcome, Err(CoreError::Shape { .. })));
+    }
+
+    /// Review Pass 2: the shape error names the category, never the value.
+    #[test]
+    fn a_malformed_reference_never_echoes_its_value() {
+        let fields = DecisionFields {
+            approval_ref: Some(serde_json::json!({"v": 1, "approval_id": "secret-ref-value"})),
+            reason: None,
+            decided_by: None,
+            decided_at: None,
+            confirmation_id: None,
+            decision_hash: None,
+        };
+        let job_id = "ej_0123456789abcdef".parse().expect("a job id");
+        let Err(CoreError::Shape { detail, .. }) = decided(
+            "approval_request",
+            job_id,
+            EdgeFrameApprovalResultDecision::Approved,
+            fields,
+        ) else {
+            panic!("a shape error");
+        };
+        assert!(!detail.contains("secret-ref-value"), "{detail}");
     }
 }

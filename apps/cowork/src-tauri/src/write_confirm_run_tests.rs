@@ -306,3 +306,30 @@ async fn without_a_confirm_block_or_at_l4_nothing_reaches_the_browser() {
         assert!(instructions(&seen).is_empty(), "denied before the browser");
     }
 }
+
+#[tokio::test]
+async fn the_same_reference_handed_back_again_never_submits_twice() {
+    // Review Pass 2: a redelivered job (same job id, new seq) answered with the
+    // reference already acted on is refused. RED when `run` drops `consume_ref`.
+    let runtime = machine();
+    let seen = extension(&runtime, paused());
+    let (first, _) = run_answering(&runtime, &job(), |_| {
+        Some(approved(Some(signed_reference())))
+    })
+    .await;
+    assert_eq!(first.job.status, EdgeJobStatus::Succeeded);
+    let (again, _) = run_answering(&runtime, &job(), |_| {
+        Some(approved(Some(signed_reference())))
+    })
+    .await;
+    assert_eq!(reason(&again), Some(wc::WRITE_REF_INVALID));
+    assert_eq!(
+        instructions(&seen),
+        [
+            "replay.start",
+            "replay.resume",
+            "replay.start",
+            "replay.cancel"
+        ]
+    );
+}

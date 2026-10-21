@@ -200,3 +200,21 @@ async def test_policy_is_resolved_before_the_gateway_is_dialled(hub_db, wire, mo
         await _call(hub_db, tool_name="not_a_tool")
     assert err.value.reason == "not_permitted"
     assert wire == []
+
+
+@pytest.mark.asyncio
+async def test_a_step_compiled_as_a_read_never_dials_a_tool_that_became_a_write(
+        hub_db, wire, monkeypatch):
+    """Review Pass 2 P1: the R-5 gate ran when the definition was made runnable. A
+    ``fetch`` step on a tool the catalog has since relabelled WRITE (admin override or
+    upstream) has no approval ancestor, so the hub refuses it before any network.
+    RED when ``call_tool`` ignores ``compiled_effects``."""
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GW)
+    with pytest.raises(mcp_client_hub.McpCallError) as err:
+        await _call(hub_db, server_key="ssc", tool_name="ticket_create", arguments={},
+                    compiled_effects="read")
+    assert err.value.reason == "not_permitted"
+    assert wire == []
+    outcome = await _call(hub_db, compiled_effects="read")  # a real read still runs
+    assert outcome.output == {"balance_days": 7}

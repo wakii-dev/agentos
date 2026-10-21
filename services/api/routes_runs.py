@@ -189,19 +189,14 @@ async def start_run(
 
     # R-21/T-26: pin BEFORE dispatch — an unknown explicit version ⇒ 404 with NO run row;
     # the response names the exact version this shift runs (``Run.workflow_version_id``).
+    from ..runtime.workflow_versions import PublishRefused
     from ..runtime.workflow_versions.store import VersionNotFound, pin_for_request
     try:
         with store._conn() as _c:
             version_id, _ = pin_for_request(_c.cursor(), req.workflow_id,
                                             req.workflow_version_id)
-    except VersionNotFound as exc:
-        raise workflow_problem(
-            "WORKFLOW_NOT_FOUND",
-            detail=f"Không tìm thấy phiên bản {exc} của quy trình này.",
-            detail_en=f"Version {exc} of this workflow was not found.",
-            resolution="Chọn lại phiên bản trong danh sách phiên bản của quy trình.",
-            resolution_en="Pick a version from the workflow's version list.",
-            scope="workflow", resource_id=req.workflow_id)
+    except (VersionNotFound, PublishRefused) as exc:
+        raise start_service.pin_problem(exc, req.workflow_id) from exc
     client = await _get_temporal_client()
     if client is not None:
         # ``create_run`` stamps BOTH version columns from the pinned row (no invented one).

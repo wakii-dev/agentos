@@ -285,6 +285,7 @@ def test_published_definition_runs_exactly_like_the_hand_written_one():
     assert (read["type"], read["activity"]) == ("activity", "mcp_call")
     assert read["inputs"] == {"step_id": "check_balance", "server": "inside",
                               "tool": "leave_balance", "idempotency": "none",
+                              "compiled_effects": "read",  # review Pass 2: run-time re-check
                               "arguments": {"employee_id": "${initiator}"}}
     assert read["outputs"] == ["balance_days"]
     assert write["inputs"]["arguments"] == {

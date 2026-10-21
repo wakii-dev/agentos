@@ -71,8 +71,13 @@ def test_internal_ask_then_result_after_the_owner_confirms(client, form_env):
     assert decided.status_code == 200, decided.text
     DeviceWriteConfirmation.model_validate(decided.json())
     assert decided.json()["status"] == "confirmed"
+    assert decided.json()["device_name"]  # Pass 2: same joined shape as the list
 
-    out = c.post(results, headers=_INTERNAL, json={"lease_id": "l1"}).json()
+    # Review Pass 2: a pod that does not hold the asking job's lease gets nothing and
+    # does not consume the answer (red when next_result ignores lease_id).
+    stale = c.post(results, headers=_INTERNAL, json={"lease_id": "stale-pod-lease"})
+    assert stale.json() == {"result": None}
+    out = c.post(results, headers=_INTERNAL, json={"lease_id": "lease-1"}).json()
     result = out["result"]
     assert set(result) == {"job_id", "decision", "approval_ref", "reason", "decided_by",
                            "decided_at", "decision_hash", "confirmation_id"}
@@ -81,7 +86,7 @@ def test_internal_ask_then_result_after_the_owner_confirms(client, form_env):
          **{k: v for k, v in result.items() if k != "confirmation_id"}})
     assert frame.decision.value == "approved" and frame.approval_ref is not None
     assert wa.verify_ref(result["approval_ref"], expect={"job_id": job["job_id"]})
-    assert c.post(results, headers=_INTERNAL, json={"lease_id": "l1"}).json() == {
+    assert c.post(results, headers=_INTERNAL, json={"lease_id": "lease-1"}).json() == {
         "result": None}
 
 

@@ -38,5 +38,14 @@ agentgateway-standalone:
       policies:
         jwtAuth:
           mode: strict
+        # R-11 rate limit (token bucket, per replica; guard.yaml requires one). A
+        # denied tools/call comes back as isError, which the hub surfaces loudly.
+        # Verified 2026-10-21 (Context7 agentgateway.dev standalone rate-limits):
+        # maxTokens / tokensPerFill / fillInterval / type: requests.
+        localRateLimit:
+          - maxTokens: 120
+            tokensPerFill: 20
+            fillInterval: 1s
+            type: requests
         # mcpAuthorization.rules — set by the overlay (guard.yaml requires them).
       targets: []

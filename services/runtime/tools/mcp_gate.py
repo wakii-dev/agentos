@@ -92,11 +92,23 @@ class McpGateError(ValueError):
         super().__init__(f"{code}: {message}")
 
 
+#: What a recorded form submit IS at run time (``edge_dispatch`` replays a recording
+#: and reads its result back) — governed by what it does, not only by provenance.
+DEVICE_SUBMIT_SHAPE = {"activity": "edge_dispatch", "kind": "replay_web", "expect": "result"}
+
+
 def _device_write_origin(step: dict) -> dict | None:
-    """The ``device_for`` provenance of a recorded form submit (R-8), else ``None``."""
+    """The ``device_for`` provenance of a recorded form submit (R-8), else — for a step
+    with the run-time shape of a form submit but no provenance (hand-written, PUT
+    /workflows) — a synthetic ``tool_call`` origin, else ``None``."""
     origin = step.get(DEVICE_ORIGIN_KEY)
     if isinstance(origin, dict) and origin.get("op_kind") in MCP_OP_EFFECTS:
         return origin
+    inputs = step.get("inputs") if isinstance(step.get("inputs"), dict) else {}
+    if (step.get("activity") == DEVICE_SUBMIT_SHAPE["activity"]
+            and inputs.get("kind") == DEVICE_SUBMIT_SHAPE["kind"]
+            and inputs.get("expect") == DEVICE_SUBMIT_SHAPE["expect"]):
+        return {"op_kind": "tool_call"}
     return None
 
 

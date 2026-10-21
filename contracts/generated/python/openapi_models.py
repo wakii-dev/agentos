@@ -853,8 +853,8 @@ class FieldModel(BaseModel):
         extra='forbid',
     )
     seq: Annotated[int, Field(ge=0)]
-    label: str
-    value: str | None
+    label: Annotated[str, Field(max_length=200)]
+    value: Annotated[str | None, Field(max_length=2000)]
     sensitive: bool
 
 
@@ -873,7 +873,7 @@ class DeviceWriteFormSummary(BaseModel):
     step_name: str
     origin: str
     page_url: str | None = None
-    fields: list[FieldModel]
+    fields: Annotated[list[FieldModel], Field(max_length=100)]
 
 
 class Status2(StrEnum):
@@ -2254,6 +2254,13 @@ class McpRefreshReport(BaseModel):
     upserted: list[str]
     disabled: list[str]
     skipped: list[SkippedItem]
+    label_drift: list[str]
+    """
+    Write tools the upstream now annotates read-only. A refresh never relabels a
+    write as a read (annotations are untrusted); they stay write until an admin
+    overrides the label with a reason.
+
+    """
 
 
 class McpToolLabelRequest(BaseModel):
@@ -2263,7 +2270,7 @@ class McpToolLabelRequest(BaseModel):
     tenant_id: Annotated[str, Field(min_length=1)]
     effects: McpEffects | None = None
     delegation_level: McpDelegationLevel | None = None
-    reason: Annotated[str, Field(max_length=500, min_length=1)]
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
     clear: bool | None = False
 
 
@@ -2273,7 +2280,7 @@ class McpAllowToolsRequest(BaseModel):
     )
     tenant_id: Annotated[str, Field(min_length=1)]
     tools: list[str] | None
-    reason: Annotated[str, Field(max_length=500, min_length=1)]
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
 class McpAllowTools(BaseModel):

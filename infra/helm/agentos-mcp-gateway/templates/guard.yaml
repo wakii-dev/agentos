@@ -18,6 +18,17 @@ overlay set a strict JWT policy with an issuer and a JWKS source.
 {{- if not $jwt.jwks -}}
 {{- fail "agentos-mcp-gateway: config.mcp.policies.jwtAuth.jwks is required (set it in the environment overlay)" -}}
 {{- end -}}
+{{- if not $jwt.audiences -}}
+{{- fail "agentos-mcp-gateway: config.mcp.policies.jwtAuth.audiences is required — a token minted for another client must not reach company systems" -}}
+{{- end -}}
+{{- if not $pol.localRateLimit -}}
+{{- fail "agentos-mcp-gateway: config.mcp.policies.localRateLimit is required (R-11 rate limit)" -}}
+{{- end -}}
+{{- range ($pol.mcpAuthorization | default dict).rules -}}
+{{- if contains "!=" . -}}
+{{- fail (printf "agentos-mcp-gateway: RBAC rule %q uses '!=' — rules must allow-list tool names, never deny-list them" .) -}}
+{{- end -}}
+{{- end -}}
 {{- if not ($pol.mcpAuthorization | default dict).rules -}}
 {{- fail "agentos-mcp-gateway: config.mcp.policies.mcpAuthorization.rules is required — per-tool RBAC is not optional" -}}
 {{- end -}}

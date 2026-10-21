@@ -39,9 +39,10 @@ agentgateway-standalone:
           rules:
             # Platform admin sees every tool (the R-2 catalog refresh runs as an admin).
             - '"platform.admin" in jwt.realm_access.roles'
-            # Inside reads: finance staff (operator / tax lead / approver). Reads ONLY —
-            # every Inside write tool is excluded here and gets its own rule below.
-            - 'mcp.tool.target == "inside" && mcp.tool.name != "onboarding_update" && ("finance.operator" in jwt.realm_access.roles || "finance.tax_lead" in jwt.realm_access.roles || "finance.approver" in jwt.realm_access.roles)'
+            # Inside reads: finance staff (operator / tax lead / approver). An ALLOW-list
+            # of read tools — a new Inside tool (possibly a write) is denied until it is
+            # named here or in its own rule (review Pass 2: never a deny-list).
+            - 'mcp.tool.target == "inside" && mcp.tool.name in ["leave_balance", "manager_of", "new_hires"] && ("finance.operator" in jwt.realm_access.roles || "finance.tax_lead" in jwt.realm_access.roles || "finance.approver" in jwt.realm_access.roles)'
             # SSC ticket write: only the roles that file requests.
             - 'mcp.tool.target == "ssc" && mcp.tool.name == "ticket_create" && ("finance.operator" in jwt.realm_access.roles || "finance.tax_lead" in jwt.realm_access.roles)'
             # Inside onboarding write (spec mcp-enablement T-8): only the roles that file requests.

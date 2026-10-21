@@ -326,7 +326,12 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                     fixed_params=inputs.get("dynamic_params"),
                     run_inputs=ctx.get("inputs") or inputs.get("_inputs"),
                     expect_result=expects_result))
-                if expects_result:  # R-13: a form submit pauses and asks before it sends
+                # R-13: a form submit pauses and asks before it sends. It is a write
+                # whatever the step declared: at least CONFIRMABLE_LEVEL, never the
+                # replay_web read default (L2) a step without `level` would get.
+                if expects_result:
+                    payload["level"] = max(int(payload["level"]),
+                                           write_approvals.CONFIRMABLE_LEVEL)
                     payload["confirm"] = write_approvals.confirm_block(
                         store, connection, run_id=str(run_id), step_id=str(step_id),
                         material=payload, job_timeout_s=timeout_s)

@@ -148,6 +148,32 @@ def test_the_sign_in_phase_is_neither_summarised_nor_a_commit_point():
     assert confirm["summary"]["page_url"] == "https://ppx.example.test/accounts/new"
 
 
+def test_a_marker_before_the_first_field_is_not_this_forms_submit():
+    """Review Pass 2 P1: a search submitted to find the record (marked, seq 1) comes
+    before the form's fields. Pausing there confirmed an EMPTY form and let the fill
+    and the real submit (seq 4) run unasked. Red when markers before filling count."""
+    steps = [{"seq": 0, "action": "navigate"},
+             {"seq": 1, "action": "click", "submits": True},
+             {"seq": 2, "action": "input", "value": "A"},
+             {"seq": 3, "action": "input", "value": "B"},
+             {"seq": 4, "action": "click", "submits": True}]
+    assert wa.commit_point(steps) == 4
+    unmarked_after = [*steps[:4], {"seq": 4, "action": "click"}]
+    assert wa.commit_point(unmarked_after) == 4
+
+
+@pytest.mark.parametrize("seqs", [[0, 1, 1, 2], [0, 2, 1, 3]])
+def test_a_duplicate_or_out_of_order_seq_is_refused(seqs):
+    """Review Pass 2 P1: the host refused a block summarising one seq twice and, being
+    under its pack ceiling, replayed the job WITHOUT pausing. Fail closed at dispatch.
+    Red when ``_assert_ordered_seqs`` is removed."""
+    actions = ["navigate", "input", "input", "click"]
+    steps = [{"seq": q, "action": a} for q, a in zip(seqs, actions)]
+    with pytest.raises(ReplayPayloadError) as excinfo:
+        wa.commit_point(steps, recording_id="rec_x")
+    assert excinfo.value.reason == "recording_invalid"
+
+
 @pytest.mark.parametrize("steps", [
     [{"seq": 0, "action": "navigate"}, {"seq": 1, "action": "click"}],          # no field
     [{"seq": 0, "action": "click"}, {"seq": 1, "action": "input"}],             # no submit
@@ -208,6 +234,14 @@ def test_dispatch_puts_the_confirm_block_on_a_form_submit_job(form_env):
                    {"seq": 2, "label": "Mật khẩu", "value": None, "sensitive": True}]}
     assert confirm["summary_hash"] == wa.summary_hash(confirm["summary"])
     assert payload["level"] == 3 and payload["result_fields"] == ["account_id"]
+
+
+def test_a_form_submit_step_without_a_level_is_still_an_l3_write(form_env):
+    """Review Pass 2 P1: ``expect=result`` with no ``level`` took the replay_web read
+    default (L2) — under the pack ceiling, so a host that could not read the block
+    replayed it unasked. A form submit is a write: at least CONFIRMABLE_LEVEL."""
+    payload = dispatch_form(form_env, "run_wa_nolevel", drop_level=True)
+    assert payload["level"] == wa.CONFIRMABLE_LEVEL and "confirm" in payload
 
 
 def test_dispatch_refuses_a_form_with_no_submit_click(form_env):
@@ -364,6 +398,20 @@ def _standing_after_confirm(form_env, run_id: str) -> tuple[str, str]:
     return standing["standing_id"], device_id
 
 
+def test_an_overdue_pending_ask_lists_as_expired_before_the_sweep(form_env):
+    """Pass 2: ``status=all`` must not show a dead ask as "waiting for you"."""
+    job, device_id = form_job_on_machine(form_env, "run_wa_overdue")
+    ask = _ask(form_env, device_id, request_frame(job))
+    with form_env._conn() as c:
+        form_env._exec(c, "UPDATE edge_write_confirmations SET expires_at = NOW() - "
+                       "INTERVAL '1 minute' WHERE confirmation_id = ?", (ask["confirmation_id"],))
+        c.commit()
+        rows = wa.list_confirmations(form_env, c, tenant_id=TENANT, user_sub=OWNER,
+                                     pending_only=False)
+    assert [r["status"] for r in rows if r["confirmation_id"] == ask["confirmation_id"]] == [
+        "expired"]
+
+
 def test_decide_standing_needs_the_tenant_flag(form_env):
     job, device_id = form_job_on_machine(form_env, "run_wa_flagoff")
     ask = _ask(form_env, device_id, request_frame(job))
@@ -389,6 +437,12 @@ def test_standing_auto_approves_the_next_run_and_keeps_its_summary(form_env):
     assert row["result_delivered_at"] is not None
     assert _next(form_env, device_id) == {"result": None}
     assert audit_events(form_env)[-1] == "edge.write.auto_approved"
+    # Review Pass 2: one decision per job — a redelivered job asking again is refused,
+    # never handed a second valid reference (red when the already-approved check goes).
+    again = _ask(form_env, device_id, request_frame(job2))
+    assert (again["decision"], again["approval_ref"], again["reason"]) == (
+        "rejected", None, jobs_module.DEGRADE_WRITE_REF_INVALID)
+    assert len(confirmation_rows(form_env, job2["job_id"])) == 1
 
 
 def test_standing_is_not_honoured_while_the_flag_is_off(form_env):

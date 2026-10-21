@@ -72,6 +72,8 @@ export interface McpRefreshReport {
   upserted: string[];
   disabled: string[];
   skipped: { name: string; reason: string }[];
+  /** Write tools the upstream now marks read-only — kept write until an admin decides. */
+  label_drift: string[];
 }
 
 export interface McpServerCreate {

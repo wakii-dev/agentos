@@ -62,7 +62,7 @@ def form_env(pg_store, monkeypatch):
     return pg_store
 
 
-def dispatch_form(pg_store, run_id: str, *, seed: bool = True) -> dict:
+def dispatch_form(pg_store, run_id: str, *, seed: bool = True, drop_level: bool = False) -> dict:
     """Seed the run, run the REAL ``edge_dispatch`` once (it queues and parks), and
     return the queued job's payload."""
     if seed:
@@ -72,6 +72,8 @@ def dispatch_form(pg_store, run_id: str, *, seed: bool = True) -> dict:
               "level": ACTION_JOB_LEVEL, "expect": "result", "filename": "result.json",
               "content_type": "application/json", "_run_id": run_id,
               "dynamic_params": dict(PARAMS)}
+    if drop_level:
+        inputs.pop("level")
     with pytest.raises(dispatch.EdgeStepWaiting):
         asyncio.run(dispatch.edge_dispatch(ctx, **inputs))
     return job_payload(pg_store, run_id)

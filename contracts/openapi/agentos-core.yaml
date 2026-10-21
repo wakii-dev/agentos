@@ -3189,13 +3189,14 @@ components:
         page_url: { type: [string, 'null'] }
         fields:
           type: array
+          maxItems: 100
           items:
             type: object
             required: [seq, label, value, sensitive]
             properties:
               seq: { type: integer, minimum: 0 }
-              label: { type: string }
-              value: { type: [string, 'null'] }
+              label: { type: string, maxLength: 200 }
+              value: { type: [string, 'null'], maxLength: 2000 }
               sensitive: { type: boolean }
             additionalProperties: false
       additionalProperties: false
@@ -4365,7 +4366,7 @@ components:
       additionalProperties: false
     McpRefreshReport:
       type: object
-      required: [tenant_id, seen, upserted, disabled, skipped]
+      required: [tenant_id, seen, upserted, disabled, skipped, label_drift]
       properties:
         tenant_id: { type: string }
         seen: { type: integer, minimum: 0 }
@@ -4384,6 +4385,13 @@ components:
               name: { type: string }
               reason: { type: string }
             additionalProperties: false
+        label_drift:
+          description: |
+            Write tools the upstream now annotates read-only. A refresh never relabels a
+            write as a read (annotations are untrusted); they stay write until an admin
+            overrides the label with a reason.
+          type: array
+          items: { type: string }
       additionalProperties: false
     McpToolLabelRequest:
       type: object
@@ -4393,7 +4401,7 @@ components:
         effects: { oneOf: [{ $ref: '#/components/schemas/McpEffects' }, { type: 'null' }] }
         delegation_level:
           oneOf: [{ $ref: '#/components/schemas/McpDelegationLevel' }, { type: 'null' }]
-        reason: { type: string, minLength: 1, maxLength: 500 }
+        reason: { type: string, minLength: 5, maxLength: 500 }
         clear: { type: boolean, default: false }
       additionalProperties: false
     McpAllowToolsRequest:
@@ -4404,7 +4412,7 @@ components:
         tools:
           type: [array, 'null']
           items: { type: string }
-        reason: { type: string, minLength: 1, maxLength: 500 }
+        reason: { type: string, minLength: 5, maxLength: 500 }
       additionalProperties: false
     McpAllowTools:
       type: object

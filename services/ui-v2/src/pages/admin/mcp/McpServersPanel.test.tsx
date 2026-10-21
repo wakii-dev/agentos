@@ -83,6 +83,7 @@ describe("McpServersPanel", () => {
   it("làm mới danh mục gọi API và hiện tóm tắt", async () => {
     vi.mocked(mcpAdminApi.refresh).mockResolvedValue({
       tenant_id: "fptshop", seen: 3, upserted: ["mcp:inside.leave_balance"], disabled: ["mcp:ssc.old"], skipped: [],
+      label_drift: ["mcp:ssc.ticket_create"],
     });
     renderPanel();
     await screen.findByRole("heading", { name: "Inside" });
@@ -90,6 +91,7 @@ describe("McpServersPanel", () => {
     expect(await screen.findByText(/Cổng trả 3 công cụ/)).toBeTruthy();
     expect(mcpAdminApi.refresh).toHaveBeenCalledWith("fptshop");
     expect(screen.getByText(/mcp:ssc.old/)).toBeTruthy();
+    expect(screen.getByText(/vẫn giữ nhãn GHI.*mcp:ssc.ticket_create/)).toBeTruthy();
   });
 
   it("chưa có máy chủ ⇒ trạng thái rỗng có hướng dẫn", async () => {

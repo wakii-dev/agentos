@@ -119,27 +119,44 @@ fn only_a_hash_checked_confirm_lifts_one_level_and_only_into_confirm() {
         reason: enforcer::LEVEL_EXCEEDED,
     };
     assert_eq!(decide(&confirm_job(3, None)), denied, "no confirm block");
+    // Review Pass 2: a block that is present but does not read (hash mismatch,
+    // field twice, other origin) or rides another kind is denied by name — at L3
+    // AND under the ceiling, where it used to fall through to a plain replay.
+    let unreadable = Decision::Deny {
+        reason: crate::write_confirm::WRITE_CONFIRM_MISMATCH,
+    };
     let mut forged = confirm_block(&summary());
     forged["summary"]["fields"][0]["value"] = serde_json::json!("9999999999");
-    assert_eq!(
-        decide(&confirm_job(3, Some(forged))),
-        denied,
-        "hash mismatch"
-    );
+    for level in [2, 3] {
+        assert_eq!(
+            decide(&confirm_job(level, Some(forged.clone()))),
+            unreadable,
+            "hash mismatch at L{level}"
+        );
+    }
     assert_eq!(decide(&confirm_job(4, good.clone())), denied, "L4 never");
     let mut record = confirm_job(3, good.clone());
     record.kind = EdgeJobKind::RecordWeb;
-    assert_eq!(decide(&record), denied, "only a replay");
+    assert_eq!(decide(&record), unreadable, "only a replay");
     // At or under the ceiling a form submit STILL pauses for a reference (B
     // 2026-10-21: the machine never decides a write alone); without a confirm
     // block it is a plain allow, as before R-13.
     assert_eq!(decide(&confirm_job(2, good.clone())), Decision::Confirm);
     assert_eq!(decide(&confirm_job(2, None)), Decision::Allow);
-    // The lift loosens no other rule.
+    // A job confirmed for one site cannot act on another: the summary's origin
+    // must be the job's (the allowlist checks the job's).
     let mut elsewhere = confirm_job(3, good);
     elsewhere.payload["origin"] = serde_json::json!("https://evil.example");
+    assert_eq!(decide(&elsewhere), unreadable);
     assert_eq!(
-        decide(&elsewhere),
+        crate::write_confirm::read_confirm(&elsewhere.payload).unwrap_err(),
+        "confirm_origin_mismatch"
+    );
+    // The lift loosens no other rule.
+    let mut plain = confirm_job(2, None);
+    plain.payload["origin"] = serde_json::json!("https://evil.example");
+    assert_eq!(
+        decide(&plain),
         Decision::Deny {
             reason: enforcer::ALLOWLIST_MISS
         }
@@ -373,5 +390,38 @@ fn the_server_signed_fixture_verifies() {
     assert_eq!(
         verify_ref(Some(&stripped), &key, &binding, issued),
         Err("ref_signature")
+    );
+}
+
+#[test]
+fn a_reference_is_single_use_and_never_issued_in_the_future() {
+    // Review Pass 2. RED when `consume_ref` forgets, or when the issued_at check goes.
+    let gate = crate::write_gate::ApprovalGate::default();
+    let until = now() + chrono::Duration::seconds(600);
+    assert!(gate.consume_ref("dwc_aa", until, now()));
+    assert!(
+        !gate.consume_ref("dwc_aa", until, now()),
+        "the same reference twice"
+    );
+    assert!(
+        gate.consume_ref("dwc_aa", until, until + chrono::Duration::seconds(1)),
+        "forgotten only once it would have expired anyway"
+    );
+
+    let mut body = reference_body();
+    body["issued_at"] = serde_json::json!("2099-01-01T00:00:00Z");
+    body["expires_at"] = serde_json::json!("2099-01-01T00:10:00Z");
+    let signed = sign(&body);
+    let job = confirm_job(3, Some(confirm_block(&summary())));
+    let confirm = crate::write_confirm::read_confirm(&job.payload).unwrap();
+    let binding = crate::write_confirm::RefBinding::for_job(&job, DEVICE_ID, 3, &confirm);
+    assert_eq!(
+        crate::write_confirm::verify_ref(
+            Some(&signed),
+            &signing_key().verifying_key(),
+            &binding,
+            now()
+        ),
+        Err("ref_issued_future")
     );
 }
