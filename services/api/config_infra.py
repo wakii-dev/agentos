@@ -105,6 +105,25 @@ def get_keycloak_internal_url(default: str = "") -> str:
     return os.environ.get("AGENTOS_KEYCLOAK_INTERNAL_URL", default)
 
 
+#: Local realm ``agentos`` ships this public ROPC client (``agentos-realm.template.json``).
+_DEFAULT_KEYCLOAK_ROPC_CLIENT = "agentos-web"
+
+
+def get_keycloak_ropc_client_id() -> str:
+    """Keycloak client the CORE ``/auth/login`` + ``/auth/refresh`` grants run through
+    (``AGENTOS_KEYCLOAK_ROPC_CLIENT_ID``; default ``agentos-web`` = the local realm).
+
+    Config, not a constant (fix/v3-login-single-client): the CI realm ``ain-dev`` has no
+    ``agentos-web``, and a hard-coded id there turned every login into Keycloak
+    ``invalid_client``. The web Portal no longer uses this path — the BFF runs the
+    password grant with its own OIDC client — so only non-BFF callers (seed/e2e
+    scripts, k6, Cowork dev login, golden runners) depend on it. Login and refresh
+    read the SAME value: a refresh token is bound to the client that issued it.
+    """
+    return (os.environ.get("AGENTOS_KEYCLOAK_ROPC_CLIENT_ID") or "").strip() \
+        or _DEFAULT_KEYCLOAK_ROPC_CLIENT
+
+
 def get_keycloak_client_secret(chain: str) -> str:
     """Per-chain runtime service-account client secret
     (``AGENTOS_KEYCLOAK_CLIENT_SECRET_<CHAIN>``). SECRET — stays in env; the var
