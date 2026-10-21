@@ -12,7 +12,10 @@ Red when reverted:
 * drop the ``step_recordings.bind`` call in the route → the list is empty;
 * drop ``bind_teach_step_recordings`` from ``reconcile_provisional_recordings`` →
   one recording for two steps raises ``RecordingBindingAmbiguous`` and the device
-  cards stay unbound (``test_proposal_binding_*``).
+  cards stay unbound (``test_proposal_binding_*``);
+* narrow ``_recording_op`` back to ``kind == "fetch"`` → a recorded form submit
+  (``action``/``tool_call``, mcp-enablement R-8) keeps ``rec_pending_*`` and activates
+  unbound (``test_proposal_binding_binds_a_recorded_form_submit``).
 """
 from __future__ import annotations
 
@@ -239,6 +242,29 @@ def test_proposal_binding_uses_the_step_key_for_device_steps(client, pg_store):
         row = dict(pg_store._fetchone(
             c, "SELECT skill_id FROM skill_recordings WHERE id = ?", (rec["recording_id"],)))
     assert row["skill_id"] == "sk_e2e_dev_mst_1"
+
+
+def test_proposal_binding_binds_a_recorded_form_submit(client, pg_store):
+    """R-8: the recorded submit is an ``action`` op ``tool_call`` (not a fetch). A
+    recording made for its step must land on the card, or activation publishes the
+    ``rec_pending_*`` sentinel (mcp_onboarding lane T-4, 2026-10-21)."""
+    api, headers = client
+    _seed_session(pg_store)
+    rec = _save(api, headers, teach_session_id=SESSION, step_key="act_ppx").json()
+    card = {"id": "act_ppx", "name": "act_ppx", "config_draft": {}, "skill_spec": {
+        "skill_id": "act_ppx", "operations": [{"id": "op_submit_0", "kind": "tool_call",
+                                               "params": {
+            "source": "recording", "access_method": "device_recording",
+            "recording_id": "rec_pending_act_ppx"}}]}}
+    proposal = {"skills": [card]}
+
+    bound = reconcile_provisional_recordings(
+        pg_store, proposal, team_session_id=SESSION, tenant_id=TENANT)
+
+    assert bound == 1
+    assert card["config_draft"]["recording_id"] == rec["recording_id"]
+    assert card["config_draft"]["access_method"] == "device_recording"
+    assert card["skill_spec"]["operations"][0]["params"]["recording_id"] == rec["recording_id"]
 
 
 def test_proposal_binding_by_step_does_not_trip_the_count_heuristic(client, pg_store):

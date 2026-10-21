@@ -55,11 +55,18 @@ _RECORDING_METHODS = ("browser_recording", "device_recording")
 
 
 def _recording_op(spec: dict) -> dict | None:
+    """The op of a card that replays a recording: a recording fetch (browser or machine)
+    OR a recorded form submit (``action``/``tool_call``, spec mcp-enablement R-8). The
+    machine side uses the ONE predicate ``device_step.is_device_recording_op`` so a new
+    recorded op kind cannot be bound on the machine and missed here."""
+    from services.runtime.ai.device_step import is_device_recording_op
+
     return next((
         op for op in spec.get("operations") or []
-        if isinstance(op, dict) and op.get("kind") == "fetch"
-        and (op.get("params") or {}).get("source") == "recording"
-        and (op.get("params") or {}).get("access_method") in _RECORDING_METHODS
+        if isinstance(op, dict) and (is_device_recording_op(op) or (
+            op.get("kind") == "fetch"
+            and (op.get("params") or {}).get("source") == "recording"
+            and (op.get("params") or {}).get("access_method") in _RECORDING_METHODS))
     ), None)
 
 
@@ -95,8 +102,8 @@ def bind_teach_step_recordings(store, proposal: dict, *, team_session_id: str,
                                tenant_id: str) -> tuple[int, set[str]]:
     """Bind every card whose step has a ``teach_step_recordings`` row (R-4).
 
-    Returns ``(bound_cards, bound_skill_ids)``. A card without a recording-fetch op
-    is never bound (a binding to a step that reads no recording is ignored, not
+    Returns ``(bound_cards, bound_skill_ids)``. A card without a recording op (fetch or
+    recorded submit) is never bound (a binding to a step that reads no recording is ignored, not
     forced onto a skill that cannot replay it)."""
     from services.runtime.devices import step_recordings
 
