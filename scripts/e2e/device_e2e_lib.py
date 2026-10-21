@@ -48,6 +48,8 @@ import httpx
 import websockets
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+import device_e2e_policy as policy
+
 # ── The sandbox, and the guards that keep this off AgentOps v2 ───────────────
 
 INGRESS_HOST = "agentos.test"
@@ -236,6 +238,14 @@ class Machine:
     pack: dict | None = None
     socket: Any = None
     seq: int = 0
+    #: ``DeviceEnrollResponse.server_signing_pubkey`` — pinned at enrolment; the pack
+    #: and every write approval reference must verify against it (R-13).
+    server_pubkey: str = ""
+    #: Why the last offered pack was refused (``None`` = a pack is held).
+    pack_error: str | None = None
+    #: Jobs admitted in confirm mode, and those whose reference verified here.
+    confirm_jobs: dict = field(default_factory=dict)
+    confirmed: set = field(default_factory=set)
 
     @property
     def pubkey(self) -> str:
@@ -281,7 +291,18 @@ class Machine:
         self.device_id = body["device_id"]
         self.credential = body["device_credential"]
         self.gateway_url = body["gateway_url"]
+        self.server_pubkey = str(body.get("server_signing_pubkey") or "")
         return body
+
+    def hold_pack(self, pack: Any) -> None:
+        """Hold an offered pack only if it verifies (``policy.rs``); a refused one
+        leaves NO pack, so every job degrades ``policy_invalid`` — never the old pack
+        silently kept, never an unverified one trusted."""
+        self.pack_error = policy.verify_pack(pack, public_key_b64=self.server_pubkey,
+                                             device_id=self.device_id)
+        self.pack = pack if self.pack_error is None else None
+        if self.pack_error:
+            print(f"    {RED}(host refused the policy pack: {self.pack_error}){RESET}")
 
     # ── O-1: the channel ─────────────────────────────────────────────────────
 
@@ -326,7 +347,7 @@ class Machine:
         await self.send({"v": 1, "t": "auth",
                          "sig": b64u(self.key.sign(f"{nonce}{hint}".encode()))})
         hello = await self.expect("hello")
-        self.pack = hello.get("policy_pack")
+        self.hold_pack(hello.get("policy_pack"))
         return hello
 
     async def send(self, frame: dict) -> None:
@@ -341,6 +362,11 @@ class Machine:
                 raise TimeoutError(f"no {kind!r} frame within {timeout}s")
             raw = await asyncio.wait_for(self.socket.recv(), timeout=left)
             frame = json.loads(raw)
+            if frame.get("t") == "policy_pack" and kind != "policy_pack":
+                self.hold_pack(frame.get("policy_pack"))
+                continue
+            if frame.get("t") == kind == "job" and not await self._admit(frame["job"]):
+                continue
             if frame.get("t") == kind:
                 return frame
             if frame.get("t") in {"ping", "pong"}:
@@ -350,6 +376,30 @@ class Machine:
             # Any other frame is a protocol surprise worth seeing.
             print(f"    {DIM}(frame {frame.get('t')!r} while waiting "
                   f"for {kind!r}){RESET}")
+
+    async def _admit(self, job: dict) -> bool:
+        """The host's enforcer (``enforcer.rs::decide``) on every job it leases. A
+        denied job is reported degraded with the named reason HERE and never reaches
+        the lane; a confirm-mode job is remembered so it cannot be reported succeeded
+        without a reference that verified on this machine (``report_job``)."""
+        decision = policy.decide(self.pack, job)
+        if decision.verdict == "deny":
+            print(f"    {YELLOW}(host denied job {job.get('job_id')}: "
+                  f"{decision.reason}){RESET}")
+            await report_job(self, job, status="degraded", degrade_reason=decision.reason)
+            return False
+        if decision.verdict == "confirm":
+            self.confirm_jobs[job["job_id"]] = decision.confirm
+        return True
+
+    async def expect_approval(self, job_id: str, *, timeout: float) -> dict:
+        """The ``approval_result`` of THIS job (results of other jobs are skipped)."""
+        deadline = time.monotonic() + timeout
+        while True:
+            frame = await self.expect("approval_result",
+                                      timeout=max(deadline - time.monotonic(), 0.01))
+            if frame.get("job_id") == job_id:
+                return frame
 
     async def close(self) -> None:
         if self.socket is not None:
@@ -410,6 +460,10 @@ def upload(job: dict, body: bytes) -> dict:
 
 async def report_job(machine: Machine, job: dict, **changes: Any) -> None:
     """Send a job report on the channel, as the host does."""
+    if changes.get("status") == "succeeded" and job.get("job_id") in machine.confirm_jobs \
+            and job["job_id"] not in machine.confirmed:
+        raise RuntimeError(f"host refuses to submit {job['job_id']}: a confirm-mode job "
+                           "needs a reference that verified on this machine (R-13)")
     machine.seq += 1
     body = {**job, **changes}
     await machine.send({"v": 1, "t": "job", "seq": machine.seq, "job": body})

@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   initialTeachState, teachReducer, type TeachState,
 } from "@/components/teach/teachReducer";
-import { activationReadiness } from "@/components/teach/teachDraftModel";
+import { activationReadiness, draftSteps } from "@/components/teach/teachDraftModel";
 import type { TeachDraft, TeachSamplePreview, TeachV2Setup } from "@/lib/teachApi";
 
 function draftOf(partial: Partial<TeachDraft> = {}): TeachDraft {
@@ -531,5 +531,20 @@ describe("teachReducer — HYDRATE đọc trial_status.latest", () => {
       draft: draftOf({ trial_status: { latest: { overall_status: "pass" } } }),
     });
     expect(after.trial).toBe(live);
+  });
+});
+
+describe("teachReducer — công cụ hệ thống của bước (mcp-enablement R-4)", () => {
+  const withTool = (tool: string) => draftOf({
+    team_proposal: { skills: [{ id: "r", name: "An Đọc", skill_type: "fetch",
+      config_draft: { tool, tool_effects: "read" } }] },
+  });
+
+  it("công cụ đã chọn đi qua state container DUY NHẤT: HYDRATE mang về, lần sau thay thế", () => {
+    const first = teachReducer(initialTeachState, { type: "HYDRATE", draft: withTool("mcp:inside.new_hires") });
+    expect(draftSteps(first.draft)[0].system?.tool).toBe("mcp:inside.new_hires");
+    // Người dùng nói "đổi sang công cụ khác" ⇒ server đổi bản nháp ⇒ HYDRATE thay, không giữ bản cũ.
+    const changed = teachReducer(first, { type: "HYDRATE", draft: withTool("mcp:inside.hires_v2") });
+    expect(draftSteps(changed.draft)[0].system?.tool).toBe("mcp:inside.hires_v2");
   });
 });

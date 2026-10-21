@@ -72,3 +72,55 @@ def test_apply_fetch_source_missing_op_raises():
     spec = {"skill_id": "a", "operations": [{"id": "x", "kind": "transform"}]}
     with pytest.raises(ValueError, match="no fetch operation"):
         apply_fetch_source(spec, "nope", "upload")
+
+
+# ── source="mcp" — the read side of an MCP tool (spec mcp-enablement R-1) ──────
+
+
+def test_mcp_is_a_schema_fetch_source():
+    from services.runtime.specs.fetch_sources import FETCH_SOURCES
+
+    assert "mcp" in FETCH_SOURCES
+
+
+def test_mcp_keeps_its_tool_config_and_drops_stale_keys():
+    p = canonical_fetch_params(
+        "mcp", skill_id="a",
+        prior={"source": "api", "url": "https://x", "method": "POST",
+               "server": "hr", "tool": "list_people", "format": "json",
+               "arguments": {"since": "{{runtime.from_date}}"}, "idempotency": "none"})
+    assert p == {"source": "mcp", "server": "hr", "tool": "list_people", "format": "json",
+                 "arguments": {"since": "{{runtime.from_date}}"}, "idempotency": "none"}
+
+
+def test_switching_away_from_mcp_leaves_no_tool_behind():
+    p = canonical_fetch_params(
+        "upload", skill_id="a", prior={"source": "mcp", "server": "hr", "tool": "t"})
+    assert "server" not in p and "tool" not in p
+
+
+def test_mcp_config_is_validated_and_merged():
+    from services.runtime.specs.fetch_sources import FetchConfigError, apply_fetch_config
+
+    spec = {"skill_id": "a", "operations": [
+        {"id": "f1", "kind": "fetch", "params": {"source": "mcp", "server": "", "tool": ""}}]}
+    out = apply_fetch_config(spec, "f1", {"server": " hr ", "tool": "list_people",
+                                          "arguments": {"k": "v"}, "url": "ignored"})
+    assert out["operations"][0]["params"] == {
+        "source": "mcp", "server": "hr", "tool": "list_people", "arguments": {"k": "v"}}
+    with pytest.raises(FetchConfigError):
+        apply_fetch_config(spec, "f1", {"arguments": ["not", "an", "object"]})
+    with pytest.raises(FetchConfigError):
+        apply_fetch_config(spec, "f1", {"idempotency": "always"})
+
+
+def test_an_mcp_fetch_op_without_a_tool_fails_the_schema():
+    from services.runtime.specs.validator import validate_skill_spec
+
+    spec = {"skill_id": "a", "name": "An Tải Xuất", "skill_type": "fetch", "inputs": [],
+            "outputs": [{"name": "rows", "type": "structured_data"}], "version": 1,
+            "operations": [{"id": "f1", "kind": "fetch",
+                            "params": {"source": "mcp", "server": "hr"}}]}
+    assert not validate_skill_spec(spec).ok
+    spec["operations"][0]["params"]["tool"] = "list_people"
+    assert validate_skill_spec(spec).ok, validate_skill_spec(spec).errors

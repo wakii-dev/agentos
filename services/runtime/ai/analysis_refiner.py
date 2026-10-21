@@ -4,7 +4,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ._job_analyzer_schema_parts import BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA
+from ._job_analyzer_schema_parts import (
+    BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA, SYSTEM_ACTIONS_PROPERTY,
+)
 from .analysis_confidence import apply_grounded_confidence
 from .gateway import call_tool, capture_spec_policy
 from .llm_service import LLMService, LLMUnavailableError
@@ -40,6 +42,8 @@ _REFINE_TOOL = {
                     # Same item schema as submit_analysis — `role` must be expressible here
                     # too, or a refine turns a deliverable back into an upload input.
                     "data_sources": {"type": "array", "items": DATA_SOURCE_ITEM_SCHEMA},
+                    # Same item schema as submit_analysis (mcp-enablement R-4).
+                    "system_actions": SYSTEM_ACTIONS_PROPERTY,
                     # Same item schema as submit_analysis — a threshold the user states in
                     # words ("lệch quá 1.000 đồng") must be expressible as the structured
                     # ``check`` here too, or the refine that ADDS the rule leaves the check

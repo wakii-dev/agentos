@@ -74,3 +74,39 @@ class TestDelegationGate:
 
     def test_unknown_tool_not_gated_here(self):
         assert check_tool_delegation("transform", "nonexistent") is None
+
+
+class TestMcpToolDelegation:
+    """``check_mcp_tool_delegation`` (spec mcp-enablement R-1, OQ-6, ADR-0073)."""
+
+    def test_a_read_binds_to_fetch_at_l0_whatever_its_declared_level(self):
+        # RED if the OQ-6 read level is replaced by the tool's declared level: an L1
+        # read (the shipped inside.leave_balance) would no longer bind to L0 fetch.
+        from services.runtime.tools.binding import check_mcp_tool_delegation
+
+        assert check_mcp_tool_delegation("fetch", effects="read", tool_level="L1") is None
+
+    def test_a_read_does_not_bind_to_a_non_fetch_skill(self):
+        from services.runtime.tools.binding import check_mcp_tool_delegation
+
+        assert "fetch skill" in check_mcp_tool_delegation(
+            "transform", effects="read", tool_level="L0")
+
+    def test_a_write_binds_only_to_action(self):
+        from services.runtime.tools.binding import check_mcp_tool_delegation
+
+        assert check_mcp_tool_delegation("action", effects="write", tool_level="L1") is None
+        assert "action skill" in check_mcp_tool_delegation(
+            "fetch", effects="write", tool_level="L3")
+
+    def test_a_write_above_the_action_level_is_refused(self):
+        from services.runtime.tools.binding import check_mcp_tool_delegation
+
+        assert "exceeds" in check_mcp_tool_delegation(
+            "action", effects="write", tool_level="L4")
+
+    def test_an_unknown_skill_type_is_refused_not_skipped(self):
+        from services.runtime.tools.binding import check_mcp_tool_delegation
+
+        assert "not registered" in check_mcp_tool_delegation(
+            "ghost", effects="read", tool_level="L0")

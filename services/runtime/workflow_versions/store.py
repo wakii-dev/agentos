@@ -163,6 +163,12 @@ def _snapshot_pin(cur, workflow_id: str, defn: dict, *, base_version: str | None
     rồi đọc lại, nên hai ca làm khởi động đồng thời cùng ghim MỘT hàng thay vì
     một bên nổ unique violation.
     """
+    # mcp-enablement R-5 (review Pass 2): a draft is runnable the moment it is
+    # snapshotted here — POST/PUT /workflows store a definition without the gate, so
+    # the approval-ancestor proof runs on EVERY path that turns a definition into a
+    # pinned, runnable version (publish_version is the other one).
+    from .publish import _assert_mcp_gate
+    _assert_mcp_gate(cur, defn, tenant_id)
     dhash = definition_hash(defn)
     ver = _snapshot_version_string(base_version, dhash)
     version_id = f"wfv_{uuid.uuid4().hex[:16]}"

@@ -23,7 +23,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from .auth import Principal, current_principal, require_permission
+from .auth import Principal, bearer, current_principal, require_permission
 from .config import WORKSPACE_DIR
 from .errors import canonical_errors, workflow_problem
 from ._runs_helpers import _convert_timestamps_to_local, _lookup_skill_spec
@@ -118,6 +118,7 @@ class RerunWorkerBody(BaseModel):
 async def start_run(
     req: RunRequest,
     p: Principal = Depends(require_permission("runs.trigger")),
+    creds: Any = Depends(bearer),  # the requester's bearer (MCP BYOT, below)
 ) -> dict:
     store = _get_store()
     # Tenant is the hard isolation boundary — resolve fail-closed up-front and
@@ -128,8 +129,7 @@ async def start_run(
     _tid = tenant_of(p)
     wf_data = start_service.resolve_workflow_for_run(store, req.workflow_id, _tid, principal=p)
 
-    # R-09 pre-flight: every login session this run needs must still be live.
-    # Fail fast (don't half-run) + alert the owner via FPTChat to re-login.
+    # R-09 pre-flight: every login session must still be live (fail fast, owner alerted).
     _defn = start_service.parse_definition(wf_data)
 
     from ._dataset_read_access import assert_raw_dataset_access
@@ -187,26 +187,19 @@ async def start_run(
         execution_options=req.execution_options.model_dump(mode="json"),
     )
 
-    # R-21/T-26: pin BEFORE dispatch — an unknown explicit version ⇒ 404 with NO run
-    # row, and the response names the exact version this shift runs (contract
-    # ``Run.workflow_version_id``, "never null").
+    # R-21/T-26: pin BEFORE dispatch — an unknown explicit version ⇒ 404 with NO run row;
+    # the response names the exact version this shift runs (``Run.workflow_version_id``).
+    from ..runtime.workflow_versions import PublishRefused
     from ..runtime.workflow_versions.store import VersionNotFound, pin_for_request
     try:
         with store._conn() as _c:
             version_id, _ = pin_for_request(_c.cursor(), req.workflow_id,
                                             req.workflow_version_id)
-    except VersionNotFound as exc:
-        raise workflow_problem(
-            "WORKFLOW_NOT_FOUND",
-            detail=f"Không tìm thấy phiên bản {exc} của quy trình này.",
-            detail_en=f"Version {exc} of this workflow was not found.",
-            resolution="Chọn lại phiên bản trong danh sách phiên bản của quy trình.",
-            resolution_en="Pick a version from the workflow's version list.",
-            scope="workflow", resource_id=req.workflow_id)
+    except (VersionNotFound, PublishRefused) as exc:
+        raise start_service.pin_problem(exc, req.workflow_id) from exc
     client = await _get_temporal_client()
     if client is not None:
-        # No version string invented here: ``create_run`` stamps BOTH run columns from
-        # the pinned row (the old hardcoded "1.0.0" made runs claim an unexecuted version).
+        # ``create_run`` stamps BOTH version columns from the pinned row (no invented one).
         run_id = store.create_run(
             workflow_id=req.workflow_id,
             workflow_version="",
@@ -216,8 +209,10 @@ async def start_run(
             workflow_version_id=version_id,
         )
         await dispatch_service.persist_sources_or_fail(store, run_id, run_inputs)
-        workflow_inputs = {**run_inputs, "initiator": p.username, "run_id": run_id}
-        try:
+        try:  # a vault failure fails the run here, before Temporal starts it
+            workflow_inputs = {**run_inputs, "initiator": p.username, "run_id": run_id,
+                               **dispatch_service.vault_requester_token(
+                                   _vault, _defn, wf_data, creds, _tid, run_id, p.username)}
             await client.start_workflow(
                 "RunWorkflow",
                 args=[run_id, req.workflow_id, workflow_inputs],

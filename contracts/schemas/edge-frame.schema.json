@@ -248,7 +248,61 @@
           ],
           "description": "Echo of the hash from the request. A mismatch means the arguments changed after the person approved, so the machine must refuse."
         },
-        "reason": { "type": ["string", "null"] }
+        "reason": { "type": ["string", "null"] },
+        "approval_ref": {
+          "anyOf": [
+            { "$ref": "#/$defs/EdgeWriteApprovalRef" },
+            { "type": "null" }
+          ],
+          "description": "Spec mcp-enablement R-13. Present only with `decision = approved` for a job whose level is above the pack's `max_level` (a recorded form submit, L3): the server-signed reference that is the ONLY thing letting the host run that job past its ceiling. The host verifies it on its own (pinned key, bindings, expiry) — an approved result without a valid reference is refused (`write_ref_invalid`), never trusted on the strength of `decision`."
+        }
+      }
+    },
+    "EdgeWriteApprovalRef": {
+      "title": "EdgeWriteApprovalRef",
+      "type": "object",
+      "description": "Spec mcp-enablement R-13 (B 2026-10-21, OQ-R8-1). A person (or their standing approval) said yes to ONE write on ONE machine: the server signs this, the host checks it before it lets a job above the pack's `max_level` do its submit. Signed like a policy pack, with the same Edge signing key (`services/runtime/devices/credentials.sign_bytes`) and the same canonical form (`policy_pack.canonical_json` ⇄ host `policy.rs::canonical_json`): Ed25519 over the object WITHOUT its `signature` member, sorted keys, no whitespace, UTF-8 kept. Every binding is checked by the host against the job it is running: `job_id`/`run_id`/`step_id` = the job, `device_id` = this machine, `level` = `payload.level`, `summary_hash` = `payload.confirm.summary_hash` = SHA-256 of the canonical summary the machine actually filled, `expires_at` in the future.",
+      "required": ["v", "approval_id", "tenant_id", "job_id", "run_id", "step_id", "device_id", "level", "summary_hash", "mode", "issued_at", "expires_at", "signature"],
+      "additionalProperties": false,
+      "properties": {
+        "v": { "type": "integer", "enum": [1] },
+        "approval_id": {
+          "type": "string",
+          "pattern": "^dwc_[0-9a-f]{8,32}$",
+          "description": "The confirmation row (`edge_write_confirmations.confirmation_id`) this reference was issued for — manual or automatic, every write has one, so the stored form summary is always findable from the job."
+        },
+        "tenant_id": { "type": "string", "minLength": 1 },
+        "job_id": { "type": "string", "pattern": "^ej_[0-9a-f]{8,32}$" },
+        "run_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "step_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "device_id": { "type": "string", "pattern": "^dev_[0-9a-f]{8,32}$" },
+        "level": { "$ref": "edge-job.schema.json#/$defs/EdgeJobLevel" },
+        "summary_hash": { "$ref": "edge-job.schema.json#/$defs/EdgeJobSha256Hex" },
+        "mode": {
+          "type": "string",
+          "enum": ["manual", "standing"],
+          "description": "`manual` = a person pressed Xác nhận for this run; `standing` = issued automatically under a standing approval (`standing_id`) for this workflow step, user and machine."
+        },
+        "standing_id": {
+          "type": ["string", "null"],
+          "pattern": "^dsa_[0-9a-f]{8,32}$"
+        },
+        "issued_at": { "type": "string", "format": "date-time" },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "A reference is single-use and short-lived: past this the host refuses it even if everything else matches."
+        },
+        "signature": {
+          "type": "object",
+          "required": ["alg", "kid", "sig"],
+          "additionalProperties": false,
+          "properties": {
+            "alg": { "type": "string", "enum": ["Ed25519"] },
+            "kid": { "type": "string", "minLength": 1 },
+            "sig": { "type": "string", "minLength": 1, "description": "base64url Ed25519 signature." }
+          }
+        }
       }
     },
     "EdgeFrameRevoke": {

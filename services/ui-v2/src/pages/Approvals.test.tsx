@@ -4,11 +4,27 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApprovalsPage } from "@/pages/Approvals";
 import { approvalsApi, type Approval } from "@/lib/approvalsApi";
+import { deviceWriteApi } from "@/lib/deviceWriteApi";
 
 // Giữ nguyên nhãn + bộ bóc lỗi thật (muốn test CẢ chúng); chỉ chặn phần mạng.
 vi.mock("@/lib/approvalsApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/approvalsApi")>();
   return { ...actual, approvalsApi: { list: vi.fn(), decide: vi.fn() } };
+});
+
+// Khu R-13 trên cùng trang (xác nhận gửi biểu mẫu / tự duyệt) có test riêng ở
+// `components/devices/*.test.tsx`; ở đây chỉ chặn mạng, trả danh sách rỗng.
+vi.mock("@/lib/deviceWriteApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/deviceWriteApi")>();
+  return {
+    ...actual,
+    deviceWriteApi: {
+      listConfirmations: vi.fn().mockResolvedValue({ items: [] }),
+      decide: vi.fn(),
+      listStanding: vi.fn().mockResolvedValue({ items: [], standing_enabled: true }),
+      revokeStanding: vi.fn(),
+    },
+  };
 });
 
 const PENDING: Approval = {
@@ -52,6 +68,13 @@ beforeEach(() => {
 });
 
 describe("ApprovalsPage — danh sách", () => {
+  it("có khu 'Xác nhận gửi biểu mẫu trên máy' (R-13) và xin các lần đang chờ", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Xác nhận gửi biểu mẫu trên máy" })).toBeTruthy();
+    await waitFor(() =>
+      expect(deviceWriteApi.listConfirmations).toHaveBeenCalledWith({ status: "pending", scope: "mine" }));
+  });
+
   it("mặc định mở tab Chờ duyệt và chỉ xin đúng trạng thái đó", async () => {
     renderPage();
     await screen.findByText("Duyệt bảng đối soát tháng 9");

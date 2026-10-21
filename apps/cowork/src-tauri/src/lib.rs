@@ -38,6 +38,7 @@
 
 pub mod auth;
 pub mod bridge;
+pub mod browser_job;
 pub mod channel;
 pub mod chat;
 pub mod contracts;
@@ -52,6 +53,7 @@ pub mod ipc_auth;
 pub mod ipc_device;
 pub mod ipc_links;
 pub mod ipc_teach;
+pub mod ipc_write_confirm;
 pub mod jobs;
 pub mod journal;
 pub mod keychain;
@@ -62,6 +64,9 @@ pub mod runtime;
 pub mod supervisor;
 pub mod teach;
 pub mod updater;
+pub mod write_confirm;
+pub mod write_confirm_run;
+pub mod write_gate;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -497,6 +502,9 @@ pub fn run() {
             ipc::approvals_list,
             ipc::approvals_review,
             ipc::approvals_decide_native,
+            ipc_write_confirm::write_confirms_list,
+            ipc_write_confirm::write_confirm_review,
+            ipc_write_confirm::write_confirm_decide_native,
             ipc::update_status,
             ipc::update_install,
             ipc::update_relaunch,

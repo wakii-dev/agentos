@@ -169,17 +169,34 @@ def teach_workflow(ctx: dict, report: L.Report, *, record: bool, tag: str,
         saved = must(http.post("/devices/recordings", headers=s.headers, json={
             "steps": PORTAL_STEPS, "teach_session_id": sid, "step_key": portal[0],
             "name": f"{PREFIX}cong", "target_url": "https://portal.example.test/login",
+            # TD-0674: saved already classified `read` (a lookup that fetches a file).
+            # Synthetic steps: they carry no `download` step, so the recorder's C-3
+            # rule would say `write` — the lane pins the POST body path, not C-3.
+            "effect": "read",
         }), "save portal recording")
         for key in portal[1:]:
             must(http.post(f"/devices/recordings/{saved['recording_id']}/attach",
                            headers=s.headers,
                            json={"teach_session_id": sid, "step_key": key}), "attach")
-        must(http.post("/devices/recordings", headers=s.headers, json={
+        system_b = must(http.post("/devices/recordings", headers=s.headers, json={
             "steps": SYSTEM_B_STEPS, "teach_session_id": sid, "step_key": other,
             "name": f"{PREFIX}he-thong-b",
             "target_url": "https://system-b.example.test/report"}), "save system-b recording")
+        # TD-0674: saved unclassified (⇒ write, would pause); the teacher marks it
+        # "Chỉ đọc" in the Teach form (PUT …/effect), so the run never pauses.
+        before = {b["recording_id"]: b.get("effect") for b in must(
+            http.get(f"/devices/recordings/sessions/{sid}", headers=s.headers),
+            "list bindings")["steps"]}
+        marked = must(http.put(f"/devices/recordings/{system_b['recording_id']}/effect",
+                               headers=s.headers, json={"effect": "read"}), "mark read")
         bound = must(http.get(f"/devices/recordings/sessions/{sid}", headers=s.headers),
                      "list bindings")["steps"]
+        report.record(f"{tag} phân loại bản ghi: cổng=read, hệ thống B null → read qua form",
+                      before.get(saved["recording_id"]) == "read"
+                      and before.get(system_b["recording_id"]) is None
+                      and marked.get("effect") == "read"
+                      and all(b.get("effect") == "read" for b in bound),
+                      json.dumps(before))
         ids = {b["step_key"]: b["recording_id"] for b in bound}
         report.record(f"{tag} 4 bước có bản ghi, 3 bước MST dùng CHUNG 1 bản ghi",
                       len(ids) == 4 and len({ids[k] for k in portal}) == 1

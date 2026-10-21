@@ -98,6 +98,10 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # for exactly that) ⇒ included per rule 2.
         "status": Enum(("draft", "tested", "active", "deprecated", "archived",
                         "needs_rerecord")),
+        # B 2026-10-21 (TD-0674): what replaying the recording does to the portal.
+        # Nullable — NULL is "never classified" and is treated as 'write'
+        # (``devices/recording_effect.effect_of``); a CHECK lets NULL through.
+        "effect": Enum(("read", "write")),
     },
     # ── Workflows + immutable versions ──────────────────────────────────────
     "workflows": {
@@ -159,6 +163,17 @@ VOCAB: dict[str, dict[str, Enum]] = {
         "status": Enum(("draft", "active", "retired"), name="chk_edge_packs_status"),
     },
     # ── Tables owned by other migration modules, vocabulary shared here ─────
+    # spec mcp-enablement R-13 (migrations/edge_write_approvals.py): one row per form
+    # submit on a machine (kept, never deleted) + the standing "Tự duyệt" approvals.
+    "edge_write_confirmations": {
+        "status": Enum(("pending", "confirmed", "cancelled", "expired",
+                        "auto_approved", "refused"), name="chk_edge_write_conf_status"),
+        "mode": Enum(("manual", "standing"), name="chk_edge_write_conf_mode"),
+    },
+    "edge_standing_approvals": {
+        "status": Enum(("active", "revoked", "invalidated"),
+                       name="chk_edge_standing_status"),
+    },
     "approvals": {
         "status": Enum(("pending", "approved", "rejected")),
     },

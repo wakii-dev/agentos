@@ -173,7 +173,10 @@ fn the_extension_reads_the_payload_keys_the_host_forwards() {
     // The job `payload` is `additionalProperties: true` by design, so there is
     // no schema to generate from: this is the pin that the key the host sends
     // is the key the extension looks for.
-    let worker = read("apps/cowork-extension/src/sw.ts");
+    // The host-message handlers span the service worker and the replay job
+    // module it delegates `replay.*` to (split for size, R-13).
+    let worker =
+        read("apps/cowork-extension/src/sw.ts") + &read("apps/cowork-extension/src/replay-job.ts");
     for key in cowork::jobs::EXTENSION_PAYLOAD_KEYS {
         // `origin` and `recording_id` are forwarded for the extension's own
         // bookkeeping and may be unread; the ones that change behaviour must
@@ -181,13 +184,18 @@ fn the_extension_reads_the_payload_keys_the_host_forwards() {
         if matches!(*key, "steps" | "dynamic_params") {
             assert!(
                 worker.contains(&format!("message.{key}")),
-                "sw.ts must read payload.{key}"
+                "the extension must read payload.{key}"
             );
         }
     }
     assert!(
         worker.contains("message.start_url"),
         "record.start needs it"
+    );
+    // R-13: the pause the host relies on before a form submit.
+    assert!(
+        code_only(&worker).contains("message.stop_before_seq"),
+        "replay.start must read stop_before_seq, or a confirmed submit runs unpaused"
     );
     // The inverse direction, which is the half that broke (AD-1): a key the
     // host does NOT forward must not be read either, or the extension silently

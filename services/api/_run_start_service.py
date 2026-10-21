@@ -122,6 +122,31 @@ def assert_may_run(store, wf_data: dict, principal) -> None:
 
 # ── 2. Definition decode ─────────────────────────────────────────────────────
 
+def pin_problem(exc: Exception, workflow_id: str):
+    """The problem for a pin that failed before any run row exists: an unknown
+    explicit version ⇒ 404; a draft whose write has no enforced approval in front of
+    it (mcp-enablement R-5, ``PublishRefused`` from the snapshot gate) ⇒ 422."""
+    from ..runtime.workflow_versions import PublishRefused
+
+    if isinstance(exc, PublishRefused):
+        approval = exc.reason == "approval_required"
+        return workflow_problem(
+            "WORKFLOW_CONTRACT_INVALID",
+            detail=("Bước ghi vào hệ thống công ty phải có một bước duyệt đứng trước nó."
+                    if approval else "Một bước gọi công cụ của hệ thống công ty chưa hợp lệ."),
+            detail_en=str(exc),
+            resolution="Thêm bước duyệt trước bước ghi (hoặc đổi bước đó sang chỉ đọc).",
+            resolution_en="Add an approval step before the write step (or make it read-only).",
+            scope="workflow", resource_id=workflow_id)
+    return workflow_problem(
+        "WORKFLOW_NOT_FOUND",
+        detail=f"Không tìm thấy phiên bản {exc} của quy trình này.",
+        detail_en=f"Version {exc} of this workflow was not found.",
+        resolution="Chọn lại phiên bản trong danh sách phiên bản của quy trình.",
+        resolution_en="Pick a version from the workflow's version list.",
+        scope="workflow", resource_id=workflow_id)
+
+
 def parse_definition(wf_data: dict) -> Any:
     """Decode the stored workflow definition (JSON text or already-parsed dict).
 

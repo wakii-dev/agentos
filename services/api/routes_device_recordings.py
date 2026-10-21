@@ -42,7 +42,7 @@ loudly, while the person is still in front of the machine that produced it.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -51,7 +51,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..runtime.session_recording_policy import login_boundary_seq
 from ..runtime.skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
 from ..runtime.skills.recording_lifecycle import next_version
-from ..runtime.devices import step_recordings
+from ..runtime.devices import recording_effect, step_recordings
 from .teams_session_store import get_teams_session_store
 from ._devices_shapes import audit
 from ._recording_shared import HttpTargetUrl
@@ -96,6 +96,17 @@ class DeviceRecordingCreateBody(BaseModel):
     step_key: str | None = Field(default=None, min_length=1, max_length=128)
     name: str | None = Field(default=None, max_length=200)
     target_url: HttpTargetUrl | None = Field(default=None, max_length=2048)
+    # TD-0674: the recorder's read/write classification, stored as given. Absent ⇒
+    # NULL, which every reader treats as `write` (a pause before the commit point).
+    effect: Literal["read", "write"] | None = None
+
+
+class RecordingEffectBody(BaseModel):
+    """The teacher's read/write classification of one recording (TD-0674)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    effect: Literal["read", "write"]
 
 
 class StepBindingBody(BaseModel):
@@ -247,11 +258,11 @@ async def create_device_recording(
             "INSERT INTO skill_recordings "
             "(id, skill_id, tenant_id, name, version, current_version, "
             " recorded_steps, recorded_at, recorded_by, created_by, status, "
-            " session_phase_end, team_session_id, source_key, target_url) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?)",
+            " session_phase_end, team_session_id, source_key, target_url, effect) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?)",
             (recording_id, skill_id, tenant_id, (body.name or "").strip(),
              version, version, store._json(body.steps), store._now(), actor,
-             actor, boundary, session_id, source_key, body.target_url),
+             actor, boundary, session_id, source_key, body.target_url, body.effect),
         )
         if teach:
             step_recordings.bind(
@@ -266,7 +277,7 @@ async def create_device_recording(
                        "teach_session_id": teach[0] if teach else None,
                        "step_key": teach[1] if teach else None,
                        "step_count": len(body.steps),
-                       "session_phase_end": boundary})
+                       "session_phase_end": boundary, "effect": body.effect})
     logger.info("device recording saved id=%s skill=%s steps=%d boundary=%d",
                 recording_id, skill_id or source_key, len(body.steps), boundary)
     return {"recording_id": recording_id, "skill_id": skill_id,
@@ -315,6 +326,7 @@ async def list_session_recordings(
          "recorded_here": bool(r["recorded_here"]), "name": r.get("name") or "",
          "version": r.get("version"), "status": r.get("status"),
          "target_url": r.get("target_url"), "step_count": int(r.get("step_count") or 0),
+         "effect": r.get("effect"),
          "recorded_at": _iso(r.get("recorded_at")), "bound_at": _iso(r.get("bound_at"))}
         for r in rows]}
 
@@ -345,6 +357,30 @@ async def attach_recording_to_step(
               event_type="device.recording.attached", tenant_id=tenant_id,
               payload=binding)
     return binding
+
+
+@router.put("/devices/recordings/{recording_id}/effect")
+async def set_recording_effect(
+    recording_id: str, body: RecordingEffectBody,
+    p: Principal = Depends(require_permission(RECORDING_PERMISSION)),
+) -> dict:
+    """The teacher classifies a recording read or write (TD-0674, the Teach form).
+    `read` on a frozen recording is a 409 (re-record or edit it: a new draft);
+    `write` — tightening — is always allowed. 404 outside the caller's tenant."""
+    tenant_id, actor = tenant_of(p), p.username
+    store = _get_store()
+    with store._conn() as connection:
+        try:
+            changed = recording_effect.set_effect(
+                store, connection, tenant_id=tenant_id, recording_id=recording_id,
+                effect=body.effect)
+        except recording_effect.RecordingEffectError as exc:
+            raise HTTPException(404 if exc.reason == "not_found" else 409, str(exc)) from exc
+        audit(store, connection, actor=f"user:{actor}",
+              event_type="recording.effect_changed", tenant_id=tenant_id,
+              payload={"recording_id": recording_id, "from": changed["from"],
+                       "to": body.effect})
+    return {"recording_id": recording_id, "effect": body.effect}
 
 
 def _iso(value: Any) -> str | None:

@@ -36,6 +36,7 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { to: "/admin/tenants", label: "Chuỗi (tenant)", capability: "tenants.admin" },
   { to: "/admin/domains", label: "Lĩnh vực & tuân thủ", capability: "domains.admin" },
   { to: "/admin/settings", label: "Cấu hình nền tảng", capability: "admin_flags.manage" },
+  { to: "/admin/mcp-servers", label: "Kết nối hệ thống", capability: "mcp.admin" },
 ];
 
 function AdminSectionNav() {

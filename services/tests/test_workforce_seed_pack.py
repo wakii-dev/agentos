@@ -22,6 +22,7 @@ from services.runtime.workforce_seed import (
     load_pack,
     seed_worker_pack,
 )
+from services.runtime.workforce_seed.loader import published_definition
 
 TENANT = "fptshop"
 PACK_ID = "hr-leave-request"
@@ -56,7 +57,7 @@ def test_pack_is_published_tenant_wide_at_a_pinned_version():
     workflow = load_pack(PACK_ID)["workflow"]
     assert workflow["status"] == "published"
     assert workflow["visibility"] == "tenant"
-    assert workflow["version"] == "1.0.0"
+    assert workflow["version"] == "1.1.0"
 
 
 def test_pack_declares_next_steps_as_data(load_once=None):
@@ -85,8 +86,9 @@ def test_inputs_round_trip_to_the_form_contract():
 
 
 def test_every_step_argument_resolves_to_an_input_or_a_prior_step():
-    """No dangling ``${ref}``: a hallucinated reference would fail mid-process."""
-    definition = load_pack(PACK_ID)["workflow"]["definition"]
+    """No dangling ``${ref}``: a hallucinated reference would fail mid-process.
+    Checked on the PUBLISHED (compiled) definition — the one that runs."""
+    definition = published_definition(load_pack(PACK_ID))
     known = {i["name"] for i in definition["inputs"]}
     known |= {"run_id", "initiator"}
     for step in definition["steps"]:
@@ -172,7 +174,7 @@ def test_editing_a_published_version_is_refused(store):
 def test_a_bumped_version_installs_alongside_the_old_one(store):
     seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
     bumped = copy.deepcopy(load_pack(PACK_ID))
-    bumped["workflow"]["version"] = "1.1.0"
+    bumped["workflow"]["version"] = "1.2.0"
     bumped["workflow"]["definition"]["steps"][0]["title"] = "Changed"
     seed_worker_pack(store, bumped, tenant_id=TENANT)
     assert _count(store, "workflow_versions",
@@ -220,8 +222,104 @@ def test_a_stepless_pack_is_refused(store):
 
 def test_a_step_naming_an_undeclared_tool_is_refused(store):
     pack = copy.deepcopy(load_pack(PACK_ID))
-    pack["workflow"]["definition"]["steps"][0]["inputs"]["tool"] = "ghost"
+    _skill_op(pack, "check_balance")["params"]["tool"] = "ghost"
     with pytest.raises(PackValidationError, match="does not declare"):
+        seed_worker_pack(store, pack, tenant_id=TENANT)
+
+
+def test_a_hand_written_mcp_call_step_still_loads(store):
+    """Backward compatibility: a pack that declares the activity itself (the 1.0.0
+    shape) installs unchanged through the same loader and gate."""
+    pack = copy.deepcopy(load_pack(PACK_ID))
+    legacy = _legacy_steps(pack)
+    assert {s["id"]: s.get("activity") for s in legacy} == {
+        "check_balance": "mcp_call", "manager_approval": None, "create_ticket": "mcp_call"}
+    pack["workflow"]["definition"]["steps"] = legacy
+    pack["workflow"]["version"] = "1.0.1"
+    summary = seed_worker_pack(store, pack, tenant_id=TENANT)
+    assert summary["workflow_id"] == "wf_leave_request"
+
+
+def test_a_hand_written_write_step_without_approval_is_still_refused(store):
+    pack = copy.deepcopy(load_pack(PACK_ID))
+    legacy = [s for s in _legacy_steps(pack) if s["type"] != "approval"]
+    for step in legacy:
+        step["depends_on"] = []
+    pack["workflow"]["definition"]["steps"] = legacy
+    with pytest.raises(PackValidationError, match="ERR_MCP_APPROVAL_REQUIRED"):
+        seed_worker_pack(store, pack, tenant_id=TENANT)
+
+
+# ── 1.1.0: the tool steps are skills (spec mcp-enablement R-1) ──────────────
+
+
+def _skill_op(pack: dict, step_id: str) -> dict:
+    step = next(s for s in pack["workflow"]["definition"]["steps"] if s["id"] == step_id)
+    return step["config"]["skill_spec"]["operations"][0]
+
+
+def _legacy_steps(pack: dict) -> list[dict]:
+    """The published steps minus the compiler's provenance = a hand-written pack."""
+    return [{k: v for k, v in s.items() if k != "mcp_for"}
+            for s in published_definition(pack)["steps"]]
+
+
+def test_the_tool_steps_are_a_fetch_skill_and_an_action_skill():
+    """RED if the pack goes back to hand-written ``mcp_call`` steps."""
+    steps = {s["id"]: s for s in load_pack(PACK_ID)["workflow"]["definition"]["steps"]}
+    read = steps["check_balance"]["config"]["skill_spec"]
+    write = steps["create_ticket"]["config"]["skill_spec"]
+    assert (read["skill_type"], read["operations"][0]["kind"],
+            read["operations"][0]["params"]["source"]) == ("fetch", "fetch", "mcp")
+    assert (write["skill_type"], write["operations"][0]["kind"]) == ("action", "tool_call")
+    assert all(s["type"] != "activity" for s in steps.values())
+
+
+def test_published_definition_runs_exactly_like_the_hand_written_one():
+    """Golden 2 parity: compiled from skills, the published steps carry the same ids,
+    tools, arguments, guards, degrade declaration and outputs the 1.0.0 hand-written
+    steps did (golden2-leave.sh reads ``outputs_json->'create_ticket'``). The only
+    additions are the provenance key; ``run_id`` comes from the activity context."""
+    steps = {s["id"]: s for s in published_definition(load_pack(PACK_ID))["steps"]}
+    read, write = steps["check_balance"], steps["create_ticket"]
+    assert (read["type"], read["activity"]) == ("activity", "mcp_call")
+    assert read["inputs"] == {"step_id": "check_balance", "server": "inside",
+                              "tool": "leave_balance", "idempotency": "none",
+                              "compiled_effects": "read",  # review Pass 2: run-time re-check
+                              "arguments": {"employee_id": "${initiator}"}}
+    assert read["outputs"] == ["balance_days"]
+    assert write["inputs"]["arguments"] == {
+        "type": "${leave_type}", "start_date": "${start_date}", "days": "${days}",
+        "requester": "${initiator}", "reason": "${reason}"}
+    assert (write["inputs"]["server"], write["inputs"]["tool"],
+            write["inputs"]["idempotency"]) == ("ssc", "ticket_create", "run_step")
+    assert write["outputs"] == ["ticket_id", "url"]
+    assert write["guard"] == "check_balance.balance_days >= days"
+    assert write["depends_on"] == ["manager_approval"]
+    assert write["degrade_when_skipped"]["reason"]
+    assert write["mcp_for"] == {"skill_id": "create_ticket", "skill_type": "action",
+                                "op_id": "open_ticket", "op_kind": "tool_call"}
+
+
+def test_the_compiled_definition_is_what_gets_published(store):
+    seed_worker_pack(store, PACK_ID, tenant_id=TENANT)
+    with store._conn() as conn:
+        row = store._fetchone(
+            conn, "SELECT definition_json FROM workflow_versions WHERE workflow_id = ?",
+            ("wf_leave_request",))
+    definition = row["definition_json"]
+    if isinstance(definition, str):
+        definition = json.loads(definition)
+    by_id = {s["id"]: s for s in definition["steps"]}
+    assert by_id["check_balance"]["activity"] == "mcp_call"
+    assert by_id["create_ticket"]["mcp_for"]["op_kind"] == "tool_call"
+    assert "config" not in by_id["create_ticket"]
+
+
+def test_a_skill_step_with_an_invalid_spec_is_refused(store):
+    pack = copy.deepcopy(load_pack(PACK_ID))
+    del _skill_op(pack, "create_ticket")["params"]["server"]
+    with pytest.raises(PackValidationError, match="skill_spec invalid"):
         seed_worker_pack(store, pack, tenant_id=TENANT)
 
 
@@ -302,6 +400,8 @@ def test_no_per_case_naming_in_the_production_modules_this_slice_added():
         REPO_ROOT / "services/runtime/activities/mcp_call.py",
         REPO_ROOT / "services/runtime/directory/manager_lookup.py",
         REPO_ROOT / "services/runtime/workforce_seed/loader.py",
+        REPO_ROOT / "services/runtime/tools/mcp_gate.py",
+        REPO_ROOT / "services/runtime/ai/mcp_step.py",
     ]
     offenders: list[str] = []
     for path in targets:

@@ -39,6 +39,17 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.recording.poolPort | default 9333 }}
+    # MCP gateway (spec mcp-enablement R-2/R-11): the admin catalog refresh
+    # (POST /admin/mcp/refresh) lists tools through the ONE MCP endpoint. Same
+    # namespace, so select the gateway pods by release label, gateway port only.
+    {{- $gw := .Values.mcpGateway | default dict }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $gw.release | default "agentos-mcp-gateway" }}
+      ports:
+        - protocol: TCP
+          port: {{ $gw.port | default 4000 }}
     - to:
         - namespaceSelector: {}
       ports:

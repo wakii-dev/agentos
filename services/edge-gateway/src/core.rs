@@ -15,6 +15,7 @@
 //! | [`CoreClient::ack`] | the machine acknowledged server→machine frame `seq` |
 //! | [`CoreClient::next_seq`] | a `seq` for a frame that is not a job (`policy_pack`, `approval_result`) |
 //! | [`CoreClient::report`] | what the machine said about a job it holds |
+//! | [`CoreClient::request_approval`] / [`CoreClient::approval_result`] | machine approvals — see [`approvals`] |
 //!
 //! **The server→machine `seq` is per MACHINE and owned by the core**
 //! (`edge_devices.seq_out`, contract `EdgeFrameSeq`). The gateway never numbers a
@@ -38,6 +39,11 @@ use tracing::warn;
 use crate::config::ChannelConfig;
 use crate::contracts::{EdgeJob, PolicyPack};
 use crate::metrics::Metrics;
+
+mod approvals;
+pub use approvals::{
+    ApprovalAnswer, ApprovalDecision, REASON_CORE_UNAVAILABLE, SequencedApproval, SignedApprovalRef,
+};
 
 /// Deadline for one internal call. Generous enough for a loaded API pod, short
 /// enough that a wedged core API does not pin a connection task indefinitely.

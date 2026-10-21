@@ -232,15 +232,23 @@ fn capability_grants_match_the_two_command_sets_exactly() {
 #[test]
 fn the_main_window_cannot_take_a_decision() {
     let main_granted = app_permissions(&read_json("capabilities/main.json"));
-    let decision = allow_permission("approvals_decide_native");
-    assert!(
-        !main_granted.contains(&decision),
-        "the window that renders knowledge-base text must not be able to approve \
-         a write effect (B-P0-5); granted = {main_granted:?}"
-    );
+    // A workflow approval, and (spec mcp-enablement R-13) the confirmation of a
+    // form submit paused on this machine: both are decisions, both live only in
+    // the host-owned window.
+    let decisions = vec![
+        allow_permission("approvals_decide_native"),
+        allow_permission("write_confirm_decide_native"),
+    ];
+    for decision in &decisions {
+        assert!(
+            !main_granted.contains(decision),
+            "the window that renders knowledge-base text must not be able to \
+             approve a write effect (B-P0-5); granted = {main_granted:?}"
+        );
+    }
     // And the reverse: the decision window gets nothing else to play with.
     let approval_granted = app_permissions(&read_json("capabilities/approval.json"));
-    assert_eq!(approval_granted, vec![decision]);
+    assert_eq!(approval_granted, decisions);
 }
 
 #[test]
@@ -541,4 +549,32 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
         }
     }
     out
+}
+
+#[test]
+fn no_webview_can_emit_an_event_to_another_window() {
+    // Review Pass 2 (B-P0-5): the decision window shows the row the HOST emitted.
+    // A window that may emit (core:default ⊃ core:event:default ⊃ allow-emit /
+    // allow-emit-to) could forge that row with a real pending id and fake fields,
+    // and the person would confirm content they never saw. RED when either
+    // capability grants core:default, core:event:default or an emit permission.
+    for capability in ["capabilities/main.json", "capabilities/approval.json"] {
+        let permissions: Vec<String> = read_json(capability)["permissions"]
+            .as_array()
+            .expect("capability must list permissions")
+            .iter()
+            .filter_map(|p| p.as_str().map(str::to_string))
+            .collect();
+        for banned in [
+            "core:default",
+            "core:event:default",
+            "core:event:allow-emit",
+            "core:event:allow-emit-to",
+        ] {
+            assert!(
+                !permissions.iter().any(|p| p == banned),
+                "{capability} grants {banned}"
+            );
+        }
+    }
 }

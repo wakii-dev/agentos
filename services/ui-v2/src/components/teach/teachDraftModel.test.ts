@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  activationReadiness, draftSteps, draftUnderstanding, stepKindLabel, trialView,
+  activationReadiness, draftSteps, draftUnderstanding, stepKindLabel, stepSystem, trialView,
 } from "@/components/teach/teachDraftModel";
 import type { TeachDraft } from "@/lib/teachApi";
 
@@ -218,5 +218,41 @@ describe("activationReadiness — cổng kích hoạt", () => {
       expect(readiness.ready).toBe(false);
       expect(readiness.reason).not.toBe("");
     }
+  });
+});
+
+describe("stepSystem — công cụ hệ thống là field nghiệp vụ (mcp-enablement R-4)", () => {
+  const card = (config_draft: Record<string, string>) =>
+    ({ id: "s", name: "An Đọc", skill_type: "fetch", config_draft });
+
+  it("bước đọc qua công cụ MCP hiện tên hệ thống + 'Chỉ đọc'", () => {
+    expect(stepSystem(card({ tool: "mcp:inside.new_hires", tool_effects: "read" }))).toEqual({
+      tool: "mcp:inside.new_hires", label: "inside · new_hires", effects: "read",
+      effectsLabel: "Chỉ đọc",
+    });
+  });
+
+  it("không rõ đọc/ghi ⇒ coi là GHI (chiều an toàn, cùng luật backend)", () => {
+    expect(stepSystem(card({ tool: "mcp:ssc.ticket_create" }))?.effects).toBe("write");
+  });
+
+  it("tên không đúng dạng danh mục ⇒ không hiện gì (không hiện chuỗi chưa kiểm)", () => {
+    expect(stepSystem(card({ tool: "http_fetch" }))).toBeNull();
+    expect(stepSystem(card({}))).toBeNull();
+  });
+
+  it("draftSteps gắn công cụ vào đúng bước, bước thường thì null", () => {
+    const steps = draftSteps({
+      session_id: "sess_mcp",
+      team_proposal: { skills: [
+        { id: "r", name: "An Đọc", skill_type: "fetch",
+          config_draft: { tool: "mcp:inside.new_hires", tool_effects: "read" } },
+        { id: "w", name: "An Ghi", skill_type: "action",
+          config_draft: { tool: "mcp:inside.onboarding_update", tool_effects: "write" } },
+        { id: "n", name: "An Báo", skill_type: "notify" },
+      ] },
+    });
+    expect(steps.map((s) => s.system?.effects ?? null)).toEqual(["read", "write", null]);
+    expect(steps[1].kindLabel).toBe("Ghi vào hệ thống");
   });
 });

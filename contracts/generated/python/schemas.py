@@ -449,6 +449,38 @@ class EdgeFrameVersion(IntEnum):
     integer_1 = 1
 
 
+class Field1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=0)]
+    label: Annotated[str, Field(max_length=200)]
+    value: Annotated[str | None, Field(max_length=2000)]
+    """
+    The resolved value typed or selected; null for a field recorded as sensitive (shown as hidden, never sent here).
+    """
+    sensitive: bool
+
+
+class EdgeJobFormSummary(BaseModel):
+    """
+    What the person is asked to confirm: which workflow and step, which site, and every field with the value the machine filled in. The same object is stored with the confirmation (`edge_write_confirmations.summary`) for audit, for manual and standing approvals alike.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str | None = None
+    workflow_name: str
+    step_name: str
+    origin: str
+    """
+    `scheme://host[:port]` of the form.
+    """
+    page_url: str | None = None
+    fields: Annotated[list[Field1], Field(max_length=100)]
+
+
 class EdgeJobId(RootModel[str]):
     root: Annotated[str, Field(pattern='^ej_[0-9a-f]{8,32}$', title='EdgeJobId')]
 
@@ -492,6 +524,88 @@ class EdgeJobStatus(StrEnum):
     degraded = 'degraded'
     resolved = 'resolved'
     cancelled = 'cancelled'
+
+
+class EdgeJobWriteConfirm(BaseModel):
+    """
+    `payload.confirm` (spec mcp-enablement R-13, B 2026-10-21). Present on every `replay_web` job whose recording is classified `write` — or never classified, which is treated as `write` (B 2026-10-21, TD-0674) — whether or not it reads a result back; never on a `read` one. The machine runs every step whose `seq` is below `before_seq` (fills the form), pauses, raises an `approval_request` whose `decision_hash` is `summary_hash`, and runs `before_seq` onwards (the submit and the read-back) ONLY after an `approval_result{approved}` carrying an EdgeWriteApprovalRef bound to this job and this hash. Built by the server from the same substituted steps it sends (`services/runtime/devices/write_approvals.py`); the host checks `summary_hash = sha256(canonical_json(summary))` and that every filled value equals `summary.fields[].value` before it asks. Kept out of `payload.required` for the same reason as EdgeJobLevel.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    before_seq: Annotated[int, Field(ge=0)]
+    """
+    `seq` of the commit step — the EARLIEST state-changing step once filling begins: a step marked `submits`, a click / navigate / download / new_page / close_page, or an input/select that navigates (TD-0675; with no field, the first state-changing step after the opening navigations): nothing from here on runs before a valid reference.
+    """
+    summary: EdgeJobFormSummary
+    summary_hash: EdgeJobSha256Hex
+    timeout_s: Annotated[int, Field(ge=30, le=3600)]
+    """
+    How long the paused machine waits for a decision before it cancels the submit (`write_confirm_timeout`). Never longer than the job's own `timeout_at`.
+    """
+
+
+class V(IntEnum):
+    integer_1 = 1
+
+
+class Mode(StrEnum):
+    """
+    `manual` = a person pressed Xác nhận for this run; `standing` = issued automatically under a standing approval (`standing_id`) for this workflow step, user and machine.
+    """
+
+    manual = 'manual'
+    standing = 'standing'
+
+
+class Alg(StrEnum):
+    Ed25519 = 'Ed25519'
+
+
+class Signature(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    alg: Alg
+    kid: Annotated[str, Field(min_length=1)]
+    sig: Annotated[str, Field(min_length=1)]
+    """
+    base64url Ed25519 signature.
+    """
+
+
+class EdgeWriteApprovalRef(BaseModel):
+    """
+    Spec mcp-enablement R-13 (B 2026-10-21, OQ-R8-1). A person (or their standing approval) said yes to ONE write on ONE machine: the server signs this, the host checks it before it lets a job above the pack's `max_level` do its submit. Signed like a policy pack, with the same Edge signing key (`services/runtime/devices/credentials.sign_bytes`) and the same canonical form (`policy_pack.canonical_json` ⇄ host `policy.rs::canonical_json`): Ed25519 over the object WITHOUT its `signature` member, sorted keys, no whitespace, UTF-8 kept. Every binding is checked by the host against the job it is running: `job_id`/`run_id`/`step_id` = the job, `device_id` = this machine, `level` = `payload.level`, `summary_hash` = `payload.confirm.summary_hash` = SHA-256 of the canonical summary the machine actually filled, `expires_at` in the future.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    v: V
+    approval_id: Annotated[str, Field(pattern='^dwc_[0-9a-f]{8,32}$')]
+    """
+    The confirmation row (`edge_write_confirmations.confirmation_id`) this reference was issued for — manual or automatic, every write has one, so the stored form summary is always findable from the job.
+    """
+    tenant_id: Annotated[str, Field(min_length=1)]
+    job_id: Annotated[str, Field(pattern='^ej_[0-9a-f]{8,32}$')]
+    run_id: Annotated[str, Field(max_length=64, min_length=1)]
+    step_id: Annotated[str, Field(max_length=128, min_length=1)]
+    device_id: Annotated[str, Field(pattern='^dev_[0-9a-f]{8,32}$')]
+    level: EdgeJobLevel
+    summary_hash: EdgeJobSha256Hex
+    mode: Mode
+    """
+    `manual` = a person pressed Xác nhận for this run; `standing` = issued automatically under a standing approval (`standing_id`) for this workflow step, user and machine.
+    """
+    standing_id: Annotated[str | None, Field(pattern='^dsa_[0-9a-f]{8,32}$')] = None
+    issued_at: AwareDatetime
+    expires_at: AwareDatetime
+    """
+    A reference is single-use and short-lived: past this the host refuses it even if everything else matches.
+    """
+    signature: Signature
 
 
 class Origin(RootModel[str]):
@@ -583,7 +697,7 @@ class PolicyPackScope(BaseModel):
     device_id: Annotated[str | None, Field(pattern='^dev_[0-9a-f]{8,32}$')] = None
 
 
-class Alg(StrEnum):
+class Alg1(StrEnum):
     """
     EdDSA only. The edge layer has its own signing key; it deliberately does not reuse the shared vault key, so one compromised pod cannot mint policy for every machine.
     """
@@ -599,7 +713,7 @@ class PolicyPackSignature(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    alg: Alg
+    alg: Alg1
     """
     EdDSA only. The edge layer has its own signing key; it deliberately does not reuse the shared vault key, so one compromised pod cannot mint policy for every machine.
     """
@@ -841,6 +955,10 @@ class EdgeFrameApprovalResult(BaseModel):
     Echo of the hash from the request. A mismatch means the arguments changed after the person approved, so the machine must refuse.
     """
     reason: str | None = None
+    approval_ref: EdgeWriteApprovalRef | None = None
+    """
+    Spec mcp-enablement R-13. Present only with `decision = approved` for a job whose level is above the pack's `max_level` (a recorded form submit, L3): the server-signed reference that is the ONLY thing letting the host run that job past its ceiling. The host verifies it on its own (pinned key, bindings, expiry) — an approved result without a valid reference is refused (`write_ref_invalid`), never trusted on the strength of `decision`.
+    """
 
 
 class EdgeFrameAuth(BaseModel):
@@ -1019,7 +1137,7 @@ class EdgeJob(BaseModel):
     kind: EdgeJobKind
     payload: dict[str, Any]
     """
-    Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed).
+    Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed). A recorded form submit (spec mcp-enablement R-13) also carries `confirm` — see $defs/EdgeJobWriteConfirm: the only way such a job runs past the ceiling is a server-signed EdgeWriteApprovalRef (edge-frame.schema.json) for exactly this summary.
     """
     status: EdgeJobStatus
     seq_last: Annotated[int | None, Field(ge=0)] = None

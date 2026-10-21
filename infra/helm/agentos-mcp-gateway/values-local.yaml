@@ -1,0 +1,64 @@
+# agentos-mcp-gateway — kind overlay (cluster `agentos`, context kind-agentos).
+#
+# Install (also done by infra/helm/bootstrap/install-all.sh, step 10d):
+#   helm dependency build infra/helm/agentos-mcp-gateway
+#   helm --kube-context kind-agentos upgrade --install agentos-mcp-gateway \
+#     infra/helm/agentos-mcp-gateway -n agentos \
+#     -f infra/helm/agentos-mcp-gateway/values.yaml \
+#     -f infra/helm/agentos-mcp-gateway/values-local.yaml
+#
+# AgentOS reaches it at http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp
+# (AGENTOS_MCP_GATEWAY_URL). Targets are the in-cluster mocks (infra/kind/mcp-mocks.yaml).
+agentgateway-standalone:
+  config:
+    frontendPolicies:
+      # OTel: traces to the infra collector (same collector the app charts use).
+      tracing:
+        host: otel-opentelemetry-collector.agentos-infra.svc.cluster.local:4317
+        protocol: grpc
+        randomSampling: true
+      # Audit fields on every MCP access-log line: WHO called WHICH tool. The
+      # gateway already emits mcp.method.name / mcp.target / gen_ai.tool.name.
+      accessLog:
+        add:
+          user: 'jwt.preferred_username'
+          client: 'jwt.azp'
+    mcp:
+      policies:
+        jwtAuth:
+          mode: strict
+          # MUST equal AGENTOS_KEYCLOAK_ISSUER of the api/worker overlays (TD-0426).
+          issuer: https://agentos.localhost:8443/auth/realms/agentos
+          audiences: [agentos-api]
+          jwks:
+            url: http://keycloak.agentos-infra.svc.cluster.local/realms/agentos/protocol/openid-connect/certs
+        # Per-tool RBAC from token claims (CEL). A tool no rule allows is also
+        # FILTERED OUT of tools/list, so a caller never learns it exists.
+        # Claim path verified on a kind token 2026-10-21: jwt.realm_access.roles.
+        mcpAuthorization:
+          rules:
+            # Platform admin sees every tool (the R-2 catalog refresh runs as an admin).
+            - '"platform.admin" in jwt.realm_access.roles'
+            # Inside reads: finance staff (operator / tax lead / approver). An ALLOW-list
+            # of read tools — a new Inside tool (possibly a write) is denied until it is
+            # named here or in its own rule (review Pass 2: never a deny-list).
+            - 'mcp.tool.target == "inside" && mcp.tool.name in ["leave_balance", "manager_of", "new_hires"] && ("finance.operator" in jwt.realm_access.roles || "finance.tax_lead" in jwt.realm_access.roles || "finance.approver" in jwt.realm_access.roles)'
+            # SSC ticket write: only the roles that file requests.
+            - 'mcp.tool.target == "ssc" && mcp.tool.name == "ticket_create" && ("finance.operator" in jwt.realm_access.roles || "finance.tax_lead" in jwt.realm_access.roles)'
+            # Inside onboarding write (spec mcp-enablement T-8): only the roles that file requests.
+            - 'mcp.tool.target == "inside" && mcp.tool.name == "onboarding_update" && ("finance.operator" in jwt.realm_access.roles || "finance.tax_lead" in jwt.realm_access.roles)'
+      targets:
+        # Target names may not contain "_" (the gateway's prefix separator).
+        - name: inside
+          mcp:
+            host: http://mcp-mock-inside.agentos.svc.cluster.local:8000/mcp
+          policies:
+            # BYOT: re-send the caller's validated JWT to the upstream system.
+            backendAuth:
+              passthrough: {}
+        - name: ssc
+          mcp:
+            host: http://mcp-mock-ssc.agentos.svc.cluster.local:8000/mcp
+          policies:
+            backendAuth:
+              passthrough: {}

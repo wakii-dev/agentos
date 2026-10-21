@@ -56,6 +56,16 @@ DEFAULT_TTL_SECONDS = 900
 #: ``runs.trigger`` permission at the chat surface (plan AD-9).
 RUN_KINDS: frozenset[str] = frozenset({"run_workflow", "run_skill"})
 
+
+def is_startable(kind: str, target: str = "") -> bool:
+    """May a chat confirmation of this plan start a run? A run kind, or an ``action`` on a
+    catalog MCP tool (mcp-enablement R-7 — it compiles to an ephemeral workflow, so it
+    needs ``runs.trigger`` exactly like a run kind). Any other tool stays preview-only."""
+    from .mcp_chat_plan import is_tool_plan
+
+    return kind in RUN_KINDS or is_tool_plan(kind, target)
+
+
 #: Outcome counter (rules.md §6.7). ``outcome`` is a closed vocabulary, so the
 #: cardinality is five series, and "confirmations are being replayed" is visible
 #: without reading logs.
@@ -341,5 +351,5 @@ __all__ = [
     "CHAT_CONFIRM", "DEFAULT_TTL_SECONDS", "REASON_CONSUMED", "REASON_EXPIRED",
     "REASON_MISMATCH", "REASON_NOT_FOUND", "RUN_KINDS", "TASK_TYPE",
     "ConfirmationError", "consume_confirmation", "create_confirmation",
-    "peek_confirmation", "rebuild_plan",
+    "is_startable", "peek_confirmation", "rebuild_plan",
 ]

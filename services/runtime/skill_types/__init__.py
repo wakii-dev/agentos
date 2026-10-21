@@ -133,11 +133,10 @@ def get_delegation_level(type_id: str) -> DelegationLevel:
 #: skill_type → the op-kinds it may run (op-FAMILY, spec R-6). The forward,
 #: authoritative view. It MIRRORS the inverse of the canonical
 #: ``intake_mapper._OP_KIND_TO_SKILL_TYPE`` (10-entry) map; a consistency test
-#: (``test_op_family.py``) pins the two so they can NEVER drift — the
-#: ``_intake_build_transforms`` divergence that birthed the agentic_enrich debt
-#: (fetch→{agentic_enrich}) is exactly what this guards. Only skill_types that run
-#: an interpreter op appear; skill_types with no op (form_upload/approval/action/
-#: notify/sentinel/mapping/evaluator) have an EMPTY family.
+#: (``test_op_family.py``) pins the two so they can NEVER drift (the agentic_enrich
+#: debt class). Only skill_types that run an op appear; form_upload/approval/notify/
+#: sentinel/mapping/evaluator have an EMPTY family. ``action`` owns ``tool_call`` (an
+#: MCP write, compiled to ``mcp_call`` — ADR-0073, spec mcp-enablement R-1/OQ-5).
 SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
     "transform": frozenset({"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot"}),
     "reconcile": frozenset({"reconcile"}),
@@ -146,6 +145,7 @@ SKILL_TYPE_OP_FAMILY: dict[str, frozenset[str]] = {
     "narrative": frozenset({"llm_generate"}),
     "extractor": frozenset({"extract"}),
     "detect": frozenset({"detect"}),
+    "action": frozenset({"tool_call"}),
 }
 
 

@@ -34,6 +34,7 @@ from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
 from ._device_source import device_card_config, order_for_fan_in
+from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source, mcp_card_config
 from ._source_adapter import build_source_skill, recording_id_of, source_descriptor
 from ._synth_params import (
     ordered_union,
@@ -41,7 +42,7 @@ from ._synth_params import (
     reconcile_rename_map,
     synthesize_op_params,
 )
-from .skill_labels import assign_team_display_names, resolve_persona
+from .skill_labels import assign_team_display_names
 from .spec_inputs import _input_sources, _is_generated_source
 from .spec_workflow import build_workflow_definition
 from .work_chain import (
@@ -264,7 +265,7 @@ def _deliverables(analysis: dict[str, Any], *, extraction: bool = False) -> list
 def _card_from_spec(spec: dict[str, Any], *, sources: list[str] | None = None) -> dict[str, Any]:
     """A team_proposal skill CARD from a built skill_spec (id/name/skill_type/mission +
     embedded spec + config_draft carrying a recording_id when the spec has one)."""
-    config_draft: dict[str, Any] = device_card_config(spec)  # step_key of a device step
+    config_draft: dict[str, Any] = {**device_card_config(spec), **mcp_card_config(spec)}
     rid = recording_id_of(spec)
     if rid:
         config_draft["recording_id"] = rid
@@ -284,44 +285,6 @@ def _card_from_spec(spec: dict[str, Any], *, sources: list[str] | None = None) -
     if sources:
         card["sources"] = list(sources)
     return card
-
-
-def _gate_cards(
-    human_gates: list, after_node: str | None
-) -> tuple[list[dict], list[dict], list[dict]]:
-    """Approval + notify governance cards from ``human_gates`` (NON_OP — no skill_spec).
-
-    Returns ``(cards, nodes, edges)``. Each human gate → ONE approval card (role-named
-    "An Phê Duyệt" via :func:`resolve_persona`), then ONE notify card ("An Thông Báo"),
-    wired in control-flow order AFTER the data pipeline's terminal (``report``):
-    report → approval(s) → notify. They carry no op (governance/notification steps the
-    activate flow compiles to approval/noop), so they are NOT in ``skill_specs``.
-    """
-    cards: list[dict] = []
-    nodes: list[dict] = []
-    edges: list[dict] = []
-    prev = after_node
-    for i, gate in enumerate(human_gates or []):
-        role = str((gate or {}).get("role") or "quản lý") if isinstance(gate, dict) else "quản lý"
-        action = str((gate or {}).get("required_action") or "phê duyệt") if isinstance(gate, dict) else "phê duyệt"
-        aid = f"gate_{i}_approval"
-        name = resolve_persona("approval", context=role)
-        cards.append({"id": aid, "name": name, "skill_type": "approval",
-                      "mission": f"{role}: {action} kết quả.", "config_draft": {}, "is_new_type": False})
-        nodes.append({"id": aid, "type": "approval", "data": {"label": name, "desc": role}})
-        if prev:
-            edges.append({"source": prev, "target": aid})
-        prev = aid
-
-    notify_id = "notify_0"
-    notify_name = resolve_persona("notify")
-    cards.append({"id": notify_id, "name": notify_name, "skill_type": "notify",
-                  "mission": "Gửi thông báo kết quả cho các bên liên quan.",
-                  "config_draft": {}, "is_new_type": False})
-    nodes.append({"id": notify_id, "type": "notify", "data": {"label": notify_name, "desc": "Thông báo"}})
-    if prev:
-        edges.append({"source": prev, "target": notify_id})
-    return cards, nodes, edges
 
 
 def _headers_by_output_ref(
@@ -379,7 +342,12 @@ def compose_team_from_analysis(
     if not isinstance(analysis, dict):
         return {"ok": False, "issues": ["analysis must be an object"]}
 
-    sources = order_for_fan_in(_input_sources(analysis))  # a recording_group fans in last
+    # mcp-enablement R-4: tool reads/writes are checked against the tenant's allowed tools
+    # (refused, never dropped) and kept out of the tabular chain (a tool returns an object).
+    mcp = compose_mcp_part(analysis, tenant_id=tenant_id)
+    if mcp.issues:
+        return {"ok": False, "issues": mcp.issues}
+    sources = [ds for ds in order_for_fan_in(_input_sources(analysis)) if not is_mcp_source(ds)]
     # ── 1. SOURCE skills (intake source factories — role-named, fetch/upload/api ops). ──
     source_specs: list[dict] = []
     source_nodes: list[dict] = []
@@ -395,7 +363,7 @@ def compose_team_from_analysis(
         source_outputs.append((out_name, node["id"]))
         source_binding[node["id"]] = str(ds.get("name") or "")
 
-    if not source_outputs:
+    if not source_outputs and not mcp.present:
         return {"ok": False, "issues": [
             "Không có nguồn dữ liệu đầu vào nào để dựng đội — hãy bổ sung nguồn dữ liệu."]}
 
@@ -405,10 +373,10 @@ def compose_team_from_analysis(
     #    — so BOTH lanes literally build + consume the ONE canonical model (P6b). The
     #    chain-coherence/fan-in normalization lives in work_chain; here we just iterate
     #    ``chain.ops`` → ``op_to_skill``. ──
-    chain = analysis_to_chain(analysis, n_sources=len(source_outputs))
     chain_specs, chain_nodes, chain_edges, terminal_output, terminal_node = _build_op_chain(
-        analysis, chain, source_outputs, _headers_by_output_ref(source_specs, samples)
-    )
+        analysis, analysis_to_chain(analysis, n_sources=len(source_outputs)), source_outputs,
+        _headers_by_output_ref(source_specs, samples),
+    ) if source_outputs else ([], [], [], None, None)
 
     report_specs: list[dict] = []
     report_nodes: list[dict] = []
@@ -428,12 +396,13 @@ def compose_team_from_analysis(
             report_terminal = rep_node["id"]
 
     # ── 4. GOVERNANCE cards (approval per gate + notify) — NON_OP, after the report. ──
-    gate_cards, gate_nodes, gate_edges = _gate_cards(
-        analysis.get("human_gates") or [], report_terminal
+    gate_cards, gate_nodes, gate_edges = compose_tail(
+        analysis.get("human_gates") or [], [report_terminal] + [n["id"] for n in mcp.read_nodes],
+        mcp.write_nodes,
     )
 
     # ── 5. Assemble graph + specs, then GATE on runnability (build_workflow_definition). ──
-    skill_specs = source_specs + chain_specs + report_specs
+    skill_specs = source_specs + mcp.read_specs + chain_specs + report_specs + mcp.write_specs
     # teams-wizard-coherence P6a: give every skill a UNIQUE PERSONAL display name
     # ("An Hải", deterministic + stable via the ONE naming SoT) — overriding the role-title
     # placeholder op_to_skill set — then sync the graph node labels so the Đề xuất card
@@ -441,7 +410,8 @@ def compose_team_from_analysis(
     # personal name. The role/Tổ stays each skill's ``skill_type`` (the FE maps it → Tổ
     # badge); governance gate nodes carry no spec → keep their role label (skipped by sync).
     assign_team_display_names(skill_specs)
-    nodes = source_nodes + chain_nodes + report_nodes + gate_nodes
+    nodes = (source_nodes + mcp.read_nodes + chain_nodes + report_nodes + mcp.write_nodes
+             + gate_nodes)
     apply_names_to_nodes(nodes, skill_specs)
     # Stamp each edge with the ``e_{source}_{target}`` id the FE renderer + the
     # directive_engine (graph-op edits) + the graph-ops route expect — the SAME edge
@@ -472,6 +442,9 @@ def compose_team_from_analysis(
         nid = node["id"]
         bound = source_binding.get(nid)
         skill_cards.append(_card_from_spec(spec_by_id[nid], sources=[bound] if bound else None))
+    for spec in mcp.read_specs:
+        bound = mcp.read_sources.get(spec["skill_id"])
+        skill_cards.append(_card_from_spec(spec, sources=[bound] if bound else None))
     for spec in chain_specs:
         # bind a reconcile card to the two sources it compares (Đặc tả editing aid).
         srcs = None
@@ -481,7 +454,10 @@ def compose_team_from_analysis(
         skill_cards.append(_card_from_spec(spec, sources=srcs or None))
     for spec in report_specs:
         skill_cards.append(_card_from_spec(spec))
-    skill_cards.extend(gate_cards)
+    # Graph order: approvals → writes (each behind its approval) → the one notify (last).
+    skill_cards.extend(gate_cards[:-1])
+    skill_cards.extend(_card_from_spec(spec) for spec in mcp.write_specs)
+    skill_cards.append(gate_cards[-1])
 
     current_graph = {"nodes": nodes, "edges": edges, "parallel_groups": []}
     return {"ok": True, "data": {

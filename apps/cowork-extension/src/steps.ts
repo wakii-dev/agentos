@@ -12,7 +12,9 @@
  *
  * What this module deliberately does NOT do: capture page content. A step
  * carries selectors, an action and — unless the field was sensitive — the typed
- * value. No HTML, no cookies, no response bodies (SDD ch.4 §4.4).
+ * value. No HTML, no cookies, no response bodies (SDD ch.4 §4.4). A `read_text`
+ * step (spec mcp-enablement R-8) names an element and the `result_field` its
+ * text is returned under at REPLAY time; the step itself carries no page text.
  */
 
 /** `RECORDED_STEP_SCHEMA.properties.action.enum`, same order. */
@@ -28,6 +30,7 @@ export const RECORDED_ACTIONS = [
   "close_page",
   "hover",
   "__login_phase_end",
+  "read_text",
 ] as const;
 
 /** `…selectors.items.properties.strategy.enum`, same order. */
@@ -67,7 +70,19 @@ export type Step = {
   description_auto?: string;
   description_user?: string;
   page_index?: number;
+  /** `read_text` only: the name the element's text is returned under (R-8). */
+  result_field?: string;
+  /** R-13: the recorder saw this step submit a form (AD-R13-1). */
+  submits?: boolean;
+  /**
+   * TD-0675 (C-2): an `input`/`select` after which the main frame loaded a new
+   * document — same URL included (an ASP.NET postback) — before the next step.
+   */
+  navigates?: boolean;
 };
+
+/** `RECORDED_STEP_SCHEMA.properties.result_field.pattern`. */
+export const RESULT_FIELD_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
 
 /** Marks the end of the login phase; steps up to it are the sign-in steps. */
 export const LOGIN_PHASE_END: RecordedAction = "__login_phase_end";
@@ -167,13 +182,30 @@ function parseStep(raw: unknown, index: number): Step {
   if (typeof source.timeout_seconds === "number" && source.timeout_seconds > 0) {
     step.timeout_seconds = Math.min(Math.trunc(source.timeout_seconds), MAX_STEP_TIMEOUT_SECONDS);
   }
-  for (const flag of ["dynamic", "sensitive"] as const) {
+  for (const flag of ["dynamic", "sensitive", "submits", "navigates"] as const) {
     if (typeof source[flag] === "boolean") {
       step[flag] = source[flag] as boolean;
     }
   }
   if (typeof source.page_index === "number" && source.page_index >= 0) {
     step.page_index = Math.trunc(source.page_index);
+  }
+  if (source.result_field !== undefined) {
+    if (typeof source.result_field !== "string" || !RESULT_FIELD_PATTERN.test(source.result_field)) {
+      throw new StepError(`step_${index}_result_field`);
+    }
+    step.result_field = source.result_field;
+  }
+  // The schema's `if action == read_text then required [result_field, selectors]`.
+  // An empty selector list is refused too: it satisfies `required` but names
+  // no element, and reading "something" is not what was recorded.
+  if (step.action === "read_text") {
+    if (step.result_field === undefined) {
+      throw new StepError(`step_${index}_result_field_missing`);
+    }
+    if (!step.selectors || step.selectors.length === 0) {
+      throw new StepError(`step_${index}_selectors_missing`);
+    }
   }
   return step;
 }

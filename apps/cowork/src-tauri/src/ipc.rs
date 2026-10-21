@@ -66,6 +66,9 @@ pub const IPC_COMMANDS: &[&str] = &[
     "approvals_list",
     "approvals_review",
     "approvals_decide_native",
+    "write_confirms_list",
+    "write_confirm_review",
+    "write_confirm_decide_native",
     "update_status",
     "update_install",
     "update_relaunch",
@@ -98,13 +101,17 @@ pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
     "runs_subscribe",
     "approvals_list",
     "approvals_review",
+    "write_confirms_list",
+    "write_confirm_review",
     "update_status",
     "update_install",
     "update_relaunch",
 ];
 
-/// Commands the host-owned **approval** window may call: the decision, only.
-pub const APPROVAL_WINDOW_COMMANDS: &[&str] = &["approvals_decide_native"];
+/// Commands the host-owned **approval** window may call: the decisions, only —
+/// a workflow approval, and an R-13 form-submit confirmation (`ipc_write_confirm`).
+pub const APPROVAL_WINDOW_COMMANDS: &[&str] =
+    &["approvals_decide_native", "write_confirm_decide_native"];
 
 /// Commands that must never exist on the IPC surface (B-P0-5).
 pub const FORBIDDEN_IPC_COMMANDS: &[&str] = &["approve_task", "run_taught_action"];
@@ -578,7 +585,11 @@ mod tests {
     #[test]
     fn main_window_command_set_excludes_the_decision() {
         assert!(!MAIN_WINDOW_COMMANDS.contains(&"approvals_decide_native"));
-        assert_eq!(APPROVAL_WINDOW_COMMANDS, &["approvals_decide_native"]);
+        assert!(!MAIN_WINDOW_COMMANDS.contains(&"write_confirm_decide_native"));
+        assert_eq!(
+            APPROVAL_WINDOW_COMMANDS,
+            &["approvals_decide_native", "write_confirm_decide_native"]
+        );
         // Together the two sets are exactly the registered surface: a command
         // nobody can call is dead code, one in both sets breaks the split.
         let mut union: Vec<&str> = MAIN_WINDOW_COMMANDS

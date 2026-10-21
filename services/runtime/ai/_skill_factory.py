@@ -32,10 +32,13 @@ NO_CODE_GEN: dict[str, Any] = {"escape_hatch": False, "custom_python": None}
 # Output content-kind is an operation contract, not a caller preference.  Keep the
 # exceptional kinds here in the shared op→skill factory so intake/classic composition
 # cannot disagree.  Unlisted tabular operations retain the established table default.
-_OP_OUTPUT_TYPES: dict[str, str] = {"extract": "structured_data"}
+_OP_OUTPUT_TYPES: dict[str, str] = {"extract": "structured_data", "tool_call": "structured_data"}
 
 
 def op_output_type(op: dict[str, Any]) -> str:
+    # An MCP read (fetch source="mcp") returns the tool's JSON object, not a table.
+    if op.get("kind") == "fetch" and (op.get("params") or {}).get("source") == "mcp":
+        return "structured_data"
     return _OP_OUTPUT_TYPES.get(str(op.get("kind") or ""), "table")
 
 

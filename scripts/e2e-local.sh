@@ -30,6 +30,9 @@
 #   kb          playwright --project=kb                   KB chat — REAL MODEL (if the
 #                                                         project exists in the config)
 #   intent_chat scripts/e2e/intent_chat_e2e.py            intent golden, Portal + Cowork — REAL MODEL
+#   mcp_admin   playwright --project=mcp-admin            "Kết nối hệ thống" admin (R-12)
+#   mcp_onboarding scripts/e2e/mcp_onboarding_e2e.py      "Onboarding nhân sự mới" taught by chat,
+#               + playwright --project=mcp-onboarding     run on the MCP mocks → golden (T-8)
 #
 # `--quick` drops `teach`, `kb` + `intent_chat` (the real-model lanes); everything else runs.
 #
@@ -112,8 +115,10 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb intent_chat"
-LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb intent_chat mcp_admin mcp_onboarding"
+# mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
+# a fixture double), so they belong to the quick set too.
+LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding"
 
 pw_run() { # pw_run <project>
   cd "$UI_DIR" || return 1
@@ -135,6 +140,25 @@ lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --app
                     "$PY" "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply && pw_run sso; }
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
+lane_mcp_admin()  { pw_run mcp-admin; }
+# The driver first (catalog refresh + allow-list, then teach → run → golden on the mocks),
+# then the UI half. Both must pass; the UI half runs even when the driver failed so one
+# red does not hide the other, and the lane exits with the first non-zero code.
+lane_mcp_onboarding() {
+  local rc=0 pw=0
+  "$PY" -u "$REPO_ROOT/scripts/e2e/mcp_onboarding_e2e.py" || rc=$?
+  if has_pw_project mcp-onboarding; then
+    ( pw_run mcp-onboarding ) || pw=$?
+    [ "$rc" -ne 0 ] || rc="$pw"
+  else
+    echo "playwright project 'mcp-onboarding' not found in services/ui-v2/playwright.config.ts — UI half skipped" >&2
+  fi
+  return "$rc"
+}
+
+has_pw_project() { # has_pw_project <name> → 0 when playwright.config.ts declares it
+  grep -qE "name:[[:space:]]*\"$1\"" "$PW_CONFIG" 2>/dev/null
+}
 
 lane_desc() {
   case "$1" in
@@ -144,6 +168,8 @@ lane_desc() {
     device2)    echo "Extension replay in a real browser (headed)" ;;
     device_recon) echo "3+1 machine downloads → union → reconcile (API)" ;;
     intent_chat) echo "Intent golden · Portal + Cowork (REAL MODEL)" ;;
+    mcp_admin)  echo "Playwright · Kết nối hệ thống (MCP admin, R-12)" ;;
+    mcp_onboarding) echo "Onboarding nhân sự mới: chat → MCP + Cowork + duyệt → golden (API + Playwright)" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
     sso)        echo "Playwright · SSO công ty qua BFF (IdP giả lập idp-sim)" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
@@ -204,12 +230,17 @@ if [ -n "$SKIP" ]; then
   done
   SELECTED="$KEPT"
 fi
-# The kb Playwright project is optional: it is listed here only when the config
-# really declares it, so a config change degrades to "skipped", not a red lane.
-if in_list kb "$SELECTED" && ! grep -qE 'name:[[:space:]]*"kb"' "$PW_CONFIG" 2>/dev/null; then
-  warn "playwright project 'kb' not found in services/ui-v2/playwright.config.ts — skipping that lane"
-  KEPT=""; for l in $SELECTED; do [ "$l" = kb ] || KEPT="$KEPT $l"; done; SELECTED="$KEPT"
-fi
+# Playwright-only lanes are optional: each is kept only when the config really
+# declares its project, so a config change degrades to "skipped", not a red lane.
+# (mcp_onboarding is NOT here: its driver half always runs; the lane itself skips
+# a missing UI project with a warning.)
+for pair in kb:kb mcp_admin:mcp-admin; do
+  lane="${pair%%:*}"; project="${pair#*:}"
+  if in_list "$lane" "$SELECTED" && ! has_pw_project "$project"; then
+    warn "playwright project '$project' not found in services/ui-v2/playwright.config.ts — skipping lane $lane"
+    KEPT=""; for l in $SELECTED; do [ "$l" = "$lane" ] || KEPT="$KEPT $l"; done; SELECTED="$KEPT"
+  fi
+done
 SELECTED="$(printf '%s' "$SELECTED" | tr -s ' ' | sed 's/^ //;s/ $//')"
 [ -n "$SELECTED" ] || { err "no lanes selected"; exit 2; }
 
@@ -301,7 +332,10 @@ heal_cluster() {
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 need_pg_forward() { in_list teach_byot "$SELECTED"; }
-need_playwright() { in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED"; }
+need_playwright() {
+  in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
+    || in_list mcp_admin "$SELECTED" || in_list mcp_onboarding "$SELECTED"
+}
 
 dsn_port() { # the local port teach_byot_e2e.py will dial, read from the DSN
   local p                                    # (never prints the DSN itself)

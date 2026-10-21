@@ -137,6 +137,12 @@ export function TeachDraftPanel({
                 {step.sources.length > 0 && (
                   <p className="mt-1 text-xs text-muted">Đọc từ: {step.sources.join(", ")}</p>
                 )}
+                {step.system && (
+                  <p className="mt-1 text-xs text-muted" data-step-system={step.system.effects}>
+                    Hệ thống: <span className="text-ink">{step.system.label}</span>
+                    {" · "}{step.system.effectsLabel}
+                  </p>
+                )}
               </li>
             ))}
           </ol>

@@ -97,7 +97,7 @@ export function useRecording({ setBusy, setError, setNote, request = null, onReq
     setError("");
     void recordStop()
       .then(async (result) => {
-        const answer = result as { status?: string; steps?: unknown[]; notice?: string };
+        const answer = result as { status?: string; steps?: unknown[]; notice?: string; effect?: string };
         finish();
         if (answer.status === "login_required") {
           setNote(answer.notice ?? "Cần đăng nhập rồi ghi lại.");
@@ -108,7 +108,10 @@ export function useRecording({ setBusy, setError, setNote, request = null, onReq
         // the steps only exist on this machine, so a note that sent them
         // elsewhere would quietly lose the recording they just made.
         const owner = session ?? readRecordingSession(null, startUrl);
-        const saved = (await recordSave({ steps, ...recordingOwner(target, owner) })) as {
+        // TD-0674: the classification travels with the steps; anything else
+        // stays unclassified, which the server treats as write.
+        const effect = answer.effect === "read" || answer.effect === "write" ? answer.effect : undefined;
+        const saved = (await recordSave({ steps, effect, ...recordingOwner(target, owner) })) as {
           recording_id?: string;
           version?: number;
         };

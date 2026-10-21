@@ -9,8 +9,8 @@
  * Dừng ở Cowork thì bước tự hiện "Đã ghi".
  */
 import { useCallback, useEffect, type Dispatch } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { deviceStepApi } from "@/lib/deviceStepApi";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { deviceStepApi, type RecordingEffect } from "@/lib/deviceStepApi";
 import { teachErrorMessage } from "@/lib/teachApi";
 import type { TeachAction, TeachState } from "@/components/teach/teachReducer";
 import type { DeviceStepView } from "@/components/teach/teachDeviceModel";
@@ -25,6 +25,12 @@ export interface UseTeachDeviceSteps {
   editParam: (stepKey: string, name: string, value: string) => void;
   discardParams: (stepKey: string) => void;
   saveParams: (step: DeviceStepView, params: Record<string, string>) => void;
+  /** Đổi loại thao tác (đọc / ghi) của một bản ghi — TD-0674. */
+  setEffect: (recordingId: string, effect: RecordingEffect) => void;
+  /** Bản ghi đang chờ server đổi loại thao tác (null = không có). */
+  effectSaving: string | null;
+  /** Lỗi lần đổi loại thao tác gần nhất, gắn với bản ghi (chữ server, vd 409). */
+  effectError: { recordingId: string; message: string } | null;
 }
 
 export function useTeachDeviceSteps(input: {
@@ -82,6 +88,15 @@ export function useTeachDeviceSteps(input: {
       "Không lưu được tham số của bước.");
   }, [sessionId, run]);
 
+  // Loại thao tác là thuộc tính của BẢN GHI (dữ liệu server), không phải bản nháp: đổi
+  // xong chỉ nạp lại danh sách bản ghi — không đụng tham số đang sửa dở trong reducer.
+  const effectMutation = useMutation({
+    mutationFn: (vars: { recordingId: string; effect: RecordingEffect }) =>
+      deviceStepApi.setRecordingEffect(vars.recordingId, vars.effect),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["teach", "device-recordings", sessionId] }),
+  });
+  const effectTarget = effectMutation.variables?.recordingId ?? null;
+
   return {
     openRecord: (stepKey) => dispatch({ type: "DEVICE_RECORD_OPENED", stepKey }),
     closeRecord: () => dispatch({ type: "DEVICE_RECORD_CLOSED" }),
@@ -89,5 +104,10 @@ export function useTeachDeviceSteps(input: {
     editParam: (stepKey, name, value) => dispatch({ type: "DEVICE_PARAM_EDITED", stepKey, name, value }),
     discardParams: (stepKey) => dispatch({ type: "DEVICE_PARAMS_DISCARDED", stepKey }),
     saveParams,
+    setEffect: (recordingId, effect) => effectMutation.mutate({ recordingId, effect }),
+    effectSaving: effectMutation.isPending ? effectTarget : null,
+    effectError: effectMutation.isError && effectTarget
+      ? { recordingId: effectTarget, message: teachErrorMessage(effectMutation.error, "Không đổi được loại thao tác.") }
+      : null,
   };
 }

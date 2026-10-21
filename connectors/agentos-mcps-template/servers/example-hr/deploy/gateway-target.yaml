@@ -1,0 +1,35 @@
+# Register example-hr with agentgateway — a values OVERLAY for the agentos chart
+# infra/helm/agentos-mcp-gateway (kind: values-local.yaml · CI: env.ci, rules §5.10).
+#
+# ⚠ Helm REPLACES lists: `targets` and `mcpAuthorization.rules` below must be merged
+#   into the environment's full lists, not applied as a separate -f file.
+#
+# Contract: docs/conventions/tool-mcp-protocol.md §"MCP server contract" (agentos).
+agentgateway-standalone:
+  config:
+    mcp:
+      policies:
+        mcpAuthorization:
+          rules:
+            # Per-tool RBAC (CEL). A tool no rule allows is also hidden from tools/list.
+            # Reads: HR staff. Writes: HR leads only. Platform admin sees all (catalog refresh).
+            - 'mcp.tool.target == "example-hr" && mcp.tool.name == "get_employee" && ("hr.staff" in jwt.realm_access.roles || "hr.lead" in jwt.realm_access.roles)'
+            - 'mcp.tool.target == "example-hr" && mcp.tool.name == "update_onboarding_status" && "hr.lead" in jwt.realm_access.roles'
+      targets:
+        # Target name = server_key in catalog.json (no "_": it is the gateway's prefix
+        # separator). Tools surface as example-hr_<tool> → catalog mcp:example-hr.<tool>.
+        - name: example-hr
+          mcp:
+            host: http://agentos-mcp-example-hr.agentos.svc.cluster.local:8000/mcp
+          policies:
+            backendAuth:
+              # Auth type A — passthrough: the caller's validated Keycloak JWT is
+              # re-sent; use when system X trusts the AgentOS realm.
+              passthrough: {}
+              # Auth type B — RFC 8693 token exchange at Keycloak; use when system X
+              # needs its own audience. Replace `passthrough` with (field names per
+              # agentgateway v1.6.0 docs; verify on first use — R-6 spike):
+              # oauthTokenExchange:
+              #   tokenEndpoint: <keycloak>/realms/<realm>/protocol/openid-connect/token
+              #   audience: example-hr
+              #   clientId / clientSecret: from a Secret (never inline)

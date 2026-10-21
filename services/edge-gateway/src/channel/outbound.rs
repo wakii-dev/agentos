@@ -1,4 +1,5 @@
-//! Steady state, server → machine: outbox leases, presence, policy pushes.
+//! Steady state, server → machine: outbox leases, decided approvals, presence,
+//! policy pushes.
 
 use std::time::Instant;
 
@@ -87,6 +88,8 @@ impl Channel {
                                    "outbox read failed; keeping the channel");
                         }
                     }
+                    self.deliver_approval_result(sink, &device.device_id, lease_id)
+                        .await?;
                 }
 
                 // Still alive, still allowed?
@@ -197,6 +200,42 @@ impl Channel {
             policy_version = delivered,
             "policy pack pushed"
         );
+        Ok(())
+    }
+
+    /// Spec mcp-enablement R-13: push ONE approval the core has decided since
+    /// the machine asked (a person pressed Xác nhận / Huỷ, or it expired).
+    ///
+    /// Same rule as the job lease above: a failed read is "nothing this tick",
+    /// counted (`op="approval_results"` plus `approval_results_error`), never a
+    /// reason to drop the socket. The core numbered the result and marked it
+    /// delivered, so only a failed socket write ends the channel.
+    async fn deliver_approval_result(
+        &self,
+        sink: &mut (impl SinkExt<Message, Error = axum::Error> + Unpin),
+        device_id: &str,
+        lease_id: &str,
+    ) -> Result<(), ChannelError> {
+        match self.core.approval_result(device_id, lease_id).await {
+            Ok(Some(result)) => {
+                let job_id = result.decision.job_id.to_string();
+                let event = super::inbound::approval_event(result.decision.decision);
+                send(sink, approval_result_frame(result.seq, result.decision)?).await?;
+                self.metrics.record_job_event("approval_result_delivered");
+                self.metrics.record_job_event(event);
+                info!(
+                    device_id,
+                    job_id,
+                    seq = result.seq,
+                    "approval result delivered"
+                );
+            }
+            Ok(None) => {}
+            Err(error) => {
+                self.metrics.record_job_event("approval_results_error");
+                debug!(device_id, %error, "approval-result read failed; keeping the channel");
+            }
+        }
         Ok(())
     }
 }

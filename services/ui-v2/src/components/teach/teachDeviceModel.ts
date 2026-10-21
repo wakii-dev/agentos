@@ -2,14 +2,15 @@
  * Bước "làm trên máy" của bản nháp — chiếu **thuần** (không I/O) từ bản nháp + danh
  * sách bản ghi của phiên sang thứ khung "Bước làm trên máy" hiển thị.
  *
- * Bước máy = thẻ kỹ năng có thao tác `fetch` với `source: "recording"` và
- * `access_method: "device_recording"` (hợp đồng stage 1b §2.4 — cùng vị từ với
- * `services/runtime/ai/device_step.py::is_device_recording_fetch_op`). Khoá bước
+ * Bước máy = thẻ kỹ năng có thao tác `fetch` (tải file) hoặc `tool_call` (điền và gửi
+ * biểu mẫu, đọc lại kết quả — spec mcp-enablement R-8) với `source: "recording"` và
+ * `access_method: "device_recording"` (cùng vị từ với
+ * `services/runtime/ai/device_step.py::is_device_recording_op`). Khoá bước
  * (`step_key`) = `config_draft.step_key`, không có thì là `id` của thẻ — đúng luật
  * backend dùng để gắn bản ghi (`_provisional_recording_binding`).
  */
 import type { TeachDraft, TeachSkillCard, TeachSpecOperation } from "@/lib/teachApi";
-import type { TeachStepRecording } from "@/lib/deviceStepApi";
+import type { RecordingEffect, TeachStepRecording } from "@/lib/deviceStepApi";
 
 export const DEVICE_ACCESS_METHOD = "device_recording";
 
@@ -24,10 +25,12 @@ export interface DeviceStepView {
   targetUrl: string;
   /** Bản ghi đang gắn vào bước (null = chưa ghi). */
   recording: TeachStepRecording | null;
+  /** `true` = bước gửi biểu mẫu và đọc lại kết quả (R-8); `false` = bước tải file. */
+  submitsForm: boolean;
 }
 
 export function isDeviceOp(op: TeachSpecOperation | undefined | null): boolean {
-  if (!op || op.kind !== "fetch") return false;
+  if (!op || (op.kind !== "fetch" && op.kind !== "tool_call")) return false;
   const params = op.params ?? {};
   return params.source === "recording" && params.access_method === DEVICE_ACCESS_METHOD;
 }
@@ -54,6 +57,7 @@ function stepFromCard(card: TeachSkillCard, recordings: TeachStepRecording[]): D
     fixedParams: stringMap(params.dynamic_params),
     targetUrl: typeof params.target_url === "string" ? params.target_url : "",
     recording: recordings.find((row) => row.step_key === stepKey) ?? null,
+    submitsForm: op.kind === "tool_call",
   };
 }
 
@@ -100,4 +104,12 @@ export function effectiveParams(
   edits: Record<string, string> | undefined,
 ): Record<string, string> {
   return { ...step.fixedParams, ...(edits ?? {}) };
+}
+
+/**
+ * Loại thao tác hiệu lực của bản ghi (TD-0674): chỉ đúng `"read"` mới là đọc; `null`,
+ * thiếu hay giá trị lạ đều là `"write"` (fail-closed — máy hỏi trước khi gửi).
+ */
+export function effectiveEffect(recording: TeachStepRecording | null): RecordingEffect {
+  return recording?.effect === "read" ? "read" : "write";
 }

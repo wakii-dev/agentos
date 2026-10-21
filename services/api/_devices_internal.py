@@ -35,6 +35,7 @@ from ..runtime.devices import (
     jobs as jobs_module,
     policy_pack as policy_module,
     registry as registry_module,
+    write_approvals_store as write_store,
 )
 from ._devices_shapes import audit
 from .auth import verify_edge_token
@@ -47,6 +48,31 @@ router = APIRouter(tags=["internal"])
 def _store() -> Any:
     from .app import get_store
     return get_store()
+
+
+def standing_creator_permitted(standing: dict) -> bool:
+    """Does a standing approval's creator still hold ``devices.link`` (TD-0676)?
+
+    Asked of the ONE evaluator (``authz_evaluator.authorize``) with the roles stored
+    when the standing approval was given (``created_by_roles``) — so a matrix change
+    that takes ``devices.link`` from those roles ends it. Fail-closed: NULL roles or
+    any error ⇒ False (``write_approvals_store`` then asks a person)."""
+    from ._device_permissions import DEVICES_LINK
+    from .auth import Principal
+    from .authz_evaluator import authorize
+
+    roles = standing.get("created_by_roles")
+    if not isinstance(roles, list) or not roles:
+        return False
+    try:
+        creator = Principal(username=str(standing.get("created_by") or ""), email="", name="",
+                            roles=[str(r) for r in roles], groups=[],
+                            tenant_id=str(standing.get("tenant_id") or "") or None)
+        return authorize(creator, DEVICES_LINK).allow is True
+    except Exception:  # noqa: BLE001 — fail-closed: an unanswerable check asks a person
+        logger.warning("standing approval %s: devices.link check failed",
+                       standing.get("standing_id"), exc_info=True)
+        return False
 
 
 class LeaseBody(BaseModel):
@@ -103,6 +129,24 @@ class ReportBody(BaseModel):
     degrade_reason: str | None = Field(default=None, max_length=64)
     policy_version: int | None = Field(default=None, ge=1)
     decision_hash: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
+
+
+class ApprovalRequestBody(BaseModel):
+    """An `approval_request` frame (`edge-frame.schema.json#/$defs/EdgeFrameApprovalRequest`)
+    minus its envelope (`v`/`t`/`seq`), forwarded verbatim by the gateway (R-13)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    job_id: str = Field(pattern="^ej_[0-9a-f]{8,32}$")
+    kind: str = Field(min_length=1, max_length=32)
+    level: int = Field(ge=0, le=5)
+    effect: str = Field(pattern="^(read|write|delete|send_external)$")
+    summary: str = Field(min_length=1, max_length=1024)
+    paths: list[str] | None = None
+    origin: str | None = Field(default=None, max_length=2048)
+    app_id: str | None = Field(default=None, max_length=256)
+    decision_hash: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
+    expires_at: str | None = Field(default=None, max_length=64)
 
 
 @router.get("/internal/edge/devices/{device_id}")
@@ -262,6 +306,49 @@ async def issue_seq(
     except jobs_module.DeviceJobError as exc:
         logger.info("edge seq refused device=%s: %s", device_id, exc)
         return {"seq": None, "error": getattr(exc, "reason", "invalid")}
+
+
+@router.post("/internal/edge/devices/{device_id}/approvals")
+async def approval_request(
+    device_id: str, body: ApprovalRequestBody,
+    _caller: dict = Depends(verify_edge_token),
+) -> dict:
+    """The machine asks before a form submit (spec mcp-enablement R-13).
+
+    `{decision: approved|rejected|pending, approval_ref, reason, decided_by,
+    decided_at, confirmation_id, decision_hash}`. `approved` carries the signed
+    reference (a standing approval answered); `pending` means a person is being
+    asked — the answer comes later through `approval-results`. Any request that is
+    not a form submit of THIS machine stays `rejected`
+    (`approval_mirroring_unsupported`), as before R-13.
+    """
+    store = _store()
+    with store._conn() as connection:
+        return write_store.handle_request(
+            store, connection, device_id=device_id, request=body.model_dump(),
+            creator_permitted=standing_creator_permitted)
+
+
+@router.post("/internal/edge/devices/{device_id}/approval-results")
+async def approval_results(
+    device_id: str, body: LeaseBody,
+    _caller: dict = Depends(verify_edge_token),
+) -> dict:
+    """ONE decided, undelivered answer for this machine, or `{"result": null}`.
+
+    `{"result": {job_id, decision, approval_ref, reason, decided_by, decided_at,
+    decision_hash, confirmation_id}, "seq": n}` — `seq` from the same per-machine
+    issuer as `/seq`; the gateway sends it as an `approval_result` frame on its
+    outbox beat (`confirmation_id` is ours, not a frame field)."""
+    store = _store()
+    with store._conn() as connection:
+        out = write_store.next_result(store, connection, device_id=device_id,
+                                      lease_id=body.lease_id)
+    if out.get("result") is not None:
+        logger.info("edge approval result device=%s job=%s decision=%s lease=%s pod=%s",
+                    device_id, out["result"]["job_id"], out["result"]["decision"],
+                    body.lease_id, body.lease_pod)
+    return out
 
 
 @router.post("/internal/edge/jobs/{job_id}/report")

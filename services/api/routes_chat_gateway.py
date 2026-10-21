@@ -45,7 +45,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
 
-from ._chat_dispatch import remember_run, run_context, start_confirmed_plan
+from ._chat_dispatch import remember_run, run_context, start_confirmed_plan, tool_reply_now
 from ._intent_chat import teach_opener
 from .auth import Principal, bearer, require_permission, tenant_of
 from .errors import workflow_problem
@@ -191,7 +191,7 @@ def _prepare_confirm(
         # A CANCEL is settled before the run gate: declining work neither starts
         # it nor needs the permission to start it, so a caller who may not
         # trigger runs can still dismiss the card instead of being told 403.
-        if kind and kind not in chat_confirm.RUN_KINDS:
+        if kind and not chat_confirm.is_startable(kind, str(stored.get("target") or "")):
             raise _problem("VALIDATION_ERROR",
                            "Việc này chưa chạy được từ kênh chat.",
                            reason="unsupported_kind")
@@ -204,7 +204,8 @@ def _prepare_confirm(
                                reason="runs_trigger_required")
         if replay is not None:
             return {**run_context(conn, chat_confirm.rebuild_plan(
-                        replay, turn_id=message.of_turn), message.of_turn, tenant_id),
+                        replay, turn_id=message.of_turn), message.of_turn, tenant_id,
+                        replay.get("workflow_id")),
                     "replayed_run_id": replay["run_id"]}
         try:
             consumed = chat_confirm.consume_confirmation(
@@ -223,7 +224,8 @@ def _prepare_confirm(
         if message.decision == "cancel":
             return {"cancelled": True}
         plan = chat_confirm.rebuild_plan(consumed, turn_id=message.of_turn)
-        return {**run_context(conn, plan, message.of_turn, tenant_id),
+        return {**run_context(conn, plan, message.of_turn, tenant_id,
+                              consumed.get("workflow_id")),
                 "task_id": consumed.get("task_id")}
 
 
@@ -291,6 +293,9 @@ async def _confirm_stream(prepared: Mapping[str, Any]) -> AsyncIterator[str]:
                 read_steps=lambda: store.list_steps(run_id),
                 read_approval=lambda: _pending_approval(store, run_id, tenant_id)):
             yield out.card(card)
+        reply = await asyncio.to_thread(tool_reply_now, prepared)  # R-7: the tool's answer
+        for frame in out.text(reply or ""):
+            yield frame
         chips = cards.next_steps_from_definition(
             prepared.get("definition"), str(prepared.get("turn_id") or "") or None)
         if chips:

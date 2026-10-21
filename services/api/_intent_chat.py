@@ -221,11 +221,13 @@ def _route(
                                tenant_id=tenant_id, allowed=allowed, text=text,
                                open_teach=teach_opener(principal, tenant_id))
         return frame(reply.text, list(reply.cards))
-    if plan.kind not in chat_confirm.RUN_KINDS:
+    if not chat_confirm.is_startable(plan.kind, plan.target):
         copy = "Việc này cần công cụ chưa mở trên kênh chat — em chưa làm được."
         return frame(copy, [cards.held("policy_denied", copy)], "abstained")
-    _task, card = park_confirmation(conn, plan=plan, principal=principal,
-                                    tenant_id=tenant_id)
+    task, card = park_confirmation(conn, plan=plan, principal=principal,
+                                   tenant_id=tenant_id)
+    if task is None:  # a tool this tenant may not run (R-7) — refused, nothing parked
+        return frame(card["text"], [card], "abstained")
     logger.info("kb chat %s: run plan %s parked for confirmation", turn_id,
                 plan.target)
     return frame(f"{card['title']}? Anh chị xem lại rồi bấm Đồng ý để em chạy.",

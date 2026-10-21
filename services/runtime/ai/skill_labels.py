@@ -67,6 +67,8 @@ PERSONA_BY_SKILL_TYPE: dict[str, str] = {
     "narrative": "An Tường Thuật",
     "reconcile": "An Đối Soát",
     "extractor": "An Trích Xuất",
+    # ``action`` runs the MCP write op ``tool_call`` (ADR-0073), so it is op-bearing.
+    "action": "An Thao Tác",
     # Governance / notification teammates (NON-op skill_types — empty op-family, so exempt
     # from the coverage invariant below). Named here so the classic analysis-lane composer's
     # human-gate + notify cards are role-named through the ONE SoT (teams-wizard-coherence
