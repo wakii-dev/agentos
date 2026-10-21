@@ -8,7 +8,7 @@ PY ?= python3
 PIP ?= pip
 
 .PHONY: help infra-up infra-down api-up worker-up ui-install ui-up bff-up sample-data demo \
-        test test-services test-pg e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat \
+        test test-services test-pg e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat e2e-sso \
         ci contracts-gen contracts-check \
         bootstrap deploy deploy-api \
         cluster-status assert-real-llm teardown
@@ -34,6 +34,7 @@ help:
 	@echo "  test-services Run only services/tests"
 	@echo "  e2e-local     ONE command: every local E2E lane on the kind cluster agentos"
 	@echo "  e2e-local-quick  Same, minus the long real-model Playwright lanes"
+	@echo "  e2e-sso       Company SSO via the BFF against the simulated IdP (idp-sim)"
 	@echo "  contracts-gen   Regenerate TS/Python/Rust clients from contracts/"
 	@echo "  contracts-check Regenerate, then fail if contracts/generated drifted"
 
@@ -100,7 +101,7 @@ test-services:
 # the known kindnet 504 stall (TD-0575) instead of reporting it as a product
 # failure, logs each lane under tmp/e2e-local/<ts>/ and prints one summary
 # table. Exits non-zero if any lane fails.
-#   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · teach · kb · intent_chat
+#   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · intent_chat
 #   e2e-local-quick  the same minus `teach` + `kb` + `intent_chat` (the long real-model lanes)
 # Pick lanes by hand: bash scripts/e2e-local.sh --only golden2,parity | --list
 e2e-local:
@@ -116,6 +117,11 @@ e2e-device-recon:
 
 e2e-intent-chat:
 	bash scripts/e2e-local.sh --only intent_chat
+
+# Company SSO through the BFF against the simulated IdP `idp-sim` on the LOCAL
+# Keycloak (spec v3-sso-login T-7; infra/keycloak/provision-idp-sim.py).
+e2e-sso:
+	bash scripts/e2e-local.sh --only sso
 
 # Real-PostgreSQL lane (the PG-only harness: there is no SQLite path).
 # AGENTOPS_TEST_PG_URL keeps its v2 name on purpose — ADR-0069 §6 carve-out #2

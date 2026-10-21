@@ -175,7 +175,15 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Đăng nhập thành công, hệ thống tự chuyển bạn đến trang <b>Tổng quan</b> (<code>/dashboard</code>).</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Nếu gặp lỗi <b>NO_TENANT_ASSIGNED</b>, tài khoản của bạn chưa được gán chuỗi cửa hàng và sẽ chưa vào được hệ thống — hãy liên hệ <b>Quản trị viên</b> để được cấu hình.</div>
-<div class="callout tip"><b>Mẹo.</b> Nếu công ty đã bật đăng nhập Microsoft, bạn sẽ thấy thêm nút <b>Đăng nhập bằng Microsoft</b>; nút đăng nhập tài khoản nội bộ vẫn hiển thị nên bạn có thể chọn cách phù hợp.</div>
+
+<h3 id="login-sso">Đăng nhập bằng tài khoản công ty (SSO)</h3>
+<ol class="steps">
+  <li>Trên <code>/login</code>, phía trên form mật khẩu có một nút cho mỗi hệ thống định danh công ty đang bật, ví dụ <b>Đăng nhập FPTShop</b> và <b>Đăng nhập Long Châu</b>.</li>
+  <li>Bấm nút của công ty bạn → trình duyệt chuyển sang trang đăng nhập của công ty (không qua form Keycloak).</li>
+  <li>Đăng nhập xong, bạn quay lại đúng trang đang mở dở trước đó.</li>
+  <li>Form <b>Tài khoản / Mật khẩu</b> vẫn dùng được như cũ.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Nếu sau khi đăng nhập SSO bạn thấy <b>“Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống”</b>, tài khoản công ty của bạn chưa thuộc chuỗi nào. Bạn không tự sửa được — hãy nhờ quản trị gán đơn vị rồi đăng nhập lại. Nếu thấy <b>“Đăng nhập bằng tài khoản công ty không thành công”</b>, thử lại hoặc dùng tài khoản và mật khẩu.</div>
 
 <h3>Điều hướng qua menu bên (Sidebar)</h3>
 <ol class="steps">
@@ -258,6 +266,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Ở thanh trên cùng bên phải, bấm vào <b>viên tròn chữ viết tắt</b> kèm biểu tượng <kbd>☰</kbd> để mở menu tài khoản.</li>
   <li>Trong menu vừa mở, bấm <b>Đăng xuất</b>.</li>
   <li>Hệ thống xoá phiên đăng nhập, bỏ ghim chuỗi đã chọn và đưa bạn về <code>/login</code>.</li>
+  <li>Nếu bạn đăng nhập bằng SSO, hệ thống đăng xuất luôn khỏi tài khoản công ty; lần vào sau bạn phải đăng nhập SSO lại.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Trên máy dùng chung hoặc nơi công cộng, hãy luôn <b>đăng xuất</b> khi xong việc. Thông tin đăng nhập được lưu trong trình duyệt, nên thiết bị không tin cậy có thể bị truy cập lại nếu bạn quên đăng xuất.</div>
 
@@ -2478,7 +2487,17 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout warn"><b>Lưu ý.</b> Cờ <b>Bật che PII</b> mặc định BẬT để bảo vệ. Nếu tắt, dữ liệu chứa danh tính sẽ gửi thẳng tới AI model mà không che. Cờ <b>Chế độ chỉ dữ liệu tổng hợp</b> mặc định BẬT (M1 — chỉ dữ liệu tổng hợp); tắt nó (M2) cho phép layer AI chạm dữ liệu sản xuất thực — một thay đổi bảo mật lớn.</div>
 
-<div class="callout warn"><b>Lưu ý.</b> Tắt một cờ đang override <b>không phải là xoá giá trị</b> — cờ sẽ revert về giá trị env hoặc mặc định. Nếu thấy cảnh báo <i>"không thể cập nhật cờ tính năng"</i>, hãy kiểm tra quyền của bạn (cần <code>admin_flags.manage</code>). Dropdown <b>Tenant áp dụng</b> chỉ hiển thị các tenant có trong cơ sở dữ liệu — nếu tenant không xuất hiện, tenant đó có thể chưa được đăng ký hoặc không hoạt động.</div></section></div><div class="group" id="grp-ref"><div class="group-band">Tham chiếu</div><section id="roles-matrix" class="feature"><h2>Vai trò &amp; quyền — ai làm được gì</h2>
+<div class="callout warn"><b>Lưu ý.</b> Tắt một cờ đang override <b>không phải là xoá giá trị</b> — cờ sẽ revert về giá trị env hoặc mặc định. Nếu thấy cảnh báo <i>"không thể cập nhật cờ tính năng"</i>, hãy kiểm tra quyền của bạn (cần <code>admin_flags.manage</code>). Dropdown <b>Tenant áp dụng</b> chỉ hiển thị các tenant có trong cơ sở dữ liệu — nếu tenant không xuất hiện, tenant đó có thể chưa được đăng ký hoặc không hoạt động.</div>
+<h3 id="admin-settings-sso">Đăng nhập SSO</h3>
+<p>Panel <b>Đăng nhập SSO</b> nằm dưới phần cờ tính năng trên cùng trang (<code>/admin/settings</code>, quyền <code>admin_flags.manage</code>). Nó quyết định những nút “Đăng nhập …” hiện trên trang đăng nhập.</p>
+<ol class="steps">
+  <li>Bảng liệt kê mọi nhà cung cấp, cả đang bật lẫn đã tắt: <b>Alias</b> (tên Identity provider trên realm Keycloak), <b>Nhãn</b>, <b>Thứ tự</b>, <b>Trạng thái</b>.</li>
+  <li><b>Sửa nhãn / thứ tự:</b> đổi ô tương ứng rồi bấm <b>Lưu</b> trên dòng đó. Nút hiện theo thứ tự tăng dần.</li>
+  <li><b>Tắt / bật:</b> tích hoặc bỏ tích <b>Bật</b>. Tắt là cách gỡ một nhà cung cấp (không có xoá).</li>
+  <li><b>Thêm:</b> nhập alias, nhãn, thứ tự (bỏ trống = xếp cuối) rồi bấm <b>Thêm nhà cung cấp</b>. Hệ thống kiểm alias có trên realm trước khi lưu.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Alias không có trên realm ⇒ lỗi hiện ngay dưới ô alias, chưa lưu gì. “Keycloak không phản hồi” ⇒ thử lại sau ít phút. Dòng chữ <i>“Chưa lưu trên Portal — đang dùng giá trị môi trường”</i> nghĩa là danh sách vẫn là seed env; lần lưu đầu sẽ chép nó vào cấu hình nền tảng. Mọi thay đổi có hiệu lực ngay, không cần triển khai lại, và được ghi kiểm toán.</div>
+</section></div><div class="group" id="grp-ref"><div class="group-band">Tham chiếu</div><section id="roles-matrix" class="feature"><h2>Vai trò &amp; quyền — ai làm được gì</h2>
 
 <p class="meta">Vị trí: <b>Quản trị → RBAC</b> · Đường dẫn <code>/admin/rbac</code> · Vai trò: <b>Quản trị viên</b></p>
 

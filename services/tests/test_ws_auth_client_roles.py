@@ -16,7 +16,10 @@ from services.api._recording_shared import ws_authenticate as recording_ws_authe
 # (resource_access[<audience>].roles), realm_access has only default realm roles.
 _AIN_CLAIMS = {
     "preferred_username": "finance.lead",
-    "chain": "fptshop",
+    # TD-0628: a human's tenant comes ONLY from exactly one /chains/<x> group; the
+    # attribute-mapped `chain` claim is ignored (here it disagrees on purpose).
+    "chain": "long_chau",
+    "groups": ["/chains/fptshop"],
     "realm_access": {"roles": ["offline_access", "default-roles-ain-dev"]},
     "resource_access": {
         auth_mod.KEYCLOAK_AUDIENCE: {"roles": ["platform.admin", "finance.tax_lead"]}

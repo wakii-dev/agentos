@@ -88,6 +88,8 @@ env:
   #   AGENTOS_BFF_OIDC_CLIENT_ID: "agentos-web"
   #   AGENTOS_BFF_OIDC_REDIRECT_URI: "https://agentos.test:8443/bff/auth/callback"
   #   AGENTOS_BFF_OIDC_POST_LOGOUT_URI: "https://agentos.test:8443/login"
+  #   AGENTOS_BFF_OIDC_INTERNAL_ISSUER: in-cluster issuer for server→Keycloak calls
+  #     when the public issuer is not reachable from the pod (kind: values-local.yaml)
   # (client secret, if the client is confidential, belongs in `secrets` below)
 
 # Secret values. NEVER commit real ones: copy secret.yaml.example → secret.yaml

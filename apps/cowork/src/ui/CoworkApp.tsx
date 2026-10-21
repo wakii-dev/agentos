@@ -10,7 +10,7 @@ import { TimAvatar } from "@/components/kb/TimAvatar";
 
 import { activeTransport, devLogin, webAuthenticated, webSignOut } from "../api";
 import {
-  type AuthStatus, authLogin, authSignOut, authStatus, isDesktopHost, onAuthEvent, onRecordRequest,
+  type AuthStatus, type SsoProvider, authLogin, authProviders, authSignOut, authStatus, isDesktopHost, onAuthEvent, onRecordRequest,
   recordRequestTake,
 } from "../ipc";
 import { type RecordRequest, describeRefusedLink, readRecordRequest } from "../recordRequest";
@@ -47,10 +47,16 @@ function LoginCard({ desktop, onDone, onError }: {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const submit = () => {
+  // Company-SSO buttons (R-7). A failed fetch leaves only the realm's own form:
+  // the existing login keeps working, it just opens without a hint.
+  const [providers, setProviders] = useState<readonly SsoProvider[]>([]);
+  useEffect(() => {
+    if (desktop) void authProviders().then(setProviders).catch(() => setProviders([]));
+  }, [desktop]);
+  const submit = (idp?: string) => {
     setBusy(true);
     const run = desktop
-      ? authLogin()
+      ? authLogin(idp)
       : devLogin(username.trim(), password).then(() => ({ ...SIGNED_OUT, authenticated: true, username: username.trim() }));
     void run.then(onDone).catch((e: unknown) => onError(desktop ? describeAuthError(e) : `Đăng nhập không thành công: ${String(e)}`))
       .finally(() => setBusy(false));
@@ -78,6 +84,12 @@ function LoginCard({ desktop, onDone, onError }: {
         <Button type="submit" data-testid="login-submit" disabled={busy}>
           <LogIn className="h-4 w-4" aria-hidden="true" />{desktop ? "Đăng nhập bằng tài khoản công ty" : "Đăng nhập"}
         </Button>
+        {desktop && providers.map((p) => (
+          <Button key={p.alias} type="button" variant="ghost" data-testid={`login-sso-${p.alias}`} disabled={busy}
+            onClick={() => submit(p.alias)}>
+            <LogIn className="h-4 w-4" aria-hidden="true" />Đăng nhập bằng {p.label}
+          </Button>
+        ))}
         {desktop && <p className="text-center text-xs text-muted">Trình duyệt sẽ mở trang đăng nhập của công ty.</p>}
       </form>
     </Card>

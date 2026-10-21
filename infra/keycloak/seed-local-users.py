@@ -1,31 +1,26 @@
 #!/usr/bin/env python3
 """seed-local-users.py — LOCAL-ONLY demo users for the kind realm ``agentos``.
 
-TD-0424. The realm template ships ``users: []`` on purpose (identity reaches v3 by
-ETL, not by git), so a fresh kind cluster has **no way to log in** — no browser
-login, no Playwright, no golden run through the ingress. This closes that gap for
-the LOCAL sandbox by CLONING the demo roster v2 already had (B decision 2026-10-15:
-*clone*, do not share v2's Keycloak). Full rationale, account table and gotchas:
-``infra/keycloak/README.md`` §(a-v3) — not duplicated here.
+TD-0424. The realm template ships ``users: []`` on purpose, so a fresh kind cluster
+cannot log in; this CLONES v2's demo roster into the LOCAL sandbox (B 2026-10-15).
+Rationale, account table and gotchas: ``infra/keycloak/README.md`` §(a-v3).
 
 SOURCE OF TRUTH = ``infra/keycloak/realm-export.json`` (the v2 local export in this
 repo): username / email / names / realm roles / groups / ``chain`` + ``departments``
 come from there — nothing is invented. Role names and attribute keys pass through
 ``contracts/naming-map.json`` so a future v2→v3 rename is applied, not drifted.
 
-HUMANS ONLY — the ``worker_id`` attribute (service-principal identity) is REFUSED on
-seeded users: ``services/api/auth.py::_principal_kind`` classifies any token
-carrying that claim as ``service``, so a human holding it would be reclassified.
+HUMANS ONLY — ``worker_id`` (service-principal identity) is REFUSED on seeded users:
+``auth_claims._principal_kind`` would reclassify such a human as ``service``.
+TENANT (TD-0628): each user joins exactly one ``/chains/<chain>`` group (its ``chain``
+attribute); human tokens get their tenant ONLY from that group (``_chain_groups.py``).
 
-HARD GUARDS, fail-closed before any write (AgentOS v2 is LIVE on this machine):
-(1) kube context must be exactly ``kind-agentos`` and resolve to cluster
-``kind-agentos``; (2) no target name (context / namespace / realm) may contain the
-token ``agentops`` (v2); (3) the Keycloak URL must provably belong to this sandbox —
-this script's OWN port-forward to ``svc/keycloak -n agentos-infra`` (default) or an
-explicit ``--url`` on ``*.agentos-infra.svc.cluster.local`` / ``agentos.test``; a
-hand-passed loopback URL is REFUSED (it could tunnel anywhere). Admin password from
-env ``KC_ADMIN_PASS`` or the ``keycloak`` Secret in ``agentos-infra`` — never
-printed, never on a command line, never written to a file.
+HARD GUARDS, fail-closed before any write (v2 is LIVE on this machine): context must
+be exactly ``kind-agentos`` on cluster ``kind-agentos``; no context/namespace/realm may
+contain ``agentops``; the Keycloak URL must be this script's OWN port-forward to
+``svc/keycloak -n agentos-infra`` or an explicit ``--url`` on
+``*.agentos-infra.svc.cluster.local`` / ``agentos.test`` (loopback is REFUSED). Admin
+password from env ``KC_ADMIN_PASS`` or the ``keycloak`` Secret — never printed.
 
 USAGE  python3 infra/keycloak/seed-local-users.py [--dry-run | --apply]
 """
@@ -42,6 +37,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from _chain_groups import (HUMAN_CLIENTS, chain_of, ensure_chain_groups,  # sibling module
+                           ensure_groups_mapper, sync_user_chain, user_chain_paths)
 # ── Sandbox coordinates (must match infra/helm/bootstrap/install-all.sh) ─────
 KUBE_CONTEXT = "kind-agentos"
 KUBE_CLUSTER = "kind-agentos"
@@ -58,9 +55,9 @@ ALLOWED_URL_HOSTS = ("agentos.test", "agentos.localhost")
 ALLOWED_URL_SUFFIX = "." + INFRA_NS + ".svc.cluster.local"
 #: Attribute keys a HUMAN seed user may never carry (service-principal identity).
 FORBIDDEN_USER_ATTRS = ("worker_id", "worker-id")
-#: User-profile policy required for `chain` / `departments` to persist at all
-#: (see ensure_unmanaged_attributes — Keycloak 26 drops them silently without it).
-UNMANAGED_POLICY = "ENABLED"
+#: User-profile policy: `chain`/`departments` persist and admins edit them; users cannot
+#: (TD-0628 — a self-editable attribute must never decide anything). See below.
+UNMANAGED_POLICY = "ADMIN_EDIT"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOURCE_DEFAULT = os.path.join(REPO_ROOT, "infra", "keycloak", "realm-export.json")
 NAMING_MAP_DEFAULT = os.path.join(REPO_ROOT, "contracts", "naming-map.json")
@@ -295,20 +292,14 @@ def load_source_users(path: str, rmap: dict, applied: list) -> list:
 
 # ── 5. Upsert ───────────────────────────────────────────────────────────────
 def ensure_unmanaged_attributes(kc: KC, realm: str, apply: bool) -> None:
-    """PRECONDITION: the realm's declarative user profile must allow UNMANAGED
-    attributes, or Keycloak 26 SILENTLY DROPS ``chain`` / ``departments`` on write —
-    measured here on 26.3.3: users were created fine but read back with
-    ``attributes = None``, which would make every request 403 ``NO_TENANT``.
-
-    Both realm files declare the policy as a realm ATTRIBUTE
-    (``kc.user.profile.config``), but Keycloak 26 reads the profile from the
-    ``declarative-user-profile`` COMPONENT, so the effective policy stays
-    ``DISABLED``. Reconciled through the canonical Admin REST surface
-    (``GET``/``PUT /admin/realms/{realm}/users/profile`` →
-    ``UPConfig.unmanagedAttributePolicy``; Context7 ``/keycloak/keycloak`` 26.x
-    ``UserProfileResource``), keeping the managed attribute/group definitions.
-    Idempotent; fail-loud if it does not stick. The PROD path has the same gap
-    (``provision-keycloak.sh`` upserts the same JSON) → ledgered TD-0425.
+    """PRECONDITION: the declarative user profile must allow UNMANAGED attributes, or
+    Keycloak 26 SILENTLY DROPS ``chain``/``departments`` on write (measured on 26.3.3).
+    The realm ATTRIBUTE ``kc.user.profile.config`` is not what 26 reads (it reads the
+    ``declarative-user-profile`` component), so this reconciles ``GET``/``PUT
+    /admin/realms/{realm}/users/profile`` (``UPConfig.unmanagedAttributePolicy``; Context7
+    ``/keycloak/keycloak`` 26.x), keeping the managed definitions. ``ADMIN_EDIT``
+    (TD-0628): admin REST writes, end-user contexts cannot; protocol mappers read the
+    stored UserModel attribute regardless. Idempotent; fail-loud. PROD: TD-0425.
     """
     path = "/admin/realms/%s/users/profile" % realm
     config = kc.get(path) or {}
@@ -344,7 +335,7 @@ def find_user(kc: KC, realm: str, username: str):
 
 
 def upsert_user(kc: KC, realm: str, spec: dict, roles: dict, groups: dict,
-                password: str, apply: bool) -> str:
+                password: str, apply: bool, chain_ids: dict) -> str:
     username = spec["username"]
     missing_roles = [r for r in spec["realmRoles"] if r not in roles]
     missing_groups = [g for g in spec["groups"] if g not in groups]
@@ -390,9 +381,10 @@ def upsert_user(kc: KC, realm: str, spec: dict, roles: dict, groups: dict,
         kc.req("POST", "/admin/realms/%s/users/%s/role-mappings/realm" % (realm, uid), to_add)
     for gname in spec["groups"]:   # PUT join is a no-op when already a member
         kc.req("PUT", "/admin/realms/%s/users/%s/groups/%s" % (realm, uid, groups[gname]["id"]), {})
-    log("  %-6s %-20s roles=%s(+%d) groups=%s"
+    sync_user_chain(kc, realm, uid, chain_of(spec, fail), chain_ids)   # TD-0628 tenant
+    log("  %-6s %-20s roles=%s(+%d) groups=%s tenant=/chains/%s"
         % (action, username, ",".join(spec["realmRoles"]) or "-", len(to_add),
-           ",".join(spec["groups"]) or "-"))
+           ",".join(spec["groups"]) or "-", chain_of(spec, fail)))
     return action
 
 
@@ -426,6 +418,9 @@ def verify(kc: KC, realm: str, specs: list) -> None:
         left = [g for g in spec["groups"] if g not in joined]
         if left:
             problems.append("%s: group(s) not joined: %s" % (username, left))
+        tenant, want = user_chain_paths(kc, realm, uid), ["/chains/" + chain_of(spec, fail)]
+        if tenant != want:
+            problems.append("%s: chain groups %s, expected exactly %s" % (username, tenant, want))
     total = len(kc.get("/admin/realms/%s/users?max=500" % realm) or [])
     if total != len(specs):
         problems.append("realm has %d users, expected exactly %d (duplicate or stray account?)"
@@ -480,10 +475,15 @@ def main() -> None:
         roles, groups = realm_catalog(kc, args.realm)
         log("realm %s: %d roles, %d groups" % (args.realm, len(roles), len(groups)))
         ensure_unmanaged_attributes(kc, args.realm, args.apply)
+        chain_ids = ensure_chain_groups(kc, args.realm, {chain_of(s, fail) for s in specs},
+                                        args.apply, log, fail)
+        unmapped = ensure_groups_mapper(kc, args.realm, HUMAN_CLIENTS, args.apply, log)
+        if unmapped and args.apply:
+            fail("client(s) %s lack the full-path groups mapper -> 403 NO_TENANT" % unmapped)
         counts = {"create": 0, "update": 0}
         for spec in specs:
             counts[upsert_user(kc, args.realm, spec, roles, groups,
-                               args.password, args.apply)] += 1
+                               args.password, args.apply, chain_ids)] += 1
         if not args.apply:
             log("DRY-RUN — %d to create, %d to update. Nothing written."
                 % (counts["create"], counts["update"]))

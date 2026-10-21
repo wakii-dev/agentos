@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v3 SSO login</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>v3 SSO login</h1>
+  <h1>v3 SSO login — đăng nhập bằng SSO công ty (port từ v2)</h1>
+  <div class="sub">Spec slug <code>v3-sso-login</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-21 · Nhánh dự kiến <code>feat/v3-sso-login</code> (tách từ <code>ci</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-21</td><td>S3 xong trên kind: deploy api/bff/ui-v2, IdP giả lập <code>idp-sim</code> trên Keycloak local, <code>make e2e-sso</code> 10/10 ×3, 10 lane hồi quy xanh. Review Pass 1: 0 P0/P1, vá <code>next</code> open-redirect (P2) + ô thứ tự (P3). Nợ ghi TD-0629…0638. §Tasks cập nhật theo code.</td></tr>
+    <tr><td>2026-10-21</td><td>B báo: trên CI không đăng nhập được vì phần gắn SSO nằm ở v2 (<code>frt-aix-bo</code>), chưa chuyển sang v3. Rà cả 2 repo (chỉ đọc). <span class="lock">B duyệt 2026-10-21</span></td></tr>
+    <tr><td>2026-10-21</td><td>B duyệt qua chat (OQ-3 OK, OQ-4 OK) kèm yêu cầu mới: <b>cái nào cấu hình được thì phải có UI cho admin hệ thống trên Portal</b> ⇒ thêm R-8, T-8.</td></tr>
+    <tr><td>2026-10-21</td><td>B chốt OQ-1 (dùng chung mapper và luồng broker trên <code>ain-dev</code>) và OQ-2 (CI giữ form mật khẩu). Đưa đề xuất của Pass 0 vào R-1 (realm local + seed đổi cùng lúc) và R-5 (contract <code>/auth/*</code>).</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Realm dùng chung <code>ain-dev</code> (<code>ci-keycloak.frt.vn</code>) đi qua SSO công ty bằng 2 identity provider <code>frt-identity</code> (FPTShop) và <code>frt-identity-lc</code> (Long Châu). Trên CI, v3 đã có client <code>agentos-bff</code>, cấu hình OIDC cho BFF, Ingress và WSS (kiểm 2026-10-21). Nhưng trang đăng nhập v3 chỉ có form mật khẩu.</p>
+    <h3>v2 làm thế nào</h3>
+    <ul>
+      <li><b>Trang đăng nhập:</b> gọi <code>GET /auth/providers</code>, vẽ mỗi IdP một nút "Đăng nhập …" (<code>frt-aix-bo/services/ui-v2/src/pages/Login.tsx:46,132-141</code>).</li>
+      <li><b>Luồng:</b> code + PKCE trên trình duyệt, gửi kèm <code>kc_idp_hint=&lt;alias&gt;</code> (<code>lib/oidc.ts:33-64</code>). Callback kiểm token qua <code>/auth/me</code>; lỗi 403 hiện "chưa được gán đơn vị" (<code>AuthCallback.tsx:23-36</code>). Đăng xuất bằng <code>signoutRedirect</code>.</li>
+      <li><b>API:</b> <code>GET /auth/providers</code> (public) đọc env <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code>, JSON sai thì dừng lúc boot (<code>routes_auth.py:27-67</code>, <code>config_integrations.py:206-232</code>).</li>
+      <li><b>Tenant:</b> với token người dùng, tenant lấy <b>chỉ</b> từ đúng một group <code>/chains/&lt;x&gt;</code>, bỏ qua claim <code>chain</code> (<code>auth.py:317-322</code>). <code>/auth/me</code> trả <code>tenant_id</code>.</li>
+      <li><b>Phía realm (IT làm tay):</b> IdP lưu token; mapper <code>tenantid</code> → <code>/chains/*</code> (FORCE); luồng first-broker-login tự liên kết theo email; mapper session note <code>identity_provider</code>.</li>
+    </ul>
+    <h3>v3 đang thiếu</h3>
+    <table>
+      <tr><th>Mảnh</th><th>v3</th><th>Chỗ đặt</th></tr>
+      <tr><td>Nút IdP trên /login</td><td>❌</td><td><code>services/ui-v2/src/pages/Login.tsx</code></td></tr>
+      <tr><td><code>kc_idp_hint</code> (alias trong allow-list) khi chuyển sang Keycloak</td><td>❌</td><td>BFF <code>authRoutes.ts:224</code>, <code>oidc.ts:119</code></td></tr>
+      <tr><td>Luồng code + PKCE</td><td>🟡 có ở BFF, chưa ai gọi</td><td><code>bff/src/authRoutes.ts:224-314</code></td></tr>
+      <tr><td><code>/auth/providers</code> + env alias</td><td>❌</td><td><code>api/routes_auth.py</code>, <code>api/config_infra.py</code> (nhà của env <code>AGENTOS_KEYCLOAK_*</code>), <code>env.ci</code> (GitOps <code>ci-configuration/bo/api</code>)</td></tr>
+      <tr><td>Lỗi callback (403 ⇒ "chưa gán đơn vị") và đăng xuất SSO</td><td>🟡 hiện báo 502 chung chung; UI bỏ qua <code>end_session_url</code></td><td>BFF <code>authRoutes.ts:296</code> (502 <code>profile_unavailable</code>), <code>ui-v2/src/lib/api.ts:79-98</code> (logout bỏ qua body)</td></tr>
+      <tr><td>Tenant chỉ lấy từ group với token người dùng · <code>tenant_id</code> trong /auth/me</td><td>🟡 <b>đang tin claim <code>chain</code></b></td><td><code>api/auth_claims.py:45-60</code>, <code>routes_auth.py:133</code></td></tr>
+      <tr><td>Resolver alias broker (<code>identity_provider</code>)</td><td>❌</td><td><code>api/keycloak_broker.py</code> (mới)</td></tr>
+      <tr><td>Client/mapper của v3 trên <code>ain-dev</code> (provision có tham số realm)</td><td>🟡 DevOps đã tạo <code>agentos-bff</code>; mapper audience/roles chưa kiểm</td><td><code>infra/keycloak/provision_ain_realm.py</code></td></tr>
+    </table>
+    <p><b>Rủi ro bảo mật cần sửa trước (P1):</b> <code>_derive_chain</code> cho claim <code>chain</code> thắng group. Đợt qua đêm lại đặt <code>unmanagedAttributePolicy=ENABLED</code> (TD-0425; <code>realm-export.json:13</code>, <code>agentos-realm.template.json:18</code>, <code>provision-keycloak.sh:283-323</code>, <code>seed-local-users.py</code>). Với Keycloak 26, ENABLED cho phép chính người dùng sửa thuộc tính chưa khai báo qua account console. Nếu có mapper đưa thuộc tính <code>chain</code> vào token, người dùng có thể <b>tự đổi tenant</b>. v2 đã bỏ claim này với token người dùng vì đúng lý do đó.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><b>Với token người dùng, tenant chỉ lấy từ group <code>/chains/*</code></b>; claim <code>chain</code> chỉ chấp nhận với token dịch vụ hoặc dev. <code>unmanagedAttributePolicy</code> đổi sang <code>ADMIN_EDIT</code>: mapper <code>chain</code>/<code>departments</code> vẫn đọc được thuộc tính đã lưu, nhưng người dùng không tự sửa được. <b>Cùng thay đổi:</b> realm local (<code>agentos-realm.template.json</code>) và <code>seed-local-users.py</code> thêm group <code>/chains/*</code> cho user mẫu, để các lane kind không 403; test, seed và README đổi theo ADMIN_EDIT</td><td>Token người dùng có <code>chain</code> khác group ⇒ dùng group; không có group ⇒ 403. Mọi lane kind vẫn xanh. Test đỏ khi gỡ bản sửa</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><b>Trang đăng nhập có nút SSO</b> cho mỗi IdP cấu hình qua <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> (vd FPTShop → <code>frt-identity</code>, Long Châu → <code>frt-identity-lc</code>). Form mật khẩu vẫn còn cho môi trường dev</td><td>/login hiện 2 nút trên CI; bấm ⇒ sang trang SSO công ty, không qua form Keycloak</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><b>BFF nhận <code>idp</code></b>, kiểm nằm trong allow-list, gửi <code>kc_idp_hint</code>; callback đặt cookie phiên như luồng hiện có</td><td>Alias lạ ⇒ 400; alias hợp lệ ⇒ 302 kèm <code>kc_idp_hint</code>; tham số <code>next</code> chỉ nhận đường dẫn nội bộ (chống open redirect)</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><b>Lỗi và đăng xuất rõ ràng:</b> người dùng chưa gán đơn vị ⇒ trang báo "Tài khoản chưa được gán đơn vị — liên hệ quản trị". Đăng xuất đi theo <code>end_session_url</code></td><td>Callback 403 ⇒ thông báo đúng, không còn 502. Đăng xuất xong vào lại thì phải đăng nhập SSO lại</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><b><code>/auth/me</code> trả <code>tenant_id</code></b> và IdP đã dùng (session note <code>identity_provider</code>). Đưa <code>/auth/me</code> và <code>/auth/providers</code> vào <code>contracts/openapi/agentos-core.yaml</code> (hiện chưa có), rồi chạy <code>make contracts-gen</code></td><td>Trường mới có trong contract và client sinh ra; BFF và UI đọc được; <code>make contracts-check</code> xanh</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-6</td><td><b>Realm <code>ain-dev</code> cho v3:</b> <code>provision_ain_realm.py</code> đã có <code>--realm</code>/<code>--dry-run</code>/<code>--apply</code> (dòng 409-414) nhưng chỉ quản <code>agentos-web</code> ⇒ thêm kiểm client <code>agentos-bff</code> (redirect <code>/bff/auth/callback</code>, post-logout), audience <code>agentos-api</code>, roles. Chạy ở chế độ dry-run, giao IT/DevOps thực hiện</td><td>Báo cáo dry-run cho <code>ain-dev</code>; danh sách việc giao IT</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-8</td><td><b>Cấu hình được thì phải có UI quản trị trên Portal</b> (B, 2026-10-21). Danh sách IdP (alias, nhãn hiển thị, bật/tắt, thứ tự) lưu trong DB ở cấp nền tảng và ghi audit. Sửa ở <code>/admin/settings</code> ("Cấu hình nền tảng"), thêm một panel "Đăng nhập SSO" cạnh <code>TenantFlagsPanel</code>, quyền <code>admin_flags.manage</code>. Env <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> chỉ dùng để seed lần đầu</td><td>Admin thêm hoặc tắt một IdP trên Portal ⇒ nút ở <code>/login</code> đổi theo, không cần redeploy. Alias phải có trên realm (kiểm qua broker endpoint) mới lưu được. Có bản ghi audit</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><b>Cowork</b> đăng nhập PKCE cũng có <code>kc_idp_hint</code> (cùng allow-list)</td><td>Cowork mở thẳng trang SSO công ty</td><td><span class="pill p2">Should</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">/login</span><span class="d">nút "Đăng nhập FPTShop / Long Châu" từ BFF <code>/bff/auth/providers</code> (mới, public — proxy <code>/bff/api/*</code> đòi phiên)</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">BFF /bff/auth/oidc/start?idp=…</span><span class="d">allow-list ⇒ <code>kc_idp_hint</code>, PKCE</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">Keycloak ain-dev ⇒ SSO công ty</span><span class="d">broker, map <code>tenantid</code> → group</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">BFF /bff/auth/callback</span><span class="d">đổi code, <code>/auth/me</code> (403 ⇒ chưa gán đơn vị), cookie phiên</span></div>
+    </div></div>
+    <p><b>Canonical path:</b> dùng luồng code + PKCE ở BFF đã có (ADR-0068). Token không xuống trình duyệt, khác v2. Không thêm <code>oidc-client-ts</code> vào FE.</p>
+    <p><b>Hợp đồng ở biên:</b>
+    <ul>
+      <li><code>GET /auth/providers</code> trả <code>{providers:[{alias,label}]}</code>, alias nằm trong allow-list;</li>
+      <li><code>/bff/auth/oidc/start</code> thêm <code>idp</code>;</li>
+      <li><code>/auth/me</code> thêm <code>tenant_id</code>, <code>identity_provider</code>.</li>
+    </ul>
+    Cả hai phía cùng test, cập nhật contract và client sinh ra.</p>
+    <p><b>Size:</b> R-1…R-5 khoảng 1 ngày; R-6 phần code M, phần chạy trên realm do IT/DevOps; R-7 S.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>R-1 tenant chỉ từ group + policy ADMIN_EDIT (sửa trước, bảo mật)</td><td>M</td><td>—</td><td>✅ <code>test_auth_chain_roles</code>, <code>test_admin_users_chain_groups</code>; TD-0628 Done</td></tr>
+    <tr><td>T-2</td><td>R-2 + R-5 API: <code>/auth/providers</code>, env alias, <code>/auth/me</code></td><td>M</td><td>—</td><td>✅ <code>test_sso_providers</code>; contracts-check</td></tr>
+    <tr><td>T-3</td><td>R-3 + R-4 BFF: <code>idp</code>/<code>kc_idp_hint</code>, lỗi callback, đăng xuất</td><td>M</td><td>T-2 (hợp đồng)</td><td>✅ BFF 203 test; <code>next</code> guard vá ở review Pass 1</td></tr>
+    <tr><td>T-4</td><td>R-2 + R-4 ui-v2: nút SSO, trang lỗi, đăng xuất; guide VN/EN</td><td>M</td><td>T-2, T-3</td><td>✅ vitest 652; lane <code>sso</code> 10/10</td></tr>
+    <tr><td>T-5</td><td>R-6 provision <code>--realm</code> dry-run + danh sách việc cho IT; env.ci <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> (MR)</td><td>M + DevOps</td><td>—</td><td>🟡 dry-run + checklist IT xong (s2-e); script provision v3 = TD-0634; env.ci = DevOps sau merge</td></tr>
+    <tr><td>T-6</td><td>R-7 Cowork <code>kc_idp_hint</code></td><td>M</td><td>T-2</td><td>✅ vitest 108 + cargo 306 (chưa có E2E Cowork trên kind)</td></tr>
+    <tr><td>T-8</td><td>R-8: bảng cấu hình IdP + API admin (có audit) + panel "Đăng nhập SSO" ở <code>/admin/settings</code> + guide VN/EN</td><td>M</td><td>T-2</td><td>✅ <code>test_sso_providers</code> 35 + <code>AdminSso.test</code> 10 + E2E bật/tắt IdP</td></tr>
+    <tr><td>T-7</td><td>E2E: kind (Keycloak local, IdP giả lập) + CI (B đăng nhập SSO thật), review, quét bảo mật, MR</td><td>M + B</td><td>T-1…T-6</td><td>🟡 kind: <code>make e2e-sso</code> 10/10 ×3 + 10 lane hồi quy xanh + review Pass 1; còn CI (B đăng nhập SSO thật)</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li><b>Unit:</b> claim <code>chain</code> giả không đổi được tenant của token người dùng; alias ngoài allow-list ⇒ 400; <code>next</code> trỏ ra ngoài ⇒ bị bỏ.</li>
+    <li><b>Kind:</b> realm local thêm một IdP giả lập (Keycloak thứ hai hoặc realm con) ⇒ bấm nút ⇒ đăng nhập ⇒ vào Portal đúng tenant; người không có group ⇒ trang "chưa gán đơn vị".</li>
+    <li><b>CI:</b> B đăng nhập SSO FPTShop trên <code>ci-agentos.frt.vn</code> ⇒ vào Portal; đăng xuất ⇒ phải đăng nhập lại.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Mapper <code>tenantid</code> → <code>/chains/*</code> và luồng first-broker-login trên <code>ain-dev</code> dùng chung cho client v3?</td><td><b>B chốt: đúng</b> — dùng chung, chỉ cần client/mapper phía v3 (R-6)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-2</td><td>CI giữ form mật khẩu (ROPC)?</td><td><b>B chốt: có</b> — giữ cả form mật khẩu lẫn nút SSO trên CI</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-3</td><td>Allow-list IdP chỉ để ở MỘT nơi cho BFF, API và Cowork cùng đọc</td><td><b>B chốt: OK</b>, nhưng nơi lưu là <b>DB cấp nền tảng, có UI admin</b> (R-8). API là chủ dữ liệu; BFF và Cowork đọc qua <code>/bff/auth/providers</code></td><td>2026-10-21</td></tr>
+    <tr><td>OQ-4</td><td>Xong spec này thì đóng phần SSO của v3-digital-workforce T-5 / OQ-41?</td><td><b>B chốt: OK</b> (đóng khi E2E SSO trên CI đạt)</td><td>2026-10-21</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li>v2: <code>frt-aix-bo/services/ui-v2/src/pages/Login.tsx</code>, <code>lib/oidc.ts</code>, <code>AuthCallback.tsx</code>, <code>services/api/routes_auth.py</code>, <code>auth.py:307-368</code>, <code>infra/keycloak/README.md:105-200</code>, <code>provision_ain_realm.py</code></li>
+    <li>v3: <code>services/bff/src/authRoutes.ts</code>, <code>oidc.ts</code>, <code>services/api/auth_claims.py</code>, <code>docs/devops-deployment/ci-v3-bringup-fixes.md</code> (R2-3), ADR-0068, TD-0425</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-21 (architecture conformance)</h3>
+    <p>Reviewer: senior architect (read-only, so với code <code>origin/ci e396bc6</code>). Verdict: <b>conforms-with-fixes</b>.</p>
+    <p><b>Đã sửa trong spec (chỉ path/symbol):</b></p>
+    <ul>
+      <li>Tiêu đề <code>&lt;h1&gt;</code> sót từ spec Cowork ⇒ "v3 SSO login".</li>
+      <li>Env alias: <code>config_integrations.py</code> ⇒ <code>services/api/config_infra.py</code>; ở v3, nhóm env <code>AGENTOS_KEYCLOAK_*</code> nằm ở đây (dòng 100-124). <code>config_integrations.py</code> v3 chỉ chứa BI. <code>helm/env.ci</code> ⇒ <code>env.ci</code> trong repo GitOps (rules §5.10).</li>
+      <li>Callback 502 nằm ở <code>authRoutes.ts:296</code>, không phải :285. Logout FE: <code>api.ts:79-98</code>.</li>
+      <li>Danh sách file của rủi ro TD-0425 thiếu <code>agentos-realm.template.json:18</code> (artifact PROD) và <code>seed-local-users.py</code>.</li>
+      <li>R-6: <code>provision_ain_realm.py</code> <b>đã có</b> <code>--realm/--dry-run/--apply</code>. Phần còn thiếu thật là script mới quản <code>agentos-web</code>, chưa quản <code>agentos-bff</code>.</li>
+      <li>Thiết kế: FE không gọi được <code>/api/auth/providers</code> (sai ADR-0068, FE chỉ đi <code>/bff/*</code>). <code>/bff/api/*</code> cũng không được, vì proxy trả 401 khi chưa có phiên (<code>proxy.ts:191-198</code>). Đã đổi thành BFF public <code>/bff/auth/providers</code> (mới).</li>
+    </ul>
+    <p><b>Đề xuất (chưa sửa, cần làm khi implement):</b></p>
+    <ul>
+      <li>[P1] R-1 sẽ làm hỏng kind: realm local (<code>agentos-realm.template.json</code>) đưa tenant qua mapper <code>chain-claim</code>, và không có group <code>/chains/*</code> hay mapper Group Membership. Phải thêm group, mapper và phép gán group trong <code>seed-local-users.py</code> cùng lúc. Nếu không, mọi lane E2E bị 403 <code>NO_TENANT</code>.</li>
+      <li>[P1] Allow-list IdP phải có MỘT nguồn sự thật, vì BFF (R-3), core (R-2) và Cowork (R-7) đều cần. Khuyến nghị: core <code>config_infra.py</code> là nguồn sự thật; BFF đọc từ core (có cache), không thêm env thứ hai trong <code>services/bff/src/config.ts</code>.</li>
+      <li>[P2] Đổi sang <code>ADMIN_EDIT</code> phải sửa cả <code>test_provision_keycloak_user_profile.py:75,81,104</code>, hằng <code>UNMANAGED_POLICY</code> của seed và <code>infra/keycloak/README.md:74,142</code>. Theo Context7 <code>/keycloak/keycloak</code> 26.3.2, <code>UserAttributeMapper</code> đọc <code>UserModel</code> bất kể policy ⇒ mapper <code>chain</code>/<code>departments</code> không gãy.</li>
+      <li>[P2] Hợp đồng ở biên: <code>/auth/*</code> chưa có trong <code>contracts/openapi/agentos-core.yaml</code>. Biên thật là <code>routes_auth.auth_me</code> ↔ <code>sessionUserFrom</code> của BFF ↔ <code>SessionUser</code> của FE. Spec cần nêu rõ thêm vào OpenAPI rồi chạy <code>make contracts-gen</code>, hay test biên ba phía.</li>
+      <li>[P2] Thiếu phần map thành phần harness (§0). Đề xuất: Security (biên tenant, token ở BFF) + Governance (allow-list IdP).</li>
+      <li>[P3] Chồng lấn với <code>v3-digital-workforce</code> T-5 / OQ-41 (broker SSO công ty). Nên tham chiếu chéo và đóng phần SSO ở T-5 khi spec này xong.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-21 (senior review: patch + scope + freshness + boundary)</h3>
+    <p>Reviewer: senior architect, so với <code>origin/ci e396bc6</code> (chưa commit). Verdict: <b>SẴN SÀNG</b> sau 2 bản vá: 0 P0/P1 còn mở. Chi tiết: <code>docs/_handoff/v3-sso-login-review.md</code>.</p>
+    <p><b>Đã vá (test đỏ khi gỡ):</b></p>
+    <ul>
+      <li>[P2] <code>safeNextPath</code> (<code>services/bff/src/oidc.ts</code>): chuẩn hoá dot-segment tạo ra <code>//</code> (<code>/.//evil.example</code> ⇒ <code>//evil.example</code>, open redirect). Route không khai thác được vì <code>oidc.start</code> gọi <code>safeNextPath</code> lần hai, nhưng hàm export tự nó sai. Sửa: kết quả chuẩn hoá phải qua cùng phép kiểm; decode không ổn định sau 4 vòng ⇒ fail-closed. +5 ca trong <code>test/sso.test.ts</code> (gỡ ⇒ 5 đỏ).</li>
+      <li>[P3] Panel "Đăng nhập SSO": thứ tự không nguyên (<code>1.5</code>) bật nút Lưu rồi core trả 422. Sửa: <code>Number.isInteger</code>. +1 ca <code>AdminSso.test.tsx</code> (gỡ ⇒ 1 đỏ).</li>
+    </ul>
+    <p><b>Không vá (cần B quyết hoặc ngoài scope, ghi nợ):</b> logout gửi <code>id_token_hint</code> qua URL trình duyệt (P2, đánh đổi với trang xác nhận đăng xuất của Keycloak); người chưa gán đơn vị vẫn giữ phiên Keycloak (P3); script <code>provision_ain_realm.py</code> chưa quản <code>agentos-bff</code>/<code>rai-cowork</code> (R-6 phần code, P2); <code>npm run build</code> không nằm trong <code>npm run check</code> của BFF (P2).</p>
+    <p><b>Scope:</b> R-1…R-5, R-7, R-8 ✅; R-6 ✅ ở mức kế hoạch dry-run (đúng thiết kế). §Tasks trong spec vẫn ghi ⬜: cần đồng bộ trong commit.</p>
+    <p><b>Kiểm lại:</b> pytest PG 5434 <code>-n 0</code>: 101 + 252 passed · BFF check 203 passed + build OK · ui-v2 check:fe OK, vitest 652 passed · contracts-check OK trên index tạm · deploy-fast bff ui-v2 rồi <code>make e2e-sso</code> 10/10.</p>
+  </section>
+</div>
+</body>
+</html>

@@ -1,4 +1,4 @@
-"""Auth — /auth/login, /auth/me routes.
+"""Auth — /auth/login, /auth/refresh, /auth/providers, /auth/me routes.
 
 Extracted from app.py (P7a, mechanical behavior-preserving move). The trivial
 liveness probes /health + /healthz stay in app.py. The store is resolved lazily
@@ -14,6 +14,8 @@ from pydantic import BaseModel
 
 from . import auth as _auth
 from .auth import Principal, current_principal, login, refresh
+from .config import settings
+from .config_infra import get_keycloak_idp_aliases
 from .rate_limit_redis import limiter
 
 #: Pre-auth throttle on the two credential-exchange routes (TD-0567), on the ONE shared
@@ -32,6 +34,20 @@ _REFRESH_ROUTE_RPM = 60000
 logger = logging.getLogger("agentos.api")
 
 router = APIRouter(tags=["auth"])
+
+#: OpenAPI "no security requirement" — the explicit marker that a route is PUBLIC
+#: (pre-auth by definition). Every other route carries an auth dependency.
+PUBLIC_ROUTE = {"security": []}
+
+
+def validate_auth_config() -> None:
+    """Boot-time fail-loud (spec v3-sso-login R-2/R-8): a malformed
+    ``AGENTOS_KEYCLOAK_IDP_ALIASES`` raises HERE, at import, so the API never starts
+    serving a login page from a silently-empty provider seed."""
+    get_keycloak_idp_aliases()
+
+
+validate_auth_config()
 
 
 def _get_store():
@@ -117,6 +133,20 @@ async def auth_refresh(req: RefreshRequest) -> dict:
     return refresh(req.refresh_token)
 
 
+@router.get("/auth/providers", openapi_extra=PUBLIC_ROUTE)
+async def auth_providers() -> dict:
+    """PUBLIC — the login page needs it before any session exists (spec v3-sso-login
+    R-2/R-8). ``providers`` = the ENABLED SSO identity providers, ordered, as
+    ``{alias, label}``; the BFF uses the same list as its ``kc_idp_hint`` allow-list.
+    ``authority`` = the realm issuer the API verifies (``iss``), so the BFF can check it
+    talks to the same realm. Carries no secret: issuer and IdP aliases are public, and
+    disabled entries / audit fields never leave ``sso_provider_store.enabled_providers``."""
+    from ..runtime.sso_provider_store import enabled_providers
+
+    return {"authority": settings.keycloak_issuer,
+            "providers": enabled_providers(_get_store())}
+
+
 @router.get("/auth/me")
 async def auth_me(p: Principal = Depends(current_principal)) -> dict:
     # role-parameterization P0 (spec R-07): `capabilities` = permission keys the
@@ -130,5 +160,9 @@ async def auth_me(p: Principal = Depends(current_principal)) -> dict:
     except Exception:  # noqa: BLE001 - /me must keep working during partial outages
         logger.exception("capabilities_for failed (non-fatal, returning [])")
         capabilities = []
+    # spec v3-sso-login R-5: ``tenant_id`` = the server-derived tenant (None when the
+    # identity has none — the BFF maps that to "chưa được gán đơn vị"); ``identity_provider``
+    # = brokered IdP alias of this session (None for password sign-in).
     return {"username": p.username, "email": p.email, "name": p.name,
-            "roles": p.roles, "groups": p.groups, "capabilities": capabilities}
+            "roles": p.roles, "groups": p.groups, "capabilities": capabilities,
+            "tenant_id": p.tenant_id, "identity_provider": p.identity_provider}

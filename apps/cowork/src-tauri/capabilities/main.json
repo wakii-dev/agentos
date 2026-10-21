@@ -25,6 +25,7 @@
     "allow-teach-undo",
     "allow-teach-workers",
     "allow-teach-activate",
+    "allow-auth-providers",
     "allow-auth-login",
     "allow-auth-status",
     "allow-auth-sign-out",

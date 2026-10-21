@@ -28,6 +28,12 @@ from ..runtime.tenant_config_store import get_value, set_value
 
 router = APIRouter(tags=["admin-flags"])
 
+# Platform-level SSO provider list (spec v3-sso-login R-8) — same admin-platform-config
+# family and permission, own module (routes_admin_sso) to keep this one focused.
+from .routes_admin_sso import router as _sso_router  # noqa: E402
+
+router.include_router(_sso_router)
+
 # config-sot P4 (§3D): the admin gate moved into the DB-overridable RBAC matrix as
 # the admin-class permission ``admin_flags.manage`` (default = platform.admin, with
 # platform.admin as an un-removable floor — an admin can never orphan admin access).

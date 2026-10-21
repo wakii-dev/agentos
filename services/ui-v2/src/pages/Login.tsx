@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
-import { FileCheck2, ShieldCheck, Workflow } from "lucide-react";
+import { ssoApi, ssoStartUrl } from "@/lib/ssoApi";
+import { Building2, FileCheck2, ShieldCheck, Workflow } from "lucide-react";
 import { Button, Field, TextInput, ErrorNote } from "@/components/ui";
 
 /**
@@ -31,6 +33,20 @@ export function loginErrorMessage(err: unknown): string {
   return "Đăng nhập thất bại. Thử lại sau.";
 }
 
+/** Chữ cho người dùng khi tài khoản SSO đăng nhập được nhưng chưa thuộc chuỗi nào. */
+export const NO_TENANT_MESSAGE = "Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống.";
+
+/**
+ * `?error=<code>` mà BFF đặt khi đưa người dùng về `/login` sau callback SSO
+ * (R-4). `no_tenant` có chỉ dẫn riêng (người dùng không tự sửa được — phải nhờ
+ * quản trị gán đơn vị); mọi mã khác ⇒ một câu chung, không in mã thô ra UI.
+ */
+export function ssoErrorMessage(code: string | null): string | null {
+  if (!code) return null;
+  if (code === "no_tenant") return NO_TENANT_MESSAGE;
+  return "Đăng nhập bằng tài khoản công ty không thành công. Thử lại, hoặc dùng tài khoản và mật khẩu.";
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -38,6 +54,21 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const ssoError = ssoErrorMessage(params.get("error"));
+  // Lỗi tải danh sách ⇒ không có nút SSO, form mật khẩu vẫn dùng được (OQ-2).
+  const providersQ = useQuery({
+    queryKey: ["auth", "providers"],
+    queryFn: () => ssoApi.publicProviders(),
+    retry: false,
+    staleTime: 60_000,
+  });
+  const providers = providersQ.data ?? [];
+
+  const startSso = (alias: string) => {
+    // Rời app sang IdP công ty qua BFF (full-page, trang ngoài) — rules §3.7 cho
+    // phép `assign` cho SSO redirect kèm comment; router không đi ra ngoài được.
+    window.location.assign(ssoStartUrl(alias, params.get("next")));
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -84,6 +115,24 @@ export function LoginPage() {
               <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-ink">Chào mừng trở lại</h2>
               <p className="mt-2 text-base leading-6 text-muted">Tiếp tục các quy trình và công việc đang chờ bạn.</p>
             </div>
+            {ssoError && <div className="mb-5"><ErrorNote message={ssoError} /></div>}
+            {providers.length > 0 && (
+              <div className="mb-6 flex flex-col gap-3">
+                <ul className="flex flex-col gap-3" aria-label="Đăng nhập bằng tài khoản công ty">
+                  {providers.map((p) => (
+                    <li key={p.alias}>
+                      <Button type="button" variant="ghost" className="w-full py-3" onClick={() => startSso(p.alias)}>
+                        <Building2 className="h-4 w-4" aria-hidden="true" />
+                        Đăng nhập {p.label}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex items-center gap-3 text-xs text-muted" aria-hidden="true">
+                  <span className="h-px flex-1 bg-line" />hoặc dùng tài khoản và mật khẩu<span className="h-px flex-1 bg-line" />
+                </div>
+              </div>
+            )}
             <form onSubmit={onSubmit} className="flex flex-col gap-5">
           <Field label="Tài khoản" id="username">
             <TextInput
