@@ -8,6 +8,7 @@
 //! |---|---|
 //! | no pack / lapsed pack | `policy_invalid` |
 //! | job's delegation level above `max_level` | `level_exceeded` |
+//! | … except a confirmable form submit (R-13: up to `max_level + 1`, and it ALWAYS pauses for a signed reference) | → [`Decision::Confirm`] |
 //! | a path outside every grant (or a symlink that escapes one) | `grant_miss` |
 //! | a write into a `read` grant | `grant_miss` |
 //! | a web origin or desktop app outside the allowlist | `allowlist_miss` |
@@ -54,6 +55,9 @@ pub enum Decision {
     Deny {
         reason: &'static str,
     },
+    /// R-13: a confirmable form submit at `max_level + 1`. Never [`Decision::is_allowed`]:
+    /// its commit step runs only on a reference verified here (`crate::write_confirm`).
+    Confirm,
 }
 
 impl Decision {
@@ -91,6 +95,8 @@ pub struct JobRequest {
     pub origin: Option<String>,
     /// Target application for a desktop job.
     pub app_id: Option<String>,
+    /// R-13: `payload.confirm` parsed and hash-checked (`write_confirm::read_confirm`).
+    pub write_confirm: bool,
 }
 
 impl JobRequest {
@@ -104,6 +110,7 @@ impl JobRequest {
             writes: Vec::new(),
             origin: None,
             app_id: None,
+            write_confirm: false,
         }
     }
 
@@ -149,12 +156,25 @@ pub fn decide(pack: Option<&PolicyPack>, request: &JobRequest) -> Decision {
         };
     };
 
-    if u64::from(request.level) > pack.max_level.0.max(0) as u64 {
+    let max_level = pack.max_level.0.max(0) as u64;
+    let lifted = u64::from(request.level) > max_level;
+    let confirmable = request.write_confirm
+        && request.kind == EdgeJobKind::ReplayWeb
+        && u64::from(request.level) == max_level + 1
+        && request.level <= crate::write_confirm::CONFIRMABLE_LEVEL;
+    if lifted && !confirmable {
         return Decision::Deny {
             reason: LEVEL_EXCEEDED,
         };
     }
+    match decide_in_bounds(pack, request) {
+        Decision::Allow if lifted || request.write_confirm => Decision::Confirm,
+        decided => decided,
+    }
+}
 
+/// [`decide`] once the level is settled: where, which files, what effect.
+fn decide_in_bounds(pack: &PolicyPack, request: &JobRequest) -> Decision {
     // Where the job may act.
     match request.kind {
         EdgeJobKind::ReplayWeb | EdgeJobKind::RecordWeb => {

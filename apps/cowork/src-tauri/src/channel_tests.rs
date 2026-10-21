@@ -361,6 +361,8 @@ async fn a_long_job_does_not_stop_heartbeats_or_frame_reading() {
 
 #[path = "channel_tests_redelivery.rs"]
 mod redelivery;
+#[path = "channel_tests_write_confirm.rs"]
+mod write_confirm;
 
 // ── M4: a report is owed until acked ───────────────────────────────────────
 

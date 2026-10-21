@@ -29,6 +29,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { DecisionStatus } from "./cards";
 
 export * from "./ipcAuth";
+export * from "./ipcWriteConfirm";
 
 /**
  * Mirror of `cowork::runtime::DeviceStatus` (snake_case over the IPC
@@ -130,9 +131,10 @@ export type RecordProgress = { readonly steps: number; readonly last_action: str
 /**
  * Commands this webview bundle may call.
  *
- * `approvals_decide_native` is in the list because the decision VIEW is part of
- * this bundle, but it is unreachable from the chat window: the capability is not
- * granted there and the host checks the window label.
+ * `approvals_decide_native` and `write_confirm_decide_native` are in the list
+ * because the decision VIEW is part of this bundle, but they are unreachable from
+ * the chat window: the capability is not granted there and the host checks the
+ * window label.
  *
  * The three `update_*` commands are the host's own, not the updater plugin's:
  * the webview can ask for the state, ask to install the release the host already
@@ -166,6 +168,9 @@ export const IPC_COMMANDS = [
   "approvals_list",
   "approvals_review",
   "approvals_decide_native",
+  "write_confirms_list",
+  "write_confirm_review",
+  "write_confirm_decide_native",
   "update_status",
   "update_install",
   "update_relaunch",

@@ -26,9 +26,16 @@
  *   host uploads it through the job's presigned PUT; it is never logged here or
  *   there. The downloaded file's path goes to the **host on this machine**
  *   (which verifies and moves it); it is not part of what the host reports.
+ *
+ * A write step that commits a form (spec mcp-enablement R-13) is split in two:
+ * [`replayUntil`] stops BEFORE the commit step and reports what was filled (a
+ * sensitive value as `null`), and [`resumeReplay`] runs the rest once the
+ * person has decided. Both go through the one loop, [`runSteps`].
  */
 import { type CdpSession, CdpError, evaluate, sleep, waitForEvent } from "./cdp";
 import type { CompletedDownload, DownloadWatcher } from "./downloads";
+import { locate, resolverSource } from "./locate";
+import { detectLogin, siteName } from "./login";
 import {
   type Selector,
   type Step,
@@ -37,6 +44,9 @@ import {
   resolveValue,
   stepTimeoutMs,
 } from "./steps";
+
+export { resolverSource } from "./locate";
+export { LOGIN_URL_HINTS, type LoginCheck, detectLogin, systemName } from "./login";
 
 /** What a replay produced. Mirrors what the host's `read_extension_outcome` reads. */
 export type ReplayOutcome =
@@ -51,6 +61,25 @@ export type ReplayOutcome =
     }
   | { status: "login_required"; system?: string }
   | { status: "failed"; reason: string };
+
+/** One form value the first half typed or selected (R-13); `null` when sensitive. */
+export type FilledValue = { seq: number; value: string | null };
+
+/**
+ * A replay stopped BEFORE the commit step (spec mcp-enablement R-13): what was
+ * filled, for the person to confirm, and everything a resume needs. Only
+ * `status`, `filled`, `steps_run`, `steps_skipped` go to the host.
+ */
+export type ReplayPause = {
+  status: "paused";
+  /** Index (into `steps`) of the step the replay stopped before: resume runs it first. */
+  nextIndex: number;
+  filled: FilledValue[];
+  steps_run: number;
+  steps_skipped: number;
+  result?: Record<string, string>;
+  download?: CompletedDownload;
+};
 
 export type ReplayOptions = {
   steps: readonly Step[];
@@ -91,11 +120,57 @@ export async function replay(
   session: CdpSession,
   options: ReplayOptions,
 ): Promise<ReplayOutcome> {
-  const params = options.dynamicParams ?? {};
   const start = replayStartIndex(options.steps);
-  let download: CompletedDownload | undefined;
-  let result: Record<string, string> | undefined;
-  let run = 0;
+  return (await runSteps(session, options, fresh(start), undefined)) as ReplayOutcome;
+}
+
+/**
+ * R-13 first half: runs the steps (login phase skipped, as [`replay`]) up to
+ * the first step whose `seq >= stopBeforeSeq` and stops WITHOUT running it.
+ * Running out of steps first is `stop_before_seq_not_reached` — never a
+ * success, or the host would believe a run with no submit had been held.
+ */
+export async function replayUntil(
+  session: CdpSession,
+  options: ReplayOptions,
+  stopBeforeSeq: number,
+): Promise<ReplayOutcome | ReplayPause> {
+  const start = replayStartIndex(options.steps);
+  return runSteps(session, options, fresh(start), stopBeforeSeq);
+}
+
+/**
+ * R-13 second half: continues a paused replay from the step it stopped
+ * before. Counts, `result` and `download` add up across both halves.
+ */
+export async function resumeReplay(
+  session: CdpSession,
+  options: ReplayOptions,
+  held: ReplayPause,
+): Promise<ReplayOutcome> {
+  return (await runSteps(session, options, held, undefined)) as ReplayOutcome;
+}
+
+/** Where a run starts: nothing done yet, `start` steps (the sign-in) skipped. */
+function fresh(start: number): ReplayPause {
+  return { status: "paused", nextIndex: start, filled: [], steps_run: 0, steps_skipped: start };
+}
+
+/**
+ * The one replay loop. Starts at `from.nextIndex` carrying `from`'s counts;
+ * with `stopBeforeSeq` it returns a pause instead of running the stop step.
+ */
+async function runSteps(
+  session: CdpSession,
+  options: ReplayOptions,
+  from: ReplayPause,
+  stopBeforeSeq: number | undefined,
+): Promise<ReplayOutcome | ReplayPause> {
+  const params = options.dynamicParams ?? {};
+  const filled = [...from.filled];
+  let download = from.download;
+  let result = from.result;
+  let run = from.steps_run;
 
   try {
     await session.send("Page.enable");
@@ -106,8 +181,19 @@ export async function replay(
     // person's own download folder and the host verifies + moves it — AD-1, and
     // the reason `downloads.ts` reports a path instead of a name.
 
-    for (let index = start; index < options.steps.length; index += 1) {
+    for (let index = from.nextIndex; index < options.steps.length; index += 1) {
       const step = options.steps[index];
+      if (stopBeforeSeq !== undefined && step.seq >= stopBeforeSeq) {
+        // R-13: the commit step is NOT run here — the person decides first.
+        const pause: ReplayPause = {
+          status: "paused",
+          nextIndex: index,
+          filled,
+          steps_run: run,
+          steps_skipped: from.steps_skipped,
+        };
+        return { ...pause, ...(result ? { result } : {}), ...(download ? { download } : {}) };
+      }
       options.onProgress?.({ seq: step.seq, action: step.action });
 
       if (!(REPLAYABLE_ACTIONS as readonly string[]).includes(step.action)) {
@@ -170,6 +256,14 @@ export async function replay(
           if (acted !== null) {
             return acted;
           }
+          if (step.action === "input" || step.action === "select") {
+            // Resolved without error a moment ago in `act`. A sensitive value
+            // never leaves the extension, not even for the person's summary.
+            filled.push({
+              seq: step.seq,
+              value: step.sensitive === true ? null : resolveValue(step.value, params),
+            });
+          }
         }
       }
       run += 1;
@@ -178,7 +272,15 @@ export async function replay(
     return { status: "failed", reason: describe(error) };
   }
 
-  const done: ReplayOutcome = { status: "success", download, steps_run: run, steps_skipped: start };
+  if (stopBeforeSeq !== undefined) {
+    return { status: "failed", reason: "stop_before_seq_not_reached" };
+  }
+  const done: ReplayOutcome = {
+    status: "success",
+    download,
+    steps_run: run,
+    steps_skipped: from.steps_skipped,
+  };
   return result ? { ...done, result } : done;
 }
 
@@ -304,174 +406,6 @@ async function fireChange(session: CdpSession, selectors: readonly Selector[]): 
       return true;
     })`,
   );
-}
-
-/**
- * Finds the element and returns a click point, polling until the budget runs
- * out — portals render late, and "not found" on the first look is normal.
- */
-async function locate(
-  session: CdpSession,
-  selectors: readonly Selector[],
-  timeoutMs: number,
-): Promise<{ x: number; y: number } | null> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const box = await evaluate<{ x: number; y: number } | null>(
-      session,
-      `${resolverSource(selectors)}((node) => {
-        if (!node) { return null; }
-        node.scrollIntoView({ block: "center", inline: "center" });
-        const rect = node.getBoundingClientRect();
-        if (rect.width === 0 && rect.height === 0) { return null; }
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      })`,
-    );
-    if (box) {
-      return box;
-    }
-    if (Date.now() >= deadline) {
-      return null;
-    }
-    await sleep(250);
-  }
-}
-
-/**
- * Builds a page expression that resolves the first selector that matches and
- * hands the node to a callback.
- *
- * The strategies are tried in the order the recording lists them, which is
- * most-stable-first (`data-testid` before a positional `css` path), so a
- * cosmetic DOM change does not break a replay that could still have worked.
- */
-export function resolverSource(selectors: readonly Selector[]): string {
-  const encoded = JSON.stringify(
-    selectors.map((selector) => ({ strategy: selector.strategy, value: selector.value })),
-  );
-  return `((candidates) => (use) => {
-    const byText = (value) => {
-      const all = document.querySelectorAll("a, button, [role], input, select, textarea, label, span, div");
-      for (const node of all) {
-        const text = (node.textContent || "").trim().replace(/\\s+/g, " ");
-        if (text === value) { return node; }
-      }
-      return null;
-    };
-    const resolve = (candidate) => {
-      try {
-        switch (candidate.strategy) {
-          case "data-testid":
-            return document.querySelector('[data-testid="' + CSS.escape(candidate.value) + '"]')
-              || document.querySelector('[data-test-id="' + CSS.escape(candidate.value) + '"]');
-          case "aria-label":
-            return document.querySelector('[aria-label="' + CSS.escape(candidate.value) + '"]');
-          case "role-name": {
-            const parts = candidate.value.split("|");
-            const role = parts[0];
-            const name = parts.slice(1).join("|");
-            const nodes = document.querySelectorAll('[role="' + CSS.escape(role) + '"], ' + role);
-            for (const node of nodes) {
-              const label = node.getAttribute("aria-label") || node.name
-                || (node.textContent || "").trim().replace(/\\s+/g, " ");
-              if (label === name) { return node; }
-            }
-            return null;
-          }
-          case "text":
-            return byText(candidate.value);
-          case "css":
-            return document.querySelector(candidate.value);
-          case "xpath": {
-            const found = document.evaluate(
-              candidate.value, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);
-            return found.singleNodeValue;
-          }
-          default:
-            return null;
-        }
-      } catch (error) {
-        return null;
-      }
-    };
-    for (const candidate of candidates) {
-      const node = resolve(candidate);
-      if (node) { return use(node); }
-    }
-    return use(null);
-  })(${encoded})`;
-}
-
-/** What a lapsed session looks like from the page. */
-export type LoginCheck = { required: boolean; system?: string };
-
-/** URL fragments that mean "sign in here" on the portals in scope. */
-export const LOGIN_URL_HINTS = ["/login", "/signin", "/sign-in", "/dang-nhap", "/auth/realms"];
-
-/**
- * Decides whether a person has to sign in.
- *
- * Deliberately checks the DOM, not an HTTP status: a tax portal answers 200
- * with a login form when the session lapses, so a status check would read that
- * as success and the replay would click into an empty page.
- */
-export async function detectLogin(session: CdpSession): Promise<LoginCheck> {
-  const probe = await evaluate<{ password: boolean; otp: boolean; url: string; title: string }>(
-    session,
-    `(() => {
-      const visible = (node) => !!node && !!(node.offsetWidth || node.offsetHeight
-        || node.getClientRects().length);
-      const password = Array.from(document.querySelectorAll('input[type="password"]')).some(visible);
-      const otp = Array.from(document.querySelectorAll(
-        'input[autocomplete="one-time-code"], input[name*="otp" i], input[id*="otp" i], input[name*="captcha" i]'
-      )).some(visible);
-      return { password, otp, url: location.href, title: document.title || "" };
-    })()`,
-  );
-  if (!probe) {
-    return { required: false };
-  }
-  const path = safePath(probe.url);
-  const looksLikeLogin = LOGIN_URL_HINTS.some((hint) => path.includes(hint));
-  if (probe.password || probe.otp || looksLikeLogin) {
-    return { required: true, system: systemName(probe.title, probe.url) };
-  }
-  return { required: false };
-}
-
-/** The site's name for the notification, never the full URL (it can carry ids). */
-export function systemName(title: string, url: string): string {
-  const trimmed = (title || "").trim().replace(/\s+/g, " ").slice(0, 60);
-  if (trimmed) {
-    return trimmed;
-  }
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return "hệ thống";
-  }
-}
-
-async function siteName(session: CdpSession): Promise<string | undefined> {
-  try {
-    const probe = await evaluate<{ title: string; url: string }>(
-      session,
-      `({ title: document.title || "", url: location.href })`,
-    );
-    return probe ? systemName(probe.title, probe.url) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Path + query only, so a hostname with an id in it is not logged. */
-function safePath(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.pathname}${parsed.search}`.toLowerCase();
-  } catch {
-    return (url || "").toLowerCase();
-  }
 }
 
 /** A short, content-free description of a failure. */

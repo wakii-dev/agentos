@@ -161,6 +161,8 @@ pub fn job_request(job: &EdgeJob) -> JobRequest {
     if let Some(path) = job.payload.get(payload::PATH).and_then(|v| v.as_str()) {
         request.reads.push(PathBuf::from(path));
     }
+    // R-13: only a confirm block that parses and hashes right may lift the level.
+    request.write_confirm = crate::write_confirm::read_confirm(&job.payload).is_ok();
     // A browser job that downloads writes into the folder the server named, so
     // the grant check covers the download before the browser is told anything.
     if let Some(dir) = job
@@ -381,7 +383,7 @@ impl Outcome {
 /// Maps a decision to a terminal report, or `None` when the job may proceed.
 pub fn refusal(decision: &Decision) -> Option<(EdgeJobStatus, Outcome)> {
     match decision {
-        Decision::Allow | Decision::Ask { .. } => None,
+        Decision::Allow | Decision::Ask { .. } | Decision::Confirm => None,
         Decision::Deny { reason } => Some((EdgeJobStatus::Degraded, Outcome::degraded(reason))),
     }
 }

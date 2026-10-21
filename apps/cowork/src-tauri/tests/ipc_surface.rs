@@ -232,15 +232,23 @@ fn capability_grants_match_the_two_command_sets_exactly() {
 #[test]
 fn the_main_window_cannot_take_a_decision() {
     let main_granted = app_permissions(&read_json("capabilities/main.json"));
-    let decision = allow_permission("approvals_decide_native");
-    assert!(
-        !main_granted.contains(&decision),
-        "the window that renders knowledge-base text must not be able to approve \
-         a write effect (B-P0-5); granted = {main_granted:?}"
-    );
+    // A workflow approval, and (spec mcp-enablement R-13) the confirmation of a
+    // form submit paused on this machine: both are decisions, both live only in
+    // the host-owned window.
+    let decisions = vec![
+        allow_permission("approvals_decide_native"),
+        allow_permission("write_confirm_decide_native"),
+    ];
+    for decision in &decisions {
+        assert!(
+            !main_granted.contains(decision),
+            "the window that renders knowledge-base text must not be able to \
+             approve a write effect (B-P0-5); granted = {main_granted:?}"
+        );
+    }
     // And the reverse: the decision window gets nothing else to play with.
     let approval_granted = app_permissions(&read_json("capabilities/approval.json"));
-    assert_eq!(approval_granted, vec![decision]);
+    assert_eq!(approval_granted, decisions);
 }
 
 #[test]

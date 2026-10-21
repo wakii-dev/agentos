@@ -32,3 +32,16 @@ export function readParams(raw: unknown): Record<string, string> {
   }
   return out;
 }
+
+/**
+ * `stop_before_seq` (spec mcp-enablement R-13): `undefined` when absent, the
+ * number when it is a non-negative integer, `null` for anything else —
+ * `null` included. Fail closed: a present-but-unreadable stop must never be
+ * read as "no stop", or the commit step would run without the person's say.
+ */
+export function readStopBeforeSeq(raw: unknown): number | undefined | null {
+  if (raw === undefined) {
+    return undefined;
+  }
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : null;
+}

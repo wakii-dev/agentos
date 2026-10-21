@@ -17,6 +17,7 @@
  * No token is ever persisted. The web transport keeps the bearer in a module
  * variable that dies with the page; nothing here writes to browser storage.
  */
+import { ApiError } from "./apiError";
 import { type DecisionStatus, isPortalPath } from "./cards";
 import type { FormValues } from "./form";
 import {
@@ -32,6 +33,7 @@ import {
   type StreamEnd,
   type StreamHandle,
 } from "./ipc";
+import { desktopWriteConfirm, webWriteConfirm } from "./writeConfirmTransport";
 
 /** Surface name this client always sends; the host asserts it too. */
 export const SURFACE = "cowork";
@@ -211,18 +213,19 @@ export interface Transport {
   decide(approvalId: string, status: DecisionStatus, comment?: string): Promise<unknown>;
   /** Opens a Portal page (a `link` chat option) in the browser. */
   openPortal(path: string): Promise<void>;
+  /** Device write confirmations of the signed-in person (`{items}` body, R-13). */
+  writeConfirmations(status?: string): Promise<unknown>;
+  /** Opens the host's decision window for one write confirmation (web: no-op). */
+  reviewWriteConfirmation(confirmationId: string): Promise<void>;
+  /** Answers a write confirmation. Rejects on the desktop transport, like `decide`. */
+  decideWriteConfirmation(
+    confirmationId: string,
+    decision: "confirm" | "cancel",
+    standing: boolean,
+  ): Promise<unknown>;
 }
 
-/** Thrown for a non-2xx response, so callers can branch on the status. */
-export class ApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
+export { ApiError } from "./apiError";
 
 /** Bearer for the web transport. In memory only; never persisted. */
 let webBearer: string | null = null;
@@ -389,6 +392,8 @@ export function desktopTransport(): Transport {
       // and opens it on the core's own origin.
       await portalOpen(path);
     },
+
+    ...desktopWriteConfirm(),
   };
 }
 
@@ -472,5 +477,7 @@ export function webTransport(): Transport {
       if (!isPortalPath(path)) throw new ApiError(0, "Liên kết không hợp lệ.");
       window.open(path, "_blank", "noopener,noreferrer");
     },
+
+    ...webWriteConfirm(WEB_BASE, authHeaders),
   };
 }
