@@ -12,6 +12,13 @@ from typing import Any
 
 logger = logging.getLogger("agentos.worker")
 
+# R-4: the memory-heavy KB activities share ONE bounded pool per process.
+from .activity_slots import (  # noqa: E402 — re-exported for callers/tests
+    MEMORY_BOUND_ACTIVITIES,
+    _memory_bounded,
+    _memory_slot,  # noqa: F401 — re-exported (tests read the live limit)
+)
+
 
 def _connect_memory(dsn: str):
     """Open a dict-row psycopg connection for the memory store (test seam).
@@ -241,6 +248,9 @@ def all_activities(name_filter=None, *, store=None) -> list:
     for name, fn in REGISTRY.items():
         if name_filter is not None and not name_filter(name):
             continue
+        # R-4: the memory-heavy KB activities share ONE bounded pool per process.
+        if name in MEMORY_BOUND_ACTIVITIES:
+            fn = _memory_bounded(name, fn)
         def _make(name=name, fn=fn):
             @activity.defn(name=name)
             async def _wrapped(payload: dict) -> dict:

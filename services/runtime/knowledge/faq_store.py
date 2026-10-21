@@ -98,18 +98,29 @@ def log_gate(
     conn: Any, tenant_id: str, *, subject_kind: str, decision: str,
     subject_id: int | None = None, document_id: int | None = None,
     section_path: str = "", reason_code: str = "", detail: str = "",
-    gate_version: str = "", actor: str = "",
+    gate_version: str = "", actor: str = "", approval_stage_id: int | None = None,
+    actor_role: str = "",
 ) -> int:
-    """Append one row to the publish-gate journal (``kb_gate_log``)."""
+    """Append one row to the publish-gate journal (``kb_gate_log``).
+
+    ``approval_stage_id`` + ``actor_role`` are what make the journal answer R-19's
+    question — *which step, which role, which person, when* — for a chain decision. They
+    stay OPTIONAL because the automatic gate's own decisions (reject / retract on a
+    source change) belong to no stage and no human role; writing a stage there would be
+    a lie. The column carries no FK on purpose (the journal is append-only and must stay
+    readable whatever happens to the configuration it names).
+    """
     from . import metrics as _m
 
     with conn.cursor() as cur:
         cur.execute(
             "INSERT INTO kb_gate_log (tenant_id, subject_kind, subject_id, document_id, "
-            "    section_path, decision, reason_code, detail, gate_version, actor) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            "    section_path, decision, reason_code, detail, gate_version, actor, "
+            "    approval_stage_id, actor_role) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
             (tenant_id, subject_kind, subject_id, document_id, section_path[:500],
-             decision, reason_code[:64], detail[:1000], gate_version[:32], actor[:120]),
+             decision, reason_code[:64], detail[:1000], gate_version[:32], actor[:120],
+             approval_stage_id, actor_role[:64]),
         )
         row_id = int(cur.fetchone()["id"])
     _m.record_gate_decision(subject_kind, decision, reason_code)

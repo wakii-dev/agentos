@@ -85,6 +85,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-21</td><td>Stage S1 done (T-8, T-9, T-10 ✅; T-6, T-7 🟡 pending S2 modules). Gate: 3941 passed, 27 failed = 2 pre-existing + 25 that S2 must turn green.</td></tr>
     <tr><td>2026-10-21</td><td>Stage S0 done (T-1…T-5 + T-4b ✅); card #2 budget 0.45/0.08/0.08; ADRs 0074–0082; KB ledger rows TD-0700+.</td></tr>
       <tr><td>2026-10-21</td><td>B decision folded in: <b>several models on one H100 card is OK</b> (replaces "one model per card"). Card #2 = guard + reranker (<code>BAAI/bge-reranker-v2-m3</code>) + embedding, each its own vLLM process with a split <code>--gpu-memory-utilization</code>. Added R-6 (<code>openai_compat</code> embedding backend), R-7 (embedding bake-off), R-31 (card #2 layout), OQ-2, T-4b/T-19. The reranker-placement OQ became a decision (OQ-1).</td></tr>
       <tr><td>2026-10-21</td><td>Initial draft from <code>docs/_handoff/kb-v2-v3-diff-code.md</code> + <code>kb-v2-v3-diff-data.md</code>. <span class="gate">Gate: Requirements / Design / Tasks — awaiting <code>approve spec kb-v2-port</code></span></td></tr>
@@ -440,6 +441,7 @@
       <li>Metrics and config keys declared once in S0 to avoid shared-file conflicts later.</li>
     <li><b>AD-S0-1 (2026-10-21, S0):</b> RBAC convergence follows v2: <code>hr.operator</code>/<code>hr.lead</code>/<code>hr.approver</code> join <code>kb.admin</code> and <code>kb.faq.edit</code> (seed rows only), because HR operates the KB in v2 today and the spec ports v2 behaviour; v3 code default <code>permissions._AUTHORING_GROUP</code> to be aligned by the T-16 owner. B may override.</li>
 <li><b>AD-S0-2:</b> ADR range shifted to 0074–0082 (MCP took 0073); KB ledger rows start at TD-0700 to avoid parallel-branch ID collisions.</li>
+<li><b>AD-S1-1:</b> T-20 runs the ETL into a <b>fresh</b> v3 local KB (local KB rows are test data from the 2026-10-17 ETL plus manual tests; ids would collide). No id remapping is built; v3 CI KB is empty.</li>
 </ul>
   </section>
 
@@ -454,11 +456,11 @@
       <tr><td>T-4</td><td>Card #2 Helm: guard + reranker + embedding vLLM releases with split memory, HF revisions pinned; kind values point at the CI H100</td><td>R-31, R-5</td><td>M + DevOps</td><td>—</td><td>✅ vLLM values guard 0.45 · reranker 0.08 · embedding bge-m3 / qwen3-0.6b 0.08 (helm template OK); CI endpoint for reranker/embedding = DevOps (TD-0704)</td></tr>
       <tr><td>T-4b</td><td>Update <code>docs/devops-deployment/agentos-v3-environment.{md,html}</code> §5/§8 to the card #2 layout (several models per card, B 2026-10-21)</td><td>R-31</td><td>M</td><td>—</td><td>✅ env doc §5/§8 + Sơ đồ 3 rewritten</td></tr>
       <tr><td>T-5</td><td>ADRs 0074–0081 ported + new ADR-0082 (convergence) — shifted by one: MCP took 0073</td><td>R-32</td><td>M → B</td><td>OQ-5</td><td>✅ ADRs 0074–0081 ported + 0082 convergence (0073 taken by MCP)</td></tr>
-      <tr><td>T-6</td><td>Retrieval three-way merge + <code>tenant_scope</code> + retrieval bench</td><td>R-4, R-19</td><td>M</td><td>T-2, T-3, OQ-6</td><td>⬜</td></tr>
-      <tr><td>T-7</td><td>Ingest + OCR + table layer + tools in registry + <code>kb_reingest</code></td><td>R-1, R-2, R-3</td><td>M</td><td>T-2, T-3</td><td>⬜</td></tr>
-      <tr><td>T-8</td><td><code>openai_compat</code> embedding backend + rerank adapters + <code>reembed --check</code> / <code>--target</code></td><td>R-5, R-6, R-28</td><td>M</td><td>T-3, T-4</td><td>⬜</td></tr>
-      <tr><td>T-9</td><td>ETL hardening: dropped_columns fail-loud, new entities, objects generalised, tenant gate, <code>--retire-missing</code>, verify script, runbook</td><td>R-25…R-29</td><td>M</td><td>T-2</td><td>⬜</td></tr>
-      <tr><td>T-10</td><td>Golden sanitiser + tracked fixtures (A signs sample)</td><td>R-30</td><td>M + A</td><td>OQ-4</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Retrieval three-way merge + <code>tenant_scope</code> + retrieval bench</td><td>R-4, R-19</td><td>M</td><td>T-2, T-3, OQ-6</td><td>🟡 3-way merge done (ACL own+parent, RRF → tenant precedence → leg champions → rerank → cut); 3 tests wait on T-13 <code>kb_clarify_terms</code>; <code>hybrid.py</code> size kept by trimming docstrings → split in T-22 (TD-0708)</td></tr>
+      <tr><td>T-7</td><td>Ingest + OCR + table layer + tools in registry + <code>kb_reingest</code></td><td>R-1, R-2, R-3</td><td>M</td><td>T-2, T-3</td><td>🟡 ingest/OCR/table layer + 4 table tools + derive workflow; Excel via <code>csv_io.open_workbook</code> (zip-bomb guard); 22 tests wait on T-12/T-14</td></tr>
+      <tr><td>T-8</td><td><code>openai_compat</code> embedding backend + rerank adapters + <code>reembed --check</code> / <code>--target</code></td><td>R-5, R-6, R-28</td><td>M</td><td>T-3, T-4</td><td>✅ <code>openai_compat</code> embedding via http_gateway (dim fail-loud), vLLM rerank adapters + degraded metric, <code>reembed --check/--target</code>; 104 tests</td></tr>
+      <tr><td>T-9</td><td>ETL hardening: dropped_columns fail-loud, new entities, objects generalised, tenant gate, <code>--retire-missing</code>, verify script, runbook</td><td>R-25…R-29</td><td>M</td><td>T-2</td><td>✅ fail-loud mapping, 7 tables + columns, unanswered/gate log/guard/90-day chat, MinIO copy + SHA-256, tenant gate, <code>--retire-missing</code>, verify script, runbook; 61 tests</td></tr>
+      <tr><td>T-10</td><td>Golden sanitiser + tracked fixtures (A signs sample)</td><td>R-30</td><td>M + A</td><td>OQ-4</td><td>✅ v2 fixtures ported; sanitiser (18 tests); 3,074 golden sanitised OUTSIDE git pending A sample sign-off (OQ-4)</td></tr>
       <tr><td>T-11</td><td>Answer path + persona/address + NER redaction</td><td>R-8, R-9, R-10</td><td>M</td><td>T-6, T-7</td><td>⬜</td></tr>
       <tr><td>T-12</td><td>FAQ evidence/lifecycle + approval chain as data</td><td>R-11, R-12</td><td>M</td><td>T-6</td><td>⬜</td></tr>
       <tr><td>T-13</td><td>Dictionary as data + T0 re-ask inside <code>kb:*</code></td><td>R-13, R-14</td><td>M</td><td>T-6, T-8</td><td>⬜</td></tr>

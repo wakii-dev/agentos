@@ -131,7 +131,7 @@ class TestIngestDocument:
         # R-04: every chunk carries a citable section path + its section row.
         rows = _chunks(pg_conn, out["document_id"])
         paths = {r["section_path"] for r in rows}
-        assert "Chương II › Điều 5 › Khoản 1" in paths
+        assert "Chương II › Điều 5" in paths  # R-8 (v2 chunk_pack): cited at the ARTICLE level
         assert all(r["section_id"] is not None for r in rows)
         assert all(r["embedding"] is not None for r in rows)
         assert all(r["tsv"] is not None for r in rows)
@@ -268,12 +268,14 @@ class TestHybridRetrieval:
         hit = hits[0]
         assert set(hit) == {
             "chunk_id", "document_id", "text", "section_path", "page_from", "doc_code",
-            "title", "effective_from", "effective_to", "score", "vector_rank", "fts_rank",
-            "vector_score", "fts_score", "scope_ids",
+            "title", "tenant_id", "effective_from", "effective_to", "score",
+            "vector_rank", "fts_rank", "vector_score", "fts_score", "scope_ids",
         }
         assert hit["document_id"] == out["document_id"]
         assert hit["doc_code"] == "QĐ-2026-015"
         assert hit["title"] == "Quy định nghỉ phép"
+        # ADR-0067: which tenant OWNS the passage (an ancestor when HO's KB answered).
+        assert hit["tenant_id"] == T1
         assert hit["effective_from"] == "2026-01-01"
         assert hit["effective_to"] is None
         assert isinstance(hit["score"], float) and hit["score"] > 0

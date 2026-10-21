@@ -395,6 +395,24 @@ def get_rerank_max_doc_chars() -> int:
     return int(_rerank_number("AGENTOS_RERANK_MAX_DOC_CHARS", 1200))
 
 
+# ── KB embedding endpoint (kb-v2-port T-8 / R-6) ─────────────────────────────
+# Only read when ``AGENTOS_EMBEDDING_BACKEND=openai_compat`` (vLLM ``/v1/embeddings``
+# on GPU card #2). Backend / model / dim stay in ``config_flags`` (unchanged homes).
+# No localhost default (the ``config_llm._LLM_NO_DEFAULT_BASE_URL_TIERS`` posture): an
+# HTTP backend with no endpoint fails loud in ``knowledge.embedding``.
+
+
+def get_embedding_base_url() -> str:
+    """Embedding endpoint base url (``AGENTOS_EMBEDDING_BASE_URL``); ``''`` = unset.
+    Carries the server prefix — ``http://<vllm-service>:8000/v1`` (→ ``/v1/embeddings``)."""
+    return os.environ.get("AGENTOS_EMBEDDING_BASE_URL", "").strip()
+
+
+def get_embedding_api_key() -> str:
+    """Bearer key for the embedding endpoint (``AGENTOS_EMBEDDING_API_KEY``, a SECRET —
+    env/vault only, never logged); ``''`` = send no ``Authorization`` header."""
+    return os.environ.get("AGENTOS_EMBEDDING_API_KEY", "").strip()
+
 # ── KB eval runner credential (v2 ``ai/eval/kb_eval_auth``, R-11) ───────────
 #: Env var carrying the login password for the KB eval CLIs (golden run, release
 #: check, load test). A SECRET: env/vault only — never a default here. The "demo"

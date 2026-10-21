@@ -11,66 +11,58 @@ Lifecycle contract implemented here (R-01, R-02):
   parse failure must still leave an admin-visible row to flip to ``failed``.
 * sections + chunks + audience + applicability + the flip to ``ready`` run in ONE
   transaction, so a partially-embedded document is never retrievable.
+* text produced by OCR flips to ``ocr_review`` instead of ``ready`` (spec
+  ``kb-ocr-scanned-pdf`` R-7/R-8): :func:`mark_ready` takes the parse provenance,
+  and :func:`resolve_ocr_review` is the ONLY transition out of that state.
 * supersede marks the previous version ``superseded`` **within the same tenant
-  only**, by explicit ``supersedes_id`` or by a matching ``(source_id, external_id)``.
+  only**, by explicit ``supersedes_id`` or by a matching ``(source_id, external_id)``,
+  and **only while the replacement itself is ``ready``** — for OCR text that means
+  at review time, not at ingest (TD-0374).
 """
 from __future__ import annotations
 
 import json
 import logging
 from datetime import date
-from typing import Any, Iterable, Sequence
+from typing import Any, Sequence
 
+from .doc_ingest_validate import AUDIENCE_KINDS, normalize_audience, normalize_scope_ids
 from .structure import Chunk, Section
 
 logger = logging.getLogger(__name__)
 
-AUDIENCE_KINDS = ("all", "group", "role")
+#: ``ParsedSource.provenance`` / ``kb_document.provenance`` marker for text a vision
+#: model produced from a scanned PDF (spec ``kb-ocr-scanned-pdf`` R-7). Mirrors
+#: ``migrations/knowledge_policy_kb.DOC_PROVENANCES`` (the CHECK that enforces it).
+OCR_PROVENANCE = "ocr"
+#: Terminal ingest status for OCR-derived text — deliberately NOT ``ready``. Every
+#: retrieval predicate (``hybrid._FILTERS``, ``kb_answer_router``, ``answer_cache``)
+#: filters ``d.status = 'ready'``, so an unapproved OCR document is structurally
+#: incapable of grounding an answer (R-7). A human with ``kb.admin`` decides.
+OCR_REVIEW_STATUS = "ocr_review"
+#: ``kb_document.status`` an OCR review may move the document to (R-8) — approving
+#: it releases the text into retrieval, rejecting it soft-deletes it.
+OCR_REVIEW_DECISIONS = ("ready", "archived")
+#: decision → (``kb_gate_log.decision``, ``kb_gate_log.reason_code``). Fixed and
+#: code-controlled: ``faq_store.log_gate`` feeds both into the bounded metric labels
+#: of ``agentos_kb_gate_decision_total`` (never free text, never per-document).
+OCR_REVIEW_GATE = {
+    "ready": ("published", "ocr_review_approved"),
+    "archived": ("rejected", "ocr_review_rejected"),
+}
 
 
-def normalize_audience(audience: Iterable[dict[str, Any]] | None) -> list[tuple[str, str]]:
-    """Validate + dedupe audience entries into ``(kind, value)`` pairs.
+class OcrReviewStateError(Exception):
+    """The document is not awaiting OCR review (fail-loud, R-8).
 
-    Fail-closed: an empty/absent list stays empty (⇒ no audience row ⇒ nobody can
-    read the document). ``kind='all'`` always carries the empty value so the
-    ``(document_id, kind, value)`` primary key collapses duplicates.
+    Deliberately NOT a ``ValueError`` subclass: the API layer maps a bad decision
+    *value* (``ValueError``) to 422 and a wrong document *state* to 409, and a
+    generic ``except ValueError`` must never swallow this one.
     """
-    out: list[tuple[str, str]] = []
-    seen: set[tuple[str, str]] = set()
-    for entry in audience or []:
-        if not isinstance(entry, dict):
-            raise ValueError(f"audience entry phải là dict, nhận {type(entry).__name__}")
-        kind = str(entry.get("kind") or "").strip()
-        if kind not in AUDIENCE_KINDS:
-            raise ValueError(
-                f"audience.kind không hợp lệ: {kind!r} (chỉ nhận {AUDIENCE_KINDS})"
-            )
-        value = "" if kind == "all" else str(entry.get("value") or "").strip()
-        if kind != "all" and not value:
-            raise ValueError(f"audience.kind={kind!r} cần 'value' không rỗng")
-        pair = (kind, value)
-        if pair not in seen:
-            seen.add(pair)
-            out.append(pair)
-    return out
 
-
-def normalize_scope_ids(scope_ids: Sequence[Any] | None) -> list[int]:
-    """Validate applicability scope ids. REQUIRED non-empty (R-17, ADR-0054 §1)."""
-    if not scope_ids:
-        raise ValueError(
-            "Nội dung phải khai phạm vi áp dụng (scope_ids) trước khi được dùng — "
-            "không có phạm vi thì không được chuyển sang trạng thái 'ready'."
-        )
-    out: list[int] = []
-    for raw in scope_ids:
-        try:
-            value = int(raw)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"scope_id không hợp lệ: {raw!r}") from exc
-        if value not in out:
-            out.append(value)
-    return out
+    def __init__(self, message: str, *, status: str) -> None:
+        self.status = status
+        super().__init__(message)
 
 
 def insert_document(
@@ -171,51 +163,257 @@ def write_applicability(
     return len(scope_ids)
 
 
+#: Only a document that is ITSELF live may retire another version (TD-0374). Carried
+#: as an ``EXISTS`` clause INSIDE each supersede statement, never as a check at the
+#: call site: the ingestor used to call :func:`supersede_previous` *before*
+#: :func:`mark_ready`, so an OCR document retired the live version while parking
+#: itself on ``ocr_review`` — the ``doc_code`` was left with zero retrievable rows.
+#: A guard at the writer cannot be reintroduced by a future caller getting the order
+#: wrong; one at the call site can.
+_ACTOR_IS_LIVE = (
+    " AND EXISTS (SELECT 1 FROM kb_document nd "
+    "             JOIN kb_collection nc ON nc.id = nd.collection_id "
+    "             WHERE nd.id = %(new_id)s AND nd.status = 'ready' "
+    "               AND nc.tenant_id = %(tenant)s)"
+)
+
+#: Ground 1 — an operator-supplied ``supersedes_id``. ``processing`` is retirable
+#: here (an explicit pointer at a stuck half-ingested row is a deliberate choice);
+#: the ACTOR, however, must be ``ready`` like on every other ground.
+_SUPERSEDE_BY_ID_SQL = (
+    "UPDATE kb_document d SET status='superseded', updated_at=NOW() "
+    "WHERE d.id=%(old_id)s AND d.id <> %(new_id)s "
+    "  AND d.status IN ('ready', 'processing') "
+    "  AND EXISTS (SELECT 1 FROM kb_collection c "
+    "              WHERE c.id = d.collection_id AND c.tenant_id = %(tenant)s)"
+    + _ACTOR_IS_LIVE + " RETURNING d.id"
+)
+
+#: Ground 2 — the same source record re-ingested (connector re-sync).
+_SUPERSEDE_BY_SOURCE_SQL = (
+    "UPDATE kb_document d SET status='superseded', updated_at=NOW() "
+    "WHERE d.source_id=%(source_id)s AND d.external_id=%(external_id)s "
+    "  AND d.id <> %(new_id)s AND d.status = 'ready' "
+    "  AND EXISTS (SELECT 1 FROM kb_collection c "
+    "              WHERE c.id = d.collection_id AND c.tenant_id = %(tenant)s)"
+    + _ACTOR_IS_LIVE + " RETURNING d.id"
+)
+
+
 def supersede_previous(
     conn: Any, tenant_id: str, *, new_document_id: int, supersedes_id: int | None,
     source_id: int | None, external_id: str | None,
 ) -> list[int]:
-    """Mark the previous version(s) ``superseded``; returns the affected ids.
+    """Mark the previous version(s) ``superseded`` AND retract what they derived.
 
     Two explicit grounds only (ADR-0054 §2 "thay thế chỉ khi có căn cứ tường minh"):
     an operator-supplied ``supersedes_id``, or the same source record re-ingested
     (``source_id`` + ``external_id`` match). Scoped to the SAME tenant via
-    ``kb_collection`` — a cross-tenant id can never be flipped.
+    ``kb_collection`` — a cross-tenant id can never be flipped. The caller commits.
+
+    **Retires nothing unless ``new_document_id`` is itself ``ready``** (TD-0374,
+    :data:`_ACTOR_IS_LIVE`). A replacement that cannot yet be served must not take
+    the thing it replaces out of service: for an OCR document the retire is deferred
+    to :func:`resolve_ocr_review`, i.e. to the human who releases the text. Returns
+    an empty list in that case — a no-op, not an error, because the caller (the
+    ingestor) legitimately runs this on every path.
+
+    Retiring also retracts what those ids derived (TD-0376), via the one shared rule
+    :func:`~.supersede_cascade.retract_derived_for` — in the writer, not the callers.
     """
     affected: list[int] = []
+    params = {"new_id": int(new_document_id), "tenant": tenant_id}
     with conn.cursor() as cur:
         if supersedes_id:
-            cur.execute(
-                "UPDATE kb_document d SET status='superseded', updated_at=NOW() "
-                "WHERE d.id=%s AND d.id <> %s AND d.status IN ('ready', 'processing') "
-                "AND EXISTS (SELECT 1 FROM kb_collection c "
-                "            WHERE c.id = d.collection_id AND c.tenant_id = %s) "
-                "RETURNING d.id",
-                (int(supersedes_id), new_document_id, tenant_id),
-            )
+            cur.execute(_SUPERSEDE_BY_ID_SQL, {**params, "old_id": int(supersedes_id)})
             affected += [int(r["id"]) for r in cur.fetchall()]
         if source_id and external_id:
-            cur.execute(
-                "UPDATE kb_document d SET status='superseded', updated_at=NOW() "
-                "WHERE d.source_id=%s AND d.external_id=%s AND d.id <> %s "
-                "AND d.status = 'ready' "
-                "AND EXISTS (SELECT 1 FROM kb_collection c "
-                "            WHERE c.id = d.collection_id AND c.tenant_id = %s) "
-                "RETURNING d.id",
-                (int(source_id), str(external_id), new_document_id, tenant_id),
-            )
+            cur.execute(_SUPERSEDE_BY_SOURCE_SQL,
+                        {**params, "source_id": int(source_id),
+                         "external_id": str(external_id)})
             affected += [int(r["id"]) for r in cur.fetchall()]
-    return sorted(set(affected))
+    retired = sorted(set(affected))
+    if retired:
+        # In-function: `supersede_cascade` → `faq_lifecycle` cycles back to this module.
+        from .supersede_cascade import retract_derived_for
+        logger.info("kb explicit supersede tenant=%s doc=%s retired=%s faq=%s", tenant_id,
+                    new_document_id, retired, retract_derived_for(conn, tenant_id, retired))
+        # R-22: journal each version taken out of service (one row per retired doc).
+        # ``actor=""`` — supersede is the ingest/connector acting, not a human verdict
+        # (the human OCR-approve that TRIGGERS it journals its own ``ocr_approved`` row).
+        # doc_lifecycle_journal.journal() → faq_store.log_gate() (the sole gate writer).
+        from .doc_lifecycle_journal import journal
+
+        for old_id in retired:
+            journal(conn, tenant_id, verb="superseded", document_id=int(old_id),
+                    detail=f"superseded_by:{int(new_document_id)}")
+    return retired
 
 
-def mark_ready(conn: Any, document_id: int) -> None:
-    """Flip ``processing`` → ``ready`` (same transaction as the chunk writes)."""
+def mark_ready(conn: Any, document_id: int, *, provenance: str | None = None,
+               tenant_id: str | None = None, actor: str = "") -> str:
+    """Flip ``processing`` → the terminal ingest status; returns what was written.
+
+    ``provenance`` is the ``ParsedSource.provenance`` the parse step reported.
+    OCR-derived text NEVER lands on ``ready`` (R-7): the OCR of a scan is measurably
+    imperfect (an observed run mangled a whole clause), so it goes to
+    :data:`OCR_REVIEW_STATUS` for a human with ``kb.admin`` to release. It is
+    written on BOTH paths on purpose — a resumed attempt reuses the same row
+    (:func:`find_resumable`), so text OCR'd once and later re-ingested from a real
+    text layer must not keep a stale ``'ocr'`` marker.
+
+    The CONTENT gate is :func:`~.doc_quality.write_terminal_status` (R-8/R-12),
+    which may hold a would-be ``ready`` document as ``incomplete``: in the writer,
+    not at the call sites, so no ingest path can publish a document whose substance
+    was delegated to an attachment nobody uploaded.
+
+    ``tenant_id`` (+ optional ``actor``) enable the R-22 lifecycle journal: a
+    ``created`` row is written ONLY when this flip actually releases the document
+    into retrieval (terminal status ``ready``) — not for ``ocr_review`` (its release
+    is the human ``ocr_approved`` verdict) nor ``incomplete`` (the content gate held
+    it, nothing was created yet). ``tenant_id=None`` keeps the pre-R-22 behaviour
+    exactly (no journal) so a caller that cannot supply the tenant degrades cleanly
+    rather than failing; the ingest caller supplies it (see the T-4 handoff).
+    """
+    from .doc_quality import write_terminal_status
+
+    is_ocr = (provenance or "").strip().lower() == OCR_PROVENANCE
+    status = write_terminal_status(
+        conn, int(document_id),
+        base_status=OCR_REVIEW_STATUS if is_ocr else "ready",
+        provenance=OCR_PROVENANCE if is_ocr else None,
+    )
+    if tenant_id is not None and status == "ready":
+        # R-22: the document is now live — journal WHO released it (one writer).
+        from .doc_lifecycle_journal import journal
+
+        journal(conn, str(tenant_id), verb="created", document_id=int(document_id),
+                actor=actor)
+    return status
+
+
+def ocr_review_gate_note(note: str, superseded_ids: Sequence[int]) -> str:
+    """Compose ``kb_gate_log.detail`` for an OCR decision (R-8).
+
+    With no approval queue the journal IS the oversight surface, so the ids this
+    decision took OUT of service belong on the same row as the decision itself —
+    otherwise "why did QĐ-x stop answering?" has no answer anywhere. Formatted here
+    (one vocabulary, one place) rather than in the route.
+
+    The ids go FIRST and the free-text note second: ``faq_store.log_gate`` truncates
+    ``detail`` at 1000 characters and ``OcrReviewBody.note`` may fill that on its own,
+    so with the note in front a long one silently took the machine-readable half of
+    the entry with it.
+    """
+    if not superseded_ids:
+        return note
+    retired = "thay thế: " + ", ".join(f"#{int(i)}" for i in superseded_ids)
+    return f"{retired} — {note}" if note else retired
+
+
+def resolve_ocr_review(
+    conn: Any, tenant_id: str, document_id: int, *, decision: str,
+) -> dict[str, Any] | None:
+    """Apply a human OCR-review decision (R-8). Caller commits.
+
+    Returns the updated row plus ``superseded_ids`` (every previous version this
+    decision retired, from ALL grounds, merged + deduped) and ``self_superseded``
+    (the date pass found THIS document to be the older version, so it was retired on
+    arrival and ``status`` comes back ``superseded``, not ``ready``). ``None`` when
+    the document is not in this tenant (the caller answers 404 — an id from another
+    tenant must not be distinguishable from one that does not exist).
+
+    Fail-loud on both inputs:
+
+    * an unknown ``decision`` raises ``ValueError`` (the vocabulary is
+      :data:`OCR_REVIEW_DECISIONS`, the single source for API and tests alike);
+    * a document that is NOT :data:`OCR_REVIEW_STATUS` raises
+      :class:`OcrReviewStateError` — approving a ``ready``/``archived``/``failed``
+      document would be a no-op that silently reported success, and double-approving
+      would write a second gate-log entry for a decision already taken.
+
+    The row is locked (``FOR UPDATE OF d``) before its status is read, so two admins
+    deciding at once cannot both pass the state check.
+
+    **This is where a scanned document retires its predecessor** (TD-0374, TD-0375).
+    Ingest cannot: the text is not servable yet, and retiring the live version there
+    left the ``doc_code`` with nothing to answer from until a human happened to
+    approve. Approving therefore runs ALL THREE grounds, in this order: the explicit
+    ones (``supersedes_id``, then the same source record) and the in-document date
+    (:func:`~.supersede_cascade.apply_date_supersede_cascade`, which also retracts
+    the derived FAQ/facts of whatever leaves service). The grounds are read from the
+    document itself — whatever the upload recorded — never from the API caller, so
+    approving cannot be turned into "retire this other document". ``archived``
+    retires nothing: rejected text replaces nothing.
+
+    Net effect, and the invariant to hold onto: after an approval a ``doc_code`` has
+    **exactly one** ``ready`` row. The one documented exception is an unorderable
+    pair (no in-document date on a side, or two equal dates): ADR-0054 refuses to
+    guess, so both rows stay ``ready`` and a ``kb_conflict`` is filed instead — the
+    conflict gate then refuses to answer from EITHER, which is resolvable by a human
+    rather than silently wrong.
+    """
+    if decision not in OCR_REVIEW_DECISIONS:
+        raise ValueError(
+            f"Quyết định duyệt OCR không hợp lệ: {decision!r} — "
+            f"chỉ nhận {list(OCR_REVIEW_DECISIONS)}."
+        )
     with conn.cursor() as cur:
         cur.execute(
-            "UPDATE kb_document SET status='ready', error_code=NULL, updated_at=NOW() "
-            "WHERE id=%s",
-            (document_id,),
+            "SELECT d.id, d.status, d.provenance, d.title, d.supersedes_id, "
+            "       d.source_id, d.external_id FROM kb_document d "
+            "JOIN kb_collection c ON c.id = d.collection_id "
+            "WHERE d.id = %s AND c.tenant_id = %s FOR UPDATE OF d",
+            (int(document_id), tenant_id),
         )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        current = str(row["status"] or "")
+        if current != OCR_REVIEW_STATUS:
+            raise OcrReviewStateError(
+                f"Văn bản {document_id} đang ở trạng thái {current!r}, không phải "
+                f"{OCR_REVIEW_STATUS!r} — không có gì để duyệt.",
+                status=current,
+            )
+        cur.execute(
+            "UPDATE kb_document SET status=%s, updated_at=NOW() WHERE id=%s "
+            "RETURNING id, status, provenance, title",
+            (decision, int(document_id)),
+        )
+        out = dict(cur.fetchone())
+    # Order matters and is load-bearing: the flip above is already visible to this
+    # transaction, so the "actor must be ready" guard in BOTH supersede grounds now
+    # passes. Run either pass before the flip and it silently retires nothing.
+    retired: list[int] = []
+    out["self_superseded"] = False
+    if decision == "ready":
+        retired += supersede_previous(
+            conn, tenant_id, new_document_id=int(document_id),
+            supersedes_id=row["supersedes_id"], source_id=row["source_id"],
+            external_id=row["external_id"])
+        # Ground 3 — the date written in the document (TD-0375). Skipped at ingest
+        # for OCR text (``REASON_NOT_LIVE``) and never re-run, which left TWO
+        # ``ready`` rows for one ``doc_code`` whenever the date was the ONLY ground:
+        # the stale version kept answering beside the approved one. Same chain as the
+        # ingest activity, through the ONE shared helper, so the derived FAQ/facts of
+        # whatever leaves service go with it (gate condition 5) — including this
+        # document's own, when the date pass finds it to be the older version.
+        from .supersede_cascade import apply_date_supersede_cascade
+
+        dated = apply_date_supersede_cascade(conn, tenant_id, int(document_id))
+        retired += dated["superseded_ids"]
+        out["self_superseded"] = bool(dated["self_superseded"])
+        # The flip above wrote ``ready``, but the date pass may have retired THIS
+        # document on arrival. Report what the row actually holds: a caller that
+        # trusted the stale value would tell the admin their text is live when the
+        # newer version is.
+        with conn.cursor() as cur:
+            cur.execute("SELECT status FROM kb_document WHERE id = %s",
+                        (int(document_id),))
+            out["status"] = str(cur.fetchone()["status"])
+    out["superseded_ids"] = sorted(set(retired))
+    return out
 
 
 def mark_failed(conn: Any, document_id: int, error_code: str) -> None:
@@ -250,29 +448,53 @@ def find_resumable(conn: Any, collection_id: int, object_key: str | None) -> dic
 
 def clear_partial(conn: Any, document_id: int) -> None:
     """Drop children a killed attempt may have written (one transaction, caller commits)."""
+    from .table_ingest import clear_document_tables
     with conn.cursor() as cur:
-        # Children first (kb_chunk → kb_section FK). Fixed statements, no interpolation.
+        # Children first (kb_table/kb_chunk → kb_section FK). No interpolation.
+        clear_document_tables(cur, document_id)
         cur.execute("DELETE FROM kb_chunk WHERE document_id = %s", (document_id,))
         cur.execute("DELETE FROM kb_section WHERE document_id = %s", (document_id,))
         cur.execute("DELETE FROM kb_document_audience WHERE document_id = %s", (document_id,))
-        cur.execute("DELETE FROM kb_applicability WHERE subject_kind = 'document' "
-                    "AND subject_id = %s", (document_id,))
+        cur.execute("DELETE FROM kb_applicability WHERE subject_kind = 'document' AND "
+                    "subject_id = %s", (document_id,))
 
 
-def find_duplicate(conn: Any, collection_id: int, content_hash: str) -> int | None:
-    """Existing document id with the same content hash in the collection, if any."""
+#: Statuses whose document does NOT block a re-ingest of the same content (R-29):
+#: ``failed`` never held servable content; ``archived`` is a human "gỡ" decision, so
+#: re-uploading must create a NEW row (old one kept as the trail), not resurrect it.
+#: Every other status blocks — ``ready`` plus ``superseded``/``incomplete``/
+#: ``ocr_review``/``processing``/``link_only``. Data: one predicate, both callers.
+_DEDUP_BLOCKING_EXCLUDES = ("failed", "archived")
+
+
+def find_duplicate(conn: Any, collection_id: int, content_hash: str) -> dict | None:
+    """The live-or-in-lifecycle document already holding this content, if any.
+
+    Returns ``{"id", "status", "title"}`` (shape mirrors :func:`find_resumable`) so
+    the caller tells the admin WHICH document and in WHAT state, not a bare id that
+    leaves every word on the screen a guess (R-29). ``None`` ⇒ no blocking duplicate.
+    A status in :data:`_DEDUP_BLOCKING_EXCLUDES` does not block (re-upload proceeds);
+    ``archived`` is never auto-restored — that would overwrite a human decision and
+    needs its own ADR. One predicate for both callers, so the connector-sync path (a
+    record re-appearing after a tombstone, classified ``new``) stops being blocked too.
+    """
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT id FROM kb_document WHERE collection_id=%s AND hash=%s "
-            "AND status <> 'failed' ORDER BY id LIMIT 1",
-            (collection_id, content_hash),
-        )
+            "SELECT id, status, title FROM kb_document "
+            "WHERE collection_id=%s AND hash=%s "
+            f"AND status NOT IN ({', '.join(['%s'] * len(_DEDUP_BLOCKING_EXCLUDES))}) "
+            "ORDER BY id LIMIT 1",
+            (collection_id, content_hash, *_DEDUP_BLOCKING_EXCLUDES))
         row = cur.fetchone()
-    return int(row["id"]) if row else None
+    return ({"id": int(row["id"]), "status": str(row["status"]),
+             "title": str(row["title"] or "")} if row else None)
 
 
 __all__ = [
-    "AUDIENCE_KINDS", "clear_partial", "find_duplicate", "find_resumable", "insert_document", "mark_failed", "mark_ready",
-    "normalize_audience", "normalize_scope_ids", "supersede_previous",
+    "AUDIENCE_KINDS", "OCR_PROVENANCE", "OCR_REVIEW_DECISIONS", "OCR_REVIEW_GATE",
+    "OCR_REVIEW_STATUS", "OcrReviewStateError",
+    "clear_partial", "find_duplicate", "find_resumable", "insert_document", "mark_failed", "mark_ready",
+    "normalize_audience", "normalize_scope_ids", "ocr_review_gate_note",
+    "resolve_ocr_review", "supersede_previous",
     "write_applicability", "write_audience", "write_chunks", "write_sections",
 ]

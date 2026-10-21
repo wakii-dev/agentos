@@ -211,6 +211,8 @@ class KnowledgeIngestor:
         source_uri: str = "",
         source_type: str = "upload",
         metadata: dict | None = None,
+        provenance: str | None = None,
+        source_bytes: bytes | None = None,
     ) -> dict[str, Any]:
         """Ingest already-materialized Markdown as a lifecycle-managed document.
 
@@ -220,6 +222,12 @@ class KnowledgeIngestor:
         ``passage:``-prefixed embeddings), the visibility rows
         (``kb_document_audience``) and the applicability rows (``kb_applicability``),
         then supersedes the previous version.
+
+        Chunks are packed one level coarser than sections (``kb-harness-hardening``
+        R-8): a short ``Điều`` is one chunk rather than one per ``Khoản``, and the
+        vector is built from ``section_path + body`` while ``kb_chunk.text`` keeps the
+        body alone. Section rows are unchanged by that packing, so every FAQ pointer
+        (``kb_faq.section_ord``) still resolves.
 
         Contracts:
 
@@ -231,9 +239,23 @@ class KnowledgeIngestor:
         * the namespace redaction policy of :meth:`ingest` is applied unchanged.
         * status walks ``processing`` → (chunks written) → ``ready`` in one
           transaction; any exception records ``failed`` + ``error_code`` and re-raises.
+        * ``provenance`` is the ``ParsedSource.provenance`` the parse step reported
+          (``None`` for every text-layer path, ``"ocr"`` for a scanned PDF the vision
+          tier read). It is handed to :func:`doc_ingest.mark_ready`, which parks
+          OCR-derived text on ``ocr_review`` instead of ``ready`` — unverified
+          machine-read text must never become retrievable without a human
+          (spec ``kb-ocr-scanned-pdf`` R-7).
+        * ``source_bytes`` is the ORIGINAL file the Markdown was parsed from. Given,
+          the document's tables are read as a grid and stored into ``kb_table`` in
+          the same transaction as the sections (R-1/R-6 — see
+          :mod:`.table_ingest`); absent (a caller that only has Markdown, e.g. the
+          golden fixture pack), that step is skipped and nothing else changes.
+          Tables need the grid, and the grid only exists in the source file.
 
         Returns ``{document_id, chunk_count, section_count, redacted, skipped,
-        superseded_ids, status}``.
+        superseded_ids, status}`` where ``status`` is the status actually written
+        (``ready`` | ``ocr_review``), not an assumption — callers (the ingest
+        activity's job row) must not have to re-derive it.
         """
         from . import metrics as _m
         from .doc_ingest import (
@@ -242,8 +264,10 @@ class KnowledgeIngestor:
             normalize_audience, normalize_scope_ids, supersede_previous,
             write_applicability, write_audience, write_chunks, write_sections,
         )
+        from .chunk_pack import chunk_embedding_text
         from .rls import set_tenant_scope
         from .structure import split_document
+        from . import doc_quality, faq_lifecycle, table_ingest
 
         scopes = normalize_scope_ids(scope_ids)
         audience_pairs = normalize_audience(audience)
@@ -272,14 +296,19 @@ class KnowledgeIngestor:
             return {"document_id": resumable["id"], "chunk_count": 0, "section_count": 0,
                     "redacted": redacted, "skipped": True, "superseded_ids": [],
                     "status": "ready"}
-        duplicate_of = None if resumable else find_duplicate(
+        duplicate = None if resumable else find_duplicate(
             self.conn, collection_id, content_hash)
-        if duplicate_of is not None:
-            # Report WHICH document already holds this content so the caller (job
-            # row / admin UI) can point at it instead of waiting forever.
-            return {"document_id": duplicate_of, "chunk_count": 0, "section_count": 0,
-                    "redacted": redacted, "skipped": True, "superseded_ids": [],
-                    "status": "duplicate"}
+        if duplicate is not None:
+            # Report WHICH document already holds this content AND its state + title,
+            # so the caller (job row / admin UI) can point at it with real words
+            # instead of a bare id (R-29). ``duplicate_status``/``duplicate_title``
+            # ride the result the activity returns; the ingest-job ``status`` stays
+            # the four-value vocabulary (``duplicate``), these two carry the detail.
+            return {"document_id": duplicate["id"], "chunk_count": 0,
+                    "section_count": 0, "redacted": redacted, "skipped": True,
+                    "superseded_ids": [], "status": "duplicate",
+                    "duplicate_status": duplicate["status"],
+                    "duplicate_title": duplicate["title"]}
 
         if resumable is not None:
             # Same upload, killed mid-way: wipe its partial children and continue on
@@ -312,20 +341,58 @@ class KnowledgeIngestor:
             # exactly what stalled a live chat turn (the idempotent boot DDL that
             # every ``Store()`` runs then waits for AccessExclusive). Nothing in the
             # embed step touches the DB, so it belongs outside the write window.
+            #
+            # The VECTOR is built from breadcrumb + body (R-8), the stored/cited text
+            # stays the body — through the one composer the re-embed CLI also uses, so
+            # the two can never embed different text for the same row.
             with _m.measure_ingest("embed"):
-                embeddings = _embed_batch([c.text for c in chunks], kind="passage")
+                embeddings = _embed_batch(
+                    [chunk_embedding_text(c.section_path, c.text) for c in chunks],
+                    kind="passage",
+                )
+            # Tables, like the embed above, are CPU over the SOURCE FILE and must be
+            # read BEFORE the write window opens (PyMuPDF `find_tables` on a long
+            # policy PDF is seconds, and `kb_section` locks must not be held across
+            # it). Only the SQL half runs inside the transaction below. Without
+            # `source_bytes` there is no grid to read, so the step is skipped.
+            tables: tuple[Any, ...] = ()
+            if source_bytes:
+                with _m.measure_ingest("tables"):
+                    tables = table_ingest.read_tables(
+                        source_bytes, (object_key or "").rsplit("/", 1)[-1])
             with _m.measure_ingest("store"):
                 set_tenant_scope(self.conn, self.tenant_id)
                 section_ids = write_sections(self.conn, doc_id, self.tenant_id, sections)
                 write_chunks(self.conn, doc_id, chunks, section_ids, embeddings, metadata)
+                # kb_table in the SAME transaction as the sections: `kb_table.section_id`
+                # points at a row written two lines up, so a table can neither outlive
+                # nor precede its section. The gate decides each table's status
+                # (published | quarantined) — this call site cannot override it.
+                if tables:
+                    table_ingest.persist_tables(
+                        self.conn, self.tenant_id, document_id=doc_id, tables=tables,
+                        sections=sections, section_ids=section_ids, scope_ids=scopes,
+                        doc_title=title or "")
+                    doc_quality.record_table_flags(
+                        self.conn, doc_id, verdicts=table_ingest.verdicts_of(tables))
                 write_audience(self.conn, doc_id, self.tenant_id, audience_pairs)
                 write_applicability(self.conn, doc_id, self.tenant_id, scopes)
+                # ORDER IS LOAD-BEARING (TD-0374). `mark_ready` first: it CHOOSES the
+                # terminal status (R-7 — OCR text goes to `ocr_review`, everything
+                # else to `ready`), and `supersede_previous` only retires a previous
+                # version while THIS document is already `ready`. Reversed — as it
+                # was — a scanned PDF retired the live version and then parked itself
+                # on `ocr_review`, leaving the `doc_code` with nothing retrievable
+                # until a human approved. For an OCR document the retire therefore
+                # returns [] here and is taken later by `doc_ingest.resolve_ocr_review`.
+                # Status is read back rather than assumed, so the job row downstream
+                # reports what the DB actually holds.
+                status = mark_ready(self.conn, doc_id, provenance=provenance)
                 superseded = supersede_previous(
                     self.conn, self.tenant_id, new_document_id=doc_id,
                     supersedes_id=supersedes_id, source_id=source_id,
                     external_id=external_id,
                 )
-                mark_ready(self.conn, doc_id)
                 self.conn.commit()
         except Exception as exc:  # noqa: BLE001 - record `failed` for ANY cause, then
             # RE-RAISE. The status row is the admin's only signal that an upload died
@@ -333,10 +400,19 @@ class KnowledgeIngestor:
             self.conn.rollback()
             set_tenant_scope(self.conn, self.tenant_id)
             mark_failed(self.conn, doc_id, type(exc).__name__)
+            # R-1 (spec kb-golden-90): a RE-ingest reaches here on a document that
+            # was already `ready` with published FAQ (``find_resumable`` accepts
+            # `ready`), and `failed` is not servable — so the derived rows are
+            # retracted in the same transaction as the status write. Applied here
+            # because `doc_ingest.mark_failed` carries no tenant and its module is at
+            # the 500-LOC budget; ``faq_lifecycle.STATUS_WRITER_MODULES`` registers
+            # this module so the contract test holds the call in place.
+            faq_lifecycle.sync_for_document(self.conn, doc_id,
+                                            tenant_id=self.tenant_id)
             self.conn.commit()
             logger.exception("kb ingest failed for document %s", doc_id)
             raise
 
         return {"document_id": doc_id, "chunk_count": len(chunks),
                 "section_count": len(sections), "redacted": redacted, "skipped": False,
-                "superseded_ids": superseded, "status": "ready"}
+                "superseded_ids": superseded, "status": status}

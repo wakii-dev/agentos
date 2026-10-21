@@ -16,25 +16,35 @@ guess::
     1. explicit  — the (possibly rewritten) question NAMES a BU alias
     2. chosen    — the user picked a scope ON THIS TURN
     3. kept      — the scope this conversation is already running in
-    4. account   — the asker's SSO department maps to EXACTLY ONE visible BU
+    4. account   — the asker's SSO department maps to ONE visible BU (or to
+                   several that are NESTED, where their own unit is the deepest)
 
 Naming another business unit mid-conversation therefore switches the
 conversation for good (1 beats 3), while the account basis is the weakest: it
 applies only when nothing stronger is known, and it is still a verified identity
 fact — not an inference about intent (ADR-0054 §2b amendment, R-26). An account
-mapped to 0 or >1 visible BU yields NO basis: the ask-back protocol runs.
+mapped to no visible BU, or to several PEER ones, yields NO basis: ask back.
 
     bases 1..4 ────────────────────────> requested scope (may be none)
                                                 │
                        retrieval candidates grouped by applicability scope
                                                 │
           exactly one scope ─────────────────> resolved
-          >1 scope, different documents ─────> needs_scope (closed option list)
           >1 scope, identical documents ─────> resolved with scope = None
                                                 (answer cannot differ by scope;
                                                  every label is surfaced instead)
+          >1 scope, one CONTAINS the rest ───> resolved AT the ancestor, pool cut
+                                                to it (ADR-0068)
+          >1 scope, different documents ─────> needs_scope (closed option list)
           no visible scope ─────────────────-> no_evidence (never reveals that
                                                 content exists elsewhere)
+
+ADR-0068 amends §2 for NESTED scopes only (``kb_scope.parent_id``): whole-tenant
+content is valid inside every unit of that tenant, so when one candidate scope is
+an ancestor of all the others the answer is given there — nothing is being elected
+— and the pool is cut to that scope's own documents
+(:func:`restrict_to_containing_scope`). Siblings are unchanged: electing one of
+two peer units is still the guess ADR-0054 forbids, so that case asks back.
 
 A kept/account scope does NOT skip that second phase: retrieval still runs
 filtered to the scope and an empty candidate set still refuses, so an inherited
@@ -50,6 +60,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
+
+from . import kb_scope_tree as tree
 
 logger = logging.getLogger("agentos.runtime.ai.kb_scope")
 
@@ -70,6 +82,9 @@ BASIS_KEPT = "kept"
 BASIS_ACCOUNT = "account"
 BASIS_SINGLE_CANDIDATE = "single_candidate"
 BASIS_CO_APPLICABLE = "co_applicable"
+#: Candidates sat on one ancestor chain and the ancestor answers for all of them
+#: (ADR-0068) — not a precedence rule: its content is valid for every candidate.
+BASIS_CONTAINING_SCOPE = "containing_scope"
 
 #: Bases that represent a deliberate user act and are therefore remembered on
 #: ``kb_conversation.scope_id`` for the following turns (R-30).
@@ -87,7 +102,14 @@ class UnknownScopeError(ValueError):
 @dataclass(frozen=True)
 class ScopeRow:
     """One ``kb_scope`` row. ``tenant_id is None`` = FRT-wide; ``business_unit is
-    None`` = whole tenant."""
+    None`` = whole tenant.
+
+    ``parent_id`` is the catalogue's own tree edge (TD-0263 backfill: each BU scope
+    points at its tenant's whole-company row) and the ONLY proof of containment the
+    resolver accepts (ADR-0068) — NULL, or a parent outside the asker's visible set,
+    means "unknown relationship", i.e. peers. Kept LAST so every existing positional
+    construction site stays valid.
+    """
 
     id: int
     tenant_id: str | None
@@ -95,6 +117,7 @@ class ScopeRow:
     label: str
     aliases: tuple[str, ...] = ()
     source_department_codes: tuple[str, ...] = ()
+    parent_id: int | None = None
 
     def as_option(self) -> dict[str, Any]:
         """The pinned FE↔BE shape of ``done.data.scope`` / ``scope_options[]``."""
@@ -105,12 +128,13 @@ class ScopeRow:
 class AskerScope:
     """Scope facts about the person asking — sourced ONLY from the verified token.
 
-    ``department_codes`` comes from the ``departments`` claim (ADR-0054 §3) and is
-    mapped to scopes through ``kb_scope.source_department_codes``. When it maps to
-    EXACTLY ONE visible scope that scope becomes the weakest usable basis
-    (``account``, ADR-0054 §2b amendment / R-26) — an identity fact, not a guess.
-    0 or >1 matches yield no basis at all: the ask-back protocol runs, because
-    "pick one of the asker's units" WOULD be a guess.
+    ``department_codes`` comes from the ``departments`` claim (ADR-0054 §3), mapped
+    to scopes through ``kb_scope.source_department_codes``. ONE mapped visible scope
+    — or several that sit on one chain, where the DEEPEST is taken (ADR-0068) —
+    becomes the weakest usable basis (``account``, ADR-0054 §2b amendment / R-26):
+    an identity fact, not a guess. No match, or several PEER units, yields no basis
+    at all and the ask-back protocol runs, because "pick one of the asker's units"
+    WOULD be a guess.
     """
 
     tenant_id: str
@@ -230,28 +254,38 @@ def account_scope(
     """The asker's own BU — ONLY when the mapping is unambiguous (R-26, T-19).
 
     Exactly one visible scope mapped from the ``departments`` claim ⇒ that scope
-    (basis ``account``). Zero (no claim / unmapped code) or more than one ⇒
-    ``None``: electing one of several units, or falling back to "the tenant", is
-    the guess ADR-0054 forbids, so the ask-back protocol must run instead.
+    (basis ``account``). Several mapped scopes that sit on ONE chain ⇒ the DEEPEST
+    of them (ADR-0068): a Tiêm chủng employee whose codes also map to the
+    whole-company scope belongs to both, and the child is the most specific fact
+    that is TRUE of them — their own unit's rule is the one they must follow. Zero
+    (no claim / unmapped code), or several PEER units, still ⇒ ``None``: electing
+    one of two sibling units, or falling back to "the tenant", is the guess
+    ADR-0054 forbids, so the ask-back protocol must run instead.
     """
     matched = scope_ids_for_departments(scopes, department_codes)
+    by_id = {s.id: s for s in scopes}
+    if len(matched) > 1:
+        nested = tree.deepest_nested_scope_id(matched, by_id)
+        return by_id.get(nested) if nested is not None else None
     if len(matched) != 1:
         return None
-    return next((s for s in scopes if s.id == matched[0]), None)
+    return by_id.get(matched[0])
 
 
 # ── SQL helpers (read-only) ──────────────────────────────────────────────────
 
 _VISIBLE_SQL = """
-    SELECT id, tenant_id, business_unit, label, aliases, source_department_codes
+    SELECT id, tenant_id, business_unit, label, aliases, source_department_codes,
+           parent_id
     FROM kb_scope
     WHERE status = 'active'
-      AND (tenant_id IS NULL OR tenant_id = %(tenant)s)
+      AND (tenant_id IS NULL OR tenant_id = ANY(%(tenants)s::text[]))
     ORDER BY id
 """
 
 
 def _row_to_scope(row: dict[str, Any]) -> ScopeRow:
+    parent = row.get("parent_id")
     return ScopeRow(
         id=int(row["id"]),
         tenant_id=row.get("tenant_id"),
@@ -261,6 +295,7 @@ def _row_to_scope(row: dict[str, Any]) -> ScopeRow:
         source_department_codes=tuple(
             str(c) for c in (row.get("source_department_codes") or [])
         ),
+        parent_id=int(parent) if parent is not None else None,
     )
 
 
@@ -270,11 +305,24 @@ def list_visible_scopes(conn: Any, tenant_id: str) -> list[ScopeRow]:
     This is the ONLY source of ``scope_options`` — a scope from another tenant can
     therefore never be offered, and ``needs_scope`` cannot leak the existence of
     content outside the asker's tenant.
+
+    "Their tenant's" means the reader's VISIBLE TENANT SET since ADR-0067 — own
+    tenant plus active ancestors — so a scope owned by the holding company
+    (``tenant_id='frt'``) is selectable by a subsidiary, which it must be for a
+    parent document's applicability label to resolve at all
+    (``hybrid._SCOPE_SQL`` returns those scope ids, and
+    :func:`resolve_from_candidates` drops any candidate scope the asker cannot
+    see). A sibling subsidiary's scope is still never in the set. Note the
+    pre-existing ``tenant_id IS NULL`` row class ("FRT-wide", visible to everyone)
+    is a different, older mechanism and is unchanged.
     """
     if not tenant_id:
         raise ValueError("list_visible_scopes requires a non-empty tenant_id")
+    from services.runtime.knowledge import tenant_scope
+
     with conn.cursor() as cur:
-        cur.execute(_VISIBLE_SQL, {"tenant": tenant_id})
+        cur.execute(_VISIBLE_SQL,
+                    {"tenants": tenant_scope.visible_tenants(conn, tenant_id)})
         return [_row_to_scope(dict(r)) for r in cur.fetchall()]
 
 
@@ -340,22 +388,6 @@ def resolve_requested_scope(
     return RequestedScope()
 
 
-def _scope_documents(candidates: Sequence[dict[str, Any]]) -> dict[int, frozenset[int]]:
-    """``{scope_id: {document_id, …}}`` over the retrieval candidates."""
-    acc: dict[int, set[int]] = {}
-    for hit in candidates or ():
-        try:
-            document_id = int(hit.get("document_id"))
-        except (TypeError, ValueError):
-            continue
-        for raw in hit.get("scope_ids") or ():
-            try:
-                acc.setdefault(int(raw), set()).add(document_id)
-            except (TypeError, ValueError):
-                continue
-    return {sid: frozenset(docs) for sid, docs in acc.items()}
-
-
 def resolve_from_candidates(
     candidates: Sequence[dict[str, Any]],
     *,
@@ -368,11 +400,13 @@ def resolve_from_candidates(
     tenant + audience + effectivity in SQL), each carrying ``document_id`` and
     ``scope_ids``.
 
-    The ">1 scope but identical documents" branch is the one place a multi-scope
-    answer is still allowed: when every scope resolves to the SAME set of
-    documents, the answer provably cannot differ by scope, so asking back would be
-    noise. It returns ``scope=None`` with ALL labels in ``options`` instead of
-    silently electing one of them (which would be a precedence rule).
+    Two branches still answer with more than one candidate scope in play. The
+    ">1 scope but identical documents" one returns ``scope=None`` with ALL labels
+    in ``options``: the answer provably cannot differ by scope, so asking back
+    would be noise, and no label is silently elected. The ADR-0068 containment one
+    answers AT the ancestor when one candidate scope contains the others — see the
+    module docstring, and note the pool cut it requires
+    (:func:`restrict_to_containing_scope`). Anything else asks back.
     """
     if requested.ambiguous:
         return ScopeResolution(STATUS_NEEDS_SCOPE, options=requested.ambiguous)
@@ -385,7 +419,7 @@ def resolve_from_candidates(
         )
 
     by_id = {s.id: s for s in visible}
-    scope_docs = _scope_documents(candidates)
+    scope_docs = tree.scope_documents(candidates)
     # Drop scopes the asker cannot see (archived, or another tenant's): content
     # labelled only with such a scope is treated as unlabelled → refuse, do not
     # leak that it exists (ADR-0054 §2 "0 phạm vi được xem").
@@ -408,14 +442,51 @@ def resolve_from_candidates(
         return ScopeResolution(
             STATUS_RESOLVED, scope=None, options=options, basis=BASIS_CO_APPLICABLE,
         )
+    containing = tree.containing_scope_id(known, by_id)
+    if containing is not None:
+        # ADR-0068: one candidate is an ancestor of the rest, so its content is
+        # valid for all of them — nothing to choose, and a stray unit-level chunk
+        # may not veto a whole-tenant answer. The pool MUST then be cut with
+        # :func:`restrict_to_containing_scope`.
+        scope = by_id[containing]
+        logger.info("kb_scope: scope %s contains candidate scope(s) %s — answered "
+                    "at the ancestor instead of asking back", containing,
+                    sorted(set(known) - {containing}))
+        return ScopeResolution(
+            STATUS_RESOLVED, scope=scope, options=(scope,),
+            basis=BASIS_CONTAINING_SCOPE,
+        )
     return ScopeResolution(STATUS_NEEDS_SCOPE, options=options)
 
 
+def restrict_to_containing_scope(
+    candidates: Sequence[dict[str, Any]], resolution: ScopeResolution,
+) -> list[dict[str, Any]]:
+    """The pool cut that basis ``containing_scope`` REQUIRES (ADR-0068 rule 2).
+
+    Resolving at the ancestor states "this holds for the whole subtree", and only
+    the ancestor's OWN documents carry that guarantee: a candidate labelled solely
+    with a descendant scope must leave the pool before the composer, the citations
+    and the cache see it, or a unit-only rule gets served under the whole-tenant
+    label (silent-wrong at the applicability boundary, §0 invariant 4).
+
+    A no-op for every other outcome — those pools are already uniform at the label
+    they carry. At least one candidate always survives: the ancestor is itself a
+    candidate scope.
+    """
+    if resolution.basis != BASIS_CONTAINING_SCOPE or resolution.scope is None:
+        return list(candidates)
+    keep = resolution.scope.id
+    return [hit for hit in candidates or () if keep in tree.hit_scope_ids(hit)]
+
+
 __all__ = [
-    "BASIS_ACCOUNT", "BASIS_CHOSEN", "BASIS_CO_APPLICABLE", "BASIS_EXPLICIT",
+    "BASIS_ACCOUNT", "BASIS_CHOSEN", "BASIS_CO_APPLICABLE",
+    "BASIS_CONTAINING_SCOPE", "BASIS_EXPLICIT",
     "BASIS_KEPT", "BASIS_SINGLE_CANDIDATE", "STICKY_BASES",
     "STATUS_NEEDS_SCOPE", "STATUS_NO_EVIDENCE", "STATUS_RESOLVED",
     "AskerScope", "RequestedScope", "ScopeResolution", "ScopeRow", "UnknownScopeError",
     "account_scope", "fold", "list_visible_scopes", "match_explicit_scopes",
-    "resolve_from_candidates", "resolve_requested_scope", "scope_ids_for_departments",
+    "resolve_from_candidates", "resolve_requested_scope",
+    "restrict_to_containing_scope", "scope_ids_for_departments",
 ]

@@ -30,6 +30,21 @@ from . import faq_gate as gate, faq_store
 logger = logging.getLogger(__name__)
 
 
+#: Journal actor for a decision the lifecycle took BY ITSELF (no human, no
+#: feedback). It is what makes the auto-retraction reversible and the human one
+#: permanent: a row carrying this actor may be restored by :func:`restore_for_document`,
+#: anything a person decided is never undone by a status flip.
+ACTOR_LIFECYCLE = "lifecycle"
+
+#: The ONE ``retract_reason`` this module may undo — "the source left service with
+#: nothing behind it" (``supersede_cascade.RETRACT_REASON_NOT_LIVE``). Everything
+#: else in the vocabulary is a judgement about CONTENT that a returning document
+#: does not answer: ``manual`` (a human pulled it), ``negative_feedback`` (readers
+#: voted it wrong), ``conflict`` (two sources disagree), ``source_changed`` (the
+#: text moved — the publish gate re-proposes and re-verifies those, R-24).
+RESTORABLE_REASON = gate.REASON_SOURCE_NOT_LIVE
+
+
 def thresholds() -> tuple[int, int]:
     """``(unhelpful_threshold, window_days)`` from config — the auto-retract rule.
 
@@ -209,7 +224,201 @@ def retract_for_document(conn: Any, tenant_id: str, document_id: int, *,
     return retracted
 
 
+def _tenant_of_document(conn: Any, document_id: int) -> str | None:
+    """Which tenant owns ``document_id`` (``kb_document`` has no tenant column).
+
+    Resolved here so a writer that does not carry a tenant — ``doc_ingest.mark_failed``
+    takes only ``(conn, document_id, error_code)`` — can still enforce the invariant
+    without threading a tenant through its callers.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT c.tenant_id FROM kb_document d "
+            "JOIN kb_collection c ON c.id = d.collection_id WHERE d.id = %s",
+            (int(document_id),))
+        row = cur.fetchone()
+    return str(row["tenant_id"]) if row else None
+
+
+def _db_today(conn: Any) -> Any:
+    """The DATABASE's ``CURRENT_DATE`` — the only clock allowed to decide liveness.
+
+    ONE clock, one answer. Every other effective-window decision in the platform is
+    made in SQL against ``CURRENT_DATE``: the serving predicate
+    (``ai/kb_faq_sql.FAQ_SQL``), retrieval (``knowledge/hybrid``), the answer-cache
+    ACL, and this module's own drift query (``faq_unservable.NOT_LIVE_SQL``). The API
+    and worker processes need not share the database server's timezone, and with two
+    clocks a window closed in the hours between them is read BOTH ways: the sweep
+    selects a document the reconcile then calls live (restore → the gauge can never
+    reach zero), or the reconcile retracts an FAQ the serving SQL still answers from
+    (silent loss — the thing R-1 exists to prevent).
+
+    This is the guarantee ``_kb_db.update_document`` used to hold on its own with a
+    ``SELECT CURRENT_DATE``; it belongs here instead, so every writer gets it.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT CURRENT_DATE AS today")
+        return cur.fetchone()["today"]
+
+
+def sync_for_document(conn: Any, document_id: int, *, tenant_id: str | None = None,
+                      reason: str = RESTORABLE_REASON,
+                      actor: str = ACTOR_LIFECYCLE) -> dict[str, Any]:
+    """Make "published FAQ ⇒ source document live" true for ONE document (R-1).
+
+    **The enforcement door.** Called by every writer that moves
+    ``kb_document.status``, AFTER its own write and inside the same transaction, so
+    the invariant has no observable gap. Returns
+    ``{tenant_id, live, retracted, restored}``; the caller commits.
+
+    STATE-based, not event-based: it reads what the row now holds and reconciles
+    both directions, so a writer only has to say "this document's status may have
+    moved" — it does not have to know WHICH transition happened, and calling it
+    twice, or on a document that did not change, is a cheap no-op. That is what lets
+    the same function serve the archive path, the restore path, the ingest terminal
+    status and the admin PATCH without a branch per caller.
+
+    * not live ⇒ retract the derived rows through :func:`retract_for_document`
+      (revision + journal + facts), with ``reason`` defaulting to the one
+      restorable ground;
+    * live ⇒ put back what the LIFECYCLE retracted, through
+      :func:`restore_for_document` (human decisions are never undone).
+
+    A document that no longer exists, or whose collection is gone, is reported as
+    ``live=None`` and touched nothing — never an exception, because this runs inside
+    other people's transactions and must not turn a legitimate ingest failure into
+    a crash.
+    """
+    tenant = tenant_id or _tenant_of_document(conn, int(document_id))
+    out: dict[str, Any] = {"tenant_id": tenant, "live": None,
+                           "retracted": [], "restored": []}
+    if tenant is None:
+        return out
+    doc = gate.load_document(conn, tenant, int(document_id))
+    if doc is None:
+        return out
+    today = _db_today(conn)
+    live = gate.verify_source_live(doc, today=today)
+    out["live"] = bool(live.ok)
+    if live.ok:
+        out["restored"] = restore_for_document(conn, tenant, int(document_id),
+                                               actor=actor, today=today)
+    else:
+        out["retracted"] = retract_for_document(conn, tenant, int(document_id),
+                                                reason=reason, actor=actor)
+    if out["retracted"] or out["restored"]:
+        logger.info("kb faq lifecycle sync tenant=%s doc=%s live=%s retracted=%s "
+                    "restored=%s actor=%s", tenant, document_id, out["live"],
+                    out["retracted"], out["restored"], actor)
+    return out
+
+
+def _section_text(doc: dict[str, Any], sections: dict[int, dict[str, Any]],
+                  row: dict[str, Any]) -> str:
+    """The text an FAQ's spans are verified against — its section, else the document.
+
+    Mirrors ``api._kb_faq_db.source_text``: a row with no section link (or whose
+    section row vanished in a re-ingest) is verified against the whole document
+    rather than refused, so a correct answer is not dropped for a bookkeeping
+    reason.
+    """
+    content = str(doc.get("content") or "")
+    section_id = row.get("section_id")
+    if not section_id:
+        return content
+    section = sections.get(int(section_id))
+    return str(section["text"]) if section else content
+
+
+def restore_for_document(conn: Any, tenant_id: str, document_id: int, *,
+                         actor: str = ACTOR_LIFECYCLE,
+                         today: Any = None) -> list[int]:
+    """Put back the FAQ the LIFECYCLE retracted when ``document_id`` became live again.
+
+    Reversibility is half of R-1: archiving a document by mistake (or a connector
+    reporting a record deleted for one sync) must not permanently destroy 209
+    HR-approved answers. Restoring is therefore automatic — but only for rows whose
+    ``retract_reason`` is :data:`RESTORABLE_REASON`. A human retraction, a
+    feedback retraction and a conflict retraction all stay retracted: a document
+    coming back says nothing about the judgement that pulled them.
+
+    It is a GATE run, not a status flip (the distinction ``_kb_db.update_document``
+    was written to protect): the source must verify live again, and the row's stored
+    ``answer_spans`` must still appear VERBATIM in the current section text — so an
+    archive → re-ingest → restore sequence that changed the wording cannot put an
+    ungrounded answer back in front of employees. A row that fails either check is
+    left retracted for the publish gate to re-propose, never half-restored.
+
+    Re-embeds only a row that LOST its embedding (a retraction does not clear it),
+    because the sweep may walk hundreds of rows and an embedding call per row would
+    make boot-time reconciliation an outage of its own.
+
+    ``today`` is the DATABASE's ``CURRENT_DATE`` (see :func:`_db_today`); it is read
+    here when a caller does not hand one down, so a direct call cannot silently fall
+    back to the process clock.
+
+    Opens with a one-row existence probe because the common caller is the INGEST
+    terminal-status writer: for the overwhelming majority of documents there is
+    nothing to restore, and that case must not pay for a section split plus an
+    admin-shaped listing query on every single ingest.
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT 1 FROM kb_faq WHERE tenant_id = %s AND source_document_id = %s "
+            "  AND status = 'retracted' AND retract_reason = %s LIMIT 1",
+            (tenant_id, int(document_id), RESTORABLE_REASON))
+        if cur.fetchone() is None:
+            return []
+    doc = gate.load_document(conn, tenant_id, int(document_id))
+    if doc is None or not gate.verify_source_live(
+            doc, today=today if today is not None else _db_today(conn)).ok:
+        return []
+    sections = {int(s["id"]): s for s in gate.load_sections(
+        conn, tenant_id, int(document_id), str(doc.get("content") or "")).values()}
+    doc_scopes = [int(s) for s in (doc.get("scope_ids") or [])]
+    version = _gate_version()
+    restored: list[int] = []
+    for row in faq_store.list_faq(conn, tenant_id, status="retracted",
+                                  document_id=int(document_id), limit=500):
+        if str(row.get("retract_reason") or "") != RESTORABLE_REASON:
+            continue
+        text = _section_text(doc, sections, row)
+        spans = [s for s in (row.get("answer_spans") or []) if isinstance(s, str)]
+        check = (gate.verify_spans(text, spans) if spans
+                 else gate.verify_manual_claims(str(row.get("answer") or ""), text))
+        if not check.ok:
+            logger.info("kb faq %s not restored: %s", row["id"], check.detail)
+            continue
+        faq_id = int(row["id"])
+        if faq_store.published_rivals(
+                conn, tenant_id, question=str(row.get("question") or ""),
+                scope_ids=[int(s) for s in (row.get("scope_ids") or [])],
+                exclude_id=faq_id):
+            logger.info("kb faq %s not restored: another published FAQ answers the "
+                        "same question in an overlapping scope", faq_id)
+            continue
+        faq_store.add_revision(conn, tenant_id, faq_id,
+                               note=f"restore: {RESTORABLE_REASON}", edited_by=actor)
+        fields: dict[str, Any] = {"status": "published", "retract_reason": None,
+                                  "bump_revision": True}
+        if not row.get("has_embedding"):
+            fields["embedding"] = faq_store.embed_question(str(row.get("question") or ""))
+        if not faq_store.update_faq(conn, tenant_id, faq_id, **fields):
+            continue
+        faq_store.write_applicability(conn, tenant_id, faq_id, doc_scopes)
+        faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
+                           decision=gate.DECISION_RESTORED, subject_id=faq_id,
+                           document_id=int(document_id),
+                           section_path=str(row.get("section_path") or ""),
+                           reason_code=RESTORABLE_REASON,
+                           detail="văn bản nguồn đã phục vụ lại",
+                           gate_version=version, actor=actor)
+        restored.append(faq_id)
+    return restored
+
+
 __all__ = [
-    "faq_id_for_message", "maybe_retract_faq", "record_faq_feedback",
-    "retract_for_document", "thresholds", "unhelpful_in_window",
+    "ACTOR_LIFECYCLE", "RESTORABLE_REASON", "faq_id_for_message", "maybe_retract_faq",
+    "record_faq_feedback", "restore_for_document", "retract_for_document",
+    "sync_for_document", "thresholds", "unhelpful_in_window",
 ]

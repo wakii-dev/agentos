@@ -34,13 +34,15 @@ from pydantic import BaseModel, Field
 
 from . import _kb_db as kbdb
 from . import _kb_upload as kbup
-from . import routes_kb_sources
+from . import routes_kb_ocr, routes_kb_sources
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_admin")
 
 router = APIRouter(tags=["kb-admin"])
 router.include_router(routes_kb_sources.router)
+# POST /kb/documents/{id}/ocr-review (kb-v2-port R-2) — same sub-router pattern.
+router.include_router(routes_kb_ocr.router)
 
 #: Default audience when the uploader does not declare one. EXPLICIT on purpose:
 #: zero audience rows means "nobody can retrieve it" (fail-closed, R-03), which

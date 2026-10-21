@@ -32,6 +32,14 @@ KB_INGEST_ACTIVITY_NAME = "kb_ingest_document"
 #: MUST equal ``services.runtime.activities.kb_derive.KB_DERIVE_ACTIVITY``.
 KB_DERIVE_ACTIVITY_NAME = "kb_derive_knowledge"
 
+#: Compensating activity (spec kb-harness-hardening R-4, TD-0452 (b)): records the
+#: terminal state of an ingest that died from OUTSIDE — a heartbeat timeout / OOM /
+#: SIGKILL kills the attempt without running the activity's own ``except``, so the
+#: ``processing`` row it committed early said "processing" FOREVER (the admin screen
+#: polled on, and ``kb_reingest`` skipped it because it only takes a terminal status).
+#: MUST equal ``activities.kb_ingest.KB_INGEST_MARK_INTERRUPTED_ACTIVITY``.
+KB_MARK_INTERRUPTED_ACTIVITY_NAME = "kb_ingest_mark_interrupted"
+
 #: Workflow type name used by the API when starting the job.
 KB_INGEST_WORKFLOW = "KbIngestWorkflow"
 
@@ -82,19 +90,43 @@ DERIVE_RETRY = RetryPolicy(
 )
 
 
+#: The compensation is two short statements (one guarded UPDATE per row), so it gets a
+#: small budget of its own rather than the ingest's 30 minutes — the upload has already
+#: failed and the admin is waiting for a verdict. Retried for a transient DB blip; a
+#: bad payload (``ValueError``) or a key that is not this tenant's (``ObjectKeyError``)
+#: is deterministic and retrying it only delays the log line that says so.
+MARK_INTERRUPTED_TIMEOUT = timedelta(minutes=2)
+MARK_INTERRUPTED_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(seconds=30),
+    maximum_attempts=3,
+    non_retryable_error_types=["ValueError", "ObjectKeyError"],
+)
+
+
 @workflow.defn(name=KB_INGEST_WORKFLOW)
 class KbIngestWorkflow:
     """Execute ``kb_ingest_document``, then derive knowledge from the result."""
 
     @workflow.run
     async def run(self, payload: dict[str, Any]) -> dict[str, Any]:
-        result = await workflow.execute_activity(
-            KB_INGEST_ACTIVITY_NAME,
-            payload,
-            start_to_close_timeout=INGEST_TIMEOUT,
-            heartbeat_timeout=INGEST_HEARTBEAT_TIMEOUT,
-            retry_policy=INGEST_RETRY,
-        )
+        try:
+            result = await workflow.execute_activity(
+                KB_INGEST_ACTIVITY_NAME,
+                payload,
+                start_to_close_timeout=INGEST_TIMEOUT,
+                heartbeat_timeout=INGEST_HEARTBEAT_TIMEOUT,
+                retry_policy=INGEST_RETRY,
+            )
+        except ActivityError:
+            # R-4: the retries are gone, so THIS is the moment the upload is known to
+            # have failed — and the attempt that was killed from outside never got to
+            # say so itself. Compensate, then re-raise: the workflow still ends FAILED
+            # (the durable record of what happened), but the document and job rows now
+            # read ``failed`` instead of ``processing`` forever.
+            await self._mark_interrupted(payload)
+            raise
         # Derivation is BEST-EFFORT: a document with no FAQ is fully usable (T2 answers
         # it from the chunks), so a model outage must not fail an upload that already
         # succeeded. The outcome is reported inside the result for the admin screen.
@@ -115,6 +147,33 @@ class KbIngestWorkflow:
             return {**result, "derive": {"skipped": True, "error": type(exc).__name__}}
         return {**result, "derive": derived}
 
+    async def _mark_interrupted(self, payload: dict[str, Any]) -> None:
+        """Run the compensating activity for a dead ingest (R-4). Never raises.
+
+        Deliberately NOT gated behind ``workflow.patched``: the branch this lives on
+        previously TERMINATED the workflow, so no open history can replay past it into
+        a different command — the new ``execute_activity`` can only appear in a run
+        that fails after this deploy.
+
+        A compensation that cannot be recorded is logged and swallowed, because the
+        caller re-raises the ORIGINAL ingest failure either way: losing the real cause
+        behind "the status write failed" is how the admin ends up with neither.
+        """
+        try:
+            outcome = await workflow.execute_activity(
+                KB_MARK_INTERRUPTED_ACTIVITY_NAME,
+                {"tenant_id": payload.get("tenant_id"),
+                 "object_key": payload.get("object_key"),
+                 "job_id": payload.get("job_id")},
+                start_to_close_timeout=MARK_INTERRUPTED_TIMEOUT,
+                retry_policy=MARK_INTERRUPTED_RETRY,
+            )
+        except ActivityError as exc:
+            workflow.logger.error("kb ingest compensation failed for %s: %s",
+                                  payload.get("object_key"), exc)
+        else:
+            workflow.logger.warning("kb ingest interrupted, marked failed: %s", outcome)
+
 
 KB_INGEST_WORKFLOWS = [KbIngestWorkflow]
 
@@ -122,5 +181,6 @@ __all__ = [
     "DERIVE_HEARTBEAT_TIMEOUT", "DERIVE_RETRY", "DERIVE_TIMEOUT",
     "INGEST_HEARTBEAT_TIMEOUT", "INGEST_RETRY", "INGEST_TIMEOUT",
     "KB_DERIVE_ACTIVITY_NAME", "KB_INGEST_ACTIVITY_NAME", "KB_INGEST_WORKFLOW",
-    "KB_INGEST_WORKFLOWS", "KbIngestWorkflow",
+    "KB_INGEST_WORKFLOWS", "KB_MARK_INTERRUPTED_ACTIVITY_NAME",
+    "MARK_INTERRUPTED_RETRY", "MARK_INTERRUPTED_TIMEOUT", "KbIngestWorkflow",
 ]

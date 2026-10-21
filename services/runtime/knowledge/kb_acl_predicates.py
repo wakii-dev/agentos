@@ -7,7 +7,13 @@ thing: the asker may see this chunk — tenant · ``status='ready'`` · effectiv
 hand-kept copies; a filter tightened in one and not the other would let a cached answer
 reach someone retrieval would refuse. Both now compose these fragments.
 
-Fully static: only named placeholders (``tenant``, ``groups``, ``roles``, ``scope_ids``),
+Tenant axis (ADR-0067, kb-v2-port R-4/R-19): the bind is ``tenants`` — the reader's
+VISIBLE TENANT SET from :func:`services.runtime.knowledge.tenant_scope.visible_tenants`
+(own tenant first, then active ancestors), never a single ``tenant``. Both readers resolve
+it from the verified identity, so retrieval and the cache re-check widen together or not
+at all; a tenant with no parent binds a one-element set (same selectivity as ``=``).
+
+Fully static: only named placeholders (``tenants``, ``groups``, ``roles``, ``scope_ids``),
 no user data is ever interpolated.
 """
 from __future__ import annotations
@@ -20,7 +26,7 @@ KB_CHUNK_FROM = """
 
 #: The visibility predicate (no leading WHERE/AND). ``scope_ids`` NULL ⇒ no scope filter.
 KB_ACL_PREDICATES = """
-          col.tenant_id = %(tenant)s
+          col.tenant_id = ANY(%(tenants)s::text[])
       AND d.status = 'ready'
       AND (d.effective_from IS NULL OR d.effective_from <= CURRENT_DATE)
       AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)
