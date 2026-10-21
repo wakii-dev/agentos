@@ -142,3 +142,56 @@ def test_the_slot_is_scoped_to_one_run_and_expires():
 def test_a_blank_run_id_is_refused():
     with pytest.raises(ValueError):
         mcp_user_token.token_op_ref("")
+
+
+# ── POST /runs: the canonical run start vaults the token too (mcp-enablement S3) ──
+# A taught workflow is started from the portal with ``POST /runs``, not from chat.
+# Before this, only chat dispatch vaulted the bearer, so the first MCP read of a
+# portal-started run failed ``reason=auth`` (lane mcp_onboarding R-1, 2026-10-21).
+
+class _Creds:
+    credentials = RUN_TOKEN
+
+
+def _mcp_defn() -> dict:
+    return {"steps": [{"id": "read", "type": "activity", "activity": "mcp_call"}]}
+
+
+def test_post_runs_vaults_the_token_for_a_workflow_that_calls_mcp():
+    from services.api._run_dispatch_service import vault_requester_token
+
+    vault = FakeVault()
+    extra = vault_requester_token(vault, _mcp_defn(), {"worker_id": "wk_hr"}, _Creds(),
+                                  TENANT, "run_portal_1", "finance.lead")
+
+    assert extra == {"worker_id": "wk_hr"}  # the activity reads as the owning worker
+    assert mcp_user_token.load_user_token(
+        vault, tenant_id=TENANT, run_id="run_portal_1", worker_id="wk_hr") == RUN_TOKEN
+
+
+def test_post_runs_vaults_nothing_for_a_workflow_without_mcp():
+    from services.api._run_dispatch_service import vault_requester_token
+
+    vault = FakeVault()
+    defn = {"steps": [{"id": "a", "type": "activity", "activity": "fetch"}]}
+    assert vault_requester_token(vault, defn, {"worker_id": "wk_hr"}, _Creds(),
+                                 TENANT, "run_portal_2", "finance.lead") == {}
+    assert vault.items == {}
+
+
+def test_post_runs_vault_failure_raises():
+    from services.api._run_dispatch_service import vault_requester_token
+
+    with pytest.raises(Exception):
+        vault_requester_token(FakeVault(fail=True), _mcp_defn(), {"worker_id": "wk_hr"},
+                              _Creds(), TENANT, "run_portal_3", "finance.lead")
+
+
+def test_post_runs_start_run_wires_the_token_into_the_workflow_inputs():
+    """The route must call the helper (a helper with no caller is the same defect)."""
+    import inspect
+
+    from services.api import routes_runs
+
+    src = inspect.getsource(routes_runs.start_run)
+    assert "vault_requester_token(" in src and "Depends(bearer)" in src
