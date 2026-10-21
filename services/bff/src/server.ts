@@ -153,6 +153,11 @@ export function createServer(config: BffConfig, options: CreateServerOptions = {
   });
   const core = options.coreClient ?? createCoreClient(config, metrics);
   const oidc = options.oidcService ?? maybeCreateOidcService(config);
+  if (oidc !== undefined && config.coreInternalToken === undefined) {
+    // KHÔNG chặn boot: SSO không cần cổng này. Đăng nhập mật khẩu thì fail-closed
+    // (503 `login_guard_unavailable`) cho tới khi có token — TD-0801.
+    app.log.error('AGENTOS_BFF_INTERNAL_TOKEN chưa đặt ⇒ đăng nhập mật khẩu sẽ bị từ chối (503)');
+  }
 
   // Đóng store khi app đóng — nếu không, process không thoát (kết nối Redis
   // còn mở) và `vitest` treo ở cuối file test.

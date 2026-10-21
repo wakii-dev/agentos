@@ -21,12 +21,9 @@
  * `/auth/session` — thấy cùng một sự thật về "còn phiên", và trình duyệt
  * không có nút nào để tự xin token mới.
  *
- * Vì sao `/auth/login` nhận mật khẩu bên cạnh SSO: tài khoản nội bộ không có
- * IdP công ty vẫn phải đăng nhập được. Khi OIDC đã cấu hình, BFF tự làm ROPC
- * bằng CHÍNH client OIDC của nó (`agentos-bff` trên CI) — một client cho mọi
- * đường web, nên refresh token luôn quay về đúng client đã phát nó
- * (fix/v3-login-single-client). Token ở lại server; bất biến "token không vào
- * trình duyệt" vẫn đúng.
+ * Mật khẩu bên cạnh SSO: tài khoản nội bộ không có IdP công ty. Có OIDC ⇒ BFF
+ * tự làm ROPC bằng CHÍNH client của nó (một client cho mọi đường web,
+ * fix/v3-login-single-client); throttle + audit vẫn do core (`loginGuard.ts`).
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -56,6 +53,7 @@ import {
   type OidcTokens,
   type OidcTransaction,
 } from './oidc.js';
+import { LoginGuard, type LoginFailureReason } from './loginGuard.js';
 import { newSession, sessionUserFrom, type BffSession, type SessionUser } from './session.js';
 
 /** Cookie giữ giao dịch OIDC giữa redirect đi và callback về (HttpOnly + signed). */
@@ -119,6 +117,7 @@ function oidcTxCookieName(config: BffConfig): string {
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
   const { config, store, metrics, core, oidc, providers } = deps;
+  const guard = new LoginGuard(core, config);
 
   /**
    * Huỷ phiên cũ trước khi phát phiên mới (chống session fixation).
@@ -151,6 +150,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     if (username === '' || password === '') {
       return reply.code(400).send({ error: 'invalid_request', reason: 'username_password_required' });
     }
+    if (username.length > 256) return reply.code(400).send({ error: 'invalid_request', reason: 'username_too_long' });
 
     if (oidc !== undefined) return passwordLoginViaOidc(oidc, username, password, request, reply);
     return passwordLoginViaCore(username, password, request, reply);
@@ -158,10 +158,12 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
 
   /**
    * Đăng nhập mật khẩu bằng CHÍNH client OIDC của BFF (ROPC tới Keycloak) —
-   * một client cho cả SSO lẫn mật khẩu (quyết định B 2026-10-21). Trước đây
-   * đi qua core `/auth/login` với client cứng `agentos-web`, không tồn tại trên
-   * realm CI ⇒ Keycloak `invalid_client` ⇒ UI nói "sai mật khẩu" (silent-wrong).
-   * Hồ sơ + chặn người chưa có đơn vị: cùng `fetchProfile` với callback SSO.
+   * một client cho cả SSO lẫn mật khẩu (quyết định B 2026-10-21). Hồ sơ + chặn
+   * người chưa có đơn vị: cùng `fetchProfile` với callback SSO.
+   *
+   * TD-0801: core vẫn là nơi quyết throttle + audit (`loginGuard.ts`). Hỏi core
+   * TRƯỚC grant; báo core SAU grant (mọi kết cục). Core không trả lời ⇒ 503,
+   * không bao giờ grant/phát phiên khi chưa throttle hoặc chưa audit được.
    */
   async function passwordLoginViaOidc(
     service: OidcService,
@@ -170,6 +172,22 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<FastifyReply> {
+    const gate = await guard.check(username);
+    if (gate.kind === 'throttled') {
+      metrics.authRejectionsTotal.inc({ reason: 'rate_limited' });
+      return reply.code(429).header('retry-after', gate.retryAfter).send({ error: 'rate_limited' });
+    }
+    if (gate.kind === 'unavailable') {
+      request.log.error({ detail: gate.detail }, 'core không throttle được đăng nhập ⇒ từ chối (fail-closed)');
+      metrics.authRejectionsTotal.inc({ reason: 'login_guard_unavailable' });
+      return reply.code(503).send({ error: 'login_guard_unavailable' });
+    }
+    const attempt = { username, clientIp: request.ip, userAgent: request.headers['user-agent'] ?? '' };
+    const fail = async (reason: LoginFailureReason, status: number, body: object): Promise<FastifyReply> => {
+      if (!(await guard.audit(attempt, reason))) request.log.error({ reason }, 'core không ghi được audit login_failed');
+      return reply.code(status).send(body);
+    };
+
     let tokens: OidcTokens;
     try {
       tokens = await service.passwordGrant(username, password);
@@ -177,30 +195,31 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       const grant = classifyGrantError(error);
       if (grant.failure === 'rejected') {
         metrics.sessionTotal.inc({ event: 'invalid' });
-        return reply.code(401).send({ error: 'invalid_credentials' });
+        return fail('invalid_credentials', 401, { error: 'invalid_credentials' });
       }
       if (grant.failure === 'misconfigured') {
-        // Lỗi cấu hình của TA, không phải của người dùng: nói to ở log (mã OAuth,
-        // không có mật khẩu) và trả mã riêng để UI bảo "liên hệ quản trị".
-        request.log.error(
-          { oauthError: grant.oauthError },
-          'CẤU HÌNH ĐĂNG NHẬP SAI: Keycloak từ chối client OIDC của BFF cho password grant',
-        );
+        // Lỗi cấu hình của TA: nói to ở log (mã OAuth, không mật khẩu), mã riêng cho UI.
+        request.log.error({ oauthError: grant.oauthError }, 'CẤU HÌNH ĐĂNG NHẬP SAI: Keycloak từ chối client OIDC của BFF');
         metrics.authRejectionsTotal.inc({ reason: 'login_misconfigured' });
-        return reply.code(503).send({ error: 'login_misconfigured' });
+        return fail('login_misconfigured', 503, { error: 'login_misconfigured' });
       }
       request.log.error({ err: grant.cause }, 'không gọi được Keycloak khi đăng nhập mật khẩu');
-      return reply.code(503).send({ error: 'idp_unavailable' });
+      return fail('idp_unavailable', 503, { error: 'idp_unavailable' });
     }
 
     const profile = await fetchProfile(tokens.accessToken, request);
     if (profile.kind === 'no_tenant') {
       metrics.authRejectionsTotal.inc({ reason: 'no_tenant' });
       metrics.sessionTotal.inc({ event: 'invalid' });
-      return reply.code(403).send({ error: 'no_tenant' });
+      return fail('no_tenant', 403, { error: 'no_tenant' });
     }
     if (profile.kind === 'unavailable') {
-      return reply.code(502).send({ error: 'core_error', reason: 'profile_unavailable' });
+      return fail('profile_unavailable', 502, { error: 'core_error', reason: 'profile_unavailable' });
+    }
+    if (!(await guard.audit(attempt, null))) {
+      request.log.error('core không ghi được audit login ⇒ không phát phiên (fail-closed)');
+      metrics.authRejectionsTotal.inc({ reason: 'login_guard_unavailable' });
+      return reply.code(503).send({ error: 'login_guard_unavailable' });
     }
     const session = await issueSession(request, reply, {
       loginMethod: 'password',

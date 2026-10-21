@@ -95,3 +95,12 @@ Renumbered this branch's row TD-0639 → **TD-0800** (collision with another bra
 
 ### Deploy note
 Password sessions created before the deploy were issued to `agentos-web`; their first refresh via `agentos-bff` fails once (`invalid_grant`) and the user logs in again.
+
+## TD-0801 — core throttle + audit for the BFF password path (2026-10-22, appended)
+B decision (2026-10-21): core stays the authority. Spec AD-T9-4.
+- core: `services/api/routes_auth_internal.py` — `POST /internal/bff/login/check` (`routes_auth.throttle_login`, same bucket as `/auth/login`; 200 `{allowed:true}` or 429 + `Retry-After`) and `POST /internal/bff/login/audit` (`routes_auth.record_login`: `login` / `login_failed` + `client_ip`, `user_agent`, closed-enum `reason`; store fault ⇒ 500). Door `auth_internal.verify_bff_token` (`AGENTOS_BFF_INTERNAL_TOKEN`, fail closed). Mounted via `routes_internal.router` (`app.py` at 500 LOC).
+- BFF: `src/loginGuard.ts`; `authRoutes.ts::passwordLoginViaOidc` checks before the grant and audits every outcome; core unreachable / token missing / audit of a success not written ⇒ 503 `login_guard_unavailable`; 429 `rate_limited` + `Retry-After`. `proxy.ts` `DENIED_CORE_PATHS` += both paths. Missing token does NOT block boot (SSO unaffected), logs ERROR.
+- infra: bff chart generates + keeps `AGENTOS_BFF_INTERNAL_TOKEN` in `agentos-bff-secret`; api deployment reads it via `secretKeyRef` (optional); `agentos-api` `ingress-internal-deny.yaml` ⇒ 403 on `/api/internal/bff/*`.
+- UI: 429 ⇒ "Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại." (guides VN/EN).
+- Verified: pytest guard 10 (+ auth suites 64) on 5434; bff 229; ui-v2 655 + check:fe; red-when-reverted both sides. Kind: token digests equal in api/bff pods; `/api/internal/bff/login/check` 403 (also case/trailing-slash variants); `/bff/api/internal/bff/login/check` 404; 10×401 then 429 `retry-after: 25`; audit 10 `login_failed` + `login` rows; `make e2e-sso` 13/13 (first run failed only because another session had redeployed an older ui-v2; redeployed this branch's ui-v2 ⇒ green).
+- CI action: provision `AGENTOS_BFF_INTERNAL_TOKEN` (same value) for `agentos-bff` and `agentos-api` (env.ci / ExternalSecret). Until then password login on CI answers 503 (fail-closed); SSO keeps working.

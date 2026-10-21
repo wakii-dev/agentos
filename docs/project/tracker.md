@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-21** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
+> Cập nhật lần cuối: **2026-10-22** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-22 | **TD-0801 Done (MR !12)**: đăng nhập mật khẩu qua BFF vẫn do core throttle + audit — BFF gọi `/internal/bff/login/check` trước grant (cùng bucket với core `/auth/login`, 429 + Retry-After) và `/audit` sau grant (`login`/`login_failed` + ip/UA/lớp lỗi); Bearer `AGENTOS_BFF_INTERNAL_TOKEN`, ingress 403, không proxy; core không trả lời ⇒ 503. UI 429 ⇒ "Đăng nhập sai quá nhiều lần…". Còn: CI cấp `AGENTOS_BFF_INTERNAL_TOKEN` cho bff + api | `make e2e-sso` 13/13 · kind 10×401→429 + audit rows · bff 229 · ui-v2 655 · pytest guard 10 |
 | 2026-10-21 | **Sửa đăng nhập CI (`fix/v3-login-single-client`, spec `v3-sso-login` T-9)**: một client `agentos-bff` cho SSO + mật khẩu + refresh; lỗi cấu hình client ⇒ 503 `login_misconfigured` "Cấu hình đăng nhập chưa đúng" (không còn "sai mật khẩu"); kind dùng `agentos-bff` confidential như CI (TD-0800 Done, TTL local 90 s). Review Pass 2: vá 2 P2 + 2 P3; mở TD-0801 (P1, throttle/audit đường mật khẩu — chờ B), TD-0802, TD-0803. Còn: IT bật Direct access grants trên `agentos-bff` (`ain-dev`) | `make e2e-sso` 13/13 · parity 20/20 · teach 19/19 · kb 15/15 · intent_chat PASS · bff 218 · vitest 654 · pytest auth 31 |
 | 2026-10-21 | **SSO v3 (`v3-sso-login`) xong trên kind**: tenant người dùng chỉ từ group `/chains/*` (TD-0628 Done), nút SSO + `kc_idp_hint` qua BFF, trang "chưa gán đơn vị", đăng xuất SSO, panel admin "Đăng nhập SSO", Cowork. `make e2e-sso` 10/10 ×3, 10 lane kind xanh; review Pass 1: 0 P0/P1, vá 1 P2 (`next` redirect) + 1 P3; ghi TD-0629…0638. Còn: B thử SSO thật trên CI sau merge | `v3-sso-login-s3-done.md` · `v3-sso-login-review.md` |
 | 2026-10-21 | **CI vòng 3**: danh sách DevOps/IT chuẩn bị cho SSO (S-1…S-4; phần SSO của realm đã sẵn từ v2) và agentgateway (M-1…M-5) | `ci-v3-bringup-fixes.md` §Round 3 |

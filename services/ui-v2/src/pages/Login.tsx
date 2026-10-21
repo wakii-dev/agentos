@@ -21,6 +21,7 @@ import { Button, Field, TextInput, ErrorNote } from "@/components/ui";
  *   • 503 `login_misconfigured` → client Keycloak cấu hình sai (không phải lỗi
  *     của người dùng) ⇒ "liên hệ quản trị", KHÔNG bao giờ "sai mật khẩu".
  *   • 403 `no_tenant` → tài khoản chưa được gán đơn vị (cùng câu với SSO).
+ *   • 429 `rate_limited` → core chặn vì thử quá nhiều lần (TD-0801) ⇒ bảo đợi.
  *   • 502/503 khác → core hoặc store phiên chưa sẵn sàng; chờ rồi thử lại là đúng.
  *   • còn lại (mạng chết, 500) → câu chung.
  *
@@ -34,6 +35,7 @@ export function loginErrorMessage(err: unknown): string {
   if (err.status === 403 && code === "no_tenant") return NO_TENANT_MESSAGE;
   if (err.status === 401) return "Sai tài khoản hoặc mật khẩu.";
   if (err.status === 400) return "Nhập đủ tài khoản và mật khẩu.";
+  if (err.status === 429) return RATE_LIMITED_MESSAGE;
   if (err.status === 403) return "Yêu cầu đăng nhập bị từ chối. Tải lại trang rồi thử lại.";
   if (err.status === 502 || err.status === 503) return "Hệ thống đăng nhập tạm thời không sẵn sàng. Thử lại sau ít phút.";
   return "Đăng nhập thất bại. Thử lại sau.";
@@ -55,6 +57,9 @@ function bffErrorCode(body: string): string | null {
 
 /** Client Keycloak của BFF bị từ chối (vd chưa bật Direct access grants) — lỗi cấu hình. */
 export const LOGIN_MISCONFIGURED_MESSAGE = "Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống.";
+
+/** Core chặn tài khoản này vì thử sai quá nhiều lần trong một phút (TD-0801). */
+export const RATE_LIMITED_MESSAGE = "Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.";
 
 /** Chữ cho người dùng khi tài khoản SSO đăng nhập được nhưng chưa thuộc chuỗi nào. */
 export const NO_TENANT_MESSAGE = "Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống.";

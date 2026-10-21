@@ -270,6 +270,15 @@ def get_edge_internal_token(default: str = "") -> str:
     return os.environ.get("AGENTOS_EDGE_INTERNAL_TOKEN", default)
 
 
+def get_bff_internal_token(default: str = "") -> str:
+    """Shared secret the BFF presents on ``/internal/bff/*`` (``AGENTOS_BFF_INTERNAL_TOKEN``
+    — the SAME variable the BFF reads; the api chart takes it from Secret
+    ``agentos-bff-secret`` so the two sides cannot drift). SECRET — stays in env. Its own
+    door (TD-0521 pattern): neither the edge nor the browser-worker secret opens it.
+    Empty default = "not configured" (auth rejects, the BFF then refuses logins)."""
+    return os.environ.get("AGENTOS_BFF_INTERNAL_TOKEN", default)
+
+
 def get_deploy_environment(default: str = "development") -> str:
     """The deployment environment this process believes it is running in, normalised.
 

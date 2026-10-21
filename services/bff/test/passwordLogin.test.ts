@@ -87,6 +87,8 @@ function clientIdOf(call: TokenCall | undefined): string | undefined {
 function meCore(me: (request: CoreRequest) => Response = () => json(ME_OK)): FakeCore {
   return fakeCore((request) => {
     if (request.pathWithQuery === '/auth/me') return me(request);
+    // Cổng throttle + audit của core (TD-0801) — `loginGuard.test.ts` kiểm riêng.
+    if (request.pathWithQuery.startsWith('/internal/bff/login/')) return json({ ok: true });
     return json({ detail: "không được gọi" }, 500);
   });
 }
@@ -132,9 +134,11 @@ describe('POST /auth/login — password grant bằng client OIDC của BFF', () 
     expect(calls[0]?.params.get('username')).toBe('finance.lead');
     // Client của BFF (openid-client mặc định client_secret_post), KHÔNG phải agentos-web.
     expect(clientIdOf(calls[0])).toBe('agentos-bff');
-    // Core chỉ được hỏi hồ sơ, KHÔNG làm ROPC.
-    expect(core.calls.map((call) => call.pathWithQuery)).toEqual(['/auth/me']);
-    expect(core.calls[0]?.headers.authorization).toBe('Bearer AT_PW');
+    // Core chỉ throttle/audit + trả hồ sơ, KHÔNG làm ROPC.
+    expect(core.calls.map((call) => call.pathWithQuery)).toEqual([
+      '/internal/bff/login/check', '/auth/me', '/internal/bff/login/audit',
+    ]);
+    expect(core.calls[1]?.headers.authorization).toBe('Bearer AT_PW');
   });
 
   it('invalid_grant ⇒ 401 invalid_credentials (sai mật khẩu thật)', async () => {
@@ -155,7 +159,10 @@ describe('POST /auth/login — password grant bằng client OIDC của BFF', () 
       expect(response.statusCode).toBe(503);
       expect(response.json()).toEqual({ error: 'login_misconfigured' });
       expect(response.headers['set-cookie']).toBeUndefined();
-      expect(core.calls).toHaveLength(0);
+      // Không hỏi hồ sơ: chỉ throttle trước + audit thất bại sau (TD-0801).
+      expect(core.calls.map((call) => call.pathWithQuery)).toEqual([
+        '/internal/bff/login/check', '/internal/bff/login/audit',
+      ]);
     },
   );
 

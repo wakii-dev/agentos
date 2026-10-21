@@ -185,6 +185,13 @@ export interface BffConfig {
   readonly trustProxy: boolean;
   /** Timeout (ms) cho một lượt gọi core không-stream. */
   readonly coreTimeoutMs: number;
+  /**
+   * Bearer server-to-server cho cổng nội bộ của core `/internal/bff/*` (TD-0801:
+   * throttle + audit đăng nhập mật khẩu). Cùng biến `AGENTOS_BFF_INTERNAL_TOKEN` mà
+   * core đọc (chart api lấy từ Secret `agentos-bff-secret`). `undefined` ⇒ core từ
+   * chối ⇒ BFF từ chối đăng nhập mật khẩu (503), không bao giờ cho qua không throttle.
+   */
+  readonly coreInternalToken: string | undefined;
 }
 
 function parseEnvironment(raw: string | undefined, problems: string[]): BffEnvironment {
@@ -463,6 +470,7 @@ export function loadConfig(source: EnvSource = process.env): BffConfig {
       CONFIG_DEFAULTS.coreTimeoutMs,
       problems,
     ),
+    coreInternalToken: read(source, 'AGENTOS_BFF_INTERNAL_TOKEN'),
   };
 
   if (problems.length > 0) throw new BffConfigError(problems);

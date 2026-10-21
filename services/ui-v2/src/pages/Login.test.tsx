@@ -12,7 +12,7 @@ import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/http";
-import { LoginPage, LOGIN_MISCONFIGURED_MESSAGE, loginErrorMessage, NO_TENANT_MESSAGE, ssoErrorMessage } from "@/pages/Login";
+import { LoginPage, LOGIN_MISCONFIGURED_MESSAGE, loginErrorMessage, NO_TENANT_MESSAGE, RATE_LIMITED_MESSAGE, ssoErrorMessage } from "@/pages/Login";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -134,6 +134,16 @@ describe("lỗi hiện ra chữ làm được", () => {
     submit();
 
     expect(await screen.findByText("Yêu cầu đăng nhập bị từ chối. Tải lại trang rồi thử lại.")).toBeTruthy();
+  });
+
+  it("429 rate_limited (core throttle, TD-0801) ⇒ bảo đợi, không nói sai mật khẩu", async () => {
+    fetchMock.mockResolvedValue(response({ error: "rate_limited" }, 429));
+    renderLogin();
+
+    submit();
+
+    expect(await screen.findByText(RATE_LIMITED_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText("Sai tài khoản hoặc mật khẩu.")).toBeNull();
   });
 
   it("503 ⇒ chờ rồi thử lại", async () => {
