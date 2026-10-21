@@ -3,7 +3,8 @@
  *
  * Đường công khai (ingress strip `/bff`): `/bff/auth/*` → `/auth/*` ở pod.
  *
- *   POST /auth/login    mật khẩu → core ROPC → phiên server-side + cookie
+ *   POST /auth/login    mật khẩu → ROPC bằng client OIDC của BFF (hoặc core khi
+ *                       chưa cấu hình OIDC) → phiên server-side + cookie
  *   POST /auth/logout   huỷ phiên + xoá cookie (+ end-session Keycloak nếu OIDC)
  *   GET  /auth/session  FE hỏi "còn phiên không" — KHÔNG trả token
  *   GET  /auth/providers  IdP đang bật cho nút SSO (public — `authProviders.ts`)
@@ -20,12 +21,12 @@
  * `/auth/session` — thấy cùng một sự thật về "còn phiên", và trình duyệt
  * không có nút nào để tự xin token mới.
  *
- * Vì sao `/auth/login` nhận mật khẩu thay vì chỉ có PKCE: xem Autonomous
- * Decision trong handoff `v3-chang1-w1-bff-auth-done.md` §0 — Keycloak của cụm
- * chỉ có issuer nội cụm, không có ingress, nên redirect trình duyệt tới
- * `authorization_endpoint` KHÔNG tới được. Core (`services/api/auth.py::login`)
- * đã làm ROPC tới Keycloak client `agentos-web` và trả token RS256; BFF giữ
- * token đó ở server, nên bất biến "token không vào trình duyệt" vẫn đúng.
+ * Vì sao `/auth/login` nhận mật khẩu bên cạnh SSO: tài khoản nội bộ không có
+ * IdP công ty vẫn phải đăng nhập được. Khi OIDC đã cấu hình, BFF tự làm ROPC
+ * bằng CHÍNH client OIDC của nó (`agentos-bff` trên CI) — một client cho mọi
+ * đường web, nên refresh token luôn quay về đúng client đã phát nó
+ * (fix/v3-login-single-client). Token ở lại server; bất biến "token không vào
+ * trình duyệt" vẫn đúng.
  */
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -49,11 +50,13 @@ import { CoreUnreachableError, type CoreClient } from './coreClient.js';
 import {
   OIDC_TX_TTL_SECONDS,
   OidcUnavailableError,
+  classifyGrantError,
   safeNextPath,
   type OidcService,
+  type OidcTokens,
   type OidcTransaction,
 } from './oidc.js';
-import { newSession, sessionUserFrom, type SessionUser } from './session.js';
+import { newSession, sessionUserFrom, type BffSession, type SessionUser } from './session.js';
 
 /** Cookie giữ giao dịch OIDC giữa redirect đi và callback về (HttpOnly + signed). */
 const OIDC_TX_COOKIE = '__Host-agentos_oidc_tx';
@@ -80,6 +83,20 @@ function isNoTenant(status: number, body: unknown): boolean {
     ? (detail as Record<string, unknown>).error
     : undefined;
   return record.code === 'NO_TENANT' || legacy === 'NO_TENANT';
+}
+
+type ProfileResult =
+  | { readonly kind: 'user'; readonly user: SessionUser }
+  | { readonly kind: 'no_tenant' }
+  | { readonly kind: 'unavailable' };
+
+/** Core (dev auth / chưa có OIDC) báo 503 `{detail:{error:'login_misconfigured'}}` — `auth_keycloak.py`. */
+async function isLoginMisconfigured(response: Response): Promise<boolean> {
+  const body: unknown = await response.json().catch(() => null);
+  if (typeof body !== 'object' || body === null) return false;
+  const detail = (body as Record<string, unknown>).detail;
+  return typeof detail === 'object' && detail !== null
+    && (detail as Record<string, unknown>).error === 'login_misconfigured';
 }
 
 export interface AuthRouteDeps extends AuthDeps {
@@ -135,6 +152,77 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       return reply.code(400).send({ error: 'invalid_request', reason: 'username_password_required' });
     }
 
+    if (oidc !== undefined) return passwordLoginViaOidc(oidc, username, password, request, reply);
+    return passwordLoginViaCore(username, password, request, reply);
+  });
+
+  /**
+   * Đăng nhập mật khẩu bằng CHÍNH client OIDC của BFF (ROPC tới Keycloak) —
+   * một client cho cả SSO lẫn mật khẩu (quyết định B 2026-10-21). Trước đây
+   * đi qua core `/auth/login` với client cứng `agentos-web`, không tồn tại trên
+   * realm CI ⇒ Keycloak `invalid_client` ⇒ UI nói "sai mật khẩu" (silent-wrong).
+   * Hồ sơ + chặn người chưa có đơn vị: cùng `fetchProfile` với callback SSO.
+   */
+  async function passwordLoginViaOidc(
+    service: OidcService,
+    username: string,
+    password: string,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<FastifyReply> {
+    let tokens: OidcTokens;
+    try {
+      tokens = await service.passwordGrant(username, password);
+    } catch (error) {
+      const grant = classifyGrantError(error);
+      if (grant.failure === 'rejected') {
+        metrics.sessionTotal.inc({ event: 'invalid' });
+        return reply.code(401).send({ error: 'invalid_credentials' });
+      }
+      if (grant.failure === 'misconfigured') {
+        // Lỗi cấu hình của TA, không phải của người dùng: nói to ở log (mã OAuth,
+        // không có mật khẩu) và trả mã riêng để UI bảo "liên hệ quản trị".
+        request.log.error(
+          { oauthError: grant.oauthError },
+          'CẤU HÌNH ĐĂNG NHẬP SAI: Keycloak từ chối client OIDC của BFF cho password grant',
+        );
+        metrics.authRejectionsTotal.inc({ reason: 'login_misconfigured' });
+        return reply.code(503).send({ error: 'login_misconfigured' });
+      }
+      request.log.error({ err: grant.cause }, 'không gọi được Keycloak khi đăng nhập mật khẩu');
+      return reply.code(503).send({ error: 'idp_unavailable' });
+    }
+
+    const profile = await fetchProfile(tokens.accessToken, request);
+    if (profile.kind === 'no_tenant') {
+      metrics.authRejectionsTotal.inc({ reason: 'no_tenant' });
+      metrics.sessionTotal.inc({ event: 'invalid' });
+      return reply.code(403).send({ error: 'no_tenant' });
+    }
+    if (profile.kind === 'unavailable') {
+      return reply.code(502).send({ error: 'core_error', reason: 'profile_unavailable' });
+    }
+    const session = await issueSession(request, reply, {
+      loginMethod: 'password',
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      accessTokenExpiresAt: tokens.expiresAt,
+      user: profile.user,
+    });
+    // CHỈ hồ sơ. Không `access_token`, không `csrf_token` (FE đọc cookie CSRF).
+    return reply.code(200).send({ user: session.user });
+  }
+
+  /**
+   * BFF chưa cấu hình OIDC (dev auth / cụm không có Keycloak) ⇒ core `/auth/login`.
+   * Refresh của phiên này cũng đi core (`refresh.ts`) — cùng nguồn phát token.
+   */
+  async function passwordLoginViaCore(
+    username: string,
+    password: string,
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<FastifyReply> {
     let response: Response;
     try {
       response = await core.send({
@@ -153,8 +241,14 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
 
     if (!response.ok) {
       // Không chuyển tiếp body của core: thông điệp lỗi đăng nhập là chỗ dễ
-      // rò thông tin (user có tồn tại hay không). Giữ 401 trơn.
+      // rò thông tin (user có tồn tại hay không). Giữ 401 trơn — trừ mã cấu
+      // hình sai (core `auth_keycloak.py`), vốn không nói gì về người dùng.
       metrics.sessionTotal.inc({ event: 'invalid' });
+      if (response.status === 503 && await isLoginMisconfigured(response)) {
+        request.log.error('CẤU HÌNH ĐĂNG NHẬP SAI: core báo login_misconfigured');
+        metrics.authRejectionsTotal.inc({ reason: 'login_misconfigured' });
+        return reply.code(503).send({ error: 'login_misconfigured' });
+      }
       const status = response.status === 401 || response.status === 403 ? 401 : 502;
       return reply.code(status).send({ error: status === 401 ? 'invalid_credentials' : 'core_error' });
     }
@@ -167,9 +261,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       return reply.code(502).send({ error: 'core_error', reason: 'missing_access_token' });
     }
     // Refresh token + mốc hết hạn của core: giữ **ở server** để làm mới chủ
-    // động (TD-0436). Thiếu chúng thì phiên 8 giờ bọc một token 5 phút và mọi
-    // request dữ liệu 401 trong khi `/auth/session` vẫn nói "còn phiên".
-    // `undefined` khi core chưa trả (bản cũ) ⇒ hành vi như trước, không đoán.
+    // động (TD-0436). `undefined` khi core không trả (dev auth) ⇒ không đoán.
     const refreshToken = typeof payload?.refresh_token === 'string' && payload.refresh_token !== ''
       ? payload.refresh_token
       : undefined;
@@ -177,24 +269,53 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       ? payload.expires_in
       : undefined;
 
-    await dropExistingSession(request, reply);
-    const now = Date.now();
-    const session = newSession({
+    const session = await issueSession(request, reply, {
       loginMethod: 'password',
       accessToken,
       refreshToken,
-      accessTokenExpiresAt: expiresIn === undefined ? undefined : Math.floor(now / 1000) + expiresIn,
+      accessTokenExpiresAt: expiresIn === undefined ? undefined : Math.floor(Date.now() / 1000) + expiresIn,
       user,
-      now,
-      config,
     });
+    // CHỈ hồ sơ. Không `access_token`, không `csrf_token` (FE đọc cookie CSRF).
+    return reply.code(200).send({ user: session.user });
+  }
+
+  /** Huỷ phiên cũ, tạo phiên mới, đặt cookie — chung cho mọi đường đăng nhập. */
+  async function issueSession(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    fields: Omit<Parameters<typeof newSession>[0], 'now' | 'config'>,
+  ): Promise<BffSession> {
+    await dropExistingSession(request, reply);
+    const session = newSession({ ...fields, now: Date.now(), config });
     await store.put(session);
     setSessionCookies(reply, config, session);
     metrics.sessionTotal.inc({ event: 'login' });
+    return session;
+  }
 
-    // CHỈ hồ sơ. Không `access_token`, không `csrf_token` (FE đọc cookie CSRF).
-    return reply.code(200).send({ user: session.user });
-  });
+  /**
+   * Hồ sơ từ core `/auth/me` bằng access token mới — MỘT nguồn sự thật cho
+   * user/roles/tenant ở mọi đường đăng nhập (thay vì đọc claim ở BFF). Chưa gán
+   * đơn vị là trạng thái của NGƯỜI DÙNG, không phải lỗi hạ tầng.
+   */
+  async function fetchProfile(accessToken: string, request: FastifyRequest): Promise<ProfileResult> {
+    try {
+      const me = await core.send({
+        method: 'GET',
+        pathWithQuery: '/auth/me',
+        headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
+      });
+      const body: unknown = await me.json().catch(() => null);
+      if (isNoTenant(me.status, body)) return { kind: 'no_tenant' };
+      const user = me.ok ? sessionUserFrom(body) : null;
+      if (!me.ok) request.log.error({ status: me.status }, '/auth/me sau đăng nhập trả lỗi');
+      return user === null ? { kind: 'unavailable' } : { kind: 'user', user };
+    } catch (error) {
+      request.log.warn({ err: error }, 'không lấy được /auth/me sau đăng nhập');
+      return { kind: 'unavailable' };
+    }
+  }
 
   app.get('/auth/session', async (request, reply) => {
     const auth = await resolveAuth(request, reply, deps);
@@ -335,46 +456,24 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       return reply.code(400).send({ error: 'oidc_exchange_failed' });
     }
 
-    // Hồ sơ lấy từ core (`/auth/me`) — một nguồn sự thật cho user/roles ở cả
-    // hai đường đăng nhập, thay vì đọc claim của id_token ở BFF.
-    // Chưa gán đơn vị là trạng thái của NGƯỜI DÙNG (trang giải thích, không
-    // phát phiên); 502 chỉ còn cho core thật sự hỏng.
-    let user: SessionUser = { username: '' };
-    try {
-      const me = await core.send({
-        method: 'GET',
-        pathWithQuery: '/auth/me',
-        headers: { authorization: `Bearer ${tokens.accessToken}`, accept: 'application/json' },
-      });
-      const body: unknown = await me.json().catch(() => null);
-      if (isNoTenant(me.status, body)) {
-        metrics.authRejectionsTotal.inc({ reason: 'no_tenant' });
-        metrics.sessionTotal.inc({ event: 'invalid' });
-        return reply.redirect(NO_TENANT_REDIRECT, 302);
-      }
-      if (me.ok) user = sessionUserFrom(body) ?? user;
-      else request.log.error({ status: me.status }, '/auth/me sau OIDC trả lỗi');
-    } catch (error) {
-      request.log.warn({ err: error }, 'không lấy được /auth/me sau OIDC');
+    // Hồ sơ + chặn người chưa có đơn vị: cùng `fetchProfile` với đăng nhập mật khẩu.
+    const profile = await fetchProfile(tokens.accessToken, request);
+    if (profile.kind === 'no_tenant') {
+      metrics.authRejectionsTotal.inc({ reason: 'no_tenant' });
+      metrics.sessionTotal.inc({ event: 'invalid' });
+      return reply.redirect(NO_TENANT_REDIRECT, 302);
     }
-    if (user.username === '') {
+    if (profile.kind === 'unavailable') {
       return reply.code(502).send({ error: 'core_error', reason: 'profile_unavailable' });
     }
-
-    await dropExistingSession(request, reply);
-    const session = newSession({
+    await issueSession(request, reply, {
       loginMethod: 'oidc',
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       idToken: tokens.idToken,
       accessTokenExpiresAt: tokens.expiresAt,
-      user,
-      now: Date.now(),
-      config,
+      user: profile.user,
     });
-    await store.put(session);
-    setSessionCookies(reply, config, session);
-    metrics.sessionTotal.inc({ event: 'login' });
     return reply.redirect(transaction.next, 302);
   });
 }

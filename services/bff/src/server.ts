@@ -186,10 +186,11 @@ export function createServer(config: BffConfig, options: CreateServerOptions = {
 
   // Đường phiên + proxy. Thứ tự đăng ký không quan trọng (path rời nhau):
   // `/auth/*` do BFF sở hữu, `/api/*` chuyển tiếp sang core.
-  const routeDeps = { config, store, metrics, core };
+  // `oidc` vào cả proxy: refresh token phải đi đúng client đã phát nó (`refresh.ts`).
+  const routeDeps = { config, store, metrics, core, oidc };
   // Allow-list IdP: một nguồn (core), cache ngắn trong process (`authProviders.ts`).
   const providers = oidc === undefined ? undefined : createProvidersSource(core);
-  registerAuthRoutes(app, { ...routeDeps, oidc, providers });
+  registerAuthRoutes(app, { ...routeDeps, providers });
   registerProxyRoutes(app, routeDeps);
 
   return app;
