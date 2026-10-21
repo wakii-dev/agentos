@@ -59,25 +59,85 @@ export class OidcUnavailableError extends Error {
   }
 }
 
+export interface OidcStartOptions {
+  /**
+   * Alias IdP **đã kiểm** trong allow-list (`authProviders.ts`) ⇒ gửi
+   * `kc_idp_hint` để Keycloak chuyển thẳng sang SSO công ty, bỏ form của nó.
+   */
+  readonly idpHint?: string | undefined;
+}
+
 export interface OidcService {
-  start(next: string): Promise<OidcStart>;
+  start(next: string, options?: OidcStartOptions): Promise<OidcStart>;
   complete(currentUrl: URL, transaction: OidcTransaction): Promise<OidcTokens>;
   /** `null` khi AS không công bố `end_session_endpoint`. */
   buildLogoutUrl(idToken: string | undefined): Promise<string | null>;
 }
 
+/** Origin giả để `URL` resolve `next` — mọi kết quả khác origin này là ra ngoài. */
+const NEXT_BASE = 'http://next.invalid';
+/** Ký tự điều khiển + backslash: trình duyệt bỏ tab/CR/LF và coi backslash như `/` (`/<TAB>/evil` = `//evil`). */
+function hasUnsafeNextChar(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true;
+  }
+  return false;
+}
+const MAX_NEXT_LENGTH = 2048;
+
+function unsafeNextForm(value: string): boolean {
+  return hasUnsafeNextChar(value) || !value.startsWith('/') || value.startsWith('//');
+}
+
 /**
- * `next` chỉ được là path nội bộ. Nhận URL tuyệt đối ở đây là open-redirect:
- * kẻ tấn công gửi `?next=https://evil.example` và dùng trang đăng nhập thật
- * của ta làm bàn đạp.
+ * `next` chỉ được là path nội bộ, cùng origin. Nhận URL tuyệt đối ở đây là
+ * open-redirect: kẻ tấn công gửi `?next=https://evil.example` và dùng trang
+ * đăng nhập thật của ta làm bàn đạp.
+ *
+ * Chặn cả dạng đã mã hoá (`/%2F%2Fevil`, `/%5Cevil`, `%09`…): giá trị được
+ * decode lặp tới khi ổn định, và **mọi** dạng trung gian phải qua cùng phép
+ * kiểm — vì một hop phía sau (proxy, router FE) có thể decode thêm một lần.
+ * Lớp cuối là `URL` resolve trên một origin giả: origin đổi ⇒ bỏ. Trả về dạng
+ * đã chuẩn hoá (`pathname + search + hash`) nên kết quả luôn là path tương đối.
  */
 export function safeNextPath(raw: string | undefined, fallback = '/'): string {
-  if (raw === undefined || raw === '') return fallback;
-  // `//evil.example` là protocol-relative URL — trình duyệt coi là tuyệt đối.
-  if (!raw.startsWith('/') || raw.startsWith('//')) return fallback;
-  if (raw.includes('\\') || raw.includes('\n') || raw.includes('\r')) return fallback;
-  return raw;
+  if (raw === undefined || raw === '' || raw.length > MAX_NEXT_LENGTH) return fallback;
+  if (!safeUnderEveryDecoding(raw)) return fallback;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw, NEXT_BASE);
+  } catch {
+    return fallback;
+  }
+  if (parsed.origin !== NEXT_BASE) return fallback;
+  // Chuẩn hoá dot-segment có thể TẠO RA `//`: `/.//evil` ⇒ pathname `//evil`
+  // (protocol-relative). Kết quả cuối phải qua đúng phép kiểm như đầu vào.
+  const normalised = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  return safeUnderEveryDecoding(normalised) ? normalised : fallback;
 }
+
+/**
+ * `value` và mọi dạng decode lặp của nó đều là path nội bộ an toàn. Không ổn
+ * định sau `MAX_DECODE_ROUNDS` lần ⇒ coi là không an toàn (fail-closed).
+ */
+function safeUnderEveryDecoding(value: string): boolean {
+  if (unsafeNextForm(value)) return false;
+  let current = value;
+  for (let round = 0; round < MAX_DECODE_ROUNDS; round += 1) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(current);
+    } catch {
+      return false; // `%E0%A4%A` — chuỗi mã hoá hỏng không phải path của ta.
+    }
+    if (decoded === current) return true;
+    if (unsafeNextForm(decoded)) return false;
+    current = decoded;
+  }
+  return false;
+}
+const MAX_DECODE_ROUNDS = 4;
 
 function tokensFrom(response: client.TokenEndpointResponse): OidcTokens {
   const expiresIn = response.expires_in;
@@ -86,6 +146,22 @@ function tokensFrom(response: client.TokenEndpointResponse): OidcTokens {
     refreshToken: response.refresh_token,
     idToken: response.id_token,
     expiresAt: expiresIn === undefined ? undefined : Math.floor(Date.now() / 1000) + expiresIn,
+  };
+}
+
+/**
+ * `fetch` cho kênh server→Keycloak: URL nằm dưới `publicIssuer` ⇒ gửi tới
+ * `internalIssuer` (cùng path phía sau). Mọi URL khác đi nguyên. Chỉ đổi đích,
+ * không đổi kiểm tra: `openid-client` vẫn so `iss`/metadata với issuer công khai.
+ * Cần ở kind: issuer là `https://agentos.localhost:8443/auth/...` (trình duyệt),
+ * pod không phân giải được host đó (handoff v3-sso-login-s3-done.md).
+ */
+export function backchannelFetch(publicIssuer: string, internalIssuer: string): client.CustomFetch {
+  const base = publicIssuer.replace(/\/+$/, '');
+  const target = internalIssuer.replace(/\/+$/, '');
+  return (url, options) => {
+    const under = url === base || url.startsWith(`${base}/`) || url.startsWith(`${base}?`);
+    return fetch(under ? `${target}${url.slice(base.length)}` : url, options);
   };
 }
 
@@ -102,7 +178,13 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
         undefined,
         // Keycloak trong cụm nói HTTP thuần; cờ này do config bật tường minh
         // (`loadConfig` fail-loud nếu issuer là http:// mà cờ chưa bật).
-        oidc.allowInsecure ? { execute: [client.allowInsecureRequests] } : {},
+        {
+          ...(oidc.allowInsecure ? { execute: [client.allowInsecureRequests] } : {}),
+          // Gán vào Configuration ⇒ token/end-session dùng cùng kênh (openid-client 6.8.8).
+          ...(oidc.internalIssuer === undefined
+            ? {}
+            : { [client.customFetch]: backchannelFetch(oidc.issuer, oidc.internalIssuer) }),
+        },
       );
       return configuration;
     } catch (error) {
@@ -111,7 +193,7 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
   }
 
   return {
-    async start(next: string): Promise<OidcStart> {
+    async start(next: string, options: OidcStartOptions = {}): Promise<OidcStart> {
       const configured = await discover();
       const codeVerifier = client.randomPKCECodeVerifier();
       const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
@@ -122,6 +204,7 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
         code_challenge: codeChallenge,
         code_challenge_method: 'S256',
       };
+      if (options.idpHint !== undefined) parameters.kc_idp_hint = options.idpHint;
       // PKCE là bắt buộc ở đây; `state` thêm vào khi AS không khẳng định hỗ trợ
       // PKCE (đúng khuyến nghị của openid-client, verified Context7).
       let state: string | undefined;

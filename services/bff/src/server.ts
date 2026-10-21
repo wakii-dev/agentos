@@ -20,6 +20,7 @@ import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Writable } from 'node:stream';
 
+import { createProvidersSource } from './authProviders.js';
 import { registerAuthRoutes } from './authRoutes.js';
 import { BFF_SERVICE_NAME, type BffConfig } from './config.js';
 import { createCoreClient, type CoreClient } from './coreClient.js';
@@ -186,7 +187,9 @@ export function createServer(config: BffConfig, options: CreateServerOptions = {
   // Đường phiên + proxy. Thứ tự đăng ký không quan trọng (path rời nhau):
   // `/auth/*` do BFF sở hữu, `/api/*` chuyển tiếp sang core.
   const routeDeps = { config, store, metrics, core };
-  registerAuthRoutes(app, { ...routeDeps, oidc });
+  // Allow-list IdP: một nguồn (core), cache ngắn trong process (`authProviders.ts`).
+  const providers = oidc === undefined ? undefined : createProvidersSource(core);
+  registerAuthRoutes(app, { ...routeDeps, oidc, providers });
   registerProxyRoutes(app, routeDeps);
 
   return app;

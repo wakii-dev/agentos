@@ -129,6 +129,14 @@ export interface BffOidcConfig {
    * không bật cờ ⇒ fail-loud ở `loadConfig`.
    */
   readonly allowInsecure: boolean;
+  /**
+   * Issuer **trong cụm** cho các lời gọi server→Keycloak (discovery, token,
+   * …), khi issuer công khai mà trình duyệt thấy (`issuer`) không tới được từ
+   * pod — cùng kiểu tách `AGENTOS_KEYCLOAK_ISSUER` / `_INTERNAL_URL` của core.
+   * Chỉ đổi ĐÍCH của request; `iss` vẫn kiểm theo `issuer`. `undefined` = gọi
+   * thẳng `issuer` (CI: Keycloak công khai tới được từ pod).
+   */
+  readonly internalIssuer: string | undefined;
 }
 
 export interface BffConfig {
@@ -325,6 +333,11 @@ function parseOidc(
     'AGENTOS_BFF_OIDC_POST_LOGOUT_URI',
     problems,
   );
+  const internalIssuer = parseAbsoluteUrl(
+    read(source, 'AGENTOS_BFF_OIDC_INTERNAL_ISSUER'),
+    'AGENTOS_BFF_OIDC_INTERNAL_ISSUER',
+    problems,
+  );
   const allowInsecure = parseBoolean(
     read(source, 'AGENTOS_BFF_OIDC_ALLOW_INSECURE'),
     'AGENTOS_BFF_OIDC_ALLOW_INSECURE',
@@ -346,6 +359,12 @@ function parseOidc(
         'bật tường minh (chỉ cho Keycloak trong cụm) hoặc chuyển sang https',
     );
   }
+  if (internalIssuer !== undefined && internalIssuer.startsWith('http://') && !allowInsecure) {
+    problems.push(
+      'AGENTOS_BFF_OIDC_INTERNAL_ISSUER dùng http:// nhưng AGENTOS_BFF_OIDC_ALLOW_INSECURE chưa bật — ' +
+        'bật tường minh (chỉ cho Keycloak trong cụm) hoặc chuyển sang https',
+    );
+  }
   if (environment === 'production' && allowInsecure && issuer !== undefined && issuer.startsWith('http://')) {
     // Cho phép, nhưng phải là quyết định thấy được: in cảnh báo ở boot là việc
     // của caller; ở đây chỉ KHÔNG chặn (Keycloak in-cluster là HTTP thuần).
@@ -360,6 +379,7 @@ function parseOidc(
     postLogoutRedirectUri: postLogout ?? '',
     scope: read(source, 'AGENTOS_BFF_OIDC_SCOPE') ?? CONFIG_DEFAULTS.oidcScope,
     allowInsecure,
+    internalIssuer: internalIssuer?.replace(/\/+$/, ''),
   };
 }
 
