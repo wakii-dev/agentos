@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import re
 
-from .config import KEYCLOAK_AUDIENCE
+from .config import DEV_AUTH, KEYCLOAK_AUDIENCE
+
+#: Issuer of the HS256 dev token minted by ``auth.make_dev_token``.
+_DEV_ISSUER = "agentos-dev"
 
 
 # ── Role + tenant-claim extraction (own-realm + shared ain-* realm ready) ─────
@@ -42,22 +45,39 @@ def _extract_roles(claims: dict) -> list[str]:
 _CHAIN_GROUP_PREFIX = "/chains/"
 
 
-def _derive_chain(claims: dict) -> str | None:
-    """Resolve the tenant (chain) — a HARD isolation boundary, server-authoritative,
-    FAIL-CLOSED. Order: an explicit ``chain`` claim (dev token / attribute mapper on
-    the legacy realm) wins; otherwise membership of EXACTLY ONE ``/chains/<name>``
-    group (shared ain-* realm). Zero or more-than-one chain → ``None`` (deny). There
-    is NEVER a default tenant."""
-    direct = claims.get("chain")
-    if isinstance(direct, str) and direct.strip():
-        return direct.strip()
+def _is_dev_token(claims: dict) -> bool:
+    """A dev token is honoured as such ONLY while DEV_AUTH is on (prod forces it off)."""
+    return bool(DEV_AUTH) and claims.get("iss") == _DEV_ISSUER
+
+
+def _chain_groups(claims: dict) -> set[str]:
     chains: set[str] = set()
     for g in claims.get("groups") or []:
         if isinstance(g, str) and g.startswith(_CHAIN_GROUP_PREFIX):
             tail = g[len(_CHAIN_GROUP_PREFIX):].strip("/").split("/")[0]
             if tail:
                 chains.add(tail)
-    return next(iter(chains)) if len(chains) == 1 else None
+    return chains
+
+
+def _derive_chain(claims: dict) -> str | None:
+    """Resolve the tenant (chain) — a HARD isolation boundary, server-authoritative,
+    FAIL-CLOSED; there is NEVER a default tenant (TD-0628, mirrors v2 ``auth.py``).
+
+    * HUMAN token: ONLY membership of EXACTLY ONE ``/chains/<name>`` group. The
+      ``chain`` claim is IGNORED — it comes from a user attribute, and a user (or a
+      brokered IdP) that can write its own attributes must not pick its tenant.
+    * SERVICE token / dev token (DEV_AUTH on): the server-set ``chain`` claim wins,
+      else exactly one chain group.
+
+    Zero or more-than-one chain group → ``None`` (``tenant_of`` then 403s)."""
+    groups = _chain_groups(claims)
+    from_group = next(iter(groups)) if len(groups) == 1 else None
+    if _principal_kind(claims)[0] == "service" or _is_dev_token(claims):
+        direct = claims.get("chain")
+        if isinstance(direct, str) and direct.strip():
+            return direct.strip()
+    return from_group
 
 
 def _extract_departments(claims: dict) -> list[str]:

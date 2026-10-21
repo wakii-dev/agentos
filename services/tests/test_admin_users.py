@@ -39,6 +39,14 @@ class FakeAdminClient:
         self.users: dict[str, dict] = {}
         # Realm role catalog → RoleRep (id from name; deterministic).
         self._role_ids: dict[str, str] = {}
+        # Realm group catalog (path → GroupRep) + direct memberships (uid → {gid}).
+        self.groups: dict[str, dict] = {
+            path: {"id": f"gid-{path.strip('/').replace('/', '-')}", "name": path.rsplit("/", 1)[-1],
+                   "path": path}
+            for path in ("/chains", "/chains/fptshop", "/chains/long_chau",
+                         "/chains/fptshop/hq", "/finance.operator")
+        }
+        self.members: dict[str, set[str]] = {}
         self.seed()
 
     # ── seeding helpers ─────────────────────────────────────────────────────
@@ -127,6 +135,25 @@ class FakeAdminClient:
         names = {r["name"] for r in roles}
         self.users[uid]["_roles"] = [
             n for n in self.users[uid]["_roles"] if n not in names]
+
+    # groups (Keycloak: /group-by-path, /users/{id}/groups)
+    def get_group_by_path(self, path):
+        return self.groups.get(path)
+
+    def _group(self, gid):
+        return next(g for g in self.groups.values() if g["id"] == gid)
+
+    def get_user_groups(self, uid):
+        return [dict(self._group(gid)) for gid in sorted(self.members.get(uid, set()))]
+
+    def add_user_to_group(self, uid, gid):
+        self.members.setdefault(uid, set()).add(gid)
+
+    def remove_user_from_group(self, uid, gid):
+        self.members.get(uid, set()).discard(gid)
+
+    def group_paths(self, uid):
+        return sorted(self._group(gid)["path"] for gid in self.members.get(uid, set()))
 
 
 @pytest.fixture

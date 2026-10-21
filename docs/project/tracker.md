@@ -166,6 +166,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **SSO v3 (`v3-sso-login`) xong trên kind**: tenant người dùng chỉ từ group `/chains/*` (TD-0628 Done), nút SSO + `kc_idp_hint` qua BFF, trang "chưa gán đơn vị", đăng xuất SSO, panel admin "Đăng nhập SSO", Cowork. `make e2e-sso` 10/10 ×3, 10 lane kind xanh; review Pass 1: 0 P0/P1, vá 1 P2 (`next` redirect) + 1 P3; ghi TD-0629…0638. Còn: B thử SSO thật trên CI sau merge | `v3-sso-login-s3-done.md` · `v3-sso-login-review.md` |
+| 2026-10-21 | **CI vòng 3**: danh sách DevOps/IT chuẩn bị cho SSO (S-1…S-4; phần SSO của realm đã sẵn từ v2) và agentgateway (M-1…M-5) | `ci-v3-bringup-fixes.md` §Round 3 |
 | 2026-10-21 | **Đợt qua đêm xong** (spec `overnight-debt-burndown`, T-1…T-6 ✅): sổ nợ Done 180 → 429, Open ~370 → 116 (P1 11); toàn bộ lane kind xanh trừ 1 ca teach chập chờn có sẵn (TD-0623); KB 0.733 → 0.767; intent 1.000 / false-run 0 | `overnight-debt-burndown-report.md` · MR !8 |
 | 2026-10-21 | **S4 senior review** đợt qua đêm: 0 P0/P1; vá 2 P2 (TableRef ngoài tenant ở run start, khoá throttle băm) + 2 P3; ghi TD-0624…0627 | pytest 802 · vitest 632 · bff 144 · gateway 80 |
 | 2026-10-21 | **S3 kind**: golden2 50/50 · teach_byot · device1 · device2 60/60 · device_recon 25/25 · parity · kb 15/15 · intent 1.000 / false-run 0 · KB strict 0.733→0.767, trích dẫn 1.000, 0 leak · guard held-out recall 100% · pgvector 0.8.7. Teach 1 ca chập chờn có sẵn (TD-0623) | `overnight-debt-burndown-s3-done.md` |

@@ -10,7 +10,7 @@
   "sslRequired": "external",
   "attributes": {
     "frontendUrl": "http://keycloak.test",
-    "kc.user.profile.config": "{\"unmanagedAttributePolicy\":\"ENABLED\"}"
+    "kc.user.profile.config": "{\"unmanagedAttributePolicy\":\"ADMIN_EDIT\"}"
   },
   "defaultRole": {
     "name": "default-roles-ho-agentops",
