@@ -234,15 +234,15 @@
   <h2>Tasks</h2>
   <section class="card"><table>
     <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
-    <tr><td>T-1</td><td>R-9 hợp đồng MCP server + bộ kiểm tra trên mock</td><td>M</td><td>—</td><td>⬜</td></tr>
-    <tr><td>T-2</td><td>R-1 skill ↔ MCP (vùng A) + dựng lại workflow nghỉ phép</td><td>M</td><td>—</td><td>⬜</td></tr>
-    <tr><td>T-3</td><td>R-2 + R-3 hub: đăng ký, làm mới tool, giao thức MCP</td><td>M</td><td>—</td><td>⬜</td></tr>
-    <tr><td>T-4</td><td>R-4 Dạy việc đề xuất bước MCP</td><td>M</td><td>T-2, T-3</td><td>⬜</td></tr>
-    <tr><td>T-5</td><td>R-5 cổng duyệt khi kích hoạt</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+    <tr><td>T-1</td><td>R-9 hợp đồng MCP server + bộ kiểm tra trên mock</td><td>M</td><td>—</td><td>✅ 2026-10-21 — checker 36 test; qua cổng kind: example-hr 20 PASS/0 FAIL, inside 0 FAIL</td></tr>
+    <tr><td>T-2</td><td>R-1 skill ↔ MCP (vùng A) + dựng lại workflow nghỉ phép</td><td>M</td><td>—</td><td>✅ 2026-10-21 — Golden 2 49/49 qua agentgateway (H100)</td></tr>
+    <tr><td>T-3</td><td>R-2 + R-3 hub: đăng ký, làm mới tool, giao thức MCP</td><td>M</td><td>—</td><td>✅ 2026-10-21 — lane mcp_admin 6/6 (làm mới danh mục qua cổng)</td></tr>
+    <tr><td>T-4</td><td>R-4 Dạy việc đề xuất bước MCP</td><td>M</td><td>T-2, T-3</td><td>✅ 2026-10-21 — lane mcp_onboarding T-1…T-4</td></tr>
+    <tr><td>T-5</td><td>R-5 cổng duyệt khi kích hoạt</td><td>M</td><td>T-2</td><td>✅ 2026-10-21 — N-1 422 ERR_MCP_APPROVAL_REQUIRED; duyệt chặn bước ghi được build có guard</td></tr>
     <tr><td>T-6</td><td>R-6 BYOT với SSO công ty (cùng bên Inside)</td><td>M + B</td><td>OQ-1</td><td>⬜</td></tr>
-    <tr><td>T-7</td><td>R-7 chat gọi tool · R-8 bản ghi cho action</td><td>M</td><td>T-2</td><td>⬜</td></tr>
-    <tr><td>T-9</td><td>R-11 agentgateway (chart kind + CI) · R-12 UI "Kết nối hệ thống" · R-10 skeleton <code>agentos-mcps</code></td><td>M + DevOps</td><td>T-3</td><td>⬜</td></tr>
-    <tr><td>T-8</td><td>E2E: dạy "Onboarding nhân sự mới" bằng chat trên mock ⇒ chạy ⇒ golden</td><td>M</td><td>T-1…T-7</td><td>⬜</td></tr>
+    <tr><td>T-7</td><td>R-7 chat gọi tool · R-8 bản ghi cho action</td><td>M</td><td>T-2</td><td>✅ kind (R-7 intent_chat gate PASS; R-8 bản ghi gửi biểu mẫu chạy trên host giả lập) · máy thật chờ OQ-R8-1, lane trình duyệt thật TD-0651</td></tr>
+    <tr><td>T-9</td><td>R-11 agentgateway (chart kind + CI) · R-12 UI "Kết nối hệ thống" · R-10 skeleton <code>agentos-mcps</code></td><td>M + DevOps</td><td>T-3</td><td>✅ kind (chart gateway, UI admin, skeleton + conformance) · CI chờ DevOps (runbook)</td></tr>
+    <tr><td>T-8</td><td>E2E: dạy "Onboarding nhân sự mới" bằng chat trên mock ⇒ chạy ⇒ golden</td><td>M</td><td>T-1…T-7</td><td>🟡 28/29 — G-1 notify_0 là noop có sẵn trên ci (TD-0662)</td></tr>
   </table></section>
 
   <h2>Verification</h2>
