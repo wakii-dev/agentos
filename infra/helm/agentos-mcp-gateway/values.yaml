@@ -1,0 +1,42 @@
+# agentos-mcp-gateway — BASE values (no environment endpoints; ADR-0069 naming).
+#
+# Everything environment-specific (issuer, JWKS, targets, RBAC rules, OTel host)
+# lives in an overlay: values-local.yaml for kind, env.ci for CI (rules §5.10).
+# templates/guard.yaml refuses to render without a strict JWT policy + RBAC rules.
+agentgateway-standalone:
+  fullnameOverride: agentos-mcp-gateway
+  replicaCount: 1
+  image:
+    registry: cr.agentgateway.dev
+    repository: agentgateway
+    tag: v1.6.0
+  # Config is static (ConfigMap). The R-12 admin UI edits AgentOS's catalog
+  # (labels / allow-lists), not the gateway; target/RBAC changes are a values change.
+  mode: readonly
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532   # the image's own non-root uid (docker inspect, v1.6.0)
+    seccompProfile: { type: RuntimeDefault }
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  gateway:
+    service:
+      # In-cluster only: AgentOS (api/worker) is the only caller. No Ingress, no
+      # LoadBalancer. The admin UI (:15000) is never put on a Service.
+      type: ClusterIP
+      ports:
+        - { name: http, port: 80, targetPort: 4000, protocol: TCP }
+  config:
+    mcp:
+      port: 4000
+      # MCP 2026-07-28 is stateless; the gateway still negotiates down for older peers.
+      statefulMode: stateless
+      # Tool names are ALWAYS `<target>_<tool>` so the mapping to the catalog key
+      # `mcp:<target>.<tool>` does not change when a backend has a single target.
+      prefixMode: always
+      policies:
+        jwtAuth:
+          mode: strict
+        # mcpAuthorization.rules — set by the overlay (guard.yaml requires them).
+      targets: []

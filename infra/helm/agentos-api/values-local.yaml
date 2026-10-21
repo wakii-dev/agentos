@@ -68,6 +68,11 @@ env:
   # Kind endpoints moved here from values.yaml (TD-0358): the base chart names none.
   REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
   AGENTOS_REDIS_PUBSUB_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # ── MCP gateway (spec mcp-enablement R-3/R-11): the ONE MCP endpoint ──────
+  # infra/helm/agentos-mcp-gateway. The wire path stays `legacy_http` (code
+  # default) until the migration flips AGENTOS_MCP_TRANSPORT=gateway; the URL is
+  # needed now for the admin catalog refresh (POST /admin/mcp/refresh).
+  AGENTOS_MCP_GATEWAY_URL: "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
   # CORS + the OIDC redirect target: this cluster is reached on the ingress
   # hostPort 8443, so the origin carries the port (v2 is the one on :443).
   AGENTOS_CORS_ALLOWED_ORIGINS: "https://agentos.test:8443"

@@ -52,6 +52,11 @@ env:
   # Kind endpoints moved here from values.yaml (TD-0358): the base chart names none.
   REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
   AGENTOS_REDIS_PUBSUB_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # ── MCP gateway (spec mcp-enablement R-3/R-11): the ONE MCP endpoint ──────
+  # infra/helm/agentos-mcp-gateway. The wire path stays `legacy_http` (code
+  # default) until the migration flips AGENTOS_MCP_TRANSPORT=gateway; the URL is
+  # needed now for the admin catalog refresh (POST /admin/mcp/refresh).
+  AGENTOS_MCP_GATEWAY_URL: "http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp"
   # ── Presigned object-store host: the kind ingress, WITH its hostPort ───────
   # Byte-identical to infra/helm/agentos-api/values-local.yaml on purpose, and
   # this is the copy that actually matters for a machine step: the WORKER mints
