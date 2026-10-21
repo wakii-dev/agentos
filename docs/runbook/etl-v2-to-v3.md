@@ -167,9 +167,20 @@ What the flags mean in practice:
 - **`--retire-missing`** (OQ-10) — a row migrated earlier whose v2 source row is now gone is
   set to `status = 'archived'`. **Never `DELETE`.** Without the flag such rows block
   certification (`missing in v2` column of the reconciliation). An entity with no
-  soft-delete column (`kb_chunk`, `kb_document_audience`, …) stays a blocker either way:
+  soft-delete column (`kb_section`, `kb_document_audience`, …) stays a blocker either way:
   resolve it by hand (usually: re-run after the document is re-ingested in v2, or archive
   the parent document). A row that merely left the 90-day window is **not** missing.
+- **Soft-retire for rows v2 rebuilds (AD-S4-3, AD-S4-5).** `kb_chunk`, `kb_section`,
+  `kb_document_audience`, `kb_intent_example`, `kb_faq_variant`, `kb_table_row` and
+  `kb_applicability` have `status active|archived`; `kb_conflict.status` also admits
+  `archived`. `--retire-missing` archives a migrated row whose v2 source is gone. Only rows
+  in `etl_id_map` are touched (never v3-native ones), and nothing is deleted. Archived rows
+  are never served: every reader composes `kb_acl_predicates.row_active` / `conflict_live`.
+  A contract test (`test_kb_retire_status`) fails when a new reader does not, unless it is
+  an allowlisted maintenance reader. v3's own writers re-activate a row they assert again
+  (`kb_lifecycle_sql` upserts, `intent_seed`, `faq_derived`). Every KB entity either
+  declares `retire` or `append_only="<why no row vanishes>"` (`test_etl_v2_plan`). A row
+  of an append-only entity that vanishes anyway stays a reported blocker.
 
 Exit codes: `0` certifiable · `1` mismatch or refusal (report still written) · `2` bad
 configuration.
@@ -179,7 +190,8 @@ configuration.
 wave diffs against. Check in order: `verdict` → the reconciliation table (row count +
 checksum per entity) → `status_distribution` (did a vocabulary shift?) →
 `source_columns_absent` (did the source lose a column?) → `adopted_v3_rows` (v3 rows taken
-over by natural key, §7) → `new_ids` (v2 rows that got a new v3 id this pass; `0` on a
+over by natural key, §7) → `succeeded_vanished_v2_ids` (v3 rows re-pointed to the v2 row
+that replaced a deleted one after a re-ingest, §7) → `new_ids` (v2 rows that got a new v3 id this pass; `0` on a
 repeat pass) → `unresolved_refs_set_null` (soft references whose target was never
 migrated, §7) → `coverage` (what is NOT moved, by decision) → `objects`.
 
@@ -271,7 +283,7 @@ The job refuses to invent data. These are owned elsewhere and must be done per w
 | `the ETL would silently drop v2 data — refusing to start (R-25)` | v2 has a column/table the plan neither moves nor explains | map it, or add it to `dropped_columns` / `NOT_MIGRATED` with a reason B signs |
 | `source KB data belongs to tenant(s) v3 does not serve (R-29)` | tenant row or `/chains/<tenant>` group missing | create the tenant (Admin → Tenants) and its group, or get a `TENANT_MERGE` mapping approved |
 | `… share their [...] with a v3 row that has a different id` | a row migrated earlier now has a natural key a v3-native row took since | decide which row survives; retire the other (§7 "Ids") |
-| `… which an earlier pass migrated from a different v2 row` | v2 renamed one row and reused its key for a new one | resolve the duplicate in v2, or retire the v3 row |
+| `… still exist in v2 WITH THE SAME key (a true duplicate)` | two live v2 rows translate to one natural key (e.g. the same slug in `frt` and `ho` after the tenant merge), one of them migrated earlier | resolve the duplicate in v2, or retire the v3 row (renames, permutations and vanished owners resolve automatically, §7 "Ids") |
 | `… references kb_x v2 id(s) that were never migrated` | a FK target is outside this pass | run its group in the same pass; never edit `etl_id_map` by hand |
 | `ETL plan cannot remap ids consistently` | a v3 FK to a remapped table is not in the plan's `id_refs`, or a target runs later | fix the plan (code), never the data |
 | `N migrated row(s) no longer exist in v2 and are still live in v3` | v2 deleted rows after a pass | `--retire-missing`, or by hand when there is no soft-delete column |
@@ -290,6 +302,44 @@ Every KB entity with its own id goes through `etl_id_map(entity, src_id, dst_id)
   kept unless v3 already uses one, then a fresh `<prefix>_<hex>` is minted.
 - **later passes** — the same v2 id is looked up, so a repeat pass writes nothing and
   allocates nothing.
+- **natural key is the identity** (entities with `unique_keys`: sections, chunks,
+  categories, entities …). v2 ids are not stable: re-ingest hard-deletes child rows and
+  re-creates them under new ids, and re-derivation reuses ids for different rows. Each
+  row lands on the v3 row that holds its natural key, and `etl_id_map` is re-pointed in
+  the same transaction:
+  - the previous v2 owner is **gone** from v2 → succession (`succeeded_vanished_v2_ids`);
+  - the previous owner is **live but now carries another key** (rename, swap, cycle) → it
+    gives the row up and is resolved by its own key, or gets a new row
+    (`rekeyed_by_natural_key`);
+  - the previous owner is **live with the same key** → a true duplicate, the pass stops
+    (`… still exist in v2 WITH THE SAME key`).
+  A v3 row left without any v2 owner gets an `etl-orphaned:<id>` mapping, is reported
+  missing at source and is archived by `--retire-missing`. Downstream references follow
+  the new map. In an `--incremental` pass, every entity that references a re-keyed entity
+  is re-read in full (e.g. `kb_fact`/`kb_relation` after `kb_entity`). A dry run reports
+  the same counts without writing the map (`services/runtime/etl_v2/succession.py`).
+- **reference to a row gone from v2** — v2 keeps soft references without FKs and
+  hard-deletes parents (e.g. `kb_applicability` → `table:<id>` after the tables were
+  re-created). A reference that cannot be NULLed and whose target id no longer exists in
+  the whole v2 table is counted in `dangling_in_source_skipped` (per column) and its row is
+  skipped. The writer, the reconciliation (`dangling_in_source`) and verify skip the same
+  rows, so it is never a mismatch. A target that still exists in v2 but was not migrated
+  stops the pass (`MissingParentError`), as before.
+- **vectors after the pass** — run `reembed --check`, then `reembed --table <t>` for every
+  table it flags, then verify. On local real data (2026-10-22) this rebuilt:
+  - `kb_intent_example.embedding_folded`: a v3-only column, so v2 rows arrive NULL;
+  - 64 served chunks whose v2 vectors do not match the v3 text contract: 14 embedded
+    body-only before the breadcrumb composer, and 50 on the v2 probe docs "Re-ingest
+    probe" / "Quy dinh dinh muc (trace)" with non-e5 vectors (cos ≈ 0);
+  - v3-native demo chunks embedded body-only by an older ingest.
+  The check never samples, counts or rebuilds archived rows.
+- **dry run = write run** — a dry run gives a placeholder id only to a v2 row the same pass
+  actually read, so it fails wherever the write pass would. A write pass that stops
+  mid-way still writes its report, with `aborted: {entity, error, detail}`; the console
+  error ends with the report path.
+- **dry run lists every collision** — a dry run does not stop at the first natural-key
+  collision: it finishes all entities, writes the report, then fails once with every
+  collision (all entities, all batches). A write pass still stops at the first one.
 - **references** are rewritten through the target's map: plain ids, `(subject_kind,
   subject_id)` pairs, `"document:<id>"` conflict subjects (re-sorted after the rewrite) and
   `kb_message.citations[].{chunk_id,document_id,faq_id}`. A FK target that was never migrated
@@ -382,7 +432,11 @@ python scripts/etl/verify_kb_migration.py
 
 **What "verify" checks** (exit `1` on any failure, report JSON in `AGENTOS_ETL_REPORT_DIR`):
 per-entity v2 vs v3 counts + checksum · every v2 object of a migrated row present in v3
-(fails closed when the object stores are not configured) · `kb_chunk.embedding IS NULL = 0`
+(fails closed when the object stores are not configured) · no NULL vector on any SERVED
+row of `kb_chunk`, `kb_faq`, `kb_intent_example` (both columns) and `kb_faq_variant`. This
+is the same `eligible` rule `reembed --check` uses: rejected FAQs and ETL-archived rows
+are excluded. The remedy is printed per table: `python -m
+services.runtime.knowledge.reembed --table <t>`
 and `kb_faq` NULL embeddings = rejected count · every `ready` document and every published
 FAQ's source document visible through `kb_document_audience` · 20 random rows per entity
 re-read from v2 and compared column by column (differences are named by column, never
