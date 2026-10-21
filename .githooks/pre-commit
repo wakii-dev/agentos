@@ -23,6 +23,9 @@
 #   F. ERRORS  — structured error-contract baseline (no new raw render risks).
 #   G. CONTRACT— contracts/ staged → `make contracts-check` (generated clients
 #                must not drift from the schemas in the same commit).
+#   H. STATUS  — scripts/check-status-sync.sh: product code staged ⇒ the status
+#                board (docs/project/tracker.md, dated today) is staged too, and
+#                every generated status page ships with its source (rules §1.10).
 #
 # Install: git config core.hooksPath .githooks   (run `bash scripts/install-pre-commit.sh`)
 # Bypass once: git commit --no-verify  — STRONGLY discouraged; the secret scan
@@ -221,6 +224,12 @@ if [ -n "$STAGED_CONTRACTS" ]; then
   fi
 else
   ok "[G] No contracts/ changes staged — codegen drift check skipped."
+fi
+
+# ── H. Status board in sync (rules §1 step 10) ───────────────────────────────
+bold "[H] status board sync (scripts/check-status-sync.sh)"
+if ! bash scripts/check-status-sync.sh; then
+  FAIL=1
 fi
 
 echo ""
