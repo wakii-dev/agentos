@@ -102,6 +102,12 @@ env:
   LLM_BASE_URL_GUARD: "http://10.206.137.95:8090/v1"
   LLM_MODEL_GUARD: "google/gemma-4-E4B-it"
   LLM_EXTRA_BODY_GUARD: '{"reasoning_effort":"none"}'
+  # Heavy tier on H100 too (same as CI env.ci); without it the code default is Anthropic
+  # (an external provider), which B ruled out on 2026-10-21.
+  LLM_PROVIDER_HEAVY: "openai_compat"
+  LLM_BASE_URL_HEAVY: "http://10.206.137.95:8090/v1"
+  LLM_MODEL_HEAVY: "google/gemma-4-26B-A4B-it"
+  LLM_EXTRA_BODY_HEAVY: '{"reasoning_effort":"none"}'
   # ── Decision tier (ADR-0049/ADR-0063) ──────────────────────────────────────
   # Same keys and same reasoning as infra/helm/agentos-api/values-local.yaml (read the
   # longer note there). Set HERE TOO for the same reason the other tiers are: the worker
