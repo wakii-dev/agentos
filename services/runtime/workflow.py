@@ -279,7 +279,6 @@ async def load_workflow_def(workflow_def_id: str) -> dict:
     from services.api.config import get_parallel_frontier_enabled
 
     parallel_frontier_enabled = get_parallel_frontier_enabled()
-
     # 1. Canonical source: the PINNED version row, else the live workflows row.
     from .store import Store
     from .workflow_versions.runtime_load import definition_for_activity
@@ -289,7 +288,8 @@ async def load_workflow_def(workflow_def_id: str) -> dict:
         defn.setdefault("id", workflow_def_id)
         defn["_fetch_task_queue"] = fetch_task_queue
         defn["_parallel_frontier_enabled"] = parallel_frontier_enabled
-        return defn
+        from .workflow_param_sets_store import expand_maps_for_run  # R-7: rows → map children
+        return expand_maps_for_run(Store(), defn)
 
     # 2. Fallback: static templates on disk (legacy / seed data not yet in DB)
     tpl_dir = Path("/app/templates")

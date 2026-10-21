@@ -35,6 +35,7 @@ from ..runtime.devices import (
     jobs as jobs_module,
     policy_pack as policy_module,
     registry as registry_module,
+    runless_results,
     write_approvals_store as write_store,
 )
 from ._devices_shapes import audit
@@ -360,6 +361,9 @@ async def report_job(
                            "degrade_reason": body.degrade_reason,
                            "policy_version": body.policy_version,
                            "decision_hash": body.decision_hash})
+            # A run-less job (test replay, login check) settles its evidence row in
+            # THIS transaction; its notices go out after commit (below).
+            followups = runless_results.settle(store, connection, job)
     except jobs_module.DuplicateReport:
         # M5: already applied. Not an error — the gateway still acks the host.
         return {"accepted": False, "duplicate": True}
@@ -367,6 +371,7 @@ async def report_job(
         logger.warning("edge job report refused job=%s: %s", job_id, exc)
         return {"accepted": False, "error": getattr(exc, "reason", "invalid")}
 
+    await runless_results.follow_up(store, followups)
     _publish_job_event(job)
     return {"accepted": True, "job": jobs_module.to_wire(job)}
 

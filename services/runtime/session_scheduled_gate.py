@@ -16,12 +16,23 @@ record carries the same typed rows the HTTP lanes put in their problem body.
 
 Bounded module (not inlined in ``workflow.py``) so the already-oversized workflow owner
 does not grow, and so the scheduled lane cannot drift from the shared gate.
+
+Device branch (spec teach-recorded-workflow-e2e R-13 / R-20c / D-11). A machine step's
+login lives in the person's own browser, not in the vault, so this gate cannot SEE it;
+instead it CHECKS it on the machine: :func:`probe_upcoming_firings` (called by the
+device housekeeping loop) queues a ``session_probe`` per (machine, origin, profile) once
+a firing is within the lead time (tenant data, default 30 min), and the firing itself
+re-asserts the same probes (:func:`assert_device_sessions_checked`, idempotent through
+the per-firing unique index). A dead login notifies once and opens the sign-in page;
+the device branch never refuses a firing — the run parks ``awaiting_login`` on the
+machine step instead (BYOT O-5), bounded by the login wait.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .redis_keys import SCHEDULED_ALERT_SUPPRESSION_TTL_S, scheduled_alert_suppression_key
@@ -132,6 +143,97 @@ def _alert_label(definition: Any, workflow_def_id: str) -> str:
     return workflow_def_id
 
 
+_DEVICE_PHASE = "scheduled_device_probe"
+
+
+def _schedule_rows(store: Any, *, workflow_id: str | None = None) -> list[dict]:
+    sql = ("SELECT id, tenant_id, workflow_id, COALESCE(NULLIF(cron, ''), cron_expression) "
+           "AS cron, timezone, created_by FROM workflow_schedules "
+           "WHERE enabled AND status = 'active'")
+    params: tuple = ()
+    if workflow_id:
+        sql += " AND workflow_id = ? ORDER BY id LIMIT 1"
+        params = (workflow_id,)
+    with store._conn() as connection:  # noqa: SLF001
+        return [dict(r) for r in store._fetchall(connection, sql, params)]  # noqa: SLF001
+
+
+def _firing(row: dict, now: datetime, *, upcoming: bool) -> datetime | None:
+    """The schedule's next firing (``upcoming``) or the one just due, tz-aware."""
+    from zoneinfo import ZoneInfo
+
+    from croniter import croniter
+
+    cron = str(row.get("cron") or "").strip()
+    if not cron or not croniter.is_valid(cron):
+        return None
+    local = now.astimezone(ZoneInfo(str(row.get("timezone") or "Asia/Ho_Chi_Minh")))
+    if upcoming:
+        return croniter(cron, local).get_next(datetime)
+    return croniter(cron, local + timedelta(seconds=60)).get_prev(datetime)
+
+
+def _probe_firing(store: Any, row: dict, firing_at: datetime) -> list[str]:
+    """Queue the probes of one firing; returns the offline probe ids to notify."""
+    from .devices import session_probe
+
+    lead_s = session_probe.lead_minutes(store, row["tenant_id"]) * 60
+    try:
+        with store._conn() as connection:  # noqa: SLF001
+            items = session_probe.create_probes(
+                store, connection, tenant_id=row["tenant_id"], owner_sub=row["created_by"],
+                workflow_id=row["workflow_id"], firing_at=firing_at, queue_offline=True,
+                job_timeout_s=max(300, lead_s))
+    except session_probe.ProbeError as exc:
+        logger.warning("device probe skipped for %s: %s", row["workflow_id"], exc)
+        record_error(_DEVICE_PHASE, "no_machine")
+        return []
+    return [i["probe_id"] for i in items if i["result"] == "offline" and not i["notified_at"]]
+
+
+def probe_upcoming_firings(store: Any, *, now: datetime | None = None) -> int:
+    """Check machine logins of every firing now within its tenant's lead time. SYNC
+    (call it from a worker thread); returns how many probe rows this pass touched."""
+    from .devices import login_notice, session_probe
+
+    now = now or datetime.now(timezone.utc)
+    notify: list[str] = []
+    touched = 0
+    for row in _schedule_rows(store):
+        if not row.get("created_by"):
+            continue
+        firing_at = _firing(row, now, upcoming=True)
+        lead = timedelta(minutes=session_probe.lead_minutes(store, row["tenant_id"]))
+        if firing_at is None or firing_at - now > lead:
+            continue
+        offline = _probe_firing(store, row, firing_at)
+        notify.extend(offline)
+        touched += 1
+    for probe_id in notify:
+        asyncio.run(login_notice.notify_probe(store, probe_id))
+    return touched
+
+
+async def assert_device_sessions_checked(store: Any, *, workflow_def_id: str) -> None:
+    """At the firing: make sure this firing's machine logins were checked (the lead-time
+    pass may not have run). Never refuses the firing — see the module docstring."""
+    from .devices import login_notice
+
+    try:
+        rows = await asyncio.to_thread(_schedule_rows, store, workflow_id=workflow_def_id)
+        row = rows[0] if rows else None
+        firing_at = _firing(row, datetime.now(timezone.utc), upcoming=False) if row else None
+        if row is None or firing_at is None or not row.get("created_by"):
+            return
+        offline = await asyncio.to_thread(_probe_firing, store, row, firing_at)
+        for probe_id in offline:
+            await login_notice.notify_probe(store, probe_id)
+    except Exception as exc:  # noqa: BLE001 — an early warning must never block the firing
+        logger.warning("device session check at firing failed (wf=%s): %s",
+                       workflow_def_id, exc)
+        record_error(_DEVICE_PHASE, type(exc).__name__)
+
+
 async def assert_scheduled_sessions_live(
     store: Any,
     definition: Any,
@@ -153,6 +255,7 @@ async def assert_scheduled_sessions_live(
 
     from .session_run_gate import GateLane, evaluate_session_gate, required_session_keys
 
+    await assert_device_sessions_checked(store, workflow_def_id=workflow_def_id)
     keys = required_session_keys(store, run_inputs, definition, tenant_id=tenant_id)
     keys |= {k for k in (extra_keys or ()) if k}
     if not keys:
@@ -218,4 +321,5 @@ async def assert_scheduled_sessions_live(
     )
 
 
-__all__ = ["assert_scheduled_sessions_live"]
+__all__ = ["assert_device_sessions_checked", "assert_scheduled_sessions_live",
+           "probe_upcoming_firings"]

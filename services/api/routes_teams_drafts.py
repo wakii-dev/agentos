@@ -13,7 +13,7 @@ import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .auth import Principal, current_principal, require_permission
 from ._teams_gates import _intake_structured_enabled_flag, _publish_gate_enabled
@@ -24,9 +24,13 @@ from ._teams_helpers import (
 )
 from .teams_draft_read_helpers import compute_skill_input_columns, uploaded_samples_projection
 from .routes_teams_draft_delete import delete_router
+from .routes_teach_events import bind_teach_door
+from .teams_session_store import DraftVersionStale
 
 logger = logging.getLogger("agentos.api.routes_teams")
-router = APIRouter(prefix="/teach", tags=["teach"])
+# ``bind_teach_door``: the ``X-AgentOS-Door`` of this request stamps the session
+# events its writes produce (spec teach-recorded-workflow-e2e D-13).
+router = APIRouter(prefix="/teach", tags=["teach"], dependencies=[Depends(bind_teach_door)])
 
 
 # ── 1b. Drafts: list / detail / meta / delete ───────────────────────────────
@@ -49,6 +53,7 @@ def _draft_summary(sess: dict) -> dict:
 async def list_drafts(
     page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=200),
     p: Principal = Depends(require_permission("teams.list")),
+    mine: int = Query(0, ge=0, le=1),
 ) -> dict:
     """R-03: the caller's own team drafts within their tenant, newest first.
 
@@ -61,7 +66,9 @@ async def list_drafts(
     offset = (page - 1) * page_size
     # Admin (platform.admin) sees ALL team drafts across every tenant + owner
     # (test/debug); a non-admin sees ONLY their own (tenant + owner scoped).
-    if p.is_admin:
+    # ``mine=1`` (Cowork "phiên của tôi", D-13) is the owner filter even for an admin.
+    # Compared to 1 (not truthiness): a direct call (the v2 facade) leaves the Query default.
+    if p.is_admin and mine != 1:
         rows, total = store.list_all(limit=page_size, offset=offset)
     else:
         rows, total = store.list_by_owner(tenant_id, p.username, limit=page_size, offset=offset)
@@ -207,6 +214,9 @@ async def get_draft(session_id: str, p: Principal = Depends(current_principal)) 
     """
     tenant_id = _get_tenant_id(p)
     store = _get_store()
+    # D-13: read the sync counters BEFORE the blob — the state handed back is then at
+    # least as new as ``last_event_seq`` (a replay from it may repeat, never skip).
+    sync = store.sync_state(session_id)
     sess = _require_session(session_id, tenant_id, store, actor=p.username, is_admin=p.is_admin)
     team_proposal = sess.get("team_proposal")
     # F-31 / bug 2.3: the badge ("Đề xuất") reads config_draft.recording_id while the
@@ -251,6 +261,9 @@ async def get_draft(session_id: str, p: Principal = Depends(current_principal)) 
         "name": sess.get("name"),
         "phase": sess.get("phase") or "recruit",
         "status": sess.get("status") or "draft",
+        # D-13: optimistic version for PATCH + the event seq this state already folds in.
+        "draft_version": sync[0] if sync else 0,
+        "last_event_seq": sync[1] if sync else 0,
         "analysis": analysis,
         "rule_coverage": rule_coverage,
         # R-1/R-4 (async analyze): lifecycle separate from draft ``status``. "failed" carries
@@ -304,6 +317,9 @@ class DraftMetaBody(BaseModel):
     # activate flow prefers it over analysis.domain_detected. Tenant comes from the
     # JWT (not this body) — the override is allowed user input, not a tenant claim.
     domain: str | None = None
+    # D-13: the version the client last read; stale ⇒ 409 ``draft_version_stale``.
+    # Omitted = accepted unchecked (pre-spec clients, last write wins).
+    draft_version: int | None = Field(default=None, ge=0)
 
 
 def _active_domain_slugs() -> set[str]:
@@ -355,9 +371,17 @@ async def patch_draft_meta(session_id: str, body: DraftMetaBody, p: Principal = 
             # Reject anything that is not an active domain slug — no free text.
             raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"domain": "unknown_domain"}})
         updates["domain_override"] = domain
-    if updates:
-        store.update(session_id, **updates)
-    return {"ok": True, "data": {"session_id": session_id, **updates}}
+    try:
+        if updates:
+            version = store.update(session_id, expect_tenant=tenant_id,
+                                   expect_version=body.draft_version, **updates)
+        else:
+            version = store.draft_version(session_id)
+            if body.draft_version is not None and body.draft_version != version:
+                raise DraftVersionStale(session_id)
+    except DraftVersionStale:
+        raise HTTPException(409, "draft_version_stale") from None
+    return {"ok": True, "data": {"session_id": session_id, "draft_version": version, **updates}}
 
 
 router.include_router(delete_router)

@@ -66,11 +66,12 @@ class _Plan:
 
 # ── the union itself ─────────────────────────────────────────────────────────
 
-def test_the_union_has_exactly_the_nine_documented_cards():
+def test_the_union_has_exactly_the_documented_cards():
+    # nine from the Golden-2 plan §2.3 + ``run_result`` (teach-recorded-workflow-e2e D-12)
     assert schema.CARD_KINDS == (
         "thinking", "citation", "clarify", "next_steps", "form", "confirm",
-        "run_status", "approval", "held")
-    assert len(schema.chat_card_schema()["oneOf"]) == 9
+        "run_status", "approval", "held", "run_result")
+    assert len(schema.chat_card_schema()["oneOf"]) == 10
 
 
 def test_every_card_is_closed_so_a_client_can_detect_the_unknown():
@@ -261,6 +262,31 @@ def test_an_unrenderable_field_type_degrades_to_text_instead_of_breaking_the_tur
         form_id="workflow:wf_x", turn_id="t", plan_hash="sha256:1",
         title="x", today=TODAY)
     assert card["fields"][0]["type"] == "text"
+
+
+
+def test_a_typed_recording_form_keeps_number_and_resolves_relative_defaults():
+    """S1-I: the inputs ``recording_params.workflow_inputs`` emits for a v2 schema must
+    build a valid card — ``number`` stays ``number`` (not narrowed to integer, which
+    dropped ``2.5``) and a ``{relative, format}`` default is resolved by CODE to an ISO
+    date (an object value made ``validate_card`` refuse the whole form)."""
+    from services.runtime import recording_params as rp
+
+    schema = {"schema_version": 2, "params": [
+        {"key": "rate", "label": "Tỷ lệ", "type": "number", "required": True,
+         "mode": "runtime", "default": 2.5, "min": 0.5, "max": 9.5},
+        {"key": "date_from", "label": "Từ ngày", "type": "date", "format": "dd/MM/yyyy",
+         "required": True, "mode": "relative", "default": {"relative": "M-1:SOM"}}]}
+    card = cards.form_from_definition(
+        {"inputs": rp.workflow_inputs(schema)}, form_id="workflow:wf_x", turn_id="t",
+        plan_hash="sha256:1", title="x", today=TODAY)
+    by_name = {f["name"]: f for f in card["fields"]}
+    assert by_name["rate"]["type"] == "number"
+    assert by_name["rate"]["value"] == 2.5 and by_name["rate"]["min"] == 0.5
+    first_of_last_month = TODAY.replace(day=1).replace(
+        month=TODAY.month - 1 if TODAY.month > 1 else 12,
+        year=TODAY.year if TODAY.month > 1 else TODAY.year - 1)
+    assert by_name["date_from"]["value"] == first_of_last_month.isoformat()
 
 
 # ── confirm / approval shape ─────────────────────────────────────────────────

@@ -50,10 +50,14 @@ RESERVED_RESULT_FIELDS: frozenset[str] = frozenset({
 
 
 class ReplayPayloadError(ValueError):
-    """The recording cannot be turned into a job. ``reason`` is a bounded code."""
+    """The recording cannot be turned into a job. ``reason`` is a bounded code;
+    ``key`` names the parameter for ``param_invalid`` / ``param_missing``."""
 
-    def __init__(self, reason: str, message: str) -> None:
+    def __init__(self, reason: str, message: str, *, key: str | None = None,
+                 detail: str | None = None) -> None:
         self.reason = reason
+        self.key = key
+        self.detail = detail
         super().__init__(message)
 
 
@@ -105,6 +109,28 @@ def _run_scalars(run_inputs: Any, keys: list[str]) -> dict[str, str]:
     return out
 
 
+def _typed_params(config: dict, supplied: dict[str, str]) -> dict[str, str]:
+    """Spec teach-recorded-workflow-e2e R-5: a ``schema_version`` 2 parameter schema is
+    checked by THE one validator (``recording_params.validate_params``) at send time —
+    a bad or missing value fails here, named, before anything reaches a laptop — and
+    rendered by the one formatter (``render_values``: ``format`` applied)."""
+    from ..recording_params import (
+        ParamInvalid, RecordingParamError, render_values, validate_params,
+    )
+
+    try:
+        typed = validate_params(config, dict(supplied))
+    except ParamInvalid as exc:
+        raise ReplayPayloadError(
+            exc.code if exc.code in ("param_invalid", "param_missing") else "param_invalid",
+            f"Tham số {exc.key!r} không hợp lệ ({exc.reason}).", key=exc.key,
+            detail=exc.reason) from exc
+    except RecordingParamError as exc:  # the stored schema itself is unreadable
+        raise ReplayPayloadError(
+            "recording_invalid", f"Schema tham số của bản ghi không hợp lệ: {exc}") from exc
+    return {**supplied, **render_values(config, typed)}
+
+
 def _resolve_params(config: Any, steps: list[dict], fixed: dict[str, str],
                     run_inputs: Any) -> tuple[dict[str, str], list[str]]:
     from ..ai.spec_inputs import extract_recording_param_formats
@@ -112,6 +138,14 @@ def _resolve_params(config: Any, steps: list[dict], fixed: dict[str, str],
 
     referenced = _referenced_keys(steps)
     supplied = {**_run_scalars(run_inputs, referenced), **fixed}
+    if isinstance(config, dict):  # schema_version 2 (typed, D-5)
+        resolved = _typed_params(config, supplied)
+        missing = [key for key in referenced if not str(resolved.get(key, "")).strip()]
+        if missing:
+            raise ReplayPayloadError(
+                "param_missing", "Bản ghi cần giá trị cho " + ", ".join(map(repr, missing)),
+                key=missing[0], detail="required")
+        return resolved, referenced
     try:
         resolved = (resolve_param_config(
             config, supplied, formats=extract_recording_param_formats(steps))
@@ -223,16 +257,41 @@ def replay_web_material(
     # Fixed params always travel (the host names the login with them); run values
     # only for the keys the recording uses.
     dynamic = {k: resolved[k] for k in (*referenced, *(fixed_params or {})) if k in resolved}
+    if isinstance(config, dict):  # typed schema: bound fields first (``bind.step_seq``)
+        from ..recording_params import apply_binds
+
+        steps = apply_binds(steps, config, resolved)
     material: dict[str, Any] = {
         "steps": _substituted(steps, resolved),
         "dynamic_params": dynamic,
         "origin": origin,
     }
+    if checks := account_checks(config, resolved):
+        material["account_checks"] = checks
     if expect_result:
         material["result_fields"] = result_fields
     return material
 
 
+def account_checks(config: Any, values: dict[str, Any]) -> list[dict]:
+    """R-8: every typed param with ``check: {step_seq, op}`` → what the host compares the
+    signed-in account against — read from that step's element BEFORE the step acts
+    (AD-S1G-4: nothing at or after it runs in the wrong account), ``op`` ∈
+    ``equals | contains`` after trim + whitespace collapse + NFC (case counts). ONE
+    builder for a test replay and a real run (a map row signs in by hand, so the run is
+    where the wrong-account download must be stopped). A legacy config has no checks."""
+    if not isinstance(config, dict):
+        return []
+    from ..recording_params import normalize_schema
+
+    out = []
+    for p in normalize_schema(config)["params"]:
+        check = p.get("check")
+        if isinstance(check, dict) and isinstance(check.get("step_seq"), int):
+            out.append({"key": p["key"], "step_seq": check["step_seq"],
+                        "op": check.get("op") or "equals",
+                        "expected": str(values.get(p["key"]) or "")})
+    return out
 
 
 def refusal(exc: ReplayPayloadError) -> Exception:

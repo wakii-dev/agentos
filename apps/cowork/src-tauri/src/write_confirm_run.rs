@@ -21,6 +21,7 @@ use crate::contracts::{EdgeJob, EdgeJobStatus};
 use crate::edge;
 use crate::http::CoreClient;
 use crate::jobs::{self, Outcome};
+use crate::profiles::ProfileSlot;
 use crate::runtime::{DeviceRuntime, JobReport};
 use crate::write_confirm::{self as wc, RefBinding, WriteConfirm};
 use crate::write_gate::PendingAsk;
@@ -35,6 +36,7 @@ pub async fn run(
     runtime: &DeviceRuntime,
     core: &CoreClient,
     job: &EdgeJob,
+    slot: &ProfileSlot,
     policy_version: Option<u64>,
     hash: Option<String>,
 ) -> JobReport {
@@ -64,13 +66,16 @@ pub async fn run(
     let level = jobs::job_request(job).level;
 
     // 1. Fill, stop in front of the commit step.
-    let mut body = jobs::browser_request_body(job);
+    let mut body = match crate::job_kinds::extension_body(job) {
+        Ok(body) => body,
+        Err(reason) => return degraded(reason),
+    };
     body.insert(
         "stop_before_seq".into(),
         serde_json::json!(confirm.before_seq),
     );
     let bridge = runtime.bridge();
-    let answer = match bridge.request("replay.start", body).await {
+    let answer = match bridge.request_in(slot, "replay.start", body).await {
         Ok(answer) => answer,
         Err(err) => return browser_job::unreachable_report(job, &err, policy_version, hash),
     };
@@ -99,7 +104,7 @@ pub async fn run(
     // 2. What was filled is what the person will be shown.
     if let Err(detail) = wc::check_filled(&confirm, &answer.body) {
         edge::observe("write_confirm_mismatch", detail);
-        cancel(runtime, job).await;
+        cancel(runtime, job, slot).await;
         return degraded(wc::WRITE_CONFIRM_MISMATCH);
     }
 
@@ -115,7 +120,7 @@ pub async fn run(
         // Deadline, or the waiter was replaced/dropped: nobody said yes.
         Ok(Err(_)) | Err(_) => {
             gate.withdraw(&job_id);
-            cancel(runtime, job).await;
+            cancel(runtime, job, slot).await;
             return degraded(wc::WRITE_CONFIRM_TIMEOUT);
         }
     };
@@ -160,14 +165,14 @@ pub async fn run(
         }
     };
     if let Some(reason) = reason {
-        cancel(runtime, job).await;
+        cancel(runtime, job, slot).await;
         return degraded(reason);
     }
 
     // 5. Submit and read back, through the ordinary outcome path.
     let mut resume = serde_json::Map::new();
     resume.insert("job_id".into(), serde_json::json!(job_id));
-    match bridge.request("replay.resume", resume).await {
+    match bridge.request_in(slot, "replay.resume", resume).await {
         Ok(answer) => {
             browser_job::finish(runtime, core, job, &answer.body, policy_version, hash).await
         }
@@ -196,11 +201,16 @@ fn ask(
 
 /// Releases the paused tab. Its answer is not waited on past [`CANCEL_TIMEOUT`]
 /// and does not change the report: the submit has not happened either way.
-async fn cancel(runtime: &DeviceRuntime, job: &EdgeJob) {
+async fn cancel(runtime: &DeviceRuntime, job: &EdgeJob, slot: &ProfileSlot) {
     let mut body = serde_json::Map::new();
     body.insert("job_id".into(), serde_json::json!(job.job_id.as_str()));
     let bridge = runtime.bridge();
-    match tokio::time::timeout(CANCEL_TIMEOUT, bridge.request("replay.cancel", body)).await {
+    match tokio::time::timeout(
+        CANCEL_TIMEOUT,
+        bridge.request_in(slot, "replay.cancel", body),
+    )
+    .await
+    {
         Ok(Ok(_)) => {}
         Ok(Err(err)) => edge::observe("write_confirm_cancel_failed", err.code()),
         Err(_) => edge::observe("write_confirm_cancel_failed", "timeout"),

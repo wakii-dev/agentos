@@ -44,7 +44,7 @@ from uuid import uuid4
 from . import _teams_trial_transitions as _transitions
 from ._teams_session_backend import is_postgres_url as _is_postgres_url  # noqa: F401
 from ._teams_session_backend import require_postgres_dsn
-from ._teams_session_locked import LockedSession
+from ._teams_session_locked import DraftVersionStale, LockedSession  # noqa: F401 — re-export
 from ._teams_session_verdict import (
     apply_trial_verdict_invariant as _apply_trial_verdict_invariant,  # noqa: F401
 )
@@ -280,18 +280,25 @@ class TeamsSessionStore:
             sql += " AND tenant_id = %s"
             params.append(tenant_id)
         sql += " FOR UPDATE"
+        locked: LockedSession | None = None
         with self._conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(sql, tuple(params))
                 row = cur.fetchone()
                 if row is None:
                     raise KeyError(f"Session {session_id} not found")
-                yield LockedSession(
+                locked = LockedSession(
                     session_id=session_id,
                     tenant_id=tenant_id,
                     data=row["data"],
                     cursor=cur,
                 )
+                yield locked
+        # Committed (the ``with`` exited cleanly): wake the doors for each merge (D-13).
+        from services.runtime import teach_events
+
+        for event in locked.events if locked is not None else ():
+            teach_events.publish(event)
 
     # ── named trial transitions (the ONLY writers of the authority keys) ────
 
@@ -335,7 +342,8 @@ class TeamsSessionStore:
             summary=summary, mode_key=mode_key, results=results,
         )
 
-    def update(self, session_id: str, /, *, expect_tenant: str | None = None, **kwargs: Any) -> None:
+    def update(self, session_id: str, /, *, expect_tenant: str | None = None,
+               expect_version: int | None = None, **kwargs: Any) -> int:
         """Merge ``kwargs`` into the draft blob. Missing row → ``KeyError``.
 
         ``session_id`` is POSITIONAL-ONLY so a blob key of the same name cannot collide
@@ -361,27 +369,81 @@ class TeamsSessionStore:
 
         ``expect_tenant`` adds the tenant predicate the door historically lacked
         (TD-0083) for callers that know it; the trial lane always supplies it.
+
+        Spec teach-recorded-workflow-e2e D-13 (T-6): every write bumps the row's
+        ``draft_version`` and appends a ``draft_patch`` event (``changed`` = the patch
+        keys) in the SAME transaction, published after commit — so Portal and Cowork
+        see every change in order. ``expect_version`` makes the write a
+        compare-and-set on that version (``PATCH /teach/{id}``): a mismatch raises
+        :class:`DraftVersionStale` and writes nothing. Returns the new version.
         """
         from psycopg.types.json import Json
+
+        from services.runtime import teach_events
 
         assert_no_lifecycle_keys(kwargs)
         assert_verdict_halves_agree(kwargs)
         if is_invalidating_patch(kwargs):
+            if expect_version is not None:
+                raise ValueError("expect_version is not supported on a verdict-clearing patch")
             _apply_trial_verdict_invariant(kwargs)
             self.invalidate_trial(session_id, expect_tenant, **kwargs)
-            return
+            return self.draft_version(session_id)
         _apply_trial_verdict_invariant(kwargs)
-        sql = "UPDATE team_sessions SET data = data || %s::jsonb, updated_at = NOW() WHERE id = %s"
+        sql = ("UPDATE team_sessions SET data = data || %s::jsonb, "
+               "draft_version = draft_version + 1, updated_at = NOW() WHERE id = %s")
         params: list[Any] = [Json(kwargs), session_id]
         if expect_tenant is not None:
             sql += " AND tenant_id = %s"
             params.append(expect_tenant)
+        if expect_version is not None:
+            sql += " AND draft_version = %s"
+            params.append(int(expect_version))
+        sql += " RETURNING draft_version"
         with self._conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(sql, tuple(params))
-                if cur.rowcount == 0:
+                row = cur.fetchone()
+                if row is None:
+                    if expect_version is not None and self._exists(cur, session_id, expect_tenant):
+                        raise DraftVersionStale(session_id)
                     raise KeyError(f"Session {session_id} not found")
+                version = int(row["draft_version"])
+            event = teach_events.append_in_tx(
+                conn, session_id=session_id, kind="draft_patch",
+                payload={"draft_version": version, "changed": sorted(kwargs)},
+                door=teach_events.current_door())
             conn.commit()
+        teach_events.publish(event)
+        return version
+
+    @staticmethod
+    def _exists(cur: Any, session_id: str, tenant_id: str | None) -> bool:
+        sql = "SELECT 1 FROM team_sessions WHERE id = %s"
+        params: list[Any] = [session_id]
+        if tenant_id is not None:
+            sql += " AND tenant_id = %s"
+            params.append(tenant_id)
+        cur.execute(sql, tuple(params))
+        return cur.fetchone() is not None
+
+    def draft_version(self, session_id: str) -> int:
+        """Current ``draft_version`` of a session (``KeyError`` when missing)."""
+        counters = self.sync_state(session_id)
+        if counters is None:
+            raise KeyError(f"Session {session_id} not found")
+        return counters[0]
+
+    def sync_state(self, session_id: str) -> tuple[int, int] | None:
+        """``(draft_version, last_event_seq)`` — what two doors sync on (D-13)."""
+        with self._conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT draft_version, last_event_seq FROM team_sessions "
+                            "WHERE id = %s", (session_id,))
+                row = cur.fetchone()
+        if row is None:
+            return None
+        return int(row["draft_version"]), int(row["last_event_seq"])
 
     def list_sessions(self, tenant_id: str) -> list[dict[str, Any]]:
         with self._conn() as conn:

@@ -94,7 +94,9 @@ async def v2_patch_draft(
         store = _get_store()
         sess = _require_session(session_id, _get_tenant_id(p), store, actor=p.username)
         setup = {**(sess.get("v2_setup") or {}), **schedule_fields}
-        store.update(session_id, v2_setup=setup)
+        # D-13: this second write bumps draft_version again — hand back the CURRENT one,
+        # or the client's next PATCH carries a stale version and is refused 409.
+        response["data"]["draft_version"] = store.update(session_id, v2_setup=setup)
     return response
 
 

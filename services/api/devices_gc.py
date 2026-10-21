@@ -32,7 +32,7 @@ DEFAULT_INTERVAL_SECONDS = 300
 DEVICES_GC_ROWS = Counter(
     "agentos_devices_gc_rows_total",
     "Rows settled by the device housekeeping reaper",
-    ["sweep"],  # pairings_expired | jobs_degraded | denylist_purged
+    ["sweep"],  # pairings_expired | jobs_degraded | denylist_purged | session_probes
 )
 DEVICES_GC_PASSES = Counter(
     "agentos_devices_gc_passes_total",
@@ -73,6 +73,7 @@ def _run_sweep(store: Any, name: str, sweep: Callable[[Any], int]) -> bool:
 def reap_once(store: Any | None = None, tenant_ids: list[str] | None = None) -> dict:
     """Run every device sweep once. Returns ``{"ok": bool, "failed": [names]}``."""
     from ..runtime.devices import denylist, jobs, pairings
+    from ..runtime.session_scheduled_gate import probe_upcoming_firings
 
     store = store if store is not None else _get_store()
     tenants = tenant_ids if tenant_ids is not None else _tenant_ids()
@@ -83,6 +84,11 @@ def reap_once(store: Any | None = None, tenant_ids: list[str] | None = None) -> 
         sweeps.append((f"jobs_degraded:{tid}",
                        lambda c, t=tid: jobs.expire_overdue(store, c, tenant_id=t)))
     sweeps.append(("denylist_purged", lambda c: denylist.purge_expired(store, c)))
+    # Spec teach-recorded-workflow-e2e R-13: check machine logins ahead of every firing
+    # inside its tenant's lead time (manages its own transactions — the notices read
+    # committed probe rows).
+    sweeps.append(("session_probes",
+                   lambda _c: probe_upcoming_firings(store)))
     failed = [name for name, sweep in sweeps if not _run_sweep(store, name, sweep)]
     DEVICES_GC_PASSES.labels(outcome="partial" if failed else "ok").inc()
     return {"ok": not failed, "failed": failed}

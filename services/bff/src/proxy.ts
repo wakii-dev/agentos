@@ -149,7 +149,19 @@ export function normalizedCorePath(pathWithQuery: string): string | null {
   return collapsed === '' ? '/' : collapsed.toLowerCase();
 }
 
-function forwardedRequestHeaders(request: FastifyRequest, accessToken: string): Record<string, string> {
+/**
+ * Cửa gọi (spec teach-recorded-workflow-e2e R-1, OpenAPI `AgentOSDoor`): một
+ * request mang cookie phiên chỉ có thể đến từ Portal, nên BFF tự đặt `portal`
+ * (ghi đè giá trị client gửi); request Bearer của native (Cowork) giữ nguyên
+ * header nó tự gửi. Chỉ là nhãn quan sát, không bao giờ là đầu vào phân quyền.
+ */
+const DOOR_HEADER = 'x-agentos-door';
+
+function forwardedRequestHeaders(
+  request: FastifyRequest,
+  accessToken: string,
+  viaCookie: boolean,
+): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const [name, value] of Object.entries(request.headers)) {
     if (value === undefined) continue;
@@ -157,6 +169,7 @@ function forwardedRequestHeaders(request: FastifyRequest, accessToken: string): 
     headers[name] = Array.isArray(value) ? value.join(', ') : String(value);
   }
   Object.assign(headers, coreAuthHeaders(accessToken));
+  if (viaCookie) headers[DOOR_HEADER] = 'portal';
   return headers;
 }
 
@@ -244,7 +257,7 @@ export function registerProxyRoutes(app: FastifyInstance, deps: ProxyDeps): void
         response = await deps.core.send({
           method: request.method,
           pathWithQuery,
-          headers: forwardedRequestHeaders(request, auth.accessToken),
+          headers: forwardedRequestHeaders(request, auth.accessToken, auth.kind === 'cookie'),
           ...(hasBody && request.body instanceof Readable
             ? {
                 body: Readable.toWeb(request.body) as unknown as RequestInit['body'],

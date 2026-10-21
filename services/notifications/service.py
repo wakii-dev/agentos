@@ -9,7 +9,27 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
+from prometheus_client import Counter
+
 logger = logging.getLogger(__name__)
+
+#: One increment per send attempt that reached this service (rules §6.7, spec D-17).
+#: ``outcome`` ∈ ``sent`` · ``failed`` · ``disabled`` · ``no_recipients`` ·
+#: ``empty_template`` · ``error`` · ``duplicate`` (an idempotent re-send refused by
+#: the caller's ledger — counted through :func:`count_send`).
+NOTIFY_SEND_TOTAL = Counter(
+    "agentos_notify_send_total",
+    "Notification sends by channel and outcome",
+    ["channel", "outcome"],
+)
+
+
+def count_send(channel: str, outcome: str) -> None:
+    """Never raises: a metrics problem must not change a send outcome."""
+    try:
+        NOTIFY_SEND_TOTAL.labels(channel, outcome).inc()
+    except Exception:  # noqa: BLE001 - metrics are best-effort
+        logger.debug("notify metric failed", exc_info=True)
 
 
 # ---------------------------------------------------------------------------
@@ -24,6 +44,13 @@ def _is_enabled(tenant_id: str | None = None) -> bool:
     (when ``tenant_id`` is given) → env → Settings default."""
     from services.api.config import fptchat_enabled
     return fptchat_enabled(tenant_id=tenant_id or None)
+
+
+def channel_enabled(tenant_id: str | None = None) -> bool:
+    """Public form of :func:`_is_enabled` for callers that must decide BEFORE composing
+    a send (the ``notify_send`` activity: a switched-off channel is a ``skipped`` step,
+    not a missing-recipient failure)."""
+    return _is_enabled(tenant_id)
 
 
 # ---------------------------------------------------------------------------
@@ -51,6 +78,9 @@ class NotificationResult:
     recipients_count: int = 0
     error: str = ""
     trace_id: str = ""
+    #: Closed outcome (see ``NOTIFY_SEND_TOTAL``); ``""`` on the legacy paths.
+    outcome: str = ""
+    message_id: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -65,7 +95,8 @@ def notify(event: NotificationEvent) -> NotificationResult:
     try:
         # config-sot P3: per-tenant fptchat override keyed on the event's chain.
         if not _is_enabled(event.chain_id):
-            return NotificationResult(sent=False, trace_id=trace_id)
+            count_send("fptchat", "disabled")
+            return NotificationResult(sent=False, trace_id=trace_id, outcome="disabled")
 
         from services.notifications.recipients import resolve_recipients
         from services.notifications.templates import render_template
@@ -73,11 +104,15 @@ def notify(event: NotificationEvent) -> NotificationResult:
         recipients = resolve_recipients(event)
         if not recipients:
             logger.warning("notification_no_recipients", extra={"event_type": event.event_type, "trace_id": trace_id})
-            return NotificationResult(sent=False, trace_id=trace_id, error="no_recipients")
+            count_send("fptchat", "no_recipients")
+            return NotificationResult(sent=False, trace_id=trace_id, error="no_recipients",
+                                      outcome="no_recipients")
 
         text = render_template(event.event_type, event.data)
         if not text:
-            return NotificationResult(sent=False, trace_id=trace_id, error="empty_template")
+            count_send("fptchat", "empty_template")
+            return NotificationResult(sent=False, trace_id=trace_id, error="empty_template",
+                                      outcome="empty_template")
 
         from services.integrations.fptchat import FPTChatClient
 
@@ -97,11 +132,72 @@ def notify(event: NotificationEvent) -> NotificationResult:
             },
         )
 
-        return NotificationResult(sent=response.success, recipients_count=len(recipients), trace_id=trace_id)
+        outcome = "sent" if response.success else "failed"
+        count_send("fptchat", outcome)
+        return NotificationResult(sent=response.success, recipients_count=len(recipients),
+                                  trace_id=trace_id, outcome=outcome)
 
     except Exception as exc:
         logger.warning("notification_error", extra={"event_type": event.event_type, "trace_id": trace_id, "error": str(exc)})
-        return NotificationResult(sent=False, trace_id=trace_id, error=str(exc))
+        count_send("fptchat", "error")
+        return NotificationResult(sent=False, trace_id=trace_id, error=str(exc), outcome="error")
+
+
+def send_text(
+    recipients: list[str],
+    text: str,
+    *,
+    tenant_id: str | None = None,
+    trace_id: str = "",
+    channel: str = "fptchat",
+) -> NotificationResult:
+    """Send an already-composed ``text`` to ``recipients`` (emails) — never raises.
+
+    The path of the ``notify_send`` activity (spec teach-recorded-workflow-e2e D-12):
+    the caller composes the message (deterministic summary + Portal link), so no
+    template is rendered here — a ``{`` in a summary can never be read as a template
+    field. ``outcome`` tells the caller what happened (``sent`` · ``failed`` ·
+    ``disabled`` · ``no_recipients`` · ``empty_template`` · ``error``) so it can
+    persist it and decide on a retry; ``error`` carries the reason, never the token.
+    Only the ``fptchat`` channel is implemented; any other is ``error``.
+    """
+    trace_id = trace_id or uuid.uuid4().hex[:16]
+    emails = sorted({e.strip().lower() for e in recipients if e and e.strip()})
+    if channel != "fptchat":
+        count_send(channel, "error")
+        return NotificationResult(sent=False, trace_id=trace_id, outcome="error",
+                                  error=f"channel_unsupported:{channel}")
+    try:
+        if not _is_enabled(tenant_id):
+            count_send(channel, "disabled")
+            return NotificationResult(sent=False, trace_id=trace_id, outcome="disabled")
+        if not emails:
+            count_send(channel, "no_recipients")
+            return NotificationResult(sent=False, trace_id=trace_id, outcome="no_recipients",
+                                      error="no_recipients")
+        if not (text or "").strip():
+            count_send(channel, "empty_template")
+            return NotificationResult(sent=False, trace_id=trace_id, outcome="empty_template",
+                                      error="empty_text")
+        from services.integrations.fptchat import FPTChatClient
+
+        response = FPTChatClient().send_message(user_emails=emails, text=text)
+        outcome = "sent" if response.success else "failed"
+        count_send(channel, outcome)
+        logger.info("notification_text_%s", outcome,
+                    extra={"trace_id": trace_id, "recipients_count": len(emails),
+                           "status_code": response.status_code})
+        return NotificationResult(
+            sent=response.success, recipients_count=len(emails), trace_id=trace_id,
+            outcome=outcome,
+            error="" if response.success else f"http_{response.status_code}",
+            message_id=None if response.message_id is None else str(response.message_id))
+    except Exception as exc:  # noqa: BLE001 - the contract is "never raises"
+        logger.warning("notification_text_error",
+                       extra={"trace_id": trace_id, "error": type(exc).__name__})
+        count_send(channel, "error")
+        return NotificationResult(sent=False, trace_id=trace_id, outcome="error",
+                                  error=type(exc).__name__)
 
 
 def notify_group(

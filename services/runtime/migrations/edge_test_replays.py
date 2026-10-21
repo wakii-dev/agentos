@@ -15,6 +15,8 @@ not take its test history with it (the id stays a readable fact).
 * ``verdict`` — ``pending`` until the job ends, then ``pass`` | ``fail`` (the diff
   disagreed; ``fail_reason`` names why) | ``error`` (the replay itself broke).
 * ``object_key`` — the downloaded file on object storage (MinIO), never local FS.
+* ``param_schema_hash`` — sha256 of the recording's parameter schema at test time;
+  ``stale`` (computed on read) = version or hash moved since.
 
 Vocabulary from ``_status_vocab`` (named CHECK). Idempotent (``IF NOT EXISTS``);
 requires ``edge_jobs`` / ``edge_devices`` (core DDL).
@@ -47,6 +49,14 @@ STATEMENTS: tuple[str, ...] = (
         finished_at       TIMESTAMPTZ
     )
     """,
+    # Stage 1 (T-4): what the evidence is pinned to besides the recording version
+    # (R-10 — a schema edit makes it stale; '' = unknown ⇒ always stale), the failing
+    # step, the downloaded file's facts and the 5-row preview shown on the card.
+    "ALTER TABLE edge_test_replays ADD COLUMN IF NOT EXISTS "
+    "param_schema_hash TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE edge_test_replays ADD COLUMN IF NOT EXISTS failed_step_seq INTEGER",
+    "ALTER TABLE edge_test_replays ADD COLUMN IF NOT EXISTS file_meta JSONB",
+    "ALTER TABLE edge_test_replays ADD COLUMN IF NOT EXISTS preview JSONB",
     "CREATE INDEX IF NOT EXISTS idx_edge_test_replays_step "
     "ON edge_test_replays (tenant_id, teach_session_id, step_key, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_edge_test_replays_job "

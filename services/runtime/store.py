@@ -824,10 +824,9 @@ class PgStore:
                 "VALUES (%s,%s,%s,%s,%s,%s)",
                 (run_id, actor, event_type, self._json(payload or {}), self._now(), tenant_id or ""),
             )
+        from services.api.run_frames import RunFrameInvalid, publish_run_event
         try:
-            from services.api.sse_bus import (
-                TOPIC_APPROVALS_GLOBAL, TOPIC_RUNS_GLOBAL, sse_bus, topic_run_events,
-            )
+            from services.api.sse_bus import TOPIC_APPROVALS_GLOBAL, TOPIC_RUNS_GLOBAL, sse_bus
             data = dict(payload or {})
             if actor:
                 data.setdefault("actor", actor)
@@ -838,19 +837,18 @@ class PgStore:
             # is already gated at subscribe time (require_run_access) but we tag it
             # too for consistency + defense-in-depth on Last-Event-ID replay.
             sse_tenant = tenant_id or (self._run_tenant(run_id) if run_id else None)
-            if run_id:
-                data.setdefault("run_id", run_id)
-                sse_bus.publish_sync(topic_run_events(run_id), event_type, data,
-                                     run_id=run_id, tenant=sse_tenant)
+            if run_id:  # map_item / awaiting_login / run_result: contract-checked frame
+                data = publish_run_event(run_id, event_type, data, tenant=sse_tenant)
             if event_type.startswith("run."):
                 sse_bus.publish_sync(TOPIC_RUNS_GLOBAL, event_type, data,
                                      run_id=run_id, tenant=sse_tenant)
             elif event_type.startswith("approval."):
                 sse_bus.publish_sync(TOPIC_APPROVALS_GLOBAL, event_type, data,
                                      run_id=run_id, tenant=sse_tenant)
+        except RunFrameInvalid:
+            raise  # an emitter bug: fail loud (the audit row is already committed)
         except Exception as exc:
-            # SSE fan-out is best-effort (the audit row already committed); log so
-            # a broken bus is observable instead of silently dropping events.
+            # SSE fan-out is best-effort; log so a broken bus is observable.
             logger.debug("audit SSE publish failed (event=%s): %s", event_type, exc)
 
     def list_audit(self, run_id: str | None = None, page: int = 1,

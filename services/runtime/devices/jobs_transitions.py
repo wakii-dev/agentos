@@ -189,6 +189,16 @@ def requeue(
     return get_job(store, connection, job_id=job_id, tenant_id=tenant_id)
 
 
+def fail_degraded(store: Any, connection: Any, *, job_id: str, error: str) -> bool:
+    """End a degraded job that nobody resolved in time (spec teach-recorded-workflow-e2e
+    D-11: a login wait past its bound ⇒ ``login_timeout``). True when it moved."""
+    cursor = store._exec(
+        connection,
+        "UPDATE edge_jobs SET status = 'failed', error = ?, finished_at = NOW() "
+        "WHERE job_id = ? AND status = 'degraded'", (error, job_id))
+    return bool(getattr(cursor, "rowcount", 0))
+
+
 def cancel_for_device(
     store: Any, connection: Any, *, device_id: str, tenant_id: str,
     reason: str = DEGRADE_DEVICE_REVOKED,
@@ -218,6 +228,7 @@ __all__ = [
     "RUN_ENDED_STATUSES",
     "cancel_for_device",
     "expire_overdue",
+    "fail_degraded",
     "job_lifecycle",
     "live_run_sql",
     "requeue",

@@ -105,6 +105,33 @@ describe('cổng auth (default DENY)', () => {
     expect(forwarded?.headers.cookie).toBeUndefined();
   });
 
+  it('cookie phiên ⇒ cửa gọi luôn là portal, client không giả được (R-1)', async () => {
+    const core = echoCore();
+    const { app } = build(core);
+    const cookies = await loggedIn(app);
+
+    await app.inject({
+      method: 'GET',
+      url: '/api/teach/ts_1',
+      headers: { cookie: cookieHeader(cookies), 'x-agentos-door': 'cowork' },
+    });
+
+    expect(core.calls[core.calls.length - 1]?.headers['x-agentos-door']).toBe('portal');
+  });
+
+  it('Bearer của native ⇒ giữ nguyên cửa gọi client tự khai (R-1)', async () => {
+    const core = echoCore();
+    const { app } = build(core);
+
+    await app.inject({
+      method: 'GET',
+      url: '/api/teach/ts_1',
+      headers: { authorization: 'Bearer NATIVE', 'x-agentos-door': 'cowork' },
+    });
+
+    expect(core.calls[core.calls.length - 1]?.headers['x-agentos-door']).toBe('cowork');
+  });
+
   it('Bearer của native ⇒ chuyển tiếp nguyên văn (ADR-0068 §6)', async () => {
     const core = echoCore();
     const { app } = build(core);

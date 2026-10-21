@@ -73,46 +73,10 @@ where
     }
 }
 
-/// Opens Google Chrome (or brings it forward when it is already running).
-///
-/// A plain OS launch, not `tauri_plugin_opener`: the opener opens a URL or a
-/// path *with* an app, and there is nothing to open here — only the browser to
-/// start. `open` blocks until Launch Services has the request, so it runs on a
-/// blocking thread.
+/// Opens Google Chrome (or brings it forward when it is already running), in
+/// the person's own profile — one launcher for every caller ([`crate::chrome`]).
 pub async fn launch_chrome() -> Result<(), String> {
-    tokio::task::spawn_blocking(launch_chrome_blocking)
-        .await
-        .map_err(|_| "join".to_string())?
-}
-
-fn launch_chrome_blocking() -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut c = std::process::Command::new("open");
-        c.args(["-a", "Google Chrome"]);
-        c
-    };
-    #[cfg(target_os = "windows")]
-    let mut command = {
-        // `start`'s first quoted argument is the window title, hence the "".
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", "", "chrome"]);
-        c
-    };
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let mut command = std::process::Command::new("google-chrome");
-
-    let status = command
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map_err(|err| err.kind().to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("exit:{}", status.code().unwrap_or(-1)))
-    }
+    crate::chrome::launch(crate::chrome::Launch::default()).await
 }
 
 /// The [`RECORD_PROGRESS_EVENT`] payload.

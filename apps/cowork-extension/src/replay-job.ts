@@ -21,7 +21,9 @@
  */
 import { type CdpSession, activeTabId, attachTab } from "./cdp";
 import { chromeDownloadWatcher } from "./downloads";
-import { readParams, readStopBeforeSeq } from "./host-input";
+import { type AccountCheck, readChecks, readParams, readStopBeforeSeq, readTestMode } from "./host-input";
+import { unboundCheck } from "./account-check";
+import { type FailureEvidence, captureFailure } from "./screenshot";
 import type { HostMessage } from "./native";
 import {
   type ReplayOutcome,
@@ -51,6 +53,8 @@ export type ReplayLive =
       session: CdpSession;
       steps: Step[];
       dynamicParams: Record<string, string>;
+      /** Account checks still to run after the resume (R-8). */
+      checks: AccountCheck[];
       /** Where to go on from, with the first half's counts / result / download. */
       held: ReplayPause;
       /** Detaches at [`PAUSED_SESSION_MAX_MS`]; cleared on resume/cancel/loss. */
@@ -65,7 +69,11 @@ export type ReplayJobHost = {
   send(type: "replay.done" | "replay.event", id: string, body: Record<string, unknown>): void;
 };
 
-/** `replay.start {steps, dynamic_params?, stop_before_seq?}`. */
+/**
+ * `replay.start {steps, dynamic_params?, stop_before_seq?, checks?, test_mode?,
+ * screenshot_on_failure?}`. With `test_mode` (spec teach-recorded-workflow-e2e
+ * R-6) `stop_before_seq` is where the test ENDS, never a pause.
+ */
 export async function startReplay(host: ReplayJobHost, message: HostMessage, id: string): Promise<void> {
   if (host.current()) {
     host.send("replay.done", id, { status: "failed", reason: "busy" });
@@ -83,8 +91,21 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
     host.send("replay.done", id, { status: "failed", reason: "invalid_stop_before_seq" });
     return;
   }
+  const testMode = readTestMode(message.test_mode);
+  const checks = readChecks(message.checks);
+  if (testMode === null || checks === null) {
+    // Fail closed: an unreadable test flag could run a submit, an unreadable
+    // check could download from the wrong account.
+    host.send("replay.done", id, { status: "failed", reason: testMode === null ? "invalid_test_mode" : "invalid_checks" });
+    return;
+  }
+  const unbound = unboundCheck(steps, checks);
+  if (unbound !== null) {
+    host.send("replay.done", id, { status: "failed", reason: `account_check_unbound:${unbound}` });
+    return;
+  }
   const jobId = readJobId(message.job_id);
-  if (stopBeforeSeq !== undefined && jobId === undefined) {
+  if (stopBeforeSeq !== undefined && !testMode && jobId === undefined) {
     // A pause nobody can be bound to could be resumed by any job's approval.
     host.send("replay.done", id, { status: "failed", reason: "invalid_job_id" });
     return;
@@ -109,9 +130,18 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
   const options = {
     steps,
     dynamicParams,
+    checks,
     downloads: chromeDownloadWatcher(),
     onProgress: (progress: { seq: number; action: string }) => host.send("replay.event", id, progress),
   };
+  if (testMode) {
+    // R-6: stop before the commit point and hand the session back — a test is
+    // never paused for a decision, so nothing can resume it into a submit.
+    const outcome = await replay(session, { ...options, testMode, testStopBeforeSeq: stopBeforeSeq });
+    const evidence = message.screenshot_on_failure === true ? await captureFailure(session, outcome) : {};
+    await finish(host, id, { ...outcome, ...evidence });
+    return;
+  }
   if (stopBeforeSeq === undefined) {
     await finish(host, id, await replay(session, options));
     return;
@@ -133,6 +163,7 @@ export async function startReplay(host: ReplayJobHost, message: HostMessage, id:
     session,
     steps,
     dynamicParams,
+    checks,
     held: outcome,
     timer: setTimeout(() => {
       if (host.current() === paused) {
@@ -171,6 +202,7 @@ export async function resumeReplayJob(host: ReplayJobHost, message: HostMessage,
     {
       steps: paused.steps,
       dynamicParams: paused.dynamicParams,
+      checks: paused.checks,
       // Fresh, and created BEFORE the submit step runs (same race as a start).
       downloads: chromeDownloadWatcher(),
       onProgress: (progress) => host.send("replay.event", id, progress),
@@ -199,7 +231,7 @@ function readJobId(raw: unknown): string | undefined {
   return typeof raw === "string" && raw.length > 0 ? raw : undefined;
 }
 
-async function finish(host: ReplayJobHost, id: string, outcome: ReplayOutcome): Promise<void> {
+async function finish(host: ReplayJobHost, id: string, outcome: ReplayOutcome & FailureEvidence): Promise<void> {
   await host.release();
   host.send("replay.done", id, { ...outcome });
 }

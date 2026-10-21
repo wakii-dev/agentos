@@ -16,6 +16,7 @@ import json
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..runtime.skills.recording_lifecycle import (
     copy_on_write, next_version, propose_recording_upgrade, snapshot_version,
@@ -248,3 +249,103 @@ async def recording_diff(
     if isinstance(steps_b, str):
         steps_b = json.loads(steps_b)
     return diff_steps(steps_a or [], steps_b or [])
+
+
+# ── Step list keyed by recording id (spec teach-recorded-workflow-e2e R-3 / R-4 / D-4) ──
+# ONE editor, two hosts (Studio + the teach card): both read and save through here, for a
+# skill's recording and for a provisional teach recording (skill_id NULL) alike. The
+# step list is data of the ``skill_recordings`` row a ``fetch`` op points at — never the
+# op-chain (``operations[]``; ADR-0091, rules §3.5).
+
+steps_router = APIRouter(tags=["recordings"])
+
+
+class StepListBody(BaseModel):
+    """The edited list: kept steps, in their new order, each with its ORIGINAL ``seq``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    steps: list[dict] = Field(min_length=1, max_length=1000)
+
+
+def load_caller_recording(store, p: Principal, recording_id: str) -> dict:
+    """The recording row if the caller may edit it, else 404 (no existence oracle).
+
+    ``recording.manage`` (route dependency) + the caller's tenant; a provisional teach
+    recording (``skill_id`` NULL) additionally belongs to its teach session's owner — the
+    owner rule of ``routes_device_recordings._require_session``."""
+    from .routes_device_recordings import _require_session
+
+    tid = effective_recording_tenant(store, p, recording_id)
+    with store._conn() as c:
+        row = store._fetchone(
+            c, "SELECT * FROM skill_recordings WHERE id=%s AND tenant_id=%s",
+            (recording_id, tid))
+        if not row:
+            raise HTTPException(404, "recording not found")
+        current = dict(row)
+        if not current.get("skill_id") and current.get("team_session_id"):
+            _require_session(store, c, tenant_id=tid,
+                             teach_session_id=current["team_session_id"], actor=p.username)
+    for col in ("recorded_steps", "dynamic_param_config"):
+        if isinstance(current.get(col), str):
+            current[col] = json.loads(current[col])
+    return current
+
+
+def _bound_seqs(config) -> set[int]:
+    from ..runtime.recording_params import RecordingParamError, normalize_schema
+
+    try:
+        params = normalize_schema(config)["params"] if isinstance(config, dict) else []
+    except RecordingParamError:
+        return set()
+    return {ref["step_seq"] for p in params for ref in (p.get("bind"), p.get("check"))
+            if isinstance(ref, dict) and isinstance(ref.get("step_seq"), int)}
+
+
+@steps_router.get("/recordings/{recording_id}/steps")
+async def get_recording_steps(
+    recording_id: str,
+    p: Principal = Depends(require_permission("recording.manage")),
+) -> dict:
+    """The step list with the R-13 submit point, the read/write class and the
+    deterministic noise hints (``devices/step_noise.py`` — suggestions, never applied)."""
+    from ..runtime.devices.step_noise import suggest_noise
+    from ..runtime.devices.step_recordings import submit_point, derive_effect
+
+    current = load_caller_recording(_get_store(), p, recording_id)
+    steps = [s for s in (current.get("recorded_steps") or []) if isinstance(s, dict)]
+    effect = derive_effect(steps)
+    return {"recording_id": recording_id, "skill_id": current.get("skill_id"),
+            "version": current.get("version"), "status": current.get("status"),
+            "steps": steps, "session_phase_end": current.get("session_phase_end"),
+            "submit_seq": None if effect == "read" else submit_point(steps, recording_id),
+            "effect": effect,
+            "suggestions": suggest_noise(
+                steps, bound_seqs=_bound_seqs(current.get("dynamic_param_config")))}
+
+
+@steps_router.put("/recordings/{recording_id}/steps")
+async def put_recording_steps(
+    recording_id: str,
+    body: StepListBody,
+    p: Principal = Depends(require_permission("recording.manage")),
+) -> dict:
+    """Save the edited list as a NEW version (``recording_lifecycle.save_step_list``).
+    422 ``recording_invalid`` (named) when a kept step is unknown, the submit step was
+    deleted, a parameter's bound step was deleted, or a write lost its submit point."""
+    from ..runtime.devices.step_recordings import StepRecordingError, prepare_step_list
+    from ..runtime.skills.recording_lifecycle import save_step_list
+
+    store = _get_store()
+    current = load_caller_recording(store, p, recording_id)
+    try:
+        prepared = prepare_step_list(
+            current.get("recorded_steps") or [], body.steps,
+            config=current.get("dynamic_param_config"), recording_id=recording_id)
+    except StepRecordingError as exc:
+        raise HTTPException(422, [{"loc": ["body", "steps"], "msg": str(exc),
+                                   "type": exc.reason, "key": exc.key,
+                                   "reason": exc.field_reason}]) from exc
+    return save_step_list(store, current=current, prepared=prepared, actor=p.username)

@@ -12,6 +12,18 @@ racing on one session fail loud instead of interleaving silently.
   (like ``human_tasks.task_type``), so it carries no CHECK; the producer names it.
 * ``payload`` — already REDACTED by the producer (no PII, no secret).
 
+* ``door`` — ``portal`` · ``cowork`` · ``server`` (Tím / background) or NULL when
+  the writer did not say; added by Stage 1 (T-6) with ``ADD COLUMN IF NOT EXISTS``.
+
+Stage 1 (T-6) also adds two counters to ``team_sessions`` (the session row is the
+lock both counters are serialised on — see ``services/runtime/teach_events.py``):
+
+* ``draft_version`` — bumped by every write to the draft blob (optimistic
+  concurrency for ``PATCH /teach/{id}``: a stale version ⇒ ``409``).
+* ``last_event_seq`` — the highest ``seq`` handed out for the session (the next
+  event takes ``last_event_seq + 1`` under the row lock; never reused, even after
+  the 30-day purge).
+
 Retention is 30 days (a cleanup job deletes by ``created_at`` — this is a
 transport log, not a record of business state; the session itself lives in
 ``team_sessions``). Idempotent (``IF NOT EXISTS``).
@@ -34,7 +46,10 @@ STATEMENTS: tuple[str, ...] = (
     """,
     "CREATE INDEX IF NOT EXISTS idx_teach_session_events_created "
     "ON teach_session_events (created_at)",
+    "ALTER TABLE teach_session_events ADD COLUMN IF NOT EXISTS door TEXT NULL",
     *tenant_rls_statements("teach_session_events"),
+    "ALTER TABLE team_sessions ADD COLUMN IF NOT EXISTS draft_version BIGINT NOT NULL DEFAULT 0",
+    "ALTER TABLE team_sessions ADD COLUMN IF NOT EXISTS last_event_seq BIGINT NOT NULL DEFAULT 0",
 )
 
 

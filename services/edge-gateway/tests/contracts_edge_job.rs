@@ -108,8 +108,9 @@ fn the_op_kind_is_refused_on_its_own() {
 }
 
 /// Compile-time guard: the match below has no `_` arm, so regenerating the
-/// contract with a sixth kind (`op` returning, say) stops this file compiling
-/// and the task has to deal with it deliberately.
+/// contract with another kind (`op` returning, say) stops this file compiling
+/// and the task has to deal with it deliberately. The three run-less kinds of
+/// spec teach-recorded-workflow-e2e (D-6, D-11) were added that way.
 #[test]
 fn every_kind_has_exactly_one_wire_name() {
     let kinds = [
@@ -118,6 +119,9 @@ fn every_kind_has_exactly_one_wire_name() {
         EdgeJobKind::FileRead,
         EdgeJobKind::FileWrite,
         EdgeJobKind::DesktopAction,
+        EdgeJobKind::ReplayTest,
+        EdgeJobKind::SessionProbe,
+        EdgeJobKind::OpenLogin,
     ];
 
     for kind in kinds {
@@ -128,6 +132,9 @@ fn every_kind_has_exactly_one_wire_name() {
             EdgeJobKind::FileRead => "\"file_read\"",
             EdgeJobKind::FileWrite => "\"file_write\"",
             EdgeJobKind::DesktopAction => "\"desktop_action\"",
+            EdgeJobKind::ReplayTest => "\"replay_test\"",
+            EdgeJobKind::SessionProbe => "\"session_probe\"",
+            EdgeJobKind::OpenLogin => "\"open_login\"",
         };
         assert_eq!(wire, expected);
         assert_eq!(kind.to_string(), expected.trim_matches('"'));
@@ -161,4 +168,65 @@ fn an_unknown_field_is_refused() {
         serde_json::from_str::<EdgeJob>(&raw).expect_err("an unknown field must be refused");
 
     assert!(error.to_string().contains("priority"), "{error}");
+}
+
+/// A run-less job (spec teach-recorded-workflow-e2e D-6/D-11/R-20) as the core
+/// emits it: `run_id` carries the correlation id, the profile names the Chrome
+/// profile the machine must use. The gateway forwards it as is (D-15 "gateway
+/// chuyển nguyên"), so every new member must survive a round trip untouched.
+const TEST_REPLAY: &str = r#"{
+  "created_at": "2026-10-21T03:21:00Z",
+  "job_id": "ej_0a1b2c3d4e5f",
+  "kind": "replay_test",
+  "payload": { "recording_id": "rec_42", "level": 2 },
+  "profile": {
+    "key": "3b1f8d2c4e5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e",
+    "label": "Chi nhánh 2",
+    "mode": "isolated"
+  },
+  "run_id": "etr_0123456789abcdef",
+  "status": "queued",
+  "step_id": "fetch_0",
+  "test_replay_id": "etr_0123456789abcdef",
+  "timeout_at": "2026-10-21T03:36:00Z"
+}"#;
+
+#[test]
+fn the_run_less_kinds_and_their_profile_survive_a_round_trip() {
+    for (kind, correlation) in [
+        ("replay_test", "test_replay_id"),
+        ("session_probe", "probe_id"),
+        ("open_login", "probe_id"),
+    ] {
+        let raw = if correlation == "probe_id" {
+            TEST_REPLAY
+                .replace("\"replay_test\"", &format!("\"{kind}\""))
+                .replace("etr_0123456789abcdef", "dsp_0123456789abcdef")
+                .replace("\"test_replay_id\"", "\"probe_id\"")
+        } else {
+            TEST_REPLAY.to_owned()
+        };
+        let job: EdgeJob = serde_json::from_str(&raw).expect("the sample must parse");
+        assert_eq!(job.kind.to_string(), kind);
+        let profile = job.profile.as_ref().expect("profile travels with the job");
+        assert_eq!(profile.mode.to_string(), "isolated");
+
+        let reserialised = serde_json::to_value(&job).expect("must serialise");
+        let original: serde_json::Value = serde_json::from_str(&raw).expect("valid JSON");
+        assert_eq!(
+            reserialised, original,
+            "{kind}: a member was lost in transit"
+        );
+    }
+}
+
+/// The profile key is a sha256 hex, never an account name (R-20, D-16): the
+/// generated pattern must still refuse anything else.
+#[test]
+fn a_profile_key_that_is_not_a_hash_is_refused() {
+    let raw = TEST_REPLAY.replace(
+        "3b1f8d2c4e5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e",
+        "ketoan.danang",
+    );
+    assert!(serde_json::from_str::<EdgeJob>(&raw).is_err());
 }

@@ -171,9 +171,10 @@ pub fn decide(pack: Option<&PolicyPack>, request: &JobRequest) -> Decision {
 
 /// [`decide`] once the level is settled: where, which files, what effect.
 fn decide_in_bounds(pack: &PolicyPack, request: &JobRequest) -> Decision {
+    use EdgeJobKind as K;
     // Where the job may act.
     match request.kind {
-        EdgeJobKind::ReplayWeb | EdgeJobKind::RecordWeb => {
+        K::ReplayWeb | K::RecordWeb | K::ReplayTest | K::SessionProbe | K::OpenLogin => {
             let Some(origin) = request.origin.as_deref() else {
                 // A browser job with no origin cannot be checked against the
                 // allowlist, so it cannot be allowed.
@@ -486,6 +487,8 @@ fn summarise(request: &JobRequest) -> String {
         EdgeJobKind::FileRead => "đọc tệp trên máy",
         EdgeJobKind::FileWrite => "ghi tệp trên máy",
         EdgeJobKind::DesktopAction => "thao tác trên ứng dụng máy tính",
+        EdgeJobKind::ReplayTest => "chạy thử thao tác trên trình duyệt",
+        EdgeJobKind::SessionProbe | EdgeJobKind::OpenLogin => "mở trang đăng nhập",
     };
     if names.is_empty() {
         format!("Cho phép {kind}?")

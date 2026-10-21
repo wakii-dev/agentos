@@ -1,0 +1,247 @@
+""""Chạy thử bước này" — a teach-time test replay on the person's own machine (spec
+teach-recorded-workflow-e2e R-6 / D-6, evidence for R-10).
+
+Harness mapping (rules §0): **Validation** (a deterministic expected ↔ actual diff,
+``replay_test_diff``) + **Orchestration** (one ``edge_jobs`` row of kind
+``replay_test``; NOT a shift — no ``runs`` row, so run history and run metrics stay
+clean) + **Observability** (``agentos_device_test_replay_*``, audit
+``edge.test_replay.run``).
+
+One send path (rules §13.1.3): the steps, params and origin come from
+``replay_payload.replay_web_material`` — the very builder a production
+``replay_web`` uses, steps loaded from the DB — so what is tested is what will run.
+The upload grants come from ``artifacts`` like any machine file.
+
+Never writes: a recording that submits a form (``submits`` marker / ``read_text``
+read-back) is replayed only up to ``write_approvals.commit_point`` —
+``payload.stop_before_seq`` — and the host never runs that step (R-6, R-13).
+
+Job frame + the ``replay-report.json`` the host uploads:
+``docs/_handoff/teach-recorded-workflow-e2e-stage-1-S1D.md`` §1a.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import secrets
+from typing import Any
+
+from . import artifacts, capabilities as caps_module, jobs as jobs_module
+from . import replay_payload, write_approvals
+from .metrics import record_test_replay
+from .profiles import normalise_profile
+from .replay_test_ingest import ingest, row_view  # noqa: F401 — re-exported
+
+logger = logging.getLogger("agentos.runtime.devices.replay_test")
+
+KIND = "replay_test"
+#: A test replay is a person at the keyboard: a short deadline, not a working day.
+TEST_JOB_TIMEOUT_SECONDS = 30 * 60
+REPORT_FILENAME = "replay-report.json"
+SCREENSHOT_FILENAME = "failed-step.jpg"  # host uploads JPEG q60 (AD-S1G-5, 1 MiB frame cap)
+_COLUMNS = (
+    "test_replay_id, tenant_id, teach_session_id, step_key, recording_id, "
+    "recording_version, params, verdict, fail_reason, step_results, object_key, diff, "
+    "job_id, device_id, created_by, created_at, finished_at, param_schema_hash, "
+    "failed_step_seq, file_meta, preview")
+
+
+class TestReplayError(ValueError):
+    """A test replay that cannot be queued. ``reason`` is a bounded code; ``status``
+    the HTTP answer the route maps it to (404 / 409 / 422)."""
+
+    __test__ = False  # not a pytest class
+
+    def __init__(self, reason: str, message: str, *, status: int = 422,
+                 key: str | None = None, detail: str | None = None) -> None:
+        self.reason, self.status, self.key, self.detail = reason, status, key, detail
+        super().__init__(message)
+
+
+def _json(value: Any, default: Any) -> Any:
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return default
+    return default if value is None else value
+
+
+def param_schema_hash(config: Any) -> str:
+    """What evidence is pinned to — THE hash of ``recording_params`` (S1-B), so the
+    params route and this table can never disagree about "the same schema"."""
+    from ..recording_params import param_schema_hash as _hash
+
+    return _hash(config if config is not None else [])
+
+
+def recording_facts(store: Any, connection: Any, *, tenant_id: str,
+                    recording_id: str) -> dict | None:
+    """``{version, config, steps, status}`` of a recording in this tenant, else None."""
+    row = store._fetchone(  # noqa: SLF001
+        connection,
+        "SELECT version, dynamic_param_config, recorded_steps, status "
+        "FROM skill_recordings WHERE id = ? AND tenant_id = ?", (recording_id, tenant_id))
+    if row is None:
+        return None
+    data = dict(row)
+    return {"version": int(data.get("version") or 1),
+            "config": _json(data.get("dynamic_param_config"), []),
+            "steps": _json(data.get("recorded_steps"), []),
+            "status": str(data.get("status") or "")}
+
+
+def _is_write(steps: list[dict]) -> bool:
+    return any(isinstance(s, dict) and (s.get(write_approvals.SUBMIT_MARKER) is True
+                                        or s.get("action") == replay_payload.READ_TEXT_ACTION)
+               for s in steps)
+
+
+def _pick_device(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
+                 device_id: str | None) -> str | None:
+    """The caller's machine: the named one (own + active + `replay_web`), else
+    unpinned (any of their machines that holds the grant leases it)."""
+    from . import active_devices_for
+
+    linked = active_devices_for(store, connection, tenant_id=tenant_id, user_sub=user_sub,
+                                online_only=False)
+    if device_id:
+        mine = next((d for d in linked if d.get("device_id") == device_id), None)
+        if mine is None:
+            raise TestReplayError("device_unavailable", "Máy không thuộc về bạn hoặc đã thu hồi.",
+                                  status=409)
+        linked = [mine]
+    if not any(caps_module.permits(d.get("capabilities"), KIND) for d in linked):
+        raise TestReplayError(
+            "device_unavailable",
+            "Chưa có máy nào của bạn được cấp quyền chạy trình duyệt (replay_web).", status=409)
+    return device_id
+
+
+def _param_set_row(store: Any, connection: Any, *, tenant_id: str,
+                   row_key: str) -> tuple[dict, dict]:
+    """``(values, profile)`` of one param-set row (its values + its isolated profile)."""
+    row = store._fetchone(  # noqa: SLF001
+        connection,
+        "SELECT workflow_id, step_id, rows, login_policy FROM workflow_param_sets "
+        "WHERE tenant_id = ? AND status = 'active' AND rows @> ?::jsonb LIMIT 1",
+        (tenant_id, json.dumps([{"row_key": row_key}])))
+    if row is None:
+        raise TestReplayError("param_invalid", f"Không tìm thấy dòng tham số {row_key!r}.",
+                              key="param_set_row_key", detail="bind")
+    from ..map_step import LOGIN_FRESH, default_profile, isolated_profile, profile_key
+
+    data = dict(row)
+    item = next(r for r in _json(data["rows"], []) if r.get("row_key") == row_key)
+    label = item.get("label") or row_key
+    raw = (isolated_profile(profile_key(tenant_id, data["workflow_id"], data["step_id"],
+                                        row_key), label)
+           if (data.get("login_policy") or LOGIN_FRESH) == LOGIN_FRESH
+           else default_profile(label))
+    return dict(item.get("values") or {}), normalise_profile(raw)
+
+
+def _text_values(values: dict) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for key, value in (values or {}).items():
+        if isinstance(value, bool):
+            out[str(key)] = "true" if value else "false"
+        elif isinstance(value, (str, int, float)):
+            out[str(key)] = str(value)
+    return out
+
+
+def _grants(tenant_id: str, test_replay_id: str, step_key: str) -> dict:
+    def grant(filename: str | None, content_type: str | None = None) -> dict:
+        key = artifacts.mint_object_key(tenant_id=tenant_id, run_id=test_replay_id,
+                                        step_id=step_key, filename=filename)
+        return artifacts.presign_put(key, content_type=content_type)
+    return {"upload": grant(None),
+            "report_upload": grant(REPORT_FILENAME, "application/json"),
+            "screenshot_upload": grant(SCREENSHOT_FILENAME, "image/jpeg")}
+
+
+def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
+           teach_session_id: str, step_key: str, recording_id: str,
+           device_id: str | None = None, sample: dict | None = None,
+           param_set_row_key: str | None = None) -> dict:
+    """Queue one test replay and its ``replay_test`` job. Returns the row view."""
+    facts = recording_facts(store, connection, tenant_id=tenant_id, recording_id=recording_id)
+    if facts is None:
+        raise TestReplayError("not_found", f"Không tìm thấy bản ghi {recording_id!r}.",
+                              status=404)
+    pinned = _pick_device(store, connection, tenant_id=tenant_id, user_sub=user_sub,
+                          device_id=device_id)
+    values, profile = {}, normalise_profile(None)
+    if param_set_row_key:
+        values, profile = _param_set_row(store, connection, tenant_id=tenant_id,
+                                         row_key=param_set_row_key)
+    values = _text_values({**values, **(sample or {})})
+    is_write = _is_write(facts["steps"] if isinstance(facts["steps"], list) else [])
+    try:
+        material = replay_payload.replay_web_material(
+            store, connection, tenant_id=tenant_id, recording_id=recording_id,
+            fixed_params=values, expect_result=is_write and any(
+                s.get("action") == replay_payload.READ_TEXT_ACTION for s in facts["steps"]))
+        stop_before = (write_approvals.commit_point(
+            write_approvals.replayed_steps(facts["steps"]), recording_id=recording_id)
+            if is_write else None)
+    except replay_payload.ReplayPayloadError as exc:
+        reason = exc.reason if exc.reason.startswith("param_") else "recording_invalid"
+        raise TestReplayError(reason, str(exc), key=exc.key, detail=exc.detail) from exc
+    material.pop("result_fields", None)  # a test replay never runs the read-back
+    params = dict(material.get("dynamic_params") or {})
+    test_replay_id = f"etr_{secrets.token_hex(8)}"
+    store._exec(  # noqa: SLF001
+        connection,
+        "INSERT INTO edge_test_replays (test_replay_id, tenant_id, teach_session_id, "
+        "step_key, recording_id, recording_version, params, param_schema_hash, created_by) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (test_replay_id, tenant_id, teach_session_id, step_key, recording_id,
+         facts["version"], store._json(params), param_schema_hash(facts["config"]),
+         user_sub))
+    from ..activities.edge_dispatch import job_level
+
+    payload = {**material, "kind": KIND, "level": job_level({}, KIND),
+               "recording_id": recording_id, "stop_before_seq": stop_before,
+               **_grants(tenant_id, test_replay_id, step_key)}
+    job = jobs_module.create_runless(
+        store, connection, tenant_id=tenant_id, kind=KIND, step_id=step_key,
+        payload=payload, user_scope=user_sub, timeout_s=TEST_JOB_TIMEOUT_SECONDS,
+        profile=profile, test_replay_id=test_replay_id, device_id=pinned)
+    store._exec(  # noqa: SLF001
+        connection, "UPDATE edge_test_replays SET job_id = ?, device_id = ? "
+        "WHERE test_replay_id = ?", (job["job_id"], pinned, test_replay_id))
+    logger.info("test replay queued id=%s job=%s step=%s write=%s", test_replay_id,
+                job["job_id"], step_key, is_write)
+    return get(store, connection, tenant_id=tenant_id, test_replay_id=test_replay_id)
+
+
+def get(store: Any, connection: Any, *, tenant_id: str, test_replay_id: str) -> dict:
+    """The row view. Settles a pending replay whose job ended without a report (the
+    deadline passed) — evidence is never left ``pending`` forever."""
+    row = store._fetchone(  # noqa: SLF001
+        connection, f"SELECT {_COLUMNS} FROM edge_test_replays "
+        "WHERE test_replay_id = ? AND tenant_id = ?", (test_replay_id, tenant_id))
+    if row is None:
+        raise TestReplayError("not_found", "Không tìm thấy lần chạy thử.", status=404)
+    data = dict(row)
+    if data["verdict"] == "pending" and data.get("job_id"):
+        job, _end = jobs_module.job_lifecycle(store, connection, job_id=data["job_id"],
+                                              tenant_id=tenant_id)
+        settled = ingest(store, connection, job)
+        if settled is not None:
+            from ..teach_events import publish
+
+            publish(settled or None)  # the row is durable either way (readers poll)
+            data = dict(store._fetchone(  # noqa: SLF001
+                connection, f"SELECT {_COLUMNS} FROM edge_test_replays "
+                "WHERE test_replay_id = ?", (test_replay_id,)))
+    facts = recording_facts(store, connection, tenant_id=tenant_id,
+                            recording_id=data["recording_id"])
+    return row_view(data, facts=facts, current_hash=param_schema_hash(facts["config"])
+                    if facts else None)
+
+
+__all__ = ["KIND", "TEST_JOB_TIMEOUT_SECONDS", "TestReplayError", "create", "get", "ingest",
+           "param_schema_hash", "recording_facts", "record_test_replay", "row_view"]

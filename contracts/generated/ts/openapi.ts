@@ -963,6 +963,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recordings/{recording_id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One `skill_recordings` row (a recording version). */
+                recording_id: components["parameters"]["RecordingId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The recorded steps of one version, with its submit point, read/write class and noise hints.
+         * @description Same access rule as `/recordings/{recording_id}/params`: `recording.manage`
+         *     + the caller's tenant; a temporary recording (`skill_id` NULL) only for the
+         *     owner of its teach session (`404` otherwise — no existence oracle).
+         *     `submit_seq` is the R-13 commit point (`null` for a `read` recording);
+         *     `suggestions` are deterministic noise hints (`devices/step_noise.py`) — never
+         *     applied by the server, a bound / submit / sign-in step is never hinted.
+         */
+        get: operations["get_recording_steps"];
+        /**
+         * Save an edited step list as a NEW recording version (delete / reorder / edit, never invent a seq).
+         * @description Body = the kept steps in their new order, each carrying its ORIGINAL `seq`
+         *     (a `seq` the recording does not have is refused). The server renumbers,
+         *     moves every parameter `bind` / `check` with its step, recomputes the sign-in
+         *     boundary and the submit point, and mints a new `draft` version whose
+         *     `parent_recording_id` is the edited one (that row is snapshotted and left
+         *     unchanged, so evidence pinned to it goes stale — R-10). Teach steps bound to
+         *     the old id follow the new one; a skill's dependents get an upgrade proposal
+         *     (nothing auto-migrates). Refused with `422`, `type = recording_invalid`
+         *     (named in `key` / `reason`), when the submit step was deleted, a bound step
+         *     was deleted, a write recording lost its submit point, or a kept step is
+         *     unknown. Audits `recording.steps.saved`.
+         */
+        put: operations["put_recording_steps"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -1393,8 +1435,11 @@ export interface paths {
         };
         /**
          * Full state of one teach session — what Portal and Cowork hydrate from.
-         * @description Owner-scoped: another person's session is `404` (never `403`, so an id
-         *     does not leak). A platform admin may read any session (oversight).
+         * @description Owner-scoped: a session of another tenant, or another person's session
+         *     in the same tenant, is `403`; an unknown id is `404`. (Existing
+         *     behaviour of `_teams_session.require_session`, pinned by
+         *     `test_tenant_isolation.py`; the new events route below answers `404`.)
+         *     A platform admin may read any session (oversight).
          *
          *     Extended by spec teach-recorded-workflow-e2e R-1: Cowork opens a session
          *     BY ID (deep link `rai-cowork://teach?id=…` or "phiên của tôi") through
@@ -1414,7 +1459,9 @@ export interface paths {
         head?: never;
         /**
          * Update a teach draft's name / phase / activation form / domain, guarded by draft_version.
-         * @description Owner only (`404` otherwise). Optimistic concurrency (spec D-13): the
+         * @description Owner only (`403` for another tenant's or another person's session — no
+         *     admin override on a write; `404` for an unknown id). Optimistic
+         *     concurrency (spec D-13): the
          *     body carries the `draft_version` the client last read. If the session
          *     has moved on (a write from the other door, or a chat turn that changed
          *     the draft) the write is refused with `409` and
@@ -3147,6 +3194,48 @@ export interface components {
             /** @description The recording version this schema belongs to. */
             version: number;
         };
+        RecordingStepListPut: {
+            /** @description Kept steps in their new order, each with its ORIGINAL `seq`. */
+            steps: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** @description `PUT /recordings/{recording_id}/steps` response — the new version. */
+        RecordingStepListSaved: {
+            /** @enum {string|null} */
+            effect: "read" | "write" | null;
+            parent_recording_id: string;
+            recording_id: string;
+            /** @enum {string} */
+            status: "draft";
+            submit_seq: number | null;
+            teach_steps_rebound: number;
+            upgrade_proposals: {
+                [key: string]: unknown;
+            }[];
+            version: number;
+        };
+        RecordingStepNoiseHint: {
+            /** @enum {string} */
+            reason: "repeated_passive" | "duplicate_click" | "click_no_effect" | "after_last_download" | "typed_then_cleared";
+            seq: number;
+        };
+        /** @description `GET /recordings/{recording_id}/steps` response. */
+        RecordingStepsView: {
+            /** @enum {string|null} */
+            effect: "read" | "write" | null;
+            recording_id: string;
+            session_phase_end: number | null;
+            skill_id: string | null;
+            status: string | null;
+            /** @description Recorded steps as stored (open objects — the recorder's step shape; each has an integer `seq`, optional `effect` read|write). */
+            steps: {
+                [key: string]: unknown;
+            }[];
+            submit_seq: number | null;
+            suggestions: components["schemas"]["RecordingStepNoiseHint"][];
+            version: number | null;
+        };
         /** @description One shift — a single execution of one pinned workflow version. */
         Run: {
             error?: string | null;
@@ -4080,6 +4169,15 @@ export interface components {
         };
     };
     parameters: {
+        /**
+         * @description Which door made the call (spec teach-recorded-workflow-e2e R-1 / D-13):
+         *     `portal` (stamped by the BFF on every proxied call) or `cowork` (sent by the
+         *     Cowork client). Recorded as `door` on the `teach_session_events` row the
+         *     write appends and as the label of `agentos_teach_events_subscribers{door}`;
+         *     absent or unknown = `null` / `unknown`. Informational only — never an
+         *     authorisation input.
+         */
+        AgentOSDoor: "portal" | "cowork";
         /** @description Opaque cursor from a previous page's `next_cursor`. */
         Cursor: string;
         DeviceId: components["schemas"]["DeviceId"];
@@ -4206,6 +4304,10 @@ export type SchemaRecordingParamExpectations = components['schemas']['RecordingP
 export type SchemaRecordingParamRelative = components['schemas']['RecordingParamRelative'];
 export type SchemaRecordingParamSchema = components['schemas']['RecordingParamSchema'];
 export type SchemaRecordingParamsView = components['schemas']['RecordingParamsView'];
+export type SchemaRecordingStepListPut = components['schemas']['RecordingStepListPut'];
+export type SchemaRecordingStepListSaved = components['schemas']['RecordingStepListSaved'];
+export type SchemaRecordingStepNoiseHint = components['schemas']['RecordingStepNoiseHint'];
+export type SchemaRecordingStepsView = components['schemas']['RecordingStepsView'];
 export type SchemaRun = components['schemas']['Run'];
 export type SchemaRunAccepted = components['schemas']['RunAccepted'];
 export type SchemaRunAwaitingLoginEvent = components['schemas']['RunAwaitingLoginEvent'];
@@ -4301,6 +4403,7 @@ export type ResponseNotFound = components['responses']['NotFound'];
 export type ResponseServiceUnavailable = components['responses']['ServiceUnavailable'];
 export type ResponseUnauthorized = components['responses']['Unauthorized'];
 export type ResponseUnprocessableEntity = components['responses']['UnprocessableEntity'];
+export type ParameterAgentOsDoor = components['parameters']['AgentOSDoor'];
 export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterDeviceId = components['parameters']['DeviceId'];
 export type ParameterIssueId = components['parameters']['IssueId'];
@@ -5490,6 +5593,63 @@ export interface operations {
             422: components["responses"]["CodedUnprocessable"];
         };
     };
+    get_recording_steps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One `skill_recordings` row (a recording version). */
+                recording_id: components["parameters"]["RecordingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The step list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingStepsView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    put_recording_steps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One `skill_recordings` row (a recording version). */
+                recording_id: components["parameters"]["RecordingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingStepListPut"];
+            };
+        };
+        responses: {
+            /** @description The new version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingStepListSaved"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["CodedUnprocessable"];
+        };
+    };
     list_runs: {
         parameters: {
             query?: {
@@ -6163,13 +6323,24 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
     patch_teach_session: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Which door made the call (spec teach-recorded-workflow-e2e R-1 / D-13):
+                 *     `portal` (stamped by the BFF on every proxied call) or `cowork` (sent by the
+                 *     Cowork client). Recorded as `door` on the `teach_session_events` row the
+                 *     write appends and as the label of `agentos_teach_events_subscribers{door}`;
+                 *     absent or unknown = `null` / `unknown`. Informational only — never an
+                 *     authorisation input.
+                 */
+                "X-AgentOS-Door"?: components["parameters"]["AgentOSDoor"];
+            };
             path: {
                 /** @description Teach session id (`teams_sessions.session_id`). */
                 session_id: components["parameters"]["TeachSessionId"];
@@ -6192,6 +6363,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description `detail = "draft_version_stale"` — reload, then retry on the new version. */
             409: {
@@ -6211,6 +6383,15 @@ export interface operations {
             header?: {
                 /** @description Highest `seq` the client has applied; omitted = from the start of the retained window (30 days). */
                 "Last-Event-ID"?: number;
+                /**
+                 * @description Which door made the call (spec teach-recorded-workflow-e2e R-1 / D-13):
+                 *     `portal` (stamped by the BFF on every proxied call) or `cowork` (sent by the
+                 *     Cowork client). Recorded as `door` on the `teach_session_events` row the
+                 *     write appends and as the label of `agentos_teach_events_subscribers{door}`;
+                 *     absent or unknown = `null` / `unknown`. Informational only — never an
+                 *     authorisation input.
+                 */
+                "X-AgentOS-Door"?: components["parameters"]["AgentOSDoor"];
             };
             path: {
                 /** @description Teach session id (`teams_sessions.session_id`). */

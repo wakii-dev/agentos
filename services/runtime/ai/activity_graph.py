@@ -8,11 +8,15 @@ from typing import Any
 ACTIVITY_BY_SKILL_TYPE = {
     "dataset_sink": "dataset_store",
     "dataset_source": "dataset_read",
+    # Spec teach-recorded-workflow-e2e D-12 (TD-0662): ``notify`` SENDS, so it is an
+    # I/O activity — never an interpreter spec, never a noop.
+    "notify": "notify_send",
 }
 
 OUTPUTS_BY_SKILL_TYPE = {
     "dataset_sink": ("dataset_id",),
     "dataset_source": ("frame", "dataset_id"),
+    "notify": ("notify_receipt",),
 }
 OUTPUTS_BY_ACTIVITY = {
     activity: OUTPUTS_BY_SKILL_TYPE[skill_type]

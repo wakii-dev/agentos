@@ -51,7 +51,9 @@ from ._devices_shapes import (
     page_cursor,
 )
 from .routes_device_grants import router as _grants_router
+from .routes_device_probes import router as _probes_router
 from .routes_device_recordings import router as _recordings_router
+from .routes_device_test_replays import router as _test_replays_router
 from .routes_device_write_confirmations import router as _write_confirmations_router
 from .auth import Principal, current_principal, require_permission, tenant_of
 
@@ -356,5 +358,10 @@ router.include_router(_recordings_router)
 # `/devices/standing-approvals` vs `/devices/{device_id}` is settled by
 # `_app_bootstrap.sort_routes_static_first`, not by the order here.
 router.include_router(_write_confirmations_router)
+# Spec teach-recorded-workflow-e2e R-6 / R-13: teach-time test replays and machine
+# login checks (+ "open the sign-in page"). Static paths, sorted ahead of
+# `/devices/{device_id}` like the routers above.
+router.include_router(_test_replays_router)
+router.include_router(_probes_router)
 
 __all__ = ["router"]

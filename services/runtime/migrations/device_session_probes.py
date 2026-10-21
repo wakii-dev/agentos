@@ -45,6 +45,12 @@ STATEMENTS: tuple[str, ...] = (
         created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
     """,
+    # Stage 1 (T-4): which machine step / map row the probe guards (the notice and the
+    # sign-in window name the row), and when the machine answered.
+    "ALTER TABLE device_session_probes ADD COLUMN IF NOT EXISTS step_id TEXT",
+    "ALTER TABLE device_session_probes ADD COLUMN IF NOT EXISTS row_label TEXT",
+    "ALTER TABLE device_session_probes ADD COLUMN IF NOT EXISTS url TEXT",
+    "ALTER TABLE device_session_probes ADD COLUMN IF NOT EXISTS finished_at TIMESTAMPTZ",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_device_session_probes_firing "
     "ON device_session_probes (tenant_id, workflow_id, firing_at, origin, profile_key) "
     "WHERE workflow_id IS NOT NULL AND firing_at IS NOT NULL",

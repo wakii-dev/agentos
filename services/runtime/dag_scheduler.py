@@ -18,6 +18,7 @@ from typing import Any, Callable, Awaitable
 
 from .dsl import WorkflowDefinition, WorkflowStep
 from .executor_governance import _ApprovalRejected, GovernanceDenied
+from .map_step import MAP_COLLECT_KIND, MAP_KIND
 
 logger = logging.getLogger("agentos.dag_scheduler")
 
@@ -70,6 +71,16 @@ class DAGScheduler:
     def _build_graph(self) -> None:
         """Build DAG from steps. v1 compat: no depends_on → linear chain."""
         steps = self.wf.steps
+        # teach-recorded R-7: a map (fan-out) step is expanded from DATA (its param set)
+        # when the Temporal run loads its definition, and its collect step is bound by
+        # the frontier (``workflow_frontier``). This in-process engine has neither, so a
+        # map here would run as a silent no-op — refuse it by name instead.
+        for step in steps:
+            kind = (getattr(step, "model_extra", None) or {}).get("kind")
+            if kind in (MAP_KIND, MAP_COLLECT_KIND):
+                raise ValueError(
+                    f"step {step.id!r} is a {kind!r} step — map (fan-out) steps run on the "
+                    "Temporal engine only (their rows are expanded at run start)")
         has_any_depends_on = any(s.depends_on is not None for s in steps)
 
         for step in steps:

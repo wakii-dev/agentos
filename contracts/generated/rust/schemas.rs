@@ -242,6 +242,16 @@ pub enum ChatCard {
         reason: ChatCardReason,
         text: ::std::string::String,
     },
+    #[serde(rename = "run_result")]
+    RunResult {
+        artifacts: ::std::vec::Vec<ChatCardArtifactsItem>,
+        #[doc = "Non-null ONLY when narrative_status is 'verified' (held/none text is never shipped; enforced server-side by validate_card)."]
+        #[serde(deserialize_with = "::std::option::Option::deserialize")]
+        narrative: ::std::option::Option<::std::string::String>,
+        narrative_status: ChatCardNarrativeStatus,
+        numbers: ChatCardNumbers,
+        run_id: ::std::string::String,
+    },
 }
 #[doc = "`ChatCardAdvancedItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -249,11 +259,11 @@ pub enum ChatCard {
 pub struct ChatCardAdvancedItem {
     pub label: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub max: ::std::option::Option<i64>,
+    pub max: ::std::option::Option<f64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub max_length: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub min: ::std::option::Option<i64>,
+    pub min: ::std::option::Option<f64>,
     pub name: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub note: ::std::option::Option<::std::string::String>,
@@ -337,10 +347,14 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardAdvancedItemSour
 pub enum ChatCardAdvancedItemType {
     #[serde(rename = "text")]
     Text,
+    #[serde(rename = "number")]
+    Number,
     #[serde(rename = "integer")]
     Integer,
     #[serde(rename = "date")]
     Date,
+    #[serde(rename = "datetime")]
+    Datetime,
     #[serde(rename = "enum")]
     Enum,
     #[serde(rename = "boolean")]
@@ -350,8 +364,10 @@ impl ::std::fmt::Display for ChatCardAdvancedItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
             Self::Integer => f.write_str("integer"),
             Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
             Self::Enum => f.write_str("enum"),
             Self::Boolean => f.write_str("boolean"),
         }
@@ -362,8 +378,10 @@ impl ::std::str::FromStr for ChatCardAdvancedItemType {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
             "integer" => Ok(Self::Integer),
             "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
             "enum" => Ok(Self::Enum),
             "boolean" => Ok(Self::Boolean),
             _ => Err("invalid value".into()),
@@ -390,7 +408,7 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardAdvancedItemType
 pub enum ChatCardAdvancedItemValue {
     Null,
     Boolean(bool),
-    Integer(i64),
+    Number(f64),
     String(::std::string::String),
 }
 impl ::std::convert::From<bool> for ChatCardAdvancedItemValue {
@@ -398,10 +416,17 @@ impl ::std::convert::From<bool> for ChatCardAdvancedItemValue {
         Self::Boolean(value)
     }
 }
-impl ::std::convert::From<i64> for ChatCardAdvancedItemValue {
-    fn from(value: i64) -> Self {
-        Self::Integer(value)
+impl ::std::convert::From<f64> for ChatCardAdvancedItemValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
     }
+}
+#[doc = "`ChatCardArtifactsItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardArtifactsItem {
+    pub name: ::std::string::String,
+    pub object_key: ::std::string::String,
 }
 #[doc = "`ChatCardDelegationLevel`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -516,11 +541,11 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardEffects {
 pub struct ChatCardFieldsItem {
     pub label: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub max: ::std::option::Option<i64>,
+    pub max: ::std::option::Option<f64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub max_length: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub min: ::std::option::Option<i64>,
+    pub min: ::std::option::Option<f64>,
     pub name: ::std::string::String,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub note: ::std::option::Option<::std::string::String>,
@@ -604,10 +629,14 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardFieldsItemSource
 pub enum ChatCardFieldsItemType {
     #[serde(rename = "text")]
     Text,
+    #[serde(rename = "number")]
+    Number,
     #[serde(rename = "integer")]
     Integer,
     #[serde(rename = "date")]
     Date,
+    #[serde(rename = "datetime")]
+    Datetime,
     #[serde(rename = "enum")]
     Enum,
     #[serde(rename = "boolean")]
@@ -617,8 +646,10 @@ impl ::std::fmt::Display for ChatCardFieldsItemType {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Text => f.write_str("text"),
+            Self::Number => f.write_str("number"),
             Self::Integer => f.write_str("integer"),
             Self::Date => f.write_str("date"),
+            Self::Datetime => f.write_str("datetime"),
             Self::Enum => f.write_str("enum"),
             Self::Boolean => f.write_str("boolean"),
         }
@@ -629,8 +660,10 @@ impl ::std::str::FromStr for ChatCardFieldsItemType {
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "text" => Ok(Self::Text),
+            "number" => Ok(Self::Number),
             "integer" => Ok(Self::Integer),
             "date" => Ok(Self::Date),
+            "datetime" => Ok(Self::Datetime),
             "enum" => Ok(Self::Enum),
             "boolean" => Ok(Self::Boolean),
             _ => Err("invalid value".into()),
@@ -657,7 +690,7 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardFieldsItemType {
 pub enum ChatCardFieldsItemValue {
     Null,
     Boolean(bool),
-    Integer(i64),
+    Number(f64),
     String(::std::string::String),
 }
 impl ::std::convert::From<bool> for ChatCardFieldsItemValue {
@@ -665,9 +698,9 @@ impl ::std::convert::From<bool> for ChatCardFieldsItemValue {
         Self::Boolean(value)
     }
 }
-impl ::std::convert::From<i64> for ChatCardFieldsItemValue {
-    fn from(value: i64) -> Self {
-        Self::Integer(value)
+impl ::std::convert::From<f64> for ChatCardFieldsItemValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
     }
 }
 #[doc = "`ChatCardManagerSource`"]
@@ -724,6 +757,78 @@ impl ::std::convert::TryFrom<::std::string::String> for ChatCardManagerSource {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+#[doc = "`ChatCardNarrativeStatus`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ChatCardNarrativeStatus {
+    #[serde(rename = "verified")]
+    Verified,
+    #[serde(rename = "held")]
+    Held,
+    #[serde(rename = "none")]
+    None,
+}
+impl ::std::fmt::Display for ChatCardNarrativeStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Verified => f.write_str("verified"),
+            Self::Held => f.write_str("held"),
+            Self::None => f.write_str("none"),
+        }
+    }
+}
+impl ::std::str::FromStr for ChatCardNarrativeStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "verified" => Ok(Self::Verified),
+            "held" => Ok(Self::Held),
+            "none" => Ok(Self::None),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ChatCardNarrativeStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ChatCardNarrativeStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ChatCardNumbers`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardNumbers {
+    pub counts: ::std::collections::HashMap<::std::string::String, u64>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub rules: ::std::vec::Vec<ChatCardNumbersRulesItem>,
+}
+#[doc = "`ChatCardNumbersRulesItem`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardNumbersRulesItem {
+    pub label: ::std::string::String,
+    pub rows_after: u64,
+    pub rows_before: u64,
+    pub rule_id: ::std::string::String,
 }
 #[doc = "`ChatCardOptionsItem`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
@@ -4694,7 +4799,7 @@ pub struct RecordingParam {
     #[doc = "Output format typed into the page for `date` / `datetime` (`dd/MM/yyyy`, `dd/MM/yyyy HH:mm`); ignored for other types. Values travel ISO 8601 and are formatted only when substituted into the step."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub format: ::std::option::Option<RecordingParamFormat>,
-    #[doc = "Machine name, ASCII snake_case (rules §13.1 — never a transliterated label). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."]
+    #[doc = "Machine name, ASCII identifier — new keys are snake_case (rules §13.1 — never a transliterated label); upper-case letters are accepted only so legacy placeholder keys such as `from_Date` stay readable and editable (spec teach-recorded-workflow-e2e D-19, S1-I). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."]
     pub key: RecordingParamKey,
     #[doc = "Display label in the product language (`Từ ngày`)."]
     pub label: RecordingParamLabel,
@@ -5153,7 +5258,7 @@ impl<'de> ::serde::Deserialize<'de> for RecordingParamFormat {
             })
     }
 }
-#[doc = "Machine name, ASCII snake_case (rules §13.1 — never a transliterated label). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."]
+#[doc = "Machine name, ASCII identifier — new keys are snake_case (rules §13.1 — never a transliterated label); upper-case letters are accepted only so legacy placeholder keys such as `from_Date` stay readable and editable (spec teach-recorded-workflow-e2e D-19, S1-I). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
 pub struct RecordingParamKey(::std::string::String);
@@ -5172,9 +5277,11 @@ impl ::std::str::FromStr for RecordingParamKey {
     type Err = self::error::ConversionError;
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
-            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[a-z][a-z0-9_]{0,63}$").unwrap());
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[A-Za-z][A-Za-z0-9_]{0,63}$").unwrap()
+            });
         if PATTERN.find(value).is_none() {
-            return Err("doesn't match pattern \"^[a-z][a-z0-9_]{0,63}$\"".into());
+            return Err("doesn't match pattern \"^[A-Za-z][A-Za-z0-9_]{0,63}$\"".into());
         }
         Ok(Self(value.to_string()))
     }

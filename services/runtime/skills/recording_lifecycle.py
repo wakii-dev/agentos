@@ -193,12 +193,81 @@ def propose_recording_upgrade(store, *, tenant_id: str, skill_id: str | None,
         targets=seen, actor_sub=actor)
 
 
+def next_provisional_version(store, connection, *, tenant_id: str, team_session_id: str,
+                             source_key: str) -> int:
+    """``MAX + 1`` for a recording with no skill yet — the scope of
+    ``idx_skill_recordings_draft_source_version`` (same rule as
+    ``routes_device_recordings._next_provisional_version``)."""
+    row = store._fetchone(
+        connection,
+        "SELECT COALESCE(MAX(version), 0) AS mv FROM skill_recordings "
+        "WHERE tenant_id = %s AND team_session_id = %s AND source_key = %s AND skill_id IS NULL",
+        (tenant_id, team_session_id, source_key))
+    return int(dict(row or {}).get("mv") or 0) + 1
+
+
+def save_step_list(store, *, current: dict, prepared: dict, actor: str) -> dict:
+    """Save an edited step list as a NEW version (spec teach-recorded-workflow-e2e R-3 /
+    D-4) — for a skill's recording and for a provisional teach recording alike.
+
+    ``current`` is the edited row (tenant-scoped by the caller), ``prepared`` the output
+    of ``devices.step_recordings.prepare_step_list`` (validated steps, remapped param
+    schema, recomputed sign-in boundary). The edited row is snapshotted and left as is
+    (a run or a test replay pinned to it keeps its evidence; a newer version makes that
+    evidence stale), the new row is a ``draft`` whose ``parent_recording_id`` is the edited
+    one, the teach steps bound to the old id follow the new one, and a skill's dependents
+    are offered the new version (nothing auto-migrates). A changed step — e.g. one marked
+    ``write`` — changes ``recorded_steps``, hence ``write_approvals.workflow_fingerprint``
+    of any workflow that adopts it: its standing approvals stop matching (MCP R-13)."""
+    from ..devices import step_recordings
+
+    tenant_id, old_id = current["tenant_id"], current["id"]
+    skill_id = current.get("skill_id")
+    snapshot_version(store, recording_id=old_id, tenant_id=tenant_id, actor=actor)
+    new_id = f"rec_{uuid4().hex[:12]}"
+    with store._conn() as c:
+        version = (next_version(store, skill_id=skill_id, tenant_id=tenant_id) if skill_id
+                   else next_provisional_version(
+                       store, c, tenant_id=tenant_id,
+                       team_session_id=current.get("team_session_id"),
+                       source_key=current.get("source_key")))
+        store._exec(
+            c,
+            "INSERT INTO skill_recordings (id, skill_id, tenant_id, name, version, "
+            "current_version, recorded_steps, recorded_by, created_by, status, "
+            "parent_recording_id, session_phase_end, session_ref, team_session_id, "
+            "source_key, target_url, dynamic_param_config) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s)",
+            (new_id, skill_id, tenant_id, current.get("name") or "", version, version,
+             store._json(prepared["steps"]), actor, actor, old_id,
+             prepared["session_phase_end"], current.get("session_ref"),
+             current.get("team_session_id"), current.get("source_key"),
+             current.get("target_url"), store._json(prepared["config"] or [])))
+        rebound = step_recordings.rebind_recording(
+            store, c, tenant_id=tenant_id, from_recording_id=old_id, to_recording_id=new_id)
+    store.audit(event_type="recording.steps.saved", actor=actor, tenant_id=tenant_id,
+                payload={"recording_id": new_id, "parent_recording_id": old_id,
+                         "skill_id": skill_id, "version": version,
+                         "step_count": len(prepared["steps"]),
+                         "submit_seq": prepared["submit_seq"], "effect": prepared["effect"],
+                         "teach_steps_rebound": rebound})
+    proposals = propose_recording_upgrade(
+        store, tenant_id=tenant_id, skill_id=skill_id, recording_id=new_id,
+        from_version=current.get("version"), to_version=version, actor=actor)
+    return {"recording_id": new_id, "parent_recording_id": old_id, "version": version,
+            "status": "draft", "submit_seq": prepared["submit_seq"],
+            "effect": prepared["effect"], "teach_steps_rebound": rebound,
+            "upgrade_proposals": proposals}
+
+
 __all__ = [
     "IMMUTABLE_STATUSES",
     "PROMOTABLE_STATUSES",
     "copy_on_write",
+    "next_provisional_version",
     "next_version",
     "promote_tested",
     "propose_recording_upgrade",
+    "save_step_list",
     "snapshot_version",
 ]

@@ -75,7 +75,7 @@ export type ChatCard =
       submit_label: string;
       fields: {
         name: string;
-        type: "text" | "integer" | "date" | "enum" | "boolean";
+        type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
         label: string;
         required: boolean;
         value: string | number | boolean | null;
@@ -88,7 +88,7 @@ export type ChatCard =
       }[];
       advanced: {
         name: string;
-        type: "text" | "integer" | "date" | "enum" | "boolean";
+        type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
         label: string;
         required: boolean;
         value: string | number | boolean | null;
@@ -151,6 +151,30 @@ export type ChatCard =
       card: "held";
       reason: "verify_failed" | "guard_blocked" | "policy_denied";
       text: string;
+    }
+  | {
+      card: "run_result";
+      run_id: string;
+      numbers: {
+        counts: {
+          [k: string]: number;
+        };
+        rules?: {
+          rule_id: string;
+          label: string;
+          rows_before: number;
+          rows_after: number;
+        }[];
+      };
+      /**
+       * Non-null ONLY when narrative_status is 'verified' (held/none text is never shipped; enforced server-side by validate_card).
+       */
+      narrative: string | null;
+      narrative_status: "verified" | "held" | "none";
+      artifacts: {
+        name: string;
+        object_key: string;
+      }[];
     };
 /**
  * Every message on the device channel — the outbound WebSocket and its long-poll fallback — between the Edge Gateway (Rust) and the Cowork host (Rust). One schema for all ten frame types (B-P1-03), and the job and policy-pack bodies are referenced from their own files rather than copied, so there is exactly one shape per concept. Unknown members are rejected on purpose: a frame the other side does not understand fails loudly instead of being silently half-applied. The machine always dials out; the server never opens a port into a user's machine.
@@ -809,7 +833,7 @@ export interface RecordingParamSchema {
  */
 export interface RecordingParam {
   /**
-   * Machine name, ASCII snake_case (rules §13.1 — never a transliterated label). Becomes the workflow input name and the `{{key}}` placeholder of the bound step.
+   * Machine name, ASCII identifier — new keys are snake_case (rules §13.1 — never a transliterated label); upper-case letters are accepted only so legacy placeholder keys such as `from_Date` stay readable and editable (spec teach-recorded-workflow-e2e D-19, S1-I). Becomes the workflow input name and the `{{key}}` placeholder of the bound step.
    */
   key: string;
   /**

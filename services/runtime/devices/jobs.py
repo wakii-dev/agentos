@@ -36,7 +36,13 @@ logger = logging.getLogger("agentos.runtime.devices.jobs")
 #: deliberately no `op`: no interpreter runs on a user's machine.
 JOB_KIND_VALUES: tuple[str, ...] = (
     "replay_web", "record_web", "file_read", "file_write", "desktop_action",
+    "replay_test", "session_probe", "open_login",
 )
+
+#: Kinds that belong to no shift (spec teach-recorded-workflow-e2e D-6 / D-11): the DB
+#: `run_id` is NULL and `chk_edge_jobs_linkage` demands `test_replay_id` / `probe_id`
+#: instead. Created through `create_runless`, never `create_or_reuse`.
+RUNLESS_KINDS: frozenset[str] = frozenset({"replay_test", "session_probe", "open_login"})
 
 #: `degrade_reason` values this module writes. They are the vocabulary a person
 #: resolves against, so they are named here rather than spelled at call sites.
@@ -52,6 +58,12 @@ DEGRADE_WRITE_NOT_CONFIRMED = "write_not_confirmed"
 DEGRADE_WRITE_CONFIRM_TIMEOUT = "write_confirm_timeout"
 DEGRADE_WRITE_REF_INVALID = "write_ref_invalid"
 DEGRADE_WRITE_CONFIRM_MISMATCH = "write_confirm_mismatch"
+#: Spec teach-recorded-workflow-e2e R-8 / R-20 — the host stopped because the signed-in
+#: account is not the row's account, or the browser profile it was told to use is
+#: missing / cannot run the extension. None is fixed by waiting.
+DEGRADE_ACCOUNT_MISMATCH = "account_mismatch"
+DEGRADE_PROFILE_MISSING = "profile_missing"
+DEGRADE_PROFILE_UNAVAILABLE = "profile_unavailable"
 
 #: Reasons a person can clear by acting on their machine (log in, grant a folder,
 #: link a replacement laptop). Anything else stays put: re-queueing a job whose
@@ -77,7 +89,7 @@ _JOB_COLUMNS = (
     "job_id, tenant_id, run_id, step_id, device_id, user_scope, kind, payload, "
     "status, seq_last, lease_id, result_ref, error, degrade_reason, "
     "timeout_at, signaled_at, created_at, started_at, finished_at, "
-    "dispatch_seq, acked_at"
+    "dispatch_seq, acked_at, profile, test_replay_id, probe_id"
 )
 
 # Fails at import if a kind ever gains an entry without a capability decision.
@@ -127,6 +139,7 @@ def create_or_reuse(
     payload: dict,
     user_scope: str,
     timeout_s: int,
+    profile: dict | None = None,
 ) -> dict:
     """Queue one machine step, or return the row a previous attempt queued.
 
@@ -155,12 +168,13 @@ def create_or_reuse(
         connection,
         "INSERT INTO edge_jobs "
         "(job_id, tenant_id, run_id, step_id, user_scope, kind, payload, "
-        " status, timeout_at) "
-        "VALUES (?,?,?,?,?,?,?, 'queued', NOW() + make_interval(secs => ?)) "
+        " status, timeout_at, profile) "
+        "VALUES (?,?,?,?,?,?,?, 'queued', NOW() + make_interval(secs => ?), ?) "
         "ON CONFLICT (run_id, step_id) DO NOTHING "
         "RETURNING job_id",
         (job_id, tenant_id, run_id, step_id, user_scope, kind,
-         store._json(payload), max(1, int(timeout_s))),
+         store._json(payload), max(1, int(timeout_s)),
+         store._json(profile) if profile is not None else None),
     )
     if inserted is None:
         existing = _row(store._fetchone(
@@ -180,6 +194,33 @@ def create_or_reuse(
         return existing
     logger.info("edge job queued id=%s run=%s step=%s kind=%s scope=%s",
                 job_id, run_id, step_id, kind, user_scope)
+    return get_job(store, connection, job_id=job_id, tenant_id=tenant_id)
+
+
+def create_runless(
+    store: Any, connection: Any, *, tenant_id: str, kind: str, step_id: str,
+    payload: dict, user_scope: str, timeout_s: int, profile: dict,
+    test_replay_id: str | None = None, probe_id: str | None = None,
+    device_id: str | None = None,
+) -> dict:
+    """Queue a job of no shift (`RUNLESS_KINDS`): always a NEW row keyed by its link
+    (`chk_edge_jobs_linkage`). `device_id` pins it to one machine, else `user_scope`."""
+    if kind not in RUNLESS_KINDS:
+        raise DeviceJobError(f"Loại việc {kind!r} phải thuộc một ca làm.")
+    if not tenant_id or not user_scope or not step_id:
+        raise DeviceJobError("Thiếu đơn vị, người chạy hoặc mã bước cho việc trên máy.")
+    if not isinstance(payload, dict) or not isinstance(profile, dict):
+        raise DeviceJobError("`payload` và `profile` của việc trên máy phải là đối tượng.")
+    job_id = mint_job_id()
+    store._exec(
+        connection,
+        "INSERT INTO edge_jobs (job_id, tenant_id, run_id, step_id, device_id, "
+        "user_scope, kind, payload, status, timeout_at, profile, test_replay_id, probe_id) "
+        "VALUES (?,?,NULL,?,?,?,?,?, 'queued', NOW() + make_interval(secs => ?), ?,?,?)",
+        (job_id, tenant_id, step_id, device_id, user_scope, kind, store._json(payload),
+         max(1, int(timeout_s)), store._json(profile), test_replay_id, probe_id))
+    logger.info("edge job queued (run-less) id=%s kind=%s scope=%s device=%s",
+                job_id, kind, user_scope, device_id)
     return get_job(store, connection, job_id=job_id, tenant_id=tenant_id)
 
 
@@ -219,7 +260,7 @@ def job_for_step(
 _WIRE_FIELDS: tuple[str, ...] = (
     "job_id", "run_id", "step_id", "device_id", "user_scope", "kind", "payload",
     "status", "seq_last", "result_ref", "error", "degrade_reason", "timeout_at",
-    "created_at", "started_at", "finished_at",
+    "created_at", "started_at", "finished_at", "profile", "test_replay_id", "probe_id",
 )
 
 
@@ -232,7 +273,12 @@ def to_wire(job: dict) -> dict:
     business). A test validates the output of this function against the published
     schema, so the two cannot drift apart unnoticed.
     """
-    return {field: job.get(field) for field in _WIRE_FIELDS if field in job}
+    wire = {field: job.get(field) for field in _WIRE_FIELDS if field in job}
+    if not wire.get("run_id"):
+        # A run-less job (`RUNLESS_KINDS`): the contract keeps `run_id` a non-empty
+        # string, so it carries the correlation id (edge-job.schema.json `run_id`).
+        wire["run_id"] = job.get("test_replay_id") or job.get("probe_id")
+    return wire
 
 
 def lease_next(
@@ -421,7 +467,10 @@ __all__ = [
     "run_has_ended",
     "settle_ended",
     "settle_for_run",
+    "DEGRADE_ACCOUNT_MISMATCH",
     "DEGRADE_APPROVAL_TIMEOUT",
+    "DEGRADE_PROFILE_MISSING",
+    "DEGRADE_PROFILE_UNAVAILABLE",
     "DEGRADE_DEVICE_REVOKED",
     "DEGRADE_GRANT_MISS",
     "DEGRADE_LOGIN_REQUIRED",
@@ -434,9 +483,11 @@ __all__ = [
     "DuplicateReport",
     "JOB_KIND_VALUES",
     "RESOLVABLE_DEGRADE_REASONS",
+    "RUNLESS_KINDS",
     "TERMINAL_STATUSES",
     "cancel_for_device",
     "create_or_reuse",
+    "create_runless",
     "expire_overdue",
     "get_job",
     "job_for_step",

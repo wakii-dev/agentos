@@ -34,6 +34,7 @@ from collections import deque
 from typing import Any
 
 from .trial_input_errors import TrialInputUnavailable
+from .trial_map import fold_maps_onto_bodies
 # Input resolution + the R-4 skip decision live in ``trial_inputs`` (file-size health, same
 # reason ``trial_recording`` was split out below). Re-exported so existing callers/tests that
 # import these off ``trial_runner`` keep resolving unchanged.
@@ -61,7 +62,8 @@ def _is_mock_mode(mock: bool | None) -> bool:
 
 
 def _topological_order(graph: dict) -> list[str]:
-    """Kahn's algorithm — returns node IDs in topological order."""
+    """Kahn's algorithm — returns node IDs in topological order (maps folded, R-7)."""
+    graph = fold_maps_onto_bodies(graph)
     nodes = graph.get("nodes", [])
     edges = graph.get("edges", [])
     ids = [n["id"] for n in nodes]
@@ -264,11 +266,7 @@ def run_trial(
             any_simulated = True
         results.append(result)
         total_ms += elapsed_ms
-        if progress_callback:
-            try:
-                progress_callback(skill_id, result)
-            except Exception:  # noqa: BLE001 - a UI callback hiccup must not fail the trial
-                pass
+        _notify(progress_callback, skill_id, result)
 
     return {
         "ok": True,
@@ -302,6 +300,7 @@ def run_real_trial(
     activity_now: Any | None = None,
     progress_callback: Any | None = None,
     template_files: dict[str, bytes] | None = None,
+    teach_session_id: str | None = None,
 ) -> dict:
     """REAL trial entry for the two-mode publish flow (R-11 + R-13). Routes call this.
 
@@ -328,6 +327,9 @@ def run_real_trial(
         ``{input_name: workbook bytes}`` of the uploaded samples, so a report deliverable
         with ``template.input`` fills that workbook instead of failing "không tìm thấy
         workbook mẫu" (a trial has no run-form inputs to read it from).
+    teach_session_id
+        Mode B: a skill whose data a MACHINE downloads takes its real frame from the step's
+        last fresh PASSING test replay (``trial_device_evidence``, teach-recorded R-10).
 
     Returns the trial result envelope. ``real_pass`` is True ONLY when Mode B AND every skill
     ran for real (no simulated) AND none failed — the single boolean the publish gate
@@ -338,7 +340,7 @@ def run_real_trial(
     if mode not in ("A", "B"):
         return {"ok": False, "error": "INVALID_MODE", "data": None}
 
-    skills = team_proposal["skills"]
+    skills, current_graph = team_proposal["skills"], fold_maps_onto_bodies(current_graph)  # R-7
     skill_map = {a.get("id", a.get("name", "")): a for a in skills}
     node_map = {
         n.get("id"): n for n in (current_graph.get("nodes") or [])
@@ -398,11 +400,7 @@ def run_real_trial(
             result["duration_ms"] = elapsed_ms
             results.append(result)
             total_ms += elapsed_ms
-            if progress_callback:
-                try:
-                    progress_callback(skill_id, result)
-                except Exception:  # noqa: BLE001
-                    pass
+            _notify(progress_callback, skill_id, result)
             if not succeeded:
                 # R-4: this activity's declared outputs never materialized ⇒ block its
                 # dependents, same rule the interpreter branch enforces below.
@@ -434,8 +432,12 @@ def run_real_trial(
         # Mode B replays the taught recording through the production resolver.
         fetch_data = dict(fetch_data_by_skill.get(skill_id) or {})
         fetch_receipts: dict = {}
-        replay_failure = None
+        replay_failure = evidence = None
         if mode == "B":
+            from .trial_device_evidence import device_evidence
+            evidence_data, evidence = device_evidence(
+                skill, store=store, tenant_id=tenant_id, teach_session_id=teach_session_id)
+            fetch_data.update(evidence_data)
             replay_data, replay_failure = _replay_recording_fetch(
                 skill, run_id=run_id, tenant_id=tenant_id,
                 session_worker_map=session_worker_map, store=store,
@@ -450,6 +452,8 @@ def run_real_trial(
             template_files=template_files,
         )
         _attach_fetch_receipt(outputs, fetch_receipts, current_graph, skill_id, produced_outputs)
+        if evidence is not None:
+            result["device_evidence"] = evidence
         # Display-only replay diagnosis; never changes the honest status.
         if replay_failure and result.get("status") == _SIMULATED:
             _apply_replay_failure(result, replay_failure)

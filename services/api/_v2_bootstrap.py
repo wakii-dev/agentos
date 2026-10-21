@@ -43,6 +43,10 @@ def include_tail_routers(app) -> None:
     # Engine routes backing the compose-only Portal-v2 recording facade.
     app.include_router(routes_recording_columns.router)
     app.include_router(routes_recording_params.router)
+    # spec teach-recorded-workflow-e2e: param sets, notify recipients, run summary, teach events.
+    from ._teach_recorded_routers import include_teach_recorded_routers
+
+    include_teach_recorded_routers(app)
     # Portal v2 BFF facade (/v2/*) — compose-only over the engine routers.
     app.include_router(routes_v2_workflows.router)
     app.include_router(routes_v2_runs.router)

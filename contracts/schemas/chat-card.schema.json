@@ -206,8 +206,10 @@
                 "type": "string",
                 "enum": [
                   "text",
+                  "number",
                   "integer",
                   "date",
+                  "datetime",
                   "enum",
                   "boolean"
                 ]
@@ -221,7 +223,7 @@
               "value": {
                 "type": [
                   "string",
-                  "integer",
+                  "number",
                   "boolean",
                   "null"
                 ]
@@ -242,13 +244,13 @@
               },
               "min": {
                 "type": [
-                  "integer",
+                  "number",
                   "null"
                 ]
               },
               "max": {
                 "type": [
-                  "integer",
+                  "number",
                   "null"
                 ]
               },
@@ -287,8 +289,10 @@
                 "type": "string",
                 "enum": [
                   "text",
+                  "number",
                   "integer",
                   "date",
+                  "datetime",
                   "enum",
                   "boolean"
                 ]
@@ -302,7 +306,7 @@
               "value": {
                 "type": [
                   "string",
-                  "integer",
+                  "number",
                   "boolean",
                   "null"
                 ]
@@ -323,13 +327,13 @@
               },
               "min": {
                 "type": [
-                  "integer",
+                  "number",
                   "null"
                 ]
               },
               "max": {
                 "type": [
-                  "integer",
+                  "number",
                   "null"
                 ]
               },
@@ -608,6 +612,108 @@
         "card",
         "reason",
         "text"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "type": "string",
+          "enum": [
+            "run_result"
+          ]
+        },
+        "run_id": {
+          "type": "string"
+        },
+        "numbers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "counts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "rule_id": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "rows_before": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rows_after": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "rule_id",
+                  "label",
+                  "rows_before",
+                  "rows_after"
+                ]
+              }
+            }
+          },
+          "required": [
+            "counts"
+          ]
+        },
+        "narrative": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Non-null ONLY when narrative_status is 'verified' (held/none text is never shipped; enforced server-side by validate_card)."
+        },
+        "narrative_status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "held",
+            "none"
+          ]
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "object_key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "object_key"
+            ]
+          }
+        }
+      },
+      "required": [
+        "card",
+        "run_id",
+        "numbers",
+        "narrative",
+        "narrative_status",
+        "artifacts"
       ]
     }
   ]

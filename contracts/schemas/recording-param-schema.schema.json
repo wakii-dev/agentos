@@ -34,8 +34,8 @@
       "properties": {
         "key": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_]{0,63}$",
-          "description": "Machine name, ASCII snake_case (rules §13.1 — never a transliterated label). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "description": "Machine name, ASCII identifier — new keys are snake_case (rules §13.1 — never a transliterated label); upper-case letters are accepted only so legacy placeholder keys such as `from_Date` stay readable and editable (spec teach-recorded-workflow-e2e D-19, S1-I). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."
         },
         "label": {
           "type": "string",

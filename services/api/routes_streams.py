@@ -4,6 +4,15 @@ Extracted from app.py (P7a, mechanical behavior-preserving move). The
 StreamingResponse/event-bus behaviour is preserved verbatim: the pure-ASGI
 ``_TraceMiddleware`` (in app.py) passes these EventSourceResponse streams straight
 through, so heartbeats + disconnect handling are unchanged.
+
+Run-stream frames (spec teach-recorded-workflow-e2e D-13 / R-16): the stream is
+kind-agnostic (any envelope on ``runs:{run_id}`` is relayed, ``id`` = the bus's
+monotonic per-topic seq, ``Last-Event-ID`` replays the buffer). The three frames
+both doors render the same way — ``map_item``, ``awaiting_login``, ``run_result`` —
+are published through :func:`publish_run_frame` (``run_frames.py``), which checks each payload against
+its contract shape (``RunMapItemEvent`` / ``RunAwaitingLoginEvent`` /
+``RunResultEvent``) and refuses a malformed one loudly instead of shipping a frame
+the Portal reducer or Cowork would silently misread.
 """
 from __future__ import annotations
 
@@ -12,11 +21,13 @@ from sse_starlette import EventSourceResponse, ServerSentEvent
 from starlette.requests import Request as _SSE_Request
 
 from .auth import Principal, current_principal, tenant_of
+from .run_frames import (  # noqa: F401 — re-exported (S1-F callers import them from here)
+    RUN_FRAME_KEYS, RunFrameInvalid, _check_run_frame, publish_run_frame,
+)
 from .sse_bus import TOPIC_APPROVALS_GLOBAL, TOPIC_RUNS_GLOBAL, topic_run_events
 from .sse_drain import SSE_HEARTBEAT_SECONDS as _SSE_HEARTBEAT_SECONDS, drain_subscription as _drain_subscription
 
 router = APIRouter(tags=["sse"])
-
 
 def _authorize(p: Principal, permission_key: str):
     """SSE inline gate → the ONE dual-read evaluator (role-parameterization P1;

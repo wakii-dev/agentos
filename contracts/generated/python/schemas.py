@@ -17,6 +17,7 @@ from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
+from typing_extensions import TypeAliasType
 
 
 class BffFrameEventName(RootModel[str]):
@@ -142,8 +143,10 @@ class Card4(StrEnum):
 
 class Type(StrEnum):
     text = 'text'
+    number = 'number'
     integer = 'integer'
     date = 'date'
+    datetime = 'datetime'
     enum = 'enum'
     boolean = 'boolean'
 
@@ -162,11 +165,11 @@ class FieldModel(BaseModel):
     type: Type
     label: str
     required: bool
-    value: str | int | bool | None
+    value: str | float | bool | None
     source: Source | None = None
     note: str | None = None
-    min: int | None = None
-    max: int | None = None
+    min: float | None = None
+    max: float | None = None
     max_length: int | None = None
     values: list[str] | None = None
 
@@ -179,11 +182,11 @@ class AdvancedItem(BaseModel):
     type: Type
     label: str
     required: bool
-    value: str | int | bool | None
+    value: str | float | bool | None
     source: Source | None = None
     note: str | None = None
-    min: int | None = None
-    max: int | None = None
+    min: float | None = None
+    max: float | None = None
     max_length: int | None = None
     values: list[str] | None = None
 
@@ -338,6 +341,64 @@ class ChatCard9(BaseModel):
     text: str
 
 
+class Card9(StrEnum):
+    run_result = 'run_result'
+
+
+CountsAdditionalProperty = TypeAliasType("CountsAdditionalProperty", Annotated[int, Field(ge=0)])
+
+
+class Rule(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    rule_id: str
+    label: str
+    rows_before: Annotated[int, Field(ge=0)]
+    rows_after: Annotated[int, Field(ge=0)]
+
+
+class Numbers(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    counts: dict[str, CountsAdditionalProperty]
+    rules: list[Rule] | None = None
+
+
+class NarrativeStatus(StrEnum):
+    verified = 'verified'
+    held = 'held'
+    none = 'none'
+
+
+class Artifact(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    object_key: str
+
+
+class ChatCard10(BaseModel):
+    """
+    A card rendered by a conversational surface (Cowork). Closed union: an unknown card is skipped by the client.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card9
+    run_id: str
+    numbers: Numbers
+    narrative: str | None
+    """
+    Non-null ONLY when narrative_status is 'verified' (held/none text is never shipped; enforced server-side by validate_card).
+    """
+    narrative_status: NarrativeStatus
+    artifacts: list[Artifact]
+
+
 class ChatCard(
     RootModel[
         ChatCard1
@@ -349,10 +410,11 @@ class ChatCard(
         | ChatCard7
         | ChatCard8
         | ChatCard9
+        | ChatCard10
     ]
 ):
     root: Annotated[
-        ChatCard1 | ChatCard2 | ChatCard3 | ChatCard4 | ChatCard5 | ChatCard6 | ChatCard7 | ChatCard8 | ChatCard9,
+        ChatCard1 | ChatCard2 | ChatCard3 | ChatCard4 | ChatCard5 | ChatCard6 | ChatCard7 | ChatCard8 | ChatCard9 | ChatCard10,
         Field(title='ChatCard'),
     ]
     """
@@ -1254,9 +1316,9 @@ class RecordingParam(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    key: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    key: Annotated[str, Field(pattern='^[A-Za-z][A-Za-z0-9_]{0,63}$')]
     """
-    Machine name, ASCII snake_case (rules §13.1 — never a transliterated label). Becomes the workflow input name and the `{{key}}` placeholder of the bound step.
+    Machine name, ASCII identifier — new keys are snake_case (rules §13.1 — never a transliterated label); upper-case letters are accepted only so legacy placeholder keys such as `from_Date` stay readable and editable (spec teach-recorded-workflow-e2e D-19, S1-I). Becomes the workflow input name and the `{{key}}` placeholder of the bound step.
     """
     label: Annotated[str, Field(max_length=120, min_length=1)]
     """

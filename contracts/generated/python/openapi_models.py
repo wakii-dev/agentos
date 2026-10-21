@@ -2598,6 +2598,82 @@ class RecordingParamExpectations(BaseModel):
     account_check: bool | None = None
 
 
+class Reason(StrEnum):
+    repeated_passive = 'repeated_passive'
+    duplicate_click = 'duplicate_click'
+    click_no_effect = 'click_no_effect'
+    after_last_download = 'after_last_download'
+    typed_then_cleared = 'typed_then_cleared'
+
+
+class RecordingStepNoiseHint(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=0)]
+    reason: Reason
+
+
+class Effect(Enum):
+    read = 'read'
+    write = 'write'
+    NoneType_None = None
+
+
+class RecordingStepsView(BaseModel):
+    """
+    `GET /recordings/{recording_id}/steps` response.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    skill_id: str | None
+    version: int | None
+    status: str | None
+    steps: list[dict[str, Any]]
+    """
+    Recorded steps as stored (open objects — the recorder's step shape; each has an integer `seq`, optional `effect` read|write).
+    """
+    session_phase_end: int | None
+    submit_seq: int | None
+    effect: Effect | None
+    suggestions: list[RecordingStepNoiseHint]
+
+
+class RecordingStepListPut(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[dict[str, Any]], Field(max_length=1000, min_length=1)]
+    """
+    Kept steps in their new order, each with its ORIGINAL `seq`.
+    """
+
+
+class Status9(StrEnum):
+    draft = 'draft'
+
+
+class RecordingStepListSaved(BaseModel):
+    """
+    `PUT /recordings/{recording_id}/steps` response — the new version.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    parent_recording_id: str
+    version: Annotated[int, Field(ge=1)]
+    status: Status9
+    submit_seq: int | None
+    effect: Effect | None
+    teach_steps_rebound: Annotated[int, Field(ge=0)]
+    upgrade_proposals: list[dict[str, Any]]
+
+
 class TeachSessionSummary(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -2812,7 +2888,7 @@ class DeviceTestReplayVerdict(StrEnum):
     error = 'error'
 
 
-class Status9(StrEnum):
+class Status10(StrEnum):
     ok = 'ok'
     failed = 'failed'
     skipped = 'skipped'
@@ -2824,7 +2900,7 @@ class DeviceTestReplayStep(BaseModel):
     )
     seq: Annotated[int, Field(ge=0)]
     action: str
-    status: Status9
+    status: Status10
     error: str | None = None
     screenshot_object_key: str | None = None
     """
@@ -3064,7 +3140,7 @@ class LoginPolicy1(StrEnum):
     shared = 'shared'
 
 
-class Status10(StrEnum):
+class Status11(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -3078,7 +3154,7 @@ class WorkflowParamSet(BaseModel):
     step_id: str
     rows: list[WorkflowParamSetRow]
     login_policy: LoginPolicy1
-    status: Status10
+    status: Status11
     updated_by: str | None = None
     updated_at: AwareDatetime | None = None
 
@@ -3088,7 +3164,7 @@ class Role1(StrEnum):
     extra = 'extra'
 
 
-class Status11(StrEnum):
+class Status12(StrEnum):
     active = 'active'
     removed = 'removed'
 
@@ -3103,7 +3179,7 @@ class NotifyRecipient(BaseModel):
     Lower-cased address.
     """
     role: Role1
-    status: Status11
+    status: Status12
     added_by: str | None = None
     added_at: AwareDatetime | None = None
 
@@ -3175,7 +3251,7 @@ class RunSummaryNumbers(BaseModel):
     rules: list[Rule] | None = None
 
 
-class Status12(StrEnum):
+class Status13(StrEnum):
     pending = 'pending'
     running = 'running'
     ok = 'ok'
@@ -3203,7 +3279,7 @@ class RunMapItemEvent(BaseModel):
     index: Annotated[int, Field(ge=0)]
     total: Annotated[int, Field(ge=1)]
     row_label: str | None = None
-    status: Status12
+    status: Status13
 
 
 class RunAwaitingLoginEvent(BaseModel):
@@ -3282,7 +3358,7 @@ class RecordingParam(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    key: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    key: Annotated[str, Field(pattern='^[A-Za-z][A-Za-z0-9_]{0,63}$')]
     label: Annotated[str, Field(max_length=120, min_length=1)]
     type: Type
     format: Annotated[str | None, Field(max_length=32)] = None

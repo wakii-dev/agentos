@@ -1489,8 +1489,11 @@ paths:
       operationId: get_teach_session
       summary: Full state of one teach session — what Portal and Cowork hydrate from.
       description: |
-        Owner-scoped: another person's session is `404` (never `403`, so an id
-        does not leak). A platform admin may read any session (oversight).
+        Owner-scoped: a session of another tenant, or another person's session
+        in the same tenant, is `403`; an unknown id is `404`. (Existing
+        behaviour of `_teams_session.require_session`, pinned by
+        `test_tenant_isolation.py`; the new events route below answers `404`.)
+        A platform admin may read any session (oversight).
 
         Extended by spec teach-recorded-workflow-e2e R-1: Cowork opens a session
         BY ID (deep link `rai-cowork://teach?id=…` or "phiên của tôi") through
@@ -1510,12 +1513,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeachSessionEnvelope'
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     patch:
       operationId: patch_teach_session
       summary: Update a teach draft's name / phase / activation form / domain, guarded by draft_version.
       description: |
-        Owner only (`404` otherwise). Optimistic concurrency (spec D-13): the
+        Owner only (`403` for another tenant's or another person's session — no
+        admin override on a write; `404` for an unknown id). Optimistic
+        concurrency (spec D-13): the
         body carries the `draft_version` the client last read. If the session
         has moved on (a write from the other door, or a chat turn that changed
         the draft) the write is refused with `409` and
@@ -1532,6 +1538,8 @@ paths:
         `teach_session_events`; only this route receives a version from the
         client, the others are server-driven and serialised per session.
       tags: [teach]
+      parameters:
+        - $ref: '#/components/parameters/AgentOSDoor'
       requestBody:
         required: true
         content:
@@ -1546,6 +1554,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeachSessionPatched'
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: '`detail = "draft_version_stale"` — reload, then retry on the new version.'
@@ -1580,6 +1589,7 @@ paths:
         a frame never carries a sample-file row, a password or a token.
       tags: [teach]
       parameters:
+        - $ref: '#/components/parameters/AgentOSDoor'
         - name: Last-Event-ID
           in: header
           required: false
@@ -1650,6 +1660,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecordingParamsView'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/CodedUnprocessable' }
+
+  # ── recordings — step-list editor (spec teach-recorded-workflow-e2e R-3 / R-4) ──
+  /recordings/{recording_id}/steps:
+    parameters:
+      - $ref: '#/components/parameters/RecordingId'
+    get:
+      operationId: get_recording_steps
+      summary: The recorded steps of one version, with its submit point, read/write class and noise hints.
+      description: |
+        Same access rule as `/recordings/{recording_id}/params`: `recording.manage`
+        + the caller's tenant; a temporary recording (`skill_id` NULL) only for the
+        owner of its teach session (`404` otherwise — no existence oracle).
+        `submit_seq` is the R-13 commit point (`null` for a `read` recording);
+        `suggestions` are deterministic noise hints (`devices/step_noise.py`) — never
+        applied by the server, a bound / submit / sign-in step is never hinted.
+      tags: [recordings]
+      responses:
+        '200':
+          description: The step list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingStepsView'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: put_recording_steps
+      summary: Save an edited step list as a NEW recording version (delete / reorder / edit, never invent a seq).
+      description: |
+        Body = the kept steps in their new order, each carrying its ORIGINAL `seq`
+        (a `seq` the recording does not have is refused). The server renumbers,
+        moves every parameter `bind` / `check` with its step, recomputes the sign-in
+        boundary and the submit point, and mints a new `draft` version whose
+        `parent_recording_id` is the edited one (that row is snapshotted and left
+        unchanged, so evidence pinned to it goes stale — R-10). Teach steps bound to
+        the old id follow the new one; a skill's dependents get an upgrade proposal
+        (nothing auto-migrates). Refused with `422`, `type = recording_invalid`
+        (named in `key` / `reason`), when the submit step was deleted, a bound step
+        was deleted, a write recording lost its submit point, or a kept step is
+        unknown. Audits `recording.steps.saved`.
+      tags: [recordings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordingStepListPut'
+      responses:
+        '200':
+          description: The new version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordingStepListSaved'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2898,6 +2967,18 @@ components:
       required: true
       description: Teach session id (`teams_sessions.session_id`).
       schema: { type: string, minLength: 1, maxLength: 64 }
+    AgentOSDoor:
+      name: X-AgentOS-Door
+      in: header
+      required: false
+      description: |
+        Which door made the call (spec teach-recorded-workflow-e2e R-1 / D-13):
+        `portal` (stamped by the BFF on every proxied call) or `cowork` (sent by the
+        Cowork client). Recorded as `door` on the `teach_session_events` row the
+        write appends and as the label of `agentos_teach_events_subscribers{door}`;
+        absent or unknown = `null` / `unknown`. Informational only — never an
+        authorisation input.
+      schema: { type: string, enum: [portal, cowork] }
     RecordingId:
       name: recording_id
       in: path
@@ -5156,7 +5237,7 @@ components:
       type: object
       required: [key, label, type, required, mode]
       properties:
-        key: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+        key: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_]{0,63}$' }
         label: { type: string, minLength: 1, maxLength: 120 }
         type:
           type: string
@@ -5245,6 +5326,67 @@ components:
         param_schema_hash: { $ref: '#/components/schemas/Sha256Hex' }
         param_schema: { $ref: '#/components/schemas/RecordingParamSchema' }
         updated_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+
+    RecordingStepNoiseHint:
+      type: object
+      required: [seq, reason]
+      properties:
+        seq: { type: integer, minimum: 0 }
+        reason:
+          type: string
+          enum: [repeated_passive, duplicate_click, click_no_effect, after_last_download, typed_then_cleared]
+      additionalProperties: false
+    RecordingStepsView:
+      type: object
+      description: '`GET /recordings/{recording_id}/steps` response.'
+      required: [recording_id, skill_id, version, status, steps, session_phase_end, submit_seq, effect, suggestions]
+      properties:
+        recording_id: { type: string }
+        skill_id: { type: [string, 'null'] }
+        version: { type: [integer, 'null'] }
+        status: { type: [string, 'null'] }
+        steps:
+          type: array
+          description: Recorded steps as stored (open objects — the recorder's step shape; each has an integer `seq`, optional `effect` read|write).
+          items: { type: object, additionalProperties: true }
+        session_phase_end: { type: [integer, 'null'] }
+        submit_seq: { type: [integer, 'null'] }
+        effect:
+          type: [string, 'null']
+          enum: [read, write, null]
+        suggestions:
+          type: array
+          items: { $ref: '#/components/schemas/RecordingStepNoiseHint' }
+      additionalProperties: false
+    RecordingStepListPut:
+      type: object
+      required: [steps]
+      properties:
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: Kept steps in their new order, each with its ORIGINAL `seq`.
+          items: { type: object, additionalProperties: true }
+      additionalProperties: false
+    RecordingStepListSaved:
+      type: object
+      description: '`PUT /recordings/{recording_id}/steps` response — the new version.'
+      required: [recording_id, parent_recording_id, version, status, submit_seq, effect, teach_steps_rebound, upgrade_proposals]
+      properties:
+        recording_id: { type: string }
+        parent_recording_id: { type: string }
+        version: { type: integer, minimum: 1 }
+        status: { type: string, enum: [draft] }
+        submit_seq: { type: [integer, 'null'] }
+        effect:
+          type: [string, 'null']
+          enum: [read, write, null]
+        teach_steps_rebound: { type: integer, minimum: 0 }
+        upgrade_proposals:
+          type: array
+          items: { type: object, additionalProperties: true }
       additionalProperties: false
 
     # ── teach sessions ────────────────────────────────────────────────────
