@@ -479,3 +479,34 @@ def test_unaccented_vietnamese_is_not_masked_by_the_english_ner(monkeypatch):
     assert "Nguyen Van An" not in named and "«NAME_" in named
     # English text keeps the English path.
     assert not mod._looks_vietnamese("please call the vendor tomorrow")
+
+
+def test_short_vietnamese_greeting_is_not_masked_by_the_english_ner(monkeypatch):
+    """TD-0439 — RED when the language gate is an absolute ``>= 2 Vietnamese-only
+    diacritics``: "Xin chào" has one shared accent, took the English path and the NER
+    masked "Xin" as «NAME_1». Real Vietnamese names are still masked."""
+    from services.runtime.ai import redactor as mod
+
+    monkeypatch.setattr(mod, "_presidio_disabled", False)
+    monkeypatch.setattr(mod, "_presidio_analyzer",
+                        _StubPersonAnalyzer(["Xin", "Nguyen Van An"]))
+    assert mod._run_presidio("Xin chào", TokenMap()) == "Xin chào"
+    assert mod._run_presidio("Xin chào em", TokenMap()) == "Xin chào em"
+    named = mod._run_presidio("Xin chào, mình là Nguyen Van An", TokenMap())
+    assert "Nguyen Van An" not in named and "«NAME_" in named
+    # An English sentence with one accented loanword stays English.
+    assert not mod._looks_vietnamese("Please book the café for the vendor meeting tomorrow")
+
+
+def test_rare_vietnamese_surnames_keep_a_person_hit():
+    """TD-0284 — the surname set was the 43 most common names, so a rare surname's
+    PERSON hit on Vietnamese text was dropped as a policy term (name leaked)."""
+    from services.runtime.ai.redactor import _starts_with_vn_surname
+
+    for name in ("Phùng Văn Lộc", "Nghiêm Thị Hoa", "Khúc Thừa Dụ", "Thạch Minh Tuấn"):
+        assert _starts_with_vn_surname(name), name
+    # Policy phrases that fold onto a surname-like word stay excluded.
+    for phrase in ("Bảo Hiểm", "Hóa Đơn", "Tổng Hợp", "Phí Dịch Vụ"):
+        assert not _starts_with_vn_surname(phrase), phrase
+    # A one-word span is never treated as a full name.
+    assert not _starts_with_vn_surname("Phùng")

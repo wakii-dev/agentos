@@ -17,7 +17,7 @@ import inspect
 
 import pytest
 
-from services.runtime.ai.guard import CONVERSATIONAL_SURFACES
+from services.runtime.ai.guard import CONVERSATIONAL_SURFACES, INPUT_ONLY_SURFACES
 
 #: Where the OUTPUT guard (R-4) is called for each surface. For KB the call lives
 #: in the progressive-streaming compute (``kb_answer_stages.compose`` delegates to
@@ -77,5 +77,33 @@ def test_surface_runs_output_guard(surface, module_path):
 
 def test_output_guard_surfaces_cover_the_registry():
     """The output-guard map must not drift from the input registry — a surface that
-    runs the input guard but forgets the output guard is a gap."""
-    assert set(OUTPUT_GUARD_MODULES) == set(CONVERSATIONAL_SURFACES)
+    runs the input guard but forgets the output guard is a gap. The only exemption is
+    a surface that emits no model text at all (``INPUT_ONLY_SURFACES``, proven below)."""
+    assert set(OUTPUT_GUARD_MODULES) == set(CONVERSATIONAL_SURFACES) - INPUT_ONLY_SURFACES
+
+
+def test_intent_gateway_is_a_registered_surface():
+    """TD-0440 — RED when the Intent Gateway is missing from the registry: its
+    ``check_input`` call could then be dropped without any test noticing."""
+    assert CONVERSATIONAL_SURFACES.get("intent") == "services.runtime.intent.gateway"
+
+
+_MODEL_CALLS = ("complete", "complete_stream", "complete_with_tool", "LLMService")
+
+
+@pytest.mark.parametrize("surface", sorted(INPUT_ONLY_SURFACES))
+def test_input_only_surfaces_make_no_model_call(surface):
+    """An input-only surface is exempt from ``check_output`` ONLY because it emits no
+    model text. Walk its whole package: a model call there means it now needs R-4."""
+    import pkgutil
+
+    module = importlib.import_module(CONVERSATIONAL_SURFACES[surface])
+    package = importlib.import_module(module.__name__.rpartition(".")[0])
+    names = [module.__name__] + [f"{package.__name__}.{m.name}"
+                                 for m in pkgutil.iter_modules(package.__path__)]
+    for name in names:
+        mod = importlib.import_module(name)
+        for call in _MODEL_CALLS:
+            assert not _calls(mod, call), (
+                f"{name} calls {call}: surface {surface!r} now emits model text and "
+                "must call guard.check_output (R-4) instead of being input-only")

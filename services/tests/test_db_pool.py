@@ -485,12 +485,19 @@ class TestSessionTimeoutsLive:
             assert self._show(con, "statement_timeout") == "30s"
 
     def test_zero_leaves_server_default(self, monkeypatch):
-        """``0`` omits the flag, so the backend keeps the server/role default
-        (``0`` = disabled on this cluster) rather than being forced by us."""
+        """``0`` omits the flag, so the backend keeps the server/role default rather
+        than being forced by us. TD-0319: the default is READ from a raw connection
+        (no ``options``) — ``install-data-ha.sh`` sets 60000 on the role, so a literal
+        ``"0"`` was only true on a DB without that role setting."""
+        import psycopg
+
+        guc = "idle_in_transaction_session_timeout"
+        with psycopg.connect(_PG_URL) as raw:
+            server_default = self._show(raw, guc)
         monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "false")
         monkeypatch.setenv("AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", "0")
         with db_pool.pooled_connection(_PG_URL) as con:
-            assert self._show(con, "idle_in_transaction_session_timeout") == "0"
+            assert self._show(con, guc) == server_default
 
     def test_idle_in_transaction_session_is_actually_terminated(self, monkeypatch):
         """The load-bearing one: a session that BEGINs and then sits idle is

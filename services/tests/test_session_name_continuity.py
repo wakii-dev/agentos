@@ -370,8 +370,9 @@ class TestGetSessionOwnerScope:
 
     The targeted resolver (useSessionNameResolver) made this route the FIRST FE caller for
     ARBITRARY outcome keys, so a tenant peer's session NAME could leak — undoing the
-    MR394 2B redaction. The route now delegates to the canonical `_authorize_owner_or_403`
-    gate the other session endpoints already use (owner-or-admin, else 404/403)."""
+    MR394 2B redaction. The route now delegates to the canonical
+    `_sessions_owner.resolve_owned_session_meta` gate the other session endpoints already
+    use (owner-or-admin, else 404/403)."""
 
     def test_non_owner_same_tenant_gets_403(self, client):
         tok = _tok()  # finance.lead (fptshop)

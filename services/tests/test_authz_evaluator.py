@@ -178,7 +178,14 @@ def test_capabilities_for_matches_enforced_decisions():
     assert "inbox.read" in caps          # auditor is in the read group
     assert "inbox.write" not in caps     # auditor excluded from write
     assert "rbac.admin" not in caps
-    assert set(capabilities_for(_human(["platform.admin"]))) == set(PERMISSIONS)
+    # Admin's capability set == the ENFORCED decisions (authorize is the SoT), not
+    # "every permission": raw accounting data is deliberately NOT admin-class
+    # (permissions._DATASETS_RAW_READ — separation of duty).
+    admin = _human(["platform.admin"])
+    enforced = {k for k in PERMISSIONS if authorize(admin, k).allow}
+    assert set(capabilities_for(admin)) == enforced
+    assert "datasets.raw_read" not in enforced
+    assert "rbac.admin" in enforced
 
 
 # ── legacy map + vocabulary invariants ───────────────────────────────────────

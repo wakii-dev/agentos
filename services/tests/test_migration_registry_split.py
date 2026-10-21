@@ -86,7 +86,6 @@ _EXPECTED_APPLY_ORDER = [
     "_apply_approvals_quorum_postgres",
     "_apply_analytics_tenant_postgres",
     "_apply_audit_core_tenant_postgres",
-    "_apply_audit_core_fk_postgres",
     "_apply_approvals_pending_unique_postgres",
     "_apply_approvals_signal_state_postgres",
     "_apply_team_chat_messages_postgres",
@@ -168,8 +167,6 @@ def test_ordering_invariants_that_boot_depends_on():
     pos = {name: i for i, name in enumerate(order)}
     # the ONE DDL owner first — every later FK target exists by then
     assert pos["_apply_agentos_core_postgres"] == 0
-    # additive tenant denormalization before the conditional FKs
-    assert pos["_apply_audit_core_tenant_postgres"] < pos["_apply_audit_core_fk_postgres"]
     # domains own the FK target for user_domain_assignments
     assert pos["_apply_domains_postgres"] < pos["_apply_user_domain_assignments_postgres"]
     # hygiene runs last: every table it touches must already exist
@@ -180,7 +177,9 @@ def test_ordering_invariants_that_boot_depends_on():
     for retired in ("_apply_runs_tenant_backfill_postgres", "_apply_status_checks_postgres",
                     "_apply_departments_longchau_cleanup_postgres",
                     "_apply_runs_workflow_fk_postgres", "_apply_run_steps_unique_postgres",
-                    "_apply_run_steps_io_log_postgres", "_apply_workflows_tenant_postgres"):
+                    "_apply_run_steps_io_log_postgres", "_apply_workflows_tenant_postgres",
+                    # TD-0386: audit-core FKs are declared by their owning DDL now.
+                    "_apply_audit_core_fk_postgres"):
         assert retired not in pos, f"{retired} came back — v3 creates the final schema"
 
 

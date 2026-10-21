@@ -321,3 +321,57 @@ def test_fill_never_turns_a_negative_number_into_a_formula_trigger_string():
     filled = fill_template_sheet(_neutralize_csv_injection(frame), _typed_template(), sheet="Biểu mẫu")
     cell = openpyxl.load_workbook(io.BytesIO(filled.content))["Biểu mẫu"]["A3"]
     assert cell.value == -5 and cell.data_type == "n"
+
+
+# ── TD-0186: the template loader reads cap+1 and refuses ──────────────────────
+
+
+def test_template_loader_refuses_an_oversized_template_on_every_source(monkeypatch, tmp_path):
+    from services.runtime.report_delivery import template_source
+    from services.runtime.specs import artifact_data, upload_data
+
+    monkeypatch.setattr(template_source, "TEMPLATE_MAX_BYTES", 10)
+    big = b"x" * 11
+    with pytest.raises(ValueError, match="vượt giới hạn"):
+        template_loader_from_context({"template_files": {"t": big}})({"input": "t"})
+    with pytest.raises(ValueError, match="vượt giới hạn"):
+        template_loader_from_context({"run_inputs": {"t": big}})({"input": "t"})
+    local = tmp_path / "mau.xlsx"
+    local.write_bytes(big * 100)
+    monkeypatch.setattr(upload_data, "_is_safe_local_upload", lambda _p: True)
+    with pytest.raises(ValueError, match="vượt giới hạn"):
+        template_loader_from_context({"run_inputs": {"t": str(local)}})({"input": "t"})
+    monkeypatch.setattr(upload_data, "_is_safe_local_upload", lambda _p: False)
+    monkeypatch.setattr(artifact_data, "resolve_artifact_bytes", lambda _s, _k: (big, None))
+    store = _Store([{"name": "a.xlsx", "path": "runs/r/browser/1-a.xlsx"}])
+    with pytest.raises(ValueError, match="vượt giới hạn"):
+        template_loader_from_context({"store": store, "run_id": "r"})({"input": "t"})
+    # At the cap the bytes pass through unchanged.
+    assert template_loader_from_context({"template_files": {"t": b"x" * 10}})({"input": "t"}) == b"x" * 10
+
+
+# ── TD-0249: column kinds come only from a real sample DATA row ──────────────
+
+
+def _template_with_row_under_header(row: list) -> bytes:
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = "Biểu mẫu"
+    sheet.append(["Số lượng", "Ngày", "Ghi chú"])
+    sheet.append(row)
+    buf = io.BytesIO()
+    workbook.save(buf)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("row", [
+    ["TỔNG CỘNG", None, "đã đối chiếu"],   # footer label (≥ half filled)
+    [None, None, "Người lập biểu"],          # sparse note / signature line
+])
+def test_fill_ignores_kinds_of_a_footer_or_sparse_row_under_the_header(row):
+    frame = pd.DataFrame({"Số lượng": [5], "Ngày": ["02/09/2026"], "Ghi chú": [12]})
+    filled = fill_template_sheet(frame, _template_with_row_under_header(row), sheet="Biểu mẫu")
+    ws = openpyxl.load_workbook(io.BytesIO(filled.content))["Biểu mẫu"]
+    # No text kind leaked from the footer: numbers stay numbers.
+    assert ws["A2"].value == 5 and ws["A2"].data_type == "n"
+    assert ws["C2"].value == 12 and ws["C2"].data_type == "n"

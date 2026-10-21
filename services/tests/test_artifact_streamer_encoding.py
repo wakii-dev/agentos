@@ -257,3 +257,43 @@ def test_dispatch_default_filename_is_csv(fake_s3):
     assert store.artifacts[0]["content_type"] == "text/csv; charset=utf-8"
     data, _ = fake_s3.store[store.artifacts[0]["key"]]
     assert data[:3] == b"\xef\xbb\xbf"
+
+
+# ── TD-0172: OWASP CSV / formula injection on the materialized artifact ──────
+
+_HOSTILE = '=HYPERLINK("http://evil","x")'
+
+
+def _hostile_frame() -> pd.DataFrame:
+    return pd.DataFrame({
+        "Tên": [_HOSTILE, "@SUM(1)", "Cửa hàng"],
+        "A": [10, 8, 5], "B": [3, 2, 1], "CL": [7, 6, 4],
+    })
+
+
+def test_csv_writer_neutralizes_formula_trigger_string_cells(fake_s3):
+    from services.runtime.perf.artifact_streamer import stream_frame_to_csv
+
+    stream_frame_to_csv(_hostile_frame(), key="runs/r1/s1/bao_cao.csv")
+    back = pd.read_csv(io.BytesIO(fake_s3.store["runs/r1/s1/bao_cao.csv"][0]), encoding="utf-8-sig")
+    assert list(back["Tên"]) == [f"'{_HOSTILE}", "'@SUM(1)", "Cửa hàng"]
+    assert list(back["A"]) == [10, 8, 5]  # numbers untouched
+
+
+def test_xlsx_writer_neutralizes_strings_but_keeps_lineage_formulas(fake_s3):
+    from openpyxl import load_workbook
+
+    from services.runtime.perf.artifact_streamer import stream_frame_to_xlsx_result
+    from services.runtime.specs.formula_lineage import ColumnLineage, FormulaSpec
+
+    lineage = ColumnLineage({"CL": FormulaSpec(kind="arith", op="-", operands=("A", "B"))})
+    result = stream_frame_to_xlsx_result(
+        _hostile_frame(), key="runs/r1/s1/bao_cao.xlsx", column_lineage=lineage,
+    )
+    assert result is not None and result.formula_mode is True
+    sheet = load_workbook(io.BytesIO(fake_s3.store["runs/r1/s1/bao_cao.xlsx"][0])).active
+    # The hostile string is a literal TEXT cell, never a live formula.
+    assert sheet["A2"].value == f"'{_HOSTILE}" and sheet["A2"].data_type == "s"
+    assert sheet["A3"].value == "'@SUM(1)"
+    # The authorized lineage formula is still written as a formula.
+    assert sheet["D2"].value == "=B2-C2" and sheet["D2"].data_type == "f"

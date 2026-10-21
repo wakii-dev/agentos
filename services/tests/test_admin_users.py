@@ -91,6 +91,12 @@ class FakeAdminClient:
     def get_realm_role(self, name):
         return {"id": self._rid(name), "name": name}
 
+    def get_client_uuid(self, client_id):
+        # This fake models REALM roles only: no audience client → the product's
+        # realm-only namespace (_admin_users_roles.resolve_namespaces), so the
+        # client-role calls are never reached.
+        return None
+
     def create_user(self, payload):
         if any(u["username"] == payload["username"] for u in self.users.values()):
             raise KeycloakConflictError("dup")

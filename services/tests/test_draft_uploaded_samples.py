@@ -103,37 +103,9 @@ def flag_on(monkeypatch):
     monkeypatch.setattr(ri, "_intake_structured_enabled", lambda tenant_id: True)
 
 
-@pytest.fixture
-def object_store(monkeypatch):
-    """Thùng object in-memory cho **đúng một** seam: ghi byte file mẫu lên MinIO.
-
-    Vì sao cần: MinIO chạy trong cụm kind (ns ``agentos-infra``), không mở ra host, nên
-    ``put_source_sample`` trả ``OBJECT_STORE_UNAVAILABLE`` ở harness PG-only — các test
-    upload có sẵn (``test_routes_intake.py::TestSampleColumns``) vì thế **đỏ sẵn** trên
-    ``HEAD`` sạch, không phải do lát này.
-
-    Vì sao vẫn chạy route thật chứ không tự bơm dict vào phiên: cái cần ghim là nguyên
-    một đường — cổng FE gọi → sanitize → sampler thật → writer thật
-    (``persist_uploaded_sample``) → session store PostgreSQL thật → **hai** cổng đọc. Chỉ
-    thay lần ghi byte, vì projection của O-5 không đọc tới byte (không locator, không
-    row). Khuôn monkeypatch lấy từ ``test_upload_data.py::TestUploadSourceFailLoud``;
-    patch tên **đã bind trong module** ``_source_sample_storage`` (nó import trực tiếp),
-    không patch module nguồn — patch module nguồn sẽ không có tác dụng.
-
-    E2E thật của O-5 vẫn là lane Playwright ``teach`` trên cụm kind (spec, cột Chứng minh).
-    """
-    objects: dict[str, bytes] = {}
-
-    class _InMemoryS3:
-        def put_object(self, *, Bucket: str, Key: str, Body: bytes, **_kw) -> dict:
-            objects[f"{Bucket}/{Key}"] = Body
-            return {"ETag": "stub"}
-
-    monkeypatch.setattr(
-        "services.api._source_sample_storage.get_s3_bucket_if_set", lambda: "test-bucket")
-    monkeypatch.setattr(
-        "services.api._source_sample_storage.get_s3_client", lambda: _InMemoryS3())
-    return objects
+# ``object_store`` (in-memory MinIO seam for ``put_source_sample``) now lives in
+# ``_object_store_fixture.py`` and is exported by ``conftest.py`` (TD-0495), so the
+# other upload-route tests share the one double instead of going red on 502.
 
 
 def _new_session(client: TestClient, headers: dict) -> str:
@@ -248,3 +220,28 @@ def test_other_tenant_cannot_read_the_sample_inventory(client, auth_headers, fla
         assert resp.status_code == 403, f"{path} → {resp.status_code}: {resp.text}"
         assert BANK_FILE not in resp.text
         assert "dien_giai" not in resp.text
+
+
+# ── 4. Danh tính nguồn là bắt buộc (spec source-sample-upload-once-dry-run R-03) ──
+
+def test_upload_without_source_identity_is_refused_and_stores_nothing(
+        client, auth_headers, flag_on, object_store):
+    """Không ``input_name`` / slot ``intake:<nguồn>`` ⇒ 422 ``MISSING_SOURCE_IDENTITY``,
+    và KHÔNG một byte nào lên object store (tên file không còn là authority — R-03)."""
+    session_id = _new_session(client, auth_headers)
+    resp = client.post(
+        f"/teach/{session_id}/intake/sample-columns",
+        files={"file": (BANK_FILE, BANK_CSV, "text/csv")}, headers=auth_headers,
+    )
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["detail"]["error"] == "MISSING_SOURCE_IDENTITY"
+    assert object_store == {}
+
+
+def test_upload_writes_the_bytes_once_under_the_session_scoped_prefix(
+        client, auth_headers, flag_on, object_store):
+    """Seam in-memory ghi đúng byte đã kiểm, dưới prefix tenant/phiên/nguồn."""
+    session_id = _new_session(client, auth_headers)
+    _upload(client, auth_headers, session_id, BANK_FILE, BANK_CSV)
+    assert list(object_store.values()) == [BANK_CSV]
+    assert f"/team-sessions/{session_id}/source-samples/" in next(iter(object_store))

@@ -332,3 +332,22 @@ class TestDateFieldDedup:
         out = detect_phases(steps)
         kept = [s for s in out if "date_field" in (s.get("tags") or [])]
         assert len(kept) == 2
+
+
+class TestIdempotence:
+    """TD-0217: re-detecting an already-detected recording changes nothing."""
+
+    def test_detect_twice_equals_detect_once(self):
+        steps = [
+            _step("navigate", url="https://portal.example.com/login"),
+            _step("input", sensitive=True, selectors=[{"strategy": "css", "value": "input#otp-field"}]),
+            _step("navigate", url="https://portal.example.com/dashboard"),
+            _step("input", value="01/09/2026", selectors=[{"strategy": "css", "value": "#from"}]),
+            _step("download"),
+        ]
+        once = detect_phases(steps)
+        twice = detect_phases(once)
+        assert twice == once
+        assert sum(1 for s in twice if s["action"] == "__login_phase_end") == 1
+        for s in twice:
+            assert len(s["tags"]) == len(set(s["tags"])), s

@@ -58,7 +58,10 @@ class _Verdict:
 
 
 @pytest.fixture(autouse=True)
-def _clean_suppression_state():
+def _clean_suppression_state(monkeypatch):
+    # These pins exercise the per-process (degraded, no-Redis) window; the shared Redis
+    # window (TD-0141) is pinned in test_session_scheduled_gate_shared_suppression.py.
+    monkeypatch.setattr(gate, "_suppression_client", lambda: None)
     gate._alerted_at.clear()
     yield
     gate._alerted_at.clear()

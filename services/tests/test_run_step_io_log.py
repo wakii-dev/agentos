@@ -23,6 +23,7 @@ import pytest
 
 from services.runtime import Executor, Store
 from services.runtime.dsl import WorkflowDefinition
+from services.tests._inline_rows import inline_rows
 
 
 def _skill_spec(skill_id: str) -> dict:
@@ -90,8 +91,10 @@ async def test_step_io_log_persisted_and_handoff_chain(tmp_path, pg_store):
     assert n2["inputs"] is not None, "downstream step must record its resolved input"
     assert "rows" in n2["inputs"], "n2 input should carry the upstream 'rows' handoff"
     # The handoff value equals n1's output rows (each row now carries the derived flag).
-    handoff_rows = n2["inputs"]["rows"]
-    assert isinstance(handoff_rows, list) and len(handoff_rows) == 3
+    # Read via the product consumer door: the handoff is records OR a frame-envelope
+    # (perf.table_transport.frame_to_inline keeps column-lineage on the wire).
+    handoff_rows = inline_rows(n2["inputs"]["rows"])
+    assert len(handoff_rows) == 3
     assert all("flag" in r for r in handoff_rows), "n2 received n1's DERIVED output"
 
     # Per-op LOG persisted + re-read by list_steps.

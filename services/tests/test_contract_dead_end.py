@@ -39,17 +39,23 @@ def test_sinks_findings_and_deliverable_less_flows_may_end_anywhere():
 def test_intake_build_refuses_a_dead_end_branch():
     from services.runtime.ai.intake_builder import build_from_mapped
 
+    # A literal step fork: T2 and T3 both read T1 (a ``from_ref`` naming a STEP stays
+    # literal), the deliverable reads T2 → the "hours" derive T3 feeds nothing. (Two
+    # ``from_ref: "A"`` siblings no longer fork: under spec intake-source-ref-lineage
+    # R-1 a SOURCE ref resolves to that source's branch head, so they chain.)
     intake = {
         "sources": [{"name": "A", "kind": "file", "role": "input"}],
         "transforms": [
-            {"op": "derive", "from_ref": "A", "description": "hours",
-             "params": {"field": "h", "expr": "1"}},
             {"op": "filter", "from_ref": "A", "params": {"mode": "keep", "match": "all",
              "conditions": [{"column": "Mail", "op": "!=", "value": ""}]}},
+            {"op": "derive", "from_ref": "T1", "description": "flag",
+             "params": {"field": "f", "expr": "1"}},
+            {"op": "derive", "from_ref": "T1", "description": "hours",
+             "params": {"field": "h", "expr": "1"}},
         ],
         "output": [{"name": "Out", "format": "xlsx", "from_ref": "T2"}],
     }
-    refs = ["sources[0]", "transforms[0]", "transforms[1]"]
+    refs = ["sources[0]", "transforms[0]", "transforms[1]", "transforms[2]"]
     res = build_from_mapped(intake, {"mapped": [{"element_ref": r, "unknown": False} for r in refs]},
                             tenant_id="fptshop", name="n")
     assert res.get("ok") is False, res

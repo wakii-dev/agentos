@@ -173,7 +173,7 @@ def test_the_leased_job_served_over_http_validates_as_an_edge_job(pg_store, clie
 
 @pytest.fixture
 def client(pg_store, monkeypatch):
-    monkeypatch.setenv("BROWSER_WORKER_INTERNAL_TOKEN", INTERNAL_TOKEN)
+    monkeypatch.setenv("AGENTOS_EDGE_INTERNAL_TOKEN", INTERNAL_TOKEN)
     yield from device_client(pg_store)
 
 

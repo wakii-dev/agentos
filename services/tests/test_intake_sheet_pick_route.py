@@ -17,6 +17,8 @@ stores. Only a request-level test can tell those two apart.
 
 from __future__ import annotations
 
+import pytest
+
 from services.tests._excel_multisheet_fixtures import DIRECTORY_HEADER, overtime_workbook
 
 # Fixtures (+ the session helper) reused from the intake route suite — importing a fixture
@@ -28,6 +30,10 @@ from services.tests.test_routes_intake import (  # noqa: F401 - pytest fixtures 
     client,
     flag_on,
 )
+
+# The upload route stores the sample bytes via ``put_source_sample`` and the sheet pick
+# re-reads them (checksum-verified) — in-memory MinIO seam, unit lane (TD-0327).
+pytestmark = pytest.mark.usefixtures("object_store")
 
 SLOT = "intake:Tăng ca"
 WORKBOOK_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

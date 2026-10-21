@@ -83,6 +83,7 @@ def _new_session(client: TestClient, headers: dict) -> str:
     return resp.json()["data"]["session_id"]
 
 
+@pytest.mark.usefixtures("object_store")  # in-memory MinIO seam for put_source_sample
 def test_sample_columns_accepts_zip_of_one(client, auth_headers, flag_on):
     session_id = _new_session(client, auth_headers)
     zb = _zip({"bcbh.csv": _CSV_BYTES})

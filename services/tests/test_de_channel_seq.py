@@ -35,7 +35,7 @@ KEY = "edge/fptshop/run_seq/s1/out.csv"
 
 @pytest.fixture
 def client(pg_store, monkeypatch):
-    monkeypatch.setenv("BROWSER_WORKER_INTERNAL_TOKEN", INTERNAL_TOKEN)
+    monkeypatch.setenv("AGENTOS_EDGE_INTERNAL_TOKEN", INTERNAL_TOKEN)
     yield from device_client(pg_store)
 
 

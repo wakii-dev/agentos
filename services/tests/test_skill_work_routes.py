@@ -190,7 +190,8 @@ def test_worker_work_nodes_enriched(client_finance):
     # P1: every node carries the new mission + planned_op_count contract fields
     # (nullable/back-compat). Registry workers declare no mission/op list, so mission
     # is "" and planned_op_count is 0 here — but the KEYS must always be present so
-    # the FE (WorkerWorkNode) can read them without an undefined-shape mismatch.
+    # the FE consumer of each GET /runs/{id}/skill-work ``nodes[]`` item can read them
+    # without an undefined-shape mismatch.
     for n in nodes:
         assert "mission" in n, f"node {n['worker_id']} missing 'mission' key"
         assert isinstance(n.get("planned_op_count"), int), n.get("planned_op_count")

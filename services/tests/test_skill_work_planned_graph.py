@@ -455,7 +455,8 @@ def test_node_mission_and_op_count_from_skill_spec():
 def test_planned_graph_node_carries_mission_and_op_count_e2e(client):
     """E2E (HTTP) boundary trace: a team-built step's mission + planned op count
     reach the /runs/:id/skill-work response node — the exact contract the FE
-    'task line' + 'N bước' hint consume (WorkerWorkNode.mission / .planned_op_count)."""
+    'task line' + 'N bước' hint consume (``nodes[].mission`` / ``nodes[].planned_op_count``
+    of GET /runs/{id}/skill-work)."""
     cl, headers, store = client
     wf_id = "wf_mission"
     definition = {

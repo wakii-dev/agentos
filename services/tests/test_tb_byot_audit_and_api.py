@@ -309,26 +309,29 @@ async def test_api_grants_then_lists_then_revokes(grant_api):
 
 @pytest.mark.asyncio
 async def test_api_refuses_an_unaccountable_grant(grant_api):
-    from fastapi import HTTPException
+    from services.api.errors import AppException
 
     body = grant_api.GrantBody(server_key="fxrates", accountable_sub="   ")
-    with pytest.raises(HTTPException) as caught:
+    with pytest.raises(AppException) as caught:
         await grant_api.create_grant("an_do_gia", body, p=_Principal())
-    assert caught.value.status_code == 422
-    assert caught.value.detail["error"] == "GRANT_NOT_ALLOWED"
+    # TD-0539: canonical problem (error_registry), not HTTPException({dict}).
+    assert caught.value.definition.status == 422
+    assert caught.value.definition.code == "GRANT_NOT_ALLOWED"
+    assert caught.value.resolution is not None
 
 
 @pytest.mark.asyncio
 async def test_api_refuses_a_tenantless_principal(grant_api):
     """A grant is tenant-scoped data taken from the VERIFIED identity, never the body —
     a tenant-less admin cannot create one."""
-    from fastapi import HTTPException
+    from services.api.errors import AppException
 
     body = grant_api.GrantBody(server_key="fxrates", accountable_sub=ACCOUNTABLE)
-    with pytest.raises(HTTPException) as caught:
+    with pytest.raises(AppException) as caught:
         await grant_api.create_grant(
             "an_do_gia", body, p=_Principal(tenant_id=""))
-    assert caught.value.status_code == 403
+    assert caught.value.definition.status == 403
+    assert caught.value.definition.code == "TENANT_REQUIRED"
 
 
 @pytest.mark.asyncio

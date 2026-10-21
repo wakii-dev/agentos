@@ -1,6 +1,6 @@
 """Issue #8 Defect A — the worker must NOT swallow a failed WorkerResult.
 
-``worker._finalize_worker_result`` is the seam that converts a WorkerResult into
+``worker_activities._finalize_worker_result`` is the seam that converts a WorkerResult into
 the activity's return value. The WorkerRuntime contract NEVER raises — a thrown
 adapter becomes ``WorkerResult(status="failed", error=...)``. The worker used to
 ``return result.output or {}`` unconditionally, so a failed result made the
@@ -30,7 +30,7 @@ import asyncio
 import pytest
 from temporalio.exceptions import ApplicationError
 
-from services.runtime import worker
+from services.runtime import worker_activities
 from services.runtime.workers.runtime import WorkerResult, WorkerRuntime, WorkerContext
 
 
@@ -70,7 +70,7 @@ def test_failed_result_raises_application_error(pg_store):
                          error_detail="boom", invocation_id="inv1")
 
     with pytest.raises(ApplicationError) as ei:
-        worker._finalize_worker_result(
+        worker_activities._finalize_worker_result(
             result, store, run_id=run_id, task_id="fetch_cqt",
             activity_name="fetch_cqt_sources")
 
@@ -94,7 +94,7 @@ def test_blocked_result_also_raises(pg_store):
     result = WorkerResult(status="blocked", error_code="precondition_missing",
                          error_detail="policy denied", invocation_id="inv2")
     with pytest.raises(ApplicationError) as ei:
-        worker._finalize_worker_result(
+        worker_activities._finalize_worker_result(
             result, store, run_id=run_id, task_id="gate", activity_name="policy_evaluate")
     assert ei.value.type == "precondition_missing"
     # MR-M / P3-2: no run_steps row written here.
@@ -109,7 +109,7 @@ def test_failed_result_default_type_when_no_error_code(pg_store):
     run_id = store.list_runs()[0][0]["run_id"]
     result = WorkerResult(status="failed", error_detail="opaque", invocation_id="inv3")
     with pytest.raises(ApplicationError) as ei:
-        worker._finalize_worker_result(result, store, run_id=run_id,
+        worker_activities._finalize_worker_result(result, store, run_id=run_id,
                                       task_id="t", activity_name="a")
     assert ei.value.type == "WorkerFailed"
 
@@ -120,13 +120,13 @@ def test_succeeded_result_returns_output(pg_store):
     store = pg_store
     result = WorkerResult(status="succeeded", output={"cqt_files": ["a.xlsx"]},
                          invocation_id="inv4")
-    out = worker._finalize_worker_result(result, store, run_id="r", task_id="t",
+    out = worker_activities._finalize_worker_result(result, store, run_id="r", task_id="t",
                                         activity_name="a")
     assert out == {"cqt_files": ["a.xlsx"]}
 
 
 def test_succeeded_empty_output_returns_empty_dict():
-    out = worker._finalize_worker_result(
+    out = worker_activities._finalize_worker_result(
         WorkerResult(status="succeeded", invocation_id="x"),
         store=None, run_id=None, task_id="t", activity_name="a")
     assert out == {}
@@ -176,7 +176,7 @@ def test_invoke_of_raising_activity_then_finalize_raises(pg_store):
     assert result.error_code == "RuntimeError"
     # _finalize converts that into a real activity failure.
     with pytest.raises(ApplicationError) as ei:
-        worker._finalize_worker_result(result, store, run_id=run_id,
+        worker_activities._finalize_worker_result(result, store, run_id=run_id,
                                       task_id="fetch_cqt",
                                       activity_name="fetch_cqt_sources")
     assert ei.value.type == "RuntimeError"
@@ -206,7 +206,7 @@ def test_non_retryable_exc_surfaces_as_non_retryable_type(pg_store, exc_factory,
     assert result.status == "failed"
     assert result.error_code == expected_type
     with pytest.raises(ApplicationError) as ei:
-        worker._finalize_worker_result(result, store, run_id=run_id,
+        worker_activities._finalize_worker_result(result, store, run_id=run_id,
                                       task_id="fetch_cqt",
                                       activity_name="fetch_cqt_sources")
     # The type is what the RetryPolicy gate matches on.

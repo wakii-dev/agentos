@@ -78,9 +78,10 @@ def test_malformed_guard_returns_the_caller_default():
     right contract for an OPTIONAL branch, which is what asks for a default."""
     assert eval_guard("a > ", {"a": 1}, default=False) is False
     assert eval_guard("a > ", {"a": 1}, default=True) is True
-    # The dev executor keeps the default (non-durable path; see the divergence note
-    # on test_the_durable_engine_refuses_to_guess_on_an_effectful_step).
-    assert _executor_guard("a > ", {"a": 1}) is False
+    # The dev executor guards EFFECTFUL steps, so it refuses to guess exactly like the
+    # durable engine (TD-0460 — no engine divergence).
+    with pytest.raises(RuntimeError, match="GUARD_UNEVALUABLE"):
+        _executor_guard("a > ", {"a": 1})
 
 
 def _guard_for(*on: str):
@@ -137,7 +138,8 @@ def test_the_fail_loud_verdict_is_patch_gated_so_a_replay_cannot_diverge():
 
 def test_excel_concat_cannot_silently_act_as_boolean_guard():
     assert eval_guard("a & b", {"a": "A", "b": "B"}, default=False) is False
-    assert _executor_guard("a & b", {"a": "A", "b": "B"}) is False
+    with pytest.raises(RuntimeError, match="GUARD_UNEVALUABLE"):
+        _executor_guard("a & b", {"a": "A", "b": "B"})
     # The durable engine raises instead (previous test).
 
 

@@ -42,17 +42,17 @@ def _chainless_token() -> str:
     return jwt.encode(claims, JWT_DEV_SECRET, algorithm="HS256")
 
 
-# ── POST /api/ai/draft-workflow-v3 ───────────────────────────────────────────
+# ── POST /ai/draft-workflow-v3 ───────────────────────────────────────────
 
 class TestDraftWorkflowV3:
     def test_no_auth_returns_401_or_403(self, client):
-        resp = client.post("/api/ai/draft-workflow-v3", json={"message": "test"})
+        resp = client.post("/ai/draft-workflow-v3", json={"message": "test"})
         assert resp.status_code in (401, 403)
 
     def test_multi_turn_happy_path(self, client, auth_headers):
         # First turn
         resp = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Tạo workflow đối soát thuế CQT vs BI"},
             headers=auth_headers,
         )
@@ -67,7 +67,7 @@ class TestDraftWorkflowV3:
 
         # Second turn (refinement)
         resp2 = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"session_id": session_id, "message": "Thêm bước gửi email thông báo"},
             headers=auth_headers,
         )
@@ -79,7 +79,7 @@ class TestDraftWorkflowV3:
     def test_citations_present(self, client, auth_headers):
         """Citations list is always present (may be empty if KB not seeded)."""
         resp = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Đối soát thuế"},
             headers=auth_headers,
         )
@@ -90,7 +90,7 @@ class TestDraftWorkflowV3:
 
     def test_validation_included(self, client, auth_headers):
         resp = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Tạo workflow"},
             headers=auth_headers,
         )
@@ -115,7 +115,7 @@ class TestCopilotTenantIsolation:
 
     def test_chainless_token_rejected_403(self, client):
         resp = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Tạo workflow"},
             headers={"Authorization": f"Bearer {_chainless_token()}"},
         )
@@ -137,7 +137,7 @@ class TestCopilotTenantIsolation:
         # cross-tenant pair via the chainless guard above + a positive fptshop case.
         with patch("services.api.routes_builder_v3.get_memory_store", _fake_store):
             resp = client.post(
-                "/api/ai/draft-workflow-v3",
+                "/ai/draft-workflow-v3",
                 json={"message": "Đối soát thuế", "session_id": "shared_sid"},
                 headers={"Authorization": f"Bearer {make_dev_token('builder.finance')}"},
             )
@@ -147,16 +147,16 @@ class TestCopilotTenantIsolation:
         assert all(t == "fptshop" for t in captured), captured
 
 
-# ── POST /api/ai/explain-step ────────────────────────────────────────────────
+# ── POST /ai/explain-step ────────────────────────────────────────────────
 
 class TestExplainStep:
     def test_no_auth(self, client):
-        resp = client.post("/api/ai/explain-step", json={"step": {"type": "transform"}})
+        resp = client.post("/ai/explain-step", json={"step": {"type": "transform"}})
         assert resp.status_code in (401, 403)
 
     def test_explain_returns_text(self, client, auth_headers):
         resp = client.post(
-            "/api/ai/explain-step",
+            "/ai/explain-step",
             json={"step": {"type": "reconcile", "title": "Đối soát BI vs CQT"}},
             headers=auth_headers,
         )
@@ -166,11 +166,11 @@ class TestExplainStep:
         assert "citations" in data
 
 
-# ── POST /api/ai/validate-dsl-pre-save ───────────────────────────────────────
+# ── POST /ai/validate-dsl-pre-save ───────────────────────────────────────
 
 class TestValidateDSLPreSave:
     def test_no_auth(self, client):
-        resp = client.post("/api/ai/validate-dsl-pre-save", json={"dsl": {}})
+        resp = client.post("/ai/validate-dsl-pre-save", json={"dsl": {}})
         assert resp.status_code in (401, 403)
 
     def test_valid_dsl(self, client, auth_headers):
@@ -182,7 +182,7 @@ class TestValidateDSLPreSave:
             "edges": [],
         }
         resp = client.post(
-            "/api/ai/validate-dsl-pre-save",
+            "/ai/validate-dsl-pre-save",
             json={"dsl": dsl},
             headers=auth_headers,
         )
@@ -199,7 +199,7 @@ class TestValidateDSLPreSave:
             "edges": [{"source": "x", "target": "y"}],  # dangling
         }
         resp = client.post(
-            "/api/ai/validate-dsl-pre-save",
+            "/ai/validate-dsl-pre-save",
             json={"dsl": dsl},
             headers=auth_headers,
         )
@@ -209,11 +209,11 @@ class TestValidateDSLPreSave:
         assert len(data["issues"]) > 0
 
 
-# ── POST /api/ai/test-run-synthetic ──────────────────────────────────────────
+# ── POST /ai/test-run-synthetic ──────────────────────────────────────────
 
 class TestTestRunSynthetic:
     def test_no_auth(self, client):
-        resp = client.post("/api/ai/test-run-synthetic", json={"dsl": {}})
+        resp = client.post("/ai/test-run-synthetic", json={"dsl": {}})
         assert resp.status_code in (401, 403)
 
     def test_synthetic_run(self, client, auth_headers):
@@ -224,7 +224,7 @@ class TestTestRunSynthetic:
             ]
         }
         resp = client.post(
-            "/api/ai/test-run-synthetic",
+            "/ai/test-run-synthetic",
             json={"dsl": dsl},
             headers=auth_headers,
         )
@@ -236,11 +236,11 @@ class TestTestRunSynthetic:
         assert "outputs_per_step" in data
 
 
-# ── POST /api/ai/suggest-schedule ────────────────────────────────────────────
+# ── POST /ai/suggest-schedule ────────────────────────────────────────────
 
 class TestSuggestSchedule:
     def test_no_auth(self, client):
-        resp = client.post("/api/ai/suggest-schedule", json={"workflow": {}})
+        resp = client.post("/ai/suggest-schedule", json={"workflow": {}})
         assert resp.status_code in (401, 403)
 
     def test_suggest_returns_cron(self, client, auth_headers):
@@ -251,7 +251,7 @@ class TestSuggestSchedule:
             ]
         }
         resp = client.post(
-            "/api/ai/suggest-schedule",
+            "/ai/suggest-schedule",
             json={"workflow": workflow},
             headers=auth_headers,
         )

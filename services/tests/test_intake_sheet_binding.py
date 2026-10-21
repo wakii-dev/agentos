@@ -281,3 +281,37 @@ def test_apply_sheet_choice_fails_loud(slot_key, sheet, expect):
 
     _spec, error = apply_sheet_choice(_spec_sampled_before_pick([]), slot_key, sheet)
     assert error and expect in error
+
+
+# ── TD-0187: the sheet lane never drops or degrades silently ─────────────────────────
+
+
+def test_inventory_entry_with_a_non_integer_index_is_skipped_not_a_crash(caplog):
+    from services.runtime.ai._intake_sheet_binding import bind_source_sheets
+
+    inventory = [{"name": "T09", "index": "abc", "visible": True},
+                 {"name": "Data", "index": 1, "visible": True}]
+    with caplog.at_level("WARNING", logger="agentos.runtime.intake_sheet_binding"):
+        binding = bind_source_sheets(0, {"name": "Sổ", "sheets": []}, inventory)
+    assert binding.sheets == (("Data", None),)  # only the well-formed sheet remains
+    assert "non-integer index" in caplog.text
+
+
+def test_a_pattern_that_misses_its_own_sheet_is_dropped_loudly(caplog):
+    from services.runtime.ai._intake_sheet_binding import bind_source_sheets
+
+    inventory = [{"name": "T09", "index": 0, "visible": True}]
+    source = {"name": "Sổ", "sheets": ["T09"], "sheet_patterns": {"T09": "Q*"}}
+    with caplog.at_level("WARNING", logger="agentos.runtime.intake_sheet_binding"):
+        binding = bind_source_sheets(0, source, inventory)
+    assert binding.sheets == (("T09", None),)
+    assert "pattern dropped" in caplog.text
+
+
+def test_display_names_degrade_is_logged(caplog):
+    from services.runtime.ai._intake_sheet_binding import sheet_display_names
+
+    with caplog.at_level("WARNING", logger="agentos.runtime.intake_sheet_binding"):
+        names = sheet_display_names({"name": "Sổ"}, (("A", None),), 2)
+    assert names == ["Sổ", "Sổ"]
+    assert "bound sheets" in caplog.text

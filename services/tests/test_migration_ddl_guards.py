@@ -16,13 +16,11 @@ Two guarantees are pinned:
 from __future__ import annotations
 
 import ast
-import os
 import pathlib
 
 import pytest
 
 _MIGRATIONS_DIR = pathlib.Path(__file__).resolve().parents[1] / "runtime" / "migrations"
-_PG = os.environ.get("AGENTOPS_TEST_PG_URL", "")
 
 
 def _non_docstring_strings(tree: ast.AST) -> list[str]:
@@ -80,11 +78,7 @@ def test_no_migration_ddl_swallows_all_exceptions():
     )
 
 
-@pytest.mark.skipif(
-    not _PG.startswith(("postgresql://", "postgres://")),
-    reason="AGENTOPS_TEST_PG_URL (postgresql:// DSN) not set — real-PG lane only",
-)
-def test_narrowed_guard_swallows_expected_but_reraises_unexpected():
+def test_narrowed_guard_swallows_expected_but_reraises_unexpected(pg_store):
     """A narrowed ``WHEN duplicate_column OR undefined_table`` guard (the real ADD COLUMN
     guard shape) is idempotent for its EXPECTED errors — a duplicate column, and a table
     that the multi-pass fresh-DB migrate has not created YET — but a genuinely unexpected
@@ -92,12 +86,15 @@ def test_narrowed_guard_swallows_expected_but_reraises_unexpected():
     the canonical case the TD is about, a ``lock_not_available`` (lock timeout)."""
     import psycopg
 
+    # TD-0544: the harness's isolated clone, never the raw env DSN (whose database may not
+    # exist on the test server, and which would leave ``td0122_lock`` in a shared DB).
+    dsn = pg_store.dsn
     guard = (
         "DO $$ BEGIN {stmt}; "
         "EXCEPTION WHEN duplicate_column OR undefined_table THEN NULL; END $$"
     )
 
-    with psycopg.connect(_PG, autocommit=True) as conn:
+    with psycopg.connect(dsn, autocommit=True) as conn:
         with conn.cursor() as cur:
             cur.execute("CREATE TEMP TABLE td0122_probe (a int)")
 
@@ -116,14 +113,14 @@ def test_narrowed_guard_swallows_expected_but_reraises_unexpected():
     # A holder connection takes ACCESS EXCLUSIVE on a real table; the worker sets a short
     # ``lock_timeout`` and runs the guarded ALTER, which blocks then errors — and the narrow
     # handler lets that error propagate.
-    holder = psycopg.connect(_PG)
+    holder = psycopg.connect(dsn)
     try:
         with holder.cursor() as hc:
             hc.execute("CREATE TABLE IF NOT EXISTS td0122_lock (a int)")
         holder.commit()
         with holder.cursor() as hc:
             hc.execute("LOCK TABLE td0122_lock IN ACCESS EXCLUSIVE MODE")  # held (open txn)
-        with psycopg.connect(_PG, autocommit=True) as worker:
+        with psycopg.connect(dsn, autocommit=True) as worker:
             with worker.cursor() as wc:
                 wc.execute("SET lock_timeout = '200ms'")
                 with pytest.raises(psycopg.errors.LockNotAvailable):

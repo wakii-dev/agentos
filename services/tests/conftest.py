@@ -41,6 +41,7 @@ os.environ.setdefault("LLM_PROVIDER_HEAVY", "anthropic")
 # its legacy size ceiling); re-exported here so existing
 # ``from services.tests.conftest import TestSessionVault`` imports keep working.
 from ._session_vault_double import TestSessionVault  # noqa: E402
+from ._object_store_fixture import object_store  # noqa: E402,F401 — in-memory MinIO seam (TD-0495)
 # Monkey-patch SessionVault at import time so tests don't need PostgreSQL
 import services.runtime.session_vault as _sv_mod
 _sv_mod.SessionVault = TestSessionVault  # type: ignore[misc]
@@ -265,6 +266,7 @@ def pytest_sessionfinish(session, exitstatus):
             ],
             keep={_PG_FLIP_TEMPLATE, _flip_worker_db(worker)},
         )
+        _pg_admin.sweep_stale(admin)  # TD-0558: ANY run's clones older than 6h (epoch-gated)
         if _pg_admin.DROP_FAILURES:
             # Visible, not swallowed: a teardown regression must be noticed.
             print(
@@ -709,16 +711,8 @@ def _pg_mark_clone_migrated(dsn: str) -> None:
 
 
 def _pg_worker_tag() -> str:
-    """This process's xdist worker id + THIS pytest session's run id, for DB names.
-
-    The run id matters: every concurrent pytest session has workers named ``gw0``/``gw1``,
-    so a worker-only tag let one session's end-of-run sweep DROP another live session's
-    clones (``database "agentos_flip_gw1_…" does not exist`` mid-test). xdist shares
-    ``PYTEST_XDIST_TESTRUNUID`` across one session's workers; without xdist the pid is it.
-    """
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "master").replace("-", "_").lower()
-    run = (os.environ.get("PYTEST_XDIST_TESTRUNUID") or f"p{os.getpid()}")[:8].lower()
-    return f"{worker}_{run}"
+    """Worker id + run id + start epoch for clone names (``_pg_admin.worker_tag``, TD-0558)."""
+    return _pg_admin.worker_tag()
 
 
 def _pg_swap_db(dsn: str, db: str) -> str:

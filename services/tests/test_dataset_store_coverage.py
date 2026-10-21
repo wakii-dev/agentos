@@ -28,9 +28,12 @@ def test_multi_day_fetch_without_per_row_business_date_fails(monkeypatch):
         "coverage_mode": "run_input_range",
         "business_date_param": "as_of_date",
     }
+    # A real run always carries its non-default tenant (``vars.chain``); without it
+    # build_fetch_envelope fails closed on the tenant BEFORE the date rule is reached.
     with pytest.raises(ValueError, match="DATASET_BUSINESS_DATE_AMBIGUOUS"):
         asyncio.run(dataset_store_module.dataset_store(
-            {"run_id": "run-1", "task_id": "sink", "inputs": {}, "vars": {}},
+            {"run_id": "run-1", "task_id": "sink", "inputs": {},
+             "vars": {"chain": "tenant-a"}},
             _step_config=config, rows=[{"id": "A"}],
             fetch_receipt=_receipt("2026-09-01", "2026-09-03"),
         ))

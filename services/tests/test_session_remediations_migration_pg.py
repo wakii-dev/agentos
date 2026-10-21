@@ -103,8 +103,10 @@ def _insert(
 def test_the_schema_then_reconciliation_are_registered_once_in_dependency_order():
     """Schema creation precedes the idempotent legacy data bridge.
 
-    The policy backfill remains the final data step.  Reconciliation must sit immediately
-    after the table schema so no runtime starts with unreachable legacy snapshots.
+    Reconciliation must sit immediately after the table schema so no runtime starts with
+    unreachable legacy snapshots; the policy backfill runs after both and after the portal
+    catalog it joins (tenant fan-out + lowercase slug). TD-0297: assert these dependency
+    edges, not the tail of ``_apply_all`` — unrelated later steps may be appended.
     """
     import ast
     import inspect
@@ -120,9 +122,14 @@ def test_the_schema_then_reconciliation_are_registered_once_in_dependency_order(
     assert calls.count("_apply_sessions_policy_backfill") == 1
     assert calls.count("_apply_session_remediations_postgres") == 1
     assert calls.count("_apply_session_remediations_legacy_reconcile_postgres") == 1
-    assert calls[-1] == "_apply_sessions_policy_backfill"
-    assert calls[-2] == "_apply_session_remediations_legacy_reconcile_postgres"
-    assert calls[-3] == "_apply_session_remediations_postgres"
+    at = calls.index
+    schema = at("_apply_session_remediations_postgres")
+    reconcile = at("_apply_session_remediations_legacy_reconcile_postgres")
+    backfill = at("_apply_sessions_policy_backfill")
+    assert reconcile == schema + 1
+    assert reconcile < backfill
+    assert at("_apply_portal_catalog_tenant") < backfill
+    assert at("_apply_portal_catalog_source_system_lowercase") < backfill
     assert callable(migrations._apply_session_remediations_postgres)
     assert callable(migrations._apply_session_remediations_legacy_reconcile_postgres)
     assert callable(migrations._apply_sessions_policy_backfill)
