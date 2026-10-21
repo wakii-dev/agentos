@@ -121,6 +121,21 @@ env:
   LLM_DECISION_ENABLED: "true"
   LLM_DECISION_TOP_LOGPROBS: "20"
   LLM_EXTRA_BODY_DECISION: '{"reasoning_effort":"none"}'
+  # ── KB rerank + embedding on H100 card #2 (spec kb-v2-port T-4 / R-5 / R-6 / R-31) ──
+  # PLACEHOLDERS ONLY — stay commented until T-3 declares the keys in config_* and T-8
+  # ships the adapters (names from docs/_handoff/kb-v2-v3-diff-code.md, v2 AGENTOPS_* →
+  # AGENTOS_*; the EMBEDDING_BASE_URL/_API_KEY names are proposed, confirm against T-3).
+  # Kind uses the SAME H100 endpoints as CI (R-31): put the card #2 host here, or the
+  # in-cluster Service if the infra/helm/vllm releases run in this cluster. Keep api and
+  # worker in sync. Bearer keys are credentials → gitignored secret.yaml, never here.
+  # AGENTOS_RERANK_BACKEND: "vllm"
+  # AGENTOS_RERANK_BASE_URL: "http://<h100-card2-host>:<port>"   # or http://agentos-vllm-reranker.agentos-infra.svc.cluster.local:8000
+  # AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
+  # AGENTOS_RERANK_API_KEY → secret.yaml (only if the endpoint has auth)
+  # Embedding stays "local" (in-process e5-base, CPU) until the bake-off (R-7, OQ-2):
+  # AGENTOS_EMBEDDING_BACKEND: "openai_compat"
+  # AGENTOS_EMBEDDING_BASE_URL: "http://<h100-card2-host>:<port>/v1"   # or http://agentos-vllm-embedding-<candidate>.agentos-infra.svc.cluster.local:8000/v1
+  # AGENTOS_EMBEDDING_API_KEY → secret.yaml (only if the endpoint has auth)
 
 networkPolicy:
   enabled: true

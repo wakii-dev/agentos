@@ -85,6 +85,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-21</td><td>Stage S0 done (T-1…T-5 + T-4b ✅); card #2 budget 0.45/0.08/0.08; ADRs 0074–0082; KB ledger rows TD-0700+.</td></tr>
       <tr><td>2026-10-21</td><td>B decision folded in: <b>several models on one H100 card is OK</b> (replaces "one model per card"). Card #2 = guard + reranker (<code>BAAI/bge-reranker-v2-m3</code>) + embedding, each its own vLLM process with a split <code>--gpu-memory-utilization</code>. Added R-6 (<code>openai_compat</code> embedding backend), R-7 (embedding bake-off), R-31 (card #2 layout), OQ-2, T-4b/T-19. The reranker-placement OQ became a decision (OQ-1).</td></tr>
       <tr><td>2026-10-21</td><td>Initial draft from <code>docs/_handoff/kb-v2-v3-diff-code.md</code> + <code>kb-v2-v3-diff-data.md</code>. <span class="gate">Gate: Requirements / Design / Tasks — awaiting <code>approve spec kb-v2-port</code></span></td></tr>
     </table>
@@ -292,8 +293,8 @@
     <h3>4. Card #2 memory budget <span class="est">ước tính, đo lại khi deploy</span></h3>
     <table>
       <tr><th>vLLM process</th><th>Model</th><th>Weights (bf16)</th><th><code>--gpu-memory-utilization</code></th><th>Notes</th></tr>
-      <tr><td>guard</td><td><code>google/gemma-4-E4B-it</code></td><td>~16 GB</td><td>0.55 (~44 GB)</td><td>was 0.90 alone; <code>--max-model-len 8192</code>, <code>--max-num-seqs</code> re-tuned from 128 after measurement; latency-critical</td></tr>
-      <tr><td>reranker</td><td><code>BAAI/bge-reranker-v2-m3</code> (568M)</td><td>~1.2 GB</td><td>0.12 (~9.6 GB)</td><td><code>/v1/rerank</code>; <code>max_tokens_per_doc</code> from <code>RERANK_MAX_DOC_CHARS</code></td></tr>
+      <tr><td>guard</td><td><code>google/gemma-4-E4B-it</code></td><td>~16 GB</td><td>0.45 (~36 GB)</td><td>was 0.90 alone; <code>--max-model-len 8192</code>, <code>--max-num-seqs</code> re-tuned from 128 after measurement; latency-critical</td></tr>
+      <tr><td>reranker</td><td><code>BAAI/bge-reranker-v2-m3</code> (568M)</td><td>~1.2 GB</td><td>0.08 (~6.4 GB)</td><td><code>/v1/rerank</code>; <code>max_tokens_per_doc</code> from <code>RERANK_MAX_DOC_CHARS</code></td></tr>
       <tr><td>embedding</td><td>e5-base 278M / bge-m3 568M / Qwen3-Emb-0.6B</td><td>0.6–1.2 GB</td><td>0.10 (~8 GB)</td><td><code>/v1/embeddings</code>; batch ingest + per-turn query</td></tr>
       <tr><td colspan="3">Headroom (CUDA contexts, fragmentation)</td><td>0.23 (~18 GB)</td><td>sum of fractions must stay ≤ 0.80</td></tr>
     </table>
@@ -410,10 +411,10 @@
     <h3>10. Technology freshness</h3>
     <table>
       <tr><th>Dependency</th><th>Planned</th><th>Latest (checked 2026-10-21)</th><th>Status</th></tr>
-      <tr><td>PyMuPDF (new)</td><td>2.0 (v2 pins <code>&gt;=1.28.2,&lt;2</code>)</td><td><code>pip index versions pymupdf</code> → 2.0 (1.28.2 previous)</td><td>Context7 <code>/pymupdf/pymupdf</code>: <code>Page.get_pixmap(dpi=…)</code> and <code>Pixmap.tobytes("jpg", jpg_quality=…)</code> are current. 2.0 breaking delta <b>unverified</b> → T-7 runs v2 OCR tests on 2.0; if red, pin 1.28.2 and log TD.</td></tr>
+      <tr><td>PyMuPDF (new)</td><td><code>pymupdf&gt;=1.28.2,&lt;2</code> (T-3, same line as v2)</td><td><code>pip index versions pymupdf</code> → 2.0 (1.28.2 previous), checked 2026-10-21</td><td>Context7 <code>/pymupdf/pymupdf</code>: 2.0 removes no API (Python 3.11–3.15, MuPDF 1.28.5); <code>open(stream=…)</code> → <code>get_pixmap(dpi=…)</code> → <code>tobytes("jpeg", jpg_quality=…)</code> smoke-tested on 1.28.2. <b>Not 2.0:</b> installing it pulls HARD deps <code>onnxruntime</code> (~80 MB), <code>pymupdf-layout</code>, <code>pymupdf4llm</code>, <code>networkx</code>, <code>tabulate</code> that the OCR path never uses → upgrade is a ledger item (T-3 handoff). manylinux_2_28 x86_64 + aarch64 wheels (abi3) exist; no apt package.</td></tr>
       <tr><td>sentence-transformers</td><td>6.1.0 (kept for <code>local</code> backend)</td><td>6.1.0</td><td class="ok">OK</td></tr>
       <tr><td>presidio-analyzer / anonymizer</td><td><code>&gt;=2.2</code></td><td>2.2.364</td><td class="ok">OK</td></tr>
-      <tr><td>spaCy (+ <code>en_core_web_sm</code>)</td><td>3.8.x</td><td>3.8.16</td><td>OK; model version pinned in Dockerfile (T-3)</td></tr>
+      <tr><td>spaCy (+ <code>en_core_web_sm</code>)</td><td>3.8.x</td><td>3.8.16 (installed 3.8.16)</td><td class="ok">OK — T-3 checked: <code>en_core_web_sm-3.8.0</code> already pinned by wheel URL, byte-identical in <code>infra/docker/{api,worker}.Dockerfile</code> (TD-0280, <code>test_docker_spacy_model_pin.py</code>); no Dockerfile change needed</td></tr>
       <tr><td>vLLM (card #2 server)</td><td>pinned by the existing <code>agentos-vllm-*</code> charts</td><td><code>pip index versions vllm</code> → 0.32.0</td><td>Context7 <code>/websites/vllm_ai_en_stable</code>: <code>/v1/rerank</code> (Cohere-compatible, <code>max_tokens_per_doc</code>, <code>top_n</code>), <code>vllm serve BAAI/bge-reranker-v2-m3</code>, <code>/v1/embeddings</code> with <code>dimensions</code> (MRL). e5-base (XLM-R) on vLLM: output parity <b>unverified</b> → gated by <code>reembed --check</code>.</td></tr>
       <tr><td>Reranker model</td><td><code>BAAI/bge-reranker-v2-m3</code> (568M, multilingual)</td><td>HF revision not checked</td><td><b>unverified</b> revision → pin by HF commit in T-4. v2 measured <code>bge-reranker-base</code> on CPU at p50 2,855 ms (missed the 800 ms budget) — reason for GPU.</td></tr>
       <tr><td>Embedding candidates</td><td>e5-base (768) · <code>BAAI/bge-m3</code> (1024) · <code>Qwen/Qwen3-Embedding-0.6B</code> (1024, MRL)</td><td>Context7 <code>/qwenlm/qwen3-embedding</code>: 0.6B → 1024-d, 4B → 2560-d, 8B → 4096-d, MRL yes, 32K ctx</td><td>bge-m3 size/dim from memory: <b>unverified</b>; HF revisions pinned in T-19</td></tr>
@@ -437,7 +438,9 @@
       <li><code>pham_vi</code> → <code>admin_area</code> (English identifiers rule).</li>
       <li>Rerank default decided by measurement (on vs off), not assumed.</li>
       <li>Metrics and config keys declared once in S0 to avoid shared-file conflicts later.</li>
-    </ul>
+    <li><b>AD-S0-1 (2026-10-21, S0):</b> RBAC convergence follows v2: <code>hr.operator</code>/<code>hr.lead</code>/<code>hr.approver</code> join <code>kb.admin</code> and <code>kb.faq.edit</code> (seed rows only), because HR operates the KB in v2 today and the spec ports v2 behaviour; v3 code default <code>permissions._AUTHORING_GROUP</code> to be aligned by the T-16 owner. B may override.</li>
+<li><b>AD-S0-2:</b> ADR range shifted to 0074–0082 (MCP took 0073); KB ledger rows start at TD-0700 to avoid parallel-branch ID collisions.</li>
+</ul>
   </section>
 
   <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
@@ -445,12 +448,12 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Task</th><th>Reqs</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
-      <tr><td>T-1</td><td>Guard <code>policy_fingerprint</code> + sampling test + held-out +22</td><td>R-15</td><td>M</td><td>—</td><td>⬜</td></tr>
-      <tr><td>T-2</td><td>Schema: 11 v2 KB migrations in v3 registry, <code>tenants.parent_slug</code>, final CHECK writers, migrate twice</td><td>R-19, R-26</td><td>M</td><td>—</td><td>⬜</td></tr>
-      <tr><td>T-3</td><td>Names + config + deps: 17 keys in <code>config_*</code>, metrics union declared, PyMuPDF, spaCy model in images</td><td>R-22, R-23, R-10</td><td>M</td><td>—</td><td>⬜</td></tr>
-      <tr><td>T-4</td><td>Card #2 Helm: guard + reranker + embedding vLLM releases with split memory, HF revisions pinned; kind values point at the CI H100</td><td>R-31, R-5</td><td>M + DevOps</td><td>—</td><td>⬜</td></tr>
-      <tr><td>T-4b</td><td>Update <code>docs/devops-deployment/agentos-v3-environment.{md,html}</code> §5/§8 to the card #2 layout (several models per card, B 2026-10-21)</td><td>R-31</td><td>M</td><td>—</td><td>⬜</td></tr>
-      <tr><td>T-5</td><td>ADRs 0073–0080 ported + new ADR-0081 (convergence)</td><td>R-32</td><td>M → B</td><td>OQ-5</td><td>⬜</td></tr>
+      <tr><td>T-1</td><td>Guard <code>policy_fingerprint</code> + sampling test + held-out +22</td><td>R-15</td><td>M</td><td>—</td><td>✅ policy fingerprint in input+output cache key; held-out 170/31; <code>test_kb_guard_sampling</code> 8 (3 red-when-reverted)</td></tr>
+      <tr><td>T-2</td><td>Schema: 11 v2 KB migrations in v3 registry, <code>tenants.parent_slug</code>, final CHECK writers, migrate twice</td><td>R-19, R-26</td><td>M</td><td>—</td><td>✅ 7 v2-only tables + v2 columns on 8 shared tables + <code>tenants.parent_slug</code>; migrate twice OK; <code>test_kb_v2_port_schema</code> 19</td></tr>
+      <tr><td>T-3</td><td>Names + config + deps: 17 keys in <code>config_*</code>, metrics union declared, PyMuPDF, spaCy model in images</td><td>R-22, R-23, R-10</td><td>M</td><td>—</td><td>✅ 17 keys (<code>config_tunables</code>/<code>config_flags_extra</code>), 33 <code>agentos_kb_*</code> metrics, PyMuPDF <code>&gt;=1.28.2,&lt;2</code></td></tr>
+      <tr><td>T-4</td><td>Card #2 Helm: guard + reranker + embedding vLLM releases with split memory, HF revisions pinned; kind values point at the CI H100</td><td>R-31, R-5</td><td>M + DevOps</td><td>—</td><td>✅ vLLM values guard 0.45 · reranker 0.08 · embedding bge-m3 / qwen3-0.6b 0.08 (helm template OK); CI endpoint for reranker/embedding = DevOps (TD-0704)</td></tr>
+      <tr><td>T-4b</td><td>Update <code>docs/devops-deployment/agentos-v3-environment.{md,html}</code> §5/§8 to the card #2 layout (several models per card, B 2026-10-21)</td><td>R-31</td><td>M</td><td>—</td><td>✅ env doc §5/§8 + Sơ đồ 3 rewritten</td></tr>
+      <tr><td>T-5</td><td>ADRs 0074–0081 ported + new ADR-0082 (convergence) — shifted by one: MCP took 0073</td><td>R-32</td><td>M → B</td><td>OQ-5</td><td>✅ ADRs 0074–0081 ported + 0082 convergence (0073 taken by MCP)</td></tr>
       <tr><td>T-6</td><td>Retrieval three-way merge + <code>tenant_scope</code> + retrieval bench</td><td>R-4, R-19</td><td>M</td><td>T-2, T-3, OQ-6</td><td>⬜</td></tr>
       <tr><td>T-7</td><td>Ingest + OCR + table layer + tools in registry + <code>kb_reingest</code></td><td>R-1, R-2, R-3</td><td>M</td><td>T-2, T-3</td><td>⬜</td></tr>
       <tr><td>T-8</td><td><code>openai_compat</code> embedding backend + rerank adapters + <code>reembed --check</code> / <code>--target</code></td><td>R-5, R-6, R-28</td><td>M</td><td>T-3, T-4</td><td>⬜</td></tr>
