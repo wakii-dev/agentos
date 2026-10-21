@@ -85,6 +85,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-21</td><td>Stage S3 done (T-15…T-18 ✅) + T-9b. Gate: 7633 passed; 6 red = 5 pre-existing on the base + 1 branch regression (browser-TLS inventory false positive on PyMuPDF <code>new_page</code>) fixed at the scanner with a non-browser-constructor proof. B: reranker temporarily on FPT AI Marketplace like v2 CI (TD-0709).</td></tr>
     <tr><td>2026-10-21</td><td>Stage S2 done (T-11…T-14 ✅). Gate: 6307 passed, 15 failed = 2 pre-existing + 13 waiting on T-18 (S3).</td></tr>
     <tr><td>2026-10-21</td><td>B OK: KB ETL entities use <code>etl_id_map</code> + watermark (ADR-0069 §4), new task T-9b; AD-S1-1 revised.</td></tr>
     <tr><td>2026-10-21</td><td>B: v2 KB behaviour is user-validated — port it as v2 does, built the v3 way; AD-S0-1 confirmed.</td></tr>
@@ -446,6 +447,7 @@
 <li><b>AD-S0-2:</b> ADR range shifted to 0074–0082 (MCP took 0073); KB ledger rows start at TD-0700 to avoid parallel-branch ID collisions.</li>
 <li><b>AD-S1-1 (revised, B 2026-10-21):</b> the KB entities go through ADR-0069 §4 <code>etl_id_map</code> (src_id → dst_id) + per-entity watermark, so the ETL can run several passes and cut over per department without id collisions, also into a v3 KB that already has rows. The earlier "fresh local KB" shortcut is withdrawn (it deviated from ADR-0069). Task T-9b.</li>
 <li><b>AD-S2-1:</b> the demo KB pack seeder walks the real approval chain (actor <code>seed:seed_kb_pack</code>, journalled), no bypass flag; a refusing stage fails loud and leaves FAQs <code>candidate</code>.</li>
+<li><b>AD-S2-2:</b> when v2 carries <code>pham_vi</code>, its label "Phạm vi" overwrites v3's "Địa bàn hành chính" (B principle: v2 behaviour wins).</li>
 </ul>
   </section>
 
@@ -464,16 +466,16 @@
       <tr><td>T-7</td><td>Ingest + OCR + table layer + tools in registry + <code>kb_reingest</code></td><td>R-1, R-2, R-3</td><td>M</td><td>T-2, T-3</td><td>✅ (S1) ingest/OCR/tables; the 22 S1 reds green after S2</td></tr>
       <tr><td>T-8</td><td><code>openai_compat</code> embedding backend + rerank adapters + <code>reembed --check</code> / <code>--target</code></td><td>R-5, R-6, R-28</td><td>M</td><td>T-3, T-4</td><td>✅ <code>openai_compat</code> embedding via http_gateway (dim fail-loud), vLLM rerank adapters + degraded metric, <code>reembed --check/--target</code>; 104 tests</td></tr>
       <tr><td>T-9</td><td>ETL hardening: dropped_columns fail-loud, new entities, objects generalised, tenant gate, <code>--retire-missing</code>, verify script, runbook</td><td>R-25…R-29</td><td>M</td><td>T-2</td><td>✅ fail-loud mapping, 7 tables + columns, unanswered/gate log/guard/90-day chat, MinIO copy + SHA-256, tenant gate, <code>--retire-missing</code>, verify script, runbook; 61 tests</td></tr>
-      <tr><td>T-9b</td><td>KB ETL through <code>etl_id_map</code> + per-entity watermark (multi-pass, per-department cutover, no id collision into a non-empty v3 KB)</td><td>R-25…R-29</td><td>M</td><td>T-9</td><td>⬜</td></tr>
+      <tr><td>T-9b</td><td>KB ETL through <code>etl_id_map</code> + per-entity watermark (multi-pass, per-department cutover, no id collision into a non-empty v3 KB)</td><td>R-25…R-29</td><td>M</td><td>T-9</td><td>✅ <code>etl_v2/idmap.py</code>: natural-key adopt or new v3 id, later passes look up; all FKs incl. chat-JSON citations rewritten; per-entity watermarks; <code>pham_vi</code>→<code>admin_area</code> (migration + ETL); 115 tests</td></tr>
       <tr><td>T-10</td><td>Golden sanitiser + tracked fixtures (A signs sample)</td><td>R-30</td><td>M + A</td><td>OQ-4</td><td>✅ v2 fixtures ported; sanitiser (18 tests); 3,074 golden sanitised OUTSIDE git pending A sample sign-off (OQ-4)</td></tr>
       <tr><td>T-11</td><td>Answer path + persona/address + NER redaction</td><td>R-8, R-9, R-10</td><td>M</td><td>T-6, T-7</td><td>✅ answer path; single <code>emit_done</code> gate holds uncited answers (24 tests, 20 red when removed); leave stays with the Intent Gateway</td></tr>
       <tr><td>T-12</td><td>FAQ evidence/lifecycle + approval chain as data</td><td>R-11, R-12</td><td>M</td><td>T-6</td><td>✅ FAQ lifecycle + approval chain; <code>faq_rebind</code>; HR roles (AD-S0-1); demo seeder walks the chain as <code>seed:seed_kb_pack</code> (AD-S2-1)</td></tr>
       <tr><td>T-13</td><td>Dictionary as data + T0 re-ask inside <code>kb:*</code></td><td>R-13, R-14</td><td>M</td><td>T-6, T-8</td><td>✅ dictionary + re-ask via the Intent Gateway; audited writes; Excel via <code>csv_io</code></td></tr>
       <tr><td>T-14</td><td>Document store, categories, worklist, feedback, unanswered export (API + stores)</td><td>R-16, R-17, R-18</td><td>M</td><td>T-2, T-7</td><td>✅ documents/feedback/unanswered/categories/worklist API; audit_events + gate log; <code>pham_vi</code>→<code>admin_area</code></td></tr>
-      <tr><td>T-15</td><td>OpenAPI for all 66 <code>/kb/*</code> routes + generated clients + route-coverage test</td><td>R-21</td><td>M</td><td>T-11…T-14</td><td>⬜</td></tr>
-      <tr><td>T-16</td><td>Typed config registry + KB settings panel + <code>parent_slug</code> in tenants admin (audit)</td><td>R-23, R-19</td><td>M</td><td>T-3, T-15</td><td>⬜</td></tr>
-      <tr><td>T-17</td><td>KbAdmin 11 tabs + chat deltas + Playwright specs + user guides VN/EN</td><td>R-20</td><td>M</td><td>T-15</td><td>⬜</td></tr>
-      <tr><td>T-18</td><td>Eval gates: <code>thresholds.yaml</code>, release check, lanes, pin tests, golden runner merge</td><td>R-24</td><td>M</td><td>T-10, T-11</td><td>⬜</td></tr>
+      <tr><td>T-15</td><td>OpenAPI for all 66 <code>/kb/*</code> routes + generated clients + route-coverage test</td><td>R-21</td><td>M</td><td>T-11…T-14</td><td>✅ 69 KB operations / 58 paths in <code>agentos-core.yaml</code>; route-coverage test; <code>contracts-check</code> OK</td></tr>
+      <tr><td>T-16</td><td>Typed config registry + KB settings panel + <code>parent_slug</code> in tenants admin (audit)</td><td>R-23, R-19</td><td>M</td><td>T-3, T-15</td><td>✅ "Kho văn bản" settings panel (13 editable, 2 read-only), tenant <code>parent_slug</code> (cycle/depth refused), audited; readers wired to the store (T-16b, 10 tests)</td></tr>
+      <tr><td>T-17</td><td>KbAdmin 11 tabs + chat deltas + Playwright specs + user guides VN/EN</td><td>R-20</td><td>M</td><td>T-15</td><td>✅ KbAdmin 11 tabs, KbChat v2 deltas (links, clarify escape, held state), guides VN/EN; vitest 972/972; Playwright specs run in S4</td></tr>
+      <tr><td>T-18</td><td>Eval gates: <code>thresholds.yaml</code>, release check, lanes, pin tests, golden runner merge</td><td>R-24</td><td>M</td><td>T-10, T-11</td><td>✅ 23 gates in <code>thresholds.yaml</code> (excl_qa_sheet ≥ 0.9656, 100 % citation, number grounding, per-seed v2 parity); 1107 eval tests</td></tr>
       <tr><td>T-19</td><td>Embedding bake-off on kind/H100 (e5-base vs bge-m3 vs Qwen3-0.6B) + rerank on/off; report to B</td><td>R-7, R-5</td><td>M → B</td><td>T-8, T-18, T-20</td><td>⬜</td></tr>
       <tr><td>T-20</td><td>ETL on v3 local: dry-run → run → re-run (0 writes) → verify script</td><td>R-25…R-29</td><td>M</td><td>T-9, T-8</td><td>⬜</td></tr>
       <tr><td>T-21</td><td>Deploy-fast + real E2E on kind: golden (2 seeds × 2 corpora), guard R-7, Playwright <code>kb</code>, approval E2E, OCR round-trip</td><td>all</td><td>M</td><td>T-16, T-17, T-19, T-20</td><td>⬜</td></tr>

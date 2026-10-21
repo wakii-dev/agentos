@@ -74,7 +74,8 @@ def build(
                 "retired": r.retired,
                 "source_columns_absent": list(r.skipped_columns),
                 "status_distribution": r.status_audit,
-                "sequence_set_to": r.sequence_set_to,
+                "new_ids": r.new_ids,
+                "unresolved_refs_set_null": r.unresolved_refs,
                 "seconds": round(r.seconds, 3),
             }
             for r in results

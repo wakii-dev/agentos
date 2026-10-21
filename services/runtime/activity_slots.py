@@ -32,10 +32,10 @@ _slots: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 def _memory_slot() -> tuple[asyncio.Semaphore, int]:
     """The heavy-activity semaphore for the running loop, plus its limit."""
-    from services.api.config_tunables import get_kb_ingest_max_concurrency
+    from .kb_settings_store import effective  # DB override → env seed (R-23)
 
     loop = asyncio.get_running_loop()
-    limit = get_kb_ingest_max_concurrency()
+    limit = int(effective("kb.ingest.max_concurrency"))
     held = _slots.get(loop)
     if held is None or held[1] != limit:
         held = _slots[loop] = (asyncio.Semaphore(limit), limit)

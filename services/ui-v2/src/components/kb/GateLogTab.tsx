@@ -21,7 +21,52 @@ const DECISION_TONE: Record<string, string> = {
   retracted: "bg-status-warn-bg text-status-warn",
   restored: "bg-status-ok-bg text-status-ok",
   superseded: "bg-card-2 text-muted",
+  // R-22 — vòng đời văn bản: thông tin (info), không phải cổng duyệt/từ chối.
+  created: "bg-status-info-bg text-status-info",
+  reingested: "bg-status-info-bg text-status-info",
+  recategorized: "bg-status-info-bg text-status-info",
 };
+
+/**
+ * `kb_gate_log.subject_kind` → tiếng Việt. Bảng TRA thay cho ternary nhị phân
+ * `fact ? … : FAQ`: nhật ký nay ghi cả vòng đời VĂN BẢN (R-22,
+ * `subject_kind='document'`), nên một ternary hai nhánh sẽ dán nhãn "FAQ" cho mọi
+ * dòng văn bản. Một loại lạ hiện nguyên trạng, không bịa nhãn.
+ */
+const SUBJECT_KIND_LABELS: Record<string, string> = {
+  faq: "FAQ",
+  fact: "Dữ kiện",
+  document: "Văn bản",
+};
+
+const subjectKindLabel = (v: string): string => SUBJECT_KIND_LABELS[v] ?? v;
+
+/**
+ * R-22 — nhãn cho verdict/reason_code của NHẬT KÝ VÒNG ĐỜI VĂN BẢN. Từ vựng này
+ * sống ở migration `kb_governance_wave4` + `doc_lifecycle_journal` (BE), nhưng nhãn
+ * tiếng Việt thuộc bề mặt này (tab Nhật ký cổng), nên để MỘT chỗ ở đây rồi fall
+ * back về nhãn FAQ dùng chung (`gateDecisionLabel`/`gateReasonLabel`) cho năm
+ * verdict văn bản tái dùng tên của FAQ. Một bảng tra, không ternary.
+ */
+const DOC_DECISION_LABELS: Record<string, string> = {
+  created: "Tạo mới",
+  reingested: "Nạp lại",
+  recategorized: "Đổi danh mục",
+};
+
+const DOC_REASON_LABELS: Record<string, string> = {
+  document_created: "Văn bản được tạo",
+  document_reingested: "Nạp lại nội dung văn bản",
+  document_recategorized: "Đổi danh mục văn bản",
+  document_archived: "Gỡ văn bản",
+  document_restored: "Khôi phục văn bản",
+  document_superseded: "Văn bản bị thay thế",
+  document_ocr_approved: "Duyệt bản OCR",
+  document_ocr_rejected: "Từ chối bản OCR",
+};
+
+const decisionLabel = (v: string): string => DOC_DECISION_LABELS[v] ?? gateDecisionLabel(v);
+const reasonLabel = (v: string): string => DOC_REASON_LABELS[v] ?? gateReasonLabel(v);
 
 const DECISION_FILTERS = [
   { id: "", label: "Tất cả" },
@@ -165,18 +210,18 @@ export function GateLogTab() {
                   <tr key={row.id} className="border-t border-line-soft align-top">
                     <td className="px-4 py-3">
                       <Badge className={DECISION_TONE[row.decision] ?? "bg-card-2 text-muted"}>
-                        {gateDecisionLabel(row.decision)}
+                        {decisionLabel(row.decision)}
                       </Badge>
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">
                       <p>
-                        {row.subject_kind === "fact" ? "Dữ kiện" : "FAQ"}
+                        {subjectKindLabel(row.subject_kind)}
                         {row.subject_id != null && ` #${row.subject_id}`}
                       </p>
                       <p>{row.section_path || (row.document_id ? `văn bản #${row.document_id}` : "—")}</p>
                     </td>
                     <td className="px-4 py-3 text-xs text-ink">
-                      <p>{gateReasonLabel(row.reason_code)}</p>
+                      <p>{reasonLabel(row.reason_code)}</p>
                       {row.detail && <p className="text-muted">{row.detail}</p>}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">

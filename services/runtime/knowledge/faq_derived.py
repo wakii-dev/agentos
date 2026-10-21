@@ -217,9 +217,9 @@ def flag_near_duplicate(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any
     unanswerable similarity would have become a failed FAQ write (caught by
     ``test_kb_faq_lifecycle``). "No judgement possible" must mean "no flag".
     """
-    from services.api.config_flags_extra import kb_faq_near_dup_threshold
+    from ..kb_settings_store import effective  # DB override → env seed (R-23)
 
-    tau = kb_faq_near_dup_threshold()
+    tau = float(effective("kb.faq.near_dup_tau"))
     with conn.cursor() as cur:
         cur.execute(_NEAREST_SQL, {"faq": int(faq_id), "tenant": tenant_id,
                                    "excluded": _DUP_PARTNER_EXCLUDED_STATUS})

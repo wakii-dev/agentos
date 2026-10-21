@@ -72,6 +72,10 @@ _ALLOWLIST_SUBSTRINGS = (
     "/services/sdk/",
     "/services/runtime/perf/benchmark_harness.py",
     "/services/runtime/ai/eval/kb_release_check.py",
+    # kb-v2-port T-18 (v2 a51e47ba delta): the golden runner is the SAME class and the
+    # same ONE rule (R-11) — KB_CHECK_PASSWORD read once in main() and injected into the
+    # pure ``kb_eval_auth.resolve_password(..., env)``; otherwise the password goes on argv.
+    "/services/runtime/ai/eval/kb_golden_run.py",
     # ETL v2→v3 (T-33) config home: owns the SOURCE-side reads (v2 DSN + v2 object
     # store credentials). A one-off migration job's secrets must not be added to the
     # serving platform's Settings surface. Mirrors services/tests/test_sot_guard.py.

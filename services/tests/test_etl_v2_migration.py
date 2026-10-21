@@ -280,17 +280,6 @@ def test_derived_id_and_provenance_are_recorded(etl_env, pg_store):
         ).fetchone()[0] == expected
 
 
-def test_carried_ids_advance_the_destination_sequence(etl_env, pg_store):
-    """kb_* ids are carried verbatim; the next app insert must not collide."""
-    job.run()
-    with _dest(pg_store) as conn:
-        next_id = conn.execute(
-            "INSERT INTO kb_chunk (document_id, ord, text) VALUES (11, 9, 'sau cutover') "
-            "RETURNING id"
-        ).fetchone()[0]
-        assert next_id > 32, "sequence still behind the migrated ids"
-
-
 # ── the idempotency gate ─────────────────────────────────────────────────────
 
 

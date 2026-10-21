@@ -78,9 +78,11 @@ export function KbChatPage() {
           hasMore={!!chat.conversations.hasNextPage}
           loadingMore={chat.conversations.isFetchingNextPage}
           loadMoreError={chat.conversations.isFetchNextPageError}
+          query={chat.conversationQuery}
           onSelect={(id) => navigate(`/kb-chat/${id}`)}
           onCreate={() => navigate("/kb-chat")}
           onLoadMore={() => chat.conversations.fetchNextPage()}
+          onSearch={chat.searchConversations}
         />
 
         <section className="flex min-w-0 flex-col gap-4">
@@ -151,6 +153,7 @@ export function KbChatPage() {
                 role={m.role}
                 text={m.content}
                 verdict={m.verdict}
+                tier={m.tier}
                 citations={m.citations}
                 scope={messageScope(m)}
                 scopeOptions={fallbackOptions}
@@ -175,6 +178,7 @@ export function KbChatPage() {
                   toolNote={chat.live.toolNote}
                   progress={chat.live.progress}
                   verdict={chat.live.done?.verdict ?? null}
+                  tier={chat.live.done?.tier ?? null}
                   citations={chat.live.done?.citations ?? []}
                   scope={chat.live.done?.scope ?? null}
                   scopeOptions={chat.live.done?.scope_options ?? []}

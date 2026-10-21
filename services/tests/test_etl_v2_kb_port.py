@@ -22,7 +22,6 @@ from services.runtime.etl_v2 import job
 from services.runtime.etl_v2 import objects as objects_mod
 from services.runtime.etl_v2.config import SourceObjectStore
 from services.runtime.etl_v2.coverage import CoverageError
-from services.runtime.etl_v2.ownership import IdCollisionError
 from services.runtime.etl_v2.plan import PLAN, spec_by_entity
 from services.runtime.etl_v2.source_sample import SAMPLE
 from services.runtime.etl_v2.source_schema import apply_minimal_ddl
@@ -100,6 +99,15 @@ def _recon(body, entity):
     return next(r for r in body["reconciliation"] if r["entity"] == entity)
 
 
+def _dst_id(env, entity, src_id):
+    """The v3 id a v2 row became (T-9b: ids go through etl_id_map, never carried)."""
+    with _dst(env) as conn:
+        row = _one(conn, "SELECT dst_id FROM etl_id_map WHERE entity = %s AND src_id = %s",
+                   (entity, str(src_id)))
+    assert row, f"{entity} v2 id {src_id} was not mapped"
+    return int(row[0]) if row[0].lstrip("-").isdigit() else row[0]
+
+
 # ── R-25: no silent drops ────────────────────────────────────────────────────
 
 
@@ -143,10 +151,10 @@ def test_new_entities_vectors_and_windows_land(env):
     with _dst(env) as conn, _src(env) as src:
         for table in ("kb_chunk", "kb_faq", "kb_faq_variant"):
             want = src.execute(f'SELECT id, embedding::text FROM "{table}" ORDER BY id').fetchall()
-            ids = [r[0] for r in want]
-            got = conn.execute(f'SELECT id, embedding::text FROM "{table}" WHERE id = ANY(%s) '
-                               "ORDER BY id", (ids,)).fetchall()
-            assert got == want and all(r[1] for r in got), table
+            for src_id, vector in want:
+                got = _one(conn, f'SELECT embedding::text FROM "{table}" WHERE id = %s',
+                           (_dst_id(env, table, src_id),))
+                assert got == (vector,) and vector, table
         assert _one(conn, "SELECT count(*) FROM kb_message WHERE conversation_id = 'conv-old'")[0] == 0
         assert _one(conn, "SELECT count(*) FROM guard_policy WHERE tenant_id IS NULL")[0] == 1
         assert _one(conn, "SELECT tenant_id FROM kb_shorthand WHERE term = 'np-etl'")[0] == "ho"
@@ -205,7 +213,8 @@ def test_kb_files_copy_to_the_translated_key_verified_and_once(env, monkeypatch)
     translated = key.replace("/frt/", "/ho/")
     assert set(dest.objects) == {translated}
     with _dst(env) as conn:  # the row points where the bytes went
-        assert _one(conn, "SELECT object_key FROM kb_document WHERE id = 11")[0] == translated
+        doc = _dst_id(env, "kb_document", 11)
+        assert _one(conn, "SELECT object_key FROM kb_document WHERE id = %s", (doc,))[0] == translated
     assert _copy(env, source, dest).already_present == 1 and dest.puts == 1
     source.etag = '"e2"'  # the v2 object changed ⇒ copied again
     assert _copy(env, source, dest).copied == 1
@@ -245,31 +254,6 @@ def test_unreachable_keycloak_fails_closed(env):
         job.run(dry_run=True, chain_exists=boom)
 
 
-# ── ownership: never overwrite a row v3 created itself ───────────────────────
-
-
-def test_carried_id_used_by_a_v3_native_row_aborts(env):
-    with _dst(env) as conn:
-        conn.execute("INSERT INTO kb_category (id, tenant_id, slug, label) "
-                     "VALUES (11, 'fptshop', 'v3-native', 'v3 row')")
-        conn.commit()
-    with pytest.raises(IdCollisionError, match="11"):
-        job.run(dry_run=True)
-    with pytest.raises(IdCollisionError):
-        job.run()
-    with _dst(env) as conn:
-        assert _one(conn, "SELECT slug FROM kb_category WHERE id = 11")[0] == "v3-native"
-
-
-def test_same_natural_key_under_another_id_aborts(env):
-    with _dst(env) as conn:
-        conn.execute("INSERT INTO kb_category (id, tenant_id, slug, label) "
-                     "VALUES (500, 'ho', 'leave-policy', 'v3 row')")
-        conn.commit()
-    with pytest.raises(IdCollisionError, match="different id"):
-        job.run(dry_run=True)
-
-
 # ── OQ-10: --retire-missing ──────────────────────────────────────────────────
 
 
@@ -287,13 +271,15 @@ def test_vanished_rows_block_until_retired_and_are_never_deleted(env):
     assert body["verdict"]["ok"], body["verdict"]
     assert _recon(body, "kb_table")["retired"] == 1
     with _dst(env) as conn:
-        assert _one(conn, "SELECT status FROM kb_table WHERE id = 61")[0] == "archived"
+        assert _one(conn, "SELECT status FROM kb_table WHERE id = %s",
+                    (_dst_id(env, "kb_table", 61),))[0] == "archived"
     again = job.run(retire_missing=True).body
     assert next(e for e in again["entities"] if e["entity"] == "kb_table")["retired"] == 0
 
 
 def test_vanished_row_without_soft_delete_is_reported_not_deleted(env):
     job.run()
+    chunk = _dst_id(env, "kb_chunk", 32)
     with _src(env) as conn:
         conn.execute("DELETE FROM kb_chunk WHERE id = 32")
         conn.commit()
@@ -303,7 +289,7 @@ def test_vanished_row_without_soft_delete_is_reported_not_deleted(env):
         job.run(retire_missing=True)
     assert "no soft-delete column" in str(_recon(exc.value.body, "kb_chunk")["problems"])
     with _dst(env) as conn:
-        assert _one(conn, "SELECT count(*) FROM kb_chunk WHERE id = 32")[0] == 1
+        assert _one(conn, "SELECT count(*) FROM kb_chunk WHERE id = %s", (chunk,))[0] == 1
 
 
 # ── verify script ────────────────────────────────────────────────────────────
@@ -327,10 +313,12 @@ def test_verify_passes_after_a_clean_pass_and_names_a_drifted_column(env, monkey
     code, out = _verify(env, monkeypatch, capsys, **stores)
     assert code == 0, out
     assert "PASS  objects:kb_document" in out and "PASS  samples:kb_message" in out
+    faq, chunk = _dst_id(env, "kb_faq", 41), _dst_id(env, "kb_chunk", 31)
+    doc = _dst_id(env, "kb_document", 11)
     with _dst(env) as conn:
-        conn.execute("UPDATE kb_faq SET answer = 'đã sửa' WHERE id = 41")
-        conn.execute("UPDATE kb_chunk SET embedding = NULL WHERE id = 31")
-        conn.execute("DELETE FROM kb_document_audience WHERE document_id = 11")
+        conn.execute("UPDATE kb_faq SET answer = 'đã sửa' WHERE id = %s", (faq,))
+        conn.execute("UPDATE kb_chunk SET embedding = NULL WHERE id = %s", (chunk,))
+        conn.execute("DELETE FROM kb_document_audience WHERE document_id = %s", (doc,))
         conn.commit()
     code, out = _verify(env, monkeypatch, capsys, **stores)
     assert code == 1

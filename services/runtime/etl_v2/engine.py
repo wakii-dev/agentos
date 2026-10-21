@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from psycopg.types.json import Jsonb
 
 from services.runtime.etl_v2 import schema as sch
+from services.runtime.etl_v2.idmap import IdMapError, IdMaps, ResolveStats, resolve_rows
 from services.runtime.etl_v2.metrics import ETL_ERRORS, ETL_ROWS, ETL_SECONDS
 from services.runtime.etl_v2.ownership import IdCollisionError, guard_batch
 from services.runtime.etl_v2.translate import (
@@ -58,9 +59,12 @@ class EntityResult:
     unchanged: int = 0
     adopted: int = 0
     retired: int = 0
+    #: v2 ids that got a NEW v3 id this pass (T-9b, ``etl_id_map``).
+    new_ids: int = 0
+    #: soft references whose target was never migrated, set NULL — column → count.
+    unresolved_refs: dict[str, int] = field(default_factory=dict)
     skipped_columns: tuple[str, ...] = ()
     status_audit: dict[str, dict[str, int]] = field(default_factory=dict)
-    sequence_set_to: int | None = None
     seconds: float = 0.0
     dry_run: bool = False
 
@@ -369,12 +373,14 @@ def migrate_entity(
     dry_run: bool = False,
     skip_parents=frozenset(),
     on_rows=None,
+    id_maps: IdMaps | None = None,
 ) -> EntityResult:
     """Move one entity. ``dry_run`` reads and validates but writes nothing.
 
     ``on_rows(spec, raw_rows, translated_rows)`` receives every batch — the job uses
     it to record ``etl_id_map`` provenance, which needs the SOURCE identity (raw) and
-    the DESTINATION key (translated) side by side.
+    the DESTINATION key (translated, ids already remapped) side by side.
+    ``id_maps`` is the pass's shared id map (T-9b); a standalone call builds its own.
     """
     started = time.perf_counter()
     result = EntityResult(
@@ -396,6 +402,12 @@ def migrate_entity(
     upsert = _upsert_sql(spec, columns)
     seen_self: set = set()
     deferred: list = []
+    if id_maps is None:
+        from services.runtime.etl_v2.plan import PLAN
+
+        id_maps = IdMaps(dst_conn, mode="dry" if dry_run else "write", specs=PLAN,
+                         pass_entities={s.entity for s in PLAN})
+    stats = ResolveStats()
 
     try:
         # Server-side cursor: a 90-day shift history must not be materialised in the
@@ -421,6 +433,8 @@ def migrate_entity(
                 ]
                 result.read += len(translated)
                 ETL_ROWS.labels(spec.entity, "read").inc(len(translated))
+                resolve_rows(spec, translated, id_maps, dst_cols=dst_cols,
+                             references=references, stats=stats)
                 check_references(
                     spec, dst_conn, references, translated, skip_parents=skip_parents
                 )
@@ -432,7 +446,7 @@ def migrate_entity(
                 if on_rows is not None:
                     on_rows(spec, raw, translated)
                 translated = _dedupe_by_key(spec, translated, result)
-                result.adopted += guard_batch(spec, dst_conn, dst_cols, translated)
+                guard_batch(spec, dst_conn, dst_cols, translated)
                 if dry_run:
                     continue
                 _defer_forward_self_refs(spec, dst_conn, references, translated, seen_self, deferred)
@@ -442,7 +456,7 @@ def migrate_entity(
                     [_bind(row, columns, dst_cols) for row in translated],
                     result,
                 )
-    except (TranslateError, MissingParentError, IdCollisionError):
+    except (TranslateError, MissingParentError, IdCollisionError, IdMapError):
         ETL_ERRORS.labels(spec.entity, "translate").inc()
         raise
     except sch.SchemaError:
@@ -454,8 +468,8 @@ def migrate_entity(
 
     if deferred:
         _apply_deferred(spec, dst_conn, deferred)
-    if not dry_run and spec.serial_pk:
-        result.sequence_set_to = sch.advance_serial(dst_conn, spec.dst_table, spec.serial_pk)
+    result.new_ids, result.adopted = stats.new_ids, stats.adopted
+    result.unresolved_refs = dict(stats.unresolved_refs)
     for action in ("inserted", "updated", "unchanged"):
         ETL_ROWS.labels(spec.entity, action).inc(getattr(result, action))
     result.seconds = time.perf_counter() - started

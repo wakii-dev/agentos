@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 
 from services.runtime.etl_v2 import schema as sch
 from services.runtime.etl_v2.engine import preflight, quote, source_select_sql
+from services.runtime.etl_v2.idmap import IdMaps, resolve_rows
 from services.runtime.etl_v2.metrics import ETL_MISMATCH
 from services.runtime.etl_v2.retire import dst_key_expr, missing_at_source, retired_keys
 from services.runtime.etl_v2.translate import canonical_row, canonical_value, translate_row
@@ -104,8 +105,18 @@ def key_of(row, key: tuple[str, ...]) -> str:
 
 
 def _folds_keys(spec) -> bool:
-    """True when a value translation can collapse two source rows onto one key."""
-    return any(k in spec.value_maps for k in spec.key)
+    """True when two source rows can land on one destination key: a value
+    translation on the key, or natural-key adoption through the id map (T-9b)."""
+    return any(k in spec.value_maps for k in spec.key) or bool(
+        spec.remap_column and spec.unique_keys)
+
+
+def check_maps(dst_conn) -> IdMaps:
+    """Read-only id map for verification: an unmapped id gets a value that can
+    never match, so a row that should have moved and did not is a mismatch."""
+    from services.runtime.etl_v2.plan import PLAN
+
+    return IdMaps(dst_conn, mode="check", specs=PLAN)
 
 
 def expected_side(
@@ -125,6 +136,8 @@ def expected_side(
         spec, present, sch.primary_key_columns(src_conn, spec.src_table), watermark=None
     )
     columns = spec.dst_columns
+    maps = check_maps(dst_conn)
+    references = sch.foreign_keys(dst_conn, spec.dst_table)
     total = 0
     rows = 0
     keys = 0
@@ -139,14 +152,14 @@ def expected_side(
             chunk = cur.fetchmany(500)
             if not chunk:
                 break
-            for raw in chunk:
-                translated = translate_row(
-                    spec,
-                    dict(zip(names, raw)),
-                    present_src_columns=present,
-                    dst_columns=dst_cols,
-                    now=now,
-                )
+            batch = [
+                translate_row(spec, dict(zip(names, raw)), present_src_columns=present,
+                              dst_columns=dst_cols, now=now)
+                for raw in chunk
+            ]
+            # The SAME id rewrite the writer applied (one translation, two consumers).
+            resolve_rows(spec, batch, maps, dst_cols=dst_cols, references=references)
+            for translated in batch:
                 rows += 1
                 digest = row_digest(translated, columns)
                 key = key_of(translated, spec.key)
@@ -268,6 +281,7 @@ def _classify_outside(src_conn, dst_conn, spec, outside: set[str], out) -> None:
 __all__ = [
     "EntityReconciliation",
     "actual_side",
+    "check_maps",
     "expected_side",
     "key_of",
     "reconcile_entity",

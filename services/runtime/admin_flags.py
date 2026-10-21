@@ -437,3 +437,10 @@ def parse_bool(value: str | None) -> bool:
     if value is None:
         return False
     return value.strip().lower() in ("true", "1")
+
+
+# Typed (non-boolean) settings live in ``admin_settings`` (500-LOC budget); re-exported
+# here so the registry family has one import surface (kb-v2-port R-23).
+from .admin_settings import (  # noqa: E402,F401
+    SettingDef, SettingValueError, coerce_setting, parse_setting, serialize_setting,
+)

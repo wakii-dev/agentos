@@ -209,6 +209,10 @@ def all_activities(name_filter=None, *, store=None) -> list:
     # from config) and runs the migrations in its ctor, so the transient-Postgres
     # window is ridden out HERE — by the time this returns, PG is reachable.
     _store_singleton = store or store_with_retry(store_factory=Store)
+    # kb-v2-port R-23: KB tunables resolve DB override → env seed; the worker has no
+    # ``services.api.app`` to find the store through, so bind it here.
+    from .kb_settings_store import bind_store
+    bind_store(_store_singleton)
     # config-sot-migration P2 / bug B2: load the live registry FROM the DB (SoT),
     # seeding it from the hardcoded rosters if empty. ``seed_and_load_registry`` is
     # ALREADY fail-safe (it catches every DB error internally and falls back to the

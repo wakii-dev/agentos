@@ -2,15 +2,21 @@
 
     python -m services.runtime.ai.eval.kb_golden_run \
         --limit 60 --sample-seed 7 --concurrency 4 --max-cost-usd 1 \
-        --out data/knowledge-base/golden/runs/<ts>/
+        --out tmp/kb-golden-runs/<ts>/   # --golden defaults to the tracked fixture
 
 Why the ingress and not an in-process ``TestClient``: a ``uvicorn``/pytest run
 bypasses ingress path rewriting, the SSE bus, Keycloak auth and the real
 retrieval stack, which is exactly how a route mismatch once passed a green test
 suite (``.kiro/steering/rules.md`` §5.8). Everything here therefore speaks
-HTTP to ``https://agentops.test/api``, logs in with the seeded demo user of the
+HTTP to ``https://agentos.test:8443/api``, logs in with the seeded demo user of the
 conversation's tenant, and reads the production SSE vocabulary
 (``delta`` / ``rewrite`` / ``tool_call`` / ``done`` / ``error``).
+
+The login credential is **not** defaulted onto a shared host: ``--password`` →
+``KB_CHECK_PASSWORD`` → ``demo`` for a LOCAL dev host only, through the one rule
+in :mod:`.kb_eval_auth` (R-11). Prefer the env var — ``argv`` is ``ps``-readable.
+Identity matters as much as credentials: pass ``--user-for TENANT=USERNAME`` for
+any run used as evidence (see the ``--user-for`` help and §Verification).
 
 Three properties the runner has to have because a full set is thousands of LLM
 turns:
@@ -19,9 +25,8 @@ turns:
   interrupted run continues instead of re-paying for finished conversations.
 * **Budget guard** — turns are counted against ``--max-cost-usd`` at
   :data:`USD_PER_TURN` (the spec's Haiku estimate; ``done.data`` carries no cost
-  field today, so the estimate is the honest number and is labelled as such). The
-  reported ``estimated_cost_usd`` charges only turns that reached a model tier
-  (:data:`MODEL_TIERS`, TD-0305); the guard still reserves every turn up front.
+  field today, so the estimate is the honest number and is labelled as such); the
+  REPORTED cost charges only :data:`MODEL_TIERS` turns (TD-0305).
   The estimate is printed BEFORE the first request.
 * **Stratified sampling** — ``--limit`` round-robins across kinds after a seeded
   shuffle, so a 60-conversation smoke still covers every kind instead of 60
@@ -30,12 +35,20 @@ turns:
 Turns inside one conversation run sequentially (the follow-ups depend on the
 server-side conversation state); conversations run concurrently up to
 ``--concurrency``.
+
+**Quota pacing** (``--min-interval-s``, default :data:`DEFAULT_MIN_INTERVAL_S`)
+keeps one account under the server's per-user quota and retries a 429 for the
+time the server asks for. It lives here rather than in a wrapper script because
+the alternative was disabling the quota on the environment under test — which
+measures a configuration nobody runs — or monkey-patching this module from
+``tmp/`` (TD-0351), where the pacing could silently stop matching the runner.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
+import os
 import random
 import sys
 import time
@@ -46,45 +59,37 @@ from urllib.parse import urlparse
 
 import httpx
 
-from ..kb_answer_frames import TIER_COMPOSER
-from .kb_golden_probes import TENANT_USERS
+from .kb_eval_auth import (
+    LOCAL_DEV_PASSWORD,
+    PASSWORD_ENV,
+    resolve_password,
+    tls_verify_for,
+)
+from .kb_golden_probes import GOLDEN_SINGLE_TURN, TENANT_USERS
+from .kb_golden_quota import (
+    DEFAULT_MIN_INTERVAL_S,
+    MAX_QUOTA_RETRIES,
+    QUOTA_RETRY_FALLBACK_S,
+    QUOTA_STATUS,
+    QUOTA_USER_RPM,
+    UserPacer,
+    retry_after_s,
+)
+from .kb_golden_tiers import MODEL_TIERS, model_turns  # noqa: F401 - re-exported
 
-DEFAULT_BASE = "https://agentops.test/api"
-DEFAULT_PASSWORD = "demo"  # noqa: S105 — the seeded local demo realm password
+DEFAULT_BASE = "https://agentos.test:8443/api"
+
+#: Deprecated alias of :data:`kb_eval_auth.LOCAL_DEV_PASSWORD`, kept so
+#: ``kb_load_test`` keeps importing ONE name. No longer an argparse default
+#: (R-11): :func:`kb_eval_auth.resolve_password` refuses to invent one for a
+#: non-local host. Routing ``kb_load_test`` through the same guard is TD-0518.
+DEFAULT_PASSWORD = LOCAL_DEV_PASSWORD
 
 #: Cost estimate per generated turn (spec §Context: Haiku ≈ $0.006/câu). Used by
 #: the budget guard because the ``done`` frame does not report spend.
 USD_PER_TURN = 0.006
 
-#: ``done.tier`` values that reached the answer composer (a paid model call on a paid
-#: tier). FAQ / smalltalk / refusal / cache / clarify tiers make no composer call, so
-#: TD-0305 stops charging them. Self-hosted ``openai_compat`` is $0 (``llm_cost``) —
-#: the figure is then an upper bound, which ``cost_source`` states.
-MODEL_TIERS = frozenset({TIER_COMPOSER})
-
-
-def model_turns(record: dict[str, Any]) -> int:
-    """How many of a conversation record's turns reached a model tier (TD-0305)."""
-    return sum(1 for t in record.get("turns") or []
-               if ((t.get("done") or {}).get("tier")) in MODEL_TIERS)
-
-#: Hosts whose certificate is the local self-signed kind ingress cert. TLS
-#: verification is disabled ONLY for these; any other host keeps verification on,
-#: so pointing the runner at a shared environment can never silently downgrade.
-#: ``agentos.test`` is the v3 kind ingress (https://agentos.test:8443 — the host is
-#: matched without its port, so both the v2 :443 and the v3 :8443 ingress resolve
-#: here). It was missing until T-39, which made every v3 run die with
-#: CERTIFICATE_VERIFY_FAILED and forced an in-process shim in the perf driver
-#: (removed with this fix — docs/_handoff/v3-chang1-w1-perf-done.md IR-3).
-_SELF_SIGNED_HOSTS = frozenset({"agentops.test", "agentos.test", "localhost", "127.0.0.1"})
-
 _TERMINAL_EVENTS = frozenset({"done", "error"})
-
-
-def tls_verify_for(base_url: str) -> bool:
-    """``False`` only for the local self-signed ingress (see above)."""
-    host = (urlparse(base_url).hostname or "").lower()
-    return host not in _SELF_SIGNED_HOSTS
 
 
 # ── SSE ──────────────────────────────────────────────────────────────────────
@@ -152,14 +157,22 @@ def collect_turn(frames: Iterable[tuple[str, dict[str, Any]]]) -> dict[str, Any]
 
 
 class KbChatClient:
-    """Thin async client for ``/auth/login`` + ``/kb/chat`` (SSE)."""
+    """Thin async client for ``/auth/login`` + ``/kb/chat`` (SSE).
 
-    def __init__(self, client: httpx.AsyncClient, base_url: str, password: str):
+    ``min_interval_s`` paces requests per user under the server's per-user quota
+    (default 0 = unpaced, so every existing caller — the load test, the release
+    check — keeps its current behaviour; the golden CLI passes
+    :data:`DEFAULT_MIN_INTERVAL_S`).
+    """
+
+    def __init__(self, client: httpx.AsyncClient, base_url: str, password: str,
+                 *, min_interval_s: float = 0.0):
         self._client = client
         self._base = base_url.rstrip("/")
         self._password = password
         self._tokens: dict[str, str] = {}
         self._lock = asyncio.Lock()
+        self._pacer = UserPacer(min_interval_s)
 
     async def token(self, username: str) -> str:
         async with self._lock:
@@ -179,7 +192,31 @@ class KbChatClient:
 
     async def ask(self, username: str, message: str, *,
                   conversation_id: str | None) -> dict[str, Any]:
-        """One turn. Returns the observed record plus wall-clock latency."""
+        """One turn: paced under the per-user quota, retried on a 429.
+
+        Up to :data:`MAX_QUOTA_RETRIES` extra attempts, each waiting what the
+        server asked for (:func:`retry_after_s`). The record returned is the LAST
+        attempt's, so ``latency_s`` stays a server number and does not include the
+        client-side wait; a turn still throttled after the retries keeps its 429
+        error, which is how a run reports "quota", not "quality".
+        """
+        observed: dict[str, Any] = {}
+        for attempt in range(MAX_QUOTA_RETRIES + 1):
+            await self._pacer.wait(username)
+            observed = await self._ask_once(username, message,
+                                            conversation_id=conversation_id)
+            error = observed.get("error") or {}
+            if error.get("status") != QUOTA_STATUS or attempt == MAX_QUOTA_RETRIES:
+                return observed
+            wait_s = float(error.get("retry_after") or QUOTA_RETRY_FALLBACK_S)
+            print(f"[run] {QUOTA_STATUS} for {username}: waiting {wait_s:.1f}s "
+                  f"(retry {attempt + 1}/{MAX_QUOTA_RETRIES})", file=sys.stderr)
+            await asyncio.sleep(wait_s)
+        return observed
+
+    async def _ask_once(self, username: str, message: str, *,
+                        conversation_id: str | None) -> dict[str, Any]:
+        """One HTTP exchange. Returns the observed record plus wall-clock latency."""
         headers = {"Authorization": f"Bearer {await self.token(username)}",
                    "Accept": "text/event-stream"}
         body: dict[str, Any] = {"message": message}
@@ -191,9 +228,11 @@ class KbChatClient:
                                        headers=headers, json=body) as response:
             if response.status_code >= 300:
                 await response.aread()
-                return {"done": None, "error": {"error": "HTTP_ERROR",
-                                                "status": response.status_code,
-                                                "detail": response.text[:300]},
+                error = {"error": "HTTP_ERROR", "status": response.status_code,
+                         "detail": response.text[:300]}
+                if response.status_code == QUOTA_STATUS:
+                    error["retry_after"] = retry_after_s(response)
+                return {"done": None, "error": error,
                         "rewrite": None, "tool_calls": [], "stream_text": "",
                         "latency_s": round(time.perf_counter() - started, 3)}
             buffer: list[str] = []
@@ -260,8 +299,24 @@ def done_ids(results_path: Path) -> set[str]:
 # ── execution ────────────────────────────────────────────────────────────────
 
 
-async def run_conversation(client: KbChatClient, conv: dict[str, Any]) -> dict[str, Any]:
-    username = conv.get("user") or TENANT_USERS.get(conv["tenant"], "")
+def resolve_user(conv: dict[str, Any],
+                 user_for: dict[str, str] | None = None) -> str:
+    """Which account asks this conversation.
+
+    ``--user-for`` wins over the id baked in by the builder, because the identity
+    is a property of the ENVIRONMENT (which realm, which seeded accounts), not of
+    the generated data: the same ``conversations.jsonl`` is replayed on kind and
+    on CI, where the employee accounts differ.
+    """
+    tenant = conv.get("tenant") or ""
+    return ((user_for or {}).get(tenant)
+            or conv.get("user")
+            or TENANT_USERS.get(tenant, ""))
+
+
+async def run_conversation(client: KbChatClient, conv: dict[str, Any], *,
+                           user_for: dict[str, str] | None = None) -> dict[str, Any]:
+    username = resolve_user(conv, user_for)
     conversation_id: str | None = None
     turns: list[dict[str, Any]] = []
     for index, turn in enumerate(conv["turns"]):
@@ -278,7 +333,9 @@ async def run_conversation(client: KbChatClient, conv: dict[str, Any]) -> dict[s
 
 async def execute(conversations: list[dict[str, Any]], *, base_url: str,
                   password: str, concurrency: int, max_cost_usd: float,
-                  results_path: Path, timeout: float) -> dict[str, Any]:
+                  results_path: Path, timeout: float,
+                  min_interval_s: float = 0.0,
+                  user_for: dict[str, str] | None = None) -> dict[str, Any]:
     """Run every conversation, appending to ``results.jsonl`` as they finish."""
     spent_turns = 0
     composer_turns = 0
@@ -293,7 +350,8 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
     limits = httpx.Limits(max_connections=max(4, concurrency * 2))
     async with httpx.AsyncClient(verify=verify, timeout=timeout,
                                  limits=limits) as http:
-        client = KbChatClient(http, base_url, password)
+        client = KbChatClient(http, base_url, password,
+                              min_interval_s=min_interval_s)
         with results_path.open("a", encoding="utf-8") as sink:
 
             async def worker(conv: dict[str, Any]) -> None:
@@ -304,7 +362,7 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
                             stopped_early = True
                             return
                         spent_turns += len(conv["turns"])
-                    record = await run_conversation(client, conv)
+                    record = await run_conversation(client, conv, user_for=user_for)
                     async with lock:
                         sink.write(json.dumps(record, ensure_ascii=False) + "\n")
                         sink.flush()
@@ -317,27 +375,63 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
 
             await asyncio.gather(*(worker(c) for c in conversations))
 
-    return {"completed": completed, "turns_charged": spent_turns,
-            "model_turns": composer_turns,
+    return {"completed": completed, "turns_charged": spent_turns, "model_turns": composer_turns,
             "estimated_cost_usd": round(composer_turns * USD_PER_TURN, 4),
             "stopped_on_budget": stopped_early,
             "elapsed_s": round(time.perf_counter() - started, 1)}
 
 
+def parse_user_for(raw: str) -> tuple[str, str]:
+    """``TENANT=USERNAME`` for ``--user-for``; unknown tenant fails loud."""
+    tenant, _, username = raw.partition("=")
+    tenant, username = tenant.strip(), username.strip()
+    if not tenant or not username:
+        raise argparse.ArgumentTypeError(
+            f"--user-for must be 'tenant=username', got {raw!r}")
+    if tenant not in TENANT_USERS:
+        raise argparse.ArgumentTypeError(
+            f"unknown tenant {tenant!r}; expected one of {sorted(TENANT_USERS)}")
+    return tenant, username
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the KB golden set via the API")
-    parser.add_argument("--golden", default="data/knowledge-base/golden/conversations.jsonl")
+    parser.add_argument("--golden", default=str(GOLDEN_SINGLE_TURN))
     parser.add_argument("--out", required=True, help="run dir for results.jsonl")
     parser.add_argument("--base-url", default=DEFAULT_BASE)
-    parser.add_argument("--password", default=DEFAULT_PASSWORD)
+    parser.add_argument("--password", default=None,
+                        help=f"prefer {PASSWORD_ENV} — argv is readable via ps; "
+                             f"'{LOCAL_DEV_PASSWORD}' is defaulted for a LOCAL "
+                             "dev host only, a non-local host without a password "
+                             "is refused (R-11)")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--sample-seed", type=int, default=1)
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--max-cost-usd", type=float, default=5.0)
     parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument("--min-interval-s", type=float,
+                        default=DEFAULT_MIN_INTERVAL_S,
+                        help="minimum seconds between two turns of the SAME user "
+                             f"(default {DEFAULT_MIN_INTERVAL_S}, derived to stay "
+                             f"under {QUOTA_USER_RPM} req/min/user); 0 disables "
+                             "pacing")
+    parser.add_argument("--user-for", action="append", default=[],
+                        type=parse_user_for, metavar="TENANT=USERNAME",
+                        help="ask this tenant's conversations as USERNAME instead "
+                             "of the id in the golden file (repeatable) — use an "
+                             "employee account that carries the departments claim")
     parser.add_argument("--no-resume", action="store_true",
                         help="re-run conversations already in results.jsonl")
     args = parser.parse_args(argv)
+    user_for = dict(args.user_for)
+
+    # BEFORE any work (no run dir, no golden read): a non-local host with no
+    # password is refused rather than tried with the seeded demo credential.
+    try:
+        password = resolve_password(args.base_url, args.password, os.environ)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
     golden = Path(args.golden)
     if not golden.is_file():
@@ -360,6 +454,22 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[run] estimated cost ≈ ${turns * USD_PER_TURN:.2f} "
           f"(at ${USD_PER_TURN}/turn); budget ${args.max_cost_usd:.2f}",
           file=sys.stderr)
+    if args.min_interval_s > 0:
+        print(f"[run] pacing {args.min_interval_s}s/user "
+              f"(≈{60.0 / args.min_interval_s:.0f} req/min/user, quota "
+              f"{QUOTA_USER_RPM})", file=sys.stderr)
+    else:
+        print("[run] pacing OFF — expect 429s if the server quota is enabled",
+              file=sys.stderr)
+    if user_for:
+        print(f"[run] identity override: {user_for}", file=sys.stderr)
+    else:
+        print("[run] WARNING: no --user-for — this run asks as the golden file's "
+              f"own accounts ({sorted(TENANT_USERS.values())}), and NONE of them "
+              "carries the 'departments' claim (only finance.approver does), so "
+              "multi-scope retrieval becomes ask-back that a real employee never "
+              "sees. Pass --user-for TENANT=USERNAME for any run used as "
+              "evidence (R-11 · TD-0519).", file=sys.stderr)
     if not pending:
         print("[run] nothing to do", file=sys.stderr)
         return 0
@@ -368,17 +478,18 @@ def main(argv: list[str] | None = None) -> int:
               f"{urlparse(args.base_url).hostname}", file=sys.stderr)
 
     summary = asyncio.run(execute(
-        pending, base_url=args.base_url, password=args.password,
+        pending, base_url=args.base_url, password=password,
         concurrency=args.concurrency, max_cost_usd=args.max_cost_usd,
-        results_path=results_path, timeout=args.timeout))
+        results_path=results_path, timeout=args.timeout,
+        min_interval_s=args.min_interval_s, user_for=user_for))
     summary.update({"golden_file": str(golden), "base_url": args.base_url,
                     "limit": args.limit, "sample_seed": args.sample_seed,
                     "concurrency": args.concurrency,
+                    "min_interval_s": args.min_interval_s,
+                    "user_for": user_for,
                     "usd_per_turn": USD_PER_TURN,
-                    "cost_source": ("estimate: model_turns (done.tier in MODEL_TIERS) × "
-                                    "usd_per_turn; done.data carries no cost field; "
-                                    "self-hosted openai_compat is $0 so this is an "
-                                    "upper bound there")})
+                    "cost_source": "estimate: model_turns × usd_per_turn (no cost field "
+                                   "in done; upper bound — self-hosted is $0)"})
     (out_dir / "run.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))

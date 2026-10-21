@@ -6,6 +6,10 @@
  * xác thực của JWT (`auth.tenant_of`). Ở đây chỉ là metadata (tên hiển thị, nhãn
  * phụ, logo, màu thương hiệu, trạng thái) — mỗi lần ghi đều được ghi kiểm toán.
  * Không có xoá: `status=inactive` là cách rút một tenant khỏi danh sách.
+ *
+ * "Chuỗi cha" (kb-v2-port R-19) KHÁC phần còn lại: nó quyết định chuỗi con đọc được
+ * tài liệu kho văn bản đã xuất bản của chuỗi cha. Server từ chối cha không tồn tại,
+ * chính nó, tạo vòng hoặc quá sâu (422) và ghi cạnh cha–con vào kiểm toán.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,13 +20,15 @@ import {
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { AdminTable, Disclosure, SavedNote, SelectInput } from "@/components/admin/adminUi";
 
-const COLUMNS = ["Mã (slug)", "Tên hiển thị", "Nhãn phụ", "Múi giờ", "Trạng thái", ""];
+const COLUMNS = ["Mã (slug)", "Tên hiển thị", "Nhãn phụ", "Chuỗi cha", "Múi giờ", "Trạng thái", ""];
 
 interface EditDraft {
   display_name: string;
   sub_label: string;
   brand_color: string;
   status: string;
+  /** `""` = không có chuỗi cha. */
+  parent_slug: string;
 }
 
 export function TenantsPanel() {
@@ -30,7 +36,9 @@ export function TenantsPanel() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newTenant, setNewTenant] = useState<CreateTenantBody>({ slug: "", display_name: "", sub_label: "" });
   const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState<EditDraft>({ display_name: "", sub_label: "", brand_color: "", status: "active" });
+  const [draft, setDraft] = useState<EditDraft>({
+    display_name: "", sub_label: "", brand_color: "", status: "active", parent_slug: "",
+  });
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
 
@@ -64,6 +72,7 @@ export function TenantsPanel() {
     setEditing(t.slug);
     setDraft({
       display_name: t.display_name, sub_label: t.sub_label, brand_color: t.brand_color, status: t.status || "active",
+      parent_slug: t.parent_slug ?? "",
     });
     setError("");
     setSaved("");
@@ -75,6 +84,7 @@ export function TenantsPanel() {
     if (draft.sub_label !== t.sub_label) body.sub_label = draft.sub_label;
     if (draft.brand_color !== t.brand_color) body.brand_color = draft.brand_color;
     if (draft.status !== t.status) body.status = draft.status;
+    if (draft.parent_slug !== (t.parent_slug ?? "")) body.parent_slug = draft.parent_slug;
     if (Object.keys(body).length === 0) {
       setError("Chưa có thay đổi nào để lưu.");
       return;
@@ -157,7 +167,7 @@ export function TenantsPanel() {
       {tenants.length === 0 ? (
         <EmptyState title="Chưa có chuỗi nào" hint="Thêm chuỗi để gán người dùng và lĩnh vực theo chuỗi." />
       ) : (
-        <AdminTable caption="Chuỗi: mã, tên hiển thị, nhãn phụ, múi giờ, trạng thái" columns={COLUMNS} minWidth="56rem">
+        <AdminTable caption="Chuỗi: mã, tên hiển thị, nhãn phụ, chuỗi cha, múi giờ, trạng thái" columns={COLUMNS} minWidth="64rem">
           {tenants.map((t) => (
             <tr key={t.slug} className="border-t border-line-soft align-top">
               <td className="px-4 py-2.5 font-mono text-xs text-ink">{t.slug}</td>
@@ -181,6 +191,22 @@ export function TenantsPanel() {
                   />
                 ) : (
                   <span className="text-muted">{t.sub_label || "—"}</span>
+                )}
+              </td>
+              <td className="px-4 py-2.5">
+                {editing === t.slug ? (
+                  <SelectInput
+                    aria-label={`Chuỗi cha của ${t.slug}`}
+                    value={draft.parent_slug}
+                    onChange={(e) => setDraft((f) => ({ ...f, parent_slug: e.target.value }))}
+                  >
+                    <option value="">Không có</option>
+                    {tenants.filter((o) => o.slug !== t.slug).map((o) => (
+                      <option key={o.slug} value={o.slug}>{o.slug}</option>
+                    ))}
+                  </SelectInput>
+                ) : (
+                  <span className="font-mono text-xs text-muted">{t.parent_slug || "—"}</span>
                 )}
               </td>
               <td className="px-4 py-2.5 text-muted">{t.timezone || "—"}</td>

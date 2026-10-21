@@ -207,10 +207,11 @@ class AuditOutcome:
 
 
 def enabled() -> bool:
-    """Whether the audit runs (``AGENTOS_KB_CONDITION_AUDIT``, default ON)."""
-    from services.api.config_flags_extra import kb_condition_audit_enabled
+    """Whether the audit runs: the ``kb.answer.condition_audit`` admin setting, seeded
+    by ``AGENTOS_KB_CONDITION_AUDIT`` (default ON)."""
+    from ..kb_settings_store import effective  # DB override → env seed (R-23)
 
-    return kb_condition_audit_enabled()
+    return bool(effective("kb.answer.condition_audit"))
 
 
 def cited_passages(

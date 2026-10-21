@@ -193,6 +193,17 @@ def tenant_timezone(tenant_id: str | None = None) -> str:
     return _DEFAULT_TIMEZONE
 
 
+def env_source(name: str) -> str:
+    """``"env"`` when the env var ``name`` is set (non-blank), else ``"default"``.
+
+    One generic "which layer seeded this" probe for the typed admin settings registry
+    (``runtime.kb_settings_store``, spec kb-v2-port T-16): it lets the admin page say
+    whether a KB knob's seed came from the deploy or from the code default without a
+    per-key ``*_source`` function, and keeps the env read inside a config module."""
+    raw = os.environ.get(name)
+    return "env" if raw is not None and raw.strip() else "default"
+
+
 # ── KB ingest concurrency (v2 spec kb-harness-hardening R-4, TD-0452) ────────
 # NOT per-tenant: bounds how many KB-ingest activity bodies may hold a document in
 # memory AT ONCE INSIDE ONE WORKER PROCESS. ``max_concurrent_activities`` cannot

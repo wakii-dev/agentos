@@ -10,25 +10,32 @@ every public name, so ``dlg.frame_kind`` / ``dlg.paragraphs`` / ``dlg.is_procedu
 keep working for the scorer, the report and the tests.
 
 Every function here is a pure function of a string: no model, no clock, no network,
-no persona state. The one rule that is NOT re-implemented is the greeting — it is
-borrowed from the publish-time stripper (see :func:`salutation_artefact`) so a single
-definition serves both the cleaner and the gate that measures it.
+no persona state. Three rules are NOT re-implemented here: the greeting is borrowed
+from the publish-time stripper (see :func:`salutation_artefact`), and — since R-10 —
+"what an opener looks like" (:func:`frame_kind` and the helpers it needs) and "did
+the model announce the answer instead of giving it"
+(:func:`~services.runtime.ai.kb_display.meta_lead_in`, see :func:`lead_in_kind`) are
+imported from :mod:`services.runtime.ai.kb_display`, the production stage that
+REMOVES such a line. A gate measuring openers with its own copy of the rule the fix
+uses would stop measuring the fix the first time either side moved (§6.4).
 """
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
+from services.runtime.ai.kb_display import (
+    BULLET as _BULLET,
+    MAX_FRAME_WORDS,
+    blocks as paragraphs,
+    frame_kind,
+    meta_lead_in,
+    states_fact,
+    word_count,
+)
+
 from . import kb_golden_text as gt
-
-#: A frame line is short. Above this a ``:``-terminated line is prose, and prose
-#: that introduces the answer is part of the answer.
-MAX_FRAME_WORDS = 20
-
-_CITATION_MARKER = re.compile(r"\[c:", re.IGNORECASE)
-_DIGIT = re.compile(r"\d")
-_BULLET = re.compile(r"^[\s\-–—•*·>]+")
 
 #: Labels a Q&A workbook puts in front of its answer cell. Diacritic-folded and
 #: matched only at the very start of the body, optionally behind a bullet, so
@@ -39,16 +46,6 @@ ARTEFACT_LABELS: tuple[str, ...] = (
 _LABEL_RE = re.compile(
     r"^(?:" + "|".join(re.escape(label) for label in ARTEFACT_LABELS) + r")\s*:",
     re.IGNORECASE)
-
-#: Phrases that make a ``:``-terminated line talk about *answering* instead of
-#: about the subject — the published-FAQ "double lead-in" (G3). Data, in the same
-#: spirit as ``kb_tone.BANNED_PHRASES``: folded, whole-phrase, extendable without
-#: touching the logic.
-LEAD_IN_MARKERS: tuple[str, ...] = (
-    "xin tra loi", "xin phep tra loi", "tra loi anh chi", "tra loi nhu sau",
-    "xin giai dap", "giai dap nhu sau", "noi dung nhu sau", "thong tin nhu sau",
-    "cau tra loi la", "cau tra loi nhu sau",
-)
 
 #: Markers that make a question a **procedure** question ("how do I …", "where
 #: do I …"). Used by :func:`is_procedural` to decide that an empathy opener is
@@ -62,47 +59,57 @@ PROCEDURAL_MARKERS: tuple[str, ...] = (
 )
 
 
+#: Answer tiers whose BODY is curated text served VERBATIM: a published FAQ
+#: (``T1_faq``) is the workbook's own answer cell, and R-32 forbids editing it at
+#: serve time. The voice there is a property of the SOURCE CONTENT — to be linted
+#: when the FAQ is approved (``faq_clean.observe_tone``) — not of the dialog, which
+#: is why :func:`kb_golden_score.score_turn` has always scored the opener/closer
+#: frame of such a reply and not its body. ONE vocabulary, read by BOTH
+#: measurements (OQ-21, B 2026-10-20): before this, the same ``scores.json`` held a
+#: per-turn ``tone_findings: []`` and a dialog ``body_voice_hard: 1`` for the very
+#: same reply.
+#:
+#: Data, not a branch: the string is the production tier label
+#: (``kb_answer_frames.TIER_FAQ``), copied here rather than imported because the
+#: eval must stay importable without the answer package (the same reason
+#: :class:`kb_golden_dialog.PersonaVoice` is a seam). A new verbatim tier needs one
+#: entry here and no change to the gate.
+CURATED_BODY_TIERS: frozenset[str] = frozenset({"T1_faq"})
+
+
+def body_lint(issues: Sequence[str],
+              tier: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Body tone findings split into ``(gated, waived because curated)``.
+
+    A waived finding is RETURNED, never dropped: the dialog row publishes its count
+    (``body_voice_curated``), so "the gate stopped counting this" stays visible in
+    the evidence and the publish-time lint backlog keeps a number.
+    """
+    if str(tier or "") in CURATED_BODY_TIERS:
+        return (), tuple(issues)
+    return tuple(issues), ()
+
+
+def repeat_counts(lines: Sequence[str]) -> tuple[int, int]:
+    """``(replies sharing a line with another, back-to-back pairs)``.
+
+    Order matters for the second number: ``back_to_back`` counts *adjacent*
+    answered replies with the identical line, which is the lived defect ("it just
+    said that"). Empty lines (no frame used) never count as a repeat.
+    """
+    present = [line for line in lines if line]
+    counts: dict[str, int] = {}
+    for line in present:
+        counts[line] = counts.get(line, 0) + 1
+    repeated = sum(1 for line in present if counts[line] > 1)
+    back_to_back = sum(1 for before, after in zip(lines, lines[1:])
+                       if before and before == after)
+    return repeated, back_to_back
+
+
 def fold(text: str) -> str:
     """Eval-side canonical fold (same helper the scorer uses for titles)."""
     return gt.strip_diacritics(text or "").lower().strip()
-
-
-def paragraphs(reply: str) -> list[str]:
-    """Blank-line-separated blocks of ``reply``, stripped, empties dropped.
-
-    The persona joins opener / body / closer with a blank line
-    (``kb_persona.faq_reply``), so a paragraph is the unit a frame line occupies.
-    """
-    return [block.strip() for block in re.split(r"\n\s*\n", reply or "")
-            if block.strip()]
-
-
-def word_count(text: str) -> int:
-    return len([token for token in (text or "").split() if token.strip("-–—•*·")])
-
-
-def states_fact(line: str) -> bool:
-    """Does ``line`` carry a figure or a citation marker (i.e. say something)?"""
-    return bool(_DIGIT.search(line or "") or _CITATION_MARKER.search(line or ""))
-
-
-def frame_kind(line: str, *, frame_lines: Iterable[str], has_body: bool) -> str:
-    """``"curated"``, ``"heuristic"`` or ``""`` for one candidate frame line.
-
-    ``curated`` — the exact line the persona owns (closed set).
-    ``heuristic`` — short, ends with ``:``, states no fact, and something follows
-    it. That is the shape of every canned opener, including one added tomorrow.
-    """
-    candidate = (line or "").strip()
-    if not candidate:
-        return ""
-    if candidate in set(frame_lines):
-        return "curated"
-    if not has_body or not candidate.endswith(":"):
-        return ""
-    if states_fact(candidate) or word_count(candidate) > MAX_FRAME_WORDS:
-        return ""
-    return "heuristic"
 
 
 def is_procedural(question: str) -> bool:
@@ -141,16 +148,22 @@ def salutation_artefact(line: str) -> bool:
 def lead_in_kind(line: str) -> str:
     """``"meta"``, ``"generic"`` or ``""`` for a body-opening ``:``-line.
 
-    ``meta`` — the line talks about answering (:data:`LEAD_IN_MARKERS`): pure
-    noise in front of the answer, counted as an artefact.
+    ``meta`` — the line ANNOUNCES the answer instead of giving it: pure noise in
+    front of the answer, counted as an artefact. The rule is
+    :func:`kb_display.meta_lead_in`, imported from the production stage that
+    REMOVES such a line, for the same reason :func:`frame_kind` is (§6.4): this
+    gate used to carry its own list of ten contiguous phrases, so
+    "… xin gửi anh chị thông tin như sau ạ:" counted while
+    "… xin gửi anh chị thông tin **về một số định mức** … như sau ạ:" — the same
+    act, the same reply, one modifier longer — did not, and a reworded lead-in
+    read as "gate passed" (TD-0574).
     ``generic`` — any other short fact-free ``:``-line: usually a legitimate list
     lead-in, so it is observed only.
     """
     candidate = (line or "").strip()
     if not candidate.endswith(":") or states_fact(candidate):
         return ""
-    folded = fold(_BULLET.sub("", candidate))
-    if any(marker in folded for marker in LEAD_IN_MARKERS):
+    if meta_lead_in(candidate):
         return "meta"
     return "generic" if word_count(candidate) <= MAX_FRAME_WORDS else ""
 
@@ -217,8 +230,11 @@ def scan_head(blocks: Sequence[str]) -> HeadScan:
 
 
 __all__ = [
-    "ARTEFACT_LABELS", "HeadScan", "LEAD_IN_MARKERS", "MAX_FRAME_WORDS",
-    "MAX_HEAD_BLOCKS", "PROCEDURAL_MARKERS", "fold", "frame_kind", "is_procedural",
-    "label_artefact", "lead_in_kind", "paragraphs", "salutation_artefact",
+    "ARTEFACT_LABELS", "CURATED_BODY_TIERS", "HeadScan", "MAX_FRAME_WORDS",
+    "MAX_HEAD_BLOCKS", "PROCEDURAL_MARKERS", "body_lint", "fold", "frame_kind",
+    "is_procedural",
+    "label_artefact", "lead_in_kind", "meta_lead_in", "paragraphs",
+    "repeat_counts",
+    "salutation_artefact",
     "scan_head", "states_fact", "word_count",
 ]

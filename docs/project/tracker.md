@@ -166,6 +166,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **KB v2→v3 S3 xong**: 69 thao tác KB vào OpenAPI + test phủ route; màn cài đặt "Kho văn bản" (DB là nguồn chính, đã nối runtime) + tenant cha; KbAdmin 11 tab + KbChat; 23 cổng eval. Cổng: 7633 pass, 5 đỏ có sẵn trên base; 1 regression (quét TLS nhận nhầm PyMuPDF) đã sửa ở tầng scanner. Reranker tạm dùng FPT AI Marketplace như v2 (TD-0709) | `kb-v2-port-stage-3-done.md` |
+| 2026-10-21 | **KB ETL qua `etl_id_map`** (T-9b, ADR-0069 §4): id v3 mới hoặc nhận theo khoá tự nhiên, lượt sau tra map, viết lại mọi khoá ngoại kể cả trích dẫn trong chat; watermark từng thực thể; `pham_vi`→`admin_area`. 115 test | `kb-v2-port-t9b.md` |
 | 2026-10-21 | **KB v2→v3 S2 xong**: đường trả lời (chặn câu thiếu trích dẫn), FAQ + chuỗi duyệt theo danh mục, từ điển + hỏi lại qua Intent Gateway, API tài liệu/feedback/chưa trả lời/danh mục/worklist. Cổng: 6307 pass, 15 đỏ (2 có sẵn, 13 chờ S3 T-18) | `kb-v2-port-stage-2-done.md` |
 | 2026-10-21 | **KB v2→v3 S1 xong**: truy hồi gộp 3 nguồn + rerank; ingest/OCR/bảng; embedding `openai_compat` + rerank vLLM + reembed; ETL fail-loud + dữ liệu mới + MinIO + verify; golden đã làm sạch (ngoài git). Cổng: 3941 pass, 27 đỏ (2 có sẵn, 25 chờ S2) | `kb-v2-port-stage-1-done.md` |
 | 2026-10-21 | **KB v2→v3 (`kb-v2-port`) S0 xong**: guard thêm fingerprint policy vào khoá cache; 11 migration KB của v2 + `tenants.parent_slug`; 17 khoá cấu hình + 33 metric `agentos_kb_*` + PyMuPDF; Helm card #2 (guard 0.45 · reranker 0.08 · embedding 0.08); tài liệu DevOps; ADR 0074–0082. pytest 691 pass (1 đỏ sẵn trên `ci`, TD-0703) | `kb-v2-port-stage-0-done.md` |

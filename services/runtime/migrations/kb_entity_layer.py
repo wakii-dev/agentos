@@ -73,11 +73,22 @@ ENTITY_TYPE_SEED = (
     ("chuc_danh", "Chức danh"),
     ("cong_ty", "Công ty"),
     ("van_ban", "Văn bản"),
-    ("pham_vi", "Phạm vi"),
+    ("admin_area", "Địa bàn hành chính"),
     ("san_pham", "Sản phẩm"),
     ("cua_hang", "Cửa hàng"),
     ("don_vi_to_chuc", "Đơn vị tổ chức"),
 )
+
+#: ``kb_entity.name_folded`` expression over ``{v}`` (the canonical name): ONE
+#: rendering for the GENERATED column below and for the ETL's natural-key adoption.
+NAME_FOLD_SQL = r"regexp_replace(btrim(kb_unaccent(lower({v}))), '\s+', ' ', 'g')"
+
+#: Entity-type ids renamed in v3 (old → new). T-14 renamed v2's Vietnamese
+#: ``pham_vi`` to ``admin_area`` (the PII gazetteer, ``entity_seed_admin_area``,
+#: reads ``admin_area``); a DB seeded before the rename still holds ``pham_vi`` rows,
+#: which :func:`_rename_entity_types` moves. The ETL applies the same map to v2 rows
+#: (``etl_v2.plan_knowledge_derived``).
+ENTITY_TYPE_RENAMES = (("pham_vi", "admin_area"),)
 
 #: New tenant-scoped tables → one uniform RLS policy each. The vocab tables carry no
 #: tenant_id and get no policy (platform metadata).
@@ -112,7 +123,7 @@ def _layer_base_present(conn: Any) -> bool:
 
 def _entity_type_ddl() -> list[str]:
     return [
-        f"""
+        """
         CREATE TABLE IF NOT EXISTS kb_entity_type (
             type       TEXT PRIMARY KEY,
             label      TEXT NOT NULL DEFAULT '',
@@ -137,7 +148,7 @@ def _entity_ddl() -> list[str]:
             type           TEXT NOT NULL REFERENCES kb_entity_type(type),
             canonical_name TEXT NOT NULL,
             name_folded    TEXT GENERATED ALWAYS AS
-                           (regexp_replace(btrim(kb_unaccent(lower(canonical_name))), '\s+', ' ', 'g')) STORED,
+                           (""" + NAME_FOLD_SQL.format(v="canonical_name") + r""") STORED,
             aliases        TEXT[] NOT NULL DEFAULT '{}',
             aliases_folded TEXT[] NOT NULL DEFAULT '{}',
             status         TEXT NOT NULL DEFAULT 'candidate'
@@ -297,6 +308,66 @@ def _seed(conn: Any) -> None:
     conn.commit()
 
 
+def _rename_entity_types(conn: Any) -> None:
+    """Move every entity of a renamed type to its new id. Idempotent, never deletes.
+
+    ``kb_entity`` is UNIQUE on ``(tenant_id, type, name_folded)``, so an old-typed
+    entity whose name already exists under the new type cannot simply change type:
+    its aliases are folded into that survivor, every FK that points at it
+    (``kb_relation`` subject/object, ``kb_fact.subject_entity_id``) is moved to the
+    survivor, and it is archived. The rest change type in place (ids, and therefore
+    every FK, unchanged). The old type row stays, ``deprecated`` (soft-delete: the
+    archived duplicates still reference it). A second run matches nothing.
+    """
+    survivor = (
+        "SELECT o.id AS old_id, n.id AS new_id FROM kb_entity o JOIN kb_entity n "
+        "  ON n.tenant_id = o.tenant_id AND n.name_folded = o.name_folded "
+        " AND n.type = %(new)s WHERE o.type = %(old)s"
+    )
+    with conn.cursor() as cur:
+        for old, new in ENTITY_TYPE_RENAMES:
+            p = {"old": old, "new": new}
+            cur.execute(
+                "UPDATE kb_entity n SET "
+                "  aliases = ARRAY(SELECT DISTINCT a FROM unnest(n.aliases || o.aliases) a "
+                "                  ORDER BY a), "
+                "  aliases_folded = ARRAY(SELECT DISTINCT a FROM "
+                "                  unnest(n.aliases_folded || o.aliases_folded) a ORDER BY a), "
+                "  updated_at = NOW() "
+                "FROM kb_entity o WHERE o.type = %(old)s AND n.type = %(new)s "
+                "  AND n.tenant_id = o.tenant_id AND n.name_folded = o.name_folded "
+                "  AND o.status <> 'archived' "
+                "  AND NOT (o.aliases <@ n.aliases AND o.aliases_folded <@ n.aliases_folded)",
+                p,
+            )
+            for table, column in (("kb_relation", "subject_entity_id"),
+                                  ("kb_relation", "object_entity_id"),
+                                  ("kb_fact", "subject_entity_id")):
+                cur.execute(
+                    f"UPDATE {table} t SET {column} = d.new_id FROM ({survivor}) d "
+                    f"WHERE t.{column} = d.old_id",
+                    p,
+                )
+            cur.execute(
+                f"UPDATE kb_entity e SET status = 'archived', updated_at = NOW() "
+                f"FROM ({survivor}) d WHERE e.id = d.old_id AND e.status <> 'archived'",
+                p,
+            )
+            cur.execute(
+                "UPDATE kb_entity o SET type = %(new)s, updated_at = NOW() "
+                "WHERE o.type = %(old)s AND NOT EXISTS (SELECT 1 FROM kb_entity n "
+                "  WHERE n.type = %(new)s AND n.tenant_id = o.tenant_id "
+                "    AND n.name_folded = o.name_folded)",
+                p,
+            )
+            cur.execute(
+                "UPDATE kb_entity_type SET status = 'deprecated' "
+                "WHERE type = %(old)s AND status <> 'deprecated'",
+                p,
+            )
+    conn.commit()
+
+
 def apply_postgres(conn: Any) -> None:
     """Apply the entity/relation layer. Idempotent — safe on every boot.
 
@@ -314,10 +385,13 @@ def apply_postgres(conn: Any) -> None:
             cur.execute(ddl)
     conn.commit()
     _seed(conn)
+    _rename_entity_types(conn)
 
 
 __all__ = [
-    "ATTRIBUTE_VALUE_TYPES", "ENTITY_RLS_TABLES", "ENTITY_STATUSES", "ENTITY_TYPE_SEED",
+    "ATTRIBUTE_VALUE_TYPES", "ENTITY_RLS_TABLES", "ENTITY_STATUSES", "ENTITY_TYPE_RENAMES",
+    "NAME_FOLD_SQL",
+    "ENTITY_TYPE_SEED",
     "RELATION_PREDICATES", "RELATION_STATUSES", "SCOPE_TREE_BACKFILL_SQL",
     "apply_postgres", "backfill_scope_tree",
 ]

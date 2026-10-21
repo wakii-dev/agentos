@@ -108,10 +108,25 @@ class EntitySpec:
     #: the substitution is visible in review, never invented at runtime.
     null_fill: Mapping[str, object] = field(default_factory=dict)
     derived_id: DerivedId | None = None
-    #: Destination PK that is ``BIGSERIAL`` while ids are carried verbatim — the
-    #: engine then advances the sequence so later application inserts cannot collide
-    #: with a migrated id.
+    #: Destination ``BIGSERIAL`` PK assigned through ``etl_id_map`` (T-9b): on first
+    #: sight a v2 row is adopted by ``unique_keys`` or gets a NEW id from the v3
+    #: sequence; later passes look it up. v2 ids are never carried verbatim, so a v3 KB
+    #: that already has rows cannot collide (``idmap``).
     serial_pk: str | None = None
+    #: Destination TEXT PK holding a random application id (``kbc_…``): kept on first
+    #: sight unless v3 already uses it, then a fresh one is minted; mapped like above.
+    minted_pk: str | None = None
+    #: dst column → entity whose id map rewrites it (a reference to a remapped row).
+    id_refs: Mapping[str, str] = field(default_factory=dict)
+    #: dst column → (kind column, {kind value: entity}) for ``(subject_kind, subject_id)``.
+    poly_refs: Mapping[str, tuple[str, Mapping[str, str]]] = field(default_factory=dict)
+    #: dst column → {prefix: entity} for ``"<prefix>:<id>"`` subject tokens.
+    token_refs: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: dst column → {json key: entity} for ids inside a JSON list of objects.
+    json_refs: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: Two columns the application stores in sorted order (``kb_conflict`` subjects);
+    #: re-sorted after their ids are rewritten so v3 lookups still find the row.
+    sorted_pair: tuple[str, str] | None = None
     #: Restrict the source rows, e.g. the 90-day shift window. ``%(cutoff)s`` is
     #: bound as a query parameter, never interpolated.
     where: str = ""
@@ -137,6 +152,9 @@ class EntitySpec:
     #: ``COALESCE`` expression indexes do). Used by ``ownership`` to adopt a v3 seed
     #: row that IS the same thing, and to fail loud on a same-name/different-id clash.
     unique_keys: tuple[tuple[str, ...], ...] = ()
+    #: key column → (dst column, SQL template over ``{v}``) when v3's UNIQUE is on a
+    #: GENERATED column computed from it (``kb_entity.name_folded``).
+    unique_match: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     #: ``ON CONFLICT`` target SQL when the natural key is only unique through an
     #: expression index (``COALESCE(tenant_id, '')``). Empty ⇒ the ``key`` columns.
     conflict_target: str = ""
@@ -148,6 +166,17 @@ class EntitySpec:
     #: whose v2 source row no longer exists. Soft-delete only; never ``DELETE``.
     retire: tuple[str, str] | None = None
     notes: str = ""
+
+    @property
+    def remap_column(self) -> str | None:
+        """The PK column assigned through ``etl_id_map``, if any."""
+        return self.serial_pk or self.minted_pk
+
+    @property
+    def ref_columns(self) -> tuple[str, ...]:
+        """Every destination column rewritten through another row's id map."""
+        cols = [*self.id_refs, *self.poly_refs, *self.token_refs, *self.json_refs]
+        return tuple(dict.fromkeys(cols))
 
     @property
     def dst_columns(self) -> tuple[str, ...]:
@@ -190,11 +219,15 @@ class EntitySpec:
         both = sorted(set(self.dropped_columns) & mapped_src)
         if both:
             raise ValueError(f"{self.entity}: source column(s) {both} are both mapped and dropped")
-        named = [*self.object_keys, *([self.retire[0]] if self.retire else [])]
+        if self.serial_pk and self.minted_pk:
+            raise ValueError(f"{self.entity}: serial_pk and minted_pk are exclusive")
+        named = [*self.object_keys, *([self.retire[0]] if self.retire else []),
+                 *self.ref_columns, *(self.sorted_pair or ()),
+                 *([self.remap_column] if self.remap_column else [])]
         unwritten = [c for c in named if c not in written]
         if unwritten:
             raise ValueError(
-                f"{self.entity}: object_keys/retire name column(s) {unwritten} that the "
+                f"{self.entity}: object_keys/retire/refs name column(s) {unwritten} that the "
                 f"plan never writes"
             )
         missing_key = [k for k in self.key if k not in written]

@@ -77,7 +77,7 @@ the things that would fail a real pass: the plan disagreeing with
 - **a tenant v3 does not serve (R-29)** — every distinct source `tenant_id` of the
   knowledge group, after `TENANT_MERGE`, must be a v3 `tenants.slug` **and** have a
   Keycloak `/chains/<tenant>` group. Unreachable Keycloak = refusal (fail closed);
-- **an id collision** — see §7 "Id collisions".
+- **a natural-key clash** — see §7 "Ids".
 
 Exit code `0` = rehearsal clean, `1` = fix before touching the real pass.
 
@@ -156,7 +156,13 @@ What the flags mean in practice:
 - **`--incremental`** — only rows changed since each entity's last **certified** watermark.
   The watermark is advanced only after that entity reconciled, so a failed pass can never
   teach the next pass to skip the rows that failed. **The reconciliation still covers the
-  full window**, so drift in already-migrated rows is still caught.
+  full window**, so drift in already-migrated rows is still caught. Watermarked KB entities
+  (T-9b): `kb_category`, `kb_approval_stage`, `kb_document`, `kb_faq`, `kb_scope`,
+  `kb_entity`, `kb_fact`, `kb_relation`, `kb_shorthand`, `kb_table`, `kb_conversation`
+  (`updated_at`) and the append-only `kb_faq_feedback`, `kb_gate_log`, `kb_citation`,
+  `guard_event` (`created_at`). Everything else (no timestamp that moves on update, e.g.
+  `kb_chunk`, `kb_message` whose feedback is written later, `kb_conflict`) is read in full on
+  every pass — an unchanged row is still a no-op write.
 - **`--no-artifacts`** — rows only; recordings' and KB documents' objects stay behind (§4).
 - **`--retire-missing`** (OQ-10) — a row migrated earlier whose v2 source row is now gone is
   set to `status = 'archived'`. **Never `DELETE`.** Without the flag such rows block
@@ -172,8 +178,10 @@ configuration.
 `AGENTOS_ETL_REPORT_DIR`. The Markdown is what the approver signs; the JSON is what the next
 wave diffs against. Check in order: `verdict` → the reconciliation table (row count +
 checksum per entity) → `status_distribution` (did a vocabulary shift?) →
-`source_columns_absent` (did the source lose a column?) → `adopted_v3_rows` (seed rows
-taken over, §7) → `coverage` (what is NOT moved, by decision) → `objects`.
+`source_columns_absent` (did the source lose a column?) → `adopted_v3_rows` (v3 rows taken
+over by natural key, §7) → `new_ids` (v2 rows that got a new v3 id this pass; `0` on a
+repeat pass) → `unresolved_refs_set_null` (soft references whose target was never
+migrated, §7) → `coverage` (what is NOT moved, by decision) → `objects`.
 
 ---
 
@@ -262,20 +270,43 @@ The job refuses to invent data. These are owned elsewhere and must be done per w
 | `CONFIG ERROR: … same DSN` | source and destination point at one database | fix the environment |
 | `the ETL would silently drop v2 data — refusing to start (R-25)` | v2 has a column/table the plan neither moves nor explains | map it, or add it to `dropped_columns` / `NOT_MIGRATED` with a reason B signs |
 | `source KB data belongs to tenant(s) v3 does not serve (R-29)` | tenant row or `/chains/<tenant>` group missing | create the tenant (Admin → Tenants) and its group, or get a `TENANT_MERGE` mapping approved |
-| `… carry an id that a row v3 created itself already uses` | **Id collision** (below) | do not force it |
-| `… share their [...] with a v3 row that has a different id` | same natural key, two ids | decide which row survives; retire the other |
+| `… share their [...] with a v3 row that has a different id` | a row migrated earlier now has a natural key a v3-native row took since | decide which row survives; retire the other (§7 "Ids") |
+| `… which an earlier pass migrated from a different v2 row` | v2 renamed one row and reused its key for a new one | resolve the duplicate in v2, or retire the v3 row |
+| `… references kb_x v2 id(s) that were never migrated` | a FK target is outside this pass | run its group in the same pass; never edit `etl_id_map` by hand |
+| `ETL plan cannot remap ids consistently` | a v3 FK to a remapped table is not in the plan's `id_refs`, or a target runs later | fix the plan (code), never the data |
 | `N migrated row(s) no longer exist in v2 and are still live in v3` | v2 deleted rows after a pass | `--retire-missing`, or by hand when there is no soft-delete column |
 | `object copy failed: … checksum mismatch` | an upload did not read back identical | check the destination store; re-run (idempotent) |
 
-### Id collisions
+### Ids (`etl_id_map`, T-9b — ADR-0069 §4.1)
 
-The `kb_*` ids are carried verbatim because other rows point at them. If v3 has been
-**used** before the pass (users chatted, curated FAQs, seeded data), v3 created rows with
-ids v2 also uses. The ETL will not overwrite them (`ownership.py`): it adopts a v3 row only
-when it agrees on the natural key (the shared `kb_category` / `kb_approval_stage` seed rows)
-and otherwise stops, naming the entity and the ids. Resolution is a **B decision**: run the
-pass against a v3 whose KB was never used (v3 CI before go-live; on v3 local a fresh KB),
-or move/retire the v3-native rows first. Never edit the plan to skip the check.
+KB ids are **never carried verbatim** any more (they collided with rows v3 created itself).
+Every KB entity with its own id goes through `etl_id_map(entity, src_id, dst_id)`
+(`services/runtime/etl_v2/idmap.py`):
+
+- **first sight** — a v2 row whose natural key (`unique_keys`: e.g. `kb_category
+  (tenant_id, slug)`, `kb_entity (tenant_id, type, folded name)`) already exists in v3 is
+  **adopted** (mapped onto that row, which the upsert then updates); otherwise it gets a
+  **new id from the v3 sequence**. Chat ids (`kb_conversation`, `kb_message`) are random text:
+  kept unless v3 already uses one, then a fresh `<prefix>_<hex>` is minted.
+- **later passes** — the same v2 id is looked up, so a repeat pass writes nothing and
+  allocates nothing.
+- **references** are rewritten through the target's map: plain ids, `(subject_kind,
+  subject_id)` pairs, `"document:<id>"` conflict subjects (re-sorted after the rewrite) and
+  `kb_message.citations[].{chunk_id,document_id,faq_id}`. A FK target that was never migrated
+  stops the pass; a **soft** reference (no FK: a gate-log subject v2 hard-deleted, feedback on
+  a message outside the chat window) becomes NULL and is counted in
+  `unresolved_refs_set_null`.
+- v3-native rows are therefore safe: the pass runs into a v3 KB that already has data, and
+  per department, without stopping on ids. Rows migrated by an earlier pass that carried ids
+  (identity entries in `etl_id_map`) keep their ids — the map is honoured as written.
+- `kb_document.source_id` / `sync_run_id` are no longer copied: they point at
+  `kb_source` / `kb_sync_run`, which stay in v2 (`NOT_MIGRATED`).
+- v2 entity type `pham_vi` lands as `admin_area` (T-14 rename; the same map
+  `ENTITY_TYPE_RENAMES` moves already-seeded v3 rows in migration `kb_entity_layer`).
+
+To find "which v3 row is v2 row X": `SELECT dst_id FROM etl_id_map WHERE entity = 'kb_faq'
+AND src_id = '41'`. Never edit or truncate `etl_id_map` — it is what makes the next pass
+idempotent and what rollback marks against.
 
 ---
 
@@ -286,7 +317,8 @@ or move/retire the v3-native rows first. Never edit the plan to skip the check.
 | Plan (data, 5 groups) | `services/runtime/etl_v2/plan.py` + `plan_workforce.py` + `plan_knowledge.py` + `plan_knowledge_derived.py` + `plan_knowledge_v2.py` (v2-only KB, chat, guard, `NOT_MIGRATED`) |
 | No silent drops (R-25) | `services/runtime/etl_v2/coverage.py` |
 | Tenant gate (R-29) | `services/runtime/etl_v2/tenant_gate.py` |
-| Id-ownership guard | `services/runtime/etl_v2/ownership.py` |
+| Id map (new ids, adoption, reference rewrite) | `services/runtime/etl_v2/idmap.py` |
+| Natural-key guard | `services/runtime/etl_v2/ownership.py` |
 | `--retire-missing` (OQ-10) | `services/runtime/etl_v2/retire.py` |
 | KB verify script | `scripts/etl/verify_kb_migration.py` → `services/runtime/etl_v2/verify.py` |
 | Engine (the only code that moves rows) | `services/runtime/etl_v2/engine.py` |
@@ -297,7 +329,7 @@ or move/retire the v3-native rows first. Never edit the plan to skip the check.
 | Audit trail / watermark | `services/runtime/etl_v2/bookkeeping.py` |
 | Declared v2 source shape + sample | `services/runtime/etl_v2/source_schema.py` (+ `source_schema_kb.py`, v2 @ `a51e47ba`), `source_sample.py` (+ `source_sample_kb.py`) |
 | CLI | `scripts/etl/run_etl.py` |
-| Tests | `services/tests/test_etl_v2_migration.py`, `test_etl_v2_plan.py`, `test_etl_v2_kb_port.py` |
+| Tests | `services/tests/test_etl_v2_migration.py`, `test_etl_v2_plan.py`, `test_etl_v2_kb_port.py`, `test_etl_v2_idmap.py` |
 
 ---
 
@@ -327,7 +359,7 @@ Record the numbers in the wave's handoff. They are what `verify_kb_migration.py`
 on the v3 side afterwards (minus the documented window / NOT_MIGRATED tables).
 
 **Step 1 — rehearse locally (v2 local → v3 local, T-20).** Point the source at v2 local and
-the destination at a v3 local whose KB was not used natively (see §7 "Id collisions"):
+the destination at v3 local — native KB rows are fine since T-9b (see §7 "Ids"):
 
 ```bash
 python scripts/etl/run_etl.py --dry-run --group knowledge     # 0 rows written

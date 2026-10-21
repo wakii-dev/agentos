@@ -47,7 +47,7 @@ Every source column is mapped or declared in ``dropped_columns``, and every v2
 from __future__ import annotations
 
 from services.runtime.etl_v2.plan_knowledge import KNOWLEDGE, RUNS
-from services.runtime.etl_v2.plan_knowledge_derived import KNOWLEDGE_DERIVED
+from services.runtime.etl_v2.plan_knowledge_derived import KNOWLEDGE_DERIVED, KNOWLEDGE_LINKS
 from services.runtime.etl_v2.plan_knowledge_v2 import GUARD, KB_CHAT, KB_PREREQ, KB_V2_ONLY
 from services.runtime.etl_v2.plan_workforce import IDENTITY, RECORDINGS, WORKFLOWS
 from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE, DerivedId, EntitySpec
@@ -55,7 +55,8 @@ from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE, DerivedId
 #: The whole plan, in dependency order (a parent before anything referencing it).
 PLAN: tuple[EntitySpec, ...] = (
     IDENTITY + WORKFLOWS + RECORDINGS
-    + KB_PREREQ + KNOWLEDGE + KNOWLEDGE_DERIVED + KB_V2_ONLY + KB_CHAT + GUARD
+    + KB_PREREQ + KNOWLEDGE + KNOWLEDGE_DERIVED + KB_V2_ONLY + KB_CHAT + KNOWLEDGE_LINKS
+    + GUARD
     + RUNS
 )
 

@@ -240,14 +240,20 @@ class VllmRerankProvider:
         return _scores_by_index(data.get("results"), count=len(passages))
 
 
-def http_rerank_provider(backend: str, *, base_url: str, model: str):
+def http_rerank_provider(backend: str, *, base_url: str, model: str,
+                         timeout_s: float | None = None):
     """Build the HTTP provider for ``backend`` (``vllm``).
 
     Raises :class:`services.runtime.knowledge.rerank.RerankConfigError` when the
     endpoint is not configured: there is **no localhost default** for a rerank backend
     (the ``config_llm._LLM_NO_DEFAULT_BASE_URL_TIERS`` posture), so a tier switched on
-    without its endpoint is a loud mis-deploy rather than a tier that never works."""
-    from services.api.config_tunables import get_rerank_api_key, get_rerank_timeout_s
+    without its endpoint is a loud mis-deploy rather than a tier that never works.
+
+    ``timeout_s`` is what :func:`~.rerank.get_rerank_provider` resolved (and keyed its
+    cache on); ``None`` resolves the ``kb.rerank.timeout_s`` setting here."""
+    from services.api.config_tunables import get_rerank_api_key
+
+    from ..kb_settings_store import effective
 
     from .rerank import RerankConfigError
 
@@ -258,7 +264,8 @@ def http_rerank_provider(backend: str, *, base_url: str, model: str):
             f"rerank backend={backend!r} requires AGENTOS_RERANK_BASE_URL "
             "(no localhost default — set the endpoint or use backend=off)")
     return VllmRerankProvider(base_url=base_url, model=model,
-                              timeout_s=get_rerank_timeout_s(),
+                              timeout_s=(float(effective("kb.rerank.timeout_s"))
+                                         if timeout_s is None else float(timeout_s)),
                               api_key=get_rerank_api_key())
 
 

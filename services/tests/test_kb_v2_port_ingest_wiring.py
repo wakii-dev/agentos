@@ -54,12 +54,17 @@ def test_table_vocabulary_has_one_owner():
 
 
 def test_ocr_knobs_come_from_config_tunables():
+    """OCR knobs resolve through the KB settings store (R-23, T-16b) whose env seed
+    is the ``config_tunables`` accessor — one parse, never ``config_flags_extra``."""
+    from services.runtime import kb_settings_store as kbs
     from services.runtime.knowledge import pdf_ocr, source_parse
 
-    assert "from services.api.config_tunables import kb_ocr_dpi" in inspect.getsource(pdf_ocr)
-    assert "from services.api.config_tunables import kb_ocr_enabled" \
-        in inspect.getsource(source_parse)
+    assert 'effective("kb.ocr.dpi")' in inspect.getsource(pdf_ocr)
+    assert 'effective("kb.ocr.enabled")' in inspect.getsource(source_parse)
     assert "config_flags_extra import kb_ocr" not in inspect.getsource(pdf_ocr)
+    for key in ("kb.ocr.enabled", "kb.ocr.dpi", "kb.ocr.max_pages", "kb.ocr.jpeg_quality"):
+        seed = kbs.get_setting_def(key).seed_resolver
+        assert "_tun" in seed.__qualname__, f"{key} must seed from config_tunables"
 
 
 def test_ocr_review_route_is_mounted_on_the_kb_admin_router():

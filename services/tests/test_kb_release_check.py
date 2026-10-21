@@ -430,17 +430,53 @@ def test_guard_bakeoff_passes_when_both_sets_meet_r7(tmp_path, monkeypatch):
 # ── step 5: golden floors ───────────────────────────────────────────────────
 
 
+#: A run at the numbers B approved the floors FROM (OQ-8, spec §Verification):
+#: the seed-11 CI measurement of 2026-10-18, the LOWER of the two seeds. The
+#: fixture tracks the measurement, not the floor — a fixture pegged to the floor
+#: itself would never prove the gate still admits a healthy run.
+MEASURED_STRICT = 0.9384
+
+#: The ALPHA-era observation (floors 0.80 on both lanes, commit 7eaa4d23). T-18
+#: raised the floors to the OQ-8 values, so a run at this number must now be
+#: REFUSED — that behaviour change is what
+#: ``test_the_raised_floors_reject_an_alpha_era_run`` locks.
+ALPHA_STRICT = 0.86
+
+
 def _scores(**over) -> dict:
-    overall = {"verdict_accuracy": 0.86, "leaks": 0,
+    overall = {"verdict_accuracy": MEASURED_STRICT, "leaks": 0,
                "citation_present_on_answered": 1.0}
     overall.update(over)
     return {"overall": overall, "excl_qa_sheet": {"verdict_accuracy": 0.84},
             "dialog": {"gate": {"pass": True, "failures": []}}, "turns_scored": 10}
 
 
-def test_golden_floors_pass_at_the_alpha_numbers():
+def test_golden_floors_pass_at_the_measured_numbers():
     checks = steps._check_thresholds(_scores())
     assert all(ok for _name, ok, _detail in checks), checks
+
+
+@pytest.mark.parametrize("lane", ["", "multiturn"])
+def test_the_raised_floors_reject_an_alpha_era_run(lane):
+    """OQ-8 put BOTH floors above every alpha-era number, so a run that used to
+    ship is now refused on either lane. RED if a floor is reverted to 0.80."""
+    checks = dict((name, ok) for name, ok, _ in steps._check_thresholds(
+        _scores(verdict_accuracy=ALPHA_STRICT), lane))
+    assert checks["verdict_accuracy"] is False
+    assert checks["leaks"] is True
+
+
+def test_each_lane_is_graded_on_its_own_floor():
+    """OQ-8: multiturn carries context loss + anaphora, so its measured floor is
+    genuinely lower and ``verdict_accuracy_min_by_lane`` exists to say so. RED if
+    that entry is dropped — one shared number either under-gates single-turn or
+    fails multiturn."""
+    between = _scores(verdict_accuracy=0.90)   # over the multiturn floor, under the headline
+    passed = dict((n, ok) for n, ok, _ in
+                  steps._check_thresholds(between, "multiturn"))
+    refused = dict((n, ok) for n, ok, _ in steps._check_thresholds(between))
+    assert passed["verdict_accuracy"] is True
+    assert refused["verdict_accuracy"] is False
 
 
 def test_golden_floors_catch_a_verdict_regression():
@@ -481,12 +517,24 @@ def test_golden_lane_fails_loud_when_the_set_was_never_built(tmp_path):
 
 
 def test_golden_thresholds_are_data_not_inline_numbers():
+    """The keys the step reads. The VALUES are deliberately not restated here:
+    ``eval/thresholds.yaml`` is the single home of the approved numbers and
+    ``test_kb_release_gate.py`` pins this dict equal to it, so a second literal in
+    this file is exactly the drift TD-0569 was (two copies, one updated)."""
     assert set(steps.THRESHOLDS) == {
         "verdict_accuracy_min", "leaks_max", "citation_present_on_answered_min",
-        "dialog_gate_must_pass"}
-    assert steps.THRESHOLDS["verdict_accuracy_min"] == 0.80
-    assert steps.THRESHOLDS["leaks_max"] == 0
-    assert steps.THRESHOLDS["citation_present_on_answered_min"] == 1.0
+        "dialog_gate_must_pass", "verdict_accuracy_min_by_lane"}
+    assert set(steps.THRESHOLDS["verdict_accuracy_min_by_lane"]) <= set(steps.GOLDEN_SETS)
+
+
+def test_the_step_reads_its_floor_from_the_threshold_data(monkeypatch):
+    """"Data, not inline numbers" has to mean: move the data, move the verdict.
+    A floor copied into ``_check_thresholds`` would keep passing this run."""
+    scores = _scores(verdict_accuracy=0.95)
+    before = dict((n, ok) for n, ok, _ in steps._check_thresholds(scores))
+    monkeypatch.setitem(steps.THRESHOLDS, "verdict_accuracy_min", 0.99)
+    after = dict((n, ok) for n, ok, _ in steps._check_thresholds(scores))
+    assert (before["verdict_accuracy"], after["verdict_accuracy"]) == (True, False)
 
 
 # ── the CLI contract ────────────────────────────────────────────────────────
@@ -502,7 +550,11 @@ def test_main_exits_zero_when_every_step_passes(monkeypatch, tmp_path, capsys):
     assert "READY" in capsys.readouterr().out
     markdown = (out / "summary.md").read_text(encoding="utf-8")
     assert "# KB release check — READY" in markdown
-    assert "`verdict_accuracy_min`: 0.8" in markdown
+    # The evidence file must publish the floors the run was JUDGED BY, read from
+    # the shipped data — never a literal (TD-0569: two copies, one updated). RED
+    # if either copy moves without the other.
+    floor = rc.load_thresholds()["gates"]["golden_single_turn"]["verdict_accuracy_min"]
+    assert f"- `verdict_accuracy_min`: {floor}" in markdown
 
 
 def test_main_exits_one_and_names_the_failing_step(monkeypatch, tmp_path):

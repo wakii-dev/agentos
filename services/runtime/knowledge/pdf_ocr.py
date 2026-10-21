@@ -391,15 +391,15 @@ def ocr_pdf_to_markdown(
     injects the gateway (tests pass a double); the default is the real
     :class:`~services.runtime.ai.llm_service.LLMService` — no other client exists.
     """
-    from services.api.config_tunables import kb_ocr_dpi, kb_ocr_jpeg_quality, kb_ocr_max_pages
+    from ..kb_settings_store import effective  # DB override → env seed (R-23)
 
-    cap = kb_ocr_max_pages()
+    cap = int(effective("kb.ocr.max_pages"))
     if page_count is not None and int(page_count) > cap:
         OCR_FAILURES.labels(reason="page_cap").inc()
         raise OcrPageCapExceeded(int(page_count), cap)
 
     digest = hashlib.sha256(content).hexdigest()[:OCR_HASH_LEN]
-    dpi, quality = kb_ocr_dpi(), kb_ocr_jpeg_quality()
+    dpi, quality = int(effective("kb.ocr.dpi")), int(effective("kb.ocr.jpeg_quality"))
     started = time.perf_counter()
     doc = open_pdf(content, filename)
     try:

@@ -28,7 +28,7 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
         unique_keys=(("tenant_id", "name"),),
-        watermark_column="created_at",
+        # No watermark: v2 has no updated_at here and created_at misses a rename.
         notes="UNIQUE (tenant_id, name): the frt→ho merge can collide two same-named "
         "collections. That raises rather than silently merging knowledge from two "
         "legal entities — the runbook has the pre-cutover dedupe query.",
@@ -58,12 +58,10 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
             "mime_type": "mime_type",
             "error_code": "error_code",
             "owner_contact": "owner_contact",
-            "source_id": "source_id",
             "external_id": "external_id",
             "doc_date": "doc_date",
             "doc_date_kind": "doc_date_kind",
             "doc_date_span": "doc_date_span",
-            "sync_run_id": "sync_run_id",
             # v2-only columns (kb-v2-port R-26; T-2 added them to v3).
             "provenance": "provenance",
             "allow_download": "allow_download",
@@ -76,6 +74,13 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         # kb/<tenant>/… — the tenant segment follows TENANT_MERGE in the row and in
         # the copied object (objects.py), through the same function (R-27).
         object_keys={"object_key": 1},
+        id_refs={"collection_id": "kb_collection", "category_id": "kb_category",
+                 "supersedes_id": "kb_document"},
+        dropped_columns={
+            "source_id": "points at kb_source, which stays in v2 (NOT_MIGRATED): a carried "
+            "id would name an unrelated v3 connector",
+            "sync_run_id": "points at kb_sync_run, which stays in v2 (NOT_MIGRATED)",
+        },
         retire=("status", "archived"),
         serial_pk="id",
         watermark_column="updated_at",
@@ -97,6 +102,7 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         },
         optional_column_map={"section_path": "section_path", "ord": "ord"},
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"document_id": "kb_document"},
         serial_pk="id",
         unique_keys=(("document_id", "ord"),),
         notes="Required before kb_faq: kb_faq.section_id REFERENCES kb_section(id).",
@@ -117,6 +123,7 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
             "embedding": "embedding",
         },
         dropped_columns={"tsv": "GENERATED in v3 (rebuilt from text on insert)"},
+        id_refs={"document_id": "kb_document", "section_id": "kb_section"},
         serial_pk="id",
         notes="'embedding' IS carried (kb-v2-port R-28: same e5-base model, revision and "
         "768 dims on both sides); 'reembed --check' gates it after the pass.",
@@ -130,6 +137,7 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         column_map={"document_id": "document_id", "tenant_id": "tenant_id",
                     "kind": "kind", "value": "value"},
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"document_id": "kb_document"},
         notes="Who may read a document. Without it every migrated document is "
         "invisible to retrieval (RBAC-in-SQL), so the KB would 'answer nothing'.",
     ),
@@ -177,6 +185,11 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
             **TS,
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={
+            "source_document_id": "kb_document", "section_id": "kb_section",
+            "approval_stage_id": "kb_approval_stage",
+            "source_unanswered_id": "kb_unanswered", "near_dup_of": "kb_faq",
+        },
         serial_pk="id",
         retire=("status", "archived"),
         watermark_column="updated_at",

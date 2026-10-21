@@ -376,9 +376,9 @@ def _scanned_pdf_source(
     ``scanned_pdf_too_long`` (more pages to OCR than ``AGENTOS_KB_OCR_MAX_PAGES``,
     R-5 — a partial OCR is never passed off as a complete document).
     """
-    from services.api.config_tunables import kb_ocr_enabled
+    from ..kb_settings_store import effective  # DB override → env seed (R-23)
 
-    if not kb_ocr_enabled():
+    if not effective("kb.ocr.enabled"):
         raise _scanned_pdf_error(filename, chars=text_chars, page_count=page_count)
     if not tenant_id:
         # Fail-closed: page images must land under the document's OWN tenant prefix

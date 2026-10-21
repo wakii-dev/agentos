@@ -192,26 +192,6 @@ def foreign_keys(conn, table: str) -> dict[str, tuple[str, str]]:
     return {column: (parent, parent_column) for column, parent, parent_column in rows}
 
 
-def advance_serial(conn, table: str, column: str) -> int | None:
-    """Move ``table.column``'s sequence past the highest migrated id.
-
-    Ids are carried verbatim for the ``kb_*`` tables, which are ``BIGSERIAL``. Without
-    this the sequence still sits at 1 and the first application insert after cutover
-    collides with a migrated row — a failure that would surface as a user-visible
-    error days later, not during the migration.
-    """
-    seq = conn.execute(
-        "SELECT pg_get_serial_sequence(%s, %s)", (table, column)
-    ).fetchone()[0]
-    if not seq:
-        return None
-    row = conn.execute(
-        f'SELECT setval(%s, GREATEST(COALESCE((SELECT MAX("{column}") FROM "{table}"), 1), 1))',
-        (seq,),
-    ).fetchone()
-    return int(row[0]) if row else None
-
-
 def role_facts(conn) -> dict[str, object]:
     """Who the ETL is connected as, and whether RLS can filter it.
 
@@ -238,7 +218,6 @@ __all__ = [
     "NOW_DEFAULT",
     "Column",
     "SchemaError",
-    "advance_serial",
     "check_vocabulary",
     "foreign_keys",
     "primary_key_columns",

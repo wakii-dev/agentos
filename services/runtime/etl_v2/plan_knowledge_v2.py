@@ -72,6 +72,7 @@ KB_PREREQ: tuple[EntitySpec, ...] = (
         },
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        id_refs={"category_id": "kb_category"},
         unique_keys=(("tenant_id", "category_id", "stage_key"),
                      ("tenant_id", "category_id", "ord")),
         retire=_ARCHIVE,
@@ -90,6 +91,7 @@ KB_PREREQ: tuple[EntitySpec, ...] = (
             "resolved_at": "resolved_at", "category_id": "category_id", **_CREATED,
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"category_id": "kb_category"},
         serial_pk="id",
         notes="The curation backlog, carried whole (no window): kb_faq."
         "source_unanswered_id points into it. Text is already redacted in v2.",
@@ -108,6 +110,7 @@ KB_V2_ONLY: tuple[EntitySpec, ...] = (
         optional_column_map={"document_id": "document_id", "chosen_slug": "chosen_slug",
                              "actor": "actor", "model": "model", **_CREATED},
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"document_id": "kb_document"},
         serial_pk="id",
     ),
     EntitySpec(
@@ -120,6 +123,7 @@ KB_V2_ONLY: tuple[EntitySpec, ...] = (
                     "text": "text"},
         optional_column_map={"source": "source", "embedding": "embedding", **_CREATED},
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"faq_id": "kb_faq"},
         serial_pk="id",
         unique_keys=(("faq_id", "text"),),
         notes="Vector carried (R-28); reembed --check gates it after the pass.",
@@ -144,6 +148,7 @@ KB_V2_ONLY: tuple[EntitySpec, ...] = (
             "migrations.kb_shorthand_group recomputes from v3 ids on every boot",
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"source_document_id": "kb_document"},
         watermark_column="updated_at",
     ),
     EntitySpec(
@@ -159,6 +164,7 @@ KB_V2_ONLY: tuple[EntitySpec, ...] = (
             "quarantine_reason": "quarantine_reason", "source_hash": "source_hash", **_TS,
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"section_id": "kb_section"},
         serial_pk="id",
         unique_keys=(("tenant_id", "table_key", "section_id"),),
         retire=_ARCHIVE,
@@ -176,6 +182,7 @@ KB_V2_ONLY: tuple[EntitySpec, ...] = (
             "value_num": "value_num", "evidence_span": "evidence_span", "row_ord": "row_ord",
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"table_id": "kb_table"},
         serial_pk="id",
     ),
     EntitySpec(
@@ -194,9 +201,13 @@ KB_V2_ONLY: tuple[EntitySpec, ...] = (
             **_CREATED,
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"document_id": "kb_document", "approval_stage_id": "kb_approval_stage"},
+        poly_refs={"subject_id": ("subject_kind", {
+            "faq": "kb_faq", "fact": "kb_fact", "document": "kb_document"})},
         serial_pk="id",
         watermark_column="created_at",
-        notes="Governance audit trail (append-only), carried whole.",
+        notes="Governance audit trail (append-only), carried whole. A subject v2 "
+        "hard-deleted has no mapping: subject_id becomes NULL (counted).",
     ),
 )
 
@@ -211,6 +222,8 @@ KB_CHAT: tuple[EntitySpec, ...] = (
         optional_column_map={"title": "title", "scope_id": "scope_id", "status": "status",
                              **_TS},
         value_maps={"tenant_id": TENANT_MERGE},
+        minted_pk="id",
+        id_refs={"scope_id": "kb_scope"},
         where=_CONVERSATION_IN_WINDOW,
         retire=_ARCHIVE,
         watermark_column="updated_at",
@@ -233,10 +246,15 @@ KB_CHAT: tuple[EntitySpec, ...] = (
             "department_codes": "department_codes", **_CREATED,
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        minted_pk="id",
+        id_refs={"conversation_id": "kb_conversation", "scope_id": "kb_scope",
+                 "category_id": "kb_category"},
+        json_refs={"citations": {"chunk_id": "kb_chunk", "document_id": "kb_document",
+                                 "faq_id": "kb_faq"}},
         where="conversation_id IN (SELECT c.id FROM kb_conversation c WHERE "
         "c.updated_at >= %(cutoff)s OR c.id IN (SELECT m.conversation_id FROM "
         "kb_message m WHERE m.created_at >= %(cutoff)s))",
-        watermark_column="created_at",
+        notes="No watermark: feedback / outcome are written after created_at.",
     ),
     EntitySpec(
         entity="kb_citation",
@@ -246,7 +264,9 @@ KB_CHAT: tuple[EntitySpec, ...] = (
         key=("id",),
         column_map={"id": "id", "run_id": "run_id", "chunk_id": "chunk_id"},
         optional_column_map={"score": "score", **_CREATED},
+        id_refs={"chunk_id": "kb_chunk"},
         serial_pk="id",
+        watermark_column="created_at",
     ),
 )
 

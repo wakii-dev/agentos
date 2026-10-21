@@ -32,6 +32,7 @@ from services.runtime.etl_v2 import (
     bookkeeping,
     config,
     coverage,
+    idmap,
     objects,
     report,
     retire,
@@ -115,10 +116,15 @@ def run(
         src_conn.read_only = True
         role = sch.role_facts(dst_conn)
         covered = coverage.check_source_coverage(src_conn, specs)
+        idmap.check_plan(specs, dst_conn)
         gate = tenant_gate.check(src_conn, dst_conn, specs, chain_exists=chain_exists)
         if not dry_run:
             bookkeeping.ensure_tables(dst_conn)
             dst_conn.commit()
+        # ONE id map for the whole pass: entity N's new ids are what entity N+1's
+        # references are rewritten through (T-9b).
+        id_maps = idmap.IdMaps(dst_conn, mode="dry" if dry_run else "write", specs=specs,
+                               pass_entities={s.entity for s in specs})
 
         for spec in specs:
             watermark = (
@@ -129,6 +135,7 @@ def run(
             result = _migrate_one(
                 src_conn, dst_conn, spec,
                 cutoff=cutoff, now=started, watermark=watermark, dry_run=dry_run,
+                id_maps=id_maps,
                 # A dry run writes nothing, so a parent row this same pass would have
                 # created cannot be found yet (see engine.check_references).
                 skip_parents=frozenset(s.dst_table for s in specs) if dry_run else frozenset(),
@@ -194,7 +201,8 @@ def _retire(src_conn, dst_conn, spec) -> int:
     return changed
 
 
-def _migrate_one(src_conn, dst_conn, spec, *, cutoff, now, watermark, dry_run, skip_parents):
+def _migrate_one(src_conn, dst_conn, spec, *, cutoff, now, watermark, dry_run, skip_parents,
+                 id_maps):
     """Move one entity in its own destination transaction, recording provenance."""
     primary_key = sch.primary_key_columns(src_conn, spec.src_table)
     pairs: list[tuple[str, str]] = []
@@ -207,7 +215,7 @@ def _migrate_one(src_conn, dst_conn, spec, *, cutoff, now, watermark, dry_run, s
         result = migrate_entity(
             src_conn, dst_conn, spec,
             cutoff=cutoff, now=now, watermark=watermark, dry_run=dry_run,
-            skip_parents=skip_parents, on_rows=collect,
+            skip_parents=skip_parents, on_rows=collect, id_maps=id_maps,
         )
         if not dry_run:
             bookkeeping.record_ids(dst_conn, spec.entity, pairs)

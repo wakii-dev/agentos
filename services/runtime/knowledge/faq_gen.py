@@ -313,12 +313,12 @@ def qa_row_proposal(section: Any) -> FaqProposal | None:
 
 
 def _coerce_faqs(raw: Any, section_ord: int) -> list[FaqProposal]:
-    from services.api.config_tunables import get_kb_faq_max_per_section
+    from ..kb_settings_store import effective  # DB override → env seed (R-23)
 
     out: list[FaqProposal] = []
     # Truncates from the END, which is why the prompt asks for the aspects in
     # ``faq_aspects.ASPECTS`` order: an over-long list loses its least-central items.
-    for item in (raw or [])[:get_kb_faq_max_per_section()]:
+    for item in (raw or [])[:int(effective("kb.faq.max_per_section"))]:
         if not isinstance(item, dict):
             continue
         question = str(item.get("question") or "").strip()

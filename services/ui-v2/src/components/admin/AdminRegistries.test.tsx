@@ -40,8 +40,8 @@ const DEPARTMENTS: Department[] = [
 ];
 
 const TENANTS: TenantMeta[] = [
-  { slug: "fptshop", display_name: "AgentOS", sub_label: "FRT · FPT Shop", logo: "FS", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "active" },
-  { slug: "long_chau", display_name: "AgentOS", sub_label: "FRT · Long Châu", logo: "LC", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "inactive" },
+  { slug: "fptshop", display_name: "AgentOS", sub_label: "FRT · FPT Shop", logo: "FS", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "active", parent_slug: "frt" },
+  { slug: "long_chau", display_name: "AgentOS", sub_label: "FRT · Long Châu", logo: "LC", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "inactive", parent_slug: null },
 ];
 
 const DOMAINS: DomainMeta[] = [
@@ -177,6 +177,31 @@ describe("TenantsPanel", () => {
     fireEvent.change(await screen.findByLabelText("Trạng thái của fptshop"), { target: { value: "inactive" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(adminApi.updateTenant).toHaveBeenCalledWith("fptshop", { status: "inactive" }));
+  });
+
+  it("chuỗi cha: hiện cạnh hiện tại, đổi/bỏ chỉ gửi parent_slug", async () => {
+    renderWithClient(<TenantsPanel />);
+    await screen.findByText("FRT · FPT Shop");
+    expect(screen.getByRole("table").textContent).toContain("frt");
+    fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0]);
+    const select = await screen.findByLabelText("Chuỗi cha của fptshop");
+    // không tự chọn chính nó
+    expect([...(select as HTMLSelectElement).options].map((o) => o.value)).not.toContain("fptshop");
+    fireEvent.change(select, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(adminApi.updateTenant).toHaveBeenCalledWith("fptshop", { parent_slug: "" }));
+  });
+
+  it("chuỗi cha tạo vòng ⇒ hiện lỗi 422 của server", async () => {
+    vi.mocked(adminApi.updateTenant).mockRejectedValueOnce(new ApiError(422, "ERR", JSON.stringify({
+      code: "VALIDATION_ERROR", detail: "parent cycle: long_chau → fptshop → long_chau",
+    })));
+    renderWithClient(<TenantsPanel />);
+    await screen.findByText("FRT · FPT Shop");
+    fireEvent.click(screen.getAllByRole("button", { name: "Sửa" })[0]);
+    fireEvent.change(await screen.findByLabelText("Chuỗi cha của fptshop"), { target: { value: "long_chau" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(await screen.findByText(/parent cycle/)).toBeTruthy();
   });
 
   it("tạo chuỗi gửi slug + tên hiển thị", async () => {

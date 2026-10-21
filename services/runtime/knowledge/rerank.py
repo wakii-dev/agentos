@@ -201,10 +201,10 @@ class MockRerankProvider:
 
 
 # ── Factory ──────────────────────────────────────────────────────────────────
-# Cache keyed by (backend, base_url, model) so a monkeypatched env in tests yields
+# Cache keyed by (backend, base_url, model, timeout_s) so a monkeypatched env in tests yields
 # a fresh provider (different key) without an explicit reset, while production
 # reuses one warm client. Mirrors ``embedding._provider_cache``.
-_provider_cache: dict[tuple[str, str, str], RerankProvider] = {}
+_provider_cache: dict[tuple[str, str, str, float], RerankProvider] = {}
 _cache_lock = threading.Lock()
 
 
@@ -221,20 +221,21 @@ def get_rerank_provider() -> RerankProvider | None:
     # config module (v2 lesson; pinned by the fresh-interpreter test).
     import services.api.config  # noqa: F401 - initialise the config home first
 
-    from services.api.config_tunables import (
-        get_rerank_backend,
-        get_rerank_base_url,
-        get_rerank_model,
-    )
+    from services.api.config_tunables import get_rerank_base_url
 
-    backend = get_rerank_backend()
+    from ..kb_settings_store import effective  # DB override → env seed (R-23)
+
+    backend = str(effective("kb.rerank.backend"))
     if backend == "off":
         return None
     if backend not in RERANK_BACKENDS:
         raise RerankConfigError(
             f"unknown rerank backend={backend!r} (expected one of {RERANK_BACKENDS})")
-    base_url, model = get_rerank_base_url(), get_rerank_model()
-    key = (backend, base_url, model)
+    base_url, model = get_rerank_base_url(), str(effective("kb.rerank.model"))
+    # The timeout is baked into the provider, so it is part of the key: an admin edit
+    # builds a fresh provider instead of the cached one keeping the old budget.
+    timeout_s = float(effective("kb.rerank.timeout_s"))
+    key = (backend, base_url, model, timeout_s)
     cached = _provider_cache.get(key)
     if cached is not None:
         return cached
@@ -247,7 +248,8 @@ def get_rerank_provider() -> RerankProvider | None:
         else:
             from .rerank_adapters import http_rerank_provider
 
-            provider = http_rerank_provider(backend, base_url=base_url, model=model)
+            provider = http_rerank_provider(backend, base_url=base_url, model=model,
+                                            timeout_s=timeout_s)
         _provider_cache[key] = provider
         return provider
 
@@ -366,12 +368,13 @@ def rerank_hits(
     if provider is None:
         return hits
 
-    from services.api.config_tunables import get_rerank_max_doc_chars, get_rerank_top_k
+    from ..kb_settings_store import effective  # DB override → env seed (R-23)
     from .metrics import measure_rerank, record_rerank_done
 
-    budget = get_rerank_top_k()
+    budget = int(effective("kb.rerank.top_k"))
     head, tail = hits[:budget], hits[budget:]
-    passages = [_passage(h, get_rerank_max_doc_chars()) for h in head]
+    max_chars = int(effective("kb.rerank.max_doc_chars"))
+    passages = [_passage(h, max_chars) for h in head]
     if not any(passages):
         _degrade("empty", f"{len(head)} candidates with no text")
         return hits

@@ -8,6 +8,17 @@ facts v2 already extracted. Same schema on both sides; ``kb_intent_example`` vec
 from __future__ import annotations
 
 from services.runtime.etl_v2.spec import TENANT_MERGE, EntitySpec
+from services.runtime.migrations.kb_entity_layer import ENTITY_TYPE_RENAMES, NAME_FOLD_SQL
+
+#: v2 entity-type ids renamed in v3 (``pham_vi`` → ``admin_area``, T-14). ONE source:
+#: the migration that moves already-seeded v3 rows owns the list.
+ENTITY_TYPES = dict(ENTITY_TYPE_RENAMES)
+
+#: ``subject_kind`` → the entity whose id ``subject_id`` holds.
+_SUBJECTS = {"document": "kb_document", "faq": "kb_faq", "fact": "kb_fact",
+             "table": "kb_table"}
+#: ``kb_conflict.subject_a/b`` prefixes (``faq_publish`` / ``supersede`` write them).
+_CONFLICT_SUBJECTS = {k: v for k, v in _SUBJECTS.items() if k != "table"}
 
 # Derived knowledge v2 already computed (scope applicability, facts, entities…).
 # Same schema on both sides; generated from the live catalogues 2026-10-17 (spec v3-v2-parity P-5).
@@ -30,9 +41,11 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
             "parent_id": "parent_id",
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"parent_id": "kb_scope"},
         serial_pk="id",
         unique_keys=(("tenant_id", "business_unit"),),
         retire=("status", "archived"),
+        watermark_column="updated_at",
     ),
     EntitySpec(
         entity="kb_entity_type",
@@ -42,6 +55,7 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         key=("type",),
         column_map={"type": "type"},
         optional_column_map={"label": "label", "status": "status", "created_at": "created_at"},
+        value_maps={"type": ENTITY_TYPES},
     ),
     EntitySpec(
         entity="kb_attribute_registry",
@@ -75,24 +89,13 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
             "updated_at": "updated_at",
         },
         dropped_columns={"name_folded": "GENERATED in v3 (from canonical_name)"},
-        value_maps={"tenant_id": TENANT_MERGE},
+        value_maps={"tenant_id": TENANT_MERGE, "type": ENTITY_TYPES},
         serial_pk="id",
+        # v3 is UNIQUE on the GENERATED name_folded: compare the folded name.
+        unique_keys=(("tenant_id", "type", "canonical_name"),),
+        unique_match={"canonical_name": ("name_folded", NAME_FOLD_SQL)},
         retire=("status", "archived"),
-    ),
-    EntitySpec(
-        entity="kb_applicability",
-        group="knowledge",
-        src_table="kb_applicability",
-        dst_table="kb_applicability",
-        key=("subject_kind", "subject_id", "scope_id"),
-        column_map={
-            "subject_kind": "subject_kind",
-            "subject_id": "subject_id",
-            "scope_id": "scope_id",
-            "tenant_id": "tenant_id",
-        },
-        optional_column_map={},
-        value_maps={"tenant_id": TENANT_MERGE},
+        watermark_column="updated_at",
     ),
     EntitySpec(
         entity="kb_fact",
@@ -118,8 +121,10 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
             "attribute_key": "attribute_key",
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"section_id": "kb_section", "subject_entity_id": "kb_entity"},
         serial_pk="id",
         retire=("status", "archived"),
+        watermark_column="updated_at",
     ),
     EntitySpec(
         entity="kb_relation",
@@ -143,8 +148,11 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
             "updated_at": "updated_at",
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"subject_entity_id": "kb_entity", "object_entity_id": "kb_entity",
+                 "source_document_id": "kb_document", "section_id": "kb_section"},
         serial_pk="id",
         retire=("status", "archived"),
+        watermark_column="updated_at",
     ),
     EntitySpec(
         entity="kb_conflict",
@@ -166,8 +174,12 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
             "detail": "detail",
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"scope_id": "kb_scope"},
+        token_refs={"subject_a": _CONFLICT_SUBJECTS, "subject_b": _CONFLICT_SUBJECTS},
+        sorted_pair=("subject_a", "subject_b"),
         serial_pk="id",
         unique_keys=(("tenant_id", "attribute", "subject_a", "subject_b"),),
+        notes="No watermark: status/resolution change without a timestamp column.",
     ),
     EntitySpec(
         entity="kb_faq_revision",
@@ -192,25 +204,10 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
             "created_at": "created_at",
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"faq_id": "kb_faq"},
         serial_pk="id",
         unique_keys=(("faq_id", "revision"),),
         retire=("status", "archived"),
-    ),
-    EntitySpec(
-        entity="kb_faq_feedback",
-        group="knowledge",
-        src_table="kb_faq_feedback",
-        dst_table="kb_faq_feedback",
-        key=("id",),
-        column_map={"id": "id", "tenant_id": "tenant_id"},
-        optional_column_map={
-            "faq_id": "faq_id",
-            "helpful": "helpful",
-            "message_id": "message_id",
-            "created_at": "created_at",
-        },
-        value_maps={"tenant_id": TENANT_MERGE},
-        serial_pk="id",
     ),
     EntitySpec(
         entity="kb_intent_example",
@@ -234,4 +231,46 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
     ),
 )
 
-__all__ = ["KNOWLEDGE_DERIVED"]
+#: Rows that point at entities planned LATER than ``KNOWLEDGE_DERIVED`` (``kb_table``,
+#: ``kb_message``): they run after the chat group so every target is mapped first.
+KNOWLEDGE_LINKS: tuple[EntitySpec, ...] = (
+    EntitySpec(
+        entity="kb_applicability",
+        group="knowledge",
+        src_table="kb_applicability",
+        dst_table="kb_applicability",
+        key=("subject_kind", "subject_id", "scope_id"),
+        column_map={
+            "subject_kind": "subject_kind",
+            "subject_id": "subject_id",
+            "scope_id": "scope_id",
+            "tenant_id": "tenant_id",
+        },
+        optional_column_map={},
+        value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"scope_id": "kb_scope"},
+        poly_refs={"subject_id": ("subject_kind", _SUBJECTS)},
+    ),
+    EntitySpec(
+        entity="kb_faq_feedback",
+        group="knowledge",
+        src_table="kb_faq_feedback",
+        dst_table="kb_faq_feedback",
+        key=("id",),
+        column_map={"id": "id", "tenant_id": "tenant_id"},
+        optional_column_map={
+            "faq_id": "faq_id",
+            "helpful": "helpful",
+            "message_id": "message_id",
+            "created_at": "created_at",
+        },
+        value_maps={"tenant_id": TENANT_MERGE},
+        id_refs={"faq_id": "kb_faq", "message_id": "kb_message"},
+        serial_pk="id",
+        watermark_column="created_at",
+        notes="Append-only. message_id is a soft reference: a message outside the chat "
+        "window is not migrated, so the link becomes NULL (counted in the report).",
+    ),
+)
+
+__all__ = ["ENTITY_TYPES", "KNOWLEDGE_DERIVED", "KNOWLEDGE_LINKS"]

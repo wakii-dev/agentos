@@ -27,7 +27,8 @@ from services.runtime.etl_v2 import objects as objects_mod
 from services.runtime.etl_v2 import schema as sch
 from services.runtime.etl_v2.config import SourceObjectStore, get_dest_bucket
 from services.runtime.etl_v2.engine import preflight, quote, source_select_sql
-from services.runtime.etl_v2.reconcile import reconcile_entity
+from services.runtime.etl_v2.idmap import resolve_rows
+from services.runtime.etl_v2.reconcile import check_maps, reconcile_entity
 from services.runtime.etl_v2.retire import dst_key_expr
 from services.runtime.etl_v2.translate import NULL_TOKEN, canonical_value, translate_row
 
@@ -166,6 +167,8 @@ def check_samples(src_conn, dst_conn, spec, *, cutoff, now, size: int = SAMPLE_S
         source["\x1f".join(canonical_value(row.get(c)) for c in pk)] = row
     src_conn.commit()
     columns = spec.dst_columns
+    maps = check_maps(dst_conn)
+    references = sch.foreign_keys(dst_conn, spec.dst_table)
     col_sql = ", ".join(f"t.{quote(c)}" for c in columns)
     diffs: dict[str, int] = {}
     absent = 0
@@ -180,6 +183,7 @@ def check_samples(src_conn, dst_conn, spec, *, cutoff, now, size: int = SAMPLE_S
             continue
         want = translate_row(spec, raw, present_src_columns=present, dst_columns=dst_cols,
                              now=now)
+        resolve_rows(spec, [want], maps, dst_cols=dst_cols, references=references)
         got = dict(zip(columns, found))
         for col in columns:
             if canonical_value(want.get(col)) != canonical_value(got.get(col)):

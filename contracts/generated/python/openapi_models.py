@@ -13,10 +13,11 @@
 
 from __future__ import annotations
 
-from enum import Enum, StrEnum
+from datetime import date as date_aliased
+from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootModel
+from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootModel, SecretStr
 
 
 class WorkerId(RootModel[str]):
@@ -175,6 +176,63 @@ class DeviceCapability(RootModel[str]):
     job of the task that creates that registry.
 
     """
+
+
+class Detail(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    error: str
+    """
+    Stable machine-readable KB error code.
+    """
+    detail: str | None = None
+    message_vi: str | None = None
+    """
+    Vietnamese message for the user.
+    """
+
+
+class KbError(BaseModel):
+    """
+    The KB routes' error body as the server emits it today: FastAPI wraps
+    the `HTTPException` detail dict, so the body is `{"detail": {"error":
+    "<CODE>", …}}`. `error` is a stable machine code (`DOCUMENT_NOT_FOUND`,
+    `VALIDATION_ERROR`, `FORBIDDEN_FAQ_EDIT`, …); the other members depend
+    on the code (`detail`, `message_vi`, `required_permission`, `status`,
+    `fields`, …). Ported from v2 as-is; moving it to the canonical
+    problem body needs an ADR (api-contract.md §4).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    detail: Detail
+
+
+class KbProblem(BaseModel):
+    """
+    The canonical platform problem body (RFC 9457) that
+    `services/api/error_handlers.py::build_problem_dict` emits for an
+    `AppException` (model `error_models.ProblemDetail`). Route-specific
+    extension members (e.g. `reason`) may be added, so the object is open.
+
+    """
+
+    type: Annotated[str, Field(pattern='^/problems/[a-z0-9-]+$')]
+    title: Annotated[str, Field(min_length=1)]
+    status: Annotated[int, Field(ge=400, le=599)]
+    detail: Annotated[str, Field(min_length=1)]
+    instance: Annotated[str, Field(pattern='^/problem-instances/[A-Za-z0-9_-]+$')]
+    code: Annotated[str, Field(pattern='^[A-Z][A-Z0-9_]+$')]
+    category: str
+    location: dict[str, Any] | None = None
+    context: dict[str, Any] | None = None
+    resolution: dict[str, Any] | None = None
+    retryable: bool
+    trace_id: Annotated[str, Field(min_length=1)]
+    errors: list[dict[str, Any]] | None = None
 
 
 class FieldError(BaseModel):
@@ -2067,6 +2125,2631 @@ class SsoProviderPatch(BaseModel):
     order: Annotated[int | None, Field(ge=0, le=1000)] = None
 
 
+class KbChatRequest(BaseModel):
+    """
+    Body of `POST /kb/chat` (`routes_kb_chat.ChatBody`).
+    """
+
+    conversation_id: Annotated[str | None, Field(max_length=64)] = None
+    """
+    Continue this conversation (must be the caller's); omitted / null ⇒ a new one.
+    """
+    message: Annotated[str, Field(max_length=2000, min_length=1)]
+    """
+    The question. Blank after trimming ⇒ 422 `VALIDATION_ERROR`.
+    """
+    scope_id: Annotated[int | None, Field(ge=1)] = None
+    """
+    The user's answer to a `needs_scope` ask-back. Not needed on follow-ups (the conversation keeps its scope).
+    """
+    section_id: Annotated[int | None, Field(ge=1)] = None
+    """
+    The `section_id` of the chosen `done.clarify_options[]` entry (a `needs_clarify` answer); retrieval is restricted to that section.
+    """
+    clear_scope: bool | None = False
+    """
+    Drop the conversation's kept scope.
+    """
+    intent_label: Annotated[str | None, Field(max_length=128)] = None
+    """
+    The user's pick on a gateway `clarify` card; must be a grammar-valid intent label (else 422).
+    """
+
+
+class KbChatScopeOption(BaseModel):
+    """
+    A scope as the chat shows it (`ScopeRow.as_option`).
+    """
+
+    id: int
+    label: str
+
+
+class KbChatClarifyOption(BaseModel):
+    """
+    One closed choice of a `needs_clarify` ask-back (`ClarifyOption.as_option`).
+    """
+
+    section_id: int
+    label: str
+    document_title: str
+
+
+class KbChatCitation(BaseModel):
+    """
+    One reference behind an answer (`kb_answer_citations.citation_from_hit` /
+    `citation_from_faq`). The same JSON is stored in `kb_message.citations`,
+    so transcript / review rows carry it verbatim; rows written by older
+    versions may lack the newer keys, hence nothing is required here.
+
+    """
+
+    chunk_id: int | None = None
+    """
+    Retrieved chunk; null for a T1 (published FAQ) answer.
+    """
+    faq_id: int | None = None
+    """
+    Present only on a T1 answer.
+    """
+    document_id: int | None = None
+    title: str | None = None
+    section_path: str | None = None
+    page_from: int | None = None
+    effective_from: str | None = None
+    doc_code: str | None = None
+    section_label: str | None = None
+    snippet: str | None = None
+
+
+class KbChatRewriteFrame(BaseModel):
+    """
+    `event: rewrite` — the follow-up rewritten as a standalone question.
+    """
+
+    standalone_question: str
+
+
+class KbChatToolCallFrame(BaseModel):
+    """
+    `event: tool_call` — a status line (e.g. `knowledge.search`, "Tìm trong kho văn bản").
+    """
+
+    name: str
+    summary_vi: str
+
+
+class Stage(StrEnum):
+    found = 'found'
+    composing = 'composing'
+    checking = 'checking'
+
+
+class KbChatProgressFrame(BaseModel):
+    """
+    `event: progress` — neutral UI status of the T2 compose path.
+    """
+
+    stage: Stage
+    count: int | None = None
+    """
+    Number of retrieved passages; only on `found`.
+    """
+
+
+class KbChatDeltaFrame(BaseModel):
+    """
+    `event: delta` — a fragment of the reply text (append).
+    """
+
+    text: str
+
+
+class KbChatErrorFrame(BaseModel):
+    """
+    `event: error` — terminal; the FE discards any partial text.
+    """
+
+    error: str
+    """
+    `STREAM_FAILED`, `KB_SCOPE_UNKNOWN`.
+    """
+    message_vi: str
+
+
+class Card(BaseModel):
+    card: str
+
+
+class KbChatDoneFrame(BaseModel):
+    """
+    `event: done` — terminal. Projected by `_kb_chat_contract.done_payload`
+    onto exactly these keys; a key the producer left out takes its zero
+    value (`""`, `[]` or null), so every key is always present.
+
+    """
+
+    reply: str
+    verdict: str | None
+    """
+    `answered`, `abstained`, `verify_failed`, `needs_scope`, `needs_clarify`, `infra_error` (busy turns: `abstained`).
+    """
+    tier: str | None
+    """
+    Cascade tier that ended the turn; `busy` when admission rejected it, `intent` for a gateway-routed turn.
+    """
+    intent: str | None
+    scope: KbChatScopeOption | None
+    scope_options: list[KbChatScopeOption]
+    citations: list[KbChatCitation]
+    contact: str
+    turn_id: str | None
+    conversation_id: str | None
+    """
+    Null on a busy turn and on a gateway turn that started no conversation.
+    """
+    message_id: str | None
+    """
+    The persisted assistant row (target of feedback); null when nothing was persisted.
+    """
+    standalone_question: str | None
+    clarify_options: list[KbChatClarifyOption]
+    cards: list[Card]
+    """
+    `chat_card` items (`contracts/schemas/chat-card.schema.json`) on a gateway-routed turn; empty on a KB answer.
+    """
+
+
+class Decision2(StrEnum):
+    approve = 'approve'
+    cancel = 'cancel'
+
+
+class KbChatConfirmRequest(BaseModel):
+    """
+    Body of `POST /kb/chat/confirm` (`KbConfirmBody`, extra keys forbidden).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn_id: Annotated[str, Field(max_length=64, min_length=1)]
+    """
+    `confirm.turn_id` of the card being answered.
+    """
+    plan_hash: Annotated[str, Field(max_length=96, min_length=8)]
+    """
+    `confirm.plan_hash` exactly as the card carried it.
+    """
+    decision: Decision2
+
+
+class Card1(StrEnum):
+    run_status = 'run_status'
+
+
+class Phase(StrEnum):
+    pending = 'pending'
+    running = 'running'
+    awaiting_approval = 'awaiting_approval'
+    awaiting_login = 'awaiting_login'
+    degraded = 'degraded'
+    succeeded = 'succeeded'
+    failed = 'failed'
+    cancelled = 'cancelled'
+
+
+class KbChatRunStatusCard(BaseModel):
+    """
+    The `run_status` chat card (`chat_cards.run_status`, validated against `chat-card.schema.json`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    card: Card1
+    run_id: str
+    workflow_id: str
+    phase: Phase
+    step_index: Annotated[int, Field(ge=0)]
+    steps_total: Annotated[int, Field(ge=0)]
+    step_id: str | None
+    status_text: str
+    degraded_reason: str | None
+    artifacts: list[str]
+
+
+class Ok(Enum):
+    boolean_True = True
+
+
+class Data(BaseModel):
+    cancelled: bool
+    run_id: str | None
+    """
+    Null on cancel.
+    """
+    workflow_id: str | None
+    run_path: str | None
+    """
+    Portal path of the run (`/runs/{run_id}`); null on cancel.
+    """
+    card: KbChatRunStatusCard | None
+    """
+    The first `run_status` card (phase `pending`); null on cancel.
+    """
+
+
+class KbChatConfirmResult(BaseModel):
+    ok: Ok
+    data: Data
+
+
+class Status7(StrEnum):
+    active = 'active'
+    archived = 'archived'
+
+
+class KbConversationBrief(BaseModel):
+    """
+    One sidebar entry (`kb_conversation_page._LIST_COLUMNS`).
+    """
+
+    id: str
+    title: str
+    scope_id: int | None
+    status: Status7
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    scope_label: str | None
+    message_count: int
+
+
+class KbConversationPage(BaseModel):
+    conversations: list[KbConversationBrief]
+    next_cursor: str | None
+    has_more: bool
+
+
+class Role(StrEnum):
+    user = 'user'
+    assistant = 'assistant'
+
+
+class Feedback(Enum):
+    int_1 = 1
+    int__1 = -1
+    NoneType_None = None
+
+
+class KbMessage(BaseModel):
+    """
+    One transcript line (`kb_conversation_page._MESSAGE_COLUMNS`). The vote's reason is NOT included.
+    """
+
+    id: str
+    role: Role
+    content: str
+    citations: list[KbChatCitation]
+    verdict: str | None
+    tier: str | None
+    intent: str | None
+    feedback: Feedback | None
+    feedback_note: str | None
+    created_at: AwareDatetime
+    scope_id: int | None
+    standalone_question: str | None
+    clarify_options: list[KbChatClarifyOption] | None
+    next_step: dict[str, Any] | None
+    """
+    Assistant row's next-step hint (JSONB); always null in v3 today.
+    """
+    scope_label: str | None
+
+
+class Value(IntEnum):
+    """
+    1 = 👍, -1 = 👎 (the model takes any int; the handler 422s the rest).
+    """
+
+    integer_1 = 1
+    integer__1 = -1
+
+
+class Value1(IntEnum):
+    integer_1 = 1
+    integer__1 = -1
+
+
+class KbMyScope(BaseModel):
+    id: int
+    label: str
+    business_unit: str | None
+    """
+    Null = the whole-tenant (or FRT-wide) scope.
+    """
+    is_own: bool
+    """
+    Mapped from one of the caller's SSO department codes.
+    """
+
+
+class KbMyScopeList(BaseModel):
+    scopes: list[KbMyScope]
+    departments: list[str]
+    """
+    The caller's SSO `departments` claim, as received.
+    """
+    account_scope: KbChatScopeOption | None
+    """
+    The single usable account scope, or null when zero / several are mapped.
+    """
+
+
+class KbFeedbackReason(StrEnum):
+    """
+    Quick-reason vocabulary (`kb_feedback_wave.FEEDBACK_REASONS`, the DB CHECK's).
+    """
+
+    wrong_info = 'wrong_info'
+    missing_info = 'missing_info'
+    irrelevant = 'irrelevant'
+    hard_to_understand = 'hard_to_understand'
+    other = 'other'
+
+
+class Feedback1(IntEnum):
+    integer_1 = 1
+    integer__1 = -1
+
+
+class KbFeedbackItem(BaseModel):
+    """
+    One rated answer (`kb_feedback_store._LIST_COLUMNS`).
+    """
+
+    id: str
+    conversation_id: str
+    answer: str
+    citations: list[KbChatCitation]
+    verdict: str | None
+    tier: str | None
+    intent: str | None
+    feedback: Feedback1
+    feedback_note: str | None
+    feedback_reason: KbFeedbackReason | None
+    created_at: AwareDatetime
+    standalone_question: str | None
+    scope_id: int | None
+    user_sub: str
+    """
+    Username of the employee who asked.
+    """
+    conversation_title: str
+    question: str
+    """
+    The employee's own question (newest user turn before the answer); `""` when none.
+    """
+
+
+class KbFeedbackPage(BaseModel):
+    feedback: list[KbFeedbackItem]
+    next_cursor: str | None
+    has_more: bool
+    reasons: list[KbFeedbackReason]
+
+
+class ByReason(BaseModel):
+    """
+    Count per reason; every reason present, zeroes included.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    wrong_info: int
+    missing_info: int
+    irrelevant: int
+    hard_to_understand: int
+    other: int
+
+
+class KbFeedbackSummary(BaseModel):
+    total: int
+    up: int
+    down: int
+    no_reason: int
+    by_reason: ByReason
+    """
+    Count per reason; every reason present, zeroes included.
+    """
+    reasons: list[KbFeedbackReason]
+
+
+class KbUnansweredItem(BaseModel):
+    """
+    One backlog row (`routes_kb_unanswered._COLUMNS`).
+    """
+
+    id: int
+    question_redacted: str
+    """
+    The question with PII redacted.
+    """
+    reason: str
+    stopped_at_tier: str | None
+    top_score: float | None
+    created_at: AwareDatetime
+    resolved_at: AwareDatetime | None
+    category_id: int | None
+    category_label: str | None
+
+
+class KbUnansweredPage(BaseModel):
+    unanswered: list[KbUnansweredItem]
+    count: int
+    """
+    Rows in this page.
+    """
+    total: int
+    """
+    Rows matching the filters (what the export would contain).
+    """
+    limit: int
+    """
+    The effective (clamped) page size.
+    """
+    reasons: list[str]
+    """
+    Reason codes present for the tenant (not narrowed by the filters).
+    """
+
+
+class KbFaqStatus(StrEnum):
+    """
+    `kb_faq.status` as admitted by `kb_faq_status_chk` (`_kb_vocab.FAQ_STATUSES_WITH_DELETE`).
+    The `?status=` filter of `GET /kb/faq` accepts every value EXCEPT `deleted`
+    (`FAQ_STATUSES`), but stored `deleted` rows are still returned by unfiltered reads.
+
+    """
+
+    candidate = 'candidate'
+    published = 'published'
+    rejected = 'rejected'
+    retracted = 'retracted'
+    archived = 'archived'
+    changes_requested = 'changes_requested'
+    deleted = 'deleted'
+
+
+class KbFaqOrigin(StrEnum):
+    generated = 'generated'
+    manual = 'manual'
+
+
+class KbFaqAction(StrEnum):
+    """
+    Row action vocabulary (`faq_actions.FAQ_ACTIONS`).
+    """
+
+    edit = 'edit'
+    approve = 'approve'
+    request_changes = 'request_changes'
+    retract = 'retract'
+    restore = 'restore'
+    acknowledge = 'acknowledge'
+
+
+class KbFaq(BaseModel):
+    """
+    One `kb_faq` row as projected by `faq_store._LIST_SQL` (+ `section_label` from
+    `kb_citation_compact.with_section_label`). The shared FAQ row shape of the admin
+    surface — FAQ list/detail/mutations and the approval writer return it.
+
+    """
+
+    id: int
+    question: str
+    answer: str
+    answer_spans: list[str]
+    """
+    Gate-verified verbatim extracts (JSONB). Empty for a manual answer.
+    """
+    paraphrases: list[str]
+    """
+    Other ways of asking (JSONB).
+    """
+    section_path: str
+    """
+    Raw section ladder ('' when none).
+    """
+    source_document_id: int | None
+    section_id: int | None
+    origin: KbFaqOrigin
+    status: KbFaqStatus
+    needs_review: bool
+    """
+    "Cần xem lại" — row is withheld from T1 while true.
+    """
+    needs_review_reason: str | None
+    effective_from: date_aliased | None
+    effective_to: date_aliased | None
+    published_by: str | None
+    published_at: AwareDatetime | None
+    reject_reason: str | None
+    retract_reason: str | None
+    review_note: str | None
+    """
+    R-6 "Yêu cầu chỉnh sửa" note.
+    """
+    revision: int
+    source_content_hash: str | None
+    edited_by: str | None
+    edited_at: AwareDatetime | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    approval_stage_id: int | None
+    """
+    Stage the row waits on (R-19); null = outside the chain.
+    """
+    section_ord: int | None
+    source_unanswered_id: int | None
+    near_dup_of: int | None
+    near_dup_score: float | None
+    needs_dup_review: bool
+    near_dup_question: str | None
+    has_embedding: bool
+    doc_code: str | None
+    document_title: str | None
+    document_status: str | None
+    category_id: int | None
+    """
+    The SOURCE DOCUMENT's category (an FAQ has none of its own).
+    """
+    category_slug: str | None
+    category_label: str | None
+    scope_ids: list[int] | None
+    """
+    Inherited applicability scopes; null when none.
+    """
+    unhelpful_total: int
+    """
+    All-time count of 👎 feedback.
+    """
+    section_label: str
+    """
+    Coordinate-free leaf of `section_path` ('' when none).
+    """
+
+
+class KbFaqListItem(KbFaq):
+    allowed_actions: list[KbFaqAction]
+    """
+    Actions THIS caller may take on THIS row (empty for a reader without `kb.faq.edit`).
+    """
+
+
+class KbFaqList(BaseModel):
+    faq: list[KbFaqListItem]
+    retract_threshold: int
+    """
+    👎 count that auto-retracts an FAQ.
+    """
+    retract_window_days: int
+    statuses: list[str]
+    """
+    The filterable status vocabulary (`FAQ_STATUSES`, excludes `deleted`).
+    """
+    actions: list[KbFaqAction]
+
+
+class KbFaqRevision(BaseModel):
+    id: int
+    revision: int
+    question: str
+    answer: str
+    origin: KbFaqOrigin
+    status: KbFaqStatus
+    edited_by: str
+    note: str
+    created_at: AwareDatetime
+
+
+class KbFaqRevisionList(BaseModel):
+    revisions: list[KbFaqRevision]
+
+
+class KbFaqDetail(KbFaq):
+    revisions: list[KbFaqRevision]
+    """
+    Newest first, at most 50.
+    """
+    source_section_path: str
+    """
+    The RESOLVED section path the claims are verified against.
+    """
+    source_section_label: str
+    source_section_text: str
+    """
+    Section text (or the whole document when the row has no section link); '' when the source document is gone.
+    """
+    unhelpful_in_window: int
+    retract_threshold: int
+    retract_window_days: int
+
+
+class KbFaqCreate(BaseModel):
+    question: Annotated[str, Field(max_length=1000, min_length=1)]
+    answer: Annotated[str, Field(max_length=20000, min_length=1)]
+    source_document_id: Annotated[int, Field(gt=0)]
+    """
+    MANDATORY source link (ADR-0055 §6b).
+    """
+    section_id: Annotated[int | None, Field(gt=0)] = None
+    paraphrases: Annotated[list[str] | None, Field(max_length=10)] = []
+    source_unanswered_id: Annotated[int | None, Field(gt=0)] = None
+    """
+    R-26b backlog row this FAQ answers (resolved only when the FAQ clears the final stage).
+    """
+
+
+class KbFaqPatch(BaseModel):
+    """
+    Every field optional; `null`/absent = unchanged.
+    """
+
+    question: Annotated[str | None, Field(max_length=1000, min_length=1)] = None
+    answer: Annotated[str | None, Field(max_length=20000, min_length=1)] = None
+    paraphrases: Annotated[list[str] | None, Field(max_length=10)] = None
+    effective_from: str | None = None
+    """
+    ISO `YYYY-MM-DD` (first 10 chars parsed); '' or 'null' clears.
+    """
+    effective_to: str | None = None
+    """
+    ISO `YYYY-MM-DD` (first 10 chars parsed); '' or 'null' clears.
+    """
+
+
+class KbFaqRetract(BaseModel):
+    reason: Annotated[str | None, Field(max_length=500)] = ''
+
+
+class KbFaqRequestChanges(BaseModel):
+    note: Annotated[str | None, Field(max_length=1000)] = ''
+    """
+    MANDATORY in practice — empty/whitespace is refused by the store with 422 `VALIDATION_ERROR`.
+    """
+
+
+class KbFaqParaphraseSuggestions(BaseModel):
+    faq_id: int
+    suggestions: Annotated[list[str], Field(min_length=1)]
+    """
+    Candidate ways of asking; already-present paraphrases and the question itself are filtered out. Nothing is saved.
+    """
+    model: str
+    """
+    Model id that produced the suggestions.
+    """
+
+
+class ValueType(StrEnum):
+    number = 'number'
+    date = 'date'
+    duration = 'duration'
+    money = 'money'
+    text = 'text'
+
+
+class Status9(StrEnum):
+    candidate = 'candidate'
+    published = 'published'
+    rejected = 'rejected'
+    retracted = 'retracted'
+    archived = 'archived'
+
+
+class KbFact(BaseModel):
+    """
+    One `kb_fact` row (`fact_store._FACT_SQL`).
+    """
+
+    id: int
+    attribute: str
+    value: str
+    unit: str | None
+    value_type: ValueType
+    section_id: int | None
+    evidence_span: str
+    status: Status9
+    published_by: str | None
+    published_at: AwareDatetime | None
+    reject_reason: str | None
+    subject_entity_id: int | None
+    attribute_key: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    section_path: str | None
+    """
+    From the LEFT-JOINed section; null when the section is gone.
+    """
+    document_id: int | None
+    tenant_id: str
+    """
+    Owning tenant — always the caller's on this admin read (echoed by the shared projection).
+    """
+    scope_ids: list[int] | None
+
+
+class KbFactList(BaseModel):
+    facts: list[KbFact]
+
+
+class SubjectKind(StrEnum):
+    faq = 'faq'
+    fact = 'fact'
+    document = 'document'
+
+
+class Decision3(StrEnum):
+    published = 'published'
+    rejected = 'rejected'
+    retracted = 'retracted'
+    restored = 'restored'
+    superseded = 'superseded'
+    changes_requested = 'changes_requested'
+    submitted = 'submitted'
+    stage_approved = 'stage_approved'
+    created = 'created'
+    reingested = 'reingested'
+    recategorized = 'recategorized'
+    deleted = 'deleted'
+
+
+class KbGateLogEntry(BaseModel):
+    id: int
+    subject_kind: SubjectKind
+    subject_id: int | None
+    document_id: int | None
+    section_path: str
+    decision: Decision3
+    reason_code: str
+    detail: str
+    gate_version: str
+    actor: str
+    actor_role: str
+    """
+    Role the actor acted in ('' for automatic gate decisions).
+    """
+    approval_stage_id: int | None
+    stage_key: str | None
+    stage_label: str | None
+    created_at: AwareDatetime
+
+
+class KbGateLogList(BaseModel):
+    entries: list[KbGateLogEntry]
+
+
+class Kind5(StrEnum):
+    """
+    `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
+    """
+
+    value = 'value'
+    doc_date = 'doc_date'
+
+
+class Status10(StrEnum):
+    open = 'open'
+    resolved = 'resolved'
+
+
+class KbConflict(BaseModel):
+    id: int
+    kind: Kind5
+    """
+    `value` = contradicting values (R-25); `doc_date` = unorderable document versions (R-27).
+    """
+    attribute: str
+    subject_a: str
+    subject_b: str
+    detail: str
+    status: Status10
+    scope_id: int | None
+    scope_label: str | None
+    resolved_by: str | None
+    resolved_at: AwareDatetime | None
+    created_at: AwareDatetime
+
+
+class KbConflictList(BaseModel):
+    conflicts: list[KbConflict]
+
+
+class KbConflictResolved(BaseModel):
+    ok: Literal[True]
+    conflict_id: int
+    status: Literal['resolved']
+
+
+class KbApprovalGranularity(StrEnum):
+    """
+    A stage's review unit (`kb_approval_stage.granularity` CHECK).
+    """
+
+    per_question = 'per_question'
+    per_document = 'per_document'
+
+
+class KbApprovalStageStatus(StrEnum):
+    """
+    `kb_approval_stage.status`; `archived` is the soft delete.
+    """
+
+    active = 'active'
+    archived = 'archived'
+
+
+class KbApprovalSodMode(StrEnum):
+    """
+    Separation of duties for a step (`kb_approval_stage.sod_mode`).
+    """
+
+    off = 'off'
+    no_prev_actor = 'no_prev_actor'
+
+
+class KbApprovalStage(BaseModel):
+    """
+    One step of a RESOLVED chain (`approval_chain.Stage.as_dict`). `shared` is
+    true when the winning row is a shared (`tenant_id IS NULL`) row; the tenant
+    id itself is not exposed here.
+
+    """
+
+    id: int
+    """
+    `kb_approval_stage.id` of the winning row.
+    """
+    stage_key: str
+    label: str
+    role: str
+    granularity: KbApprovalGranularity
+    ord: int
+    can_edit: bool
+    shared: bool
+    category_id: int | None
+    """
+    null = applies to every category (floor).
+    """
+    category_slug: str
+    """
+    Empty when the step has no category.
+    """
+    category_label: str
+    """
+    Empty when the step has no category.
+    """
+    sod_mode: KbApprovalSodMode
+
+
+class KbApprovalStageWithRights(KbApprovalStage):
+    """
+    A resolved step plus what the caller may do at it.
+    """
+
+    can_act: bool
+    """
+    Caller holds the step's role or `platform.admin`.
+    """
+    can_edit_here: bool
+    """
+    `can_edit` AND `can_act`.
+    """
+    is_final: bool
+    """
+    Passing this step publishes.
+    """
+
+
+class KbApprovalChainStep(KbApprovalStageWithRights):
+    pending_total: int
+    """
+    FAQ in `candidate`/`changes_requested` whose `approval_stage_id` equals this step's `id` (superseded alias rows are not counted).
+    """
+
+
+class KbApprovalAmbiguity(BaseModel):
+    """
+    A step configured only per category, requested without one (never guessed).
+    """
+
+    stage_key: str
+    category_ids: list[int]
+    category_labels: list[str]
+    code: Literal['STAGE_AMBIGUOUS']
+    message_vi: str
+
+
+class KbApprovalWarning(BaseModel):
+    """
+    D-A2 (`approval_consistency.warnings`): a step whose role cannot pass the
+    `kb.faq.edit` gate, so nobody can decide there. Echoes `tenant_id`
+    (`""` for a shared step).
+
+    """
+
+    code: Literal['APPROVAL_STAGE_UNACTIONABLE']
+    tenant_id: str
+    """
+    Owning tenant of the stage row; empty string for a shared row.
+    """
+    stage_key: str
+    stage_id: int
+    role: str
+    pending: int
+    """
+    FAQ frozen behind this step (incl. superseded alias rows).
+    """
+    message_vi: str
+
+
+class KbApprovalChain(BaseModel):
+    stages: list[KbApprovalChainStep]
+    """
+    Active resolved steps ordered by (`ord`, `id`).
+    """
+    final_stage_key: str
+    """
+    Empty when no chain is configured.
+    """
+    granularities: list[KbApprovalGranularity]
+    category_slug: str
+    """
+    The `?category=` value echoed verbatim.
+    """
+    ambiguous: list[KbApprovalAmbiguity]
+    warnings: list[KbApprovalWarning]
+
+
+class KbApprovalStageRow(BaseModel):
+    """
+    A configured `kb_approval_stage` row as selected through
+    `approval_chain.STAGE_COLUMNS` (LEFT JOIN `kb_category`). Echoes
+    `tenant_id` (null for a shared row).
+
+    """
+
+    id: int
+    tenant_id: str | None
+    category_id: int | None
+    stage_key: str
+    label: str
+    role: str
+    granularity: KbApprovalGranularity
+    can_edit: bool
+    ord: int
+    status: KbApprovalStageStatus
+    sod_mode: KbApprovalSodMode
+    category_slug: str | None
+    category_label: str | None
+
+
+class KbApprovalStageList(BaseModel):
+    stages: list[KbApprovalStageRow]
+    total: int
+    warnings: list[KbApprovalWarning]
+    granularities: list[KbApprovalGranularity]
+    statuses: list[KbApprovalStageStatus]
+    sod_modes: list[KbApprovalSodMode]
+
+
+class KbApprovalStageCreate(BaseModel):
+    """
+    `StageBody`. Enum-like fields are free strings at the HTTP layer (only
+    `max_length`); the vocabulary is enforced by the store as a 422
+    `VALIDATION_ERROR`.
+
+    """
+
+    stage_key: Annotated[str, Field(max_length=64, min_length=1)]
+    """
+    ASCII kebab-case, enforced by the store: `[a-z0-9]+(-[a-z0-9]+)*`.
+    """
+    label: Annotated[str, Field(max_length=200, min_length=1)]
+    role: Annotated[str, Field(max_length=64, min_length=1)]
+    """
+    Role identity, enforced by the store: `^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$`.
+    """
+    category: Annotated[str | None, Field(max_length=80)] = ''
+    """
+    `kb_category.slug`; empty = the shared floor for every category.
+    """
+    granularity: Annotated[str | None, Field(max_length=20)] = 'per_question'
+    """
+    per_question | per_document
+    """
+    can_edit: bool | None = False
+    ord: Annotated[int | None, Field(ge=1, le=100000)] = 10
+    sod_mode: Annotated[str | None, Field(max_length=20)] = 'off'
+    """
+    off | no_prev_actor
+    """
+    status: Annotated[str | None, Field(max_length=20)] = 'active'
+    """
+    active | archived
+    """
+
+
+class KbApprovalStagePatch(BaseModel):
+    """
+    `StagePatch`. Omitted/null fields are left unchanged; `stage_key` and `category` are not patchable.
+    """
+
+    label: Annotated[str | None, Field(max_length=200)] = None
+    role: Annotated[str | None, Field(max_length=64)] = None
+    granularity: Annotated[str | None, Field(max_length=20)] = None
+    can_edit: bool | None = None
+    ord: Annotated[int | None, Field(ge=1, le=100000)] = None
+    sod_mode: Annotated[str | None, Field(max_length=20)] = None
+    status: Annotated[str | None, Field(max_length=20)] = None
+    """
+    `archived` = soft delete.
+    """
+
+
+class KbApprovalDecision(BaseModel):
+    """
+    `DecisionBody` — journalled with the verdict.
+    """
+
+    note: Annotated[str | None, Field(max_length=1000)] = ''
+
+
+class KbApprovalReject(BaseModel):
+    """
+    `RejectBody`. `reason` is optional at the schema level but MANDATORY in the engine (empty ⇒ 422 `VALIDATION_ERROR`).
+    """
+
+    reason: Annotated[str | None, Field(max_length=500)] = ''
+
+
+class KbApprovalDocumentDecision(BaseModel):
+    """
+    `DocumentApprovalBody`.
+    """
+
+    stage: Annotated[str | None, Field(max_length=64)] = ''
+    """
+    `stage_key` to act at; empty = engine picks.
+    """
+    note: Annotated[str | None, Field(max_length=1000)] = ''
+
+
+class KbApprovalDocumentResult(BaseModel):
+    document_id: int
+    stage: KbApprovalStage
+    published_faq_ids: list[int]
+    advanced_faq_ids: list[int]
+    next_stage: KbApprovalStage | None
+    """
+    The stage the advanced rows now wait at; null = this was the release.
+    """
+
+
+class KbApprovalFaqRow(BaseModel):
+    """
+    One FAQ row as `faq_store.get_faq` / `list_faq` return it (`_LIST_SQL` +
+    `section_label`). A SUBSET of `KbFaq` (the `GET /kb/faq/{id}` detail adds
+    `revisions`, `source_section_*`, `unhelpful_in_window`, `retract_*`). Does
+    not echo `tenant_id`. Left open.
+
+    """
+
+    id: int
+    question: str
+    answer: str
+    answer_spans: list[str] | None = None
+    paraphrases: list[str] | None = None
+    section_path: str | None = None
+    section_label: str
+    """
+    Coordinate-free leaf of `section_path` (empty when none).
+    """
+    source_document_id: int | None = None
+    section_id: int | None = None
+    origin: str
+    """
+    generated | manual
+    """
+    status: str
+    """
+    kb_faq status, e.g. candidate | changes_requested | published | rejected.
+    """
+    needs_review: bool | None = None
+    needs_review_reason: str | None = None
+    effective_from: date_aliased | None = None
+    effective_to: date_aliased | None = None
+    published_by: str | None = None
+    published_at: AwareDatetime | None = None
+    reject_reason: str | None = None
+    retract_reason: str | None = None
+    review_note: str | None = None
+    revision: int
+    source_content_hash: str | None = None
+    edited_by: str | None = None
+    edited_at: AwareDatetime | None = None
+    created_at: AwareDatetime | None = None
+    updated_at: AwareDatetime | None = None
+    approval_stage_id: int | None = None
+    section_ord: int | None = None
+    source_unanswered_id: int | None = None
+    near_dup_of: int | None = None
+    near_dup_score: float | None = None
+    needs_dup_review: bool | None = None
+    near_dup_question: str | None = None
+    has_embedding: bool
+    doc_code: str | None = None
+    document_title: str | None = None
+    document_status: str | None = None
+    category_id: int | None = None
+    category_slug: str | None = None
+    category_label: str | None = None
+    scope_ids: list[Any] | None = None
+    """
+    `kb_applicability.scope_id` values (null when none).
+    """
+    unhelpful_total: int | None = None
+
+
+class KbApprovalQueue(BaseModel):
+    stage: KbApprovalStageWithRights
+    faq: list[KbApprovalFaqRow]
+    total: int
+    """
+    Rows in this page (not a grand total).
+    """
+
+
+class KbCollection(BaseModel):
+    """
+    A `kb_collection` row (RETURNING id, name, source_type, created_at).
+    """
+
+    id: int
+    name: str
+    source_type: str
+    created_at: AwareDatetime
+
+
+class KbCollectionListItem(KbCollection):
+    ready_count: int
+    """
+    Documents in this collection with `status = 'ready'`.
+    """
+
+
+class KbCollectionList(BaseModel):
+    collections: list[KbCollectionListItem]
+
+
+class KbCollectionCreate(BaseModel):
+    name: Annotated[str, Field(max_length=120, min_length=1)]
+    """
+    Trimmed before the write.
+    """
+    source_type: Annotated[str | None, Field(max_length=40)] = 'manual'
+
+
+class KbDocumentStatus(StrEnum):
+    """
+    `kb_document.status` (the `kb_document_status_chk` vocabulary). Only `ready`
+    is retrievable; `incomplete` / `link_only` are held out of every answer.
+
+    """
+
+    processing = 'processing'
+    ready = 'ready'
+    failed = 'failed'
+    superseded = 'superseded'
+    archived = 'archived'
+    ocr_review = 'ocr_review'
+    incomplete = 'incomplete'
+    link_only = 'link_only'
+
+
+class Kind6(StrEnum):
+    all = 'all'
+    group = 'group'
+    role = 'role'
+
+
+class KbDocumentAudienceEntry(BaseModel):
+    kind: Kind6
+    value: str
+    """
+    Empty string when `kind` is `all`.
+    """
+
+
+class KbDocumentScopeRef(BaseModel):
+    id: int
+    label: str
+
+
+class Provenance(Enum):
+    """
+    `ocr` when a vision model produced the text from a scan; null otherwise.
+    """
+
+    ocr = 'ocr'
+    NoneType_None = None
+
+
+class KbDocument(BaseModel):
+    """
+    The admin projection of one `kb_document` row (`_kb_docs_db.DOC_COLS` +
+    `DOC_EXTRAS`), as returned by the document list, the document detail and the
+    link-only create. Every key is always present (values may be null).
+
+    """
+
+    id: int
+    doc_code: str | None
+    title: str
+    status: KbDocumentStatus
+    effective_from: date_aliased | None
+    effective_to: date_aliased | None
+    object_key: str | None
+    """
+    Null for a link-only document.
+    """
+    mime_type: str | None
+    error_code: str | None
+    owner_contact: str | None
+    supersedes_id: int | None
+    version: int
+    provenance: Provenance | None
+    """
+    `ocr` when a vision model produced the text from a scan; null otherwise.
+    """
+    allow_download: bool
+    external_url: str | None
+    """
+    http(s) deep link (e.g. QMS).
+    """
+    category_id: int | None
+    category_slug: str | None
+    category_label: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    collection_name: str
+    audience: list[KbDocumentAudienceEntry]
+    """
+    Who may retrieve the document. Empty ⇒ nobody (fail-closed).
+    """
+    scopes: list[KbDocumentScopeRef]
+    """
+    Applicability scopes, ordered by id.
+    """
+    chunk_count: int
+
+
+class KbDocumentPage(BaseModel):
+    documents: list[KbDocument]
+    count: int
+    """
+    Rows on this page.
+    """
+    total: int
+    """
+    Rows matching the same filters.
+    """
+    limit: int
+    """
+    The clamped page size actually used (1..500).
+    """
+    offset: int
+    """
+    max(0, offset) as requested (not capped at 100000 like the query).
+    """
+
+
+class KbDocumentProcessing(BaseModel):
+    """
+    Raw counts of what ingest produced, no verdict. All keys are set whenever the
+    document resolves (an empty object only if the row vanished between reads).
+
+    """
+
+    chunk_count: int | None = None
+    section_count: int | None = None
+    provenance: str | None = None
+    status: KbDocumentStatus | None = None
+    faq_total: int | None = None
+    faq_published: int | None = None
+    faq_candidate: int | None = None
+
+
+class KbDocumentDetail(KbDocument):
+    processing: KbDocumentProcessing
+
+
+class KbDocumentPatch(BaseModel):
+    """
+    Editable metadata; an omitted (or null) field is not touched. The `clear_*`
+    booleans null the matching column (JSON cannot tell "absent" from "null").
+
+    """
+
+    title: Annotated[str | None, Field(max_length=500)] = None
+    effective_from: str | None = None
+    """
+    YYYY-MM-DD (first 10 chars parsed); "" or "null" ⇒ not touched.
+    """
+    effective_to: str | None = None
+    """
+    YYYY-MM-DD (first 10 chars parsed); "" or "null" ⇒ not touched.
+    """
+    clear_effective_to: bool | None = False
+    status: str | None = None
+    """
+    Only `archived` or `ready` are accepted (validated server-side → 422).
+    """
+    audience: list[dict[str, Any]] | None = None
+    """
+    Replaces the audience set. Each entry `{kind, value}`; `kind` ∈ all|group|role, `value` required unless `all`.
+    """
+    scope_ids: list[int] | None = None
+    """
+    Replaces the applicability set; must be non-empty and visible to the tenant.
+    """
+    allow_download: bool | None = None
+    category_id: int | None = None
+    clear_category: bool | None = False
+    external_url: Annotated[str | None, Field(max_length=2000)] = None
+    """
+    Must start with http:// or https:// (trimmed).
+    """
+    clear_external_url: bool | None = False
+
+
+class KbDocumentPatchResult(KbDocument):
+    retracted_faq_ids: list[int]
+    """
+    FAQ ids this patch took out of service.
+    """
+    retract_reason: str | None
+    """
+    Retract reason code when `retracted_faq_ids` is non-empty, else null.
+    """
+
+
+class KbUploadForm(BaseModel):
+    file: bytes
+    """
+    The original. Extension must be one KB can parse; max 25 MiB (lower for some formats).
+    """
+    title: str | None = ''
+    """
+    Blank ⇒ original file name without extension.
+    """
+    doc_code: str | None = ''
+    collection_name: str | None = 'policy'
+    effective_from: str | None = ''
+    """
+    YYYY-MM-DD or blank.
+    """
+    effective_to: str | None = ''
+    """
+    YYYY-MM-DD or blank; must be ≥ effective_from.
+    """
+    scope_ids: str
+    """
+    JSON: an array of scope ids (a bare integer is accepted). Required, non-empty.
+    """
+    audience: str | None = ''
+    """
+    JSON array of `{kind, value}`; blank ⇒ `[{"kind":"all"}]`.
+    """
+    owner_contact: str | None = ''
+    supersedes_id: str | None = ''
+    """
+    Digits only; any other value is ignored.
+    """
+    category_id: str | None = ''
+    """
+    Digits only; validated, echoed, NOT applied (use PATCH). Any other value is ignored.
+    """
+
+
+class KbUploadAccepted(BaseModel):
+    document_id: None
+    """
+    Always null — the row is created by the ingest activity.
+    """
+    job_id: str
+    """
+    `kb-ingest-<16 hex>`; poll GET /kb/jobs/{job_id}.
+    """
+    status: Literal['processing']
+    category_id: int | None
+    """
+    The validated category to apply later with PATCH.
+    """
+
+
+class Status11(StrEnum):
+    processing = 'processing'
+    ready = 'ready'
+    failed = 'failed'
+    duplicate = 'duplicate'
+
+
+class KbJob(BaseModel):
+    """
+    The `GET /kb/jobs/{job_id}` body (`_kb_jobs_db._reported`).
+    """
+
+    job_id: str
+    document_id: int | None
+    status: Status11
+    error_code: str | None
+    filename: str
+    title: str
+    created_at: AwareDatetime
+    document_status: str | None
+    """
+    The document's own status, verbatim (for a duplicate, the status of the document it duplicates).
+    """
+    document_error_code: str | None
+    document_title: str | None
+    """
+    For a duplicate, the title of the document already holding the content.
+    """
+
+
+class Status12(StrEnum):
+    active = 'active'
+    archived = 'archived'
+
+
+class KbScope(BaseModel):
+    """
+    A `kb_scope` row. Create / patch return the columns below; the list read also
+    carries `created_at` / `updated_at`.
+
+    """
+
+    id: int
+    tenant_id: str | None
+    """
+    Owning tenant; null for an FRT-wide scope.
+    """
+    business_unit: str | None
+    """
+    Null = the whole-tenant scope.
+    """
+    label: str
+    aliases: list[str]
+    source_department_codes: list[str]
+    status: Status12
+
+
+class KbScopeListItem(KbScope):
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class KbScopeList(BaseModel):
+    scopes: list[KbScopeListItem]
+
+
+class KbScopeCreate(BaseModel):
+    label: Annotated[str, Field(max_length=200, min_length=1)]
+    business_unit: Annotated[str | None, Field(max_length=120)] = None
+    aliases: list[str] | None = []
+    source_department_codes: list[str] | None = []
+
+
+class KbScopePatch(BaseModel):
+    label: Annotated[str | None, Field(max_length=200)] = None
+    aliases: list[str] | None = None
+    source_department_codes: list[str] | None = None
+    status: str | None = None
+    """
+    `active` or `archived` (validated server-side → 422).
+    """
+
+
+class KbOcrReviewRequest(BaseModel):
+    decision: Annotated[str, Field(max_length=20, min_length=1)]
+    """
+    Trimmed, then must be `ready` or `archived` (validated server-side → 422).
+    """
+    note: Annotated[str | None, Field(max_length=1000)] = ''
+    """
+    Free-text note journaled with the decision.
+    """
+
+
+class Decision4(StrEnum):
+    ready = 'ready'
+    archived = 'archived'
+
+
+class KbOcrReviewResult(BaseModel):
+    document: KbDocument
+    decision: Decision4
+    gate_log_id: int
+    """
+    The `kb_gate_log` row journaling this decision.
+    """
+    superseded_ids: list[int]
+    """
+    Previous versions this approval retired (empty for `archived`).
+    """
+    self_superseded: bool
+    """
+    True when this document was itself the older version (its status is then `superseded`).
+    """
+
+
+class KbDocSource(BaseModel):
+    """
+    Presigned URLs for a document original (GET /kb/documents/{id}/source).
+    """
+
+    document_id: int
+    url: str
+    """
+    Alias of `view_url` (kept for the citation UI).
+    """
+    view_url: str
+    """
+    Presigned GET with `Content-Disposition inline`.
+    """
+    download_url: str | None
+    """
+    Presigned GET with `Content-Disposition attachment`; null unless the caller has `kb.admin` or the document has `allow_download`.
+    """
+    expires_in: int
+    """
+    URL lifetime in seconds (300).
+    """
+    mime_type: str | None
+    title: str | None
+    doc_code: str | None
+    external_url: str | None
+
+
+class KbDocDetailSection(BaseModel):
+    section_id: int
+    section_path: str
+    ord: int
+    chunk_count: int
+    text: str
+    """
+    The section's chunk texts joined by a blank line, in chunk order; `""` when it has none.
+    """
+
+
+class KbDocDetailContent(BaseModel):
+    document_id: int
+    sections: list[KbDocDetailSection]
+    count: int
+    """
+    Sections in this page.
+    """
+    limit: int
+    """
+    Effective (clamped) page size.
+    """
+    offset: int
+    """
+    Effective (clamped) offset.
+    """
+    total: int
+    """
+    Sections the document has.
+    """
+    chunk_total: int
+    """
+    Chunks the document has (compare with the per-section counts).
+    """
+
+
+class KbDocDetailDependents(BaseModel):
+    document_id: int
+    faq_published: int
+    """
+    Published FAQ derived from the document (what a retire retracts).
+    """
+    faq_total: int
+    """
+    All FAQ derived from the document.
+    """
+    facts: int
+    """
+    Published/candidate facts reached through the document's sections.
+    """
+
+
+class Mode1(StrEnum):
+    """
+    `auto` tries to fetch and falls back to link-only with a reason; `link_only` never fetches. Other values ⇒ 422.
+    """
+
+    auto = 'auto'
+    link_only = 'link_only'
+
+
+class KbDocLinkBody(BaseModel):
+    """
+    Same metadata as the multipart upload, with a URL instead of a file.
+    """
+
+    url: Annotated[str, Field(max_length=2000, min_length=8)]
+    """
+    http(s) URL without whitespace (else 422).
+    """
+    mode: Mode1 | None = 'auto'
+    """
+    `auto` tries to fetch and falls back to link-only with a reason; `link_only` never fetches. Other values ⇒ 422.
+    """
+    title: Annotated[str | None, Field(max_length=500)] = ''
+    """
+    Empty ⇒ derived from the URL's last path segment (else host).
+    """
+    collection_name: Annotated[str | None, Field(max_length=120)] = 'policy'
+    doc_code: Annotated[str | None, Field(max_length=120)] = None
+    audience: list[dict[str, Any]] | None = None
+    """
+    Audience entries (`{kind, value}`); null/empty ⇒ `[{"kind":"all"}]`.
+    """
+    scope_ids: list[int] | None = None
+    effective_from: str | None = None
+    """
+    ISO `YYYY-MM-DD`.
+    """
+    effective_to: str | None = None
+    """
+    ISO `YYYY-MM-DD`; must be >= effective_from.
+    """
+    owner_contact: Annotated[str | None, Field(max_length=200)] = None
+    category_id: int | None = None
+
+
+class KbDocLinkAudience(BaseModel):
+    kind: str | None = None
+    value: str | None = None
+
+
+class KbDocLinkScope(BaseModel):
+    id: int | None = None
+    label: str | None = None
+
+
+class KbDocLinkDocument(BaseModel):
+    """
+    The created link-only document row (the `_kb_docs_db.get_document` projection —
+    the same columns as GET /kb/documents/{id} WITHOUT `processing`). May be `{}` if
+    the row cannot be read back.
+
+    """
+
+    id: int | None = None
+    doc_code: str | None = None
+    title: str | None = None
+    status: str | None = None
+    effective_from: date_aliased | None = None
+    effective_to: date_aliased | None = None
+    object_key: str | None = None
+    mime_type: str | None = None
+    error_code: str | None = None
+    """
+    The link-only reason.
+    """
+    owner_contact: str | None = None
+    supersedes_id: int | None = None
+    version: int | None = None
+    provenance: str | None = None
+    allow_download: bool | None = None
+    external_url: str | None = None
+    category_id: int | None = None
+    category_slug: str | None = None
+    category_label: str | None = None
+    created_at: AwareDatetime | None = None
+    updated_at: AwareDatetime | None = None
+    collection_name: str | None = None
+    audience: list[KbDocLinkAudience] | None = None
+    scopes: list[KbDocLinkScope] | None = None
+    chunk_count: int | None = None
+
+
+class Mode2(StrEnum):
+    ingest = 'ingest'
+    link_only = 'link_only'
+
+
+class Status13(StrEnum):
+    processing = 'processing'
+    link_only = 'link_only'
+
+
+class Reason(Enum):
+    link_only_requested = 'link_only_requested'
+    link_fetch_unreachable = 'link_fetch_unreachable'
+    link_fetch_auth_required = 'link_fetch_auth_required'
+    link_fetch_redirected = 'link_fetch_redirected'
+    link_fetch_oversize = 'link_fetch_oversize'
+    link_fetch_not_a_document = 'link_fetch_not_a_document'
+    NoneType_None = None
+
+
+class KbDocLinkResult(BaseModel):
+    mode: Mode2
+    document_id: int | None
+    """
+    Null on the ingest branch (the row is created by the ingest activity).
+    """
+    job_id: str | None
+    """
+    Ingest job / Temporal workflow id (`kb-ingest-…`); null on link_only.
+    """
+    status: Status13
+    external_url: str
+    reason: Reason | None
+    reason_text: str | None
+    """
+    Vietnamese sentence to show beside a link-only row.
+    """
+    document: KbDocLinkDocument | None
+
+
+class Status14(StrEnum):
+    active = 'active'
+    archived = 'archived'
+
+
+class KbCategory(BaseModel):
+    id: int
+    tenant_id: str | None
+    """
+    Null for a SHARED (platform-seeded) row; otherwise the owning tenant.
+    """
+    slug: str
+    """
+    English ASCII kebab-case identifier.
+    """
+    label: str
+    ord: int
+    status: Status14
+    owner_contact: str | None
+    owner_department_slug: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class KbCategoryList(BaseModel):
+    categories: list[KbCategory]
+    count: int
+    statuses: list[str]
+    """
+    The `kb_category.status` vocabulary.
+    """
+
+
+class KbCategoryBody(BaseModel):
+    slug: Annotated[str, Field(max_length=80, min_length=1)]
+    """
+    English ASCII kebab-case (`^[a-z0-9]+(-[a-z0-9]+)*$` after trim+lowercase), else 422.
+    """
+    label: Annotated[str, Field(max_length=200, min_length=1)]
+    ord: Annotated[int | None, Field(ge=0, le=100000)] = 0
+    status: Annotated[str | None, Field(max_length=20)] = None
+    """
+    `active` | `archived`; null ⇒ `active`.
+    """
+    owner_contact: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Null leaves the stored value; `""` clears it.
+    """
+    owner_department_slug: Annotated[str | None, Field(max_length=80)] = None
+    """
+    Kebab-case department slug; null leaves it; `""` clears it.
+    """
+
+
+class KbCategoryPatch(BaseModel):
+    label: Annotated[str | None, Field(max_length=200)] = None
+    ord: Annotated[int | None, Field(ge=0, le=100000)] = None
+    status: Annotated[str | None, Field(max_length=20)] = None
+    """
+    `active` | `archived`.
+    """
+    owner_contact: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Null leaves it; `""` clears it.
+    """
+    owner_department_slug: Annotated[str | None, Field(max_length=80)] = None
+    """
+    Null leaves it; `""` clears it.
+    """
+
+
+class KbCategorySuggestBody(BaseModel):
+    title: Annotated[str | None, Field(max_length=500)] = ''
+    text: Annotated[str | None, Field(max_length=50000)] = ''
+    document_id: Annotated[int | None, Field(ge=1)] = None
+    """
+    Context only; never used to fetch text.
+    """
+
+
+class KbCategorySuggestion(BaseModel):
+    slug: str
+    """
+    One of this tenant's active category slugs.
+    """
+    reason: str
+    """
+    The model's own reason text, verbatim.
+    """
+    model: str
+    """
+    Model that produced the suggestion (audit).
+    """
+
+
+class KbCategorySuggestResult(BaseModel):
+    suggestion: KbCategorySuggestion | None
+
+
+class KbWorklistCounts(BaseModel):
+    counts: dict[str, int]
+    """
+    Tab id → count. Only tabs whose counter succeeded appear (`faq`, `unanswered`, `feedback`, `documents`, `quarantine`).
+    """
+
+
+class Status15(StrEnum):
+    quarantined = 'quarantined'
+
+
+class QuarantineReason(StrEnum):
+    duplicate_run = 'duplicate_run'
+    noise_token = 'noise_token'
+    cell_not_in_source = 'cell_not_in_source'
+    measure_not_numeric = 'measure_not_numeric'
+
+
+class KbTableQuarantined(BaseModel):
+    id: int
+    tenant_id: str
+    """
+    Owning tenant (may be an ancestor of the caller's tenant).
+    """
+    section_id: int | None
+    table_key: str
+    title: str
+    measure: str | None
+    unit: str | None
+    row_count: int
+    status: Status15
+    quarantine_reason: QuarantineReason
+    source_hash: str
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class KbTablePage(BaseModel):
+    items: list[KbTableQuarantined]
+    next_cursor: str | None
+    has_more: bool
+
+
+class KbShorthandStatus(StrEnum):
+    """
+    `kb_shorthand.status` (DDL CHECK): `active` applied · `proposed` waits for review · `rejected` sticks.
+    """
+
+    active = 'active'
+    proposed = 'proposed'
+    rejected = 'rejected'
+
+
+class KbShorthandKind(StrEnum):
+    """
+    `abbreviation` REPLACES the matched word; `synonym` is ADDED to the retrieval query (R-8).
+    """
+
+    abbreviation = 'abbreviation'
+    synonym = 'synonym'
+
+
+class KbShorthandSource(StrEnum):
+    """
+    Where the row came from.
+    """
+
+    seed = 'seed'
+    mined = 'mined'
+    admin = 'admin'
+
+
+class KbShorthandRow(BaseModel):
+    """
+    One `kb_shorthand` row as the store returns it (`_COLUMNS`). `tenant_id`
+    null = the SHARED seed dictionary; a concrete value is the caller's own
+    tenant row (echoed as-is).
+
+    """
+
+    id: int
+    tenant_id: str | None
+    term: str
+    """
+    Trimmed, lower-cased.
+    """
+    expansion: str
+    """
+    Empty for a mined abbreviation proposal.
+    """
+    kind: KbShorthandKind
+    status: KbShorthandStatus
+    source: KbShorthandSource
+    note: str
+    created_by: str
+    source_document_id: int | None
+    """
+    Document a synonym proposal was mined from.
+    """
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class KbShorthandItem(KbShorthandRow):
+    """
+    A dictionary row as the admin endpoints return it, plus `shared`.
+    """
+
+    shared: bool
+    """
+    True for a shared seed row (`tenant_id` null) — read-only here; PATCH answers 409.
+    """
+
+
+class KbShorthandList(BaseModel):
+    shorthand: list[KbShorthandItem]
+    count: int
+    """
+    Rows in this response (after `q`), not a table total.
+    """
+    statuses: list[KbShorthandStatus]
+    kinds: list[KbShorthandKind]
+
+
+class Status16(StrEnum):
+    """
+    Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
+    """
+
+    active = 'active'
+    proposed = 'proposed'
+    rejected = 'rejected'
+
+
+class Kind7(StrEnum):
+    """
+    Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
+    """
+
+    abbreviation = 'abbreviation'
+    synonym = 'synonym'
+
+
+class KbShorthandCreate(BaseModel):
+    term: Annotated[str, Field(max_length=64, min_length=1)]
+    """
+    Stored trimmed + lower-cased; blank after trim is 422.
+    """
+    expansion: Annotated[str | None, Field(max_length=200)] = ''
+    """
+    Required (non-empty) when `status` is `active`.
+    """
+    status: Status16 | None = 'active'
+    """
+    Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
+    """
+    kind: Kind7 | None = 'abbreviation'
+    """
+    Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
+    """
+    note: Annotated[str | None, Field(max_length=300)] = ''
+
+
+class Status17(Enum):
+    active = 'active'
+    proposed = 'proposed'
+    rejected = 'rejected'
+    NoneType_None = None
+
+
+class Kind8(Enum):
+    abbreviation = 'abbreviation'
+    synonym = 'synonym'
+    NoneType_None = None
+
+
+class KbShorthandPatch(BaseModel):
+    """
+    At least one field must be non-null (422 otherwise).
+    """
+
+    status: Status17 | None = None
+    expansion: Annotated[str | None, Field(max_length=200)] = None
+    """
+    Stored trimmed.
+    """
+    kind: Kind8 | None = None
+
+
+class KbShorthandMineRequest(BaseModel):
+    limit: Annotated[int | None, Field(ge=0, le=200)] = 0
+    """
+    Max proposals; 0 = 50.
+    """
+    lookback: Annotated[int | None, Field(ge=0, le=5000)] = 0
+    """
+    Refused questions scanned; 0 = 500.
+    """
+
+
+class KbShorthandMinedTerm(BaseModel):
+    id: int
+    term: str
+    hits: int
+    """
+    Refused questions the token appeared in.
+    """
+    example: str
+    """
+    A redacted example question (≤ 300 chars).
+    """
+
+
+class KbShorthandMineResult(BaseModel):
+    scanned: int
+    """
+    Refused questions read.
+    """
+    candidates: int
+    """
+    Unknown tokens found (before the keep-conflict filter).
+    """
+    proposed: list[KbShorthandMinedTerm]
+    """
+    Proposals that landed, frequency order.
+    """
+    reasons: list[str]
+    """
+    Refusal reasons the scan was restricted to; empty = every open refusal.
+    """
+
+
+class KbShorthandImportConflict(StrEnum):
+    """
+    Policy on `update` lines — `keep` leaves live expansions, `upsert` overwrites.
+    """
+
+    keep = 'keep'
+    upsert = 'upsert'
+
+
+class Conflict(StrEnum):
+    """
+    Trimmed; any other value is 422 `VALIDATION_ERROR`.
+    """
+
+    keep = 'keep'
+    upsert = 'upsert'
+
+
+class KbShorthandImportForm(BaseModel):
+    file: bytes
+    """
+    CSV/TSV/TXT or XLSX/XLSM/XLS, ≤ 2 MiB, ≤ 2000 data rows.
+    """
+    dry_run: bool | None = True
+    """
+    true = preview only, nothing written.
+    """
+    conflict: Conflict | None = 'keep'
+    """
+    Trimmed; any other value is 422 `VALIDATION_ERROR`.
+    """
+
+
+class Action(StrEnum):
+    new = 'new'
+    update = 'update'
+    duplicate = 'duplicate'
+    error = 'error'
+
+
+class KbShorthandImportRow(BaseModel):
+    line: int
+    """
+    Spreadsheet line number (header = 1).
+    """
+    term: str
+    expansion: str
+    kind: KbShorthandKind
+    note: str
+    action: Action
+    error: str | None
+    """
+    Reason when `action` is `error`.
+    """
+    current_expansion: str | None = None
+    """
+    Only on `update` lines — the live expansion that would be overwritten.
+    """
+    would_skip: bool | None = None
+    """
+    Only on `update` lines — true under `conflict=keep`.
+    """
+
+
+class KbShorthandImportSummary(BaseModel):
+    new: int
+    update: int
+    duplicate: int
+    error: int
+    total: int
+    conflict: KbShorthandImportConflict
+    would_write: int
+    would_skip: int
+
+
+class KbShorthandImportApplied(BaseModel):
+    written: int
+    """
+    Rows that landed.
+    """
+    overwritten: int
+    """
+    `update` rows this import actually changed.
+    """
+    skipped: int
+    """
+    Duplicates plus the update lines the policy kept.
+    """
+    errors: int
+    conflict: KbShorthandImportConflict
+
+
+class Columns(BaseModel):
+    """
+    Recognised field → original header text.
+    """
+
+    term: str
+    expansion: str | None = None
+    kind: str | None = None
+    scope: str | None = None
+    note: str | None = None
+
+
+class KbShorthandImportResult(BaseModel):
+    filename: str
+    """
+    Sanitised basename of the upload.
+    """
+    columns: Columns
+    """
+    Recognised field → original header text.
+    """
+    summary: KbShorthandImportSummary
+    rows: list[KbShorthandImportRow]
+    applied: KbShorthandImportApplied | None
+    """
+    Null on a dry run.
+    """
+    dry_run: bool
+
+
+class KbSynonymMineRequest(BaseModel):
+    document_id: Annotated[int | None, Field(ge=0)] = 0
+    """
+    0 = whole ready corpus; otherwise one document (tenant-checked in SQL).
+    """
+    limit: Annotated[int | None, Field(ge=0, le=50)] = 0
+    """
+    Max pairs admitted; 0 = 12.
+    """
+
+
+class Reason1(StrEnum):
+    already_in_dictionary = 'already_in_dictionary'
+
+
+class KbSynonymSkipped(BaseModel):
+    term: str
+    expansion: str
+    reason: Reason1
+
+
+class Scanned(BaseModel):
+    chunks: int
+    chars: int
+    documents: list[int]
+
+
+class Llm(BaseModel):
+    available: bool
+    model: str | None
+    reason: str | None
+    """
+    Why the model was not used (no corpus, model unavailable).
+    """
+
+
+class KbSynonymMineResult(BaseModel):
+    document_id: int | None
+    scanned: Scanned
+    proposed: list[KbShorthandRow]
+    """
+    Synonym rows that landed as `proposed` (no `shared` flag).
+    """
+    skipped: list[KbSynonymSkipped]
+    sample: list[KbShorthandRow]
+    """
+    Sample-set rows newly seeded this call (empty once seeded).
+    """
+    shorthand: KbShorthandMineResult
+    llm: Llm
+    admitted_pairs: int | None = None
+    """
+    Only when the model answered.
+    """
+    offered_pairs: int | None = None
+    """
+    Only when the model answered.
+    """
+
+
+class KbSourceKind(StrEnum):
+    upload = 'upload'
+    url = 'url'
+    connector = 'connector'
+
+
+class KbSourceStatus(StrEnum):
+    """
+    `archived` is the soft delete.
+    """
+
+    active = 'active'
+    paused = 'paused'
+    archived = 'archived'
+
+
+class KbSourceConfig(BaseModel):
+    """
+    Source config (JSONB). For `kind='connector'` it must satisfy the
+    declarative REST connector JSON Schema
+    (`services/runtime/knowledge/connectors/config_schema.py`
+    `CONNECTOR_CONFIG_SCHEMA`: required `base_url`, `list`, `mapping`,
+    `defaults`; `auth.kind` one of none/bearer/basic/api_key_header). On read,
+    `auth.credential_ref` (a vault KEY, never a secret) is merged back in from
+    its own column when set.
+
+    """
+
+
+class KbSource(BaseModel):
+    """
+    One `kb_source` row (`_SOURCE_COLS`). Echoes the caller's `tenant_id`.
+    """
+
+    id: int
+    tenant_id: str
+    name: str
+    kind: KbSourceKind
+    config: KbSourceConfig
+    credential_ref: str | None
+    """
+    Vault key of the stored credential; never the value.
+    """
+    schedule: str | None
+    """
+    Advisory text only — nothing fires it yet.
+    """
+    status: KbSourceStatus
+    collection_name: str
+    created_by: str
+    sync_cursor: str | None
+    """
+    Resume watermark for incremental listing.
+    """
+    last_synced_at: AwareDatetime | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class Status18(StrEnum):
+    running = 'running'
+    ok = 'ok'
+    partial = 'partial'
+    failed = 'failed'
+
+
+class Trigger(StrEnum):
+    manual = 'manual'
+    schedule = 'schedule'
+    webhook = 'webhook'
+
+
+class Counts(BaseModel):
+    """
+    Per-record outcome counts; empty until the run finishes.
+    """
+
+    new: int | None = None
+    updated: int | None = None
+    unchanged: int | None = None
+    archived: int | None = None
+    failed: int | None = None
+
+
+class Error1(BaseModel):
+    message: str | None = None
+
+
+class KbSourceSyncRun(BaseModel):
+    """
+    One `kb_sync_run` row (`_RUN_COLS`). Echoes the caller's `tenant_id`.
+    """
+
+    id: int
+    source_id: int
+    tenant_id: str
+    status: Status18
+    trigger: Trigger
+    workflow_id: str
+    since_cursor: str | None
+    next_cursor: str | None
+    counts: Counts
+    """
+    Per-record outcome counts; empty until the run finishes.
+    """
+    errors: list[Error1]
+    """
+    Up to 50 per-record / dispatch errors.
+    """
+    error_code: str | None
+    """
+    e.g. `ABANDONED`, `TEMPORAL_UNAVAILABLE`, `DISPATCH_FAILED`.
+    """
+    started_by: str
+    started_at: AwareDatetime
+    finished_at: AwareDatetime | None
+
+
+class KbSourceWithLastRun(KbSource):
+    last_run: KbSourceSyncRun | None
+    """
+    Most recent sync run, or null before the first sync.
+    """
+
+
+class TrustedHostsSource(StrEnum):
+    env = 'env'
+    default = 'default'
+
+
+class KbSourceList(BaseModel):
+    sources: list[KbSourceWithLastRun]
+    trusted_hosts_source: TrustedHostsSource
+
+
+class Kind9(StrEnum):
+    """
+    Checked by the store (422 `VALIDATION_ERROR` otherwise).
+    """
+
+    upload = 'upload'
+    url = 'url'
+    connector = 'connector'
+
+
+class KbSourceCreate(BaseModel):
+    name: Annotated[str, Field(max_length=200, min_length=1)]
+    """
+    Stored trimmed; unique per tenant (422 on a clash).
+    """
+    kind: Kind9 | None = 'connector'
+    """
+    Checked by the store (422 `VALIDATION_ERROR` otherwise).
+    """
+    config: dict[str, Any] | None = {}
+    """
+    See `KbSourceConfig`; validated only for `kind='connector'`.
+    """
+    collection_name: Annotated[str | None, Field(max_length=120)] = 'policy'
+    """
+    Empty = `policy`.
+    """
+    schedule: Annotated[str | None, Field(max_length=120)] = None
+    """
+    Advisory cron/period text; trimmed, empty = null.
+    """
+
+
+class Status19(Enum):
+    """
+    Checked by the store (422 `VALIDATION_ERROR` otherwise).
+    """
+
+    active = 'active'
+    paused = 'paused'
+    archived = 'archived'
+    NoneType_None = None
+
+
+class KbSourcePatch(BaseModel):
+    name: Annotated[str | None, Field(max_length=200)] = None
+    config: dict[str, Any] | None = None
+    """
+    Replaces the whole config; re-validated when the source is a connector.
+    """
+    collection_name: Annotated[str | None, Field(max_length=120)] = None
+    """
+    Empty = `policy`.
+    """
+    schedule: Annotated[str | None, Field(max_length=120)] = None
+    """
+    Empty string clears it.
+    """
+    status: Status19 | None = None
+    """
+    Checked by the store (422 `VALIDATION_ERROR` otherwise).
+    """
+    reset_cursor: bool | None = False
+    """
+    Drop the resume watermark so the next sync re-lists everything.
+    """
+
+
+class AuthKind(StrEnum):
+    """
+    Decides the vault secret kind; `none` or anything else is 422.
+    """
+
+    bearer = 'bearer'
+    api_key_header = 'api_key_header'
+    basic = 'basic'
+
+
+class KbSourceCredentialPut(BaseModel):
+    auth_kind: AuthKind
+    """
+    Decides the vault secret kind; `none` or anything else is 422.
+    """
+    secret: Annotated[SecretStr, Field(max_length=4096, min_length=1)]
+    """
+    The credential value. Write-only — stored encrypted, never logged or returned.
+    """
+
+
+class KbSourceCredentialRef(BaseModel):
+    source_id: int
+    credential_ref: str
+    """
+    Vault key now referenced by the source (`api_cred:<tenant>:kb_source.<id>:<kind>`) — not secret material.
+    """
+
+
+class KbSourceRunList(BaseModel):
+    runs: list[KbSourceSyncRun]
+    source_id: int
+
+
+class Status20(StrEnum):
+    running = 'running'
+
+
+class KbSourceSyncStarted(BaseModel):
+    run_id: int
+    workflow_id: str
+    """
+    `kb-sync-<source_id>-<run_id>`
+    """
+    status: Status20
+    source_id: int
+
+
+class KbSettingValue(RootModel[bool | int | float | str]):
+    root: bool | int | float | str
+    """
+    A setting value; the JSON type follows the setting's `kind`.
+    """
+
+
+class Kind10(StrEnum):
+    int = 'int'
+    float = 'float'
+    bool = 'bool'
+    enum = 'enum'
+    str = 'str'
+
+
+class Source2(StrEnum):
+    db = 'db'
+    env = 'env'
+    default = 'default'
+    invalid = 'invalid'
+
+
+class SeedSource(StrEnum):
+    env = 'env'
+    default = 'default'
+
+
+class KbSetting(BaseModel):
+    """
+    One KB setting as `kb_settings_store.describe` returns it.
+    """
+
+    key: str
+    env_key: str
+    """
+    The env var that seeds this setting.
+    """
+    group: str
+    """
+    Panel section (ingest, ocr, rerank, answer, retrieval).
+    """
+    kind: Kind10
+    value: KbSettingValue
+    source: Source2
+    seed_value: KbSettingValue
+    seed_source: SeedSource
+    read_only: bool
+    """
+    Deploy-time setting — shown
+    """
+    minimum: float | None
+    maximum: float | None
+    min_exclusive: bool
+    choices: list[str]
+    max_len: int | None
+    """
+    Set for `str` settings only.
+    """
+    unit: str
+    stored_raw: str | None
+    """
+    The unparseable stored text when `source` is `invalid`.
+    """
+    error: str | None
+
+
+class KbSettingList(BaseModel):
+    settings: list[KbSetting]
+
+
+class KbSettingWrite(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    value: KbSettingValue
+
+
 class Error(BaseModel):
     """
     The platform error envelope. Matches what the server actually emits
@@ -2080,6 +4763,13 @@ class Error(BaseModel):
         extra='forbid',
     )
     detail: str | list[FieldError]
+
+
+class KbErrorEnvelope(RootModel[Error | KbError]):
+    root: Error | KbError
+    """
+    Either the platform `Error` (RBAC 403, FastAPI 422 field list) or a KB code object.
+    """
 
 
 class ChatTurnRequest(BaseModel):
@@ -2109,6 +4799,58 @@ class ChatTurnRequest(BaseModel):
         ChatTextMessage | ChatChipMessage | ChatFormMessage | ChatConfirmMessage,
         Field(discriminator='kind'),
     ]
+
+
+class KbConversationDetail(BaseModel):
+    """
+    The conversation + ONE page of its messages (`_kb_chat_contract.conversation_detail`).
+    """
+
+    id: str
+    title: str
+    status: Status7
+    scope: KbChatScopeOption | None
+    """
+    The conversation's kept scope; null when none (or the scope row is gone).
+    """
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    messages: list[KbMessage]
+    """
+    Oldest-first inside the page.
+    """
+    older_cursor: str | None
+    """
+    Pass as `before` to read the page just before this one.
+    """
+    has_older: bool
+
+
+class KbMessageFeedbackRequest(BaseModel):
+    """
+    Body of `POST /kb/messages/{message_id}/feedback` (`FeedbackBody`).
+    """
+
+    value: Value
+    """
+    1 = 👍, -1 = 👎 (the model takes any int; the handler 422s the rest).
+    """
+    reason: KbFeedbackReason | None = None
+    """
+    Mandatory when `value` is -1.
+    """
+    note: Annotated[str | None, Field(max_length=1000)] = None
+
+
+class KbMessageFeedbackResult(BaseModel):
+    ok: Ok
+    message_id: str
+    value: Value1
+    reason: KbFeedbackReason | None
+    faq_retracted: bool
+    """
+    True when this vote withdrew the answering FAQ from T1.
+    """
 
 
 OrgChartNode.model_rebuild()

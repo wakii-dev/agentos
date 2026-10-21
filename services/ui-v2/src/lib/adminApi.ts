@@ -72,6 +72,8 @@ export interface TenantMeta {
   brand_color: string;
   timezone: string;
   status: string;
+  /** Chuỗi cha (kb-v2-port R-19): chuỗi con đọc được tài liệu kho văn bản của chuỗi cha. `null` = không có. */
+  parent_slug: string | null;
 }
 
 export interface CreateTenantBody {
@@ -82,7 +84,8 @@ export interface CreateTenantBody {
   brand_color?: string;
 }
 
-export type UpdateTenantBody = Partial<Omit<CreateTenantBody, "slug">> & { status?: string };
+/** `parent_slug: ""` = bỏ chuỗi cha. Server từ chối cha không tồn tại / chính nó / tạo vòng (422). */
+export type UpdateTenantBody = Partial<Omit<CreateTenantBody, "slug">> & { status?: string; parent_slug?: string };
 
 export interface Department {
   slug: string;
