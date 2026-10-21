@@ -68,3 +68,11 @@ Spec §Tasks T-19…T-26, §Design-12 AD-S4-1…8 + AD-S5-1, §Reviewer Log pass
 - kindnet DaemonSet patched (CPU limit removed, 256Mi) — also a bootstrap step now.
 - Local tenant `tool_calc_lane` + group `/chains/tool_calc_lane` exist in v3 local (AD-S4-2).
 - kind lock released.
+
+## Update 2026-10-22 — TD-0716 code, KB parked (B)
+- `434b60d`: KB-only switch `kb.answer.evidence_gate_decision` (KB settings store, DB SoT, env seed
+  `AGENTOS_KB_EVIDENCE_GATE_DECISION`, audited, default **off** like v2); global decision tier untouched. Unit 193 passed,
+  FE 980/980. TD-0716 = In-progress (golden re-measure pending). No kind run (lock not taken).
+- `f827def`, `f9e2cb0`: merged `origin/ci` (!11, !12, MCP). Conflicts unioned (tracker, TECHDEBT — no id collision,
+  guide, Makefile/e2e-local lanes, `_app_bootstrap` imports, `kbCardTypes.ts` +`reply`); MCP test fixture gained
+  `parent_slug`. contracts-check OK, guardrails 0 BLOCK, pytest quick 340 passed, FE 1020/1020. MR !13 = mergeable.
