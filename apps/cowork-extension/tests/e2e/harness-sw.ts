@@ -12,8 +12,10 @@
  * handoff) and this harness covers the half that **can** be automated: the real
  * CDP work inside a real browser.
  *
- * It imports the **production** modules unchanged — `replay`, `record`,
- * `attachTab`, `activeTabId` — and only exposes them on `globalThis` so the
+ * It imports the **production** modules unchanged — `replay`, `attachTab`,
+ * `activeTabId`, and the whole production service worker `src/sw.ts` (record
+ * lane: `record.start`/`record.stop` go through its real `handleHostMessage`,
+ * over a fake native port, see `fake-host-port.ts`) — and only exposes them on `globalThis` so the
  * Playwright driver can call them in the worker's own context. There is no
  * second implementation of replay here, and nothing in `src/` was modified to
  * make the test possible: the only difference from the shipped bundle is which
@@ -22,6 +24,10 @@
  * It is never part of `dist/` (`npm run build` only bundles `src/sw.ts`); it is
  * built into `tests/e2e/dist-harness/` by `build-harness.mjs`.
  */
+// Order matters: the fake port must be in place before `src/sw.ts` evaluates
+// its top-level `connectHost()`. ESM evaluates imports in source order.
+import { type FakeHost, fakeHost } from "./fake-host-port";
+import "../../src/sw";
 import { activeTabId, attachTab } from "../../src/cdp";
 import { chromeDownloadWatcher } from "../../src/downloads";
 import { replay } from "../../src/replay";
@@ -32,9 +38,37 @@ type Harness = {
   activeTab: () => Promise<number>;
   /** Every CDP method the session was asked to send, in order. */
   sent: string[];
+  /**
+   * The host side of the production service worker (`src/sw.ts`), for the
+   * record lane: frames in through the real `handleHostMessage`, frames out as
+   * the host would receive them.
+   */
+  host: FakeHost;
+  /**
+   * Tab ids THIS extension's debugger is attached to. `getTargets().attached`
+   * cannot say — it is true for any client, and Playwright is one on every
+   * page — so each tab is probed: attaching again fails with "already
+   * attached" only when this extension holds it; a probe that succeeds is
+   * undone at once (an explicit detach does not fire `onDetach`).
+   */
+  attachedTabs: () => Promise<number[]>;
+  /** Number of tabs open in the browser. */
+  tabCount: () => Promise<number>;
+  /** Whether a tab id still exists. */
+  tabAlive: (tabId: number) => Promise<boolean>;
+  /**
+   * Every `chrome.debugger.onDetach` Chrome fired, as `"<tabId> <reason>"` —
+   * observed next to the production listener, so the record lane can prove
+   * Chrome really cut the session (R7) rather than infer it.
+   */
+  detaches: string[];
 };
 
 const sent: string[] = [];
+const detaches: string[] = [];
+chrome.debugger.onDetach.addListener((source, reason) => {
+  detaches.push(`${source.tabId} ${reason}`);
+});
 
 const harness: Harness = {
   async replayOn(tabId, steps) {
@@ -69,6 +103,34 @@ const harness: Harness = {
   },
   activeTab: activeTabId,
   sent,
+  host: fakeHost,
+  async attachedTabs() {
+    const held: number[] = [];
+    for (const tab of await chrome.tabs.query({})) {
+      if (typeof tab.id !== "number") continue;
+      try {
+        await chrome.debugger.attach({ tabId: tab.id }, "1.3");
+        await chrome.debugger.detach({ tabId: tab.id });
+      } catch (error) {
+        if (/already attached/i.test(String((error as Error)?.message ?? error))) {
+          held.push(tab.id);
+        }
+      }
+    }
+    return held;
+  },
+  async tabCount() {
+    return (await chrome.tabs.query({})).length;
+  },
+  detaches,
+  async tabAlive(tabId) {
+    try {
+      await chrome.tabs.get(tabId);
+      return true;
+    } catch {
+      return false;
+    }
+  },
 };
 
 (globalThis as unknown as { __coworkHarness: Harness }).__coworkHarness = harness;

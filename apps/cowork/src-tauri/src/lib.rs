@@ -55,6 +55,7 @@ pub mod journal;
 pub mod keychain;
 pub mod native;
 pub mod policy;
+pub mod recording;
 pub mod runtime;
 pub mod supervisor;
 pub mod teach;

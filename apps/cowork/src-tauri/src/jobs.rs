@@ -85,6 +85,9 @@ pub mod payload {
     pub const UPLOAD: &str = "upload";
     /// Where to start recording (`record_web`).
     pub const START_URL: &str = "start_url";
+    /// `record.start` always records in a tab the extension opens (spec
+    /// `cowork-recording-reliability` R-1). Set by the host, never by the server.
+    pub const NEW_TAB: &str = "new_tab";
 }
 
 /// Failures of the runner. Each maps to a `degrade_reason` or an `error`.
@@ -401,8 +404,13 @@ pub enum ExtensionOutcome {
         download: Option<DownloadReport>,
     },
     /// A recording, in the canonical recorded-steps format.
+    ///
+    /// `notice` is set when the session ended early but the steps were kept
+    /// (`canceled_by_user`, `tab_closed` — spec `cowork-recording-reliability`
+    /// R-5), so the window can say why instead of a plain "đã dừng".
     Recorded {
         steps: serde_json::Value,
+        notice: Option<String>,
     },
     /// The page wants a human to sign in.
     LoginRequired {
@@ -459,6 +467,25 @@ pub fn read_download_report(value: &serde_json::Value) -> Result<DownloadReport,
     })
 }
 
+/// A recording's `notice`, passed through only when it is a **code**
+/// (`[a-z0-9_:]`, ≤ 64 chars). The window maps codes to its own copy; anything
+/// else — free text, a URL, a page title — must not ride into the UI, so it is
+/// dropped and logged rather than shown.
+pub fn read_notice_code(value: Option<&serde_json::Value>) -> Option<String> {
+    let raw = value?.as_str()?;
+    let is_code = !raw.is_empty()
+        && raw.len() <= 64
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == ':');
+    if is_code {
+        Some(raw.to_string())
+    } else {
+        crate::edge::observe("record_stop", "notice_dropped:not_a_code");
+        None
+    }
+}
+
 pub fn read_extension_outcome(
     body: &serde_json::Map<String, serde_json::Value>,
 ) -> ExtensionOutcome {
@@ -467,6 +494,7 @@ pub fn read_extension_outcome(
             if let Some(steps) = body.get(payload::STEPS) {
                 return ExtensionOutcome::Recorded {
                     steps: steps.clone(),
+                    notice: read_notice_code(body.get("notice")),
                 };
             }
             match body.get("download") {
@@ -1233,8 +1261,26 @@ mod tests {
             read_extension_outcome(&body(
                 serde_json::json!({ "status": "success", "steps": [{ "seq": 0, "action": "navigate" }] })
             )),
-            ExtensionOutcome::Recorded { .. }
+            ExtensionOutcome::Recorded { notice: None, .. }
         ));
+        // RED when `notice` is dropped again: a session Chrome ended early
+        // would read as a normal stop, and the person never learns why (R-5).
+        for code in ["canceled_by_user", "tab_closed"] {
+            assert_eq!(
+                read_extension_outcome(&body(serde_json::json!({
+                    "status": "success", "steps": [], "notice": code,
+                }))),
+                ExtensionOutcome::Recorded {
+                    steps: serde_json::json!([]),
+                    notice: Some(code.to_string()),
+                }
+            );
+        }
+        assert_eq!(
+            read_notice_code(Some(&serde_json::json!("Đăng nhập <b>x</b>"))),
+            None,
+            "only codes reach the window"
+        );
         assert_eq!(
             read_extension_outcome(&body(
                 serde_json::json!({ "status": "login_required", "system": "Thuế điện tử" })

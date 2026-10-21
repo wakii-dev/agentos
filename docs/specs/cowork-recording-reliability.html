@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork — ghi thao tác tin cậy</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork — ghi thao tác tin cậy (tab mới, cầu nối tự lành)</h1>
+  <div class="sub">Spec slug <code>cowork-recording-reliability</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-20 · Nhánh <code>feat/v3-device-real-machine-2</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-20</td><td>B chốt OQ-1: ô "Trang bắt đầu" giữ — điền thì tab mới mở thẳng địa chỉ đó.</td></tr>
+    <tr><td>2026-10-20</td><td>Tạo spec sau 5 lần vá cùng vùng ghi thao tác (D-14…D-17) trên máy Mac thật — dừng vá theo rules §13.3.6, đổi cách tiếp cận. Luồng người dùng do B chốt: "Bắt đầu ghi" ⇒ mở Chrome (nếu chưa) ⇒ tab mới ⇒ người dùng tự gõ địa chỉ ⇒ ghi từng bước. <span class="lock">B duyệt 2026-10-20</span></td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>KB-2/KB-3 (ghi thao tác trên cổng thật) chưa qua được dù đã vá 5 lần. Gom đủ mẫu lỗi (<code>docs/_handoff/device-real-machine-mac.md</code>) thì gốc nằm ở <b>thiết kế</b>, không ở từng dòng code:</p>
+    <table>
+      <tr><th>Nhóm</th><th>Triệu chứng đo được</th><th>Gốc (tầng)</th></tr>
+      <tr><td>G-1 Chọn tab mơ hồ</td><td><code>attach_failed: Cannot access a chrome:// URL</code>; ghi nhầm tab; người dùng không biết đang ghi ở đâu</td><td>extension <code>activeTabId()</code> = "tab đang chọn của cửa sổ Chrome dùng gần nhất" (<code>cdp.ts:184</code>) trong khi người dùng bấm nút ở <b>app khác</b> (Cowork) ⇒ tab gần như luôn sai</td></tr>
+      <tr><td>G-2 Cầu nối không tự lành</td><td>sau mỗi lần app khởi động lại: "chưa nối tiện ích", phải reload extension / kill native host</td><td>native host không thoát khi mất app; extension chỉ <code>connectNative</code> ở <code>onStartup/onInstalled</code> (<code>sw.ts:219</code>), không nối lại</td></tr>
+      <tr><td>G-3 Phiên bị Chrome cắt</td><td>thanh "đang gỡ lỗi" biến mất khi bấm đăng nhập; lý do chưa đo được</td><td>chưa rõ (<code>canceled_by_user</code> | <code>target_closed</code>) — có thể là hệ quả của G-1 (ghi vào tab không phải tab người dùng thao tác)</td></tr>
+      <tr><td>G-4 Không có E2E cho việc ghi</td><td>người dùng thành bộ test, mỗi vòng = build 10′ + Keychain + thao tác tay</td><td>lane <code>device_browser_e2e.sh</code> chỉ test <i>replay</i>, ghi rõ "không phủ chặng native messaging"</td></tr>
+    </table>
+    <p>Harness component: <b>Tool</b> (năng lực trên máy người dùng) + <b>Security</b> (không lưu mật khẩu/OTP) + <b>AgentOps</b> (log lý do). Không đụng LLM.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>"Bắt đầu ghi" luôn ghi trong <b>một tab mới</b> do Cowork mở; Chrome chưa chạy thì Cowork mở Chrome trước</td><td>Chrome tắt ⇒ bấm ⇒ Chrome mở + 1 tab mới được ghi; Chrome đang mở ⇒ chỉ thêm 1 tab mới, tab đó được đưa lên trước; không bao giờ gắn vào tab có sẵn</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Địa chỉ bắt đầu: ô "Trang bắt đầu" trong Cowork <b>có điền</b> ⇒ tab mới mở thẳng địa chỉ đó; <b>để trống</b> ⇒ tab mới trống, người dùng tự gõ địa chỉ. Cả hai đều là tab mới.</td><td>bản ghi bắt đầu bằng bước <code>navigate</code> tới địa chỉ đã điền hoặc đã gõ; <code>about:blank</code> không thành bước</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>App nói rõ đang ghi ở đâu</td><td>sau khi bắt đầu: "Đang ghi trong tab mới của Chrome — gõ địa chỉ trang cần làm"; mỗi bước ghi được tăng bộ đếm trên app</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>Cầu nối extension ↔ app tự lành</td><td>app khởi động lại / cài bản mới ⇒ trong ≤ 15 s app báo "đã nối tiện ích" mà không cần reload extension hay can thiệp tay</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td>Phiên bị Chrome cắt thì nói lý do, không mất các bước đã ghi</td><td>người dùng huỷ ⇒ dừng, báo "Anh chị đã huỷ ghi trên Chrome"; tab bị thay (<code>target_closed</code> mà tab vẫn còn) ⇒ tự gắn lại 1 lần và ghi tiếp; các bước trước đó được giữ</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td>Mật khẩu / OTP / captcha không bao giờ vào bản ghi (giữ nguyên bất biến hiện có)</td><td>ô nhạy cảm: <code>value: null, sensitive: true</code> — kiểm bằng E2E</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td>Lane E2E tự động cho <b>việc ghi</b> + chặng native messaging</td><td>một lệnh chạy được không cần người: ghi trên trang mẫu có đăng nhập + OTP giả ⇒ assert các bước + R-6; test cầu nối mô phỏng app khởi động lại ⇒ tự nối lại (R-4)</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng mới</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Cowork: Bắt đầu ghi</span><span class="d">Chrome chưa chạy ⇒ <code>open -a "Google Chrome"</code>; chờ cầu nối ≤ 15 s</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Extension: tab mới</span><span class="d"><code>tabs.create(about:blank)</code> + focus cửa sổ, gắn debugger vào ĐÚNG tab đó</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Tới trang cần làm</span><span class="d">địa chỉ đã điền trong Cowork, hoặc người dùng tự gõ; đăng nhập + OTP, làm như thường</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Ghi từng bước</span><span class="d"><code>record.event</code> ⇒ app đếm bước; ô nhạy cảm = null</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Dừng ghi ⇒ lưu</span><span class="d"><code>skill_recordings</code> (tạm, theo host cổng)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Thay đổi theo vùng (không trùng file ⇒ chạy song song)</h3>
+    <table>
+      <tr><th>Vùng</th><th>File</th><th>Việc</th></tr>
+      <tr><td>Extension</td><td><code>apps/cowork-extension/src/{sw,cdp,record}.ts</code></td><td><code>record.start</code> nhận <code>{new_tab: true, start_url?}</code> ⇒ <code>chrome.tabs.create</code> + <code>chrome.windows.update(focused)</code> + attach tab đó, trả <code>{status:"started", tab_id}</code>; bỏ <code>about:blank</code> khỏi bước; <code>onDetach</code>: <code>canceled_by_user</code> ⇒ dừng + lý do, <code>target_closed</code> mà tab còn ⇒ gắn lại 1 lần, giữ bước; port mất ⇒ nối lại có backoff 1 s → 30 s (G-2)</td></tr>
+      <tr><td>App (Rust)</td><td><code>apps/cowork/src-tauri/src/{ipc_device,native,bridge}.rs</code></td><td><code>record_start</code>: Chrome chưa chạy ⇒ mở (macOS <code>open -a</code>, qua <code>tauri_plugin_opener</code> nếu đủ) ⇒ chờ <code>bridge.is_connected()</code> ≤ 15 s ⇒ gửi <code>new_tab:true</code>; native host (chế độ relay) <b>thoát</b> khi socket tới app đóng (G-2); log <code>record_start/record_event/record_stop</code> có lý do</td></tr>
+      <tr><td>App (UI)</td><td><code>apps/cowork/src/ui/MachinePanel.tsx</code></td><td>câu hướng dẫn R-3 (điền ⇒ "Đã mở <i>địa chỉ</i> trong tab mới của Chrome"; trống ⇒ "… gõ địa chỉ trang cần làm") + bộ đếm bước</td></tr>
+      <tr><td>Test</td><td><code>apps/cowork-extension/tests/e2e/*</code>, <code>scripts/e2e/device_browser_e2e.sh</code>, <code>apps/cowork/src-tauri/tests/native_bridge.rs</code></td><td>kịch bản ghi trên portal mẫu (đăng nhập + OTP giả) trong Chrome for Testing; test relay thoát khi app tắt + extension tự nối lại</td></tr>
+    </table>
+    <p>Hợp đồng biên (cả hai phía sửa cùng lúc): <code>record.start</code> host→extension thêm <code>new_tab</code>; reply thêm <code>tab_id</code>; <code>record.done</code> thất bại có <code>reason</code> chuẩn (<code>canceled_by_user</code>, <code>tab_closed</code>, <code>attach_failed:*</code>). Kiểu thông điệp ở <code>apps/cowork-extension/src/native.ts</code> ↔ <code>apps/cowork/src-tauri/src/jobs.rs</code>.</p>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>API</th><th>Dùng</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td><code>chrome.tabs.create</code>, <code>chrome.windows.update</code>, <code>chrome.debugger.onDetach</code></td><td>MV3, Chrome ≥ 136 (manifest <code>minimum_chrome_version</code>)</td><td>debugger không gắn được <code>chrome://newtab</code> ⇒ dùng <code>about:blank</code></td><td><span class="tag">verify khi code (Context7 / docs Chrome)</span></td></tr>
+      <tr><td><code>runtime.connectNative</code> reconnect</td><td>MV3 service worker</td><td>port mở giữ SW sống; backoff bằng <code>setTimeout</code> trong SW</td><td><span class="tag">verify khi code</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1 ✅</td><td>Extension: tab mới + gắn đúng tab + bỏ <code>about:blank</code> + <code>onDetach</code> (huỷ/gắn lại) + nối lại cầu có backoff; vitest đỏ-khi-gỡ</td><td>M</td><td>—</td><td>✅</td></tr>
+    <tr><td>T-2 ✅</td><td>App Rust: mở Chrome khi chưa chạy, chờ cầu ≤ 15 s, <code>new_tab</code>, relay thoát khi mất app, log; cargo test đỏ-khi-gỡ</td><td>M</td><td>—</td><td>✅</td></tr>
+    <tr><td>T-3 ✅</td><td>App UI: câu hướng dẫn + đếm bước</td><td>M</td><td>T-2 (hợp đồng)</td><td>✅</td></tr>
+    <tr><td>T-4 ✅</td><td>Lane E2E ghi (Chrome for Testing + portal mẫu đăng nhập/OTP) + test cầu tự lành</td><td>M</td><td>T-1, T-2</td><td>✅</td></tr>
+    <tr><td>T-5 ✅</td><td>Build Cowork 1 lần + chạy lane tới xanh (không cần B)</td><td>M</td><td>T-1…T-4</td><td>✅</td></tr>
+    <tr><td>T-6 ✅</td><td>KB-2/KB-3 trên cổng thật cùng B (1 lần) + kiểm DB (bản ghi, R-6)</td><td>B + M</td><td>T-5</td><td>✅</td></tr>
+  </table><p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-1…R-3, R-5, R-6: lane E2E ghi — một lệnh, exit ≠ 0 khi trượt; assert bước đầu = navigate tới URL gõ, không có bước <code>about:blank</code>, ô mật khẩu/OTP <code>value:null</code>.</li>
+    <li>R-4: test Rust relay thoát khi socket app đóng + vitest extension tự nối lại; trên máy thật: cài bản mới ⇒ "đã nối tiện ích" ≤ 15 s không thao tác tay.</li>
+    <li>R-5: vitest giả lập <code>onDetach(canceled_by_user|target_closed)</code>.</li>
+    <li>T-6: <code>select id, source_key, version, jsonb_array_length(recorded_steps) from skill_recordings order by created_at desc limit 1</code> + kiểm từng bước nhạy cảm.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Giữ ô "Trang bắt đầu" hay bỏ?</td><td><b>B chốt: giữ</b> — điền ⇒ tab mới mở thẳng địa chỉ đó; trống ⇒ tab mới trống để tự gõ</td><td>2026-10-20</td></tr>
+    <tr><td>OQ-2</td><td>Mở Chrome trên Windows (máy Windows cùng mạng) làm luôn trong spec này hay để lát Windows?</td><td>đề nghị: làm cùng lúc test Windows</td><td>—</td></tr>
+    <tr><td>OQ-3</td><td>Nhiều profile Chrome: mở tab ở profile có cài extension (mặc định Chrome chọn profile dùng gần nhất)</td><td>đề nghị: dùng mặc định, ghi rõ trong hướng dẫn</td><td>—</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/_handoff/device-real-machine-mac.md</code> (D-1…D-17, KB-1…KB-6)</li>
+    <li><code>docs/_handoff/cowork-real-machine-checklist.md</code> · <code>apps/cowork-extension/README.md</code></li>
+    <li><code>docs/specs/v3-device-execution.html</code> (DE-3 ghi thao tác) · rules §0, §13.3</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-10-20</h3><p>Kết quả: lane <code>device_browser_e2e.sh</code> 60/60 (replay 17, record 43: R1–R9); extension vitest 136; Cowork Rust 284+18+8; UI 91. Cổng thuế thật <code>rec_ec45ff999e0f</code> 37 bước ✅. Lỗi tìm thêm trong lúc chạy: G-3 thật là extension khác chèn iframe ⇒ <code>target_closed</code> (sửa: gắn lại 6 lần/~8 s, tối đa 20 lần/phiên); F-1 captcha bị lưu do 2 ô trùng id ⇒ <code>labelsOf</code> tìm <code>label[for]</code> gần nhất; F-2 mốc đăng nhập đặt sau lần gửi thành công (tín hiệu <code>secrets_gone</code>). Còn mở: bước click trên trang trắng trước điều hướng (P3).</p>
+    <h3>Pass 0 — 2026-10-20</h3><p>B (KhoiPD) duyệt qua <code>approve spec cowork-recording-reliability</code>. OQ-1 B chốt (giữ ô Trang bắt đầu, tab mới). OQ-2/OQ-3 theo đề nghị. Ủy quyền chạy autonomous theo DAG.</p></section>
+</div>
+</body>
+</html>

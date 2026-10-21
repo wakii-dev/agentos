@@ -91,6 +91,8 @@ pub struct DeviceRuntime {
     /// "chưa liên kết", which is equally true.
     revoked: Mutex<Option<String>>,
     bridge: std::sync::Arc<crate::bridge::ExtensionBridge>,
+    /// Steps of the recording in progress, for the window's counter.
+    record_progress: std::sync::Arc<crate::recording::RecordProgress>,
 }
 
 impl DeviceRuntime {
@@ -106,6 +108,7 @@ impl DeviceRuntime {
             last_error: Mutex::new(None),
             revoked: Mutex::new(None),
             bridge: std::sync::Arc::new(crate::bridge::ExtensionBridge::new()),
+            record_progress: std::sync::Arc::default(),
         }
     }
 
@@ -120,6 +123,10 @@ impl DeviceRuntime {
 
     pub fn bridge(&self) -> std::sync::Arc<crate::bridge::ExtensionBridge> {
         self.bridge.clone()
+    }
+
+    pub fn record_progress(&self) -> std::sync::Arc<crate::recording::RecordProgress> {
+        self.record_progress.clone()
     }
 
     /// This machine's signing key, minting one on first use.
@@ -556,7 +563,7 @@ async fn run_browser_job(
             notice: None,
             recording: None,
         },
-        ExtensionOutcome::Recorded { steps } => {
+        ExtensionOutcome::Recorded { steps, .. } => {
             // `record_web` IS an artifact kind server-side
             // (`activities/edge_dispatch.py::ARTIFACT_KINDS`): the server minted
             // an object key, signed a PUT for it, and `_terminal_outputs` holds

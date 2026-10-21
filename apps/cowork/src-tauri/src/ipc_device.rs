@@ -248,7 +248,51 @@ pub async fn record_save(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_refused_record_start_is_an_error_not_a_recording() {
+        assert!(super::record_start_outcome(Some("started"), None).is_ok());
+        let refused =
+            super::record_start_outcome(Some("failed"), Some("no_active_tab")).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "invalid_request:record_failed:no_active_tab"
+        );
+        assert!(
+            super::record_start_outcome(None, None).is_err(),
+            "no status is not a start"
+        );
+    }
+
     use super::*;
+
+    #[test]
+    fn record_start_always_asks_for_a_new_tab() {
+        // RED when `new_tab` is dropped: the extension falls back to "the
+        // active tab of the last-focused window" (G-1) — usually a chrome://
+        // page or the wrong tab entirely.
+        let blank = record_start_body(None);
+        assert_eq!(blank.get("new_tab"), Some(&serde_json::json!(true)));
+        assert!(!blank.contains_key("start_url"), "blank ⇒ an empty new tab");
+        let with_url = record_start_body(Some("https://hoadondientu.gdt.gov.vn/".into()));
+        assert_eq!(with_url.get("new_tab"), Some(&serde_json::json!(true)));
+        assert_eq!(
+            with_url.get("start_url"),
+            Some(&serde_json::json!("https://hoadondientu.gdt.gov.vn/"))
+        );
+    }
+
+    #[test]
+    fn an_early_ended_recording_tells_the_window_why() {
+        // UI contract: `notice` only when there is one; today's shape otherwise.
+        assert_eq!(
+            record_stop_success(serde_json::json!([]), None),
+            serde_json::json!({ "status": "success", "steps": [] })
+        );
+        assert_eq!(
+            record_stop_success(serde_json::json!([]), Some("tab_closed".into())),
+            serde_json::json!({ "status": "success", "steps": [], "notice": "tab_closed" })
+        );
+    }
 
     #[test]
     fn a_recording_may_start_on_the_page_the_person_is_already_looking_at() {
@@ -314,19 +358,69 @@ pub async fn record_start(
     start_url: Option<String>,
 ) -> Result<serde_json::Value, IpcError> {
     let start_url = validate_start_url(start_url.as_deref())?;
+    let bridge = state.device().bridge();
+    // Chrome not running (or its extension not yet connected) ⇒ open it and
+    // wait for the bridge, instead of "chưa nối tiện ích" (spec
+    // `cowork-recording-reliability` R-1/R-4).
+    crate::recording::ensure_extension_connected(
+        || bridge.is_connected(),
+        crate::recording::launch_chrome,
+        crate::recording::EXTENSION_WAIT,
+        crate::recording::EXTENSION_POLL,
+    )
+    .await?;
+    state.device().record_progress().reset();
+    let frame = bridge
+        .request("record.start", record_start_body(start_url))
+        .await?;
+    record_start_outcome(frame.str_field("status"), frame.str_field("reason"))?;
+    Ok(serde_json::json!({
+        "status": "started",
+        "recording": frame.get("recording_id"),
+        "tab_id": frame.get("tab_id"),
+        "url": frame.get("url"),
+    }))
+}
+
+/// The `record.start` body: always a NEW tab (the extension used to attach to
+/// "the active tab of the last-focused window", which is almost never the tab
+/// the person meant — G-1), opened at `start_url` when one was given.
+pub fn record_start_body(start_url: Option<String>) -> serde_json::Map<String, serde_json::Value> {
     let mut body = serde_json::Map::new();
+    body.insert(jobs::payload::NEW_TAB.into(), serde_json::json!(true));
     if let Some(url) = start_url {
         body.insert(jobs::payload::START_URL.into(), serde_json::json!(url));
     }
-    let frame = state
-        .device()
-        .bridge()
-        .request("record.start", body)
-        .await?;
-    Ok(serde_json::json!({
-        "status": frame.str_field("status").unwrap_or("started"),
-        "recording": frame.get("recording_id"),
-    }))
+    body
+}
+
+/// Only an explicit `started` from the extension means a tab is being recorded.
+/// A `failed` (busy, `no_active_tab`, a debugger the page refused) or a reply
+/// with no status is an error the person must see — the window used to treat
+/// any reply as "recording", so a refused start left the button red with
+/// nothing happening in Chrome.
+pub fn record_start_outcome(status: Option<&str>, reason: Option<&str>) -> Result<(), IpcError> {
+    crate::edge::observe(
+        "record_start",
+        &format!("{}:{}", status.unwrap_or("-"), reason.unwrap_or("-")),
+    );
+    match status {
+        Some("started") => Ok(()),
+        _ => Err(IpcError::InvalidRequest(format!(
+            "record_failed:{}",
+            reason.unwrap_or(status.unwrap_or("no_status"))
+        ))),
+    }
+}
+
+/// The `record_stop` success reply: `{status, steps}`, plus `notice` (a code)
+/// when the session ended early but the steps were kept.
+pub fn record_stop_success(steps: serde_json::Value, notice: Option<String>) -> serde_json::Value {
+    let mut reply = serde_json::json!({ "status": "success", "steps": steps });
+    if let Some(code) = notice {
+        reply["notice"] = serde_json::json!(code);
+    }
+    reply
 }
 
 /// Validates the optional start URL, normalising blank to "no URL".
@@ -363,15 +457,23 @@ pub async fn record_stop(
         .request("record.stop", serde_json::Map::new())
         .await?;
     match jobs::read_extension_outcome(&frame.body) {
-        jobs::ExtensionOutcome::Recorded { steps } => Ok(serde_json::json!({
-            "status": "success",
-            "steps": steps,
-        })),
+        jobs::ExtensionOutcome::Recorded { steps, notice } => {
+            let count = steps.as_array().map_or(0, Vec::len);
+            crate::edge::observe(
+                "record_stop",
+                &format!(
+                    "success:steps={count}:notice={}",
+                    notice.as_deref().unwrap_or("-")
+                ),
+            );
+            Ok(record_stop_success(steps, notice))
+        }
         jobs::ExtensionOutcome::LoginRequired { system } => Ok(serde_json::json!({
             "status": "login_required",
             "notice": jobs::login_notice(system.as_deref()),
         })),
         jobs::ExtensionOutcome::Failed { reason } => {
+            crate::edge::observe("record_stop", &format!("failed:{reason}"));
             Err(IpcError::InvalidRequest(format!("record_failed:{reason}")))
         }
         // A recording that comes back with no steps is a failure, not an empty

@@ -327,12 +327,23 @@ pub async fn run_bridge(_origin: &str) -> Result<(), NativeError> {
 ///
 /// The origin is checked inside [`run_bridge`], before any socket is touched, so
 /// an unpinned extension never reaches the app.
+///
+/// **The runtime is shut down in the background, never dropped.** tokio's stdin
+/// is a blocking read on a helper thread that cannot be cancelled, and Chrome
+/// keeps the host's stdin open for as long as the extension's port lives. A
+/// normal drop waits for that read, so the relay used to outlive the app it
+/// relayed to — Chrome's port stayed "connected" to nobody and the extension
+/// never reconnected to the restarted app (G-2, spec
+/// `cowork-recording-reliability`). Exiting here closes the port, which is what
+/// lets the extension's reconnect run.
 pub fn serve_native_host(origin: &str) -> Result<(), NativeError> {
-    tokio::runtime::Builder::new_current_thread()
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|err| NativeError::Transport(err.kind().to_string()))?
-        .block_on(run_bridge(origin))
+        .map_err(|err| NativeError::Transport(err.kind().to_string()))?;
+    let outcome = runtime.block_on(run_bridge(origin));
+    runtime.shutdown_background();
+    outcome
 }
 
 #[cfg(test)]
