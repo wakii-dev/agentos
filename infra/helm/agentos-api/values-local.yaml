@@ -118,11 +118,10 @@ env:
   # ── LLM tiers → self-hosted open-weight models (ADR-0057) ──────────────────
   # Endpoint = FPT Cloud AI Marketplace (B 2026-10-15), reached over the public
   # internet via the networkPolicy.extraEgress rule at the bottom of this file.
-  # NOTE (TD-0421, no longer a blocker here): infra/kind/host-ollama.yaml — the
-  # selector-less Service that reaches a developer's local ollama — still hardcodes
-  # `namespace: ho-agentops` (v2), so its DNS name does not resolve on this cluster.
-  # That only matters if you point a tier back at host-ollama; while the tiers below
-  # name mkp-api.fptcloud.com, nothing in this overlay depends on it.
+  # NOTE: infra/kind/host-ollama.yaml (the selector-less Service that reaches a
+  # developer's local ollama) lives in `namespace: agentos` (TD-0455), i.e.
+  # http://host-ollama.agentos.svc.cluster.local:11434/v1 — only relevant if you point
+  # a tier back at local ollama; the tiers below name mkp-api.fptcloud.com.
   LLM_PROVIDER_LIGHT: "openai_compat"
   LLM_BASE_URL_LIGHT: "https://mkp-api.fptcloud.com/v1"
   LLM_MODEL_LIGHT: "gemma-4-26B-A4B-it"

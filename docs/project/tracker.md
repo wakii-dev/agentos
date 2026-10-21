@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **S2 infra**: creds CI đổi tên (TD-0434), nâng pgvector (TD-0257 — kind cần rebuild), dọn rule FE v1 | secret-scan BLOCK 0 |
 | 2026-10-21 | **S2 apps**: Cowork/extension/gateway — sửa tiếp theo đợt S2-6E | cargo + vitest extension xanh |
 | 2026-10-21 | **S2 FE**: quyền + xác nhận màn nhân viên số, bảng Kích hoạt dùng teachReducer, định dạng lỗi chung | vitest 632 · check:fe |
 | 2026-10-21 | **S2 test**: harness (clone riêng + dọn clone sót), test lệch neo lại theo code, test mới cho từng bản sửa | — |

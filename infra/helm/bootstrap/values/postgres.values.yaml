@@ -3,7 +3,7 @@
 # ADR-0069 §1: v3 shares NO database with AgentOps v2. v2 keeps its PG in
 # ho-agentops-infra on its own cluster; this one only ever holds AgentOS data.
 #
-# Image = Bitnami PG 16.4 + pgvector v0.8.2, built locally from
+# Image = Bitnami PG 16.4 + pgvector v0.8.7, built locally from
 # infra/postgres/pgvector.Dockerfile and `kind load`ed by install-all.sh
 # (never published, hence pullPolicy IfNotPresent + allowInsecureImages).
 global:
@@ -17,7 +17,7 @@ global:
 image:
   registry: docker.io
   repository: agentos/postgresql-pgvector
-  tag: 16.4-pgvector0.8.2
+  tag: 16.4-pgvector0.8.7
   pullPolicy: IfNotPresent
 auth:
   # LOCAL DEV credentials only (whitelisted dev-cred pair, never a real secret).

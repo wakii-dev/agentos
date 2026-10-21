@@ -48,11 +48,17 @@ Muốn mở bằng browser thì tự thêm `127.0.0.1 agentos.test` vào `/etc/h
 **https://agentos.test:8443** (chứng chỉ tự ký → bấm chấp nhận).
 
 > `/api/metrics` and `/bff/metrics` return **403 at the ingress** by design — metrics
-> are unauthenticated for in-cluster scrapers only. The realm `agentos` ships **no seed
-> users** (identity comes from the v2→v3 ETL, ADR-0069 §4), so there is no demo login yet.
+> are unauthenticated for in-cluster scrapers only. The realm `agentos` itself ships **no
+> seed users** (it is also the prod artifact; real identity comes from the v2→v3 ETL,
+> ADR-0069 §4). For a local demo login run `python3 infra/keycloak/seed-local-users.py --apply`
+> (7 synthetic users), then `.venv/bin/python scripts/demo/seed_v3_demo.py` for demo data —
+> accounts + walkthrough: `docs/demo/agentos-v3-local-demo.html`.
 >
 > `/api/metrics` và `/bff/metrics` **403 ở ingress** (có chủ đích). Realm `agentos`
-> **chưa có user mẫu** — danh tính đến từ ETL v2→v3 (ADR-0069 §4).
+> tự nó **không ship user mẫu** (cũng là artifact prod; danh tính thật đến từ ETL v2→v3,
+> ADR-0069 §4). Muốn đăng nhập demo local: chạy `python3 infra/keycloak/seed-local-users.py --apply`
+> (7 user tổng hợp) rồi `.venv/bin/python scripts/demo/seed_v3_demo.py` — tài khoản + kịch bản:
+> `docs/demo/agentos-v3-local-demo.html`.
 
 ### Lighter loop (no kind) · Vòng lặp nhẹ (không kind)
 
@@ -90,6 +96,11 @@ nếu cluster/namespace/context có chữ `agentops` — không bao giờ chạm
 kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432 &
 AGENTOPS_TEST_PG_URL=postgresql://agentos:agentos@127.0.0.1:5433/agentos \
   .venv/bin/python -m pytest services -x -ra
+# Full suite → go through the kubectl port-forward above. The local `agentos-test-pg`
+# container's published port (127.0.0.1:5434) is for single-file / chunked runs only:
+# a full run through it gets thousands of phantom `server closed the connection
+# unexpectedly` errors from the Docker publish path (TD-0435), not real failures.
+# Bộ đầy đủ → qua port-forward ở trên; cổng 5434 chỉ cho chạy từng file / chia chunk.
 
 cd services/ui-v2 && npm run check:fe && npm run test   # portal: lint + types + vitest
 cd services/bff   && npm run check                      # BFF: tsc + eslint + vitest

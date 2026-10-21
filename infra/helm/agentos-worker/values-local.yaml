@@ -83,9 +83,9 @@ env:
   # worker runs the same conversational surfaces, so a tier that is warm for the
   # api but cold for the worker reproduces the cold-start fail-closed bug on
   # worker-driven turns.
-  # ⚠ Same note as the api overlay: infra/kind/host-ollama.yaml still hardcodes
-  # `namespace: ho-agentops` (TD-0421), which is irrelevant while these tiers name
-  # mkp-api.fptcloud.com — it only matters if a tier is pointed back at local ollama.
+  # Same note as the api overlay: infra/kind/host-ollama.yaml lives in
+  # `namespace: agentos` (TD-0455) — only relevant if a tier is pointed back at local
+  # ollama; these tiers name mkp-api.fptcloud.com.
   LLM_PROVIDER_LIGHT: "openai_compat"
   LLM_BASE_URL_LIGHT: "https://mkp-api.fptcloud.com/v1"
   LLM_MODEL_LIGHT: "gemma-4-26B-A4B-it"

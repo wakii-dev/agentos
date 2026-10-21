@@ -13,7 +13,7 @@ export const options = {
   },
 };
 
-const BASE_URL = __ENV.K6_BASE_URL || 'https://agentops.test';
+const BASE_URL = __ENV.K6_BASE_URL || 'https://agentos.test:8443';
 
 // This is an UNAUTHENTICATED availability+latency gate: it sends no bearer token,
 // so authenticated endpoints (/api/workflows, /api/runs) correctly answer 401.

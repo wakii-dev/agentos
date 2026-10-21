@@ -27,7 +27,10 @@ INFRA_NS="agentos-infra"
 APP_NS="agentos"
 INGRESS_NS="ingress-nginx"
 POSTGRES_CHART_VERSION="18.6.6"
-PGVECTOR_IMAGE="agentos/postgresql-pgvector:16.4-pgvector0.8.2"
+# Single pgvector version for the build arg AND the tag (must equal the Dockerfile
+# ARG + the chart tag in values/postgres.values.yaml — test_pgvector_version_pin.py).
+PGVECTOR_VERSION="0.8.7"
+PGVECTOR_IMAGE="agentos/postgresql-pgvector:16.4-pgvector${PGVECTOR_VERSION}"
 KC_REALM="agentos"
 APP_SERVICES="api ui-v2 worker bff edge-gateway"
 
@@ -163,6 +166,7 @@ kc create configmap keycloak-realm \
 say "Build + load $PGVECTOR_IMAGE"
 if ! docker image inspect "$PGVECTOR_IMAGE" >/dev/null 2>&1; then
   DOCKER_BUILDKIT=1 docker build -t "$PGVECTOR_IMAGE" \
+    --build-arg "PGVECTOR_VERSION=v${PGVECTOR_VERSION}" \
     -f "$REPO_ROOT/infra/postgres/pgvector.Dockerfile" "$REPO_ROOT/infra/postgres"
 fi
 kind load docker-image "$PGVECTOR_IMAGE" --name "$CLUSTER_NAME"
@@ -177,6 +181,10 @@ hlm upgrade --install postgres bitnami/postgresql \
 say "Enable pgvector extension in the agentos DB"
 kc exec -n "$INFRA_NS" postgres-postgresql-0 -- env PGPASSWORD=postgres \
   psql -U postgres -d agentos -v ON_ERROR_STOP=1 -tAc "CREATE EXTENSION IF NOT EXISTS vector;"
+# An existing DB keeps the OLD extension version after an image bump until it is
+# updated explicitly; idempotent (a no-op when already at the image's version).
+kc exec -n "$INFRA_NS" postgres-postgresql-0 -- env PGPASSWORD=postgres \
+  psql -U postgres -d agentos -v ON_ERROR_STOP=1 -tAc "ALTER EXTENSION vector UPDATE;"
 
 # The core migration wants to create two NOLOGIN roles (domain_reader /
 # domain_writer) for DB-level domain isolation. The app role cannot: only a role

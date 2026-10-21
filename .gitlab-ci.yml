@@ -92,12 +92,12 @@ assurance-bootstrap:
     - name: pgvector/pgvector:pg16
       alias: postgres
   variables:
-    POSTGRES_USER: agentops
-    POSTGRES_PASSWORD: agentops
-    POSTGRES_DB: agentops_test
+    POSTGRES_USER: agentos
+    POSTGRES_PASSWORD: agentos
+    POSTGRES_DB: agentos_test
     # Base DSN; the conftest clones a migrate-once template per worker/test off it.
     # POSTGRES_USER is a superuser so CREATE DATABASE + CREATE EXTENSION work.
-    AGENTOPS_TEST_PG_URL: "postgresql://agentops:agentops@postgres:5432/agentops_test"
+    AGENTOPS_TEST_PG_URL: "postgresql://agentos:agentos@postgres:5432/agentos_test"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Phase 4A Postgres contract tests (ACR1–ACR8)
@@ -113,7 +113,7 @@ phase4-postgres-contract:
   variables:
     # The phase4 contract test reads AGENTOS_TEST_DB_URL; .pg-test also provides
     # AGENTOPS_TEST_PG_URL (required by the conftest import) + the pgvector service.
-    AGENTOS_TEST_DB_URL: "postgresql://agentops:agentops@postgres:5432/agentops_test"
+    AGENTOS_TEST_DB_URL: "postgresql://agentos:agentos@postgres:5432/agentos_test"
   before_script:
     - pip install --no-cache-dir psycopg[binary]>=3.2 pytest pytest-rerunfailures pydantic pydantic-settings
     - pip install --no-cache-dir -e . 2>/dev/null || pip install --no-cache-dir -r services/requirements.txt 2>/dev/null || true
@@ -183,7 +183,7 @@ temporal-cancel-e2e:
     # user:pass — DRY (single source) and the throwaway CI creds never appear as a
     # literal in the file.
     AGENTOS_DB_URL: "postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@postgres:5432/$POSTGRES_DB"
-    # PG-only conftest requires AGENTOPS_TEST_PG_URL at import. The agentops test
+    # PG-only conftest requires AGENTOPS_TEST_PG_URL at import. The test
     # clones are created on the SAME postgres service (temporal is a superuser, so
     # CREATE DATABASE + CREATE EXTENSION work); they are separate DBs from Temporal's.
     # Reuse the service creds via interpolation (DRY; no literal user:pass in the file).

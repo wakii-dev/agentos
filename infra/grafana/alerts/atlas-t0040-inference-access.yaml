@@ -1,7 +1,10 @@
 # ATLAS Detection Rule: AML.T0040 — ML Model Inference API Access
 title: ATLAS T0040 - Unauthorized Model API Access
 id: atlas-t0040-inference-access
-status: production
+# status: draft (TD-0402, 2026-10-20) — no code in services/ or apps/ emits the event_type(s)
+# this rule selects (git grep -F <event_type> = 0 hits), so it can never fire. Promote back
+# to `production` only together with the emitter + a test that asserts the event shape.
+status: draft
 level: high
 description: Detects unauthorized or anomalous model inference API access patterns
 references:

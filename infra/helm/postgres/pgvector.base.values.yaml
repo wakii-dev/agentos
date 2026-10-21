@@ -7,7 +7,7 @@
 #     -f infra/helm/postgres/pgvector.base.values.yaml \
 #     -f infra/helm/postgres/values-<env>.yaml
 #
-# The image = Bitnami PG 16.4 + pgvector v0.8.2, built from
+# The image = Bitnami PG 16.4 + pgvector v0.8.7, built from
 # infra/postgres/pgvector.Dockerfile. Push it to the env's registry (the overlay
 # sets image.registry) and pin by @sha256 digest in production.
 #
@@ -19,7 +19,7 @@
 image:
   # registry is set per-env in the overlay (matches that env's app-image registry)
   repository: agentos/postgresql-pgvector
-  tag: "16.4-pgvector0.8.2"   # prod: pin by @sha256 digest
+  tag: "16.4-pgvector0.8.7"   # prod: pin by @sha256 digest
   pullPolicy: IfNotPresent
 
 auth:
