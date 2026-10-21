@@ -35,6 +35,7 @@ const ROWS: KbSetting[] = [
     min_exclusive: true, source: "db", seed_value: 0.85 }),
   row({ key: "kb.ocr.max_pages", kind: "int", group: "ocr", value: 30, minimum: 1, maximum: 500,
     source: "invalid", stored_raw: "9999", error: "must be <= 500" }),
+  row({ key: "kb.answer.evidence_gate_decision", kind: "bool", group: "answer", value: false }),
 ];
 
 function renderPanel() {
@@ -64,6 +65,12 @@ describe("KbSettingsPanel", () => {
     expect(screen.getByText("http://rerank:8000/v1")).toBeTruthy();
     expect(screen.getByText("Đổi khi triển khai")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Lưu Endpoint xếp hạng lại" })).toBeNull();
+  });
+
+  it("công tắc model quyết định ở cổng bằng chứng có nhãn tiếng Việt, mặc định tắt (TD-0716)", async () => {
+    renderPanel();
+    expect(await screen.findByText("Dùng model quyết định ở cổng bằng chứng")).toBeTruthy();
+    expect(screen.queryByText("kb.answer.evidence_gate_decision")).toBeNull();
   });
 
   it("lưu số gửi number, không gửi chuỗi", async () => {

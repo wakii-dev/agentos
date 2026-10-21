@@ -31,6 +31,7 @@ _EDITABLE = {
     "kb.ocr.enabled", "kb.ocr.dpi", "kb.ocr.max_pages", "kb.ocr.jpeg_quality",
     "kb.rerank.backend", "kb.rerank.model", "kb.rerank.top_k", "kb.rerank.timeout_s",
     "kb.rerank.max_doc_chars", "kb.answer.condition_audit",
+    "kb.answer.evidence_gate_decision",
 }
 _READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
 
@@ -208,3 +209,33 @@ class TestAdminApi:
                        headers=_hdr(_ADMIN))
         assert r.status_code == 200, r.text
         assert kbs.effective("kb.rerank.backend", get_store()) == "vllm"
+
+
+class TestEvidenceGateDecisionSwitch:
+    """TD-0716: the KB switch for the evidence gate's decision path — default OFF
+    (= v2), editable, audited, and independent of the global decision tier."""
+
+    def test_get_lists_it_default_off_even_with_the_global_tier_on(
+            self, client, monkeypatch):
+        monkeypatch.setenv("LLM_DECISION_ENABLED", "1")
+        row = _row(client, "kb.answer.evidence_gate_decision")
+        assert (row["kind"], row["group"], row["read_only"]) == ("bool", "answer", False)
+        assert (row["value"], row["source"]) == (False, "default")
+        assert row["env_key"] == "AGENTOS_KB_EVIDENCE_GATE_DECISION"
+
+    def test_env_seed_only_true_or_1_enables(self, monkeypatch):
+        from services.api.config_flags_extra import kb_evidence_gate_decision_enabled
+        for raw, want in (("1", True), ("true", True), (" TRUE ", True), ("0", False),
+                          ("yes", False), ("", False)):
+            monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_DECISION", raw)
+            assert kb_evidence_gate_decision_enabled() is want
+
+    def test_put_true_is_audited_and_live(self, client):
+        r = client.put("/admin/kb-settings/kb.answer.evidence_gate_decision",
+                       json={"value": True}, headers=_hdr(_ADMIN))
+        assert r.status_code == 200, r.text
+        assert (r.json()["value"], r.json()["source"]) == (True, "db")
+        audit = _audits()[0]
+        assert audit["payload"]["key"] == "kb.answer.evidence_gate_decision"
+        assert (audit["payload"]["before"], audit["payload"]["after"]) == (False, True)
+        assert kbs.effective("kb.answer.evidence_gate_decision", get_store()) is True

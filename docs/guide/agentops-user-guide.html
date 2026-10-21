@@ -392,6 +392,10 @@
 <p><b>How to use:</b> the table lists every provider (enabled and disabled) with alias, label, order and status. Edit a label or order and click <b>Lưu</b> on that row. Untick <b>Bật</b> to disable a provider (there is no delete). To add one, fill in alias, label and optional order, then click <b>Thêm nhà cung cấp</b>.</p>
 <blockquote class="note">The alias must exist on the Keycloak realm: an unknown alias is shown under the alias field and nothing is saved; “Keycloak không phản hồi” means retry later. “Chưa lưu trên Portal — đang dùng giá trị môi trường” means the list is still the env seed until the first save. Changes are live without a redeploy and are audited.</blockquote>
 
+<h3 id="s7-kb-settings">Document store settings (<code>/admin/settings</code>)</h3>
+<p><b>What it does:</b> the <b>Kho văn bản</b> panel tunes ingest, OCR, rerank and answer settings; a save is live without a redeploy and audited. Permission <code>admin_flags.manage</code>. API <code>GET /admin/kb-settings</code>, <code>PUT /admin/kb-settings/{key}</code>.</p>
+<ul><li><b>Dùng model quyết định ở cổng bằng chứng</b> (<code>kb.answer.evidence_gate_decision</code>) — <b>off</b> by default (as in v2): the evidence gate uses the retrieval-score threshold. Turning it on only takes effect when the decision tier is enabled; it does not change other users of that tier.</li></ul>
+
 <h3 id="s7-agents">Agents (<code>/admin/...</code> — quản trị roster)</h3>
 <p><b>Làm gì:</b> quản trị roster agent ở cấp nền tảng (tạo/sửa agent, gán archetype, owner_role…). Permission <code>agents.admin</code>. API <code>GET/POST/PUT /admin/agents</code>.</p>
 

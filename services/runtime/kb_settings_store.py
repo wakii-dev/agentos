@@ -107,6 +107,8 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
     # ── Answer path ────────────────────────────────────────────────────────
     _def("kb.answer.condition_audit", "AGENTOS_KB_CONDITION_AUDIT", "bool", "answer",
          _extra("kb_condition_audit_enabled")),
+    _def("kb.answer.evidence_gate_decision", "AGENTOS_KB_EVIDENCE_GATE_DECISION", "bool",
+         "answer", _extra("kb_evidence_gate_decision_enabled")),
     # ── Retrieval (deploy-time, shown only) ────────────────────────────────
     _def("kb.embedding.backend", "AGENTOS_EMBEDDING_BACKEND", "str", "retrieval",
          _embedding_backend, read_only=True),

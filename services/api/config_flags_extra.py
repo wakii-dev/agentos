@@ -336,6 +336,18 @@ def kb_evidence_gate_threshold() -> float:
     return _unit_float("AGENTOS_KB_EVIDENCE_GATE_TAU", KB_EVIDENCE_GATE_TAU_DEFAULT)
 
 
+def kb_evidence_gate_decision_enabled() -> bool:
+    """Whether the KB evidence gate may use the decision tier
+    (``AGENTOS_KB_EVIDENCE_GATE_DECISION``; owner ``services.runtime.ai.kb_evidence_gate``).
+
+    DEFAULT OFF = v2 behaviour (kb-v2-port TD-0716): v2's KB never ran the decision
+    tier, so the gate stayed on the deterministic RRF-rank heuristic. This is a KB
+    switch ON TOP of the global ``LLM_DECISION_ENABLED`` (which the Intent Gateway
+    also uses) — both must be on for the decision path. Only ``1``/``true`` enable."""
+    env = os.environ.get("AGENTOS_KB_EVIDENCE_GATE_DECISION")
+    return env is not None and env.strip().lower() in ("1", "true")
+
+
 def kb_faq_near_dup_threshold() -> float:
     """τ for the near-dup FAQ flag (``AGENTOS_KB_FAQ_NEAR_DUP_TAU``, default 0.90)."""
     return _unit_float("AGENTOS_KB_FAQ_NEAR_DUP_TAU", KB_FAQ_NEAR_DUP_TAU_DEFAULT)

@@ -2545,6 +2545,11 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li><b>Thêm:</b> nhập alias, nhãn, thứ tự (bỏ trống = xếp cuối) rồi bấm <b>Thêm nhà cung cấp</b>. Hệ thống kiểm alias có trên realm trước khi lưu.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Alias không có trên realm ⇒ lỗi hiện ngay dưới ô alias, chưa lưu gì. “Keycloak không phản hồi” ⇒ thử lại sau ít phút. Dòng chữ <i>“Chưa lưu trên Portal — đang dùng giá trị môi trường”</i> nghĩa là danh sách vẫn là seed env; lần lưu đầu sẽ chép nó vào cấu hình nền tảng. Mọi thay đổi có hiệu lực ngay, không cần triển khai lại, và được ghi kiểm toán.</div>
+<h3 id="admin-settings-kb">Kho văn bản</h3>
+<p>Panel <b>Kho văn bản</b> (cùng trang <code>/admin/settings</code>, quyền <code>admin_flags.manage</code>) chỉnh các thông số nạp tài liệu, OCR, xếp hạng lại và trả lời; lưu là có hiệu lực ngay, có ghi kiểm toán.</p>
+<ul>
+  <li><b>Dùng model quyết định ở cổng bằng chứng</b> — mặc định <b>tắt</b> (như v2): cổng bằng chứng dùng ngưỡng điểm truy xuất. Bật chỉ có tác dụng khi tier decision đã bật trên hệ thống; tắt/bật ở đây không ảnh hưởng nơi khác dùng tier decision.</li>
+</ul>
 </section></div><div class="group" id="grp-ref"><div class="group-band">Tham chiếu</div><section id="roles-matrix" class="feature"><h2>Vai trò &amp; quyền — ai làm được gì</h2>
 
 <p class="meta">Vị trí: <b>Quản trị → RBAC</b> · Đường dẫn <code>/admin/rbac</code> · Vai trò: <b>Quản trị viên</b></p>
