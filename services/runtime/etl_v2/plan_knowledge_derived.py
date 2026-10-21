@@ -1,7 +1,8 @@
 """Plan rows for derived knowledge (scope applicability, facts, entities, intent examples).
 
 Without these the migrated KB answers but cannot scope ("Cần chọn phạm vi") or use the
-facts v2 already extracted. Same schema on both sides — ``embedding`` is re-embedded.
+facts v2 already extracted. Same schema on both sides; ``kb_intent_example`` vectors
+(incl. the v2-only ``embedding_folded``) are carried (kb-v2-port R-28).
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         },
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        unique_keys=(("tenant_id", "business_unit"),),
+        retire=("status", "archived"),
     ),
     EntitySpec(
         entity="kb_entity_type",
@@ -65,15 +68,16 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         optional_column_map={
             "type": "type",
             "canonical_name": "canonical_name",
-            
             "aliases": "aliases",
             "aliases_folded": "aliases_folded",
             "status": "status",
             "created_at": "created_at",
             "updated_at": "updated_at",
         },
+        dropped_columns={"name_folded": "GENERATED in v3 (from canonical_name)"},
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        retire=("status", "archived"),
     ),
     EntitySpec(
         entity="kb_applicability",
@@ -115,6 +119,7 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         },
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        retire=("status", "archived"),
     ),
     EntitySpec(
         entity="kb_relation",
@@ -139,6 +144,7 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         },
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        retire=("status", "archived"),
     ),
     EntitySpec(
         entity="kb_conflict",
@@ -161,6 +167,7 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         },
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        unique_keys=(("tenant_id", "attribute", "subject_a", "subject_b"),),
     ),
     EntitySpec(
         entity="kb_faq_revision",
@@ -186,6 +193,8 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         },
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        unique_keys=(("faq_id", "revision"),),
+        retire=("status", "archived"),
     ),
     EntitySpec(
         entity="kb_faq_feedback",
@@ -215,9 +224,13 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
             "text": "text",
             "origin": "origin",
             "created_at": "created_at",
+            "embedding": "embedding",
+            "embedding_folded": "embedding_folded",
         },
+        dropped_columns={"text_folded": "GENERATED in v3 (unaccented text)"},
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        unique_keys=(("tenant_id", "intent", "text"),),
     ),
 )
 

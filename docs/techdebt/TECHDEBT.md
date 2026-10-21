@@ -681,4 +681,5 @@ Status: `Open` · `Deferred` · `In-progress` · `Done (<evidence>)`.
 | TD-0705 | 2026-10-21 | P3 | runtime/ai (metrics) | kb-v2-port S0 T-3 | `agentops_llm_decision_total` còn tiền tố v2 (không phải series KB) | Đổi sang `agentos_` qua naming map | Open |
 | TD-0706 | 2026-10-21 | P3 | runtime (migrations) | kb-v2-port S0 T-2 (có sẵn trên `ci`) | ruff F541 ở `migrations/kb_entity_layer.py:115`, lỗi ở `migrations/_apply_guard.py:50` | Sửa khi chạm file | Open |
 | TD-0707 | 2026-10-21 | P2 | eval (LLM H100) | B 2026-10-21 | Đổi model sang H100: intent strict 0.986→0.971, KB citation trên câu trả lời 1.0→0.933 (mẫu nhỏ 30 lượt) | B: gác lại, đo đầy đủ + tối ưu sau khi port KB xong (S4 + sau release) | Deferred |
+| TD-0708 | 2026-10-21 | P3 | runtime/knowledge | kb-v2-port S1 T-6 | `hybrid.py` xuống dưới 500 dòng bằng cách cắt docstring thay vì tách module | Tách module đúng cách (T-22 review) | Open |
 <!-- Thêm dòng mới ở cuối bảng, ID tăng dần TD-NNNN. Khi xử xong: đổi Status = Done (<MR/commit>). -->

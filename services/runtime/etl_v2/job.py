@@ -28,7 +28,15 @@ from dataclasses import dataclass, field
 
 import psycopg
 
-from services.runtime.etl_v2 import bookkeeping, config, objects, report
+from services.runtime.etl_v2 import (
+    bookkeeping,
+    config,
+    coverage,
+    objects,
+    report,
+    retire,
+    tenant_gate,
+)
 from services.runtime.etl_v2.errors import EtlError
 from services.runtime.etl_v2 import schema as sch
 from services.runtime.etl_v2.engine import migrate_entity
@@ -76,8 +84,16 @@ def run(
     window_days: int | None = None,
     report_dir: str | None = None,
     copy_artifacts: bool = True,
+    retire_missing: bool = False,
+    chain_exists: tenant_gate.ChainExists | None = None,
 ) -> JobOutcome:
-    """Run one ETL pass. Raises :class:`EtlFailure` when it cannot be certified."""
+    """Run one ETL pass. Raises :class:`EtlFailure` when it cannot be certified.
+
+    Pre-flight, before anything is written (dry run included): naming contract →
+    source coverage (R-25) → tenant gate (R-29). ``retire_missing`` soft-retires
+    migrated rows whose v2 source row is gone (OQ-10); ``chain_exists`` replaces the
+    Keycloak ``/chains/<tenant>`` lookup (tests).
+    """
     config.assert_distinct_endpoints()
     specs = specs_for(groups)
     drift = verify_plan_against_contract(specs)
@@ -98,6 +114,8 @@ def run(
         # One-way, enforced by the server: the source transaction cannot write.
         src_conn.read_only = True
         role = sch.role_facts(dst_conn)
+        covered = coverage.check_source_coverage(src_conn, specs)
+        gate = tenant_gate.check(src_conn, dst_conn, specs, chain_exists=chain_exists)
         if not dry_run:
             bookkeeping.ensure_tables(dst_conn)
             dst_conn.commit()
@@ -116,6 +134,8 @@ def run(
                 skip_parents=frozenset(s.dst_table for s in specs) if dry_run else frozenset(),
             )
             results.append(result)
+            if retire_missing and not dry_run:
+                result.retired = _retire(src_conn, dst_conn, spec)
             recon = reconcile_entity(
                 src_conn, dst_conn, spec,
                 cutoff=cutoff, now=started, compare_destination=not dry_run,
@@ -130,16 +150,18 @@ def run(
             )
 
         artifacts = None
-        if copy_artifacts and any(s.entity == "skill_recordings" for s in specs):
-            artifacts = objects.copy_recording_artifacts(
-                dst_conn, config.get_source_object_store(), dry_run=dry_run
+        refs = objects.object_refs(specs)
+        if copy_artifacts and refs:
+            artifacts = objects.copy_objects(
+                src_conn, dst_conn, config.get_source_object_store(), refs, dry_run=dry_run
             )
 
         body = report.build(
             started_at=started, finished_at=sch.utc_now(), groups=groups,
             window_days=days, cutoff=cutoff, dry_run=dry_run, incremental=incremental,
             role=role, results=results, reconciliations=reconciliations,
-            objects=artifacts,
+            objects=artifacts, coverage=covered, tenant_gate=gate,
+            retire_missing=retire_missing,
         )
 
     json_path, md_path = report.write(body, report_dir or config.get_report_dir())
@@ -152,8 +174,24 @@ def run(
             body,
         )
     if artifacts is not None and artifacts.status == "failed":
-        raise EtlFailure(f"recording artifact copy failed: {artifacts.reason}", body)
+        raise EtlFailure(f"object copy failed: {artifacts.reason}", body)
     return outcome
+
+
+def _retire(src_conn, dst_conn, spec) -> int:
+    """Soft-retire this entity's migrated rows that v2 no longer has (own transaction)."""
+    if not spec.retire:
+        return 0
+    try:
+        gone = retire.missing_at_source(src_conn, dst_conn, spec)
+        changed = retire.retire(dst_conn, spec, gone)
+        dst_conn.commit()
+    except Exception:
+        dst_conn.rollback()
+        raise
+    if changed:
+        logger.info("etl %s: retired %d row(s) missing at source", spec.entity, changed)
+    return changed
 
 
 def _migrate_one(src_conn, dst_conn, spec, *, cutoff, now, watermark, dry_run, skip_parents):

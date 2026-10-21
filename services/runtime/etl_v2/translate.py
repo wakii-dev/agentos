@@ -24,7 +24,7 @@ from typing import Mapping
 
 from services.runtime.etl_v2.errors import EtlError
 from services.runtime.etl_v2.schema import NOW_DEFAULT, Column, SchemaError
-from services.runtime.etl_v2.spec import UNKNOWN_TIMESTAMP
+from services.runtime.etl_v2.spec import UNKNOWN_TIMESTAMP, translate_object_key
 
 #: Prefix for ``select_exprs`` aliases in the source query — kept out of the way of
 #: any real v2 column name.
@@ -57,7 +57,8 @@ def translate_row(
 
     Order matters and is fixed: required columns → optional columns that the source
     actually has → constants → source-side expressions → enum translation → derived
-    id → declared null-fill → destination default for a NOT NULL column. Each step is
+    id → declared null-fill → destination default for a NOT NULL column. Object-key
+    tenant segments are translated right after the enum translation. Each step is
     disjoint by construction (``EntitySpec.__post_init__`` rejects a destination
     column fed from two places), so the result does not depend on dict ordering.
     """
@@ -78,6 +79,9 @@ def translate_row(
     for dst_col, mapping in spec.value_maps.items():
         if dst_col in out and isinstance(out[dst_col], str) and out[dst_col] in mapping:
             out[dst_col] = mapping[out[dst_col]]
+    for dst_col, segment in spec.object_keys.items():
+        if dst_col in out:
+            out[dst_col] = translate_object_key(out[dst_col], segment)
     if spec.derived_id:
         out[spec.derived_id.column] = spec.derived_id.derive(row)
     for dst_col, fill in spec.null_fill.items():

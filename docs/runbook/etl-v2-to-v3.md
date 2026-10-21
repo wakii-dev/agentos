@@ -1,6 +1,7 @@
 # Runbook — ETL v2 → v3 and the per-department cutover
 
-> **Owner:** KhoiPD@fpt.com · **Task:** T-41 (R-30) · **Decision:** ADR-0069 §4–§5 ·
+> **Owner:** KhoiPD@fpt.com · **Task:** T-41 (R-30), hardened by kb-v2-port T-9 (R-25…R-29) ·
+> **Decision:** ADR-0069 §4–§5 ·
 > **Delegation:** L3 — moving production data and cutting users over is not reversible by
 > re-running something, so §5 (approval) is not optional.
 >
@@ -8,8 +9,10 @@
 > the AgentOS v3 database, with a mandatory reconciliation (row counts **and** content
 > checksums) whose failure blocks the cutover. Five groups cross over: identity
 > (tenant · org unit · digital worker · user→role) · workflows + immutable versions ·
-> taught recordings (+ their artifacts) · knowledge (text · chunk · FAQ) · the most recent
-> **90 days** of shift history.
+> taught recordings (+ their artifacts) · knowledge (text · chunk · FAQ · vectors · original
+> files · the v2-only KB tables · unanswered queue · governance log · guard overrides ·
+> **90 days** of chat history and guard events) · the most recent **90 days** of shift history.
+> The KB-specific order of operations (local rehearsal → v2 CI count → v3 CI) is **§9**.
 >
 > **What it is not:** a sync. There is no dual-write and no reverse path (ADR-0069 §4.3).
 > After a department cuts over, v2 is read-only **for that department**.
@@ -32,13 +35,19 @@ up a v2 DSN (ADR-0069 §4.4):
 ```bash
 export AGENTOS_ETL_SOURCE_DB_URL=postgresql://…/agentops_v2   # v2, read-only
 export AGENTOS_DB_URL=postgresql://…/agentos                  # v3, destination
-export AGENTOS_ETL_SOURCE_S3_ENDPOINT=…                       # v2 object store (recordings)
+export AGENTOS_ETL_SOURCE_S3_ENDPOINT=…                       # v2 object store (recordings, KB files)
 export AGENTOS_ETL_SOURCE_S3_ACCESS_KEY=… AGENTOS_ETL_SOURCE_S3_SECRET_KEY=…
 export AGENTOS_ETL_SOURCE_S3_BUCKET=…
 export AGENTOS_S3_BUCKET=…                                    # v3 bucket
 export AGENTOS_ETL_RUN_WINDOW_DAYS=90                         # ADR-0069 §4 default
 export AGENTOS_ETL_REPORT_DIR=/var/log/agentos/etl-reports    # evidence lands here
+# knowledge group only — tenant gate (R-29) asks Keycloak for /chains/<tenant>:
+export AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET=…                 # realm-admin client (+ the usual
+                                                              # AGENTOS_KEYCLOAK_* realm URLs)
 ```
+
+Never paste these values into a ticket, a report or a chat; the job and the verify script
+print names, ids and counts only.
 
 **Database role.** The `kb_*` tables carry tenant RLS policies keyed on
 `current_setting('app.tenant')`. Run the ETL as the schema **owner** or a `BYPASSRLS`
@@ -58,7 +67,19 @@ Reads everything, writes nothing, and still produces the full report. It fails o
 the things that would fail a real pass: the plan disagreeing with
 `contracts/naming-map.json`, a column the plan needs that the source lacks, a value v3's
 `CHECK` would reject, or a reference value whose parent table the ETL does not own (see
-§2). Exit code `0` = rehearsal clean, `1` = fix before touching the real pass.
+§2). Since kb-v2-port T-9 it also refuses, **before reading a row**:
+
+- **an unhandled v2 column or table (R-25)** — every source column must be mapped or listed
+  in the entity's `dropped_columns` with a reason, and every v2 `kb_*` / `guard_*` table
+  must be planned or listed in `plan_knowledge_v2.NOT_MIGRATED`. The report's
+  "Not moved, by decision" section is that list, with source row counts — the approver
+  signs it;
+- **a tenant v3 does not serve (R-29)** — every distinct source `tenant_id` of the
+  knowledge group, after `TENANT_MERGE`, must be a v3 `tenants.slug` **and** have a
+  Keycloak `/chains/<tenant>` group. Unreachable Keycloak = refusal (fail closed);
+- **an id collision** — see §7 "Id collisions".
+
+Exit code `0` = rehearsal clean, `1` = fix before touching the real pass.
 
 For a true end-to-end rehearsal on throwaway databases, materialise the declared v2 shape
 and the synthetic sample instead of pointing at production:
@@ -136,7 +157,13 @@ What the flags mean in practice:
   The watermark is advanced only after that entity reconciled, so a failed pass can never
   teach the next pass to skip the rows that failed. **The reconciliation still covers the
   full window**, so drift in already-migrated rows is still caught.
-- **`--no-artifacts`** — rows only; recordings' objects stay behind (see §4).
+- **`--no-artifacts`** — rows only; recordings' and KB documents' objects stay behind (§4).
+- **`--retire-missing`** (OQ-10) — a row migrated earlier whose v2 source row is now gone is
+  set to `status = 'archived'`. **Never `DELETE`.** Without the flag such rows block
+  certification (`missing in v2` column of the reconciliation). An entity with no
+  soft-delete column (`kb_chunk`, `kb_document_audience`, …) stays a blocker either way:
+  resolve it by hand (usually: re-run after the document is re-ingested in v2, or archive
+  the parent document). A row that merely left the 90-day window is **not** missing.
 
 Exit codes: `0` certifiable · `1` mismatch or refusal (report still written) · `2` bad
 configuration.
@@ -145,21 +172,28 @@ configuration.
 `AGENTOS_ETL_REPORT_DIR`. The Markdown is what the approver signs; the JSON is what the next
 wave diffs against. Check in order: `verdict` → the reconciliation table (row count +
 checksum per entity) → `status_distribution` (did a vocabulary shift?) →
-`source_columns_absent` (did the source lose a column?) → `recording_artifacts`.
+`source_columns_absent` (did the source lose a column?) → `adopted_v3_rows` (seed rows
+taken over, §7) → `coverage` (what is NOT moved, by decision) → `objects`.
 
 ---
 
-## 4. Recording artifacts
+## 4. Object copies (recording artifacts, KB original files)
 
-The rows and the bytes move separately. When `AGENTOS_ETL_SOURCE_S3_*` is unset, the job
+The rows and the bytes move separately. Every plan column declared in
+`EntitySpec.object_keys` is copied: `skill_recordings.source_key` (key verbatim) and
+`kb_document.object_key` (`kb/<tenant>/…`; the tenant segment goes through `TENANT_MERGE`
+in the row **and** in the copied key — one function, so they cannot disagree). Every upload
+is read back and its SHA-256 compared with the v2 bytes; a mismatch fails the step. An
+object already present with the same size and the same v2 ETag (kept in its
+`etl-source-etag` metadata) is not re-uploaded. When `AGENTOS_ETL_SOURCE_S3_*` is unset, the job
 reports the artifact step as **skipped** with the reason — it never reports success. A
 recording whose artifact did not cross over will fail at replay, so either configure the
 source store before the pass, or run the pass and then re-run it with the store configured
 (the copy is idempotent: an object already present with the same size is not re-uploaded).
 
-`missing_at_source` in the report means a migrated recording points at an object that does
-not exist in the v2 bucket. Those recordings need re-recording after cutover; the report
-lists the first 20 keys.
+`missing_at_source` in the report means a migrated row points at an object that does not
+exist in the v2 bucket (recordings: re-record; documents: re-upload). The report lists the
+first 20 **row ids** (`entity:id`) — never the keys, which are file names.
 
 ---
 
@@ -207,7 +241,9 @@ The job refuses to invent data. These are owned elsewhere and must be done per w
 | `workers.job_role_id` stays NULL | `job_roles` is the real organisation tree, seeded by T-1. Inventing roles from an `archetype` string would fabricate org data **and** violate the FK. | T-1 |
 | `workers`/`skills` land in tenant `ho` | v2 `agents` has no tenant column at all. `ho` is the surviving aggregate entity after the ADR-0062 merge; re-assign to the department's home tenant as part of its wave. | per wave |
 | `workflow_versions.definition_hash` stays `''` | The column is defined as `sha256(canonical_json(definition))` but nothing in v3 computes it yet. A hash from a different canonicalisation than the one T-26 adopts would be worse than an empty one. | T-26 |
-| `kb_chunk.embedding` / `kb_faq.embedding` not carried | The vector dimension belongs to the serving model, so v3 re-embeds (ADR-0069 §4). Chunk **counts** are reconciled. | KB ingest |
+| Vectors are **carried** (kb-v2-port R-28) — same e5-base model, revision and 768 dims | Run `python -m services.runtime.knowledge.reembed --check` after the pass (cosine ≥ 0.999); on failure run the full `reembed`. If the embedding bake-off (R-7) picks another model, the full re-embed is mandatory. `verify_kb_migration.py` checks the NULL counts. | T-8 / per wave |
+| `kb_document.status = 'ocr_review'` lands as `processing` | `contracts/naming-map.json` still maps it (v3 had no OCR review before kb-v2-port T-7). Fail-safe: never served. Re-open the review in v3 after T-7, or drop the contract entry first. | contract owner |
+| v3 recomputes `kb_shorthand.group_id`; `guard_policy` platform default stays v3's | `group_id` is a derived label of v2 ids; the platform guard policy is seeded from `default_policy.json`. Only tenant overrides cross over. | — |
 | v3's own seeded `tenants.slug = 'frt'` row | The ETL never deletes. Folding the v3 **seed** `frt` → `ho` is T-23's. | T-23 |
 | Timestamps equal to `1970-01-01T00:00:00Z` | v2 allowed NULL where v3 requires a value; the ETL fills a deterministic sentinel rather than wall-clock (which would drift on every re-run). Audit and correct where it matters: `SELECT … WHERE created_at = '1970-01-01Z'`. | per wave |
 
@@ -224,6 +260,22 @@ The job refuses to invent data. These are owned elsewhere and must be done per w
 | `checksum: expected … ≠ actual …` | content drifted after it was migrated | compare the row against v2; do **not** re-run to "fix" it until the cause is known |
 | `workflow_versions is immutable (id=…)` | a published version's definition changed in v2 | that is a v2 data problem; resolve it there |
 | `CONFIG ERROR: … same DSN` | source and destination point at one database | fix the environment |
+| `the ETL would silently drop v2 data — refusing to start (R-25)` | v2 has a column/table the plan neither moves nor explains | map it, or add it to `dropped_columns` / `NOT_MIGRATED` with a reason B signs |
+| `source KB data belongs to tenant(s) v3 does not serve (R-29)` | tenant row or `/chains/<tenant>` group missing | create the tenant (Admin → Tenants) and its group, or get a `TENANT_MERGE` mapping approved |
+| `… carry an id that a row v3 created itself already uses` | **Id collision** (below) | do not force it |
+| `… share their [...] with a v3 row that has a different id` | same natural key, two ids | decide which row survives; retire the other |
+| `N migrated row(s) no longer exist in v2 and are still live in v3` | v2 deleted rows after a pass | `--retire-missing`, or by hand when there is no soft-delete column |
+| `object copy failed: … checksum mismatch` | an upload did not read back identical | check the destination store; re-run (idempotent) |
+
+### Id collisions
+
+The `kb_*` ids are carried verbatim because other rows point at them. If v3 has been
+**used** before the pass (users chatted, curated FAQs, seeded data), v3 created rows with
+ids v2 also uses. The ETL will not overwrite them (`ownership.py`): it adopts a v3 row only
+when it agrees on the natural key (the shared `kb_category` / `kb_approval_stage` seed rows)
+and otherwise stops, naming the entity and the ids. Resolution is a **B decision**: run the
+pass against a v3 whose KB was never used (v3 CI before go-live; on v3 local a fresh KB),
+or move/retire the v3-native rows first. Never edit the plan to skip the check.
 
 ---
 
@@ -231,13 +283,75 @@ The job refuses to invent data. These are owned elsewhere and must be done per w
 
 | Piece | Path |
 |---|---|
-| Plan (data: 16 entities, 5 groups) | `services/runtime/etl_v2/plan.py` + `plan_workforce.py` + `plan_knowledge.py` |
+| Plan (data, 5 groups) | `services/runtime/etl_v2/plan.py` + `plan_workforce.py` + `plan_knowledge.py` + `plan_knowledge_derived.py` + `plan_knowledge_v2.py` (v2-only KB, chat, guard, `NOT_MIGRATED`) |
+| No silent drops (R-25) | `services/runtime/etl_v2/coverage.py` |
+| Tenant gate (R-29) | `services/runtime/etl_v2/tenant_gate.py` |
+| Id-ownership guard | `services/runtime/etl_v2/ownership.py` |
+| `--retire-missing` (OQ-10) | `services/runtime/etl_v2/retire.py` |
+| KB verify script | `scripts/etl/verify_kb_migration.py` → `services/runtime/etl_v2/verify.py` |
 | Engine (the only code that moves rows) | `services/runtime/etl_v2/engine.py` |
 | Reconciliation (counts + checksums) | `services/runtime/etl_v2/reconcile.py` |
 | Report (evidence) | `services/runtime/etl_v2/report.py` |
-| Artifacts | `services/runtime/etl_v2/objects.py` |
+| Object copies (recordings, KB files) | `services/runtime/etl_v2/objects.py` |
 | Naming contract check | `services/runtime/etl_v2/naming.py` |
 | Audit trail / watermark | `services/runtime/etl_v2/bookkeeping.py` |
-| Declared v2 source shape + sample | `services/runtime/etl_v2/source_schema.py`, `source_sample.py` |
+| Declared v2 source shape + sample | `services/runtime/etl_v2/source_schema.py` (+ `source_schema_kb.py`, v2 @ `a51e47ba`), `source_sample.py` (+ `source_sample_kb.py`) |
 | CLI | `scripts/etl/run_etl.py` |
-| Tests | `services/tests/test_etl_v2_migration.py`, `test_etl_v2_plan.py` |
+| Tests | `services/tests/test_etl_v2_migration.py`, `test_etl_v2_plan.py`, `test_etl_v2_kb_port.py` |
+
+---
+
+## 9. KB port (kb-v2-port): local rehearsal → v2 CI count → v3 CI
+
+v2 stays the read-only source until cutover (OQ-3). Each environment runs the same five
+steps; nothing here is ever run against a database you did not intend.
+
+**Step 0 — v2 CI read-only count first (OQ-8).** Before any ETL touches v2 CI data, count
+it inside a **read-only** transaction (counts only — no rows, no credentials in the output):
+
+```sql
+BEGIN TRANSACTION READ ONLY;
+SELECT table_name,
+       (xpath('/row/c/text()', query_to_xml(
+          format('SELECT count(*) AS c FROM %I', table_name), false, true, '')))[1]::text::bigint
+         AS rows
+  FROM information_schema.tables
+ WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+   AND (table_name LIKE 'kb\_%' OR table_name LIKE 'guard\_%')
+ ORDER BY 1;
+SELECT DISTINCT tenant_id FROM kb_collection ORDER BY 1;   -- tenants the gate will check
+ROLLBACK;
+```
+
+Record the numbers in the wave's handoff. They are what `verify_kb_migration.py` must show
+on the v3 side afterwards (minus the documented window / NOT_MIGRATED tables).
+
+**Step 1 — rehearse locally (v2 local → v3 local, T-20).** Point the source at v2 local and
+the destination at a v3 local whose KB was not used natively (see §7 "Id collisions"):
+
+```bash
+python scripts/etl/run_etl.py --dry-run --group knowledge     # 0 rows written
+python scripts/etl/run_etl.py --group knowledge               # write pass
+python scripts/etl/run_etl.py --group knowledge               # must write 0 rows
+python -m services.runtime.knowledge.reembed --check          # vectors (T-8)
+python scripts/etl/verify_kb_migration.py                     # exit 0
+```
+
+**Step 2 — v3 CI (T-24),** same commands with the v2 CI source (read-only role) and the v3
+CI destination, after Step 0 and after A approved the dry-run report. v3 CI's KB is empty
+today, so it is a clean first pass.
+
+**Step 3 — final delta at cutover (T-25),** inside the short v2 KB read-only window:
+
+```bash
+python scripts/etl/run_etl.py --incremental --group knowledge --retire-missing
+python scripts/etl/verify_kb_migration.py
+```
+
+**What "verify" checks** (exit `1` on any failure, report JSON in `AGENTOS_ETL_REPORT_DIR`):
+per-entity v2 vs v3 counts + checksum · every v2 object of a migrated row present in v3
+(fails closed when the object stores are not configured) · `kb_chunk.embedding IS NULL = 0`
+and `kb_faq` NULL embeddings = rejected count · every `ready` document and every published
+FAQ's source document visible through `kb_document_audience` · 20 random rows per entity
+re-read from v2 and compared column by column (differences are named by column, never
+shown).

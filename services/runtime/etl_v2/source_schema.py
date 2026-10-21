@@ -22,15 +22,16 @@ the same ones (verified pair by pair), so a fixture without them would accept
 synthetic rows that production v2 could never hold — and the test would then be
 exercising a shape the ETL will never meet.
 
-Deliberately omitted from the DDL: ``kb_chunk.embedding`` / ``kb_faq.embedding``
-(v3 re-embeds — ADR-0069 §4), ``kb_chunk.tsv`` and ``workflows.input_count`` /
-``step_count`` (GENERATED columns the ETL must never read or write). This file is the
-SOURCE side only; it never describes v3, which is owned by ``services/runtime/migrations``.
+The v2 growth after ``54d9eed`` (vectors, GENERATED columns, Δ columns, v2-only KB
+tables at ``a51e47ba``) is appended from ``source_schema_kb``. SOURCE side only; v3
+is owned by ``services/runtime/migrations``.
 """
 from __future__ import annotations
 
-#: Minimal v2 source schema, in dependency order. Idempotent (``IF NOT EXISTS``).
-MINIMAL_DDL: tuple[str, ...] = (
+from services.runtime.etl_v2.source_schema_kb import KB_V2_DDL
+
+#: v2 source schema at the import commit, in dependency order (``IF NOT EXISTS``).
+_IMPORT_POINT_DDL: tuple[str, ...] = (
     """
     CREATE TABLE IF NOT EXISTS tenants (
         slug TEXT NOT NULL,
@@ -469,6 +470,9 @@ MINIMAL_DDL: tuple[str, ...] = (
     )
     """,
 )
+
+#: The v2 shape at ``origin/ci`` @ ``a51e47ba`` = import point + later KB growth.
+MINIMAL_DDL: tuple[str, ...] = _IMPORT_POINT_DDL + KB_V2_DDL
 
 
 def apply_minimal_ddl(conn) -> None:

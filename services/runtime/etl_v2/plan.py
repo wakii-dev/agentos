@@ -32,21 +32,32 @@ What is deliberately NOT derived here
   comment defines it as ``sha256(canonical_json(definition))`` but nothing in v3
   computes it yet (T-26 owns version pinning); inventing a canonicalisation here
   would produce a hash that disagrees with the one T-26 later adopts.
-* ``kb_chunk.embedding`` / ``kb_faq.embedding`` are not carried: the vector dimension
-  is a property of the serving model, so v3 re-embeds (ADR-0069 §4). The chunk COUNT
-  is reconciled, which is what the ADR asks for.
-
 Both are post-ETL steps in ``docs/runbook/etl-v2-to-v3.md``.
+
+Vectors (kb-v2-port R-28, supersedes the ADR-0069 §4 "re-embed" default): v2 and v3
+serve the same e5-base model, revision and 768 dims, so ``kb_chunk`` / ``kb_faq`` /
+``kb_intent_example`` / ``kb_faq_variant`` vectors ARE carried and
+``reembed --check`` gates them after the pass (runbook). If the embedding bake-off
+picks another model, the full ``reembed`` path applies instead.
+
+Every source column is mapped or declared in ``dropped_columns``, and every v2
+``kb_*`` / ``guard_*`` table is planned or in ``plan_knowledge_v2.NOT_MIGRATED``
+(R-25, enforced by :mod:`services.runtime.etl_v2.coverage` before any write).
 """
 from __future__ import annotations
 
 from services.runtime.etl_v2.plan_knowledge import KNOWLEDGE, RUNS
 from services.runtime.etl_v2.plan_knowledge_derived import KNOWLEDGE_DERIVED
+from services.runtime.etl_v2.plan_knowledge_v2 import GUARD, KB_CHAT, KB_PREREQ, KB_V2_ONLY
 from services.runtime.etl_v2.plan_workforce import IDENTITY, RECORDINGS, WORKFLOWS
 from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE, DerivedId, EntitySpec
 
 #: The whole plan, in dependency order (a parent before anything referencing it).
-PLAN: tuple[EntitySpec, ...] = IDENTITY + WORKFLOWS + RECORDINGS + KNOWLEDGE + KNOWLEDGE_DERIVED + RUNS
+PLAN: tuple[EntitySpec, ...] = (
+    IDENTITY + WORKFLOWS + RECORDINGS
+    + KB_PREREQ + KNOWLEDGE + KNOWLEDGE_DERIVED + KB_V2_ONLY + KB_CHAT + GUARD
+    + RUNS
+)
 
 #: Group → entities, for ``--group`` selection and the report layout.
 GROUPS: tuple[str, ...] = ("identity", "workflows", "recordings", "knowledge", "runs")

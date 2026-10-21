@@ -40,6 +40,22 @@ DEFAULT_TENANT = "ho"
 UNKNOWN_TIMESTAMP = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
 
 
+def translate_object_key(key: object, tenant_segment: int | None) -> object:
+    """Object-store key with its tenant path segment put through ``TENANT_MERGE``.
+
+    ONE function for both sides of R-27: the plan writes the translated key into the
+    row, and ``objects`` copies the bytes to that same translated key, so the row can
+    never point at a path the copy did not use. Non-string / short keys pass through.
+    """
+    if tenant_segment is None or not isinstance(key, str):
+        return key
+    parts = key.split("/")
+    if len(parts) <= tenant_segment + 1:
+        return key
+    parts[tenant_segment] = TENANT_MERGE.get(parts[tenant_segment], parts[tenant_segment])
+    return "/".join(parts)
+
+
 @dataclass(frozen=True)
 class DerivedId:
     """A destination PK that v2 does not have, derived deterministically.
@@ -112,6 +128,25 @@ class EntitySpec:
     #: contract models column renames, not table projections. Empty ⇒ the table
     #: mapping is gated like everything else.
     contract_table_override: str = ""
+    #: src column → why it is deliberately NOT carried (R-25). Together with the two
+    #: maps this must cover every column the source table has: an unlisted column
+    #: aborts the run before anything is written (``coverage.check_source_coverage``)
+    #: instead of being dropped without a report line.
+    dropped_columns: Mapping[str, str] = field(default_factory=dict)
+    #: v3 UNIQUE constraints other than ``key`` (columns; NULLs compare equal, as the
+    #: ``COALESCE`` expression indexes do). Used by ``ownership`` to adopt a v3 seed
+    #: row that IS the same thing, and to fail loud on a same-name/different-id clash.
+    unique_keys: tuple[tuple[str, ...], ...] = ()
+    #: ``ON CONFLICT`` target SQL when the natural key is only unique through an
+    #: expression index (``COALESCE(tenant_id, '')``). Empty ⇒ the ``key`` columns.
+    conflict_target: str = ""
+    #: dst column holding an object-store key → index of its tenant path segment
+    #: (``kb/<tenant>/…`` ⇒ 1), or ``None`` when the key carries no tenant. The
+    #: segment is translated by ``TENANT_MERGE`` in the row AND in the copied object.
+    object_keys: Mapping[str, int | None] = field(default_factory=dict)
+    #: ``(column, value)`` written by ``--retire-missing`` (OQ-10) to a migrated row
+    #: whose v2 source row no longer exists. Soft-delete only; never ``DELETE``.
+    retire: tuple[str, str] | None = None
     notes: str = ""
 
     @property
@@ -151,6 +186,17 @@ class EntitySpec:
                 f"{self.entity}: destination column(s) written from more than one "
                 f"source, which makes the value order-dependent: {clashes}"
             )
+        mapped_src = set(self.column_map) | set(self.optional_column_map)
+        both = sorted(set(self.dropped_columns) & mapped_src)
+        if both:
+            raise ValueError(f"{self.entity}: source column(s) {both} are both mapped and dropped")
+        named = [*self.object_keys, *([self.retire[0]] if self.retire else [])]
+        unwritten = [c for c in named if c not in written]
+        if unwritten:
+            raise ValueError(
+                f"{self.entity}: object_keys/retire name column(s) {unwritten} that the "
+                f"plan never writes"
+            )
         missing_key = [k for k in self.key if k not in written]
         if missing_key:
             raise ValueError(
@@ -165,4 +211,5 @@ __all__ = [
     "UNKNOWN_TIMESTAMP",
     "DerivedId",
     "EntitySpec",
+    "translate_object_key",
 ]

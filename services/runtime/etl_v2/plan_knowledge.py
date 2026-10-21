@@ -1,8 +1,8 @@
 """Plan rows for the data half: knowledge (text · chunk · FAQ) · shift history.
 
-Data only — see ``plan.py`` for provenance, the split rationale (rules §6.2) and the
-list of columns deliberately not carried (``embedding`` is re-embedded in v3,
-``tsv`` is GENERATED).
+Data only — see ``plan.py`` for provenance and the split rationale (rules §6.2).
+Columns deliberately not carried are declared per entity in ``dropped_columns``
+(R-25); the v2-only columns T-2 ported are mapped as optional (an older v2 lacks them).
 """
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from services.runtime.etl_v2.plan_workforce import TS
 from services.runtime.etl_v2.spec import TENANT_MERGE, EntitySpec
 
 # ── Group 4: knowledge — text · chunk · FAQ ─────────────────────────────────
-# v2 and v3 are column-identical here, so the maps are 1:1 apart from the two
-# derived columns v3 owns (embedding → re-embedded; tsv → GENERATED).
+# v2 and v3 are column-identical here (after kb-v2-port T-2), so the maps are 1:1
+# apart from the GENERATED columns v3 computes itself.
 KNOWLEDGE: tuple[EntitySpec, ...] = (
     EntitySpec(
         entity="kb_collection",
@@ -27,6 +27,7 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         },
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        unique_keys=(("tenant_id", "name"),),
         watermark_column="created_at",
         notes="UNIQUE (tenant_id, name): the frt→ho merge can collide two same-named "
         "collections. That raises rather than silently merging knowledge from two "
@@ -63,8 +64,19 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
             "doc_date_kind": "doc_date_kind",
             "doc_date_span": "doc_date_span",
             "sync_run_id": "sync_run_id",
+            # v2-only columns (kb-v2-port R-26; T-2 added them to v3).
+            "provenance": "provenance",
+            "allow_download": "allow_download",
+            "external_url": "external_url",
+            "category_id": "category_id",
+            "quality_flags": "quality_flags",
+            "broken_space_ratio": "broken_space_ratio",
             **TS,
         },
+        # kb/<tenant>/… — the tenant segment follows TENANT_MERGE in the row and in
+        # the copied object (objects.py), through the same function (R-27).
+        object_keys={"object_key": 1},
+        retire=("status", "archived"),
         serial_pk="id",
         watermark_column="updated_at",
         notes="The 'văn bản' of the group; tenant comes via kb_collection. Rows are "
@@ -86,6 +98,7 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         optional_column_map={"section_path": "section_path", "ord": "ord"},
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        unique_keys=(("document_id", "ord"),),
         notes="Required before kb_faq: kb_faq.section_id REFERENCES kb_section(id).",
     ),
     EntitySpec(
@@ -101,10 +114,12 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
             "section_id": "section_id",
             "section_path": "section_path",
             "page_from": "page_from",
+            "embedding": "embedding",
         },
+        dropped_columns={"tsv": "GENERATED in v3 (rebuilt from text on insert)"},
         serial_pk="id",
-        notes="'embedding' is NOT carried (v3 re-embeds — ADR-0069 §4) and 'tsv' is a "
-        "GENERATED column v3 rebuilds on insert. The chunk COUNT is reconciled.",
+        notes="'embedding' IS carried (kb-v2-port R-28: same e5-base model, revision and "
+        "768 dims on both sides); 'reembed --check' gates it after the pass.",
     ),
     EntitySpec(
         entity="kb_document_audience",
@@ -150,10 +165,20 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
             "edited_at": "edited_at",
             "retract_reason": "retract_reason",
             "revision": "revision",
+            "embedding": "embedding",
+            # v2-only columns (kb-v2-port R-26).
+            "review_note": "review_note",
+            "approval_stage_id": "approval_stage_id",
+            "section_ord": "section_ord",
+            "source_unanswered_id": "source_unanswered_id",
+            "near_dup_of": "near_dup_of",
+            "near_dup_score": "near_dup_score",
+            "needs_dup_review": "needs_dup_review",
             **TS,
         },
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
+        retire=("status", "archived"),
         watermark_column="updated_at",
     ),
 )
@@ -217,6 +242,8 @@ RUNS: tuple[EntitySpec, ...] = (
         # Scoped to the same window as its parent: run_steps.run_id REFERENCES
         # runs(run_id), so a step whose run was filtered out has no parent row.
         where="run_id IN (SELECT run_id FROM runs WHERE started_at >= %(cutoff)s)",
+        dropped_columns={"id": "v2 serial; v3 assigns its own, rows are addressed by "
+                         "(run_id, step_id)"},
         watermark_column="started_at",
         notes="Destination PK is BIGSERIAL but the natural key is (run_id, step_id) — "
         "that is the UNIQUE constraint the upsert targets, so a re-run updates in "

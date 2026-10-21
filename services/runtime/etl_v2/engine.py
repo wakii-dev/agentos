@@ -29,6 +29,7 @@ from psycopg.types.json import Jsonb
 
 from services.runtime.etl_v2 import schema as sch
 from services.runtime.etl_v2.metrics import ETL_ERRORS, ETL_ROWS, ETL_SECONDS
+from services.runtime.etl_v2.ownership import IdCollisionError, guard_batch
 from services.runtime.etl_v2.translate import (
     EXPR_ALIAS,
     MissingParentError,
@@ -55,6 +56,8 @@ class EntityResult:
     inserted: int = 0
     updated: int = 0
     unchanged: int = 0
+    adopted: int = 0
+    retired: int = 0
     skipped_columns: tuple[str, ...] = ()
     status_audit: dict[str, dict[str, int]] = field(default_factory=dict)
     sequence_set_to: int | None = None
@@ -211,7 +214,7 @@ def _upsert_sql(spec, columns: tuple[str, ...]) -> str:
     """``INSERT … ON CONFLICT`` with the unchanged-row no-op guard."""
     col_list = ", ".join(quote(c) for c in columns)
     placeholders = ", ".join(["%s"] * len(columns))
-    conflict = ", ".join(quote(c) for c in spec.key)
+    conflict = spec.conflict_target or ", ".join(quote(c) for c in spec.key)
     updatable = [c for c in columns if c not in spec.key]
     head = (
         f"INSERT INTO {quote(spec.dst_table)} AS t ({col_list}) VALUES ({placeholders}) "
@@ -429,6 +432,7 @@ def migrate_entity(
                 if on_rows is not None:
                     on_rows(spec, raw, translated)
                 translated = _dedupe_by_key(spec, translated, result)
+                result.adopted += guard_batch(spec, dst_conn, dst_cols, translated)
                 if dry_run:
                     continue
                 _defer_forward_self_refs(spec, dst_conn, references, translated, seen_self, deferred)
@@ -438,7 +442,7 @@ def migrate_entity(
                     [_bind(row, columns, dst_cols) for row in translated],
                     result,
                 )
-    except (TranslateError, MissingParentError):
+    except (TranslateError, MissingParentError, IdCollisionError):
         ETL_ERRORS.labels(spec.entity, "translate").inc()
         raise
     except sch.SchemaError:

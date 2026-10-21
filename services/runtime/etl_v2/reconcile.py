@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from services.runtime.etl_v2 import schema as sch
 from services.runtime.etl_v2.engine import preflight, quote, source_select_sql
 from services.runtime.etl_v2.metrics import ETL_MISMATCH
+from services.runtime.etl_v2.retire import dst_key_expr, missing_at_source, retired_keys
 from services.runtime.etl_v2.translate import canonical_row, canonical_value, translate_row
 
 _MOD = 1 << 256
@@ -54,6 +55,11 @@ class EntityReconciliation:
     expected_digest: str = ""
     actual_digest: str = ""
     folded_keys: int = 0
+    #: Migrated rows outside today's source scope: still in v2 but out of the window,
+    #: retired (soft-deleted) after v2 lost them, or missing and NOT retired (blocker).
+    out_of_window: int = 0
+    retired: int = 0
+    missing_at_source: int = 0
     compared: bool = True
     problems: list[str] = field(default_factory=list)
 
@@ -73,6 +79,9 @@ class EntityReconciliation:
             "expected_checksum": self.expected_digest,
             "actual_checksum": self.actual_digest,
             "folded_keys": self.folded_keys,
+            "out_of_window": self.out_of_window,
+            "retired": self.retired,
+            "missing_at_source": self.missing_at_source,
             "compared": self.compared,
             "ok": self.ok,
             "problems": list(self.problems),
@@ -94,23 +103,17 @@ def key_of(row, key: tuple[str, ...]) -> str:
     return KEY_SEP.join(canonical_value(row.get(k)) for k in key)
 
 
-def _dst_key_expr(spec) -> str:
-    """SQL rendering the destination natural key the same way :func:`key_of` does."""
-    parts = [f"t.{quote(k)}::text" for k in spec.key]
-    if len(parts) == 1:
-        return parts[0]
-    return f"concat_ws(E'\\x1f', {', '.join(parts)})"
-
-
 def _folds_keys(spec) -> bool:
     """True when a value translation can collapse two source rows onto one key."""
     return any(k in spec.value_maps for k in spec.key)
 
 
-def expected_side(src_conn, dst_conn, spec, *, cutoff, now) -> tuple[int, int, int, str]:
+def expected_side(
+    src_conn, dst_conn, spec, *, cutoff, now
+) -> tuple[int, int, int, str, set[str]]:
     """Stream the full source scope through the real translation.
 
-    Returns ``(source rows, distinct destination keys, folded keys, digest)``.
+    Returns ``(source rows, distinct destination keys, folded keys, digest, keys)``.
 
     Memory: O(1) for the 14 entities whose key cannot fold. For the two where the
     ADR-0062 tenant merge touches the key (``tenants``, ``user_domain_assignments``)
@@ -126,6 +129,7 @@ def expected_side(src_conn, dst_conn, spec, *, cutoff, now) -> tuple[int, int, i
     rows = 0
     keys = 0
     per_key: dict[str, int] | None = {} if _folds_keys(spec) else None
+    seen_keys: set[str] = set()
 
     with src_conn.cursor(name=f"etl_recon_{spec.entity}") as cur:
         cur.itersize = 500
@@ -145,11 +149,12 @@ def expected_side(src_conn, dst_conn, spec, *, cutoff, now) -> tuple[int, int, i
                 )
                 rows += 1
                 digest = row_digest(translated, columns)
+                key = key_of(translated, spec.key)
+                seen_keys.add(key)
                 if per_key is None:
                     total += digest
                     keys += 1
                     continue
-                key = key_of(translated, spec.key)
                 previous = per_key.get(key)
                 if previous is not None:
                     total -= previous
@@ -157,24 +162,29 @@ def expected_side(src_conn, dst_conn, spec, *, cutoff, now) -> tuple[int, int, i
                 total += digest
     if per_key is not None:
         keys = len(per_key)
-    return rows, keys, rows - keys, _render(total)
+    return rows, keys, rows - keys, _render(total), seen_keys
 
 
-def actual_side(dst_conn, spec) -> tuple[int, str]:
+def actual_side(dst_conn, spec, in_scope: set[str] | None = None) -> tuple[int, str, set[str]]:
     """Digest the destination rows this ETL claims to have migrated.
 
     Joined against ``DISTINCT dst_id`` so a folded key (two v2 rows → one v3 row) is
-    counted once rather than once per source row.
+    counted once rather than once per source row. With ``in_scope`` (the keys the
+    source side produced today) only those rows are digested; the other migrated keys
+    are returned for classification (left the window / retired / missing at source)
+    instead of failing the count — a shift or chat row aging out of the 90-day window
+    between two passes is not data loss.
     """
     columns = spec.dst_columns
     col_sql = ", ".join(f"t.{quote(c)}" for c in columns)
     sql = (
         f"SELECT {col_sql} FROM {quote(spec.dst_table)} t "
         f"JOIN (SELECT DISTINCT dst_id FROM etl_id_map WHERE entity = %s) m "
-        f"  ON m.dst_id = {_dst_key_expr(spec)}"
+        f"  ON m.dst_id = {dst_key_expr(spec)}"
     )
     total = 0
     rows = 0
+    outside: set[str] = set()
     with dst_conn.cursor(name=f"etl_recon_dst_{spec.entity}") as cur:
         cur.itersize = 500
         cur.execute(sql, (spec.entity,))
@@ -184,9 +194,13 @@ def actual_side(dst_conn, spec) -> tuple[int, str]:
             if not chunk:
                 break
             for raw in chunk:
+                row = dict(zip(names, raw))
+                if in_scope is not None and key_of(row, spec.key) not in in_scope:
+                    outside.add(key_of(row, spec.key))
+                    continue
                 rows += 1
-                total += row_digest(dict(zip(names, raw)), columns)
-    return rows, _render(total)
+                total += row_digest(row, columns)
+    return rows, _render(total), outside
 
 
 def reconcile_entity(
@@ -205,13 +219,13 @@ def reconcile_entity(
         src_table=spec.src_table,
         dst_table=spec.dst_table,
     )
-    out.src_rows, out.expected_keys, out.folded_keys, out.expected_digest = expected_side(
-        src_conn, dst_conn, spec, cutoff=cutoff, now=now
-    )
+    (out.src_rows, out.expected_keys, out.folded_keys, out.expected_digest,
+     in_scope) = expected_side(src_conn, dst_conn, spec, cutoff=cutoff, now=now)
     if not compare_destination:
         out.compared = False
         return out
-    out.dst_rows, out.actual_digest = actual_side(dst_conn, spec)
+    out.dst_rows, out.actual_digest, outside = actual_side(dst_conn, spec, in_scope)
+    _classify_outside(src_conn, dst_conn, spec, outside, out)
     if out.dst_rows != out.expected_keys:
         ETL_MISMATCH.labels(spec.entity, "row_count").inc()
         out.problems.append(
@@ -227,6 +241,28 @@ def reconcile_entity(
             f"{out.actual_digest[:16]}… over columns {list(spec.dst_columns)}"
         )
     return out
+
+
+def _classify_outside(src_conn, dst_conn, spec, outside: set[str], out) -> None:
+    """Split migrated-but-out-of-scope rows; unretired vanished rows block (OQ-10)."""
+    if not outside:
+        return
+    gone = missing_at_source(src_conn, dst_conn, spec, outside)
+    done = retired_keys(dst_conn, spec, gone)
+    out.out_of_window = len(outside - gone)
+    out.retired = len(done)
+    out.missing_at_source = len(gone - done)
+    if out.missing_at_source:
+        ETL_MISMATCH.labels(spec.entity, "missing_at_source").inc()
+        how = (
+            f"re-run with --retire-missing to set {spec.retire[0]}='{spec.retire[1]}'"
+            if spec.retire else
+            f"{spec.dst_table} has no soft-delete column — resolve by hand (runbook)"
+        )
+        out.problems.append(
+            f"{out.missing_at_source} migrated row(s) no longer exist in v2 and are "
+            f"still live in v3: {how}"
+        )
 
 
 __all__ = [

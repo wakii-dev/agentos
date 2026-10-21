@@ -6,8 +6,11 @@ One plan (data) + one engine (code). Public surface:
   ``contracts/naming-map.json``, move every entity, reconcile row counts and
   checksums, write the cutover report. Raises
   :class:`services.runtime.etl_v2.job.EtlFailure` when the pass cannot be certified.
-* :data:`services.runtime.etl_v2.plan.PLAN` — the 16 entities across the five groups
-  ADR-0069 §4 scopes (identity · workflows · recordings · knowledge · shift history).
+* :data:`services.runtime.etl_v2.plan.PLAN` — every entity across the five groups
+  ADR-0069 §4 scopes (identity · workflows · recordings · knowledge · shift history);
+  the knowledge group carries the v2-only KB data since kb-v2-port T-9.
+* :mod:`services.runtime.etl_v2.verify` / ``scripts/etl/verify_kb_migration.py`` —
+  independent post-pass verification (R-29).
 * CLI: ``python -m scripts.etl.run_etl`` / ``scripts/etl/run_etl.py``.
 
 Names on the SOURCE side are v2 names on purpose (``agents``, ``archetype``,

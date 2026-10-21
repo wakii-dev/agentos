@@ -108,6 +108,11 @@ def etl_env(monkeypatch, tmp_path, source_dsn, pg_store):
     monkeypatch.setenv("AGENTOS_ETL_REPORT_DIR", str(tmp_path / "reports"))
     monkeypatch.delenv("AGENTOS_ETL_SOURCE_S3_ENDPOINT", raising=False)
     monkeypatch.delenv("AGENTOS_ETL_RUN_WINDOW_DAYS", raising=False)
+    # R-29 tenant gate: every sample tenant has its /chains/<tenant> group (the
+    # Keycloak lookup itself is exercised in test_etl_v2_kb_port.py).
+    monkeypatch.setattr(
+        "services.runtime.etl_v2.tenant_gate.keycloak_chain_exists", lambda tenant: True
+    )
     return {"source": source_dsn, "dest": pg_store.dsn}
 
 
@@ -462,12 +467,14 @@ class _FakeStore:
 
     def __init__(self, objects=None):
         self.objects = dict(objects or {})
+        self.meta: dict[str, dict] = {}
         self.puts = 0
 
     def head_object(self, Bucket, Key):  # noqa: N803 — boto3 kwarg names
         if Key not in self.objects:
             raise KeyError(Key)
-        return {"ContentLength": len(self.objects[Key])}
+        return {"ContentLength": len(self.objects[Key]),
+                "Metadata": dict(self.meta.get(Key, {}))}
 
     def get_object(self, Bucket, Key):  # noqa: N803
         class _Body:
@@ -479,8 +486,9 @@ class _FakeStore:
 
         return {"Body": _Body(self.objects[Key])}
 
-    def put_object(self, Bucket, Key, Body):  # noqa: N803
+    def put_object(self, Bucket, Key, Body, Metadata=None):  # noqa: N803
         self.objects[Key] = Body
+        self.meta[Key] = dict(Metadata or {})
         self.puts += 1
 
 
@@ -499,14 +507,16 @@ def test_artifact_copy_is_idempotent(etl_env, pg_store, monkeypatch):
     })
     dest = _FakeStore()
 
-    first = objects_mod.copy_recording_artifacts(
-        _dest(pg_store), store, source_client=source, dest_client=dest
-    )
-    assert (first.status, first.keys, first.copied) == ("ok", 2, 2)
+    refs = objects_mod.object_refs([spec_by_entity("skill_recordings")])
+    with psycopg.connect(etl_env["source"]) as src:
+        first = objects_mod.copy_objects(
+            src, _dest(pg_store), store, refs, source_client=source, dest_client=dest
+        )
+        assert (first.status, first.keys, first.copied) == ("ok", 2, 2)
 
-    second = objects_mod.copy_recording_artifacts(
-        _dest(pg_store), store, source_client=source, dest_client=dest
-    )
+        second = objects_mod.copy_objects(
+            src, _dest(pg_store), store, refs, source_client=source, dest_client=dest
+        )
     assert (second.copied, second.already_present) == (0, 2)
     assert dest.puts == 2, "a second pass re-uploaded objects"
 
@@ -520,11 +530,13 @@ def test_missing_artifact_is_reported_not_swallowed(etl_env, pg_store, monkeypat
         endpoint="http://object-store.test", access_key="k", secret_key="s",
         bucket="legacy-recordings", region="us-east-1",
     )
-    result = objects_mod.copy_recording_artifacts(
-        _dest(pg_store), store,
-        source_client=_FakeStore({"recordings/rec-1.json": b"one"}),
-        dest_client=_FakeStore(),
-    )
+    refs = objects_mod.object_refs([spec_by_entity("skill_recordings")])
+    with psycopg.connect(etl_env["source"]) as src:
+        result = objects_mod.copy_objects(
+            src, _dest(pg_store), store, refs,
+            source_client=_FakeStore({"recordings/rec-1.json": b"one"}),
+            dest_client=_FakeStore(),
+        )
     assert result.missing_at_source == 1
     assert "recordings/rec-2.json" in result.missing_keys
     assert "do not exist" in result.reason
@@ -534,10 +546,12 @@ def test_unconfigured_source_store_skips_loudly(etl_env, pg_store):
     from services.runtime.etl_v2 import objects as objects_mod
 
     body = job.run().body
-    artifacts = body["recording_artifacts"]
+    artifacts = body["objects"]
     assert artifacts["status"] == "skipped"
     assert artifacts["copied"] == 0
     assert "AGENTOS_ETL_SOURCE_S3_ENDPOINT" in artifacts["reason"]
-    assert objects_mod.source_keys(_dest(pg_store)) == [
-        "recordings/rec-1.json", "recordings/rec-2.json"
-    ]
+    assert artifacts["per_entity"] == {"skill_recordings": 2, "kb_document": 1}
+    refs = objects_mod.object_refs([spec_by_entity("skill_recordings")])
+    with psycopg.connect(etl_env["source"]) as src:
+        keys = [p[1] for p in objects_mod.key_pairs(src, _dest(pg_store), refs[0])]
+    assert keys == ["recordings/rec-1.json", "recordings/rec-2.json"]
