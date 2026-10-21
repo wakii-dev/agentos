@@ -1,0 +1,34 @@
+{
+  "L1": {
+    "rows_out": 91
+  },
+  "W1": {
+    "parts": [
+      32,
+      27,
+      36
+    ],
+    "rows_out": 95
+  },
+  "W2": {
+    "rows_in": 95,
+    "rows_out": 89,
+    "rows_removed": 6
+  },
+  "W3": {
+    "cells_changed": 9,
+    "rows_out": 89
+  },
+  "W4": {
+    "groups_merged": 5,
+    "rows_in": 89,
+    "rows_out": 84
+  },
+  "W5": {
+    "match": 79,
+    "mismatch": 3,
+    "missing_left": 9,
+    "missing_right": 2,
+    "rows_out": 93
+  }
+}

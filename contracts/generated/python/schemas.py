@@ -13,8 +13,8 @@
 
 from __future__ import annotations
 
-from enum import IntEnum, StrEnum
-from typing import Annotated, Any
+from enum import Enum, IntEnum, StrEnum
+from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
 
@@ -487,7 +487,7 @@ class EdgeJobId(RootModel[str]):
 
 class EdgeJobKind(StrEnum):
     """
-    What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine.
+    What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0).
     """
 
     replay_web = 'replay_web'
@@ -495,6 +495,9 @@ class EdgeJobKind(StrEnum):
     file_read = 'file_read'
     file_write = 'file_write'
     desktop_action = 'desktop_action'
+    replay_test = 'replay_test'
+    session_probe = 'session_probe'
+    open_login = 'open_login'
 
 
 class EdgeJobLevel(RootModel[int]):
@@ -502,6 +505,11 @@ class EdgeJobLevel(RootModel[int]):
     """
     `payload.level` — delegation level of the step (L0–L5, the scale of PolicyPack.max_level). Kept out of `payload.required` on purpose: a typed payload would make the generated Rust/TS clients drop every other payload member. The server always sets it (services/runtime/activities/edge_dispatch.py) and the host treats a missing value as 5.
     """
+
+
+class Mode(StrEnum):
+    default = 'default'
+    isolated = 'isolated'
 
 
 class EdgeJobSha256Hex(RootModel[str]):
@@ -550,7 +558,7 @@ class V(IntEnum):
     integer_1 = 1
 
 
-class Mode(StrEnum):
+class Mode1(StrEnum):
     """
     `manual` = a person pressed Xác nhận for this run; `standing` = issued automatically under a standing approval (`standing_id`) for this workflow step, user and machine.
     """
@@ -595,7 +603,7 @@ class EdgeWriteApprovalRef(BaseModel):
     device_id: Annotated[str, Field(pattern='^dev_[0-9a-f]{8,32}$')]
     level: EdgeJobLevel
     summary_hash: EdgeJobSha256Hex
-    mode: Mode
+    mode: Mode1
     """
     `manual` = a person pressed Xác nhận for this run; `standing` = issued automatically under a standing approval (`standing_id`) for this workflow step, user and machine.
     """
@@ -722,6 +730,158 @@ class PolicyPackSignature(BaseModel):
     """
     base64url, unpadded.
     """
+
+
+class EnumValue(RootModel[str]):
+    root: Annotated[str, Field(max_length=200)]
+
+
+class Default(RootModel[str]):
+    root: Annotated[str, Field(max_length=512)]
+    """
+    `fixed`: the value always used. `runtime`: pre-filled in the run form. `relative`: a RecordingParamRelative resolved at each firing in the schedule's time zone (Q2 default for `date_from`/`date_to` = last month: `M-1:SOM` / `M-1:EOM`). `iterate`: unused — the value comes from the map's param-set row.
+    """
+
+
+class Field2(StrEnum):
+    """
+    Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step.
+    """
+
+    value = 'value'
+    url = 'url'
+
+
+class RecordingParamBind(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_seq: Annotated[int, Field(ge=0)]
+    """
+    `seq` of the recorded step (stable within one recording version; a new version re-validates every bind).
+    """
+    field: Field2
+    """
+    Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step.
+    """
+
+
+class Op(StrEnum):
+    """
+    Comparison after trimming and Unicode NFC normalisation; case-sensitive.
+    """
+
+    equals = 'equals'
+    contains = 'contains'
+
+
+class RecordingParamCheck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_seq: Annotated[int, Field(ge=0)]
+    """
+    `seq` of a read step after the sign-in boundary whose text is compared.
+    """
+    op: Op
+    """
+    Comparison after trimming and Unicode NFC normalisation; case-sensitive.
+    """
+
+
+class FileKind(Enum):
+    """
+    Kind of the downloaded file; null = not checked.
+    """
+
+    xlsx = 'xlsx'
+    xls = 'xls'
+    csv = 'csv'
+    pdf = 'pdf'
+    json = 'json'
+    NoneType_None = None
+
+
+class RequiredColumn(RootModel[str]):
+    root: Annotated[str, Field(max_length=200, min_length=1)]
+
+
+class RowRange(BaseModel):
+    """
+    Inclusive bounds on data rows; a null bound is open.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    min: Annotated[int | None, Field(ge=0)] = None
+    max: Annotated[int | None, Field(ge=0)] = None
+
+
+class RecordingParamExpectations(BaseModel):
+    """
+    Declared at teach time (proposed from the sample file the person attached, editable). The diff is deterministic (spec D-6).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    file_kind: FileKind | None = None
+    """
+    Kind of the downloaded file; null = not checked.
+    """
+    required_columns: Annotated[list[RequiredColumn] | None, Field(max_length=200)] = None
+    """
+    Header names that must be present after `load_download_frame` (exact match after trim).
+    """
+    row_range: RowRange | None = None
+    """
+    Inclusive bounds on data rows; a null bound is open.
+    """
+    account_check: bool | None = None
+    """
+    True when every parameter with a `check` must pass for the replay to pass.
+    """
+
+
+class RecordingParamMode(StrEnum):
+    """
+    Where the value comes from: `fixed` = `default`, always · `runtime` = the person / the run input · `relative` = a date descriptor resolved per firing · `iterate` = one row of the map step's param set (R-7).
+    """
+
+    fixed = 'fixed'
+    runtime = 'runtime'
+    relative = 'relative'
+    iterate = 'iterate'
+
+
+class RecordingParamRelative(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    relative: Annotated[
+        str,
+        Field(
+            pattern='^(TODAY|YESTERDAY|MTD|WTD|YTD|[DWMY]([+-]?[0-9]+)?(:(SOM|EOM|SOY|EOY|SOW|EOW))?)$'
+        ),
+    ]
+    """
+    Grammar of `services/runtime/relative_date.py`: `<UNIT D|W|M|Y><±N>[:ANCHOR]` plus the aliases of `recording_params._RELATIVE_ALIASES`. Last month = `M-1:SOM` … `M-1:EOM`.
+    """
+
+
+class RecordingParamType(StrEnum):
+    """
+    Server checks (one place): text ≤ 512 chars, no control characters · number/integer with optional min/max · date/datetime ISO 8601 in, `format` out · enum ∈ enum_values · boolean true/false. `number` and `datetime` are also added to the chat card FIELD_TYPES (T-2).
+    """
+
+    text = 'text'
+    number = 'number'
+    integer = 'integer'
+    date = 'date'
+    datetime = 'datetime'
+    enum = 'enum'
+    boolean = 'boolean'
 
 
 class AllowedTool(RootModel[str]):
@@ -1034,6 +1194,25 @@ class EdgeFrameRevoke(BaseModel):
     reason: str | None = None
 
 
+class EdgeJobProfile(BaseModel):
+    """
+    Browser profile rule (spec teach-recorded-workflow-e2e R-20, B 2026-10-21). `default` = the person's own everyday Chrome profile — used for a machine step that runs once (not inside a map), so a site the person is already signed in to never asks again. `isolated` = a Cowork-managed profile (its own `--user-data-dir`, mode 0700 in the Cowork data area) for ONE row of a map step whose rows are different accounts: never shared between rows, kept across runs (one sign-in per period), deleted when the row or the workflow is deleted. The host refuses an `isolated` job whose profile cannot run the Cowork extension with `profile_unavailable` and never falls back to the default profile.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    mode: Mode
+    key: EdgeJobSha256Hex | None = None
+    """
+    Required when `mode` = `isolated`, null for `default` (the host refuses a mismatch with `profile_missing`). `sha256(tenant, workflow_id, step_id, row_key)` computed by the server — an opaque hash, NEVER an account name, branch name or login. The host uses it as the profile directory name.
+    """
+    label: Annotated[str | None, Field(max_length=120)] = None
+    """
+    Label the host shows on the sign-in prompt (`Đăng nhập cho: Đà Nẵng`) — the param-set row label, business data, never a credential.
+    """
+
+
 class EdgeJobResultRef(BaseModel):
     """
     Where the job's output landed in the object store. The bytes never travel through the control channel.
@@ -1068,6 +1247,73 @@ class PolicyPackGrant(BaseModel):
     max_bytes: Annotated[int | None, Field(ge=1)] = None
     """
     Per-file size cap. Enforced while streaming the hash, not from a declared size, so a crafted file cannot exhaust memory.
+    """
+
+
+class RecordingParam(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    """
+    Machine name, ASCII snake_case (rules §13.1 — never a transliterated label). Becomes the workflow input name and the `{{key}}` placeholder of the bound step.
+    """
+    label: Annotated[str, Field(max_length=120, min_length=1)]
+    """
+    Display label in the product language (`Từ ngày`).
+    """
+    type: RecordingParamType
+    format: Annotated[str | None, Field(max_length=32)] = None
+    """
+    Output format typed into the page for `date` / `datetime` (`dd/MM/yyyy`, `dd/MM/yyyy HH:mm`); ignored for other types. Values travel ISO 8601 and are formatted only when substituted into the step.
+    """
+    enum_values: Annotated[list[EnumValue] | None, Field(max_length=200)] = None
+    """
+    Allowed values when `type` = `enum` (required non-empty then; validator). A value outside the list is `param_invalid`.
+    """
+    required: bool
+    mode: RecordingParamMode
+    default: Default | float | bool | RecordingParamRelative | None = None
+    """
+    `fixed`: the value always used. `runtime`: pre-filled in the run form. `relative`: a RecordingParamRelative resolved at each firing in the schedule's time zone (Q2 default for `date_from`/`date_to` = last month: `M-1:SOM` / `M-1:EOM`). `iterate`: unused — the value comes from the map's param-set row.
+    """
+    min: float | None = None
+    """
+    Inclusive lower bound for `number` / `integer`.
+    """
+    max: float | None = None
+    """
+    Inclusive upper bound for `number` / `integer`.
+    """
+    bind: RecordingParamBind | None = None
+    """
+    Which recorded step receives the value. A parameter with neither `bind` nor `check` is refused (validator: it would do nothing).
+    """
+    check: RecordingParamCheck | None = None
+    """
+    Account check (R-8): the value read from the page at `step_seq` must satisfy `op` against this parameter's value, else the replay stops with `account_mismatch` before any download.
+    """
+
+
+class RecordingParamSchema(BaseModel):
+    """
+    Typed dynamic-parameter schema of ONE recording (spec teach-recorded-workflow-e2e D-5, R-5) — stored in `skill_recordings.dynamic_param_config` (JSONB, no new column) and served by `GET/PUT /recordings/{recording_id}/params`. ONE validator owns it (`services/runtime/recording_params.py`); the run form, the schedule, the chat form card and the map step all read this same object, so a parameter is typed once and checked in one place. `schema_version` 2 is this shape; the validator still READS the legacy v1 shape (`params[] = {key, mode: fixed|runtime|relative, value?, relative?}` or a bare list of names) and upgrades it on the next write. Values are business data (dates, branch codes, expected account labels) — never a password, OTP or captcha: sign-in is done by the person in their own browser (R-8) and a recording never stores the value of a password field.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    schema_version: Literal[2]
+    """
+    Shape version. 2 = typed (this file).
+    """
+    params: Annotated[list[RecordingParam], Field(max_length=50)]
+    """
+    Declared parameters, in display order. `key` is unique within the array (validator, not expressible here).
+    """
+    expectations: RecordingParamExpectations | None = None
+    """
+    What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked.
     """
 
 
@@ -1120,7 +1366,7 @@ class EdgeJob(BaseModel):
     job_id: EdgeJobId
     run_id: Annotated[str, Field(max_length=64, min_length=1)]
     """
-    The shift ('Ca làm') this job belongs to.
+    The shift ('Ca làm') this job belongs to. For a job that belongs to no shift (`replay_test`, `session_probe`, and `open_login` raised from a probe) the `edge_jobs.run_id` column is NULL and no fake run exists; on the wire this field then carries the job's correlation id (`test_replay_id` or `probe_id`) so it stays a non-empty string for every consumer. A consumer MUST branch on `kind` (or on `test_replay_id` / `probe_id` being set) before treating it as a shift — e.g. the gateway never signals a workflow for these jobs.
     """
     step_id: Annotated[str, Field(max_length=128, min_length=1)]
     """
@@ -1135,6 +1381,18 @@ class EdgeJob(BaseModel):
     Keycloak `sub` the job may run for when no device is pinned — any active device of that person can lease it.
     """
     kind: EdgeJobKind
+    profile: EdgeJobProfile | None = None
+    """
+    Which Chrome profile the machine runs this job in (spec teach-recorded-workflow-e2e R-20). The server always sets it on `replay_web`, `replay_test`, `session_probe` and `open_login`; a host that knows R-20 refuses such a job without it with `profile_missing` (fail-loud, never a guess). Optional on the wire so jobs from an older server and file/desktop kinds stay valid.
+    """
+    test_replay_id: Annotated[str | None, Field(pattern='^etr_[0-9a-f]{8,32}$')] = None
+    """
+    Set on `replay_test` only: the `edge_test_replays` row this job proves (spec D-6). A test replay is NOT a run — no `runs` row exists; `run_id` on the wire then carries this same id.
+    """
+    probe_id: Annotated[str | None, Field(pattern='^dsp_[0-9a-f]{8,32}$')] = None
+    """
+    The `device_session_probes` row (spec D-11): always set on `session_probe`; set on `open_login` when it was raised from a probe (an `open_login` raised by a shift parked in `awaiting_login` carries that shift's `run_id` instead). When set, `run_id` on the wire carries this id.
+    """
     payload: dict[str, Any]
     """
     Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed). A recorded form submit (spec mcp-enablement R-13) also carries `confirm` — see $defs/EdgeJobWriteConfirm: the only way such a job runs past the ceiling is a server-signed EdgeWriteApprovalRef (edge-frame.schema.json) for exactly this summary.
@@ -1353,4 +1611,5 @@ class AgentosContracts(BaseModel):
     edge_frame: EdgeFrame | None = None
     edge_job: EdgeJob | None = None
     policy_pack: PolicyPack | None = None
+    recording_param_schema: RecordingParamSchema | None = None
     skill_spec: SkillSpec | None = None

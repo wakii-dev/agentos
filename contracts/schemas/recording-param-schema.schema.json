@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/recording-param-schema.schema.json",
+  "title": "RecordingParamSchema",
+  "description": "Typed dynamic-parameter schema of ONE recording (spec teach-recorded-workflow-e2e D-5, R-5) — stored in `skill_recordings.dynamic_param_config` (JSONB, no new column) and served by `GET/PUT /recordings/{recording_id}/params`. ONE validator owns it (`services/runtime/recording_params.py`); the run form, the schedule, the chat form card and the map step all read this same object, so a parameter is typed once and checked in one place. `schema_version` 2 is this shape; the validator still READS the legacy v1 shape (`params[] = {key, mode: fixed|runtime|relative, value?, relative?}` or a bare list of names) and upgrades it on the next write. Values are business data (dates, branch codes, expected account labels) — never a password, OTP or captcha: sign-in is done by the person in their own browser (R-8) and a recording never stores the value of a password field.",
+  "type": "object",
+  "required": ["schema_version", "params"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 2,
+      "description": "Shape version. 2 = typed (this file)."
+    },
+    "params": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/RecordingParam" },
+      "description": "Declared parameters, in display order. `key` is unique within the array (validator, not expressible here)."
+    },
+    "expectations": {
+      "anyOf": [
+        { "$ref": "#/$defs/RecordingParamExpectations" },
+        { "type": "null" }
+      ],
+      "description": "What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked."
+    }
+  },
+  "$defs": {
+    "RecordingParam": {
+      "title": "RecordingParam",
+      "type": "object",
+      "required": ["key", "label", "type", "required", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "description": "Machine name, ASCII snake_case (rules §13.1 — never a transliterated label). Becomes the workflow input name and the `{{key}}` placeholder of the bound step."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display label in the product language (`Từ ngày`)."
+        },
+        "type": { "$ref": "#/$defs/RecordingParamType" },
+        "format": {
+          "type": ["string", "null"],
+          "maxLength": 32,
+          "description": "Output format typed into the page for `date` / `datetime` (`dd/MM/yyyy`, `dd/MM/yyyy HH:mm`); ignored for other types. Values travel ISO 8601 and are formatted only when substituted into the step."
+        },
+        "enum_values": {
+          "type": ["array", "null"],
+          "maxItems": 200,
+          "items": { "type": "string", "maxLength": 200 },
+          "description": "Allowed values when `type` = `enum` (required non-empty then; validator). A value outside the list is `param_invalid`."
+        },
+        "required": { "type": "boolean" },
+        "mode": { "$ref": "#/$defs/RecordingParamMode" },
+        "default": {
+          "anyOf": [
+            { "type": "string", "maxLength": 512 },
+            { "type": "number" },
+            { "type": "boolean" },
+            { "$ref": "#/$defs/RecordingParamRelative" },
+            { "type": "null" }
+          ],
+          "description": "`fixed`: the value always used. `runtime`: pre-filled in the run form. `relative`: a RecordingParamRelative resolved at each firing in the schedule's time zone (Q2 default for `date_from`/`date_to` = last month: `M-1:SOM` / `M-1:EOM`). `iterate`: unused — the value comes from the map's param-set row."
+        },
+        "min": {
+          "type": ["number", "null"],
+          "description": "Inclusive lower bound for `number` / `integer`."
+        },
+        "max": {
+          "type": ["number", "null"],
+          "description": "Inclusive upper bound for `number` / `integer`."
+        },
+        "bind": {
+          "anyOf": [
+            { "$ref": "#/$defs/RecordingParamBind" },
+            { "type": "null" }
+          ],
+          "description": "Which recorded step receives the value. A parameter with neither `bind` nor `check` is refused (validator: it would do nothing)."
+        },
+        "check": {
+          "anyOf": [
+            { "$ref": "#/$defs/RecordingParamCheck" },
+            { "type": "null" }
+          ],
+          "description": "Account check (R-8): the value read from the page at `step_seq` must satisfy `op` against this parameter's value, else the replay stops with `account_mismatch` before any download."
+        }
+      }
+    },
+    "RecordingParamType": {
+      "title": "RecordingParamType",
+      "type": "string",
+      "enum": ["text", "number", "integer", "date", "datetime", "enum", "boolean"],
+      "description": "Server checks (one place): text ≤ 512 chars, no control characters · number/integer with optional min/max · date/datetime ISO 8601 in, `format` out · enum ∈ enum_values · boolean true/false. `number` and `datetime` are also added to the chat card FIELD_TYPES (T-2)."
+    },
+    "RecordingParamMode": {
+      "title": "RecordingParamMode",
+      "type": "string",
+      "enum": ["fixed", "runtime", "relative", "iterate"],
+      "description": "Where the value comes from: `fixed` = `default`, always · `runtime` = the person / the run input · `relative` = a date descriptor resolved per firing · `iterate` = one row of the map step's param set (R-7)."
+    },
+    "RecordingParamRelative": {
+      "title": "RecordingParamRelative",
+      "type": "object",
+      "required": ["relative"],
+      "additionalProperties": false,
+      "properties": {
+        "relative": {
+          "type": "string",
+          "pattern": "^(TODAY|YESTERDAY|MTD|WTD|YTD|[DWMY]([+-]?[0-9]+)?(:(SOM|EOM|SOY|EOY|SOW|EOW))?)$",
+          "description": "Grammar of `services/runtime/relative_date.py`: `<UNIT D|W|M|Y><±N>[:ANCHOR]` plus the aliases of `recording_params._RELATIVE_ALIASES`. Last month = `M-1:SOM` … `M-1:EOM`."
+        }
+      }
+    },
+    "RecordingParamBind": {
+      "title": "RecordingParamBind",
+      "type": "object",
+      "required": ["step_seq", "field"],
+      "additionalProperties": false,
+      "properties": {
+        "step_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`seq` of the recorded step (stable within one recording version; a new version re-validates every bind)."
+        },
+        "field": {
+          "type": "string",
+          "enum": ["value", "url"],
+          "description": "Which attribute of the step is substituted: the typed/selected `value`, or the `url` of a navigate step."
+        }
+      }
+    },
+    "RecordingParamCheck": {
+      "title": "RecordingParamCheck",
+      "type": "object",
+      "required": ["step_seq", "op"],
+      "additionalProperties": false,
+      "properties": {
+        "step_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`seq` of a read step after the sign-in boundary whose text is compared."
+        },
+        "op": {
+          "type": "string",
+          "enum": ["equals", "contains"],
+          "description": "Comparison after trimming and Unicode NFC normalisation; case-sensitive."
+        }
+      }
+    },
+    "RecordingParamExpectations": {
+      "title": "RecordingParamExpectations",
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Declared at teach time (proposed from the sample file the person attached, editable). The diff is deterministic (spec D-6).",
+      "properties": {
+        "file_kind": {
+          "type": ["string", "null"],
+          "enum": ["xlsx", "xls", "csv", "pdf", "json", null],
+          "description": "Kind of the downloaded file; null = not checked."
+        },
+        "required_columns": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "description": "Header names that must be present after `load_download_frame` (exact match after trim)."
+        },
+        "row_range": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "min": { "type": ["integer", "null"], "minimum": 0 },
+                "max": { "type": ["integer", "null"], "minimum": 0 }
+              }
+            },
+            { "type": "null" }
+          ],
+          "description": "Inclusive bounds on data rows; a null bound is open."
+        },
+        "account_check": {
+          "type": "boolean",
+          "description": "True when every parameter with a `check` must pass for the replay to pass."
+        }
+      }
+    }
+  }
+}

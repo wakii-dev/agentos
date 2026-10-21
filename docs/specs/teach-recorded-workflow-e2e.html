@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teach recorded workflow E2E</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .note { border-left: 3px solid var(--accent); padding: 6px 12px; background: var(--code-bg); border-radius: 0 8px 8px 0; font-size: 14px; margin: 12px 0; }
+  .note.w { border-left-color: var(--warn); }
+
+  /* ── Diagrams (inline SVG, colours via CSS vars) ── */
+  .diagram { margin: 18px 0; overflow-x: auto; }
+  .diagram svg { display: block; width: 100%; height: auto; min-width: 640px; }
+  .cap { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  svg text { fill: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+  svg text.m { fill: var(--muted); font-size: 11px; }
+  svg text.h { font-weight: 600; font-size: 13px; }
+  svg text.s { font-size: 10.5px; fill: var(--muted); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+  svg .zone { fill: var(--code-bg); stroke: var(--line); stroke-width: 1; }
+  svg .new { fill: var(--card); stroke: var(--ok); stroke-width: 1.8; }
+  svg .chg { fill: var(--card); stroke: var(--accent); stroke-width: 1.8; }
+  svg .hitl { fill: var(--card); stroke: var(--warn); stroke-width: 1.8; }
+  svg .bad { fill: var(--card); stroke: var(--err); stroke-width: 1.8; }
+  svg .ln { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+  svg .ln.d { stroke-dasharray: 4 3; }
+  svg .ln.a { stroke: var(--accent); }
+  svg .ln.o { stroke: var(--ok); }
+  svg .ln.w { stroke: var(--warn); }
+  svg .life { stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  svg .ah { fill: var(--muted); }
+  svg .fill-acc { fill: var(--accent); }
+  svg .fill-ok { fill: var(--ok); }
+  svg .fill-warn { fill: var(--warn); }
+  svg .fill-err { fill: var(--err); }
+  svg .fill-line { fill: var(--line); }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0 12px; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-line::before { background: var(--line); }
+  .toc { columns: 2; font-size: 14px; }
+  @media (max-width: 640px) { .toc { columns: 1; } section.card { padding: 18px 16px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Dạy trọn một quy trình có bước ghi thao tác — từ chat tới kết quả</h1>
+  <div class="sub">Spec slug <code>teach-recorded-workflow-e2e</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-21 ·
+    Trạng thái <span class="gate">DRAFT — chờ <code>approve spec teach-recorded-workflow-e2e</code></span> ·
+    Xếp chồng lên <code>feat/v3-mcp-enablement</code> (MCP merge vào <code>ci</code> trước)</div>
+
+  <section class="card">
+    <strong>Mục lục</strong>
+    <ol class="toc">
+      <li><a href="#changelog">Changelog</a></li>
+      <li><a href="#context">Context</a></li>
+      <li><a href="#requirements">Requirements</a></li>
+      <li><a href="#design">Design</a></li>
+      <li><a href="#tasks">Tasks</a></li>
+      <li><a href="#verification">Verification</a></li>
+      <li><a href="#oq">Open Questions</a></li>
+      <li><a href="#refs">References</a></li>
+      <li><a href="#review">Reviewer Log</a></li>
+    </ol>
+  </section>
+
+  <!-- ═══════════════════════════════ CHANGELOG ═══════════════════════════════ -->
+  <h2 id="changelog">Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-21</td><td><b>B duyệt qua chat:</b> "Approve spec, approve all thing cho đến khi tôi wake up bằng việc chat vào đây". OQ-10: trang BI chỉ là ví dụ, implement generic cho mọi trang; B test thực tế khi ra sản phẩm. OQ-8/OQ-9 theo đề xuất. Autonomous tới khi B chat lại.</td></tr>
+      <tr><td>2026-10-21</td><td><strong>B chốt Q1–Q7</strong> theo đề xuất (OQ-1…OQ-7 = quyết định, kể cả Q7 fan-out generic — đảo OQ-2 cũ của
+        <code>tax-reconciliation-onboarding</code>). Kèm <strong>một tinh chỉnh về hồ sơ trình duyệt</strong>: bước ghi chạy MỘT lần (không nằm trong map)
+        dùng <em>hồ sơ Chrome mặc định</em> của người dùng ⇒ đã đăng nhập sẵn thì không hỏi đăng nhập (trường hợp phổ biến, vd BI công ty); chỉ các lượt
+        của map cần tài khoản khác nhau mới dùng <em>hồ sơ cách ly theo lượt</em>. Kiểm phiên sống + mở trang đăng nhập áp cho cả hai. ⇒ thêm
+        <strong>R-20</strong>; R-7/R-8/R-13 trỏ về R-20. Mở OQ-8 (đưa extension vào hồ sơ cách ly).</td></tr>
+      <tr><td>2026-10-21</td><td>Bản nháp đầu từ gap analysis <code>docs/_handoff/teach-recorded-workflow-gap.md</code> + 4 gap của B + use case 8 bước.
+        Quyết định mặc định Q1–Q7 viết thành Requirements và đồng thời là Open Questions có "Đề xuất".
+        <span class="gate">Requirements / Design / Tasks — CHỜ APPROVE</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════ CONTEXT ═══════════════════════════════ -->
+  <h2 id="context">Context</h2>
+  <section class="card">
+    <h3>Vấn đề B nêu (4 gap)</h3>
+    <ol>
+      <li><strong>Chạy lại để kiểm</strong> — ghi xong không có cách chạy lại ngay trên máy để biết bản ghi đúng hay sai.</li>
+      <li><strong>Danh sách bước</strong> — không thấy, không bỏ được các bước nhiễu (cuộn, hover, click hụt…).</li>
+      <li><strong>Tham số động có kiểu</strong> — không đánh dấu được giá trị nào là tham số (ngày, ngày-giờ, danh sách chọn…) và kiểm hợp lệ.</li>
+      <li><strong>Ghi → phát lại chỉ là MỘT bước</strong> của một DAG nhiều skill; hiện dạy việc không đi trọn từ đầu tới kết quả.</li>
+    </ol>
+
+    <h3>Use case thử (là TEST CASE, không phải tính năng)</h3>
+    <table>
+      <tr><th>#</th><th>Bước nghiệp vụ</th><th>Chạy ở đâu</th><th>Năng lực generic dùng</th></tr>
+      <tr><td>1</td><td>Ghi thao tác tải file trên hoadondientu</td><td>Máy người dùng (Cowork)</td><td>ghi thao tác + bước máy (<code>fetch</code>, <code>access_method: device_recording</code>)</td></tr>
+      <tr><td>2</td><td>Chạy 3 lần cho Hà Nội, Đà Nẵng, HCM — mỗi nơi một tài khoản, khoảng từ–đến ngày ⇒ 3 file</td><td>Máy</td><td><strong>map</strong> (fan-out) + tham số có kiểu + hồ sơ cách ly theo lượt</td></tr>
+      <tr><td>3</td><td>Gộp + lọc 3 file</td><td>AgentOS</td><td><code>merge concat</code> (<code>expected_parts</code>), <code>transform</code></td></tr>
+      <tr><td>4</td><td>Ghi → phát lại tải báo cáo BI công ty</td><td>Máy (hồ sơ mặc định)</td><td>bước máy chạy một lần</td></tr>
+      <tr><td>5</td><td>Lọc, chọn, gộp cột file BI</td><td>AgentOS</td><td><code>transform</code>, <code>derive_column</code>, <code>merge join</code></td></tr>
+      <tr><td>6</td><td>Khớp 1-1 thuế ↔ bán hàng</td><td>AgentOS</td><td><code>reconcile</code> (khoá, chuẩn hoá, dung sai)</td></tr>
+      <tr><td>7</td><td>File kết quả cho người dùng + tóm tắt trong chat</td><td>AgentOS → Portal/Cowork</td><td><code>report</code> (MinIO) + tóm tắt cuối lượt (mới)</td></tr>
+      <tr><td>8</td><td>Gửi tóm tắt qua FPT Chat</td><td>AgentOS</td><td><code>notify</code> thực sự gửi (mới)</td></tr>
+    </table>
+    <p>Kèm: dạy trên Cowork; một lượt chạy được xem trực tiếp ở cả Portal lẫn Cowork; hội thoại LLM với người dùng (Tím); lưu thành skill + workflow;
+      chạy theo lịch; phiên web hết hạn ⇒ báo người dùng và mở trang đăng nhập; chạy tới kết quả.</p>
+
+    <h3>Đã có gì (đọc code, có file:dòng trong gap analysis)</h3>
+    <p>Phần lớn <strong>đường ống</strong> đã có: chat dạy việc ở cả hai cửa, bước "làm trên máy" dạng biến thể skill <code>fetch</code>, gắn bản ghi Cowork vào
+      bước theo <code>teach_session_id + step_key</code>, biên dịch thành job <code>edge_dispatch</code>/<code>replay_web</code>, dừng ở
+      <code>awaiting_login</code>, file máy ⇒ bảng (<code>load_download_frame</code> → <code>csv_io</code>), các op merge/reconcile/report, Temporal Schedules.
+      MR <code>tax-reconciliation-onboarding</code> chứng minh đường ống bằng lane tổng hợp <code>device_recon</code> 24/24, nhưng T-0 (quy tắc thật) và
+      T-6 (chạy thật với B) vẫn ⬜. Nhánh MCP thêm R-8 (bước ghi bằng bản ghi) và R-13 (xác nhận trước khi gửi, duyệt thường trực).</p>
+    <p><strong>Thiếu</strong> là <em>vòng dạy quanh một bản ghi</em>: không chạy-thử-để-kiểm, không danh sách bước trong Dạy việc, không tham số có kiểu,
+      không fan-out, <code>notify</code> biên dịch thành <code>noop</code> (TD-0662), không kiểm phiên trước lượt chạy theo lịch, không tóm tắt cuối lượt,
+      không phiên dạy dùng chung sống giữa Portal và Cowork.</p>
+
+    <div class="note w"><strong>Bất biến §3:</strong> đối soát thuế là <em>test case</em> của năng lực tổng quát "dạy một quy trình có bước ghi thao tác".
+      Không tên file/hàm/bảng production nào mang chữ <code>tax</code>/<code>hoadon</code>/<code>reconciliation</code>; không đi qua miền cũ
+      <code>services/runtime/activities/tax.py</code> / <code>services/domain/tax_reconciliation</code>. Tên use case chỉ ở fixture/test/lane.</div>
+
+    <h3>Vì sao làm bây giờ</h3>
+    <p>B cần outcome thật (T-real) chứ không chỉ lane tổng hợp; 4 gap trên chặn người nghiệp vụ tự dạy mà không có M ngồi cạnh. MCP R-13 đã cho cơ chế
+      đọc/ghi + xác nhận trên máy, spec này dùng lại cơ chế đó thay vì làm cái thứ hai.</p>
+  </section>
+
+  <!-- ═══════════════════════════════ REQUIREMENTS ═══════════════════════════════ -->
+  <h2 id="requirements">Requirements</h2>
+  <section class="card">
+    <p class="muted">Mọi R có component harness (§0) ở cột "Comp". Ký hiệu: Ctx = Context, Tool, Val = Validation, Sec = Security, Gov = Governance/HITL,
+      Obs = AgentOps/Observability, Orch = Orchestration. R gắn Q-n là quyết định B đã chốt 2026-10-21.</p>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Comp</th><th>Prio</th></tr>
+
+      <tr><td>R-1</td><td><strong>Dạy được trên cả hai cửa, một phiên dạy dùng chung.</strong> Mở cùng một <code>teach_session_id</code> trên Portal và Cowork
+        (Cowork mở theo id, không chỉ tạo mới); chat + bản nháp đồng bộ sống hai chiều. Portal: <code>teachReducer</code> là writer DUY NHẤT (INV-1), sự kiện
+        server vào reducer như action.</td>
+        <td>Lane hai cửa: gõ ở Cowork ⇒ Portal thấy lượt chat + thay đổi bản nháp ≤ 2 s (và ngược lại); F5 Portal ⇒ hydrate đúng; không có <code>useState</code>
+        mới giữ state bản nháp (grep).</td><td>Ctx · Orch</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-2</td><td><strong>Hội thoại với Tím dạy trọn DAG.</strong> Từ mô tả + file mẫu, composer đề xuất đủ chuỗi skill qua <code>op_to_skill</code>:
+        bước máy (đơn hoặc map), merge, transform, reconcile, report, notify. LLM chạy trên tier tự host (H100, <code>openai_compat</code>); mọi lượt chat
+        qua <code>guard.check_input</code> + <code>guard.check_output</code> (fail-closed).</td>
+        <td>Mô tả use case 8 bước ⇒ bản nháp có đúng 8 node (1 map bọc bước máy, 1 bước máy đơn, 6 node server) nối đúng cạnh; golden "teach-compose"
+        (agent độc lập viết, ≥ 20 mô tả, nhiều miền) đạt cấu trúc đúng ≥ 0.9; contract test guard surface bao bề mặt mới.</td><td>Ctx · Orch · Sec</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-3</td><td><strong>Danh sách bước đã ghi trong thẻ bước máy</strong> (gap 2): xem, xoá, sắp lại, gợi ý nhiễu tất định, ranh giới đăng nhập; lưu ⇒
+        phiên bản bản ghi mới. Dùng lại <code>StepEditorTable</code> (một editor, hai host: Studio + thẻ dạy việc), chạy được cả với bản ghi tạm (<code>skill_id</code> NULL).</td>
+        <td>Xoá 3 bước nhiễu được gợi ý ⇒ phiên bản mới, chạy thử (R-6) vẫn PASS; xoá bước gửi (submit point R-13) ⇒ lưu bị từ chối <code>recording_invalid</code>
+        có tên; grep: không component thứ hai sửa bước ghi.</td><td>Ctx · Val</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-4</td><td><strong>Đánh dấu đọc/ghi theo MCP R-13</strong> ngay trong danh sách bước: hiệu ứng bước (<code>read</code>/<code>write</code>) và điểm gửi tường minh;
+        bước ghi luôn đi qua xác nhận trước khi gửi / duyệt thường trực của R-13; cổng R-5 (duyệt trước bước ghi) áp khi kích hoạt.</td>
+        <td>Đổi một bước thành <code>write</code> ⇒ fingerprint quy trình đổi ⇒ duyệt thường trực cũ <code>invalidated</code>; kích hoạt thiếu bước duyệt ⇒ 422
+        <code>ERR_MCP_APPROVAL_REQUIRED</code>; use case này toàn <code>read</code> ⇒ không hỏi xác nhận.</td><td>Gov · Val</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-5</td><td><strong>Tham số động có kiểu</strong> (gap 3). Mỗi bản ghi khai một schema tham số:
+        <code>{key, label, type: text|number|integer|date|datetime|enum|boolean, format, enum_values, required, mode: fixed|runtime|relative|iterate, default}</code>.
+        Một validator duy nhất (<code>recording_params.py</code>); cùng schema đi tới form chạy, lịch, thẻ <code>form</code> chat, map. Thêm <code>datetime</code>,
+        <code>number</code> vào <code>FIELD_TYPES</code>. Q2: <code>date_from</code>/<code>date_to</code> mặc định <code>relative</code> = "tháng trước".</td>
+        <td>Đánh dấu ô ngày ở bước 5 là <code>date</code> định dạng <code>dd/MM/yyyy</code> ⇒ form chạy hiện date picker, nhập sai ⇒ lỗi ở form và ở server
+        (<code>param_invalid</code> có tên key); lịch tháng 11 ⇒ preview 01/10–31/10; <code>enum</code> ngoài danh sách ⇒ từ chối; đoán ngày theo tên ở
+        <code>WorkflowRun.tsx</code> bị gỡ.</td><td>Ctx · Val</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-6</td><td><strong>Chạy thử để kiểm bản ghi trên máy</strong> (gap 1). "Chạy thử bước này" gửi một job thử (không phải lượt chạy production) với giá
+        trị mẫu ⇒ kết quả từng bước, file tải về, bảng xem trước, và <strong>diff kỳ vọng ↔ thực tế</strong> (loại file, cột bắt buộc, số dòng trong khoảng,
+        kiểm tài khoản). Kết quả là bằng chứng <code>real</code> của node đó trong trial.</td>
+        <td>Lane: chạy thử PASS ⇒ thẻ hiện ✅ + 5 dòng xem trước; đổi selector trên mock ⇒ FAIL tại đúng bước số N, có ảnh chụp; thiếu cột kỳ vọng ⇒ diff đỏ có
+        tên cột; không có dòng <code>runs</code> production nào được tạo.</td><td>Val · Orch</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-7</td><td><strong>Bước map (fan-out) generic</strong> (Q7, đảo OQ-2 cũ). Một skill × danh sách tham số; mỗi lượt có phiên đăng nhập riêng trong
+        <strong>hồ sơ cách ly theo lượt</strong> (R-20); song song mặc định 1 cho bước máy; id con ổn định <code>&lt;nid&gt;__device[i]</code>; gộp kết quả với
+        <code>expected_parts = len(set)</code>. Không biết gì về thuế.</td>
+        <td>Map 3 dòng ⇒ 3 job con, 3 file, merge thấy đủ 3 phần; thiếu 1 lượt ⇒ merge fail-closed <code>parts_missing</code>; chạy lại lượt 2 không tạo trùng
+        (idempotent theo <code>(run_id, step_id)</code>); test generic dùng fixture không-thuế (vd 3 chi nhánh kho).</td><td>Orch · Ctx</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-8</td><td><strong>Đăng nhập do người làm, không lưu mật khẩu</strong> (Q1). Mỗi địa phương là một tài khoản; captcha ⇒ người gõ; Cowork mở đúng trang
+        đăng nhập trong đúng hồ sơ (R-20) với nhãn dòng ("Đăng nhập cho: Đà Nẵng"); <strong>kiểm tài khoản</strong> sau đăng nhập (giá trị đọc trên trang so với
+        dòng tham số) ⇒ sai tài khoản thì dừng, không tải.</td>
+        <td>Mock: đăng nhập nhầm tài khoản HN ở lượt ĐN ⇒ bước dừng <code>account_mismatch</code>, không file; quét DB + log + payload sau lane: không có giá trị
+        mật khẩu/captcha.</td><td>Gov · Sec · Val</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-9</td><td><strong>Quy tắc dạy bằng chat trên file mẫu thật</strong> (Q6). Tím hỏi lại tới khi quy tắc tất định; mỗi quy tắc = một op
+        (<code>transform</code>, <code>derive_column</code>, <code>_key_normalize</code>, <code>aggregate</code>, <code>merge</code>, <code>reconcile</code>) có câu mô tả tiếng Việt;
+        mỗi quy tắc được chạy khô trên file mẫu, hiện số dòng trước/sau. Golden fixture từ file mẫu đã khử dữ liệu thật của B.</td>
+        <td>Mỗi quy tắc trong bảng quy tắc (T-0) có op + số dòng ảnh hưởng; quy tắc mơ hồ ("bỏ dòng lạ") ⇒ Tím hỏi lại, không sinh op; quy tắc không biểu diễn
+        được ⇒ gap ghi OQ, không vá riêng.</td><td>Ctx · Val</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-10</td><td><strong>Chạy khô cả DAG + cổng golden trước kích hoạt.</strong> Node máy dùng kết quả chạy thử đã kiểm (R-6) hoặc chạy sống; node server chạy
+        trên bảng thật; kích hoạt bị chặn nếu node nào thiếu PASS.</td>
+        <td>Kích hoạt khi bước máy chưa chạy thử ⇒ nút khoá, lý do "Bước … chưa chạy thử"; đổi bản ghi sau khi chạy thử ⇒ bằng chứng hết hiệu lực (stale).</td><td>Val · Gov</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-11</td><td><strong>Lưu thành skill + workflow.</strong> Bước máy thành skill dùng lại được (bản ghi có phiên bản + schema tham số) trong thư viện;
+        quy trình có phiên bản; dạy lại một phần ⇒ phiên bản mới.</td>
+        <td>Skill "tải file từ bản ghi X" chọn lại được trong phiên dạy khác; <code>workflow_versions</code> tăng khi sửa; lượt chạy cũ trỏ phiên bản cũ.</td><td>Tool · Ctx</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-12</td><td><strong>Lịch là dữ liệu</strong> (Q2). Người dùng đặt lịch khi dạy (chat hoặc form): cron + múi giờ; Temporal Schedule; tham số
+        <code>relative</code> giải ở mỗi lần bắn; xem trước 3 lần kế + ngày tương ứng.</td>
+        <td>"Chạy mùng 3 hằng tháng 8 giờ" ⇒ cron <code>0 8 3 * *</code>, <code>Asia/Ho_Chi_Minh</code>; preview đúng "tháng trước"; sửa lịch có audit.</td><td>Orch · Ctx</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-13</td><td><strong>Kiểm phiên sống trước lượt chạy</strong> (S2, Q3: BI cùng cách). Trước giờ bắn (độ sớm là dữ liệu, mặc định 30 phút) probe theo
+        (máy, origin, hồ sơ — R-20); chết ⇒ báo (Portal hộp việc + Cowork + FPT Chat, khử trùng) + tự mở trang đăng nhập trên máy + lượt chạy chờ
+        <code>awaiting_login</code> rồi chạy tiếp; máy offline ⇒ báo, job xếp hàng.</td>
+        <td>Lane theo lịch với phiên hết hạn: báo trước giờ bắn, 1 tin FPT Chat (stub), trang đăng nhập mở đúng hồ sơ, đăng nhập ⇒ "Tôi đã đăng nhập" ⇒
+        lượt chạy tiếp tới kết quả; báo không lặp quá 1 lần / (lượt, origin, hồ sơ).</td><td>Gov · Obs</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-14</td><td><strong>Kết quả lượt chạy.</strong> File kết quả trong MinIO + link; <strong>tóm tắt cuối lượt</strong> = số tất định (khớp / lệch / chỉ một bên,
+        theo quy tắc) + câu kể tuỳ chọn do LLM viết, mọi số trong câu kể phải trùng số tất định (verifier) và qua <code>check_output</code>; đẩy vào chat của
+        chủ lượt chạy (Portal + Cowork).</td>
+        <td>Lượt xong ⇒ thẻ <code>run_result</code> trong chat ≤ 5 s; câu kể có số sai ⇒ bị giữ, chỉ hiện bảng số; link tải chỉ chủ/người được quyền mở.</td><td>Obs · Val · Sec</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-15</td><td><strong>FPT Chat thật sự gửi</strong> (Q4). Bước <code>notify</code> có executor gửi qua <code>services/notifications</code> → connector
+        <code>services/integrations/fptchat</code>; người nhận mặc định = người dạy/chủ lượt chạy; người nhận thêm cấu hình được trên UI (DB + audit; user ở
+        thẻ kích hoạt, admin ở cài đặt quy trình); gửi cho người khác chủ là ghi L3 ⇒ qua cổng duyệt khi kích hoạt.</td>
+        <td>Lane: 1 lần gửi tới stub FPT Chat đúng email chủ; thêm người nhận ⇒ audit; khoá idempotency theo (run, step) ⇒ chạy lại không gửi trùng;
+        <code>notify</code> không còn biên dịch thành <code>noop</code> (đóng TD-0662).</td><td>Tool · Gov</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-16</td><td><strong>Một lượt chạy xem sống ở Portal và Cowork</strong> (Q5). Cùng state qua <code>/runs/{run_id}/events</code> (SSE); bước trình duyệt chạy
+        trên máy người dùng, bước file chạy trên AgentOS; cả hai cửa thấy cùng pha, cùng lượt map i/N, cùng nút "Tôi đã đăng nhập".</td>
+        <td>Lane: bấm "Tôi đã đăng nhập" ở Portal ⇒ Cowork cập nhật ≤ 2 s và ngược lại; thứ tự sự kiện đơn điệu (seq), mất kết nối ⇒ nối lại từ
+        <code>Last-Event-ID</code>.</td><td>Orch · Obs</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-17</td><td><strong>Không per-case.</strong> Mọi năng lực trên là generic; tên production trung tính; không route qua miền thuế cũ.</td>
+        <td>Guardrail grep trên diff: không <code>tax|hoadon|reconciliation</code> trong tên file/hàm production mới; lane generic thứ hai (fixture khác miền) cùng xanh.</td><td>— (§3)</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-18</td><td><strong>Quan sát được.</strong> Metric + audit cho chạy thử, lượt map, probe, báo, gửi FPT Chat, tóm tắt; gọi LLM ghi <code>ai_invocations</code>.</td>
+        <td>Các metric ở §Design "Observability" có mặt trên <code>/metrics</code> sau lane; mỗi gửi FPT Chat có 1 dòng audit.</td><td>Obs</td><td><span class="pill p2">Should</span></td></tr>
+
+      <tr><td>R-19</td><td><strong>Outcome.</strong> E2E kind với site giả lập + một lượt thật với B trên CI (T-real): B tự dạy bằng chat, chạy theo lịch, có ít nhất một
+        lần phiên hết hạn được xử lý, ra kết quả.</td>
+        <td>Biên bản T-real: thời gian dạy, thời gian chạy, số lần can thiệp ngoài đăng nhập (mục tiêu 0), B xác nhận số khớp/lệch trùng cách làm tay.</td><td>Obs</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr><td>R-20</td><td><strong>Quy tắc hồ sơ trình duyệt</strong> (B 2026-10-21). (a) Bước máy chạy <em>một lần</em> (không trong map) dùng <strong>hồ sơ Chrome mặc
+        định</strong> của người dùng ⇒ đã đăng nhập sẵn thì không hỏi. (b) Chỉ lượt map có <code>login: fresh</code> (tài khoản khác nhau) mới dùng <strong>hồ sơ cách ly
+        theo lượt</strong>, khoá theo (tenant, workflow, step, khoá dòng) và giữ lại giữa các lượt chạy (đăng nhập một lần mỗi kỳ, không bao giờ dùng chung giữa
+        các dòng). (c) Kiểm phiên sống (R-13) và "mở trang đăng nhập" áp cho cả hai: hồ sơ mặc định ⇒ trong Chrome thường của người dùng; hồ sơ cách ly ⇒
+        trong hồ sơ của lượt đó.</td>
+        <td>Lane: bước BI với hồ sơ mặc định đã đăng nhập ⇒ không có <code>awaiting_login</code>; map 3 dòng ⇒ 3 hồ sơ khác nhau (cookie jar riêng, kiểm qua mock
+        đọc cookie), lượt 2 không thấy phiên lượt 1; probe hồ sơ mặc định hết hạn ⇒ trang đăng nhập mở ở cửa sổ Chrome thường; probe dòng ĐN hết hạn ⇒ mở trong
+        hồ sơ ĐN; job thiếu <code>profile</code> ⇒ host từ chối <code>profile_missing</code>.</td><td>Sec · Gov · Tool</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════ DESIGN ═══════════════════════════════ -->
+  <h2 id="design">Design</h2>
+  <section class="card">
+    <h3>D-0. Component harness theo requirement</h3>
+    <table>
+      <tr><th>Component</th><th>R</th><th>Mở rộng ở đâu (canonical path)</th></tr>
+      <tr><td>Context</td><td>R-1, R-2, R-3, R-5, R-7, R-9, R-11, R-12</td><td>schema tham số trên <code>skill_recordings.dynamic_param_config</code>; <code>recording_params.py</code>; phân tích → <code>op_to_skill</code></td></tr>
+      <tr><td>Tool</td><td>R-11, R-15, R-20</td><td>skill type có sẵn (<code>fetch</code>, <code>notify</code>); không thêm skill type (17 giữ nguyên)</td></tr>
+      <tr><td>Validation</td><td>R-3, R-5, R-6, R-8, R-9, R-10, R-14</td><td>validator tham số, chạy thử + diff kỳ vọng, kiểm tài khoản, verifier số trong tóm tắt, cổng trial</td></tr>
+      <tr><td>Security</td><td>R-2, R-8, R-14, R-20</td><td>guard in/out, không lưu mật khẩu, hồ sơ cách ly, RLS tenant, link tải có quyền</td></tr>
+      <tr><td>Governance/HITL</td><td>R-4, R-8, R-10, R-13, R-15</td><td>R-13 MCP (xác nhận / duyệt thường trực), R-5 MCP (cổng kích hoạt), đăng nhập do người, báo + mở login</td></tr>
+      <tr><td>Observability</td><td>R-13, R-14, R-16, R-18, R-19</td><td><code>/metrics</code>, audit, <code>ai_invocations</code>, sự kiện lượt chạy</td></tr>
+      <tr><td>Orchestration</td><td>R-1, R-2, R-6, R-7, R-12, R-16</td><td><code>spec_workflow.py</code> (biên dịch map), <code>dag_scheduler.py</code>, <code>edge_dispatch</code>, Temporal Schedules</td></tr>
+    </table>
+
+    <h3>D-1. Kiến trúc tổng — lúc dạy và lúc chạy</h3>
+    <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Đổi</span><span class="l-warn">HITL / người</span><span class="l-line">Có sẵn</span></div>
+    <div class="diagram">
+      <svg viewBox="0 0 940 430" role="img" aria-label="Kiến trúc lúc dạy và lúc chạy">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <rect class="zone" x="10" y="10" width="200" height="410" rx="12"/>
+        <text class="h" x="22" y="32">Máy người dùng</text>
+        <rect class="chg" x="24" y="48" width="172" height="58" rx="9"/>
+        <text class="h" x="36" y="70">Cowork (Tauri 2)</text><text class="s" x="36" y="88">dạy · danh sách bước · lượt chạy sống</text>
+        <rect class="chg" x="24" y="120" width="172" height="58" rx="9"/>
+        <text class="h" x="36" y="142">Host + extension MV3</text><text class="s" x="36" y="160">ghi · phát lại · chạy thử · probe</text>
+        <rect class="new" x="24" y="192" width="172" height="74" rx="9"/>
+        <text class="h" x="36" y="214">Hồ sơ Chrome (R-20)</text><text class="s" x="36" y="232">mặc định: bước chạy 1 lần</text><text class="s" x="36" y="248">cách ly: mỗi dòng map</text>
+        <rect class="hitl" x="24" y="280" width="172" height="52" rx="9"/>
+        <text class="h" x="36" y="302">Người dùng</text><text class="s" x="36" y="320">đăng nhập / captcha / xác nhận</text>
+        <rect class="box" x="24" y="346" width="172" height="58" rx="9"/>
+        <text class="h" x="36" y="368">Site đích</text><text class="s" x="36" y="386">hoadondientu · BI công ty</text>
+
+        <rect class="box" x="240" y="48" width="150" height="58" rx="9"/>
+        <text class="h" x="252" y="70">Edge Gateway</text><text class="s" x="252" y="88">WSS, Ed25519, pack L2</text>
+        <rect class="box" x="240" y="300" width="150" height="58" rx="9"/>
+        <text class="h" x="252" y="322">Portal ui-v2 + BFF</text><text class="s" x="252" y="340">teachReducer (SoT)</text>
+
+        <rect class="zone" x="420" y="10" width="510" height="410" rx="12"/>
+        <text class="h" x="432" y="32">AgentOS (kind / CI)</text>
+        <rect class="chg" x="436" y="48" width="230" height="70" rx="9"/>
+        <text class="h" x="448" y="70">API core — Dạy việc</text><text class="s" x="448" y="88">/teach/* + sự kiện phiên (SSE, mới)</text><text class="s" x="448" y="104">chạy thử · probe · người nhận</text>
+        <rect class="chg" x="684" y="48" width="230" height="70" rx="9"/>
+        <text class="h" x="696" y="70">Composer + Tím (H100)</text><text class="s" x="696" y="88">op_to_skill · guard in/out</text><text class="s" x="696" y="104">hỏi lại quy tắc · tóm tắt</text>
+        <rect class="chg" x="436" y="136" width="230" height="70" rx="9"/>
+        <text class="h" x="448" y="158">spec_workflow (biên dịch)</text><text class="s" x="448" y="176">bước máy · <tspan class="fill-ok">map (mới)</tspan></text><text class="s" x="448" y="192">notify → activity thật</text>
+        <rect class="box" x="684" y="136" width="230" height="70" rx="9"/>
+        <text class="h" x="696" y="158">Temporal</text><text class="s" x="696" y="176">workflow DAG · Schedules</text><text class="s" x="696" y="192">gate phiên trước giờ bắn</text>
+        <rect class="chg" x="436" y="224" width="230" height="70" rx="9"/>
+        <text class="h" x="448" y="246">Worker — activities</text><text class="s" x="448" y="264">edge_dispatch · merge · reconcile</text><text class="s" x="448" y="280">report · notify_send (mới)</text>
+        <rect class="new" x="684" y="224" width="230" height="70" rx="9"/>
+        <text class="h" x="696" y="246">Kết quả</text><text class="s" x="696" y="264">MinIO file · run_summary</text><text class="s" x="696" y="280">FPT Chat · hộp việc Portal</text>
+        <rect class="box" x="436" y="312" width="478" height="92" rx="9"/>
+        <text class="h" x="448" y="334">Postgres (RLS) · MinIO · Redis · OTel/Prometheus</text>
+        <text class="s" x="448" y="354">skill_recordings (+ schema tham số) · edge_jobs (+ kind test/probe) · edge_test_replays · device_session_probes</text>
+        <text class="s" x="448" y="370">workflow_param_sets · notify_recipients · run_summaries · teach_session_events</text>
+        <text class="s" x="448" y="386">edge_write_confirmations / edge_standing_approvals (từ MCP R-13)</text>
+
+        <path class="ln" d="M196 148 C220 148 220 77 240 77" marker-end="url(#ar)"/>
+        <path class="ln" d="M390 77 L436 77" marker-end="url(#ar)" marker-start="url(#ar)"/>
+        <path class="ln" d="M196 77 C210 77 220 240 436 255" marker-end="url(#ar)"/>
+        <path class="ln d" d="M390 329 C410 329 410 100 436 100" marker-end="url(#ar)"/>
+        <path class="ln" d="M666 83 L684 83" marker-end="url(#ar)" marker-start="url(#ar)"/>
+        <path class="ln" d="M551 118 L551 136" marker-end="url(#ar)"/>
+        <path class="ln" d="M666 171 L684 171" marker-end="url(#ar)"/>
+        <path class="ln" d="M799 206 C799 215 600 210 551 224" marker-end="url(#ar)"/>
+        <path class="ln" d="M666 259 L684 259" marker-end="url(#ar)"/>
+        <path class="ln" d="M110 266 L110 280" marker-end="url(#ar)"/>
+        <path class="ln" d="M110 332 L110 346" marker-end="url(#ar)"/>
+        <path class="ln d" d="M684 270 C500 300 420 330 390 332" marker-end="url(#ar)"/>
+      </svg>
+      <div class="cap">Cowork gọi API core trực tiếp (Bearer) cho chat/teach; job máy đi qua Edge Gateway. Portal và Cowork cùng nghe sự kiện phiên dạy và sự kiện lượt chạy.</div>
+    </div>
+
+    <h3>D-2. DAG của use case (sinh bởi composer, không viết tay)</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 940 250" role="img" aria-label="DAG 8 bước">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <rect class="zone" x="10" y="14" width="250" height="150" rx="12"/>
+        <text class="h" x="22" y="34">map_0 · over: param_set (3 dòng)</text>
+        <rect class="new" x="24" y="44" width="222" height="34" rx="7"/><text x="34" y="66">[0] Hà Nội — hồ sơ cách ly #HN</text>
+        <rect class="new" x="24" y="84" width="222" height="34" rx="7"/><text x="34" y="106">[1] Đà Nẵng — hồ sơ cách ly #ĐN</text>
+        <rect class="new" x="24" y="124" width="222" height="34" rx="7"/><text x="34" y="146">[2] HCM — hồ sơ cách ly #HCM</text>
+        <text class="s" x="22" y="182">body: fetch (device_recording rec_A)</text>
+        <text class="s" x="22" y="196">date_from/date_to: relative "tháng trước"</text>
+
+        <rect class="box" x="290" y="62" width="140" height="56" rx="9"/><text class="h" x="302" y="84">merge_0</text><text class="s" x="302" y="102">concat · expected_parts=3</text>
+        <rect class="box" x="290" y="140" width="140" height="56" rx="9"/><text class="h" x="302" y="162">transform_0</text><text class="s" x="302" y="180">lọc dòng (quy tắc T-0)</text>
+
+        <rect class="chg" x="24" y="210" width="222" height="34" rx="7"/><text x="34" y="232">fetch_bi — chạy 1 lần · hồ sơ mặc định</text>
+        <rect class="box" x="460" y="182" width="150" height="56" rx="9"/><text class="h" x="472" y="204">transform_1</text><text class="s" x="472" y="222">lọc · chọn · gộp cột BI</text>
+
+        <rect class="box" x="640" y="100" width="130" height="56" rx="9"/><text class="h" x="652" y="122">reconcile_0</text><text class="s" x="652" y="140">khớp 1-1 · dung sai</text>
+        <rect class="box" x="790" y="40" width="140" height="56" rx="9"/><text class="h" x="802" y="62">report_0</text><text class="s" x="802" y="80">xlsx → MinIO</text>
+        <rect class="new" x="790" y="110" width="140" height="56" rx="9"/><text class="h" x="802" y="132">run_summary</text><text class="s" x="802" y="150">thẻ kết quả chat</text>
+        <rect class="new" x="790" y="180" width="140" height="56" rx="9"/><text class="h" x="802" y="202">notify_0</text><text class="s" x="802" y="220">FPT Chat → chủ</text>
+
+        <path class="ln" d="M260 90 L290 90" marker-end="url(#ar2)"/>
+        <path class="ln" d="M360 118 L360 140" marker-end="url(#ar2)"/>
+        <path class="ln" d="M430 168 C540 168 560 128 640 128" marker-end="url(#ar2)"/>
+        <path class="ln" d="M246 227 C350 227 380 210 460 210" marker-end="url(#ar2)"/>
+        <path class="ln" d="M610 210 C630 210 620 150 640 145" marker-end="url(#ar2)"/>
+        <path class="ln" d="M770 120 C780 100 780 68 790 68" marker-end="url(#ar2)"/>
+        <path class="ln" d="M770 130 L790 136" marker-end="url(#ar2)"/>
+        <path class="ln" d="M860 166 L860 180" marker-end="url(#ar2)"/>
+      </svg>
+      <div class="cap">Tên node là id do composer sinh, trung tính. "Hà Nội / Đà Nẵng / HCM" là <em>dữ liệu</em> của <code>param_set</code>, không phải code.</div>
+    </div>
+    <table>
+      <tr><th>Bước</th><th>op (phân tích)</th><th>skill type qua <code>op_to_skill</code></th><th>Ghi chú</th></tr>
+      <tr><td>1–2</td><td><code>fetch{source: recording, access_method: device_recording}</code> + <code>params[*].mode = iterate</code></td><td><code>fetch</code> (biến thể máy), bọc bởi map</td><td>map là cấu trúc DSL, không phải skill type</td></tr>
+      <tr><td>3</td><td><code>merge{mode: concat}</code> + <code>transform</code></td><td><code>merge</code>, <code>transform</code></td><td><code>expected_parts</code> lấy từ độ dài param_set</td></tr>
+      <tr><td>4</td><td><code>fetch{… device_recording}</code></td><td><code>fetch</code></td><td>hồ sơ mặc định (R-20a)</td></tr>
+      <tr><td>5</td><td><code>transform</code>, <code>derive_column</code></td><td>như op</td><td>quy tắc từ R-9</td></tr>
+      <tr><td>6</td><td><code>reconcile</code></td><td><code>reconcile</code></td><td><code>GET /runs/{id}/reconciliation</code> có sẵn</td></tr>
+      <tr><td>7</td><td><code>report</code></td><td><code>report</code></td><td>+ <code>run_summary</code> là hook cuối lượt, không phải node</td></tr>
+      <tr><td>8</td><td><code>notify{channel: fptchat}</code> có spec</td><td><code>notify</code> (L3)</td><td>composer phải sinh spec (hiện <code>config_draft: {}</code> ⇒ noop)</td></tr>
+    </table>
+
+    <h3>D-3. UX — luồng dạy (Portal + Cowork)</h3>
+    <h4>Màn Portal "Dạy việc" (wireframe)</h4>
+    <div class="diagram">
+      <svg viewBox="0 0 940 420" role="img" aria-label="Wireframe Portal Dạy việc">
+        <rect class="box" x="10" y="10" width="920" height="400" rx="12"/>
+        <rect class="zone" x="10" y="10" width="920" height="36" rx="12"/>
+        <text class="h" x="26" y="33">Dạy việc · "Đối chiếu file kỳ" · phiên tch_… · đang mở cả trên Cowork ●</text>
+        <rect class="zone" x="24" y="58" width="300" height="338" rx="10"/>
+        <text class="h" x="36" y="80">Chat với Tím</text>
+        <rect class="box" x="36" y="92" width="270" height="40" rx="8"/><text class="s" x="46" y="110">Bạn: tải hoá đơn 3 chi nhánh rồi khớp với BI…</text><text class="s" x="46" y="124">(đính kèm 4 file mẫu)</text>
+        <rect class="chg" x="60" y="140" width="246" height="54" rx="8"/><text class="s" x="70" y="158">Tím: em đề xuất 8 bước bên phải. Bước 1 chạy</text><text class="s" x="70" y="172">3 lần theo danh sách chi nhánh — anh chị xác</text><text class="s" x="70" y="186">nhận cột "mã chi nhánh" ở ô nào trên trang?</text>
+        <rect class="box" x="36" y="202" width="270" height="70" rx="8"/><text class="h" x="46" y="220">Thẻ form: danh sách tham số</text><text class="s" x="46" y="238">chi_nhanh (enum) · tai_khoan_goi_y (text)</text><text class="s" x="46" y="254">Hà Nội / Đà Nẵng / HCM  [+ dòng]</text>
+        <rect class="chg" x="60" y="280" width="246" height="40" rx="8"/><text class="s" x="70" y="298">Tím: quy tắc "bỏ hoá đơn huỷ" ⇒ loại 12/480</text><text class="s" x="70" y="312">dòng trên file mẫu. Đúng chưa ạ?</text>
+        <rect class="box" x="36" y="350" width="270" height="34" rx="8"/><text class="m" x="46" y="371">Nhập tin nhắn…</text>
+
+        <rect class="zone" x="340" y="58" width="576" height="338" rx="10"/>
+        <text class="h" x="352" y="80">Bản nháp (DAG) · Chạy khô: 6/8 ✅</text>
+        <rect class="new" x="352" y="92" width="552" height="196" rx="9"/>
+        <text class="h" x="364" y="112">Bước 1 · Tải file từ cổng (máy) · map × 3   [Ghi trên Cowork] [Chạy thử bước này]</text>
+        <text class="s" x="364" y="130">Bản ghi rec_A v3 · 14 bước · hiệu ứng: đọc · lần thử: ✅ 2 phút trước</text>
+        <rect class="box" x="364" y="138" width="528" height="20" rx="4"/><text class="s" x="372" y="152"># · Thao tác · Giá trị · Tham số · Đọc/Ghi · Gợi ý</text>
+        <rect class="box" x="364" y="160" width="528" height="18" rx="4"/><text class="s" x="372" y="173">1 · mở trang đăng nhập · — · — · đọc · ranh giới đăng nhập</text>
+        <rect class="hitl" x="364" y="180" width="528" height="18" rx="4"/><text class="s" x="372" y="193">5 · cuộn trang · — · — · đọc · ⚠ nhiễu? [Bỏ]</text>
+        <rect class="box" x="364" y="200" width="528" height="18" rx="4"/><text class="s" x="372" y="213">7 · gõ ô "Từ ngày" · 01/09/2026 · date_from: date dd/MM/yyyy · relative</text>
+        <rect class="box" x="364" y="220" width="528" height="18" rx="4"/><text class="s" x="372" y="233">9 · đọc ô "MST đang đăng nhập" · — · kiểm tài khoản = dòng.tai_khoan</text>
+        <rect class="box" x="364" y="240" width="528" height="18" rx="4"/><text class="s" x="372" y="253">12 · bấm "Tải xuống" · — · — · đọc · tải file</text>
+        <text class="s" x="364" y="278">Diff lần thử: loại xlsx ✅ · cột [Số HĐ, Ngày, Tiền] ✅ · 480 dòng ∈ [1, 50000] ✅ · tài khoản ✅</text>
+        <rect class="box" x="352" y="296" width="270" height="40" rx="8"/><text class="h" x="362" y="314">Bước 3 · Gộp + lọc</text><text class="s" x="362" y="330">concat · 3 phần · 1 quy tắc</text>
+        <rect class="box" x="634" y="296" width="270" height="40" rx="8"/><text class="h" x="644" y="314">Bước 4 · Tải BI (máy, 1 lần)</text><text class="s" x="644" y="330">hồ sơ mặc định · thử ✅</text>
+        <rect class="hitl" x="352" y="346" width="552" height="40" rx="8"/><text class="h" x="362" y="364">Kích hoạt: chủ · lịch "mùng 3 hằng tháng 8:00" · người nhận FPT Chat</text><text class="s" x="362" y="380">[Kích hoạt] khoá tới khi 8/8 chạy khô PASS</text>
+      </svg>
+      <div class="cap">Thẻ bước máy mở rộng có danh sách bước (R-3), cột tham số có kiểu (R-5), cột đọc/ghi (R-4), diff chạy thử (R-6). Không có editor op-chain.</div>
+    </div>
+
+    <h4>Màn Cowork (panel dạy + lượt chạy)</h4>
+    <div class="diagram">
+      <svg viewBox="0 0 940 300" role="img" aria-label="Wireframe Cowork">
+        <rect class="box" x="10" y="10" width="440" height="280" rx="12"/>
+        <text class="h" x="26" y="34">Cowork · Dạy việc (mở theo id từ Portal)</text>
+        <rect class="zone" x="26" y="46" width="408" height="60" rx="8"/><text class="s" x="36" y="66">Chat dùng chung phiên tch_… (đồng bộ Portal)</text><text class="s" x="36" y="84">Tím: anh chị bấm "Ghi" rồi làm như thường ngày nhé.</text>
+        <rect class="chg" x="26" y="114" width="408" height="70" rx="8"/><text class="h" x="36" y="134">Bước 1 · Tải file từ cổng</text><text class="s" x="36" y="152">[● Ghi]  [Dừng]  [Chạy thử]  [Xem bước (14)]</text><text class="s" x="36" y="170">Thử với dòng: Hà Nội · 01/09–30/09 ▾</text>
+        <rect class="new" x="26" y="192" width="408" height="86" rx="8"/><text class="h" x="36" y="212">Kết quả chạy thử</text><text class="s" x="36" y="230">bước 1–14 ✅ · file hd_hn.xlsx (480 dòng)</text><text class="s" x="36" y="246">xem trước 5 dòng · diff kỳ vọng ✅</text><text class="s" x="36" y="262">[Dùng làm bằng chứng]  [Ghi lại]</text>
+
+        <rect class="box" x="480" y="10" width="450" height="280" rx="12"/>
+        <text class="h" x="496" y="34">Cowork · Lượt chạy run_… (sống, cùng Portal)</text>
+        <rect class="box" x="496" y="46" width="418" height="30" rx="7"/><text class="s" x="506" y="66">map_0  [0] HN ✅  [1] ĐN ⏸ chờ đăng nhập  [2] HCM ⬜</text>
+        <rect class="hitl" x="496" y="84" width="418" height="92" rx="8"/><text class="h" x="506" y="104">Cần đăng nhập: Đà Nẵng</text><text class="s" x="506" y="122">Đã mở trang đăng nhập trong hồ sơ "ĐN" (cửa sổ riêng)</text><text class="s" x="506" y="140">Gõ tài khoản + captcha rồi bấm:</text><text class="s" x="506" y="160">[Tôi đã đăng nhập]   [Mở lại trang]   [Bỏ lượt này]</text>
+        <rect class="box" x="496" y="184" width="418" height="42" rx="7"/><text class="s" x="506" y="202">fetch_bi ✅ (hồ sơ mặc định, đã đăng nhập sẵn)</text><text class="s" x="506" y="218">merge_0 · transform · reconcile · report ⬜</text>
+        <rect class="new" x="496" y="234" width="418" height="44" rx="7"/><text class="s" x="506" y="252">Xong ⇒ thẻ kết quả: khớp 1.204 · lệch 7 · chỉ thuế 3 · chỉ BI 5</text><text class="s" x="506" y="268">[Tải file]  (đã gửi FPT Chat)</text>
+      </svg>
+    </div>
+
+    <h4>Các lượt chat với Tím (mẫu, không phải prompt cứng)</h4>
+    <table>
+      <tr><th>#</th><th>Người dùng</th><th>Tím / hệ thống</th><th>Harness bảo đảm</th></tr>
+      <tr><td>1</td><td>Mô tả quy trình + đính kèm file mẫu</td><td>Đề xuất bản nháp 8 node; hỏi bước nào làm trên máy</td><td>Intent <code>teach</code>; guard in/out; <code>op_to_skill</code></td></tr>
+      <tr><td>2</td><td>"3 chi nhánh, mỗi nơi tài khoản riêng"</td><td>Đề xuất map + thẻ form danh sách tham số (enum chi nhánh)</td><td>param_set là dữ liệu; không tạo 3 node copy</td></tr>
+      <tr><td>3</td><td>Bấm "Ghi trên Cowork", làm thao tác, Dừng</td><td>"Đã ghi 14 bước; 3 bước có vẻ là nhiễu — bỏ không?"</td><td>gợi ý nhiễu tất định (D-4)</td></tr>
+      <tr><td>4</td><td>Chọn ô ngày ⇒ "đây là tham số"</td><td>Hỏi kiểu + định dạng, đề xuất <code>relative</code> "tháng trước"</td><td>validator tham số duy nhất</td></tr>
+      <tr><td>5</td><td>"Chạy thử"</td><td>Kết quả từng bước + diff kỳ vọng; lỗi ⇒ chỉ bước số N</td><td>job thử, không tạo run</td></tr>
+      <tr><td>6</td><td>Nêu quy tắc ("bỏ hoá đơn huỷ")</td><td>Hỏi lại tới khi tất định (cột nào, giá trị nào); chạy khô: loại 12/480</td><td>quy tắc = op; số đo trên mẫu</td></tr>
+      <tr><td>7</td><td>"Chạy mùng 3 hằng tháng, gửi tóm tắt cho em"</td><td>Lịch + preview; người nhận mặc định = người dạy</td><td>lịch là dữ liệu; notify có spec</td></tr>
+      <tr><td>8</td><td>Bấm Kích hoạt</td><td>Cổng: 8/8 chạy khô PASS, không có bước ghi ⇒ không cần duyệt</td><td>cổng trial + cổng R-5 MCP</td></tr>
+    </table>
+
+    <h3>D-4. Danh sách bước ghi — vì sao KHÔNG vi phạm INV-2 (§3.5)</h3>
+    <ul>
+      <li><strong>Khác đối tượng:</strong> op-chain = <code>skill_spec.operations[]</code>. Danh sách bước = dữ liệu của dòng <code>skill_recordings</code> mà op <code>fetch</code>
+        trỏ tới bằng <code>recording_id</code>. Editor này không đọc, không ghi <code>operations[]</code> (test hợp đồng chặn).</li>
+      <li><strong>Một editor, hai host:</strong> <code>components/recording/StepEditorTable.tsx</code> + <code>stepEditorModel.ts</code> đã có (Studio). Thêm prop host
+        (<code>studio</code> | <code>teach</code>) và khoá theo <code>source_key</code> cho bản ghi tạm; thẻ dạy việc nhúng nó. Không component thứ hai.</li>
+      <li><strong>ADR:</strong> viết ADR ngắn <code>docs/adr/adr-recording-step-list-not-opchain-surface.html</code> (T-1) nêu ranh giới trên, để reviewer sau không
+        nhầm với op-chain editor bị cấm.</li>
+      <li><strong>Gợi ý nhiễu tất định</strong> (không LLM): cuộn/hover/focus lặp, click không đổi DOM/URL, bước sau lần tải cuối, gõ rồi xoá. Gợi ý, người quyết.</li>
+      <li><strong>Lưu = phiên bản mới</strong> qua <code>routes_recording_versions.py</code>; sau lưu tính lại điểm gửi R-13 (<code>write_commit_point.py</code>) và
+        fingerprint; bước gửi bị xoá ⇒ <code>recording_invalid</code>.</li>
+    </ul>
+
+    <h3>D-5. Schema tham số có kiểu</h3>
+<pre>// skill_recordings.dynamic_param_config — schema_version 2 (đọc được shape cũ là list tên)
+{
+  "schema_version": 2,
+  "params": [
+    {"key": "date_from", "label": "Từ ngày", "type": "date", "format": "dd/MM/yyyy",
+     "required": true, "mode": "relative", "default": {"relative": "PREV_MONTH_START"},
+     "bind": {"step_seq": 7, "field": "value"}},
+    {"key": "branch", "label": "Chi nhánh", "type": "enum", "enum_values": ["…"],
+     "mode": "iterate", "required": true, "bind": {"step_seq": 3, "field": "value"}},
+    {"key": "account_expect", "label": "Tài khoản kỳ vọng", "type": "text",
+     "mode": "iterate", "check": {"step_seq": 9, "op": "equals"}}   // kiểm tài khoản (R-8)
+  ]
+}</pre>
+    <table>
+      <tr><th>type</th><th>Kiểm (server, một chỗ)</th><th>UI</th></tr>
+      <tr><td><code>text</code></td><td>độ dài ≤ 512, không ký tự điều khiển</td><td>ô chữ</td></tr>
+      <tr><td><code>number</code> / <code>integer</code></td><td>số thập phân / số nguyên, min/max tuỳ chọn</td><td>ô số</td></tr>
+      <tr><td><code>date</code> / <code>datetime</code></td><td>ISO 8601 vào, format ra theo <code>format</code>; <code>relative</code> giải theo múi giờ lịch</td><td>date / datetime picker</td></tr>
+      <tr><td><code>enum</code></td><td>∈ <code>enum_values</code></td><td>chọn</td></tr>
+      <tr><td><code>boolean</code></td><td>true/false</td><td>công tắc</td></tr>
+    </table>
+    <p>Lỗi: <code>param_invalid{key, reason}</code> ở API, ở form, và ở <code>replay_payload.py</code> lúc gửi (fail-loud, đã có <code>param_missing</code>). Workflow inputs
+      sinh từ schema (mode <code>runtime</code>/<code>relative</code>) ⇒ form chạy, lịch, thẻ <code>form</code> chat cùng một nguồn.</p>
+
+    <h3>D-6. Vòng chạy thử trên máy (R-6)</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 940 330" role="img" aria-label="Sequence chạy thử">
+        <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <g><rect class="box" x="10" y="10" width="110" height="30" rx="7"/><text class="h" x="22" y="30">Portal/Cowork</text>
+        <rect class="box" x="160" y="10" width="110" height="30" rx="7"/><text class="h" x="178" y="30">API core</text>
+        <rect class="box" x="310" y="10" width="110" height="30" rx="7"/><text class="h" x="322" y="30">Edge Gateway</text>
+        <rect class="box" x="460" y="10" width="110" height="30" rx="7"/><text class="h" x="470" y="30">Host+extension</text>
+        <rect class="box" x="610" y="10" width="110" height="30" rx="7"/><text class="h" x="636" y="30">Site</text>
+        <rect class="box" x="760" y="10" width="160" height="30" rx="7"/><text class="h" x="772" y="30">MinIO + verifier</text></g>
+        <line class="life" x1="65" y1="40" x2="65" y2="320"/><line class="life" x1="215" y1="40" x2="215" y2="320"/>
+        <line class="life" x1="365" y1="40" x2="365" y2="320"/><line class="life" x1="515" y1="40" x2="515" y2="320"/>
+        <line class="life" x1="665" y1="40" x2="665" y2="320"/><line class="life" x1="840" y1="40" x2="840" y2="320"/>
+        <path class="ln a" d="M65 62 L215 62" marker-end="url(#ar3)"/><text class="s" x="72" y="57">POST /devices/test-replays {step_key, sample}</text>
+        <path class="ln" d="M215 90 L365 90" marker-end="url(#ar3)"/><text class="s" x="222" y="85">edge_job kind=replay_test (+profile)</text>
+        <path class="ln" d="M365 115 L515 115" marker-end="url(#ar3)"/><text class="s" x="372" y="110">job (L≤2, đọc)</text>
+        <path class="ln" d="M515 140 L665 140" marker-end="url(#ar3)"/><text class="s" x="522" y="135">phát lại từng bước</text>
+        <path class="ln d w" d="M665 165 L515 165" marker-end="url(#ar3)"/><text class="s" x="522" y="160">trang login? ⇒ người đăng nhập</text>
+        <path class="ln d" d="M515 190 L215 190" marker-end="url(#ar3)"/><text class="s" x="300" y="185">kết quả từng bước + ảnh chụp lỗi</text>
+        <path class="ln" d="M515 215 L840 215" marker-end="url(#ar3)"/><text class="s" x="560" y="210">upload file (presign) ⇒ object_key</text>
+        <path class="ln" d="M215 245 L840 245" marker-end="url(#ar3)"/><text class="s" x="420" y="240">load_download_frame ⇒ diff kỳ vọng ↔ thực tế</text>
+        <path class="ln d" d="M840 270 L215 270" marker-end="url(#ar3)"/><text class="s" x="420" y="265">verdict pass/fail + preview 5 dòng</text>
+        <path class="ln d o" d="M215 298 L65 298" marker-end="url(#ar3)"/><text class="s" x="72" y="293">SSE phiên dạy: test_replay.done</text>
+      </svg>
+    </div>
+    <ul>
+      <li><code>edge_dispatch</code> cần <code>(run_id, step_id)</code> duy nhất: job thử dùng kind riêng <code>replay_test</code> gắn <code>test_replay_id</code> (bảng
+        <code>edge_test_replays</code>), không tạo <code>runs</code>. Chung đường gửi job + nạp bước từ DB (R-5 tax spec), không nhân đôi payload builder.</li>
+      <li><strong>Kỳ vọng</strong> (khai lúc dạy, dữ liệu trên bước): <code>{file_kind, required_columns[], row_range, account_check}</code>. Đề xuất ban đầu từ file mẫu
+        người dùng đính kèm; người sửa được. Diff là tất định.</li>
+      <li>Kết quả PASS gắn vào trial của node với <code>recording_version</code> + <code>param_schema_hash</code>; bản ghi đổi ⇒ stale (R-10).</li>
+      <li>Bước <code>write</code> trong chạy thử: dừng trước điểm gửi và <strong>không gửi</strong> (chạy thử không bao giờ ghi); chỉ kiểm tới ranh giới.</li>
+    </ul>
+
+    <h3>D-7. Bước map (R-7) + hồ sơ trình duyệt (R-20)</h3>
+<pre>// workflow DSL (đã biên dịch) — node map
+{"id": "map_0", "kind": "map",
+ "over": {"param_set_id": "wps_…"},           // workflow_param_sets: dữ liệu, sửa ở form/chat
+ "body": {"id": "fetch_0", "skill": "fetch", "placement": "device", "recording_id": "rec_A",
+          "profile": {"mode": "isolated", "key_from": "branch"}},
+ "concurrency": 1, "collect": "list", "on_item_error": "fail"}
+// node chạy 1 lần
+{"id": "fetch_bi", "skill": "fetch", "placement": "device", "recording_id": "rec_B",
+ "profile": {"mode": "default"}}</pre>
+    <ul>
+      <li><code>spec_workflow.py</code> biên dịch map thành N bước con <code>fetch_0__device[i]</code> (id ổn định, idempotent khi retry); <code>dag_scheduler</code> coi
+        map xong khi mọi con xong; output = list frame ⇒ <code>merge concat</code> với <code>expected_parts=N</code>. Code trong module mới
+        <code>services/runtime/map_step.py</code> (giữ <code>spec_workflow.py</code> trong budget).</li>
+      <li><code>concurrency</code> mặc định 1 cho <code>placement=device</code> (một trình duyệt, một người); server-side có thể &gt;1 về sau (ngoài phạm vi).</li>
+      <li><strong>Hồ sơ</strong> (R-20): composer đặt <code>profile.mode = default</code> cho bước máy không nằm trong map; <code>isolated</code> cho body của map khi
+        param_set có <code>login: fresh</code> (mặc định khi các dòng là tài khoản khác nhau). Khoá hồ sơ =
+        <code>sha256(tenant, workflow_id, step_id, row_key)</code>, không chứa tên tài khoản. Host giữ hồ sơ trong thư mục dữ liệu Cowork; không bao giờ dùng chung
+        giữa các dòng; xoá hồ sơ khi xoá dòng hoặc quy trình.</li>
+      <li><strong>Cơ chế hồ sơ cách ly trên máy</strong> — xem OQ-8: extension phải có mặt trong hồ sơ đó. Đề xuất: hồ sơ Chrome do Cowork quản lý
+        (<code>--user-data-dir</code> riêng) + extension cài bằng chính sách doanh nghiệp (force-install) hoặc cài một lần mỗi hồ sơ; dự phòng khi không có:
+        từ chối <code>profile_unavailable</code> (fail-loud), không rơi về hồ sơ mặc định.</li>
+      <li>Kiểm tài khoản (R-8) chạy ngay sau ranh giới đăng nhập, trước bước tải; lệch ⇒ <code>account_mismatch</code>, không tải.</li>
+      <li>Phương án dự phòng đã chạy được (OQ-2 cũ: N bước copy) vẫn giữ cho tương thích; composer mới ưu tiên map.</li>
+    </ul>
+
+    <h3>D-8. Quy tắc dạy bằng chat (R-9)</h3>
+    <p>Tái dùng <code>TeachRulesPanel.tsx</code>/<code>teachRulesModel.ts</code> (có sẵn) và bảng quy tắc từ tax spec R-10. Vòng: Tím đề xuất op từ câu nói + cột file mẫu ⇒
+      kiểm tất định "op hợp lệ + cột tồn tại + kết quả khác rỗng" ⇒ chạy khô trên mẫu ⇒ hiện số dòng trước/sau + 3 dòng bị ảnh hưởng ⇒ người xác nhận.
+      Không tất định được ⇒ Tím hỏi lại (tối đa 3 lượt) rồi ghi "chưa biểu diễn được" thành gap. Độ tin cậy đến từ chạy khô + xác nhận người, không từ prompt.</p>
+
+    <h3>D-9. Chạy khô / cổng golden và kích hoạt (R-10, R-11)</h3>
+    <ul>
+      <li><code>trial_runner.run_real_trial</code> nhận thêm bằng chứng node máy từ <code>edge_test_replays</code> (PASS, cùng phiên bản bản ghi). Node server chạy trên frame
+        thật lấy từ file chạy thử. Map: bằng chứng ≥ 1 dòng của param_set (dòng còn lại kiểm ở lượt thật đầu tiên — ghi rõ trên thẻ).</li>
+      <li>Cổng kích hoạt (<code>teachDraftModel.ts</code> gate hiện có) đếm node máy; cổng R-5 MCP chạy như cũ.</li>
+      <li>Golden: fixture từ file mẫu đã khử của B (T-0) ⇒ <code>services/tests/fixtures/teach_recorded/</code>; kết quả reconcile kỳ vọng tính tay từ bảng quy tắc.</li>
+      <li>Kích hoạt ⇒ <code>workflow_versions</code> mới; skill máy vào thư viện (bản ghi + schema tham số) để dạy việc khác chọn lại.</li>
+    </ul>
+
+    <h3>D-10. Lịch (R-12)</h3>
+    <p>Dùng <code>temporal_schedule.py</code> + <code>routes_workflows_schedule.py</code> có sẵn (cron + <code>time_zone_name</code>, preview ngày tương đối). Lịch nhập bằng chat qua
+      <code>ai/schedule_parser.py</code> hoặc form trong <code>TeachActivatePanel</code>. Overlap policy <code>SKIP</code> (lượt trước chưa xong thì bỏ lần bắn, có báo) — ghi
+      Autonomous Decision. Lịch lưu ở <code>workflow_schedules</code> (dữ liệu, audit khi sửa).</p>
+
+    <h3>D-11. Kiểm phiên sống trước giờ bắn + báo + mở đăng nhập (R-13, R-20c)</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 940 340" role="img" aria-label="Sequence kiểm phiên">
+        <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <rect class="box" x="10" y="10" width="120" height="30" rx="7"/><text class="h" x="20" y="30">Temporal Sched.</text>
+        <rect class="box" x="170" y="10" width="120" height="30" rx="7"/><text class="h" x="180" y="30">Worker / gate</text>
+        <rect class="box" x="330" y="10" width="120" height="30" rx="7"/><text class="h" x="340" y="30">Host (máy)</text>
+        <rect class="box" x="490" y="10" width="120" height="30" rx="7"/><text class="h" x="500" y="30">Notifications</text>
+        <rect class="hitl" x="650" y="10" width="120" height="30" rx="7"/><text class="h" x="660" y="30">Người dùng</text>
+        <rect class="box" x="810" y="10" width="120" height="30" rx="7"/><text class="h" x="820" y="30">Lượt chạy</text>
+        <line class="life" x1="70" y1="40" x2="70" y2="330"/><line class="life" x1="230" y1="40" x2="230" y2="330"/><line class="life" x1="390" y1="40" x2="390" y2="330"/>
+        <line class="life" x1="550" y1="40" x2="550" y2="330"/><line class="life" x1="710" y1="40" x2="710" y2="330"/><line class="life" x1="870" y1="40" x2="870" y2="330"/>
+        <path class="ln" d="M70 64 L230 64" marker-end="url(#ar4)"/><text class="s" x="76" y="59">T − 30′: probe workflow</text>
+        <path class="ln" d="M230 90 L390 90" marker-end="url(#ar4)"/><text class="s" x="236" y="85">session_probe ×(origin, hồ sơ)</text>
+        <path class="ln d" d="M390 114 L230 114" marker-end="url(#ar4)"/><text class="s" x="236" y="109">ĐN: login_required · BI: ok</text>
+        <path class="ln w" d="M230 140 L550 140" marker-end="url(#ar4)"/><text class="s" x="300" y="135">notify(dedup): Portal + Cowork + FPT Chat</text>
+        <path class="ln w" d="M230 164 L390 164" marker-end="url(#ar4)"/><text class="s" x="236" y="159">open_login (hồ sơ ĐN)</text>
+        <path class="ln" d="M550 188 L710 188" marker-end="url(#ar4)"/><text class="s" x="556" y="183">"Cần đăng nhập: Đà Nẵng"</text>
+        <path class="ln" d="M70 214 L870 214" marker-end="url(#ar4)"/><text class="s" x="420" y="209">T: bắn lượt chạy (relative ⇒ ngày)</text>
+        <path class="ln d" d="M870 238 L710 238" marker-end="url(#ar4)"/><text class="s" x="740" y="233">lượt [1] ⇒ awaiting_login</text>
+        <path class="ln o" d="M710 264 L870 264" marker-end="url(#ar4)"/><text class="s" x="730" y="259">"Tôi đã đăng nhập" (Portal/Cowork)</text>
+        <path class="ln o" d="M870 292 L390 292" marker-end="url(#ar4)"/><text class="s" x="560" y="287">retry job ⇒ tải ⇒ tiếp DAG</text>
+        <text class="s" x="236" y="322">Máy offline: báo "máy chưa bật", job xếp hàng tới khi online (edge_dispatch có sẵn).</text>
+      </svg>
+    </div>
+    <ul>
+      <li>Mở rộng <code>session_scheduled_gate.py</code> (hiện chỉ phiên vault) bằng nhánh <em>device</em>: gom (máy chủ lịch, origin, hồ sơ) từ các node máy của phiên
+        bản quy trình; gửi job <code>session_probe</code> (đọc, L0: mở origin trong hồ sơ, chạy <code>detectLogin</code>, đóng tab nếu ok).</li>
+      <li>Hồ sơ mặc định: probe + mở login trong cửa sổ Chrome thường của người dùng. Hồ sơ cách ly: trong hồ sơ của dòng đó.</li>
+      <li>Báo dùng một nơi: <code>services/notifications/service.py</code>; khử trùng theo (run hoặc firing, origin, profile_key) — giống de-dup cảnh báo phiên vault hiện có.</li>
+      <li><code>awaiting_login</code> giữ nguyên ngữ nghĩa (BYOT O-5): lượt chạy chờ, không fail; quá hạn chờ (dữ liệu, mặc định 4 giờ) ⇒ fail có tên
+        <code>login_timeout</code> + báo.</li>
+    </ul>
+
+    <h3>D-12. Kết quả lượt chạy + FPT Chat (R-14, R-15)</h3>
+    <ul>
+      <li><code>report</code> ghi xlsx/csv vào MinIO như hiện tại (<code>operations/report.py</code>). Link tải = presign ngắn hạn qua API kiểm quyền (không URL công khai).</li>
+      <li><strong>run_summary</strong> (mới, <code>services/runtime/run_summary.py</code>): hook khi lượt xong — số tất định từ output <code>reconcile</code>/<code>report</code> +
+        tác động từng quy tắc; câu kể tuỳ chọn do tier <code>light</code> viết, verifier so mọi số trong câu với bảng số (lệch ⇒ bỏ câu kể), rồi
+        <code>check_output</code>. Lưu <code>run_summaries</code>; đẩy thẻ <code>run_result</code> (mở rộng <code>chat_card_schema</code>) vào chat chủ lượt chạy.</li>
+      <li><strong>notify_send</strong> (activity mới) cho skill <code>notify</code>: gửi qua <code>notifications.notify</code> → <code>FPTChatClient.send_message(user_emails=…)</code>.
+        Nội dung = tóm tắt đã qua guard + link Portal (không đính kèm file dữ liệu ra FPT Chat). Khoá idempotency (run, step).</li>
+      <li>Người nhận: bảng <code>notify_recipients</code> (workflow, step, email, added_by, audit). Mặc định chủ lượt chạy (email từ claim Keycloak). Thêm người khác ⇒
+        bước notify được đánh dấu L3 ghi ra ngoài ⇒ cổng duyệt R-5 khi kích hoạt. UI: user ở <code>TeachActivatePanel</code>, admin ở cài đặt quy trình
+        (DB + audit, theo memory "admin UI cho config").</li>
+      <li><strong>Hiện trạng FPT Chat (đã kiểm 2026-10-21):</strong> connector <code>services/integrations/fptchat/client.py</code> gửi theo <code>userEmails</code> hoặc
+        <code>groupId</code>, có circuit breaker + rate limit trong bộ nhớ, chỉ 1 dòng nhắc metric (thiếu latency/error metric chuẩn §6.7). CI: <code>env.ci</code> của api + worker
+        có <code>AGENTOS_FPTCHAT_ENABLED=true</code>, base URL, rate limit; Secret <code>agentos-{api,worker}-secret</code> có khoá
+        <code>AGENTOS_FPTCHAT_BOT_TOKEN</code> (qua ExternalSecret vault, không phải placeholder rõ ràng) — <strong>chưa kiểm token còn hiệu lực</strong> và chưa có ánh xạ
+        user ↔ tài khoản FPT Chat ngoài email. Gap ⇒ OQ-9, T-5 thêm metric.</li>
+    </ul>
+
+    <h3>D-13. Đồng thời Portal + Cowork (R-1, R-16)</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 940 200" role="img" aria-label="Đồng bộ hai cửa">
+        <defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <rect class="chg" x="20" y="30" width="200" height="60" rx="9"/><text class="h" x="32" y="54">Portal</text><text class="s" x="32" y="72">EventSource ⇒ teachReducer action</text>
+        <rect class="chg" x="20" y="120" width="200" height="60" rx="9"/><text class="h" x="32" y="144">Cowork</text><text class="s" x="32" y="162">SSE client ⇒ store Cowork</text>
+        <rect class="new" x="370" y="30" width="230" height="60" rx="9"/><text class="h" x="382" y="54">GET /teach/{id}/events</text><text class="s" x="382" y="72">chat_turn · draft_patch · test_replay.*</text>
+        <rect class="box" x="370" y="120" width="230" height="60" rx="9"/><text class="h" x="382" y="144">GET /runs/{run_id}/events</text><text class="s" x="382" y="162">có sẵn (routes_streams.py)</text>
+        <rect class="box" x="720" y="70" width="200" height="70" rx="9"/><text class="h" x="732" y="94">Postgres + Redis pub/sub</text><text class="s" x="732" y="112">teach_session_events (seq)</text><text class="s" x="732" y="128">run events (có sẵn)</text>
+        <path class="ln" d="M220 60 L370 60" marker-end="url(#ar5)"/><path class="ln" d="M220 150 L370 60" marker-end="url(#ar5)"/>
+        <path class="ln" d="M220 60 L370 150" marker-end="url(#ar5)"/><path class="ln" d="M220 150 L370 150" marker-end="url(#ar5)"/>
+        <path class="ln" d="M600 60 L720 100" marker-start="url(#ar5)"/><path class="ln" d="M600 150 L720 110" marker-start="url(#ar5)"/>
+      </svg>
+    </div>
+    <ul>
+      <li>Mọi ghi vẫn qua route REST hiện có (<code>/teach/{id}/chat</code>…); route ghi xong append một dòng <code>teach_session_events</code> (seq đơn điệu per phiên) và
+        publish. SSE chỉ đọc. Nối lại bằng <code>Last-Event-ID</code> = seq.</li>
+      <li>Portal: sự kiện ⇒ <code>dispatch</code> action vào <code>teachReducer</code> (writer duy nhất; INV-1). Xung đột bản nháp: optimistic version (<code>draft_version</code>);
+        ghi với version cũ ⇒ 409 ⇒ reducer nạp lại.</li>
+      <li>Cowork: <code>TeachPanel</code> mở theo id (deep link <code>rai-cowork://teach?id=…</code> + danh sách phiên của tôi). Lượt chạy: cả hai dùng
+        <code>/runs/{run_id}/events</code> có sẵn; thêm loại sự kiện <code>map_item</code>, <code>awaiting_login{row_label, profile}</code>, <code>run_result</code>.</li>
+      <li>Phân vai chạy (Q5): node <code>placement=device</code> ⇒ máy chủ lượt chạy; còn lại ⇒ worker AgentOS.</li>
+    </ul>
+
+    <h3>D-14. Data model + migration (idempotent, <code>IF NOT EXISTS</code>, soft-delete)</h3>
+    <table>
+      <tr><th>Bảng / cột</th><th>Nội dung</th><th>Ghi chú</th></tr>
+      <tr><td><code>skill_recordings.dynamic_param_config</code> (có sẵn, JSONB)</td><td>shape v2 có kiểu (D-5) + <code>expectations</code> (kỳ vọng chạy thử)</td><td>đọc được shape cũ; không cột mới</td></tr>
+      <tr><td><code>workflow_param_sets</code> (mới)</td><td><code>param_set_id</code> (<code>wps_</code>), tenant_id, workflow_id, step_id, rows JSONB (giá trị theo schema, <em>không</em> bí mật), login_policy, status, created_by/at, updated_*</td><td>RLS tenant; sửa có audit</td></tr>
+      <tr><td><code>edge_jobs.kind</code> (có sẵn)</td><td>thêm giá trị <code>replay_test</code>, <code>session_probe</code>, <code>open_login</code>; cột <code>profile JSONB</code></td><td>widen enum ở <code>_status_vocab.py</code></td></tr>
+      <tr><td><code>edge_test_replays</code> (mới)</td><td><code>test_replay_id</code> (<code>etr_</code>), tenant_id, teach_session_id, step_key, recording_id, recording_version, params JSONB, verdict, step_results JSONB, object_key, diff JSONB, created_by/at</td><td>bằng chứng trial; không xoá</td></tr>
+      <tr><td><code>device_session_probes</code> (mới)</td><td>probe_id, tenant_id, device_id, origin, profile_key, workflow_id, firing_at, result (<code>ok|login_required|offline|error</code>), notified_at, created_at</td><td>khoá khử trùng báo</td></tr>
+      <tr><td><code>notify_recipients</code> (mới)</td><td>tenant_id, workflow_id, step_id, email, role (<code>owner|extra</code>), status, added_by/at, removed_by/at</td><td>audit mỗi đổi</td></tr>
+      <tr><td><code>run_summaries</code> (mới)</td><td>run_id, tenant_id, numbers JSONB, narrative (nullable), narrative_status (<code>verified|held|none</code>), object_keys, created_at</td><td>1 dòng / run</td></tr>
+      <tr><td><code>teach_session_events</code> (mới)</td><td>tenant_id, teach_session_id, seq BIGINT, kind, payload JSONB (đã redact), created_at; PK (teach_session_id, seq)</td><td>giữ 30 ngày (job dọn)</td></tr>
+      <tr><td><code>runs.status</code></td><td>không đổi (<code>awaiting_login</code> có sẵn)</td><td>—</td></tr>
+    </table>
+    <p>Migration đăng ký theo registry hiện có (<code>services/runtime/migrate.py</code> + <code>migrations/</code>), chạy 2 lần không lỗi. Không file JSON runtime.</p>
+
+    <h3>D-15. Hợp đồng API (OpenAPI <code>contracts/openapi/agentos-core.yaml</code>) — sửa cả hai phía cùng task</h3>
+    <table>
+      <tr><th>Route (không prefix <code>/api</code>)</th><th>Mục đích</th><th>Quyền</th></tr>
+      <tr><td><code>GET /teach/{id}</code> (mở rộng) · <code>GET /teach?mine=1</code></td><td>Cowork mở phiên theo id / liệt kê phiên của tôi</td><td>owner phiên (404 nếu không)</td></tr>
+      <tr><td><code>GET /teach/{id}/events</code> (SSE)</td><td>sự kiện phiên dạy</td><td>owner</td></tr>
+      <tr><td><code>GET/PUT /recordings/{id}/params</code></td><td>schema tham số có kiểu + kỳ vọng</td><td><code>recording.manage</code> + owner bản ghi tạm</td></tr>
+      <tr><td><code>POST /devices/test-replays</code> · <code>GET /devices/test-replays/{id}</code></td><td>chạy thử bước máy</td><td>owner phiên + máy của chính mình</td></tr>
+      <tr><td><code>GET/PUT /workflows/{id}/param-sets/{step_id}</code></td><td>danh sách tham số của map</td><td><code>workflow.edit</code></td></tr>
+      <tr><td><code>POST /devices/probes</code> (tay) · <code>POST /devices/probes/{id}/open-login</code></td><td>kiểm phiên ngay / mở trang đăng nhập</td><td>chủ máy</td></tr>
+      <tr><td><code>GET/PUT /workflows/{id}/notify-recipients</code></td><td>người nhận FPT Chat</td><td>owner (thêm chính mình) · <code>workflow.edit</code> (người khác)</td></tr>
+      <tr><td><code>GET /runs/{id}/summary</code></td><td>tóm tắt cuối lượt</td><td>như <code>GET /runs/{id}</code></td></tr>
+    </table>
+    <p>JSON Schema: <code>contracts/schemas/edge-job.schema.json</code> thêm kind <code>replay_test|session_probe|open_login</code> + <code>profile{mode, key}</code>;
+      schema tham số mới <code>contracts/schemas/recording-param-schema.schema.json</code>; <code>make contracts-gen</code> sinh TS/Py/Rust, <code>contracts-check</code> trong CI.
+      Edge frame: gateway chuyển nguyên, host kiểm <code>profile</code>.</p>
+
+    <h3>D-16. Bảo mật</h3>
+    <ul>
+      <li><strong>Không lưu mật khẩu/captcha:</strong> đăng nhập do người gõ trong trình duyệt; bản ghi không ghi giá trị ô password (extension đã che); quét DB/log/payload là
+        bước kiểm của lane.</li>
+      <li><strong>Token:</strong> Cowork dùng PKCE + keychain như hiện tại; token người yêu cầu cho bước MCP vẫn qua vault (MCP fix (2)); FPT Chat bot token qua
+        ExternalSecret, không trong <code>env.ci</code>.</li>
+      <li><strong>Tenant:</strong> mọi bảng mới có <code>tenant_id</code> + RLS (<code>SET LOCAL ROLE</code>); route kiểm owner như F1 của tax spec (404, không lộ id).</li>
+      <li><strong>Hồ sơ cách ly:</strong> khoá hồ sơ là băm, không tên tài khoản; thư mục hồ sơ trong vùng dữ liệu app (quyền 0700); job thiếu/ sai profile ⇒ từ chối.</li>
+      <li><strong>Ghi:</strong> bước <code>write</code> ⇒ MCP R-13 (xác nhận trên máy / duyệt thường trực có fingerprint) + R-5 (duyệt trước khi kích hoạt). Chạy thử không bao
+        giờ gửi. Notify cho người khác chủ = L3.</li>
+      <li><strong>LLM:</strong> tier tự host H100 qua <code>openai_compat</code>; redact trước model; guard in/out mọi bề mặt chat mới (thẻ <code>run_result</code>, lượt hỏi lại
+        quy tắc); câu kể tóm tắt giữ tới khi verifier + <code>check_output</code> qua. File mẫu là DATA, không là chỉ dẫn (prompt injection).</li>
+      <li><strong>Output:</strong> xlsx kết quả chặn formula injection (<code>= + - @</code> ⇒ prefix <code>'</code>) ở <code>report</code>.</li>
+    </ul>
+
+    <h3>D-17. Observability</h3>
+    <table>
+      <tr><th>Metric</th><th>Nhãn</th></tr>
+      <tr><td><code>agentos_device_test_replay_total</code> / <code>_seconds</code></td><td>verdict, fail_reason</td></tr>
+      <tr><td><code>agentos_map_items_total</code></td><td>status (<code>ok|failed|awaiting_login|account_mismatch</code>)</td></tr>
+      <tr><td><code>agentos_device_session_probe_total</code></td><td>result, profile_mode</td></tr>
+      <tr><td><code>agentos_notify_send_total</code> / <code>agentos_fptchat_request_seconds</code> / <code>agentos_fptchat_errors_total</code></td><td>channel, outcome · endpoint · code</td></tr>
+      <tr><td><code>agentos_run_summary_total</code></td><td>narrative_status</td></tr>
+      <tr><td><code>agentos_teach_events_subscribers</code> (gauge)</td><td>door (<code>portal|cowork</code>)</td></tr>
+    </table>
+    <p>Audit: <code>notify.recipient.added/removed</code>, <code>edge.test_replay.run</code>, <code>device.probe.notified</code>, <code>param_set.updated</code>. Mọi gọi LLM ghi
+      <code>ai_invocations</code> (feature <code>teach.rules</code>, <code>run.summary</code>).</p>
+
+    <h3>D-18. Kiểm độ mới công nghệ (G3 / §2)</h3>
+    <table>
+      <tr><th>Thư viện</th><th>Đang dùng (repo)</th><th>Mới nhất (đã kiểm 2026-10-21)</th><th>Ghi chú</th></tr>
+      <tr><td>temporalio (Python)</td><td>1.30.0 (<code>.venv</code>)</td><td>1.34.0 (<code>pip index versions</code>)</td><td><span class="warn">nâng ngoài phạm vi</span> — Context7: <code>ScheduleSpec</code>,
+        <code>ScheduleOverlapPolicy.SKIP</code>, <code>time_zone_name</code> hiện hành; <code>cron_expressions</code> được ghi là "legacy" (ưu tiên <code>calendars</code>) ⇒ giữ cron làm dữ liệu
+        người dùng, ghi ledger chuyển sang <code>ScheduleCalendarSpec</code></td></tr>
+      <tr><td>fastapi</td><td>0.115.2</td><td>0.157.0</td><td><span class="warn">lệch lớn</span>, không nâng trong spec này (ledger); SSE dùng đường hiện có của <code>routes_streams.py</code></td></tr>
+      <tr><td>sse-starlette</td><td>2.4.1 (cài trong venv)</td><td>3.5.0</td><td>không dùng mới; SSE theo <code>text/event-stream</code> sẵn có</td></tr>
+      <tr><td>psycopg</td><td>3.3.6</td><td>3.3.6</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>httpx</td><td>0.28.1</td><td>0.28.1</td><td><span class="ok">OK</span> (FPT Chat client)</td></tr>
+      <tr><td>@playwright/test</td><td>1.60.0</td><td>1.64.1 (<code>npm view</code>)</td><td>nâng không phá vỡ ⇒ đề xuất trong T-11</td></tr>
+      <tr><td>@tanstack/react-query</td><td>^5.104.5</td><td>5.104.5</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>react</td><td>^19.3.1</td><td>19.3.1</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>vite</td><td>^7.1.0</td><td>8.3.5</td><td>major mới — ngoài phạm vi, ledger</td></tr>
+      <tr><td>fastify (BFF)</td><td>5.12.7</td><td>5.12.7</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>tauri (crate)</td><td>2.12.4</td><td>3.0.0-alpha.5 (<code>cargo search</code>)</td><td>giữ 2.x stable</td></tr>
+      <tr><td>Chrome — hồ sơ riêng + nạp extension</td><td>—</td><td>—</td><td><span class="err">unverified</span>: theo hiểu biết, Chrome bản thương hiệu từ ~137 bỏ cờ
+        <code>--load-extension</code> ⇒ hồ sơ cách ly cần extension cài bằng policy/cài tay (OQ-8). Kiểm ở T-1 bằng tài liệu Chrome Enterprise trước khi code host.</td></tr>
+    </table>
+
+    <h3>D-19. Autonomous Decisions (bản nháp)</h3>
+    <ol>
+      <li>map là cấu trúc DSL (Orchestration), không phải skill type ⇒ registry 17 không đổi.</li>
+      <li>Chạy thử là job kind riêng, không là run ⇒ không làm bẩn lịch sử chạy/metric run.</li>
+      <li>Overlap lịch = <code>SKIP</code> + báo.</li>
+      <li>Độ sớm probe 30 phút, chờ đăng nhập tối đa 4 giờ: hằng số có tài liệu trong module sở hữu, sửa được qua cài đặt tenant có sẵn (không cờ mới nếu đã có chỗ).</li>
+      <li>FPT Chat chỉ gửi tóm tắt + link, không đính kèm file dữ liệu.</li>
+    </ol>
+
+    <h3>D-20. Rủi ro</h3>
+    <ul>
+      <li>Phụ thuộc nhánh MCP chưa merge (sở hữu <code>teachDeviceModel.ts</code>, <code>TeachDeviceStepCard.tsx</code>, <code>write_approvals.py</code>, extension <code>record.ts/steps.ts</code>) ⇒ bắt đầu sau merge.</li>
+      <li>Hồ sơ cách ly phụ thuộc cách đưa extension vào hồ sơ (OQ-8) — nếu không có, map tài khoản khác nhau chỉ chạy được khi người dùng tự cài một lần mỗi hồ sơ.</li>
+      <li>Phát lại trên site thật mong manh (selector, captcha, trang chậm) — chỉ T-real chứng minh.</li>
+      <li>Golden intent đang dưới ngưỡng (0.943, TD-0613/0614) — lệnh teach/run/status có thể rẽ nhầm.</li>
+      <li>Budget file: <code>TeachDeviceStepCard.tsx</code> 167 LOC, <code>edge_dispatch.py</code> 454 LOC ⇒ tách trước khi thêm.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════ TASKS ═══════════════════════════════ -->
+  <h2 id="tasks">Tasks</h2>
+  <section class="card">
+    <p class="muted">Bắt đầu sau khi <code>feat/v3-mcp-enablement</code> merge vào <code>ci</code>. Nhánh <code>feat/v3-teach-recorded-e2e</code> tách từ <code>ci</code>.
+      Handoff: <code>docs/_handoff/teach-recorded-workflow-e2e.md</code> + <code>-stage-N-done.md</code>. Không agent nào trong cùng stage sửa chung file.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 940 260" role="img" aria-label="DAG tasks">
+        <defs><marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+        <text class="m" x="20" y="20">Stage 0</text><text class="m" x="190" y="20">Stage 1</text><text class="m" x="420" y="20">Stage 2</text><text class="m" x="620" y="20">Stage 3</text><text class="m" x="790" y="20">Stage 4–5</text>
+        <rect class="hitl" x="10" y="30" width="140" height="34" rx="7"/><text x="20" y="52">T-0 mẫu + quy tắc (B)</text>
+        <rect class="box" x="10" y="110" width="140" height="34" rx="7"/><text x="20" y="132">T-1 ADR + hợp đồng</text>
+        <rect class="box" x="180" y="30" width="200" height="28" rx="7"/><text x="190" y="49">T-2 tham số có kiểu</text>
+        <rect class="box" x="180" y="64" width="200" height="28" rx="7"/><text x="190" y="83">T-3 map + biên dịch</text>
+        <rect class="box" x="180" y="98" width="200" height="28" rx="7"/><text x="190" y="117">T-4 chạy thử + probe (core)</text>
+        <rect class="box" x="180" y="132" width="200" height="28" rx="7"/><text x="190" y="151">T-5 notify + tóm tắt</text>
+        <rect class="box" x="180" y="166" width="200" height="28" rx="7"/><text x="190" y="185">T-6 sự kiện phiên dạy</text>
+        <rect class="box" x="180" y="200" width="200" height="28" rx="7"/><text x="190" y="219">T-7 gateway + host + ext</text>
+        <rect class="box" x="410" y="64" width="180" height="28" rx="7"/><text x="420" y="83">T-8 composer + Tím</text>
+        <rect class="box" x="410" y="110" width="180" height="28" rx="7"/><text x="420" y="129">T-9 Portal UX</text>
+        <rect class="box" x="410" y="156" width="180" height="28" rx="7"/><text x="420" y="175">T-10 Cowork UI</text>
+        <rect class="box" x="610" y="64" width="150" height="28" rx="7"/><text x="620" y="83">T-11 site giả + lane</text>
+        <rect class="box" x="610" y="110" width="150" height="28" rx="7"/><text x="620" y="129">T-12 golden</text>
+        <rect class="box" x="610" y="156" width="150" height="28" rx="7"/><text x="620" y="175">T-13 docs + sync</text>
+        <rect class="box" x="780" y="64" width="150" height="28" rx="7"/><text x="790" y="83">T-14 review + scan</text>
+        <rect class="hitl" x="780" y="110" width="150" height="28" rx="7"/><text x="790" y="129">T-15 T-real (B, CI)</text>
+        <rect class="box" x="780" y="156" width="150" height="28" rx="7"/><text x="790" y="175">T-16 commit + MR</text>
+        <path class="ln" d="M150 127 L180 44" marker-end="url(#ar6)"/><path class="ln" d="M150 127 L180 78"/><path class="ln" d="M150 127 L180 112"/>
+        <path class="ln" d="M150 127 L180 146"/><path class="ln" d="M150 127 L180 180"/><path class="ln" d="M150 127 L180 214"/>
+        <path class="ln" d="M380 112 L410 124" marker-end="url(#ar6)"/><path class="ln" d="M380 78 L410 78" marker-end="url(#ar6)"/><path class="ln" d="M380 214 L410 170" marker-end="url(#ar6)"/>
+        <path class="ln" d="M590 124 L610 78" marker-end="url(#ar6)"/><path class="ln" d="M590 170 L610 78"/><path class="ln" d="M590 78 L610 78"/>
+        <path class="ln d" d="M150 47 C500 30 560 120 610 124" marker-end="url(#ar6)"/>
+        <path class="ln" d="M760 78 L780 78" marker-end="url(#ar6)"/><path class="ln" d="M760 124 L780 78"/><path class="ln" d="M760 170 L780 78"/>
+        <path class="ln" d="M855 92 L855 110" marker-end="url(#ar6)"/><path class="ln" d="M855 138 L855 156" marker-end="url(#ar6)"/>
+      </svg>
+    </div>
+    <table>
+      <tr><th>ID</th><th>Task (R)</th><th>Owner · FILES TO WRITE (độc quyền trong stage)</th><th>Depends</th><th>Exit gate (lệnh)</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>B cung cấp file mẫu đã khử (3 file e-invoice + 1 BI) + buổi lấy quy tắc; bảng quy tắc ⇒ fixture (R-9, R-19)</td><td>B + M · <code>services/tests/fixtures/teach_recorded/**</code>, handoff bảng quy tắc</td><td>—</td><td><code>scripts/secret-scan.sh services/tests/fixtures/teach_recorded</code> sạch; mỗi quy tắc có op + số dòng</td><td>🟡 fixture tổng hợp (AD-1), chờ file thật của B</td></tr>
+      <tr><td>T-1</td><td>ADR map (đảo OQ-2) + ADR danh sách bước ≠ op-chain; hợp đồng OpenAPI + JSON Schema (D-15); kiểm Chrome hồ sơ/extension (OQ-8)</td><td>M-A · <code>docs/adr/adr-map-step-fan-out.html</code>, <code>docs/adr/adr-recording-step-list-not-opchain-surface.html</code>, <code>contracts/**</code></td><td>—</td><td><code>make contracts-gen &amp;&amp; make contracts-check</code></td><td>✅ 2026-10-21 contracts-check 0 · ADR 0090/0091</td></tr>
+      <tr><td>T-2</td><td>Schema tham số có kiểu + validator + <code>FIELD_TYPES</code> + route params (R-5)</td><td>M-B · <code>services/runtime/recording_params.py</code>, <code>ai/spec_inputs.py</code>, <code>ai/chat_card_schema.py</code>, <code>ai/device_step.py</code>, <code>services/api/routes_recording_params.py</code> (mới), test</td><td>T-1</td><td><code>pytest services/tests -k "recording_params or chat_card" </code> (PG)</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>map: DSL, biên dịch, scheduler, merge <code>expected_parts</code>, param_sets (R-7, R-20 phía core)</td><td>M-C · <code>services/runtime/map_step.py</code> (mới), <code>ai/spec_workflow.py</code>, <code>dag_scheduler.py</code>, <code>workflow_frontier.py</code>, <code>operations/merge.py</code>, <code>migrations/workflow_param_sets.py</code>, <code>services/api/routes_workflow_param_sets.py</code>, test</td><td>T-1</td><td>pytest map (fixture không-thuế) đỏ khi gỡ</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Chạy thử + probe + open-login phía core; gate phiên device; trial nhận bằng chứng (R-6, R-10, R-13)</td><td>M-D · <code>activities/edge_dispatch.py</code> (tách), <code>activities/edge_dispatch_kinds.py</code> (mới), <code>devices/replay_payload.py</code>, <code>devices/replay_test.py</code>, <code>devices/session_probe.py</code> (mới), <code>session_scheduled_gate.py</code>, <code>ai/trial_runner.py</code>, <code>migrations/_status_vocab.py</code>, <code>migrations/edge_test_replays.py</code>, <code>migrations/device_session_probes.py</code>, <code>services/api/routes_device_test_replays.py</code>, <code>routes_device_probes.py</code>, <code>services/runtime/migrate.py</code> (đăng ký mọi migration của stage — agent khác gửi tên qua handoff), test</td><td>T-1</td><td>pytest device/edge/trial (PG) + migrate 2 lần</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>notify_send + người nhận + run_summary (tất định) + metric FPT Chat (R-14, R-15, R-18)</td><td>M-E · <code>activities/notify_send.py</code> (mới), <code>specs/step_vocab.py</code>, <code>services/notifications/service.py</code>, <code>services/integrations/fptchat/client.py</code>, <code>services/runtime/run_summary.py</code> (mới), <code>migrations/notify_recipients.py</code>, <code>migrations/run_summaries.py</code>, <code>services/api/routes_notify_recipients.py</code>, <code>routes_run_summary.py</code>, test</td><td>T-1</td><td>pytest notify (stub FPT Chat) — spec-less notify không còn noop</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Sự kiện phiên dạy (SSE), mở phiên theo id, version bản nháp (R-1, R-16 phía core)</td><td>M-F · <code>services/api/routes_teach.py</code>, <code>services/api/routes_teach_events.py</code> (mới), <code>services/runtime/teach_events.py</code> (mới), <code>migrations/teach_session_events.py</code>, <code>services/api/routes_streams.py</code> (loại sự kiện run mới), test</td><td>T-1</td><td>pytest teach events: seq đơn điệu, nối lại Last-Event-ID, 404 khác owner</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Gateway chuyển kind mới; host: hồ sơ mặc định/cách ly, probe, open_login, replay_test; extension: kiểm tài khoản, không gửi khi thử (R-6, R-8, R-13, R-20)</td><td>M-G · <code>services/edge-gateway/src/**</code>, <code>apps/cowork/src-tauri/src/**</code>, <code>apps/cowork-extension/src/**</code> + test</td><td>T-1</td><td><code>cargo test</code> (gateway + host), <code>npm test</code> extension, clippy/fmt</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Composer: map + profile mode + notify có spec + quy tắc hỏi lại + câu kể tóm tắt có verifier + guard (R-2, R-9, R-14)</td><td>M-H · <code>ai/_skill_factory.py</code>, <code>ai/team_compose.py</code>, <code>ai/_mcp_compose.py</code>, <code>ai/chat_worker_tools.py</code>, <code>ai/run_summary_narrative.py</code> (mới), <code>ai/guard/</code> registry surface, test</td><td>T-2…T-6</td><td>pytest composer + <code>test_guard_surfaces.py</code></td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>Portal: StepEditorTable 2 host, cột tham số/đọc-ghi, chạy thử + diff, param set form, người nhận, lịch, thẻ kết quả, SSE vào reducer, form chạy có kiểu; hướng dẫn VN/EN (R-1, R-3…R-6, R-12, R-14…R-16)</td><td>M-I · <code>services/ui-v2/src/components/teach/**</code>, <code>components/recording/**</code>, <code>components/wizard/schedule/**</code>, <code>pages/WorkflowRun.tsx</code>, <code>lib/api.ts</code> + <code>lib/*Api.ts</code>, <code>lib/sse.ts</code>, <code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>T-2…T-6</td><td><code>npm run check:fe &amp;&amp; npm run test</code>; file .tsx ≤ 300 LOC</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Cowork UI: mở phiên theo id, danh sách bước (đọc), chạy thử, lượt chạy sống, hộp đăng nhập theo dòng (R-1, R-6, R-8, R-16)</td><td>M-J · <code>apps/cowork/src/ui/**</code>, <code>apps/cowork/src/ipc.ts</code>, <code>apps/cowork/src/*.ts</code> (không đụng <code>src-tauri</code>)</td><td>T-6, T-7</td><td>Cowork vitest + build</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Site giả lập (cổng e-invoice 3 tài khoản + login + captcha stub + đọc tài khoản; BI giả) + lane <code>teach_recorded</code> + Playwright</td><td>M-K · <code>scripts/e2e/mock_sites/**</code>, <code>scripts/e2e/teach_recorded_e2e.py</code>, <code>scripts/e2e-local.sh</code>, <code>services/ui-v2/e2e/teach-recorded.spec.ts</code>, <code>services/ui-v2/playwright.config.ts</code></td><td>T-8…T-10</td><td><code>make e2e-local -- --only teach_recorded</code> exit 0</td><td>⬜</td></tr>
+      <tr><td>T-12</td><td>Golden: teach-compose (agent độc lập, ≥ 20 mô tả nhiều miền) + reconcile golden từ T-0 + kịch bản lịch hết phiên (R-2, R-9, R-13)</td><td>M-L (độc lập) · <code>services/tests/fixtures/teach_compose_golden/**</code>, <code>services/runtime/ai/eval/teach_compose_*.py</code></td><td>T-0, T-8</td><td>runner exit 0 (≥ 0.9), so run trước</td><td>⬜</td></tr>
+      <tr><td>T-13</td><td>Đồng bộ tracker + spec §Tasks + TECHDEBT (nâng temporalio/fastapi/vite, cron→calendars) + README</td><td>M · <code>docs/project/tracker.md</code>, <code>docs/techdebt/TECHDEBT.md</code>, spec này</td><td>T-11</td><td>grep ⬜/✅ khớp code</td><td>⬜</td></tr>
+      <tr><td>T-14</td><td>Senior review (model cao nhất) loop tới 0 P0–P3 actionable + scan bảo mật</td><td>Reviewer</td><td>T-11…T-13</td><td><code>scripts/secret-scan.sh --staged</code> CLEAN</td><td>⬜</td></tr>
+      <tr><td>T-15</td><td>T-real trên CI với B: dạy bằng chat (Portal + Cowork), lịch, ≥ 1 lần phiên hết hạn ⇒ báo ⇒ đăng nhập ⇒ chạy tiếp ⇒ kết quả + FPT Chat (R-19)</td><td>B + M · biên bản trong handoff</td><td>T-14</td><td>biên bản: run id, thời gian, số can thiệp</td><td>⬜</td></tr>
+      <tr><td>T-16</td><td>Commit theo vùng sau khi B xác nhận ⇒ MR vào <code>ci</code></td><td>M</td><td>T-15</td><td>MR mở, CI opt-in khi cần</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Kiểm trùng file stage 1: T-2…T-7 không giao nhau (đăng ký migration chỉ T-4 sửa <code>migrate.py</code>; enum kind chỉ T-4 sửa <code>_status_vocab.py</code>; <code>routes_streams.py</code> chỉ T-6).
+      Stage 2: T-8 (runtime/ai), T-9 (ui-v2 + guide), T-10 (cowork src) không giao nhau. Status: ⬜ Pending · 🔄 · ✅ · ❌.</p>
+  </section>
+
+  <!-- ═══════════════════════════════ VERIFICATION ═══════════════════════════════ -->
+  <h2 id="verification">Verification</h2>
+  <section class="card">
+    <h3>Lane E2E <code>teach_recorded</code> trên kind (qua ingress <code>https://agentos.test:8443</code>, Keycloak thật)</h3>
+    <ul>
+      <li><strong>Site giả lập</strong> (chạy cục bộ cạnh Chromium của lane, như <code>device_browser_e2e.sh</code>): cổng e-invoice có 3 tài khoản, trang đăng nhập + captcha stub
+        (mã cố định trong fixture), trang hiện "tài khoản đang đăng nhập", form từ–đến ngày, nút tải xlsx theo tài khoản + khoảng ngày; BI giả: đăng nhập một lần
+        (hồ sơ mặc định đã có cookie), tải báo cáo csv UTF-16 như mẫu <code>sample_data/BI_FPTShop.csv</code>.</li>
+      <li><strong>Playwright (Portal)</strong> + <strong>host giả lập/Cowork harness</strong>: dạy bằng chat ⇒ ghi ⇒ bỏ 3 bước nhiễu ⇒ đánh dấu 2 tham số ngày + enum ⇒ chạy thử PASS
+        ⇒ sửa mock để hỏng selector ⇒ FAIL đúng bước ⇒ ghi lại ⇒ param set 3 dòng ⇒ chạy khô 8/8 ⇒ kích hoạt có lịch.</li>
+      <li>Lượt chạy: 3 hồ sơ cách ly khác nhau (mock xác nhận cookie jar riêng), đăng nhập nhầm ở dòng 2 ⇒ <code>account_mismatch</code>; BI không hỏi đăng nhập (R-20a);
+        <code>expected_parts=3</code>; báo cáo khớp golden; thẻ kết quả ở Portal và Cowork; 1 tin tới stub FPT Chat; chạy lại không gửi trùng.</li>
+      <li>Hai cửa: lượt chat ở Cowork hiện ở Portal ≤ 2 s; "Tôi đã đăng nhập" từ Portal cập nhật Cowork.</li>
+      <li>Quét sau lane: DB + log + payload không có mật khẩu/captcha.</li>
+    </ul>
+    <h3>Theo lịch với phiên hết hạn</h3>
+    <ul>
+      <li>Lịch bắn sau 2 phút (độ sớm probe rút ngắn trong lane bằng cài đặt tenant); mock xoá phiên dòng ĐN và phiên BI ⇒ probe báo trước giờ bắn (hộp việc Portal +
+        Cowork + stub FPT Chat, mỗi (origin, hồ sơ) 1 lần) ⇒ trang đăng nhập mở đúng hồ sơ (ĐN cách ly; BI trong hồ sơ mặc định) ⇒ lượt chạy <code>awaiting_login</code> ⇒
+        đăng nhập ⇒ chạy tiếp ⇒ kết quả.</li>
+    </ul>
+    <h3>Unit / tầng</h3>
+    <ul>
+      <li>pytest PG (<code>AGENTOPS_TEST_PG_URL</code>): validator tham số, map (fixture <em>không-thuế</em>), job kind mới, probe + khử trùng, notify idempotent, run_summary
+        verifier, teach events — mỗi luật có test đỏ khi gỡ.</li>
+      <li>ui-v2 <code>check:fe</code> + vitest; Cowork vitest; extension vitest; <code>cargo test</code> gateway + host; <code>make contracts-check</code>.</li>
+      <li>Golden: teach-compose ≥ 0.9; reconcile golden đúng từng ô; golden intent + KB không tụt (so run trước bằng <code>kb_golden_report --compare</code>).</li>
+      <li>Regression lanes: <code>device_recon</code>, <code>device1</code>, <code>device2</code>, <code>mcp_onboarding</code>, <code>teach</code> xanh.</li>
+    </ul>
+    <h3>T-real (CI, cùng B)</h3>
+    <p>Trên <code>https://ci-agentos.frt.vn</code>, máy Mac của B, site thật: dạy, ghi, chạy thử, kích hoạt lịch, một lần phiên hết hạn được xử lý, kết quả + FPT Chat thật tới B.
+      Ghi biên bản: thời gian dạy/chạy, số can thiệp ngoài đăng nhập (mục tiêu 0), B xác nhận số khớp/lệch.</p>
+  </section>
+
+  <!-- ═══════════════════════════════ OPEN QUESTIONS ═══════════════════════════════ -->
+  <h2 id="oq">Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất / Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1 (Q1)</td><td>Đăng nhập các địa phương?</td><td><span class="lock">B chốt</span> mỗi địa phương một tài khoản; người tự đăng nhập (captcha); Cowork mở đúng trang; không lưu mật khẩu ⇒ R-8</td><td>2026-10-21</td></tr>
+      <tr><td>OQ-2 (Q2)</td><td>Lịch và khoảng ngày?</td><td><span class="lock">B chốt</span> lịch là dữ liệu (cron) người dùng đặt khi dạy; từ–đến là tham số có kiểu, mặc định "tháng trước" ⇒ R-5, R-12</td><td>2026-10-21</td></tr>
+      <tr><td>OQ-3 (Q3)</td><td>Phiên BI xử lý thế nào?</td><td><span class="lock">B chốt</span> giống hoadondientu (kiểm phiên, báo, mở login) ⇒ R-13</td><td>2026-10-21</td></tr>
+      <tr><td>OQ-4 (Q4)</td><td>FPT Chat gửi cho ai?</td><td><span class="lock">B chốt</span> gửi người dạy; người nhận thêm cấu hình được (UI user/admin) ⇒ R-15. Gap connector/CI ⇒ OQ-9</td><td>2026-10-21</td></tr>
+      <tr><td>OQ-5 (Q5)</td><td>Portal + Cowork cùng xem một lượt chạy?</td><td><span class="lock">B chốt</span> một state chia sẻ sống; bước trình duyệt trên máy, bước file trên AgentOS ⇒ R-1, R-16</td><td>2026-10-21</td></tr>
+      <tr><td>OQ-6 (Q6)</td><td>Dạy quy tắc thế nào?</td><td><span class="lock">B chốt</span> bằng chat với file mẫu thật; Tím hỏi lại tới khi tất định; mỗi quy tắc chạy khô trên mẫu; golden từ file mẫu đã khử của B (B cung cấp ở T-0) ⇒ R-9</td><td>2026-10-21</td></tr>
+      <tr><td>OQ-7 (Q7)</td><td>Chạy N lần theo danh sách (đảo OQ-2 của tax spec)?</td><td><span class="lock">B chốt</span> map/fan-out generic: một skill × danh sách tham số, mỗi lượt phiên đăng nhập + hồ sơ cách ly ⇒ R-7. <strong>Tinh chỉnh B:</strong> bước chạy một lần dùng hồ sơ mặc định; chỉ lượt map cần tài khoản khác mới cách ly; probe + mở login áp cả hai ⇒ R-20</td><td>2026-10-21</td></tr>
+      <tr><td>OQ-8</td><td>Đưa extension Cowork vào hồ sơ Chrome cách ly bằng cách nào (Chrome thương hiệu không còn nạp extension bằng cờ — unverified)?</td><td>Đề xuất: hồ sơ do Cowork quản lý + extension force-install qua chính sách Chrome Enterprise (IT FPT đẩy); tạm thời người dùng cài một lần mỗi hồ sơ; không có extension ⇒ <code>profile_unavailable</code>. Cần B + IT</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Token bot FPT Chat trên CI còn hiệu lực? Người dùng nhận tin qua email Keycloak có trùng tài khoản FPT Chat?</td><td>Đề xuất: kiểm bằng <code>health_check</code> + gửi thử tới B ở T-15; nếu email không khớp thì thêm ánh xạ user ↔ FPT Chat ở hồ sơ người dùng (dữ liệu, có UI)</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>BI công ty là hệ thống nào / địa chỉ; kỳ chạy thật (tháng?) — (OQ-5 tax spec còn mở)</td><td>Không chặn code; B trả lời ở T-0</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════ REFERENCES ═══════════════════════════════ -->
+  <h2 id="refs">References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/_handoff/teach-recorded-workflow-gap.md</code> — gap analysis (file:dòng) đầu vào.</li>
+      <li><code>docs/specs/tax-reconciliation-onboarding.html</code> + <code>docs/_handoff/tax-reconciliation-onboarding*.md</code> — đường ống đã có; OQ-2 cũ (3 bước riêng).</li>
+      <li><code>tmp/wt-mcp/docs/specs/mcp-enablement.html</code> (nhánh <code>feat/v3-mcp-enablement</code>) — R-5 cổng duyệt, R-8 bản ghi gửi biểu mẫu, R-13 xác nhận + duyệt thường trực.</li>
+      <li><code>docs/specs/recording-dynamic-date-params.html</code> — tham số ngày tương đối hiện có.</li>
+      <li><code>docs/specs/v3-teach-byot.html</code> (O-5 <code>awaiting_login</code>), <code>docs/specs/v3-digital-workforce.html</code> (Intent Gateway).</li>
+      <li>ADR <code>docs/adr/adr-v2-experience-layer-no-opchain-surface.html</code> (INV-2).</li>
+      <li><code>.kiro/steering/rules.md</code> §0, §3 (3.2, 3.4 INV-1, 3.5 INV-2), §4, §5, §7, §13; <code>CLAUDE.md</code> (tên v3: <code>skill_types</code>, <code>workers</code>, <code>op_to_skill</code>).</li>
+      <li>Code chính: <code>services/runtime/activities/edge_dispatch.py</code>, <code>services/runtime/recording_params.py</code>, <code>services/runtime/temporal_schedule.py</code>,
+        <code>services/runtime/session_scheduled_gate.py</code>, <code>services/api/routes_streams.py</code>, <code>services/integrations/fptchat/client.py</code>,
+        <code>services/ui-v2/src/components/recording/StepEditorTable.tsx</code>, <code>services/ui-v2/src/components/teach/teachReducer.ts</code>.</li>
+      <li>Ledger: TD-0613/0614 (golden intent), TD-0662 (notify ⇒ noop), TD-0664…0688 (MCP).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════ REVIEWER LOG (append-only) ═══════════════════════════════ -->
+  <h2 id="review">Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-21 (tự rà bản nháp theo rules §0 / §3 / §13)</h3>
+    <table>
+      <tr><th>Kiểm</th><th>Kết quả</th></tr>
+      <tr><td>§0 — mỗi R map ≥ 1 component; reliability từ harness</td><td class="ok">OK — bảng D-0; chạy thử + diff kỳ vọng, kiểm tài khoản, verifier số tóm tắt, cổng trial là tất định; LLM chỉ đề xuất (composer, quy tắc, câu kể) và luôn có kiểm sau.</td></tr>
+      <tr><td>§3.2 no per-case</td><td class="ok">OK — map/param_set/hồ sơ là generic; tên use case chỉ ở fixture/lane; R-17 có guardrail grep + lane miền khác. Không đi qua <code>activities/tax.py</code>.</td></tr>
+      <tr><td>§3.4 INV-1</td><td class="ok">OK — sự kiện SSE vào <code>teachReducer</code> như action; không <code>useState</code> bản nháp mới. TD-0583 (6 <code>useState</code> ở <code>TeachActivatePanel</code>) đã Done 2026-10-21 ⇒ người nhận/lịch mới thêm thẳng vào <code>teachReducer.state.form</code>.</td></tr>
+      <tr><td>§3.5 INV-2</td><td class="ok">OK có điều kiện — danh sách bước ghi là dữ liệu bản ghi, không phải <code>operations[]</code>; một editor hai host; ADR ở T-1.</td></tr>
+      <tr><td>§4 LLM</td><td class="ok">OK — tier tự host H100; guard in/out bề mặt mới; redact; giữ câu kể tới khi verifier + <code>check_output</code> qua.</td></tr>
+      <tr><td>§5 hạ tầng</td><td class="ok">OK — PG-only, migration idempotent, MinIO cho file, route không prefix <code>/api</code>, E2E qua ingress.</td></tr>
+      <tr><td>§13.1 không bịa</td><td class="warn">Một phần — đã kiểm tồn tại: <code>dynamic_param_config</code>, <code>edge_jobs</code>, <code>workflow_schedules</code>, <code>/runs/{run_id}/events</code>, <code>FIELD_TYPES</code>, <code>TeachRulesPanel.tsx</code>, FPT Chat client (<code>user_emails</code>), khoá secret CI. Đánh dấu "mới": các bảng/route/module ở D-14/D-15. Quyền đã grep: <code>recording.manage</code>, <code>workflow.edit</code>, <code>devices.manage</code> có trong <code>services/api</code>. Chưa kiểm: cơ chế hồ sơ Chrome (OQ-8, unverified), token FPT Chat hiệu lực (OQ-9).</td></tr>
+      <tr><td>§13.1.6 không vẽ vời</td><td class="ok">OK — mọi route/bảng trace về R; không skill type mới; nâng phiên bản thư viện để ledger.</td></tr>
+      <tr><td>§6.2 budget</td><td class="warn">Cần tách: <code>edge_dispatch.py</code> (454), <code>TeachDeviceStepCard.tsx</code> (167 → sẽ vượt 300 nếu nhúng bảng) — đã ghi trong T-4/T-9.</td></tr>
+    </table>
+    <p><strong>Verdict:</strong> bản nháp đủ để B duyệt; không P0/P1 thiết kế mở. Rủi ro lớn nhất: OQ-8 (extension trong hồ sơ cách ly) — nếu không giải được thì R-20b chỉ đạt
+      với cài tay một lần mỗi hồ sơ.</p>
+  </section>
+
+</div>
+</body>
+</html>

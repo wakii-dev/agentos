@@ -1,0 +1,49 @@
+{
+  "B1": {
+    "rows_in": 112,
+    "rows_out": 105,
+    "rows_removed": 7
+  },
+  "B2": {
+    "cells_changed": 108,
+    "rows_out": 105
+  },
+  "B3": {
+    "groups_merged": 4,
+    "rows_in": 105,
+    "rows_out": 101
+  },
+  "E1": {
+    "parts": [
+      41,
+      35,
+      29
+    ],
+    "rows_out": 105
+  },
+  "E2": {
+    "rows_in": 105,
+    "rows_out": 99,
+    "rows_removed": 6
+  },
+  "E3": {
+    "cells_changed": 8,
+    "rows_out": 99
+  },
+  "E4": {
+    "rows_in": 99,
+    "rows_out": 96,
+    "rows_removed": 3
+  },
+  "E5": {
+    "rows_out": 96,
+    "rows_written": 96
+  },
+  "R1": {
+    "match": 88,
+    "mismatch": 4,
+    "missing_left": 9,
+    "missing_right": 4,
+    "rows_out": 105
+  }
+}

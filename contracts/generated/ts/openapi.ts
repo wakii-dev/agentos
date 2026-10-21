@@ -485,6 +485,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices/probes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Kiểm phiên ngay" — check now whether the machine is still signed in to the sites a process needs.
+         * @description Spec teach-recorded-workflow-e2e R-13 / D-11, the manual counterpart of
+         *     the pre-firing check the scheduler runs on its own. Requires
+         *     `devices.link`; the caller must own the machine that runs the process's
+         *     machine steps (`404` otherwise). One `device_session_probes` row and one
+         *     `session_probe` job (L0, read-only: open the origin in the profile, run
+         *     login detection, close the tab) per distinct (machine, origin, profile)
+         *     of the process's machine steps — a map step contributes one per param-set
+         *     row with `login_policy = fresh`. A machine that is offline yields a row
+         *     with `result = offline` and no job (the job is not queued for a manual
+         *     check). A `login_required` / `offline` result is delivered through the
+         *     one notification path (`services/notifications`: Portal inbox, Cowork,
+         *     FPT Chat), de-duplicated per (probe, origin, profile); the response
+         *     carries the probe ids so `open-login` can be called on them.
+         */
+        post: operations["create_device_session_probes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/probes/{probe_id}/open-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                probe_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open the sign-in page of the probed site on the machine, in the right profile.
+         * @description Spec R-8 / R-20c. Queues one `open_login` job (L0) for the probe's
+         *     (machine, origin, profile): the default profile opens in the person's
+         *     ordinary Chrome window, an isolated profile opens in that row's own
+         *     profile window, labelled with the row (`Đăng nhập cho: …`). The person
+         *     signs in themselves — nothing typed is sent anywhere. Owner of the
+         *     machine only (`404` otherwise); `409` when the machine is offline (the
+         *     notice already says so).
+         */
+        post: operations["open_device_probe_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices/recordings": {
         parameters: {
             query?: never;
@@ -565,6 +625,68 @@ export interface paths {
          *     row that is not active is `409`.
          */
         post: operations["revoke_device_standing_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/test-replays": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Chạy thử bước này" — replay one recording on the caller's own machine with sample values.
+         * @description Spec teach-recorded-workflow-e2e R-6 / D-6. NOT a shift: no `runs` row is
+         *     created; the job is an `edge_jobs` row of kind `replay_test` tied to a new
+         *     `edge_test_replays` row (`test_replay_id`, `etr_…`). The payload is built
+         *     by the same builder as a real replay (`devices/replay_payload.py`, steps
+         *     loaded from the DB), so what is tested is what will run.
+         *
+         *     Caller must own the teach session (`404` otherwise) and the machine
+         *     (`device_id` of one of their own active devices; omitted = any active
+         *     device of the caller, `user_scope`). Sample values are validated by the
+         *     one parameter validator: `422` CodedFieldError `param_invalid` /
+         *     `param_missing` per key, `recording_invalid` when the recording cannot be
+         *     replayed (no steps, a bind to a missing step). A machine step marked
+         *     `write` is replayed only up to its submit point — a test replay never
+         *     sends (L ≤ 2).
+         *
+         *     The result arrives on the teach session stream (`test_replay.started`,
+         *     `test_replay.done`) and is readable at
+         *     `GET /devices/test-replays/{test_replay_id}`. Audit `edge.test_replay.run`.
+         */
+        post: operations["create_device_test_replay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/test-replays/{test_replay_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_replay_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One test replay — per-step results, downloaded file, 5-row preview, expected ↔ actual diff.
+         * @description Owner of the teach session only (`404` otherwise). `stale` is computed on
+         *     read: true once the recording version or its `param_schema_hash` moved
+         *     after this replay — the evidence then no longer counts for the trial gate
+         *     (R-10). Rows are never deleted (they are trial evidence).
+         */
+        get: operations["get_device_test_replay"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -799,6 +921,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recordings/{recording_id}/params": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One `skill_recordings` row (a recording version). */
+                recording_id: components["parameters"]["RecordingId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The typed parameter schema + expectations of one recording version.
+         * @description Requires `recording.manage`; a temporary recording (`skill_id` NULL,
+         *     taught inside a session) is readable by the owner of that teach session.
+         *     A legacy v1 config is returned already upgraded to `schema_version` 2
+         *     (nothing is written by a GET). `param_schema_hash` is
+         *     `sha256(canonical_json(schema))` — test-replay evidence is pinned to it,
+         *     so a later change makes that evidence stale (R-10).
+         */
+        get: operations["get_recording_params"];
+        /**
+         * Replace the typed parameter schema + expectations of one recording version.
+         * @description Same permission as GET. Validated by the ONE validator
+         *     (`services/runtime/recording_params.py`) — the same code the run form,
+         *     the schedule, the chat form card, the map step and `replay_payload.py`
+         *     call — and rejected, never repaired: a `422` whose `detail` is a list of
+         *     CodedFieldError, `type = param_invalid` with `key` + `reason` per bad
+         *     parameter (unknown type, enum without values, default outside min/max or
+         *     enum, malformed relative descriptor, duplicate key), or
+         *     `type = recording_invalid` when a `bind` / `check` points at a `seq`
+         *     the recording does not have. Writes `skill_recordings.dynamic_param_config`
+         *     of THIS version (no new version is minted: parameters describe the steps,
+         *     they do not change them) and audits `recording.params.updated`.
+         */
+        put: operations["put_recording_params"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs": {
         parameters: {
             query?: never;
@@ -874,6 +1038,39 @@ export interface paths {
         };
         /** List the steps of a shift, in execution order. */
         get: operations["list_run_steps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The end-of-shift summary — deterministic numbers, optional verified narrative, result files.
+         * @description Spec teach-recorded-workflow-e2e R-14 / D-12. Written once per shift by the
+         *     end-of-shift hook (`services/runtime/run_summary.py`) into `run_summaries`.
+         *     Same permission and tenant gate as `GET /runs/{run_id}`; a shift of
+         *     another tenant or that the caller may not read is `404`.
+         *
+         *     `numbers` are computed by code from the reconcile / report outputs and the
+         *     per-rule impact — never by a model. `narrative` is optional text written
+         *     by the self-hosted `light` tier; every number in it must equal a number in
+         *     `numbers` (verifier) and pass `guard.check_output`, otherwise it is
+         *     `held` and `narrative` is null — the client then shows the numbers only.
+         *
+         *     `404` also while the shift has not finished (no summary yet).
+         */
+        get: operations["get_run_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1157,6 +1354,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Teach sessions ("Dạy việc") the caller can resume — newest first.
+         * @description Requires `teams.list`. A non-admin always sees only their OWN sessions in
+         *     their tenant. `mine=1` applies the same owner filter to a platform admin
+         *     too (Cowork's "phiên của tôi" list uses it: an admin opening Cowork must
+         *     not get every tenant's drafts). Without `mine`, an admin keeps the
+         *     existing cross-tenant oversight list.
+         *
+         *     Envelope is the teach surface's existing `{ok, data, page, page_size,
+         *     total}` (not the cursor `PageMeta`), unchanged for the Portal.
+         */
+        get: operations["list_teach_sessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Full state of one teach session — what Portal and Cowork hydrate from.
+         * @description Owner-scoped: another person's session is `404` (never `403`, so an id
+         *     does not leak). A platform admin may read any session (oversight).
+         *
+         *     Extended by spec teach-recorded-workflow-e2e R-1: Cowork opens a session
+         *     BY ID (deep link `rai-cowork://teach?id=…` or "phiên của tôi") through
+         *     this same route — there is no Cowork-only variant. The two new fields are
+         *     what makes two doors consistent:
+         *     `draft_version` (the optimistic version every draft write is checked
+         *     against) and `last_event_seq` (the highest `teach_session_events.seq`
+         *     already folded into this state — subscribe to
+         *     `GET /teach/{session_id}/events` with `Last-Event-ID: <last_event_seq>`
+         *     and nothing is missed or applied twice).
+         */
+        get: operations["get_teach_session"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a teach draft's name / phase / activation form / domain, guarded by draft_version.
+         * @description Owner only (`404` otherwise). Optimistic concurrency (spec D-13): the
+         *     body carries the `draft_version` the client last read. If the session
+         *     has moved on (a write from the other door, or a chat turn that changed
+         *     the draft) the write is refused with `409` and
+         *     `detail = "draft_version_stale"`; nothing is changed, and the client
+         *     reloads with `GET /teach/{session_id}` (the Portal does this by
+         *     dispatching the reload into `teachReducer`, its single writer — INV-1).
+         *
+         *     `draft_version` is optional on the wire only for backward compatibility
+         *     with clients older than this spec; such a write is accepted unchecked
+         *     (last write wins, the pre-spec behaviour). Every route that
+         *     changes the draft — this one, `POST /teach/{session_id}/chat`, the
+         *     directive / spec / recording-binding routes — increments
+         *     `draft_version` and appends a `draft_patch` event to
+         *     `teach_session_events`; only this route receives a version from the
+         *     client, the others are server-driven and serialised per session.
+         */
+        patch: operations["patch_teach_session"];
+        trace?: never;
+    };
+    "/teach/{session_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Live events of one teach session (SSE) — chat turns, draft changes, test replays.
+         * @description Spec teach-recorded-workflow-e2e R-1 / D-13. READ-ONLY: every write still
+         *     goes through the existing REST route; that route appends one row to
+         *     `teach_session_events` (monotonic `seq` per session) and publishes it.
+         *     This stream replays rows with `seq > Last-Event-ID` from Postgres, then
+         *     follows the live publish — so a reconnect resumes exactly where it left
+         *     off. Owner only (`404` otherwise, before the stream opens).
+         *
+         *     Wire format (`text/event-stream`), one frame per event:
+         *
+         *         id: <seq>
+         *         event: <kind>
+         *         data: <TeachSessionEvent as JSON>
+         *
+         *     plus `: ping` comments as heartbeat (same cadence as
+         *     `/runs/{run_id}/events`). Payloads are redacted before they are stored;
+         *     a frame never carries a sample-file row, a password or a token.
+         */
+        get: operations["stream_teach_session_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workers": {
         parameters: {
             query?: never;
@@ -1387,6 +1702,94 @@ export interface paths {
          *     naming the field — not a 404, because the process being deprecated exists.
          */
         post: operations["deprecate_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/notify-recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who the process's FPT Chat notify steps send to.
+         * @description Spec teach-recorded-workflow-e2e R-15 / D-12. Default recipient of every
+         *     notify step is the shift's owner (`role = owner`, implicit, cannot be
+         *     removed). Extra recipients are DATA in `notify_recipients` (soft-removed,
+         *     audited). Readable by the process owner and by `workflow.edit`.
+         */
+        get: operations["list_workflow_notify_recipients"];
+        /**
+         * Replace the extra recipients of one notify step.
+         * @description The owner may add or remove THEMSELVES; adding anybody else requires
+         *     `workflow.edit` (`403` otherwise). Sending to someone other than the
+         *     shift's owner is an external write at L3, so a process with any extra
+         *     recipient goes through the approval gate at activation (MCP R-5);
+         *     `requires_activation_approval` says so. Every add/remove writes an audit
+         *     event `notify.recipient.added` / `notify.recipient.removed`. Emails are
+         *     normalised to lower case; a duplicate is ignored, an invalid address is a
+         *     `422`.
+         */
+        put: operations["put_workflow_notify_recipients"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/param-sets/{step_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Step id inside the process definition. */
+                step_id: components["parameters"]["StepId"];
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The parameter list a map step iterates over (one row per iteration).
+         * @description Spec teach-recorded-workflow-e2e R-7 / D-7. A map step's `over` points at
+         *     one `workflow_param_sets` row (`wps_…`); its rows are DATA, edited here,
+         *     in the activation form or through the chat form card — never code, never
+         *     N copied steps. Requires `workflow.edit` (or ownership of the draft).
+         *     `404` when the step is not a map step of this process.
+         */
+        get: operations["get_workflow_param_set"];
+        /**
+         * Replace the rows of a map step's parameter list.
+         * @description Requires `workflow.edit`. Every row's `values` are validated by the one
+         *     parameter validator against the body recording's schema (the parameters
+         *     with `mode = iterate`): `422` CodedFieldError `param_invalid`
+         *     (`loc = ["body","rows",<i>,"values",<key>]`) per bad value. A row without
+         *     `row_key` is new: the server mints one (`wpr_…`) and keeps it stable
+         *     across later edits — the isolated browser profile of that row is keyed on
+         *     it, so re-ordering or re-labelling rows never moves a sign-in to another
+         *     row. A row that disappears is removed softly and its isolated profile is
+         *     scheduled for deletion on the machine. Values are business data; a
+         *     password-like value is never accepted here (sign-in is done by the person,
+         *     R-8). Audit `param_set.updated`.
+         */
+        put: operations["put_workflow_param_set"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1733,6 +2136,24 @@ export interface components {
             /** @description Omit on a first turn; the server mints `turn_<hex12>`. */
             turn_id?: string | null;
         };
+        /** @description The platform `{detail}` envelope whose list items are CodedFieldError. */
+        CodedError: {
+            detail: string | components["schemas"]["CodedFieldError"][];
+        };
+        /**
+         * @description One item of a `422` `detail` list. Same shape as FieldError (`loc`,
+         *     `msg`, `type`), with `type` drawn from TeachRecordedErrorCode and, for
+         *     `param_invalid` / `param_missing`, the parameter `key` and a short
+         *     machine `reason` (`type`, `enum`, `min`, `max`, `format`, `relative`,
+         *     `required`, `duplicate`, `bind`, `check`).
+         */
+        CodedFieldError: {
+            key?: string | null;
+            loc: (string | number)[];
+            msg: string;
+            reason?: string | null;
+            type: components["schemas"]["TeachRecordedErrorCode"];
+        };
         /**
          * @description L0–L5. L3 and above always require human approval before the effect
          *     leaves the system.
@@ -1860,6 +2281,10 @@ export interface components {
             reason?: string;
         };
         DeviceId: string;
+        DeviceOpenLoginAck: {
+            job_id: string;
+            probe_id: string;
+        };
         /** @description Reported by the client at enrolment; advisory, not a trust anchor. */
         DeviceOsInfo: {
             app_version?: string;
@@ -1934,6 +2359,43 @@ export interface components {
             target_url?: string;
             team_session_id?: string;
         };
+        /** @description One `device_session_probes` row. */
+        DeviceSessionProbe: {
+            /** Format: date-time */
+            created_at: string;
+            device_id: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The scheduled firing this probe ran ahead of; null for a manual check.
+             */
+            firing_at?: string | null;
+            job_id?: string | null;
+            /** Format: date-time */
+            notified_at?: string | null;
+            /** @description `scheme://host[:port]` of the site. */
+            origin: string;
+            probe_id: string;
+            /** @description Null for the default profile (stored as `''` so the de-duplication key has no NULL). */
+            profile_key?: components["schemas"]["Sha256Hex"] | null;
+            /** @enum {string} */
+            profile_mode: "default" | "isolated";
+            /** @enum {string} */
+            result: "pending" | "ok" | "login_required" | "offline" | "error";
+            /** @description Param-set row label of an isolated profile. */
+            row_label?: string | null;
+            step_id?: string | null;
+            workflow_id?: string | null;
+        };
+        DeviceSessionProbeCreate: {
+            /** @description Limit the check to one machine step; omitted = every machine step of the published version. */
+            step_id?: string | null;
+            workflow_id: string;
+        };
+        DeviceSessionProbeList: {
+            items: components["schemas"]["DeviceSessionProbe"][];
+        };
         /**
          * @description "Tự duyệt các lần sau" for one (workflow, step, user, machine)
          *     (`edge_standing_approvals`). Honoured only while `status=active`, the tenant
@@ -1972,6 +2434,98 @@ export interface components {
         };
         /** @enum {string} */
         DeviceStatus: "pending" | "active" | "revoked" | "expired";
+        /** @description One `edge_test_replays` row as seen by its owner. */
+        DeviceTestReplay: {
+            /** Format: date-time */
+            created_at: string;
+            created_by?: string | null;
+            device_id?: string | null;
+            diff?: components["schemas"]["DeviceTestReplayDiff"] | null;
+            /** @description Why it failed — a TeachRecordedErrorCode, or `step_failed` / `login_required` / `expectation_failed` / `timeout` / `device_offline`. */
+            fail_reason?: string | null;
+            failed_step_seq?: number | null;
+            file?: {
+                bytes?: number | null;
+                filename?: string | null;
+                object_key: string;
+                sha256?: components["schemas"]["Sha256Hex"] | null;
+            } | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            job_id?: string | null;
+            param_schema_hash: components["schemas"]["Sha256Hex"];
+            /** @description The resolved sample values that were sent (business data only). */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** @description Up to 5 data rows of the downloaded file as loaded by `load_download_frame`. */
+            preview?: {
+                columns: string[];
+                rows: (string | number | boolean | null)[][];
+            } | null;
+            recording_id: string;
+            recording_version: number;
+            /** @description True once the recording version or its parameter schema changed after this replay; stale evidence does not count for the trial gate. */
+            stale: boolean;
+            step_key: string;
+            step_results?: components["schemas"]["DeviceTestReplayStep"][];
+            teach_session_id: string;
+            test_replay_id: string;
+            verdict: components["schemas"]["DeviceTestReplayVerdict"];
+        };
+        DeviceTestReplayCreate: {
+            device_id?: components["schemas"]["DeviceId"] | null;
+            /** @description Test with this row of the map step's param set (`wpr_…`) — its values and its isolated profile. */
+            param_set_row_key?: string | null;
+            recording_id: string;
+            /** @description Sample values by parameter key (strings / numbers / booleans; dates ISO 8601). Missing `runtime` values fall back to `default`; `iterate` values come from the chosen param-set row. */
+            sample?: {
+                [key: string]: string | number | boolean;
+            };
+            /** @description The machine step of the draft being tested (same key as recording attach). */
+            step_key: string;
+            teach_session_id: string;
+        };
+        /** @description Deterministic expected ↔ actual comparison (D-6). A null member = not declared, not checked. */
+        DeviceTestReplayDiff: {
+            account_check?: {
+                mismatched_keys?: string[];
+                ok?: boolean;
+            } | null;
+            file_kind?: {
+                actual?: string | null;
+                expected?: string;
+                ok?: boolean;
+            } | null;
+            ok: boolean;
+            required_columns?: {
+                missing?: string[];
+                ok?: boolean;
+            } | null;
+            row_count?: {
+                actual?: number;
+                max?: number | null;
+                min?: number | null;
+                ok?: boolean;
+            } | null;
+        };
+        DeviceTestReplayStep: {
+            action: string;
+            error?: string | null;
+            /** @description Object-store key of the screenshot taken at a failing step; downloaded through the API with the owner check, never a public URL. */
+            screenshot_object_key?: string | null;
+            seq: number;
+            /** @enum {string} */
+            status: "ok" | "failed" | "skipped";
+        };
+        /**
+         * @description `edge_test_replays.verdict` verbatim. `pending` until the machine reports;
+         *     `pass` / `fail` = the replay ran and the expectations held / did not;
+         *     `error` = it could not run to a verdict (machine offline, job timed out,
+         *     profile refused) — see `fail_reason`.
+         * @enum {string}
+         */
+        DeviceTestReplayVerdict: "pending" | "pass" | "fail" | "error";
         /**
          * @description Not a `*Page`: this list is capped at 50 and has no cursor, because it is
          *     a personal to-do list rather than a browsable collection.
@@ -2073,6 +2627,10 @@ export interface components {
             job_id: string;
             kind: string;
             payload?: Record<string, never>;
+            /** @description Set on `session_probe` (and `open_login` raised from a probe); then `run_id` carries this id. */
+            probe_id?: string | null;
+            /** @description `EdgeJobProfile` of edge-job.schema.json (`{mode, key, label}`); spec teach-recorded-workflow-e2e R-20. */
+            profile?: Record<string, never> | null;
             result_ref?: Record<string, never> | null;
             run_id: string;
             seq_last?: number | null;
@@ -2080,6 +2638,8 @@ export interface components {
             started_at?: string | null;
             status: string;
             step_id: string;
+            /** @description Set on `replay_test`; then `run_id` carries this id (no shift exists). */
+            test_replay_id?: string | null;
             /** Format: date-time */
             timeout_at?: string | null;
             user_scope?: string | null;
@@ -2441,6 +3001,29 @@ export interface components {
             effects: components["schemas"]["McpEffects"] | null;
             reason: string | null;
         };
+        NotifyRecipient: {
+            /** Format: date-time */
+            added_at?: string | null;
+            added_by?: string | null;
+            /** @description Lower-cased address. */
+            email: string;
+            /** @enum {string} */
+            role: "owner" | "extra";
+            /** @enum {string} */
+            status: "active" | "removed";
+            step_id: string;
+        };
+        NotifyRecipientList: {
+            items: components["schemas"]["NotifyRecipient"][];
+            /** @description True when any notify step sends to someone other than the shift's owner (L3 external write ⇒ approval gate at activation). */
+            requires_activation_approval: boolean;
+            workflow_id: string;
+        };
+        NotifyRecipientsPut: {
+            /** @description The full list of EXTRA recipients for this step after the change (the owner is implicit). */
+            emails: string[];
+            step_id: string;
+        };
         OrgChartJobRole: {
             /** @description The skill types a person in this role starts their team from. */
             default_skill_types: string[];
@@ -2500,6 +3083,70 @@ export interface components {
         ReasonBody: {
             reason?: string;
         };
+        RecordingParam: {
+            bind?: components["schemas"]["RecordingParamBind"] | null;
+            check?: components["schemas"]["RecordingParamCheck"] | null;
+            /** @description fixed/runtime: a scalar; relative: {relative: <descriptor>}; iterate: unused. */
+            default?: string | number | boolean | components["schemas"]["RecordingParamRelative"] | null;
+            enum_values?: string[] | null;
+            format?: string | null;
+            key: string;
+            label: string;
+            max?: number | null;
+            min?: number | null;
+            /** @enum {string} */
+            mode: "fixed" | "runtime" | "relative" | "iterate";
+            required: boolean;
+            /** @enum {string} */
+            type: "text" | "number" | "integer" | "date" | "datetime" | "enum" | "boolean";
+        };
+        RecordingParamBind: {
+            /** @enum {string} */
+            field: "value" | "url";
+            step_seq: number;
+        };
+        RecordingParamCheck: {
+            /** @enum {string} */
+            op: "equals" | "contains";
+            step_seq: number;
+        };
+        RecordingParamExpectations: {
+            account_check?: boolean;
+            /** @enum {string|null} */
+            file_kind?: "xlsx" | "xls" | "csv" | "pdf" | "json" | null;
+            required_columns?: string[];
+            row_range?: {
+                max?: number | null;
+                min?: number | null;
+            } | null;
+        };
+        RecordingParamRelative: {
+            relative: string;
+        };
+        /**
+         * @description Mirror of `contracts/schemas/recording-param-schema.schema.json`
+         *     (RecordingParamSchema), field for field — that file is the owner and
+         *     documents every rule; this copy exists because the HTTP generators read
+         *     the OpenAPI document only.
+         */
+        RecordingParamSchema: {
+            expectations?: components["schemas"]["RecordingParamExpectations"] | null;
+            params: components["schemas"]["RecordingParam"][];
+            /** @enum {integer} */
+            schema_version: 2;
+        };
+        /** @description `GET/PUT /recordings/{recording_id}/params` response. */
+        RecordingParamsView: {
+            param_schema: components["schemas"]["RecordingParamSchema"];
+            param_schema_hash: components["schemas"]["Sha256Hex"];
+            recording_id: string;
+            /** @description Null for a temporary recording taught inside a session. */
+            skill_id?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /** @description The recording version this schema belongs to. */
+            version: number;
+        };
         /** @description One shift — a single execution of one pinned workflow version. */
         Run: {
             error?: string | null;
@@ -2530,6 +3177,16 @@ export interface components {
             /** @description The pin actually used — supplied by the caller or resolved by the server. */
             workflow_version_id: string | null;
         };
+        /** @description `awaiting_login` — a machine step waits for the person to sign in; both doors show the same "Tôi đã đăng nhập" action. */
+        RunAwaitingLoginEvent: {
+            job_id?: string | null;
+            origin: string;
+            profile_key?: components["schemas"]["Sha256Hex"] | null;
+            /** @enum {string} */
+            profile_mode: "default" | "isolated";
+            row_label?: string | null;
+            step_id: string;
+        };
         RunCreate: {
             /** @description Repeating a request with the same key returns the first shift. */
             idempotency_key?: string | null;
@@ -2553,8 +3210,26 @@ export interface components {
             run_id: components["schemas"]["RunId"];
             status: string;
         };
+        /** @description `map_item` — progress of one iteration i/N of a map step. */
+        RunMapItemEvent: {
+            /** @description Stable child id `<nid>__device[i]`. */
+            child_step_id?: string | null;
+            index: number;
+            row_label?: string | null;
+            /** @enum {string} */
+            status: "pending" | "running" | "ok" | "failed" | "awaiting_login" | "account_mismatch";
+            /** @description The map node id. */
+            step_id: string;
+            total: number;
+        };
         RunPage: WithRequired<components["schemas"]["PageMeta"], "next_cursor" | "has_more"> & {
             items: components["schemas"]["Run"][];
+        };
+        /** @description `run_result` — the end-of-shift summary is ready (`GET /runs/{run_id}/summary`). */
+        RunResultEvent: {
+            /** @enum {string} */
+            narrative_status: "verified" | "held" | "none";
+            run_id: components["schemas"]["RunId"];
         };
         /**
          * @description `runs.status` verbatim — the same values the `chk_runs_status` CHECK
@@ -2588,6 +3263,38 @@ export interface components {
         };
         /** @enum {string} */
         RunStepStatus: "running" | "succeeded" | "failed" | "skipped" | "degraded";
+        RunSummary: {
+            /** @description Result files of the shift; download through the existing run artifact route (owner/permission checked, short-lived presign). */
+            artifacts?: {
+                name: string;
+                object_key: string;
+            }[];
+            /** Format: date-time */
+            created_at: string;
+            /** @description Verified narrative; null unless `narrative_status = verified`. */
+            narrative?: string | null;
+            /** @enum {string} */
+            narrative_status: "verified" | "held" | "none";
+            numbers: components["schemas"]["RunSummaryNumbers"];
+            run_id: components["schemas"]["RunId"];
+        };
+        /**
+         * @description Deterministic numbers, generic over the process (no domain words in the
+         *     keys): `counts` are named integers produced by the final reconcile /
+         *     report steps (e.g. `matched`, `mismatched`, `only_left`, `only_right`),
+         *     `rules` the per-rule impact measured on the shift's data.
+         */
+        RunSummaryNumbers: {
+            counts: {
+                [key: string]: number;
+            };
+            rules?: {
+                label: string;
+                rows_after: number;
+                rows_before: number;
+                rule_id: string;
+            }[];
+        };
         /** @description Lower-case hex SHA-256. */
         Sha256Hex: string;
         Skill: {
@@ -2784,6 +3491,149 @@ export interface components {
             label?: string | null;
             order?: number | null;
         };
+        TeachChatTurnPayload: {
+            /** @description A chat card (contracts/schemas/chat-card.schema.json) when the turn carries one. */
+            card?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Redacted text as stored in the transcript. */
+            content: string;
+            phase?: string | null;
+            /** @enum {string} */
+            role: "user" | "assistant";
+            turn_id: string;
+        };
+        TeachDraftPatchPayload: {
+            /** @description Top-level keys of TeachSessionDetail that changed; the client reloads them (no diff is shipped). */
+            changed: string[];
+            draft_version: number;
+        };
+        /**
+         * @description Named, machine-readable reasons used by spec teach-recorded-workflow-e2e.
+         *     They travel INSIDE the existing `{detail}` envelope (no new error shape,
+         *     docs/conventions/api-contract.md §4): as the `type` of a CodedFieldError
+         *     in a `422` list, as the `detail` string of a `409`, as a test replay's
+         *     `fail_reason`, as an `edge_jobs.error` / `degrade_reason`, or as a map
+         *     item's status. Meaning:
+         *       · `param_invalid` — a value or a schema entry fails the one parameter
+         *         validator; carries `key` + `reason`.
+         *       · `param_missing` — a required parameter has no value (existing code
+         *         in `replay_payload.py`).
+         *       · `recording_invalid` — the recording cannot be replayed as saved
+         *         (deleted submit point, bind/check to a missing step, no steps).
+         *       · `profile_missing` — a browser job reached the host without a valid
+         *         `profile` (edge-job.schema.json EdgeJobProfile).
+         *       · `profile_unavailable` — an isolated profile cannot run the Cowork
+         *         extension; never falls back to the default profile.
+         *       · `account_mismatch` — the account read on the page after sign-in is
+         *         not the row's expected account; nothing was downloaded.
+         *       · `login_timeout` — a shift waited in `awaiting_login` past its limit
+         *         (tenant setting, default 4 h).
+         *       · `parts_missing` — a merge after a map step got fewer parts than
+         *         `expected_parts`; fails closed.
+         *       · `draft_version_stale` — a teach draft write carried an old
+         *         `draft_version`.
+         * @enum {string}
+         */
+        TeachRecordedErrorCode: "param_invalid" | "param_missing" | "recording_invalid" | "profile_missing" | "profile_unavailable" | "account_mismatch" | "login_timeout" | "parts_missing" | "draft_version_stale";
+        TeachRecordingSavedPayload: {
+            recording_id: string;
+            step_key?: string | null;
+            version: number;
+        };
+        /**
+         * @description Full teach-session state (`routes_teams_drafts.get_draft`). Only the keys
+         *     this spec reads or adds are pinned; the rest of the established payload
+         *     (analysis, team_proposal, current_graph, trial_results, chat_history,
+         *     uploaded_samples, …) is passed through unchanged, hence
+         *     `additionalProperties: true`.
+         */
+        TeachSessionDetail: {
+            chat_history?: {
+                [key: string]: unknown;
+            }[];
+            /** @description Optimistic version of the draft; send it back on `PATCH /teach/{session_id}`. */
+            draft_version: number;
+            form_draft?: {
+                [key: string]: unknown;
+            };
+            /** @description Highest `teach_session_events.seq` already reflected in this state; 0 when none. */
+            last_event_seq: number;
+            name?: string | null;
+            phase: string;
+            session_id: string;
+            status: string;
+        } & {
+            [key: string]: unknown;
+        };
+        TeachSessionEnvelope: {
+            data: components["schemas"]["TeachSessionDetail"];
+            ok: boolean;
+        };
+        /** @description The JSON of one `data:` frame of `GET /teach/{session_id}/events`. `seq` equals the SSE `id`. */
+        TeachSessionEvent: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description Where the write that produced the event came from; `server` for Tím / background work.
+             * @enum {string|null}
+             */
+            door?: "portal" | "cowork" | "server" | null;
+            kind: components["schemas"]["TeachSessionEventKind"];
+            payload: components["schemas"]["TeachChatTurnPayload"] | components["schemas"]["TeachDraftPatchPayload"] | components["schemas"]["TeachRecordingSavedPayload"] | components["schemas"]["TeachTestReplayPayload"];
+            seq: number;
+        };
+        /**
+         * @description `chat_turn` a chat message from either door or from Tím · `draft_patch`
+         *     the draft changed (reload or apply) · `recording.saved` a new recording
+         *     version from the step list (R-3) · `test_replay.started` /
+         *     `test_replay.done` a test replay of a machine step (R-6).
+         * @enum {string}
+         */
+        TeachSessionEventKind: "chat_turn" | "draft_patch" | "recording.saved" | "test_replay.started" | "test_replay.done";
+        TeachSessionPage: {
+            data: components["schemas"]["TeachSessionSummary"][];
+            ok: boolean;
+            page: number;
+            page_size: number;
+            total: number;
+        };
+        TeachSessionPatch: {
+            domain?: string | null;
+            /** @description The version the client last read. Stale ⇒ `409 draft_version_stale`. */
+            draft_version?: number | null;
+            /** @description Whitelisted keys only (`schedule`, `scheduleMode`, `departments`, `notifyOn`, `supervisor`, `workflow_name`); others are dropped. */
+            form_draft?: {
+                [key: string]: unknown;
+            } | null;
+            name?: string | null;
+            /** @enum {string|null} */
+            phase?: "recruit" | "propose" | "orchestrate" | "trial" | "activate" | null;
+        };
+        TeachSessionPatched: {
+            /** @description The session id, the new `draft_version`, plus each field that changed. */
+            data: {
+                draft_version: number;
+                session_id: string;
+            } & {
+                [key: string]: unknown;
+            };
+            ok: boolean;
+        };
+        TeachSessionSummary: {
+            name: string | null;
+            phase: string;
+            session_id: string;
+            skill_count: number;
+            status: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        TeachTestReplayPayload: {
+            step_key: string;
+            test_replay_id: string;
+            verdict: components["schemas"]["DeviceTestReplayVerdict"];
+        };
         /** @description Rolling 30-day usage, computed from shifts. */
         UsageStats: {
             /** Format: date-time */
@@ -2968,6 +3818,38 @@ export interface components {
             page_size: number;
             total: number;
         };
+        WorkflowParamSet: {
+            /** @enum {string} */
+            login_policy: "fresh" | "shared";
+            param_set_id: string;
+            rows: components["schemas"]["WorkflowParamSetRow"][];
+            /** @enum {string} */
+            status: "active" | "archived";
+            step_id: string;
+            /** Format: date-time */
+            updated_at?: string | null;
+            updated_by?: string | null;
+            workflow_id: string;
+        };
+        WorkflowParamSetPut: {
+            /**
+             * @description `fresh` = each row is a different account ⇒ one isolated browser profile per row (R-20b). `shared` = all rows use the same sign-in ⇒ the default profile.
+             * @default fresh
+             * @enum {string}
+             */
+            login_policy: "fresh" | "shared";
+            rows: components["schemas"]["WorkflowParamSetRow"][];
+        };
+        WorkflowParamSetRow: {
+            /** @description Shown on the run view and the sign-in prompt (`Đà Nẵng`). Business data. */
+            label: string;
+            /** @description Stable row id minted by the server; omit for a new row. */
+            row_key?: string | null;
+            /** @description Values of the body recording's `iterate` parameters, by key. */
+            values: {
+                [key: string]: string | number | boolean;
+            };
+        };
         WorkflowPendingRecording: {
             recording_id: string;
             skill_id: string | null;
@@ -3129,6 +4011,19 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /**
+         * @description Validation failed with named reasons (spec teach-recorded-workflow-e2e):
+         *     the usual `{detail}` envelope whose list items carry a
+         *     TeachRecordedErrorCode in `type`, plus `key` / `reason` for parameters.
+         */
+        CodedUnprocessable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["CodedError"];
+            };
+        };
         /** @description The request violates a state invariant. */
         Conflict: {
             headers: {
@@ -3191,8 +4086,14 @@ export interface components {
         IssueId: components["schemas"]["IssueId"];
         /** @description Page size. */
         Limit: number;
+        /** @description One `skill_recordings` row (a recording version). */
+        RecordingId: string;
         RunId: components["schemas"]["RunId"];
         SkillId: components["schemas"]["SkillId"];
+        /** @description Step id inside the process definition. */
+        StepId: string;
+        /** @description Teach session id (`teams_sessions.session_id`). */
+        TeachSessionId: string;
         WorkerId: components["schemas"]["WorkerId"];
         /**
          * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
@@ -3216,6 +4117,8 @@ export type SchemaChatConfirmMessage = components['schemas']['ChatConfirmMessage
 export type SchemaChatFormMessage = components['schemas']['ChatFormMessage'];
 export type SchemaChatTextMessage = components['schemas']['ChatTextMessage'];
 export type SchemaChatTurnRequest = components['schemas']['ChatTurnRequest'];
+export type SchemaCodedError = components['schemas']['CodedError'];
+export type SchemaCodedFieldError = components['schemas']['CodedFieldError'];
 export type SchemaDelegationLevel = components['schemas']['DelegationLevel'];
 export type SchemaDevice = components['schemas']['Device'];
 export type SchemaDeviceCapability = components['schemas']['DeviceCapability'];
@@ -3225,6 +4128,7 @@ export type SchemaDeviceGrant = components['schemas']['DeviceGrant'];
 export type SchemaDeviceGrantsAck = components['schemas']['DeviceGrantsAck'];
 export type SchemaDeviceGrantsReplace = components['schemas']['DeviceGrantsReplace'];
 export type SchemaDeviceId = components['schemas']['DeviceId'];
+export type SchemaDeviceOpenLoginAck = components['schemas']['DeviceOpenLoginAck'];
 export type SchemaDeviceOsInfo = components['schemas']['DeviceOsInfo'];
 export type SchemaDevicePage = components['schemas']['DevicePage'];
 export type SchemaDevicePairing = components['schemas']['DevicePairing'];
@@ -3232,10 +4136,18 @@ export type SchemaDevicePairingCreate = components['schemas']['DevicePairingCrea
 export type SchemaDevicePatch = components['schemas']['DevicePatch'];
 export type SchemaDeviceRecordingAck = components['schemas']['DeviceRecordingAck'];
 export type SchemaDeviceRecordingCreate = components['schemas']['DeviceRecordingCreate'];
+export type SchemaDeviceSessionProbe = components['schemas']['DeviceSessionProbe'];
+export type SchemaDeviceSessionProbeCreate = components['schemas']['DeviceSessionProbeCreate'];
+export type SchemaDeviceSessionProbeList = components['schemas']['DeviceSessionProbeList'];
 export type SchemaDeviceStandingApproval = components['schemas']['DeviceStandingApproval'];
 export type SchemaDeviceStandingApprovalList = components['schemas']['DeviceStandingApprovalList'];
 export type SchemaDeviceStandingApprovalRevoke = components['schemas']['DeviceStandingApprovalRevoke'];
 export type SchemaDeviceStatus = components['schemas']['DeviceStatus'];
+export type SchemaDeviceTestReplay = components['schemas']['DeviceTestReplay'];
+export type SchemaDeviceTestReplayCreate = components['schemas']['DeviceTestReplayCreate'];
+export type SchemaDeviceTestReplayDiff = components['schemas']['DeviceTestReplayDiff'];
+export type SchemaDeviceTestReplayStep = components['schemas']['DeviceTestReplayStep'];
+export type SchemaDeviceTestReplayVerdict = components['schemas']['DeviceTestReplayVerdict'];
 export type SchemaDeviceWaitingJobs = components['schemas']['DeviceWaitingJobs'];
 export type SchemaDeviceWriteConfirmation = components['schemas']['DeviceWriteConfirmation'];
 export type SchemaDeviceWriteConfirmationDecision = components['schemas']['DeviceWriteConfirmationDecision'];
@@ -3277,6 +4189,9 @@ export type SchemaMcpServerUpdateRequest = components['schemas']['McpServerUpdat
 export type SchemaMcpTool = components['schemas']['McpTool'];
 export type SchemaMcpToolLabelRequest = components['schemas']['McpToolLabelRequest'];
 export type SchemaMcpToolOverride = components['schemas']['McpToolOverride'];
+export type SchemaNotifyRecipient = components['schemas']['NotifyRecipient'];
+export type SchemaNotifyRecipientList = components['schemas']['NotifyRecipientList'];
+export type SchemaNotifyRecipientsPut = components['schemas']['NotifyRecipientsPut'];
 export type SchemaOrgChartJobRole = components['schemas']['OrgChartJobRole'];
 export type SchemaOrgChartNode = components['schemas']['OrgChartNode'];
 export type SchemaOrgChartWorker = components['schemas']['OrgChartWorker'];
@@ -3284,15 +4199,27 @@ export type SchemaOrgUnitRef = components['schemas']['OrgUnitRef'];
 export type SchemaOwnerTransfer = components['schemas']['OwnerTransfer'];
 export type SchemaPageMeta = components['schemas']['PageMeta'];
 export type SchemaReasonBody = components['schemas']['ReasonBody'];
+export type SchemaRecordingParam = components['schemas']['RecordingParam'];
+export type SchemaRecordingParamBind = components['schemas']['RecordingParamBind'];
+export type SchemaRecordingParamCheck = components['schemas']['RecordingParamCheck'];
+export type SchemaRecordingParamExpectations = components['schemas']['RecordingParamExpectations'];
+export type SchemaRecordingParamRelative = components['schemas']['RecordingParamRelative'];
+export type SchemaRecordingParamSchema = components['schemas']['RecordingParamSchema'];
+export type SchemaRecordingParamsView = components['schemas']['RecordingParamsView'];
 export type SchemaRun = components['schemas']['Run'];
 export type SchemaRunAccepted = components['schemas']['RunAccepted'];
+export type SchemaRunAwaitingLoginEvent = components['schemas']['RunAwaitingLoginEvent'];
 export type SchemaRunCreate = components['schemas']['RunCreate'];
 export type SchemaRunId = components['schemas']['RunId'];
 export type SchemaRunLifecycleAck = components['schemas']['RunLifecycleAck'];
+export type SchemaRunMapItemEvent = components['schemas']['RunMapItemEvent'];
 export type SchemaRunPage = components['schemas']['RunPage'];
+export type SchemaRunResultEvent = components['schemas']['RunResultEvent'];
 export type SchemaRunStatus = components['schemas']['RunStatus'];
 export type SchemaRunStep = components['schemas']['RunStep'];
 export type SchemaRunStepStatus = components['schemas']['RunStepStatus'];
+export type SchemaRunSummary = components['schemas']['RunSummary'];
+export type SchemaRunSummaryNumbers = components['schemas']['RunSummaryNumbers'];
 export type SchemaSha256Hex = components['schemas']['Sha256Hex'];
 export type SchemaSkill = components['schemas']['Skill'];
 export type SchemaSkillArchive = components['schemas']['SkillArchive'];
@@ -3316,6 +4243,19 @@ export type SchemaSsoProvider = components['schemas']['SsoProvider'];
 export type SchemaSsoProviderCreate = components['schemas']['SsoProviderCreate'];
 export type SchemaSsoProviderList = components['schemas']['SsoProviderList'];
 export type SchemaSsoProviderPatch = components['schemas']['SsoProviderPatch'];
+export type SchemaTeachChatTurnPayload = components['schemas']['TeachChatTurnPayload'];
+export type SchemaTeachDraftPatchPayload = components['schemas']['TeachDraftPatchPayload'];
+export type SchemaTeachRecordedErrorCode = components['schemas']['TeachRecordedErrorCode'];
+export type SchemaTeachRecordingSavedPayload = components['schemas']['TeachRecordingSavedPayload'];
+export type SchemaTeachSessionDetail = components['schemas']['TeachSessionDetail'];
+export type SchemaTeachSessionEnvelope = components['schemas']['TeachSessionEnvelope'];
+export type SchemaTeachSessionEvent = components['schemas']['TeachSessionEvent'];
+export type SchemaTeachSessionEventKind = components['schemas']['TeachSessionEventKind'];
+export type SchemaTeachSessionPage = components['schemas']['TeachSessionPage'];
+export type SchemaTeachSessionPatch = components['schemas']['TeachSessionPatch'];
+export type SchemaTeachSessionPatched = components['schemas']['TeachSessionPatched'];
+export type SchemaTeachSessionSummary = components['schemas']['TeachSessionSummary'];
+export type SchemaTeachTestReplayPayload = components['schemas']['TeachTestReplayPayload'];
 export type SchemaUsageStats = components['schemas']['UsageStats'];
 export type SchemaVisibility = components['schemas']['Visibility'];
 export type SchemaWorker = components['schemas']['Worker'];
@@ -3335,6 +4275,9 @@ export type SchemaWorkflowDeprecate = components['schemas']['WorkflowDeprecate']
 export type SchemaWorkflowDeprecated = components['schemas']['WorkflowDeprecated'];
 export type SchemaWorkflowDetail = components['schemas']['WorkflowDetail'];
 export type SchemaWorkflowListPage = components['schemas']['WorkflowListPage'];
+export type SchemaWorkflowParamSet = components['schemas']['WorkflowParamSet'];
+export type SchemaWorkflowParamSetPut = components['schemas']['WorkflowParamSetPut'];
+export type SchemaWorkflowParamSetRow = components['schemas']['WorkflowParamSetRow'];
 export type SchemaWorkflowPendingRecording = components['schemas']['WorkflowPendingRecording'];
 export type SchemaWorkflowPublished = components['schemas']['WorkflowPublished'];
 export type SchemaWorkflowRef = components['schemas']['WorkflowRef'];
@@ -3351,6 +4294,7 @@ export type SchemaWorkflowVersionRef = components['schemas']['WorkflowVersionRef
 export type SchemaWorkflowVersionRestored = components['schemas']['WorkflowVersionRestored'];
 export type SchemaWorkplace = components['schemas']['Workplace'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
+export type ResponseCodedUnprocessable = components['responses']['CodedUnprocessable'];
 export type ResponseConflict = components['responses']['Conflict'];
 export type ResponseForbidden = components['responses']['Forbidden'];
 export type ResponseNotFound = components['responses']['NotFound'];
@@ -3361,8 +4305,11 @@ export type ParameterCursor = components['parameters']['Cursor'];
 export type ParameterDeviceId = components['parameters']['DeviceId'];
 export type ParameterIssueId = components['parameters']['IssueId'];
 export type ParameterLimit = components['parameters']['Limit'];
+export type ParameterRecordingId = components['parameters']['RecordingId'];
 export type ParameterRunId = components['parameters']['RunId'];
 export type ParameterSkillId = components['parameters']['SkillId'];
+export type ParameterStepId = components['parameters']['StepId'];
+export type ParameterTeachSessionId = components['parameters']['TeachSessionId'];
 export type ParameterWorkerId = components['parameters']['WorkerId'];
 export type ParameterWorkflowId = components['parameters']['WorkflowId'];
 export type $defs = Record<string, never>;
@@ -3977,6 +4924,60 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    create_device_session_probes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceSessionProbeCreate"];
+            };
+        };
+        responses: {
+            /** @description The probes created (initial state `pending`, or `offline`). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSessionProbeList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    open_device_probe_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                probe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceOpenLoginAck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     create_device_recording: {
         parameters: {
             query?: never;
@@ -4059,6 +5060,67 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    create_device_test_replay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceTestReplayCreate"];
+            };
+        };
+        responses: {
+            /** @description Queued; the row in its initial state (`verdict = pending`). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTestReplay"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The chosen machine is offline-revoked or lacks the `replay_web` capability. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["CodedUnprocessable"];
+        };
+    };
+    get_device_test_replay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                test_replay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The test replay. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTestReplay"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     list_device_write_confirmations: {
@@ -4371,6 +5433,63 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    get_recording_params: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One `skill_recordings` row (a recording version). */
+                recording_id: components["parameters"]["RecordingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schema. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingParamsView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    put_recording_params: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One `skill_recordings` row (a recording version). */
+                recording_id: components["parameters"]["RecordingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingParamSchema"];
+            };
+        };
+        responses: {
+            /** @description The stored schema. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordingParamsView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["CodedUnprocessable"];
+        };
+    };
     list_runs: {
         parameters: {
             query?: {
@@ -4502,6 +5621,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunStep"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_run_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: components["parameters"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSummary"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -4970,6 +6114,125 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    list_teach_sessions: {
+        parameters: {
+            query?: {
+                /** @description `1` = only sessions owned by the caller, whatever their role. `0` / absent = the role default. */
+                mine?: 0 | 1;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of session summaries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachSessionPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    get_teach_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachSessionEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patch_teach_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachSessionPatch"];
+            };
+        };
+        responses: {
+            /** @description What changed, and the new version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachSessionPatched"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description `detail = "draft_version_stale"` — reload, then retry on the new version. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    stream_teach_session_events: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Highest `seq` the client has applied; omitted = from the start of the retained window (30 days). */
+                "Last-Event-ID"?: number;
+            };
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream. Each `data:` line is one TeachSessionEvent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     list_workers: {
         parameters: {
             query?: {
@@ -5421,6 +6684,140 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_workflow_notify_recipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recipients per notify step. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifyRecipientList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    put_workflow_notify_recipients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifyRecipientsPut"];
+            };
+        };
+        responses: {
+            /** @description The recipients after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifyRecipientList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_workflow_param_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Step id inside the process definition. */
+                step_id: components["parameters"]["StepId"];
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The param set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowParamSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    put_workflow_param_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Step id inside the process definition. */
+                step_id: components["parameters"]["StepId"];
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowParamSetPut"];
+            };
+        };
+        responses: {
+            /** @description The stored param set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowParamSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["CodedUnprocessable"];
         };
     };
     publish_workflow: {

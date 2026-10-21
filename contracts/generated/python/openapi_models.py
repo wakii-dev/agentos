@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from enum import Enum, StrEnum
+from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Any, Literal
 
 from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootModel
@@ -836,6 +836,18 @@ class EdgeJobView(BaseModel):
     device_id: str | None = None
     user_scope: str | None = None
     kind: str
+    profile: dict[str, Any] | None = None
+    """
+    `EdgeJobProfile` of edge-job.schema.json (`{mode, key, label}`); spec teach-recorded-workflow-e2e R-20.
+    """
+    test_replay_id: str | None = None
+    """
+    Set on `replay_test`; then `run_id` carries this id (no shift exists).
+    """
+    probe_id: str | None = None
+    """
+    Set on `session_probe` (and `open_login` raised from a probe); then `run_id` carries this id.
+    """
     payload: dict[str, Any] | None = None
     status: str
     seq_last: int | None = None
@@ -2414,6 +2426,814 @@ class SsoProviderPatch(BaseModel):
     order: Annotated[int | None, Field(ge=0, le=1000)] = None
 
 
+class TeachRecordedErrorCode(StrEnum):
+    """
+    Named, machine-readable reasons used by spec teach-recorded-workflow-e2e.
+    They travel INSIDE the existing `{detail}` envelope (no new error shape,
+    docs/conventions/api-contract.md §4): as the `type` of a CodedFieldError
+    in a `422` list, as the `detail` string of a `409`, as a test replay's
+    `fail_reason`, as an `edge_jobs.error` / `degrade_reason`, or as a map
+    item's status. Meaning:
+      · `param_invalid` — a value or a schema entry fails the one parameter
+        validator; carries `key` + `reason`.
+      · `param_missing` — a required parameter has no value (existing code
+        in `replay_payload.py`).
+      · `recording_invalid` — the recording cannot be replayed as saved
+        (deleted submit point, bind/check to a missing step, no steps).
+      · `profile_missing` — a browser job reached the host without a valid
+        `profile` (edge-job.schema.json EdgeJobProfile).
+      · `profile_unavailable` — an isolated profile cannot run the Cowork
+        extension; never falls back to the default profile.
+      · `account_mismatch` — the account read on the page after sign-in is
+        not the row's expected account; nothing was downloaded.
+      · `login_timeout` — a shift waited in `awaiting_login` past its limit
+        (tenant setting, default 4 h).
+      · `parts_missing` — a merge after a map step got fewer parts than
+        `expected_parts`; fails closed.
+      · `draft_version_stale` — a teach draft write carried an old
+        `draft_version`.
+
+    """
+
+    param_invalid = 'param_invalid'
+    param_missing = 'param_missing'
+    recording_invalid = 'recording_invalid'
+    profile_missing = 'profile_missing'
+    profile_unavailable = 'profile_unavailable'
+    account_mismatch = 'account_mismatch'
+    login_timeout = 'login_timeout'
+    parts_missing = 'parts_missing'
+    draft_version_stale = 'draft_version_stale'
+
+
+class CodedFieldError(BaseModel):
+    """
+    One item of a `422` `detail` list. Same shape as FieldError (`loc`,
+    `msg`, `type`), with `type` drawn from TeachRecordedErrorCode and, for
+    `param_invalid` / `param_missing`, the parameter `key` and a short
+    machine `reason` (`type`, `enum`, `min`, `max`, `format`, `relative`,
+    `required`, `duplicate`, `bind`, `check`).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    loc: list[str | int]
+    msg: str
+    type: TeachRecordedErrorCode
+    key: str | None = None
+    reason: str | None = None
+
+
+class CodedError(BaseModel):
+    """
+    The platform `{detail}` envelope whose list items are CodedFieldError.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    detail: str | list[CodedFieldError]
+
+
+class SchemaVersion(IntEnum):
+    integer_2 = 2
+
+
+class Type(StrEnum):
+    text = 'text'
+    number = 'number'
+    integer = 'integer'
+    date = 'date'
+    datetime = 'datetime'
+    enum = 'enum'
+    boolean = 'boolean'
+
+
+class EnumValue(RootModel[str]):
+    root: Annotated[str, Field(max_length=200)]
+
+
+class Mode2(StrEnum):
+    fixed = 'fixed'
+    runtime = 'runtime'
+    relative = 'relative'
+    iterate = 'iterate'
+
+
+class Default(RootModel[str]):
+    root: Annotated[str, Field(max_length=512)]
+    """
+    fixed/runtime: a scalar; relative: {relative: <descriptor>}; iterate: unused.
+    """
+
+
+class RecordingParamRelative(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    relative: Annotated[
+        str,
+        Field(
+            pattern='^(TODAY|YESTERDAY|MTD|WTD|YTD|[DWMY]([+-]?[0-9]+)?(:(SOM|EOM|SOY|EOY|SOW|EOW))?)$'
+        ),
+    ]
+
+
+class Field1(StrEnum):
+    value = 'value'
+    url = 'url'
+
+
+class RecordingParamBind(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_seq: Annotated[int, Field(ge=0)]
+    field: Field1
+
+
+class Op(StrEnum):
+    equals = 'equals'
+    contains = 'contains'
+
+
+class RecordingParamCheck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_seq: Annotated[int, Field(ge=0)]
+    op: Op
+
+
+class FileKind(Enum):
+    xlsx = 'xlsx'
+    xls = 'xls'
+    csv = 'csv'
+    pdf = 'pdf'
+    json = 'json'
+    NoneType_None = None
+
+
+class RequiredColumn(RootModel[str]):
+    root: Annotated[str, Field(max_length=200, min_length=1)]
+
+
+class RowRange(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    min: Annotated[int | None, Field(ge=0)] = None
+    max: Annotated[int | None, Field(ge=0)] = None
+
+
+class RecordingParamExpectations(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    file_kind: FileKind | None = None
+    required_columns: Annotated[list[RequiredColumn] | None, Field(max_length=200)] = None
+    row_range: RowRange | None = None
+    account_check: bool | None = None
+
+
+class TeachSessionSummary(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    session_id: str
+    name: str | None
+    phase: str
+    status: str
+    skill_count: Annotated[int, Field(ge=0)]
+    updated_at: AwareDatetime | None = None
+
+
+class TeachSessionPage(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: bool
+    data: list[TeachSessionSummary]
+    page: Annotated[int, Field(ge=1)]
+    page_size: Annotated[int, Field(ge=1)]
+    total: Annotated[int, Field(ge=0)]
+
+
+class TeachSessionDetail(BaseModel):
+    """
+    Full teach-session state (`routes_teams_drafts.get_draft`). Only the keys
+    this spec reads or adds are pinned; the rest of the established payload
+    (analysis, team_proposal, current_graph, trial_results, chat_history,
+    uploaded_samples, …) is passed through unchanged, hence
+    `additionalProperties: true`.
+
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    session_id: str
+    name: str | None = None
+    phase: str
+    status: str
+    draft_version: Annotated[int, Field(ge=0)]
+    """
+    Optimistic version of the draft; send it back on `PATCH /teach/{session_id}`.
+    """
+    last_event_seq: Annotated[int, Field(ge=0)]
+    """
+    Highest `teach_session_events.seq` already reflected in this state; 0 when none.
+    """
+    chat_history: list[dict[str, Any]] | None = None
+    form_draft: dict[str, Any] | None = None
+
+
+class TeachSessionEnvelope(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: bool
+    data: TeachSessionDetail
+
+
+class Phase(Enum):
+    recruit = 'recruit'
+    propose = 'propose'
+    orchestrate = 'orchestrate'
+    trial = 'trial'
+    activate = 'activate'
+    NoneType_None = None
+
+
+class TeachSessionPatch(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str | None = None
+    phase: Phase | None = None
+    form_draft: dict[str, Any] | None = None
+    """
+    Whitelisted keys only (`schedule`, `scheduleMode`, `departments`, `notifyOn`, `supervisor`, `workflow_name`); others are dropped.
+    """
+    domain: str | None = None
+    draft_version: Annotated[int | None, Field(ge=0)] = None
+    """
+    The version the client last read. Stale ⇒ `409 draft_version_stale`.
+    """
+
+
+class Data(BaseModel):
+    """
+    The session id, the new `draft_version`, plus each field that changed.
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    session_id: str
+    draft_version: Annotated[int, Field(ge=0)]
+
+
+class TeachSessionPatched(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: bool
+    data: Data
+    """
+    The session id, the new `draft_version`, plus each field that changed.
+    """
+
+
+class TeachSessionEventKind(StrEnum):
+    """
+    `chat_turn` a chat message from either door or from Tím · `draft_patch`
+    the draft changed (reload or apply) · `recording.saved` a new recording
+    version from the step list (R-3) · `test_replay.started` /
+    `test_replay.done` a test replay of a machine step (R-6).
+
+    """
+
+    chat_turn = 'chat_turn'
+    draft_patch = 'draft_patch'
+    recording_saved = 'recording.saved'
+    test_replay_started = 'test_replay.started'
+    test_replay_done = 'test_replay.done'
+
+
+class Door(Enum):
+    """
+    Where the write that produced the event came from; `server` for Tím / background work.
+    """
+
+    portal = 'portal'
+    cowork = 'cowork'
+    server = 'server'
+    NoneType_None = None
+
+
+class Role(StrEnum):
+    user = 'user'
+    assistant = 'assistant'
+
+
+class TeachChatTurnPayload(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn_id: str
+    role: Role
+    content: str
+    """
+    Redacted text as stored in the transcript.
+    """
+    phase: str | None = None
+    card: dict[str, Any] | None = None
+    """
+    A chat card (contracts/schemas/chat-card.schema.json) when the turn carries one.
+    """
+
+
+class TeachDraftPatchPayload(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    draft_version: Annotated[int, Field(ge=0)]
+    changed: list[str]
+    """
+    Top-level keys of TeachSessionDetail that changed; the client reloads them (no diff is shipped).
+    """
+
+
+class TeachRecordingSavedPayload(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    version: Annotated[int, Field(ge=1)]
+    step_key: str | None = None
+
+
+class DeviceTestReplayCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    teach_session_id: str
+    step_key: Annotated[str, Field(max_length=128, min_length=1)]
+    """
+    The machine step of the draft being tested (same key as recording attach).
+    """
+    recording_id: str
+    device_id: DeviceId | None = None
+    sample: dict[str, str | float | bool] | None = None
+    """
+    Sample values by parameter key (strings / numbers / booleans; dates ISO 8601). Missing `runtime` values fall back to `default`; `iterate` values come from the chosen param-set row.
+    """
+    param_set_row_key: str | None = None
+    """
+    Test with this row of the map step's param set (`wpr_…`) — its values and its isolated profile.
+    """
+
+
+class DeviceTestReplayVerdict(StrEnum):
+    """
+    `edge_test_replays.verdict` verbatim. `pending` until the machine reports;
+    `pass` / `fail` = the replay ran and the expectations held / did not;
+    `error` = it could not run to a verdict (machine offline, job timed out,
+    profile refused) — see `fail_reason`.
+
+    """
+
+    pending = 'pending'
+    pass_ = 'pass'
+    fail = 'fail'
+    error = 'error'
+
+
+class Status9(StrEnum):
+    ok = 'ok'
+    failed = 'failed'
+    skipped = 'skipped'
+
+
+class DeviceTestReplayStep(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=0)]
+    action: str
+    status: Status9
+    error: str | None = None
+    screenshot_object_key: str | None = None
+    """
+    Object-store key of the screenshot taken at a failing step; downloaded through the API with the owner check, never a public URL.
+    """
+
+
+class FileKind1(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    expected: str | None = None
+    actual: str | None = None
+    ok: bool | None = None
+
+
+class RequiredColumns(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    missing: list[str] | None = None
+    ok: bool | None = None
+
+
+class RowCount(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    actual: Annotated[int | None, Field(ge=0)] = None
+    min: int | None = None
+    max: int | None = None
+    ok: bool | None = None
+
+
+class AccountCheck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    mismatched_keys: list[str] | None = None
+    ok: bool | None = None
+
+
+class DeviceTestReplayDiff(BaseModel):
+    """
+    Deterministic expected ↔ actual comparison (D-6). A null member = not declared, not checked.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: bool
+    file_kind: FileKind1 | None = None
+    required_columns: RequiredColumns | None = None
+    row_count: RowCount | None = None
+    account_check: AccountCheck | None = None
+
+
+class File(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    object_key: str
+    filename: str | None = None
+    sha256: Sha256Hex | None = None
+    bytes: Annotated[int | None, Field(ge=0)] = None
+
+
+class Preview(BaseModel):
+    """
+    Up to 5 data rows of the downloaded file as loaded by `load_download_frame`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    columns: list[str]
+    rows: Annotated[list[list[str | float | bool | None]], Field(max_length=5)]
+
+
+class DeviceTestReplay(BaseModel):
+    """
+    One `edge_test_replays` row as seen by its owner.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    test_replay_id: Annotated[str, Field(pattern='^etr_[0-9a-f]{8,32}$')]
+    teach_session_id: str
+    step_key: str
+    recording_id: str
+    recording_version: Annotated[int, Field(ge=1)]
+    param_schema_hash: Sha256Hex
+    params: dict[str, Any] | None = None
+    """
+    The resolved sample values that were sent (business data only).
+    """
+    job_id: str | None = None
+    device_id: str | None = None
+    verdict: DeviceTestReplayVerdict
+    fail_reason: str | None = None
+    """
+    Why it failed — a TeachRecordedErrorCode, or `step_failed` / `login_required` / `expectation_failed` / `timeout` / `device_offline`.
+    """
+    failed_step_seq: Annotated[int | None, Field(ge=0)] = None
+    step_results: list[DeviceTestReplayStep] | None = None
+    file: File | None = None
+    preview: Preview | None = None
+    """
+    Up to 5 data rows of the downloaded file as loaded by `load_download_frame`.
+    """
+    diff: DeviceTestReplayDiff | None = None
+    stale: bool
+    """
+    True once the recording version or its parameter schema changed after this replay; stale evidence does not count for the trial gate.
+    """
+    created_by: str | None = None
+    created_at: AwareDatetime
+    finished_at: AwareDatetime | None = None
+
+
+class DeviceSessionProbeCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: Annotated[str, Field(min_length=1)]
+    step_id: str | None = None
+    """
+    Limit the check to one machine step; omitted = every machine step of the published version.
+    """
+
+
+class ProfileMode(StrEnum):
+    default = 'default'
+    isolated = 'isolated'
+
+
+class Result(StrEnum):
+    pending = 'pending'
+    ok = 'ok'
+    login_required = 'login_required'
+    offline = 'offline'
+    error = 'error'
+
+
+class DeviceSessionProbe(BaseModel):
+    """
+    One `device_session_probes` row.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    probe_id: Annotated[str, Field(pattern='^dsp_[0-9a-f]{8,32}$')]
+    device_id: str
+    workflow_id: str | None = None
+    step_id: str | None = None
+    origin: str
+    """
+    `scheme://host[:port]` of the site.
+    """
+    profile_mode: ProfileMode
+    profile_key: Sha256Hex | None = None
+    """
+    Null for the default profile (stored as `''` so the de-duplication key has no NULL).
+    """
+    row_label: str | None = None
+    """
+    Param-set row label of an isolated profile.
+    """
+    result: Result
+    job_id: str | None = None
+    firing_at: AwareDatetime | None = None
+    """
+    The scheduled firing this probe ran ahead of; null for a manual check.
+    """
+    notified_at: AwareDatetime | None = None
+    created_at: AwareDatetime
+    finished_at: AwareDatetime | None = None
+
+
+class DeviceSessionProbeList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[DeviceSessionProbe]
+
+
+class DeviceOpenLoginAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    probe_id: Annotated[str, Field(pattern='^dsp_[0-9a-f]{8,32}$')]
+    job_id: str
+
+
+class WorkflowParamSetRow(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    row_key: Annotated[str | None, Field(pattern='^wpr_[0-9a-f]{8,32}$')] = None
+    """
+    Stable row id minted by the server; omit for a new row.
+    """
+    label: Annotated[str, Field(max_length=120, min_length=1)]
+    """
+    Shown on the run view and the sign-in prompt (`Đà Nẵng`). Business data.
+    """
+    values: dict[str, str | float | bool]
+    """
+    Values of the body recording's `iterate` parameters, by key.
+    """
+
+
+class LoginPolicy(StrEnum):
+    """
+    `fresh` = each row is a different account ⇒ one isolated browser profile per row (R-20b). `shared` = all rows use the same sign-in ⇒ the default profile.
+    """
+
+    fresh = 'fresh'
+    shared = 'shared'
+
+
+class WorkflowParamSetPut(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    rows: Annotated[list[WorkflowParamSetRow], Field(max_length=50, min_length=1)]
+    login_policy: LoginPolicy | None = 'fresh'
+    """
+    `fresh` = each row is a different account ⇒ one isolated browser profile per row (R-20b). `shared` = all rows use the same sign-in ⇒ the default profile.
+    """
+
+
+class LoginPolicy1(StrEnum):
+    fresh = 'fresh'
+    shared = 'shared'
+
+
+class Status10(StrEnum):
+    active = 'active'
+    archived = 'archived'
+
+
+class WorkflowParamSet(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    param_set_id: Annotated[str, Field(pattern='^wps_[0-9a-f]{8,32}$')]
+    workflow_id: str
+    step_id: str
+    rows: list[WorkflowParamSetRow]
+    login_policy: LoginPolicy1
+    status: Status10
+    updated_by: str | None = None
+    updated_at: AwareDatetime | None = None
+
+
+class Role1(StrEnum):
+    owner = 'owner'
+    extra = 'extra'
+
+
+class Status11(StrEnum):
+    active = 'active'
+    removed = 'removed'
+
+
+class NotifyRecipient(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: str
+    email: Annotated[str, Field(max_length=254, pattern='^[^@\\s]+@[^@\\s]+$')]
+    """
+    Lower-cased address.
+    """
+    role: Role1
+    status: Status11
+    added_by: str | None = None
+    added_at: AwareDatetime | None = None
+
+
+class NotifyRecipientList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    items: list[NotifyRecipient]
+    requires_activation_approval: bool
+    """
+    True when any notify step sends to someone other than the shift's owner (L3 external write ⇒ approval gate at activation).
+    """
+
+
+class Email(RootModel[str]):
+    root: Annotated[str, Field(max_length=254, pattern='^[^@\\s]+@[^@\\s]+$')]
+
+
+class NotifyRecipientsPut(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: Annotated[str, Field(min_length=1)]
+    emails: Annotated[list[Email], Field(max_length=50)]
+    """
+    The full list of EXTRA recipients for this step after the change (the owner is implicit).
+    """
+
+
+class NarrativeStatus(StrEnum):
+    verified = 'verified'
+    held = 'held'
+    none = 'none'
+
+
+class Artifact(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    object_key: str
+
+
+class Rule(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    rule_id: str
+    label: str
+    rows_before: Annotated[int, Field(ge=0)]
+    rows_after: Annotated[int, Field(ge=0)]
+
+
+class RunSummaryNumbers(BaseModel):
+    """
+    Deterministic numbers, generic over the process (no domain words in the
+    keys): `counts` are named integers produced by the final reconcile /
+    report steps (e.g. `matched`, `mismatched`, `only_left`, `only_right`),
+    `rules` the per-rule impact measured on the shift's data.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    counts: dict[str, int]
+    rules: list[Rule] | None = None
+
+
+class Status12(StrEnum):
+    pending = 'pending'
+    running = 'running'
+    ok = 'ok'
+    failed = 'failed'
+    awaiting_login = 'awaiting_login'
+    account_mismatch = 'account_mismatch'
+
+
+class RunMapItemEvent(BaseModel):
+    """
+    `map_item` — progress of one iteration i/N of a map step.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: str
+    """
+    The map node id.
+    """
+    child_step_id: str | None = None
+    """
+    Stable child id `<nid>__device[i]`.
+    """
+    index: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=1)]
+    row_label: str | None = None
+    status: Status12
+
+
+class RunAwaitingLoginEvent(BaseModel):
+    """
+    `awaiting_login` — a machine step waits for the person to sign in; both doors show the same "Tôi đã đăng nhập" action.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: str
+    job_id: str | None = None
+    origin: str
+    row_label: str | None = None
+    profile_mode: ProfileMode
+    profile_key: Sha256Hex | None = None
+
+
+class RunResultEvent(BaseModel):
+    """
+    `run_result` — the end-of-shift summary is ready (`GET /runs/{run_id}/summary`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: RunId
+    narrative_status: NarrativeStatus
+
+
 class Error(BaseModel):
     """
     The platform error envelope. Matches what the server actually emits
@@ -2456,6 +3276,111 @@ class ChatTurnRequest(BaseModel):
         ChatTextMessage | ChatChipMessage | ChatFormMessage | ChatConfirmMessage,
         Field(discriminator='kind'),
     ]
+
+
+class RecordingParam(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    key: Annotated[str, Field(pattern='^[a-z][a-z0-9_]{0,63}$')]
+    label: Annotated[str, Field(max_length=120, min_length=1)]
+    type: Type
+    format: Annotated[str | None, Field(max_length=32)] = None
+    enum_values: Annotated[list[EnumValue] | None, Field(max_length=200)] = None
+    required: bool
+    mode: Mode2
+    default: Default | float | bool | RecordingParamRelative | None = None
+    """
+    fixed/runtime: a scalar; relative: {relative: <descriptor>}; iterate: unused.
+    """
+    min: float | None = None
+    max: float | None = None
+    bind: RecordingParamBind | None = None
+    check: RecordingParamCheck | None = None
+
+
+class TeachTestReplayPayload(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    test_replay_id: Annotated[str, Field(pattern='^etr_[0-9a-f]{8,32}$')]
+    step_key: str
+    verdict: DeviceTestReplayVerdict
+
+
+class RunSummary(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_id: RunId
+    numbers: RunSummaryNumbers
+    narrative: str | None = None
+    """
+    Verified narrative; null unless `narrative_status = verified`.
+    """
+    narrative_status: NarrativeStatus
+    artifacts: list[Artifact] | None = None
+    """
+    Result files of the shift; download through the existing run artifact route (owner/permission checked, short-lived presign).
+    """
+    created_at: AwareDatetime
+
+
+class RecordingParamSchema(BaseModel):
+    """
+    Mirror of `contracts/schemas/recording-param-schema.schema.json`
+    (RecordingParamSchema), field for field — that file is the owner and
+    documents every rule; this copy exists because the HTTP generators read
+    the OpenAPI document only.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    schema_version: SchemaVersion
+    params: Annotated[list[RecordingParam], Field(max_length=50)]
+    expectations: RecordingParamExpectations | None = None
+
+
+class RecordingParamsView(BaseModel):
+    """
+    `GET/PUT /recordings/{recording_id}/params` response.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    skill_id: str | None = None
+    """
+    Null for a temporary recording taught inside a session.
+    """
+    version: Annotated[int, Field(ge=1)]
+    """
+    The recording version this schema belongs to.
+    """
+    param_schema_hash: Sha256Hex
+    param_schema: RecordingParamSchema
+    updated_at: AwareDatetime | None = None
+
+
+class TeachSessionEvent(BaseModel):
+    """
+    The JSON of one `data:` frame of `GET /teach/{session_id}/events`. `seq` equals the SSE `id`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=1)]
+    kind: TeachSessionEventKind
+    at: AwareDatetime
+    door: Door | None = None
+    """
+    Where the write that produced the event came from; `server` for Tím / background work.
+    """
+    payload: TeachChatTurnPayload | TeachDraftPatchPayload | TeachRecordingSavedPayload | TeachTestReplayPayload
 
 
 OrgChartNode.model_rebuild()
