@@ -184,7 +184,7 @@ export function CategoriesTab() {
                     <p className="font-medium text-ink">{row.label}</p>
                     <p className="text-xs text-muted">
                       #{row.id}
-                      {row.tenant_id ? "" : " · dùng chung toàn FRT"}
+                      {row.shared ? " · dùng chung toàn FRT" : ""}
                     </p>
                   </td>
                   <td className="px-4 py-3 text-xs text-muted">{row.slug}</td>
@@ -199,7 +199,7 @@ export function CategoriesTab() {
                     </Badge>
                   </td>
                   <td className="px-4 py-3">
-                    {row.tenant_id ? (
+                    {!row.shared ? (
                       <CategoryOwnerForm row={row} />
                     ) : (
                       <p className="text-xs text-muted">

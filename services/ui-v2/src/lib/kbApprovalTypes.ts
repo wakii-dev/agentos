@@ -117,7 +117,8 @@ export interface KbApprovalAmbiguity {
 export interface KbApprovalWarning {
   /** `APPROVAL_STAGE_UNACTIONABLE`. */
   code: string;
-  tenant_id: string;
+  /** Hàng dùng chung (không thuộc chuỗi nào, chỉ đọc). R-21: API không trả `tenant_id`. */
+  shared: boolean;
   stage_key: string;
   stage_id: number;
   role: string;
@@ -134,7 +135,8 @@ export interface KbApprovalWarning {
  */
 export interface KbApprovalStageRow {
   id: number;
-  tenant_id: string | null;
+  /** Hàng dùng chung (không thuộc chuỗi nào, chỉ đọc). R-21: API không trả `tenant_id`. */
+  shared: boolean;
   category_id: number | null;
   category_slug: string | null;
   category_label: string | null;

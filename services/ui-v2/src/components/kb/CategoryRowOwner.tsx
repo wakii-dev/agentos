@@ -104,7 +104,7 @@ export function CategoryRowActions({ row }: { row: KbCategoryWithOwner }) {
     onError: (err) => setError(faqErrorMessage(err, "Không cập nhật được danh mục.")),
   });
 
-  if (!row.tenant_id) {
+  if (row.shared) {
     return (
       <div className="text-xs text-muted">
         <p>Dùng chung — chỉ đọc.</p>

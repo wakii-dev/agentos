@@ -33,7 +33,8 @@ export type KbQuarantineReason =
 /** Một dòng bảng bị giữ ở hàng chờ quarantine (`GET /kb/tables?status=quarantined`). */
 export interface KbQuarantinedTable {
   id: number;
-  tenant_id: string;
+  /** Hàng dùng chung (không thuộc chuỗi nào, chỉ đọc). R-21: API không trả `tenant_id`. */
+  shared: boolean;
   section_id: number | null;
   /** Id gấp của bảng (`[a-z0-9]([._-][a-z0-9])*`) — máy đọc, không phải nhãn. */
   table_key: string;

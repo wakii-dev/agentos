@@ -25,7 +25,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import {
-  api, INGEST_TIMEOUT, loginAs, openKbAdmin, syntheticDoc,
+  api, INGEST_TIMEOUT, loginAs, openAdminTab, openKbAdmin, syntheticDoc,
   waitForFaqPublished, waitForGeneratedFaq, W4_USERS,
 } from "./helpers/kb";
 
@@ -35,31 +35,11 @@ function w4Marker(): string {
 }
 
 /**
- * Mở một tab của trang Quản trị theo NHÃN hiển thị.
- *
- * Click theo ID TAB ỔN ĐỊNH (`#kb-tab-<id>`, khuôn `KbAdmin.tsx` TABS), KHÔNG theo
- * accessible-name: R-27 gộp badge "N việc cần xử lý" vào tên tab (vd "FAQ 50 việc
- * cần xử lý"), nên `getByRole("tab",{name:"FAQ",exact:true})` không khớp khi có badge.
+ * Mở một tab của trang Quản trị theo NHÃN hiển thị — qua id ổn định của tab
+ * (`helpers/kb.ts::openAdminTab`, map ở `helpers/kbDom.ts`), không theo accessible
+ * name: R-27 gộp badge "N việc cần xử lý" vào tên tab.
  */
-const TAB_ID: Record<string, string> = {
-  "Văn bản": "documents",
-  FAQ: "faq",
-  "Đánh giá": "feedback",
-  "Từ điển": "dictionary",
-  "Danh mục": "categories",
-  "Chuỗi duyệt": "approval-stages",
-  "Bảng bị giữ": "quarantine",
-  "Nguồn đồng bộ": "sources",
-  "Nhật ký cổng": "gate",
-  "Phạm vi": "scopes",
-  "Câu chưa trả lời được": "unanswered",
-};
-
-async function openTab(page: Page, label: string): Promise<void> {
-  const id = TAB_ID[label];
-  if (!id) throw new Error(`openTab: nhãn tab chưa map sang id: ${label}`);
-  await page.locator(`#kb-tab-${id}`).click();
-}
+const openTab = openAdminTab;
 
 // ════════════════════════════════════════════════════════════════════════════
 // 1. FAQ — R-25 (ô tìm tra MÃ id · thao tác do server cấp) · R-32 (xoá mềm)

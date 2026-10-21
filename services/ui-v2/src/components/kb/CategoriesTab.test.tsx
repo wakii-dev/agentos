@@ -13,11 +13,11 @@ vi.mock("@/lib/kbApi", async (importOriginal) => {
 });
 
 const SHARED: KbCategoryWithOwner = {
-  id: 1, tenant_id: null, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active",
+  id: 1, shared: true, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active",
   owner_contact: null, owner_department_slug: null,
 };
 const OWN: KbCategoryWithOwner = {
-  id: 11, tenant_id: "fptshop", slug: "payroll-ops", label: "Vận hành lương", ord: 20, status: "active",
+  id: 11, shared: false, slug: "payroll-ops", label: "Vận hành lương", ord: 20, status: "active",
   owner_contact: null, owner_department_slug: null,
 };
 

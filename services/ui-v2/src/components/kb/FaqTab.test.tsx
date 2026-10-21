@@ -67,7 +67,7 @@ beforeEach(() => {
     stages: [], final_stage_key: "", granularities: ["per_question", "per_document"],
   });
   vi.mocked(kbApi.listCategories).mockResolvedValue({
-    categories: [{ id: 1, tenant_id: null, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active" }],
+    categories: [{ id: 1, shared: true, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active" }],
     count: 1, statuses: ["active", "archived"],
   });
 });

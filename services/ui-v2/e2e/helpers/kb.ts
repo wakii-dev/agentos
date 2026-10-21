@@ -1,5 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { apiCall } from "./api";
+import { KB_ADMIN_TAB_ID, TIM_ROLE } from "./kbDom";
+
+export {
+  CITATION_OPEN_ORIGINAL, FAQ_EDIT_BUTTON, FAQ_PENDING_LABEL, FAQ_SEARCH_LABEL,
+  KB_ADMIN_TAB_ID, OUT_OF_SCOPE_LABEL, TIM_ROLE,
+} from "./kbDom";
 
 /**
  * Helper dùng chung cho lane KB E2E (spec kb-policy-chatbot T-9).
@@ -162,11 +168,13 @@ export function transcript(page: Page): Locator {
 }
 
 /**
- * Các bóng chat CỦA TÍM. Lọc theo nhãn vai trò (`TIM.role`) vì lời chào cũng có
- * avatar Tím — nhãn "nhân viên số tra quy định" chỉ xuất hiện trên bóng trả lời.
+ * Các bóng chat CỦA TÍM. Lọc theo nhãn vai trò (`TIM.role`, mirror `kbDom.TIM_ROLE`)
+ * vì lời chào cũng có avatar Tím — nhãn vai trò chỉ xuất hiện trên bóng trả lời.
+ * MỌI spec KB dùng hàm này (không tự dựng bộ lọc riêng — lane wave-2 từng bám nhãn
+ * v2 "trợ lý tra quy định" và treo 4 phút mỗi test).
  */
 export function timBubbles(page: Page): Locator {
-  return transcript(page).locator("> div").filter({ hasText: "nhân viên số tra quy định" });
+  return transcript(page).locator("> div").filter({ hasText: TIM_ROLE });
 }
 
 export function lastTimBubble(page: Page): Locator {
@@ -237,8 +245,15 @@ export async function newConversation(page: Page): Promise<void> {
 
 // ── Màn Quản trị kho văn bản ─────────────────────────────────────────────────
 
+/**
+ * Bấm một tab của màn Quản trị theo NHÃN hiển thị, qua id ổn định `#kb-tab-<id>`
+ * (`kbDom.KB_ADMIN_TAB_ID`). KHÔNG theo accessible-name: R-27 gộp badge "N việc cần
+ * xử lý" vào tên tab, nên khớp tên chính xác sẽ hụt đúng lúc tenant có việc tồn.
+ */
 export async function openAdminTab(page: Page, label: string): Promise<void> {
-  await page.getByRole("tab", { name: label, exact: true }).click();
+  const id = KB_ADMIN_TAB_ID[label];
+  if (!id) throw new Error(`openAdminTab: nhãn tab chưa map sang id: ${label}`);
+  await page.locator(`#kb-tab-${id}`).click();
 }
 
 /**
@@ -329,7 +344,7 @@ export async function openKbAdmin(page: Page): Promise<void> {
 /** Mở một tab của màn Quản trị kho văn bản theo nhãn (`KbAdmin.tsx` TABS). */
 export async function openTab(page: Page, label: string): Promise<void> {
   await openKbAdmin(page);
-  await page.getByRole("tab", { name: label, exact: true }).click();
+  await openAdminTab(page, label);
 }
 
 /** Chờ cổng xuất bản sinh FAQ cho văn bản vừa nạp, trả về id FAQ đầu tiên. */

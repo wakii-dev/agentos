@@ -23,8 +23,6 @@ export type KbShorthandStatus = "active" | "proposed" | "rejected";
 
 export interface KbShorthand {
   id: number;
-  /** `null` ⇒ hàng DÙNG CHUNG (seed cho cả tập đoàn). */
-  tenant_id: string | null;
   term: string;
   /** Rỗng với hàng `proposed` do mining sinh — người phải điền (HITL). */
   expansion: string;
@@ -44,7 +42,7 @@ export interface KbShorthand {
    */
   source_document_id: number | null;
   /**
-   * `tenant_id === null` — backend tính sẵn. Hàng dùng chung **read-only** qua API
+   * Backend tính sẵn (R-21: `_kb_response` thay `tenant_id` bằng `shared`). Hàng dùng chung **read-only** qua API
    * này: PATCH trả 409 `SHORTHAND_SHARED_READONLY`, cách sửa cho riêng chuỗi mình
    * là POST cùng `term` để tạo bản riêng.
    */

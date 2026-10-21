@@ -238,7 +238,8 @@ export interface KbMyScopesResponse {
 /** GET/POST/PATCH /kb/scopes — danh mục phạm vi áp dụng (quản trị). */
 export interface KbScope {
   id: number;
-  tenant_id: string | null;
+  /** Hàng dùng chung (không thuộc chuỗi nào, chỉ đọc). R-21: API không trả `tenant_id`. */
+  shared: boolean;
   business_unit: string | null;
   label: string;
   aliases: string[];

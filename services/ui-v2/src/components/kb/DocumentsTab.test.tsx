@@ -53,13 +53,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(kbApi.listDocuments).mockResolvedValue(page());
   vi.mocked(kbApi.listScopes).mockResolvedValue([
-    { id: 3, tenant_id: "fptshop", business_unit: null, label: "FPTShop",
+    { id: 3, shared: false, business_unit: null, label: "FPTShop",
       aliases: [], source_department_codes: [], status: "active" },
   ]);
   vi.mocked(kbApi.listCategories).mockResolvedValue({
     categories: [
-      { id: 1, tenant_id: null, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active" },
-      { id: 9, tenant_id: null, slug: "legacy", label: "Cũ", ord: 99, status: "archived" },
+      { id: 1, shared: true, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active" },
+      { id: 9, shared: true, slug: "legacy", label: "Cũ", ord: 99, status: "archived" },
     ],
     count: 2, statuses: ["active", "archived"],
   });

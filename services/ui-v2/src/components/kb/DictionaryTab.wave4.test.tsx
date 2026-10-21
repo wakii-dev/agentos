@@ -25,7 +25,7 @@ vi.mock("@/lib/kbShorthandApi", async (importOriginal) => {
 
 function sh(over: Partial<KbShorthand> = {}): KbShorthand {
   return {
-    id: 5, tenant_id: "fptshop", term: "ksk", expansion: "khám sức khoẻ",
+    id: 5, term: "ksk", expansion: "khám sức khoẻ",
     kind: "abbreviation", status: "active", source: "manual", note: null,
     created_by: "hr.lead", created_at: null, updated_at: null,
     source_document_id: null, shared: false, ...over,

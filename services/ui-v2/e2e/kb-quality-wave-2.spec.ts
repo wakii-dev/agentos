@@ -11,20 +11,18 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import {
-  api, AUTH_STATE, COORD_RE, dictionaryCsv, hollowDoc, HR_USERS, loginAs, marker, openTab,
-  pickAnyScope, pickUploadScope, qaDoc, visibleTextAndTitles,
+  api, AUTH_STATE, composer, COORD_RE, dictionaryCsv, hollowDoc, HR_USERS, lastTimBubble,
+  loginAs, marker, openTab, pickAnyScope, pickUploadScope, qaDoc, transcript,
+  visibleTextAndTitles,
 } from "./helpers/kb";
 
 const ANSWER_TIMEOUT = 240_000;
 const INGEST_TIMEOUT = 420_000;
 
-// ── Locator dùng chung của màn Hỏi đáp (giữ đúng khuôn helpers/kb.ts) ──────────
-const transcript = (p: Page) => p.locator('[aria-label="Nội dung hội thoại"]');
-const timBubbles = (p: Page) =>
-  transcript(p).locator("> div").filter({ hasText: "trợ lý tra quy định" });
-const lastBubble = (p: Page) => timBubbles(p).last();
-const composer = (p: Page) =>
-  p.locator("form").filter({ has: p.getByLabel("Câu hỏi của anh chị") });
+// ── Locator của màn Hỏi đáp: DÙNG CHUNG helpers/kb.ts (một nguồn nhãn vai trò Tím,
+// `kbDom.TIM_ROLE`). Bản sao cục bộ trước đây bám nhãn v2 "trợ lý tra quy định" —
+// v3 đổi thành "nhân viên số tra quy định" — nên 6 test treo hết 4 phút (S4).
+const lastBubble = lastTimBubble;
 
 async function ask(p: Page, q: string) {
   await p.getByLabel("Câu hỏi của anh chị").fill(q);
@@ -311,10 +309,28 @@ test.describe("Câu chưa trả lời được", () => {
 
   test("W2-U2 · R-26a — xuất Excel và CSV tải được", async ({ page }) => {
     await openTab(page, "Câu chưa trả lời được");
+    // Tệp xuất = TOÀN BỘ tập khớp bộ lọc, trần 5 000 dòng; vượt trần ⇒ 422
+    // BACKLOG_EXPORT_TOO_LARGE (fail-loud, đúng thiết kế). Backlog của tenant là dữ
+    // liệu sống (ETL v2 + mọi lane), nên khoanh bộ lọc vào HÔM NAY để kích thước tệp
+    // không phụ thuộc lịch sử kho — vẫn kiểm cả hai định dạng tải được.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" })
+      .format(new Date());
+    await page.getByLabel("Từ ngày").fill(today);
+    await expect(page.getByText(/\d+ câu khớp bộ lọc/)).toBeVisible({ timeout: 30_000 });
     for (const [label, ext] of [["Xuất Excel", /\.xlsx$/], ["Xuất CSV", /\.csv$/]] as const) {
       const wait = page.waitForEvent("download", { timeout: 120_000 });
       await page.getByRole("button", { name: label }).click();
-      const dl = await wait;
+      // Lỗi xuất hiện dưới dạng ErrorNote (role=alert) ⇒ báo NGAY kèm câu của server
+      // thay vì đợi hết 120s chờ một sự kiện tải sẽ không bao giờ tới.
+      wait.catch(() => undefined); // nhánh thua của race không thành unhandled rejection
+      const failed = page.getByRole("alert").filter({ hasText: /xuất|vượt giới hạn/i });
+      const alerted = failed.waitFor({ timeout: 120_000 }).then(() => true, () => false);
+      const first = await Promise.race([wait, alerted]);
+      if (typeof first === "boolean") {
+        throw new Error(`${label} không tải được: ${first
+          ? (await failed.first().textContent()) ?? "" : "không có sự kiện tải, không có lỗi"}`);
+      }
+      const dl = first;
       expect(dl.suggestedFilename(), `tên tệp ${label}`).toMatch(ext);
       const path = await dl.path();
       expect(path, `${label} không tải được`).toBeTruthy();

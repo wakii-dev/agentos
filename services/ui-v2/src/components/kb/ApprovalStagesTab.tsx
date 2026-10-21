@@ -60,7 +60,7 @@ function StageRowActions({ row }: { row: KbApprovalStageRow }) {
     onError: (err) => setError(faqErrorMessage(err, "Không cập nhật được bước duyệt.")),
   });
 
-  if (!row.tenant_id) {
+  if (row.shared) {
     return (
       <div className="text-xs text-muted">
         <p>Dùng chung — chỉ đọc.</p>
@@ -223,7 +223,7 @@ export function ApprovalStagesTab() {
                       <p className="font-medium text-ink">{row.label}</p>
                       <p className="text-xs text-muted">
                         {row.stage_key} · thứ tự {row.ord}
-                        {row.tenant_id ? "" : " · dùng chung toàn FRT"}
+                        {row.shared ? " · dùng chung toàn FRT" : ""}
                       </p>
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">

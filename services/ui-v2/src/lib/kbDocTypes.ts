@@ -170,12 +170,13 @@ export interface KbDocumentDependents {
 /**
  * Một dòng `kb_category` (R-12) — danh mục nghiệp vụ là DỮ LIỆU, HR/AF tự sửa.
  *
- * `tenant_id === null` ⇒ **hàng dùng chung** (10 dòng seed): read-only với FE,
+ * `shared === true` ⇒ **hàng dùng chung** (10 dòng seed): read-only với FE,
  * backend trả 409 `CATEGORY_IS_SHARED` kèm hướng dẫn tạo bản riêng cùng `slug`.
  */
 export interface KbCategory {
   id: number;
-  tenant_id: string | null;
+  /** Hàng dùng chung (không thuộc chuỗi nào, chỉ đọc). R-21: API không trả `tenant_id`. */
+  shared: boolean;
   /** Định danh máy (ASCII kebab-case) — đi trên filter đã lưu, KHÔNG sửa được. */
   slug: string;
   /** Nhãn tiếng Việt để hiển thị. */

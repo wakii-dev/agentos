@@ -50,7 +50,7 @@ function routeCalls(rows: KbUnansweredRow[], reasons = ["no_retrieval_hits"], to
     if (path.startsWith("/kb/categories")) {
       return {
         categories: [{
-          id: 11, tenant_id: null, slug: "hr-policy", label: "Chính sách nhân sự",
+          id: 11, shared: true, slug: "hr-policy", label: "Chính sách nhân sự",
           ord: 10, status: "active",
         }],
         count: 1, statuses: ["active", "archived"],

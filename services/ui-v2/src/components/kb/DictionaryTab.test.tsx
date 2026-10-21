@@ -20,7 +20,7 @@ vi.mock("@/lib/kbShorthandApi", async (importOriginal) => {
 
 function sh(over: Partial<KbShorthand> = {}): KbShorthand {
   return {
-    id: 5, tenant_id: "fptshop", term: "ksk", expansion: "khám sức khoẻ",
+    id: 5, term: "ksk", expansion: "khám sức khoẻ",
     kind: "abbreviation", status: "active", source: "manual", note: null,
     created_by: "hr.lead", created_at: null, updated_at: null,
     source_document_id: null, shared: false, ...over,
@@ -94,7 +94,7 @@ describe("R-8 (#2) — từ điển viết tắt + đồng nghĩa", () => {
   });
 
   it("hàng DÙNG CHUNG chỉ đọc + hướng dẫn tạo bản riêng (409 SHORTHAND_SHARED_READONLY)", async () => {
-    renderTab([sh({ id: 7, tenant_id: null, shared: true, term: "bhxh", expansion: "bảo hiểm xã hội" })]);
+    renderTab([sh({ id: 7, shared: true, term: "bhxh", expansion: "bảo hiểm xã hội" })]);
     const table = await screen.findByRole("table", { name: /Từ điển cách gọi/ });
 
     expect(within(table).getByText("Dùng chung — chỉ đọc.")).toBeTruthy();

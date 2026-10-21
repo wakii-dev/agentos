@@ -50,7 +50,7 @@ function faq(over: Partial<KbFaq> = {}): KbFaq {
 /** Một cảnh báo D-A2 (R-12/R-13): bước mà vai của nó đã mất `kb.faq.edit`. */
 function warning(over: Partial<KbApprovalWarning> = {}): KbApprovalWarning {
   return {
-    code: "APPROVAL_STAGE_UNACTIONABLE", tenant_id: "", stage_key: "hr_staff",
+    code: "APPROVAL_STAGE_UNACTIONABLE", shared: true, stage_key: "hr_staff",
     stage_id: 1, role: "hr.operator", pending: 7,
     message_vi: "Bước “HR soạn” (hr_staff) do vai hr.operator quyết định, nhưng vai "
       + "này không có quyền kb.faq.edit — hiện KHÔNG AI quyết được ở bước này.",
@@ -362,13 +362,13 @@ describe("R-13 — chuỗi theo danh mục · biểu ngữ D-A2 · trạng thái
 
   it("chọn danh mục ⇒ hỏi ĐÚNG chuỗi + hàng chờ của danh mục đó (`?category=`)", async () => {
     const shared: KbApprovalStageRow = {
-      id: 1, tenant_id: null, category_id: null, category_slug: null,
+      id: 1, shared: true, category_id: null, category_slug: null,
       category_label: null, stage_key: "hr_staff", label: "HR soạn",
       role: "hr.operator", granularity: "per_question", can_edit: true, ord: 10,
       status: "active", sod_mode: "off",
     };
     const finance: KbApprovalStageRow = {
-      ...shared, id: 2, tenant_id: "fptshop", category_id: 4,
+      ...shared, id: 2, shared: false, category_id: 4,
       category_slug: "finance-accounting", category_label: "Tài chính – Kế toán",
       stage_key: "af-review", label: "AF soát", role: "finance.operator",
     };

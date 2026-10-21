@@ -15,7 +15,7 @@ vi.mock("@/lib/kbWorklistApi", async (importOriginal) => {
 
 function tbl(over: Partial<KbQuarantinedTable> = {}): KbQuarantinedTable {
   return {
-    id: 42, tenant_id: "fptshop", section_id: 118, table_key: "tbl_rate_227",
+    id: 42, shared: false, section_id: 118, table_key: "tbl_rate_227",
     title: "Mức công tác phí", measure: "money", unit: "VND", row_count: 7,
     status: "quarantined", quarantine_reason: "duplicate_run", source_hash: "h",
     created_at: "2026-10-20T08:00:00Z", updated_at: "2026-10-20T08:00:00Z", ...over,

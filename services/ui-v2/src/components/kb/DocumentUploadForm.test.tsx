@@ -19,14 +19,14 @@ vi.mock("@/lib/kbApi", () => ({
 }));
 
 const SCOPES: KbScope[] = [
-  { id: 12, tenant_id: "long_chau", business_unit: "pharmacy", label: "Long Châu · Nhà thuốc",
+  { id: 12, shared: false, business_unit: "pharmacy", label: "Long Châu · Nhà thuốc",
     aliases: [], source_department_codes: [], status: "active" },
-  { id: 13, tenant_id: "long_chau", business_unit: "vaccine", label: "Long Châu · Vaccine",
+  { id: 13, shared: false, business_unit: "vaccine", label: "Long Châu · Vaccine",
     aliases: [], source_department_codes: [], status: "active" },
 ];
 
 const CATEGORIES: KbCategory[] = [
-  { id: 1, tenant_id: null, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active" },
+  { id: 1, shared: true, slug: "human-resources", label: "Nhân sự", ord: 10, status: "active" },
 ];
 
 function renderForm() {
