@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, Header
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
 
-from ._chat_dispatch import remember_run, start_confirmed_plan
+from ._chat_dispatch import await_tool_reply, remember_run, start_confirmed_plan
 from ._intent_chat import ROUTE_PERMISSION
 from .auth import Principal, bearer, require_permission, tenant_of
 from .rate_limit_redis import quota_guard
@@ -86,10 +86,12 @@ async def kb_chat_confirm(
     workflow_id = str(prepared["workflow_id"])
     card = cards.run_status(run_id=run_id, workflow_id=workflow_id, phase="pending",
                             steps_total=int(prepared.get("steps_total") or 0))
+    # R-7: a tool plan answers with the system's result when it finishes promptly.
+    reply = await await_tool_reply({**prepared, "run_id": run_id, "tenant_id": tenant_id})
     return {"ok": True, "data": {"cancelled": False, "run_id": run_id,
                                  "workflow_id": workflow_id,
                                  "run_path": RUN_PATH.format(run_id=run_id),
-                                 "card": card}}
+                                 "card": card, "reply": reply}}
 
 
 __all__ = ["KbConfirmBody", "router"]

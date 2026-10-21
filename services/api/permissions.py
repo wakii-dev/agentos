@@ -158,6 +158,8 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("inbox.write", _INBOX_WRITE, "Tạo/sửa/claim/hoàn tất công việc"),
     # routes_mcp.py
     Permission("mcp.invoke", _AUTHORING_GROUP, "Gọi MCP (catalog + rpc)"),
+    # routes_mcp_servers.py (spec mcp-enablement R-2/R-12)
+    Permission("mcp.admin", _ADMIN_ONLY, "Quản trị kết nối hệ thống (MCP)", admin_floor=True),
     # routes_builder.py
     Permission("builder.publish", _BUILDER_GROUP, "Publish / dry-run workflow draft"),
     # routes_builder_v3.py

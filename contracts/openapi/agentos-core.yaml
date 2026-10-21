@@ -64,6 +64,12 @@ tags:
     description: Paired user workstations (Cowork client).
   - name: issues
     description: "Report-wrong loop: issue -> owner fix -> new version."
+  - name: mcp-admin
+    description: |
+      MCP tool catalog administration (spec mcp-enablement R-2, backs the R-12
+      "Kết nối hệ thống" UI). Cross-tenant: `tenant_id` names the TARGET tenant an
+      admin manages, never the caller's own (the documented exception to the
+      no-tenant-in-body rule, same as the other platform-admin routes).
 
 paths:
   # ── catalog ───────────────────────────────────────────────────────────────
@@ -1886,6 +1892,172 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  # ── MCP catalog admin (spec mcp-enablement R-2) ───────────────────────────
+  /admin/mcp/servers:
+    post:
+      operationId: create_mcp_server
+      summary: Add an MCP server for a tenant (operator-provisioned row).
+      description: |
+        Requires `mcp.admin`; audited (`admin.mcp.server_create`). The key is
+        refused when it already exists (never overwritten). `base_url` must be an
+        absolute http(s) URL without credentials; on the `gateway` transport it is
+        informational, on `legacy_http` it is the egress allow-list.
+      tags: [mcp-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McpServerCreateRequest'
+      responses:
+        '201':
+          description: The server as it is now stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpServer'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    get:
+      operationId: list_mcp_servers
+      summary: MCP servers of a tenant with their catalog tools and labels.
+      description: Requires `mcp.admin`.
+      tags: [mcp-admin]
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          description: Target tenant slug (admin is cross-tenant).
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Servers, tools and the gateway configuration state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpServerList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /admin/mcp/servers/{server_key}:
+    patch:
+      operationId: update_mcp_server
+      summary: Edit, enable or disable one MCP server of a tenant.
+      description: |
+        Requires `mcp.admin`; audited (`admin.mcp.server_update`). Only the fields
+        sent change. `enabled: false` is the soft kill-switch: every call to the
+        server is refused for that tenant until it is enabled again.
+      tags: [mcp-admin]
+      parameters:
+        - { name: server_key, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McpServerUpdateRequest'
+      responses:
+        '200':
+          description: The server as it is now stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpServer'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /admin/mcp/refresh:
+    post:
+      operationId: refresh_mcp_catalog
+      summary: Pull the gateway's tools/list into the ONE tool catalog.
+      description: |
+        Requires `mcp.admin`. Runs AS the calling admin: their bearer is forwarded
+        to the MCP gateway, which validates it and filters `tools/list` with its
+        per-tool RBAC. Tools land under `mcp:<server>.<tool>`; a tool without
+        annotations is labelled WRITE until an admin overrides it. Tools that
+        vanished from the gateway are disabled (soft); an empty list disables
+        nothing.
+      tags: [mcp-admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McpRefreshRequest'
+      responses:
+        '200':
+          description: What the refresh wrote.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpRefreshReport'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503':
+          description: The MCP gateway could not be reached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/mcp/servers/{server_key}/tools/{tool_name}/label:
+    put:
+      operationId: set_mcp_tool_label
+      summary: Override a tool's read/write label and/or delegation level, with a reason.
+      description: |
+        Requires `mcp.admin`; audited (`admin.mcp.tool_label`). MCP annotations are
+        untrusted, so the admin decides. A write tool cannot be set below L3 (the
+        approval floor). `clear: true` returns the tool to its upstream label.
+      tags: [mcp-admin]
+      parameters:
+        - { name: server_key, in: path, required: true, schema: { type: string } }
+        - { name: tool_name, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McpToolLabelRequest'
+      responses:
+        '200':
+          description: The tool as it is now enforced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpTool'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /admin/mcp/servers/{server_key}/allow-tools:
+    put:
+      operationId: set_mcp_allow_tools
+      summary: Per-tenant allow-list of a server's tools.
+      description: |
+        Requires `mcp.admin`; audited (`admin.mcp.allow_tools`). `tools: null`
+        means not narrowed; `[]` denies every tool. Each name must be a catalog
+        tool of that server.
+      tags: [mcp-admin]
+      parameters:
+        - { name: server_key, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McpAllowToolsRequest'
+      responses:
+        '200':
+          description: The allow-list now in force.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpAllowTools'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3681,4 +3853,168 @@ components:
         workflow_version_id:
           type: [string, 'null']
           description: The pin actually used — supplied by the caller or resolved by the server.
+      additionalProperties: false
+
+    # ── MCP catalog admin (spec mcp-enablement R-2) ───────────────────────
+    McpEffects:
+      type: string
+      enum: [read, write]
+    McpDelegationLevel:
+      type: string
+      enum: [L0, L1, L2, L3, L4, L5]
+    McpToolOverride:
+      type: object
+      required: [effects, delegation_level, reason, by, at]
+      properties:
+        effects: { oneOf: [{ $ref: '#/components/schemas/McpEffects' }, { type: 'null' }] }
+        delegation_level:
+          oneOf: [{ $ref: '#/components/schemas/McpDelegationLevel' }, { type: 'null' }]
+        reason: { type: [string, 'null'] }
+        by: { type: [string, 'null'] }
+        at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    McpTool:
+      type: object
+      required: [name, server_key, tool_name, description, effects, delegation_level,
+                 enabled, source, label_source, upstream_effects, annotations, override,
+                 last_seen_at]
+      properties:
+        name:
+          type: string
+          description: Catalog key, `mcp:<server>.<tool>`.
+        server_key: { type: string }
+        tool_name: { type: string }
+        description: { type: string }
+        effects: { $ref: '#/components/schemas/McpEffects' }
+        delegation_level: { $ref: '#/components/schemas/McpDelegationLevel' }
+        enabled: { type: boolean }
+        source: { type: string, enum: [seed, gateway] }
+        label_source: { type: string, enum: [seed, annotation, default, admin] }
+        upstream_effects:
+          oneOf: [{ $ref: '#/components/schemas/McpEffects' }, { type: 'null' }]
+        annotations:
+          type: [object, 'null']
+          description: MCP ToolAnnotations as the gateway reported them (untrusted).
+          additionalProperties: true
+        override:
+          oneOf: [{ $ref: '#/components/schemas/McpToolOverride' }, { type: 'null' }]
+        last_seen_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    McpServer:
+      type: object
+      required: [server_key, display_name, enabled, source, base_url, timeout_s, token_strategy, allow_tools, tools]
+      properties:
+        server_key: { type: string }
+        display_name: { type: string }
+        enabled: { type: boolean }
+        source: { type: string, enum: [seed, gateway] }
+        base_url: { type: string }
+        timeout_s: { type: integer, minimum: 1, maximum: 300 }
+        token_strategy: { type: string, enum: [user, client_credentials] }
+        allow_tools:
+          type: [array, 'null']
+          items: { type: string }
+        tools:
+          type: array
+          items: { $ref: '#/components/schemas/McpTool' }
+      additionalProperties: false
+    McpServerCreateRequest:
+      type: object
+      required: [tenant_id, server_key, display_name, base_url, reason]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        server_key: { type: string, minLength: 1, maxLength: 63, pattern: '^[a-z][a-z0-9-]{0,62}$' }
+        display_name: { type: string, minLength: 1, maxLength: 120 }
+        base_url: { type: string, minLength: 1, maxLength: 500 }
+        token_strategy: { type: string, enum: [user, client_credentials], default: user }
+        timeout_s: { type: integer, minimum: 1, maximum: 300, default: 30 }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      additionalProperties: false
+    McpServerUpdateRequest:
+      type: object
+      required: [tenant_id, reason]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        display_name: { type: [string, 'null'], minLength: 1, maxLength: 120 }
+        base_url: { type: [string, 'null'], minLength: 1, maxLength: 500 }
+        token_strategy:
+          oneOf: [{ type: string, enum: [user, client_credentials] }, { type: 'null' }]
+        timeout_s: { type: [integer, 'null'], minimum: 1, maximum: 300 }
+        enabled: { type: [boolean, 'null'] }
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      additionalProperties: false
+    McpServerList:
+      type: object
+      required: [tenant_id, gateway, servers]
+      properties:
+        tenant_id: { type: string }
+        gateway:
+          type: object
+          required: [configured, transport]
+          properties:
+            configured: { type: boolean }
+            transport: { type: string, enum: [gateway, legacy_http] }
+          additionalProperties: false
+        servers:
+          type: array
+          items: { $ref: '#/components/schemas/McpServer' }
+      additionalProperties: false
+    McpRefreshRequest:
+      type: object
+      required: [tenant_id]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+      additionalProperties: false
+    McpRefreshReport:
+      type: object
+      required: [tenant_id, seen, upserted, disabled, skipped]
+      properties:
+        tenant_id: { type: string }
+        seen: { type: integer, minimum: 0 }
+        upserted:
+          type: array
+          items: { type: string }
+        disabled:
+          type: array
+          items: { type: string }
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [name, reason]
+            properties:
+              name: { type: string }
+              reason: { type: string }
+            additionalProperties: false
+      additionalProperties: false
+    McpToolLabelRequest:
+      type: object
+      required: [tenant_id, reason]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        effects: { oneOf: [{ $ref: '#/components/schemas/McpEffects' }, { type: 'null' }] }
+        delegation_level:
+          oneOf: [{ $ref: '#/components/schemas/McpDelegationLevel' }, { type: 'null' }]
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        clear: { type: boolean, default: false }
+      additionalProperties: false
+    McpAllowToolsRequest:
+      type: object
+      required: [tenant_id, tools, reason]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        tools:
+          type: [array, 'null']
+          items: { type: string }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+      additionalProperties: false
+    McpAllowTools:
+      type: object
+      required: [tenant_id, server_key, allow_tools]
+      properties:
+        tenant_id: { type: string }
+        server_key: { type: string }
+        allow_tools:
+          type: [array, 'null']
+          items: { type: string }
       additionalProperties: false

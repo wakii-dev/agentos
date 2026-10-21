@@ -109,3 +109,32 @@ def get_cqt_base_url_for_tenant(
 def get_einvoice_portal_origin_for_tenant(tenant_id: str | None = None) -> str:
     """E-invoice portal origin, tenant_config-overridable (``integration.einvoice_portal_url``)."""
     return _integration_url("einvoice_portal", get_einvoice_portal_origin(), tenant_id)
+
+
+# ── MCP gateway (spec mcp-enablement R-3 / R-11, ADR-0061) ───────────────────
+# AgentOS knows ONE MCP endpoint: the agentgateway federated backend. No default
+# URL on purpose — an unset gateway is a configuration error the hub reports
+# (fail-loud), never a silent fall back to a per-server ``base_url``.
+
+#: Wire paths the hub may use. ``legacy_http`` = the pre-gateway ``POST
+#: {base_url}/tools/{tool}``; it exists ONLY for the migration window (R-3:
+#: "bỏ POST /tools/{tool} sau khi chuyển xong") and is removed with it.
+MCP_TRANSPORTS: tuple[str, ...] = ("gateway", "legacy_http")
+
+
+def get_mcp_gateway_url() -> str:
+    """The MCP gateway endpoint (``AGENTOS_MCP_GATEWAY_URL``), e.g.
+    ``http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp``. Empty = not set."""
+    return os.environ.get("AGENTOS_MCP_GATEWAY_URL", "").strip()
+
+
+def get_mcp_transport() -> str:
+    """Which wire path the MCP hub uses (``AGENTOS_MCP_TRANSPORT``).
+
+    Default ``legacy_http`` until every environment runs the gateway (migration
+    switch). An unknown value raises — a typo must not silently pick a path."""
+    value = os.environ.get("AGENTOS_MCP_TRANSPORT", "legacy_http").strip().lower()
+    if value not in MCP_TRANSPORTS:
+        raise ValueError(
+            f"AGENTOS_MCP_TRANSPORT={value!r} is not one of {MCP_TRANSPORTS}")
+    return value

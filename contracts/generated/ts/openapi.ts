@@ -16,6 +16,124 @@
  */
 
 export interface paths {
+    "/admin/mcp/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull the gateway's tools/list into the ONE tool catalog.
+         * @description Requires `mcp.admin`. Runs AS the calling admin: their bearer is forwarded
+         *     to the MCP gateway, which validates it and filters `tools/list` with its
+         *     per-tool RBAC. Tools land under `mcp:<server>.<tool>`; a tool without
+         *     annotations is labelled WRITE until an admin overrides it. Tools that
+         *     vanished from the gateway are disabled (soft); an empty list disables
+         *     nothing.
+         */
+        post: operations["refresh_mcp_catalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * MCP servers of a tenant with their catalog tools and labels.
+         * @description Requires `mcp.admin`.
+         */
+        get: operations["list_mcp_servers"];
+        put?: never;
+        /**
+         * Add an MCP server for a tenant (operator-provisioned row).
+         * @description Requires `mcp.admin`; audited (`admin.mcp.server_create`). The key is
+         *     refused when it already exists (never overwritten). `base_url` must be an
+         *     absolute http(s) URL without credentials; on the `gateway` transport it is
+         *     informational, on `legacy_http` it is the egress allow-list.
+         */
+        post: operations["create_mcp_server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/servers/{server_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit, enable or disable one MCP server of a tenant.
+         * @description Requires `mcp.admin`; audited (`admin.mcp.server_update`). Only the fields
+         *     sent change. `enabled: false` is the soft kill-switch: every call to the
+         *     server is refused for that tenant until it is enabled again.
+         */
+        patch: operations["update_mcp_server"];
+        trace?: never;
+    };
+    "/admin/mcp/servers/{server_key}/allow-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Per-tenant allow-list of a server's tools.
+         * @description Requires `mcp.admin`; audited (`admin.mcp.allow_tools`). `tools: null`
+         *     means not narrowed; `[]` denies every tool. Each name must be a catalog
+         *     tool of that server.
+         */
+        put: operations["set_mcp_allow_tools"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/servers/{server_key}/tools/{tool_name}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Override a tool's read/write label and/or delegation level, with a reason.
+         * @description Requires `mcp.admin`; audited (`admin.mcp.tool_label`). MCP annotations are
+         *     untrusted, so the admin decides. A write tool cannot be set below L3 (the
+         *     approval floor). `clear: true` returns the tool to its upstream label.
+         */
+        put: operations["set_mcp_tool_label"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog": {
         parameters: {
             query?: never;
@@ -1868,6 +1986,116 @@ export interface components {
             id: string;
             name: string;
         };
+        McpAllowTools: {
+            allow_tools: string[] | null;
+            server_key: string;
+            tenant_id: string;
+        };
+        McpAllowToolsRequest: {
+            reason: string;
+            tenant_id: string;
+            tools: string[] | null;
+        };
+        /** @enum {string} */
+        McpDelegationLevel: "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
+        /** @enum {string} */
+        McpEffects: "read" | "write";
+        McpRefreshReport: {
+            disabled: string[];
+            seen: number;
+            skipped: {
+                name: string;
+                reason: string;
+            }[];
+            tenant_id: string;
+            upserted: string[];
+        };
+        McpRefreshRequest: {
+            tenant_id: string;
+        };
+        McpServer: {
+            allow_tools: string[] | null;
+            base_url: string;
+            display_name: string;
+            enabled: boolean;
+            server_key: string;
+            /** @enum {string} */
+            source: "seed" | "gateway";
+            timeout_s: number;
+            /** @enum {string} */
+            token_strategy: "user" | "client_credentials";
+            tools: components["schemas"]["McpTool"][];
+        };
+        McpServerCreateRequest: {
+            base_url: string;
+            display_name: string;
+            reason: string;
+            server_key: string;
+            tenant_id: string;
+            /** @default 30 */
+            timeout_s: number;
+            /**
+             * @default user
+             * @enum {string}
+             */
+            token_strategy: "user" | "client_credentials";
+        };
+        McpServerList: {
+            gateway: {
+                configured: boolean;
+                /** @enum {string} */
+                transport: "gateway" | "legacy_http";
+            };
+            servers: components["schemas"]["McpServer"][];
+            tenant_id: string;
+        };
+        McpServerUpdateRequest: {
+            base_url?: string | null;
+            display_name?: string | null;
+            enabled?: boolean | null;
+            reason: string;
+            tenant_id: string;
+            timeout_s?: number | null;
+            token_strategy?: ("user" | "client_credentials") | null;
+        };
+        McpTool: {
+            /** @description MCP ToolAnnotations as the gateway reported them (untrusted). */
+            annotations: {
+                [key: string]: unknown;
+            } | null;
+            delegation_level: components["schemas"]["McpDelegationLevel"];
+            description: string;
+            effects: components["schemas"]["McpEffects"];
+            enabled: boolean;
+            /** @enum {string} */
+            label_source: "seed" | "annotation" | "default" | "admin";
+            /** Format: date-time */
+            last_seen_at: string | null;
+            /** @description Catalog key, `mcp:<server>.<tool>`. */
+            name: string;
+            override: components["schemas"]["McpToolOverride"] | null;
+            server_key: string;
+            /** @enum {string} */
+            source: "seed" | "gateway";
+            tool_name: string;
+            upstream_effects: components["schemas"]["McpEffects"] | null;
+        };
+        McpToolLabelRequest: {
+            /** @default false */
+            clear: boolean;
+            delegation_level?: components["schemas"]["McpDelegationLevel"] | null;
+            effects?: components["schemas"]["McpEffects"] | null;
+            reason: string;
+            tenant_id: string;
+        };
+        McpToolOverride: {
+            /** Format: date-time */
+            at: string | null;
+            by: string | null;
+            delegation_level: components["schemas"]["McpDelegationLevel"] | null;
+            effects: components["schemas"]["McpEffects"] | null;
+            reason: string | null;
+        };
         OrgChartJobRole: {
             /** @description The skill types a person in this role starts their team from. */
             default_skill_types: string[];
@@ -2635,6 +2863,19 @@ export type SchemaIssueTimeline = components['schemas']['IssueTimeline'];
 export type SchemaIssueWizardLink = components['schemas']['IssueWizardLink'];
 export type SchemaJobPlan = components['schemas']['JobPlan'];
 export type SchemaJobRoleRef = components['schemas']['JobRoleRef'];
+export type SchemaMcpAllowTools = components['schemas']['McpAllowTools'];
+export type SchemaMcpAllowToolsRequest = components['schemas']['McpAllowToolsRequest'];
+export type SchemaMcpDelegationLevel = components['schemas']['McpDelegationLevel'];
+export type SchemaMcpEffects = components['schemas']['McpEffects'];
+export type SchemaMcpRefreshReport = components['schemas']['McpRefreshReport'];
+export type SchemaMcpRefreshRequest = components['schemas']['McpRefreshRequest'];
+export type SchemaMcpServer = components['schemas']['McpServer'];
+export type SchemaMcpServerCreateRequest = components['schemas']['McpServerCreateRequest'];
+export type SchemaMcpServerList = components['schemas']['McpServerList'];
+export type SchemaMcpServerUpdateRequest = components['schemas']['McpServerUpdateRequest'];
+export type SchemaMcpTool = components['schemas']['McpTool'];
+export type SchemaMcpToolLabelRequest = components['schemas']['McpToolLabelRequest'];
+export type SchemaMcpToolOverride = components['schemas']['McpToolOverride'];
 export type SchemaOrgChartJobRole = components['schemas']['OrgChartJobRole'];
 export type SchemaOrgChartNode = components['schemas']['OrgChartNode'];
 export type SchemaOrgChartWorker = components['schemas']['OrgChartWorker'];
@@ -2720,6 +2961,184 @@ export type ParameterWorkerId = components['parameters']['WorkerId'];
 export type ParameterWorkflowId = components['parameters']['WorkflowId'];
 export type $defs = Record<string, never>;
 export interface operations {
+    refresh_mcp_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description What the refresh wrote. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpRefreshReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description The MCP gateway could not be reached. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_mcp_servers: {
+        parameters: {
+            query: {
+                /** @description Target tenant slug (admin is cross-tenant). */
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Servers, tools and the gateway configuration state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    create_mcp_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The server as it is now stored. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    update_mcp_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The server as it is now stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_mcp_allow_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpAllowToolsRequest"];
+            };
+        };
+        responses: {
+            /** @description The allow-list now in force. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAllowTools"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_mcp_tool_label: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+                tool_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpToolLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description The tool as it is now enforced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTool"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     search_catalog: {
         parameters: {
             query?: {

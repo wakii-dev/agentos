@@ -1945,6 +1945,191 @@ class RunAccepted(BaseModel):
     """
 
 
+class McpEffects(StrEnum):
+    read = 'read'
+    write = 'write'
+
+
+class McpDelegationLevel(StrEnum):
+    L0 = 'L0'
+    L1 = 'L1'
+    L2 = 'L2'
+    L3 = 'L3'
+    L4 = 'L4'
+    L5 = 'L5'
+
+
+class McpToolOverride(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    effects: McpEffects | None
+    delegation_level: McpDelegationLevel | None
+    reason: str | None
+    by: str | None
+    at: AwareDatetime | None
+
+
+class Source1(StrEnum):
+    seed = 'seed'
+    gateway = 'gateway'
+
+
+class LabelSource(StrEnum):
+    seed = 'seed'
+    annotation = 'annotation'
+    default = 'default'
+    admin = 'admin'
+
+
+class McpTool(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    """
+    Catalog key, `mcp:<server>.<tool>`.
+    """
+    server_key: str
+    tool_name: str
+    description: str
+    effects: McpEffects
+    delegation_level: McpDelegationLevel
+    enabled: bool
+    source: Source1
+    label_source: LabelSource
+    upstream_effects: McpEffects | None
+    annotations: dict[str, Any] | None
+    """
+    MCP ToolAnnotations as the gateway reported them (untrusted).
+    """
+    override: McpToolOverride | None
+    last_seen_at: AwareDatetime | None
+
+
+class TokenStrategy(StrEnum):
+    user = 'user'
+    client_credentials = 'client_credentials'
+
+
+class McpServer(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    display_name: str
+    enabled: bool
+    source: Source1
+    base_url: str
+    timeout_s: Annotated[int, Field(ge=1, le=300)]
+    token_strategy: TokenStrategy
+    allow_tools: list[str] | None
+    tools: list[McpTool]
+
+
+class McpServerCreateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    server_key: Annotated[str, Field(max_length=63, min_length=1, pattern='^[a-z][a-z0-9-]{0,62}$')]
+    display_name: Annotated[str, Field(max_length=120, min_length=1)]
+    base_url: Annotated[str, Field(max_length=500, min_length=1)]
+    token_strategy: TokenStrategy | None = 'user'
+    timeout_s: Annotated[int | None, Field(ge=1, le=300)] = 30
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+
+
+class McpServerUpdateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    display_name: Annotated[str | None, Field(max_length=120, min_length=1)] = None
+    base_url: Annotated[str | None, Field(max_length=500, min_length=1)] = None
+    token_strategy: TokenStrategy | None = None
+    timeout_s: Annotated[int | None, Field(ge=1, le=300)] = None
+    enabled: bool | None = None
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+
+
+class Transport(StrEnum):
+    gateway = 'gateway'
+    legacy_http = 'legacy_http'
+
+
+class Gateway(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    configured: bool
+    transport: Transport
+
+
+class McpServerList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    gateway: Gateway
+    servers: list[McpServer]
+
+
+class McpRefreshRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+
+
+class SkippedItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    reason: str
+
+
+class McpRefreshReport(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    seen: Annotated[int, Field(ge=0)]
+    upserted: list[str]
+    disabled: list[str]
+    skipped: list[SkippedItem]
+
+
+class McpToolLabelRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    effects: McpEffects | None = None
+    delegation_level: McpDelegationLevel | None = None
+    reason: Annotated[str, Field(max_length=500, min_length=1)]
+    clear: bool | None = False
+
+
+class McpAllowToolsRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    tools: list[str] | None
+    reason: Annotated[str, Field(max_length=500, min_length=1)]
+
+
+class McpAllowTools(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    server_key: str
+    allow_tools: list[str] | None
+
+
 class Error(BaseModel):
     """
     The platform error envelope. Matches what the server actually emits

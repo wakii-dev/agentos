@@ -313,6 +313,99 @@ class TestContractValidate:
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"]["status"] == "active"
 
+    @staticmethod
+    def _mcp_graph_specs(*, approval: bool):
+        """A read skill (fetch, source=mcp) feeding a write skill (action, tool_call)."""
+        from services.runtime.ai._skill_factory import op_to_skill
+
+        read, rn = op_to_skill(
+            "read_rows", {"id": "op_read", "kind": "fetch", "params": {
+                "source": "mcp", "server": "hr", "tool": "list_people"}},
+            skill_type="fetch", op_label="fetch", mission="m", node_desc="d",
+            input_refs=[], out_name="people", node_type="fetch")
+        write, wn = op_to_skill(
+            "write_rows", {"id": "op_write", "kind": "tool_call", "params": {
+                "server": "hr", "tool": "update_status",
+                "arguments": {"ids": "${read_rows.people}"}}},
+            skill_type="action", op_label="tool_call", mission="m", node_desc="d",
+            input_refs=[], out_name="result", node_type="action")
+        nodes, edges = [rn, wn], [{"id": "e1", "source": "read_rows", "target": "write_rows"}]
+        if approval:
+            nodes.insert(1, {"id": "ok", "type": "approval",
+                             "data": {"label": "Duyệt", "approverRole": "finance.approver"}})
+            edges = [{"id": "e1", "source": "read_rows", "target": "ok"},
+                     {"id": "e2", "source": "ok", "target": "write_rows"}]
+        return {"nodes": nodes, "edges": edges, "parallel_groups": []}, [read, write]
+
+    def test_activate_refuses_an_mcp_write_without_an_approval_ancestor(
+            self, client, auth_headers):
+        """mcp-enablement R-5 through the real teach activate door: RED when the shared
+        gate is removed from the build (the write would publish with no human in front
+        of it). The reason names the step, and nothing is persisted."""
+        graph, specs = self._mcp_graph_specs(approval=False)
+        session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
+        resp = client.post(
+            f"/teach/{session_id}/activate",
+            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF mcp", "worker_id": activate_owner()},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 422, resp.text
+        body = resp.json()
+        assert body["code"] == "WORKFLOW_CONTRACT_INVALID", resp.text
+        assert any("ERR_MCP_APPROVAL_REQUIRED" in e["detail"] and "write_rows" in e["detail"]
+                   for e in body["errors"]), resp.text
+        info = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
+        assert info["status"] == "draft" and info["activation"] is None
+
+    def test_activate_names_the_catalog_reason_when_only_the_tenant_catalog_blocks(
+            self, client, auth_headers):
+        """The read passes the static half (op kind ⇒ L0); the tenant catalog rates the
+        tool L3, so ``activate_flow``'s gate blocks and the route maps ``ERR_MCP_*`` to a
+        422 that says so — RED if either the activate gate or the route branch goes."""
+        from services.api.app import _store as app_store
+        from services.runtime.tools import mcp_policy
+        from services.runtime.tools.mcp_schema_ddl import apply_to
+
+        graph, specs = self._mcp_graph_specs(approval=False)
+        graph = {"nodes": graph["nodes"][:1], "edges": [], "parallel_groups": []}
+        with app_store._conn() as conn:
+            apply_to(conn)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO mcp_servers (id, tenant_id, server_key, base_url, "
+                    " token_strategy, delegation_level, timeout_s) VALUES ('mcps_route', "
+                    " 'fptshop', 'hr', 'http://hr.svc:8000', 'user', 'L3', 30) "
+                    "ON CONFLICT DO NOTHING")
+                cur.execute(
+                    "INSERT INTO mcp_server_tools (id, tenant_id, server_key, tool_name, "
+                    " input_schema, output_schema, effects, delegation_level, idempotency) "
+                    "VALUES ('mcpt_route', 'fptshop', 'hr', 'list_people', "
+                    " '{\"type\":\"object\"}', '{\"type\":\"object\"}', 'read', 'L3', "
+                    " 'none') ON CONFLICT DO NOTHING")
+            conn.commit()
+        mcp_policy.invalidate_policy_cache()
+        session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs[:1])
+        resp = client.post(
+            f"/teach/{session_id}/activate",
+            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF mcp db", "worker_id": activate_owner()},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 422, resp.text
+        assert "ERR_MCP_APPROVAL_REQUIRED" in resp.text and "read_rows" in resp.text, resp.text
+        info = client.get(f"/teach/{session_id}", headers=auth_headers).json()["data"]
+        assert info["status"] == "draft" and info["activation"] is None
+
+    def test_activate_publishes_an_mcp_write_behind_an_approval(self, client, auth_headers):
+        graph, specs = self._mcp_graph_specs(approval=True)
+        session_id = _seed_contract_session(client, auth_headers, graph=graph, specs=specs)
+        resp = client.post(
+            f"/teach/{session_id}/activate",
+            json={"schedule": "0 9 * * 1-5", "workflow_name": "WF mcp ok", "worker_id": activate_owner()},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["data"]["status"] == "active"
+
     def test_validate_cross_tenant_denied(self, client, auth_headers, auth_headers_operator):
         # Same deny shape as every other session endpoint (TestCrossTenant): 403.
         graph, specs = self._clean_graph_specs()
