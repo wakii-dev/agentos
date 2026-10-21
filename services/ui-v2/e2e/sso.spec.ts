@@ -13,7 +13,7 @@
  */
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { apiCall } from "./helpers/api";
-import { AUTH_STATE } from "./helpers/kb";
+import { AUTH_STATE, USERS } from "./helpers/kb";
 
 const PROVIDERS = [
   { alias: "frt-identity", label: "FPTShop" },
@@ -205,4 +205,51 @@ test("admin tắt một IdP ở /admin/settings ⇒ nút của nó biến khỏi
   } finally {
     await asAdmin(browser, ensureAllowList);
   }
+});
+
+// ── Đăng nhập mật khẩu qua MỘT client `agentos-bff` (fix/v3-login-single-client) ──
+// Lane `sso` chạy `provision-bff-client.py --apply` trước Playwright: nó fail-loud nếu
+// BFF không cấu hình `agentos-bff`, nếu password grant trên client đó không chạy, hoặc
+// nếu `expires_in` khác LOCAL_ACCESS_TTL_S. Nên ba test dưới chạy đúng đường của CI.
+
+/** `provision-bff-client.py::LOCAL_ACCESS_TOKEN_LIFESPAN_S` — TTL access token local. */
+const LOCAL_ACCESS_TTL_S = 90;
+const MISCONFIGURED_TEXT = "Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống.";
+
+async function passwordLogin(page: Page): Promise<void> {
+  await page.goto("/login");
+  await page.getByLabel("Tài khoản", { exact: true }).fill(USERS.lead.username);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(USERS.lead.password);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+}
+
+test("đăng nhập mật khẩu đi qua client agentos-bff ⇒ vào Portal", async ({ page }) => {
+  const login = page.waitForResponse((r) => r.url().endsWith("/bff/auth/login"));
+  await passwordLogin(page);
+  expect((await login).status()).toBe(200);
+  await expectPortal(page);
+  expect((await authMe(page)).username).toBe(USERS.lead.username);
+});
+
+test("BFF báo login_misconfigured ⇒ 'Cấu hình đăng nhập chưa đúng', không phải 'sai mật khẩu'", async ({ page }) => {
+  // Mô phỏng đúng response 503 của BFF khi Keycloak từ chối client/grant (đường thật
+  // ở BFF: test/passwordLogin.test.ts; ở core: test_auth_keycloak_errors.py). Ở đây
+  // kiểm biên BFF ↔ UI trên bản build đã deploy.
+  await page.route("**/bff/auth/login", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"login_misconfigured"}' }));
+  await passwordLogin(page);
+  await expect(page.getByText(MISCONFIGURED_TEXT)).toBeVisible();
+  await expect(page.getByText("Sai tài khoản hoặc mật khẩu")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("phiên vẫn dùng được sau TTL access token (BFF refresh qua agentos-bff)", async ({ page }) => {
+  test.setTimeout((LOCAL_ACCESS_TTL_S + 120) * 1000);
+  await passwordLogin(page);
+  await expectPortal(page);
+  // Quá hạn THẬT (không chỉ vào vùng skew 60 s): không refresh ⇒ core trả 401 hết hạn.
+  await page.waitForTimeout((LOCAL_ACCESS_TTL_S + 5) * 1000);
+  expect((await authMe(page)).username).toBe(USERS.lead.username);
+  const session = await page.evaluate(async () => (await (await fetch("/bff/auth/session")).json()) as { authenticated: boolean });
+  expect(session.authenticated).toBe(true);
 });

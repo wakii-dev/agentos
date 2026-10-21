@@ -94,16 +94,42 @@ def _throttle(route: str, ident: str, per_ident_rpm: int, route_rpm: int) -> Non
         )
 
 
+def throttle_login(username: str) -> None:
+    """The ONE per-username + route-wide password-login throttle (TD-0567). Shared by
+    core ``/auth/login`` and the BFF's pre-grant check (``routes_auth_internal``,
+    TD-0801), so a password guessed through either door draws on the same bucket."""
+    _throttle("login", _ident_digest(username.strip().lower()),
+              _LOGIN_PER_USERNAME_RPM, _LOGIN_ROUTE_RPM)
+
+
+#: Audit event types of a password login. ``login`` predates TD-0801 (success only);
+#: ``login_failed`` is written for the BFF's rejected attempts, carrying a reason CLASS
+#: (never the password, never the IdP's error text).
+LOGIN_EVENT_OK = "login"
+LOGIN_EVENT_FAILED = "login_failed"
+
+
+def record_login(actor: str, *, client_ip: str, user_agent: str,
+                 failure_reason: str | None = None) -> None:
+    """The ONE login audit row writer. Raises on a store fault — callers decide whether
+    that is fatal (core ``/auth/login`` keeps it non-fatal; the BFF guard fails closed)."""
+    payload: dict = {"client_ip": client_ip, "user_agent": user_agent}
+    if failure_reason is not None:
+        payload["reason"] = failure_reason
+    _get_store().audit(actor=actor,
+                       event_type=LOGIN_EVENT_OK if failure_reason is None else LOGIN_EVENT_FAILED,
+                       payload=payload)
+
+
 @router.post("/auth/login")
 async def auth_login(req: LoginRequest, request: Request) -> dict:
-    _throttle("login", _ident_digest(req.username.strip().lower()),
-              _LOGIN_PER_USERNAME_RPM, _LOGIN_ROUTE_RPM)
+    throttle_login(req.username)
     result = login(req.username, req.password)
     try:
         xff = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
         client_ip = xff or (request.client.host if request.client else "")
-        _get_store().audit(actor=req.username, event_type="login",
-                     payload={"client_ip": client_ip, "user_agent": request.headers.get("user-agent", "")})
+        record_login(req.username, client_ip=client_ip,
+                     user_agent=request.headers.get("user-agent", ""))
     except Exception:
         logger.exception("login audit insert failed (non-fatal)")
     return result

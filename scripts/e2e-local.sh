@@ -131,7 +131,8 @@ lane_parity()     { pw_run parity; }
 # The simulated company IdP is dev infra the lane needs; the provisioner is
 # idempotent and refuses any non-local Keycloak, so (re)applying it first makes a
 # fresh cluster pass without a manual step.
-lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply && pw_run sso; }
+lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply &&
+                    "$PY" "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply && pw_run sso; }
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
 

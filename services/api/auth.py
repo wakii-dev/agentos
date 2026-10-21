@@ -416,4 +416,8 @@ def require_service_principal(p: Principal = Depends(current_principal)) -> Prin
 
 # Internal shared-secret doors (browser-worker callbacks, Edge Gateway) — carved out for
 # TD-0254 and split per caller for TD-0521. Re-exported: routes import them from here.
-from .auth_internal import verify_edge_token, verify_internal_token  # noqa: E402,F401
+from .auth_internal import (  # noqa: E402,F401
+    verify_bff_token,
+    verify_edge_token,
+    verify_internal_token,
+)
