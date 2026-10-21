@@ -1830,7 +1830,7 @@ export interface paths {
          * List applicability scopes visible to the tenant.
          * @description Requires `kb.admin`. Returns the tenant's own scopes plus FRT-wide scopes
          *     (`tenant_id` null), ordered by `id`. Archived scopes only when
-         *     `include_archived=true`. Echoes `tenant_id`.
+         *     `include_archived=true`. FRT-wide rows carry `shared: true`.
          */
         get: operations["kb_list_scopes"];
         put?: never;
@@ -1841,7 +1841,7 @@ export interface paths {
          *     the same business unit has its `label`, `aliases`, `source_department_codes`
          *     overwritten (its `status` is not changed). `label` and `business_unit` are
          *     trimmed; blank `business_unit` ⇒ null (the whole-tenant scope). Audited as
-         *     `kb.scope.write`. Responds 200. Echoes `tenant_id`.
+         *     `kb.scope.write`. Responds 200.
          */
         post: operations["kb_create_scope"];
         delete?: never;
@@ -1872,7 +1872,6 @@ export interface paths {
          *     `source_department_codes` replace the stored arrays. `status` accepts
          *     `active` | `archived`. An empty body changes nothing and returns the scope if it
          *     is visible (including an FRT-wide one). Audited as `kb.scope.write`.
-         *     Echoes `tenant_id`.
          *     Errors: 404 `SCOPE_NOT_FOUND`; 422 `VALIDATION_ERROR` (bad status).
          */
         patch: operations["kb_patch_scope"];
@@ -3960,8 +3959,8 @@ export interface components {
         };
         /**
          * @description A configured `kb_approval_stage` row as selected through
-         *     `approval_chain.STAGE_COLUMNS` (LEFT JOIN `kb_category`). Echoes
-         *     `tenant_id` (null for a shared row).
+         *     `approval_chain.STAGE_COLUMNS` (LEFT JOIN `kb_category`). `shared` is
+         *     true for a shared (platform) row.
          */
         KbApprovalStageRow: {
             can_edit: boolean;
@@ -3973,10 +3972,11 @@ export interface components {
             label: string;
             ord: number;
             role: string;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             sod_mode: components["schemas"]["KbApprovalSodMode"];
             stage_key: string;
             status: components["schemas"]["KbApprovalStageStatus"];
-            tenant_id: string | null;
         };
         /**
          * @description `kb_approval_stage.status`; `archived` is the soft delete.
@@ -3994,8 +3994,8 @@ export interface components {
         };
         /**
          * @description D-A2 (`approval_consistency.warnings`): a step whose role cannot pass the
-         *     `kb.faq.edit` gate, so nobody can decide there. Echoes `tenant_id`
-         *     (`""` for a shared step).
+         *     `kb.faq.edit` gate, so nobody can decide there. `shared` is true for a
+         *     shared (platform) step.
          */
         KbApprovalWarning: {
             /** @constant */
@@ -4004,10 +4004,10 @@ export interface components {
             /** @description FAQ frozen behind this step (incl. superseded alias rows). */
             pending: number;
             role: string;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             stage_id: number;
             stage_key: string;
-            /** @description Owning tenant of the stage row; empty string for a shared row. */
-            tenant_id: string;
         };
         KbCategory: {
             /** Format: date-time */
@@ -4017,12 +4017,12 @@ export interface components {
             ord: number;
             owner_contact: string | null;
             owner_department_slug: string | null;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             /** @description English ASCII kebab-case identifier. */
             slug: string;
             /** @enum {string} */
             status: "active" | "archived";
-            /** @description Null for a SHARED (platform-seeded) row; otherwise the owning tenant. */
-            tenant_id: string | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -4654,11 +4654,11 @@ export interface components {
             section_id: number | null;
             /** @description From the LEFT-JOINed section; null when the section is gone. */
             section_path: string | null;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             /** @enum {string} */
             status: "candidate" | "published" | "rejected" | "retracted" | "archived";
             subject_entity_id: number | null;
-            /** @description Owning tenant — always the caller's on this admin read (echoed by the shared projection). */
-            tenant_id: string;
             unit: string | null;
             /** Format: date-time */
             updated_at: string;
@@ -5039,11 +5039,11 @@ export interface components {
             business_unit: string | null;
             id: number;
             label: string;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             source_department_codes: string[];
             /** @enum {string} */
             status: "active" | "archived";
-            /** @description Owning tenant; null for an FRT-wide scope. */
-            tenant_id: string | null;
         };
         KbScopeCreate: {
             /** @default [] */
@@ -5213,7 +5213,7 @@ export interface components {
         };
         /** @description A dictionary row as the admin endpoints return it, plus `shared`. */
         KbShorthandItem: components["schemas"]["KbShorthandRow"] & {
-            /** @description True for a shared seed row (`tenant_id` null) — read-only here; PATCH answers 409. */
+            /** @description True for a shared seed row — read-only here; PATCH answers 409. */
             shared: boolean;
         };
         /**
@@ -5277,9 +5277,8 @@ export interface components {
             status: "active" | "proposed" | "rejected" | null;
         };
         /**
-         * @description One `kb_shorthand` row as the store returns it (`_COLUMNS`). `tenant_id`
-         *     null = the SHARED seed dictionary; a concrete value is the caller's own
-         *     tenant row (echoed as-is).
+         * @description One `kb_shorthand` row as the store returns it (`_COLUMNS`), with
+         *     `tenant_id` projected to `shared` (true = the SHARED seed dictionary).
          */
         KbShorthandRow: {
             /** Format: date-time */
@@ -5290,11 +5289,12 @@ export interface components {
             id: number;
             kind: components["schemas"]["KbShorthandKind"];
             note: string;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             source: components["schemas"]["KbShorthandSource"];
             /** @description Document a synonym proposal was mined from. */
             source_document_id: number | null;
             status: components["schemas"]["KbShorthandStatus"];
-            tenant_id: string | null;
             /** @description Trimmed, lower-cased. */
             term: string;
             /** Format: date-time */
@@ -5310,7 +5310,7 @@ export interface components {
          * @enum {string}
          */
         KbShorthandStatus: "active" | "proposed" | "rejected";
-        /** @description One `kb_source` row (`_SOURCE_COLS`). Echoes the caller's `tenant_id`. */
+        /** @description One `kb_source` row (`_SOURCE_COLS`); `shared` is always false (sources are tenant-owned). */
         KbSource: {
             collection_name: string;
             config: components["schemas"]["KbSourceConfig"];
@@ -5326,10 +5326,11 @@ export interface components {
             name: string;
             /** @description Advisory text only — nothing fires it yet. */
             schedule: string | null;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             status: components["schemas"]["KbSourceStatus"];
             /** @description Resume watermark for incremental listing. */
             sync_cursor: string | null;
-            tenant_id: string;
             /** Format: date-time */
             updated_at: string;
         };
@@ -5431,7 +5432,7 @@ export interface components {
          * @enum {string}
          */
         KbSourceStatus: "active" | "paused" | "archived";
-        /** @description One `kb_sync_run` row (`_RUN_COLS`). Echoes the caller's `tenant_id`. */
+        /** @description One `kb_sync_run` row (`_RUN_COLS`); `shared` is always false. */
         KbSourceSyncRun: {
             /** @description Per-record outcome counts; empty until the run finishes. */
             counts: {
@@ -5451,6 +5452,8 @@ export interface components {
             finished_at: string | null;
             id: number;
             next_cursor: string | null;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             since_cursor: string | null;
             source_id: number;
             /** Format: date-time */
@@ -5458,7 +5461,6 @@ export interface components {
             started_by: string;
             /** @enum {string} */
             status: "running" | "ok" | "partial" | "failed";
-            tenant_id: string;
             /** @enum {string} */
             trigger: "manual" | "schedule" | "webhook";
             workflow_id: string;
@@ -5531,12 +5533,12 @@ export interface components {
             quarantine_reason: "duplicate_run" | "noise_token" | "cell_not_in_source" | "measure_not_numeric";
             row_count: number;
             section_id: number | null;
+            /** @description True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`). */
+            shared: boolean;
             source_hash: string;
             /** @enum {string} */
             status: "quarantined";
             table_key: string;
-            /** @description Owning tenant (may be an ancestor of the caller's tenant). */
-            tenant_id: string;
             title: string;
             unit: string | null;
             /** Format: date-time */

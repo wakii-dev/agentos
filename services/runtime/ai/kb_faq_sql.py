@@ -42,20 +42,23 @@ HR to look, it does not withdraw a correct answer from service.
 """
 from __future__ import annotations
 
+from services.runtime.knowledge.kb_acl_predicates import row_active
+
 #: Best formulation per FAQ. ``UNION ALL`` over (canonical question, ways of asking)
 #: and ``LIMIT 1`` by distance, so the subquery yields one (text, sim) pair. The tie
 #: break is length-then-text, i.e. deterministic: two identical vectors (a paraphrase
 #: that only re-punctuates the question) must not make the reported match wobble
 #: between runs. ``v.embedding IS NOT NULL`` skips a way of asking whose embedding a
 #: provider failure left NULL — it is unservable, not a zero-similarity candidate.
-_BEST_FORMULATION = """
+_BEST_FORMULATION = f"""
     CROSS JOIN LATERAL (
         SELECT w.text, 1 - (w.embedding <=> %(qvec)s::vector) AS sim
           FROM (SELECT f.question AS text, f.embedding
                  UNION ALL
                 SELECT v.text, v.embedding
                   FROM kb_faq_variant v
-                 WHERE v.faq_id = f.id AND v.embedding IS NOT NULL) w
+                 WHERE v.faq_id = f.id AND v.embedding IS NOT NULL
+                   AND {row_active("v")}) w
          ORDER BY w.embedding <=> %(qvec)s::vector, length(w.text), w.text
          LIMIT 1
     ) best
@@ -68,11 +71,11 @@ FAQ_SQL = """
            best.sim AS sim, best.text AS matched_text,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id)
               FROM kb_applicability ap
-             WHERE ap.subject_kind = 'faq' AND ap.subject_id = f.id) AS scope_ids
+             WHERE ap.status = 'active' AND ap.subject_kind = 'faq' AND ap.subject_id = f.id) AS scope_ids
     FROM kb_faq f
     JOIN kb_document d ON d.id = f.source_document_id
     JOIN kb_collection col ON col.id = d.collection_id
-""" + _BEST_FORMULATION + """
+""" + _BEST_FORMULATION + f"""
     WHERE f.tenant_id = ANY(%(tenants)s::text[])
       AND f.status = 'published'
       AND NOT f.needs_review
@@ -85,14 +88,14 @@ FAQ_SQL = """
       AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)
       AND EXISTS (
             SELECT 1 FROM kb_document_audience a
-            WHERE a.document_id = d.id
+            WHERE a.document_id = d.id AND {row_active("a")}
               AND (a.kind = 'all'
                    OR (a.kind = 'group' AND a.value = ANY(%(groups)s::text[]))
                    OR (a.kind = 'role'  AND a.value = ANY(%(roles)s::text[])))
       )
       AND (%(scope_ids)s::bigint[] IS NULL OR EXISTS (
             SELECT 1 FROM kb_applicability ap
-            WHERE ap.subject_kind = 'faq' AND ap.subject_id = f.id
+            WHERE ap.status = 'active' AND ap.subject_kind = 'faq' AND ap.subject_id = f.id
               AND ap.scope_id = ANY(%(scope_ids)s::bigint[])
       ))
     ORDER BY best.sim DESC, f.id

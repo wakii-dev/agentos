@@ -179,6 +179,31 @@ def test_check_counts_null_vectors_and_writes_nothing(pg_conn):
                            "WHERE embedding IS NOT NULL").fetchone()["n"] == 0
 
 
+def test_an_archived_row_is_neither_checked_nor_missing_nor_rebuilt(pg_conn):
+    """AD-S4-5 (T-20 real data): ETL-archived chunks carry v2's stale vectors (or none)
+    and are never served — they must not fail ``--check`` nor be rebuilt; a served row
+    with the same defect still must."""
+    doc = _doc(pg_conn)
+    stale = _chunk(pg_conn, doc, "nội dung cũ", ord_=0)
+    other = _embed_batch(["một câu hoàn toàn khác"], kind="passage")[0]
+    with pg_conn.cursor() as cur:
+        cur.execute("UPDATE kb_chunk SET embedding = %s::vector, status = 'archived' "
+                    "WHERE id = %s", (json.dumps(other), stale))
+        cur.execute("INSERT INTO kb_chunk (document_id, ord, text, status) "
+                    "VALUES (%s, 1, 'không vector', 'archived')", (doc,))
+    pg_conn.commit()
+    table = reembed._BY_NAME["kb_chunk"]
+    report = reembed.check_drift(pg_conn, table)
+    assert (report["drift"], report["sampled"], report["columns"][0]["missing"]) == (
+        False, 0, 0)
+    assert reembed.reembed_table(pg_conn, table)["rows"] == 0
+    assert _vec(pg_conn, "kb_chunk", stale) == pytest.approx(other, abs=1e-6)
+    with pg_conn.cursor() as cur:  # the same stale vector on a SERVED row is drift
+        cur.execute("UPDATE kb_chunk SET status = 'active' WHERE id = %s", (stale,))
+    pg_conn.commit()
+    assert reembed.check_drift(pg_conn, table)["columns"][0]["reason"] == "cosine"
+
+
 def _add_target(conn, table: str, column: str, dim: int) -> None:
     conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} vector({dim})")
     conn.commit()

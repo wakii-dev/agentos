@@ -31,7 +31,7 @@ _FACT_SQL = """
            f.subject_entity_id, f.attribute_key,
            f.created_at, f.updated_at, s.section_path, s.document_id, f.tenant_id,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id) FROM kb_applicability ap
-             WHERE ap.subject_kind = 'fact' AND ap.subject_id = f.id) AS scope_ids
+             WHERE ap.status = 'active' AND ap.subject_kind = 'fact' AND ap.subject_id = f.id) AS scope_ids
     FROM kb_fact f
     LEFT JOIN kb_section s ON s.id = f.section_id
     WHERE f.tenant_id = ANY(%(tenants)s::text[])
@@ -99,7 +99,7 @@ def published_fact_rivals(conn: Any, tenant_id: str, *, attribute: str,
             _FACT_SQL + " AND f.status = 'published' AND f.attribute = %(attr)s"
             "   AND (%(exclude)s::bigint IS NULL OR f.id <> %(exclude)s::bigint)"
             "   AND EXISTS (SELECT 1 FROM kb_applicability ap"
-            "               WHERE ap.subject_kind = 'fact' AND ap.subject_id = f.id"
+            "               WHERE ap.status = 'active' AND ap.subject_kind = 'fact' AND ap.subject_id = f.id"
             "                 AND ap.scope_id = ANY(%(scopes)s::bigint[]))"
             " ORDER BY f.id",
             {"tenants": [tenant_id], "attr": attribute, "scopes": scopes,
@@ -185,7 +185,7 @@ def served_facts(conn: Any, tenant_id: str, *, scope_ids: Sequence[int] | None =
         params["subj"] = int(subject_entity_id)
     if scope_ids:
         clauses.append(
-            " AND EXISTS (SELECT 1 FROM kb_applicability ap WHERE ap.subject_kind = 'fact'"
+            " AND EXISTS (SELECT 1 FROM kb_applicability ap WHERE ap.status = 'active' AND ap.subject_kind = 'fact'"
             "             AND ap.subject_id = f.id AND ap.scope_id = ANY(%(scopes)s::bigint[]))")
         params["scopes"] = sorted({int(s) for s in scope_ids})
     with conn.cursor() as cur:

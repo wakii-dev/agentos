@@ -39,6 +39,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Sequence
 
+from services.runtime.knowledge.kb_acl_predicates import chunk_servable
+
 from .kb_answer_router import FaqHit, faq_overlap
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
@@ -149,14 +151,14 @@ _PINNED_ATTR = "_kb_faq_pinned"
 # its own). ``scope_ids`` comes from the same place ``hybrid._SCOPE_SQL`` reads it
 # (``subject_kind='document'``), because ``kb_scope.resolve_from_candidates`` treats
 # an unlabelled candidate as "no visible scope" ⇒ ``no_evidence``.
-_PINNED_SQL = """
+_PINNED_SQL = f"""
     SELECT ch.id AS chunk_id, ch.document_id, ch.text, ch.section_path,
            ch.page_from, ch.section_id,
            d.doc_code, d.title, d.effective_from, d.effective_to,
            col.tenant_id,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id)
               FROM kb_applicability ap
-             WHERE ap.subject_kind = 'document' AND ap.subject_id = d.id
+             WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id
                AND ap.tenant_id = ANY(%(tenants)s::text[])) AS scope_ids
     FROM kb_chunk ch
     JOIN kb_document d ON d.id = ch.document_id
@@ -164,6 +166,7 @@ _PINNED_SQL = """
     WHERE ch.section_id = %(section)s
       AND ch.document_id = %(doc)s
       AND col.tenant_id = ANY(%(tenants)s::text[])
+      AND {chunk_servable("ch")}
     ORDER BY ch.ord, ch.id
     LIMIT %(limit)s
 """

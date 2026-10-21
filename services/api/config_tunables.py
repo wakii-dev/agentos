@@ -357,8 +357,9 @@ def get_rerank_base_url() -> str:
     """Rerank endpoint base url (``AGENTOS_RERANK_BASE_URL``); ``''`` = unset.
 
     The adapter appends ``/rerank``, so the value carries the server prefix:
-    ``http://<vllm-service>:8000/v1`` for vLLM (→ ``/v1/rerank``). Unset + an HTTP
-    backend ⇒ the tier fails loud."""
+    ``http://<vllm-service>:8000/v1`` for vLLM (→ ``/v1/rerank``); TEI serves at the
+    root (``http://host-reranker.agentos.svc.cluster.local:8081`` → ``/rerank``).
+    Unset + an HTTP backend ⇒ the tier fails loud."""
     return os.environ.get("AGENTOS_RERANK_BASE_URL", "").strip()
 
 

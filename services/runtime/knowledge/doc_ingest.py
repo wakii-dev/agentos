@@ -27,6 +27,7 @@ from datetime import date
 from typing import Any, Sequence
 
 from .doc_ingest_validate import AUDIENCE_KINDS, normalize_audience, normalize_scope_ids
+from .kb_lifecycle_sql import UPSERT_APPLICABILITY
 from .structure import Chunk, Section
 
 logger = logging.getLogger(__name__)
@@ -154,12 +155,7 @@ def write_applicability(
     """Insert ``kb_applicability`` rows for ``subject_kind='document'`` (R-17)."""
     with conn.cursor() as cur:
         for scope_id in scope_ids:
-            cur.execute(
-                "INSERT INTO kb_applicability (subject_kind, subject_id, scope_id, tenant_id) "
-                "VALUES ('document', %s, %s, %s) "
-                "ON CONFLICT (subject_kind, subject_id, scope_id) DO NOTHING",
-                (document_id, scope_id, tenant_id),
-            )
+            cur.execute(UPSERT_APPLICABILITY, ("document", document_id, scope_id, tenant_id))
     return len(scope_ids)
 
 

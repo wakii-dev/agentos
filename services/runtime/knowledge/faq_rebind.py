@@ -56,6 +56,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
 
 from . import faq_gate as gate
+from .kb_acl_predicates import row_active
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +262,8 @@ def load_candidates(conn: Any, tenant_id: str, document_id: int,
     texts = gate.load_sections(conn, tenant_id, int(document_id), content or "")
     with conn.cursor() as cur:
         cur.execute("SELECT id, ord, section_path FROM kb_section "
-                    "WHERE document_id = %s AND tenant_id = %s ORDER BY ord",
+                    f"WHERE document_id = %s AND tenant_id = %s AND {row_active('kb_section')} "
+                    "ORDER BY ord",
                     (int(document_id), tenant_id))
         rows = [dict(r) for r in cur.fetchall()]
     return [

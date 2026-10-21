@@ -21,10 +21,12 @@ The pairs live in :data:`TABLES` and nowhere else. ``kb_chunk`` is embedded as
 ``section_path`` + newline + body through the ONE composer
 ``chunk_pack.chunk_embedding_text`` (never a second concatenation rule here).
 
-Every eligible row is rebuilt — including rows whose vector is NULL, because a dim
-change resizes a column ``USING NULL``. ``kb_faq`` rows REJECTED by the publish gate
-are excluded: they carry ``embedding = NULL`` on purpose (``find_faq`` requires
-``embedding IS NOT NULL``) and a vector here would make them servable.
+Every eligible (= served) row is rebuilt — including rows whose vector is NULL, because
+a dim change resizes a column ``USING NULL``. ``kb_faq`` rows REJECTED by the publish
+gate are excluded: they carry ``embedding = NULL`` on purpose (``find_faq`` requires
+``embedding IS NOT NULL``) and a vector here would make them servable. Rows the ETL
+soft-retired (``status = 'archived'``) are never served, so they are neither sampled
+nor counted as missing nor rebuilt.
 
 Usage (inside the api/worker pod, with the embedding backend configured)::
 
@@ -59,6 +61,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .embedding import EmbedKind
+from .kb_acl_predicates import row_active
 
 logger = logging.getLogger(__name__)
 
@@ -101,15 +104,22 @@ class VectorTable:
 
 
 # Table/column names are module constants (never user input) — safe to format into SQL.
+# ``eligible`` = the rows that are SERVED and therefore must carry a matching vector: a
+# rejected FAQ is NULL on purpose, and a row the ETL soft-retired (``archived``,
+# AD-S4-3/AD-S4-5) is never served — its vector is neither checked nor rebuilt. The
+# verifier (``etl_v2.verify.check_vectors``) counts NULLs through this same rule.
 TABLES: tuple[VectorTable, ...] = (
     VectorTable("kb_chunk", "passage",
-                (VectorPair("text", "embedding", context_col="section_path"),)),
+                (VectorPair("text", "embedding", context_col="section_path"),),
+                eligible=row_active("kb_chunk")),
     VectorTable("kb_faq", "query", (VectorPair("question", "embedding"),),
-                eligible="status <> 'rejected'"),
+                eligible="status NOT IN ('rejected', 'archived')"),
     VectorTable("kb_intent_example", "query",
                 (VectorPair("text", "embedding"),
-                 VectorPair("text_folded", "embedding_folded"))),
-    VectorTable("kb_faq_variant", "query", (VectorPair("text", "embedding"),)),
+                 VectorPair("text_folded", "embedding_folded")),
+                eligible=row_active("kb_intent_example")),
+    VectorTable("kb_faq_variant", "query", (VectorPair("text", "embedding"),),
+                eligible=row_active("kb_faq_variant")),
 )
 _BY_NAME = {t.name: t for t in TABLES}
 
@@ -220,7 +230,8 @@ def check_drift(conn: Any, table: VectorTable, sample: int = 20, *,
             continue
         rows = conn.execute(
             f"SELECT {col}::text AS v, {_select_text(table)} FROM {table.name} "
-            f"WHERE {col} IS NOT NULL ORDER BY random() LIMIT %s", (sample,),
+            f"WHERE {table.eligible} AND {col} IS NOT NULL ORDER BY random() LIMIT %s",
+            (sample,),
         ).fetchall()
         if rows:
             fresh = _embed_batch([_embed_source(pair, r, idx) for r in rows],

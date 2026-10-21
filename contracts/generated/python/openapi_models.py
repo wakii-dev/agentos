@@ -2875,9 +2875,9 @@ class KbFact(BaseModel):
     From the LEFT-JOINed section; null when the section is gone.
     """
     document_id: int | None
-    tenant_id: str
+    shared: bool
     """
-    Owning tenant — always the caller's on this admin read (echoed by the shared projection).
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
     scope_ids: list[int] | None
 
@@ -3076,15 +3076,15 @@ class KbApprovalAmbiguity(BaseModel):
 class KbApprovalWarning(BaseModel):
     """
     D-A2 (`approval_consistency.warnings`): a step whose role cannot pass the
-    `kb.faq.edit` gate, so nobody can decide there. Echoes `tenant_id`
-    (`""` for a shared step).
+    `kb.faq.edit` gate, so nobody can decide there. `shared` is true for a
+    shared (platform) step.
 
     """
 
     code: Literal['APPROVAL_STAGE_UNACTIONABLE']
-    tenant_id: str
+    shared: bool
     """
-    Owning tenant of the stage row; empty string for a shared row.
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
     stage_key: str
     stage_id: int
@@ -3117,13 +3117,16 @@ class KbApprovalChain(BaseModel):
 class KbApprovalStageRow(BaseModel):
     """
     A configured `kb_approval_stage` row as selected through
-    `approval_chain.STAGE_COLUMNS` (LEFT JOIN `kb_category`). Echoes
-    `tenant_id` (null for a shared row).
+    `approval_chain.STAGE_COLUMNS` (LEFT JOIN `kb_category`). `shared` is
+    true for a shared (platform) row.
 
     """
 
     id: int
-    tenant_id: str | None
+    shared: bool
+    """
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
+    """
     category_id: int | None
     stage_key: str
     label: str
@@ -3624,9 +3627,9 @@ class KbScope(BaseModel):
     """
 
     id: int
-    tenant_id: str | None
+    shared: bool
     """
-    Owning tenant; null for an FRT-wide scope.
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
     business_unit: str | None
     """
@@ -3916,9 +3919,9 @@ class Status14(StrEnum):
 
 class KbCategory(BaseModel):
     id: int
-    tenant_id: str | None
+    shared: bool
     """
-    Null for a SHARED (platform-seeded) row; otherwise the owning tenant.
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
     slug: str
     """
@@ -4028,9 +4031,9 @@ class QuarantineReason(StrEnum):
 
 class KbTableQuarantined(BaseModel):
     id: int
-    tenant_id: str
+    shared: bool
     """
-    Owning tenant (may be an ancestor of the caller's tenant).
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
     section_id: int | None
     table_key: str
@@ -4082,14 +4085,16 @@ class KbShorthandSource(StrEnum):
 
 class KbShorthandRow(BaseModel):
     """
-    One `kb_shorthand` row as the store returns it (`_COLUMNS`). `tenant_id`
-    null = the SHARED seed dictionary; a concrete value is the caller's own
-    tenant row (echoed as-is).
+    One `kb_shorthand` row as the store returns it (`_COLUMNS`), with
+    `tenant_id` projected to `shared` (true = the SHARED seed dictionary).
 
     """
 
     id: int
-    tenant_id: str | None
+    shared: bool
+    """
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
+    """
     term: str
     """
     Trimmed, lower-cased.
@@ -4118,7 +4123,7 @@ class KbShorthandItem(KbShorthandRow):
 
     shared: bool
     """
-    True for a shared seed row (`tenant_id` null) — read-only here; PATCH answers 409.
+    True for a shared seed row — read-only here; PATCH answers 409.
     """
 
 
@@ -4453,11 +4458,14 @@ class KbSourceConfig(BaseModel):
 
 class KbSource(BaseModel):
     """
-    One `kb_source` row (`_SOURCE_COLS`). Echoes the caller's `tenant_id`.
+    One `kb_source` row (`_SOURCE_COLS`); `shared` is always false (sources are tenant-owned).
     """
 
     id: int
-    tenant_id: str
+    shared: bool
+    """
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
+    """
     name: str
     kind: KbSourceKind
     config: KbSourceConfig
@@ -4512,12 +4520,15 @@ class Error1(BaseModel):
 
 class KbSourceSyncRun(BaseModel):
     """
-    One `kb_sync_run` row (`_RUN_COLS`). Echoes the caller's `tenant_id`.
+    One `kb_sync_run` row (`_RUN_COLS`); `shared` is always false.
     """
 
     id: int
     source_id: int
-    tenant_id: str
+    shared: bool
+    """
+    True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
+    """
     status: Status18
     trigger: Trigger
     workflow_id: str

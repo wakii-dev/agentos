@@ -220,8 +220,11 @@ def update_manual(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     unknown = set(changes) - set(EDITABLE)
     if unknown:
         raise ValueError(f"Trường không cho phép sửa: {sorted(unknown)}")
+    # The row's OWN category chain, strict (TD-0710): the tolerant tenant-wide floor
+    # would judge a category step by the floor's role — or, with no floor, see "not
+    # pending" and publish the edit of a row still waiting for approval.
     stage = faq_approval.assert_may_edit(
-        faq_approval.load_chain(conn, tenant_id), row, roles)
+        faq_approval.chain_for_row(conn, tenant_id, row), row, roles)
     patch = {k: v for k, v in changes.items() if v is not None}
     if not patch:
         return row
@@ -305,9 +308,10 @@ def _assert_cleared_chain(conn: Any, tenant_id: str, row: dict[str, Any]) -> Non
     * never released (``published_at IS NULL``) — e.g. a row a stage REJECTED, whose
       status is no longer "pending" ⇒ re-submit and let the chain decide again.
 
-    A tenant with no chain keeps the historical behaviour untouched.
+    A tenant with no chain keeps the historical behaviour untouched. The chain is the
+    row's OWN category chain (``chain_for_row``), the same one every verdict uses.
     """
-    chain = faq_approval.load_chain(conn, tenant_id)
+    chain = faq_approval.chain_for_row(conn, tenant_id, row)
     if not chain:
         return
     stage = faq_approval.pending_stage(chain, row)
@@ -403,6 +407,10 @@ def acknowledge(conn: Any, tenant_id: str, faq_id: int, *, actor: str) -> dict[s
     The answer is re-verified against the CURRENT source text first — confirming a row
     whose figures no longer exist in the (changed) document is exactly what the flag is
     there to prevent.
+
+    It clears the flag and NOTHING else: the status is left as it is (TD-0710). Writing
+    ``published`` here made acknowledge a second way back into T1 for a retracted row,
+    skipping the source-live and rival checks that :func:`restore` runs.
     """
     row = faq_store.get_faq(conn, tenant_id, faq_id)
     if row is None:
@@ -423,7 +431,7 @@ def acknowledge(conn: Any, tenant_id: str, faq_id: int, *, actor: str) -> dict[s
                 section_hash = section.get("content_hash")
     faq_store.update_faq(conn, tenant_id, faq_id, needs_review=False,
                          needs_review_reason=None, source_content_hash=section_hash,
-                         review_note=None, status="published", edited_by=actor,
+                         review_note=None, edited_by=actor,
                          touch_edited_at=True)
     faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
                        decision=gate.DECISION_RESTORED, subject_id=int(faq_id),

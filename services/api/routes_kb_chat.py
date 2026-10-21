@@ -41,13 +41,14 @@ from ._kb_chat_contract import (
 from ._intent_chat import parse_intent_label, portal_turn
 from ._kb_db import kb_connection
 from ._kb_turn_conn import kb_turn_connection
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 from .rate_limit_redis import quota_guard
 from services.runtime.knowledge import metrics as kb_metrics
 
 logger = logging.getLogger("agentos.api.routes_kb_chat")
 
-router = APIRouter(tags=["kb-chat"])
+router = APIRouter(tags=["kb-chat"], default_response_class=KbJSONResponse)
 
 MAX_QUESTION_CHARS = 2000
 

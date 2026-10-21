@@ -41,9 +41,11 @@ from .tenant_config_store import get_value, set_value
 
 logger = logging.getLogger("agentos.runtime.kb_settings_store")
 
-#: Rerank backends an admin may pick. ``mock`` (deterministic bench proxy) is a CI/bench
-#: value, never a production choice, so it stays env-only.
-RERANK_ADMIN_BACKENDS = ("off", "vllm")
+#: Rerank backends an admin may pick = ``knowledge.rerank.RERANK_BACKENDS`` minus
+#: ``mock`` (deterministic bench proxy: a CI/bench value, never a production choice, so
+#: it stays env-only). Kept literal to avoid importing the retrieval package here; the
+#: equality is pinned by ``test_kb_rerank.py`` so the two cannot drift.
+RERANK_ADMIN_BACKENDS = ("off", "vllm", "tei")
 #: A model id as vLLM/HF spell it (``BAAI/bge-reranker-v2-m3``); empty = server default.
 _MODEL_ID_PATTERN = r"[A-Za-z0-9._:/@-]*"
 

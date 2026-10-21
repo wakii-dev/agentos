@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-21** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
+> Cập nhật lần cuối: **2026-10-22** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -166,6 +166,8 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-22 | **KB v2→v3 S5**: review T-22 3 vòng (0 P0, 0 P1 mở; TD-0708/TD-0710 xong: bỏ `tenant_id` khỏi response KB, chuỗi duyệt FAQ theo danh mục, four-eyes); ledger TD-0714…0730; MR vào `ci` (T-24/T-25 chờ B) | `kb-v2-port-stage-5-done.md` |
+| 2026-10-22 | **KB v2→v3 S4 (kind, H100)**: T-20 ETL local đạt (dry-run PASS → ghi → chạy lại 0 dòng → verify 69/69), v2 kind đã `docker stop`; T-21 golden **chưa đạt** sàn v2 (strict 0.913/0.921 vs 0.960/0.970) — gốc chính: cổng bằng chứng `decision` từ chối câu trả lời được (TD-0716, B quyết); guard R-7 PASS, leaks 0, tool_calc 1.0; T-19 bỏ qua (chưa có endpoint, TD-0704). Reranker local = TEI host vì key Marketplace bị 403 (TD-0715) | `kb-v2-port-stage-4-done.md` |
 | 2026-10-21 | **KB v2→v3 chuẩn bị S4**: lane `kb_admin` + `make e2e-kb-admin`; user `hr.operator/lead/approver` cho realm local; reranker tạm qua FPT AI Marketplace (TD-0709, key ở secret.yaml gitignore); script `scripts/kb-v2-port-s4.sh` | `kb-v2-port-s4-prep.md` |
 | 2026-10-21 | **KB v2→v3 S3 xong**: 69 thao tác KB vào OpenAPI + test phủ route; màn cài đặt "Kho văn bản" (DB là nguồn chính, đã nối runtime) + tenant cha; KbAdmin 11 tab + KbChat; 23 cổng eval. Cổng: 7633 pass, 5 đỏ có sẵn trên base; 1 regression (quét TLS nhận nhầm PyMuPDF) đã sửa ở tầng scanner. Reranker tạm dùng FPT AI Marketplace như v2 (TD-0709) | `kb-v2-port-stage-3-done.md` |
 | 2026-10-21 | **KB ETL qua `etl_id_map`** (T-9b, ADR-0069 §4): id v3 mới hoặc nhận theo khoá tự nhiên, lượt sau tra map, viết lại mọi khoá ngoại kể cả trích dẫn trong chat; watermark từng thực thể; `pham_vi`→`admin_area`. 115 test | `kb-v2-port-t9b.md` |

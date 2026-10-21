@@ -52,11 +52,12 @@ from . import (
     routes_kb_sources,
     routes_kb_worklist,
 )
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_admin")
 
-router = APIRouter(tags=["kb-admin"])
+router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
 router.include_router(routes_kb_sources.router)
 router.include_router(routes_kb_ocr.router)
 router.include_router(routes_kb_shorthand.router)

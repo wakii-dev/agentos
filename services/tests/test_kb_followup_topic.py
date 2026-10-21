@@ -354,6 +354,95 @@ def test_a_legacy_citation_without_a_section_binds_by_document():
     assert found.holds(_hit(DOC_B, score=0.5, text=B_TEXT)) is False
 
 
+# ── kb-v2-port S4 (T-21 smoke) · R-4 reads the pool's RELEVANCE, not RRF ────
+#
+# The probe conversation: turn 1 cites the leave policy AND a multi-topic Q&A
+# workbook; much later the employee asks about maternity, which only a THIRD
+# document answers. The workbook lands in every pool (it has a row for everything)
+# and RRF scores are flat, so under RRF the thread "bound" every later turn to the
+# workbook and dropped the maternity document. The rerank tier's score — the
+# number the pool is already ORDERED by — says the workbook rows are irrelevant.
+
+DOC_LEAVE, DOC_SHEET, DOC_BHXH = 1, 116, 109
+_RR = "semantic_rerank_score"
+SHEET_ROW = ("### DS bo Q&A · Lương - Ngày nhận lương? - CÂU HỎI: ngày mấy nhận "
+             "lương? - TRẢ LỜI: Công ty chi trả lương vào ngày 15 hàng tháng.")
+BHXH_TEXT = ("TS mẹ · Ngày nghỉ chế độ sinh con: lao động nữ được nghỉ chế độ thai "
+             "sản 6 tháng khi sinh con.")
+
+
+def _rr(hit: dict, rerank: float) -> dict:
+    return {**hit, _RR: rerank}
+
+
+def _probe_rows(final_question: str) -> list[dict]:
+    return [_asked("Nghỉ phép năm được mấy ngày?"), _answered([DOC_LEAVE, DOC_SHEET]),
+            _asked("ngày mấy nhận lương em?"), _answered([DOC_SHEET]),
+            _asked(final_question)]
+
+
+def test_a_catch_all_workbook_does_not_capture_an_unrelated_later_turn():
+    """Red-when-reverted (``binds`` on RRF): the T-21 smoke chain, turn 1 → 11.
+
+    The workbook out-scores the maternity document under RRF (0.0325 vs 0.0310),
+    so RRF-``binds`` narrows the pool to the workbook and the only passage that
+    answers is gone. On the rerank score the workbook row is irrelevant (0.02 vs
+    0.91): the thread has moved on and the maternity document must stay."""
+    question = "chế độ nghỉ thai sản?"
+    turn = _Turn(_probe_rows(question), question)
+    pool = [_rr(_hit(DOC_BHXH, score=0.0310, text=BHXH_TEXT, chunk_id=1262), 0.91),
+            _rr(_hit(DOC_SHEET, score=0.0325, text=SHEET_ROW, chunk_id=1593), 0.02),
+            _rr(_hit(DOC_SHEET, score=0.0300, text=SHEET_ROW, chunk_id=1595), 0.01)]
+
+    got = admit.candidates(turn, pool)
+
+    assert got.reason is None
+    assert got.hits[0]["document_id"] == DOC_BHXH
+    assert DOC_BHXH in {h["document_id"] for h in got.hits}
+
+
+def test_a_self_contained_question_is_confirmed_by_the_ranked_best_passage():
+    """Red-when-reverted (``pool_confirms_topic`` on RRF): "làm sao xin nghỉ phép".
+
+    The anchor's document is not in the pool, so R-4 asks whether the pool's BEST
+    passage is on the question's topic. RRF's maximum is a passage that misses a
+    topic word; the passage the pool ranks first (rerank 0.98) covers it. Judging
+    by RRF refused a question the pool answers (``followup_off_topic``)."""
+    question = "làm sao xin nghỉ phép"
+    turn = _Turn(_probe_rows(question), question)
+    covers = "Điều 5. Muốn xin nghỉ phép, nhân viên làm đơn trên hệ thống."
+    misses = "Trình tự đăng ký nghỉ phép: gửi quản lý trực tiếp duyệt."
+    pool = [_rr(_hit(280, score=0.0275, text=covers, chunk_id=3958), 0.98),
+            _rr(_hit(280, score=0.0300, text=misses, chunk_id=3962), 0.91)]
+
+    got = admit.candidates(turn, pool)
+
+    assert got.reason is None
+    assert [h["chunk_id"] for h in got.hits] == [3958, 3962]
+
+
+def test_the_lookalike_pair_still_binds_when_the_reranker_scores_both_close():
+    """#16 is unchanged on the rerank scale: two look-alike policies the reranker
+    scores close together still leave the thread's document competitive."""
+    found = followup.Anchor(frozenset({DOC_A}))
+    pool = [_rr(_hit(DOC_B, score=0.0170, text=B_TEXT), 0.80),
+            _rr(_hit(DOC_A, score=0.0164, text=A_TEXT), 0.72)]
+
+    assert followup.binds(pool, found) is True
+    assert {h["document_id"] for h in followup.restrict_to(pool, found)} == {DOC_A}
+
+
+def test_relevance_never_mixes_the_rerank_and_rrf_scales():
+    """All-or-nothing: tier off/degraded (no key) or a passage appended after the
+    rerank cut ⇒ RRF for every candidate, byte-identical to v2 ``a51e47ba``."""
+    ranked = _rr(_hit(DOC_A, score=0.0164, text=A_TEXT), 0.9)
+    appended = _hit(DOC_B, score=0.0170, text=B_TEXT)
+
+    assert followup.relevance([ranked, _rr(appended, 0.1)]) == [0.9, 0.1]
+    assert followup.relevance([ranked, appended]) == [0.0164, 0.0170]
+    assert followup.relevance([]) == []
+
+
 # ── R-9 · one question, one outcome ──────────────────────────────────────────
 
 

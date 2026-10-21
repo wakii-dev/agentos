@@ -129,6 +129,8 @@ from .kb_governance_wave4 import apply_postgres as _apply_kb_governance_wave4_po
 from .kb_faq_delete_wave4 import apply_postgres as _apply_kb_faq_delete_wave4_postgres
 from .kb_shorthand_group import apply_postgres as _apply_kb_shorthand_group_postgres
 from .kb_category_wave4 import apply_postgres as _apply_kb_category_wave4_postgres
+from .kb_chunk_status import apply_postgres as _apply_kb_chunk_status_postgres
+from .kb_retire_status import apply_postgres as _apply_kb_retire_status_postgres
 # Post-migrate schema canary (split out for the 500-LOC budget; re-exported so ``apply``
 # resolves it through THIS namespace and tests can monkeypatch it).
 from ._schema_assert import (  # noqa: F401  (package surface)
@@ -451,3 +453,7 @@ def _apply_all(conn) -> None:
     _apply_kb_shorthand_group_postgres(conn)
     #   * kb_category_wave4 — kb_category_suggestion (HITL verdict counter).
     _apply_kb_category_wave4_postgres(conn)
+    #   * kb_chunk_status — kb_chunk.status soft-retire (AD-S4-3, ETL --retire-missing).
+    _apply_kb_chunk_status_postgres(conn)
+    #   * kb_retire_status — status soft-retire on section/audience/intent/conflict (AD-S4-5).
+    _apply_kb_retire_status_postgres(conn)

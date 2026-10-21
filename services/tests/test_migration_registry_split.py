@@ -119,6 +119,8 @@ _EXPECTED_APPLY_ORDER = [
     "_apply_kb_faq_delete_wave4_postgres",
     "_apply_kb_shorthand_group_postgres",
     "_apply_kb_category_wave4_postgres",
+    "_apply_kb_chunk_status_postgres",
+    "_apply_kb_retire_status_postgres",
 ]
 
 # Names the rest of the codebase imports from the package (runtime bootstrap,

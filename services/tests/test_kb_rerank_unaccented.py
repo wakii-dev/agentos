@@ -115,7 +115,17 @@ def _fold_count(mode: str) -> float:
 
 
 class TestThePayloadSentToTheReranker:
-    """R-6: fold both sides for an unaccented question, nothing otherwise."""
+    """R-6: fold both sides for an unaccented question, nothing otherwise.
+
+    The query is redacted before the fold (T-22, ``rerank._redacted``); that step is
+    pinned in ``test_kb_rerank.py::TestTheQueryLeavesRedacted``. Here it is the
+    identity, so a title-case question ("Nghỉ Phép Năm", which the name heuristic
+    masks) still exercises the FOLD rule it was written for.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _identity_redaction(self, monkeypatch):
+        monkeypatch.setattr(rerank, "_redacted", lambda text: text)
 
     def test_an_unaccented_question_is_sent_folded_with_its_passages(
             self, monkeypatch):

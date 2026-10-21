@@ -1,11 +1,13 @@
-"""Wire to the self-hosted KB model endpoints (vLLM rerank + embeddings, card #2).
+"""Wire to the self-hosted KB model endpoints (vLLM/TEI rerank + embeddings, card #2).
 
 Ported from v2 ``frt-aix-bo`` @ ``a51e47ba`` (``knowledge/rerank_adapters.py``, incl.
 the Bearer-key fix ``1da8cd3f``) by spec ``kb-v2-port`` T-8 (R-5, R-6).
 :mod:`services.runtime.knowledge.rerank` owns the tier (backend choice, budget,
 failure policy); :mod:`services.runtime.knowledge.embedding` owns the embedding
 backend. This module owns only the **wire**: one transport
-(:func:`post_model_json`) and the vLLM rerank adapter.
+(:func:`post_model_json`) and the two rerank adapters — vLLM (card #2, CI/prod) and HF
+text-embeddings-inference (``tei``, the kind/CPU lane on the dev machine; restored from
+v2 by kb-v2-port S4 because the Marketplace key has no rerank entitlement on kind).
 
 **Transport — the canonical HTTP gateway, not a second client.** Every POST goes
 through :func:`services.runtime.tools.http_gateway.fetch` (rules §13.1.3): the host
@@ -33,11 +35,20 @@ Wire contract (Context7 ``/vllm-project/vllm``, *pooling_models/scoring*, re-che
 BY SCORE — ``index`` is the only safe way back to the caller's order. Only
 ``query``/``documents`` (+ ``model`` when configured) are sent: every optional knob is
 version-dependent and a server that rejects one fails the whole request.
+
+TEI wire (v2 contract, re-checked against the live ``cpu-arm64-1.9`` container
+2026-10-21): ``POST {base}/rerank`` request ``{query, texts: [str], raw_scores: false,
+truncate: true, truncation_direction: "right"}``; response a BARE array
+``[{index, score}]`` sorted by score. ``truncate`` is sent because TEI answers 413
+instead of truncating when a pair exceeds ``max_input_length`` (512 for
+``bge-reranker-base``) — a char cap is not a token cap. No ``model`` (TEI serves the
+one ``--model-id`` it was started with) and no Bearer key (a host-local server).
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Coroutine
@@ -187,13 +198,17 @@ def post_model_json(url: str, payload: dict[str, Any], *, timeout_s: float,
     raise AssertionError("unreachable")  # pragma: no cover - loop always returns/raises
 
 
-def _scores_by_index(rows: Any, *, count: int) -> list[float]:
-    """Map ``[{index, relevance_score}, …]`` back onto the caller's input order.
+def _scores_by_index(rows: Any, *, count: int,
+                     score_field: str = "relevance_score") -> list[float]:
+    """Map ``[{index, <score_field>}, …]`` back onto the caller's input order.
+
+    ``score_field`` is ``relevance_score`` (vLLM) or ``score`` (TEI).
 
     Fails loud (:class:`RerankWireError`) on a body that is not a list of objects,
-    an index outside the request, a non-numeric score, or a MISSING score for any
-    input passage — a hole would otherwise be silently filled and bury a passage the
-    reranker simply did not report."""
+    an index outside the request, a non-numeric or non-finite score (``json`` parses
+    ``NaN``; a NaN poisons the sort), an index reported twice, or a MISSING score for
+    any input passage — a hole would otherwise be silently filled and bury a passage
+    the reranker simply did not report."""
     if not isinstance(rows, list):
         raise RerankWireError(f"expected a list of results, got {type(rows).__name__}")
     out: list[float | None] = [None] * count
@@ -202,11 +217,15 @@ def _scores_by_index(rows: Any, *, count: int) -> list[float]:
             raise RerankWireError(f"result is not an object: {type(row).__name__}")
         try:
             idx = int(row["index"])
-            score = float(row["relevance_score"])
+            score = float(row[score_field])
         except (KeyError, TypeError, ValueError) as exc:
-            raise RerankWireError(f"result missing index/relevance_score: {exc}") from exc
+            raise RerankWireError(f"result missing index/{score_field}: {exc}") from exc
         if not 0 <= idx < count:
             raise RerankWireError(f"result index {idx} outside the {count} sent")
+        if not math.isfinite(score):
+            raise RerankWireError(f"non-finite score for passage {idx}: {score}")
+        if out[idx] is not None:
+            raise RerankWireError(f"passage {idx} scored twice")
         out[idx] = score
     missing = [i for i, v in enumerate(out) if v is None]
     if missing:
@@ -240,9 +259,33 @@ class VllmRerankProvider:
         return _scores_by_index(data.get("results"), count=len(passages))
 
 
+class TeiRerankProvider:
+    """HF text-embeddings-inference ``POST {base}/rerank`` — kind/CPU lane (v2 parity)."""
+
+    backend = "tei"
+
+    def __init__(self, base_url: str, model: str, timeout_s: float):
+        self.base_url = base_url.rstrip("/")
+        # TEI serves exactly one model, chosen by its own ``--model-id`` flag; the
+        # configured value is recorded for the metric/log, never sent on the wire.
+        self.model_id = model or "tei-served-model"
+        self._timeout_s = timeout_s
+
+    def __repr__(self) -> str:
+        return f"TeiRerankProvider(base_url={self.base_url!r}, model={self.model_id!r})"
+
+    def score(self, query: str, passages: list[str]) -> list[float]:
+        payload = {"query": query, "texts": passages, "raw_scores": False,
+                   "truncate": True, "truncation_direction": "right"}
+        data = post_model_json(f"{self.base_url}/rerank", payload,
+                               timeout_s=self._timeout_s,
+                               cap_bytes=RERANK_RESPONSE_CAP_BYTES, attempts=2)
+        return _scores_by_index(data, count=len(passages), score_field="score")
+
+
 def http_rerank_provider(backend: str, *, base_url: str, model: str,
                          timeout_s: float | None = None):
-    """Build the HTTP provider for ``backend`` (``vllm``).
+    """Build the HTTP provider for ``backend`` (``vllm`` | ``tei``).
 
     Raises :class:`services.runtime.knowledge.rerank.RerankConfigError` when the
     endpoint is not configured: there is **no localhost default** for a rerank backend
@@ -257,17 +300,20 @@ def http_rerank_provider(backend: str, *, base_url: str, model: str,
 
     from .rerank import RerankConfigError
 
-    if backend != "vllm":
+    if backend not in ("vllm", "tei"):
         raise RerankConfigError(f"no HTTP rerank adapter for backend={backend!r}")
     if not base_url:
         raise RerankConfigError(
             f"rerank backend={backend!r} requires AGENTOS_RERANK_BASE_URL "
             "(no localhost default — set the endpoint or use backend=off)")
-    return VllmRerankProvider(base_url=base_url, model=model,
-                              timeout_s=(float(effective("kb.rerank.timeout_s"))
-                                         if timeout_s is None else float(timeout_s)),
+    budget = float(effective("kb.rerank.timeout_s")) if timeout_s is None else float(timeout_s)
+    if backend == "tei":
+        # Host-local server: the Bearer key (a Marketplace credential) is never sent.
+        return TeiRerankProvider(base_url=base_url, model=model, timeout_s=budget)
+    return VllmRerankProvider(base_url=base_url, model=model, timeout_s=budget,
                               api_key=get_rerank_api_key())
 
 
 __all__ = ["ENDPOINT_FAULTS", "ModelEndpointError", "RerankWireError",
-           "VllmRerankProvider", "http_rerank_provider", "post_model_json"]
+           "TeiRerankProvider", "VllmRerankProvider", "http_rerank_provider",
+           "post_model_json"]

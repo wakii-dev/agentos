@@ -25,13 +25,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ._chat_dispatch import remember_run, start_confirmed_plan
 from ._intent_chat import ROUTE_PERMISSION
+from ._kb_response import KbJSONResponse
 from .auth import Principal, bearer, require_permission, tenant_of
 from .rate_limit_redis import quota_guard
 from .routes_chat_gateway import (
     MAX_ID_CHARS, MAX_IDEMPOTENCY_CHARS, ConfirmMessage, _prepare_confirm, _problem,
 )
 
-router = APIRouter(tags=["kb-chat"])
+router = APIRouter(tags=["kb-chat"], default_response_class=KbJSONResponse)
 
 #: Portal path of a run's result page.
 RUN_PATH = "/runs/{run_id}"

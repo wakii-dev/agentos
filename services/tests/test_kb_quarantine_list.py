@@ -180,5 +180,7 @@ def test_scoped_to_visible_tenants(client):
                       headers=_hdr(ADMIN)).json()
     theirs = client.get("/kb/tables?status=quarantined&limit=200",
                         headers=_hdr(OTHER_ADMIN)).json()
-    assert {r["tenant_id"] for r in mine["items"]} == {TENANT}
-    assert {r["tenant_id"] for r in theirs["items"]} == {OTHER_TENANT}
+    # R-21: no tenant_id on the wire — the seeded table_key prefix names the owner.
+    assert {r["table_key"].split("_")[0] for r in mine["items"]} == {"fpt"}
+    assert {r["table_key"].split("_")[0] for r in theirs["items"]} == {"lc"}
+    assert not any(r["shared"] for r in mine["items"] + theirs["items"])

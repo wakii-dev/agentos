@@ -57,6 +57,7 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 from . import faq_store
+from .kb_acl_predicates import row_active
 from services.runtime.migrations.kb_harness_hardening import VARIANT_SOURCES
 
 logger = logging.getLogger(__name__)
@@ -153,7 +154,8 @@ def plan(conn: Any, tenant_id: str, faq_id: int) -> VariantPlan:
     with conn.cursor() as cur:
         cur.execute(
             "SELECT text, (embedding IS NOT NULL) AS has_vec FROM kb_faq_variant "
-            "WHERE faq_id = %(faq)s AND tenant_id = %(tenant)s",
+            "WHERE faq_id = %(faq)s AND tenant_id = %(tenant)s "
+            f"  AND {row_active('kb_faq_variant')}",  # an ETL-archived one is re-added
             {"faq": int(faq_id), "tenant": tenant_id})
         stored = {str(r["text"]): bool(r["has_vec"]) for r in cur.fetchall()}
     return VariantPlan(
@@ -186,7 +188,8 @@ def sync_variants(conn: Any, tenant_id: str, faq_id: int) -> dict[str, int]:
             cur.execute(
                 "INSERT INTO kb_faq_variant (tenant_id, faq_id, text, source, embedding) "
                 "VALUES (%(tenant)s, %(faq)s, %(text)s, %(source)s, %(vec)s::vector) "
-                "ON CONFLICT (faq_id, text) DO UPDATE SET embedding = EXCLUDED.embedding",
+                "ON CONFLICT (faq_id, text) DO UPDATE SET embedding = EXCLUDED.embedding, "
+                "    status = 'active'",
                 {"tenant": tenant_id, "faq": int(faq_id), "text": text,
                  "source": SOURCE_PARAPHRASE,
                  "vec": faq_store._vector_literal(faq_store.embed_question(text))})

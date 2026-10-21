@@ -50,6 +50,8 @@ import logging
 import re
 from typing import Any, Sequence
 
+from services.runtime.knowledge.kb_acl_predicates import chunk_servable
+
 from .kb_evidence_admit import REASON_NO_LEXICAL_SUPPORT
 
 logger = logging.getLogger("agentos.runtime.ai.kb_synonym_mining")
@@ -156,7 +158,8 @@ def corpus_window(
             "SELECT c.text, c.document_id FROM kb_chunk c "
             "JOIN kb_document d ON d.id = c.document_id "
             "JOIN kb_collection col ON col.id = d.collection_id "
-            f"WHERE col.tenant_id = %(tenant)s AND d.status = 'ready' {clause} "
+            f"WHERE col.tenant_id = %(tenant)s AND d.status = 'ready' "
+            f"AND {chunk_servable('c')} {clause} "
             "ORDER BY c.document_id, c.ord LIMIT %(limit)s",
             {"tenant": tenant_id, "doc": int(document_id) if document_id else None,
              "limit": CORPUS_CHUNKS},

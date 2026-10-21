@@ -1,6 +1,8 @@
 """Shared SSRF-pinned, byte-bounded HTTP transport with explicit redirect policy."""
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import urljoin
@@ -37,6 +39,53 @@ class HttpFetchResult:
     final_url: str | None = None
 
 
+#: Dedicated resolver threads — NOT the loop's default executor: ``asyncio.run`` (the
+#: sync callers' bridge, e.g. ``rerank_adapters._run_sync``) joins its default executor
+#: on exit, which would wait out a hung ``getaddrinfo`` and undo the budget below. A
+#: queued resolution is cancelled with its awaiting future, so a saturated pool still
+#: fails within the budget instead of piling up.
+_RESOLVER = ThreadPoolExecutor(max_workers=8, thread_name_prefix="http-gw-resolve")
+
+
+def _connect_budget_s(client: Any) -> float | None:
+    """The caller's CONNECT budget, read off the httpx client (``None`` ⇒ unbounded).
+
+    Name resolution belongs to that budget: a plain httpx call resolves inside
+    ``connect`` (httpcore wraps ``connect_tcp`` — getaddrinfo included — in the connect
+    timeout), so pinning the IP ourselves must not silently take it out of the budget."""
+    timeout = getattr(client, "timeout", None)
+    return getattr(timeout, "connect", None)
+
+
+async def _resolve_pinned(client: Any, url: str, *, trusted: bool,
+                          allow_public_http: bool) -> str:
+    """Resolve + vet ``url``'s host OFF the event loop, bounded by the connect budget.
+
+    ``ssrf_check_*`` call blocking ``socket.getaddrinfo``; glibc's stub resolver retries
+    for ~5 s per query across every ``ndots`` search suffix, so a dropped DNS packet
+    stalls it for 20 s+. Run inline it (a) blocks whatever loop awaits ``fetch`` — the
+    API's own loop for an async route — and (b) escapes the caller's timeout. A budget
+    overrun raises ``ApiFetchError`` *from* ``httpx.ConnectTimeout``, so every caller
+    classifies it exactly like the connect timeout plain httpx would have raised."""
+    import httpx
+    from services.runtime.activities.api_fetch import (
+        ApiFetchError, _safe_url, ssrf_check_internal_url, ssrf_check_url,
+    )
+
+    def _check() -> str:
+        if trusted:
+            return ssrf_check_internal_url(url)
+        return ssrf_check_url(url, allow_public_http=allow_public_http)
+
+    budget = _connect_budget_s(client)
+    try:
+        return await asyncio.wait_for(
+            asyncio.get_running_loop().run_in_executor(_RESOLVER, _check), timeout=budget)
+    except TimeoutError:
+        cause = httpx.ConnectTimeout(f"name resolution exceeded the {budget}s connect budget")
+        raise ApiFetchError(f"Lỗi gọi API {_safe_url(url)}: {cause}") from cause
+
+
 async def fetch(
     client: Any, method: str, raw_url: str, *, cap: int,
     policy: HttpFetchPolicy = HttpFetchPolicy(), headers: dict[str, str] | None = None,
@@ -44,9 +93,7 @@ async def fetch(
 ) -> HttpFetchResult:
     """Fetch a URL, validating and re-pinning every redirect hop."""
     import httpx
-    from services.runtime.activities.api_fetch import (
-        ApiFetchError, _safe_url, ssrf_check_internal_url, ssrf_check_url,
-    )
+    from services.runtime.activities.api_fetch import ApiFetchError, _safe_url
 
     current = raw_url
     seen: set[str] = set()
@@ -58,9 +105,8 @@ async def fetch(
         u = httpx.URL(current)
         if policy.allowed_hosts is not None and u.host not in policy.allowed_hosts:
             raise ApiFetchError(f"Host {u.host!r} không nằm trong allowlist.", reason="ssrf")
-        trusted = u.host in policy.trusted_hosts
-        ip = (ssrf_check_internal_url(current) if trusted
-              else ssrf_check_url(current, allow_public_http=policy.redirect == "follow_public"))
+        ip = await _resolve_pinned(client, current, trusted=u.host in policy.trusted_hosts,
+                                   allow_public_http=policy.redirect == "follow_public")
         target = u.copy_with(host=ip)
         hdrs = {**request_headers, "Host": u.host}
         try:

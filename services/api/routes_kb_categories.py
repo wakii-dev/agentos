@@ -31,11 +31,12 @@ from pydantic import BaseModel, Field
 
 from . import _kb_db as kbdb
 from . import _kb_docs_db as kbdocs
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_categories")
 
-router = APIRouter(tags=["kb-admin"])
+router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
 
 
 class CategoryBody(BaseModel):

@@ -54,6 +54,8 @@ import logging
 import sys
 from typing import Any, Sequence
 
+from .kb_acl_predicates import row_active
+
 logger = logging.getLogger(__name__)
 
 #: ``--format`` → the object-key suffixes it selects. DATA: a new document format
@@ -126,7 +128,7 @@ def select_documents(
 
 def _has_scope(conn: Any, document_id: int) -> bool:
     with conn.cursor() as cur:
-        cur.execute("SELECT 1 FROM kb_applicability WHERE subject_kind = 'document' "
+        cur.execute("SELECT 1 FROM kb_applicability WHERE status = 'active' AND subject_kind = 'document' "
                     "AND subject_id = %s LIMIT 1", (int(document_id),))
         return cur.fetchone() is not None
 
@@ -249,9 +251,11 @@ def _payload(conn: Any, row: dict[str, Any]) -> dict[str, Any]:
     document_id = int(row["id"])
     with conn.cursor() as cur:
         cur.execute("SELECT kind, value FROM kb_document_audience "
-                    "WHERE document_id = %s ORDER BY kind, value", (document_id,))
+                    f"WHERE document_id = %s AND {row_active('kb_document_audience')} "
+                    "ORDER BY kind, value", (document_id,))
         audience = [{"kind": r["kind"], "value": r["value"]} for r in cur.fetchall()]
-        cur.execute("SELECT scope_id FROM kb_applicability WHERE subject_kind = 'document' "
+        cur.execute("SELECT scope_id FROM kb_applicability "
+                    "WHERE status = 'active' AND subject_kind = 'document' "
                     "AND subject_id = %s ORDER BY scope_id", (document_id,))
         scope_ids = [int(r["scope_id"]) for r in cur.fetchall()]
     return {

@@ -41,14 +41,15 @@ from . import _kb_db as kbdb
 from . import _kb_faq_db as faqdb
 from . import routes_kb_approval, routes_kb_feedback
 from ._kb_faq_http import (
-    EDIT, READ, chain_forbidden, invalid_transition, not_found,
+    EDIT, READ, chain_conflict, chain_forbidden, invalid_transition, not_found,
     require_faq_edit, unwrap_validation,
 )
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_faq")
 
-router = APIRouter(tags=["kb-faq"])
+router = APIRouter(tags=["kb-faq"], default_response_class=KbJSONResponse)
 # R-9 lives on its own module but under this router: one KB-admin router tree, and
 # `app.py` keeps its single `include_router(routes_kb_faq.router)`.
 router.include_router(routes_kb_feedback.router)
@@ -91,6 +92,32 @@ class RequestChangesBody(BaseModel):
     """
 
     note: str = Field(default="", max_length=1000)
+
+
+def _transition(action: str, p: Principal, faq_id: int, **kwargs) -> dict:
+    """Run one lifecycle transition of :mod:`_kb_faq_db` and shape its failures into
+    the FAQ envelope — the same mapping for every door, like ``routes_kb_approval``.
+
+    ``ChainStateError`` (e.g. ``STAGE_AMBIGUOUS`` from the row's category chain) is a
+    409 with its own code, checked before the generic ``ValueError`` → 422.
+    """
+    from services.runtime.knowledge import faq_approval
+
+    try:
+        with kbdb.kb_connection() as conn:
+            row = getattr(faqdb, action)(conn, tenant_of(p), faq_id,
+                                         actor=p.username, **kwargs)
+    except PermissionError as exc:   # faq_approval.ChainRoleError — stage role/can_edit
+        raise chain_forbidden(exc)
+    except faqdb.TransitionError as exc:
+        raise invalid_transition(exc, status=exc.status)
+    except faq_approval.ChainStateError as exc:
+        raise chain_conflict(exc)
+    except ValueError as exc:
+        raise unwrap_validation(exc)
+    if row is None:
+        raise not_found()
+    return row
 
 
 # ── FAQ reads ────────────────────────────────────────────────────────────────
@@ -205,18 +232,9 @@ async def patch_faq(
                          ("effective_to", body.effective_to)):
             if raw is not None:
                 changes[key] = kbdb.as_date(raw, key)
-        with kbdb.kb_connection() as conn:
-            row = faqdb.update_manual(conn, tenant_of(p), faq_id, actor=p.username,
-                                      roles=p.roles, **changes)
-    except PermissionError as exc:   # faq_approval.ChainRoleError — stage role/can_edit
-        raise chain_forbidden(exc)
-    except faqdb.TransitionError as exc:
-        raise invalid_transition(exc, status=exc.status)
     except ValueError as exc:
         raise unwrap_validation(exc)
-    if row is None:
-        raise not_found()
-    return row
+    return _transition("update_manual", p, faq_id, roles=p.roles, **changes)
 
 
 @router.post("/kb/faq/{faq_id}/request-changes")
@@ -233,17 +251,7 @@ async def request_changes(
     answers 409 ``INVALID_TRANSITION``: the door back for those is ``restore``,
     which re-runs the publish gate.
     """
-    try:
-        with kbdb.kb_connection() as conn:
-            row = faqdb.request_changes(conn, tenant_of(p), faq_id, note=body.note,
-                                        actor=p.username, roles=p.roles)
-    except faqdb.TransitionError as exc:
-        raise invalid_transition(exc, status=exc.status)
-    except ValueError as exc:
-        raise unwrap_validation(exc)
-    if row is None:
-        raise not_found()
-    return row
+    return _transition("request_changes", p, faq_id, note=body.note, roles=p.roles)
 
 
 @router.post("/kb/faq/{faq_id}/paraphrase-suggestions")
@@ -292,12 +300,7 @@ async def retract_faq(
     p: Principal = Depends(require_faq_edit),
 ) -> dict:
     """Pull an FAQ out of T1 (soft — T2 still answers from the source document)."""
-    with kbdb.kb_connection() as conn:
-        row = faqdb.retract(conn, tenant_of(p), faq_id, actor=p.username,
-                            reason=(body.reason if body else ""))
-    if row is None:
-        raise not_found()
-    return row
+    return _transition("retract", p, faq_id, reason=(body.reason if body else ""))
 
 
 @router.post("/kb/faq/{faq_id}/restore")
@@ -310,16 +313,7 @@ async def restore_faq(
     fix submitted after "Yêu cầu chỉnh sửa") enters service through exactly the
     gate checks, so a human approval can never publish ungrounded text.
     """
-    try:
-        with kbdb.kb_connection() as conn:
-            row = faqdb.restore(conn, tenant_of(p), faq_id, actor=p.username)
-    except faqdb.TransitionError as exc:
-        raise invalid_transition(exc, status=exc.status)
-    except ValueError as exc:
-        raise unwrap_validation(exc)
-    if row is None:
-        raise not_found()
-    return row
+    return _transition("restore", p, faq_id)
 
 
 @router.post("/kb/faq/{faq_id}/acknowledge")
@@ -327,16 +321,7 @@ async def acknowledge_faq(
     faq_id: int, p: Principal = Depends(require_faq_edit),
 ) -> dict:
     """Confirm a manual FAQ after its source changed — clears "cần xem lại"."""
-    try:
-        with kbdb.kb_connection() as conn:
-            row = faqdb.acknowledge(conn, tenant_of(p), faq_id, actor=p.username)
-    except faqdb.TransitionError as exc:
-        raise invalid_transition(exc, status=exc.status)
-    except ValueError as exc:
-        raise unwrap_validation(exc)
-    if row is None:
-        raise not_found()
-    return row
+    return _transition("acknowledge", p, faq_id)
 
 
 # ── facts · gate journal · conflicts ────────────────────────────────────────

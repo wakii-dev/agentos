@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .kb_acl_predicates import conflict_live
+
 
 def list_conflicts(conn: Any, tenant_id: str, *, include_resolved: bool = False,
                    limit: int = 100) -> list[dict[str, Any]]:
@@ -28,6 +30,7 @@ def list_conflicts(conn: Any, tenant_id: str, *, include_resolved: bool = False,
             "       c.resolved_at, c.created_at "
             "FROM kb_conflict c LEFT JOIN kb_scope s ON s.id = c.scope_id "
             "WHERE c.tenant_id = %(tenant)s "
+            f"  AND {conflict_live('c')} "
             "  AND (%(all)s OR c.status = 'open') "
             "ORDER BY c.created_at DESC, c.id DESC LIMIT %(limit)s",
             {"tenant": tenant_id, "all": bool(include_resolved),

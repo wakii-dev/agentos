@@ -308,7 +308,7 @@ class TestRoutes:
         assert body["count"] == len(body["shorthand"]) >= len(SHORTHAND)
         assert set(body["statuses"]) == set(store.STATUSES)
         row = next(r for r in body["shorthand"] if r["term"] == "ksk")
-        assert set(row) == {"id", "tenant_id", "term", "expansion", "kind", "status",
+        assert set(row) == {"id", "term", "expansion", "kind", "status",
                             "source", "note", "created_by", "source_document_id",
                             "created_at", "updated_at", "shared"}
         assert row["shared"] is True and row["status"] == "active"

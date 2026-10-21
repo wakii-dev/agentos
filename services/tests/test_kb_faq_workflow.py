@@ -121,7 +121,7 @@ def _release(faq_ids: list[int]) -> None:
             assert faq_store.get_faq(conn, TENANT, faq_id)["status"] == "published"
 
 
-def _stage_client(stage_key: str) -> TestClient:
+def _stage_client(stage_key: str, *, username: str = "") -> TestClient:
     """A client acting as the ROLE of one approval stage.
 
     The HR roles exist in ``auth.VALID_ROLES`` + the realm but have no dev-token seed
@@ -138,7 +138,7 @@ def _stage_client(stage_key: str) -> TestClient:
     assert stage is not None, stage_key
     app_ = FastAPI()
     app_.include_router(routes_kb_faq.router)
-    principal = Principal(username=f"test.{stage.role}", email="t@local", name="T",
+    principal = Principal(username=username or f"test.{stage.role}", email="t@local", name="T",
                           roles=[stage.role], groups=[stage.role], tenant_id=TENANT)
     app_.dependency_overrides[current_principal] = lambda: principal
     return TestClient(app_, raise_server_exceptions=False)
@@ -293,7 +293,9 @@ def test_the_stage_approval_releases_a_fix_and_clears_the_note(client, seeded):
     client.post(f"/kb/faq/{faq_id}/request-changes", headers=_hdr(EDITOR),
                 json={"note": "ghi rõ số ngày"})
     director = _stage_client("director-release")
-    director.patch(f"/kb/faq/{faq_id}", json={"question": "Phép năm được mấy ngày?"})
+    # Four-eyes (T-22): the fix is written by one holder of the step, released by another.
+    fixer = _stage_client("director-release", username="test.second.director")
+    fixer.patch(f"/kb/faq/{faq_id}", json={"question": "Phép năm được mấy ngày?"})
     res = director.post(f"/kb/approval/documents/{document_id}/approve",
                         json={"stage": "director-release"})
     assert res.status_code == 200, res.text

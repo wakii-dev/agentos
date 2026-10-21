@@ -49,7 +49,7 @@ from typing import Any, Sequence
 
 import yaml
 
-from .kb_golden_synth import run_case, run_retrieval
+from .kb_golden_synth import _embedding_backend, run_case, run_retrieval
 from .kb_golden_synth_guard import AllowGuard, OfflineComplete
 from .kb_golden_synth_pack import (
     DEFAULT_PACK_DIR,
@@ -73,8 +73,35 @@ STATUS_ACTIVE = "active"
 REPORT_NAME = "feedback-regression-scores.json"
 
 
+#: The ONLY embedding backend the tracked baselines were graded under (v2 ran the
+#: lane with ``*_EMBEDDING_BACKEND=mock``). Under a real model the vector leg puts
+#: different chunks in the admitted pool — e.g. an in-scope document that is part
+#: of an open ``kb_conflict`` — so the same corpus scores differently and a
+#: baseline diff would report an ENVIRONMENT change as ``regressed_cases``.
+REQUIRED_EMBEDDING_BACKEND = "mock"
+
+
 class CorpusError(ValueError):
     """The corpus is unusable — a typo must stop the lane, not relax it."""
+
+
+class LaneEnvironmentError(ValueError):
+    """The lane would run under a configuration its baselines were not graded in."""
+
+
+def require_baseline_embedding() -> str:
+    """Fail loud unless the resolved embedding backend is the baselines' one.
+
+    Deterministic-and-free is this lane's contract (module header); a real
+    embedding makes it neither, and silently grading against a mock-made baseline
+    turns an environment difference into a "regression" (S4, 2026-10-22)."""
+    backend = _embedding_backend()
+    if backend != REQUIRED_EMBEDDING_BACKEND:
+        raise LaneEnvironmentError(
+            f"embedding backend is {backend!r}; the feedback lane and its baselines "
+            f"are graded under {REQUIRED_EMBEDDING_BACKEND!r} — set "
+            f"AGENTOS_EMBEDDING_BACKEND={REQUIRED_EMBEDDING_BACKEND}")
+    return backend
 
 
 # ── loading ─────────────────────────────────────────────────────────────────
@@ -209,6 +236,7 @@ def run_lane(conn: Any, *, path: Path | str = CASES_PATH,
              baseline: dict[str, Any] | None = None,
              lane_b: dict[str, Any] | None = None) -> dict[str, Any]:
     """Seed the corpus, run every active case, roll up to the gate metrics."""
+    backend = require_baseline_embedding()  # before seeding embeds anything
     doc = load_corpus(path)
     pack, raw = as_pack(doc, pack_dir=pack_dir)
     seeded = seed(conn, pack)
@@ -238,7 +266,7 @@ def run_lane(conn: Any, *, path: Path | str = CASES_PATH,
     regressed = regressions(cases, baseline)
     return {
         "lane": "feedback_regression", "cases_file": str(path),
-        "pack_dir": str(pack_dir),
+        "pack_dir": str(pack_dir), "embedding_backend": backend,
         "overall": aggregate(cases, regressed, lane_b=lane_b),
         "case_meta": _meta(raw),
         "cases": sorted(cases.values(), key=lambda row: str(row["case"])),

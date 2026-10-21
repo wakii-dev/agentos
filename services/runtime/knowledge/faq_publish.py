@@ -26,6 +26,7 @@ import re
 from typing import Any, Sequence
 
 from . import faq_approval, fact_store, faq_gate as gate, faq_revise, faq_store
+from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
 
@@ -89,10 +90,7 @@ def record_value_conflict(
     a, b = sorted((subject_a, subject_b))
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO kb_conflict (tenant_id, scope_id, attribute, subject_a, "
-            "    subject_b, kind, detail) VALUES (%s, %s, %s, %s, %s, %s, %s) "
-            "ON CONFLICT (tenant_id, attribute, subject_a, subject_b) DO UPDATE "
-            "    SET detail = EXCLUDED.detail, kind = EXCLUDED.kind RETURNING id",
+            UPSERT_CONFLICT,
             (tenant_id, scope_id, attribute[:200], a, b, CONFLICT_KIND_VALUE,
              detail[:500]))
         conflict_id = int(cur.fetchone()["id"])

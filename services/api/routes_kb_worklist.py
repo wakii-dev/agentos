@@ -38,11 +38,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from . import _kb_worklist_db as wl
 from ._kb_chat_contract import cursor_errors, forbid_offset_params
 from ._kb_db import kb_connection
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_worklist")
 
-router = APIRouter(tags=["kb-worklist"])
+router = APIRouter(tags=["kb-worklist"], default_response_class=KbJSONResponse)
 
 
 @router.get("/kb/worklist/counts")

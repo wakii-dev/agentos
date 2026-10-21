@@ -40,6 +40,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Sequence
 
+from .kb_acl_predicates import row_active
+
 logger = logging.getLogger(__name__)
 
 SUBJECT_FAQ = "faq"
@@ -101,7 +103,7 @@ _DOC_SQL = """
     SELECT d.id, d.content, d.status, d.doc_code, d.title,
            d.effective_from, d.effective_to,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id) FROM kb_applicability ap
-             WHERE ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
+             WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
     FROM kb_document d
     JOIN kb_collection c ON c.id = d.collection_id
     WHERE d.id = %(doc)s AND c.tenant_id = %(tenant)s
@@ -352,7 +354,8 @@ def load_sections(conn: Any, tenant_id: str, document_id: int,
     with conn.cursor() as cur:
         cur.execute(
             "SELECT id, ord, section_path, content_hash FROM kb_section "
-            "WHERE document_id = %s AND tenant_id = %s ORDER BY ord",
+            f"WHERE document_id = %s AND tenant_id = %s AND {row_active('kb_section')} "
+            "ORDER BY ord",
             (int(document_id), tenant_id))
         rows = {int(r["ord"]): dict(r) for r in cur.fetchall()}
     out: dict[int, dict[str, Any]] = {}

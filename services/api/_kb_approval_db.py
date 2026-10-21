@@ -208,7 +208,9 @@ def update_stage(conn: Any, tenant_id: str, stage_id: int, *, label: str | None 
               ord_=fields.get("ord"))
     assignments = ", ".join(f"{name} = %s" for name in fields)
     try:
-        with conn.cursor() as cur:
+        # A SAVEPOINT, so a taken ``ord`` leaves the transaction usable for the read
+        # that names the category in the 422 (it used to fail as a 500).
+        with conn.transaction(), conn.cursor() as cur:
             cur.execute(
                 f"UPDATE kb_approval_stage SET {assignments}, updated_at = NOW() "
                 "WHERE id = %s AND tenant_id = %s RETURNING id",

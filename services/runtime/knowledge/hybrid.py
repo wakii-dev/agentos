@@ -14,30 +14,45 @@ batches until ``LIMIT`` is satisfied *after* the filters — without it a select
 ACL filter silently returns fewer than ``top_k`` rows (pgvector ≥ 0.8, verified
 against the pgvector README via Context7, 2026-10-07; cluster runs 0.8.2).
 
-Full-text leg, minimum-should-match rule, query-text normalisation and the
-lexical-support probe all live in :mod:`lexical_leg` — ONE owner for "which of the
-question's words does this passage contain, and is that enough?", documented at
-length there (incl. why a leg's ``LIMIT top_k`` pool cut must not be read as a
-support verdict, TD-0329/TD-0330). This module keeps the vector leg, the fusion and
-the entry point.
+Module layout (TD-0708 — split by cohesion, this module stays the entry point):
 
-Fusion is Reciprocal Rank Fusion with the conventional ``k = 60`` constant:
-``score = Σ 1 / (k + rank)`` over the legs a chunk appears in. Deterministic:
-ties break on ``chunk_id`` ascending, and both legs order deterministically too.
+* :mod:`._hybrid_sql` — the shared filter, the vector/FTS/support/scope statements
+  and the bind builder;
+* :mod:`._hybrid_fuse` — RRF (:data:`RRF_K`), lexical-support ranks, tenant
+  precedence, TD-0330 leg champions, the rerank tail and the ``top_n`` cut (pure);
+* :mod:`lexical_leg` — the full-text leg, minimum-should-match rule, query-text
+  normalisation and the lexical-support probe (ONE owner for "which of the
+  question's words does this passage contain, and is that enough?", incl. why a
+  leg's ``LIMIT top_k`` pool cut must not be read as a support verdict,
+  TD-0329/TD-0330);
+* here — the I/O: running the legs on a connection (or a read replica, R-10),
+  entity/lexical expansion, the support probe, scope attachment and
+  :func:`hybrid_search`.
+
+The private names of the split modules are re-exported below so existing
+``hybrid.<name>`` imports keep working. Patch a function on the module that CALLS it:
+``_run_leg`` / ``_run_search`` / ``_read_replica_configured`` /
+``ENTITY_EXPANSION_ENABLED`` here, ``_rerank_tail`` on :mod:`._hybrid_fuse`.
 """
 from __future__ import annotations
 
 import logging
 from typing import Any, Sequence
 
-from . import lexical_leg, rerank, tenant_scope
-from .kb_acl_predicates import KB_ACL_PREDICATES, KB_CHUNK_FROM
+from . import lexical_leg, tenant_scope
+from ._hybrid_fuse import RRF_K, _fuse
+from ._hybrid_fuse import _row_to_hit, _with_leg_champions  # noqa: F401 — re-export
+from ._hybrid_sql import _FILTERS, _SELECT_COLS  # noqa: F401 — re-export (tests, docs)
+from ._hybrid_sql import (
+    _FTS_SQL,
+    _SCOPE_SQL,
+    _SUPPORT_SQL,
+    _VECTOR_SQL,
+    _params,
+    _vector_literal,
+)
 
 logger = logging.getLogger(__name__)
-
-# Conventional RRF constant (Cormack et al.); pgvector's hybrid-search example uses
-# the same value. Module constant, not config: changing it changes ranking semantics.
-RRF_K = 60
 
 # Entity-aware query expansion (spec kb-entity-layer R-7, T-7) kill-switch. Module
 # constant, NOT config — a property of the retrieval design, flipped in code with a
@@ -49,68 +64,6 @@ ENTITY_EXPANSION_ENABLED = True
 #: (:mod:`lexical_leg`) is part of this module's long-standing public surface.
 fts_query_text = lexical_leg.fts_query_text
 MIN_SHOULD_MATCH = lexical_leg.MIN_SHOULD_MATCH
-
-_SELECT_COLS = (
-    "c.id AS chunk_id, c.document_id, c.text, c.section_path, c.page_from, "
-    "d.doc_code, d.title, d.effective_from, d.effective_to, col.tenant_id"
-)
-
-# Shared, fully static filter predicate (named placeholders only), applied identically
-# to BOTH legs. The visibility part is the ONE ``kb_acl_predicates`` fragment the
-# answer-cache re-check also runs (TD-0314); it binds ``tenants`` — the visible set
-# (ADR-0067), one element for a tenant with no parent (same selectivity as ``=``).
-_FILTERS = f"""{KB_CHUNK_FROM}
-    WHERE {KB_ACL_PREDICATES}
-      AND (%(collection)s::text IS NULL OR col.name = %(collection)s::text)
-"""
-
-_VECTOR_SQL = f"""
-    SELECT {_SELECT_COLS},
-           1 - (c.embedding <=> %(qvec)s::vector) AS leg_score
-    {_FILTERS}
-      AND c.embedding IS NOT NULL
-    ORDER BY c.embedding <=> %(qvec)s::vector, c.id
-    LIMIT %(top_k)s
-"""
-
-# The lexical leg's two statements are BUILT by :mod:`lexical_leg` from the
-# filters above: the leg itself (entity expansion included) and the
-# lexical-support probe that asks the leg's own minimum-should-match rule about a
-# candidate the leg did not rank. One owner for the rule ⇒ filter and probe
-# cannot drift apart.
-_FTS_SQL = lexical_leg.leg_sql(_SELECT_COLS, _FILTERS)
-_SUPPORT_SQL = lexical_leg.probe_sql(_SELECT_COLS, _FILTERS)
-
-#: Applicability scopes of the hit documents. The tenant predicate is the SAME visible
-#: set as ``_FILTERS`` (ADR-0067): a parent document's ``kb_applicability`` rows live
-#: under the PARENT's tenant, so a single-tenant predicate here would return
-#: ``scope_ids=[]`` for every parent hit — and ``kb_scope.resolve_from_candidates``
-#: reads an unlabelled candidate as "no visible scope" ⇒ ``no_evidence``.
-_SCOPE_SQL = """
-    SELECT subject_id, array_agg(scope_id ORDER BY scope_id) AS scope_ids
-    FROM kb_applicability
-    WHERE subject_kind = 'document' AND tenant_id = ANY(%(tenants)s::text[])
-      AND subject_id = ANY(%(doc_ids)s::bigint[])
-    GROUP BY subject_id
-"""
-
-
-def _vector_literal(vector: Sequence[float]) -> str:
-    return "[" + ",".join(str(float(v)) for v in vector) + "]"
-
-
-def _params(
-    *, tenants: Sequence[str], groups: Sequence[str], roles: Sequence[str],
-    scope_ids: Sequence[int] | None, collection_name: str | None, top_k: int,
-) -> dict[str, Any]:
-    return {
-        "tenants": [str(t) for t in tenants],
-        "groups": [str(g) for g in groups or []],
-        "roles": [str(r) for r in roles or []],
-        "scope_ids": [int(s) for s in scope_ids] if scope_ids else None,
-        "collection": collection_name,
-        "top_k": top_k,
-    }
 
 
 def _enable_iterative_scan(conn: Any, tenant_id: str) -> None:
@@ -139,126 +92,14 @@ def _enable_iterative_scan(conn: Any, tenant_id: str) -> None:
         )
 
 
-def _row_to_hit(row: dict[str, Any]) -> dict[str, Any]:
-    eff_from = row.get("effective_from")
-    eff_to = row.get("effective_to")
-    return {
-        "chunk_id": int(row["chunk_id"]),
-        "document_id": int(row["document_id"]),
-        "text": row["text"],
-        "section_path": row.get("section_path") or "",
-        "page_from": row.get("page_from"),
-        "doc_code": row.get("doc_code"),
-        "title": row.get("title") or "",
-        # Which tenant OWNS this passage (ADR-0067): the reader's own tenant or an
-        # ancestor. Additive key — needed by ``tenant_scope.apply_precedence`` and by
-        # any consumer labelling a holding-company source.
-        "tenant_id": row.get("tenant_id") or "",
-        "effective_from": eff_from.isoformat() if eff_from else None,
-        "effective_to": eff_to.isoformat() if eff_to else None,
-        "score": 0.0,
-        "vector_rank": None,
-        "fts_rank": None,
-        "vector_score": None,
-        "fts_score": None,
-        "scope_ids": [],
-    }
-
-
 def _run_leg(conn: Any, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+    """Execute one retrieval statement and return its rows as plain dicts.
+
+    The single place every hybrid statement goes through (both legs, the support
+    probe, the scope lookup) — so a driver error surfaces from one seam."""
     with conn.cursor() as cur:
         cur.execute(sql, params)
         return [dict(r) for r in cur.fetchall()]
-
-
-def _fuse(
-    vector_rows: list[dict[str, Any]], fts_rows: list[dict[str, Any]], *, top_n: int,
-    home_tenant: str = "", visible: Sequence[str] = (),
-    support_rows: Sequence[dict[str, Any]] = (), support_rank: int | None = None,
-    query_text: str = "",
-) -> list[dict[str, Any]]:
-    """Reciprocal Rank Fusion over the two legs (k = :data:`RRF_K`), then, in order:
-
-    1. ``support_rows`` (:func:`_lexical_support_rows`): candidates the lexical leg did
-       not return but which satisfy :data:`lexical_leg.SUPPORTED` get the one constant
-       ``fts_rank = support_rank`` — visible as supported, no invented lexical order;
-    2. D-2 tenant precedence (:func:`tenant_scope.apply_precedence`, ``home_tenant`` /
-       ``visible``) — a no-op with no ancestor in ``visible``;
-    3. leg champions (TD-0330, :func:`_with_leg_champions`);
-    4. the semantic rerank tier (:func:`_rerank_tail`, R-1) — RRF ranks by leg
-       POSITION, so the reranker goes last, after visibility, before the cut (rank 6
-       must be able to reach the top 5); off ⇒ no-op;
-    5. the ``top_n`` cut.
-    """
-    hits: dict[int, dict[str, Any]] = {}
-    for rank, row in enumerate(vector_rows, start=1):
-        hit = hits.setdefault(int(row["chunk_id"]), _row_to_hit(row))
-        hit["vector_rank"] = rank
-        hit["vector_score"] = float(row["leg_score"]) if row.get("leg_score") is not None else None
-        hit["score"] += 1.0 / (RRF_K + rank)
-    for rank, row in enumerate(fts_rows, start=1):
-        hit = hits.setdefault(int(row["chunk_id"]), _row_to_hit(row))
-        hit["fts_rank"] = rank
-        hit["fts_score"] = float(row["leg_score"]) if row.get("leg_score") is not None else None
-        hit["score"] += 1.0 / (RRF_K + rank)
-    if support_rows and support_rank is not None:
-        for row in support_rows:
-            # Never a NEW candidate: the probe is only ever asked about ids a leg
-            # already nominated, and a chunk the lexical leg DID rank keeps its rank.
-            hit = hits.get(int(row["chunk_id"]))
-            if hit is None or hit["fts_rank"] is not None:
-                continue
-            hit["fts_rank"] = support_rank
-            hit["fts_score"] = (float(row["leg_score"])
-                                if row.get("leg_score") is not None else None)
-            hit["score"] += 1.0 / (RRF_K + support_rank)
-    # Equal RRF scores break toward the reader's OWN tenant before chunk_id (D-2);
-    # with a single visible tenant every rank is 0 and the key is unchanged.
-    ordered = sorted(
-        hits.values(),
-        key=lambda h: (-h["score"],
-                       tenant_scope.precedence_rank(h.get("tenant_id"), home_tenant, visible),
-                       h["chunk_id"]),
-    )
-    ordered = tenant_scope.apply_precedence(
-        ordered, home_tenant=home_tenant, visible=visible)
-    ordered = _with_leg_champions(ordered, vector_rows, fts_rows, top_n=top_n)
-    ordered = _rerank_tail(ordered, query_text=query_text)  # R-1, before the cut
-    return ordered[: max(1, int(top_n))]
-
-
-def _with_leg_champions(
-    ordered: list[dict[str, Any]], vector_rows: Sequence[dict[str, Any]],
-    fts_rows: Sequence[dict[str, Any]], *, top_n: int,
-) -> list[dict[str, Any]]:
-    """TD-0330 leg champions on the v2 fusion (kb-v2-port R-4): each leg's rank-1 —
-    which RRF can push past ``top_n`` when the other leg never saw it — takes the slot
-    of the lowest-fused non-champion in the first ``top_n`` (cap and fused order kept;
-    the displaced hit heads the remainder). After precedence (a dropped champion stays
-    dropped), before the rerank tail (which then has the last word on order)."""
-    cap = max(1, int(top_n))
-    present = {h["chunk_id"]: h for h in ordered}
-    champions = {int(leg[0]["chunk_id"]) for leg in (vector_rows, fts_rows) if leg}
-    top, rest = list(ordered[:cap]), list(ordered[cap:])
-    displaced: list[dict[str, Any]] = []
-    for champ in sorted((champions & present.keys()) - {h["chunk_id"] for h in top}):
-        tail = [i for i, h in enumerate(top) if h["chunk_id"] not in champions]
-        if not tail:
-            break
-        displaced.append(top[tail[-1]])
-        top[tail[-1]] = present[champ]
-        rest = [h for h in rest if h["chunk_id"] != champ]
-    if not displaced:
-        return ordered
-    top.sort(key=lambda h: (-h["score"], h["chunk_id"]))
-    displaced.sort(key=lambda h: (-h["score"], h["chunk_id"]))
-    return top + displaced + rest
-
-
-def _rerank_tail(ordered: list[dict[str, Any]], *, query_text: str) -> list[dict[str, Any]]:
-    """The rerank tier (:func:`rerank.rerank_hits`, T-8) — one named step so the order
-    of the fusion pipeline is testable; ``off``/degraded ⇒ ``ordered`` unchanged."""
-    return rerank.rerank_hits(ordered, query_text=query_text)
 
 
 def _attach_scopes(conn: Any, params: dict[str, Any], hits: list[dict[str, Any]]) -> None:
@@ -278,15 +119,24 @@ def _attach_scopes(conn: Any, params: dict[str, Any], hits: list[dict[str, Any]]
 
 def _expansion_qtext(conn: Any, tenant_id: str, query_text: str,
                      lexical_expansion: str = "") -> str:
-    """Terms the LEXICAL leg may ALSO match on (``''`` if none) — ONE bind, ``exp_qtext``.
+    """Terms the LEXICAL leg may ALSO match on — ``''`` when there are none.
 
-    Two sources, never sent to the vector leg or the reranker (those score the question
-    AS ASKED): ENTITY expansion (T-7, :data:`ENTITY_EXPANSION_ENABLED`; alias ⇄
-    canonical + documents a 1–2 hop ``thay_the``/``sua_doi`` walk reaches; inside a
-    SAVEPOINT so a cluster without ``kb_entity`` degrades to base retrieval), and the
-    caller's ``lexical_expansion`` (R-7, :func:`retrieve.lexical_expansion_for`: the
-    dictionary's synonym/shorthand wording). Both only widen a match the FTS statement
-    still filters by ACL/scope/effectivity — recall, never visibility.
+    Two sources, ONE bind (``exp_qtext``), because they are the same kind of thing: a
+    way of matching MORE passages that must never reach the vector leg or the
+    reranker (those two answer "is this passage about the question AS ASKED").
+
+    * ENTITY-aware expansion (T-7), gated by :data:`ENTITY_EXPANSION_ENABLED`: the
+      entities the question names (alias ⇄ canonical) plus the names of documents a
+      1–2 hop ``thay_the``/``sua_doi`` walk reaches. Inside a SAVEPOINT, so a cluster
+      that has NOT applied the entity migration (``kb_entity`` absent) degrades to
+      base retrieval instead of aborting the caller's retrieval transaction.
+    * ``lexical_expansion`` (R-7): the synonym/shorthand wording the dictionary adds,
+      computed by the caller (:func:`retrieve.lexical_expansion_for`) — only it knows
+      the employee's original question. Before R-7 that wording was appended to the
+      QUERY, so it also went into the embedding and the reranker.
+
+    Either source only widens the LEXICAL match the FTS statement still filters by
+    ACL/scope/effectivity — expansion can add recall, never visibility.
     """
     terms: list[str] = []
     if ENTITY_EXPANSION_ENABLED and (query_text or "").strip():
@@ -449,13 +299,20 @@ def hybrid_search(
     The caller owns the connection/transaction and must have set the tenant RLS
     scope. Read-only: nothing here commits.
 
-    ``lexical_expansion`` (R-7) may ADD lexical matches only (:func:`_expansion_qtext`);
-    ``query_text`` stays the question AS ASKED — what the reranker scores and what
-    ``query_vector`` was embedded from.
+    ``lexical_expansion`` (R-7) is extra wording — synonyms/shorthand — that may ADD
+    lexical matches and must NOT influence the vector leg or the reranker; it joins the
+    entity terms in the one ``exp_qtext`` bind (:func:`_expansion_qtext`). ``query_text``
+    stays the question AS ASKED: what the reranker scores, and what ``query_vector``
+    was embedded from.
 
-    R-10: with a read replica configured (``settings.db_read_url``) the read-only legs
-    run on the REPLICA (committed KB content only, :func:`_read_replica_configured`),
-    falling back to ``conn`` if it cannot be opened; without one, on ``conn``.
+    R-10: when a read replica is configured (``settings.db_read_url``) the read-only
+    legs run on a REPLICA connection to spare the primary — safe because retrieval
+    reads only committed KB content (see :func:`_read_replica_configured`), with a
+    fail-safe fall back to ``conn`` if the replica cannot be opened. With no replica
+    configured it runs on ``conn``, byte-identical to pre-R-10.
+
+    Raises ``ValueError`` on an empty ``tenant_id`` (fail-closed: no tenant ⇒ no
+    visible set ⇒ no retrieval).
     """
     if not tenant_id:
         raise ValueError("hybrid_search requires a non-empty tenant_id (fail-closed)")

@@ -203,3 +203,26 @@ def test_ask_does_not_retry_a_non_quota_http_error():
     assert observed["error"]["status"] == 503
     assert "retry_after" not in observed["error"]
     assert slept == [] and len([p for p in seen if p.endswith("/kb/chat")]) == 1
+
+
+def test_an_expired_token_is_refreshed_once_and_the_turn_is_replayed():
+    # kb-v2-port S4: a 10-minute run outlived the realm's access token, and 108 of 275
+    # turns came back "401 Signature has expired" — a harness gap scored as quality.
+    seen: list[str] = []
+    responses = [httpx.Response(401, json={"detail": "invalid token: Signature has expired"}),
+                 httpx.Response(200, content=_DONE_SSE,
+                                headers={"content-type": "text/event-stream"})]
+
+    async def go():
+        async with _client(_chat_server(responses, seen)) as http:
+            client = runner.KbChatClient(http, "https://agentos.test:8443/api", "demo")
+            await client.token("finance.lead")            # cached before the turn
+            return await client.ask("finance.lead", "Phép năm mấy ngày?",
+                                    conversation_id=None)
+
+    with pytest.MonkeyPatch.context() as patch:
+        _record_sleeps(patch, runner)
+        observed = asyncio.run(go())
+
+    assert observed["error"] is None
+    assert [p.rsplit("/", 1)[-1] for p in seen] == ["login", "chat", "login", "chat"]

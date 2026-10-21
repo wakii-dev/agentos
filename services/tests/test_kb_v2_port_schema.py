@@ -119,7 +119,8 @@ def test_kb_steps_registered_in_v2_order():
     body = inspect.getsource(migrations._apply_all)
     order = ["kb_shorthand", "kb_feedback_wave", "kb_quality_wave2", "kb_harness_hardening",
              "kb_table", "kb_intent_folded", "kb_governance_wave3", "kb_governance_wave4",
-             "kb_faq_delete_wave4", "kb_shorthand_group", "kb_category_wave4"]
+             "kb_faq_delete_wave4", "kb_shorthand_group", "kb_category_wave4",
+             "kb_chunk_status", "kb_retire_status"]
     positions = [body.index(f"_apply_{name}_postgres(conn)") for name in order]
     assert positions == sorted(positions), "KB steps must run in the v2 order"
     # AFTER the KB layer, rbac_permissions and tenants they depend on.

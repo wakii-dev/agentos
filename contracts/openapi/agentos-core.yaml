@@ -3658,7 +3658,7 @@ paths:
       description: |
         Requires `kb.admin`. Returns the tenant's own scopes plus FRT-wide scopes
         (`tenant_id` null), ordered by `id`. Archived scopes only when
-        `include_archived=true`. Echoes `tenant_id`.
+        `include_archived=true`. FRT-wide rows carry `shared: true`.
       tags: [kb-documents]
       parameters:
         - name: include_archived
@@ -3684,7 +3684,7 @@ paths:
         the same business unit has its `label`, `aliases`, `source_department_codes`
         overwritten (its `status` is not changed). `label` and `business_unit` are
         trimmed; blank `business_unit` ⇒ null (the whole-tenant scope). Audited as
-        `kb.scope.write`. Responds 200. Echoes `tenant_id`.
+        `kb.scope.write`. Responds 200.
       tags: [kb-documents]
       requestBody:
         required: true
@@ -3718,7 +3718,6 @@ paths:
         `source_department_codes` replace the stored arrays. `status` accepts
         `active` | `archived`. An empty body changes nothing and returns the scope if it
         is visible (including an FRT-wide one). Audited as `kb.scope.write`.
-        Echoes `tenant_id`.
         Errors: 404 `SCOPE_NOT_FOUND`; 422 `VALIDATION_ERROR` (bad status).
       tags: [kb-documents]
       requestBody:
@@ -7259,7 +7258,7 @@ components:
         - updated_at
         - section_path
         - document_id
-        - tenant_id
+        - shared
         - scope_ids
       properties:
         id: { type: integer }
@@ -7283,9 +7282,7 @@ components:
         updated_at: { type: string, format: date-time }
         section_path: { type: [string, 'null'], description: From the LEFT-JOINed section; null when the section is gone. }
         document_id: { type: [integer, 'null'] }
-        tenant_id:
-          type: string
-          description: Owning tenant — always the caller's on this admin read (echoed by the shared projection).
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         scope_ids:
           type: [array, 'null']
           items: { type: integer }
@@ -7459,12 +7456,12 @@ components:
       type: object
       description: |
         D-A2 (`approval_consistency.warnings`): a step whose role cannot pass the
-        `kb.faq.edit` gate, so nobody can decide there. Echoes `tenant_id`
-        (`""` for a shared step).
-      required: [code, tenant_id, stage_key, stage_id, role, pending, message_vi]
+        `kb.faq.edit` gate, so nobody can decide there. `shared` is true for a
+        shared (platform) step.
+      required: [code, shared, stage_key, stage_id, role, pending, message_vi]
       properties:
         code: { type: string, const: APPROVAL_STAGE_UNACTIONABLE }
-        tenant_id: { type: string, description: 'Owning tenant of the stage row; empty string for a shared row.' }
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         stage_key: { type: string }
         stage_id: { type: integer }
         role: { type: string }
@@ -7493,13 +7490,13 @@ components:
       type: object
       description: |
         A configured `kb_approval_stage` row as selected through
-        `approval_chain.STAGE_COLUMNS` (LEFT JOIN `kb_category`). Echoes
-        `tenant_id` (null for a shared row).
-      required: [id, tenant_id, category_id, stage_key, label, role, granularity,
+        `approval_chain.STAGE_COLUMNS` (LEFT JOIN `kb_category`). `shared` is
+        true for a shared (platform) row.
+      required: [id, shared, category_id, stage_key, label, role, granularity,
                  can_edit, ord, status, sod_mode, category_slug, category_label]
       properties:
         id: { type: integer }
-        tenant_id: { type: [string, 'null'] }
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         category_id: { type: [integer, 'null'] }
         stage_key: { type: string }
         label: { type: string }
@@ -7918,10 +7915,10 @@ components:
       description: |
         A `kb_scope` row. Create / patch return the columns below; the list read also
         carries `created_at` / `updated_at`.
-      required: [id, tenant_id, business_unit, label, aliases, source_department_codes, status]
+      required: [id, shared, business_unit, label, aliases, source_department_codes, status]
       properties:
         id: { type: integer }
-        tenant_id: { type: [string, 'null'], description: Owning tenant; null for an FRT-wide scope. }
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         business_unit: { type: [string, 'null'], description: Null = the whole-tenant scope. }
         label: { type: string }
         aliases:
@@ -8211,12 +8208,10 @@ components:
 
     KbCategory:
       type: object
-      required: [id, tenant_id, slug, label, ord, status, owner_contact, owner_department_slug, created_at, updated_at]
+      required: [id, shared, slug, label, ord, status, owner_contact, owner_department_slug, created_at, updated_at]
       properties:
         id: { type: integer }
-        tenant_id:
-          type: [string, 'null']
-          description: Null for a SHARED (platform-seeded) row; otherwise the owning tenant.
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         slug:
           type: string
           description: English ASCII kebab-case identifier.
@@ -8356,12 +8351,10 @@ components:
 
     KbTableQuarantined:
       type: object
-      required: [id, tenant_id, section_id, table_key, title, measure, unit, row_count, status, quarantine_reason, source_hash, created_at, updated_at]
+      required: [id, shared, section_id, table_key, title, measure, unit, row_count, status, quarantine_reason, source_hash, created_at, updated_at]
       properties:
         id: { type: integer }
-        tenant_id:
-          type: string
-          description: Owning tenant (may be an ancestor of the caller's tenant).
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         section_id: { type: [integer, 'null'] }
         table_key: { type: string }
         title: { type: string }
@@ -8403,14 +8396,13 @@ components:
     KbShorthandRow:
       type: object
       description: |
-        One `kb_shorthand` row as the store returns it (`_COLUMNS`). `tenant_id`
-        null = the SHARED seed dictionary; a concrete value is the caller's own
-        tenant row (echoed as-is).
-      required: [id, tenant_id, term, expansion, kind, status, source, note,
+        One `kb_shorthand` row as the store returns it (`_COLUMNS`), with
+        `tenant_id` projected to `shared` (true = the SHARED seed dictionary).
+      required: [id, shared, term, expansion, kind, status, source, note,
         created_by, source_document_id, created_at, updated_at]
       properties:
         id: { type: integer }
-        tenant_id: { type: [string, 'null'] }
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         term: { type: string, description: 'Trimmed, lower-cased.' }
         expansion: { type: string, description: 'Empty for a mined abbreviation proposal.' }
         kind: { $ref: '#/components/schemas/KbShorthandKind' }
@@ -8430,7 +8422,7 @@ components:
           properties:
             shared:
               type: boolean
-              description: True for a shared seed row (`tenant_id` null) — read-only here; PATCH answers 409.
+              description: True for a shared seed row — read-only here; PATCH answers 409.
     KbShorthandList:
       type: object
       required: [shorthand, count, statuses, kinds]
@@ -8656,12 +8648,12 @@ components:
         its own column when set.
     KbSource:
       type: object
-      description: One `kb_source` row (`_SOURCE_COLS`). Echoes the caller's `tenant_id`.
-      required: [id, tenant_id, name, kind, config, credential_ref, schedule, status,
+      description: One `kb_source` row (`_SOURCE_COLS`); `shared` is always false (sources are tenant-owned).
+      required: [id, shared, name, kind, config, credential_ref, schedule, status,
         collection_name, created_by, sync_cursor, last_synced_at, created_at, updated_at]
       properties:
         id: { type: integer }
-        tenant_id: { type: string }
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         name: { type: string }
         kind: { $ref: '#/components/schemas/KbSourceKind' }
         config: { $ref: '#/components/schemas/KbSourceConfig' }
@@ -8676,13 +8668,13 @@ components:
         updated_at: { type: string, format: date-time }
     KbSourceSyncRun:
       type: object
-      description: One `kb_sync_run` row (`_RUN_COLS`). Echoes the caller's `tenant_id`.
-      required: [id, source_id, tenant_id, status, trigger, workflow_id, since_cursor,
+      description: One `kb_sync_run` row (`_RUN_COLS`); `shared` is always false.
+      required: [id, source_id, shared, status, trigger, workflow_id, since_cursor,
         next_cursor, counts, errors, error_code, started_by, started_at, finished_at]
       properties:
         id: { type: integer }
         source_id: { type: integer }
-        tenant_id: { type: string }
+        shared: { type: boolean, description: 'True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).' }
         status:
           type: string
           enum: [running, ok, partial, failed]

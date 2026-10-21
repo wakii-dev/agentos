@@ -73,3 +73,41 @@ def resolve_password(base_url: str, cli_password: str | None,
         f"no password for non-local host {base_url!r}: pass --password, or set "
         f"{PASSWORD_ENV} (preferred — argv is readable via ps). The 'demo' "
         f"default applies to local dev hosts only.")
+
+
+#: Login attempts against the ingress before a run gives up. One 502/503/504 from a
+#: busy local Keycloak used to abort a whole multi-hour golden run (kb-v2-port S4).
+LOGIN_ATTEMPTS = 4
+_RETRYABLE_STATUS = frozenset({502, 503, 504})
+
+
+async def login_with_retry(post, url: str, payload: Mapping[str, str], *,
+                           attempts: int = LOGIN_ATTEMPTS, base_delay_s: float = 1.0,
+                           sleep=None):
+    """``await post(url, json=payload)`` with exponential backoff + jitter on a gateway
+    error or a transport failure; any other status is returned at once (a 401 stays a
+    401). The last failure is re-raised, so a dead endpoint still fails loud."""
+    import asyncio
+    import random
+
+    import httpx
+
+    import logging
+
+    log = logging.getLogger(__name__)
+    sleep = sleep or asyncio.sleep
+    for attempt in range(1, attempts + 1):
+        try:
+            response = await post(url, json=dict(payload))
+        except httpx.TransportError as exc:
+            if attempt == attempts:
+                raise
+            fault = type(exc).__name__
+        else:
+            if response.status_code not in _RETRYABLE_STATUS or attempt == attempts:
+                return response
+            fault = f"HTTP {response.status_code}"
+        # Visible, so a flaky Keycloak shows up; never the payload (it holds a password).
+        log.warning("kb eval login: %s — retry %d/%d", fault, attempt, attempts - 1)
+        await sleep(base_delay_s * 2 ** (attempt - 1) * (1 + random.random()))
+    raise AssertionError("unreachable")  # pragma: no cover

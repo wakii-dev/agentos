@@ -62,6 +62,12 @@ logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 #: Direction of error is safe both ways: too HIGH releases the anchor and the turn
 #: behaves exactly as it does today; too LOW keeps a turn on the thread's document
 #: and the deterministic verifier still has to prove every sentence from it.
+#:
+#: Scale (T-22 pass 3, open): the 0.75 was tuned on RRF. Since S4 :func:`relevance`
+#: feeds it rerank scores when the tier scored every candidate — a wider [0, 1]
+#: (sigmoid) scale, so the same ratio binds LESS often. Not re-tuned: the multiturn
+#: golden must be measured rerank on vs off before the default changes. A backend that
+#: returns raw logits (≤ 0) would never bind; both TEI and vLLM return [0, 1] today.
 ANCHOR_SCORE_RATIO = 0.75
 
 #: R-39 (TD-0589, wave-4 §13.3 fix round 2) — anchoring's unit is the DOCUMENT
@@ -214,6 +220,33 @@ def anchor(turn: Any) -> Anchor | None:
     return found or None
 
 
+def relevance(hits: Sequence[dict[str, Any]]) -> list[float]:
+    """The ONE relevance number per candidate that R-4 compares (kb-v2-port S4).
+
+    The semantic rerank score (:data:`knowledge.rerank.SCORE_KEY`) when the rerank
+    tier scored EVERY candidate, else the fused RRF ``score`` for every candidate.
+    RRF ranks by leg POSITION, so its scores are compressed (0.031 vs 0.0325 for a
+    relevant and an unrelated passage) — the very blindness the rerank tier (R-1)
+    exists to fix, and the pool is already ORDERED by it. Reading RRF here let a
+    multi-subject document that lands somewhere in every pool (a Q&A workbook)
+    look "competitive" for any question, and picked a different "best" passage than
+    the one the pool ranks first (T-21 smoke, handoff ``kb-v2-port-s4-anchor``).
+
+    All-or-nothing on purpose: the two scales are never mixed in one comparison (a
+    widened/pinned passage appended after the cut carries no rerank score). Tier off
+    or degraded ⇒ no rerank key ⇒ RRF, byte-identical to v2 ``a51e47ba``.
+    """
+    from services.runtime.knowledge.rerank import SCORE_KEY
+
+    pool = list(hits or ())
+    try:
+        if pool and all(h.get(SCORE_KEY) is not None for h in pool):
+            return [float(h[SCORE_KEY]) for h in pool]
+        return [float(h.get("score") or 0.0) for h in pool]
+    except (TypeError, ValueError):
+        return [0.0] * len(pool)
+
+
 def binds(hits: Sequence[dict[str, Any]], found: Anchor | None) -> bool:
     """Does the thread still own this turn (R-4)?
 
@@ -221,7 +254,8 @@ def binds(hits: Sequence[dict[str, Any]], found: Anchor | None) -> bool:
     candidate in the pool (:data:`ANCHOR_SCORE_RATIO`) — the employee is still on
     the subject the thread settled, whatever words they used. ``False`` when the
     pool's best evidence has left the anchor behind, which is what a genuine
-    change of subject looks like.
+    change of subject looks like. "Score" is :func:`relevance` (rerank when the
+    tier scored the pool, RRF otherwise).
 
     Pure function of the pool + the anchor: no question text, no word list, no
     model. That is what makes it work identically with the R-29 rewrite on or off
@@ -229,12 +263,10 @@ def binds(hits: Sequence[dict[str, Any]], found: Anchor | None) -> bool:
     """
     if found is None or not hits:
         return False
-    try:
-        best = max(float(h.get("score") or 0.0) for h in hits)
-        mine = max((float(h.get("score") or 0.0) for h in hits if found.holds(h)),
-                   default=0.0)
-    except (TypeError, ValueError):
-        return False
+    pool = list(hits)
+    scores = relevance(pool)
+    best = max(scores, default=0.0)
+    mine = max((s for h, s in zip(pool, scores) if found.holds(h)), default=0.0)
     if best <= 0.0 or mine <= 0.0:
         return False
     return mine >= ANCHOR_SCORE_RATIO * best
@@ -313,7 +345,8 @@ def pool_confirms_topic(
     pool = list(hits or ())
     if not pool:
         return False
-    top = max(pool, key=lambda h: float(h.get("score") or 0.0))
+    scores = relevance(pool)
+    top = pool[scores.index(max(scores))]  # first maximum = the pool's own order
     return covers_topic(str(top.get("text") or ""), terms)
 
 
@@ -398,5 +431,5 @@ def pinned(turn: Any) -> Any | None:
 __all__ = [
     "ANCHOR_SCORE_RATIO", "Anchor", "MIN_ANCHORED_PASSAGES", "anchor",
     "anchor_from_rows", "binds",
-    "pinned", "pinned_question", "pool_confirms_topic", "restrict_to",
+    "pinned", "pinned_question", "pool_confirms_topic", "relevance", "restrict_to",
 ]

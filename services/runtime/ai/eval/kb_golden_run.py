@@ -60,8 +60,8 @@ from urllib.parse import urlparse
 import httpx
 
 from .kb_eval_auth import (
-    LOCAL_DEV_PASSWORD,
-    PASSWORD_ENV,
+    LOCAL_DEV_PASSWORD, PASSWORD_ENV,
+    login_with_retry,
     resolve_password,
     tls_verify_for,
 )
@@ -79,10 +79,9 @@ from .kb_golden_tiers import MODEL_TIERS, model_turns  # noqa: F401 - re-exporte
 
 DEFAULT_BASE = "https://agentos.test:8443/api"
 
-#: Deprecated alias of :data:`kb_eval_auth.LOCAL_DEV_PASSWORD`, kept so
-#: ``kb_load_test`` keeps importing ONE name. No longer an argparse default
-#: (R-11): :func:`kb_eval_auth.resolve_password` refuses to invent one for a
-#: non-local host. Routing ``kb_load_test`` through the same guard is TD-0518.
+#: Deprecated alias of :data:`kb_eval_auth.LOCAL_DEV_PASSWORD` (``kb_load_test`` imports
+#: ONE name). Not an argparse default (R-11): ``resolve_password`` refuses to invent
+#: one for a non-local host; routing ``kb_load_test`` through that guard is TD-0518.
 DEFAULT_PASSWORD = LOCAL_DEV_PASSWORD
 
 #: Cost estimate per generated turn (spec §Context: Haiku ≈ $0.006/câu). Used by
@@ -179,9 +178,9 @@ class KbChatClient:
             cached = self._tokens.get(username)
             if cached:
                 return cached
-            response = await self._client.post(
-                f"{self._base}/auth/login",
-                json={"username": username, "password": self._password})
+            response = await login_with_retry(
+                self._client.post, f"{self._base}/auth/login",
+                {"username": username, "password": self._password})
             response.raise_for_status()
             body = response.json()
             token = body.get("access_token") or body.get("token")
@@ -194,18 +193,19 @@ class KbChatClient:
                   conversation_id: str | None) -> dict[str, Any]:
         """One turn: paced under the per-user quota, retried on a 429.
 
-        Up to :data:`MAX_QUOTA_RETRIES` extra attempts, each waiting what the
-        server asked for (:func:`retry_after_s`). The record returned is the LAST
-        attempt's, so ``latency_s`` stays a server number and does not include the
-        client-side wait; a turn still throttled after the retries keeps its 429
-        error, which is how a run reports "quota", not "quality".
-        """
+        Up to :data:`MAX_QUOTA_RETRIES` extra attempts, each waiting what the server
+        asked for (:func:`retry_after_s`); the LAST attempt's record is returned, so a
+        turn still throttled keeps its 429 ("quota", not "quality"). A 401 drops the
+        cached token and logs in again once: a run outlives one access token."""
         observed: dict[str, Any] = {}
         for attempt in range(MAX_QUOTA_RETRIES + 1):
             await self._pacer.wait(username)
             observed = await self._ask_once(username, message,
                                             conversation_id=conversation_id)
             error = observed.get("error") or {}
+            if error.get("status") == 401 and attempt == 0:
+                self._tokens.pop(username, None)
+                continue
             if error.get("status") != QUOTA_STATUS or attempt == MAX_QUOTA_RETRIES:
                 return observed
             wait_s = float(error.get("retry_after") or QUOTA_RETRY_FALLBACK_S)

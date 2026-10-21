@@ -18,11 +18,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from . import _kb_db as kbdb
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_ocr")
 
-router = APIRouter(tags=["kb-admin"])
+router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
 
 #: ``kb_document.status`` a derivation may be started for. The decision alone is NOT
 #: enough: approving a document that supersedes ITSELF leaves it ``superseded``

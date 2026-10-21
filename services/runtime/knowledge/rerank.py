@@ -1,9 +1,12 @@
 """Semantic rerank tier over the FUSED KB candidate pool (spec kb-quality-wave-2 R-1).
 
 Ported from v2 ``frt-aix-bo`` @ ``a51e47ba`` by spec ``kb-v2-port`` T-8 (R-5). v3
-deltas: env/metric prefix ``agentos_``; config from ``services.api.config_tunables``;
-the TEI backend is dropped (card #2 serves ``BAAI/bge-reranker-v2-m3`` on vLLM,
-ADR-0082); the HTTP wire goes through the canonical gateway (:mod:`rerank_adapters`).
+deltas: env/metric prefix ``agentos_``; config from ``services.api.config_tunables``
+via the KB settings store; the HTTP wire goes through the canonical gateway
+(:mod:`rerank_adapters`). The TEI backend was first dropped (card #2 serves
+``BAAI/bge-reranker-v2-m3`` on vLLM, ADR-0082) and restored by kb-v2-port S4 for v2
+parity: kind's Marketplace key has no rerank entitlement, so the local lane runs TEI
+on the dev machine exactly as v2 local does (``infra/kind/host-reranker.yaml``).
 
 **Why a tier and not a better query.** Reciprocal Rank Fusion scores a candidate
 from its RANK POSITION in each leg, never from how well the passage answers the
@@ -33,9 +36,11 @@ only REORDERS rows the legs already produced and annotates two additive keys.
 ``mock``   deterministic lexical-semantic PROXY, bench/CI only — see
            :class:`MockRerankProvider`; NOT representative of model quality
 ``vllm``   self-hosted vLLM ``POST {base}/rerank`` (Cohere/Jina shape) — card #2
+``tei``    self-hosted HF text-embeddings-inference ``POST {base}/rerank`` — kind/CPU
 =========  ====================================================================
 
-The HTTP shape (``documents`` → ``results[].relevance_score``) lives in
+Both HTTP shapes (vLLM ``documents`` → ``results[].relevance_score``; TEI ``texts`` →
+bare ``[{index, score}]``) live in
 :mod:`rerank_adapters`; this module owns the Protocol, the backend choice, the budget
 and the failure policy. There is deliberately **no external provider**: a reranker outage must
 never silently send company text to an outside API (rules §4.1), so the only
@@ -72,14 +77,14 @@ from .metrics_extra import RERANK_QUERY_FOLD
 logger = logging.getLogger(__name__)
 
 #: Accepted ``AGENTOS_RERANK_BACKEND`` values. Anything else is a mis-deploy.
-RERANK_BACKENDS = ("off", "mock", "vllm")
+RERANK_BACKENDS = ("off", "mock", "vllm", "tei")
 
 #: Why a turn kept the fused order. Closed set = bounded metric label (rules §6.7).
 #:   ``config``   — backend on, endpoint/backend misconfigured (ERROR; mis-deploy)
 #:   ``endpoint`` — transport/HTTP/timeout fault talking to the reranker
 #:   ``shape``    — a 2xx body that does not match the documented contract
 #:   ``empty``    — nothing to score (every candidate passage was blank)
-DEGRADE_REASONS = ("config", "endpoint", "shape", "empty")
+DEGRADE_REASONS = ("config", "endpoint", "shape", "empty", "redaction")
 
 #: Additive hit keys. Deliberately NOT ``rerank_score``/``rerank_rank``: those are
 #: owned by the LEGACY vector-only path (``retrieve._cross_encoder_rerank``, which
@@ -335,6 +340,16 @@ def _passage(hit: dict[str, Any], max_chars: int) -> str:
     return joined[:max_chars]
 
 
+def _redacted(text: str) -> str:
+    """``text`` through the canonical redactor + shared capture policy (the policy the
+    KB turn's ``TurnRedaction`` uses). Raises on any fault — the caller degrades."""
+    from ..ai.gateway import capture_spec_policy
+    from ..ai.redactor import Redactor
+
+    redacted, _map = Redactor().redact(text, capture_spec_policy())
+    return str(redacted)
+
+
 def rerank_hits(
     hits: list[dict[str, Any]], *, query_text: str,
 ) -> list[dict[str, Any]]:
@@ -378,12 +393,24 @@ def rerank_hits(
     if not any(passages):
         _degrade("empty", f"{len(head)} candidates with no text")
         return hits
-    wire_query, wire_passages = _fold_payload_if_unaccented(query_text, passages)
+    try:
+        # §4.6: the user's words leave for the rerank backend only REDACTED (the
+        # backend may be external, TD-0709). Passages are KB documents (B: TD-0709).
+        # Fail-closed: a redaction fault skips rerank — never the raw question.
+        safe_query = _redacted(query_text)
+    except Exception as exc:  # noqa: BLE001 - observed + degraded, never re-raised
+        _degrade("redaction", type(exc).__name__)
+        return hits
+    wire_query, wire_passages = _fold_payload_if_unaccented(safe_query, passages)
     try:
         with measure_rerank(provider.backend):
             scores = provider.score(wire_query, wire_passages)
     except Exception as exc:  # noqa: BLE001 - observed + degraded, never re-raised
-        _degrade("endpoint", f"{type(exc).__name__}: {exc}")
+        from .rerank_adapters import RerankWireError  # lazy: adapters import this module
+
+        # A malformed body is a SHAPE fault (the backend answered), not an outage.
+        reason = "shape" if isinstance(exc, RerankWireError) else "endpoint"
+        _degrade(reason, f"{type(exc).__name__}: {exc}")
         return hits
     if len(scores) != len(head):
         _degrade("shape", f"got {len(scores)} scores for {len(head)} passages")

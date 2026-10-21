@@ -155,3 +155,30 @@ def test_r14_conflict_refusal_prints_the_conflicting_documents_contact(
     assert not _ok(reverted), (
         "with the conflict contact resolved from no basis, the consulted scope's "
         "owner is dropped; the R-14 case must go red")
+
+
+# ── Group 3 — embedding backend pinned to the baselines' (S4, 2026-10-22) ──
+# The S4 run left AGENTOS_EMBEDDING_BACKEND at its ``local`` default; the real
+# vector leg admitted an in-scope document of an open kb_conflict, the conflict
+# gate refused, and two cases "regressed" against mock-made baselines. The lane
+# now refuses to run in an environment its baselines were not graded in.
+
+
+class _UnusableConn:
+    """A connection that fails the test if the lane touches the DB at all."""
+
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"lane touched the DB ({name}) before its env check")
+
+
+def test_lane_refuses_a_non_baseline_embedding_backend(monkeypatch):
+    import pytest
+
+    monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "local")
+    with pytest.raises(lane.LaneEnvironmentError, match="AGENTOS_EMBEDDING_BACKEND=mock"):
+        lane.run_lane(_UnusableConn())
+
+
+def test_lane_env_check_passes_under_mock_and_is_reported(monkeypatch):
+    monkeypatch.setenv("AGENTOS_EMBEDDING_BACKEND", "mock")
+    assert lane.require_baseline_embedding() == lane.REQUIRED_EMBEDDING_BACKEND

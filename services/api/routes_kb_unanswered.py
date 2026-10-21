@@ -49,11 +49,12 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Response
 
 from . import _kb_db as kbdb
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_unanswered")
 
-router = APIRouter(tags=["kb-admin"])
+router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
 
 #: Business timezone for the date filter and the rendered timestamps. The rows are
 #: ``TIMESTAMPTZ`` (UTC); an admin picking "ngày 16/10" means the Vietnamese

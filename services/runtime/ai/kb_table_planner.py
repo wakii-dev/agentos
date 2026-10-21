@@ -43,7 +43,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 import jsonschema
 
@@ -264,7 +264,7 @@ def plan(
     question: str, *, conn: Any = None, tenant_id: str = "",
     scope_ids: Sequence[int] | None = None, table_hint: str = "",
     llm: Any = None, registry: ToolRegistry | None = None,
-    metadata: dict | None = None,
+    metadata: dict | None = None, unredact: Callable[[Any], Any] | None = None,
 ) -> TablePlan:
     """Resolve ``question`` into grounded tool results. ≤4 tool calls, ≤1 retry.
 
@@ -273,6 +273,10 @@ def plan(
     (the planner does not search for tables). Returns a :class:`TablePlan` — never
     raises for a model/tool fault: every failure is a terminal ``reason`` a composer
     can act on.
+
+    ``question`` reaches the model as given, so the caller passes it REDACTED and
+    hands ``unredact`` (the turn's ``TurnRedaction.unredact_obj``) to restore the
+    model's tool arguments before validation and execution.
     """
     from .llm_service import LLMService
 
@@ -312,6 +316,8 @@ def plan(
         # Measured: one call per turn. Anything extra is still bounded by the budget.
         for call in calls[: max(0, MAX_TOOL_CALLS - len(state.runs))]:
             name, arguments = _parse_call(call)
+            if unredact is not None and arguments is not None:
+                arguments = unredact(arguments)
             if name not in tools.HANDLERS or arguments is None:
                 error = (f"tool {name!r} không tồn tại" if name not in tools.HANDLERS
                          else "arguments không phải JSON object")

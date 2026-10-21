@@ -30,11 +30,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from . import _kb_db as kbdb
 from . import _kb_upload as kbup
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_doc_detail")
 
-router = APIRouter(tags=["kb-admin"])
+router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
 
 #: Permission that lifts the per-document download flag (R-5 / AD-1). An admin
 #: curating the store needs the file itself; an employee reads it in the browser

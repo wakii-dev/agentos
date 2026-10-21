@@ -66,6 +66,8 @@ from typing import Any, NamedTuple
 from services.runtime.migrations.kb_table import QUARANTINE_REASONS, TABLE_STATUSES
 
 from . import tenant_scope
+from .kb_lifecycle_sql import UPSERT_APPLICABILITY
+from .kb_acl_predicates import row_active
 from .metrics_extra import TABLE_FINDINGS, TABLE_QUARANTINED  # declared once (T-3)
 
 # The ONE numeric reading in the KB layer: how the FAQ/fact verifier reads a declared
@@ -355,13 +357,14 @@ _UPSERT_TABLE = """
     RETURNING id
 """
 
-_SERVED_SQL = """
+_SERVED_SQL = f"""
     SELECT r.id, r.table_id, r.tenant_id, r.keys, r.keys_folded, r.value_text,
            r.value_num, r.evidence_span, r.row_ord,
            t.table_key, t.title, t.measure, t.unit, t.section_id
     FROM kb_table_row r
     JOIN kb_table t ON t.id = r.table_id
     WHERE t.tenant_id = ANY(%(tenants)s::text[]) AND t.status = %(status)s
+      AND {row_active("r")}
 """
 
 _INSERT_ROW = """
@@ -431,10 +434,7 @@ def upsert_table(
         for scope_id in sorted({int(s) for s in scope_ids}):
             # Same row shape, same table, same vocabulary as a fact —
             # ``kb_applicability`` stays the ONE place scope is recorded.
-            cur.execute(
-                "INSERT INTO kb_applicability (subject_kind, subject_id, scope_id, "
-                "tenant_id) VALUES ('table', %s, %s, %s) ON CONFLICT DO NOTHING",
-                (table_id, scope_id, str(tenant_id)))
+            cur.execute(UPSERT_APPLICABILITY, ("table", table_id, scope_id, str(tenant_id)))
     if status == STATUS_QUARANTINED:
         TABLE_QUARANTINED.labels(reason=verdict.reason or "unknown").inc()
         logger.warning(
@@ -468,7 +468,7 @@ def served_rows(
     if scope_ids:
         clauses.append(
             " AND EXISTS (SELECT 1 FROM kb_applicability ap"
-            " WHERE ap.subject_kind = 'table' AND ap.subject_id = t.id"
+            " WHERE ap.status = 'active' AND ap.subject_kind = 'table' AND ap.subject_id = t.id"
             "   AND ap.scope_id = ANY(%(scopes)s::bigint[]))")
         params["scopes"] = sorted({int(s) for s in scope_ids})
     with conn.cursor() as cur:

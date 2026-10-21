@@ -42,11 +42,12 @@ from pydantic import BaseModel, Field
 from . import _kb_db as kbdb
 from . import _kb_docs_db as kbdocs
 from . import _kb_upload as kbup
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_doc_link")
 
-router = APIRouter(tags=["kb-admin"])
+router = APIRouter(tags=["kb-admin"], default_response_class=KbJSONResponse)
 
 
 class DocumentLinkBody(BaseModel):
@@ -266,8 +267,9 @@ async def _ingest_link_bytes(
     payload["source_uri"] = link
     client = await client_factory() if client_factory is not None else None
     await kbup.start_ingest_workflow(client, job_id, payload)
+    # scheme://host/path only: a QMS deep link's query string can carry a signature.
     logger.info("kb link ingest accepted tenant=%s job=%s url=%s key=%s",
-                tenant_id, job_id, link, object_key)
+                tenant_id, job_id, link.split("?", 1)[0].split("#", 1)[0], object_key)
     return {"mode": "ingest", "document_id": None, "job_id": job_id,
             "status": "processing", "external_url": link, "reason": None,
             "reason_text": None, "document": None}

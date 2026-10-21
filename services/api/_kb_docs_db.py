@@ -34,6 +34,11 @@ from __future__ import annotations
 import logging
 from typing import Any, Sequence
 
+from services.runtime.knowledge.kb_acl_predicates import row_active
+
+#: Admin views show what is served: ETL-retired rows are excluded (AD-S4-3/AD-S4-5).
+_ACTIVE_CH, _ACTIVE_S = row_active("ch"), row_active("s")
+
 logger = logging.getLogger("agentos.api.kb")
 
 #: Columns every document read projects. ``provenance`` is part of the contract the
@@ -51,15 +56,17 @@ DOC_COLS = (
     "d.created_at, d.updated_at, col.name AS collection_name"
 )
 
-DOC_EXTRAS = """
+DOC_EXTRAS = f"""
     (SELECT coalesce(json_agg(json_build_object('kind', a.kind, 'value', a.value)
                               ORDER BY a.kind, a.value), '[]'::json)
-       FROM kb_document_audience a WHERE a.document_id = d.id) AS audience,
+       FROM kb_document_audience a WHERE a.document_id = d.id
+        AND {row_active('a')}) AS audience,
     (SELECT coalesce(json_agg(json_build_object('id', s.id, 'label', s.label)
                               ORDER BY s.id), '[]'::json)
        FROM kb_applicability ap JOIN kb_scope s ON s.id = ap.scope_id
-      WHERE ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scopes,
-    (SELECT count(*) FROM kb_chunk ch WHERE ch.document_id = d.id) AS chunk_count
+      WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scopes,
+    (SELECT count(*) FROM kb_chunk ch WHERE ch.document_id = d.id
+        AND {row_active('ch')}) AS chunk_count
 """
 
 #: ``kb_category`` is joined LEFT: a document without a category must still be
@@ -144,7 +151,7 @@ def _filters(
         "(%(category)s::bigint IS NULL OR d.category_id = %(category)s::bigint)",
         _SEARCH_SQL,
         "(%(scope)s::bigint IS NULL OR EXISTS ("
-        "   SELECT 1 FROM kb_applicability ap WHERE ap.subject_kind = 'document'"
+        "   SELECT 1 FROM kb_applicability ap WHERE ap.status = 'active' AND ap.subject_kind = 'document'"
         "     AND ap.subject_id = d.id AND ap.scope_id = %(scope)s::bigint))",
     ]
     if window:
@@ -264,21 +271,21 @@ def document_sections(
     with conn.cursor() as cur:
         cur.execute(
             "SELECT count(*) AS total, "
-            "       (SELECT count(*) FROM kb_chunk ch WHERE ch.document_id = s.document_id)"
-            "         AS chunk_total "
+            "       (SELECT count(*) FROM kb_chunk ch WHERE ch.document_id = s.document_id"
+            f"          AND {_ACTIVE_CH}) AS chunk_total "
             "FROM kb_section s WHERE s.document_id = %s AND s.tenant_id = %s "
-            "GROUP BY s.document_id",
+            f"  AND {_ACTIVE_S} GROUP BY s.document_id",
             (int(document_id), tenant_id),
         )
         head = cur.fetchone()
         cur.execute(
             "SELECT s.id AS section_id, s.section_path, s.ord, "
-            "       (SELECT count(*) FROM kb_chunk ch WHERE ch.section_id = s.id)"
-            "         AS chunk_count, "
+            "       (SELECT count(*) FROM kb_chunk ch WHERE ch.section_id = s.id"
+            f"          AND {_ACTIVE_CH}) AS chunk_count, "
             "       (SELECT string_agg(ch.text, E'\\n\\n' ORDER BY ch.ord, ch.id) "
-            "          FROM kb_chunk ch WHERE ch.section_id = s.id) AS text "
+            f"          FROM kb_chunk ch WHERE ch.section_id = s.id AND {_ACTIVE_CH}) AS text "
             "FROM kb_section s WHERE s.document_id = %s AND s.tenant_id = %s "
-            "ORDER BY s.ord, s.id LIMIT %s OFFSET %s",
+            f"  AND {_ACTIVE_S} ORDER BY s.ord, s.id LIMIT %s OFFSET %s",
             (int(document_id), tenant_id, page, start),
         )
         sections = [{**dict(r), "text": r["text"] or ""} for r in cur.fetchall()]
@@ -300,10 +307,10 @@ def processing_detail(
     """
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT (SELECT count(*) FROM kb_chunk ch WHERE ch.document_id = d.id)"
-            "         AS chunk_count, "
+            "SELECT (SELECT count(*) FROM kb_chunk ch WHERE ch.document_id = d.id"
+            f"          AND {_ACTIVE_CH}) AS chunk_count, "
             "       (SELECT count(*) FROM kb_section s WHERE s.document_id = d.id "
-            "          AND s.tenant_id = %(tenant)s) AS section_count, "
+            f"          AND s.tenant_id = %(tenant)s AND {_ACTIVE_S}) AS section_count, "
             "       d.provenance, d.status, "
             "       (SELECT count(*) FROM kb_faq f WHERE f.source_document_id = d.id "
             "          AND f.tenant_id = %(tenant)s) AS faq_total, "

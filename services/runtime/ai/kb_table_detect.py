@@ -162,9 +162,14 @@ def wire_table_plan(
     try:
         from . import kb_table_planner
 
+        # §4.6: the planner prompt is the user's words — redacted with THIS turn's
+        # map like every other model call of the turn; the model's tool arguments
+        # are un-redacted before a tool runs. No ``turn.red`` ⇒ AttributeError ⇒ the
+        # degrade path below (no model call), never a raw question to the model.
+        red = turn.red
         plan = kb_table_planner.plan(
-            question, conn=conn, tenant_id=tenant_id, scope_ids=scope_ids,
-            table_hint=hint)
+            red.redact_text(question), conn=conn, tenant_id=tenant_id,
+            scope_ids=scope_ids, table_hint=hint, unredact=red.unredact_obj)
     except Exception:  # noqa: BLE001 — a planner fault degrades to the prose path
         logger.warning("kb turn %s: table planner failed; answering without it",
                        getattr(turn, "turn_id", "?"), exc_info=True)

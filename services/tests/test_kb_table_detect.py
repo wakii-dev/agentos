@@ -124,8 +124,12 @@ class TestShouldPlanNeedsBothSides:
 
 
 def _turn(**over):
+    from services.runtime.ai.chat_turn_redaction import TurnRedaction
+    from services.runtime.ai.gateway import capture_spec_policy
+
     base = dict(search_question="35 ngày nhóm 3 tổng bao nhiêu", conn=object(),
-                tenant_id="t1", turn_id="kbt_1")
+                tenant_id="t1", turn_id="kbt_1",
+                red=TurnRedaction(capture_spec_policy(), "t1"))
     base.update(over)
     return types.SimpleNamespace(**base)
 
@@ -177,3 +181,38 @@ class TestWiring:
         turn = _turn()
         assert detect.wire_table_plan(turn, [], scope_ids=[1], mock=False) is None
         assert getattr(turn, grounding.TURN_ATTR, None) is None
+
+
+class TestRedaction:
+    """§4.6 (T-22): the planner prompt is the user's words, so it is redacted with the
+    turn's map; red when ``wire_table_plan`` passes the raw question again."""
+
+    def test_the_planner_sees_the_redacted_question_and_can_restore_arguments(
+            self, monkeypatch):
+        _patch_served(monkeypatch, [{"table_key": "tbl-326-p5-2"}])
+        from services.runtime.ai import kb_table_planner
+
+        seen = {}
+
+        def _fake_plan(question, **kw):
+            seen.update(question=question, **kw)
+            return types.SimpleNamespace(reason="done", results=())
+
+        monkeypatch.setattr(kb_table_planner, "plan", _fake_plan)
+        phone = "0912345678"
+        turn = _turn(search_question=f"35 ngày nhóm 3 tổng bao nhiêu, gọi {phone}")
+        detect.wire_table_plan(turn, [{"document_id": 326}], scope_ids=[7], mock=False)
+
+        assert phone not in seen["question"], "the raw phone number reached the model"
+        assert seen["unredact"]({"q": seen["question"]})["q"].endswith(phone)
+
+    def test_no_turn_redaction_means_no_model_call(self, monkeypatch):
+        _patch_served(monkeypatch, [{"table_key": "tbl-1-p1-0"}])
+        from services.runtime.ai import kb_table_planner
+
+        called = []
+        monkeypatch.setattr(kb_table_planner, "plan", lambda *a, **k: called.append(1))
+        turn = types.SimpleNamespace(search_question="35 ngày nhóm 3 tổng bao nhiêu",
+                                     conn=object(), tenant_id="t1", turn_id="kbt_2")
+        assert detect.wire_table_plan(turn, [], scope_ids=[1], mock=False) is None
+        assert not called

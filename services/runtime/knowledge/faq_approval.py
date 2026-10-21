@@ -41,7 +41,7 @@ from .approval_chain import (
     ADMIN_ROLE, CODE_STAGE_AMBIGUOUS, DECISION_STAGE_APPROVED, DECISION_SUBMITTED,
     GRANULARITY_PER_DOCUMENT, GRANULARITY_PER_QUESTION, SOD_MODES, SOD_NO_PREV_ACTOR,
     SOD_OFF, Ambiguity, Chain, ChainRoleError, ChainStateError, Stage, acting_role,
-    assert_sod, category_of_document, category_of_row, first_stage, is_final,
+    assert_four_eyes, assert_sod, category_of_document, category_of_row, first_stage, is_final,
     load_chain, may_act, may_edit, next_stage, previous_stage, resolve_chain,
     sod_blocking_stage, stage_by_id, stage_by_key,
 )
@@ -53,7 +53,7 @@ logger = logging.getLogger(__name__)
 IN_CHAIN_STATUSES: tuple[str, ...] = (faq_store.STATUS_CANDIDATE, faq_store.STATUS_CHANGES_REQUESTED)
 
 
-def _chain_for_row(conn: Any, tenant_id: str,
+def chain_for_row(conn: Any, tenant_id: str,
                    row: dict[str, Any]) -> tuple[Stage, ...]:
     """The chain that governs THIS FAQ — resolved by the row's own category (R-13).
 
@@ -187,7 +187,8 @@ def pending_counts(conn: Any, tenant_id: str) -> dict[int, int]:  # per-stage ba
 
 def pending_for_stage(conn: Any, tenant_id: str, stage: Stage, *, document_id: int | None = None, limit: int = 100) -> list[dict[str, Any]]:
     # rows waiting at ``stage`` — via faq_store.list_faq, never a second query
-    return faq_store.list_faq(conn, tenant_id, approval_stage_id=stage.id, pending=True,
+    # ``stage.ids``: rows still waiting on a superseded row of the SAME step count too
+    return faq_store.list_faq(conn, tenant_id, approval_stage_ids=stage.ids, pending=True,
                               document_id=document_id, limit=limit)
 
 
@@ -260,7 +261,7 @@ def submit(conn: Any, tenant_id: str, faq_id: int, *, actor: str,
     row = faq_store.get_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
-    stage = first_stage(_chain_for_row(conn, tenant_id, row))
+    stage = first_stage(chain_for_row(conn, tenant_id, row))
     status = str(row.get("status") or "")
     if stage is None:
         raise ChainStateError("Tenant này chưa cấu hình chuỗi phê duyệt — không có bước "
@@ -286,10 +287,11 @@ def approve(conn: Any, tenant_id: str, faq_id: int, *, actor: str, roles: Sequen
     row = faq_store.get_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
-    chain = _chain_for_row(conn, tenant_id, row)
+    chain = chain_for_row(conn, tenant_id, row)
     stage = _require_pending(chain, row)
     _require_granularity(stage, GRANULARITY_PER_QUESTION)
     _assert_may_act(stage, roles)
+    assert_four_eyes(row, stage=stage, actor=actor)
     assert_sod(conn, tenant_id, faq_id=int(faq_id), chain=chain, stage=stage,
                actor=actor)
     _advance(conn, tenant_id, row, chain, stage, actor=actor, roles=roles, note=note)
@@ -316,21 +318,29 @@ def approve_document(conn: Any, tenant_id: str, document_id: int, *, actor: str,
             code="STAGE_NOT_FOUND" if stage_key else "NOTHING_PENDING")
     _require_granularity(stage, GRANULARITY_PER_DOCUMENT)
     _assert_may_act(stage, roles)
-    rows = pending_for_stage(conn, tenant_id, stage, document_id=document_id, limit=500)
-    if not rows:
+    published: list[int] = []
+    advanced: list[int] = []
+    # The read is capped (``list_faq`` ≤ 500), so the release drains the stage page by
+    # page until nothing of this document waits there — a capped single read would
+    # leave the rest behind: a half-released document (T-22). Every moved row leaves
+    # the stage, so each page is new; SoD is checked per page BEFORE that page is
+    # written, and a refusal raises inside the caller's ONE transaction, which rolls
+    # back the pages already moved — the release stays all-or-nothing.
+    while rows := [r for r in pending_for_stage(conn, tenant_id, stage,
+                                                document_id=document_id, limit=500)
+                   if int(r["id"]) not in published and int(r["id"]) not in advanced]:
+        for row in rows:
+            assert_four_eyes(row, stage=stage, actor=actor)
+            assert_sod(conn, tenant_id, faq_id=int(row["id"]), chain=chain, stage=stage,
+                       actor=actor)
+        for row in rows:
+            decision = _advance(conn, tenant_id, row, chain, stage, actor=actor,
+                                roles=roles, note=note)
+            (published if decision == gate.DECISION_PUBLISHED
+             else advanced).append(int(row["id"]))
+    if not published and not advanced:
         raise ChainStateError(f"Không có FAQ nào của văn bản #{document_id} đang chờ ở "
                               f"bước “{stage.label}”.", code="NOTHING_PENDING")
-    # SoD is checked for the WHOLE batch before anything is written: the release is
-    # one transaction, so a violation must refuse it entirely rather than leave half
-    # the document moved on.
-    for row in rows:
-        assert_sod(conn, tenant_id, faq_id=int(row["id"]), chain=chain, stage=stage,
-                   actor=actor)
-    published, advanced = [], []
-    for row in rows:
-        decision = _advance(conn, tenant_id, row, chain, stage, actor=actor, roles=roles,
-                            note=note)
-        (published if decision == gate.DECISION_PUBLISHED else advanced).append(int(row["id"]))
     following = next_stage(chain, stage)
     logger.info("kb approval: document %s stage=%s published=%s advanced=%s actor=%s", document_id, stage.stage_key, len(published), len(advanced), actor)
     return {"document_id": int(document_id), "stage": stage.as_dict(),
@@ -347,7 +357,7 @@ def reject(conn: Any, tenant_id: str, faq_id: int, *, actor: str, roles: Sequenc
     row = faq_store.get_faq(conn, tenant_id, faq_id)
     if row is None:
         return None
-    chain = _chain_for_row(conn, tenant_id, row)
+    chain = chain_for_row(conn, tenant_id, row)
     stage = _require_pending(chain, row)
     _assert_may_act(stage, roles)
     faq_store.add_revision(conn, tenant_id, int(faq_id),
@@ -375,7 +385,7 @@ def request_changes(conn: Any, tenant_id: str, faq_id: int, *, actor: str, note:
         raise ChainStateError(f"FAQ đang ở trạng thái {status!r} — không yêu cầu chỉnh sửa "
                               "được. Hãy khôi phục (restore) trước nếu muốn đưa FAQ trở "
                               "lại.", code="INVALID_TRANSITION", status=status)
-    chain = _chain_for_row(conn, tenant_id, row)
+    chain = chain_for_row(conn, tenant_id, row)
     stage = pending_stage(chain, row)
     target = (previous_stage(chain, stage) or stage) if stage else None
     fields: dict[str, Any] = {"status": faq_store.STATUS_CHANGES_REQUESTED,
@@ -398,12 +408,13 @@ __all__ = [
     "ADMIN_ROLE", "CODE_STAGE_AMBIGUOUS", "DECISION_STAGE_APPROVED",
     "DECISION_SUBMITTED", "GRANULARITY_PER_DOCUMENT", "GRANULARITY_PER_QUESTION",
     "SOD_MODES", "SOD_NO_PREV_ACTOR", "SOD_OFF", "Ambiguity", "Chain",
-    "ChainRoleError", "ChainStateError", "Stage", "acting_role", "assert_sod",
+    "ChainRoleError", "ChainStateError", "Stage", "acting_role", "assert_four_eyes",
+    "assert_sod",
     "category_of_document", "category_of_row", "first_stage", "is_final", "load_chain",
     "may_act", "may_edit", "next_stage", "previous_stage", "resolve_chain",
     "sod_blocking_stage", "stage_by_id", "stage_by_key",
     # ── owned here: entry + transitions.
-    "IN_CHAIN_STATUSES", "approve", "approve_document", "assert_may_edit",
+    "IN_CHAIN_STATUSES", "approve", "approve_document", "assert_may_edit", "chain_for_row",
     "assert_unanswered_exists", "entry_state", "is_pending", "pending_counts",
     "pending_for_stage", "pending_stage", "reject", "request_changes",
     "resolve_unanswered", "submit",

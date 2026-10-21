@@ -61,7 +61,7 @@ class TestCatalog:
     def test_seeded_categories_are_shared_and_in_display_order(self, client):
         rows = client.get("/kb/categories", headers=hdr(ADMIN)).json()["categories"]
 
-        seeded = [c for c in rows if c["tenant_id"] is None]
+        seeded = [c for c in rows if c["shared"]]
         assert len(seeded) >= 10
         assert [c["ord"] for c in seeded] == sorted(c["ord"] for c in seeded)
         assert next(c for c in seeded if c["slug"] == "human-resources")["label"] == "Nhân sự"
@@ -71,7 +71,7 @@ class TestCatalog:
 
         theirs = client.get("/kb/categories", headers=hdr(LC_ADMIN)).json()["categories"]
 
-        assert mine["tenant_id"] == TENANT
+        assert mine["shared"] is False and "tenant_id" not in mine
         assert mine["id"] not in [c["id"] for c in theirs]
 
     def test_posting_a_shared_slug_creates_a_tenant_override(self, client):
@@ -88,16 +88,16 @@ class TestCatalog:
         rows = client.get("/kb/categories", headers=hdr(ADMIN)).json()["categories"]
 
         same_slug = [c for c in rows if c["slug"] == "other"]
-        assert override["tenant_id"] == TENANT
-        assert {c["tenant_id"] for c in same_slug} == {None, TENANT}
-        assert [c for c in same_slug if c["tenant_id"]][0]["label"] == "Khác (FPTShop)"
+        assert override["shared"] is False
+        assert sorted(c["shared"] for c in same_slug) == [False, True]
+        assert [c for c in same_slug if not c["shared"]][0]["label"] == "Khác (FPTShop)"
         # Order is TOTAL (it ends in id), so paging the catalog is stable.
         again = client.get("/kb/categories", headers=hdr(ADMIN)).json()["categories"]
         assert [c["id"] for c in again] == [c["id"] for c in rows]
 
     def test_a_shared_category_is_read_only_and_says_how_to_override(self, client):
         shared = next(c for c in client.get("/kb/categories", headers=hdr(ADMIN))
-                      .json()["categories"] if c["tenant_id"] is None)
+                      .json()["categories"] if c["shared"])
 
         r = client.patch(f"/kb/categories/{shared['id']}", json={"label": "Đổi tên"},
                          headers=hdr(ADMIN))

@@ -117,7 +117,7 @@ RERANK_DEGRADED = Counter(
     "Turns that kept the fused RRF order because the rerank tier could not run",
     ["reason"])
 #: Mirror of ``rerank.DEGRADE_REASONS`` (literal: this module stays import-light).
-RERANK_DEGRADE_REASONS = ("config", "endpoint", "shape", "empty")
+RERANK_DEGRADE_REASONS = ("config", "endpoint", "shape", "empty", "redaction")
 
 
 @contextmanager

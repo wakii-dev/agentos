@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from services.runtime.ai import kb_formulations, kb_query_norm, kb_topic_closure
 from services.runtime.ai import metrics as ai_metrics
-from services.runtime.knowledge import hybrid
+from services.runtime.knowledge import _hybrid_fuse, hybrid
 
 
 def _row(chunk_id: int, *, tenant: str = "child", code: str | None = None) -> dict:
@@ -50,7 +50,7 @@ def test_the_reranker_sees_the_champion_inside_its_cut(monkeypatch):
         seen.append([h["chunk_id"] for h in ordered])
         return ordered
 
-    monkeypatch.setattr(hybrid, "_rerank_tail", capture)
+    monkeypatch.setattr(_hybrid_fuse, "_rerank_tail", capture)
     shared = [_row(i) for i in (10, 11, 12)]
     hits = hybrid._fuse([_row(99)] + shared, [_row(77)] + shared, top_n=3, query_text="q")
     assert {77, 99} <= set(seen[0][:3])
@@ -59,7 +59,7 @@ def test_the_reranker_sees_the_champion_inside_its_cut(monkeypatch):
 
 
 def test_the_reranker_has_the_last_word_on_order(monkeypatch):
-    monkeypatch.setattr(hybrid, "_rerank_tail",
+    monkeypatch.setattr(_hybrid_fuse, "_rerank_tail",
                         lambda ordered, *, query_text: list(reversed(ordered)))
     shared = [_row(i) for i in (10, 11, 12)]
     hits = hybrid._fuse(shared, shared, top_n=2, query_text="q")

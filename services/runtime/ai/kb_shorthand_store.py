@@ -337,13 +337,12 @@ def update_shorthand(
     conn: Any, tenant_id: str, row_id: int, *, status: str | None = None,
     expansion: str | None = None, kind: str | None = None, actor: str = "",
 ) -> dict[str, Any] | None:
-    """Review decision on a TENANT-OWNED row: new ``status``, ``expansion`` and/or
-    ``kind``.
+    """Review decision on a TENANT-OWNED row: new ``status``, ``expansion``, ``kind``.
 
     Returns the updated row, or ``None`` when no own-tenant row matched (absent, or
-    shared and therefore read-only here). Promoting to ``active`` requires a
-    non-empty expansion — resolved against the stored value when the request only
-    flips the status."""
+    shared and therefore read-only here). An ``active`` row needs a non-empty
+    expansion — judged on the row as it will be (an empty value on an active row,
+    or activating a row whose stored expansion is empty, is a ``ValueError``)."""
     sets: list[str] = []
     params: list[Any] = []
     if expansion is not None:
@@ -361,9 +360,11 @@ def update_shorthand(
         params.append(kind)
     if not sets:
         raise ValueError("cần ít nhất một trong: status, expansion, kind")
-    if status == "active":
-        stored = str((get_shorthand(conn, tenant_id, row_id) or {}).get("expansion") or "")
-        if not (expansion if expansion is not None else stored).strip():
+    if status == "active" or expansion is not None:  # judge the row as it WILL be
+        stored = get_shorthand(conn, tenant_id, row_id) or {}
+        final = (status or str(stored.get("status") or ""),
+                 expansion if expansion is not None else str(stored.get("expansion") or ""))
+        if final[0] == "active" and not final[1].strip():
             raise ValueError("một mục 'active' phải có expansion")
     sets.append("updated_at = NOW()")
     params += [int(row_id), tenant_id]
@@ -406,7 +407,7 @@ vocab AS (
     FROM kb_chunk c
     JOIN kb_document d ON d.id = c.document_id
     JOIN kb_collection col ON col.id = d.collection_id
-    WHERE col.tenant_id = %(tenant)s AND d.status = 'ready'
+    WHERE col.tenant_id = %(tenant)s AND d.status = 'ready' AND c.status = 'active'
 ),
 known AS (
     SELECT DISTINCT unnest(

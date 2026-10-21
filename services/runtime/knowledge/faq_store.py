@@ -35,6 +35,7 @@ from services.runtime.ai.kb_citation_compact import with_section_label  # noqa: 
 # ``kb_conflict`` readers: split for the 500-LOC budget (§6.2), re-exported so that
 # ``faq_store.*`` stays their one import surface.
 from .faq_conflict_store import list_conflicts, resolve_conflict  # noqa: E402,F401
+from .kb_lifecycle_sql import UPSERT_APPLICABILITY  # noqa: E402
 # R-6 review states + the per-caller button authority: split for the 500-LOC budget
 # (§6.2), re-exported so ``faq_store.STATUS_*`` / ``REQUEST_CHANGES_FROM`` /
 # ``FAQ_ACTIONS`` / ``allowed_actions`` stay the one import surface (used by
@@ -64,7 +65,7 @@ _LIST_SQL = """
            d.doc_code, d.title AS document_title, d.status AS document_status,
            d.category_id, cat.slug AS category_slug, cat.label AS category_label,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id) FROM kb_applicability ap
-             WHERE ap.subject_kind = 'faq' AND ap.subject_id = f.id) AS scope_ids,
+             WHERE ap.status = 'active' AND ap.subject_kind = 'faq' AND ap.subject_id = f.id) AS scope_ids,
            (SELECT count(*) FROM kb_faq_feedback fb
              WHERE fb.faq_id = f.id AND NOT fb.helpful) AS unhelpful_total
     FROM kb_faq f
@@ -199,11 +200,7 @@ def write_applicability(conn: Any, tenant_id: str, faq_id: int,
             (subject_kind, int(faq_id), tenant_id, wanted or [0]),
         )
         for scope_id in wanted:
-            cur.execute(
-                "INSERT INTO kb_applicability (subject_kind, subject_id, scope_id, tenant_id) "
-                "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                (subject_kind, int(faq_id), scope_id, tenant_id),
-            )
+            cur.execute(UPSERT_APPLICABILITY, (subject_kind, int(faq_id), scope_id, tenant_id))
     return len(wanted)
 
 
@@ -247,7 +244,7 @@ def published_rivals(conn: Any, tenant_id: str, *, question: str,
             "   AND regexp_replace(btrim(lower(f.question)), '[?!.:;, \\t]+$', '') = %(key)s"
             "   AND (%(exclude)s::bigint IS NULL OR f.id <> %(exclude)s::bigint)"
             "   AND EXISTS (SELECT 1 FROM kb_applicability ap"
-            "               WHERE ap.subject_kind = 'faq' AND ap.subject_id = f.id"
+            "               WHERE ap.status = 'active' AND ap.subject_kind = 'faq' AND ap.subject_id = f.id"
             "                 AND ap.scope_id = ANY(%(scopes)s::bigint[]))"
             " ORDER BY f.id",
             {"tenant": tenant_id, "key": question_key(question), "scopes": scopes,
@@ -388,7 +385,7 @@ def list_faq(
     conn: Any, tenant_id: str, *, status: str | None = None, origin: str | None = None,
     needs_review: bool | None = None, document_id: int | None = None,
     category_id: int | None = None, search: str | None = None, limit: int = 100,
-    approval_stage_id: int | None = None, pending: bool | None = None,
+    approval_stage_ids: Sequence[int] = (), pending: bool | None = None,
     needs_dup_review: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Admin listing with optional filters (all parameterized).
@@ -397,8 +394,8 @@ def list_faq(
     no category column of its own — it inherits the one of the document it cites), so
     the filter and the projected ``category_id`` can never disagree.
 
-    ``approval_stage_id`` + ``pending`` are the approval-queue read (R-19): together they
-    answer "what is waiting at this step", which is why no second query exists for the
+    ``approval_stage_ids`` (a step's id + its alias ids) + ``pending`` are the queue read
+    (R-19): "what is waiting at this step", which is why no second query exists for the
     queue. ``pending=True`` means ``status ∈ (candidate, changes_requested)`` — the two
     states that mean "a stage still has to act".
     ``needs_dup_review=True`` is HR's near-duplicate worklist (R-11).
@@ -417,7 +414,7 @@ def list_faq(
         "   AND (%(dup)s::boolean IS NULL OR f.needs_dup_review = %(dup)s)"
         "   AND (%(doc)s::bigint IS NULL OR f.source_document_id = %(doc)s::bigint)"
         "   AND (%(category)s::bigint IS NULL OR d.category_id = %(category)s::bigint)"
-        "   AND (%(stage)s::bigint IS NULL OR f.approval_stage_id = %(stage)s::bigint)"
+        "   AND (%(stage)s::bigint[] IS NULL OR f.approval_stage_id = ANY(%(stage)s::bigint[]))"
         "   AND (%(pending)s::boolean IS NULL"
         "        OR (f.status = ANY(%(pending_statuses)s::text[])) = %(pending)s::boolean)"
         "   AND (%(q)s::text IS NULL OR f.question ILIKE %(q)s OR f.answer ILIKE %(q)s"
@@ -429,7 +426,7 @@ def list_faq(
             "tenant": tenant_id, "status": status or None, "origin": origin or None,
             "review": needs_review, "doc": int(document_id) if document_id else None,
             "category": int(category_id) if category_id else None,
-            "stage": int(approval_stage_id) if approval_stage_id else None,
+            "stage": [int(i) for i in approval_stage_ids] or None,
             "pending": pending, "dup": needs_dup_review,
             "pending_statuses": [STATUS_CANDIDATE, STATUS_CHANGES_REQUESTED],
             "q": f"%{raw}%" if raw else None, "q_id": search_id,

@@ -5,7 +5,8 @@ Ported from v2 ``frt-aix-bo`` @ ``a51e47ba`` (``test_kb_rerank.py``). v3 deltas:
 * the tier is exercised at :func:`rerank.rerank_hits` — the ``hybrid._fuse`` insertion
   point (cut AFTER rerank, tenant precedence first) is pinned by the retrieval merge
   T-6, which owns ``hybrid``;
-* TEI is dropped (card #2 serves ``bge-reranker-v2-m3`` on vLLM);
+* the TEI wire (kind/CPU lane, restored by kb-v2-port S4) lives in
+  ``test_kb_rerank_tei.py``;
 * HTTP is mocked at the GATEWAY SEAM only (``tools.http_gateway.fetch``), because the
   adapter now goes through the canonical gateway instead of its own ``httpx.Client``.
 
@@ -168,9 +169,9 @@ class TestDegradeToResolvable:
         assert [h["chunk_id"] for h in out] == [1, 2]
         assert _counter_value("config") == before + 1
 
-    @pytest.mark.parametrize("backend", ["cohere", "tei"])
+    @pytest.mark.parametrize("backend", ["cohere", "jina"])
     def test_an_unknown_backend_fails_loud(self, monkeypatch, backend):
-        """``tei`` is gone with TEI (card #2 = vLLM): it is a mis-deploy now."""
+        """A backend with no adapter is a mis-deploy, never a silent ``off``."""
         monkeypatch.setenv("AGENTOS_RERANK_BACKEND", backend)
         with pytest.raises(rerank.RerankConfigError, match="unknown rerank backend"):
             rerank.get_rerank_provider()
@@ -196,7 +197,7 @@ class TestDegradeToResolvable:
 
     def test_the_only_fallback_is_the_fused_order(self):
         """ADR-0057 / rules §4.1: no outside provider exists to fail over TO."""
-        assert rerank.RERANK_BACKENDS == ("off", "mock", "vllm")
+        assert rerank.RERANK_BACKENDS == ("off", "mock", "vllm", "tei")
         for path in (rerank_adapters.__file__, rerank.__file__):
             body = pathlib.Path(path).read_text(encoding="utf-8").lower()
             assert "anthropic" not in body and "api.openai.com" not in body
@@ -487,3 +488,41 @@ class TestTheMetricContract:
     def test_the_new_hit_keys_do_not_collide_with_the_legacy_path(self):
         assert rerank.SCORE_KEY == "semantic_rerank_score"
         assert rerank.RANK_KEY == "semantic_rerank_rank"
+
+
+class TestTheQueryLeavesRedacted:
+    """§4.6 (T-22 pass 2): the question reaches the rerank backend — possibly external
+    (TD-0709) — only through the canonical redactor; a redaction fault skips rerank
+    (fused order kept, metered) instead of sending the raw text."""
+
+    def _recorder(self, seen: list):
+        class Recorder:
+            backend, model_id = "mock", "recorder"
+
+            def score(self, query, passages):
+                seen.append(query)
+                return [0.0] * len(passages)
+
+        return Recorder()
+
+    def test_personal_data_in_the_question_is_redacted_on_the_wire(self, monkeypatch):
+        seen: list[str] = []
+        monkeypatch.setattr(rerank, "get_rerank_provider", lambda: self._recorder(seen))
+        phone = "0912345678"
+        rerank.rerank_hits(_fused_pool(), query_text=f"{QUESTION}, gọi {phone}")
+        assert seen and phone not in seen[0]
+        assert "nghỉ phép" in seen[0], "the non-personal words still reach the reranker"
+
+    def test_a_redaction_fault_keeps_the_fused_order_and_sends_nothing(self, monkeypatch):
+        seen: list[str] = []
+        monkeypatch.setattr(rerank, "get_rerank_provider", lambda: self._recorder(seen))
+
+        def _boom(text):
+            raise RuntimeError("redactor down")
+
+        monkeypatch.setattr(rerank, "_redacted", _boom)
+        before = _counter_value("redaction")
+        pool = _fused_pool()
+        out = rerank.rerank_hits(pool, query_text=QUESTION)
+        assert out == pool and not seen
+        assert _counter_value("redaction") == before + 1

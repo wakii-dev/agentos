@@ -29,6 +29,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from .kb_lifecycle_sql import UPSERT_CONFLICT
+
 logger = logging.getLogger(__name__)
 
 #: ``kb_conflict.kind`` used for the "cannot order these two versions" case.
@@ -60,7 +62,7 @@ _PEER_SQL = """
     SELECT d.id, d.doc_date, d.doc_date_kind, d.status, d.title,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id)
               FROM kb_applicability ap
-             WHERE ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
+             WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
     FROM kb_document d
     JOIN kb_collection c ON c.id = d.collection_id
     WHERE c.tenant_id = %(tenant)s
@@ -74,7 +76,7 @@ _SELF_SQL = """
     SELECT d.id, d.doc_code, d.doc_date, d.doc_date_kind, d.status,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id)
               FROM kb_applicability ap
-             WHERE ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
+             WHERE ap.status = 'active' AND ap.subject_kind = 'document' AND ap.subject_id = d.id) AS scope_ids
     FROM kb_document d
     JOIN kb_collection c ON c.id = d.collection_id
     WHERE c.tenant_id = %(tenant)s AND d.id = %(doc_id)s
@@ -148,12 +150,7 @@ def record_doc_date_conflict(
     a, b = sorted((int(left_id), int(right_id)))
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO kb_conflict (tenant_id, scope_id, attribute, subject_a, "
-            "    subject_b, kind, detail) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s) "
-            "ON CONFLICT (tenant_id, attribute, subject_a, subject_b) DO UPDATE "
-            "    SET detail = EXCLUDED.detail, kind = EXCLUDED.kind "
-            "RETURNING id",
+            UPSERT_CONFLICT,
             (tenant_id, scope_id, f"doc_code:{doc_code}", f"document:{a}",
              f"document:{b}", CONFLICT_KIND_DOC_DATE, f"{reason}: {detail}"[:500]),
         )

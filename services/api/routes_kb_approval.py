@@ -57,11 +57,12 @@ from ._kb_faq_http import (
     not_found_stage, require_faq_edit, shared_stage_409, stage_written,
     unwrap_validation,
 )
+from ._kb_response import KbJSONResponse
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_approval")
 
-router = APIRouter(tags=["kb-faq-approval"])
+router = APIRouter(tags=["kb-faq-approval"], default_response_class=KbJSONResponse)
 
 
 class DecisionBody(BaseModel):
@@ -232,7 +233,7 @@ async def approval_chain(
         raise unwrap_validation(exc)
     chain = resolved.stages
     return {
-        "stages": [{**stage.as_dict(), "pending_total": counts.get(stage.id, 0),
+        "stages": [{**stage.as_dict(), "pending_total": sum(counts.get(i, 0) for i in stage.ids),
                     "can_act": faq_approval.may_act(stage, p.roles),
                     "can_edit_here": faq_approval.may_edit(stage, p.roles),
                     "is_final": faq_approval.is_final(chain, stage)} for stage in chain],

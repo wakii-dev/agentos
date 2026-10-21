@@ -407,14 +407,39 @@ def assert_sod(conn: Any, tenant_id: str, *, faq_id: Any, chain: Sequence[Stage]
         f"“{previous.label}” — anh chị đã gửi/duyệt FAQ này ở bước trước, nên bước này "
         "phải do người khác quyết.", stage=stage, code=CODE_FORBIDDEN_SOD)
 
+#: Four-eyes (T-22): nobody passes forward content they wrote or last rewrote.
+CODE_FORBIDDEN_SELF_APPROVAL = "FORBIDDEN_SELF_APPROVAL"
+
+
+def assert_four_eyes(row: dict[str, Any], *, stage: Stage, actor: str) -> None:
+    """Raise ``FORBIDDEN_SELF_APPROVAL`` (403) when ``actor`` authored or last edited the
+    FAQ's content (``kb_faq.edited_by``: set by manual create and by every content edit).
+
+    Unlike ``sod_mode`` this is not per-step data: it holds for EVERY forward verdict and
+    every role, ``platform.admin`` included, so no stage configuration can switch it off.
+    Generated FAQ carry no human ``edited_by`` and system actors (``seed:…``) never
+    match a person, so the seeded chain walk is unaffected.
+    """
+    editor = str(row.get("edited_by") or "").strip().lower()
+    if not editor or editor != str(actor or "").strip().lower():
+        return
+    logger.info("kb approval four-eyes block: faq=%s stage=%s actor=%s",
+                row.get("id"), stage.stage_key, actor)
+    raise ChainRoleError(
+        f"Anh chị là người soạn/sửa nội dung FAQ này nên không thể duyệt nó ở bước "
+        f"“{stage.label}” — cần một người khác duyệt.", stage=stage,
+        code=CODE_FORBIDDEN_SELF_APPROVAL)
+
+
 __all__ = [
-    "ADMIN_ROLE", "CODE_FORBIDDEN_SOD", "CODE_STAGE_AMBIGUOUS",
+    "ADMIN_ROLE", "CODE_FORBIDDEN_SELF_APPROVAL", "CODE_FORBIDDEN_SOD", "CODE_STAGE_AMBIGUOUS",
     "DECISION_STAGE_APPROVED", "DECISION_SUBMITTED", "GRANULARITY_PER_DOCUMENT",
     "GRANULARITY_PER_QUESTION", "ROLE_ID_PATTERN", "SOD_FORWARD_DECISIONS",
     "SOD_MODES", "SOD_NO_PREV_ACTOR", "SOD_OFF", "STAGE_COLUMNS", "STAGE_FROM",
     "STAGE_GRANULARITIES", "STAGE_STATUSES", "STATUS_ACTIVE", "STATUS_ARCHIVED",
     "Ambiguity", "Chain", "ChainRoleError", "ChainStateError", "Stage", "acting_role",
-    "assert_sod", "category_of_document", "category_of_row", "first_stage", "is_final",
+    "assert_four_eyes", "assert_sod", "category_of_document", "category_of_row", "first_stage",
+    "is_final",
     "load_chain", "may_act", "may_edit", "next_stage", "previous_stage",
     "resolve_chain", "sod_blocking_stage", "stage_by_id", "stage_by_key",
 ]

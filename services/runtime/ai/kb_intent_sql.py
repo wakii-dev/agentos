@@ -37,6 +37,8 @@ the GENERATED ``text_folded`` column of ``migrations/kb_intent_folded``).
 """
 from __future__ import annotations
 
+from services.runtime.knowledge.kb_acl_predicates import row_active
+
 #: How many neighbours PER INTENT the per-intent score averages (R-15). A REAL
 #: constant: the ``LIMIT`` of the lateral probe below, not a documentation note (it
 #: was a dead ``5`` while the statement used ``DISTINCT ON``). k=3 because the score
@@ -67,6 +69,7 @@ def _intent_sql(vector_col: str) -> str:
             SELECT 1 - (e.{vector_col} <=> %(qvec)s::vector) AS sim
               FROM kb_intent_example e
              WHERE e.tenant_id = %(tenant)s
+               AND {row_active("e")}
                AND e.intent = i.intent
                AND e.{vector_col} IS NOT NULL
              ORDER BY e.{vector_col} <=> %(qvec)s::vector

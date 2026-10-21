@@ -403,7 +403,8 @@ def test_an_admin_configures_a_category_chain_over_http_and_it_governs_that_cate
 
     assert created.status_code == 200, created.text
     body = created.json()
-    assert body["category_slug"] == AF_SLUG and body["tenant_id"] == TENANT
+    assert body["category_slug"] == AF_SLUG and body["shared"] is False
+    assert "tenant_id" not in body, "R-21: no tenant_id on the wire"
     assert [s.stage_key for s in _chain(_category_id())][-1] == "af-release"
     assert "af-release" not in [s.stage_key for s in _chain(None)]
 

@@ -46,6 +46,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Iterable, Sequence
 
+from services.runtime.knowledge.kb_acl_predicates import row_active
+
 logger = logging.getLogger(__name__)
 
 ORIGIN_SEED = "seed"
@@ -126,8 +128,11 @@ _INSERT_SQL = """
     VALUES (%(tenant)s, %(intent)s, %(text)s, %(origin)s,
             %(vec)s::vector, %(vec_folded)s::vector)
     ON CONFLICT (tenant_id, intent, text) DO UPDATE
-       SET embedding_folded = EXCLUDED.embedding_folded
+       SET embedding_folded = COALESCE(kb_intent_example.embedding_folded,
+                                       EXCLUDED.embedding_folded),
+           status = 'active'
      WHERE kb_intent_example.embedding_folded IS NULL
+        OR kb_intent_example.status <> 'active'
 """
 
 
@@ -161,6 +166,7 @@ def _pending(conn: Any, tenant_id: str,
         cur.execute(
             "SELECT intent, text FROM kb_intent_example "
             "WHERE tenant_id = %s AND embedding_folded IS NOT NULL "
+            f"  AND {row_active('kb_intent_example')} "
             "  AND (intent, text) IN "
             "      (SELECT * FROM unnest(%s::text[], %s::text[]))",
             (tenant_id, [p[0] for p in pairs], [p[1] for p in pairs]))

@@ -224,7 +224,8 @@ async def start_ingest_workflow(client: Any, job_id: str, payload: dict[str, Any
         logger.error("kb ingest dispatch failed (job=%s): %s", job_id, exc)
         raise HTTPException(502, {
             "error": "INGEST_DISPATCH_FAILED",
-            "detail": f"Không gửi được việc nạp tài liệu: {exc}",
+            # The exception text stays in the log above: it can name internal hosts.
+            "detail": "Không gửi được việc nạp tài liệu — vui lòng thử lại sau.",
         })
 
 

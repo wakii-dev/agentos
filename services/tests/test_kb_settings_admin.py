@@ -170,7 +170,7 @@ class TestAdminApi:
         assert (by["kb.ocr.max_pages"]["value"], by["kb.ocr.max_pages"]["source"]) == (40, "env")
         assert by["kb.ocr.dpi"]["source"] == "default"
         assert by["kb.rerank.base_url"]["read_only"] is True
-        assert by["kb.rerank.backend"]["choices"] == ["off", "vllm"]
+        assert by["kb.rerank.backend"]["choices"] == ["off", "vllm", "tei"]
 
     def test_put_saves_audits_and_reports_db(self, client):
         r = client.put("/admin/kb-settings/kb.ocr.dpi", json={"value": 200},
