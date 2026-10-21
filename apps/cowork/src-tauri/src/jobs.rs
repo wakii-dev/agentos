@@ -37,6 +37,8 @@ use crate::contracts::{EdgeJob, EdgeJobKind, EdgeJobResultRef, EdgeJobStatus};
 use crate::enforcer::{Decision, JobRequest};
 use crate::http::MAX_UPLOAD_BYTES;
 
+pub mod form_result;
+
 /// `degrade_reason` when the machine needs the person to sign in somewhere.
 pub const LOGIN_REQUIRED: &str = "login_required";
 /// `degrade_reason` when this build cannot run that kind of job.
@@ -399,9 +401,11 @@ pub fn is_supported(kind: &EdgeJobKind) -> bool {
 /// turns into the degrade the user can resolve.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExtensionOutcome {
-    /// Finished; `download` describes the file Chrome wrote, if any.
+    /// Finished; `download` describes the file Chrome wrote, if any; `result`
+    /// is what `read_text` steps read back (R-8, `form_result`). Never both.
     Done {
         download: Option<DownloadReport>,
+        result: Option<serde_json::Map<String, serde_json::Value>>,
     },
     /// A recording, in the canonical recorded-steps format.
     ///
@@ -497,19 +501,7 @@ pub fn read_extension_outcome(
                     notice: read_notice_code(body.get("notice")),
                 };
             }
-            match body.get("download") {
-                // Absent (or explicitly null) ⇒ the replay downloaded nothing,
-                // which is a legitimate success for a read-only portal step.
-                None | Some(serde_json::Value::Null) => ExtensionOutcome::Done { download: None },
-                Some(value) => match read_download_report(value) {
-                    Ok(report) => ExtensionOutcome::Done {
-                        download: Some(report),
-                    },
-                    Err(reason) => ExtensionOutcome::Failed {
-                        reason: reason.to_string(),
-                    },
-                },
-            }
+            form_result::read_done(body)
         }
         Some("login_required") => ExtensionOutcome::LoginRequired {
             system: body
@@ -550,6 +542,7 @@ pub const RECORDED_ACTIONS: &[&str] = &[
     "close_page",
     "hover",
     "__login_phase_end",
+    "read_text",
 ];
 
 /// Selector strategies a recorded step may use
@@ -635,6 +628,7 @@ pub fn validate_recorded_steps(
             }
             None => return Err(JobError::Payload(format!("step_{index}_action"))),
         }
+        form_result::check_read_text_step(index, object)?;
         if let Some(selectors) = object.get("selectors") {
             let selectors = selectors
                 .as_array()
@@ -1286,20 +1280,27 @@ mod tests {
                     id: 42,
                     path: PathBuf::from("/Users/an/Downloads/bang-ke.csv"),
                     bytes: 40,
-                })
+                }),
+                result: None,
             }
         );
         // A replay that downloaded nothing is still a success — a read-only
         // portal step is legitimate.
         assert_eq!(
             read_extension_outcome(&body(serde_json::json!({ "status": "success" }))),
-            ExtensionOutcome::Done { download: None }
+            ExtensionOutcome::Done {
+                download: None,
+                result: None
+            }
         );
         assert_eq!(
             read_extension_outcome(&body(
                 serde_json::json!({ "status": "success", "download": null })
             )),
-            ExtensionOutcome::Done { download: None }
+            ExtensionOutcome::Done {
+                download: None,
+                result: None
+            }
         );
         // AD-1 — RED when a malformed report is tolerated. Each of these used to
         // read as "nothing was downloaded", which would report the step as

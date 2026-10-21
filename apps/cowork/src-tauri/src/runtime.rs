@@ -24,7 +24,7 @@ use crate::device::{self, DeviceError, DeviceKey, DeviceLink};
 use crate::edge::{self, EdgeError, SeqTracker};
 use crate::enforcer::{self, Decision, JobRequest};
 use crate::http::CoreClient;
-use crate::jobs::{self, ExtensionOutcome, Outcome};
+use crate::jobs::{self, ExtensionOutcome, Outcome, form_result};
 use crate::keychain::{Secret, SecretStore};
 use crate::policy::PolicyState;
 
@@ -581,7 +581,7 @@ async fn run_browser_job(
             // "succeeded" with no `result_ref` therefore failed the step with
             // "Kết quả từ máy không hợp lệ". So the steps go up as the artifact,
             // and `recording` is kept only for what the window shows.
-            let outcome = upload_recording(core, job, &steps).await;
+            let outcome = form_result::upload_json(core, job, "edge.recording", &steps).await;
             let status = if outcome.error.is_some() {
                 EdgeJobStatus::Failed
             } else if outcome.degrade_reason.is_some() {
@@ -595,7 +595,21 @@ async fn run_browser_job(
                 recording: Some(steps),
             }
         }
-        ExtensionOutcome::Done { download } => {
+        ExtensionOutcome::Done { download, result } => {
+            // R-8: a read-back result is held to `payload.result_fields` and
+            // uploaded as the artifact (`jobs::form_result::finish`).
+            if let Some(outcome) = form_result::finish(core, job, result).await {
+                let status = if outcome.error.is_some() {
+                    EdgeJobStatus::Failed
+                } else {
+                    EdgeJobStatus::Succeeded
+                };
+                return JobReport {
+                    job: jobs::report(job, status, outcome, policy_version, hash),
+                    notice: None,
+                    recording: None,
+                };
+            }
             // Nothing downloaded ⇒ nothing to upload; the step still succeeded.
             let Some(name) = download else {
                 return JobReport {
@@ -624,34 +638,6 @@ async fn run_browser_job(
                 recording: None,
             }
         }
-    }
-}
-
-/// PUTs recorded steps to the presigned target as the job's artifact.
-///
-/// The bytes are the canonical recorded-steps JSON — the same shape
-/// `skill_recordings.recorded_steps` holds — so the server can store them
-/// without a translation step. Nothing is written to this machine's disk: a
-/// recording of the user's own tab stays in memory until it is uploaded.
-async fn upload_recording(core: &CoreClient, job: &EdgeJob, steps: &serde_json::Value) -> Outcome {
-    let target = match jobs::upload_target(job) {
-        Ok(target) => target,
-        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
-    };
-    let bytes = match serde_json::to_vec(steps) {
-        Ok(bytes) => bytes,
-        Err(err) => return Outcome::failed(format!("recording:{err}")),
-    };
-    let reference = match jobs::result_ref(&target, &bytes) {
-        Ok(reference) => reference,
-        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
-    };
-    match core
-        .put_bytes("edge.recording", &target.url, bytes, &target.content_type)
-        .await
-    {
-        Ok(()) => Outcome::success(reference),
-        Err(err) => Outcome::failed(format!("upload:{}", err.code())),
     }
 }
 
@@ -1394,6 +1380,182 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&granted);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    /// A one-shot presigned-PUT target on the loopback: answers 200 and hands
+    /// back the request head and body, or `None` when nothing came.
+    async fn fake_object_store() -> (u16, tokio::task::JoinHandle<Option<(String, Vec<u8>)>>) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = tokio::spawn(async move {
+            let (mut stream, _) =
+                tokio::time::timeout(std::time::Duration::from_secs(2), listener.accept())
+                    .await
+                    .ok()?
+                    .ok()?;
+            let mut raw = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let head_end = loop {
+                let n = stream.read(&mut chunk).await.ok()?;
+                if n == 0 {
+                    return None;
+                }
+                raw.extend_from_slice(&chunk[..n]);
+                if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break at + 4;
+                }
+            };
+            let head = String::from_utf8_lossy(&raw[..head_end]).to_ascii_lowercase();
+            let length: usize = head
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length:"))
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0);
+            while raw.len() < head_end + length {
+                let n = stream.read(&mut chunk).await.ok()?;
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&chunk[..n]);
+            }
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                .await;
+            Some((head, raw[head_end..].to_vec()))
+        });
+        (port, handle)
+    }
+
+    /// A linked machine with a pack that allows `https://portal.test` at level 1.
+    fn allowing_runtime() -> DeviceRuntime {
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        let mut body = pack_body(1, far_future());
+        body["allowlist"] = serde_json::json!({ "origins": ["https://portal.test"], "apps": [] });
+        runtime.apply_policy(&sign(&body), None).expect("pack");
+        runtime
+    }
+
+    /// Plays the extension: answers the next `replay.start` with `done`.
+    fn answer_replay(runtime: &DeviceRuntime, done: serde_json::Value) {
+        let bridge = runtime.bridge();
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<serde_json::Value>(4);
+        bridge.attach(tx);
+        tokio::spawn(async move {
+            let Some(request) = rx.recv().await else {
+                return;
+            };
+            assert_eq!(request["type"], "replay.start");
+            // The presigned target and the field list stay in the host.
+            assert!(request.get("upload").is_none());
+            assert!(request.get("result_fields").is_none());
+            bridge.deliver(crate::native::ExtensionFrame {
+                id: request["id"].as_str().unwrap().to_string(),
+                kind: "replay.done".into(),
+                body: done.as_object().unwrap().clone(),
+            });
+        });
+    }
+
+    fn read_back_job(port: u16, result_fields: serde_json::Value) -> EdgeJob {
+        serde_json::from_value(serde_json::json!({
+            "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "nop-to-khai",
+            "kind": "replay_web",
+            "payload": {
+                "level": 1,
+                "origin": "https://portal.test",
+                "steps": [
+                    { "seq": 0, "action": "click", "selectors": [{ "strategy": "css", "value": "#gui" }] },
+                    { "seq": 1, "action": "read_text", "result_field": "so_hoa_don",
+                      "selectors": [{ "strategy": "css", "value": "#so" }] },
+                ],
+                "result_fields": result_fields,
+                "upload": {
+                    "url": format!("http://127.0.0.1:{port}/b/out.json?X-Amz-Signature=abc"),
+                    "object_key": "out.json",
+                    "headers": { "Content-Type": "application/json" },
+                },
+            },
+            "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_read_back_result_is_uploaded_as_json_through_the_presigned_put() {
+        // R-8. RED when the result branch goes (the job reports succeeded with
+        // no `result_ref` and the server has nothing to read back), or when it
+        // grows a second upload path that drops the signed Content-Type.
+        let runtime = allowing_runtime();
+        let (port, store) = fake_object_store().await;
+        answer_replay(
+            &runtime,
+            serde_json::json!({
+                "status": "success", "steps_run": 2, "steps_skipped": 0,
+                "result": { "so_hoa_don": "Số hoá đơn: 0001234" },
+            }),
+        );
+        let core =
+            CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
+                .unwrap();
+        let report = execute(
+            &runtime,
+            &core,
+            &read_back_job(port, serde_json::json!(["so_hoa_don"])),
+        )
+        .await;
+
+        assert_eq!(
+            report.job.status,
+            EdgeJobStatus::Succeeded,
+            "{:?}",
+            report.job.error
+        );
+        let (head, body) = store.await.unwrap().expect("the result was PUT");
+        assert!(
+            head.starts_with("put /b/out.json?x-amz-signature=abc"),
+            "{head}"
+        );
+        assert!(head.contains("content-type: application/json"), "{head}");
+        let uploaded: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            uploaded,
+            serde_json::json!({ "so_hoa_don": "Số hoá đơn: 0001234" })
+        );
+        let reference = report.job.result_ref.expect("result_ref");
+        assert_eq!(reference.bytes, body.len() as u64);
+        assert_eq!(*reference.sha256, jobs::sha256_hex(&body));
+        assert_eq!(*reference.object_key, "out.json");
+        assert!(report.recording.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_result_with_the_wrong_fields_fails_and_uploads_nothing() {
+        // RED when `check_result_fields` is not applied: a replay that skipped
+        // a read (or read one nobody asked for) would be uploaded as succeeded.
+        let runtime = allowing_runtime();
+        let (port, store) = fake_object_store().await;
+        answer_replay(
+            &runtime,
+            serde_json::json!({ "status": "success", "result": { "so_hoa_don": "1" } }),
+        );
+        let core =
+            CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
+                .unwrap();
+        let report = execute(
+            &runtime,
+            &core,
+            &read_back_job(port, serde_json::json!(["so_hoa_don", "trang_thai"])),
+        )
+        .await;
+        assert_eq!(report.job.status, EdgeJobStatus::Failed);
+        assert_eq!(
+            report.job.error.as_deref(),
+            Some(form_result::RESULT_FIELDS_MISMATCH)
+        );
+        assert!(report.job.result_ref.is_none());
+        assert!(store.await.unwrap().is_none(), "nothing may be uploaded");
     }
 
     #[tokio::test]

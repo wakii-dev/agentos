@@ -7,6 +7,7 @@ import {
   LOGIN_PHASE_END,
   MAX_STEP_TIMEOUT_SECONDS,
   RECORDED_ACTIONS,
+  RESULT_FIELD_PATTERN,
   SELECTOR_STRATEGIES,
   StepError,
   type Step,
@@ -57,6 +58,11 @@ describe("the recorded-step format is the server's, not a second copy", () => {
     expect(DEFAULT_STEP_TIMEOUT_SECONDS).toBe(30);
   });
 
+  it("knows read_text and the result_field pattern the schema declares (R-8)", () => {
+    expect(RECORDED_ACTIONS).toContain("read_text");
+    expect(source).toContain(`"result_field": {"type": "string", "pattern": "${RESULT_FIELD_PATTERN.source}"}`);
+  });
+
   it("names the login-phase marker the way the schema does", () => {
     expect(RECORDED_ACTIONS).toContain(LOGIN_PHASE_END);
     expect(source).toContain('"__login_phase_end"');
@@ -97,8 +103,28 @@ describe("parseSteps", () => {
     [[{ seq: 0, action: "click", selectors: {} }], "step_0_selectors"],
     [[{ seq: 0, action: "click", selectors: [{ strategy: "jquery", value: "x" }] }], "step_0_selector_0"],
     [[{ seq: 0, action: "click", selectors: [{ strategy: "css" }] }], "step_0_selector_0"],
+    // R-8: the schema's `read_text ⇒ required [result_field, selectors]`, and
+    // its `result_field` pattern. RED when parseStep stops enforcing them.
+    [[{ seq: 0, action: "read_text", selectors: [{ strategy: "css", value: "#so" }] }], "step_0_result_field_missing"],
+    [[{ seq: 0, action: "read_text", result_field: "so_hd" }], "step_0_selectors_missing"],
+    [[{ seq: 0, action: "read_text", result_field: "so_hd", selectors: [] }], "step_0_selectors_missing"],
+    [[{ seq: 0, action: "read_text", result_field: "SoHD", selectors: [{ strategy: "css", value: "#x" }] }], "step_0_result_field"],
+    [[{ seq: 0, action: "click", result_field: 7 }], "step_0_result_field"],
+    [[{ seq: 0, action: "click", result_field: `a${"b".repeat(64)}` }], "step_0_result_field"],
   ])("refuses %j with a named reason", (raw, expected) => {
     expect(() => parseSteps(raw)).toThrowError(new StepError(expected as string).message);
+  });
+
+  it("keeps a read_text step's result_field (R-8)", () => {
+    const [step] = parseSteps([
+      { seq: 3, action: "read_text", result_field: "so_hoa_don", selectors: [{ strategy: "css", value: "#so" }] },
+    ]);
+    expect(step).toEqual({
+      seq: 3,
+      action: "read_text",
+      result_field: "so_hoa_don",
+      selectors: [{ strategy: "css", value: "#so" }],
+    });
   });
 
   it("caps a step's timeout so one step cannot hold a job forever", () => {

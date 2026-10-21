@@ -24,17 +24,17 @@
  * * **The sign-in is marked, not hidden** — `stop()` inserts
  *   `__login_phase_end` after the last sign-in step, which is what lets replay
  *   skip the login instead of attempting it.
+ * * **A read-back is marked by Alt/Option+click, and only its selectors are
+ *   kept** (spec mcp-enablement R-8) — the gesture records a `read_text` step
+ *   named `result_<n>` instead of a click. The element's text is the RESULT, so
+ *   none of it is captured now: no label, no text-derived selector.
  */
 import { type CdpSession, evaluate } from "./cdp";
-import {
-  LOGIN_PHASE_END,
-  type RecordedAction,
-  type Selector,
-  type Step,
-  isRecordedAction,
-  isSelectorStrategy,
-} from "./steps";
+import { LOGIN_PHASE_END, type Step } from "./steps";
 import { PAGE_FIELD_SOURCE, SECRETS_GONE } from "./sensitive";
+import { readReportedSignal, readReportedStep } from "./record-report";
+
+export { readReportedSignal, readReportedStep };
 
 /** Binding the injected listener calls. Namespaced so a page cannot mistake it. */
 export const STEP_BINDING = "__raiCoworkStep";
@@ -99,7 +99,9 @@ export const RECORDER_SOURCE = `(() => {
     return "//" + parts.join("/");
   };
 
-  const selectorsFor = (node) => {
+  // \`withText\` false (read_text): no selector or name taken from the text,
+  // which is the very result the replay reads back.
+  const selectorsFor = (node, withText = true) => {
     const out = [];
     const testid = node.getAttribute
       && (node.getAttribute("data-testid") || node.getAttribute("data-test-id"));
@@ -107,9 +109,9 @@ export const RECORDER_SOURCE = `(() => {
     const aria = node.getAttribute && node.getAttribute("aria-label");
     if (aria) { out.push({ strategy: "aria-label", value: aria }); }
     const role = node.getAttribute && (node.getAttribute("role") || node.tagName.toLowerCase());
-    const name = aria || node.name || text(node);
+    const name = aria || node.name || (withText ? text(node) : "");
     if (role && name) { out.push({ strategy: "role-name", value: role + "|" + name }); }
-    const label = text(node);
+    const label = withText ? text(node) : "";
     if (label) { out.push({ strategy: "text", value: label }); }
     out.push({ strategy: "css", value: cssPath(node) });
     out.push({ strategy: "xpath", value: xPath(node) });
@@ -138,7 +140,24 @@ ${PAGE_FIELD_SOURCE}
 
   document.addEventListener("click", (event) => {
     const node = event.target;
-    if (node && node.nodeType === 1) { report("click", node); }
+    if (!node || node.nodeType !== 1) { return; }
+    if (event.altKey) {
+      // R-8 read-back gesture: the recorder's, not the page's — Chrome downloads
+      // a link on Alt+click, so default and propagation are suppressed. A
+      // secret field is never marked for reading back.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (sensitive(node)) { return; }
+      try {
+        window[BINDING](JSON.stringify({
+          action: "read_text", selectors: selectorsFor(node, false), url: location.href,
+        }));
+      } catch (error) {
+        // A page that breaks our listener must not break the page.
+      }
+      return;
+    }
+    report("click", node);
   }, true);
 
   document.addEventListener("change", (event) => {
@@ -222,6 +241,12 @@ export async function startRecording(
       return;
     }
     const complete: Step = { seq: steps.length, ...step };
+    if (complete.action === "read_text") {
+      // Named here, not by the page: result_1, result_2 … across resumes.
+      const n = steps.filter((done) => done.action === "read_text").length + 1;
+      complete.result_field = `result_${n}`;
+      complete.description_auto = `read_text result_${n}`;
+    }
     steps.push(complete);
     options.onStep?.(complete);
   };
@@ -336,60 +361,6 @@ export async function startRecording(
 
 /** A step that may carry the in-page "sign-in ended here" evidence. */
 type MarkedStep = Step & { [LOGIN_ENDED_AFTER]?: true };
-
-/** Reads an in-page signal (not a step); `null` for anything else. */
-export function readReportedSignal(payload: string): string | null {
-  try {
-    const parsed = JSON.parse(payload) as { signal?: unknown } | null;
-    return parsed && typeof parsed.signal === "string" ? parsed.signal : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Reads one reported interaction, dropping anything that is not a step. */
-export function readReportedStep(payload: string): Omit<Step, "seq"> | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(payload);
-  } catch {
-    return null;
-  }
-  if (typeof parsed !== "object" || parsed === null) {
-    return null;
-  }
-  const source = parsed as Record<string, unknown>;
-  if (!isRecordedAction(source.action)) {
-    return null;
-  }
-  const step: Omit<Step, "seq"> = { action: source.action as RecordedAction };
-  if (Array.isArray(source.selectors)) {
-    const selectors = source.selectors
-      .filter((candidate): candidate is Selector => {
-        const item = candidate as Record<string, unknown>;
-        return isSelectorStrategy(item?.strategy) && typeof item?.value === "string";
-      })
-      .filter((selector) => selector.value.length > 0);
-    if (selectors.length > 0) {
-      step.selectors = selectors;
-    }
-  }
-  if (source.sensitive === true) {
-    step.sensitive = true;
-    // Belt and braces: the page said the field was sensitive, so the value is
-    // dropped here too, even if the injected listener ever sent one.
-    step.value = null;
-  } else if (typeof source.value === "string" || source.value === null) {
-    step.value = source.value as string | null;
-  }
-  if (typeof source.url === "string") {
-    step.url = source.url;
-  }
-  if (typeof source.description_auto === "string") {
-    step.description_auto = source.description_auto.slice(0, 200);
-  }
-  return step;
-}
 
 /**
  * Inserts `__login_phase_end` after the sign-in (F-2).

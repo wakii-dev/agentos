@@ -17,11 +17,15 @@
  * * **An action this build cannot replay faithfully is refused, not improvised.**
  *   `new_page` / `close_page` / `wait_manual` end the attempt with a named
  *   reason instead of a click somewhere unintended.
- * * **Nothing about the page leaves the machine.** The outcome carries a status,
- *   a local description of the file that was downloaded, or a reason — never
- *   page content, never a URL with a session token in it. The downloaded file's
- *   path goes to the **host on this machine** (which verifies and moves it); it
- *   is not part of what the host reports to the server.
+ * * **Nothing about the page leaves the machine — except what was recorded to.**
+ *   The outcome carries a status, a local description of the file that was
+ *   downloaded, or a reason — never a URL with a session token in it. The ONE
+ *   kind of page content that does leave is the visible text of an element the
+ *   person explicitly recorded as a `read_text` step (spec mcp-enablement R-8),
+ *   returned as `result[result_field]`, capped at [`MAX_READ_TEXT_CHARS`]. The
+ *   host uploads it through the job's presigned PUT; it is never logged here or
+ *   there. The downloaded file's path goes to the **host on this machine**
+ *   (which verifies and moves it); it is not part of what the host reports.
  */
 import { type CdpSession, CdpError, evaluate, sleep, waitForEvent } from "./cdp";
 import type { CompletedDownload, DownloadWatcher } from "./downloads";
@@ -42,6 +46,8 @@ export type ReplayOutcome =
       download?: CompletedDownload;
       steps_run: number;
       steps_skipped: number;
+      /** `{result_field: text}` — present only when a `read_text` step ran (R-8). */
+      result?: Record<string, string>;
     }
   | { status: "login_required"; system?: string }
   | { status: "failed"; reason: string };
@@ -65,7 +71,11 @@ export const REPLAYABLE_ACTIONS = [
   "hover",
   "wait",
   "download",
+  "read_text",
 ] as const;
+
+/** Most characters (code points) one `read_text` value may carry. */
+export const MAX_READ_TEXT_CHARS = 2000;
 
 /** How long to wait for a page load after a navigation. */
 export const LOAD_TIMEOUT_MS = 60_000;
@@ -84,6 +94,7 @@ export async function replay(
   const params = options.dynamicParams ?? {};
   const start = replayStartIndex(options.steps);
   let download: CompletedDownload | undefined;
+  let result: Record<string, string> | undefined;
   let run = 0;
 
   try {
@@ -145,6 +156,15 @@ export async function replay(
           download = completed;
           break;
         }
+        case "read_text": {
+          const read = await readText(session, step);
+          if (typeof read !== "string") {
+            return read;
+          }
+          // `parseSteps` guarantees `result_field` on a read_text step.
+          result = { ...result, [step.result_field as string]: read };
+          break;
+        }
         default: {
           const acted = await act(session, step, params);
           if (acted !== null) {
@@ -158,7 +178,50 @@ export async function replay(
     return { status: "failed", reason: describe(error) };
   }
 
-  return { status: "success", download, steps_run: run, steps_skipped: start };
+  const done: ReplayOutcome = { status: "success", download, steps_run: run, steps_skipped: start };
+  return result ? { ...done, result } : done;
+}
+
+/**
+ * Reads the visible text of a recorded element (R-8): `value` for a form
+ * control, `innerText` otherwise. Returns the normalised text, or the outcome
+ * that ends the replay — an element that is not there, or one with no text, is
+ * a failed step rather than an empty answer the server would have to guess at.
+ */
+async function readText(session: CdpSession, step: Step): Promise<string | ReplayOutcome> {
+  const selectors = step.selectors ?? [];
+  if (selectors.length === 0 || !step.result_field) {
+    return { status: "failed", reason: `step_${step.seq}_no_selector` };
+  }
+  const box = await locate(session, selectors, stepTimeoutMs(step));
+  if (!box) {
+    return { status: "failed", reason: `step_${step.seq}_element_not_found` };
+  }
+  const raw = await evaluate<string | null>(
+    session,
+    `${resolverSource(selectors)}((node) => {
+      if (!node) { return null; }
+      const tag = (node.tagName || "").toLowerCase();
+      const text = (tag === "input" || tag === "textarea" || tag === "select")
+        ? String(node.value || "") : String(node.innerText || node.textContent || "");
+      return text.slice(0, 65536);
+    })`,
+  );
+  if (typeof raw !== "string") {
+    return { status: "failed", reason: `step_${step.seq}_element_not_found` };
+  }
+  const text = normalizeReadText(raw);
+  return text ? text : { status: "failed", reason: `step_${step.seq}_result_empty` };
+}
+
+/**
+ * Collapses whitespace, trims, and caps at [`MAX_READ_TEXT_CHARS`] code points —
+ * by code point, so a cut never leaves half a surrogate pair (which the host's
+ * JSON parser would refuse).
+ */
+export function normalizeReadText(raw: string): string {
+  const collapsed = raw.replace(/\s+/g, " ").trim();
+  return Array.from(collapsed).slice(0, MAX_READ_TEXT_CHARS).join("").trim();
 }
 
 /** Performs one element interaction. `null` means "it worked, carry on". */

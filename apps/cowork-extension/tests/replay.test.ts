@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { CompletedDownload, DownloadWatcher } from "../src/downloads";
-import { LOGIN_URL_HINTS, detectLogin, replay, resolverSource, systemName } from "../src/replay";
+import {
+  LOGIN_URL_HINTS,
+  MAX_READ_TEXT_CHARS,
+  detectLogin,
+  normalizeReadText,
+  replay,
+  resolverSource,
+  systemName,
+} from "../src/replay";
 import { LOGIN_PHASE_END, type Step } from "../src/steps";
 import { LOGIN_WANTED, NO_LOGIN, fakeCdp } from "./fake-cdp";
 
@@ -10,8 +18,12 @@ function page(options: {
   login?: typeof NO_LOGIN;
   box?: { x: number; y: number } | null;
   select?: boolean;
+  text?: string | null;
 }) {
   return (expression: string): unknown => {
+    if (expression.includes("innerText")) {
+      return options.text === undefined ? "  Số hoá đơn:\n  0001234 " : options.text;
+    }
     if (expression.includes('input[type="password"]')) {
       return options.login ?? NO_LOGIN;
     }
@@ -236,5 +248,82 @@ describe("selector resolution", () => {
     // quote in it must not become page code.
     const hostile = resolverSource([{ strategy: "text", value: '"); alert(1); ("' }]);
     expect(hostile).toContain(JSON.stringify('"); alert(1); ("'));
+  });
+});
+
+describe("reading the result back (R-8 read_text)", () => {
+  const readStep = (seq: number, field: string, timeout?: number): Step => ({
+    seq,
+    action: "read_text",
+    result_field: field,
+    selectors: [{ strategy: "css", value: `#${field}` }],
+    ...(timeout ? { timeout_seconds: timeout } : {}),
+  });
+
+  it("returns the recorded element's text under its result_field, normalised", async () => {
+    // RED when read_text is not replayable: the outcome is
+    // `unsupported_action:read_text` and the server gets no result.
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, {
+      steps: [
+        { seq: 0, action: "click", selectors: [{ strategy: "css", value: "#gui" }] },
+        readStep(1, "so_hoa_don"),
+      ],
+    });
+    expect(outcome).toEqual({
+      status: "success",
+      download: undefined,
+      steps_run: 2,
+      steps_skipped: 0,
+      result: { so_hoa_don: "Số hoá đơn: 0001234" },
+    });
+  });
+
+  it("collects every read_text step, and omits `result` when none ran", async () => {
+    const session = fakeCdp({ evaluate: page({ text: "OK" }) });
+    const outcome = await replay(session, { steps: [readStep(0, "a"), readStep(1, "b")] });
+    expect(outcome).toMatchObject({ status: "success", result: { a: "OK", b: "OK" } });
+
+    const plain = await replay(fakeCdp({ evaluate: page({}) }), {
+      steps: [{ seq: 0, action: "click", selectors: [{ strategy: "css", value: "#x" }] }],
+    });
+    expect(plain).not.toHaveProperty("result");
+  });
+
+  it("fails by name when the element is not there", async () => {
+    const session = fakeCdp({ evaluate: page({ box: null }) });
+    const outcome = await replay(session, { steps: [readStep(4, "so_hoa_don", 1)] });
+    expect(outcome).toEqual({ status: "failed", reason: "step_4_element_not_found" });
+  });
+
+  it("fails by name when the element vanished between locate and read", async () => {
+    const session = fakeCdp({ evaluate: page({ text: null }) });
+    const outcome = await replay(session, { steps: [readStep(2, "x")] });
+    expect(outcome).toEqual({ status: "failed", reason: "step_2_element_not_found" });
+  });
+
+  it("refuses an empty answer instead of reporting success with nothing", async () => {
+    // RED when the empty check goes: the server would get "" and its
+    // non-empty-string check would fail the run far from the cause.
+    const session = fakeCdp({ evaluate: page({ text: " \n\t " }) });
+    const outcome = await replay(session, { steps: [readStep(5, "x")] });
+    expect(outcome).toEqual({ status: "failed", reason: "step_5_result_empty" });
+  });
+
+  it("checks the session before reading, like every other step", async () => {
+    const session = fakeCdp({ evaluate: page({ login: LOGIN_WANTED }) });
+    const outcome = await replay(session, { steps: [readStep(0, "x")] });
+    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử" });
+    expect(
+      session.sent.some((call) => String(call.params?.expression ?? "").includes("innerText")),
+    ).toBe(false);
+  });
+
+  it("caps the text by code point, never splitting a surrogate pair", () => {
+    expect(normalizeReadText("  a \n\n b  ")).toBe("a b");
+    const long = "😀".repeat(MAX_READ_TEXT_CHARS + 10);
+    const capped = normalizeReadText(long);
+    expect(Array.from(capped)).toHaveLength(MAX_READ_TEXT_CHARS);
+    expect(capped.endsWith("😀")).toBe(true);
   });
 });
