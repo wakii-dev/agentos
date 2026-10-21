@@ -48,6 +48,14 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+def _ident_digest(value: str) -> str:
+    """Fixed-size bucket id for a client-supplied credential half (username / refresh
+    token). The raw value never becomes a quota key: an unbounded, attacker-chosen
+    string would otherwise be written into Redis (or the per-pod fallback map) once
+    per request — and a refresh token must not sit in a key at all."""
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:32]
+
+
 def _throttle(route: str, ident: str, per_ident_rpm: int, route_rpm: int) -> None:
     """429 + ``Retry-After`` once ``ident`` (or the whole route) exceeds its window.
 
@@ -72,7 +80,7 @@ def _throttle(route: str, ident: str, per_ident_rpm: int, route_rpm: int) -> Non
 
 @router.post("/auth/login")
 async def auth_login(req: LoginRequest, request: Request) -> dict:
-    _throttle("login", req.username.strip().lower(),
+    _throttle("login", _ident_digest(req.username.strip().lower()),
               _LOGIN_PER_USERNAME_RPM, _LOGIN_ROUTE_RPM)
     result = login(req.username, req.password)
     try:
@@ -104,8 +112,8 @@ async def auth_refresh(req: RefreshRequest) -> dict:
     login trail this table exists for, and the ``login`` that started the chain
     is already audited.
     """
-    digest = hashlib.sha256(req.refresh_token.encode("utf-8")).hexdigest()[:32]
-    _throttle("refresh", digest, _REFRESH_PER_TOKEN_RPM, _REFRESH_ROUTE_RPM)
+    _throttle("refresh", _ident_digest(req.refresh_token),
+              _REFRESH_PER_TOKEN_RPM, _REFRESH_ROUTE_RPM)
     return refresh(req.refresh_token)
 
 

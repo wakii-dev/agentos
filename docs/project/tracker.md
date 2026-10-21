@@ -166,6 +166,9 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **Đợt qua đêm xong** (spec `overnight-debt-burndown`, T-1…T-6 ✅): sổ nợ Done 180 → 429, Open ~370 → 116 (P1 11); toàn bộ lane kind xanh trừ 1 ca teach chập chờn có sẵn (TD-0623); KB 0.733 → 0.767; intent 1.000 / false-run 0 | `overnight-debt-burndown-report.md` · MR !8 |
+| 2026-10-21 | **S4 senior review** đợt qua đêm: 0 P0/P1; vá 2 P2 (TableRef ngoài tenant ở run start, khoá throttle băm) + 2 P3; ghi TD-0624…0627 | pytest 802 · vitest 632 · bff 144 · gateway 80 |
+| 2026-10-21 | **S3 kind**: golden2 50/50 · teach_byot · device1 · device2 60/60 · device_recon 25/25 · parity · kb 15/15 · intent 1.000 / false-run 0 · KB strict 0.733→0.767, trích dẫn 1.000, 0 leak · guard held-out recall 100% · pgvector 0.8.7. Teach 1 ca chập chờn có sẵn (TD-0623) | `overnight-debt-burndown-s3-done.md` |
 | 2026-10-21 | **CI v3 vòng 2**: DevOps đã sửa template/Vault/mạng/Ingress — 6/6 pod OK, `/api` + `/` 200; còn R2-1 Ingress bff/edge sai port (503), R2-2 host CORS/gateway (3 MR env.ci !2), R2-3 OIDC BFF, R2-4 token edge cho api trước khi deploy MR !8 | `ci-v3-bringup-fixes.md` §Round 2 |
 | 2026-10-21 | **S2 infra**: creds CI đổi tên (TD-0434), nâng pgvector (TD-0257 — kind cần rebuild), dọn rule FE v1 | secret-scan BLOCK 0 |
 | 2026-10-21 | **S2 apps**: Cowork/extension/gateway — sửa tiếp theo đợt S2-6E | cargo + vitest extension xanh |

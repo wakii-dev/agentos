@@ -169,6 +169,21 @@ def test_run_start_refuses_other_tenant_key_in_inputs():
     assert_input_object_keys_in_tenant({"up": OWN, "d": "2026-10-01", "n": 3}, "fptshop")
 
 
+def test_run_start_refuses_a_client_supplied_table_ref():
+    """Review Pass 1 (P2): the worker skips a TableRef as already materialized, so a
+    forged ``{__kind__: table_ref, uri: runs/<other>/spill/…}`` must die at the request."""
+    from services.api._run_start_service import assert_input_object_keys_in_tenant
+    from services.api.errors import AppException
+    from services.runtime.perf.table_transport import TABLE_REF_KIND
+
+    forged = {"__kind__": TABLE_REF_KIND, "uri": "runs/r_other/spill/s/t-abc.pkl",
+              "format": "pickle"}
+    for inputs in ({"up": forged}, {"up": [OWN, forged]}):
+        with pytest.raises(AppException) as exc:
+            assert_input_object_keys_in_tenant(inputs, "fptshop")
+        assert exc.value.definition.status == 403
+
+
 # ── recording test-run readers delegate to the same helper ────────────────────
 
 def test_recording_readers_share_the_helper():

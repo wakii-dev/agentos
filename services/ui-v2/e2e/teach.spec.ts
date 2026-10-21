@@ -515,6 +515,10 @@ test.describe.serial("O-3 · giao và thu hồi người được giao của nh�
     await expect(row).toBeVisible({ timeout: 60_000 });
 
     await row.getByRole("button", { name: /^Thu hồi / }).click();
+    // TD-0532: thu hồi hỏi lại trước — bấm nút trên hàng CHỈ mở hộp xác nhận.
+    const dialog = page.getByRole("dialog", { name: "Thu hồi quyền" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Thu hồi", exact: true }).click();
     await expect(page.locator("li").filter({ hasText: "finance.auditor" })).toHaveCount(0, {
       timeout: 60_000,
     });
