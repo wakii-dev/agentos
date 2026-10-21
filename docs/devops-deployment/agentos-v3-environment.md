@@ -1,7 +1,7 @@
 # AgentOS v3 — Chuẩn bị toàn bộ môi trường (CI · staging · prod trên FPT Cloud)
 
 > **Đối tượng:** kỹ sư DevOps dựng môi trường từ đầu. Không cần đọc code.
-> **Owner:** `KhoiPD@fpt.com` · **Ngày:** 2026-10-18 · **Bản HTML (có sơ đồ):** [`agentos-v3-environment.html`](agentos-v3-environment.html)
+> **Owner:** `KhoiPD@fpt.com` · **Ngày:** 2026-10-21 (sửa §5 GPU: mỗi card đúng 1 model; tier `decision` + `heavy` lên H100; đóng OQ-40 và câu hỏi MIG/time-slicing) · **Bản HTML (có sơ đồ):** [`agentos-v3-environment.html`](agentos-v3-environment.html)
 > **Sơ đồ:** 3 sơ đồ (thành phần · luồng CI · bố trí 2 card H100) nằm trong **bản HTML** — file MD này dùng bảng, không vẽ lại.
 
 ## Quy ước đọc
@@ -39,7 +39,7 @@
 | Mục đích | chạy pipeline test/gate | E2E thật, nghiệm thu, diễn tập cutover | phục vụ người dùng |
 | Hạ tầng | GitLab runner (docker) + service container | cụm k8s hoặc namespace riêng, **đủ middleware** | cụm k8s FPT Cloud + node pool GPU |
 | DB | service container `pgvector/pgvector:pg16` (ephemeral) | PostgreSQL 16 + pgvector, PVC riêng | PostgreSQL 16 + pgvector HA + backup/PITR |
-| LLM | không gọi model thật trong unit test | vLLM thật (dùng chung GPU với prod hoặc card riêng — cần quyết) | vLLM trên 2×H100 |
+| LLM | không gọi model thật trong unit test | vLLM thật (dùng chung GPU với prod hoặc card riêng — cần quyết) | vLLM trên 2×H100 (mỗi card đúng 1 model, §5) |
 | Auth | không (test dùng double) | Keycloak realm `agentos` | Keycloak công ty, realm `agentos` |
 | Ingress | không | có (host staging) | có (host prod + TLS thật) |
 | `AGENTOS_DEV_AUTH` | không áp dụng | **0** | **0** |
@@ -164,20 +164,26 @@ Trong mọi phương án: image pgvector **tự build** phải được **push l
 
 ## 5. GPU: 2 card H100 80GB độc lập trên FPT Cloud
 
+> **Mỗi card đúng 1 model: Card #1 = `google/gemma-4-26B-A4B-it` (tier `light` · `standard` · `vision` · `decision` · `heavy`), Card #2 = `google/gemma-4-E4B-it` (tier `guard`); không cài model nào khác (embedding chạy CPU trong image).**
+> *(Quyết định B 2026-10-21. Không MIG, không time-slicing, không slot bake-off trên 2 card này.)*
+
 Chart dùng chung: `infra/helm/vllm` — **một chart, cài nhiều lần, mỗi vai trò một Helm release**. **Tên release = tên Service** mà api/worker trỏ tới.
 Runbook chi tiết: `docs/runbook/vllm-selfhost.md` (lưu ý: runbook viết theo tên **v2** `ho-agentops*`/`agentops-vllm-*`; với v3 đổi thành `agentos`/`agentos-infra`/`agentos-vllm-*`).
 
-> **Trạng thái:** chart đã **chuẩn bị + verify bằng `helm lint` / `helm template`**, **chưa từng chạy trên GPU thật** (repo không có GPU). Mọi số VRAM / cold-start / concurrency dưới đây là **ước tính, đo lại khi deploy**. Nợ đang mở: **TD-0306** (prod chưa có endpoint LLM self-host).
+> **Trạng thái:** chart đã **chuẩn bị + verify bằng `helm lint` / `helm template`**, **chưa từng chạy trên GPU thật trong cụm** (repo không có GPU). Mọi số VRAM / cold-start / concurrency dưới đây là **ước tính, đo lại khi deploy**. Nợ đang mở: **TD-0306** (prod chưa có endpoint LLM self-host).
+
+> **Hiện trạng CI (đã kiểm 2026-10-21):** CI đang dùng **endpoint H100 bên ngoài cụm** `http://10.206.137.95:8090/v1` (không cần API key). `/v1/models` trả `google/gemma-4-E4B-it`, `gemma-4-e4b`, `google/gemma-4-26B-A4B-it`, `gemma-4-26b`. api **và** worker trỏ cả 6 tier (`light` · `standard` · `vision` · `decision` · `heavy` · `guard`) vào đó, model `google/gemma-4-26B-A4B-it` (riêng `guard` = `google/gemma-4-E4B-it`), `LLM_EXTRA_BODY_*={"reasoning_effort":"none"}`. Kind local (nhánh `fix/v3-local-llm-h100`) dùng **cùng endpoint** ⇒ **FPT AI Marketplace không còn dùng ở đâu nữa**.
+> Đường chart in-cluster dưới đây (`agentos-vllm-composer` / `agentos-vllm-guard`) **vẫn là cách cài 2 model vào cụm**. `LLM_BASE_URL_*` phải trỏ vào **cái nào đang chạy thật** (endpoint H100 ngoài cụm **hoặc** Service in-cluster) — không trỏ cả hai lẫn lộn.
 
 ### 5.1 Phân bổ 2 card
 
-| | **Card #1 — Composer** | **Card #2 — Guard + Embedding + Reranker + bake-off** |
+| | **Card #1 — Composer** | **Card #2 — Guard** |
 |---|---|---|
-| Helm release | `agentos-vllm-composer` | `agentos-vllm-guard` (+ các workload khác, xem dưới) |
+| Helm release | `agentos-vllm-composer` | `agentos-vllm-guard` (chỉ release này, không workload nào khác) |
 | Values | `infra/helm/vllm/values-composer.yaml` | `infra/helm/vllm/values-guard.yaml` |
-| Model | `google/gemma-4-26B-A4B-it` (`--served-model-name` giống hệt) | `google/gemma-4-E4B-it` |
+| Model (**duy nhất** trên card) | `google/gemma-4-26B-A4B-it` (`--served-model-name` giống hệt) | `google/gemma-4-E4B-it` |
 | Lượng tử hoá | `--quantization fp8` (FP8 động từ checkpoint bf16) | **không** (bf16, model nhỏ) |
-| Tier phục vụ | `light` · `standard` · `vision` (**values hiện chỉ ghi 3 tier này**; dùng chung cho `decision` là **kế hoạch** — xem 5.4) | `guard` (an toàn nội dung in/out) |
+| Tier phục vụ | `light` · `standard` · `vision` · `decision` · `heavy` (`values-composer.yaml` chỉ ghi chú 3 tier đầu; `decision` + `heavy` dùng **cùng model, cùng endpoint** — xem 5.4) | `guard` (an toàn nội dung in/out) |
 | `--max-model-len` | 32768 | 8192 |
 | `--max-num-seqs` | 64 (cap của scheduler, **không** phải cap bộ nhớ) | 128 (prompt ngắn, `max_tokens=32`) |
 | `--gpu-memory-utilization` | 0.90 | 0.90 |
@@ -209,22 +215,24 @@ kubectl -n agentos-infra logs deploy/agentos-vllm-composer \
   | grep -iE "GPU KV cache size|Maximum concurrency|# GPU blocks|Started server"
 ```
 
-### 5.3 Embedding & Reranker — hiện trạng vs kế hoạch
+### 5.3 Embedding & Reranker — KHÔNG chạy trên GPU
 
-| | **Hiện trạng (đã kiểm trên code)** | **Kế hoạch đưa lên card #2** |
+Không có gì ngoài 2 model ở 5.1 được cài lên 2 card H100. Embedding chạy **CPU** trong image; reranker **không có model**. Cột phải là **việc tương lai**, không thuộc card #2.
+
+| | **Hiện trạng (đã kiểm trên code)** | **Việc tương lai (ngoài 2 card này)** |
 |---|---|---|
-| Embedding | `intfloat/multilingual-e5-base`, **768 chiều**, **bake sẵn vào image** api/worker (revision ghim, `HF_HUB_OFFLINE=1`), chạy **CPU** (wheel torch CPU-only 2.14.1, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`) | **kế hoạch, cần spec riêng.** Ứng viên: **Qwen3-Embedding**, **bge-m3** |
-| Reranker | **chưa có model thật** — `_cross_encoder_rerank` là **heuristic trùng từ khoá** (cross-encoder đã bị bỏ theo ADR-0047 §2); đường KB chat dùng hybrid + RRF và **không** gọi hàm này | **kế hoạch, cần spec riêng.** Ứng viên: **Qwen3-Reranker**, **bge-reranker-v2-m3** |
-| Slot bake-off composer | — | **kế hoạch:** ứng viên **Qwen3.8-27B**, **Gemma 4 31B**; **quyết theo golden gate ADR-0057** (xem 5.6) |
+| Embedding | `intfloat/multilingual-e5-base`, **768 chiều**, **bake sẵn vào image** api/worker (revision ghim, `HF_HUB_OFFLINE=1`), chạy **CPU** (wheel torch CPU-only 2.14.1, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`) | **tương lai — cần spec riêng + GPU thêm.** Ứng viên: **Qwen3-Embedding**, **bge-m3** |
+| Reranker | **chưa có model thật** — `_cross_encoder_rerank` là **heuristic trùng từ khoá** (cross-encoder đã bị bỏ theo ADR-0047 §2); đường KB chat dùng hybrid + RRF và **không** gọi hàm này | **tương lai — cần spec riêng + GPU thêm.** Ứng viên: **Qwen3-Reranker**, **bge-reranker-v2-m3** |
+| Bake-off composer | **không deploy** trên 2 card này | **tương lai — cần spec riêng + GPU thêm.** Ứng viên **Qwen3.8-27B**, **Gemma 4 31B**; quyết theo golden gate ADR-0057 |
 
 > ⚠️ **Đổi model embedding là việc có dây dưa, không phải đổi biến:** `AGENTOS_EMBEDDING_MODEL` / `_REVISION` / `_DIM` phải khớp nhau **và** khớp chiều cột vector trong pgvector, rồi phải **re-embed toàn bộ KB** (`services/runtime/knowledge/reembed.py`). Model hiện tại nằm **trong image** nên đổi model = **rebuild image**, không chỉ sửa env. Vì vậy: cần spec riêng trước khi làm.
 
-### 5.4 Tier `decision`
+### 5.4 Tier `decision` và `heavy` (cùng card #1)
 
-- Tier `decision` cần **logprobs** ⇒ chỉ chạy được qua provider `openai_compat` (API Anthropic không trả logprobs).
+- Tier `decision` cần **logprobs** ⇒ chỉ chạy được qua provider `openai_compat`. **Đã kiểm 2026-10-21 trên endpoint H100:** `logprobs=true`, `top_logprobs=20` trả token `C`, bytes `[67]`, đủ 20 ứng viên.
 - Mặc định **TẮT**; công tắc riêng `LLM_DECISION_ENABLED` tách khỏi cấu hình routing, để stage endpoint trước rồi bật sau trong một bước review được.
-- Overlay local hiện trỏ tier này (và cả light/standard/vision/guard) tới **FPT AI Marketplace** `https://mkp-api.fptcloud.com/v1`, model `gemma-4-26B-A4B-it` — endpoint này **cần bearer** (`LLM_API_KEY_DECISION`), thiếu là 401 mọi lượt.
-- **OQ-40** đang mở: endpoint vLLM GPU cho bake-off tier decision.
+- Tier `heavy` **đã rời Anthropic, chạy trên H100** (B loại nhà cung cấp ngoài, 2026-10-21). `env.ci` của CI đã đặt `LLM_*_HEAVY` trỏ H100.
+- **OQ-40 đã đóng** (2026-10-21): tier `decision` chạy trên H100, logprobs đã verify.
 
 ### 5.5 Yêu cầu nền tảng (phải có trước khi `helm install vllm`)
 
@@ -232,7 +240,7 @@ kubectl -n agentos-infra logs deploy/agentos-vllm-composer \
 |---|---|
 | ☐ | **Driver NVIDIA + container toolkit** trên node GPU |
 | ☐ | **NVIDIA device plugin** → `nvidia.com/gpu` hiện ra là extended resource schedulable |
-| ☐ | **Node label** để nodeSelector bám (mẫu trong values: `nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3`; MIG: `…-MIG-1g.10gb`) |
+| ☐ | **Node label** để nodeSelector bám (mẫu trong values: `nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3`). Mỗi card chạy nguyên 1 model ⇒ **không chia MIG** (gợi ý nodeSelector MIG trong `values-guard.yaml` không dùng) |
 | ☐ | **Taint** node GPU (mẫu: `nvidia.com/gpu=…:NoSchedule`) + **toleration** truyền vào chart |
 | ☐ | `RuntimeClass nvidia` nếu cụm yêu cầu → `--set runtimeClassName=nvidia` |
 | ☐ | **StorageClass** cho PVC model-cache (**120Gi** composer + **40Gi** guard), `accessMode: ReadWriteOnce` → `--set persistence.storageClass=<sc>` |
@@ -241,22 +249,21 @@ kubectl -n agentos-infra logs deploy/agentos-vllm-composer \
 | ☐ | **Mạng từ ns app tới vLLM**: NetworkPolicy của chart cho ingress **chỉ** từ ns `agentos`, pod `agentos-api` + `agentos-worker`. Endpoint **không có auth** khi `apiKey.enabled=false` ⇒ **NetworkPolicy chính là access control**. **Không** expose vLLM qua ingress |
 | ☐ | Phía api/worker: `networkPolicy.extraEgress` phải cho phép ns/port của vLLM (NetworkPolicy xét trên IP endpoint sau DNAT) |
 | ☐ | Nếu bật `serviceMonitor.enabled=true` thì **phải bật cùng lúc** `networkPolicy.monitoring.enabled=true` — vLLM phục vụ `/metrics` **trên cùng cổng inference** |
-| ☐ | **Quyết MIG hay time-slicing cho card #2** nếu chạy 3–4 workload trên một card (values-guard chỉ *gợi ý* nodeSelector MIG, chưa chốt) — xem §10 |
 
 ### 5.6 Biến phải set trong `env.ci` (api **và** worker, cùng một lần)
 
-Chart **cố tình không ship default** cho `light`/`standard`/`vision` ⇒ unset sẽ rơi về **default trong code = Anthropic** (an toàn nhưng không self-host). Tier `guard` **không có default base_url** ⇒ thiếu là **fail loud** (đúng ý muốn).
+Chart **cố tình không ship default** cho `light`/`standard`/`vision`/`decision`/`heavy` ⇒ unset sẽ rơi về **default trong code = Anthropic** — **trái quyết định B** (không dùng nhà cung cấp ngoài) ⇒ phải set đủ cả 6 tier. Tier `guard` **không có default base_url** ⇒ thiếu là **fail loud** (đúng ý muốn).
 
 | Biến | Giá trị cần đặt (dạng) |
 |---|---|
-| `LLM_PROVIDER_{LIGHT,STANDARD,VISION}` | `openai_compat` |
-| `LLM_BASE_URL_{LIGHT,STANDARD,VISION}` | `http://agentos-vllm-composer.agentos-infra.svc.cluster.local:8000/v1` |
-| `LLM_MODEL_{LIGHT,STANDARD,VISION}` | `google/gemma-4-26B-A4B-it` (= `model.servedName`) |
-| `LLM_EXTRA_BODY_{LIGHT,STANDARD,VISION}` | JSON object tắt thinking: `{"reasoning_effort":"none"}` |
+| `LLM_PROVIDER_{LIGHT,STANDARD,VISION,DECISION,HEAVY}` | `openai_compat` |
+| `LLM_BASE_URL_{LIGHT,STANDARD,VISION,DECISION,HEAVY}` | in-cluster `http://agentos-vllm-composer.agentos-infra.svc.cluster.local:8000/v1` **hoặc** (CI hiện tại) `http://10.206.137.95:8090/v1` — trỏ cái đang chạy thật |
+| `LLM_MODEL_{LIGHT,STANDARD,VISION,DECISION,HEAVY}` | `google/gemma-4-26B-A4B-it` (= `model.servedName`) |
+| `LLM_EXTRA_BODY_{LIGHT,STANDARD,VISION,DECISION,HEAVY}` | JSON object tắt thinking: `{"reasoning_effort":"none"}` |
+| `LLM_DECISION_ENABLED` | bật khi đã stage endpoint (mặc định tắt, 5.4) |
 | `LLM_IMAGE_MODE_VISION` | `url` (vLLM tự fetch được URL công khai) |
-| `LLM_PROVIDER_GUARD` / `LLM_BASE_URL_GUARD` / `LLM_MODEL_GUARD` / `LLM_EXTRA_BODY_GUARD` | `openai_compat` / `…agentos-vllm-guard…:8000/v1` / `google/gemma-4-E4B-it` / `{"reasoning_effort":"none"}` |
-| `LLM_API_KEY_<TIER>` | **chỉ khi endpoint có auth** — đây là **credential**, đi qua Vault/ESO, **không bao giờ** vào `env.ci`/ConfigMap |
-| `LLM_PROVIDER_HEAVY` / `LLM_MODEL_HEAVY` | **giữ Anthropic** (chart đặt sẵn) — đừng bỏ |
+| `LLM_PROVIDER_GUARD` / `LLM_BASE_URL_GUARD` / `LLM_MODEL_GUARD` / `LLM_EXTRA_BODY_GUARD` | `openai_compat` / `…agentos-vllm-guard…:8000/v1` (hoặc CI hiện tại `http://10.206.137.95:8090/v1`) / `google/gemma-4-E4B-it` / `{"reasoning_effort":"none"}` |
+| `LLM_API_KEY_<TIER>` | **chỉ khi endpoint có auth** (endpoint H100 hiện tại **không cần**) — đây là **credential**, đi qua Vault/ESO, **không bao giờ** vào `env.ci`/ConfigMap |
 
 **3 luật khi flip:**
 1. Sửa **api và worker cùng lúc** (worker dùng chung code LLM: scoring, agent, guard).
@@ -279,8 +286,8 @@ Chart **cố tình không ship default** cho `light`/`standard`/`vision` ⇒ uns
 
 ### 5.8 Rollback
 
-- **Nhanh (không hạ vLLM):** bỏ/để trống các khoá `LLM_*_{LIGHT,STANDARD,VISION,GUARD}` trong `env.ci` của **cả** api và worker → quay về default code (Anthropic) → redeploy. Hoặc `kubectl rollout undo`.
-  *Lưu ý: quay về Anthropic nghĩa là văn bản nhạy cảm lại ra ngoài công ty — đây là fallback có chủ đích, không phải trạng thái bình thường.*
+- **Nhanh (không hạ vLLM):** bỏ/để trống các khoá `LLM_*_{LIGHT,STANDARD,VISION,DECISION,HEAVY,GUARD}` trong `env.ci` của **cả** api và worker → quay về default code (Anthropic) → redeploy. Hoặc `kubectl rollout undo`.
+  *Lưu ý: quay về Anthropic nghĩa là văn bản nhạy cảm lại ra ngoài công ty — trái quyết định B 2026-10-21; chỉ dùng khi B cho phép tường minh, không phải trạng thái bình thường.*
 - **Hạ vLLM:** `kubectl scale deploy/agentos-vllm-composer --replicas=0` (giải phóng GPU) → `helm uninstall`. PVC model-cache **được giữ lại** (cài lại dùng lại; muốn thu hồi dung lượng thì xoá tay).
 
 ---
@@ -389,7 +396,7 @@ cd services/ui-v2        && npm run e2e:kb       # KB golden E2E (Playwright)
 | `AGENTOS_KEYCLOAK_CLIENT_SECRET` (+ `_FPTSHOP`, `_LONG_CHAU`) | | ✔ | | | ESO ← `kv/agentos/keycloak` | client runtime theo chain |
 | `AGENTOS_S3_ACCESS_KEY` / `AGENTOS_S3_SECRET_KEY` | (ExternalSecret riêng `agentos-api-minio`) | ✔ | | | ESO ← `kv/agentos/s3` | api dùng CRD MinIO riêng, bind qua `secretKeyRef` |
 | `AGENTOS_FPTCHAT_BOT_TOKEN` | ✔ | | | | ESO ← `kv/agentos/fptchat` | **là bot ID trong path URL**, không phải bearer; sai ⇒ notify fail âm thầm |
-| `ANTHROPIC_API_KEY` | (qua Settings) | ✔ | | | ESO ← `kv/agentos/llm` | default **rỗng** (fail-closed "LLM not configured"); worker cần cho tier `heavy` + pipeline KB |
+| `ANTHROPIC_API_KEY` | (qua Settings) | ✔ | | | ESO ← `kv/agentos/llm` | default **rỗng** (fail-closed "LLM not configured"); tier `heavy` **không còn** cần khoá này (đã lên H100, 2026-10-21); chỉ đặt khi B cho phép tường minh một tier dùng Anthropic |
 | `LLM_API_KEY_<TIER>` | ✔ | ✔ | | | ESO ← `kv/agentos/llm` (`api_key_<tier>`) | **một khoá cho mỗi tier**, không fallback chéo tier |
 | `AGENTOS_BFF_COOKIE_SECRET` | | | ✔ | | Secret/ESO | ký cookie phiên; **phải ổn định** giữa các pod/lần deploy, nếu không phiên bị vô hiệu. Bỏ trống ⇒ template giữ giá trị đang có trên cụm, hoặc sinh ở lần install đầu |
 | `AGENTOS_BFF_OIDC_CLIENT_SECRET` | | | ✔ | | Secret/ESO | chỉ khi client Keycloak là confidential |
@@ -516,7 +523,7 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
 - ☐ Driver NVIDIA + container toolkit · **NVIDIA device plugin** (`nvidia.com/gpu` schedulable).
 - ☐ Label node (`nvidia.com/gpu.product`) + **taint** + chuẩn bị toleration cho chart.
 - ☐ `RuntimeClass nvidia` nếu cụm yêu cầu.
-- ☐ Quyết **MIG / time-slicing cho card #2** nếu đặt >1 workload lên đó (§10).
+- ☐ Mỗi card đúng 1 model (§5): card #1 `gemma-4-26B-A4B-it`, card #2 `gemma-4-E4B-it` — **không** MIG/time-slicing, không cài model khác.
 - ☐ `kubectl -n agentos-infra create secret generic vllm-hf-token --from-literal=token=<HF_TOKEN>`.
 - ☐ Kiểm egress tới HF **hoặc** pre-seed PVC model-cache.
 
@@ -597,8 +604,8 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
 | 1 | **OQ-39** — chứng chỉ ký số: **Windows Authenticode** + **Apple Developer ID** (+ notarization) | B / IT | **T-21 (ký số + phân phối)** đang ⛔. Hiện Cowork chỉ ad-hoc sign ⇒ không phát hành pilot được |
 | 2 | **OQ-41** — metadata SSO công ty (OIDC/SAML) + danh sách endpoint MCP/REST Inside·SSC | IT / Keycloak team | broker SSO (T-5), token người dùng passthrough (T-16, nợ TD-0461), **realm prod chưa có user thật** |
 | 3 | **OQ-44** — ai sở hữu route Kong `/agentos/*`; có được bật plugin `rate-limiting` / `standard-webhooks` không | DevOps / Kong team | **T-52** (tầng Serving). Thiết kế chịu được cả hai nhánh: nếu không bật được thì core tự quota + NetworkPolicy/mTLS nội bộ |
-| 4 | **OQ-40** — endpoint vLLM GPU cho bake-off tier `decision` | B / DevOps | T-15; hiện tier decision trỏ FPT AI Marketplace |
-| 5 | **MIG hay time-slicing cho card #2** (guard + embedding + reranker + slot bake-off trên 1 card) | DevOps + B | phân bổ GPU #2. `values-guard.yaml` chỉ *gợi ý* nodeSelector MIG `1g.10gb`, chưa chốt profile |
+| 4 | ~~**OQ-40** — endpoint vLLM GPU cho tier `decision`~~ — **ĐÃ ĐÓNG 2026-10-21**: tier `decision` chạy trên H100, logprobs đã verify (§5.4) | — | không chặn gì nữa |
+| 5 | ~~**Chia card #2 (MIG / time-slicing)**~~ — **ĐÃ ĐÓNG 2026-10-21 (quyết định B)**: mỗi card đúng 1 model, card #2 chỉ chạy guard ⇒ không cần chia card | — | không chặn gì nữa |
 | 6 | **Thay `bitnamilegacy`**: mirror+pin / đổi upstream / Bitnami Secure Images | DevOps + B | tư thế bảo mật của Keycloak · MinIO · PostgreSQL ở prod (§4.2) |
 | 7 | **Host + DNS + CA** cho staging/prod (overlay hiện là placeholder `agentos.customer.fptcloud.com`, `<company-keycloak>`) | DevOps | ingress, TLS, `AGENTOS_CORS_ALLOWED_ORIGINS`, `AGENTOS_S3_EXTERNAL_URL`, redirect URI của Keycloak |
 | 8 | **Redis HA + khi nào nâng replica api** — client SSE pub/sub **chưa Sentinel-aware** (**TD-0344**); cổng an toàn còn mở (**TD-0320** SIGSEGV parking conn) | DevOps + B | overlay FPT Cloud đang ghim `replicaCount: 1` + `hpa.enabled: false`. Flip phải làm **một lần đủ bộ**: `AGENTOS_SSE_BUS_MODE=redis` + endpoint HA + budget `maxReplicas × pool maxSize < max_connections` |
@@ -608,7 +615,7 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
 | 12 | **Retention Temporal prod** (local 3d) + `numHistoryShards` (bất biến sau install) | DevOps + B | phải chốt **trước** lần cài đầu |
 | 13 | **Nguồn + cửa sổ ETL v2→v3** (`AGENTOS_ETL_SOURCE_*`) và thứ tự cutover theo bộ phận | B + DevOps | T-41, kế hoạch tắt v2 (+30 ngày sau bộ phận cuối) |
 | 14 | **`cowork-updates` cho staging/prod** — hiện là manifest local, chưa có chart/GitOps | DevOps | phân phối bản cập nhật Cowork ngoài máy dev |
-| 15 | **Embedding/Reranker lên GPU** — cần **spec riêng** (đổi model ⇒ rebuild image + re-embed toàn KB + đổi chiều vector) | B + M | §5.3 |
+| 15 | **(Tương lai) Embedding/Reranker lên GPU hoặc chạy bake-off composer** — cần **spec riêng + GPU thêm** (không dùng 2 card hiện tại; đổi embedding ⇒ rebuild image + re-embed toàn KB + đổi chiều vector) | B + M | §5.3 |
 
 ---
 
@@ -674,7 +681,7 @@ kubectl -n agentos exec deploy/agentos-worker -- sh -c 'echo $LLM_BASE_URL_GUARD
 | 3 | Dung lượng PVC PostgreSQL/MinIO prod (50Gi / 100Gi theo overlay) | Con số trong overlay, chưa dựa trên khối lượng KB/recording thật |
 | 4 | RAM runner để chạy kind cho E2E (~16 GB) | Suy từ việc bootstrap chạy 19 pod; chưa đo |
 | 5 | Phiên bản Node mà `contracts-check` thực sự có (apt không pin) vs `engines >= 22` | Chưa chạy job đó để xác nhận |
-| 6 | Composer có phục vụ tier `decision` được hay không | `values-composer.yaml` chỉ ghi light/standard/vision; dùng chung cho decision là **kế hoạch** |
+| 6 | ~~Composer có phục vụ tier `decision` được hay không~~ | **Đã verify 2026-10-21** trên endpoint H100 (logprobs, top_logprobs=20) — không còn là ước tính |
 | 7 | Gemma 4 MTP / reasoning-parser | Model-specific, **chưa verify** trên model card ⇒ `speculativeConfig` và `reasoningParser` để trống |
 | 8 | `docs/devops-deployment/capacity-and-sizing.md` | Tài liệu **v2**, số resources trong đó **đã lệch** so với chart v3 hiện tại ⇒ dùng **chart** làm nguồn, không dùng bảng đó |
 | 9 | `docs/runbook/vllm-selfhost.md` | Viết theo tên **v2** (`ho-agentops*`, `agentops-vllm-*`) ⇒ đổi sang `agentos`/`agentos-infra`/`agentos-vllm-*` khi áp cho v3 |
