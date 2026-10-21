@@ -18,17 +18,15 @@ an explicit ``--url`` on ``*.agentos-infra.svc.cluster.local`` / ``agentos.test`
 Admin password from env ``KC_ADMIN_PASS`` or the ``keycloak`` Secret in
 ``agentos-infra`` — never printed, never on a command line, never written to a file.
 
-TWO MAPPERS THE CLIENT CANNOT WORK WITHOUT (verified against the API, not assumed):
+MAPPERS THE CLIENT CANNOT WORK WITHOUT (verified against the API, not assumed):
 * ``agentos-api`` AUDIENCE — ``services/api/auth.py:241,274`` decodes with
   ``audience=KEYCLOAK_AUDIENCE, options={"verify_aud": True}`` and
   ``KEYCLOAK_AUDIENCE`` defaults to ``agentos-api`` (``services/api/config.py:40``).
   Without the mapper EVERY call from Cowork is 401.
-* ``chain`` TENANT — ``auth.py::_derive_chain`` is fail-closed: no ``chain`` claim
-  and no single ``/chains/<name>`` group ⇒ 403 ``NO_TENANT``. The local roster
-  carries ``chain`` as a user attribute, so the client must map it through.
-``departments`` is mapped too, for the same reason ``agentos-web`` maps it (KB
-audience labels). Shapes copied from the ``agentos-web`` client in
-``infra/keycloak/agentos-realm.template.json`` so the two clients cannot drift.
+* TENANT — ``auth_claims._derive_chain`` (TD-0628): a HUMAN token's tenant comes ONLY
+  from exactly one ``/chains/<x>`` group ⇒ the full-path ``groups`` mapper
+  (``_chain_groups.CHAIN_GROUPS_MAPPER``); else 403 ``NO_TENANT``. ``chain`` and
+  ``departments`` stay mapped like on ``agentos-web`` (template = shape SoT).
 
 USAGE  python3 infra/keycloak/provision-rai-cowork.py [--dry-run | --apply]
 """
@@ -46,7 +44,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from _client_scopes import resolve_scopes, sync_client_scopes  # sibling module (script dir on sys.path)
+from _chain_groups import CHAIN_GROUPS_MAPPER  # sibling modules (script dir on sys.path)
+from _client_scopes import resolve_scopes, sync_client_scopes
 
 # ── Sandbox coordinates (must match infra/helm/bootstrap/install-all.sh) ─────
 KUBE_CONTEXT = "kind-agentos"
@@ -307,6 +306,7 @@ def desired_mappers() -> list:
                 "userinfo.token.claim": "true",
             },
         },
+        CHAIN_GROUPS_MAPPER,   # TD-0628: human tenant = the /chains/<x> group path
     ]
 
 
@@ -438,6 +438,8 @@ def verify(kc: KC, realm: str) -> None:
                         "(auth.py verify_aud=True)")
     if (mappers.get("chain-tenant") or {}).get("claim.name") != "chain":
         problems.append("chain mapper missing — every tenant-scoped call would be 403 NO_TENANT")
+    if (mappers.get("chain-groups") or {}).get("full.path") != "true":
+        problems.append("full-path groups mapper missing — human tenant unresolved (403)")
 
     for kind, wanted in (("default", WANTED_DEFAULT_SCOPES), ("optional", WANTED_OPTIONAL_SCOPES)):
         missing = sync_client_scopes(kc, realm, client["id"], kind,

@@ -6,7 +6,10 @@
  *   POST /auth/login    mật khẩu → core ROPC → phiên server-side + cookie
  *   POST /auth/logout   huỷ phiên + xoá cookie (+ end-session Keycloak nếu OIDC)
  *   GET  /auth/session  FE hỏi "còn phiên không" — KHÔNG trả token
- *   GET  /auth/oidc/start | /auth/callback   Authorization Code + PKCE (config-gated)
+ *   GET  /auth/providers  IdP đang bật cho nút SSO (public — `authProviders.ts`)
+ *   GET  /auth/oidc/start?idp=&next=  Authorization Code + PKCE (config-gated);
+ *        `idp` ∈ allow-list ⇒ `kc_idp_hint` · `next` chỉ path nội bộ
+ *   GET  /auth/callback   đổi code; người chưa gán đơn vị ⇒ `NO_TENANT_REDIRECT`
  *
  * **Bất biến số 1:** không response nào ở file này chứa access/refresh/id
  * token. `test/authRoutes.test.ts` quét body + header của mọi response để
@@ -34,6 +37,11 @@ import {
   resolveAuth,
   type AuthDeps,
 } from './authenticate.js';
+import {
+  ProvidersUnavailableError,
+  registerProvidersRoute,
+  type ProvidersSource,
+} from './authProviders.js';
 import type { BffConfig } from './config.js';
 import { clearSessionCookies, sessionCookieName, setSessionCookies } from './cookies.js';
 import { verifyCsrf, verifyOriginIfPresent } from './csrf.js';
@@ -51,9 +59,34 @@ import { newSession, sessionUserFrom, type SessionUser } from './session.js';
 const OIDC_TX_COOKIE = '__Host-agentos_oidc_tx';
 const OIDC_TX_COOKIE_PLAIN = 'agentos_oidc_tx';
 
+/**
+ * Trang Portal báo "Tài khoản chưa được gán đơn vị — liên hệ quản trị" (R-4).
+ * Hợp đồng với ui-v2 (`pages/Login.tsx`) — handoff `v3-sso-login-s2-c.md`.
+ */
+export const NO_TENANT_REDIRECT = '/login?error=no_tenant';
+
+/**
+ * `/auth/me` nói "người này chưa có đơn vị": 200 + `tenant_id: null` (hợp đồng
+ * `AuthMe`, s1-b), hoặc 403 `NO_TENANT` nếu core đổi sang từ chối. Body 403 có
+ * thể là dạng legacy `{detail:{error}}` hoặc problem `{code}` — nhận cả hai.
+ */
+function isNoTenant(status: number, body: unknown): boolean {
+  if (typeof body !== 'object' || body === null) return false;
+  const record = body as Record<string, unknown>;
+  if (status === 200) return record.tenant_id === null;
+  if (status !== 403) return false;
+  const detail = record.detail;
+  const legacy = typeof detail === 'object' && detail !== null
+    ? (detail as Record<string, unknown>).error
+    : undefined;
+  return record.code === 'NO_TENANT' || legacy === 'NO_TENANT';
+}
+
 export interface AuthRouteDeps extends AuthDeps {
   readonly core: CoreClient;
   readonly oidc: OidcService | undefined;
+  /** Allow-list IdP từ core; `undefined` khi chưa cấu hình OIDC. */
+  readonly providers: ProvidersSource | undefined;
 }
 
 interface LoginBody {
@@ -68,7 +101,7 @@ function oidcTxCookieName(config: BffConfig): string {
 }
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
-  const { config, store, metrics, core, oidc } = deps;
+  const { config, store, metrics, core, oidc, providers } = deps;
 
   /**
    * Huỷ phiên cũ trước khi phát phiên mới (chống session fixation).
@@ -219,14 +252,36 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     return reply.code(204).send();
   });
 
+  registerProvidersRoute(app, oidc === undefined ? undefined : providers);
   if (oidc === undefined) return;
 
   app.get('/auth/oidc/start', async (request, reply) => {
-    const query = (request.query ?? {}) as { next?: unknown };
+    const query = (request.query ?? {}) as { next?: unknown; idp?: unknown };
+    // `next` xấu bị BỎ (về `/`), không báo lỗi: người dùng vẫn đăng nhập được.
     const next = safeNextPath(typeof query.next === 'string' ? query.next : undefined);
+    let idpHint: string | undefined;
+    if (query.idp !== undefined) {
+      // `?idp=a&idp=b` ra mảng — không đoán cái nào, từ chối.
+      const idp = typeof query.idp === 'string' ? query.idp : '';
+      let allowed;
+      try {
+        allowed = providers === undefined ? [] : await providers.list();
+      } catch (error) {
+        if (error instanceof ProvidersUnavailableError) {
+          request.log.error({ err: error.cause, reason: error.reason }, 'không kiểm được idp');
+          return reply.code(503).send({ error: 'providers_unavailable' });
+        }
+        throw error;
+      }
+      if (!allowed.some((provider) => provider.alias === idp)) {
+        metrics.authRejectionsTotal.inc({ reason: 'unknown_idp' });
+        return reply.code(400).send({ error: 'invalid_request', reason: 'unknown_idp' });
+      }
+      idpHint = idp;
+    }
     let started;
     try {
-      started = await oidc.start(next);
+      started = await oidc.start(next, { idpHint });
     } catch (error) {
       if (error instanceof OidcUnavailableError) {
         request.log.error({ err: error.cause }, 'discovery OIDC lỗi');
@@ -282,6 +337,8 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
 
     // Hồ sơ lấy từ core (`/auth/me`) — một nguồn sự thật cho user/roles ở cả
     // hai đường đăng nhập, thay vì đọc claim của id_token ở BFF.
+    // Chưa gán đơn vị là trạng thái của NGƯỜI DÙNG (trang giải thích, không
+    // phát phiên); 502 chỉ còn cho core thật sự hỏng.
     let user: SessionUser = { username: '' };
     try {
       const me = await core.send({
@@ -289,7 +346,14 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         pathWithQuery: '/auth/me',
         headers: { authorization: `Bearer ${tokens.accessToken}`, accept: 'application/json' },
       });
-      if (me.ok) user = sessionUserFrom(await me.json().catch(() => null)) ?? user;
+      const body: unknown = await me.json().catch(() => null);
+      if (isNoTenant(me.status, body)) {
+        metrics.authRejectionsTotal.inc({ reason: 'no_tenant' });
+        metrics.sessionTotal.inc({ event: 'invalid' });
+        return reply.redirect(NO_TENANT_REDIRECT, 302);
+      }
+      if (me.ok) user = sessionUserFrom(body) ?? user;
+      else request.log.error({ status: me.status }, '/auth/me sau OIDC trả lỗi');
     } catch (error) {
       request.log.warn({ err: error }, 'không lấy được /auth/me sau OIDC');
     }

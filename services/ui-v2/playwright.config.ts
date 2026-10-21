@@ -63,6 +63,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      // SSO công ty qua BFF (spec v3-sso-login T-7) — IdP giả lập `idp-sim`
+      // trên Keycloak local (`infra/keycloak/provision-idp-sim.py --apply`).
+      // Dùng phiên admin của kb-auth để đặt allow-list qua API admin thật.
+      name: "sso",
+      testMatch: /sso\.spec\.ts/,
+      dependencies: ["kb-auth"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       // Dạy việc (spec v3-teach-byot O-1 · O-2 · O-3 · O-7) — hội thoại dạy việc
       // chạy MODEL THẬT của cụm nên một bước có thể mất vài phút; timeout của
       // từng `expect` được nới tại chỗ trong spec, còn `timeout` chung ở trên

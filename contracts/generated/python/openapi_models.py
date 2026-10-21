@@ -2130,6 +2130,128 @@ class McpAllowTools(BaseModel):
     allow_tools: list[str] | None
 
 
+class IdpAlias(RootModel[str]):
+    root: Annotated[str, Field(pattern='^[a-z0-9][a-z0-9._-]{0,63}$')]
+    """
+    Keycloak identity-provider alias (sent as `kc_idp_hint`).
+    """
+
+
+class AuthProvider(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    alias: IdpAlias
+    label: Annotated[str, Field(max_length=80, min_length=1)]
+    """
+    Button text, e.g. "FPTShop".
+    """
+
+
+class AuthProviders(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    authority: str
+    """
+    Realm issuer the core verifies (`iss`).
+    """
+    providers: list[AuthProvider]
+    """
+    Enabled providers only, in display order.
+    """
+
+
+class AuthMe(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    username: str
+    email: str
+    name: str
+    roles: list[str]
+    groups: list[str]
+    capabilities: list[str]
+    """
+    Permission keys the caller holds (server-computed).
+    """
+    tenant_id: str | None
+    """
+    Server-derived tenant; `null` = not assigned to a unit.
+    """
+    identity_provider: str | None
+    """
+    Brokered IdP alias of this session; `null` for password sign-in.
+    """
+
+
+class SsoProvider(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    alias: IdpAlias
+    label: Annotated[str, Field(max_length=80, min_length=1)]
+    enabled: bool
+    order: Annotated[int, Field(ge=0, le=1000)]
+    """
+    Ascending display order (ties broken by alias).
+    """
+    updated_by: str | None
+    """
+    Username of the last editor; `null` for an unsaved env seed.
+    """
+    updated_at: AwareDatetime | None
+    """
+    UTC ISO-8601 of the last edit; `null` for an unsaved env seed.
+    """
+
+
+class Source3(StrEnum):
+    """
+    `env` = nothing saved yet (seed); `db` = admin-saved list.
+    """
+
+    db = 'db'
+    env = 'env'
+
+
+class SsoProviderList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    providers: list[SsoProvider]
+    source: Source3
+    """
+    `env` = nothing saved yet (seed); `db` = admin-saved list.
+    """
+
+
+class SsoProviderCreate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    alias: IdpAlias
+    label: Annotated[str, Field(max_length=80, min_length=1)]
+    enabled: bool | None = True
+    order: Annotated[int | None, Field(ge=0, le=1000)] = None
+    """
+    Omitted ⇒ after the last entry.
+    """
+
+
+class SsoProviderPatch(BaseModel):
+    """
+    Every field optional; an omitted field keeps its value.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    label: Annotated[str | None, Field(max_length=80, min_length=1)] = None
+    enabled: bool | None = None
+    order: Annotated[int | None, Field(ge=0, le=1000)] = None
+
+
 class Error(BaseModel):
     """
     The platform error envelope. Matches what the server actually emits

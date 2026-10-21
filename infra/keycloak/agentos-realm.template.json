@@ -15,7 +15,7 @@
   "offlineSessionMaxLifespanEnabled": false,
   "attributes": {
     "frontendUrl": "${KC_FRONTEND_URL}",
-    "kc.user.profile.config": "{\"unmanagedAttributePolicy\":\"ENABLED\"}"
+    "kc.user.profile.config": "{\"unmanagedAttributePolicy\":\"ADMIN_EDIT\"}"
   },
   "defaultRole": {
     "name": "default-roles-${KC_REALM}",
@@ -52,6 +52,7 @@
     ]
   },
   "groups": [
+    {"name": "chains", "subGroups": [{"name": "fptshop"}, {"name": "long_chau"}]},
     {"name": "finance.tax_lead", "realmRoles": ["finance.tax_lead"]},
     {"name": "finance.operator", "realmRoles": ["finance.operator"]},
     {"name": "finance.approver", "realmRoles": ["finance.approver"]},
@@ -92,8 +93,21 @@
       "webOrigins": [
         "${WEB_ORIGIN}"
       ],
-      "attributes": {"pkce.code.challenge.method": "S256"},
+      "attributes": {"pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${WEB_ORIGIN}/login"},
       "protocolMappers": [
+        {
+          "name": "identity-provider",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "config": {
+            "user.session.note": "identity_provider",
+            "claim.name": "identity_provider",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
         {
           "name": "agentos-api-audience",
           "protocol": "openid-connect",
@@ -112,6 +126,18 @@
             "user.attribute": "chain",
             "claim.name": "chain",
             "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "chain-groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
             "access.token.claim": "true",
             "id.token.claim": "true",
             "userinfo.token.claim": "true"
@@ -293,6 +319,18 @@
             "user.attribute": "chain",
             "claim.name": "chain",
             "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "chain-groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
             "access.token.claim": "true",
             "id.token.claim": "true",
             "userinfo.token.claim": "true"

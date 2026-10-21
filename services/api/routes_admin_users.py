@@ -10,8 +10,9 @@ SECURITY (spec R-3/R-6):
   * Every endpoint gates on the admin-class permission ``rbac.admin`` (same as
     ``/admin/roles``) — deny-by-default; non-admin → 403.
   * Only realm roles ∈ ``VALID_ROLES`` are ever read/written — system roles
-    (``default-roles-*``, ``offline_access``, ``uma_authorization``) and the
-    ``chain`` attribute are never touched.
+    (``default-roles-*``, ``offline_access``, ``uma_authorization``) are never touched.
+  * Tenant (R-1/TD-0628): create joins exactly one ``/chains/<chain>`` group (sole human
+    tenant source; ``_admin_users_chain``), else 409 ``CONFIGURATION_REQUIRED``.
   * Anti-lockout (Q-3): an admin cannot remove ``platform.admin`` from THEMSELVES
     nor disable themselves (compared by username).
   * The admin client failing / its secret missing → 503 (never an ambiguous 500);
@@ -29,6 +30,8 @@ from pydantic import BaseModel
 
 from .auth import VALID_ROLES, Principal, require_permission
 from .errors import canonical_errors, workflow_problem
+from ._admin_helpers import chain_group_missing_problem, keycloak_create_unavailable_problem
+from ._admin_users_chain import ChainGroupMissingError, resolve_chain_group, sync_chain_group
 from ._admin_users_roles import apply_app_roles, read_app_roles, resolve_namespaces
 
 logger = logging.getLogger(__name__)
@@ -191,7 +194,7 @@ async def list_users(
 
 @router.post("/admin/users", status_code=201)
 @canonical_errors("INVALID_USERNAME", "INVALID_EMAIL", "INVALID_CHAIN", "INVALID_ROLE",
-                  "USER_EXISTS", "KEYCLOAK_UNAVAILABLE")
+                  "USER_EXISTS", "CONFIGURATION_REQUIRED", "KEYCLOAK_UNAVAILABLE")
 async def create_user(
     body: CreateUserBody,
     p: Principal = Depends(require_permission("rbac.admin")),
@@ -256,6 +259,13 @@ async def create_user(
     password = body.temporary_password or _secrets.token_urlsafe(12)
     from services.runtime.keycloak_client import KeycloakConflictError
     try:
+        chain_group = resolve_chain_group(client, body.chain)
+    except ChainGroupMissingError as exc:
+        raise chain_group_missing_problem(body.chain) from exc
+    except (RuntimeError, httpx.HTTPError) as exc:
+        logger.warning("keycloak admin chain-group lookup failed: %s", exc)
+        raise keycloak_create_unavailable_problem() from exc
+    try:
         uid = client.create_user(payload)
     except KeycloakConflictError:
         raise workflow_problem(
@@ -273,21 +283,11 @@ async def create_user(
         )
     except (RuntimeError, httpx.HTTPError) as exc:
         logger.warning("keycloak admin create_user failed: %s", exc)
-        raise workflow_problem(
-            "KEYCLOAK_UNAVAILABLE",
-            detail="Dịch vụ quản lý người dùng không phản hồi khi tạo người dùng.",
-            detail_en="The identity service did not respond while creating the user.",
-            resolution="Thử lại sau. Nếu lỗi tiếp diễn, liên hệ quản trị viên hệ thống.",
-            resolution_en="Try again later. If the problem continues, contact a system administrator.",
-            scope="admin_users", phase="admin",
-            phase_label="Quản lý người dùng", phase_label_en="User management",
-            step_name="Tạo người dùng", step_name_en="Create user",
-            step_task="Tạo tài khoản người dùng mới.",
-            step_task_en="Create the new user account.",
-        )
+        raise keycloak_create_unavailable_problem() from exc
 
     try:
         client.set_user_password(uid, password, temporary=True)
+        sync_chain_group(client, uid, body.chain, chain_group)
         if body.roles:
             apply_app_roles(client, uid, body.roles, resolve_namespaces(client))
     except (RuntimeError, httpx.HTTPError) as exc:

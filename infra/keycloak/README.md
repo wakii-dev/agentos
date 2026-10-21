@@ -71,7 +71,7 @@ is not duplicated here.
 
 ### Two gotchas this path hit (keep them in mind)
 
-1. **`unmanagedAttributePolicy` must be ENABLED or `chain`/`departments` vanish.**
+1. **`unmanagedAttributePolicy` must be `ADMIN_EDIT` or `chain`/`departments` vanish.**
    Both realm files declare it as a realm *attribute* (`kc.user.profile.config`), but
    Keycloak 26 reads the user profile from the `declarative-user-profile`
    **component** — so on 26.3.3 the effective policy stayed `DISABLED` (the default),
@@ -82,7 +82,20 @@ is not duplicated here.
    `provision-keycloak.sh` step 5d `ensure_user_profile_policy` (GET → PUT → re-GET,
    fail-closed) and `verify()` asserts the effective policy (TD-0425; offline test
    `services/tests/test_provision_keycloak_user_profile.py`). (Note: `DISABLED` is not
-   a writable enum value; the default is the field being absent.)
+   a writable enum value; the default is the field being absent.) **`ADMIN_EDIT`, not
+   `ENABLED` (TD-0628):** `ENABLED` lets an end user edit their own unmanaged attributes
+   in the account console; `ADMIN_EDIT` keeps admin-REST writes (the seeder, `/admin/users`)
+   and blocks end-user contexts. Protocol mappers read the stored `UserModel` attribute
+   regardless of the policy (Context7 `/keycloak/keycloak` 26.x; proven on the kind realm,
+   see `docs/_handoff/v3-sso-login-s1-a.md`).
+3. **Tenant = exactly one `/chains/<tenant>` group (TD-0628).** For a HUMAN token
+   `auth_claims._derive_chain` ignores the `chain` claim and reads ONLY the `groups`
+   claim; zero or several `/chains/*` groups ⇒ 403 `NO_TENANT`. The `chain` claim is
+   honoured only for service tokens (`agentos-runtime*`, `worker_id`) and dev tokens.
+   So the template carries `/chains/{fptshop,long_chau}` and a full-path
+   `chain-groups` mapper on `agentos-web` + `rai-cowork`; the seeder puts each user in
+   exactly the `/chains/<x>` group matching its `chain` attribute (leaving any other
+   chain group) and verifies it (`infra/keycloak/_chain_groups.py`).
 2. **`firstName`/`lastName` are REQUIRED** (TD-0211). Keycloak's declarative user
    profile reports *"Account is not fully set up"* and ROPC returns `invalid_grant`
    without both. The seeder refuses to create such a user instead of seeding a broken
@@ -136,10 +149,12 @@ Notes / gotchas (learned 2026-09-14, TD-0174):
 - **`firstName`/`lastName` are REQUIRED.** Keycloak 24's declarative user-profile
   treats a user missing them as *"Account is not fully set up"* → ROPC login fails
   with `invalid_grant`. Every seeded user MUST carry both.
-- **`chain` attribute is the tenant boundary.** It maps to the token `chain` claim
-  (client `agentos-web` → mapper `chain-tenant`); a user with no `chain` is
-  rejected by `tenant_of()` (403 `NO_TENANT`). The realm sets
-  `unmanagedAttributePolicy: ENABLED` so `chain` is writable.
+- **The `/chains/<tenant>` group is the tenant boundary (TD-0628).** Human tokens
+  take the tenant ONLY from exactly one `/chains/<x>` group (mapper `chain-groups`,
+  full path); the `chain` attribute/claim (mapper `chain-tenant`) is honoured only
+  for service/dev tokens. A user with no chain group is rejected by `tenant_of()`
+  (403 `NO_TENANT`). The realm sets `unmanagedAttributePolicy: ADMIN_EDIT` so `chain`
+  is admin-writable but not user-editable.
 - **For ER-3 `202` answers E2E**, use `finance.approver` (fptshop): it has
   `runs.resolve_unverified` in the same tenant as fptshop runs.
 - **Drift:** a long-running local Keycloak imported an OLDER `realm-export.json`

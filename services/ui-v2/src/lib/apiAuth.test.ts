@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api } from "@/lib/api";
+import { api, endSessionUrlOf } from "@/lib/api";
 import { ApiError, BASE, BFF_ROOT, call, needsCsrf } from "@/lib/http";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -141,6 +141,40 @@ describe("api.logout", () => {
     expect(lastCall()[0]).toBe("/bff/auth/logout");
     expect(headersOf()["X-CSRF-Token"]).toBe("CSRF_1");
     expect(api.currentUser()).toBeNull();
+  });
+
+  it("phiên SSO: BFF trả end_session_url ⇒ đi theo URL đó (huỷ cả phiên Keycloak)", async () => {
+    const original = window.location;
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...original, assign } });
+    try {
+      const url = "https://sso.example.test/realms/ain-dev/protocol/openid-connect/logout?id_token_hint=x";
+      fetchMock.mockResolvedValue(jsonResponse({ end_session_url: url }));
+      await api.logout();
+      expect(assign).toHaveBeenCalledWith(url);
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+    }
+  });
+
+  it("phiên mật khẩu (không có end_session_url) ⇒ không rời app", async () => {
+    const original = window.location;
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...original, assign } });
+    try {
+      fetchMock.mockResolvedValue(jsonResponse({}));
+      await api.logout();
+      expect(assign).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+    }
+  });
+
+  it("endSessionUrlOf chỉ nhận URL http(s) tuyệt đối", () => {
+    expect(endSessionUrlOf({ end_session_url: "https://kc.test/logout" })).toBe("https://kc.test/logout");
+    expect(endSessionUrlOf({ end_session_url: "javascript:alert(1)" })).toBeNull();
+    expect(endSessionUrlOf({ end_session_url: "/relative" })).toBeNull();
+    expect(endSessionUrlOf(null)).toBeNull();
   });
 
   it("BFF lỗi khi logout ⇒ KHÔNG ném (người dùng vẫn phải về /login)", async () => {

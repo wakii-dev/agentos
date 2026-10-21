@@ -134,6 +134,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sso-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every SSO identity provider (enabled and disabled).
+         * @description Requires `admin_flags.manage` (platform admin). `source` is `env` while
+         *     nothing has been saved (the list is the `AGENTOS_KEYCLOAK_IDP_ALIASES`
+         *     seed) and `db` once an admin has saved a change.
+         */
+        get: operations["list_sso_providers"];
+        put?: never;
+        /**
+         * Add an SSO identity provider.
+         * @description Requires `admin_flags.manage`. The alias must exist on the Keycloak realm
+         *     (checked through the public broker endpoint) — `422` with
+         *     `field=alias` when it does not, `503 KEYCLOAK_UNAVAILABLE` when the realm
+         *     cannot be asked (nothing is saved). `409` when the alias is already
+         *     listed. Audited as `admin.sso_provider.create`.
+         */
+        post: operations["create_sso_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sso-providers/{alias}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alias: components["schemas"]["IdpAlias"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change label, order or enabled; disable = `{"enabled":false}`.
+         * @description Requires `admin_flags.manage`. The alias itself cannot change. There is
+         *     no delete — a provider is retired by disabling it. Turning a disabled
+         *     provider back on re-checks the alias on the realm (`422` / `503` as for
+         *     create). Audited as `admin.sso_provider.update` with before/after.
+         */
+        patch: operations["update_sso_provider"];
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in identity, as the server resolved it.
+         * @description `tenant_id` is the one place core echoes the tenant: it is the
+         *     SERVER-derived value (exactly one `/chains/<x>` group for a user
+         *     token), read-only, so the BFF can show "chưa được gán đơn vị" when it is
+         *     `null` instead of entering the app. `identity_provider` is the brokered
+         *     IdP alias of this session (Keycloak session note), `null` for a password
+         *     sign-in. Neither is an authorization input on the client.
+         */
+        get: operations["get_auth_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * SSO identity providers for the sign-in page (PUBLIC).
+         * @description PUBLIC — no bearer: the sign-in page needs it before a session exists.
+         *     `providers` holds only the ENABLED entries of the platform list, in
+         *     display order; disabled entries and audit fields are never returned.
+         *     The BFF uses the same list as its `kc_idp_hint` allow-list and serves it
+         *     to the browser as `/bff/auth/providers` (the browser never calls core).
+         *     No secret is carried: the issuer and IdP aliases are public values.
+         */
+        get: operations["list_auth_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog": {
         parameters: {
             query?: never;
@@ -1410,6 +1515,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AuthMe: {
+            /** @description Permission keys the caller holds (server-computed). */
+            capabilities: string[];
+            email: string;
+            groups: string[];
+            /** @description Brokered IdP alias of this session; `null` for password sign-in. */
+            identity_provider: string | null;
+            name: string;
+            roles: string[];
+            /** @description Server-derived tenant; `null` = not assigned to a unit. */
+            tenant_id: string | null;
+            username: string;
+        };
+        AuthProvider: {
+            alias: components["schemas"]["IdpAlias"];
+            /** @description Button text, e.g. "FPTShop". */
+            label: string;
+        };
+        AuthProviders: {
+            /** @description Realm issuer the core verifies (`iss`). */
+            authority: string;
+            /** @description Enabled providers only, in display order. */
+            providers: components["schemas"]["AuthProvider"][];
+        };
         /** @description One catalog hit, carrying enough signal to rank by reliability. */
         CatalogEntry: {
             current_version?: string | null;
@@ -1800,6 +1929,8 @@ export interface components {
             step_id?: string | null;
             workflow_id: string;
         };
+        /** @description Keycloak identity-provider alias (sent as `kc_idp_hint`). */
+        IdpAlias: string;
         IntentConfirmAck: {
             label: string | null;
             /** @description The example this confirmation created, if learning is enabled. */
@@ -2403,6 +2534,42 @@ export interface components {
              */
             spec: Record<string, never>;
         };
+        SsoProvider: {
+            alias: components["schemas"]["IdpAlias"];
+            enabled: boolean;
+            label: string;
+            /** @description Ascending display order (ties broken by alias). */
+            order: number;
+            /**
+             * Format: date-time
+             * @description UTC ISO-8601 of the last edit; `null` for an unsaved env seed.
+             */
+            updated_at: string | null;
+            /** @description Username of the last editor; `null` for an unsaved env seed. */
+            updated_by: string | null;
+        };
+        SsoProviderCreate: {
+            alias: components["schemas"]["IdpAlias"];
+            /** @default true */
+            enabled: boolean;
+            label: string;
+            /** @description Omitted ⇒ after the last entry. */
+            order?: number | null;
+        };
+        SsoProviderList: {
+            providers: components["schemas"]["SsoProvider"][];
+            /**
+             * @description `env` = nothing saved yet (seed); `db` = admin-saved list.
+             * @enum {string}
+             */
+            source: "db" | "env";
+        };
+        /** @description Every field optional; an omitted field keeps its value. */
+        SsoProviderPatch: {
+            enabled?: boolean | null;
+            label?: string | null;
+            order?: number | null;
+        };
         /** @description Rolling 30-day usage, computed from shifts. */
         UsageStats: {
             /** Format: date-time */
@@ -2775,6 +2942,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description A dependency (e.g. Keycloak) could not be reached; nothing was changed. */
+        ServiceUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Missing or invalid bearer token. */
         Unauthorized: {
             headers: {
@@ -2815,6 +2991,9 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type SchemaAuthMe = components['schemas']['AuthMe'];
+export type SchemaAuthProvider = components['schemas']['AuthProvider'];
+export type SchemaAuthProviders = components['schemas']['AuthProviders'];
 export type SchemaCatalogEntry = components['schemas']['CatalogEntry'];
 export type SchemaCatalogEntryKind = components['schemas']['CatalogEntryKind'];
 export type SchemaCatalogPage = components['schemas']['CatalogPage'];
@@ -2846,6 +3025,7 @@ export type SchemaError = components['schemas']['Error'];
 export type SchemaEvidenceRef = components['schemas']['EvidenceRef'];
 export type SchemaFieldError = components['schemas']['FieldError'];
 export type SchemaGoldenCase = components['schemas']['GoldenCase'];
+export type SchemaIdpAlias = components['schemas']['IdpAlias'];
 export type SchemaIntentConfirmAck = components['schemas']['IntentConfirmAck'];
 export type SchemaIntentConfirmRequest = components['schemas']['IntentConfirmRequest'];
 export type SchemaIntentOutcome = components['schemas']['IntentOutcome'];
@@ -2911,6 +3091,10 @@ export type SchemaSkillType = components['schemas']['SkillType'];
 export type SchemaSkillUnarchive = components['schemas']['SkillUnarchive'];
 export type SchemaSkillVersion = components['schemas']['SkillVersion'];
 export type SchemaSkillVersionCreate = components['schemas']['SkillVersionCreate'];
+export type SchemaSsoProvider = components['schemas']['SsoProvider'];
+export type SchemaSsoProviderCreate = components['schemas']['SsoProviderCreate'];
+export type SchemaSsoProviderList = components['schemas']['SsoProviderList'];
+export type SchemaSsoProviderPatch = components['schemas']['SsoProviderPatch'];
 export type SchemaUsageStats = components['schemas']['UsageStats'];
 export type SchemaVisibility = components['schemas']['Visibility'];
 export type SchemaWorker = components['schemas']['Worker'];
@@ -2949,6 +3133,7 @@ export type ResponseBadRequest = components['responses']['BadRequest'];
 export type ResponseConflict = components['responses']['Conflict'];
 export type ResponseForbidden = components['responses']['Forbidden'];
 export type ResponseNotFound = components['responses']['NotFound'];
+export type ResponseServiceUnavailable = components['responses']['ServiceUnavailable'];
 export type ResponseUnauthorized = components['responses']['Unauthorized'];
 export type ResponseUnprocessableEntity = components['responses']['UnprocessableEntity'];
 export type ParameterCursor = components['parameters']['Cursor'];
@@ -3137,6 +3322,129 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_sso_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The full list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoProviderList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    create_sso_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoProviderCreate"];
+            };
+        };
+        responses: {
+            /** @description The stored entry. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoProvider"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    update_sso_provider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alias: components["schemas"]["IdpAlias"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoProviderPatch"];
+            };
+        };
+        responses: {
+            /** @description The stored entry after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SsoProvider"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    get_auth_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's identity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMe"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    list_auth_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The enabled providers and the realm issuer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthProviders"];
+                };
+            };
         };
     };
     search_catalog: {

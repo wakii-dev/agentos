@@ -24,6 +24,8 @@
 #   device2     scripts/e2e/device_browser_e2e.sh         extension in a real browser
 #   device_recon scripts/e2e/device_recon_e2e.py          3+1 machine downloads → union → reconcile
 #   parity      playwright --project=parity               v2 parity screens
+#   sso         playwright --project=sso                  company SSO via the BFF against the
+#                                                         simulated IdP (provision-idp-sim.py)
 #   teach       playwright --project=teach                Dạy việc — REAL MODEL, ~8 min
 #   kb          playwright --project=kb                   KB chat — REAL MODEL (if the
 #                                                         project exists in the config)
@@ -113,10 +115,10 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity teach kb intent_chat mcp_admin mcp_onboarding"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb intent_chat mcp_admin mcp_onboarding"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
-LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity mcp_admin mcp_onboarding"
+LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding"
 
 pw_run() { # pw_run <project>
   cd "$UI_DIR" || return 1
@@ -131,6 +133,10 @@ lane_device2()    { bash "$REPO_ROOT/scripts/e2e/device_browser_e2e.sh"; }
 lane_device_recon() { "$PY" -u "$REPO_ROOT/scripts/e2e/device_recon_e2e.py"; }
 lane_intent_chat()  { "$PY" -u "$REPO_ROOT/scripts/e2e/intent_chat_e2e.py"; }
 lane_parity()     { pw_run parity; }
+# The simulated company IdP is dev infra the lane needs; the provisioner is
+# idempotent and refuses any non-local Keycloak, so (re)applying it first makes a
+# fresh cluster pass without a manual step.
+lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply && pw_run sso; }
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
 lane_mcp_admin()  { pw_run mcp-admin; }
@@ -164,6 +170,7 @@ lane_desc() {
     mcp_admin)  echo "Playwright · Kết nối hệ thống (MCP admin, R-12)" ;;
     mcp_onboarding) echo "Onboarding nhân sự mới: chat → MCP + Cowork + duyệt → golden (API + Playwright)" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
+    sso)        echo "Playwright · SSO công ty qua BFF (IdP giả lập idp-sim)" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
     kb)         echo "Playwright · KB chat (REAL MODEL)" ;;
     *)          echo "?" ;;
@@ -325,7 +332,7 @@ heal_cluster() {
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 need_pg_forward() { in_list teach_byot "$SELECTED"; }
 need_playwright() {
-  in_list parity "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
+  in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
     || in_list mcp_admin "$SELECTED" || in_list mcp_onboarding "$SELECTED"
 }
 

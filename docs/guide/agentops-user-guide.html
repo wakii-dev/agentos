@@ -177,6 +177,14 @@
   <li>Nhập username &amp; mật khẩu (do quản trị Keycloak cấp). Hệ thống đổi lấy một token (RS256) từ Keycloak.</li>
   <li>Đăng nhập thành công → vào <code>/dashboard</code>. Token mang theo các <em>roles</em>, <em>groups</em> và <em>chain</em> (tenant) của bạn.</li>
 </ul>
+<h4 id="s2-login-sso">Company sign-in (SSO)</h4>
+<ul class="steps">
+  <li>Above the password form, <code>/login</code> shows one button per enabled company identity provider, for example <b>Đăng nhập FPTShop</b> and <b>Đăng nhập Long Châu</b>.</li>
+  <li>Click your company's button: the browser goes to the company sign-in page (no Keycloak form) and comes back to the page you were opening.</li>
+  <li>The username/password form stays available.</li>
+  <li>If you see <b>“Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống”</b>, your company account is not assigned to a chain yet. Ask an administrator, then sign in again.</li>
+  <li>Signing out of an SSO session also signs you out of the company account, so the next visit asks for SSO again.</li>
+</ul>
 <blockquote class="note">Phiên đăng nhập hết hạn theo TTL token của Keycloak (mặc định ~8 giờ). Khi token hết hạn, các thao tác trả về 401 và bạn được đưa về trang đăng nhập — chỉ cần đăng nhập lại.</blockquote>
 
 <h3 id="s2-roles">Vai trò của bạn quyết định bạn thấy gì</h3>
@@ -349,6 +357,10 @@
 <p><b>Làm gì:</b> bật/tắt cờ tính năng theo từng tenant (tenant config). Permission <code>admin_flags.manage</code>. API <code>GET/PUT /admin/tenant-flags</code>.</p>
 <p><b>Cách dùng:</b> chọn tenant → bật/tắt cờ → lưu. Thay đổi áp ngay cho tenant đó.</p>
 
+<h3 id="s7-sso">SSO sign-in (<code>/admin/settings</code>)</h3>
+<p><b>What it does:</b> the <b>Đăng nhập SSO</b> panel, below the feature flags, controls which company identity providers get a button on <code>/login</code>. Permission <code>admin_flags.manage</code>. API <code>GET/POST /admin/sso-providers</code>, <code>PATCH /admin/sso-providers/{alias}</code>.</p>
+<p><b>How to use:</b> the table lists every provider (enabled and disabled) with alias, label, order and status. Edit a label or order and click <b>Lưu</b> on that row. Untick <b>Bật</b> to disable a provider (there is no delete). To add one, fill in alias, label and optional order, then click <b>Thêm nhà cung cấp</b>.</p>
+<blockquote class="note">The alias must exist on the Keycloak realm: an unknown alias is shown under the alias field and nothing is saved; “Keycloak không phản hồi” means retry later. “Chưa lưu trên Portal — đang dùng giá trị môi trường” means the list is still the env seed until the first save. Changes are live without a redeploy and are audited.</blockquote>
 <h3 id="s7-mcp">System connections — MCP servers &amp; tools (<code>/admin/mcp-servers</code>)</h3>
 <p><b>What it does:</b> manages the MCP servers (gateways to company systems such as Inside and SSC) and their tools, per tenant. Permission <code>mcp.admin</code> (admin floor). Every write requires a reason (≥5 characters) and is audited (<code>admin.mcp.*</code>). The database is the source of truth; env only seeds, so changes apply immediately without a redeploy.</p>
 <table>

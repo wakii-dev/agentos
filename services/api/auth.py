@@ -130,6 +130,10 @@ class Principal:
     # defaults a question to the asker's own business unit (that would be the
     # guess ADR-0054 forbids).
     departments: list[str] = field(default_factory=list)
+    # Alias of the brokered IdP this session signed in through (spec v3-sso-login R-5):
+    # the Keycloak session note ``identity_provider`` mapped into the access token.
+    # None for password / service / dev tokens. Informational only — never an authz input.
+    identity_provider: str | None = None
 
     def has_any(self, roles: list[str]) -> bool:
         return any(r in self.roles for r in roles)
@@ -291,6 +295,8 @@ def principal_from_claims(claims: dict) -> "Principal":
         worker_id=worker_id,
         tenant_id=_derive_chain(claims),
         departments=_extract_departments(claims),
+        identity_provider=(claims.get("identity_provider") or None)
+        if isinstance(claims.get("identity_provider"), str) else None,
     )
 
 

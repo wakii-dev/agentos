@@ -351,6 +351,37 @@ class KeycloakAdminClient:
                              "admin_remove_user_client_roles", json=roles)
         resp.raise_for_status()
 
+    # ── group memberships (tenant = the user's single /chains/<x> group) ────
+    _GROUP_PAGE_MAX = 1000
+
+    def get_group_by_path(self, path: str) -> dict | None:
+        """GET /group-by-path/{path} → GroupRep, or None when the realm has no such group."""
+        resp = self._request("GET", f"/group-by-path/{path.strip('/')}", "admin_get_group_by_path")
+        if resp.status_code == 404:
+            return None
+        resp.raise_for_status()
+        return dict(resp.json())
+
+    def get_user_groups(self, uid: str) -> list[dict]:
+        """Direct memberships (each GroupRep carries ``path``). A full page means the
+        listing may be truncated ⇒ fail loud rather than reconcile on a partial view."""
+        resp = self._request("GET", f"/users/{uid}/groups", "admin_get_user_groups",
+                             params={"first": 0, "max": self._GROUP_PAGE_MAX})
+        resp.raise_for_status()
+        rows = list(resp.json())
+        if len(rows) >= self._GROUP_PAGE_MAX:
+            raise RuntimeError(f"keycloak user {uid} has ≥{self._GROUP_PAGE_MAX} groups")
+        return rows
+
+    def add_user_to_group(self, uid: str, group_id: str) -> None:
+        resp = self._request("PUT", f"/users/{uid}/groups/{group_id}", "admin_add_user_group")
+        resp.raise_for_status()
+
+    def remove_user_from_group(self, uid: str, group_id: str) -> None:
+        resp = self._request("DELETE", f"/users/{uid}/groups/{group_id}",
+                             "admin_remove_user_group")
+        resp.raise_for_status()
+
 
 class KeycloakConflictError(RuntimeError):
     """Raised by ``create_user`` when Keycloak returns 409 (duplicate user)."""

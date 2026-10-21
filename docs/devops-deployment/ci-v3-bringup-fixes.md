@@ -195,3 +195,40 @@ curl -sk https://<ci-host>/api/healthz           # 200
 for p in /api/healthz / /bff/healthz; do curl -s -o /dev/null -w "$p %{http_code}\n" https://ci-agentos.frt.vn$p; done   # all 200
 curl -s -o /dev/null -w "%{http_code}\n" -H "Upgrade: websocket" -H "Connection: Upgrade" https://ci-agentos.frt.vn/edge/connect   # not 503
 ```
+
+## Round 3: prepare CI for the next two features (2026-10-21)
+
+These go in alongside specs `v3-sso-login` (Portal + Cowork login with company SSO) and `mcp-enablement` (agentgateway in front of company systems).
+
+### For SSO (needed before deploying the SSO MR)
+
+**Already ready, no action:** v3 uses the same Keycloak realm as v2, where company SSO already works. That covers:
+- the IdP brokers `frt-identity` / `frt-identity-lc`;
+- the `tenantid` → `/chains/*` mapper;
+- first-broker-login;
+- Store tokens.
+
+On the v3 side, a human's tenant now comes only from the `/chains/*` group (TD-0628 is fixed in the code), so the realm does not need to change for that.
+
+v3 needs only these:
+
+| # | Owner | Item |
+|---|---|---|
+| S-1 | DevOps/IT | Confirm that client `agentos-bff` (already created) has redirect `https://ci-agentos.frt.vn/bff/auth/callback`, post-logout `https://ci-agentos.frt.vn/`, and the **same mappers as the v2 client** (groups full path, departments, audience for the api). |
+| S-2 | DevOps | `agentos-api/env.ci` (after the SSO MR merges): `AGENTOS_KEYCLOAK_IDP_ALIASES='[{"alias":"frt-identity","label":"FPTShop"},{"alias":"frt-identity-lc","label":"Long Châu"}]'`. This only seeds the first run; after that it is edited in the Portal (`/admin/settings`). |
+| S-3 | IT | One **password** test account in `/chains/fptshop` with the roles the E2E lanes need, so the lanes run on CI automatically (CI keeps the password form). |
+| S-4 | IT | (When Cowork is tested on CI) a public PKCE client for Cowork, redirect `http://127.0.0.1/*`, same mappers as S-1. |
+
+### For MCP / agentgateway (needed before deploying the MCP MR)
+
+| # | Owner | Item |
+|---|---|---|
+| M-1 | DevOps | Deploy **agentgateway v1.6.0**: chart `agentgateway-standalone`, image `cr.agentgateway.dev/agentgateway:v1.6.0`. Mirror the image into `harbor.frt.vn` if the cluster cannot pull from outside. Add a Jenkins pipeline and an `env.ci` / config repo following the current pattern. Internal Service only, **no public Ingress**. |
+| M-2 | DevOps | NetworkPolicy: only `agentos-api` and `agentos-worker` may call the gateway. Gateway egress: to the target systems (M-4), the `ci-keycloak` JWKS and the OTel collector. |
+| M-3 | DevOps | Gateway config (ConfigMap, provided by AgentOS in the MR): listener, targets, JWT `strict` against `https://ci-keycloak.frt.vn/realms/ain-dev`, per-tool CEL rules. Confirm whether the gateway reloads config without a restart (not verified yet). |
+| M-4 | IT + Inside/SSC owners | Endpoints for Inside and SSC on a test environment, with OpenAPI 3.0 if available. Confirm which token they accept: the `ain-dev` token as-is (passthrough) or one obtained by token exchange (RFC 8693). For token exchange, a dedicated client on `ain-dev` and its secret in Vault. |
+| M-5 | DevOps | Repo `agentos-mcps` (MCP servers for systems without standard OpenAPI): a Jenkins pipeline that builds one image per server folder (only changed ones), plus one config repo per server like the current `agentos-*` repos. |
+
+### Optional
+- Postgres CI pgvector 0.8.5 → 0.8.7 (kind already runs 0.8.7; the code does not require it).
+- Cowork update bucket on CI (`cowork-releases`) if users on CI should install and update Cowork from this environment.

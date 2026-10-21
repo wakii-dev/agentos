@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import type { AuthProvider } from '../src/authProviders.js';
 import type { BffFrame, CoreComponents, CorePaths } from '../src/contracts.js';
 
 const CONTRACTS_SRC = fileURLToPath(new URL('../src/contracts.ts', import.meta.url));
@@ -64,5 +65,25 @@ describe('type của hợp đồng dùng được từ BFF', () => {
     const check: [RunsGet, Error] | undefined = undefined;
 
     expect(check).toBeUndefined();
+  });
+
+  it('không module runtime nào trong src/ import contracts.ts (bị loại khỏi build emit)', () => {
+    const srcDir = fileURLToPath(new URL('../src/', import.meta.url));
+    const offenders = readdirSync(srcDir)
+      .filter((f) => f.endsWith('.ts') && f !== 'contracts.ts')
+      .filter((f) => /from ['"]\.\/contracts\.js['"]/.test(readFileSync(srcDir + f, 'utf8')));
+
+    expect(offenders).toEqual([]);
+  });
+
+  it('AuthProvider của BFF khớp {alias,label} của core', () => {
+    // Hai chiều gán được ⇒ cùng shape; tsc --noEmit (check:ts) là cổng thật.
+    type Core = Pick<CoreComponents['schemas']['AuthProvider'], 'alias' | 'label'>;
+    const toCore = (p: AuthProvider): Core => p;
+    const fromCore = (p: Core): AuthProvider => p;
+
+    expect(fromCore(toCore({ alias: 'frt-identity', label: 'FPTShop' }))).toEqual({
+      alias: 'frt-identity', label: 'FPTShop',
+    });
   });
 });

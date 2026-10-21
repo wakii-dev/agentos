@@ -26,12 +26,11 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize, Serializer};
 use tauri::{Emitter as _, Manager as _};
-use tauri_plugin_opener::OpenerExt as _;
 
-use crate::auth::{self, AuthError, LoopbackRedirect, PkcePair};
+use crate::auth::{self, AuthError};
 use crate::chat::{self, ChunkSink, StreamChunk, StreamEnd};
 use crate::http::{HttpError, safe_header_value, safe_id};
-use crate::keychain::{AuthStatus, KeychainError};
+use crate::keychain::KeychainError;
 use crate::updater::{self, UpdateError, UpdateStatus};
 use crate::{APPROVAL_WINDOW, HostState, MAIN_WINDOW};
 
@@ -58,6 +57,7 @@ pub const IPC_COMMANDS: &[&str] = &[
     "teach_undo",
     "teach_workers",
     "teach_activate",
+    "auth_providers",
     "auth_login",
     "auth_status",
     "auth_sign_out",
@@ -90,6 +90,7 @@ pub const MAIN_WINDOW_COMMANDS: &[&str] = &[
     "teach_undo",
     "teach_workers",
     "teach_activate",
+    "auth_providers",
     "auth_login",
     "auth_status",
     "auth_sign_out",
@@ -310,71 +311,6 @@ impl ChunkSink for WebviewSink {
     fn end(&self, end: StreamEnd) {
         let _ = self.app.emit_to(self.window, chat::STREAM_END_EVENT, end);
     }
-}
-
-/// `auth_status` — session facts only; a token is never part of the answer.
-#[tauri::command]
-pub fn auth_status(state: tauri::State<'_, HostState>) -> AuthStatus {
-    state.status()
-}
-
-/// `auth_sign_out` — forget the session in memory and in the keychain.
-#[tauri::command]
-pub fn auth_sign_out(state: tauri::State<'_, HostState>) -> Result<AuthStatus, IpcError> {
-    state.sign_out()?;
-    Ok(state.status())
-}
-
-/// `auth_login` — Authorization Code + PKCE (S256) in the system browser.
-///
-/// Tries the stored refresh token first so clicking "sign in" after a restart is
-/// silent. The browser is only opened when there is nothing to renew.
-#[tauri::command]
-pub async fn auth_login(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, HostState>,
-) -> Result<AuthStatus, IpcError> {
-    // One renewal path for the keeper, the lazy bearer and this command, so a
-    // dead credential is dropped in exactly one place.
-    match state.renew().await {
-        Ok(status) => return Ok(status),
-        // Nothing stored, or the realm rejected what was stored: fall through to
-        // the interactive flow. Any other failure (realm down, no network) is
-        // reported rather than answered with a browser window that will fail
-        // the same way.
-        Err(IpcError::NotAuthenticated) => {}
-        Err(IpcError::Auth(err)) if err.is_session_expired() => {}
-        Err(err) => return Err(err),
-    }
-
-    let config = auth::OidcConfig::from_env()?;
-    // The system browser resolves names with its own resolver, so the host's
-    // DNS pin does not reach it. Checked before a tab is opened: a named error
-    // with the remedy is actionable, a browser DNS page is not.
-    if !auth::system_resolves(config.host(), config.port()) {
-        return Err(AuthError::BrowserDns(auth::browser_dns_remedy(config.host())).into());
-    }
-    let client = auth::oidc_client(&config)?;
-
-    let pkce = PkcePair::generate();
-    let expected_state = auth::random_token();
-    // Bind before opening the browser: the redirect must have somewhere to land.
-    let redirect = LoopbackRedirect::bind()?;
-    let redirect_uri = redirect.redirect_uri().to_string();
-    let url = auth::authorize_url(&config, &pkce, &expected_state, &redirect_uri)?;
-
-    app.opener()
-        .open_url(url.as_str(), None::<&str>)
-        .map_err(|e| AuthError::BrowserOpen(e.to_string()))?;
-
-    // tiny_http blocks; keep it off the async runtime's worker threads.
-    let code = tokio::task::spawn_blocking(move || redirect.wait_for_code(&expected_state))
-        .await
-        .map_err(|e| IpcError::Host(format!("callback_task:{e}")))??;
-
-    let tokens =
-        auth::exchange_code(&client, &config, &code, &pkce.verifier, &redirect_uri).await?;
-    state.adopt(tokens)
 }
 
 /// `chat_send` — `POST /chat` with the bearer attached, relayed to the webview.

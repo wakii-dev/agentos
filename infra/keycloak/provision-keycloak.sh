@@ -58,9 +58,15 @@ RUNTIME_CLIENTS=(agentos-runtime agentos-runtime-fptshop agentos-runtime-long_ch
 ADMIN_REALM_MGMT_ROLES=(view-users manage-users query-users view-realm)
 
 # Declarative user-profile policy that lets the unmanaged user attributes the
-# token mappers read (`chain` = tenant boundary, `departments`) persist. Same value
-# as the local seeder (seed-local-users.py::UNMANAGED_POLICY). TD-0425.
-USER_PROFILE_UNMANAGED_POLICY="ENABLED"
+# token mappers read (`chain`, `departments`) persist. ADMIN_EDIT (TD-0628): the
+# admin REST API writes them, end users cannot (ENABLED let a user edit their own
+# attributes in the account console); protocol mappers read the stored UserModel
+# attribute regardless of policy. Same value as seed-local-users.py. TD-0425.
+USER_PROFILE_UNMANAGED_POLICY="ADMIN_EDIT"
+
+# Human tenant = exactly ONE `/chains/<x>` group (services/api/auth_claims.py,
+# TD-0628) ⇒ the human-facing client must emit the FULL-PATH `groups` claim.
+CHAIN_GROUPS_MAPPER="chain-groups"
 
 # ── 1. Validate required env (fail fast; NEVER print values) ─────────────────
 require_env() {
@@ -160,9 +166,27 @@ upsert_groups() {
       kc_api POST "/admin/realms/${KC_REALM}/groups/${gid}/role-mappings/realm" "${mf}" >/dev/null
       rm -f "${mf}"
     done < <(printf '%s' "${grep_}" | jq -r '.realmRoles[]? // empty')
+    upsert_subgroups "${gid}" "${grep_}"
   done < "${groups_file}"
   rm -f "${groups_file}"
   log "groups + role-mappings upserted"
+}
+
+# Child groups (e.g. /chains/<tenant>, TD-0628): create-if-missing under the parent.
+upsert_subgroups() {
+  local parent_id="$1" rep="$2" child have cf
+  while IFS= read -r child; do
+    [ -n "${child}" ] || continue
+    have="$(kc_api GET "/admin/realms/${KC_REALM}/groups/${parent_id}/children?max=500" \
+      | jq -r --arg n "${child}" 'any(.[]; .name == $n)')"
+    if [ "${have}" != "true" ]; then
+      cf="$(mktemp /tmp/kc-subgroup.XXXXXX)"
+      jq -n --arg n "${child}" '{name: $n}' > "${cf}"
+      kc_api POST "/admin/realms/${KC_REALM}/groups/${parent_id}/children" "${cf}" >/dev/null
+      rm -f "${cf}"
+      log "subgroup '${child}' created"
+    fi
+  done < <(printf '%s' "${rep}" | jq -r '.subGroups[]?.name // empty')
 }
 
 # ── 4d. Upsert clients (create with mappers; update settings, keep mappers) ──
@@ -184,11 +208,30 @@ upsert_clients() {
       # would 409 on duplicate mapper names). Mapper defs here are stable.
       printf '%s' "${crep}" | jq --arg id "${uuid}" 'del(.protocolMappers) + {id:$id}' > "${cf}"
       kc_api PUT "/admin/realms/${KC_REALM}/clients/${uuid}" "${cf}" >/dev/null
+      add_missing_mappers "${uuid}" "${crep}"
     fi
     rm -f "${cf}"
   done < "${clients_file}"
   rm -f "${clients_file}"
   log "clients upserted"
+}
+
+# A mapper added to the template AFTER a client was created (e.g. chain-groups,
+# TD-0628) never reached it: add every template mapper whose NAME is absent.
+# Additive only — existing mappers are left as they are.
+add_missing_mappers() {
+  local uuid="$1" crep="$2" have m mf
+  have="$(kc_api GET "/admin/realms/${KC_REALM}/clients/${uuid}/protocol-mappers/models")"
+  while IFS= read -r m; do
+    [ -n "${m}" ] || continue
+    if [ "$(printf '%s' "${have}" | jq -r --argjson m "${m}" 'any(.[]; .name == $m.name)')" != "true" ]; then
+      mf="$(mktemp /tmp/kc-mapper.XXXXXX)"
+      printf '%s' "${m}" > "${mf}"
+      kc_api POST "/admin/realms/${KC_REALM}/clients/${uuid}/protocol-mappers/models" "${mf}" >/dev/null
+      rm -f "${mf}"
+      log "mapper '$(printf '%s' "${m}" | jq -r .name)' added to existing client"
+    fi
+  done < <(printf '%s' "${crep}" | jq -c '.protocolMappers[]?')
 }
 
 # ── 5. Set confidential client secrets explicitly (from env, never in JSON) ──
@@ -323,6 +366,22 @@ verify_user_profile_policy() {
     || fail "verify: user-profile unmanagedAttributePolicy is '${effective:-<absent>}', expected ${USER_PROFILE_UNMANAGED_POLICY} (chain/departments would be dropped -> 403 NO_TENANT)"
 }
 
+# TD-0628: the human tenant source must exist — a full-path `groups` mapper on
+# agentos-web AND at least one /chains/<tenant> group — else every human 403s.
+verify_chain_groups() {
+  local web_mappers="$1" mapper_ok chains_id kids
+  mapper_ok="$(printf '%s' "${web_mappers}" | jq -r --arg n "${CHAIN_GROUPS_MAPPER}" \
+    'any(.[]; .name == $n and .protocolMapper == "oidc-group-membership-mapper"
+         and .config["claim.name"] == "groups" and .config["full.path"] == "true")')"
+  [ "${mapper_ok}" = "true" ] \
+    || fail "verify: agentos-web missing full-path '${CHAIN_GROUPS_MAPPER}' groups mapper (human tenant -> 403 NO_TENANT)"
+  chains_id="$(kc_api GET "/admin/realms/${KC_REALM}/groups?search=chains" \
+    | jq -r 'map(select(.path == "/chains")) | .[0].id // empty')"
+  [ -n "${chains_id}" ] || fail "verify: group /chains missing"
+  kids="$(kc_api GET "/admin/realms/${KC_REALM}/groups/${chains_id}/children?max=500" | jq 'length')"
+  [ "${kids}" -gt 0 ] || fail "verify: no /chains/<tenant> group"
+}
+
 # ── 6. Verify (fail-closed) ─────────────────────────────────────────────────
 verify() {
   # Derive the expected role set from the rendered template (the SoT) so the
@@ -365,6 +424,7 @@ verify() {
     || fail "verify: agentos-web missing 'chain' attribute mapper"
   [ "${aud_present}" = "true" ] \
     || fail "verify: agentos-web missing 'agentos-api' audience mapper"
+  verify_chain_groups "${web_mappers}"
 
   # worker_id is a NEW claim in AgentOS (v2 had no agent_id mapper at all — SDD
   # ch.2.4 / B-P1-05). Assert it on every runtime service-account client so a
@@ -404,7 +464,7 @@ verify() {
 
   verify_user_profile_policy
 
-  log "SUCCESS — realm='${KC_REALM}' roles=${role_count}/${role_count} present; clients agentos-web + agentos-api present; chain + audience mappers present; worker_id claim mapper present on ${#RUNTIME_CLIENTS[@]} runtime clients; ${#RUNTIME_CLIENTS[@]} runtime client secrets set; agentos-admin service account holds realm-management roles (${ADMIN_REALM_MGMT_ROLES[*]}); user-profile unmanagedAttributePolicy=${USER_PROFILE_UNMANAGED_POLICY}."
+  log "SUCCESS — realm='${KC_REALM}' roles=${role_count}/${role_count} present; clients agentos-web + agentos-api present; chain + audience + chain-groups mappers present; /chains groups present; worker_id claim mapper present on ${#RUNTIME_CLIENTS[@]} runtime clients; ${#RUNTIME_CLIENTS[@]} runtime client secrets set; agentos-admin service account holds realm-management roles (${ADMIN_REALM_MGMT_ROLES[*]}); user-profile unmanagedAttributePolicy=${USER_PROFILE_UNMANAGED_POLICY}."
 }
 
 main() {

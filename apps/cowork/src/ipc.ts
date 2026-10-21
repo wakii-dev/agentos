@@ -20,12 +20,15 @@
  *
  * No token ever crosses this boundary: [`authStatus`] returns facts about the
  * session, never the bearer (asserted host-side by
- * `auth_status_payload_never_carries_a_token`).
+ * `auth_status_payload_never_carries_a_token`). The sign-in half lives in
+ * `ipcAuth.ts` and is re-exported here, so this stays the one import.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { DecisionStatus } from "./cards";
+
+export * from "./ipcAuth";
 
 /**
  * Mirror of `cowork::runtime::DeviceStatus` (snake_case over the IPC
@@ -86,25 +89,6 @@ export type TeachWorker = {
   readonly status: string;
 };
 
-/** Mirror of `cowork::keychain::AuthStatus` — session facts, never a token. */
-export type AuthStatus = {
-  readonly authenticated: boolean;
-  readonly username: string | null;
-  readonly expires_in_s: number | null;
-  readonly flow: "pkce" | "none";
-};
-
-/**
- * Mirror of `cowork::AuthEvent` — a session change the webview did not ask for.
- *
- * `error` is set when the change was a LOSS (a refresh the realm refused), which
- * is what makes an expired session visible instead of the UI going quiet.
- */
-export type AuthEvent = {
-  readonly status: AuthStatus;
-  readonly error: string | null;
-};
-
 /** Mirror of `cowork::updater::UpdateStatus`. Carries no URL and no signature. */
 export type UpdateStatus = {
   readonly stage: "idle" | "checking" | "available" | "installing" | "ready" | "error";
@@ -129,8 +113,6 @@ export const STREAM_CHUNK_EVENT = "cowork://stream-chunk";
 export const STREAM_END_EVENT = "cowork://stream-end";
 /** Host → decision window: the row fetched by the host, for display. */
 export const REVIEW_EVENT = "cowork://review";
-/** Host → main window: a session renewed or lost in the background. */
-export const AUTH_EVENT = "cowork://auth";
 /** Host → main window: update stage changed. */
 export const UPDATE_EVENT = "cowork://update";
 /** Host → main window: this machine's link/channel state changed. */
@@ -175,6 +157,7 @@ export const IPC_COMMANDS = [
   "teach_undo",
   "teach_workers",
   "teach_activate",
+  "auth_providers",
   "auth_login",
   "auth_status",
   "auth_sign_out",
@@ -374,19 +357,6 @@ export async function onFilesDropped(
   });
 }
 
-/** Starts the PKCE flow in the system browser. */
-export async function authLogin(): Promise<AuthStatus> {
-  return await invoke<AuthStatus>("auth_login");
-}
-
-export async function authStatus(): Promise<AuthStatus> {
-  return await invoke<AuthStatus>("auth_status");
-}
-
-export async function authSignOut(): Promise<AuthStatus> {
-  return await invoke<AuthStatus>("auth_sign_out");
-}
-
 /** Sends one chat turn; frames arrive as [`STREAM_CHUNK_EVENT`] events. */
 export async function chatSend(
   body: unknown,
@@ -460,13 +430,6 @@ export async function onReviewPayload(
   handler: (row: unknown) => void,
 ): Promise<UnlistenFn> {
   return await listen<unknown>(REVIEW_EVENT, (event) => handler(event.payload));
-}
-
-/** Background session changes: a silent renewal, or a session that ended. */
-export async function onAuthEvent(
-  handler: (event: AuthEvent) => void,
-): Promise<UnlistenFn> {
-  return await listen<AuthEvent>(AUTH_EVENT, (event) => handler(event.payload));
 }
 
 /** Read-only update state. */

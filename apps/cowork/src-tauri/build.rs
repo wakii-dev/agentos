@@ -30,6 +30,7 @@ fn main() {
             "teach_undo",
             "teach_workers",
             "teach_activate",
+            "auth_providers",
             "auth_login",
             "auth_status",
             "auth_sign_out",

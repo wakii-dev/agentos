@@ -15,3 +15,20 @@ resources:
 # kind chạy một node: 1 replica là đủ và tiết kiệm. An toàn vì phiên nằm ở
 # Redis (không phải RAM của pod), nên tăng lại thành 2 không cần đổi gì khác.
 replicaCount: 1
+
+# ── OIDC (Authorization Code + PKCE) on kind — spec v3-sso-login T-7 ─────────
+# Keycloak is browser-reachable at https://agentos.localhost:8443/auth (realm
+# frontendUrl, infra/helm/bootstrap/install-all.sh KC_PUBLIC_BASE), so `iss` and
+# every endpoint in the discovery document carry that public base. The pod cannot
+# resolve agentos.localhost:8443 (a hostPort on the developer's machine), so the
+# server→Keycloak calls go to the in-cluster issuer instead — same split as the
+# api overlay (AGENTOS_KEYCLOAK_ISSUER public, _INTERNAL_URL in-cluster).
+# `agentos-web` is the realm's public PKCE client; its redirect URIs
+# (${WEB_ORIGIN}/*) already cover /bff/auth/callback.
+env:
+  AGENTOS_BFF_OIDC_ISSUER: "https://agentos.localhost:8443/auth/realms/agentos"
+  AGENTOS_BFF_OIDC_INTERNAL_ISSUER: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos"
+  AGENTOS_BFF_OIDC_ALLOW_INSECURE: "true"
+  AGENTOS_BFF_OIDC_CLIENT_ID: "agentos-web"
+  AGENTOS_BFF_OIDC_REDIRECT_URI: "https://agentos.test:8443/bff/auth/callback"
+  AGENTOS_BFF_OIDC_POST_LOGOUT_URI: "https://agentos.test:8443/login"

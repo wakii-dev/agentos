@@ -70,6 +70,10 @@ tags:
       "Kết nối hệ thống" UI). Cross-tenant: `tenant_id` names the TARGET tenant an
       admin manages, never the caller's own (the documented exception to the
       no-tenant-in-body rule, same as the other platform-admin routes).
+  - name: auth
+    description: Sign-in surface the BFF calls (identity, SSO provider list).
+  - name: admin-sso
+    description: Platform admin — SSO identity providers shown on the sign-in page.
 
 paths:
   # ── catalog ───────────────────────────────────────────────────────────────
@@ -2058,6 +2062,131 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  # ── auth (spec v3-sso-login R-2/R-5/R-8) ──────────────────────────────────
+  /auth/providers:
+    get:
+      operationId: list_auth_providers
+      summary: SSO identity providers for the sign-in page (PUBLIC).
+      description: |
+        PUBLIC — no bearer: the sign-in page needs it before a session exists.
+        `providers` holds only the ENABLED entries of the platform list, in
+        display order; disabled entries and audit fields are never returned.
+        The BFF uses the same list as its `kc_idp_hint` allow-list and serves it
+        to the browser as `/bff/auth/providers` (the browser never calls core).
+        No secret is carried: the issuer and IdP aliases are public values.
+      tags: [auth]
+      security: []
+      responses:
+        '200':
+          description: The enabled providers and the realm issuer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthProviders'
+
+  /auth/me:
+    get:
+      operationId: get_auth_me
+      summary: The signed-in identity, as the server resolved it.
+      description: |
+        `tenant_id` is the one place core echoes the tenant: it is the
+        SERVER-derived value (exactly one `/chains/<x>` group for a user
+        token), read-only, so the BFF can show "chưa được gán đơn vị" when it is
+        `null` instead of entering the app. `identity_provider` is the brokered
+        IdP alias of this session (Keycloak session note), `null` for a password
+        sign-in. Neither is an authorization input on the client.
+      tags: [auth]
+      responses:
+        '200':
+          description: The caller's identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthMe'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/sso-providers:
+    get:
+      operationId: list_sso_providers
+      summary: Every SSO identity provider (enabled and disabled).
+      description: |
+        Requires `admin_flags.manage` (platform admin). `source` is `env` while
+        nothing has been saved (the list is the `AGENTOS_KEYCLOAK_IDP_ALIASES`
+        seed) and `db` once an admin has saved a change.
+      tags: [admin-sso]
+      responses:
+        '200':
+          description: The full list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SsoProviderList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: create_sso_provider
+      summary: Add an SSO identity provider.
+      description: |
+        Requires `admin_flags.manage`. The alias must exist on the Keycloak realm
+        (checked through the public broker endpoint) — `422` with
+        `field=alias` when it does not, `503 KEYCLOAK_UNAVAILABLE` when the realm
+        cannot be asked (nothing is saved). `409` when the alias is already
+        listed. Audited as `admin.sso_provider.create`.
+      tags: [admin-sso]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SsoProviderCreate'
+      responses:
+        '201':
+          description: The stored entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SsoProvider'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /admin/sso-providers/{alias}:
+    parameters:
+      - name: alias
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/IdpAlias'
+    patch:
+      operationId: update_sso_provider
+      summary: Change label, order or enabled; disable = `{"enabled":false}`.
+      description: |
+        Requires `admin_flags.manage`. The alias itself cannot change. There is
+        no delete — a provider is retired by disabling it. Turning a disabled
+        provider back on re-checks the alias on the realm (`422` / `503` as for
+        create). Audited as `admin.sso_provider.update` with before/after.
+      tags: [admin-sso]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SsoProviderPatch'
+      responses:
+        '200':
+          description: The stored entry after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SsoProvider'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2161,6 +2290,12 @@ components:
             $ref: '#/components/schemas/Error'
     UnprocessableEntity:
       description: Request body failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: A dependency (e.g. Keycloak) could not be reached; nothing was changed.
       content:
         application/json:
           schema:
@@ -4017,4 +4152,111 @@ components:
         allow_tools:
           type: [array, 'null']
           items: { type: string }
+      additionalProperties: false
+
+    # ── auth + SSO providers (spec v3-sso-login R-2/R-5/R-8) ──────────────
+    IdpAlias:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9._-]{0,63}$'
+      description: Keycloak identity-provider alias (sent as `kc_idp_hint`).
+    AuthProvider:
+      type: object
+      required: [alias, label]
+      properties:
+        alias: { $ref: '#/components/schemas/IdpAlias' }
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Button text, e.g. "FPTShop".
+      additionalProperties: false
+    AuthProviders:
+      type: object
+      required: [authority, providers]
+      properties:
+        authority:
+          type: string
+          description: Realm issuer the core verifies (`iss`).
+        providers:
+          type: array
+          description: Enabled providers only, in display order.
+          items: { $ref: '#/components/schemas/AuthProvider' }
+      additionalProperties: false
+    AuthMe:
+      type: object
+      required: [username, email, name, roles, groups, capabilities, tenant_id,
+        identity_provider]
+      properties:
+        username: { type: string }
+        email: { type: string }
+        name: { type: string }
+        roles:
+          type: array
+          items: { type: string }
+        groups:
+          type: array
+          items: { type: string }
+        capabilities:
+          type: array
+          description: Permission keys the caller holds (server-computed).
+          items: { type: string }
+        tenant_id:
+          type: [string, 'null']
+          description: Server-derived tenant; `null` = not assigned to a unit.
+        identity_provider:
+          type: [string, 'null']
+          description: Brokered IdP alias of this session; `null` for password sign-in.
+      additionalProperties: false
+    SsoProvider:
+      type: object
+      required: [alias, label, enabled, order, updated_by, updated_at]
+      properties:
+        alias: { $ref: '#/components/schemas/IdpAlias' }
+        label: { type: string, minLength: 1, maxLength: 80 }
+        enabled: { type: boolean }
+        order:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: Ascending display order (ties broken by alias).
+        updated_by:
+          type: [string, 'null']
+          description: Username of the last editor; `null` for an unsaved env seed.
+        updated_at:
+          type: [string, 'null']
+          format: date-time
+          description: UTC ISO-8601 of the last edit; `null` for an unsaved env seed.
+      additionalProperties: false
+    SsoProviderList:
+      type: object
+      required: [providers, source]
+      properties:
+        providers:
+          type: array
+          items: { $ref: '#/components/schemas/SsoProvider' }
+        source:
+          type: string
+          enum: [db, env]
+          description: '`env` = nothing saved yet (seed); `db` = admin-saved list.'
+      additionalProperties: false
+    SsoProviderCreate:
+      type: object
+      required: [alias, label]
+      properties:
+        alias: { $ref: '#/components/schemas/IdpAlias' }
+        label: { type: string, minLength: 1, maxLength: 80 }
+        enabled: { type: boolean, default: true }
+        order:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 1000
+          description: Omitted ⇒ after the last entry.
+      additionalProperties: false
+    SsoProviderPatch:
+      type: object
+      description: Every field optional; an omitted field keeps its value.
+      properties:
+        label: { type: [string, 'null'], minLength: 1, maxLength: 80 }
+        enabled: { type: [boolean, 'null'] }
+        order: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
       additionalProperties: false
