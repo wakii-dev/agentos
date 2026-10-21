@@ -3,14 +3,15 @@
 use axum::extract::ws::{CloseFrame, Message};
 use chrono::Utc;
 use futures_util::SinkExt;
+use serde::Serialize;
 
 use crate::contracts::{
-    EdgeFrame, EdgeFrameAck, EdgeFrameAckT, EdgeFrameApprovalResult,
-    EdgeFrameApprovalResultDecision, EdgeFrameApprovalResultT, EdgeFrameChallenge,
-    EdgeFrameChallengeT, EdgeFrameHello, EdgeFrameHelloT, EdgeFrameJob, EdgeFrameJobT,
-    EdgeFramePolicyPack, EdgeFramePolicyPackT, EdgeFrameRevoke, EdgeFrameRevokeT, EdgeFrameSeq,
-    EdgeFrameVersion, EdgeJob, PolicyPack,
+    EdgeFrame, EdgeFrameAck, EdgeFrameAckT, EdgeFrameApprovalResult, EdgeFrameApprovalResultT,
+    EdgeFrameChallenge, EdgeFrameChallengeT, EdgeFrameHello, EdgeFrameHelloT, EdgeFrameJob,
+    EdgeFrameJobT, EdgeFramePolicyPack, EdgeFramePolicyPackT, EdgeFrameRevoke, EdgeFrameRevokeT,
+    EdgeFrameSeq, EdgeFrameVersion, EdgeJob, PolicyPack,
 };
+use crate::core::ApprovalDecision;
 
 use super::*;
 
@@ -54,53 +55,69 @@ pub(crate) fn hello_frame(
     }))
 }
 
-/// `approval_result{rejected}` for a job whose enforcer asked for a person.
+/// A frame on its way to the machine.
 ///
-/// `seq` is filled in by the caller ([`with_seq`]) with a number the core
-/// issued (`POST /internal/edge/devices/{id}/seq`): the sequence is per machine,
-/// not per connection.
-pub(crate) fn approval_rejected_frame(
-    job_id: &str,
-    decision_hash: Option<String>,
-) -> Result<EdgeFrame, ChannelError> {
-    Ok(EdgeFrame::ApprovalResult(EdgeFrameApprovalResult {
-        v: version()?,
-        t: EdgeFrameApprovalResultT::ApprovalResult,
-        seq: EdgeFrameSeq(0),
-        job_id: job_id
-            .parse()
-            .map_err(|_| ChannelError::Protocol("invalid job id".to_owned()))?,
-        decision: EdgeFrameApprovalResultDecision::Rejected,
-        decided_by: None,
-        decided_at: Some(Utc::now()),
-        human_task_id: None,
-        // Echoed back: the host refuses a result whose hash does not match the
-        // request it raised, and a rejection is no exception.
-        decision_hash: decision_hash.and_then(|hash| hash.parse().ok()),
-        reason: Some(
-            "Chưa bật duyệt trên máy cho bước này — hãy chạy lại sau khi được cấp quyền."
-                .to_owned(),
-        ),
-    }))
+/// Almost always a contract frame. The exception is an `approval_result` that
+/// carries a signed `approval_ref`: the frame is still built from the contract
+/// types (so it cannot be malformed), but the reference is spliced back in
+/// exactly as the core wrote it, because the host verifies a signature over
+/// the canonical JSON of what it RECEIVES. Re-encoding it through the
+/// generated type drops a `"standing_id": null` and may re-render a timestamp
+/// (`.123000Z` → `.123Z`) — either turns a valid approval into
+/// `write_ref_invalid`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub(crate) enum Outbound {
+    Frame(Box<EdgeFrame>),
+    Signed(serde_json::Value),
 }
 
-/// Stamp a core-issued sequence onto an outbound frame.
-///
-/// Only the frames that carry a `seq` are touched; `challenge`, `hello` and
-/// `revoke` have none in the contract, so this is a no-op for them rather than
-/// a panic or a silently-dropped field.
-pub(crate) fn with_seq(frame: EdgeFrame, seq: u64) -> EdgeFrame {
-    match frame {
-        EdgeFrame::ApprovalResult(mut result) => {
-            result.seq = EdgeFrameSeq(seq);
-            EdgeFrame::ApprovalResult(result)
-        }
-        EdgeFrame::Job(mut job) => {
-            job.seq = EdgeFrameSeq(seq);
-            EdgeFrame::Job(job)
-        }
-        other => other,
+impl From<EdgeFrame> for Outbound {
+    fn from(frame: EdgeFrame) -> Self {
+        Self::Frame(Box::new(frame))
     }
+}
+
+/// `approval_result` for a decision the core made (or the fail-closed
+/// rejection when it could not be asked — [`ApprovalDecision::fail_closed`]).
+///
+/// `seq` is a number the core issued (`…/seq`, or the one `…/approval-results`
+/// returned with the result): the sequence is per machine, not per connection.
+pub(crate) fn approval_result_frame(
+    seq: u64,
+    decision: ApprovalDecision,
+) -> Result<Outbound, ChannelError> {
+    let (contract_ref, raw_ref) = match decision.approval_ref {
+        Some(signed) => (Some(signed.contract), Some(signed.raw)),
+        None => (None, None),
+    };
+    let frame = EdgeFrame::ApprovalResult(EdgeFrameApprovalResult {
+        v: version()?,
+        t: EdgeFrameApprovalResultT::ApprovalResult,
+        seq: EdgeFrameSeq(seq),
+        job_id: decision.job_id,
+        decision: decision.decision,
+        approval_ref: contract_ref,
+        decided_by: decision.decided_by,
+        decided_at: decision.decided_at,
+        human_task_id: decision.human_task_id,
+        // Echoed back: the host refuses a result whose hash does not match the
+        // request it raised, and a rejection is no exception.
+        decision_hash: decision.decision_hash,
+        reason: decision.reason,
+    });
+    let Some(raw_ref) = raw_ref else {
+        return Ok(frame.into());
+    };
+    let mut wire =
+        serde_json::to_value(&frame).map_err(|error| ChannelError::Protocol(error.to_string()))?;
+    let Some(members) = wire.as_object_mut() else {
+        return Err(ChannelError::Protocol(
+            "an approval result did not serialise to an object".to_owned(),
+        ));
+    };
+    members.insert("approval_ref".to_owned(), raw_ref);
+    Ok(Outbound::Signed(wire))
 }
 
 pub(crate) fn job_frame(seq: u64, job: EdgeJob) -> Result<EdgeFrame, ChannelError> {
@@ -153,10 +170,10 @@ pub(crate) fn revoke_frame(device_id: &str, kid: &str) -> Result<EdgeFrame, Chan
 
 pub(super) async fn send(
     sink: &mut (impl SinkExt<Message, Error = axum::Error> + Unpin),
-    frame: EdgeFrame,
+    frame: impl Into<Outbound>,
 ) -> Result<(), ChannelError> {
-    let text =
-        serde_json::to_string(&frame).map_err(|error| ChannelError::Protocol(error.to_string()))?;
+    let text = serde_json::to_string(&frame.into())
+        .map_err(|error| ChannelError::Protocol(error.to_string()))?;
     sink.send(Message::Text(text.into()))
         .await
         .map_err(|error| ChannelError::Protocol(error.to_string()))
@@ -279,39 +296,83 @@ mod tests {
         assert_eq!(shipped, &policy_pack_fixture());
     }
 
-    /// The enforcer asking for a person is answered, not ignored and not fatal:
-    /// a silent gateway leaves the host waiting forever, and closing the socket
-    /// would lose the channel over a frame the contract explicitly allows.
+    /// The core could not be asked: the machine still gets an answer —
+    /// rejected, named, numbered, hash echoed — never silence and never a
+    /// guessed approval.
     #[test]
-    fn an_approval_request_is_answered_with_a_rejection_and_the_hash_is_echoed() {
+    fn the_fail_closed_answer_is_a_named_rejection_with_the_hash_echoed() {
         let hash = "a".repeat(64);
-        let frame = approval_rejected_frame("ej_0123456789abcdef", Some(hash.clone()))
-            .expect("approval_result");
-        let stamped = with_seq(frame, 9);
-        let text = serde_json::to_string(&stamped).expect("must serialise");
-
-        assert!(text.contains("\"t\":\"approval_result\""), "{text}");
-        assert!(text.contains("\"decision\":\"rejected\""), "{text}");
-        assert!(text.contains("\"seq\":9"), "{text}");
-        assert!(
-            text.contains(&format!("\"decision_hash\":\"{hash}\"")),
-            "{text}"
+        let decision = ApprovalDecision::fail_closed(
+            "ej_0123456789abcdef".parse().expect("a job id"),
+            Some(hash.parse().expect("a hash")),
         );
+        let wire = approval_result_frame(9, decision).expect("approval_result");
+        let value = serde_json::to_value(&wire).expect("must serialise");
+
+        assert_eq!(value["t"], "approval_result");
+        assert_eq!(value["decision"], "rejected");
+        assert_eq!(value["reason"], crate::core::REASON_CORE_UNAVAILABLE);
+        assert_eq!(value["seq"], 9);
+        assert_eq!(value["decision_hash"], hash.as_str());
+        assert!(value.get("approval_ref").is_none(), "{value}");
         // It is a contract frame, not a bespoke body.
+        let parsed: EdgeFrame = serde_json::from_value(value).expect("must parse back");
+        assert_eq!(frame_name(&parsed), "approval_result");
+    }
+
+    /// The signed reference reaches the machine exactly as the core wrote it.
+    /// Red if the builder ships the re-encoded contract type instead: the
+    /// `null` member and the six-digit fraction below would not survive, and
+    /// the host's signature check over the canonical JSON would fail.
+    #[test]
+    fn a_signed_reference_travels_byte_for_byte() {
+        let raw = signed_ref_fixture();
+        let decision = ApprovalDecision {
+            job_id: "ej_0123456789abcdef".parse().expect("a job id"),
+            decision: crate::contracts::EdgeFrameApprovalResultDecision::Approved,
+            approval_ref: Some(crate::core::SignedApprovalRef {
+                contract: serde_json::from_value(raw.clone()).expect("a valid ref"),
+                raw: raw.clone(),
+            }),
+            reason: None,
+            decided_by: Some("finance.lead".to_owned()),
+            decided_at: None,
+            human_task_id: Some("dwc_0123456789abcdef".to_owned()),
+            decision_hash: None,
+        };
+        let text = serde_json::to_string(&approval_result_frame(12, decision).expect("frame"))
+            .expect("must serialise");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+
+        assert_eq!(value["approval_ref"], raw);
+        assert!(text.contains("\"standing_id\":null"), "{text}");
+        assert!(text.contains("06:00:00.123000Z"), "{text}");
+        assert_eq!(value["decision"], "approved");
+        assert_eq!(value["human_task_id"], "dwc_0123456789abcdef");
+        assert_eq!(value["seq"], 12);
         let parsed: EdgeFrame = serde_json::from_str(&text).expect("must parse back");
         assert_eq!(frame_name(&parsed), "approval_result");
     }
 
-    /// A frame with no `seq` in the contract must pass through untouched rather
-    /// than gaining a field the schema forbids.
-    #[test]
-    fn stamping_a_sequence_leaves_a_frame_that_has_none_alone() {
-        let hello = hello_frame("lease_abc", None, 0).expect("hello");
-        let before = serde_json::to_string(&hello).expect("must serialise");
-
-        let after = serde_json::to_string(&with_seq(hello, 7)).expect("must serialise");
-
-        assert_eq!(before, after);
+    /// A reference shaped the way the Python side writes it: `standing_id`
+    /// present but null, microsecond timestamps.
+    fn signed_ref_fixture() -> serde_json::Value {
+        serde_json::json!({
+            "v": 1,
+            "approval_id": "dwc_0123456789abcdef",
+            "tenant_id": "fptshop",
+            "job_id": "ej_0123456789abcdef",
+            "run_id": "run_1",
+            "step_id": "gui-bieu-mau",
+            "device_id": "dev_0123456789abcdef",
+            "level": 3,
+            "summary_hash": "b".repeat(64),
+            "mode": "manual",
+            "standing_id": null,
+            "issued_at": "2026-10-21T06:00:00.123000Z",
+            "expires_at": "2026-10-21T06:10:00.123000Z",
+            "signature": {"alg": "Ed25519", "kid": "edge-1", "sig": "c2ln"}
+        })
     }
 
     /// Minimal but schema-valid pack: every required member, nothing more.
