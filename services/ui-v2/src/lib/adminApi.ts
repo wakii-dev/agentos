@@ -234,7 +234,22 @@ export const FLAG_LABELS: Record<string, string> = {
   "intake.structured": "Cổng vào · nhập liệu có cấu trúc",
   "teams.publish_gate": "Cổng xuất bản (chạy thử thật)",
   "intake.mask_open": "Cổng vào · giữ nguyên định danh",
+  "devices.standing_approval_enabled": "Cho phép tự duyệt gửi biểu mẫu trên máy",
 };
+
+/**
+ * Mô tả cờ theo **key cờ** (backend trả `description` là i18n key của v2). Chỉ cờ
+ * có mô tả tiếng Việt ở đây mới hiện mô tả dưới công tắc; cờ khác trả `null`.
+ */
+export const FLAG_DESCRIPTIONS: Record<string, string> = {
+  "devices.standing_approval_enabled":
+    "Cho người dùng chọn “Tự duyệt các lần sau” khi xác nhận gửi biểu mẫu trên máy (spec mcp-enablement R-13). " +
+    "Tắt cờ thì mọi lần gửi biểu mẫu trên máy đều dừng hỏi lại, và các tự duyệt đang có thôi được áp dụng.",
+};
+
+export function flagDescription(flag: TenantFlag): string | null {
+  return FLAG_DESCRIPTIONS[flag.key] ?? null;
+}
 
 export function flagLabel(flag: TenantFlag): string {
   // Truthy-fallback (không dùng `??`): backend có thể trả `label: ""`, và một ô

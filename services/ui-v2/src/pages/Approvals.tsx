@@ -10,14 +10,18 @@
  *      ⇒ hiện rõ còn thiếu bao nhiêu người.
  *   2. **403 tự duyệt việc của mình** (TD-0465): hiện nguyên lời backend trong hộp
  *      quyết định, không chỉ "thao tác thất bại".
+ *
+ * Phía trên danh sách phiếu: khu "Xác nhận gửi biểu mẫu trên máy" (spec
+ * mcp-enablement R-13) — `components/devices/WriteConfirmationsSection.tsx`.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCapability } from "@/lib/useCapability";
+import { useCapability, useCapabilitySet } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
 import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
 import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionDialog";
+import { WriteConfirmationsSection } from "@/components/devices/WriteConfirmationsSection";
 import {
   approvalErrorMessage,
   approvalsApi,
@@ -42,6 +46,7 @@ export function ApprovalsPage() {
   const [notice, setNotice] = useState<string>("");
   const [decideError, setDecideError] = useState<string>("");
   const capability = useCapability("approvals.decide");
+  const { can } = useCapabilitySet();
   const queryClient = useQueryClient();
 
   const list = useQuery({
@@ -92,6 +97,8 @@ export function ApprovalsPage() {
         title="Phiếu duyệt"
         desc="Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Mỗi quyết định phải kèm nhóm lý do và ghi chú để sau này tra lại được."
       />
+
+      {can("devices.link") && <WriteConfirmationsSection />}
 
       {capability.resolved && !capability.allowed && (
         <div className="mb-5">
