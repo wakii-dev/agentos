@@ -1,0 +1,311 @@
+"""MCP wire client — raw JSON-RPC over streamable HTTP, MCP **2026-07-28** (stateless).
+
+Spec mcp-enablement R-3, S0 spike §2. This is the **Tool** component's only MCP
+transport: AgentOS speaks to ONE endpoint (the agentgateway federated backend,
+``config_integrations.get_mcp_gateway_url``) and every byte goes through
+:func:`services.runtime.tools.http_gateway.fetch` — the shared outbound door
+(SSRF pin + re-pin, byte cap, redirect refusal). No ``mcp`` SDK here: it cannot be
+installed next to our pins (TD-0042) and would bring a second HTTP stack
+(``httpx2``) beside ``http_gateway`` (rules §13.1.3).
+
+WHAT 2026-07-28 REQUIRES (streamable-HTTP transport, read 2026-10-21)
+=====================================================================
+* No ``initialize`` and no ``Mcp-Session-Id`` — every POST stands alone.
+* Headers on every POST: ``Content-Type: application/json``,
+  ``Accept: application/json, text/event-stream``, ``MCP-Protocol-Version`` (equal
+  to ``params._meta`` below), ``Mcp-Method: <method>``, ``Mcp-Name: <params.name>``
+  for ``tools/call``, and ``Authorization: Bearer <the caller's JWT>`` (BYOT — the
+  gateway validates it, applies per-tool CEL RBAC, and passes it through).
+* ``params._meta`` carries ``io.modelcontextprotocol/protocolVersion``,
+  ``…/clientCapabilities`` and ``…/clientInfo``.
+* The answer is EITHER ``application/json`` OR ``text/event-stream``; both are
+  handled (:func:`parse_rpc_body`). A broken stream is re-issued, not resumed.
+
+Not implemented (fail-LOUD instead): the ≤2025-11-25 handshake fallback. The
+gateway targets 2026-07-28 and translates down to older peers itself; if it ever
+answers ``UnsupportedProtocolVersion`` (-32022) this raises ``reason="http"`` with
+the code in the message rather than guessing a second protocol.
+
+RETRY. Only failures that cannot have reached the upstream system twice are
+retried, with exponential backoff + full jitter: transport faults and 502/503/504
+— and only when the caller says the request is repeatable (``tools/list``, a read
+tool). A write is NEVER retried here: its exactly-once guarantee is the
+``tool_invocations`` ledger in ``activities/mcp_call``, which owns the run/step key.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import random
+import time
+from typing import Any
+from urllib.parse import urlparse
+
+from prometheus_client import Counter, Histogram
+
+from .mcp_client_hub import MCP_RESPONSE_MAX_BYTES, McpCallError, _map_fetch_error
+
+#: The protocol revision this client speaks (stateless).
+PROTOCOL_VERSION = "2026-07-28"
+CLIENT_INFO = {"name": "agentos-mcp-hub", "version": "1"}
+
+#: Bounded retry: at most this many EXTRA attempts for a repeatable request.
+MAX_RETRIES = 2
+_BACKOFF_BASE_S = 0.25
+_BACKOFF_CAP_S = 2.0
+_RETRYABLE_STATUS = frozenset({502, 503, 504})
+
+#: ``tools/list`` page bound: a looping cursor must not spin forever.
+MAX_LIST_PAGES = 50
+
+GATEWAY_SECONDS = Histogram(
+    "agentos_mcp_gateway_seconds",
+    "Latency of one JSON-RPC request to the MCP gateway",
+    ["method"],
+    buckets=[0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30],
+)
+GATEWAY_REQUESTS = Counter(
+    "agentos_mcp_gateway_requests_total",
+    "JSON-RPC requests to the MCP gateway by outcome",
+    ["method", "outcome"],
+)
+
+
+def _meta() -> dict[str, Any]:
+    return {
+        "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": dict(CLIENT_INFO),
+    }
+
+
+def build_request(method: str, params: dict[str, Any], *, request_id: int,
+                  token: str) -> tuple[dict[str, Any], dict[str, str]]:
+    """The JSON-RPC body + headers for one stateless request (pure — unit-tested)."""
+    if not token:
+        # The gateway runs jwtAuth ``strict``: an anonymous call would only earn a
+        # 401, so refuse before dialling with the hub's own "auth" reason.
+        raise McpCallError("Thiếu thông tin đăng nhập để gọi cổng MCP.", reason="auth")
+    body = {"jsonrpc": "2.0", "id": request_id, "method": method,
+            "params": {**params, "_meta": _meta()}}
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "MCP-Protocol-Version": PROTOCOL_VERSION,
+        "Mcp-Method": method,
+        "Authorization": f"Bearer {token}",
+    }
+    name = params.get("name")
+    if name is not None:
+        if not str(name).isascii():
+            # The base64 sentinel form for non-ASCII names is not implemented;
+            # catalog names are ASCII by construction, so refuse instead of guessing.
+            raise McpCallError(f"Tên công cụ không phải ASCII: {name!r}", reason="policy")
+        headers["Mcp-Name"] = str(name)
+    return body, headers
+
+
+def _sse_messages(text: str) -> list[Any]:
+    """JSON payloads of every SSE event (``data:`` lines joined per event)."""
+    out: list[Any] = []
+    for block in text.replace("\r\n", "\n").split("\n\n"):
+        data = [line[5:].lstrip(" ") for line in block.split("\n") if line.startswith("data:")]
+        if not data:
+            continue
+        try:
+            out.append(json.loads("\n".join(data)))
+        except ValueError as exc:
+            raise McpCallError("Cổng MCP trả về sự kiện SSE không phải JSON.",
+                               reason="schema") from exc
+    return out
+
+
+def parse_rpc_body(body: bytes, content_type: str | None, *, request_id: int) -> dict[str, Any]:
+    """The JSON-RPC response for ``request_id`` from a JSON or SSE body.
+
+    Returns the ``result`` object. A JSON-RPC ``error`` raises ``reason="http"``
+    carrying the code; a missing/garbled response raises ``reason="schema"`` —
+    never an empty result standing in for "nothing came back"."""
+    ctype = (content_type or "").split(";")[0].strip().lower()
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise McpCallError("Cổng MCP trả về dữ liệu không phải UTF-8.", reason="schema") from exc
+    if ctype == "text/event-stream":
+        messages = _sse_messages(text)
+    else:
+        try:
+            parsed = json.loads(text)
+        except ValueError as exc:
+            raise McpCallError("Cổng MCP trả về dữ liệu không phải JSON.",
+                               reason="schema") from exc
+        messages = parsed if isinstance(parsed, list) else [parsed]
+    for msg in messages:
+        if not isinstance(msg, dict) or msg.get("id") != request_id:
+            continue  # notifications / other ids on the same stream
+        if "error" in msg:
+            err = msg.get("error") or {}
+            raise McpCallError(
+                f"Cổng MCP từ chối yêu cầu (mã {err.get('code')}): {err.get('message', '')}",
+                reason="http")
+        result = msg.get("result")
+        if not isinstance(result, dict):
+            break
+        return result
+    raise McpCallError("Cổng MCP không trả lời yêu cầu.", reason="schema")
+
+
+def _is_transport_fault(exc: McpCallError) -> bool:
+    """True when the request never got an HTTP answer (connect/read/timeout) — the
+    only failure class that is safe to repeat. An oversize body or a refused
+    redirect DID get an answer and is not retried."""
+    import httpx
+
+    root = getattr(exc.__cause__, "__cause__", None)
+    return isinstance(root, httpx.TransportError)
+
+
+def _backoff(attempt: int) -> float:
+    """Full-jitter exponential backoff (AWS architecture blog form)."""
+    return random.uniform(0, min(_BACKOFF_CAP_S, _BACKOFF_BASE_S * (2 ** attempt)))  # noqa: S311
+
+
+async def _post_once(endpoint: str, body: dict, headers: dict, *, timeout_s: float):
+    import httpx
+
+    from ..activities.api_fetch import ApiFetchError
+    from .http_gateway import HttpFetchPolicy, fetch
+
+    host = urlparse(endpoint).hostname
+    if not host:
+        raise McpCallError(f"Địa chỉ cổng MCP không hợp lệ: {endpoint!r}", reason="policy")
+    policy = HttpFetchPolicy(redirect="reject", allowed_hosts=frozenset({host}),
+                             trusted_hosts=frozenset({host}))
+    try:
+        async with httpx.AsyncClient(timeout=timeout_s, follow_redirects=False) as client:
+            return await fetch(client, "POST", endpoint, cap=MCP_RESPONSE_MAX_BYTES,
+                               policy=policy, headers=headers, json_body=body)
+    except ApiFetchError as exc:
+        raise _map_fetch_error(exc) from exc
+
+
+async def rpc(endpoint: str, method: str, params: dict[str, Any], *, token: str,
+              timeout_s: float, repeatable: bool) -> dict[str, Any]:
+    """One JSON-RPC request through the shared door; returns ``result``.
+
+    401/403 from the gateway ⇒ ``reason="auth"`` (token missing/invalid/expired —
+    the activity parks for re-login on that, it never falls back to another
+    identity). Other HTTP errors ⇒ ``"http"``."""
+    request_id = random.randint(1, 2**31 - 1)  # noqa: S311 - correlation id, not a secret
+    body, headers = build_request(method, params, request_id=request_id, token=token)
+    attempts = 1 + (MAX_RETRIES if repeatable else 0)
+    started = time.monotonic()
+    outcome = "error"
+    try:
+        for attempt in range(attempts):
+            last = attempt == attempts - 1
+            try:
+                result = await _post_once(endpoint, body, headers, timeout_s=timeout_s)
+            except McpCallError as exc:
+                if _is_transport_fault(exc) and not last:
+                    await asyncio.sleep(_backoff(attempt))
+                    continue
+                raise
+            status = result.status_code
+            if status in (401, 403):
+                outcome = "auth"
+                raise McpCallError(
+                    f"Cổng MCP từ chối thông tin đăng nhập (HTTP {status}).", reason="auth")
+            if status in _RETRYABLE_STATUS and not last:
+                await asyncio.sleep(_backoff(attempt))
+                continue
+            if status >= 400:
+                raise McpCallError(f"Cổng MCP trả mã lỗi {status}.", reason="http")
+            parsed = parse_rpc_body(result.body, result.content_type, request_id=request_id)
+            outcome = "ok"
+            return parsed
+        raise McpCallError("Cổng MCP không phản hồi sau khi thử lại.", reason="http")
+    finally:
+        GATEWAY_REQUESTS.labels(method, outcome).inc()
+        GATEWAY_SECONDS.labels(method).observe(time.monotonic() - started)
+
+
+async def list_tools(endpoint: str, *, token: str, timeout_s: float) -> list[dict[str, Any]]:
+    """Every tool the gateway shows THIS caller (CEL RBAC already filtered it),
+    following ``nextCursor`` up to :data:`MAX_LIST_PAGES`."""
+    tools: list[dict[str, Any]] = []
+    cursor: str | None = None
+    for _ in range(MAX_LIST_PAGES):
+        params: dict[str, Any] = {"cursor": cursor} if cursor else {}
+        result = await rpc(endpoint, "tools/list", params, token=token,
+                           timeout_s=timeout_s, repeatable=True)
+        page = result.get("tools")
+        if not isinstance(page, list):
+            raise McpCallError("tools/list không có danh sách 'tools'.", reason="schema")
+        tools.extend(t for t in page if isinstance(t, dict))
+        cursor = result.get("nextCursor")
+        if not cursor:
+            return tools
+    raise McpCallError(f"tools/list vượt {MAX_LIST_PAGES} trang.", reason="schema")
+
+
+def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
+    """The tool's JSON object from a ``tools/call`` result.
+
+    ``isError: true`` (a tool failure, or a gateway rate-limit denial, both HTTP 200)
+    raises ``reason="http"`` with the tool's own text. Otherwise prefer
+    ``structuredContent``; fall back to the first text block parsed as a JSON object."""
+    texts = [c.get("text", "") for c in (result.get("content") or [])
+             if isinstance(c, dict) and c.get("type") == "text"]
+    if result.get("isError"):
+        detail = (texts[0] if texts else "")[:300]
+        raise McpCallError(f"{qualified} báo lỗi: {detail}", reason="http")
+    structured = result.get("structuredContent")
+    if isinstance(structured, dict):
+        return structured
+    for text in texts:
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    raise McpCallError(f"{qualified} không trả về một đối tượng JSON.", reason="schema")
+
+
+async def call_tool(endpoint: str, gateway_name: str, arguments: dict[str, Any], *,
+                    token: str, timeout_s: float, repeatable: bool) -> dict[str, Any]:
+    """``tools/call`` for the gateway-qualified name (``<target>_<tool>``)."""
+    result = await rpc(endpoint, "tools/call", {"name": gateway_name, "arguments": arguments},
+                       token=token, timeout_s=timeout_s, repeatable=repeatable)
+    return tool_output(result, qualified=gateway_name)
+
+
+def gateway_tool_name(server_key: str, tool_name: str) -> str:
+    """Catalog ``(server, tool)`` → gateway name (``prefixMode: always``)."""
+    return f"{server_key}_{tool_name}"
+
+
+def split_gateway_name(name: str) -> tuple[str, str] | None:
+    """Gateway ``<target>_<tool>`` → ``(server, tool)``; ``None`` when unprefixed.
+    Target names cannot contain ``_`` (agentgateway rule), so the FIRST ``_`` splits."""
+    server, sep, tool = name.partition("_")
+    if not sep or not server or not tool:
+        return None
+    return server, tool
+
+
+__all__ = [
+    "GATEWAY_REQUESTS",
+    "GATEWAY_SECONDS",
+    "MAX_RETRIES",
+    "PROTOCOL_VERSION",
+    "build_request",
+    "call_tool",
+    "gateway_tool_name",
+    "list_tools",
+    "parse_rpc_body",
+    "rpc",
+    "split_gateway_name",
+    "tool_output",
+]

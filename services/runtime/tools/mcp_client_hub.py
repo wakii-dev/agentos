@@ -7,16 +7,23 @@ both directions against the stored JSON Schemas, and performs exactly ONE bounde
 HTTP request through :func:`services.runtime.tools.http_gateway.fetch` — the single
 outbound door the whole runtime shares (SSRF pinning, byte cap, redirect refusal).
 
-WHY PLAIN HTTP AND NOT THE MCP WIRE PROTOCOL (yet)
+TWO WIRE PATHS, ONE SWITCH (spec mcp-enablement R-3)
 ==================================================
-``docs/_handoff/v3-golden2-leave.md`` AD-1 scopes the MCP *transport* biên
-(``POST /mcp`` ``tools/call`` + RFC 9728 discovery) to a later slice of T-16. This
-slice speaks the mock's plain ``POST {base_url}/tools/{tool}`` and keeps every
-GOVERNANCE property that matters — registry resolution, policy intersection,
-schema validation both ways, idempotency ledger, redaction, audit. Swapping the
-transport later touches :func:`_post_tool_call` and nothing else; the SDK-built
-``/mcp`` app already runs in the mock (``tools/mcp_mock/server.py``) so the next
-slice has a real peer to talk to.
+``AGENTOS_MCP_TRANSPORT`` (``config_integrations.get_mcp_transport``) picks:
+
+* ``gateway`` — the target: MCP ``tools/call`` (2026-07-28, stateless JSON-RPC over
+  streamable HTTP, :mod:`.mcp_wire`) to the ONE endpoint AgentOS knows, the
+  agentgateway federated backend (``AGENTOS_MCP_GATEWAY_URL``). The tool is named
+  ``<server>_<tool>`` (gateway ``prefixMode: always``); the per-server ``base_url``
+  is not dialled. The caller's JWT is the bearer; the gateway validates it
+  (``jwtAuth: strict``), applies per-tool CEL RBAC and passes it through (BYOT).
+* ``legacy_http`` — the pre-gateway ``POST {base_url}/tools/{tool}``. It exists only
+  for the migration window and is deleted with it (R-3); it is the default until
+  every environment runs the gateway.
+
+Everything else — registry resolution, policy intersection, schema validation both
+ways, credential resolution, metrics — is shared, so the two paths cannot diverge
+on governance. Only :func:`_dial` differs.
 
 Consequence worth stating plainly: ``services/runtime/**`` does NOT import the
 ``mcp`` SDK. It cannot — ``mcp 2.3.0`` requires ``sse-starlette>=3.0`` →
@@ -309,6 +316,44 @@ def _parse_output(body: bytes, policy: McpToolPolicy) -> dict[str, Any]:
     return parsed
 
 
+async def _dial(
+    policy: McpToolPolicy, arguments: dict[str, Any], *, token: str,
+    idempotency_key: str | None,
+) -> tuple[dict[str, Any], int]:
+    """The ONE network step of a call, on the configured wire path. Returns
+    ``(output, status_code)``. Fail-LOUD: ``gateway`` with no gateway URL is a
+    configuration error (``reason="policy"``), never a fall back to ``base_url``."""
+    from services.api.config_integrations import get_mcp_gateway_url, get_mcp_transport
+
+    try:
+        transport = get_mcp_transport()
+    except ValueError as exc:
+        raise McpCallError(str(exc), reason="policy") from exc
+    if transport == "gateway":
+        from . import mcp_wire
+
+        endpoint = get_mcp_gateway_url()
+        if not endpoint:
+            raise McpCallError(
+                "Chưa cấu hình cổng MCP (AGENTOS_MCP_GATEWAY_URL).", reason="policy")
+        output = await mcp_wire.call_tool(
+            endpoint, mcp_wire.gateway_tool_name(policy.server_key, policy.tool_name),
+            arguments, token=token, timeout_s=policy.timeout_s,
+            # A read may be repeated after a transport fault; a write never is here
+            # (its exactly-once guarantee is the activity's tool_invocations ledger).
+            repeatable=not policy.is_write)
+        return output, 200
+    url = tool_url(policy.base_url, policy.tool_name)
+    status, body = await _post_tool_call(
+        url, payload=arguments, token=token, timeout_s=policy.timeout_s,
+        idempotency_key=idempotency_key,
+    )
+    if status >= 400:
+        raise McpCallError(
+            f"{policy.server_key}.{policy.tool_name} trả mã lỗi {status}.", reason="http")
+    return _parse_output(body, policy), status
+
+
 async def call_tool(
     conn,
     *,
@@ -353,16 +398,8 @@ async def call_tool(
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub)
-        url = tool_url(policy.base_url, policy.tool_name)
-        status, body = await _post_tool_call(
-            url, payload=arguments, token=identity.token, timeout_s=policy.timeout_s,
-            idempotency_key=idempotency_key,
-        )
-        if status >= 400:
-            raise McpCallError(
-                f"{policy.server_key}.{policy.tool_name} trả mã lỗi {status}.",
-                reason="http")
-        output = _parse_output(body, policy)
+        output, status = await _dial(
+            policy, arguments, token=identity.token, idempotency_key=idempotency_key)
         if policy.output_schema:
             _validate(output, policy.output_schema, what="Kết quả trả về")
     except McpCallError as exc:

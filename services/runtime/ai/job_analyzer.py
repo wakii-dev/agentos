@@ -9,7 +9,9 @@ import logging
 from typing import Any
 
 from .analysis_confidence import apply_grounded_confidence
-from ._job_analyzer_schema_parts import BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA
+from ._job_analyzer_schema_parts import (
+    BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA, SYSTEM_ACTIONS_PROPERTY,
+)
 from ._job_analyzer_output import normalize_analysis_output
 from ._job_analyzer_prompt import SYSTEM_PROMPT as _SYSTEM_PROMPT
 from .injection_defense import defended_prompt, validate_output
@@ -72,6 +74,7 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
             },
             "confidence": {"type": "number", "minimum": 0, "maximum": 1},
             "data_sources": {"type": "array", "items": DATA_SOURCE_ITEM_SCHEMA},
+            "system_actions": SYSTEM_ACTIONS_PROPERTY,
             "business_rules": {
                 "type": "array",
                 "items": BUSINESS_RULE_ITEM_SCHEMA,

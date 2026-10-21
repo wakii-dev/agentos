@@ -117,11 +117,47 @@ def build_device_skill(index: int, descriptor: dict[str, Any]) -> tuple[dict, di
     return spec, node
 
 
-def device_card_config(spec: dict[str, Any]) -> dict[str, Any]:
-    """``config_draft`` keys of a device step's proposal card (``{}`` otherwise)."""
-    from .device_step import device_fetch_ops
+def is_device_action(action: Any) -> bool:
+    """True for an analysis ``system_actions[]`` item submitted as a web form by a
+    recording on the person's machine (R-8) rather than through a catalog tool."""
+    return is_device_source(action)
 
-    if not device_fetch_ops(spec):
+
+def build_device_action_skill(index: int, action: dict[str, Any]) -> tuple[dict, dict]:
+    """A recorded form submit (R-8) → ``(skill_spec, node)``: an ``action`` skill whose one
+    op is ``tool_call`` with ``source="recording"``, through the ONE op→skill path. The
+    recording is pending until Cowork records it against ``config_draft.step_key``."""
+    from ._intake_build_parts import slugify  # lazy: _intake_build_parts imports widely
+    from ._skill_factory import op_to_skill
+
+    name = str(action.get("name") or action.get("description") or f"web form {index}")
+    skill_id = f"act_{slugify(name, fallback=f'web_{index}')}"
+    params: dict[str, Any] = {
+        "source": "recording",
+        "access_method": DEVICE_ACCESS_METHOD,
+        "recording_id": pending_recording_id(skill_id),
+    }
+    fixed = fixed_params_of(action.get("fixed_params"))
+    if fixed:
+        params["dynamic_params"] = fixed
+    target_url = str(action.get("target_url") or "")
+    if target_url.startswith(("https://", "http://")):
+        params["target_url"] = target_url
+    desc = str(action.get("description") or "") or (
+        f"Trên máy của bạn: mở '{name}', điền và gửi biểu mẫu, đọc lại kết quả "
+        "(ghi trên Cowork 1 lần).")
+    return op_to_skill(
+        skill_id, {"id": f"op_submit_{index}", "kind": "tool_call", "params": params},
+        skill_type="action", op_label="tool_call", mission=desc, node_desc=name[:120],
+        input_refs=[], out_name=f"{skill_id}_result", node_type="action")
+
+
+def device_card_config(spec: dict[str, Any]) -> dict[str, Any]:
+    """``config_draft`` keys of a device step's proposal card (``{}`` otherwise) — a
+    download or a recorded form submit (R-8): both are recorded against ``step_key``."""
+    from .device_step import device_recording_ops
+
+    if not device_recording_ops(spec):
         return {}
     return {"step_key": str(spec.get("skill_id") or ""), "access_method": DEVICE_ACCESS_METHOD}
 
@@ -149,10 +185,12 @@ def _group(ds: Any) -> str:
 
 __all__ = [
     "DEVICE_SOURCE_KIND",
+    "build_device_action_skill",
     "build_device_skill",
     "device_card_config",
     "device_descriptor_fields",
     "fixed_params_of",
+    "is_device_action",
     "is_device_source",
     "order_for_fan_in",
 ]

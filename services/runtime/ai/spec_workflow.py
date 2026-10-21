@@ -42,7 +42,7 @@ from services.runtime.ai.spec_inputs import (  # BUG-v3 recording-binding resolu
     normalize_curly_user_params,  # RC1: {{name}} → ${slug}
     sync_user_param_inputs,  # RC2: declare source:"user" run-inputs at the shared seam
 )
-from services.runtime.ai.device_step import is_device_recording_fetch_op  # R-5
+from services.runtime.ai.device_step import is_device_recording_op  # R-5 / R-8
 
 logger = logging.getLogger("agentos.ai.spec_workflow")
 
@@ -562,7 +562,7 @@ def _resolve_recording_id_for_spec(
     for op in ops:
         # Same predicate the read path uses (spec_inputs.resolve_pending_recording_ops)
         # — ONE definition of "a pending recording-fetch op", no drift.
-        if (_is_recording_fetch_op(op) or is_device_recording_fetch_op(op)) and \
+        if (_is_recording_fetch_op(op) or is_device_recording_op(op)) and \
                 is_pending_recording_id((op.get("params") or {}).get("recording_id")):
             new_op = dict(op)
             new_op["params"] = {**(op.get("params") or {}), "recording_id": real_id}
@@ -757,18 +757,17 @@ def build_workflow_definition(
             step["depends_on"] = depends_on
         steps.append(step)
 
+    # mcp-enablement R-1 / R-8: an MCP op → ``mcp_call``; a recorded form submit → edge_dispatch.
+    from services.runtime.ai import device_step, mcp_step
+    steps = device_step.compile_device_action_steps(mcp_step.compile_mcp_steps(steps))
+
     # P1-3 (MR-G / MR-N): the Temporal prod engine schedules ``steps`` on the
-    # ``depends_on`` FRONTIER (``RunWorkflow._run_frontier``) — independent steps run
-    # CONCURRENTLY and a fan-in step runs only AFTER its producers, so run-time
-    # correctness no longer depends on array order. We STILL topologically sort here
-    # (defence-in-depth) so the emitted ``steps`` array is a valid linearization for
-    # (a) a pre-patch in-flight run that replays the LEGACY linear loop (which DOES
-    # read array order) and (b) the barrier-edge coherence check below, which needs a
-    # stable "ordered after" relation. This runs at ACTIVATE time (not in the workflow
-    # body), so it is determinism-safe. An already-topo-ordered graph (all 15
-    # shipped templates) is returned UNCHANGED (stable Kahn). A cycle raises
-    # ValueError → activate_flow maps it to GRAPH_INVALID (defense-in-depth;
-    # validate_graph already rejects cycles upstream — we do NOT silently drop edges).
+    # ``depends_on`` FRONTIER — independent steps run CONCURRENTLY and a fan-in step runs
+    # only AFTER its producers (array order is not correctness). We STILL topo-sort here
+    # (defence-in-depth) for (a) an in-flight run replaying the LEGACY linear loop and
+    # (b) the barrier-edge check below, which needs a stable "ordered after" relation.
+    # Activate-time, so determinism-safe; a topo-ordered graph is returned UNCHANGED
+    # (stable Kahn); a cycle raises ValueError → GRAPH_INVALID (no edge silently dropped).
     steps = _topo_sort_steps(steps, workflow_id=workflow_id)
 
     # MR-N / P2-2: parallel_groups COHERENCE. A declared parallel group asserts
@@ -776,10 +775,8 @@ def build_workflow_definition(
     # the SAME depends_on frontier (identical predecessor set). If two members have
     # different predecessors, one cannot start until the other's extra dep finishes,
     # so the group is a LIE the scheduler would silently linearize. Reject loudly →
-    # activate_flow maps the ValueError to GRAPH_INVALID. (No runtime behaviour
-    # change; a validate-time assertion only. Members not present as real nodes are
-    # ignored — edge/node validation owns that error class.) Uses the deduped
-    # ``deps`` already computed from the real edges.
+    # GRAPH_INVALID (validate-time only; non-node members are ignored — edge/node
+    # validation owns them). Uses the deduped ``deps`` from the real edges.
     _assert_parallel_groups_coherent(
         graph.get("parallel_groups", []) or [], deps, node_ids, workflow_id
     )
@@ -792,6 +789,9 @@ def build_workflow_definition(
     # the gate→step edge cannot publish and silently run un-gated under parallel.
     # Runs AFTER the topo-sort so "ordered after" reflects the real linearization.
     _assert_barriers_are_ancestors(steps, deps, workflow_id)
+    # R-5: an MCP write needs an approval ancestor — static half (op kind) of the ONE gate.
+    from services.runtime.tools.mcp_gate import assert_mcp_gate
+    assert_mcp_gate({"steps": steps})
 
     # R-10 (Lane G1): AUTHORING WARN — two parallel siblings emitting the SAME flat
     # ``${key}`` silently shadow each other under the frontier's setdefault-flatten.

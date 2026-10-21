@@ -301,9 +301,24 @@ def compile_ephemeral(plan: JobPlan, *, principal: Any, conn: Any) -> str:
         skill_id, {"id": "op_1", "kind": op_kind, "params": params},
         skill_type=skill_type, op_label=name, mission=name, node_desc=name,
         input_refs=[])
-    definition = build_workflow_definition(
-        {"nodes": [node], "edges": []}, [spec], workflow_id=workflow_id,
-        name=name, domain=str(getattr(principal, "domain", "") or ""))
+    try:
+        definition = build_workflow_definition(
+            {"nodes": [node], "edges": []}, [spec], workflow_id=workflow_id,
+            name=name, domain=str(getattr(principal, "domain", "") or ""))
+    except ValueError as exc:
+        # A one-skill plan cannot carry its own approval step, so an MCP write
+        # (``action``/``tool_call``) is refused here by the build's gate — never run.
+        raise DispatchError(f"ad-hoc plan cannot be compiled: {exc}") from exc
+    return insert_ephemeral_workflow(conn, principal=principal, workflow_id=workflow_id,
+                                     name=name, definition=definition)
+
+
+def insert_ephemeral_workflow(conn: Any, *, principal: Any, workflow_id: str, name: str,
+                              definition: dict) -> str:
+    """Persist an ad-hoc definition as the caller's ephemeral, personal workflow row.
+
+    The ONE writer of chat-compiled workflows (``run_skill`` here, an MCP tool plan in
+    ``ai/mcp_chat_plan``): same TTL, visibility and owner rule for both."""
     tenant_id = str(getattr(principal, "tenant_id", "") or "")
     owner = str(getattr(principal, "username", "") or "")
     with conn.cursor() as cur:
@@ -340,5 +355,6 @@ def _as_json(value: Any) -> str:
 
 __all__ = [
     "EPHEMERAL_TTL_DAYS", "TASK_QUEUE", "WORKFLOW_ENTRYPOINT", "DispatchError",
-    "DispatchResult", "compile_ephemeral", "dispatch", "start_run",
+    "DispatchResult", "compile_ephemeral", "dispatch", "insert_ephemeral_workflow",
+    "start_run",
 ]

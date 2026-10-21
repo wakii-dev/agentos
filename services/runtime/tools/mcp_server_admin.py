@@ -1,0 +1,149 @@
+"""Admin writes on the MCP SERVER rows (spec mcp-enablement R-12: add / edit / disable).
+
+``mcp_catalog_sync`` owns the TOOL source rows (refresh, label override, allow-list);
+this module owns the operator-provisioned SERVER row of a tenant (``mcp_servers``):
+create one, edit its display name / endpoint / token strategy / timeout, and turn it
+on or off. Kept apart so neither file outgrows its size budget (rules §6.2).
+
+Why it matters for governance: ``mcp_policy`` refuses every call to a server whose
+row is ``enabled = FALSE`` for that tenant, so "disable" here is the kill-switch the
+admin needs — soft (rules §5.3), reversible, audited by the route.
+
+``base_url`` is the egress allow-list of the ``legacy_http`` transport (a workflow
+step names a ``server_key``, never a URL). Only an admin writes it here, and only an
+absolute ``http(s)`` URL without credentials is accepted — the outbound call still
+goes through ``http_gateway.fetch`` (SSRF pin) at call time. On the ``gateway``
+transport the endpoint is the gateway's, and this value is informational.
+
+An admin-created row carries ``source = 'seed'`` (operator-provisioned): a gateway
+refresh never disables it.
+
+ONE post-write hook (spec R-7, IR-1): every admin catalog write — server add / edit /
+disable here, refresh / label override / allow-list in ``mcp_catalog_sync`` — runs through
+:func:`admin_write`, which commits the write in its own transaction and THEN calls
+:func:`after_admin_write`. That hook rewrites the tenant's ``action:mcp:*`` intent examples
+(``ai.mcp_tool_examples.refresh_tool_examples_safely``) so chat can route to exactly the
+tools the tenant may now use. The hook opens its own connection and never raises: a miss
+is a metric + an ERROR log, never a rollback of the admin write it follows.
+"""
+from __future__ import annotations
+
+import asyncio
+import inspect
+from typing import Any, Callable
+from urllib.parse import urlsplit
+
+from .mcp_catalog_sync import _SERVER_RE, CatalogError, invalidate_catalog, list_servers
+from .mcp_schema_ddl import TABLE_SERVERS, TOKEN_STRATEGIES
+
+_MAX_URL = 500
+_MAX_NAME = 120
+#: Columns an admin may edit (the route passes only the keys it received).
+EDITABLE = ("display_name", "base_url", "token_strategy", "timeout_s", "enabled")
+
+
+def _check_url(url: str) -> str:
+    url = (url or "").strip()
+    parts = urlsplit(url)
+    if (parts.scheme not in ("http", "https") or not parts.hostname
+            or parts.username or parts.password or len(url) > _MAX_URL):
+        raise CatalogError("invalid_base_url",
+                           "Địa chỉ phải là URL http(s) đầy đủ, không kèm tài khoản/mật khẩu.")
+    return url
+
+
+def _check(field: str, value: Any) -> Any:
+    if field == "display_name":
+        name = str(value or "").strip()
+        if not name or len(name) > _MAX_NAME:
+            raise CatalogError("invalid_display_name", "Tên hiển thị không được trống (≤120 ký tự).")
+        return name
+    if field == "base_url":
+        return _check_url(value)
+    if field == "token_strategy":
+        if value not in TOKEN_STRATEGIES:
+            raise CatalogError("invalid_token_strategy", f"Cách xác thực {value!r} không hợp lệ.")
+        return value
+    if field == "timeout_s":
+        if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 300:
+            raise CatalogError("invalid_timeout", "Thời gian chờ phải từ 1 đến 300 giây.")
+        return value
+    if field == "enabled":
+        return bool(value)
+    raise CatalogError("unknown_field", f"Trường {field!r} không sửa được.")
+
+
+def _server_view(conn, tenant_id: str, server_key: str) -> dict[str, Any]:
+    for s in list_servers(conn, tenant_id=tenant_id):
+        if s["server_key"] == server_key:
+            return s
+    raise CatalogError("unknown_server", f"Không có máy chủ {server_key!r}.")
+
+
+def create_server(conn, *, tenant_id: str, server_key: str, display_name: str, base_url: str,
+                  token_strategy: str, timeout_s: int, actor: str) -> dict[str, Any]:
+    """Provision a server row for a tenant. An existing key is refused (never overwritten)."""
+    if not _SERVER_RE.match(server_key or ""):
+        raise CatalogError("invalid_server_key",
+                           "Mã máy chủ: chữ thường, số, gạch ngang; bắt đầu bằng chữ (≤63 ký tự).")
+    values = {f: _check(f, v) for f, v in (("display_name", display_name), ("base_url", base_url),
+                                          ("token_strategy", token_strategy),
+                                          ("timeout_s", timeout_s))}
+    with conn.cursor() as cur:
+        cur.execute(
+            f"INSERT INTO {TABLE_SERVERS} (id, tenant_id, server_key, display_name, base_url, "
+            " token_strategy, timeout_s, delegation_level, enabled, source, updated_by) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, 'L3', TRUE, 'seed', %s) "
+            "ON CONFLICT (tenant_id, server_key) DO NOTHING RETURNING server_key",
+            (f"mcps_{tenant_id}_{server_key}", tenant_id, server_key, values["display_name"],
+             values["base_url"], values["token_strategy"], values["timeout_s"], actor))
+        created = cur.fetchone()
+    if created is None:
+        conn.rollback()
+        raise CatalogError("server_exists", f"Máy chủ {server_key!r} đã có cho đơn vị này.")
+    conn.commit()
+    invalidate_catalog()
+    return _server_view(conn, tenant_id, server_key)
+
+
+def update_server(conn, *, tenant_id: str, server_key: str, changes: dict[str, Any],
+                  actor: str) -> dict[str, Any]:
+    """Edit / enable / disable one server row. Only the keys in ``changes`` move."""
+    if not changes:
+        raise CatalogError("nothing_to_change", "Chưa có thay đổi nào.")
+    values = {f: _check(f, v) for f, v in changes.items()}
+    cols = ", ".join(f"{f} = %s" for f in values)  # f ∈ EDITABLE (checked) — not user text
+    with conn.cursor() as cur:
+        cur.execute(
+            f"UPDATE {TABLE_SERVERS} SET {cols}, updated_at = NOW(), updated_by = %s "
+            "WHERE tenant_id = %s AND server_key = %s RETURNING server_key",
+            (*values.values(), actor, tenant_id, server_key))
+        updated = cur.fetchone()
+    if updated is None:
+        conn.rollback()
+        raise CatalogError("unknown_server", f"Không có máy chủ {server_key!r}.")
+    conn.commit()
+    invalidate_catalog()
+    return _server_view(conn, tenant_id, server_key)
+
+
+def after_admin_write(*, tenant_id: str, connection: Callable[[], Any]) -> None:
+    """Post-write hook of every admin catalog write (degrade-to-resolvable, never raises)."""
+    from ..ai.mcp_tool_examples import refresh_tool_examples_safely
+
+    refresh_tool_examples_safely(tenant_id=tenant_id, connection=connection)
+
+
+async def admin_write(connection: Callable[[], Any], *, tenant_id: str,
+                      write: Callable[[Any], Any]) -> Any:
+    """Run ONE admin catalog write (``write(conn)``, sync or async) on its own connection,
+    then the post-write hook. A refused write (it raises) fires no hook."""
+    with connection() as conn:
+        result = write(conn)
+        if inspect.isawaitable(result):
+            result = await result
+    await asyncio.to_thread(after_admin_write, tenant_id=tenant_id, connection=connection)
+    return result
+
+
+__all__ = ["EDITABLE", "admin_write", "after_admin_write", "create_server", "update_server"]

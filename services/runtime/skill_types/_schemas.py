@@ -11,7 +11,7 @@ RECORDED_STEP_SCHEMA: dict = {
         "seq": {"type": "integer", "minimum": 0},
         "action": {
             "type": "string",
-            "enum": ["navigate", "click", "input", "select", "wait", "download", "wait_manual", "new_page", "close_page", "hover", "__login_phase_end"],
+            "enum": ["navigate", "click", "input", "select", "wait", "download", "wait_manual", "new_page", "close_page", "hover", "__login_phase_end", "read_text"],
         },
         "selectors": {
             "type": "array",
@@ -36,7 +36,13 @@ RECORDED_STEP_SCHEMA: dict = {
         "description_auto": {"type": "string"},
         "description_user": {"type": "string"},
         "page_index": {"type": "integer", "default": 0, "minimum": 0},
+        # ``read_text`` (spec mcp-enablement R-8): the visible text of the selected element
+        # is read back after a form submit and reported as this result field. Required on
+        # a ``read_text`` step; the replay of a recorded action returns ``{field: text}``.
+        "result_field": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
     },
+    "allOf": [{"if": {"properties": {"action": {"const": "read_text"}}, "required": ["action"]},
+               "then": {"required": ["result_field", "selectors"]}}],
 }
 
 RECORDED_STEPS_ARRAY_SCHEMA: dict = {

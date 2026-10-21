@@ -34,6 +34,11 @@ The recording is referenced, never copied (R-5): the definition carries the
 ``skill_recordings`` when the job is dispatched (``devices/replay_payload.py``).
 One recording can therefore back several steps that differ only by params
 (three tax codes, one portal recording).
+
+R-8 (spec ``mcp-enablement``): the same recording path also SUBMITS a form. An ``action``
+skill whose only op is ``tool_call`` with ``source="recording"`` compiles, under its own
+id, to an ``edge_dispatch`` step that expects the form's read-back (``read_text`` steps)
+instead of a file — see :func:`compile_device_action_step`.
 """
 from __future__ import annotations
 
@@ -61,6 +66,18 @@ DEVICE_RETRY_POLICY: dict[str, Any] = {
 }
 
 
+#: R-8 — a recorded form submit is a WRITE: the action floor (``mcp_policy.ACTION_FLOOR_LEVEL``
+#: L3). The machine job states it truthfully; a host whose policy pack caps below it refuses
+#: the job by name (``level_exceeded``) instead of submitting un-approved on its own.
+ACTION_JOB_LEVEL = 3
+ACTION_SKILL_TYPE = "action"
+#: ``edge_dispatch`` input: the job reports the form's read-back (a small JSON object of
+#: ``read_text`` fields uploaded to the minted key) instead of a downloaded file.
+EXPECT_RESULT = "result"
+RESULT_FILENAME = "result.json"
+RESULT_CONTENT_TYPE = "application/json"
+
+
 def is_device_recording_fetch_op(op: Any) -> bool:
     """True for a fetch op replayed on the person's own machine."""
     if not isinstance(op, dict) or op.get("kind") != "fetch":
@@ -70,10 +87,32 @@ def is_device_recording_fetch_op(op: Any) -> bool:
             and params.get("access_method") == DEVICE_ACCESS_METHOD)
 
 
+def is_device_recording_action_op(op: Any) -> bool:
+    """True for an ``action`` op that submits a web form by replaying a recording on the
+    person's own machine (spec mcp-enablement R-8: ``tool_call`` + ``source="recording"``)."""
+    if not isinstance(op, dict) or op.get("kind") != "tool_call":
+        return False
+    params = op.get("params") or {}
+    return (params.get("source") == "recording"
+            and params.get("access_method") == DEVICE_ACCESS_METHOD)
+
+
+def is_device_recording_op(op: Any) -> bool:
+    """Either side of a recording replayed on the person's machine: a download (fetch)
+    or a form submit (action). ONE predicate for "this op needs a Cowork recording"."""
+    return is_device_recording_fetch_op(op) or is_device_recording_action_op(op)
+
+
 def device_fetch_ops(spec: dict | None) -> list[dict]:
     """Every device-recording fetch op of a skill spec, in declaration order."""
     ops = (spec or {}).get("operations") or []
     return [op for op in ops if is_device_recording_fetch_op(op)]
+
+
+def device_recording_ops(spec: dict | None) -> list[dict]:
+    """Every device-recording op (fetch or action) of a skill spec, in declaration order."""
+    ops = (spec or {}).get("operations") or []
+    return [op for op in ops if is_device_recording_op(op)]
 
 
 def device_step_id(node_id: str) -> str:
@@ -140,7 +179,75 @@ def compile_device_step(spec: dict | None, *, node_id: str, title: str) -> dict 
     }
 
 
+def compile_device_action_step(step: dict) -> dict:
+    """R-8: the ``edge_dispatch`` step for an ``ai_generated`` step whose skill submits a
+    web form through a recording; any other step is returned unchanged (same object).
+
+    REPLACED under the same id, like ``ai/mcp_step`` (and unlike the download above): the
+    form's read-back IS the step's result and an ``action`` skill has nothing else to run
+    (its op-family is ``{tool_call}``). The job reads the result back instead of a file
+    (``expect: result`` → ``activities/device_result.py``), runs at the action floor L3,
+    and carries ``device_for.op_kind = "tool_call"`` so ``tools/mcp_gate`` treats it as a
+    write that needs an ``approval`` ancestor. Fail-loud (``ValueError`` → GRAPH_INVALID):
+    the op must be its skill's only op, owned by ``action``, and name a recording.
+    """
+    spec = (step.get("config") or {}).get("skill_spec")
+    if step.get("type") != "ai_generated" or not isinstance(spec, dict):
+        return step
+    ops = [op for op in (spec.get("operations") or []) if isinstance(op, dict)]
+    if not any(is_device_recording_action_op(op) for op in ops):
+        return step
+    node_id = str(step.get("id"))
+    if len(ops) != 1:
+        raise ValueError(
+            f"step {node_id!r}: a recorded form submit must be its skill's only operation "
+            f"({len(ops)} found) — split it into separate skills")
+    if str(spec.get("skill_type") or "") != ACTION_SKILL_TYPE:
+        raise ValueError(
+            f"step {node_id!r}: op 'tool_call' belongs to skill_type 'action', "
+            f"not {spec.get('skill_type')!r}")
+    op = ops[0]
+    op_id = str(op.get("id") or "")
+    params = op.get("params") or {}
+    recording_id = params.get("recording_id")
+    if not isinstance(recording_id, str) or not recording_id.strip():
+        raise ValueError(f"recorded action op {op_id!r} of node {node_id!r} has no recording_id")
+    inputs: dict[str, Any] = {
+        "kind": DEVICE_JOB_KIND, "recording_id": recording_id.strip(), "step_id": node_id,
+        "level": ACTION_JOB_LEVEL, "expect": EXPECT_RESULT,
+        "filename": RESULT_FILENAME, "content_type": RESULT_CONTENT_TYPE,
+    }
+    fixed = _fixed_params(op_id, params.get("dynamic_params"))
+    if fixed:
+        inputs["dynamic_params"] = fixed
+    compiled = {k: v for k, v in step.items() if k not in ("type", "config", "inputs")}
+    compiled.update({
+        "type": "activity", "activity": "edge_dispatch", "inputs": inputs,
+        "retry_policy": dict(DEVICE_RETRY_POLICY),
+        "outputs": [str(o["name"]) for o in (spec.get("outputs") or [])
+                    if isinstance(o, dict) and o.get("name")],
+        "device_for": {"step_id": node_id, "op_id": op_id,
+                       "skill_id": str(spec.get("skill_id") or node_id),
+                       "skill_type": ACTION_SKILL_TYPE, "op_kind": "tool_call"},
+    })
+    return compiled
+
+
+def compile_device_action_steps(steps: list[dict]) -> list[dict]:
+    """:func:`compile_device_action_step` over a step list (order and ids preserved)."""
+    return [compile_device_action_step(s) if isinstance(s, dict) else s for s in steps]
+
+
 __all__ = [
+    "ACTION_JOB_LEVEL",
+    "EXPECT_RESULT",
+    "RESULT_CONTENT_TYPE",
+    "RESULT_FILENAME",
+    "compile_device_action_step",
+    "compile_device_action_steps",
+    "device_recording_ops",
+    "is_device_recording_action_op",
+    "is_device_recording_op",
     "DEVICE_JOB_KIND",
     "DEVICE_OBJECT_KEY_INPUT",
     "DEVICE_RETRY_POLICY",

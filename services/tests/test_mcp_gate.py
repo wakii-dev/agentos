@@ -1,0 +1,286 @@
+"""MCP skills → ``mcp_call`` steps (R-1) and the ONE activation gate on every path (R-5).
+
+Spec ``docs/specs/mcp-enablement.html``. Each group below is RED when the matching
+piece is reverted:
+
+* compiler (``ai/mcp_step``)    — a fetch(source=mcp)/tool_call skill runs as ``mcp_call``;
+* build (``spec_workflow``)     — a write with no approval ancestor never builds;
+* resolver (``tools/mcp_gate``) — catalog effects/levels, read-on-write mismatch;
+* activate (``activate_flow``)  — the tenant catalog is consulted before persisting;
+* publish (``publish_version``) — the one ``workflow_versions`` writer refuses too;
+* ad-hoc (``intent/dispatch``)  — a one-skill write plan is refused, not run.
+"""
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from services.runtime.ai._skill_factory import op_to_skill
+from services.runtime.ai.mcp_step import McpStepError, compile_mcp_step
+from services.runtime.ai.spec_workflow import build_workflow_definition
+from services.runtime.tools import mcp_gate
+from services.runtime.tools.mcp_schema_ddl import apply_to
+
+TENANT = "tenant_mcp_gate"
+
+
+def _read_skill(skill_id="read_rows", **params):
+    op = {"id": "op_read", "kind": "fetch",
+          "params": {"source": "mcp", "server": "hr", "tool": "list_people", **params}}
+    return op_to_skill(skill_id, op, skill_type="fetch", op_label="fetch", mission="m",
+                       node_desc="d", input_refs=[], out_name="people", node_type="fetch")
+
+
+def _write_skill(skill_id="write_rows", tool="update_status"):
+    op = {"id": "op_write", "kind": "tool_call",
+          "params": {"server": "hr", "tool": tool,
+                     "arguments": {"ids": "${read_rows.people}"}}}
+    return op_to_skill(skill_id, op, skill_type="action", op_label="tool_call",
+                       mission="m", node_desc="d", input_refs=[], out_name="result",
+                       node_type="action")
+
+
+_APPROVAL = {"id": "ok", "type": "approval",
+             "data": {"label": "Duyệt", "approverRole": "finance.approver"}}
+
+
+def _graph(*, approval: bool) -> tuple[dict, list[dict]]:
+    (r, rn), (w, wn) = _read_skill(), _write_skill()
+    if approval:
+        return ({"nodes": [rn, _APPROVAL, wn],
+                 "edges": [{"source": "read_rows", "target": "ok"},
+                           {"source": "ok", "target": "write_rows"}]}, [r, w])
+    return ({"nodes": [rn, wn], "edges": [{"source": "read_rows", "target": "write_rows"}]},
+            [r, w])
+
+
+# ── compiler ─────────────────────────────────────────────────────────────────
+
+
+def test_a_read_and_a_write_skill_compile_to_mcp_call_under_their_own_ids():
+    graph, specs = _graph(approval=True)
+    steps = {s["id"]: s for s in
+             build_workflow_definition(graph, specs, workflow_id="wf_t", name="t")["steps"]}
+    read, write = steps["read_rows"], steps["write_rows"]
+    assert (read["type"], read["activity"]) == ("activity", "mcp_call")
+    assert (read["inputs"]["server"], read["inputs"]["tool"]) == ("hr", "list_people")
+    assert read["inputs"]["idempotency"] == "none"          # a read is ledgered per call
+    assert write["inputs"]["idempotency"] == "run_step"     # a write is de-duplicated
+    assert write["inputs"]["arguments"] == {"ids": "${read_rows.people}"}
+    assert write["mcp_for"]["op_kind"] == "tool_call"
+    assert "config" not in write and "run_id" not in write["inputs"]
+
+
+def test_runtime_placeholders_bind_to_the_run_input_of_the_same_name():
+    """``{{runtime.X}}`` (the recording spelling) → ``${X}``, and X becomes a run input."""
+    spec, node = _read_skill(arguments={"since": "{{runtime.from_date}}", "n": 5})
+    definition = build_workflow_definition(
+        {"nodes": [node], "edges": []}, [spec], workflow_id="wf_r", name="r")
+    step = definition["steps"][0]
+    assert step["inputs"]["arguments"] == {"since": "${from_date}", "n": 5}
+    assert [i["name"] for i in definition["inputs"]] == ["from_date"]
+
+
+def test_an_mcp_op_must_be_its_skills_only_op():
+    spec, _ = _read_skill()
+    spec["operations"].append({"id": "t1", "kind": "transform", "params": {"rules": []}})
+    with pytest.raises(McpStepError, match="only operation"):
+        compile_mcp_step({"id": "s", "type": "ai_generated", "config": {"skill_spec": spec}})
+
+
+def test_a_tool_call_in_a_fetch_skill_is_refused():
+    spec, _ = _write_skill()
+    spec["skill_type"] = "fetch"
+    with pytest.raises(McpStepError, match="belongs to skill_type 'action'"):
+        compile_mcp_step({"id": "s", "type": "ai_generated", "config": {"skill_spec": spec}})
+
+
+def test_a_skill_input_cannot_smuggle_the_tenant_or_token_into_the_call():
+    spec, _ = _read_skill()
+    step = {"id": "s", "type": "ai_generated", "config": {"skill_spec": spec},
+            "inputs": {"tenant_id": "${tenant_id}"}}
+    with pytest.raises(McpStepError, match="reserved"):
+        compile_mcp_step(step)
+
+
+def test_a_non_mcp_skill_step_is_left_untouched():
+    step = {"id": "s", "type": "ai_generated",
+            "config": {"skill_spec": {"operations": [{"id": "o", "kind": "transform"}]}}}
+    assert compile_mcp_step(step) is step
+
+
+# ── build: the static half of the gate ──────────────────────────────────────
+
+
+def test_a_write_without_an_approval_ancestor_never_builds():
+    graph, specs = _graph(approval=False)
+    with pytest.raises(ValueError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        build_workflow_definition(graph, specs, workflow_id="wf_n", name="n")
+
+
+def test_a_read_alone_needs_no_approval():
+    spec, node = _read_skill()
+    definition = build_workflow_definition(
+        {"nodes": [node], "edges": []}, [spec], workflow_id="wf_o", name="o")
+    assert definition["steps"][0]["activity"] == "mcp_call"
+
+
+# ── resolver ─────────────────────────────────────────────────────────────────
+
+
+def _built(approval: bool = True) -> dict:
+    graph, specs = _graph(approval=approval)
+    return build_workflow_definition(graph, specs, workflow_id="wf_l", name="l")
+
+
+def test_static_levels_follow_the_op_kind():
+    assert mcp_gate.mcp_step_levels(_built()) == {"read_rows": "L0", "write_rows": "L3"}
+
+
+def test_catalog_levels_win_and_a_write_is_floored_at_l3():
+    catalog = {("hr", "list_people"): {"effects": "read", "delegation_level": "L1"},
+               ("hr", "update_status"): {"effects": "write", "delegation_level": "L1"}}
+    levels = mcp_gate.mcp_step_levels(_built(), tool_lookup=lambda s, t: catalog.get((s, t)))
+    assert levels == {"read_rows": "L1", "write_rows": "L3"}
+
+
+def test_a_fetch_skill_cannot_call_a_write_tool():
+    catalog = {("hr", "list_people"): {"effects": "write", "delegation_level": "L3"}}
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_BINDING):
+        mcp_gate.mcp_step_levels(_built(), tool_lookup=lambda s, t: catalog.get((s, t)))
+
+
+def test_a_read_the_catalog_rates_l3_needs_an_approval_too():
+    spec, node = _read_skill()
+    definition = build_workflow_definition(
+        {"nodes": [node], "edges": []}, [spec], workflow_id="wf_p", name="p")
+    catalog = {("hr", "list_people"): {"effects": "read", "delegation_level": "L3"}}
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(definition, tool_lookup=lambda s, t: catalog.get((s, t)))
+
+
+def test_a_hand_written_step_of_unknown_effect_is_treated_as_a_write():
+    definition = {"steps": [{"id": "x", "type": "activity", "activity": "mcp_call",
+                             "inputs": {"server": "a", "tool": "b"}}]}
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(definition)
+
+
+# ── the tenant catalog (DB) ──────────────────────────────────────────────────
+
+
+@pytest.fixture
+def catalog_store(pg_store):
+    """``hr.list_people`` registered as a READ rated L3 for TENANT — a definition the
+    static (op-kind) half lets through and only the catalog-aware gate blocks."""
+    with pg_store._conn() as conn:
+        apply_to(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO mcp_servers (id, tenant_id, server_key, base_url, "
+                " token_strategy, delegation_level, timeout_s) VALUES "
+                "('mcps_g', %s, 'hr', 'http://hr.svc:8000', 'user', 'L3', 30)", (TENANT,))
+            cur.execute(
+                "INSERT INTO mcp_server_tools (id, tenant_id, server_key, tool_name, "
+                " input_schema, output_schema, effects, delegation_level, idempotency) "
+                "VALUES ('mcpt_g', %s, 'hr', 'list_people', '{\"type\":\"object\"}', "
+                " '{\"type\":\"object\"}', 'read', 'L3', 'none')", (TENANT,))
+        conn.commit()
+    return pg_store
+
+
+def _read_only_definition() -> dict:
+    spec, node = _read_skill()
+    return build_workflow_definition(
+        {"nodes": [node], "edges": []}, [spec], workflow_id="wf_db", name="db")
+
+
+def test_activation_block_reason_reads_the_tenant_catalog(catalog_store):
+    reason = mcp_gate.activation_block_reason(
+        _read_only_definition(), tenant_id=TENANT, store=catalog_store)
+    assert reason and reason.startswith(mcp_gate.ERR_APPROVAL_REQUIRED)
+    # another tenant has no such row → the static resolution (read, L0) → runnable
+    assert mcp_gate.activation_block_reason(
+        _read_only_definition(), tenant_id="other", store=catalog_store) is None
+
+
+def test_activate_workflow_refuses_before_persisting(catalog_store, monkeypatch):
+    """RED when ``activate_flow`` stops calling ``activation_block_reason``: the
+    static build lets this read through, only the tenant catalog says L3."""
+    from services.runtime.ai import activate_flow
+
+    spec, node = _read_skill()
+
+    class _Sessions:
+        def get(self, sid):
+            return {"analysis": {}, "skill_specs": [copy.deepcopy(spec)]}
+
+    monkeypatch.setattr("services.api.teams_session_store.get_teams_session_store",
+                        lambda: _Sessions())
+    monkeypatch.setattr(activate_flow, "_create_temporal_schedule", lambda *a, **k: None)
+    result = activate_flow.activate_workflow(
+        "s1", {"nodes": [node], "edges": []}, "", [], [], "user1", tenant_id=TENANT,
+        workflow_name="wf", schedule_mode="manual", store=catalog_store)
+    assert result["ok"] is False
+    assert result["error"].startswith(f"GRAPH_INVALID: {mcp_gate.ERR_APPROVAL_REQUIRED}")
+    with catalog_store._conn() as conn:
+        row = catalog_store._fetchone(
+            conn, "SELECT COUNT(*) AS n FROM workflows WHERE tenant_id = ?", (TENANT,))
+    assert int(row["n"]) == 0
+
+
+def test_publish_version_refuses_an_ungated_write(catalog_store):
+    """RED when ``publish_version`` drops its gate (routes_workflows publish and the
+    lifecycle new-version route go through it)."""
+    from services.runtime.workflow_versions import PublishRefused, publish_version
+
+    with catalog_store._conn() as conn, conn.cursor() as cur:
+        with pytest.raises(PublishRefused) as exc:
+            publish_version(cur, "wf_db", _read_only_definition(), tenant_id=TENANT)
+    assert exc.value.reason == "approval_required"
+    assert mcp_gate.ERR_APPROVAL_REQUIRED in str(exc.value)
+
+
+def test_publish_version_refuses_a_read_skill_bound_to_a_write_tool(catalog_store):
+    with catalog_store._conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE mcp_server_tools SET effects = 'write', "
+                        "idempotency = 'run_step' WHERE tenant_id = %s", (TENANT,))
+        from services.runtime.workflow_versions import PublishRefused, publish_version
+
+        with conn.cursor() as cur, pytest.raises(PublishRefused) as exc:
+            publish_version(cur, "wf_db", _read_only_definition(), tenant_id=TENANT)
+    assert exc.value.reason == "mcp_binding"
+
+
+def test_a_database_without_the_mcp_tables_degrades_to_the_static_gate(pg_conn, monkeypatch):
+    """``to_regclass`` probe: no table ⇒ no lookup, no aborted transaction."""
+    monkeypatch.setattr(mcp_gate, "TABLE_SERVER_TOOLS", "mcp_server_tools_absent")
+    with pg_conn.cursor() as cur:
+        lookup = mcp_gate.db_tool_lookup(cur, TENANT)
+        assert lookup("hr", "list_people") is None
+        assert mcp_gate.mcp_step_levels(_built(), tool_lookup=lookup)["write_rows"] == "L3"
+        cur.execute("SELECT 1 AS ok")      # the transaction is still usable
+        assert cur.fetchone()["ok"] == 1
+
+
+# ── ad-hoc chat plans ────────────────────────────────────────────────────────
+
+
+def test_an_ad_hoc_write_plan_is_refused_not_run(pg_conn):
+    """``action`` now has a single op kind, so a chat ``run_skill`` plan on it would
+    compile — the build gate must refuse it (a lone skill has no approval step)."""
+    from services.runtime.intent import dispatch as intent_dispatch
+    from services.runtime.intent import plan as intent_plan
+
+    plan = intent_plan.compile_plan(
+        label="skill:action", turn_id="t", label_source="t0", confidence=0.9,
+        schema=intent_plan.TargetSchema(required=("server", "tool")),
+        inputs={"server": "hr", "tool": "update_status"})
+
+    class _P:
+        username, tenant_id, domain = "u1", TENANT, "hr"
+
+    with pytest.raises(intent_dispatch.DispatchError, match="ERR_MCP_APPROVAL_REQUIRED"):
+        intent_dispatch.compile_ephemeral(plan, principal=_P(), conn=pg_conn)

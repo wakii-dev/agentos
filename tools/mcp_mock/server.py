@@ -61,6 +61,7 @@ from mcp.types import (
     PaginatedRequestParams,
     TextContent,
     Tool,
+    ToolAnnotations,
 )
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -69,6 +70,7 @@ from starlette.routing import Route
 from . import (
     MockFixtureError,
     MockState,
+    load_fixture,
     resolve_output,
     seed_rows,
     server_keys,
@@ -194,17 +196,60 @@ def _build_routes(server_key: str) -> list[Route]:
     ]
 
 
+def tool_annotations(server_key: str) -> dict[str, ToolAnnotations]:
+    """MCP ``ToolAnnotations`` per tool, derived from the fixture's ``effects``.
+
+    A ``read`` tool is published ``readOnlyHint=true, destructiveHint=false``; a
+    ``write`` tool ``readOnlyHint=false, destructiveHint=true``. This is what lets the
+    platform's catalog refresh (spec mcp-enablement R-2) label a tool from what the
+    server says instead of from a hand-copied pack — the label still stays untrusted
+    and admin-overridable on the platform side.
+    """
+    out: dict[str, ToolAnnotations] = {}
+    for tool in load_fixture(server_key)["tools"]:
+        read = tool.get("effects") == "read"
+        out[tool["name"]] = ToolAnnotations(read_only_hint=read, destructive_hint=not read)
+    return out
+
+
+def require_bearer_on_mcp(app):
+    """ASGI wrapper: ``/mcp`` refuses a request without ``Authorization: Bearer``.
+
+    Same contract as ``/tools/*`` (``_require_bearer``): the mock never VERIFIES the
+    token, it only makes the gateway's ``backendAuth.passthrough`` observable — a
+    gateway that stripped the caller's JWT (agentgateway's default after jwtAuth)
+    would get a 401 here and fail the proof instead of passing it silently.
+    """
+
+    async def wrapped(scope, receive, send):
+        if scope.get("type") == "http" and scope.get("path", "").startswith("/mcp"):
+            headers = dict(scope.get("headers") or [])
+            scheme, _, token = headers.get(b"authorization", b"").decode(
+                "latin-1").partition(" ")
+            if scheme.lower() != "bearer" or not token.strip():
+                response = _problem(
+                    401, "missing or malformed Authorization: Bearer <token>",
+                    code="unauthenticated")
+                await response(scope, receive, send)
+                return
+        await app(scope, receive, send)
+
+    return wrapped
+
+
 def build_app(server_key: str):
     """The Starlette ASGI app: the SDK's streamable-HTTP MCP app at ``/mcp`` plus
     the plain-HTTP routes mounted alongside it."""
     descriptors = tool_descriptors(server_key)
+    annotations = tool_annotations(server_key)
 
     async def handle_list_tools(
         _ctx: ServerRequestContext, _params: PaginatedRequestParams | None,
     ) -> ListToolsResult:
         # ``Tool(**d)`` over the SAME dicts the contract test deep-equals, so what
         # MCP publishes and what the registry stores cannot drift.
-        return ListToolsResult(tools=[Tool(**d) for d in descriptors])
+        return ListToolsResult(tools=[
+            Tool(**d, annotations=annotations.get(d["name"])) for d in descriptors])
 
     async def handle_call_tool(
         _ctx: ServerRequestContext, params: CallToolRequestParams,
@@ -229,7 +274,7 @@ def build_app(server_key: str):
         on_list_tools=handle_list_tools,
         on_call_tool=handle_call_tool,
     )
-    return server.streamable_http_app(
+    app = server.streamable_http_app(
         streamable_http_path="/mcp",
         json_response=True,
         stateless_http=True,
@@ -241,6 +286,7 @@ def build_app(server_key: str):
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=False),
     )
+    return app
 
 
 def selftest() -> int:
@@ -299,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
 
     logger.info("mock MCP server %r listening on %s:%d",
                 args.server, args.host, args.port)
-    uvicorn.run(build_app(args.server), host=args.host, port=args.port,
+    uvicorn.run(require_bearer_on_mcp(build_app(args.server)), host=args.host, port=args.port,
                 log_level="info")
     return 0
 

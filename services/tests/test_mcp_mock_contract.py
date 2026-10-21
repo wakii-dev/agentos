@@ -14,6 +14,15 @@ image; the mock must not), and THIS test is what keeps them one contract. If it 
 deleted, a schema can drift between the mock and the registry and every golden run
 still passes while the platform and the upstream system disagree.
 
+The direction is **pack ⊆ mock** (spec mcp-enablement T-8, a deliberate change): every
+tool the PACK installs must be served by the mock with byte-identical schemas and
+governance. The reverse ("every mock tool is in the pack") stopped being the contract
+once the tenant catalog (``mcp_server_tools``) was written by the gateway refresh FROM
+the mock itself (S1-B, R-2): a tool the mock serves reaches the catalog without any
+pack, so ``inside.new_hires`` / ``inside.onboarding_update`` (the onboarding lane) must
+NOT be forced into the unrelated leave pack. What a pack declares is still checked
+field by field — that is the half that can drift.
+
 Deliberately imports only the PURE half of the mock (``tools.mcp_mock``), never
 ``tools.mcp_mock.server``: the ``mcp`` SDK is incompatible with the services
 dependency closure and is absent from this virtualenv (see
@@ -74,46 +83,59 @@ def test_the_pure_mock_half_imports_without_the_mcp_sdk(mock_pkg):
 # ── fixture ⇄ pack ───────────────────────────────────────────────────────────
 
 
-def test_every_mock_tool_is_declared_in_the_pack(mock_pkg):
+def _mock_rows(mock_pkg) -> dict[tuple[str, str], dict]:
+    """Every tool the mock serves (descriptor + governance), keyed (server, tool)."""
+    return {(server_key, row["name"]): row
+            for server_key in SERVERS for row in mock_pkg.seed_rows(server_key)}
+
+
+def test_every_pack_tool_is_served_by_the_mock(mock_pkg):
+    """pack ⊆ mock — a tool the pack installs but the mock does not serve would make
+    every golden step that calls it fail upstream (see the module docstring for why
+    the reverse direction is no longer required)."""
+    served = _mock_rows(mock_pkg)
     declared = _pack_tools()
-    for server_key in SERVERS:
-        for descriptor in mock_pkg.tool_descriptors(server_key):
-            assert (server_key, descriptor["name"]) in declared, (
-                f"mock serves {server_key}.{descriptor['name']} but the pack does "
-                "not install it — a step could never call it")
+    assert declared, "the pack declares no MCP tool — the contract would be vacuous"
+    for key in declared:
+        assert key in served, (
+            f"the pack installs {key[0]}.{key[1]} but the mock does not serve it")
 
 
 @pytest.mark.parametrize("server_key", SERVERS)
 def test_schemas_are_byte_identical_between_mock_and_pack(mock_pkg, server_key):
-    """The deep-equal that keeps the two files one contract."""
-    declared = _pack_tools()
-    for descriptor in mock_pkg.tool_descriptors(server_key):
-        pack_tool = declared[(server_key, descriptor["name"])]
+    """The deep-equal that keeps the two files one contract (every PACK tool)."""
+    served = _mock_rows(mock_pkg)
+    for (pack_server, name), pack_tool in _pack_tools().items():
+        if pack_server != server_key:
+            continue
+        descriptor = served[(server_key, name)]
         assert descriptor["input_schema"] == pack_tool["input_schema"], (
-            f"input_schema drifted for {server_key}.{descriptor['name']}")
+            f"input_schema drifted for {server_key}.{name}")
         assert descriptor["output_schema"] == pack_tool["output_schema"], (
-            f"output_schema drifted for {server_key}.{descriptor['name']}")
+            f"output_schema drifted for {server_key}.{name}")
 
 
 @pytest.mark.parametrize("server_key", SERVERS)
 def test_governance_metadata_matches(mock_pkg, server_key):
     """``effects`` / ``delegation_level`` / ``idempotency`` decide the gate, so a
     mismatch would mean the mock and the registry disagree about how dangerous the
-    same tool is."""
-    declared = _pack_tools()
-    for row in mock_pkg.seed_rows(server_key):
-        pack_tool = declared[(server_key, row["name"])]
+    same tool is (every PACK tool)."""
+    served = _mock_rows(mock_pkg)
+    for (pack_server, name), pack_tool in _pack_tools().items():
+        if pack_server != server_key:
+            continue
+        row = served[(server_key, name)]
         for field in ("effects", "delegation_level", "idempotency"):
             assert row[field] == pack_tool[field], (
-                f"{field} drifted for {server_key}.{row['name']}")
+                f"{field} drifted for {server_key}.{name}")
 
 
 # ── fixture ⇄ the installed DB snapshot ──────────────────────────────────────
 
 
-def test_mock_descriptors_deep_equal_the_installed_registry_rows(mock_pkg, pg_store):
-    """End of the chain: after a real install, the rows the hub enforces equal the
-    descriptors the mock publishes."""
+def test_installed_registry_rows_deep_equal_the_mock_descriptors(mock_pkg, pg_store):
+    """End of the chain: after a real pack install, every row the hub enforces equals
+    the descriptor the mock publishes for it (pack ⊆ mock, as above)."""
     with pg_store._conn() as conn:
         apply_to(conn)
     from services.runtime.tools import mcp_policy
@@ -128,18 +150,15 @@ def test_mock_descriptors_deep_equal_the_installed_registry_rows(mock_pkg, pg_st
             " output_schema, effects, delegation_level, idempotency "
             "FROM mcp_server_tools WHERE tenant_id = ?", (TENANT,))
     installed = {(r["server_key"], r["tool_name"]): r for r in rows}
+    served = _mock_rows(mock_pkg)
 
-    for server_key in SERVERS:
-        for row in mock_pkg.seed_rows(server_key):
-            key = (server_key, row["name"])
-            assert key in installed, f"{key} is served by the mock but not installed"
-            db_row = installed[key]
-            assert db_row["input_schema"] == row["input_schema"]
-            assert db_row["output_schema"] == row["output_schema"]
-            assert db_row["description"] == row["description"]
-            assert db_row["effects"] == row["effects"]
-            assert db_row["delegation_level"] == row["delegation_level"]
-            assert db_row["idempotency"] == row["idempotency"]
+    assert set(_pack_tools()) <= set(installed), "the pack install wrote fewer tools"
+    for key, db_row in installed.items():
+        assert key in served, f"{key} is installed but the mock does not serve it"
+        row = served[key]
+        for field in ("input_schema", "output_schema", "description", "effects",
+                      "delegation_level", "idempotency"):
+            assert db_row[field] == row[field], f"{field} drifted for {key}"
 
 
 def test_base_urls_point_at_the_in_cluster_mock_services():
@@ -201,3 +220,48 @@ def test_fixture_server_key_cannot_escape_the_fixture_directory(mock_pkg):
     """``server_key`` arrives from an HTTP path segment."""
     with pytest.raises(mock_pkg.MockFixtureError):
         mock_pkg.load_fixture("../../../etc/passwd")
+
+
+# ── the onboarding tools (spec mcp-enablement T-8, lane mcp_onboarding) ─────
+
+#: (server, tool) → (effects, delegation_level, idempotency) the lane relies on.
+ONBOARDING_TOOLS = {("inside", "new_hires"): ("read", "L1", "none"),
+                    ("inside", "onboarding_update"): ("write", "L3", "run_step")}
+
+
+@pytest.mark.parametrize("key", sorted(ONBOARDING_TOOLS))
+def test_onboarding_tools_validate_their_fixtures_against_their_own_schemas(mock_pkg, key):
+    """Every canned answer of the two onboarding tools (default, named modes and
+    per-argument overrides) must satisfy the tool's OWN ``output_schema`` — a fixture
+    that does not would make the platform's output validation, not the flow, fail the
+    lane. The lane's run inputs must satisfy the ``input_schema`` too."""
+    import jsonschema
+
+    server_key, tool_name = key
+    entry = next(t for t in mock_pkg.load_fixture(server_key)["tools"]
+                 if t["name"] == tool_name)
+    assert (entry["effects"], entry["delegation_level"], entry["idempotency"]) \
+        == ONBOARDING_TOOLS[key]
+    jsonschema.Draft202012Validator.check_schema(entry["input_schema"])
+    jsonschema.Draft202012Validator.check_schema(entry["output_schema"])
+    outputs = [*entry["fixtures"].values(), *(entry.get("fixture_overrides") or {}).values()]
+    assert outputs
+    for output in outputs:
+        jsonschema.validate(output, entry["output_schema"])
+    lane_inputs = {"new_hires": {"from": "2026-10-01", "to": "2026-10-31"},
+                   "onboarding_update": {"employee_id": "NV-E2E-0001",
+                                         "status": "account_created"}}[tool_name]
+    mock_pkg.validate_arguments(server_key, tool_name, lane_inputs)
+
+
+def test_onboarding_update_answers_per_employee(mock_pkg):
+    """The lane's golden reads ``updated`` to prove WHICH employee was written: only
+    the new hire the read step returned gets ``updated: true``."""
+    hire = mock_pkg.resolve_output("inside", "new_hires", {"from": "2026-10-01",
+                                                           "to": "2026-10-31"})["next"]
+    hit = mock_pkg.resolve_output("inside", "onboarding_update",
+                                  {"employee_id": hire["employee_id"], "status": "done"})
+    miss = mock_pkg.resolve_output("inside", "onboarding_update",
+                                   {"employee_id": "someone-else", "status": "done"})
+    assert hit["updated"] is True and hit["employee_id"] == hire["employee_id"]
+    assert miss["updated"] is False

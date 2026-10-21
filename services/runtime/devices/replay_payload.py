@@ -40,6 +40,14 @@ _EXTENSION_PARAM_RE = re.compile(r"\$\{([a-zA-Z0-9_.-]+)\}")
 #: Step fields a placeholder may sit in (the fields ``replay_engine`` substitutes).
 _PARAM_FIELDS = ("value", "url")
 
+#: R-8 — the recorded action that reads one result field back after a form submit.
+READ_TEXT_ACTION = "read_text"
+#: Output names ``edge_dispatch`` already returns; a read-back field may not shadow one.
+RESERVED_RESULT_FIELDS: frozenset[str] = frozenset({
+    "ok", "job_id", "device_id", "kind", "status", "object_key", "sha256", "bytes",
+    "result_ref", "result",
+})
+
 
 class ReplayPayloadError(ValueError):
     """The recording cannot be turned into a job. ``reason`` is a bounded code."""
@@ -135,11 +143,42 @@ def _substituted(steps: list[dict], params: dict[str, str]) -> list[dict]:
     return out
 
 
+def result_fields_of(steps: list[dict], *, recording_id: str, expect_result: bool) -> list[str]:
+    """The ``result_field`` of every ``read_text`` step, in order (R-8).
+
+    A form-submit job (``expect_result``) must read at least one result back — a submit
+    nobody can confirm is the silent-wrong this path refuses. A download job must read
+    none (its outcome is the file; the host refuses a report carrying both). Names are
+    unique and never shadow an output ``edge_dispatch`` already returns."""
+    fields = [str(s.get("result_field") or "") for s in steps
+              if s.get("action") == READ_TEXT_ACTION]
+    if not expect_result:
+        if fields:
+            raise ReplayPayloadError(
+                "recording_invalid",
+                f"Bản ghi thao tác {recording_id!r} có bước đọc kết quả, nhưng bước này "
+                "tải file — đọc kết quả chỉ dùng cho bước gửi biểu mẫu.")
+        return []
+    if not fields:
+        raise ReplayPayloadError(
+            "recording_no_result",
+            f"Bản ghi thao tác {recording_id!r} gửi biểu mẫu nhưng không có bước đọc kết "
+            "quả nào — hãy ghi thêm bước đọc mã/thông báo trả về để xác nhận đã gửi.")
+    bad = sorted({f for f in fields if not f or f in RESERVED_RESULT_FIELDS})
+    if bad or len(set(fields)) != len(fields):
+        raise ReplayPayloadError(
+            "recording_invalid",
+            f"Tên kết quả của bản ghi {recording_id!r} trống, trùng hoặc trùng tên dành "
+            f"riêng: {bad or fields}.")
+    return fields
+
+
 def replay_web_material(
     store: Any, connection: Any, *, tenant_id: str, recording_id: Any,
-    fixed_params: Any = None, run_inputs: Any = None,
+    fixed_params: Any = None, run_inputs: Any = None, expect_result: bool = False,
 ) -> dict[str, Any]:
-    """``{steps, dynamic_params, origin}`` — the ``replay_web`` job's recording part.
+    """``{steps, dynamic_params, origin}`` — the ``replay_web`` job's recording part,
+    plus ``result_fields`` for a form-submit job (``expect_result``, R-8).
 
     Tenant-scoped: a recording of another tenant is ``recording_missing``, exactly
     like one that does not exist (no oracle). Raises :class:`ReplayPayloadError`.
@@ -170,6 +209,8 @@ def replay_web_material(
     if not isinstance(steps, list) or not steps or not all(isinstance(s, dict) for s in steps):
         raise ReplayPayloadError(
             "recording_missing", f"Bản ghi thao tác {recording_id!r} không có bước nào.")
+    result_fields = result_fields_of(
+        steps, recording_id=recording_id.strip(), expect_result=expect_result)
     config = _json(data.get("dynamic_param_config"), [])
     resolved, referenced = _resolve_params(config, steps, dict(fixed_params or {}), run_inputs)
     origin = _origin(data.get("target_url")) or next(
@@ -182,11 +223,14 @@ def replay_web_material(
     # Fixed params always travel (the host names the login with them); run values
     # only for the keys the recording uses.
     dynamic = {k: resolved[k] for k in (*referenced, *(fixed_params or {})) if k in resolved}
-    return {
+    material: dict[str, Any] = {
         "steps": _substituted(steps, resolved),
         "dynamic_params": dynamic,
         "origin": origin,
     }
+    if expect_result:
+        material["result_fields"] = result_fields
+    return material
 
 
 
@@ -202,4 +246,5 @@ def refusal(exc: ReplayPayloadError) -> Exception:
         non_retryable=True)
 
 
-__all__ = ["ReplayPayloadError", "refusal", "replay_web_material"]
+__all__ = ["READ_TEXT_ACTION", "RESERVED_RESULT_FIELDS", "ReplayPayloadError", "refusal",
+           "replay_web_material", "result_fields_of"]

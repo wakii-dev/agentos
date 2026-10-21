@@ -47,7 +47,21 @@ DATA_SOURCE_ITEM_SCHEMA: dict[str, Any] = {
                 "endpoint; portal = a web UI replayed by the server; device_recording = the "
                 "person's OWN browser on their machine replays a recording made in Cowork "
                 "(open a website, log in — captcha allowed — and download a file). One "
-                "device_recording source = one machine step."
+                "device_recording source = one machine step. mcp = read a company system "
+                "through a READ tool of the catalog (Công cụ MCP): set `tool` to its exact name."
+            ),
+        },
+        # access_method=mcp only (spec mcp-enablement R-4). Checked against the tenant's
+        # allowed tools by ``ai/mcp_tool_choice`` — a name outside it refuses the build.
+        "tool": {
+            "type": "string",
+            "description": "mcp only: the exact catalog name, e.g. mcp:<server>.<tool>.",
+        },
+        "arguments": {
+            "type": "object",
+            "description": (
+                "mcp only: literal argument values the user stated. Omit the rest — the run "
+                "form asks for them."
             ),
         },
         # device_recording only (``_device_source`` repairs both deterministically).
@@ -114,6 +128,60 @@ BUSINESS_RULE_CHECK_SCHEMA: dict[str, Any] = {
         "value": {"type": "number", "description": "The threshold itself, as a plain number."},
         "unit": {"type": "string", "description": "Display only (e.g. VNĐ) — never computed on."},
     },
+}
+
+
+#: ONE schema for a ``system_actions[]`` item (spec mcp-enablement R-4): a change the process
+#: WRITES into a company system through a WRITE tool of the catalog. Shared by every writer
+#: of an analysis, like the two item schemas above. The composer places each one after a
+#: human approval (``ai/_mcp_compose``) — the activate gate refuses a write without one.
+#: R-8: a system with NO write tool is written by submitting its web form, replayed from a
+#: Cowork recording on the person's machine (``access_method: device_recording``, no tool).
+SYSTEM_ACTION_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["description"],
+    "properties": {
+        "access_method": {
+            "type": "string",
+            "enum": ["mcp", "device_recording"],
+            "description": (
+                "mcp (default): through a catalog WRITE tool. device_recording: the system "
+                "has no tool — the person submits its web form on their machine (recorded "
+                "once on Cowork)."
+            ),
+        },
+        "tool": {
+            "type": "string",
+            "description": (
+                "mcp only: exact catalog name of a WRITE tool (Công cụ MCP), mcp:<server>.<tool>."
+            ),
+        },
+        "name": {"type": "string", "description": "device_recording only: the form's name."},
+        "description": {"type": "string", "description": "What is written, in the user's words."},
+        "arguments": {
+            "type": "object",
+            "description": "mcp only: literal argument values the user stated. Omit the rest.",
+        },
+        "target_url": {
+            "type": "string",
+            "description": "device_recording only: address of the web form, if the user gave it.",
+        },
+        "fixed_params": {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "description": "device_recording only: values typed into the form that are fixed.",
+        },
+    },
+}
+
+SYSTEM_ACTIONS_PROPERTY: dict[str, Any] = {
+    "type": "array",
+    "items": SYSTEM_ACTION_ITEM_SCHEMA,
+    "description": (
+        "Writes into a company system (create/update a record, open a ticket) done through a "
+        "catalog WRITE tool, or by submitting the system's web form on the person's machine "
+        "(device_recording) when it has no tool. Empty when the process writes nothing."
+    ),
 }
 
 

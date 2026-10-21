@@ -31,7 +31,8 @@ class PublishRefused(Exception):
     ``reason`` là mã lý do của :class:`~.gate.GateVerdict` (``hash_mismatch`` ·
     ``expired`` · ``bad_signature`` · ``no_key`` · ``malformed`` ·
     ``workflow_mismatch`` · ``bad_version``) hoặc ``gate_required`` khi caller
-    buộc phải có gate mà không truyền chữ ký. Route map sang 409/422 với thông
+    buộc phải có gate mà không truyền chữ ký; ``approval_required`` / ``mcp_binding``
+    khi bước gọi tool MCP không qua cổng duyệt (mcp-enablement R-5). Route map sang 409/422 với thông
     điệp cho người dùng; KHÔNG bao giờ hạ thành cảnh báo rồi publish.
     """
 
@@ -79,6 +80,23 @@ def assert_gate(
     return verdict
 
 
+def _assert_mcp_gate(cur, definition: Any, tenant_id: str | None) -> None:
+    """mcp-enablement R-5: bản publish có bước ghi MCP (L3+) mà không có bước duyệt
+    đứng trước ⇒ ``PublishRefused('approval_required')``; skill đọc gọi tool ghi ⇒
+    ``PublishRefused('mcp_binding')``. Một cổng dùng chung (``tools/mcp_gate``), mức
+    lấy từ catalog tool của tenant qua chính ``cur``."""
+    if not isinstance(definition, dict):
+        return
+    from ..tools.mcp_gate import (
+        ERR_APPROVAL_REQUIRED, McpGateError, assert_mcp_gate, db_tool_lookup)
+
+    try:
+        assert_mcp_gate(definition, tool_lookup=db_tool_lookup(cur, tenant_id))
+    except McpGateError as exc:
+        reason = "approval_required" if exc.code == ERR_APPROVAL_REQUIRED else "mcp_binding"
+        raise PublishRefused(reason, str(exc)) from exc
+
+
 def publish_version(
     cur,
     workflow_id: str,
@@ -105,6 +123,7 @@ def publish_version(
     Không commit — caller sở hữu transaction (khuôn của mọi hàm ghi trong repo).
     """
     defn = definition if isinstance(definition, (dict, list)) else {}
+    _assert_mcp_gate(cur, defn, tenant_id)
     dhash = definition_hash(defn)
     verdict = assert_gate(workflow_id, dhash, gate_signature, require_gate=require_gate)
     ver = version or next_version_for(cur, workflow_id)

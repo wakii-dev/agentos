@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **MCP enablement S0–S3** (spec `mcp-enablement`, nhánh `feat/v3-mcp-enablement`, nối trên SSO): `action` sở hữu op `tool_call` (ADR-0073), một cổng `mcp_gate`, agentgateway + catalog sync, admin MCP (R-12), chat/Dạy việc đề xuất bước MCP, R-8 bước ghi bằng bản ghi có đọc lại kết quả, mẫu `agentos-mcps` + bộ kiểm conformance; nợ TD-0639…0658; OQ-R8-1 chờ B | `docs/_handoff/mcp-enablement-s3-code.md` · pytest PG 1959 pass (8 đỏ có sẵn) · vitest 648 |
 | 2026-10-21 | **Đợt qua đêm xong** (spec `overnight-debt-burndown`, T-1…T-6 ✅): sổ nợ Done 180 → 429, Open ~370 → 116 (P1 11); toàn bộ lane kind xanh trừ 1 ca teach chập chờn có sẵn (TD-0623); KB 0.733 → 0.767; intent 1.000 / false-run 0 | `overnight-debt-burndown-report.md` · MR !8 |
 | 2026-10-21 | **S4 senior review** đợt qua đêm: 0 P0/P1; vá 2 P2 (TableRef ngoài tenant ở run start, khoá throttle băm) + 2 P3; ghi TD-0624…0627 | pytest 802 · vitest 632 · bff 144 · gateway 80 |
 | 2026-10-21 | **S3 kind**: golden2 50/50 · teach_byot · device1 · device2 60/60 · device_recon 25/25 · parity · kb 15/15 · intent 1.000 / false-run 0 · KB strict 0.733→0.767, trích dẫn 1.000, 0 leak · guard held-out recall 100% · pgvector 0.8.7. Teach 1 ca chập chờn có sẵn (TD-0623) | `overnight-debt-burndown-s3-done.md` |

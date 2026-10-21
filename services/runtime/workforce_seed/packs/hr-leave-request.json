@@ -1,21 +1,26 @@
 {
   "pack_id": "hr-leave-request",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "tenant_id": "fptshop",
   "_comment": [
     "DATA, not code. rules.md §3.2 forbids a production file or function named after a use case,",
     "so 'Xin nghỉ phép' exists ONLY here (a pack) and in test fixtures. The loader that installs it",
     "(services/runtime/workforce_seed/loader.py::seed_worker_pack) knows nothing about leave.",
     "",
-    "Steps use ONLY verified engine primitives:",
-    "  * a tool call is type='activity' + activity='mcp_call' (AD-11: EXECUTABLE_STEP_TYPES is a",
-    "    closed set in services/runtime/specs/step_vocab.py and has no 'mcp.call' member);",
+    "1.1.0 (spec mcp-enablement R-1): the two tool steps are SKILLS, not hand-written activities.",
+    "  * check_balance is a `fetch` skill whose op reads an MCP tool (params.source = 'mcp');",
+    "  * create_ticket is an `action` skill whose op is `tool_call` — the write side (ADR-0073).",
+    "  The ONE compiler (services/runtime/ai/mcp_step.py) turns each into the `mcp_call` activity",
+    "  step under the SAME id (AD-11: EXECUTABLE_STEP_TYPES stays closed), so the published",
+    "  definition runs like 1.0.0 (guards, ${check_balance.balance_days}, create_ticket outputs).",
+    "",
+    "The other steps use ONLY verified engine primitives:",
     "  * the balance rule is a step `guard`, evaluated by the ONE shared deterministic evaluator",
     "    (services/runtime/specs/guard.py — simpleeval, compound-correct, NO LLM). Guard names are",
     "    bare dotted paths over the run blackboard: run inputs are top-level (vars_ = dict(inputs))",
     "    and each step's result is bound at vars_[step_id].",
-    "  * create_ticket is L3 and has manager_approval as an ancestor, which",
-    "    mcp_policy.assert_approval_ancestor re-proves at seed time (ADR-0053)."
+    "  * create_ticket is an L3 write and has manager_approval as an ancestor, which the shared",
+    "    gate (services/runtime/tools/mcp_gate.py) re-proves at seed AND at activate/publish (R-5)."
   ],
   "worker": {
     "worker_id": "wk_hr_leave_v1",
@@ -50,7 +55,7 @@
             "required": ["employee_id"],
             "additionalProperties": false,
             "properties": {
-              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" }
             }
           },
           "output_schema": {
@@ -74,7 +79,7 @@
             "required": ["employee_id"],
             "additionalProperties": false,
             "properties": {
-              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" }
             }
           },
           "output_schema": {
@@ -113,7 +118,7 @@
               "type": { "enum": ["annual", "sick", "unpaid"] },
               "start_date": { "type": "string", "format": "date" },
               "days": { "type": "integer", "minimum": 1, "maximum": 30 },
-              "requester": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "requester": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" },
               "reason": { "type": "string", "maxLength": 500 }
             }
           },
@@ -144,7 +149,7 @@
     "name": "Xin nghỉ phép",
     "description": "Tra số dư phép, trình quản lý duyệt, rồi mở phiếu nghỉ phép trong SSC.",
     "domain": "hr",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "visibility": "tenant",
     "status": "published",
     "owner_role": "finance.lead",
@@ -194,18 +199,34 @@
       "steps": [
         {
           "id": "check_balance",
-          "type": "activity",
-          "activity": "mcp_call",
+          "type": "ai_generated",
           "title": "Kiểm số dư phép",
           "depends_on": [],
-          "outputs": ["balance_days"],
-          "inputs": {
-            "run_id": "${run_id}",
-            "step_id": "check_balance",
-            "server": "inside",
-            "tool": "leave_balance",
-            "idempotency": "none",
-            "arguments": { "employee_id": "${initiator}" }
+          "config": {
+            "skill_spec": {
+              "skill_id": "check_balance",
+              "name": "An Tải Xuất",
+              "skill_type": "fetch",
+              "mission": "Đọc số ngày phép còn lại của người gửi yêu cầu từ hệ thống nhân sự.",
+              "inputs": [],
+              "outputs": [{ "name": "balance_days", "type": "integer" }],
+              "operations": [
+                {
+                  "id": "read_balance",
+                  "kind": "fetch",
+                  "description": "Đọc số dư phép qua công cụ MCP (chỉ đọc).",
+                  "params": {
+                    "source": "mcp",
+                    "server": "inside",
+                    "tool": "leave_balance",
+                    "idempotency": "none",
+                    "arguments": { "employee_id": "${initiator}" }
+                  }
+                }
+              ],
+              "acceptance_criteria": [],
+              "version": 1
+            }
           }
         },
         {
@@ -225,27 +246,45 @@
         },
         {
           "id": "create_ticket",
-          "type": "activity",
-          "activity": "mcp_call",
+          "type": "ai_generated",
           "title": "Mở phiếu nghỉ phép ở SSC",
           "depends_on": ["manager_approval"],
-          "outputs": ["ticket_id", "url"],
           "guard": "check_balance.balance_days >= days",
           "degrade_when_skipped": {
             "reason": "Số dư phép không đủ cho số ngày đã xin — em chưa mở phiếu nghỉ phép ở SSC."
           },
-          "inputs": {
-            "run_id": "${run_id}",
-            "step_id": "create_ticket",
-            "server": "ssc",
-            "tool": "ticket_create",
-            "idempotency": "run_step",
-            "arguments": {
-              "type": "${leave_type}",
-              "start_date": "${start_date}",
-              "days": "${days}",
-              "requester": "${initiator}",
-              "reason": "${reason}"
+          "config": {
+            "skill_spec": {
+              "skill_id": "create_ticket",
+              "name": "An Thao Tác",
+              "skill_type": "action",
+              "mission": "Mở phiếu yêu cầu trong hệ thống phiếu sau khi quản lý đã duyệt.",
+              "inputs": [],
+              "outputs": [
+                { "name": "ticket_id", "type": "string" },
+                { "name": "url", "type": "string" }
+              ],
+              "operations": [
+                {
+                  "id": "open_ticket",
+                  "kind": "tool_call",
+                  "description": "Tạo phiếu qua công cụ MCP (ghi, cần duyệt).",
+                  "params": {
+                    "server": "ssc",
+                    "tool": "ticket_create",
+                    "idempotency": "run_step",
+                    "arguments": {
+                      "type": "${leave_type}",
+                      "start_date": "${start_date}",
+                      "days": "${days}",
+                      "requester": "${initiator}",
+                      "reason": "${reason}"
+                    }
+                  }
+                }
+              ],
+              "acceptance_criteria": [],
+              "version": 1
             }
           }
         }

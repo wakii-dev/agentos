@@ -1,7 +1,8 @@
 """Canonical fetch-operation SOURCE handling (the teams/new fetch-source dropdown).
 
 A fetch skill's data source is a small, fixed enum (see
-``operation_kinds.schema.json`` → ``recording`` | ``live`` | ``upload`` | ``api`` | ``url``).
+``operation_kinds.schema.json`` → ``recording`` | ``live`` | ``upload`` | ``api`` | ``url``
+| ``mcp``).
 Forcing a user to steer that choice through LLM chat is fragile — so the UI offers a
 direct dropdown. Picking a source must rewrite the op's ``params`` into the canonical
 shape the runtime + validator expect, in ONE place, so the dropdown, the LLM
@@ -15,6 +16,9 @@ Per-source CONFIG (non-secret) is folded in via ``apply_fetch_config``:
   * ``recording`` — recording_id / dynamic_params / session_phase_end
                     (validated vs ``FETCH_RECORDED_CONFIG_SCHEMA``).
   * ``upload``    — name / expected (column hints).
+  * ``mcp``       — server / tool / arguments / idempotency: a READ tool on a registered
+                    MCP server (spec mcp-enablement R-1). Never run by the interpreter —
+                    the build compiles it to the ``mcp_call`` activity (``ai/mcp_step``).
 Bad config raises :class:`FetchConfigError` (⊂ ValueError → 422); a secret VALUE is
 NEVER persisted here (it lives in the vault; the op carries only ``auth.secret_ref``).
 
@@ -55,6 +59,9 @@ _RECORDING_CONFIG_KEYS = ("recording_id", "dynamic_params", "session_phase_end",
 # Upload config keys carried by canonical. ``name`` keys ctx.extra["uploads"][name]
 # (consumed by operations/fetch.py); ``expected`` is a column hint (FE/validation).
 _UPLOAD_CONFIG_KEYS = ("name", "expected", "content_kind")
+# MCP read-tool config keys carried by canonical (``server``/``tool`` name the tool;
+# ``arguments`` bind run inputs; ``idempotency`` is the ledger class).
+_MCP_CONFIG_KEYS = ("server", "tool", "arguments", "idempotency")
 
 
 def is_pending_recording(recording_id: Any) -> bool:
@@ -110,6 +117,16 @@ def canonical_fetch_params(source: str, *, skill_id: str, prior: dict | None = N
         }
         for k in ("query", "headers", "body", "response_format", "record_path",
                   "timeout_seconds", "auth", "params"):
+            if prior.get(k) is not None:
+                out[k] = prior[k]
+        return out
+    if source == "mcp":
+        # Same discipline as api: rewrite the source-defining keys, carry only the
+        # tool's own config. Empty server/tool stays empty so the schema (required
+        # server+tool) rejects an unconfigured op instead of guessing a tool.
+        out = {**base, "source": "mcp",
+               "server": prior.get("server") or "", "tool": prior.get("tool") or ""}
+        for k in ("arguments", "idempotency"):
             if prior.get(k) is not None:
                 out[k] = prior[k]
         return out
@@ -222,6 +239,29 @@ def _validate_upload_config(config: dict) -> dict[str, Any]:
     return out
 
 
+def _validate_mcp_config(config: dict) -> dict[str, Any]:
+    """Validate MCP read-tool config → the carried keys. Fail-loud
+    :class:`FetchConfigError` (→ 422): a non-string server/tool, non-object arguments or
+    an unknown idempotency class. Whether the tool EXISTS (and is a read) is decided
+    against the tool catalog at build/activate (``tools/mcp_gate``), not here."""
+    out: dict[str, Any] = {}
+    for key in ("server", "tool"):
+        if key in config:
+            value = config[key]
+            if not isinstance(value, str) or not value.strip():
+                raise FetchConfigError(f"mcp {key!r} phải là chuỗi không rỗng")
+            out[key] = value.strip()
+    if "arguments" in config:
+        if not isinstance(config["arguments"], dict):
+            raise FetchConfigError("mcp 'arguments' phải là một đối tượng")
+        out["arguments"] = dict(config["arguments"])
+    if "idempotency" in config:
+        if config["idempotency"] not in ("run_step", "none"):
+            raise FetchConfigError("mcp 'idempotency' phải là 'run_step' hoặc 'none'")
+        out["idempotency"] = config["idempotency"]
+    return out
+
+
 def _config_params_for_source(source: Any, skill_id: str, prior: dict, config: dict, op_id: str) -> dict[str, Any]:
     """Compute the new canonical params for a fetch op's CONFIG, dispatched by its
     current ``source``. Each branch validates per source (fail-loud) and re-canonicalizes
@@ -247,6 +287,10 @@ def _config_params_for_source(source: Any, skill_id: str, prior: dict, config: d
     if source == "upload":
         merged = {**prior, **_validate_upload_config(config or {})}
         return canonical_fetch_params("upload", skill_id=skill_id, prior=merged)
+    if source == "mcp":
+        cfg = {k: config[k] for k in _MCP_CONFIG_KEYS if k in (config or {})}
+        merged = {**prior, **_validate_mcp_config(cfg)}
+        return canonical_fetch_params("mcp", skill_id=skill_id, prior=merged)
     raise FetchConfigError(f"fetch op {op_id!r} has unsupported source {source!r}")
 
 

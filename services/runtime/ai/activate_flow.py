@@ -439,13 +439,9 @@ def activate_workflow(
                 trust_summary["determinism"],
             )
 
-    # R-2 fail-loud gate: a runnable WorkflowDefinition is the only thing that has
-    # an executable ``steps`` list. If we reach here without specs the definition is
-    # the BARE GRAPH (nodes/edges, NO steps) — Temporal/the executor would iterate an
-    # empty steps list and report "succeeded" with zero work (the silent fake-success
-    # the user reported). Refuse to persist such a stepless workflow; surface
-    # NOT_RUNNABLE so the caller (re)generates the team specs first. A real
-    # WorkflowDefinition always carries a non-empty ``steps`` list.
+    # R-2 fail-loud gate: without specs the definition is the BARE GRAPH (no ``steps``)
+    # — the executor would report "succeeded" with zero work (the silent fake-success).
+    # Refuse to persist it; NOT_RUNNABLE tells the caller to (re)generate the specs.
     if not definition.get("steps"):
         logger.warning(
             "Activation refused for session %s: workflow definition has no "
@@ -458,6 +454,10 @@ def activate_workflow(
             "(re)generate the team specs before activating",
             "data": None,
         }
+    # mcp R-5: an MCP write with no approval ancestor never activates (tenant catalog).
+    from services.runtime.tools.mcp_gate import activation_block_reason
+    if mcp_block := activation_block_reason(definition, tenant_id=tenant_id, store=store):
+        return {"ok": False, "error": f"GRAPH_INVALID: {mcp_block}", "data": None}
 
     if authorization_grants:
         definition["_authorization_grants"] = dict(authorization_grants)

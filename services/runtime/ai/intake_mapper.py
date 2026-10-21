@@ -89,8 +89,7 @@ _SOURCE_KIND_TO_PRIMITIVE: dict[str, tuple[str, str | None]] = {
 #: in future without touching the gate logic.
 _REFUSED_TRANSFORM_VERBS: frozenset[str] = frozenset()
 
-#: Run-time op kind → the skill-type that runs it (catalog SoT). Used to pick a
-#: sensible ``skill_type`` per transform cluster (R-02 "step → {skill-type}").
+#: Run-time op kind → the skill-type that runs it (catalog SoT, R-02 "step → {skill-type}").
 _OP_KIND_TO_SKILL_TYPE: dict[str, str] = {
     "merge": "transform",         # join/merge → a transform-skill_type skill
     "aggregate": "transform",     # group-by-sum → transform skill_type
@@ -104,6 +103,7 @@ _OP_KIND_TO_SKILL_TYPE: dict[str, str] = {
     "report": "report",
     "llm_generate": "narrative",
     "extract": "extractor",
+    "tool_call": "action",        # MCP write tool → action skill_type (ADR-0073)
 }
 
 # Confidence tiers (deterministic constants — no fuzzy scoring at authoring time).

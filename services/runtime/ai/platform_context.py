@@ -150,11 +150,11 @@ def _load_workers() -> list[dict[str, Any]]:
         if getattr(spec, "status", "active") == "active"]
 
 
-def _load_tools() -> list[dict[str, Any]]:
-    """Built-in MCP tool descriptors (http_fetch, db_query, redact_text) from
-    the single catalog accessor (lazily seeded)."""
-    from ..tools.binding import tool_catalog
-    return tool_catalog()
+def _load_tools(tenant_id: str) -> list[dict[str, Any]]:
+    """The ONE catalog as this tenant sees it: built-ins + the MCP tools it may use, with
+    side and arguments (mcp-enablement R-4 grounding — ``ai/mcp_tool_choice``)."""
+    from .mcp_tool_choice import tool_catalog_for_tenant
+    return tool_catalog_for_tenant(tenant_id)
 
 
 def _load_portals(tenant_id: str) -> list[dict[str, Any]]:
@@ -191,11 +191,11 @@ def _worker_lines() -> list[str]:
     ]
 
 
-def _tool_lines() -> list[str]:
+def _tool_lines(tenant_id: str) -> list[str]:
     return [
         f"- {t['name']} · {t.get('display_name') or t['name']} — {t.get('description', '')}"
         f" (rủi ro: {t.get('risk_level', '?')}, uỷ quyền {t.get('delegation_level', '?')})"
-        for t in _load_tools()
+        for t in _load_tools(tenant_id)
     ]
 
 
@@ -218,7 +218,7 @@ _SECTIONS: list[tuple[str, Callable[[str], list[str]]]] = [
     ("Loại kỹ năng (skill_type)", lambda _tid: _skill_type_lines()),
     ("Năng lực đã đăng ký (capability)", lambda _tid: _capability_lines()),
     ("Đội ngũ nhân viên số có sẵn (persona)", lambda _tid: _worker_lines()),
-    ("Công cụ MCP", lambda _tid: _tool_lines()),
+    ("Công cụ MCP", _tool_lines),
     ("Cổng dữ liệu (portal) và thực thể", _portal_lines),
 ]
 
@@ -465,7 +465,7 @@ def exec_list_workers(tool_input: dict[str, Any], *, session_id: str,
 def exec_list_tools(tool_input: dict[str, Any], *, session_id: str,
                     tenant_id: str) -> dict[str, Any]:
     try:
-        tools = _load_tools()
+        tools = _load_tools(tenant_id)
     except _SOURCE_ERRORS as exc:
         return _unavailable("tools", "Danh mục công cụ hiện không tải được.", exc)
     return {"tools": tools, "count": len(tools)}
