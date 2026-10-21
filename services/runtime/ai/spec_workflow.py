@@ -790,8 +790,8 @@ def build_workflow_definition(
     # Runs AFTER the topo-sort so "ordered after" reflects the real linearization.
     _assert_barriers_are_ancestors(steps, deps, workflow_id)
     # R-5: an MCP write needs an approval ancestor — static half (op kind) of the ONE gate.
-    from services.runtime.tools.mcp_gate import assert_mcp_gate
-    assert_mcp_gate({"steps": steps})
+    from services.runtime.tools.mcp_gate import govern_mcp_writes
+    govern_mcp_writes({"steps": steps})  # + enforced guard on the gating approval
 
     # R-10 (Lane G1): AUTHORING WARN — two parallel siblings emitting the SAME flat
     # ``${key}`` silently shadow each other under the frontier's setdefault-flatten.

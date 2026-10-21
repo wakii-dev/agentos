@@ -119,6 +119,36 @@ def test_a_write_without_an_approval_ancestor_never_builds():
         build_workflow_definition(graph, specs, workflow_id="wf_n", name="n")
 
 
+def test_the_approval_gating_a_write_is_built_enforced_not_auto_approved():
+    """The engine AUTO-APPROVES a guardless approval (``workflow.py`` ``auto_skip``), so
+    a taught "Duyệt" upstream of a write must compile with the always-true guard, or
+    the write runs un-approved (lane mcp_onboarding R-1 on kind, 2026-10-21)."""
+    graph, specs = _graph(approval=True)
+    definition = build_workflow_definition(graph, specs, workflow_id="wf_g", name="g")
+    gate = next(s for s in definition["steps"] if s["type"] == "approval")
+    assert gate["guard"] == mcp_gate.ENFORCED_APPROVAL_GUARD
+
+
+def test_an_author_guard_on_the_gating_approval_is_kept():
+    graph, specs = _graph(approval=True)
+    graph = copy.deepcopy(graph)
+    graph["nodes"][1]["data"]["guard"] = "read_rows.people != None"
+    definition = build_workflow_definition(graph, specs, workflow_id="wf_k", name="k")
+    gate = next(s for s in definition["steps"] if s["type"] == "approval")
+    assert gate["guard"] == "read_rows.people != None"
+
+
+def test_a_definition_whose_only_gating_approval_is_guardless_is_refused():
+    """Publish / activate re-check a stored definition: a guardless approval proves
+    nothing (it auto-approves), so the write is refused, not run."""
+    definition = copy.deepcopy(_built())
+    for step in definition["steps"]:
+        if step["type"] == "approval":
+            step.pop("guard", None)
+    with pytest.raises(mcp_gate.McpGateError, match=mcp_gate.ERR_APPROVAL_REQUIRED):
+        mcp_gate.assert_mcp_gate(definition)
+
+
 def test_a_read_alone_needs_no_approval():
     spec, node = _read_skill()
     definition = build_workflow_definition(

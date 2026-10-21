@@ -46,7 +46,13 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
-from .mcp_policy import ACTION_FLOOR_LEVEL, assert_approval_ancestor, effective_level
+from .mcp_policy import (
+    ACTION_FLOOR_LEVEL,
+    _ancestors,
+    assert_approval_ancestor,
+    effective_level,
+    requires_approval,
+)
 from .mcp_schema_ddl import TABLE_SERVER_TOOLS
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_gate")
@@ -61,6 +67,13 @@ DEVICE_ORIGIN_KEY = "device_for"
 MCP_OP_EFFECTS: dict[str, str] = {"fetch": "read", "tool_call": "write"}
 #: OQ-6: a read with no catalog entry resolves at L0, the ``fetch`` skill's level.
 READ_DEFAULT_LEVEL = "L0"
+
+#: The always-true guard of an approval that gates a write. The engine AUTO-APPROVES a
+#: guardless approval (``workflow.py``: ``auto_skip = … if guard_expr else True``), so an
+#: approval that proves R-5 must carry one — the same reason ``cross_domain/compile``
+#: has ``_BOUNDARY_GUARD``. Found on kind (lane mcp_onboarding, 2026-10-21): a taught
+#: "HR lead duyệt" was auto-approved by ``system`` and the write ran un-approved.
+ENFORCED_APPROVAL_GUARD = "True"
 
 #: Stable error codes (message prefixes).
 ERR_APPROVAL_REQUIRED = "ERR_MCP_APPROVAL_REQUIRED"
@@ -138,9 +151,16 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
     return levels
 
 
+def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
+    ancestors = _ancestors(steps, step_id)
+    return [s for s in steps
+            if str(s.get("type")) == "approval" and str(s.get("id")) in ancestors]
+
+
 def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None) -> None:
-    """Resolve every MCP step's level and prove an ``approval`` ancestor gates each L3+
-    one. Raises :class:`McpGateError`; a definition without MCP steps is a no-op."""
+    """Resolve every MCP step's level and prove an ENFORCED ``approval`` ancestor gates
+    each L3+ one (a guardless approval is auto-approved by the engine, so it proves
+    nothing). Raises :class:`McpGateError`; a definition without MCP steps is a no-op."""
     if not mcp_steps(definition):
         return
     levels = mcp_step_levels(definition, tool_lookup=tool_lookup)
@@ -148,6 +168,27 @@ def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None) 
         assert_approval_ancestor(definition, levels=levels)
     except ValueError as exc:
         raise McpGateError(ERR_APPROVAL_REQUIRED, str(exc)) from exc
+    steps = list(definition.get("steps") or [])
+    for step_id, level in levels.items():
+        if requires_approval(level) and not any(
+                a.get("guard") for a in _gating_approvals(steps, step_id)):
+            raise McpGateError(
+                ERR_APPROVAL_REQUIRED,
+                f"step {step_id!r} calls an {level} tool but every approval upstream of it "
+                f"has no guard — the engine auto-approves a guardless approval, so the "
+                f"write would run un-approved")
+
+
+def govern_mcp_writes(definition: dict) -> None:
+    """Build seam (``spec_workflow``): give every guardless approval upstream of a
+    governed write the always-true guard, IN PLACE, then run :func:`assert_mcp_gate`.
+    A guarded approval keeps its own guard (its condition is the author's)."""
+    steps = list(definition.get("steps") or [])
+    for write in mcp_steps(definition):
+        for approval in _gating_approvals(steps, str(write.get("id"))):
+            if not approval.get("guard"):
+                approval["guard"] = ENFORCED_APPROVAL_GUARD
+    assert_mcp_gate(definition)
 
 
 def _cell(row: Any, key: str, index: int) -> Any:
@@ -212,5 +253,6 @@ __all__ = [
     "DEVICE_ORIGIN_KEY", "ERR_APPROVAL_REQUIRED", "ERR_BINDING", "ERR_UNRESOLVED", "MCP_ACTIVITY",
     "MCP_OP_EFFECTS", "MCP_ORIGIN_KEY", "McpGateError", "READ_DEFAULT_LEVEL",
     "ToolLookup", "activation_block_reason", "assert_mcp_gate", "db_tool_lookup",
+    "ENFORCED_APPROVAL_GUARD", "govern_mcp_writes",
     "mcp_step_levels", "mcp_steps",
 ]
