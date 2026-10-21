@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **LLM local chuyển sang H100**: overlay kind (api + worker) gọi vLLM H100 công ty cho mọi tier (text `gemma-4-26B-A4B-it`, guard `gemma-4-E4B-it`), bỏ FPT Cloud Marketplace; mở egress `10.206.137.95:8090` (trước đó NetworkPolicy chặn dải 10.0.0.0/8 nên pod timeout). Logprobs tier decision đã kiểm trên H100 | `infra/helm/agentos-{api,worker}/values-local.yaml` |
 | 2026-10-21 | **SSO v3 (`v3-sso-login`) xong trên kind**: tenant người dùng chỉ từ group `/chains/*` (TD-0628 Done), nút SSO + `kc_idp_hint` qua BFF, trang "chưa gán đơn vị", đăng xuất SSO, panel admin "Đăng nhập SSO", Cowork. `make e2e-sso` 10/10 ×3, 10 lane kind xanh; review Pass 1: 0 P0/P1, vá 1 P2 (`next` redirect) + 1 P3; ghi TD-0629…0638. Còn: B thử SSO thật trên CI sau merge | `v3-sso-login-s3-done.md` · `v3-sso-login-review.md` |
 | 2026-10-21 | **CI vòng 3**: danh sách DevOps/IT chuẩn bị cho SSO (S-1…S-4; phần SSO của realm đã sẵn từ v2) và agentgateway (M-1…M-5) | `ci-v3-bringup-fixes.md` §Round 3 |
 | 2026-10-21 | **Đợt qua đêm xong** (spec `overnight-debt-burndown`, T-1…T-6 ✅): sổ nợ Done 180 → 429, Open ~370 → 116 (P1 11); toàn bộ lane kind xanh trừ 1 ca teach chập chờn có sẵn (TD-0623); KB 0.733 → 0.767; intent 1.000 / false-run 0 | `overnight-debt-burndown-report.md` · MR !8 |
