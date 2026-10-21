@@ -34,6 +34,9 @@ Until DevOps serves `BAAI/bge-reranker-v2-m3` on H100 card #2, the reranker temp
 `AGENTOS_RERANK_API_KEY` is a SECRET: local = the gitignored chart `secret.yaml` (reuse the existing Marketplace key; never print it); CI = Vault/ESO, never `env.ci`.
 Only the reranker goes external; every LLM tier stays on H100. Switch to the H100 URL as soon as DevOps reports it (TD-0709).
 
+## V2 LOCAL CLUSTER (B 2026-10-21)
+v2 kind `ho-agentops` is needed ONLY as the read-only ETL source for T-20. Right after T-20's verify passes, stop it to free RAM/CPU: `docker stop ho-agentops-control-plane` (data kept; `docker start` brings it back). Do not delete the cluster.
+
 ## CONSTRAINTS
 rules §0 (harness component per change), §3 (no per-case, canonical paths), §4 (self-hosted, guard in+out), §5 (PG-only, idempotent
 migrations, soft-delete), §6 (size budgets, config only in config modules), §13 (read before write, no hallucinated symbols,

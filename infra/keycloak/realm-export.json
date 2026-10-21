@@ -319,6 +319,39 @@
       "groups": ["builder.tax", "workflow.publish"],
       "realmRoles": ["builder.tax", "workflow.publish"],
       "attributes": {"chain": ["fptshop"]}
+    },
+    {
+      "username": "hr.operator",
+      "enabled": true,
+      "email": "hr.operator@local",
+      "firstName": "HR",
+      "lastName": "Operator",
+      "credentials": [{"type": "password", "value": "demo", "temporary": false}],
+      "groups": ["hr.operator"],
+      "realmRoles": ["hr.operator"],
+      "attributes": {"chain": ["fptshop"]}
+    },
+    {
+      "username": "hr.lead",
+      "enabled": true,
+      "email": "hr.lead@local",
+      "firstName": "HR",
+      "lastName": "Lead",
+      "credentials": [{"type": "password", "value": "demo", "temporary": false}],
+      "groups": ["hr.lead"],
+      "realmRoles": ["hr.lead"],
+      "attributes": {"chain": ["fptshop"]}
+    },
+    {
+      "username": "hr.approver",
+      "enabled": true,
+      "email": "hr.approver@local",
+      "firstName": "HR",
+      "lastName": "Approver",
+      "credentials": [{"type": "password", "value": "demo", "temporary": false}],
+      "groups": ["hr.approver"],
+      "realmRoles": ["hr.approver"],
+      "attributes": {"chain": ["fptshop"]}
     }
   ]
 }

@@ -29,9 +29,11 @@
 #   teach       playwright --project=teach                Dạy việc — REAL MODEL, ~8 min
 #   kb          playwright --project=kb                   KB chat — REAL MODEL (if the
 #                                                         project exists in the config)
+#   kb_admin    playwright --project=kb-admin             KbAdmin 11 tabs + KB quality w2 —
+#                                                         REAL MODEL (needs hr.* realm users)
 #   intent_chat scripts/e2e/intent_chat_e2e.py            intent golden, Portal + Cowork — REAL MODEL
 #
-# `--quick` drops `teach`, `kb` + `intent_chat` (the real-model lanes); everything else runs.
+# `--quick` drops `teach`, `kb`, `kb_admin` + `intent_chat` (the real-model lanes); everything else runs.
 #
 # What this script adds over running the seven commands by hand:
 #   1. Pre-flight that FAILS LOUD instead of letting a lane report a cluster
@@ -112,7 +114,7 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb intent_chat"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin intent_chat"
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso"
 
 pw_run() { # pw_run <project>
@@ -134,6 +136,7 @@ lane_parity()     { pw_run parity; }
 lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply && pw_run sso; }
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
+lane_kb_admin()   { pw_run kb-admin; }
 
 lane_desc() {
   case "$1" in
@@ -147,6 +150,7 @@ lane_desc() {
     sso)        echo "Playwright · SSO công ty qua BFF (IdP giả lập idp-sim)" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
     kb)         echo "Playwright · KB chat (REAL MODEL)" ;;
+    kb_admin)   echo "Playwright · KbAdmin 11 tabs + KB quality w2 (REAL MODEL)" ;;
     *)          echo "?" ;;
   esac
 }
@@ -208,6 +212,10 @@ fi
 if in_list kb "$SELECTED" && ! grep -qE 'name:[[:space:]]*"kb"' "$PW_CONFIG" 2>/dev/null; then
   warn "playwright project 'kb' not found in services/ui-v2/playwright.config.ts — skipping that lane"
   KEPT=""; for l in $SELECTED; do [ "$l" = kb ] || KEPT="$KEPT $l"; done; SELECTED="$KEPT"
+fi
+if in_list kb_admin "$SELECTED" && ! grep -qE 'name:[[:space:]]*"kb-admin"' "$PW_CONFIG" 2>/dev/null; then
+  warn "playwright project 'kb-admin' not found in services/ui-v2/playwright.config.ts — skipping that lane"
+  KEPT=""; for l in $SELECTED; do [ "$l" = kb_admin ] || KEPT="$KEPT $l"; done; SELECTED="$KEPT"
 fi
 SELECTED="$(printf '%s' "$SELECTED" | tr -s ' ' | sed 's/^ //;s/ $//')"
 [ -n "$SELECTED" ] || { err "no lanes selected"; exit 2; }
@@ -300,7 +308,7 @@ heal_cluster() {
 
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 need_pg_forward() { in_list teach_byot "$SELECTED"; }
-need_playwright() { in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED"; }
+need_playwright() { in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" || in_list kb_admin "$SELECTED"; }
 
 dsn_port() { # the local port teach_byot_e2e.py will dial, read from the DSN
   local p                                    # (never prints the DSN itself)

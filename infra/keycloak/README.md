@@ -42,8 +42,8 @@ python3 infra/keycloak/seed-local-users.py --apply     # idempotent upsert
 
 Why Admin REST and not `users:` in a realm file: `--import-realm` runs only on a
 Keycloak's **first** boot, so realm-file users drift on a long-running cluster (the
-TD-0211 failure mode). An upsert reconciles on every run — run 1 creates 7, run 2
-updates 7, and the user count is asserted to stay exactly 7.
+TD-0211 failure mode). An upsert reconciles on every run — run 1 creates 10, run 2
+updates 10, and the user count is asserted to stay exactly 10.
 
 **Guards (fail-closed, before any write).** AgentOS v2 is live on the same machine,
 so the script refuses to run unless: the kube context is exactly `kind-agentos` and
@@ -68,6 +68,11 @@ token: `worker_id` is absent while `chain` and `departments` are present.
 `workflow.publisher` · `builder.finance` · `builder.tax` — see the table in §(a) for
 what each one unlocks; the v3 seeder reproduces that table from the same file, so it
 is not duplicated here.
+
+Plus `hr.operator` · `hr.lead` · `hr.approver` (tenant `/chains/fptshop`, one role
+each): the three steps of the KB FAQ approval chain, used by the Playwright
+`kb-admin` lane (`make e2e-kb-admin`, spec kb-v2-port T-17 / T-21). They were added to
+`realm-export.json` for v3; v2's export does not have them.
 
 ### Two gotchas this path hit (keep them in mind)
 

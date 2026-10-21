@@ -182,10 +182,17 @@ env:
   # Kind uses the SAME H100 endpoints as CI (R-31): put the card #2 host here, or the
   # in-cluster Service if the infra/helm/vllm releases run in this cluster. Keep api and
   # worker in sync. Bearer keys are credentials → gitignored secret.yaml, never here.
-  # AGENTOS_RERANK_BACKEND: "vllm"
-  # AGENTOS_RERANK_BASE_URL: "http://<h100-card2-host>:<port>"   # or http://agentos-vllm-reranker.agentos-infra.svc.cluster.local:8000
-  # AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
-  # AGENTOS_RERANK_API_KEY → secret.yaml (only if the endpoint has auth)
+  # RERANK FALLBACK (B 2026-10-21, docs/_handoff/kb-v2-port.md §RERANK FALLBACK, TD-0709):
+  # until DevOps serves BAAI/bge-reranker-v2-m3 on H100 card #2, the reranker uses the
+  # FPT AI Marketplace endpoint, same as v2 CI. Only the reranker goes external; every
+  # LLM tier stays on H100. Public 443 egress is already allowed by networkPolicy below.
+  # Switch to the H100 URL (http://<h100-card2-host>:<port> or
+  # http://agentos-vllm-reranker.agentos-infra.svc.cluster.local:8000) when DevOps reports it.
+  AGENTOS_RERANK_BACKEND: "vllm"
+  AGENTOS_RERANK_BASE_URL: "https://mkp-api.fptcloud.com/v1"
+  AGENTOS_RERANK_MODEL: "bge-reranker-v2-m3"
+  AGENTOS_RERANK_TIMEOUT_S: "2.0"
+  # AGENTOS_RERANK_API_KEY → gitignored secret.yaml (secrets.AGENTOS_RERANK_API_KEY), never here.
   # Embedding stays "local" (in-process e5-base, CPU) until the bake-off (R-7, OQ-2):
   # AGENTOS_EMBEDDING_BACKEND: "openai_compat"
   # AGENTOS_EMBEDDING_BASE_URL: "http://<h100-card2-host>:<port>/v1"   # or http://agentos-vllm-embedding-<candidate>.agentos-infra.svc.cluster.local:8000/v1
