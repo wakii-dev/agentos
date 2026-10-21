@@ -258,6 +258,11 @@ def finalize(run_id: str, *, store: Any | None = None) -> dict[str, Any] | None:
     if inserted and summary is not None:
         _count_metric("none")
         publish(summary, run=run, store=st)
+        # T-8 hook: the optional narrative AFTER the numbers are out (verifier + guard;
+        # off unless the tenant turned it on). Never raises.
+        from .ai.run_summary_narrative import narrate
+
+        summary = narrate(summary, run=run, store=st) or summary
     return summary
 
 

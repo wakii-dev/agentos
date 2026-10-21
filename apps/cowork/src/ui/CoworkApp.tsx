@@ -11,15 +11,17 @@ import { TimAvatar } from "@/components/kb/TimAvatar";
 import { activeTransport, devLogin, webAuthenticated, webSignOut } from "../api";
 import {
   type AuthStatus, type SsoProvider, authLogin, authProviders, authSignOut, authStatus, isDesktopHost, onAuthEvent, onRecordRequest,
-  recordRequestTake,
+  onTeachOpen, recordRequestTake, teachOpenTake,
 } from "../ipc";
 import { type RecordRequest, describeRefusedLink, readRecordRequest } from "../recordRequest";
 import { describeAuthError, describeSession } from "../session";
+import { readTeachOpen } from "../teachLive";
 import { ChatPanel } from "./ChatPanel";
 import { type InboxHandle, InboxPanel } from "./InboxPanel";
 import { LoginPrompt } from "./LoginPrompt";
 import { MachinePanel } from "./MachinePanel";
-import { TeachPanel } from "./TeachPanel";
+import { RunLivePanel } from "./RunLivePanel";
+import { type TeachOpenRequest, TeachPanel } from "./TeachPanel";
 import { UpdateBanner } from "./UpdateBanner";
 import { useCoworkChat } from "./useCoworkChat";
 
@@ -35,6 +37,9 @@ const ASIDE_TABS = [
   { id: "inbox", label: "Hộp việc" },
   { id: "machine", label: "Máy này" },
   { id: "teach", label: "Dạy việc" },
+  // Shown only while a shift is being watched (R-16): opened from a run card or
+  // a waiting job, never an empty tab.
+  { id: "run", label: "Lượt chạy" },
 ] as const;
 
 type AsideTab = (typeof ASIDE_TABS)[number]["id"];
@@ -109,6 +114,11 @@ export function CoworkApp() {
   // link that arrives while another tab is open still reaches "Máy này".
   const [recordRequest, setRecordRequest] = useState<RecordRequest | null>(null);
   const [linkError, setLinkError] = useState("");
+  // R-1: a `rai-cowork://teach?id=…` link opens that teach session by id.
+  const [teachOpen, setTeachOpen] = useState<TeachOpenRequest | null>(null);
+  // R-16: the shift watched live in the "Lượt chạy" tab.
+  const [liveRunId, setLiveRunId] = useState<string | null>(null);
+  const openRun = useCallback((runId: string) => { setLiveRunId(runId); setAside("run"); }, []);
 
   useEffect(() => {
     if (!desktop) return;
@@ -125,6 +135,25 @@ export function CoworkApp() {
     const pending = onRecordRequest(take);
     // The link that launched the app arrived before this listener existed.
     void recordRequestTake().then(take).catch(() => {});
+    return () => {
+      void pending.then((off) => off());
+    };
+  }, [desktop]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    const take = (payload: unknown) => {
+      const link = readTeachOpen(payload);
+      if (link && "sessionId" in link) {
+        setTeachOpen((prev) => ({ sessionId: link.sessionId, nonce: (prev?.nonce ?? 0) + 1 }));
+        setLinkError("");
+        setAside("teach");
+      } else if (link) {
+        setLinkError("Liên kết mở phiên dạy việc từ Portal không hợp lệ. Mở lại phiên trên Portal rồi bấm “Mở trên Cowork”.");
+      }
+    };
+    const pending = onTeachOpen(take);
+    void teachOpenTake().then(take).catch(() => {});
     return () => {
       void pending.then((off) => off());
     };
@@ -175,11 +204,12 @@ export function CoworkApp() {
           <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />
         ) : (
           <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <ChatPanel chat={chat} onReview={(id) => void transport.review(id).catch((e: unknown) => setAuthError(String(e)))} />
+            <ChatPanel chat={chat} onReview={(id) => void transport.review(id).catch((e: unknown) => setAuthError(String(e)))}
+              onOpenRun={desktop ? openRun : undefined} />
             <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto">
               {desktop && (
                 <nav aria-label="Bảng bên" className="flex gap-1 rounded-xl border border-line bg-card-2 p-1">
-                  {ASIDE_TABS.map((tab) => (
+                  {ASIDE_TABS.filter((tab) => tab.id !== "run" || liveRunId).map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
@@ -201,9 +231,12 @@ export function CoworkApp() {
                     onDecided={(row) => chat.resumeRun(row.run_id)} />
                 )}
                 {aside === "machine" && (
-                  <MachinePanel request={recordRequest} onRequestDone={() => setRecordRequest(null)} />
+                  <MachinePanel request={recordRequest} onRequestDone={() => setRecordRequest(null)} onOpenRun={openRun} />
                 )}
-                {aside === "teach" && <TeachPanel />}
+                {aside === "teach" && <TeachPanel openRequest={teachOpen} />}
+                {aside === "run" && liveRunId && (
+                  <RunLivePanel runId={liveRunId} onClose={() => { setLiveRunId(null); setAside("inbox"); }} />
+                )}
               </div>
             </aside>
           </div>

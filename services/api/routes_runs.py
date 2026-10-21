@@ -139,6 +139,7 @@ async def start_run(
     start_service.assert_workflow_runnable(_defn, req.workflow_id)
 
     start_service.assert_input_date_ranges(req.inputs or {}, req.workflow_id)
+    start_service.assert_recording_params(store, _defn, req.inputs, _tid)
     start_service.assert_input_object_keys_in_tenant(req.inputs or {}, _tid)
 
     from ..runtime.session_vault import SessionVault

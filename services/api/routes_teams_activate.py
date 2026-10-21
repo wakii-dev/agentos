@@ -95,6 +95,19 @@ class ActivateBody(BaseModel):
     # R-4 (Issue 4): run mode — 'auto' runs on the parsed schedule; 'manual' is
     # run-on-demand only (no schedule required, no Temporal schedule registered).
     schedule_mode: Literal["auto", "manual"] = "auto"
+    # B-2: IANA zone of the schedule (e.g. "Asia/Ho_Chi_Minh"); empty = the tenant's
+    # zone. An explicit zone drives next_run, workflow_schedules.timezone and Temporal.
+    timezone: str = ""
+
+
+def _is_iana_zone(name: str) -> bool:
+    """True when ``name`` is a zone ``zoneinfo`` can load (IANA key, e.g. ``UTC``)."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: a directory key ("America")
+        return False
+    return True
 
 
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID", "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
@@ -114,11 +127,15 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
         field_errors["schedule"] = "required"
     if not body.workflow_name.strip():
         field_errors["workflow_name"] = "required"
+    if body.timezone.strip() and not _is_iana_zone(body.timezone.strip()):
+        field_errors["timezone"] = "invalid"
     if field_errors:
         issues = [ValidationIssue(
-            code="REQUIRED_FIELD", detail="Trường này là bắt buộc.", pointer=f"/{field}",
+            code="REQUIRED_FIELD" if why == "required" else "INVALID_FIELD",
+            detail="Trường này là bắt buộc." if why == "required" else "Giá trị không hợp lệ.",
+            pointer=f"/{field}",
             location={"scope": "team_creation", "phase": "activate", "resource_id": session_id, "field": field},
-        ) for field in field_errors]
+        ) for field, why in field_errors.items()]
         raise workflow_problem(
             "VALIDATION_ERROR", detail="Thông tin kích hoạt chưa đầy đủ.",
             detail_en="Activation information is incomplete.",
@@ -231,7 +248,7 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
         workflow_name=body.workflow_name.strip(),
         created_by=p.username,
         authorization_grants={"datasets.raw_read": dataset_grant} if dataset_grant else {},
-        schedule_mode=body.schedule_mode,
+        schedule_mode=body.schedule_mode, schedule_timezone=body.timezone.strip(),
         store=_app_store,
         # The proposal the contract gate bound above (recordings resolved) — so the
         # published definition is the validated one, not the stored pre-binding snapshot.

@@ -8,10 +8,12 @@
 import {
   FREQ_LABELS, scheduleFieldsFromCron, type ScheduleFreq,
 } from "@/components/wizard/schedule";
+import { cronFromFields, fieldsFromCron, isValidCron } from "@/components/wizard/schedule/scheduleModel";
 import { STEP_PHASE } from "@/components/wizard/wizardResume";
+import { hydratedFormExtras } from "@/components/teach/teachFormDraft";
 import type { TeachDraft, TeachSamplePreview, TeachTrialVerdict } from "@/lib/teachApi";
 import type {
-  TeachBuildState, TeachFormState, TeachState, TeachTurn, WizardStep,
+  TeachBuildState, TeachFormPatch, TeachFormState, TeachState, TeachTurn, WizardStep,
 } from "@/components/teach/teachReducer";
 
 /** `phase` server ghi → bước biểu mẫu. Nghịch đảo của `STEP_PHASE` (không gõ lại). */
@@ -78,6 +80,13 @@ export function resumedStep(draft: TeachDraft): WizardStep {
  * lập: mode là enum luôn có mặt, freq/time chỉ có nghĩa khi đã lưu chuỗi lịch.
  */
 export function hydratedForm(draft: TeachDraft, state: TeachState): TeachFormState {
+  // Danh sách tham số / người nhận thêm / múi giờ: bền trước kích hoạt qua `form_draft` (INV-1).
+  const base = hydratedSchedule(draft, state);
+  const extras = hydratedFormExtras(draft, state);
+  return { ...base, ...extras, schedule: { ...base.schedule, timezone: extras.schedule.timezone } };
+}
+
+function hydratedSchedule(draft: TeachDraft, state: TeachState): TeachFormState {
   const form = state.form;
   // Chưa ai chốt bước ⇒ suy lại từ bản nháp MỚI NHẤT (không phải lần nạp đầu).
   const step = state.stepPinned ? form.step : resumedStep(draft);
@@ -96,7 +105,31 @@ export function hydratedForm(draft: TeachDraft, state: TeachState): TeachFormSta
   const scheduleTime = typeof saved.scheduleTime === "string" && /^\d{2}:\d{2}$/.test(saved.scheduleTime)
     ? saved.scheduleTime
     : fromCron.time;
-  return { ...form, step, name, scheduleMode, scheduleFreq, scheduleTime };
+  // Lịch đã lưu là cron 5 trường (R-12) ⇒ dùng nguyên; câu lời (wizard cũ) ⇒ dựng cron từ ô.
+  const cron = isValidCron(schedule) ? schedule.trim() : syncedScheduleForm(
+    { ...form, scheduleFreq, scheduleTime }, { scheduleFreq, scheduleTime },
+  ).schedule.cron;
+  return { ...form, step, name, scheduleMode, scheduleFreq, scheduleTime, schedule: { ...form.schedule, cron } };
+}
+
+/**
+ * Một lần sửa lịch giữ HAI cách nhìn của CÙNG lịch khớp nhau (một luật, ở reducer): biểu mẫu
+ * dự phòng sửa `scheduleFreq/Time` ⇒ cron dựng lại; bảng kích hoạt sửa `schedule` (cron) ⇒
+ * `scheduleFreq/Time` đọc ngược lại khi cron là dạng đơn giản (ngày/tuần/tháng). Lũy kế
+ * (`mtd`/`wtd`) chạy mỗi ngày ⇒ cron mỗi ngày.
+ */
+export function syncedScheduleForm(form: TeachFormState, patch: TeachFormPatch): TeachFormState {
+  const next = { ...form, ...patch };
+  if (patch.schedule) {
+    const fields = fieldsFromCron(patch.schedule.cron);
+    if (fields.kind === "custom") return next;
+    return { ...next, scheduleFreq: fields.kind, scheduleTime: fields.time };
+  }
+  if (!("scheduleFreq" in patch) && !("scheduleTime" in patch)) return next;
+  const kind = next.scheduleFreq === "weekly" || next.scheduleFreq === "monthly" ? next.scheduleFreq : "daily";
+  const current = fieldsFromCron(form.schedule.cron);
+  const cron = cronFromFields({ kind, time: next.scheduleTime, weekday: current.weekday, day: current.day });
+  return { ...next, schedule: { ...form.schedule, cron } };
 }
 
 /**

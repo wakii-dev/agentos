@@ -26,6 +26,7 @@ from services.runtime.ai.spec_inputs import (
     resolve_pending_recording_ops,
     strip_recording_fetch_step_inputs,
 )
+from services.runtime.run_param_check import recording_steps_loader as _recording_steps_loader
 from services.runtime.text_utils import slugify_vi
 
 from ._dataset_read_access import stamp_raw_dataset_grant
@@ -163,34 +164,6 @@ def _workflow_definition(result: dict) -> dict:
             return {}
         return parsed if isinstance(parsed, dict) else {}
     return raw if isinstance(raw, dict) else {}
-
-
-def _recording_steps_loader(store, tenant_id: str):
-    """Tenant-scoped ``(recording_id, skill_id) -> {recorded_steps, dynamic_param_config}``
-    loader for ``enrich_inputs_with_recording_params`` (a typed v2 schema drives the run
-    form, R-5). None on any miss (pending/absent, cross-tenant, malformed): enrichment
-    fail-opens, the replay still fail-closes on a genuinely missing value at run."""
-    def _load(recording_id, skill_id):
-        if not recording_id:
-            return None
-        with store._conn() as c:
-            row = store._fetchone(
-                c,
-                "SELECT recorded_steps, dynamic_param_config FROM skill_recordings "
-                "WHERE id=%s AND tenant_id=%s",
-                (recording_id, tenant_id),
-            )
-        if not row:
-            return None
-        out = dict(row)
-        for col in ("recorded_steps", "dynamic_param_config"):
-            if isinstance(out.get(col), str):
-                try:
-                    out[col] = json.loads(out[col])
-                except (json.JSONDecodeError, TypeError):
-                    return None
-        return out if isinstance(out.get("recorded_steps"), list) else None
-    return _load
 
 
 def _recording_bindings_for_session(session_id, tenant_id: str) -> dict[str, str]:

@@ -13,6 +13,7 @@ Gate order (unchanged):
   2. ``parse_definition``              → definition_json decode
   3. ``assert_workflow_runnable``      → RUN_NOT_RUNNABLE (no executable steps)
   4. ``assert_input_date_ranges``      → INVALID_DATE_RANGE
+     ``assert_recording_params``       → 422 param_invalid / param_missing (R-5)
      ``assert_input_object_keys_in_tenant`` → PERMISSION_DENIED (TD-0198)
   5. ``assert_sessions_live``          → SESSION_EXPIRED / SESSION_NOT_READY (typed
                                          keyed probe; owned by ``_run_session_gate``)
@@ -218,6 +219,22 @@ def assert_input_date_ranges(inputs: dict | None, workflow_id: str) -> None:
             step_task_en="Verify the date range is valid.",
             resource_id=workflow_id,
         )
+
+
+def assert_recording_params(store: Any, definition: dict, inputs: dict | None,
+                            tenant_id: str) -> None:
+    """R-5: typed recording parameters are checked HERE, before any run row, by the one
+    validator (``run_param_check``) ⇒ 422 ``CodedError`` (``param_invalid`` /
+    ``param_missing``, ``loc = ["body", "inputs", key]``)."""
+    from fastapi import HTTPException
+
+    from ..runtime.recording_params import ParamInvalid
+    from ..runtime.run_param_check import check_run_params, recording_steps_loader
+
+    try:
+        check_run_params(definition, inputs, recording_steps_loader(store, tenant_id))
+    except ParamInvalid as exc:
+        raise HTTPException(422, [exc.field_error()]) from exc
 
 
 def assert_input_object_keys_in_tenant(inputs: dict | None, tenant_id: str) -> None:

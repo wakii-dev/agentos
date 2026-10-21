@@ -143,6 +143,18 @@ export function TeachDraftPanel({
                     {" · "}{step.system.effectsLabel}
                   </p>
                 )}
+                {step.body && step.body.length > 0 && (
+                  // Thân bước lặp chạy BÊN TRONG map (S2-H) — không phải một bước cấp trên riêng.
+                  <ol className="mt-2 flex flex-col gap-1 border-l-2 border-line pl-3" aria-label={`Bước bên trong “${step.name}”`}>
+                    {step.body.map((inner) => (
+                      <li key={inner.id} className="text-xs leading-5 text-ink" data-testid="map-body-step">
+                        <span className="font-medium">{inner.name || "Bước chưa đặt tên"}</span>
+                        <span className="text-muted"> · {inner.kindLabel}</span>
+                        {inner.mission && <span className="block text-muted">{inner.mission}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </li>
             ))}
           </ol>

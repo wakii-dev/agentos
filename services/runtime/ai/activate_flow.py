@@ -231,7 +231,7 @@ def activate_workflow(
     workflow_name: str = "",
     tenant_id: str = "",
     created_by: str = "",
-    authorization_grants: dict | None = None,
+    authorization_grants: dict | None = None, schedule_timezone: str = "",
     schedule_mode: str = "auto", store=None, team_proposal: dict | None = None,
 ) -> dict:
     """Activate a workflow from a team creation session.
@@ -266,8 +266,8 @@ def activate_workflow(
     # much later, right before the Temporal call) so the SAME zone drives both the
     # next_run display value below AND the Temporal ScheduleSpec/DB row further
     # down — a single source of truth instead of two independent resolutions that
-    # could silently diverge.
-    schedule_tz = _resolve_schedule_tz(None if is_manual else sched.get("timezone"), tenant_id)
+    # could silently diverge. An explicit ``schedule_timezone`` (B-2) wins outright.
+    schedule_tz = schedule_timezone or _resolve_schedule_tz(None if is_manual else sched.get("timezone"), tenant_id)
 
     # 2. department_scope is optional (spec R-02 requires only schedule; the FE
     # treats it as optional alongside notify_on/supervisor). Empty = no

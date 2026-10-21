@@ -158,7 +158,9 @@ def test_a_steps_read_write_effect_is_part_of_the_r13_fingerprint(pg_store):
 @pytest.mark.parametrize(("marks", "expected"), [
     ({5: "write"}, "write"),
     ("all_read", "read"),
-    ({}, None),  # unclassified steps ⇒ NULL ⇒ write (fail-closed), never the parent's
+    # TD-0932 (S2-H): no step carries its own mark ⇒ the stored class is kept — deleting
+    # or reordering steps is not a reclassification (was: NULL, i.e. tightened to write).
+    ({}, "read"),
 ])
 def test_a_save_stores_the_steps_class_as_the_recording_effect(client, pg_store, marks,
                                                                 expected):

@@ -50,6 +50,7 @@ from .injection_defense import sanitize_input
 from .llm_service import LLMService, LLMUnavailableError
 from ._chat_worker_prompt import build_system_prompt
 from .platform_context import _SOURCE_ERRORS, CHAT_TOOLS
+from .teach_rule_tool import RULE_TOOLS
 from .redactor import TokenMap
 
 logger = logging.getLogger("agentos.runtime.ai.chat_worker")
@@ -212,7 +213,7 @@ def _agentic_turn(
     # teams-unified-flow (R-11): the persistent chat assistant always exposes
     # build_team (compose + orchestrate) so it can stand up the proposed team live
     # on the canvas after interviewing — no entry-mode gate.
-    tools = list(CHAT_TOOLS) + [REFINE_ANALYSIS_TOOL, BUILD_TEAM_TOOL]
+    tools = list(CHAT_TOOLS) + [REFINE_ANALYSIS_TOOL, BUILD_TEAM_TOOL, *RULE_TOOLS]
     reply_parts: list[str] = []
     clarifying_questions: list[str] = []
     suggested_replies: list[str] = []

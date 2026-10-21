@@ -53,6 +53,13 @@ logger = logging.getLogger("agentos.runtime.ai._mcp_compose")
 DEFAULT_WRITE_GATE = {"role": "quản lý",
                       "required_action": "duyệt trước khi ghi vào hệ thống"}
 
+#: The notify step's spec (spec teach-recorded-workflow-e2e R-2 / R-15, D-12): sent over
+#: FPT Chat to the run owner. Recipients are DATA (``notify_recipients``, owner by
+#: default + extras the person adds on the activation card); ``"owner"`` here only states
+#: the default the ``notify_send`` executor applies. A notify node never ships without
+#: it (a spec-less ``notify_0`` was TD-0662's noop).
+NOTIFY_CONFIG = {"channel": "fptchat", "recipients": ["owner"]}
+
 
 @dataclass
 class McpPart:
@@ -210,10 +217,11 @@ def compose_tail(
     notify_id = "notify_0"
     notify_name = resolve_persona("notify")
     cards.append({"id": notify_id, "name": notify_name, "skill_type": "notify",
-                  "mission": "Gửi thông báo kết quả cho các bên liên quan.",
-                  "config_draft": {}, "is_new_type": False})
+                  "mission": "Gửi tóm tắt kết quả qua FPT Chat cho người chạy quy trình.",
+                  "config_draft": dict(NOTIFY_CONFIG), "is_new_type": False})
     nodes.append({"id": notify_id, "type": "notify",
-                  "data": {"label": notify_name, "desc": "Thông báo"}})
+                  "data": {"label": notify_name, "desc": "Thông báo qua FPT Chat",
+                           "config": dict(NOTIFY_CONFIG)}})
     link(notify_id)
     return cards, nodes, edges
 
@@ -235,6 +243,6 @@ def mcp_card_config(spec: Mapping[str, Any]) -> dict[str, str]:
 
 
 __all__ = [
-    "DEFAULT_WRITE_GATE", "McpPart", "build_mcp_read_skill", "build_mcp_write_skill",
+    "DEFAULT_WRITE_GATE", "McpPart", "NOTIFY_CONFIG", "build_mcp_read_skill", "build_mcp_write_skill",
     "compose_mcp_part", "compose_tail", "has_mcp_refs", "is_mcp_source", "mcp_card_config",
 ]

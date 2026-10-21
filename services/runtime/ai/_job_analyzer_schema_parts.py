@@ -81,6 +81,48 @@ DATA_SOURCE_ITEM_SCHEMA: dict[str, Any] = {
                 "website, different fixed_params) share one recording_group."
             ),
         },
+        # device_recording only (spec teach-recorded-workflow-e2e R-2 / R-7): the SAME
+        # download repeated once per item ⇒ ONE map step over a list that is data
+        # (``_device_map``) — never one source per item.
+        "iterate": {
+            "type": "object",
+            "required": ["key", "values"],
+            "properties": {
+                "key": {"type": "string", "description": "The form field that changes per item."},
+                "label": {"type": "string", "description": "What one item is, e.g. Chi nhánh."},
+                "values": {
+                    "type": "array", "maxItems": 50,
+                    "items": {"type": "object", "required": ["value"], "properties": {
+                        "label": {"type": "string"}, "value": {"type": "string"}}},
+                },
+            },
+            "description": (
+                "device_recording only: the user does the SAME thing on the same website "
+                "once for each of several items (accounts, branches, warehouses…), each "
+                "with its own login. Give the changing field and the items the user named. "
+                "Use this instead of one source per item."
+            ),
+        },
+        "params": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["key", "label", "type"],
+                "properties": {
+                    "key": {"type": "string"},
+                    "label": {"type": "string"},
+                    "type": {"type": "string", "enum": [
+                        "text", "number", "integer", "date", "datetime", "boolean"]},
+                    "format": {"type": "string", "description": "e.g. dd/MM/yyyy"},
+                    "range": {"type": "string", "enum": ["start", "end"],
+                              "description": "The start / end of a period (from–to dates)."},
+                },
+            },
+            "description": (
+                "device_recording only: values typed into the recorded form that change "
+                "from run to run (e.g. a from–to date range). Omit fixed values."
+            ),
+        },
         **OUTPUT_INTENT_PROPERTIES,
         "description": {"type": "string"},
     },

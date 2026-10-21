@@ -3,7 +3,7 @@
  * lưu tham số (spec tax-reconciliation-onboarding R-4). Đỏ khi gỡ dispatch
  * `DEVICE_RECORDINGS_LOADED` hoặc đổi body của attach / fetch-source.
  */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode } from "react";
@@ -11,6 +11,7 @@ import { useTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
 import { initialTeachState } from "@/components/teach/teachReducer";
 import { deviceStepApi } from "@/lib/deviceStepApi";
 import { ApiError } from "@/lib/http";
+import { deviceTestReplayApi } from "@/lib/deviceTestReplayApi";
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -18,6 +19,26 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("useTeachDeviceSteps", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(deviceTestReplayApi, "listForSession").mockResolvedValue([]);
+  });
+
+  it("R-6: mở phiên ⇒ đọc lần chạy thử mới nhất của mỗi bước từ server (seq lúc hỏi), vào reducer", async () => {
+    vi.spyOn(deviceStepApi, "listSessionRecordings").mockResolvedValue([]);
+    const list = vi.spyOn(deviceTestReplayApi, "listForSession").mockResolvedValue([{
+      test_replay_id: "etr_7", teach_session_id: "ts_1", step_key: "a", recording_id: "rec_1",
+      recording_version: 1, param_schema_hash: "h", verdict: "fail", stale: false, created_at: "x",
+    }]);
+    const dispatch = vi.fn();
+    const state = { ...initialTeachState, sync: { ...initialTeachState.sync, lastSeq: 12 } };
+    renderHook(() => useTeachDeviceSteps({ sessionId: "ts_1", state, dispatch, refreshDraft: vi.fn() }), { wrapper });
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
+      type: "DEVICE_TESTS_LOADED", seq: 12, items: [{ stepKey: "a", testReplayId: "etr_7", verdict: "fail" }],
+    }));
+    expect(list).toHaveBeenCalledWith("ts_1");
+  });
+
   it("nạp bản ghi của phiên vào reducer; gắn + lưu tham số đi qua cổng có sẵn", async () => {
     const rows = [{ step_key: "a", recording_id: "rec_1", recorded_here: true, step_count: 3 }];
     vi.spyOn(deviceStepApi, "listSessionRecordings").mockResolvedValue(rows);
@@ -40,7 +61,7 @@ describe("useTeachDeviceSteps", () => {
 
     act(() => result.current.saveParams(
       { stepKey: "a", skillId: "sk", opId: "op", name: "", fixedParams: {}, targetUrl: "", recording: null,
-        submitsForm: false },
+        submitsForm: false, mapStepId: null, proposedEffect: null },
       { code: "1" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith("ts_1", "sk", "op", { code: "1" }));
   });
@@ -65,5 +86,48 @@ describe("useTeachDeviceSteps", () => {
       recordingId: "rec_1", message: "Bản ghi đã đóng băng — ghi lại hoặc sửa để tạo bản nháp mới.",
     }));
     expect(setEffect).toHaveBeenLastCalledWith("rec_1", "read");
+  });
+
+  it("R-6: Chạy thử bước này gửi job thử (không phải lượt chạy) rồi ghi con trỏ vào reducer", async () => {
+    vi.spyOn(deviceStepApi, "listSessionRecordings").mockResolvedValue([]);
+    const create = vi.spyOn(deviceTestReplayApi, "create").mockResolvedValue({
+      test_replay_id: "etr_9", teach_session_id: "ts_1", step_key: "a", recording_id: "rec_1",
+      recording_version: 1, param_schema_hash: "h", verdict: "pending", stale: false, created_at: "x",
+    });
+    const dispatch = vi.fn();
+    const state = { ...initialTeachState, sync: { ...initialTeachState.sync, lastSeq: 41 } };
+    const { result } = renderHook(() => useTeachDeviceSteps({
+      sessionId: "ts_1", state, dispatch, refreshDraft: vi.fn(),
+    }), { wrapper });
+    const step = {
+      stepKey: "a", skillId: "sk", opId: "op", name: "Tải", fixedParams: {}, targetUrl: "", submitsForm: false,
+      mapStepId: "map_0", proposedEffect: null, recording: { step_key: "a", recording_id: "rec_1", recorded_here: true, step_count: 3 },
+    };
+    act(() => result.current.runTest(step, { branch: "HN" }));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
+      type: "DEVICE_TEST_SEEN", stepKey: "a", testReplayId: "etr_9", verdict: "pending", seq: 41, live: true,
+    }));
+    expect(dispatch).toHaveBeenCalledWith({ type: "DEVICE_TEST_STARTED", stepKey: "a" });
+    expect(create).toHaveBeenCalledWith({
+      teach_session_id: "ts_1", step_key: "a", recording_id: "rec_1", sample: { branch: "HN" },
+    });
+  });
+
+  it("R-6: máy chưa sẵn sàng ⇒ lỗi gắn với bước, không im lặng", async () => {
+    vi.spyOn(deviceStepApi, "listSessionRecordings").mockResolvedValue([]);
+    vi.spyOn(deviceTestReplayApi, "create").mockRejectedValue(
+      new ApiError(409, "Conflict", JSON.stringify({ detail: "device_offline" })));
+    const dispatch = vi.fn();
+    const { result } = renderHook(() => useTeachDeviceSteps({
+      sessionId: "ts_1", state: initialTeachState, dispatch, refreshDraft: vi.fn(),
+    }), { wrapper });
+    const step = {
+      stepKey: "a", skillId: "sk", opId: "op", name: "", fixedParams: {}, targetUrl: "", submitsForm: false,
+      mapStepId: null, proposedEffect: null, recording: { step_key: "a", recording_id: "rec_1", recorded_here: true, step_count: 3 },
+    };
+    act(() => result.current.runTest(step, {}));
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith({
+      type: "DEVICE_TEST_FAILED", stepKey: "a", message: "device_offline",
+    }));
   });
 });

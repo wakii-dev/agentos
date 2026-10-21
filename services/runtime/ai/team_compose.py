@@ -33,9 +33,10 @@ from typing import Any
 from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
+from ._compose_sources import compose_source_branches
 from ._device_source import device_card_config, order_for_fan_in
 from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source, mcp_card_config
-from ._source_adapter import build_source_skill, recording_id_of, source_descriptor
+from ._source_adapter import recording_id_of
 from ._synth_params import (
     ordered_union,
     columns_after_op,
@@ -262,10 +263,13 @@ def _deliverables(analysis: dict[str, Any], *, extraction: bool = False) -> list
     return [{"name": "Báo cáo", "format": "xlsx", "description": "Báo cáo kết quả."}]
 
 
-def _card_from_spec(spec: dict[str, Any], *, sources: list[str] | None = None) -> dict[str, Any]:
+def _card_from_spec(spec: dict[str, Any], *, sources: list[str] | None = None,
+                    extra: dict[str, Any] | None = None) -> dict[str, Any]:
     """A team_proposal skill CARD from a built skill_spec (id/name/skill_type/mission +
-    embedded spec + config_draft carrying a recording_id when the spec has one)."""
-    config_draft: dict[str, Any] = {**device_card_config(spec), **mcp_card_config(spec)}
+    embedded spec + config_draft carrying a recording_id when the spec has one, plus the
+    branch's proposals — map list, typed parameters — when it has any)."""
+    config_draft: dict[str, Any] = {**device_card_config(spec), **mcp_card_config(spec),
+                                    **(extra or {})}
     rid = recording_id_of(spec)
     if rid:
         config_draft["recording_id"] = rid
@@ -285,36 +289,6 @@ def _card_from_spec(spec: dict[str, Any], *, sources: list[str] | None = None) -
     if sources:
         card["sources"] = list(sources)
     return card
-
-
-def _headers_by_output_ref(
-    source_specs: list[dict[str, Any]], samples: list[Any] | None,
-) -> dict[str, list[str]]:
-    """``{source output ref: that source's real header}`` via the ONE file↔source binder.
-
-    AD-5: the uploaded files are keyed by the Portal's slot id, the sources by their
-    business name — ``sample_source_binding.bind_upload_inputs`` is the single place that
-    pairs them (by evidence, never by position). A source with no bound file simply has
-    no entry, and param synthesis falls back to its prose hints for that branch."""
-    if not samples:
-        return {}
-    from .sample_source_binding import bind_upload_inputs
-
-    bound = bind_upload_inputs(source_specs, samples)
-    if not bound:
-        return {}
-    out: dict[str, list[str]] = {}
-    for spec in source_specs:
-        outputs = spec.get("outputs") or []
-        if not outputs or not isinstance(outputs[0], dict):
-            continue
-        ref = str(outputs[0].get("name") or "")
-        for decl in spec.get("inputs") or []:
-            sample = bound.get(str((decl or {}).get("name") or "")) if isinstance(decl, dict) else None
-            if ref and sample is not None:
-                out[ref] = list(sample.columns)
-                break
-    return out
 
 
 def compose_team_from_analysis(
@@ -348,20 +322,11 @@ def compose_team_from_analysis(
     if mcp.issues:
         return {"ok": False, "issues": mcp.issues}
     sources = [ds for ds in order_for_fan_in(_input_sources(analysis)) if not is_mcp_source(ds)]
-    # ── 1. SOURCE skills (intake source factories — role-named, fetch/upload/api ops). ──
-    source_specs: list[dict] = []
-    source_nodes: list[dict] = []
-    source_outputs: list[tuple[str, str]] = []       # (output ref name, node id)
-    source_binding: dict[str, str] = {}              # node id → original data_source name
-    for i, ds in enumerate(sources):
-        if not isinstance(ds, dict):
-            continue
-        spec, node = build_source_skill(i, source_descriptor(ds))
-        source_specs.append(spec)
-        source_nodes.append(node)
-        out_name = spec["outputs"][0]["name"]
-        source_outputs.append((out_name, node["id"]))
-        source_binding[node["id"]] = str(ds.get("name") or "")
+    # ── 1. SOURCE branches: a source skill (or a device download per item: body + map +
+    #    merge), then that source's own preparation ops (``applies_to``) — R-2 / R-9. ──
+    br, chain_analysis = compose_source_branches(sources, analysis, samples)
+    source_specs, source_nodes = br.source_specs, br.source_nodes
+    source_outputs, source_binding = br.outputs, br.binding
 
     if not source_outputs and not mcp.present:
         return {"ok": False, "issues": [
@@ -374,8 +339,8 @@ def compose_team_from_analysis(
     #    chain-coherence/fan-in normalization lives in work_chain; here we just iterate
     #    ``chain.ops`` → ``op_to_skill``. ──
     chain_specs, chain_nodes, chain_edges, terminal_output, terminal_node = _build_op_chain(
-        analysis, analysis_to_chain(analysis, n_sources=len(source_outputs)), source_outputs,
-        _headers_by_output_ref(source_specs, samples),
+        chain_analysis, analysis_to_chain(chain_analysis, n_sources=len(source_outputs)),
+        source_outputs, br.headers,
     ) if source_outputs else ([], [], [], None, None)
 
     report_specs: list[dict] = []
@@ -402,7 +367,8 @@ def compose_team_from_analysis(
     )
 
     # ── 5. Assemble graph + specs, then GATE on runnability (build_workflow_definition). ──
-    skill_specs = source_specs + mcp.read_specs + chain_specs + report_specs + mcp.write_specs
+    skill_specs = (source_specs + mcp.read_specs + br.extra_specs + chain_specs + report_specs
+                   + mcp.write_specs)
     # teams-wizard-coherence P6a: give every skill a UNIQUE PERSONAL display name
     # ("An Hải", deterministic + stable via the ONE naming SoT) — overriding the role-title
     # placeholder op_to_skill set — then sync the graph node labels so the Đề xuất card
@@ -410,8 +376,8 @@ def compose_team_from_analysis(
     # personal name. The role/Tổ stays each skill's ``skill_type`` (the FE maps it → Tổ
     # badge); governance gate nodes carry no spec → keep their role label (skipped by sync).
     assign_team_display_names(skill_specs)
-    nodes = (source_nodes + mcp.read_nodes + chain_nodes + report_nodes + mcp.write_nodes
-             + gate_nodes)
+    nodes = (source_nodes + mcp.read_nodes + br.extra_nodes + chain_nodes + report_nodes
+             + mcp.write_nodes + gate_nodes)
     apply_names_to_nodes(nodes, skill_specs)
     # Stamp each edge with the ``e_{source}_{target}`` id the FE renderer + the
     # directive_engine (graph-op edits) + the graph-ops route expect — the SAME edge
@@ -419,7 +385,7 @@ def compose_team_from_analysis(
     # id-bearing edges ONCE and use them for both the runnability gate and current_graph.
     edges = [
         {"id": f"e_{e['source']}_{e['target']}", "source": e["source"], "target": e["target"]}
-        for e in (chain_edges + report_edges + gate_edges)
+        for e in (br.edges + chain_edges + report_edges + gate_edges)
     ]
 
     workflow_id = slugify(name or "classic_workflow", fallback="classic_workflow")
@@ -441,16 +407,18 @@ def compose_team_from_analysis(
     for node in source_nodes:
         nid = node["id"]
         bound = source_binding.get(nid)
-        skill_cards.append(_card_from_spec(spec_by_id[nid], sources=[bound] if bound else None))
+        skill_cards.append(_card_from_spec(spec_by_id[nid], sources=[bound] if bound else None,
+                                           extra=br.card_extra.get(nid)))
     for spec in mcp.read_specs:
         bound = mcp.read_sources.get(spec["skill_id"])
         skill_cards.append(_card_from_spec(spec, sources=[bound] if bound else None))
+    skill_cards.extend(_card_from_spec(spec) for spec in br.extra_specs)
     for spec in chain_specs:
         # bind a reconcile card to the two sources it compares (Đặc tả editing aid).
         srcs = None
         op0 = (spec.get("operations") or [{}])[0]
         if op0.get("kind") == "reconcile":
-            srcs = [source_binding.get(n) for _, n in source_outputs[:2] if source_binding.get(n)]
+            srcs = [n for n in br.output_names[:2] if n]
         skill_cards.append(_card_from_spec(spec, sources=srcs or None))
     for spec in report_specs:
         skill_cards.append(_card_from_spec(spec))

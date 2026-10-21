@@ -22,6 +22,8 @@ from ._teams_helpers import (
     _get_store,
     _require_session,
 )
+from ._teach_activation_extras import TYPED_KEYS as TYPED_FORM_KEYS
+from ._teach_activation_extras import FormDraftInvalid, merge_form_draft
 from .teams_draft_read_helpers import compute_skill_input_columns, uploaded_samples_projection
 from .routes_teams_draft_delete import delete_router
 from .routes_teach_events import bind_teach_door
@@ -334,7 +336,10 @@ _ALLOWED_PHASES = {"recruit", "propose", "orchestrate", "trial", "activate"}
 # (fail-safe — a stray client key never lands in the session blob). ``scheduleMode``
 # is the step-5 run-mode enum ('auto'|'manual'); it MUST round-trip so a manual
 # selection survives resume (without it the FE hydrates back to the default 'auto').
-_FORM_DRAFT_KEYS = {"schedule", "scheduleMode", "departments", "notifyOn", "supervisor", "workflow_name"}
+# B-4 (INV-1): ``timezone`` / ``paramSets`` / ``notifyExtras`` are typed BEFORE activation
+# and persisted by the activation door (``_teach_activation_extras``).
+_FORM_DRAFT_KEYS = {"schedule", "scheduleMode", "departments", "notifyOn", "supervisor",
+                    "workflow_name", *TYPED_FORM_KEYS}
 # scheduleMode is a short enum stored inside the JSONB blob (not bound into a typed
 # column) — defensively clamp it to the allowed set so a bad client value can't poison
 # the resume hydration; an out-of-range value is dropped rather than persisted.
@@ -346,7 +351,7 @@ async def patch_draft_meta(session_id: str, body: DraftMetaBody, p: Principal = 
     """R-04: update name and/or current phase as the user progresses."""
     tenant_id = _get_tenant_id(p)
     store = _get_store()
-    _require_session(session_id, tenant_id, store, actor=p.username)
+    sess = _require_session(session_id, tenant_id, store, actor=p.username)
     updates: dict = {}
     if body.name is not None:
         name = body.name.strip()
@@ -358,13 +363,19 @@ async def patch_draft_meta(session_id: str, body: DraftMetaBody, p: Principal = 
             raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"phase": "invalid"}})
         updates["phase"] = body.phase
     if body.form_draft is not None:
-        # Whitelist keys — never persist arbitrary client-supplied keys into the blob.
-        draft = {k: v for k, v in body.form_draft.items() if k in _FORM_DRAFT_KEYS}
-        # Defensively clamp the run-mode enum: drop an out-of-range value instead of
-        # persisting it (a bad value would otherwise corrupt resume hydration).
-        if "scheduleMode" in draft and draft["scheduleMode"] not in _SCHEDULE_MODE_VALUES:
-            draft.pop("scheduleMode")
-        updates["form_draft"] = draft
+        # SHALLOW MERGE over the stored draft (sent key replaces, null removes, absent
+        # kept — two surfaces write different keys); whitelisted keys only, typed keys
+        # validated fail-loud. An out-of-range run mode is dropped from the patch (kept
+        # as stored) rather than persisted — it would corrupt resume hydration.
+        patch = dict(body.form_draft)
+        if patch.get("scheduleMode") not in (None, *_SCHEDULE_MODE_VALUES):
+            patch.pop("scheduleMode")
+        try:
+            updates["form_draft"] = merge_form_draft(sess.get("form_draft"), patch,
+                                                     _FORM_DRAFT_KEYS)
+        except FormDraftInvalid as exc:
+            raise HTTPException(422, {"error": "VALIDATION_ERROR",
+                                      "fields": {exc.key: "invalid"}}) from None
     if body.domain is not None:
         domain = body.domain.strip()
         if domain and domain not in _active_domain_slugs():

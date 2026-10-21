@@ -384,6 +384,10 @@ export const api = {
   previewScheduleDates(wfId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
     return call(`/v2/setup/workflows/${encodeURIComponent(wfId)}/schedule/preview-dates`, { method: "POST", body });
   },
+  /** Xem trước lịch KHI CHƯA có quy trình (bảng kích hoạt của Dạy việc) — cùng thân, cùng kết quả (B-2). */
+  previewScheduleDatesDraft(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return call(`/v2/setup/schedule/preview-dates`, { method: "POST", body });
+  },
 
   // ── Tạo mới (C — OQ-7): entry from-requirement + refine ─────────────────────
   fromRequirement(form: FormData): Promise<Record<string, unknown>> {

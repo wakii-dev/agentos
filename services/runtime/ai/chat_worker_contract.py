@@ -81,6 +81,7 @@ TOOL_SUMMARY_VI: dict[str, str] = {
     "apply_requirement_change": "Đồng bộ yêu cầu và công thức thực thi",
     "submit_refined_analysis": "Cập nhật phân tích nghiệp vụ",
     "build_team": "Dựng đội AI từ phân tích nghiệp vụ",
+    "check_rule": "Kiểm và chạy khô quy tắc trên file mẫu",
 }
 
 @dataclass

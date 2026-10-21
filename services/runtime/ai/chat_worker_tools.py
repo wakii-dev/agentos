@@ -32,6 +32,7 @@ from .chat_requirement_change import (
 )
 from .chat_turn_redaction import TurnRedaction
 from .platform_context import _SOURCE_ERRORS, TOOL_EXECUTORS
+from .teach_rule_tool import RULE_TOOL_EXECUTORS
 
 logger = logging.getLogger("agentos.runtime.ai.chat_worker")
 
@@ -51,7 +52,7 @@ REQUIRED_ANALYSIS_KEYS: tuple[str, ...] = tuple(
 # content, and the SHARED map keeps it coherent — a user mentioning the same
 # name gets the IDENTICAL sentinel, skill_id stays raw for operations, and
 # stream_unredact restores names in the visible reply.
-PII_BEARING_TOOLS = frozenset({"get_current_draft"})
+PII_BEARING_TOOLS = frozenset({"get_current_draft", "check_rule"})  # check_rule: sample rows
 
 def _queue_receipt(state: TurnState, receipt: Any) -> dict[str, Any]:
     """DRY: append a committed mutation receipt + queue one canonical draft_updated."""
@@ -467,7 +468,7 @@ def execute_tool(
                 result, red, session_id=session_id, tenant_id=tenant_id)
         return result, is_error
 
-    executor = TOOL_EXECUTORS.get(name)
+    executor = TOOL_EXECUTORS.get(name) or RULE_TOOL_EXECUTORS.get(name)
     if executor is None or name == "ask_user":
         # ask_user is intercepted BEFORE dispatch — reaching here means the
         # model invented a tool; tell it so instead of crashing the turn.

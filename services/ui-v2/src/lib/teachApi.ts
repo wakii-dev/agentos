@@ -28,7 +28,7 @@
  * handoff).
  */
 import { api } from "@/lib/api";
-import { call } from "@/lib/http";
+import { ApiError, call } from "@/lib/http";
 import { streamSse } from "@/lib/sse";
 import type {
   DescribeColumn, DeriveResponse, OutputConfig, SampleColumnsData, WorkflowPresentation,
@@ -67,6 +67,8 @@ export interface TeachMessage {
   ts?: string | null;
   phase?: string | null;
   turn_id?: string | null;
+  /** Thẻ chat đi kèm lượt (vd `run_result`) — chỉ có trên sự kiện `chat_turn` sống. */
+  card?: Record<string, unknown> | null;
 }
 
 /** Phần "hiểu việc" của bản nháp — nguồn của khung xem trước dữ liệu. */
@@ -93,6 +95,11 @@ export interface TeachSkillCard {
     step_key?: string; recording_id?: string; access_method?: string;
     /** Công cụ hệ thống của bước (mcp-enablement R-4): `mcp:<server>.<tool>` + đọc/ghi. */
     tool?: string; tool_effects?: "read" | "write";
+    /** Đề xuất "Loại thao tác" của bước máy (S2-H, TD-0931) — chỉ là gợi ý, người dạy bấm mới lưu. */
+    proposed_effect?: "read" | "write";
+    /** Thân bước lặp: id node map bọc nó + danh sách tham số đề xuất (`WorkflowParamSetPut` + `map_step_id`). */
+    map_step_id?: string;
+    param_set_proposal?: { map_step_id?: string; login_policy?: string; rows?: unknown[] };
   };
   /** Đặc tả nhúng — chỉ ĐỌC (bước máy, câu quy tắc); sửa đi qua cổng có kiểm. */
   skill_spec?: { skill_id?: string; operations?: TeachSpecOperation[] };
@@ -116,6 +123,8 @@ export interface TeachTrialRow {
   mode?: string;
   error?: string;
   duration_ms?: number;
+  /** Bước máy: bằng chứng = lần chạy thử PASS còn hiệu lực (`trial_device_evidence`, R-10). */
+  device_evidence?: { status?: string; test_replay_id?: string } | null;
 }
 
 /** Phán quyết chạy thử (`POST /teach/{id}/trial` → data). */
@@ -134,6 +143,10 @@ export interface TeachActivation {
   worker_id?: string;
   schedule_mode?: string;
   cron?: string | null;
+  /** Danh sách tham số cửa kích hoạt đã lưu: id node map → `param_set_id` (B-4). */
+  param_sets?: Record<string, string>;
+  /** Số người nhận thêm đã ghi (B-4). */
+  notify_extras?: number;
 }
 
 /**
@@ -155,6 +168,12 @@ export interface TeachFormDraft {
   scheduleMode?: string;
   scheduleFreq?: string;
   scheduleTime?: string;
+  /** Múi giờ IANA của lịch (R-12) — cửa kích hoạt dùng khi body không gửi. */
+  timezone?: string;
+  /** Danh sách tham số theo id node map (= `WorkflowParamSetPut`) — cửa kích hoạt lưu (R-7). */
+  paramSets?: Record<string, unknown>;
+  /** Người nhận FPT Chat thêm — cửa kích hoạt ghi vào mọi bước notify (R-15). */
+  notifyExtras?: string[];
 }
 
 /**
@@ -188,12 +207,19 @@ export interface TeachDraft {
    */
   uploaded_samples?: TeachUploadedSample[];
   team_proposal?: { skills?: TeachSkillCard[] } | null;
-  current_graph?: { nodes?: { id: string; type?: string }[] } | null;
+  /** Bước lặp (map) là node `type: "map"` với `data.body` = id thẻ bước máy được lặp. */
+  current_graph?: { nodes?: { id: string; type?: string; data?: { body?: string; label?: string } }[] } | null;
   chat_history?: TeachMessage[];
   trial_results?: TeachTrialRow[];
   trial_status?: Record<string, unknown>;
   activation?: TeachActivation | null;
   publish_gate_enabled?: boolean;
+  /** Quy tắc nói bằng lời mà hệ thống CHƯA biểu diễn được sau 3 lần hỏi lại (S2-H, `teach_rule_tool`). */
+  rule_gaps?: { key?: string; skill_id?: string; sentence?: string; reason?: string; status?: string }[];
+  /** Version lạc quan của bản nháp (D-13): ghi với version cũ ⇒ 409 `draft_version_stale`. */
+  draft_version?: number;
+  /** Seq sự kiện cuối mà bản nháp này đã phản ánh — điểm nối `GET /teach/{id}/events`. */
+  last_event_seq?: number;
   /**
    * Hai khoá dưới là state BỀN của biểu mẫu dự phòng (wizard bước 2→5). Chúng ở
    * đây — trên CHÍNH bản nháp của phiên — vì biểu mẫu và hội thoại là hai bề mặt
@@ -250,6 +276,11 @@ import { teachErrorMessage } from "@/lib/teachErrors";
 
 export { teachErrorMessage };
 
+/** Lỗi 409 vì bản nháp đã bị cửa kia ghi trước (`draft_version_stale`). */
+export function isDraftVersionStale(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 409 && error.body.includes("draft_version_stale");
+}
+
 // ── Client của phiên dạy ────────────────────────────────────────────────────
 
 export const teachApi = {
@@ -266,6 +297,17 @@ export const teachApi = {
     const sessionId = (envelope.session_id as string) || (envelope.id as string);
     if (!sessionId) throw new Error("phản hồi tạo phiên thiếu session_id");
     return sessionId;
+  },
+
+  /**
+   * Ghi bản nháp KÈM version đã đọc (D-13). Version cũ ⇒ server 409 `draft_version_stale`
+   * và KHÔNG ghi gì — chỗ gọi nạp lại (`isDraftVersionStale`). Trả version mới.
+   */
+  async patchDraft(sessionId: string, body: Record<string, unknown>, draftVersion?: number): Promise<number | null> {
+    const response = unwrap<Record<string, unknown>>(await api.patchDraft(sessionId, {
+      ...body, ...(typeof draftVersion === "number" ? { draft_version: draftVersion } : {}),
+    }));
+    return typeof response.draft_version === "number" ? response.draft_version : null;
   },
 
   /** Bản nháp durable của phiên (hydrate khi mở lại / sau mỗi lượt đổi). */
@@ -394,6 +436,8 @@ export const teachApi = {
       workflow_name: string;
       schedule_mode: "manual" | "auto";
       schedule?: string;
+      /** Múi giờ IANA của lịch (B-2); vắng ⇒ server lấy `form_draft.timezone`. */
+      timezone?: string;
     },
   ): Promise<TeachActivation> {
     const response = await call<Record<string, unknown>>(

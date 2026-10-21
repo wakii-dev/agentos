@@ -2782,21 +2782,8 @@ class Phase(Enum):
     NoneType_None = None
 
 
-class TeachSessionPatch(BaseModel):
-    model_config = ConfigDict(
-        extra='forbid',
-    )
-    name: str | None = None
-    phase: Phase | None = None
-    form_draft: dict[str, Any] | None = None
-    """
-    Whitelisted keys only (`schedule`, `scheduleMode`, `departments`, `notifyOn`, `supervisor`, `workflow_name`); others are dropped.
-    """
-    domain: str | None = None
-    draft_version: Annotated[int | None, Field(ge=0)] = None
-    """
-    The version the client last read. Stale ⇒ `409 draft_version_stale`.
-    """
+class NotifyExtra(RootModel[str]):
+    root: Annotated[str, Field(max_length=254, pattern='^[^@\\s]+@[^@\\s]+$')]
 
 
 class Data(BaseModel):
@@ -3059,6 +3046,13 @@ class DeviceTestReplay(BaseModel):
     created_by: str | None = None
     created_at: AwareDatetime
     finished_at: AwareDatetime | None = None
+
+
+class DeviceTestReplayList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[DeviceTestReplay]
 
 
 class DeviceSessionProbeCreate(BaseModel):
@@ -3448,6 +3442,67 @@ class RecordingParam(BaseModel):
     max: float | None = None
     bind: RecordingParamBind | None = None
     check: RecordingParamCheck | None = None
+
+
+class FormDraft(BaseModel):
+    """
+    Shallow MERGE over the stored form draft: a key sent replaces that key,
+    a key sent as `null` removes it, a key not sent is kept (two surfaces —
+    the wizard and the activation panel — write different keys of the same
+    draft). Whitelisted keys only (`schedule`, `scheduleMode`,
+    `departments`, `notifyOn`, `supervisor`, `workflow_name`, `timezone`,
+    `paramSets`, `notifyExtras`); others are dropped. A malformed value of
+    `timezone` / `paramSets` / `notifyExtras` is a `422` naming the key.
+    Values typed BEFORE activation live here (INV-1), and the activation
+    door persists them: `paramSets` ⇒ the workflow's param sets,
+    `notifyExtras` ⇒ extra recipients of every notify step, `timezone` ⇒
+    the schedule's zone.
+
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    timezone: str | None = None
+    """
+    IANA zone of the schedule chosen in the activation panel (e.g. `Asia/Ho_Chi_Minh`).
+    """
+    paramSets: Annotated[dict[str, WorkflowParamSetPut] | None, Field(max_length=20)] = None
+    """
+    Map step id ⇒ its param-set draft (same shape as WorkflowParamSetPut, `row_key` not yet assigned).
+    """
+    notifyExtras: Annotated[list[NotifyExtra] | None, Field(max_length=50)] = None
+    """
+    Extra FPT Chat recipients (owner is implicit); stored lower-cased.
+    """
+
+
+class TeachSessionPatch(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str | None = None
+    phase: Phase | None = None
+    form_draft: FormDraft | None = None
+    """
+    Shallow MERGE over the stored form draft: a key sent replaces that key,
+    a key sent as `null` removes it, a key not sent is kept (two surfaces —
+    the wizard and the activation panel — write different keys of the same
+    draft). Whitelisted keys only (`schedule`, `scheduleMode`,
+    `departments`, `notifyOn`, `supervisor`, `workflow_name`, `timezone`,
+    `paramSets`, `notifyExtras`); others are dropped. A malformed value of
+    `timezone` / `paramSets` / `notifyExtras` is a `422` naming the key.
+    Values typed BEFORE activation live here (INV-1), and the activation
+    door persists them: `paramSets` ⇒ the workflow's param sets,
+    `notifyExtras` ⇒ extra recipients of every notify step, `timezone` ⇒
+    the schedule's zone.
+
+    """
+    domain: str | None = None
+    draft_version: Annotated[int | None, Field(ge=0)] = None
+    """
+    The version the client last read. Stale ⇒ `409 draft_version_stale`.
+    """
 
 
 class TeachTestReplayPayload(BaseModel):

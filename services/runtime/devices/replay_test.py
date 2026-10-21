@@ -240,5 +240,43 @@ def get(store: Any, connection: Any, *, tenant_id: str, test_replay_id: str) -> 
                     if facts else None)
 
 
+def list_latest(store: Any, connection: Any, *, tenant_id: str,
+                teach_session_id: str) -> list[dict]:
+    """``DeviceTestReplayList.items`` — the newest replay of every ``step_key`` of one
+    teach session (by ``created_at``), each read through ``get`` (the ONE row view:
+    settle-on-read + ``stale``), ordered by ``step_key``. Ownership is the caller's."""
+    found = store._fetchall(  # noqa: SLF001
+        connection,
+        "SELECT DISTINCT ON (step_key) test_replay_id FROM edge_test_replays "
+        "WHERE tenant_id = ? AND teach_session_id = ? "
+        "ORDER BY step_key, created_at DESC, test_replay_id DESC",
+        (tenant_id, teach_session_id))
+    return [get(store, connection, tenant_id=tenant_id,
+                test_replay_id=dict(r)["test_replay_id"]) for r in found]
+
+
+def screenshot_key(view: dict, *, tenant_id: str, seq: int | None = None) -> str | None:
+    """The object key of the screenshot of step ``seq`` (default ``failed_step_seq``)
+    of a ``row_view`` — only the key the server minted for this replay (ingest already
+    drops any other), never one a client names. None ⇒ no screenshot for that step."""
+    seq = view.get("failed_step_seq") if seq is None else seq
+    if not isinstance(seq, int):
+        return None
+    minted = artifacts.mint_object_key(tenant_id=tenant_id, run_id=view["test_replay_id"],
+                                       step_id=view["step_key"], filename=SCREENSHOT_FILENAME)
+    key = next((s.get("screenshot_object_key") for s in view.get("step_results") or []
+                if isinstance(s, dict) and s.get("seq") == seq), None)
+    return key if key and key == minted else None
+
+
+def read_screenshot(key: str) -> bytes | None:
+    """The screenshot bytes through the ONE object-store reader of this package
+    (``replay_test_ingest._read_object``), or None when the host never uploaded it."""
+    from .replay_test_ingest import _read_object
+
+    return _read_object(key)
+
+
 __all__ = ["KIND", "TEST_JOB_TIMEOUT_SECONDS", "TestReplayError", "create", "get", "ingest",
-           "param_schema_hash", "recording_facts", "record_test_replay", "row_view"]
+           "list_latest", "param_schema_hash", "read_screenshot", "recording_facts",
+           "record_test_replay", "row_view", "screenshot_key"]

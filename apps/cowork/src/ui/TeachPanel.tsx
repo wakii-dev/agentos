@@ -1,93 +1,69 @@
 /**
- * "Dạy việc" from Cowork (TB O-1) — the same conversation the portal uses.
+ * "Dạy việc" from Cowork (TB O-1) — the same conversation the portal uses, and
+ * since spec teach-recorded-workflow-e2e R-1 the SAME SESSION: a session is
+ * opened by id (a `rai-cowork://teach?id=…` link from the Portal, or "Phiên dạy
+ * của tôi"), hydrated from `GET /teach/{id}` and kept live by its event stream,
+ * so a turn typed in the Portal shows here and one typed here shows there.
  *
  * No second teaching path: the session is created with
- * `POST /teach/from-requirement`, every turn streams back from
- * `POST /teach/{id}/chat`, files are attached with `POST /uploads`, and
- * activation goes to `POST /teach/{id}/activate` — the route that makes the
- * owning digital worker mandatory (ADR-0058), which is why the owner picker is
- * part of the form rather than an afterthought.
+ * `POST /teach/from-requirement`, every turn goes to `POST /teach/{id}/chat`,
+ * files are attached with `POST /uploads`, and activation goes to
+ * `POST /teach/{id}/activate` — the route that makes the owning digital worker
+ * mandatory (ADR-0058), which is why the owner picker is part of the form.
  *
- * The host does what only it can: it holds the bearer (so it opens the stream)
- * and it can read the disk (so a file the person *chose* becomes a multipart
- * part). This view never sees a path and never sees a token — it passes ids.
- * The frame grammar lives in `../teach`, one parser for the surface.
+ * The host holds the bearer and reads the disk; this view never sees a path or
+ * a token — it passes ids. Session state lives in `useTeachLive` (one reducer).
  */
-import { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { useEffect, useState } from "react";
 
-import { Badge, Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
+import { ErrorNote } from "@/components/ui";
 
 import {
   type OfferedFile,
-  type TeachSession,
   type TeachWorker,
   onFilesDropped,
-  onStreamChunk,
-  onStreamEnd,
   teachActivate,
   teachAttach,
   teachPickFiles,
-  teachSend,
   teachStart,
   teachWorkers,
 } from "../ipc";
-import { type TeachLine, appendFrame, readTeachFrame } from "../teach";
+import { visibleLines } from "../teachLive";
+import { TeachConversation } from "./TeachConversation";
+import { TeachDeviceSteps } from "./TeachDeviceSteps";
 import { TeachActivateCard, TeachStartCard } from "./TeachForms";
+import { TeachSessionList } from "./TeachSessionList";
+import { useTeachLive } from "./useTeachLive";
 
-export function TeachPanel() {
+/** A request to open one session (a deep link); `nonce` re-opens the same id. */
+export type TeachOpenRequest = { readonly sessionId: string; readonly nonce: number };
+
+export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequest | null } = {}) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [files, setFiles] = useState<OfferedFile[]>([]);
-  const [session, setSession] = useState<TeachSession | null>(null);
-  const [lines, setLines] = useState<TeachLine[]>([]);
-  const [message, setMessage] = useState("");
+  const [sessionId, setSessionId] = useState<string | null>(openRequest?.sessionId ?? null);
   const [workers, setWorkers] = useState<TeachWorker[]>([]);
   const [workerId, setWorkerId] = useState("");
   const [schedule, setSchedule] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const stream = useRef<string>("");
+  const live = useTeachLive(sessionId);
+
+  // A link from the Portal opens that session, whatever was open before.
+  useEffect(() => {
+    if (openRequest) {
+      setSessionId(openRequest.sessionId);
+      setNote("");
+    }
+  }, [openRequest]);
 
   // Files the person dropped on the window: brokered by the host into tokens.
   useEffect(() => {
     const pending = onFilesDropped((dropped) => setFiles((current) => [...current, ...dropped]));
     return () => {
       void pending.then((off) => off());
-    };
-  }, []);
-
-  // One subscription for the panel: the host relays a turn's frames as text,
-  // correlated by the handle's stream id.
-  useEffect(() => {
-    const chunk = onStreamChunk((event) => {
-      if (event.stream_id !== stream.current) {
-        return;
-      }
-      const frame = readTeachFrame(event.text);
-      if (!frame) {
-        return;
-      }
-      if (frame.kind === "error" && frame.text) {
-        setError(frame.text);
-        return;
-      }
-      setLines((current) => appendFrame(current, frame));
-    });
-    const end = onStreamEnd((event) => {
-      if (event.stream_id !== stream.current) {
-        return;
-      }
-      stream.current = "";
-      setBusy(false);
-      if (event.error) {
-        setError(event.error);
-      }
-    });
-    return () => {
-      void chunk.then((off) => off());
-      void end.then((off) => off());
     };
   }, []);
 
@@ -104,8 +80,7 @@ export function TeachPanel() {
     const tokens = files.map((file) => file.token);
     void teachStart(name, description, tokens)
       .then((created) => {
-        setSession(created);
-        setLines([{ who: "me", text: description || name }]);
+        setSessionId(created.session_id);
         setFiles([]);
         // The first file travelled with the requirement; the rest are attached
         // to the session now, so nothing the person chose is dropped.
@@ -120,25 +95,6 @@ export function TeachPanel() {
       .finally(() => setBusy(false));
   };
 
-  const send = () => {
-    if (!session || !message.trim()) {
-      return;
-    }
-    const text = message.trim();
-    setBusy(true);
-    setError("");
-    setMessage("");
-    setLines((current) => [...current, { who: "me", text }]);
-    void teachSend(session.session_id, text)
-      .then((handle) => {
-        stream.current = handle.stream_id;
-      })
-      .catch((e: unknown) => {
-        setError(String(e));
-        setBusy(false);
-      });
-  };
-
   const loadWorkers = () => {
     void teachWorkers()
       .then((rows) => {
@@ -149,15 +105,13 @@ export function TeachPanel() {
   };
 
   const activate = () => {
-    if (!session) {
-      return;
-    }
+    if (!sessionId) return;
     setBusy(true);
     setError("");
     void teachActivate({
-      sessionId: session.session_id,
+      sessionId,
       workerId,
-      workflowName: session.name || name,
+      workflowName: live.state.name || name,
       schedule,
       // No schedule means run-on-demand, which is what `manual` is for; sending
       // `auto` with an empty schedule is a 422 the person cannot act on.
@@ -169,67 +123,35 @@ export function TeachPanel() {
   };
 
   return (
-    <div className="flex flex-col gap-4" data-testid="teach-panel">
-      {!session ? (
-        <TeachStartCard
-          name={name}
-          description={description}
-          files={files}
-          busy={busy}
-          onName={setName}
-          onDescription={setDescription}
-          onPick={pick}
-          onStart={start}
-        />
+    <div className="flex flex-col gap-4" data-testid="teach-panel" data-session-id={sessionId ?? ""}>
+      {!sessionId ? (
+        <>
+          <TeachStartCard
+            name={name}
+            description={description}
+            files={files}
+            busy={busy}
+            onName={setName}
+            onDescription={setDescription}
+            onPick={pick}
+            onStart={start}
+          />
+          <TeachSessionList onOpen={setSessionId} />
+        </>
       ) : (
         <>
-          <Card>
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-ink" data-testid="teach-session-name">
-                {session.name || name}
-              </h3>
-              <span data-testid="teach-analyze-status">
-                <Badge className="bg-card-2 text-muted">{session.analyze_status}</Badge>
-              </span>
-            </div>
-            <ul
-              className="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto"
-              data-testid="teach-lines"
-            >
-              {lines.map((line, index) => (
-                <li
-                  key={`${line.who}-${index}`}
-                  data-testid={`teach-line-${line.who}`}
-                  className={
-                    line.who === "me"
-                      ? "self-end rounded-xl bg-accent/10 px-3 py-2 text-sm text-ink"
-                      : "rounded-xl bg-card-2 px-3 py-2 text-sm text-ink"
-                  }
-                >
-                  {line.text}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-3 flex items-end gap-2">
-              <Field label="Nói thêm cho rõ" id="teach-message">
-                <TextInput
-                  id="teach-message"
-                  data-testid="teach-message"
-                  value={message}
-                  onChange={(event) => setMessage(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      send();
-                    }
-                  }}
-                />
-              </Field>
-              <Button data-testid="teach-send" disabled={busy} onClick={send}>
-                <Send className="h-4 w-4" aria-hidden="true" />Gửi
-              </Button>
-            </div>
-          </Card>
-
+          <TeachConversation
+            name={live.state.name || name}
+            phase={live.state.phase}
+            lines={visibleLines(live.state)}
+            busy={live.busy}
+            onSend={live.send}
+          />
+          <TeachDeviceSteps
+            sessionId={sessionId}
+            reloadTick={live.state.reloadTick}
+            testReplays={live.state.testReplays}
+          />
           <TeachActivateCard
             workers={workers}
             workerId={workerId}
@@ -240,8 +162,7 @@ export function TeachPanel() {
             onSchedule={setSchedule}
             onActivate={activate}
             onReset={() => {
-              setSession(null);
-              setLines([]);
+              setSessionId(null);
               setNote("");
             }}
           />
@@ -253,6 +174,7 @@ export function TeachPanel() {
           {note}
         </p>
       )}
+      {live.error && <ErrorNote message={live.error} />}
       {error && <ErrorNote message={error} />}
     </div>
   );

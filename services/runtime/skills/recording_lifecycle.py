@@ -208,6 +208,24 @@ def next_provisional_version(store, connection, *, tenant_id: str, team_session_
     return int(dict(row or {}).get("mv") or 0) + 1
 
 
+def _keep_stored_effect(current: dict, prepared: dict) -> dict:
+    """TD-0932: ``prepared`` with the edited row's stored ``effect`` when no kept step
+    carries an explicit per-step mark. A kept ``read`` has no commit point (as
+    ``prepare_step_list`` reports for a derived ``read``); a ``write`` that no longer has
+    one stays unclassified (NULL ⇒ write, fail-closed) rather than a write with nothing
+    to pause before."""
+    from ..devices import step_recordings
+
+    stored = current.get("effect")
+    marked = any(isinstance(s, dict) and s.get("effect") is not None
+                 for s in prepared.get("steps") or [])
+    if marked or stored not in step_recordings.EFFECTS or (
+            stored == "write" and prepared.get("submit_seq") is None):
+        return prepared
+    return {**prepared, "effect": stored,
+            "submit_seq": None if stored == "read" else prepared.get("submit_seq")}
+
+
 def save_step_list(store, *, current: dict, prepared: dict, actor: str) -> dict:
     """Save an edited step list as a NEW version (spec teach-recorded-workflow-e2e R-3 /
     D-4) — for a skill's recording and for a provisional teach recording alike.
@@ -222,10 +240,14 @@ def save_step_list(store, *, current: dict, prepared: dict, actor: str) -> dict:
     ``write`` — changes ``recorded_steps``, hence ``write_approvals.workflow_fingerprint``
     of any workflow that adopts it: its standing approvals stop matching (MCP R-13).
     The new row's ``effect`` column (TD-0674, what ``edge_dispatch`` pauses on) is the
-    steps' class (``step_recordings.derive_effect``) — never inherited from the edited
-    row; unclassified steps store NULL, i.e. write (fail-closed, as ``copy_on_write``)."""
+    steps' class (``step_recordings.derive_effect``) when ANY kept step carries its own
+    ``effect`` mark; when none does, the edited row's stored class is kept (TD-0932:
+    deleting a noise step is not a reclassification — it must not tighten ``read`` to
+    write, nor loosen anything). Nothing stored and nothing marked ⇒ NULL, i.e. write
+    (fail-closed, as ``copy_on_write``)."""
     from ..devices import step_recordings
 
+    prepared = _keep_stored_effect(current, prepared)
     tenant_id, old_id = current["tenant_id"], current["id"]
     skill_id = current.get("skill_id")
     snapshot_version(store, recording_id=old_id, tenant_id=tenant_id, actor=actor)

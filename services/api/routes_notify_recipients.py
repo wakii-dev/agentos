@@ -125,44 +125,72 @@ async def list_workflow_notify_recipients(
         return _listing(c.cursor(), row, p)
 
 
+class RecipientsPermissionDenied(PermissionError):
+    """Adding / removing somebody else's address without ``workflow.edit``."""
+
+    def __init__(self, emails: list[str]) -> None:
+        self.emails = emails
+        super().__init__("thêm/bớt người nhận khác cần quyền workflow.edit")
+
+
+def replace_extra_recipients(cur: Any, *, row: dict, step_id: str, emails: list[str],
+                             p: Principal) -> tuple[list[str], list[str]]:
+    """THE writer of a notify step's ``extra`` rows (PUT and the teach activation door):
+    the step's extra list becomes ``emails`` (lower-cased; the owner's own claim row is
+    implicit, never an extra). Anybody but the caller's own address needs
+    ``workflow.edit`` (:class:`RecipientsPermissionDenied`, nothing written). Returns
+    ``(added, removed)`` — audit them with :func:`audit_recipient_changes` after commit."""
+    tenant, wf_id = row["tenant_id"], row["id"]
+    owner, mine = owner_of(row), (p.email or "").strip().lower()
+    if mine and owner and p.username == owner:
+        _store_owner_rows(cur, tenant, wf_id, [step_id], owner, mine)
+    active = [r for r in _active_rows(cur, tenant, wf_id) if r["step_id"] == step_id]
+    current = {r["email"] for r in active if r["role"] == "extra"}
+    owner_rows = {r["email"] for r in active if r["role"] == "owner"}
+    wanted = {e.strip().lower() for e in emails} - owner_rows
+    added, removed = sorted(wanted - current), sorted(current - wanted)
+    if any(e != mine for e in added + removed) and not has_lifecycle_permission(
+            p, "workflow.edit"):
+        raise RecipientsPermissionDenied([e for e in added + removed if e != mine])
+    for email in removed:
+        cur.execute("UPDATE notify_recipients SET status='removed', removed_by=%s, "
+                    "removed_at=NOW() WHERE tenant_id=%s AND workflow_id=%s "
+                    "AND step_id=%s AND role='extra' AND status='active' "
+                    "AND lower(email)=%s", (p.username, tenant, wf_id, step_id, email))
+    for email in added:
+        cur.execute("INSERT INTO notify_recipients (tenant_id, workflow_id, step_id, "
+                    "email, role, added_by) VALUES (%s,%s,%s,%s,'extra',%s) "
+                    "ON CONFLICT DO NOTHING", (tenant, wf_id, step_id, email, p.username))
+    return added, removed
+
+
+def audit_recipient_changes(store: Any, *, p: Principal, tenant: str, wf_id: str,
+                            step_id: str, added: list[str], removed: list[str]) -> None:
+    for event, changed in (("notify.recipient.added", added),
+                           ("notify.recipient.removed", removed)):
+        for email in changed:
+            store.audit(event_type=event, actor=p.username, tenant_id=tenant,
+                        payload={"workflow_id": wf_id, "step_id": step_id, "email": email})
+
+
 @router.put("/workflows/{wf_id}/notify-recipients")
 async def put_workflow_notify_recipients(
     wf_id: str, body: NotifyRecipientsPut,
     p: Principal = Depends(require_lifecycle_permission("workflow.read")),
 ) -> dict[str, Any]:
     row = _visible_row(p, wf_id)
-    tenant = row["tenant_id"]
     if body.step_id not in notify_step_ids(row.get("definition_json")):
         raise HTTPException(422, [{"loc": ["body", "step_id"], "type": "value_error",
                                    "msg": f"{body.step_id!r} is not a notify step"}])
     store = _store()
     with store._conn() as c:
         cur = c.cursor()
-        current = {r["email"] for r in _active_rows(cur, tenant, wf_id)
-                   if r["step_id"] == body.step_id and r["role"] == "extra"}
-        owner_rows = {r["email"] for r in _active_rows(cur, tenant, wf_id)
-                      if r["step_id"] == body.step_id and r["role"] == "owner"}
-        wanted = {e.lower() for e in body.emails} - owner_rows
-        added, removed = sorted(wanted - current), sorted(current - wanted)
-        mine = (p.email or "").strip().lower()
-        if any(e != mine for e in added + removed) and not has_lifecycle_permission(
-                p, "workflow.edit"):
-            raise HTTPException(403, "thêm/bớt người nhận khác cần quyền workflow.edit")
-        for email in removed:
-            cur.execute("UPDATE notify_recipients SET status='removed', removed_by=%s, "
-                        "removed_at=NOW() WHERE tenant_id=%s AND workflow_id=%s "
-                        "AND step_id=%s AND role='extra' AND status='active' "
-                        "AND lower(email)=%s", (p.username, tenant, wf_id, body.step_id, email))
-        for email in added:
-            cur.execute("INSERT INTO notify_recipients (tenant_id, workflow_id, step_id, "
-                        "email, role, added_by) VALUES (%s,%s,%s,%s,'extra',%s) "
-                        "ON CONFLICT DO NOTHING", (tenant, wf_id, body.step_id, email,
-                                                   p.username))
+        try:
+            added, removed = replace_extra_recipients(cur, row=row, step_id=body.step_id,
+                                                      emails=body.emails, p=p)
+        except RecipientsPermissionDenied as exc:
+            raise HTTPException(403, str(exc)) from None
         listing = _listing(cur, row, p)
-    for event, emails in (("notify.recipient.added", added),
-                          ("notify.recipient.removed", removed)):
-        for email in emails:
-            store.audit(event_type=event, actor=p.username, tenant_id=tenant,
-                        payload={"workflow_id": wf_id, "step_id": body.step_id,
-                                 "email": email})
+    audit_recipient_changes(store, p=p, tenant=row["tenant_id"], wf_id=wf_id,
+                            step_id=body.step_id, added=added, removed=removed)
     return listing

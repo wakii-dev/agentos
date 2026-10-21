@@ -134,6 +134,15 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
                             ),
                         },
                         "source_br": {"type": "array", "items": {"type": "string"}},
+                        "applies_to": {
+                            "type": "string",
+                            "description": (
+                                "Optional: the exact name of the ONE data source this "
+                                "operation prepares before the sources are combined (a "
+                                "filter / clean-up on that file only). Omit when it works "
+                                "on the combined data."
+                            ),
+                        },
                         "produces": {
                             "type": "array", "items": {"type": "string"},
                             "description": (

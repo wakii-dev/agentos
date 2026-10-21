@@ -23,7 +23,8 @@ Endpoint:
 
 * ``POST /teach/{session_id}/activate`` — body = ``ActivateBody`` (khuôn kích
   hoạt dùng chung) **cộng ``worker_id`` bắt buộc** → ``{ok, data}`` (y nguyên
-  payload kích hoạt, thêm ``worker_id``).
+  payload kích hoạt, thêm ``worker_id``, ``param_sets`` {bước lặp: mã danh sách},
+  ``notify_extras`` số người nhận thêm — B-4, ``_teach_activation_extras``).
 """
 from __future__ import annotations
 
@@ -36,13 +37,16 @@ from pydantic import Field
 from ._kb_db import kb_connection
 from .auth import Principal, current_principal
 from .errors import canonical_errors, workflow_problem
-from ._teams_helpers import _get_tenant_id, _record_audit
+from . import _teach_activation_extras as extras
+from ._teams_helpers import _get_store as _teams_store
+from ._teams_helpers import _get_tenant_id, _record_audit, _require_session
 from ._workflow_owner import (
     TEACH_SURFACE,
     assert_worker_assignable,
     bind_workflow_owner,
     require_worker_id,
 )
+from .routes_notify_recipients import RecipientsPermissionDenied
 from .routes_teams_activate import ActivateBody, activate as _activate_team
 
 logger = logging.getLogger("agentos.api.routes_teach")
@@ -95,11 +99,22 @@ async def activate_taught_workflow(
     # xác thực TRƯỚC khi kích hoạt, gắn chủ SAU khi đã có ``workflow_id``.
     worker_id = require_worker_id(body.worker_id, session_id, surface=TEACH_SURFACE)
     assert_worker_assignable(worker_id, p, session_id, surface=TEACH_SURFACE)
+    tenant_id = _get_tenant_id(p)
+
+    # B-4 (INV-1): những gì người dùng gõ TRƯỚC khi có quy trình nằm ở form_draft của
+    # phiên. Quyền thêm người nhận khác được kiểm TRƯỚC khi tạo bất cứ thứ gì.
+    form_draft = dict(_require_session(session_id, tenant_id, _teams_store(),
+                                       actor=p.username).get("form_draft") or {})
+    try:
+        extras.precheck_extras_permission(form_draft, p)
+    except RecipientsPermissionDenied:
+        raise extras.denied_problem(session_id) from None
 
     # Gọi lại ĐÚNG hiện thực dùng chung ``routes_teams_activate.activate`` (mọi
     # gate + audit + lịch chạy giữ nguyên; nó không còn route riêng sau T-12).
     # ``model_dump`` lọc ``worker_id`` ra vì ActivateBody không có field đó.
     team_body = ActivateBody(**body.model_dump(exclude={"worker_id"}))
+    team_body.timezone = extras.activation_timezone(team_body.timezone, form_draft)
     result = await _activate_team(session_id, team_body, p)
 
     data = dict(result.get("data") or {})
@@ -119,7 +134,6 @@ async def activate_taught_workflow(
             step_task_en="Configure and activate the workflow.", resource_id=session_id,
         )
 
-    tenant_id = _get_tenant_id(p)
     try:
         bind_workflow_owner(workflow_id, worker_id, tenant_id)
     except Exception:
@@ -137,6 +151,17 @@ async def activate_taught_workflow(
             step_task="Thiết lập và kích hoạt quy trình.",
             step_task_en="Configure and activate the workflow.", resource_id=session_id,
         ) from None
+
+    # B-4: danh sách của từng bước lặp + người nhận thêm — lỗi ⇒ hạ quy trình về draft,
+    # phiên về chưa kích hoạt, 422 nêu tên phần sai (không có bản published thiếu danh sách).
+    try:
+        data.update(await asyncio.to_thread(
+            extras.persist_activation_extras, _get_store(), workflow_id=workflow_id,
+            tenant_id=tenant_id, form_draft=form_draft, p=p))
+    except extras.ActivationExtrasInvalid as exc:
+        _revert_to_draft(workflow_id, tenant_id)
+        _teams_store().update(session_id, activation=None, status="draft")
+        raise extras.extras_problem(exc, session_id) from None
 
     data["worker_id"] = worker_id
     # Spec tax-reconciliation-onboarding R-2 (v3 T-30): ground the Intent Gateway in

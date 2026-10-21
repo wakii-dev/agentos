@@ -17,6 +17,12 @@
 //! the window is brought forward. **Nothing is recorded until the person presses
 //! "Bắt đầu ghi"** — the link only fills the card in.
 //!
+//! **In — `rai-cowork://teach?id=<session_id>` (spec teach-recorded-workflow-e2e
+//! R-1, D-13).** The Portal's "Mở trên Cowork" opens the SAME teach session in
+//! this window. Same strictness: only the `teach` host, only `id`, once, opaque.
+//! A valid id is kept in [`PendingTeach`] for a cold start and pushed as
+//! [`TEACH_OPEN_EVENT`]; a refused one is pushed as `{error: <rule>}`.
+//!
 //! **Out — [`portal_open`].** A chat card may point at a Portal page (the teach
 //! session a `teach` turn opened, `/runs`, a workflow). The webview holds no
 //! opener permission, so it asks the host, which accepts only a same-site PATH
@@ -36,10 +42,15 @@ use crate::{HostState, MAIN_WINDOW};
 /// Host → main window: a recording request arrived (or was refused).
 pub const RECORD_REQUEST_EVENT: &str = "cowork://record-request";
 
+/// Host → main window: open a teach session (`{session_id}` or `{error}`).
+pub const TEACH_OPEN_EVENT: &str = "cowork://teach-open";
+
 /// The deep-link scheme (`tauri.conf.json` → `plugins.deep-link`).
 const SCHEME: &str = "rai-cowork";
 /// `rai-cowork://record?…` parses with "record" as the HOST, not the path.
 const RECORD_HOST: &str = "record";
+/// `rai-cowork://teach?id=…` — open one teach session.
+const TEACH_HOST: &str = "teach";
 /// Longest opaque id accepted (matches the route's `1..128`).
 const MAX_ID_LEN: usize = 128;
 /// Longest start address accepted (matches the route's `target_url ≤ 2048`).
@@ -81,13 +92,14 @@ impl TeachStepRef {
     }
 }
 
-/// Why a link was not taken as a recording request.
+/// Why a link was not taken by one parser (record or teach).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LinkError {
-    /// Some other `rai-cowork://` link (e.g. `pair`): not ours to handle here.
+    /// Some other `rai-cowork://` link (e.g. `pair`, or the other parser's
+    /// host): not this parser's to handle. Name kept from the record parser.
     #[error("not_a_record_link")]
     NotRecord,
-    /// A `record` link that breaks the contract; the code names the rule.
+    /// A link of this parser's host that breaks the contract; the code names the rule.
     #[error("record_link_invalid:{0}")]
     Invalid(&'static str),
 }
@@ -175,6 +187,56 @@ fn read_label(raw: Option<String>) -> Result<Option<String>, LinkError> {
     Ok(Some(label))
 }
 
+/// A `rai-cowork://teach?id=…` link, validated: the session to open.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TeachOpen {
+    pub session_id: String,
+}
+
+/// Parses and validates a `rai-cowork://teach?id=…` link ([`LinkError::NotRecord`]
+/// for a link that is not a teach link — it is someone else's to handle).
+pub fn parse_teach_open(raw: &str) -> Result<TeachOpen, LinkError> {
+    let url = Url::parse(raw).map_err(|_| LinkError::Invalid("url"))?;
+    if url.scheme() != SCHEME || url.host_str() != Some(TEACH_HOST) {
+        return Err(LinkError::NotRecord);
+    }
+    if !matches!(url.path(), "" | "/")
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(LinkError::Invalid("shape"));
+    }
+    let mut id = None;
+    for (key, value) in url.query_pairs() {
+        if key != "id" {
+            return Err(LinkError::Invalid("unknown_param"));
+        }
+        if id.replace(value.into_owned()).is_some() {
+            return Err(LinkError::Invalid("duplicate_param"));
+        }
+    }
+    let session_id = id
+        .filter(|v| is_opaque_id(v))
+        .ok_or(LinkError::Invalid("id"))?;
+    Ok(TeachOpen { session_id })
+}
+
+/// The teach session a link asked for before the window listened. Latest wins.
+#[derive(Debug, Default)]
+pub struct PendingTeach(Mutex<Option<TeachOpen>>);
+
+impl PendingTeach {
+    pub fn offer(&self, open: TeachOpen) {
+        *self.0.lock().expect("pending teach poisoned") = Some(open);
+    }
+
+    pub fn take(&self) -> Option<TeachOpen> {
+        self.0.lock().expect("pending teach poisoned").take()
+    }
+}
+
 /// The request waiting for the window, if any. The latest link wins.
 #[derive(Debug, Default)]
 pub struct PendingRecord(Mutex<Option<RecordRequest>>);
@@ -211,16 +273,38 @@ pub fn handle_urls(app: &tauri::AppHandle, urls: &[Url]) {
                 let _ = app.emit_to(MAIN_WINDOW, RECORD_REQUEST_EVENT, &request);
                 bring_forward(app);
             }
-            Some(Err(code)) => {
-                crate::edge::observe("record_link_refused", code);
-                let _ = app.emit_to(
-                    MAIN_WINDOW,
-                    RECORD_REQUEST_EVENT,
-                    serde_json::json!({ "error": code }),
-                );
+            Some(Err(code)) => refuse(app, RECORD_REQUEST_EVENT, "record_link_refused", code),
+        }
+        match parse_teach_open(url.as_str()) {
+            Err(LinkError::NotRecord) => {}
+            Ok(open) => {
+                app.state::<PendingTeach>().offer(open.clone());
+                let _ = app.emit_to(MAIN_WINDOW, TEACH_OPEN_EVENT, &open);
                 bring_forward(app);
             }
+            Err(LinkError::Invalid(code)) => {
+                refuse(app, TEACH_OPEN_EVENT, "teach_link_refused", code)
+            }
         }
+    }
+}
+
+fn refuse(app: &tauri::AppHandle, event: &str, metric: &str, code: &'static str) {
+    crate::edge::observe(metric, code);
+    let _ = app.emit_to(MAIN_WINDOW, event, serde_json::json!({ "error": code }));
+    bring_forward(app);
+}
+
+/// Wires the deep-link plugin: a link that arrives while running, and the one
+/// that launched the app (cold start).
+pub fn install(app: &tauri::App) {
+    use tauri_plugin_deep_link::DeepLinkExt as _;
+    let links = app.handle().clone();
+    app.deep_link().on_open_url(move |event| {
+        handle_urls(&links, &event.urls());
+    });
+    if let Ok(Some(urls)) = app.deep_link().get_current() {
+        handle_urls(app.handle(), &urls);
     }
 }
 
@@ -235,6 +319,12 @@ fn bring_forward(app: &tauri::AppHandle) {
 /// `record_request_take` — the request a link left before the window listened.
 #[tauri::command]
 pub fn record_request_take(pending: tauri::State<'_, PendingRecord>) -> Option<RecordRequest> {
+    pending.take()
+}
+
+/// `teach_open_take` — the teach session a link left before the window listened.
+#[tauri::command]
+pub fn teach_open_take(pending: tauri::State<'_, PendingTeach>) -> Option<TeachOpen> {
     pending.take()
 }
 
@@ -412,6 +502,56 @@ mod tests {
             bad.validated().unwrap_err().to_string(),
             "invalid_request:step_key_invalid"
         );
+    }
+
+    #[test]
+    fn a_teach_link_yields_the_session_and_nothing_else() {
+        assert_eq!(
+            parse_teach_open("rai-cowork://teach?id=ts_7f3a"),
+            Ok(TeachOpen {
+                session_id: "ts_7f3a".into()
+            })
+        );
+        for (link, rule) in [
+            ("rai-cowork://teach", "id"),
+            ("rai-cowork://teach?id=", "id"),
+            ("rai-cowork://teach?id=ts%2F..", "id"),
+            ("rai-cowork://teach?id=a.b", "id"),
+            ("rai-cowork://teach?id=a&id=b", "duplicate_param"),
+            ("rai-cowork://teach?id=a&auto=1", "unknown_param"),
+            ("rai-cowork://teach/x?id=a", "shape"),
+            ("rai-cowork://teach?id=a#f", "shape"),
+        ] {
+            assert_eq!(
+                parse_teach_open(link),
+                Err(LinkError::Invalid(rule)),
+                "{link}"
+            );
+        }
+        let long = "a".repeat(MAX_ID_LEN + 1);
+        assert!(parse_teach_open(&format!("rai-cowork://teach?id={long}")).is_err());
+        // Each parser leaves the other's links alone (not reported as refused).
+        assert_eq!(parse_teach_open(GOOD), Err(LinkError::NotRecord));
+        assert!(record_event("rai-cowork://teach?id=ts_1").is_none());
+        assert_eq!(
+            parse_teach_open("https://teach?id=a"),
+            Err(LinkError::NotRecord)
+        );
+    }
+
+    #[test]
+    fn the_pending_teach_link_is_handed_over_once() {
+        let pending = PendingTeach::default();
+        assert_eq!(pending.take(), None);
+        pending.offer(parse_teach_open("rai-cowork://teach?id=ts_1").unwrap());
+        pending.offer(parse_teach_open("rai-cowork://teach?id=ts_2").unwrap());
+        assert_eq!(pending.take().map(|t| t.session_id), Some("ts_2".into()));
+        assert_eq!(pending.take(), None, "taken once");
+        let wire = serde_json::to_value(TeachOpen {
+            session_id: "ts_1".into(),
+        })
+        .unwrap();
+        assert_eq!(wire, serde_json::json!({ "session_id": "ts_1" }));
     }
 
     #[test]

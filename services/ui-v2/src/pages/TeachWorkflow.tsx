@@ -24,8 +24,10 @@ import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
 import { TeachFileDrop } from "@/components/teach/TeachFileDrop";
 import { TeachRulesPanel } from "@/components/teach/TeachRulesPanel";
 import { activationReadiness } from "@/components/teach/teachDraftModel";
+import { draftNotifyStepIds } from "@/components/teach/teachActivationFollowUp";
 import { useTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
 import { useTeachSession } from "@/components/teach/useTeachSession";
+import { coworkTeachLink } from "@/lib/deviceStepApi";
 import { isValidSessionId } from "@/lib/sessionId";
 
 export function TeachWorkflowPage() {
@@ -67,6 +69,8 @@ export function TeachWorkflowPage() {
     );
   }
 
+  const currentSession = sessionId ?? state.sessionId;
+  const coworkLink = currentSession ? coworkTeachLink(currentSession) : null;
   const readiness = activationReadiness({
     draft: state.draft,
     trial: state.trial,
@@ -78,7 +82,13 @@ export function TeachWorkflowPage() {
       <PageHeader
         title="Dạy việc"
         desc="Kể việc bạn làm hằng ngày bằng lời, kéo file mẫu vào. Hệ thống dựng bản nháp để bạn xem lại, chạy thử, rồi giao cho một nhân viên số phụ trách."
-        actions={<Button variant="ghost" onClick={() => navigate("/workflows/drafts")}>Bản nháp đang dở</Button>}
+        actions={(
+          <div className="flex items-center gap-3">
+            {/* Scheme NGOÀI (app Cowork) — anchor thường, không phải điều hướng trong app (§3.7). */}
+            {coworkLink && <a className="text-sm font-semibold text-accent underline" href={coworkLink}>Mở trên Cowork</a>}
+            <Button variant="ghost" onClick={() => navigate("/workflows/drafts")}>Bản nháp đang dở</Button>
+          </div>
+        )}
       />
 
       {teach.draftError && <div className="mb-4"><ErrorNote message={teach.draftError} /></div>}
@@ -124,7 +134,9 @@ export function TeachWorkflowPage() {
             form={state.form}
             onFormChange={(patch) => teach.dispatch({ type: "FORM_CHANGED", patch })}
             owners={teach.owners}
+            hasNotifyStep={draftNotifyStepIds(state.draft).length > 0}
             blockedReason={readiness.ready ? "" : readiness.reason}
+            formSaveError={state.formSaveError}
             activating={state.activating}
             activateError={state.activateError}
             onActivate={teach.activate}

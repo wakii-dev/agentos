@@ -57,6 +57,9 @@ vi.mock("@/lib/teachApi", async (importOriginal) => {
   };
 });
 
+// Sự kiện sống của phiên có test riêng (`useTeachSessionLive.test.tsx`) — ở đây không mở stream.
+vi.mock("@/lib/teachEventsApi", () => ({ subscribeTeachEvents: vi.fn(() => () => {}) }));
+
 vi.mock("@/lib/api", () => ({
   api: { me: vi.fn().mockResolvedValue({ username: "finance.lead", groups: [] }) },
 }));

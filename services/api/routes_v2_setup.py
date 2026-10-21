@@ -302,3 +302,17 @@ async def v2_preview_schedule_dates(
     from .routes_workflows_schedule import preview_schedule_dates
 
     return await preview_schedule_dates(wf_id, body, p)
+
+
+@router.post("/schedule/preview-dates")
+async def v2_preview_schedule_dates_draft(
+    body: SchedulePreviewBody,
+    p: Principal = Depends(current_principal),
+) -> dict:
+    """Workflow-less preview for the teach activation panel (no workflow exists yet):
+    the next ``count`` firings of the chosen schedule and what each resolves the
+    relative-date inputs to. Same body, same response, same ONE computation as the
+    per-workflow preview (``_schedule_preview.preview_schedule``)."""
+    from ._schedule_preview import preview_schedule
+
+    return preview_schedule(body)

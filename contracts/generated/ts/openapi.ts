@@ -694,7 +694,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The latest test replay of every machine step of one teach session.
+         * @description One item per `step_key` — the newest row of that step (by `created_at`),
+         *     each with `stale` computed on read exactly like the single read. Owner of
+         *     the teach session only (`404` otherwise). A client that opens a session
+         *     reads this instead of replaying the session's event stream to rebuild
+         *     "the latest test of each step".
+         */
+        get: operations["list_device_test_replays"];
         put?: never;
         /**
          * "Chạy thử bước này" — replay one recording on the caller's own machine with sample values.
@@ -741,6 +749,34 @@ export interface paths {
          *     (R-10). Rows are never deleted (they are trial evidence).
          */
         get: operations["get_device_test_replay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/test-replays/{test_replay_id}/screenshot": {
+        parameters: {
+            query?: {
+                /** @description Recorded step (`seq`) whose screenshot to read; omitted = the failing step (`failed_step_seq`). */
+                seq?: number;
+            };
+            header?: never;
+            path: {
+                test_replay_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The screenshot the machine took at a failing step of a test replay.
+         * @description Streamed through the API (the object store is never exposed, no public
+         *     or presigned URL leaves the server). Owner of the teach session only
+         *     (`404` otherwise, also when that step has no screenshot). Sent with
+         *     `Cache-Control: private, no-store`.
+         */
+        get: operations["get_device_test_replay_screenshot"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2647,6 +2683,9 @@ export interface components {
                 ok?: boolean;
             } | null;
         };
+        DeviceTestReplayList: {
+            items: components["schemas"]["DeviceTestReplay"][];
+        };
         DeviceTestReplayStep: {
             action: string;
             error?: string | null;
@@ -3790,10 +3829,31 @@ export interface components {
             domain?: string | null;
             /** @description The version the client last read. Stale ⇒ `409 draft_version_stale`. */
             draft_version?: number | null;
-            /** @description Whitelisted keys only (`schedule`, `scheduleMode`, `departments`, `notifyOn`, `supervisor`, `workflow_name`); others are dropped. */
-            form_draft?: {
+            /**
+             * @description Shallow MERGE over the stored form draft: a key sent replaces that key,
+             *     a key sent as `null` removes it, a key not sent is kept (two surfaces —
+             *     the wizard and the activation panel — write different keys of the same
+             *     draft). Whitelisted keys only (`schedule`, `scheduleMode`,
+             *     `departments`, `notifyOn`, `supervisor`, `workflow_name`, `timezone`,
+             *     `paramSets`, `notifyExtras`); others are dropped. A malformed value of
+             *     `timezone` / `paramSets` / `notifyExtras` is a `422` naming the key.
+             *     Values typed BEFORE activation live here (INV-1), and the activation
+             *     door persists them: `paramSets` ⇒ the workflow's param sets,
+             *     `notifyExtras` ⇒ extra recipients of every notify step, `timezone` ⇒
+             *     the schedule's zone.
+             */
+            form_draft?: ({
+                /** @description Extra FPT Chat recipients (owner is implicit); stored lower-cased. */
+                notifyExtras?: string[];
+                /** @description Map step id ⇒ its param-set draft (same shape as WorkflowParamSetPut, `row_key` not yet assigned). */
+                paramSets?: {
+                    [key: string]: components["schemas"]["WorkflowParamSetPut"];
+                };
+                /** @description IANA zone of the schedule chosen in the activation panel (e.g. `Asia/Ho_Chi_Minh`). */
+                timezone?: string;
+            } & {
                 [key: string]: unknown;
-            } | null;
+            }) | null;
             name?: string | null;
             /** @enum {string|null} */
             phase?: "recruit" | "propose" | "orchestrate" | "trial" | "activate" | null;
@@ -4346,6 +4406,7 @@ export type SchemaDeviceStatus = components['schemas']['DeviceStatus'];
 export type SchemaDeviceTestReplay = components['schemas']['DeviceTestReplay'];
 export type SchemaDeviceTestReplayCreate = components['schemas']['DeviceTestReplayCreate'];
 export type SchemaDeviceTestReplayDiff = components['schemas']['DeviceTestReplayDiff'];
+export type SchemaDeviceTestReplayList = components['schemas']['DeviceTestReplayList'];
 export type SchemaDeviceTestReplayStep = components['schemas']['DeviceTestReplayStep'];
 export type SchemaDeviceTestReplayVerdict = components['schemas']['DeviceTestReplayVerdict'];
 export type SchemaDeviceWaitingJobs = components['schemas']['DeviceWaitingJobs'];
@@ -5324,6 +5385,31 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    list_device_test_replays: {
+        parameters: {
+            query: {
+                teach_session_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest test replay per step (possibly empty). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceTestReplayList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     create_device_test_replay: {
         parameters: {
             query?: never;
@@ -5379,6 +5465,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeviceTestReplay"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_device_test_replay_screenshot: {
+        parameters: {
+            query?: {
+                /** @description Recorded step (`seq`) whose screenshot to read; omitted = the failing step (`failed_step_seq`). */
+                seq?: number;
+            };
+            header?: never;
+            path: {
+                test_replay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image (`failed-step.jpg`). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -5864,7 +5977,25 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            422: components["responses"]["UnprocessableEntity"];
+            /**
+             * @description Request body failed validation. Typed recording parameters (spec
+             *     teach-recorded-workflow-e2e R-5) are checked HERE, before any shift
+             *     exists, by the one parameter validator against every bound
+             *     recording's schema (`runtime` / `relative` parameters; `iterate`
+             *     values come from the map step's param set): a bad value is a
+             *     CodedFieldError `param_invalid`, a missing required one
+             *     `param_missing`, with `loc = ["body", "inputs", <key>]`, `key` and
+             *     `reason`. A scheduled firing runs the same check and fails the
+             *     firing with the same code.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedError"];
+                };
+            };
         };
     };
     get_run: {

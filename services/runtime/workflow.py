@@ -816,27 +816,11 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     # body would break Temporal determinism. Literal inputs pass through unchanged, so
     # a legacy schedule holding fixed dates is unaffected.
     from services.runtime.relative_date import is_relative_descriptor, resolve_run_inputs
+    from services.runtime.recording_params import ParamInvalid
+    from services.runtime.run_param_check import (
+        check_run_params, recording_steps_loader, schedule_now)
+    now_local = schedule_now(store, workflow_def_id)  # the SCHEDULE's zone (R-5 check too)
     if any(is_relative_descriptor(v) for v in run_inputs.values()):
-        from datetime import datetime as _dt
-        from zoneinfo import ZoneInfo
-        sched_tz = "Asia/Ho_Chi_Minh"
-        try:
-            with store._conn() as c:
-                trow = store._fetchone(
-                    c, "SELECT timezone FROM workflow_schedules WHERE workflow_id=%s "
-                    "ORDER BY created_at DESC LIMIT 1", (workflow_def_id,))
-            tz_val = dict(trow).get("timezone") if trow else None
-            if isinstance(tz_val, str) and tz_val.strip():
-                sched_tz = tz_val.strip()
-        except Exception as exc:  # noqa: BLE001 - tz lookup best-effort; default ICT
-            logger.warning("schedule tz lookup failed (wf=%s): %s — using %s",
-                           workflow_def_id, exc, sched_tz)
-        try:
-            now_local = _dt.now(ZoneInfo(sched_tz))
-        except Exception as exc:  # noqa: BLE001 - unknown tz string → default ICT
-            logger.warning("bad schedule tz %r (wf=%s): %s — using Asia/Ho_Chi_Minh",
-                           sched_tz, workflow_def_id, exc)
-            now_local = _dt.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         try:
             run_inputs = resolve_run_inputs(run_inputs, now_local)
         except ValueError as exc:
@@ -846,6 +830,12 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             raise ApplicationError(
                 f"invalid relative-date descriptor in schedule for {workflow_def_id}: {exc}",
                 type="InvalidRelativeDate", non_retryable=True)
+    try:  # R-5: the same typed-param check as POST /runs, before the run row exists
+        check_run_params(definition, run_inputs, recording_steps_loader(store, tenant_id),
+                         now=now_local)
+    except ParamInvalid as exc:
+        raise ApplicationError(f"param_invalid: {exc.key}: {exc.reason}",
+                               type="ParamInvalid", non_retryable=True) from exc
 
     # MR-O / board F-1: a scheduled/Autopilot firing has NO human at run-start to bind
     # a login session, so a fetch step would fail closed ("no bound login session").

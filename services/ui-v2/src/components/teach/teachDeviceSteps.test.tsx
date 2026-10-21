@@ -10,6 +10,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { TeachDeviceStepsPanel } from "@/components/teach/TeachDeviceStepsPanel";
 import { deviceSteps, reusableRecordings } from "@/components/teach/teachDeviceModel";
@@ -56,6 +58,12 @@ const RECORDED: TeachStepRecording = {
   name: "Cổng A", step_count: 7,
 };
 
+/** Thẻ bước máy đọc schema tham số bằng TanStack Query ⇒ cần client (không gọi mạng ở đây). */
+function QueryWrap({ children }: { children: ReactNode }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 function stateWith(patch: Partial<TeachState> = {}): TeachState {
   return { ...initialTeachState, sessionId: "ts_1", draft: DRAFT, ...patch };
 }
@@ -64,7 +72,7 @@ function actions(): UseTeachDeviceSteps {
   return {
     openRecord: vi.fn(), closeRecord: vi.fn(), attach: vi.fn(),
     editParam: vi.fn(), discardParams: vi.fn(), saveParams: vi.fn(),
-    setEffect: vi.fn(), effectSaving: null, effectError: null,
+    setEffect: vi.fn(), effectSaving: null, effectError: null, runTest: vi.fn(), editParamSet: vi.fn(), recordingChanged: vi.fn(),
   };
 }
 
@@ -186,7 +194,7 @@ describe("teachReducer — DEVICE_*", () => {
 describe("TeachDeviceStepsPanel", () => {
   it("hiện 'Đã ghi: N bước' / 'Chưa ghi' cho từng bước máy", () => {
     const state = stateWith({ device: { ...initialTeachState.device, recordings: [RECORDED] } });
-    render(<TeachDeviceStepsPanel state={state} actions={actions()} />);
+    render(<TeachDeviceStepsPanel state={state} actions={actions()} />, { wrapper: QueryWrap });
     const cards = screen.getAllByTestId("device-step");
     expect(cards).toHaveLength(2);
     expect(within(cards[0]).getByText("Đã ghi: 7 bước")).toBeTruthy();
@@ -195,7 +203,7 @@ describe("TeachDeviceStepsPanel", () => {
 
   it("Ghi trên Cowork mở yêu cầu ghi gắn đúng phiên + bước", async () => {
     const acts = actions();
-    const { rerender } = render(<TeachDeviceStepsPanel state={stateWith()} actions={acts} />);
+    const { rerender } = render(<TeachDeviceStepsPanel state={stateWith()} actions={acts} />, { wrapper: QueryWrap });
     const second = screen.getAllByTestId("device-step")[1];
     await userEvent.click(within(second).getByRole("button", { name: /Ghi trên Cowork/ }));
     expect(acts.openRecord).toHaveBeenCalledWith("file_a_2");
@@ -212,7 +220,7 @@ describe("TeachDeviceStepsPanel", () => {
   it("dùng lại bản ghi của bước khác gọi attach với đúng bản ghi", async () => {
     const acts = actions();
     const state = stateWith({ device: { ...initialTeachState.device, recordings: [RECORDED] } });
-    render(<TeachDeviceStepsPanel state={state} actions={acts} />);
+    render(<TeachDeviceStepsPanel state={state} actions={acts} />, { wrapper: QueryWrap });
     const second = screen.getAllByTestId("device-step")[1];
     await userEvent.click(within(second).getByRole("button", { name: /Dùng cho bước này/ }));
     expect(acts.attach).toHaveBeenCalledWith("file_a_2", "rec_1");
@@ -223,7 +231,7 @@ describe("TeachDeviceStepsPanel", () => {
     const state = stateWith({
       device: { ...initialTeachState.device, paramEdits: { file_a_1: { account_code: "0909" } } },
     });
-    render(<TeachDeviceStepsPanel state={state} actions={acts} />);
+    render(<TeachDeviceStepsPanel state={state} actions={acts} />, { wrapper: QueryWrap });
     const first = screen.getAllByTestId("device-step")[0];
     expect((within(first).getByLabelText("account_code") as HTMLInputElement).value).toBe("0909");
     await userEvent.type(within(first).getByLabelText("account_code"), "1");
@@ -239,7 +247,7 @@ describe("TeachDeviceStepsPanel", () => {
     // RED nếu gỡ `TeachDeviceEffectField` khỏi thẻ, hoặc `effectiveEffect` coi null là đọc.
     const read = { ...RECORDED, step_key: "file_a_2", recording_id: "rec_2", effect: "read" as const };
     const state = stateWith({ device: { ...initialTeachState.device, recordings: [{ ...RECORDED, effect: null }, read] } });
-    render(<TeachDeviceStepsPanel state={state} actions={actions()} />);
+    render(<TeachDeviceStepsPanel state={state} actions={actions()} />, { wrapper: QueryWrap });
     const [first, second] = screen.getAllByTestId("device-step");
     const group = within(first).getByRole("group", { name: "Loại thao tác" });
     expect((within(group).getByLabelText(/^Ghi \(gửi/) as HTMLInputElement).checked).toBe(true);
@@ -252,7 +260,7 @@ describe("TeachDeviceStepsPanel", () => {
   it("TD-0674: chọn Chỉ đọc gọi setEffect(read) cho bản ghi đang gắn; lỗi server hiện trên thẻ", async () => {
     const acts = actions();
     const state = stateWith({ device: { ...initialTeachState.device, recordings: [{ ...RECORDED, effect: "write" }] } });
-    const { rerender } = render(<TeachDeviceStepsPanel state={state} actions={acts} />);
+    const { rerender } = render(<TeachDeviceStepsPanel state={state} actions={acts} />, { wrapper: QueryWrap });
     const first = screen.getAllByTestId("device-step")[0];
     await userEvent.click(within(first).getByLabelText(/^Chỉ đọc/));
     expect(acts.setEffect).toHaveBeenCalledWith("rec_1", "read");

@@ -11,13 +11,17 @@ machine) AND ownership of the teach session — answered 404 like
 sessions), so a session id is not an existence oracle. Errors ride the ``{detail}``
 envelope: ``422`` = ``CodedFieldError`` items (``param_invalid`` / ``param_missing`` /
 ``recording_invalid``), ``409`` = ``detail: "<code>"``. Audit ``edge.test_replay.run``.
+Reads: the latest replay per step of a session (``list_device_test_replays``) and the
+failing-step screenshot streamed through the API (``get_device_test_replay_screenshot``,
+key taken from the stored row, ``Cache-Control: private, no-store``).
 Mounted through ``routes_devices`` (one ``/devices`` router), no ``/api`` prefix.
 """
 from __future__ import annotations
 
 from typing import Any, Union
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from ..runtime import teach_events
@@ -122,6 +126,51 @@ async def get_device_test_replay(
     except replay_test.TestReplayError as exc:
         raise _http(exc) from exc
     return view
+
+
+@router.get("/devices/test-replays")
+async def list_device_test_replays(
+    teach_session_id: str = Query(min_length=1, max_length=128),
+    p: Principal = Depends(require_permission(DEVICES_LINK)),
+) -> dict:
+    """``DeviceTestReplayList`` — the newest test replay of every step of a session."""
+    tenant_id = tenant_of(p)
+    store = _get_store()
+    try:
+        with store._conn() as connection:
+            _require_session(store, connection, tenant_id=tenant_id,
+                             teach_session_id=teach_session_id, actor=p.username)
+            items = replay_test.list_latest(store, connection, tenant_id=tenant_id,
+                                            teach_session_id=teach_session_id)
+    except replay_test.TestReplayError as exc:
+        raise _http(exc) from exc
+    return {"items": items}
+
+
+@router.get("/devices/test-replays/{test_replay_id}/screenshot")
+async def get_device_test_replay_screenshot(
+    test_replay_id: str = Path(pattern="^etr_[0-9a-f]{8,32}$"),
+    seq: int | None = Query(default=None, ge=0),
+    p: Principal = Depends(require_permission(DEVICES_LINK)),
+) -> Response:
+    """The JPEG the machine took at step ``seq`` (default: the failing step). Owner only;
+    no screenshot / object gone ⇒ 404. Never a presigned URL — bytes through the API."""
+    tenant_id = tenant_of(p)
+    store = _get_store()
+    try:
+        with store._conn() as connection:
+            view = replay_test.get(store, connection, tenant_id=tenant_id,
+                                   test_replay_id=test_replay_id)
+            _require_session(store, connection, tenant_id=tenant_id,
+                             teach_session_id=view["teach_session_id"], actor=p.username)
+    except replay_test.TestReplayError as exc:
+        raise _http(exc) from exc
+    key = replay_test.screenshot_key(view, tenant_id=tenant_id, seq=seq)
+    body = replay_test.read_screenshot(key) if key else None
+    if not body:
+        raise HTTPException(404, "Bước này không có ảnh chụp màn hình.")
+    return Response(content=body, media_type="image/jpeg",
+                    headers={"Cache-Control": "private, no-store"})
 
 
 __all__ = ["router"]

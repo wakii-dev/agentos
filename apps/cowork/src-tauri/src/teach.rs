@@ -27,6 +27,37 @@ use crate::http::{HttpError, safe_id};
 /// `/teams/*` → `/teach/*`, and this was the only line that moved.
 pub const TEACH_PREFIX: &str = "teach";
 
+/// Header naming the door a teach request came through (spec
+/// teach-recorded-workflow-e2e R-1 / D-13, OpenAPI `AgentOSDoor`). The BFF stamps
+/// `portal` on cookie requests; this host speaks for the other door. It is an
+/// observation label on the session's events, never an authorization input.
+pub const DOOR_HEADER: &str = "X-AgentOS-Door";
+
+/// The door this host is.
+pub const DOOR: &str = "cowork";
+
+/// `extra` plus the door header — what EVERY `/teach/*` request this host makes
+/// carries (and the writes bound to a session: its uploads, its test replays).
+pub fn with_door(extra: &[(&'static str, String)]) -> Vec<(&'static str, String)> {
+    let mut headers = extra.to_vec();
+    headers.push((DOOR_HEADER, DOOR.to_string()));
+    headers
+}
+
+/// `GET /{prefix}/{session_id}` — one session, what a door hydrates from.
+pub fn session_segments(session_id: &str) -> Vec<String> {
+    vec![TEACH_PREFIX.to_string(), session_id.to_string()]
+}
+
+/// `GET /{prefix}/{session_id}/events` — the session's live events (SSE).
+pub fn events_segments(session_id: &str) -> Vec<String> {
+    vec![
+        TEACH_PREFIX.to_string(),
+        session_id.to_string(),
+        "events".to_string(),
+    ]
+}
+
 /// Longest message one turn may carry — mirrors `ChatBody.message`
 /// (`max_length=4000`), so an over-long turn is named here instead of coming
 /// back as a 422 the user cannot read.
@@ -344,6 +375,35 @@ impl TeachAttachment {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_teach_request_names_this_door() {
+        let core = crate::http::CoreClient::new(
+            crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap(),
+        )
+        .unwrap();
+        let segments = events_segments("ts_1");
+        let segs: Vec<&str> = segments.iter().map(String::as_str).collect();
+        let extra = [("Last-Event-ID", "7".to_string())];
+        for request in [
+            core.request(reqwest::Method::GET, &segs, "tok", &with_door(&[]))
+                .unwrap(),
+            core.stream_request(reqwest::Method::GET, &segs, "tok", &with_door(&extra))
+                .unwrap(),
+        ] {
+            let built = request.build().unwrap();
+            assert_eq!(built.headers()[DOOR_HEADER], "cowork");
+            assert_eq!(built.url().path(), "/api/teach/ts_1/events");
+        }
+        assert_eq!(
+            with_door(&extra),
+            vec![
+                ("Last-Event-ID", "7".to_string()),
+                (DOOR_HEADER, "cowork".to_string())
+            ]
+        );
+        assert_eq!(session_segments("ts_1"), vec!["teach", "ts_1"]);
+    }
 
     #[test]
     fn every_path_is_built_from_the_one_prefix() {

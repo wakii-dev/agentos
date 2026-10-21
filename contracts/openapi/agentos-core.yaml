@@ -1344,7 +1344,21 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '422':
+          description: |
+            Request body failed validation. Typed recording parameters (spec
+            teach-recorded-workflow-e2e R-5) are checked HERE, before any shift
+            exists, by the one parameter validator against every bound
+            recording's schema (`runtime` / `relative` parameters; `iterate`
+            values come from the map step's param set): a bad value is a
+            CodedFieldError `param_invalid`, a missing required one
+            `param_missing`, with `loc = ["body", "inputs", <key>]`, `key` and
+            `reason`. A scheduled firing runs the same check and fails the
+            firing with the same code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodedError'
 
   /runs/{run_id}:
     parameters:
@@ -2268,6 +2282,60 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '422': { $ref: '#/components/responses/CodedUnprocessable' }
+    get:
+      operationId: list_device_test_replays
+      summary: The latest test replay of every machine step of one teach session.
+      description: |
+        One item per `step_key` — the newest row of that step (by `created_at`),
+        each with `stale` computed on read exactly like the single read. Owner of
+        the teach session only (`404` otherwise). A client that opens a session
+        reads this instead of replaying the session's event stream to rebuild
+        "the latest test of each step".
+      tags: [devices]
+      parameters:
+        - name: teach_session_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The latest test replay per step (possibly empty).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceTestReplayList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /devices/test-replays/{test_replay_id}/screenshot:
+    parameters:
+      - name: test_replay_id
+        in: path
+        required: true
+        schema: { type: string, pattern: '^etr_[0-9a-f]{8,32}$' }
+      - name: seq
+        in: query
+        required: false
+        description: Recorded step (`seq`) whose screenshot to read; omitted = the failing step (`failed_step_seq`).
+        schema: { type: integer, minimum: 0 }
+    get:
+      operationId: get_device_test_replay_screenshot
+      summary: The screenshot the machine took at a failing step of a test replay.
+      description: |
+        Streamed through the API (the object store is never exposed, no public
+        or presigned URL leaves the server). Owner of the teach session only
+        (`404` otherwise, also when that step has no screenshot). Sent with
+        `Cache-Control: private, no-store`.
+      tags: [devices]
+      responses:
+        '200':
+          description: The image (`failed-step.jpg`).
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /devices/test-replays/{test_replay_id}:
     parameters:
@@ -5582,7 +5650,32 @@ components:
         form_draft:
           type: [object, 'null']
           additionalProperties: true
-          description: Whitelisted keys only (`schedule`, `scheduleMode`, `departments`, `notifyOn`, `supervisor`, `workflow_name`); others are dropped.
+          description: |
+            Shallow MERGE over the stored form draft: a key sent replaces that key,
+            a key sent as `null` removes it, a key not sent is kept (two surfaces —
+            the wizard and the activation panel — write different keys of the same
+            draft). Whitelisted keys only (`schedule`, `scheduleMode`,
+            `departments`, `notifyOn`, `supervisor`, `workflow_name`, `timezone`,
+            `paramSets`, `notifyExtras`); others are dropped. A malformed value of
+            `timezone` / `paramSets` / `notifyExtras` is a `422` naming the key.
+            Values typed BEFORE activation live here (INV-1), and the activation
+            door persists them: `paramSets` ⇒ the workflow's param sets,
+            `notifyExtras` ⇒ extra recipients of every notify step, `timezone` ⇒
+            the schedule's zone.
+          properties:
+            timezone:
+              type: string
+              description: IANA zone of the schedule chosen in the activation panel (e.g. `Asia/Ho_Chi_Minh`).
+            paramSets:
+              type: object
+              description: Map step id ⇒ its param-set draft (same shape as WorkflowParamSetPut, `row_key` not yet assigned).
+              maxProperties: 20
+              additionalProperties: { $ref: '#/components/schemas/WorkflowParamSetPut' }
+            notifyExtras:
+              type: array
+              maxItems: 50
+              description: Extra FPT Chat recipients (owner is implicit); stored lower-cased.
+              items: { type: string, maxLength: 254, pattern: '^[^@\s]+@[^@\s]+$' }
         domain: { type: [string, 'null'] }
         draft_version:
           type: [integer, 'null']
@@ -5818,6 +5911,14 @@ components:
         created_by: { type: [string, 'null'] }
         created_at: { type: string, format: date-time }
         finished_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    DeviceTestReplayList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DeviceTestReplay' }
       additionalProperties: false
 
     # ── session probes (R-13 / R-20c) ─────────────────────────────────────
