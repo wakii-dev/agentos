@@ -31,7 +31,8 @@ const ANALYSIS = JSON.parse(
 delete ANALYSIS._comment;
 
 const draftPanel = (page: Page) => page.locator('section[aria-label="Bản nháp quy trình"]');
-const devicePanel = (page: Page) => page.locator('section[aria-label="Bước làm trên máy"]');
+// The panel is an <article> (TeachDeviceStepsPanel); match by its label, not the tag.
+const devicePanel = (page: Page) => page.locator('[aria-label="Bước làm trên máy"]');
 
 /**
  * Ghi bản phân tích mẫu vào phiên — thao tác DUY NHẤT không đi qua API (giống driver:
@@ -123,9 +124,17 @@ test.describe.serial("T-8 · Dạy việc onboarding có bước hệ thống (M
     expect(at("inside · new_hires")).toBeLessThan(at("Chờ duyệt"));
     expect(at("Chờ duyệt")).toBeLessThan(at("inside · onboarding_update"));
 
-    const ppx = devicePanel(page).getByTestId("device-step").filter({ hasText: "Tạo tài khoản PPX" });
+    // A device card is titled by its persona (like every machine step); the PPX submit
+    // is the one carrying the read step's values as fixed params (full_name, department).
+    const ppx = devicePanel(page).getByTestId("device-step")
+      .filter({ has: page.getByRole("textbox", { name: "full_name", exact: true }) });
     await expect(ppx).toHaveCount(1);
-    await expect(ppx.getByRole("button", { name: /Ghi (lại )?trên Cowork/ })).toBeVisible();
+    const record = ppx.getByRole("button", { name: /Ghi (lại )?trên Cowork/ });
+    await expect(record).toBeVisible();
+    // R-8: the recording guide is the FORM-SUBMIT one (fill + send + Alt-click read-back).
+    await record.click();
+    await expect(ppx.getByRole("region", { name: "Hướng dẫn ghi trên Cowork" }))
+      .toContainText("điền và gửi biểu mẫu");
   });
 
   test("bỏ bước duyệt ⇒ bản nháp không còn duyệt và kích hoạt bị chặn (R-5)", async () => {
