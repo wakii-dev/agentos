@@ -83,6 +83,7 @@
   <h2>Changelog</h2>
   <section class="card"><table>
     <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-21</td><td><b>Bug CI (T-9):</b> đăng nhập mật khẩu trên <code>ain-dev</code> báo "sai mật khẩu". Lỗi: core ROPC dùng client cứng <code>agentos-web</code> (<code>auth_keycloak.py:35</code>), realm CI không có ⇒ Keycloak <code>invalid_client</code>; gốc: mọi non-200 của token endpoint bị ép thành 401 (silent-wrong), và refresh của phiên SSO cũng đi core/<code>agentos-web</code> (client lệch ⇒ <code>invalid_grant</code> ở lượt gia hạn đầu); vì sao không bắt được: kind có <code>agentos-web</code>, test chỉ mock 401. B chốt: <b>một client <code>agentos-bff</code> cho cả SSO và mật khẩu</b>; BFF tự làm password grant + refresh bằng client OIDC của nó; chỉ <code>invalid_grant</code> = sai mật khẩu, mọi mã OAuth khác ⇒ 503 <code>login_misconfigured</code>. IT chỉ cần bật Direct access grants trên <code>agentos-bff</code>.</td></tr>
     <tr><td>2026-10-21</td><td>S3 xong trên kind: deploy api/bff/ui-v2, IdP giả lập <code>idp-sim</code> trên Keycloak local, <code>make e2e-sso</code> 10/10 ×3, 10 lane hồi quy xanh. Review Pass 1: 0 P0/P1, vá <code>next</code> open-redirect (P2) + ô thứ tự (P3). Nợ ghi TD-0629…0638. §Tasks cập nhật theo code.</td></tr>
     <tr><td>2026-10-21</td><td>B báo: trên CI không đăng nhập được vì phần gắn SSO nằm ở v2 (<code>frt-aix-bo</code>), chưa chuyển sang v3. Rà cả 2 repo (chỉ đọc). <span class="lock">B duyệt 2026-10-21</span></td></tr>
     <tr><td>2026-10-21</td><td>B duyệt qua chat (OQ-3 OK, OQ-4 OK) kèm yêu cầu mới: <b>cái nào cấu hình được thì phải có UI cho admin hệ thống trên Portal</b> ⇒ thêm R-8, T-8.</td></tr>
@@ -147,6 +148,13 @@
       <li><code>/auth/me</code> thêm <code>tenant_id</code>, <code>identity_provider</code>.</li>
     </ul>
     Cả hai phía cùng test, cập nhật contract và client sinh ra.</p>
+    <p><b>Đăng nhập mật khẩu (T-9, 2026-10-21):</b> khi BFF có cấu hình OIDC, <code>POST /bff/auth/login</code> chạy Resource Owner Password grant bằng <b>chính client OIDC của BFF</b> (<code>openid-client</code> 6.8.8 <code>genericGrantRequest(config,'password',…)</code>, refresh bằng <code>refreshTokenGrant</code> — verified Context7 + <code>npm view</code> 2026-10-21), rồi lấy hồ sơ từ core <code>/auth/me</code> như callback SSO (chưa gán đơn vị ⇒ 403 <code>no_tenant</code>). Phân loại lỗi một chỗ (<code>oidc.ts::classifyGrantError</code>): <code>invalid_grant</code> ⇒ 401 <code>invalid_credentials</code>; mọi mã OAuth khác ⇒ 503 <code>login_misconfigured</code> + log ERROR; mạng/discovery/5xx và mã phía server (<code>server_error</code>, <code>temporarily_unavailable</code>) ⇒ 503 <code>idp_unavailable</code> (review Pass 2). Refresh lỗi cấu hình ⇒ giữ phiên (503), không đăng xuất oan.</p>
+    <p><b>Autonomous Decisions (T-9):</b></p>
+    <ul>
+      <li><b>AD-T9-1 — giữ core <code>/auth/login</code> + <code>/auth/refresh</code>, client thành config.</b> Còn nhiều caller không qua BFF (seed <code>seed_v3_demo.py</code>, <code>scripts/e2e/*</code>, k6, <code>kb_golden_run</code>, <code>smoke-prod.sh</code>, Cowork dev login, ~60 test pytest dùng dev auth) ⇒ không xoá. Client đọc từ <code>AGENTOS_KEYCLOAK_ROPC_CLIENT_ID</code> (<code>config_infra.get_keycloak_ropc_client_id</code>, mặc định <code>agentos-web</code> = realm local). Core áp cùng luật lỗi: chỉ <code>invalid_grant</code> ⇒ 401; mã khác ⇒ 503 <code>{"error":"login_misconfigured"}</code>; 5xx không mã ⇒ 503 "keycloak unreachable". <code>/auth/login</code> không có trong OpenAPI nên contract không đổi (<code>make contracts-check</code> OK).</li>
+      <li><b>AD-T9-2 — BFF chưa cấu hình OIDC ⇒ vẫn đi core.</b> Dev auth / cụm không Keycloak không có client OIDC nào để dùng; login và refresh chọn cùng một nguồn theo config nên refresh token luôn về đúng client phát nó. BFF chuyển 503 <code>login_misconfigured</code> của core thành 503 cùng mã.</li>
+      <li><b>AD-T9-3 — kind dùng <code>agentos-bff</code> confidential như CI (TD-0800 Done).</b> Client nằm trong <code>agentos-realm.template.json</code> (không có secret); <code>infra/keycloak/provision-bff-client.py</code> (local-only, install-all bước 10d + lane <code>sso</code>) upsert client từ template, sinh secret vào Secret <code>agentos-bff-secret</code> (stdin, không in), đặt TTL access token local 90 s và kiểm một password grant thật. <code>templates/secret.yaml</code> của chart BFF giờ được track và giữ key sống qua <code>helm upgrade</code>. <code>agentos-web</code> vẫn giữ ở local cho core ROPC của script.</li>
+    </ul>
     <p><b>Size:</b> R-1…R-5 khoảng 1 ngày; R-6 phần code M, phần chạy trên realm do IT/DevOps; R-7 S.</p>
   </section>
 
@@ -160,6 +168,7 @@
     <tr><td>T-5</td><td>R-6 provision <code>--realm</code> dry-run + danh sách việc cho IT; env.ci <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> (MR)</td><td>M + DevOps</td><td>—</td><td>🟡 dry-run + checklist IT xong (s2-e); script provision v3 = TD-0634; env.ci = DevOps sau merge</td></tr>
     <tr><td>T-6</td><td>R-7 Cowork <code>kc_idp_hint</code></td><td>M</td><td>T-2</td><td>✅ vitest 108 + cargo 306 (chưa có E2E Cowork trên kind)</td></tr>
     <tr><td>T-8</td><td>R-8: bảng cấu hình IdP + API admin (có audit) + panel "Đăng nhập SSO" ở <code>/admin/settings</code> + guide VN/EN</td><td>M</td><td>T-2</td><td>✅ <code>test_sso_providers</code> 35 + <code>AdminSso.test</code> 10 + E2E bật/tắt IdP</td></tr>
+    <tr><td>T-9</td><td>Bug CI: một client <code>agentos-bff</code> cho mật khẩu + SSO; BFF password grant + refresh qua client OIDC; lỗi cấu hình ⇒ 503 <code>login_misconfigured</code> (BFF, core, UI); core ROPC client thành config; IT bật Direct access grants (<code>ci-v3-bringup-fixes.md</code> S-1b)</td><td>M + IT</td><td>T-3</td><td>🟡 kind ✅: BFF 218, ui-v2 654, pytest auth 31, contracts-check OK; <code>make e2e-sso</code> 13/13 (mật khẩu qua <code>agentos-bff</code>, "Cấu hình đăng nhập chưa đúng", phiên sống qua TTL 90 s); parity/device2/device_recon/teach_byot/teach/kb/intent_chat xanh; review Pass 2. Còn: CI chờ IT bật DAG trên <code>agentos-bff</code> (S-1b) + S-1c; TD-0801 chờ B</td></tr>
     <tr><td>T-7</td><td>E2E: kind (Keycloak local, IdP giả lập) + CI (B đăng nhập SSO thật), review, quét bảo mật, MR</td><td>M + B</td><td>T-1…T-6</td><td>🟡 kind: <code>make e2e-sso</code> 10/10 ×3 + 10 lane hồi quy xanh + review Pass 1; còn CI (B đăng nhập SSO thật)</td></tr>
   </table></section>
 
@@ -219,6 +228,16 @@
     <p><b>Không vá (cần B quyết hoặc ngoài scope, ghi nợ):</b> logout gửi <code>id_token_hint</code> qua URL trình duyệt (P2, đánh đổi với trang xác nhận đăng xuất của Keycloak); người chưa gán đơn vị vẫn giữ phiên Keycloak (P3); script <code>provision_ain_realm.py</code> chưa quản <code>agentos-bff</code>/<code>rai-cowork</code> (R-6 phần code, P2); <code>npm run build</code> không nằm trong <code>npm run check</code> của BFF (P2).</p>
     <p><b>Scope:</b> R-1…R-5, R-7, R-8 ✅; R-6 ✅ ở mức kế hoạch dry-run (đúng thiết kế). §Tasks trong spec vẫn ghi ⬜: cần đồng bộ trong commit.</p>
     <p><b>Kiểm lại:</b> pytest PG 5434 <code>-n 0</code>: 101 + 252 passed · BFF check 203 passed + build OK · ui-v2 check:fe OK, vitest 652 passed · contracts-check OK trên index tạm · deploy-fast bff ui-v2 rồi <code>make e2e-sso</code> 10/10.</p>
+    <h3>Pass 2 — 2026-10-21 (senior review T-9: fix/v3-login-single-client)</h3>
+    <p>Reviewer: senior architect, diff chưa commit so với <code>origin/ci aa9f6bb</code>, trọng tâm biên BFF ↔ core ↔ UI.</p>
+    <ul>
+      <li>[P2] <code>oidc.ts::classifyGrantError</code> + <code>auth_keycloak.py</code>: Keycloak <code>server_error</code>/<code>temporarily_unavailable</code> (và 5xx có mã) bị xếp <code>login_misconfigured</code> ⇒ nay <code>idp_unavailable</code> / "keycloak unreachable". Test đỏ khi gỡ: BFF 1, pytest 3.</li>
+      <li>[P3] <code>refresh.ts</code>: id_token mới sau refresh bị bỏ ⇒ logout gửi <code>id_token_hint</code> cũ; nay giữ <code>tokens.idToken ?? session.idToken</code> (test đỏ khi gỡ).</li>
+      <li>[P1 có sẵn] <code>.gitignore</code> <code>infra/helm/**/secret.yaml</code> nuốt cả template chart BFF ⇒ thêm <code>!infra/helm/*/templates/secret.yaml</code>, track template (giữ key sống). Template edge-gateway còn ngoài git: TD-0802.</li>
+      <li>[P3] <code>provision-bff-client.py</code>: body lỗi không phải JSON ⇒ báo <code>?</code> thay vì traceback.</li>
+      <li><b>Không vá, cần B quyết:</b> [P1] đường mật khẩu qua OIDC bỏ qua throttle theo username + audit đăng nhập của core ⇒ TD-0801; CI S-1c yêu cầu IT xác nhận Brute Force Detection + login events trên <code>ain-dev</code>.</li>
+    </ul>
+    <p><b>Kiểm lại:</b> BFF 218 passed + build OK · ui-v2 check:fe OK, vitest 654 · pytest auth (PG 5434) 31 · ruff sạch · contracts-check OK · kind: <code>make e2e-sso</code> 13/13 (3 test mới), parity 20/20, device2 60/60, device_recon 25/25, teach_byot 25/25. <code>device1</code> đỏ cả trên baseline <code>origin/ci</code> (TD-0803); <code>golden2</code> 48/50 do dòng MCP <code>e2e-probe</code> của nhánh khác còn trong DB kind (không liên quan đăng nhập).</p>
   </section>
 </div>
 </body>
