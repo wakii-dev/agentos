@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-21** · Tích hợp: `ci` (MR !4 đã merge `ea6451c`) · Đang mở: MR !5 `feat/v3-device-real-machine-2` · Đang làm: `feat/v3-tax-recon-onboarding` (xếp chồng trên !5)
+> Cập nhật lần cuối: **2026-10-21** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -188,6 +188,9 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 | 2026-10-20 | Intent chat chung cho Portal + Cowork (chạy / dạy / trạng thái) — spec `tax-reconciliation-onboarding` R-1/R-2 | golden intent 0.914–0.943, false-run 0–2 (TD-0613/0614 mở) |
 | 2026-10-20 | Harness test PG: template tự migrate lại khi migration đổi (fingerprint) — hết đỏ giả do schema cũ | `test_pg_admin_template_fingerprint.py` |
 | 2026-10-20 | **Đồng bộ tracker với code** (rules §1.10): mục 2 thêm onboarding đối soát thuế, CI v3, MR !5; số test chặng 2 cập nhật (edge 82, Cowork 294+18+8, extension 136 + lane 60/60). **CI v3**: 4/6 pod CrashLoop ⇒ gốc: typo `4096'` + `config.py` nuốt lỗi (TD-0609), thiếu khoá Vault, template Jenkins sai cho bff/edge; vá tạm ⇒ 6/6 Running, 4 MR env.ci (LLM sang H100) | handoff `tax-reconciliation-onboarding-stage-{1a,1b,2c,2d}-done.md` · `ci-v3-bringup-fixes.md` |
+| 2026-10-20 | **CI v3 bring-up**: 4/6 pod CrashLoop ⇒ gốc + vá tạm ⇒ 6/6 Running; 4 MR env.ci (LLM sang H100); việc DevOps còn lại | `docs/devops-deployment/ci-v3-bringup-fixes.md` · TD-0610/0611 |
+| 2026-10-20 | **TD-0612**: cổng pre-commit [H] `scripts/check-status-sync.sh` — code sản phẩm staged ⇒ phải kèm `tracker.md` ngày hôm nay; file sinh (tracker.html, architecture-status.html) phải đi cùng nguồn | thử tay 3 kịch bản (chặn / skip có lý do / thiếu html) |
+| 2026-10-20 | **TD-0609**: `Settings()` không còn catch-all — env sai kiểu (vd `4096'` trên CI) làm pod dừng lúc boot và nêu tên biến thay vì rơi về `_Fallback` | `test_config_fail_loud.py` đỏ-khi-gỡ; 510 test config xanh |
 | 2026-10-20 | **Ghi thao tác trên máy thật** (spec `cowork-recording-reliability`, B duyệt): Bắt đầu ghi mở Chrome / tab mới (tại URL người dùng nhập nếu có), đếm bước trực tiếp, Chrome cắt phiên (`target_closed` do extension khác) ⇒ gắn lại có giới hạn, giữ bước; captcha/OTP nhận diện chung ⇒ không lưu giá trị; mốc kết thúc đăng nhập. **KB-2 ✅** cổng thuế `rec_ec45ff999e0f` (37 bước, captcha + mật khẩu NULL). Lane extension 60/60, vitest ext 136 · app 91 · cargo 284+18+8; Cowork **0.1.17**. Ghi sổ TD-0606…0608 | `32fbac6` `9fa3bdb` `5b184a3` `dda183c` + commit này |
 | 2026-10-20 | **Test máy thật Mac** (Chrome thật + Cowork): KB-1 liên kết · KB-4 bước máy (`run_06ae28babc0b423c`, sha256 khớp) · KB-5 `host_restarted` 1 s · KB-6 thu hồi 0,97 s — ✅; KB-2/3 chờ B. 13 lỗi luồng thiết bị (Keycloak scope, danh tính chủ máy, seq theo máy, gửi lại job, heartbeat khi chạy job, đẩy policy, level, presign, thu hồi) sửa ở app/gateway/server, Cowork **0.1.13**. Còn mở TD-0598…0605. Backlog: `docs/_handoff/device-real-machine-mac.md` | `384296f` `bc3f1fa` `f218327` `4cc30fd` |
 | 2026-10-20 | **Stage 4 `v3-overnight-fe-device`**: rebase lên `origin/ci` (5 commit); E2E qua ingress: device2 17/17 · parity 20/20 · teach 19/19 · golden2 50/50 · device1 48/48 · teach_byot 25/25 sau khi terminate 91 run kẹt retry `edge_dispatch` (TD-0596 P1, B đồng ý); senior review Pass 1 0 P0–P1 (vá 2 P1 + 1 P2 + 1 P3; FE vitest 556/556); **R-4 ❌ tách làm sau** (T-27 picker FE vẫn ❌); ghi sổ TD-0588…TD-0597 | handoff `v3-overnight-fe-device-stage-4-done.md` · spec TO-4 🟡 · chờ commit/MR |
