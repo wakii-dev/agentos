@@ -102,3 +102,20 @@ Ledgered (not patched — needs B or out of scope): TD-0674 (submits marker on a
 4. Lanes: `golden2` (re-published definition now carries `compiled_effects`), `mcp_admin`, `mcp_onboarding` (C/X/S/I/V; the simulated host does not yet mirror the new host checks — TD-0688), `intent_chat`, `device1`, `device2`, `device_recon` (job level/confirm path), `teach_byot`.
 5. Cowork desktop build on a real machine: capabilities without `core:default` — confirm windows still open, listen to events, menus/tray work; decision window still receives `cowork://review-write`.
 6. CI: DevOps adds `jwtAuth.audiences` + `localRateLimit` to the gateway values (the chart now refuses to render without them).
+
+## B decisions TD-0674 / TD-0675 / TD-0676 (B 2026-10-21, "Đồng ý") — implemented
+
+Owner KhoiPD@fpt.com · branch `feat/v3-mcp-enablement` · spec Changelog row "B 2026-10-21 ("Đồng ý")", §Design R-13 ("Phân loại đọc/ghi", "Điểm gửi sớm nhất", "Duyệt thường trực và quyền người tạo"), Autonomous Decisions (7)–(15), T-16, Reviewer Log Pass 3.
+
+| TD | What was built | Red-when-reverted tests |
+|---|---|---|
+| 0674 read/write classification | `skill_recordings.effect` (`read`/`write`/NULL⇒write); recorder `record-report.ts::classifyRecording` (only replayed steps; read = download, no read_text, no field, no `submits`; else write); Cowork `record_save(effect)` → POST/PUT body; Teach form "Loại thao tác" (`TeachDeviceEffectField.tsx`) → `PUT /devices/recordings/{id}/effect` (409 for read on a frozen recording, audit `recording.effect_changed`); GET sessions rows carry `effect`; step PUT resets to NULL; `edge_dispatch`: write ⇒ L3 + `confirm` always, read ⇒ never; fingerprint includes `effect` | `test_device_write_approvals_classified.py`, `test_recording_effect_api.py`, extension `record-effect.test.ts` + `record-session.test.ts`, Rust `recording.rs` body tests, Cowork `panels.test.tsx`, ui-v2 panel/hook/`deviceStepApi.test.ts` |
+| 0675 earliest commit point | `devices/write_commit_point.py`: first state-changing step from the first field (marker, click/navigate/download/new_page/close_page, field with `navigates` or followed by `navigate`); no field ⇒ first state change after the opening navigations; recorder flag `navigates` on same-URL postbacks | 4 tests red with the old rule + 2 with `navigates` ignored; refusal message names both remedies |
+| 0676 standing approval | Not value-bound (documented); `edge_standing_approvals.created_by_roles`; every use runs `authz_evaluator.authorize(…, "devices.link")` via `_devices_internal.standing_creator_permitted`; lost/NULL/error ⇒ `invalidated` `permission_lost`, ask a person | 3 tests (matrix override, NULL roles, raising checker) |
+
+Review Pass 3: 0 P0; P1 (classifier let "fields + type=button Lưu + receipt" through as read) patched by the stricter rule; P2 refusal message patched; TD-0689…0694 ledgered (Keycloak liveness, pre-existing reds, one-pause residuals, P3s).
+
+Verification (2026-10-21):
+- pytest PG 5434 `-n 0`, every device/edge/recording/replay/mcp/skill_types/de_ module: **1104 passed, 13 skipped, 2 failed** — both red on a clean HEAD worktree too (TD-0690).
+- ui-v2 `check:fe` + 689 tests · extension 201 · Cowork vitest 131 + typecheck · Cowork Rust 339+19+8, clippy `-D warnings`, fmt · edge-gateway cargo green · `make contracts-check` OK · `lint-guardrails --staged` ALL CLEAN · `secret-scan --staged` CLEAN · ruff clean.
+- Kind (deploy-fast api worker ui-v2 bff edge-gateway + helm upgrade `agentos-mcp-gateway` rev 5; migration columns present): `mcp_onboarding` **49/50** (only G-1 `notify_0`, pre-existing TD-0662; T-3 now asserts `effect=write`), `mcp_admin` PASS, `device2` 60/60, `device_recon` **26/26** (new check: portal read on save, system-B null → read via the Teach endpoint), `golden2` 49/49, `sso` 10/10. `device1` 29/35 in that run: edge WS `auth_timeout` while another branch redeployed edge-gateway mid-lane (kind shared, lock taken by the kb branch at 22:05) — rerun below.

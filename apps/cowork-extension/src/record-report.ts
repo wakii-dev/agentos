@@ -10,6 +10,7 @@ import {
   type Step,
   isRecordedAction,
   isSelectorStrategy,
+  replayStartIndex,
 } from "./steps";
 
 /** Reads an in-page signal (not a step); `null` for anything else. */
@@ -76,4 +77,42 @@ export function readReportedStep(payload: string): Omit<Step, "seq"> | null {
 
 function urlOf(source: Record<string, unknown>): { url?: string } {
   return typeof source.url === "string" ? { url: source.url } : {};
+}
+
+/**
+ * TD-0675 (C-2): the main frame committed a new document. When the last step is
+ * a field (`input`/`select`) that change caused it — an auto-postback reloads
+ * even the SAME url — so the field is marked as state-changing. Only the
+ * recorder sets the flag; a page report can never carry it.
+ */
+export function markNavigated(steps: Step[]): void {
+  const last = steps[steps.length - 1];
+  if (last && (last.action === "input" || last.action === "select")) {
+    last.navigates = true;
+  }
+}
+
+/** TD-0674: what a recording does to the system it runs against. */
+export type RecordingEffect = "read" | "write";
+
+/**
+ * Classifies a recording (TD-0674, contract C-3) — the ONE implementation —
+ * over the steps the replay runs (`replayStartIndex`; no marker ⇒ all of them).
+ *
+ * `"read"` only when it downloads, reads nothing back, and fills NOTHING in
+ * (no `input`/`select`) and marks no step `submits`. Anything else is
+ * ambiguous and so `"write"` (B 2026-10-21: fail-closed): a filter or search
+ * box followed by "Xem"/"Tìm", or fields + a SPA "Lưu" `type=button` + a
+ * receipt download, cannot be told apart from a submit here — the teacher
+ * flips a real lookup to read in the Portal ("Loại thao tác").
+ */
+export function classifyRecording(recorded: readonly Step[]): RecordingEffect {
+  // Only what the replay runs counts (after the first login marker): the
+  // sign-in's own fields and submit never make a recording a write.
+  const steps = recorded.slice(replayStartIndex(recorded));
+  const downloads = steps.some((step) => step.action === "download");
+  const readsBack = steps.some((step) => step.action === "read_text");
+  const fills = steps.some((step) => step.action === "input" || step.action === "select");
+  const marked = steps.some((step) => step.submits === true);
+  return downloads && !readsBack && !fills && !marked ? "read" : "write";
 }

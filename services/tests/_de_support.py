@@ -247,16 +247,21 @@ def seed_recording(
     pg_store: Any, connection: Any, *, recording_id: str = DEMO_RECORDING_ID,
     tenant_id: str = TENANT, steps: list[dict] | None = None,
     param_config: list[dict] | None = None, target_url: str | None = None,
-    status: str = "draft", session: str = "ts_device_demo",
+    status: str = "draft", session: str = "ts_device_demo", effect: str | None = "read",
 ) -> str:
-    """A provisional `skill_recordings` row (owner: session + source). Idempotent."""
+    """A provisional `skill_recordings` row (owner: session + source). Idempotent.
+
+    ``effect`` defaults to ``read``: the seeded demo is a download recording, which a
+    teacher classifies read (TD-0674). A form recording passes ``write`` or ``None``
+    (unclassified ⇒ write) to get the pre-submit confirmation."""
     pg_store._exec(
         connection,
         "INSERT INTO skill_recordings (id, tenant_id, version, current_version, "
         "recorded_steps, recorded_by, status, team_session_id, source_key, target_url, "
-        "dynamic_param_config) VALUES (?,?,1,1,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
+        "dynamic_param_config, effect) VALUES (?,?,1,1,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT (id) DO NOTHING",
         (recording_id, tenant_id, pg_store._json(steps or DEMO_STEPS), OWNER, status,
-         session, recording_id, target_url, pg_store._json(param_config or [])))
+         session, recording_id, target_url, pg_store._json(param_config or []), effect))
     return recording_id
 
 

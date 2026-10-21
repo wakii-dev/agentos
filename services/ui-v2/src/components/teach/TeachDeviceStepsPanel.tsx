@@ -51,6 +51,10 @@ export function TeachDeviceStepsPanel({
             onEditParam={(name, value) => actions.editParam(step.stepKey, name, value)}
             onDiscardParams={() => actions.discardParams(step.stepKey)}
             onSaveParams={(params) => actions.saveParams(step, params)}
+            effectSaving={step.recording !== null && actions.effectSaving === step.recording.recording_id}
+            effectError={step.recording && actions.effectError?.recordingId === step.recording.recording_id
+              ? actions.effectError.message : null}
+            onSetEffect={(effect) => { if (step.recording) actions.setEffect(step.recording.recording_id, effect); }}
           />
         ))}
       </ol>

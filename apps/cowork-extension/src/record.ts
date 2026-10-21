@@ -32,9 +32,9 @@
 import { type CdpSession, evaluate } from "./cdp";
 import { LOGIN_PHASE_END, type Step } from "./steps";
 import { PAGE_FIELD_SOURCE, SECRETS_GONE } from "./sensitive";
-import { readReportedSignal, readReportedStep } from "./record-report";
+import { classifyRecording, markNavigated, readReportedSignal, readReportedStep } from "./record-report";
 
-export { readReportedSignal, readReportedStep };
+export { classifyRecording, readReportedSignal, readReportedStep };
 
 /** Binding the injected listener calls. Namespaced so a page cannot mistake it. */
 export const STEP_BINDING = "__raiCoworkStep";
@@ -314,6 +314,7 @@ export async function startRecording(
         return;
       }
       onBlankPage = isBlankUrl(frame.url);
+      markNavigated(steps); // a new document, even at the same url (TD-0675)
       if (frame.url === lastUrl || onBlankPage) {
         return;
       }

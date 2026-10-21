@@ -311,6 +311,7 @@ RECORDINGS: list[str] = [
         source_key           TEXT,
         target_url           TEXT,
         dynamic_param_config JSONB NOT NULL DEFAULT '[]'::jsonb,
+        effect               TEXT {_chk('skill_recordings', 'effect')},
         created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         CONSTRAINT uq_skill_recordings_skill_version UNIQUE (skill_id, version),

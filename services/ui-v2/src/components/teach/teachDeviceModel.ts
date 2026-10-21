@@ -10,7 +10,7 @@
  * backend dùng để gắn bản ghi (`_provisional_recording_binding`).
  */
 import type { TeachDraft, TeachSkillCard, TeachSpecOperation } from "@/lib/teachApi";
-import type { TeachStepRecording } from "@/lib/deviceStepApi";
+import type { RecordingEffect, TeachStepRecording } from "@/lib/deviceStepApi";
 
 export const DEVICE_ACCESS_METHOD = "device_recording";
 
@@ -104,4 +104,12 @@ export function effectiveParams(
   edits: Record<string, string> | undefined,
 ): Record<string, string> {
   return { ...step.fixedParams, ...(edits ?? {}) };
+}
+
+/**
+ * Loại thao tác hiệu lực của bản ghi (TD-0674): chỉ đúng `"read"` mới là đọc; `null`,
+ * thiếu hay giá trị lạ đều là `"write"` (fail-closed — máy hỏi trước khi gửi).
+ */
+export function effectiveEffect(recording: TeachStepRecording | null): RecordingEffect {
+  return recording?.effect === "read" ? "read" : "write";
 }

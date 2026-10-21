@@ -57,8 +57,9 @@ def form_env(pg_store, monkeypatch):
             c, "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, "
             "definition_json, published_by) VALUES (?,?,?,?,?,?)",
             (VERSION_ID, WORKFLOW_ID, TENANT, "1.0.0", pg_store._json(DEFINITION), OWNER))
+        # effect NULL: an unclassified recording is a write (TD-0674, fail-closed).
         seed_recording(pg_store, c, recording_id=FORM_REC, steps=FORM_STEPS,
-                       target_url="https://ppx.example.test/accounts/new")
+                       target_url="https://ppx.example.test/accounts/new", effect=None)
     return pg_store
 
 
@@ -111,6 +112,14 @@ def request_frame(job: dict, **overrides: Any) -> dict:
     return frame
 
 
+def seed_roles(username: str) -> list[str]:
+    """The roles a seed user's token carries — what ``decide`` stores on a standing
+    approval (``principal_roles=list(p.roles)``, TD-0676)."""
+    from services.api.auth import SEED_USERS
+
+    return list(SEED_USERS[username]["roles"])
+
+
 def audit_events(pg_store, prefix: str = "edge.write.") -> list[str]:
     with pg_store._conn() as c:
         rows = pg_store._fetchall(
@@ -133,5 +142,5 @@ def confirmation_rows(pg_store, job_id: str | None = None) -> list[dict]:
 __all__ = [
     "FORM_REC", "FORM_STEPS", "PARAMS", "STEP_ID", "STEP_TITLE", "WORKFLOW_NAME",
     "audit_events", "confirmation_rows", "dispatch_form", "form_env", "form_job_on_machine",
-    "job_payload", "lease", "request_frame",
+    "job_payload", "lease", "request_frame", "seed_roles",
 ]

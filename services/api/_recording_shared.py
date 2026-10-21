@@ -10,7 +10,7 @@ request models + the WebSocket authenticator, shared by both route modules.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
@@ -64,6 +64,11 @@ class TestRunBody(BaseModel):
 class RecordingUpdateBody(BaseModel):
     recorded_steps: list[dict] | None = None
     session_phase_end: int | None = None
+    # TD-0674: the read/write classification. Replacing ``recorded_steps`` replaces it
+    # too — with this value, else NULL (a changed form is re-classified fail-closed,
+    # i.e. treated as ``write``). A copy-on-write fork gets this value, never the
+    # parent's.
+    effect: Literal["read", "write"] | None = None
 
 
 def ws_authenticate(token: str | None, allowed_roles: tuple[str, ...] | None = None) -> Principal:

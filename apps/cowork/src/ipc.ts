@@ -249,6 +249,8 @@ export async function recordSave(args: {
   teamSessionId?: string;
   teachStep?: { teachSessionId: string; stepKey: string };
   name?: string;
+  /** TD-0674: the extension's classification; absent ⇒ the server treats it as write. */
+  effect?: "read" | "write";
 }): Promise<unknown> {
   return await invoke<unknown>("record_save", {
     steps: args.steps,
@@ -258,6 +260,7 @@ export async function recordSave(args: {
     teamSessionId: args.teamSessionId,
     teachStep: args.teachStep ?? null,
     name: args.name,
+    effect: args.effect,
   });
 }
 

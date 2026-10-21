@@ -76,7 +76,7 @@ from typing import Any
 
 from .. import devices
 from ..devices import artifacts, capabilities as caps_module, jobs as jobs_module
-from ..devices import replay_payload, write_approvals
+from ..devices import recording_effect, replay_payload, write_approvals
 from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, resolve_run_actor
 from . import register
 from ._edge_outcome import (
@@ -320,16 +320,20 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
         expects_result = inputs.get("expect") == EXPECT_RESULT
         if kind == "replay_web":  # R-5: steps come from the recording, never the definition
             try:
-                payload.update(replay_payload.replay_web_material(
+                material = replay_payload.replay_web_material(
                     store, connection, tenant_id=tenant_id,
                     recording_id=inputs.get("recording_id"),
                     fixed_params=inputs.get("dynamic_params"),
                     run_inputs=ctx.get("inputs") or inputs.get("_inputs"),
-                    expect_result=expects_result))
-                # R-13: a form submit pauses and asks before it sends. It is a write
-                # whatever the step declared: at least CONFIRMABLE_LEVEL, never the
-                # replay_web read default (L2) a step without `level` would get.
-                if expects_result:
+                    expect_result=expects_result)
+                effect = material.pop("effect")
+                payload.update(material)
+                # R-13 / TD-0674: a recording classified `write` (or never classified —
+                # fail-closed) ALWAYS pauses and asks before its commit point, whether
+                # or not the step reads a result back; a `read` one never does. A write
+                # is at least CONFIRMABLE_LEVEL, never the replay_web read default (L2)
+                # a step without `level` would get.
+                if effect == recording_effect.EFFECT_WRITE:
                     payload["level"] = max(int(payload["level"]),
                                            write_approvals.CONFIRMABLE_LEVEL)
                     payload["confirm"] = write_approvals.confirm_block(

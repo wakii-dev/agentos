@@ -528,7 +528,7 @@ class EdgeJobStatus(StrEnum):
 
 class EdgeJobWriteConfirm(BaseModel):
     """
-    `payload.confirm` (spec mcp-enablement R-13, B 2026-10-21). Present on a `replay_web` job that submits a form (`result_fields` set). The machine runs every step whose `seq` is below `before_seq` (fills the form), pauses, raises an `approval_request` whose `decision_hash` is `summary_hash`, and runs `before_seq` onwards (the submit and the read-back) ONLY after an `approval_result{approved}` carrying an EdgeWriteApprovalRef bound to this job and this hash. Built by the server from the same substituted steps it sends (`services/runtime/devices/write_approvals.py`); the host checks `summary_hash = sha256(canonical_json(summary))` and that every filled value equals `summary.fields[].value` before it asks. Kept out of `payload.required` for the same reason as EdgeJobLevel.
+    `payload.confirm` (spec mcp-enablement R-13, B 2026-10-21). Present on every `replay_web` job whose recording is classified `write` — or never classified, which is treated as `write` (B 2026-10-21, TD-0674) — whether or not it reads a result back; never on a `read` one. The machine runs every step whose `seq` is below `before_seq` (fills the form), pauses, raises an `approval_request` whose `decision_hash` is `summary_hash`, and runs `before_seq` onwards (the submit and the read-back) ONLY after an `approval_result{approved}` carrying an EdgeWriteApprovalRef bound to this job and this hash. Built by the server from the same substituted steps it sends (`services/runtime/devices/write_approvals.py`); the host checks `summary_hash = sha256(canonical_json(summary))` and that every filled value equals `summary.fields[].value` before it asks. Kept out of `payload.required` for the same reason as EdgeJobLevel.
     """
 
     model_config = ConfigDict(
@@ -536,7 +536,7 @@ class EdgeJobWriteConfirm(BaseModel):
     )
     before_seq: Annotated[int, Field(ge=0)]
     """
-    `seq` of the commit step (the first `click` after the last `input`/`select`): nothing from here on runs before a valid reference.
+    `seq` of the commit step — the EARLIEST state-changing step once filling begins: a step marked `submits`, a click / navigate / download / new_page / close_page, or an input/select that navigates (TD-0675; with no field, the first state-changing step after the opening navigations): nothing from here on runs before a valid reference.
     """
     summary: EdgeJobFormSummary
     summary_hash: EdgeJobSha256Hex

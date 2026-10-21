@@ -27,6 +27,8 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from .recording_effect import effect_of
+
 #: Statuses a step must not replay. ``archived`` is a recording someone retired;
 #: ``needs_rerecord`` is one the lifecycle flagged as broken.
 _UNUSABLE_STATUSES: dict[str, str] = {
@@ -177,8 +179,11 @@ def replay_web_material(
     store: Any, connection: Any, *, tenant_id: str, recording_id: Any,
     fixed_params: Any = None, run_inputs: Any = None, expect_result: bool = False,
 ) -> dict[str, Any]:
-    """``{steps, dynamic_params, origin}`` — the ``replay_web`` job's recording part,
-    plus ``result_fields`` for a form-submit job (``expect_result``, R-8).
+    """``{steps, dynamic_params, origin, effect}`` — the ``replay_web`` job's recording
+    part, plus ``result_fields`` for a form-submit job (``expect_result``, R-8).
+    ``effect`` is the recording's read/write classification (TD-0674, NULL ⇒
+    ``write`` via ``recording_effect.effect_of``); it decides whether the job pauses
+    for a confirmation and is NOT part of the machine payload (the caller pops it).
 
     Tenant-scoped: a recording of another tenant is ``recording_missing``, exactly
     like one that does not exist (no oracle). Raises :class:`ReplayPayloadError`.
@@ -192,7 +197,7 @@ def replay_web_material(
             "param_invalid", "`dynamic_params` của bước phải là {tên: chuỗi}.")
     row = store._fetchone(  # noqa: SLF001 — runtime store boundary
         connection,
-        "SELECT recorded_steps, dynamic_param_config, target_url, status "
+        "SELECT recorded_steps, dynamic_param_config, target_url, status, effect "
         "FROM skill_recordings WHERE id = ? AND tenant_id = ?",
         (recording_id.strip(), tenant_id))
     if row is None:
@@ -227,6 +232,7 @@ def replay_web_material(
         "steps": _substituted(steps, resolved),
         "dynamic_params": dynamic,
         "origin": origin,
+        "effect": effect_of(data.get("effect")),
     }
     if expect_result:
         material["result_fields"] = result_fields

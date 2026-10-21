@@ -759,31 +759,70 @@ class DeviceGrantsAck(BaseModel):
     """
 
 
-class DeviceRecordingCreate(BaseModel):
+class RecordingEffect(StrEnum):
     """
-    Steps captured on the machine, plus who owns them. Exactly one owner
-    must be named, because `skill_recordings` says so
-    (`chk_skill_recordings_owner`): either a published `skill_id`, or the
-    provisional pair `source_key` + `team_session_id` for a recording taught
-    before its skill exists. Naming both, or neither, is a `400`.
+    What replaying the recording does to the portal (B 2026-10-21, TD-0674):
+    `read` (download / lookup) or `write` (send / submit). Absent / null means
+    never classified and is treated as `write` everywhere (fail-closed): the
+    machine pauses for a confirmation before the write.
 
     """
 
+    read = 'read'
+    write = 'write'
+
+
+class DeviceRecordingEffect(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    steps: Annotated[list[dict[str, Any]], Field(max_length=1000, min_length=1)]
-    """
-    Recorded steps, validated against the same schema the server's own
-    recorder uses. A step the replay engine could not read is a `422`,
-    never a repaired step.
+    effect: RecordingEffect
 
+
+class DeviceRecordingEffectAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    effect: RecordingEffect
+
+
+class Effect(Enum):
     """
-    skill_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
-    source_key: Annotated[str | None, Field(max_length=128, min_length=1)] = None
-    team_session_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
-    name: Annotated[str | None, Field(max_length=200)] = None
-    target_url: Annotated[str | None, Field(max_length=2048)] = None
+    The stored classification; null = never classified (treated as `write`).
+    """
+
+    read = 'read'
+    write = 'write'
+    NoneType_None = None
+
+
+class Step(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_key: str
+    recording_id: str
+    recorded_here: bool
+    name: str | None = None
+    version: int | None = None
+    status: str | None = None
+    target_url: str | None = None
+    step_count: Annotated[int, Field(ge=0)]
+    recorded_at: str | None = None
+    bound_at: str | None = None
+    effect: Effect | None
+    """
+    The stored classification; null = never classified (treated as `write`).
+    """
+
+
+class DeviceSessionRecordings(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    teach_session_id: str
+    steps: list[Step]
 
 
 class Status1(StrEnum):
@@ -2427,6 +2466,42 @@ class Error(BaseModel):
         extra='forbid',
     )
     detail: str | list[FieldError]
+
+
+class DeviceRecordingCreate(BaseModel):
+    """
+    Steps captured on the machine, plus who owns them. Exactly one owner
+    must be named, because `skill_recordings` says so
+    (`chk_skill_recordings_owner`): either a published `skill_id`, or the
+    provisional pair `source_key` + `team_session_id` for a recording taught
+    before its skill exists. Naming both, or neither, is a `400`.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[dict[str, Any]], Field(max_length=1000, min_length=1)]
+    """
+    Recorded steps, validated against the same schema the server's own
+    recorder uses. A step the replay engine could not read is a `422`,
+    never a repaired step.
+
+    """
+    skill_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    source_key: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    team_session_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    teach_session_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    """
+    R-4: the Dạy việc session this recording was made for — with `step_key`
+    (both or neither) the recording is bound to that step. Not combined with
+    `team_session_id`.
+
+    """
+    step_key: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    name: Annotated[str | None, Field(max_length=200)] = None
+    target_url: Annotated[str | None, Field(max_length=2048)] = None
+    effect: RecordingEffect | None = None
 
 
 class ChatTurnRequest(BaseModel):

@@ -64,6 +64,7 @@ function actions(): UseTeachDeviceSteps {
   return {
     openRecord: vi.fn(), closeRecord: vi.fn(), attach: vi.fn(),
     editParam: vi.fn(), discardParams: vi.fn(), saveParams: vi.fn(),
+    setEffect: vi.fn(), effectSaving: null, effectError: null,
   };
 }
 
@@ -232,6 +233,37 @@ describe("TeachDeviceStepsPanel", () => {
       expect.objectContaining({ stepKey: "file_a_1", opId: "op_fetch_file_a_1" }),
       { account_code: "0909" },
     );
+  });
+
+  it("TD-0674: Loại thao tác — chưa phân loại hiện là Ghi (an toàn); Chỉ đọc hiện đúng", () => {
+    // RED nếu gỡ `TeachDeviceEffectField` khỏi thẻ, hoặc `effectiveEffect` coi null là đọc.
+    const read = { ...RECORDED, step_key: "file_a_2", recording_id: "rec_2", effect: "read" as const };
+    const state = stateWith({ device: { ...initialTeachState.device, recordings: [{ ...RECORDED, effect: null }, read] } });
+    render(<TeachDeviceStepsPanel state={state} actions={actions()} />);
+    const [first, second] = screen.getAllByTestId("device-step");
+    const group = within(first).getByRole("group", { name: "Loại thao tác" });
+    expect((within(group).getByLabelText(/^Ghi \(gửi/) as HTMLInputElement).checked).toBe(true);
+    expect((within(group).getByLabelText(/^Chỉ đọc/) as HTMLInputElement).checked).toBe(false);
+    expect(within(first).getByText("Chưa phân loại — coi là Ghi (an toàn).")).toBeTruthy();
+    expect((within(second).getByLabelText(/^Chỉ đọc/) as HTMLInputElement).checked).toBe(true);
+    expect(within(second).queryByText(/Chưa phân loại/)).toBeNull();
+  });
+
+  it("TD-0674: chọn Chỉ đọc gọi setEffect(read) cho bản ghi đang gắn; lỗi server hiện trên thẻ", async () => {
+    const acts = actions();
+    const state = stateWith({ device: { ...initialTeachState.device, recordings: [{ ...RECORDED, effect: "write" }] } });
+    const { rerender } = render(<TeachDeviceStepsPanel state={state} actions={acts} />);
+    const first = screen.getAllByTestId("device-step")[0];
+    await userEvent.click(within(first).getByLabelText(/^Chỉ đọc/));
+    expect(acts.setEffect).toHaveBeenCalledWith("rec_1", "read");
+
+    const failed = { ...acts, effectError: { recordingId: "rec_1", message: "Bản ghi đã khoá — ghi lại để đổi." } };
+    rerender(<TeachDeviceStepsPanel state={state} actions={failed} />);
+    expect(within(screen.getAllByTestId("device-step")[0]).getByRole("alert").textContent)
+      .toBe("Bản ghi đã khoá — ghi lại để đổi.");
+    const saving = { ...acts, effectSaving: "rec_1" };
+    rerender(<TeachDeviceStepsPanel state={state} actions={saving} />);
+    expect((screen.getByRole("group", { name: "Loại thao tác" }) as HTMLFieldSetElement).disabled).toBe(true);
   });
 
   it("không có bước máy ⇒ không hiện khung", () => {

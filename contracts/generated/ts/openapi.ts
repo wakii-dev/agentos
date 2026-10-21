@@ -523,6 +523,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices/recordings/{recording_id}/effect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Classify a recording as a read (download / lookup) or a write (send / submit).
+         * @description Requires `recording.manage`; tenant from the token, a recording of another
+         *     tenant is a `404`. B 2026-10-21 (TD-0674): a `replay_web` job whose recording
+         *     is `read` never pauses on the machine; a `write` one (or one never
+         *     classified — NULL) always pauses for a confirmation before its commit point.
+         *
+         *     Loosening is the dangerous direction: `read` on a frozen recording (one a
+         *     pinned run replays, status `active`) is a `409` — re-record it or edit it
+         *     (which makes a new draft) and classify that. `write` is always allowed.
+         *     Audited as `recording.effect_changed` `{recording_id, from, to}`.
+         */
+        put: operations["set_recording_effect"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/recordings/sessions/{teach_session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teach_session_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The recordings bound to each step of a Dạy việc session.
+         * @description Requires `recording.manage`. Spec tax-reconciliation-onboarding R-4: each
+         *     step shows "Đã ghi: N bước" and offers recordings to reuse. A session that
+         *     is not the caller's is a `404`. Each row carries the recording's read/write
+         *     classification (`effect`, B 2026-10-21 TD-0674) so the Teach form can show
+         *     and change it.
+         */
+        get: operations["list_session_recordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices/standing-approvals": {
         parameters: {
             query?: never;
@@ -1922,9 +1978,11 @@ export interface components {
          *     before its skill exists. Naming both, or neither, is a `400`.
          */
         DeviceRecordingCreate: {
+            effect?: components["schemas"]["RecordingEffect"];
             name?: string;
             skill_id?: string;
             source_key?: string;
+            step_key?: string;
             /**
              * @description Recorded steps, validated against the same schema the server's own
              *     recorder uses. A step the replay engine could not read is a `422`,
@@ -1932,7 +1990,40 @@ export interface components {
              */
             steps: Record<string, never>[];
             target_url?: string;
+            /**
+             * @description R-4: the Dạy việc session this recording was made for — with `step_key`
+             *     (both or neither) the recording is bound to that step. Not combined with
+             *     `team_session_id`.
+             */
+            teach_session_id?: string;
             team_session_id?: string;
+        };
+        DeviceRecordingEffect: {
+            effect: components["schemas"]["RecordingEffect"];
+        };
+        DeviceRecordingEffectAck: {
+            effect: components["schemas"]["RecordingEffect"];
+            recording_id: string;
+        };
+        DeviceSessionRecordings: {
+            steps: {
+                bound_at?: string | null;
+                /**
+                 * @description The stored classification; null = never classified (treated as `write`).
+                 * @enum {string|null}
+                 */
+                effect: "read" | "write" | null;
+                name?: string;
+                recorded_at?: string | null;
+                recorded_here: boolean;
+                recording_id: string;
+                status?: string | null;
+                step_count: number;
+                step_key: string;
+                target_url?: string | null;
+                version?: number | null;
+            }[];
+            teach_session_id: string;
         };
         /**
          * @description "Tự duyệt các lần sau" for one (workflow, step, user, machine)
@@ -2500,6 +2591,14 @@ export interface components {
         ReasonBody: {
             reason?: string;
         };
+        /**
+         * @description What replaying the recording does to the portal (B 2026-10-21, TD-0674):
+         *     `read` (download / lookup) or `write` (send / submit). Absent / null means
+         *     never classified and is treated as `write` everywhere (fail-closed): the
+         *     machine pauses for a confirmation before the write.
+         * @enum {string}
+         */
+        RecordingEffect: "read" | "write";
         /** @description One shift — a single execution of one pinned workflow version. */
         Run: {
             error?: string | null;
@@ -3232,6 +3331,9 @@ export type SchemaDevicePairingCreate = components['schemas']['DevicePairingCrea
 export type SchemaDevicePatch = components['schemas']['DevicePatch'];
 export type SchemaDeviceRecordingAck = components['schemas']['DeviceRecordingAck'];
 export type SchemaDeviceRecordingCreate = components['schemas']['DeviceRecordingCreate'];
+export type SchemaDeviceRecordingEffect = components['schemas']['DeviceRecordingEffect'];
+export type SchemaDeviceRecordingEffectAck = components['schemas']['DeviceRecordingEffectAck'];
+export type SchemaDeviceSessionRecordings = components['schemas']['DeviceSessionRecordings'];
 export type SchemaDeviceStandingApproval = components['schemas']['DeviceStandingApproval'];
 export type SchemaDeviceStandingApprovalList = components['schemas']['DeviceStandingApprovalList'];
 export type SchemaDeviceStandingApprovalRevoke = components['schemas']['DeviceStandingApprovalRevoke'];
@@ -3284,6 +3386,7 @@ export type SchemaOrgUnitRef = components['schemas']['OrgUnitRef'];
 export type SchemaOwnerTransfer = components['schemas']['OwnerTransfer'];
 export type SchemaPageMeta = components['schemas']['PageMeta'];
 export type SchemaReasonBody = components['schemas']['ReasonBody'];
+export type SchemaRecordingEffect = components['schemas']['RecordingEffect'];
 export type SchemaRun = components['schemas']['Run'];
 export type SchemaRunAccepted = components['schemas']['RunAccepted'];
 export type SchemaRunCreate = components['schemas']['RunCreate'];
@@ -4004,6 +4107,62 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_recording_effect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceRecordingEffect"];
+            };
+        };
+        responses: {
+            /** @description The stored classification. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRecordingEffectAck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_session_recordings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teach_session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One row per bound step. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSessionRecordings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     list_device_standing_approvals: {

@@ -50,6 +50,31 @@ def _store() -> Any:
     return get_store()
 
 
+def standing_creator_permitted(standing: dict) -> bool:
+    """Does a standing approval's creator still hold ``devices.link`` (TD-0676)?
+
+    Asked of the ONE evaluator (``authz_evaluator.authorize``) with the roles stored
+    when the standing approval was given (``created_by_roles``) — so a matrix change
+    that takes ``devices.link`` from those roles ends it. Fail-closed: NULL roles or
+    any error ⇒ False (``write_approvals_store`` then asks a person)."""
+    from ._device_permissions import DEVICES_LINK
+    from .auth import Principal
+    from .authz_evaluator import authorize
+
+    roles = standing.get("created_by_roles")
+    if not isinstance(roles, list) or not roles:
+        return False
+    try:
+        creator = Principal(username=str(standing.get("created_by") or ""), email="", name="",
+                            roles=[str(r) for r in roles], groups=[],
+                            tenant_id=str(standing.get("tenant_id") or "") or None)
+        return authorize(creator, DEVICES_LINK).allow is True
+    except Exception:  # noqa: BLE001 — fail-closed: an unanswerable check asks a person
+        logger.warning("standing approval %s: devices.link check failed",
+                       standing.get("standing_id"), exc_info=True)
+        return False
+
+
 class LeaseBody(BaseModel):
     """Which connection is asking. `lease_id` identifies the socket, `lease_pod`
     the gateway replica — both recorded so a job can be traced to the pod that
@@ -300,7 +325,8 @@ async def approval_request(
     store = _store()
     with store._conn() as connection:
         return write_store.handle_request(
-            store, connection, device_id=device_id, request=body.model_dump())
+            store, connection, device_id=device_id, request=body.model_dump(),
+            creator_permitted=standing_creator_permitted)
 
 
 @router.post("/internal/edge/devices/{device_id}/approval-results")

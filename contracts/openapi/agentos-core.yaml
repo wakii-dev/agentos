@@ -1534,6 +1534,72 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
+  /devices/recordings/sessions/{teach_session_id}:
+    parameters:
+      - name: teach_session_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: list_session_recordings
+      summary: The recordings bound to each step of a Dạy việc session.
+      description: |
+        Requires `recording.manage`. Spec tax-reconciliation-onboarding R-4: each
+        step shows "Đã ghi: N bước" and offers recordings to reuse. A session that
+        is not the caller's is a `404`. Each row carries the recording's read/write
+        classification (`effect`, B 2026-10-21 TD-0674) so the Teach form can show
+        and change it.
+      tags: [devices]
+      responses:
+        '200':
+          description: One row per bound step.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSessionRecordings'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /devices/recordings/{recording_id}/effect:
+    parameters:
+      - name: recording_id
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      operationId: set_recording_effect
+      summary: Classify a recording as a read (download / lookup) or a write (send / submit).
+      description: |
+        Requires `recording.manage`; tenant from the token, a recording of another
+        tenant is a `404`. B 2026-10-21 (TD-0674): a `replay_web` job whose recording
+        is `read` never pauses on the machine; a `write` one (or one never
+        classified — NULL) always pauses for a confirmation before its commit point.
+
+        Loosening is the dangerous direction: `read` on a frozen recording (one a
+        pinned run replays, status `active`) is a `409` — re-record it or edit it
+        (which makes a new draft) and classify that. `write` is always allowed.
+        Audited as `recording.effect_changed` `{recording_id, from, to}`.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRecordingEffect'
+      responses:
+        '200':
+          description: The stored classification.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRecordingEffectAck'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /devices/jobs/waiting:
     get:
       operationId: list_waiting_device_jobs
@@ -3124,8 +3190,67 @@ components:
         skill_id: { type: string, minLength: 1, maxLength: 128 }
         source_key: { type: string, minLength: 1, maxLength: 128 }
         team_session_id: { type: string, minLength: 1, maxLength: 128 }
+        teach_session_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: |
+            R-4: the Dạy việc session this recording was made for — with `step_key`
+            (both or neither) the recording is bound to that step. Not combined with
+            `team_session_id`.
+        step_key: { type: string, minLength: 1, maxLength: 128 }
         name: { type: string, maxLength: 200 }
         target_url: { type: string, maxLength: 2048 }
+        effect:
+          $ref: '#/components/schemas/RecordingEffect'
+      additionalProperties: false
+    RecordingEffect:
+      type: string
+      enum: [read, write]
+      description: |
+        What replaying the recording does to the portal (B 2026-10-21, TD-0674):
+        `read` (download / lookup) or `write` (send / submit). Absent / null means
+        never classified and is treated as `write` everywhere (fail-closed): the
+        machine pauses for a confirmation before the write.
+    DeviceRecordingEffect:
+      type: object
+      required: [effect]
+      properties:
+        effect: { $ref: '#/components/schemas/RecordingEffect' }
+      additionalProperties: false
+    DeviceRecordingEffectAck:
+      type: object
+      required: [recording_id, effect]
+      properties:
+        recording_id: { type: string }
+        effect: { $ref: '#/components/schemas/RecordingEffect' }
+      additionalProperties: false
+    DeviceSessionRecordings:
+      type: object
+      required: [teach_session_id, steps]
+      properties:
+        teach_session_id: { type: string }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [step_key, recording_id, recorded_here, step_count, effect]
+            properties:
+              step_key: { type: string }
+              recording_id: { type: string }
+              recorded_here: { type: boolean }
+              name: { type: string }
+              version: { type: [integer, 'null'] }
+              status: { type: [string, 'null'] }
+              target_url: { type: [string, 'null'] }
+              step_count: { type: integer, minimum: 0 }
+              recorded_at: { type: [string, 'null'] }
+              bound_at: { type: [string, 'null'] }
+              effect:
+                type: [string, 'null']
+                enum: [read, write, null]
+                description: The stored classification; null = never classified (treated as `write`).
+            additionalProperties: false
       additionalProperties: false
     DeviceRecordingAck:
       type: object

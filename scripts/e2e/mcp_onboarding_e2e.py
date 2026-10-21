@@ -243,12 +243,16 @@ async def scenario_teach(ctx: dict, report: L.Report) -> None:
     rec = fixture("recording.json")
     saved = R.must(http.post("/devices/recordings", headers=s.headers, json={
         "steps": rec["steps"], "teach_session_id": sid, "step_key": act_id,
-        "name": rec["name"], "target_url": rec["target_url"]}), "save PPX recording")
+        "name": rec["name"], "target_url": rec["target_url"], "effect": rec["effect"]}),
+        "save PPX recording")
     bound = R.must(http.get(f"/devices/recordings/sessions/{sid}", headers=s.headers),
                    "list bindings")["steps"]
     binding = {b["step_key"]: b["recording_id"] for b in bound}
-    report.record("T-3 bản ghi PPX (điền form + read_text account_id) gắn vào bước máy",
-                  binding.get(act_id) == saved.get("recording_id"), json.dumps(binding))
+    effects = {b["step_key"]: b.get("effect") for b in bound}
+    report.record("T-3 bản ghi PPX (điền form + read_text account_id) gắn vào bước máy, "
+                  "phân loại 'ghi' (TD-0674)",
+                  binding.get(act_id) == saved.get("recording_id")
+                  and effects.get(act_id) == "write", json.dumps([binding, effects]))
     ctx["recording_id"] = saved.get("recording_id")
 
     if "N" in ctx["chosen"]:

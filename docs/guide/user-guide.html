@@ -1177,6 +1177,14 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Bước tự chuyển sang <b>Đã ghi: N bước</b>.</li>
 </ol>
 
+<h3>Loại thao tác của bản ghi: Chỉ đọc hay Ghi</h3>
+<p>Mỗi bước đã ghi có mục <b>Loại thao tác</b> với hai lựa chọn:</p>
+<ul>
+  <li><b>Chỉ đọc (tải về / tra cứu) — chạy không hỏi</b>: bước chỉ mở trang, tra cứu hoặc tải file, không gửi dữ liệu gì đi. Khi chạy, máy làm luôn, không dừng hỏi.</li>
+  <li><b>Ghi (gửi / nộp dữ liệu) — hỏi xác nhận trước khi gửi</b>: bước có gửi hoặc nộp dữ liệu vào hệ thống. Khi chạy, máy <b>dừng hỏi xác nhận trước khi gửi</b> (xem <i>Xác nhận trước khi gửi biểu mẫu trên máy</i> bên dưới).</li>
+</ul>
+<p>Cowork tự đoán loại thao tác lúc ghi. Bản ghi chưa phân loại (kể cả bản ghi cũ) hiện là <b>Ghi</b> kèm dòng <i>Chưa phân loại — coi là Ghi (an toàn)</i>: mặc định luôn là Ghi để máy không gửi gì mà chưa hỏi. Nếu bước thật sự chỉ tải về / tra cứu, chọn <b>Chỉ đọc</b>. Bản ghi đã khoá (đang dùng trong quy trình đã kích hoạt) không đổi sang Chỉ đọc được — nền tảng báo lý do; hãy ghi lại hoặc sửa để có bản nháp mới. Đổi sang Ghi thì luôn được.</p>
+
 <h3>Bước gửi biểu mẫu (hệ thống chỉ có web)</h3>
 <p>Khi việc cần <b>ghi</b> vào một hệ thống không có công cụ kết nối (ví dụ tạo tài khoản trên một trang web), bước đó cũng là bước làm trên máy: bạn ghi một lần cảnh <b>điền và gửi biểu mẫu</b>. Trước khi bấm <b>Dừng</b>, <b>giữ Alt (Option trên Mac) và bấm vào ô kết quả</b> (mã hoặc thông báo trang trả về) để máy đọc lại kết quả mỗi lần chạy. Bước gửi biểu mẫu luôn đứng sau một bước <b>duyệt</b>; thiếu bước duyệt thì quy trình không kích hoạt được. Bản ghi không có ô kết quả nào thì bước dừng với lý do rõ ràng, không gửi biểu mẫu mà không xác nhận được.</p>
 

@@ -74,6 +74,11 @@ export type Step = {
   result_field?: string;
   /** R-13: the recorder saw this step submit a form (AD-R13-1). */
   submits?: boolean;
+  /**
+   * TD-0675 (C-2): an `input`/`select` after which the main frame loaded a new
+   * document — same URL included (an ASP.NET postback) — before the next step.
+   */
+  navigates?: boolean;
 };
 
 /** `RECORDED_STEP_SCHEMA.properties.result_field.pattern`. */
@@ -177,7 +182,7 @@ function parseStep(raw: unknown, index: number): Step {
   if (typeof source.timeout_seconds === "number" && source.timeout_seconds > 0) {
     step.timeout_seconds = Math.min(Math.trunc(source.timeout_seconds), MAX_STEP_TIMEOUT_SECONDS);
   }
-  for (const flag of ["dynamic", "sensitive", "submits"] as const) {
+  for (const flag of ["dynamic", "sensitive", "submits", "navigates"] as const) {
     if (typeof source[flag] === "boolean") {
       step[flag] = source[flag] as boolean;
     }
