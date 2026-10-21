@@ -42,6 +42,7 @@ from services.runtime.ai.spec_inputs import (  # BUG-v3 recording-binding resolu
     normalize_curly_user_params,  # RC1: {{name}} → ${slug}
     sync_user_param_inputs,  # RC2: declare source:"user" run-inputs at the shared seam
 )
+from services.runtime.ai.device_step import is_device_recording_fetch_op  # R-5
 
 logger = logging.getLogger("agentos.ai.spec_workflow")
 
@@ -561,9 +562,8 @@ def _resolve_recording_id_for_spec(
     for op in ops:
         # Same predicate the read path uses (spec_inputs.resolve_pending_recording_ops)
         # — ONE definition of "a pending recording-fetch op", no drift.
-        if _is_recording_fetch_op(op) and is_pending_recording_id(
-            (op.get("params") or {}).get("recording_id")
-        ):
+        if (_is_recording_fetch_op(op) or is_device_recording_fetch_op(op)) and \
+                is_pending_recording_id((op.get("params") or {}).get("recording_id")):
             new_op = dict(op)
             new_op["params"] = {**(op.get("params") or {}), "recording_id": real_id}
             new_ops.append(new_op)
@@ -691,6 +691,9 @@ def build_workflow_definition(
                 "id": nid, "type": "ai_generated", "title": title,
                 "inputs": inputs, "config": {"skill_spec": spec},
             }
+            # R-5: a device-recording fetch op runs as its own machine step first.
+            depends_on = _attach_device_step(
+                steps, step, spec, deps=deps, node_ids=node_ids, title=title)
         elif executable_type == "approval":
             # A human-in-the-loop approval node: carry its approver role + guard so
             # the engines' approval branch enforces it (auto-skip on guard-false,
@@ -853,6 +856,33 @@ def build_workflow_definition(
     _raise_on_hard_contract_issues(definition, workflow_id=workflow_id)
 
     return definition
+
+
+def _attach_device_step(
+    steps: list[dict[str, Any]], step: dict[str, Any], spec: dict, *,
+    deps: dict[str, list[str]], node_ids: set, title: str,
+) -> list[str] | None:
+    """Emit the ``edge_dispatch`` step of a device-recording skill (``ai/device_step``)
+    BEFORE its skill step, wire its ``object_key`` into the skill and return the
+    skill's new ``depends_on``. The machine step inherits the node's upstream deps,
+    and ``deps`` is updated so the barrier check sees the real edges. No device op
+    ⇒ the node's deps unchanged."""
+    from .device_step import DEVICE_OBJECT_KEY_INPUT, compile_device_step
+
+    nid = step["id"]
+    upstream = list(deps.get(nid) or [])
+    device = compile_device_step(spec, node_id=nid, title=title)
+    if device is None:
+        return upstream or None
+    if device["id"] in node_ids:
+        raise ValueError(f"graph node id {device['id']!r} collides with the machine step of {nid!r}")
+    if upstream:
+        device["depends_on"] = upstream
+    deps[device["id"]] = upstream
+    deps[nid] = [*upstream, device["id"]]
+    step["inputs"][DEVICE_OBJECT_KEY_INPUT] = "${" + device["id"] + ".object_key}"
+    steps.append(device)
+    return deps[nid]
 
 
 from services.runtime.ai._spec_build_gate import (  # noqa: E402 — split for size budget (TD-0368)

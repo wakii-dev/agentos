@@ -58,18 +58,17 @@ async def v2_recording_stream_ws(
     ws: WebSocket,
     skill_id: str,
     recording_id: str,
-    token: str | None = Query(None),
     ticket: str | None = Query(None),
     proxied: str | None = Query(None, alias="_proxied"),
 ) -> None:
     """Live-recording stream — DELEGATES to the engine WS coroutine verbatim (OQ-5
-    Option A). All auth (ticket/token), owner-pod proxy and frame/step pumping are the
+    Option A). All auth (ticket only, TD-0148), owner-pod proxy and frame/step pumping are the
     engine's; this route only exposes the ``/v2`` entrypoint path so the v2 UI stays on
     ``/v2`` (spec R-4). No reshape possible/needed on a raw WebSocket."""
     from .routes_recording import recording_stream_ws
 
     await recording_stream_ws(
-        skill_id, recording_id, ws, token, ticket, proxied,
+        skill_id, recording_id, ws, ticket, proxied,
         allow_provisional=True,
     )
 

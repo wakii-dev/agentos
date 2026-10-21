@@ -218,6 +218,18 @@ def _intake_mask_open_source() -> str:
     return intake_mask_open_source()
 
 
+def _intake_from_example_default() -> bool:
+    from services.api.config_flags import intake_from_example_enabled
+
+    return intake_from_example_enabled()
+
+
+def _intake_from_example_source() -> str:
+    from services.api.config_flags import intake_from_example_source
+
+    return intake_from_example_source()
+
+
 def _off_default() -> bool:
     # Opt-in flags with no env/Settings backing (resolved purely from the per-tenant
     # tenant_config override) → the no-override default is OFF.
@@ -389,6 +401,17 @@ FEATURE_FLAGS: list[FlagDef] = [
         default_resolver=_intake_mask_open_default,
         default_source_resolver=_intake_mask_open_source,
         security_sensitive=True,
+    ),
+    # Portal-v2 SETUP-from-data (TD-0221): the ``infer_intake_from_example`` engine.
+    # DEFAULT OFF (opt-in); ``config_flags.intake_from_example_enabled`` already reads
+    # the per-tenant override — registering it here is what lets the audited admin PUT
+    # set it (an unregistered key is refused, so the resolver's override was unreachable).
+    FlagDef(
+        key="intake.from_example",
+        label_i18n_key="admin.flags.intake_from_example",
+        description_i18n_key="admin.flags.intake_from_example.desc",
+        default_resolver=_intake_from_example_default,
+        default_source_resolver=_intake_from_example_source,
     ),
 ]
 

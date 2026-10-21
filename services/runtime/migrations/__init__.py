@@ -52,7 +52,6 @@ from ._steps_core import (
     _apply_approvals_quorum_postgres,
     _apply_analytics_tenant_postgres,
     _apply_audit_core_tenant_postgres,
-    _apply_audit_core_fk_postgres,
     _apply_approvals_pending_unique_postgres,
     _apply_team_chat_messages_postgres,
     _apply_recording_sessions_live_postgres,
@@ -110,15 +109,14 @@ from .kb_entity_layer import apply_postgres as _apply_kb_entity_layer_postgres
 # ETL v2→v3 bookkeeping (T-33).
 from .intent_gateway import apply_postgres as _apply_intent_gateway_postgres
 from .mcp_hub import apply_postgres as _apply_mcp_hub_postgres
-from .cross_tenant_policies import (
-    apply_postgres as _apply_cross_tenant_policies_postgres,
-)
+from .cross_tenant_policies import apply_postgres as _apply_cross_tenant_policies_postgres
 from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
 from .worker_members import apply_postgres as _apply_worker_members_postgres
 from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
+from .unattributed_worker import apply_postgres as _apply_unattributed_worker_postgres
 from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
-from .edge_pairing_display import apply_postgres as _apply_edge_pairing_display_postgres
+from ._steps_platform import _apply_device_layer_postgres
 
 # Fixed key for the migration advisory lock ("AGOP"). Serializes DDL across
 # replicas so concurrent pod boots don't deadlock.
@@ -394,11 +392,10 @@ def _apply_all(conn) -> None:
     # Additive ADD COLUMN IF NOT EXISTS; safe after the tenant column lands.
     _apply_approvals_quorum_postgres(conn)
     _apply_analytics_tenant_postgres(conn)
-    # ── Referential integrity + tenant denormalisation on the audit core.
-    # Tenant denorm first (additive), then the conditional FKs (each skips on
-    # orphans, never breaks boot).
+    # ── Tenant denormalisation on the audit core. (Its FKs are declared by the
+    # owning DDL — agentos_core / base_schema / cross_domain_orchestration via
+    # ``_fk.Fk``; the conditional skip-on-orphan step is gone, TD-0386.)
     _apply_audit_core_tenant_postgres(conn)
-    _apply_audit_core_fk_postgres(conn)
     # Approvals idempotency: partial UNIQUE(run_id, step_id) WHERE status='pending'
     # so a CONCURRENT duplicate pending insert (the find_open_approval→
     # create_approval TOCTOU) is rejected at the data layer. Runs after the
@@ -492,8 +489,9 @@ def _apply_all(conn) -> None:
     _apply_worker_members_postgres(conn)
     # BYOT O-6: per-tool service-identity grants + identity audit columns.
     _apply_worker_service_grants_postgres(conn)
-    # v3-device-execution O-1: machine display name survives on the pairing row.
-    _apply_edge_pairing_display_postgres(conn)
+    _apply_unattributed_worker_postgres(conn)  # TD-0373: owner-less invocations' FK target
+    # Device layer (v3-device-execution O-1, tax-reconciliation-onboarding R-4).
+    _apply_device_layer_postgres(conn)
     # v3-teach-byot O-7: every published workflow has an owning digital worker
     # (registered, not one-shot: seeds can land ownerless rows; idempotent no-op).
     _apply_workflow_owner_backfill_postgres(conn)

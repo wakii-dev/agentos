@@ -19,7 +19,7 @@ function fakeChat(): CoworkChat {
   return {
     turns: [], runs: {}, busy: false,
     ask: vi.fn(), pickChip: vi.fn(), submitForm: vi.fn(), confirm: vi.fn(),
-    resumeRun: vi.fn(), reset: vi.fn(),
+    resumeRun: vi.fn(), openLink: vi.fn(), reset: vi.fn(),
   };
 }
 

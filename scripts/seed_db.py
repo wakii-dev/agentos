@@ -3,7 +3,9 @@
 
 Reads templates/*.json → inserts into workflows table.
 Updates workers with config_json from bootstrap_finance data.
-Idempotent (ON CONFLICT DO UPDATE).
+Idempotent (ON CONFLICT DO UPDATE). Postgres-only (rules §5.1): one writer, one
+SQL flavour — the old SQLite branches were dead code that had to be edited twice per
+shape change (TD-0418).
 
 Usage:
     AGENTOS_DB_URL=postgresql://agentos:agentos@localhost:5432/agentos python scripts/seed_db.py
@@ -21,8 +23,10 @@ sys.path.insert(0, str(ROOT))
 TEMPLATE_DIR = ROOT / "templates"
 
 
-def seed_workflows(conn, dialect: str) -> int:
+def seed_workflows(conn) -> int:
     """Insert workflow templates into DB. Returns count."""
+    from psycopg.types.json import Json
+
     count = 0
     for path in sorted(TEMPLATE_DIR.glob("*.json")):
         if path.name.startswith("_"):
@@ -35,41 +39,29 @@ def seed_workflows(conn, dialect: str) -> int:
         domain = data.get("domain", "")
         owner_role = data.get("owner_role", "")
 
-        if dialect == "postgres":
-            from psycopg.types.json import Json
-            with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
-                    "definition_json, status, created_by) "
-                    # 'published', NOT v2's 'active': the v3 workflow lifecycle is
-                    # draft·tested·published·deprecated·archived (ONE owner:
-                    # services/runtime/migrations/_status_vocab.py, which renders
-                    # chk_workflows_status). 'active' violated that CHECK and left the
-                    # api pod in Init:Error on a fresh database. The v2→v3 ETL performs
-                    # the same 'active'→'published' mapping (_core_ddl_lifecycle.py).
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, 'published', 'seed') "
-                    "ON CONFLICT (id) DO UPDATE SET "
-                    "name=EXCLUDED.name, description=EXCLUDED.description, "
-                    "version=EXCLUDED.version, definition_json=EXCLUDED.definition_json, "
-                    "updated_at=NOW()",
-                    (wf_id, name, description, version, domain, owner_role, Json(data)),
-                )
-        else:
-            conn.execute(
+        with conn.cursor() as cur:
+            cur.execute(
                 "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
                 "definition_json, status, created_by) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 'seed') "
-                "ON CONFLICT(id) DO UPDATE SET "
-                "name=excluded.name, description=excluded.description, "
-                "version=excluded.version, definition_json=excluded.definition_json",
-                (wf_id, name, description, version, domain, owner_role, json.dumps(data)),
+                # 'published', NOT v2's 'active': the v3 workflow lifecycle is
+                # draft·tested·published·deprecated·archived (ONE owner:
+                # services/runtime/migrations/_status_vocab.py, which renders
+                # chk_workflows_status). 'active' violated that CHECK and left the
+                # api pod in Init:Error on a fresh database. The v2→v3 ETL performs
+                # the same 'active'→'published' mapping (_core_ddl_lifecycle.py).
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'published', 'seed') "
+                "ON CONFLICT (id) DO UPDATE SET "
+                "name=EXCLUDED.name, description=EXCLUDED.description, "
+                "version=EXCLUDED.version, definition_json=EXCLUDED.definition_json, "
+                "updated_at=NOW()",
+                (wf_id, name, description, version, domain, owner_role, Json(data)),
             )
         count += 1
     conn.commit()
     return count
 
 
-def seed_workers(conn, dialect: str) -> int:
+def seed_workers(conn) -> int:
     """Update workers with config_json. Returns count."""
     from services.runtime.workers.bootstrap_finance import _FINANCE_WORKERS, _HUMAN_WORKER
 
@@ -85,29 +77,18 @@ def seed_workers(conn, dialect: str) -> int:
         owner_role = defn["owner_role"]
         risk_level = defn["risk_level"]
 
-        if dialect == "postgres":
-            with conn.cursor() as cur:
-                cur.execute(
-                    # No skill-type column in v3 — same writer shape as
-                    # ``migrations_run._WORKER_UPSERT_PG``; the skill type is derived
-                    # from the capability links seeded below.
-                    "INSERT INTO workers (worker_id, display_name, owner_role, version, "
-                    "status, risk_level) "
-                    "VALUES (%s, %s, %s, '1.0.0', 'active', %s) "
-                    "ON CONFLICT (worker_id) DO UPDATE SET "
-                    "display_name=EXCLUDED.display_name, "
-                    "owner_role=EXCLUDED.owner_role, risk_level=EXCLUDED.risk_level, "
-                    "updated_at=NOW()",
-                    (worker_id, display_name, owner_role, risk_level),
-                )
-        else:
-            conn.execute(
+        with conn.cursor() as cur:
+            cur.execute(
+                # No skill-type column in v3 — same writer shape as
+                # ``migrations_run._WORKER_UPSERT_PG``; the skill type is derived
+                # from the capability links seeded below.
                 "INSERT INTO workers (worker_id, display_name, owner_role, version, "
                 "status, risk_level) "
-                "VALUES (?, ?, ?, '1.0.0', 'active', ?) "
-                "ON CONFLICT(worker_id) DO UPDATE SET "
-                "display_name=excluded.display_name, "
-                "owner_role=excluded.owner_role, risk_level=excluded.risk_level",
+                "VALUES (%s, %s, %s, '1.0.0', 'active', %s) "
+                "ON CONFLICT (worker_id) DO UPDATE SET "
+                "display_name=EXCLUDED.display_name, "
+                "owner_role=EXCLUDED.owner_role, risk_level=EXCLUDED.risk_level, "
+                "updated_at=NOW()",
                 (worker_id, display_name, owner_role, risk_level),
             )
         count += 1
@@ -131,18 +112,16 @@ def main() -> int:
     except Exception as exc:
         print(f"[seed_db] ERROR: Cannot connect to database: {exc}", file=sys.stderr)
         return 1
-    dialect = "postgres"
-
     # No schema pre-step. The v2 seed applied a kind→archetype column rename here so an
     # initContainer seeding a live v2 DB would not crash; AgentOS v3 is a NEW database
     # created with the final names (``migrations/agentos_core``) and the rename module was
     # deleted with the rest of the v2 history steps — there is nothing to rename.
 
     try:
-        wf_count = seed_workflows(conn, dialect)
+        wf_count = seed_workflows(conn)
         print(f"[seed_db] Seeded {wf_count} workflows")
 
-        worker_count = seed_workers(conn, dialect)
+        worker_count = seed_workers(conn)
         print(f"[seed_db] Seeded {worker_count} workers")
     except Exception as exc:
         print(f"[seed_db] ERROR: Seed failed: {exc}", file=sys.stderr)

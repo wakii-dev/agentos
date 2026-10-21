@@ -15,6 +15,8 @@ import base64
 import os
 import tempfile
 import time
+from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -39,6 +41,7 @@ os.environ.setdefault("LLM_PROVIDER_HEAVY", "anthropic")
 # its legacy size ceiling); re-exported here so existing
 # ``from services.tests.conftest import TestSessionVault`` imports keep working.
 from ._session_vault_double import TestSessionVault  # noqa: E402
+from ._object_store_fixture import object_store  # noqa: E402,F401 — in-memory MinIO seam (TD-0495)
 # Monkey-patch SessionVault at import time so tests don't need PostgreSQL
 import services.runtime.session_vault as _sv_mod
 _sv_mod.SessionVault = TestSessionVault  # type: ignore[misc]
@@ -60,6 +63,9 @@ _PG_FLIP_URL = os.environ.get("AGENTOPS_TEST_PG_URL", "")
 _PG_FLIP_ON = _PG_FLIP_URL.startswith(("postgresql://", "postgres://"))
 _PG_FLIP_TEMPLATE = "agentos_flip_tmpl"
 _flip_ready_workers: set[str] = set()
+# The template + per-worker DBs persist across runs; this ties them to the migration
+# code of THIS tree so a newly added migration is never missing from a reused clone.
+_MIGRATION_FINGERPRINT = _pg_admin.migration_fingerprint(Path(__file__).resolve().parents[2])
 
 
 def _flip_swap(dsn: str, db: str) -> str:
@@ -98,7 +104,8 @@ def _flip_ensure_template() -> None:
     memoises per process, reuses the shared admin connection, and holds the
     advisory lock across the migration so a concurrent worker can no longer clone
     a half-migrated template."""
-    _pg_admin.ensure_template(_flip_admin_dsn(), _PG_FLIP_TEMPLATE, _flip_migrate)
+    _pg_admin.ensure_template(_flip_admin_dsn(), _PG_FLIP_TEMPLATE, _flip_migrate,
+                              fingerprint=_MIGRATION_FINGERPRINT)
 
 
 def _flip_worker_url(worker: str) -> str:
@@ -107,11 +114,17 @@ def _flip_worker_url(worker: str) -> str:
     if worker not in _flip_ready_workers:
         admin = _flip_admin_dsn()
         _flip_ensure_template()
-        if _pg_admin.execute(
+        exists = _pg_admin.execute(
             admin, "SELECT 1 FROM pg_database WHERE datname=%s", (db,), fetch="one",
-        ) is None:
+        ) is not None
+        if exists and _pg_admin.database_fingerprint(admin, db) != _MIGRATION_FINGERPRINT:
+            # Cloned from a template built by older migration code — rebuild it.
+            _pg_admin.drop_clone(admin, db)
+            exists = False
+        if not exists:
             try:
                 _pg_admin.create_clone(admin, db, _PG_FLIP_TEMPLATE)
+                _pg_admin.set_database_fingerprint(admin, db, _MIGRATION_FINGERPRINT)
             except Exception:  # noqa: BLE001 — race: another worker created it
                 pass
         _flip_ready_workers.add(worker)
@@ -253,6 +266,7 @@ def pytest_sessionfinish(session, exitstatus):
             ],
             keep={_PG_FLIP_TEMPLATE, _flip_worker_db(worker)},
         )
+        _pg_admin.sweep_stale(admin)  # TD-0558: ANY run's clones older than 6h (epoch-gated)
         if _pg_admin.DROP_FAILURES:
             # Visible, not swallowed: a teardown regression must be noticed.
             print(
@@ -697,16 +711,8 @@ def _pg_mark_clone_migrated(dsn: str) -> None:
 
 
 def _pg_worker_tag() -> str:
-    """This process's xdist worker id + THIS pytest session's run id, for DB names.
-
-    The run id matters: every concurrent pytest session has workers named ``gw0``/``gw1``,
-    so a worker-only tag let one session's end-of-run sweep DROP another live session's
-    clones (``database "agentos_flip_gw1_…" does not exist`` mid-test). xdist shares
-    ``PYTEST_XDIST_TESTRUNUID`` across one session's workers; without xdist the pid is it.
-    """
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "master").replace("-", "_").lower()
-    run = (os.environ.get("PYTEST_XDIST_TESTRUNUID") or f"p{os.getpid()}")[:8].lower()
-    return f"{worker}_{run}"
+    """Worker id + run id + start epoch for clone names (``_pg_admin.worker_tag``, TD-0558)."""
+    return _pg_admin.worker_tag()
 
 
 def _pg_swap_db(dsn: str, db: str) -> str:
@@ -763,6 +769,40 @@ def _pg_template():
         _pg_terminate_and_drop(admin, template)
 
 
+def _pg_snapshot_app_bindings() -> tuple[Any, Any, str | None]:
+    """``(app._store, app._executor, AGENTOS_DB_URL)`` as they are before a ``pg_store``
+    test runs — the values :func:`_pg_restore_app_bindings` puts back."""
+    import sys
+
+    app_mod = sys.modules.get("services.api.app")
+    return (getattr(app_mod, "_store", None), getattr(app_mod, "_executor", None),
+            os.environ.get("AGENTOS_DB_URL"))
+
+
+def _pg_restore_app_bindings(snapshot: tuple[Any, Any, str | None], dsn: str) -> None:
+    """TD-0551. ``pg_store`` tests rebind the API app (``app_mod._store = pg_store``,
+    often after ``importlib.reload(app_mod)``) and the per-test isolation fixture is
+    skipped for them, so nothing restored it: after the clone was DROPPED the singleton
+    still pointed at it and a LATER test failed on a database that no longer exists.
+    Restore every binding that still points at ``dsn``; leave anything else alone."""
+    import sys
+
+    prev_store, prev_executor, prev_url = snapshot
+    if os.environ.get("AGENTOS_DB_URL") == dsn:
+        if prev_url is None:
+            os.environ.pop("AGENTOS_DB_URL", None)
+        else:
+            os.environ["AGENTOS_DB_URL"] = prev_url
+    app_mod = sys.modules.get("services.api.app")
+    if app_mod is None:
+        return
+    if getattr(getattr(app_mod, "_store", None), "dsn", None) == dsn:
+        app_mod._store = prev_store
+    executor_store = getattr(getattr(app_mod, "_executor", None), "store", None)
+    if getattr(executor_store, "dsn", None) == dsn:
+        app_mod._executor = prev_executor
+
+
 @pytest.fixture
 def pg_store(_pg_template):
     """A real ``PgStore`` on an isolated DB cloned from the migrated template.
@@ -782,9 +822,12 @@ def pg_store(_pg_template):
     _pg_admin.create_clone(admin, name, template)
     _pg_mark_clone_migrated(_pg_swap_db(_AGENTOPS_TEST_PG_URL, name))
     store = Store(_pg_swap_db(_AGENTOPS_TEST_PG_URL, name))
+    app_snapshot = _pg_snapshot_app_bindings()
     try:
         yield store
     finally:
+        # TD-0551: unbind the API singletons / env from THIS clone BEFORE it is dropped.
+        _pg_restore_app_bindings(app_snapshot, store.dsn)
         close = getattr(store, "close", None)
         if callable(close):
             try:

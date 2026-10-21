@@ -123,8 +123,8 @@ class TestACR1SchemaBootstrap:
         assert "idx_contributions_run" in indexes
         assert "idx_idempotency_keys_expires" in indexes
         # The FK child-side index on ``worker_invocations.worker_id`` has exactly
-        # one owner (``_core_ddl_workforce``); ``audit_core_fk`` must reuse that
-        # name instead of creating a second btree on the same column.
+        # one owner (``_core_ddl_workforce``); no other module may create a second
+        # btree on the same column.
         assert "idx_worker_invocations_worker" in indexes
 
     def test_check_constraint(self, conn):

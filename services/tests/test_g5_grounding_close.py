@@ -246,7 +246,9 @@ def test_each_un_groundable_shape_names_its_own_cause():
 
 
 def test_a_refusal_carries_the_rule_it_is_about_in_rule_order():
-    rules = [_rule(column_role="amount", op="gt", value=5000),            # grounded
+    # (TD-0557: ``amount`` over the so_tien_left/right pair is now a side-ambiguity refusal,
+    # so the grounded rule reads the single-sided count column.)
+    rules = [_rule(column_role="count", op="gt", value=5000),             # grounded
              {"id": "br_2", "condition": "gửi email cho kế toán"},        # no check
              {"check": {"column_role": "date", "op": "gt", "value": 7}}]  # no reading, no id
     got = check_grounding_refusals(rules, _KNOWN_COLUMNS)

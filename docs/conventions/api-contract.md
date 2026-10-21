@@ -346,7 +346,7 @@ Authorization: Bearer <jwt>
 - Dev (`AGENTOPS_DEV_AUTH=1`): HS256 signed via `JWT_DEV_SECRET`, issued by `POST /auth/login` from `SEED_USERS` (`services/api/auth.py:23-87`).
 - Prod (`AGENTOPS_DEV_AUTH=0`): RS256 signed by Keycloak; verified via JWKS (`services/api/auth.py:154-170`). `POST /auth/login` proxies to Keycloak ROPC token endpoint (`auth.py:90-127`).
 - Token TTL: 8 hours dev (`auth.py:85`); Keycloak realm config in prod.
-- Roles claim resolution: `claims["roles"]` (dev) OR `claims["realm_access"]["roles"]` (Keycloak), fallback `[]` (`auth.py:186-188`).
+- Roles claim resolution (`services/api/auth.py::_extract_roles`): the **union** (order-preserving, de-duplicated) of `claims["roles"]` (dev token) + `claims["realm_access"]["roles"]` (Keycloak realm roles) + `claims["resource_access"][KEYCLOAK_AUDIENCE]["roles"]` (Keycloak client roles of the API audience); a missing/non-list source contributes nothing, so no roles ⇒ `[]` (default DENY).
 
 ### Query-token (`?t=<jwt>`) — **download endpoints only**
 

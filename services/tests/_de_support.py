@@ -220,6 +220,11 @@ def seed_run(
             "ON CONFLICT (id) DO NOTHING",
             (VERSION_ID, WORKFLOW_ID, tenant_id, "1.0.0",
              pg_store._json(DEFINITION), OWNER))
+        # The recording the definition's `replay_web` step references: since R-5
+        # (tax-reconciliation-onboarding) the server loads a replay's steps from
+        # `skill_recordings` at dispatch, so a step naming a recording that does
+        # not exist fails `recording_missing` — the fixture must hold one.
+        seed_recording(pg_store, c, recording_id=DEMO_RECORDING_ID, tenant_id=tenant_id)
         pg_store._exec(
             c,
             "INSERT INTO runs (run_id, tenant_id, workflow_id, "
@@ -228,6 +233,31 @@ def seed_run(
             (run_id, tenant_id, WORKFLOW_ID, VERSION_ID, status, who,
              pg_store._json({}), now))
     return run_id
+
+
+#: The recording `DEFINITION` replays, and the steps it holds.
+DEMO_RECORDING_ID = "rec_demo"
+DEMO_STEPS: list[dict[str, Any]] = [
+    {"seq": 0, "action": "navigate", "url": "https://portal.example.test/report"},
+    {"seq": 1, "action": "click", "selectors": [{"strategy": "text", "value": "Tải về"}]},
+]
+
+
+def seed_recording(
+    pg_store: Any, connection: Any, *, recording_id: str = DEMO_RECORDING_ID,
+    tenant_id: str = TENANT, steps: list[dict] | None = None,
+    param_config: list[dict] | None = None, target_url: str | None = None,
+    status: str = "draft", session: str = "ts_device_demo",
+) -> str:
+    """A provisional `skill_recordings` row (owner: session + source). Idempotent."""
+    pg_store._exec(
+        connection,
+        "INSERT INTO skill_recordings (id, tenant_id, version, current_version, "
+        "recorded_steps, recorded_by, status, team_session_id, source_key, target_url, "
+        "dynamic_param_config) VALUES (?,?,1,1,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
+        (recording_id, tenant_id, pg_store._json(steps or DEMO_STEPS), OWNER, status,
+         session, recording_id, target_url, pg_store._json(param_config or [])))
+    return recording_id
 
 
 def seed_device(
@@ -269,6 +299,8 @@ __all__ = [
     "ADMIN",
     "ADMIN_TENANT",
     "DEFINITION",
+    "DEMO_RECORDING_ID",
+    "DEMO_STEPS",
     "OTHER",
     "OWNER",
     "PUBKEY_A",
@@ -285,5 +317,6 @@ __all__ = [
     "link_machine",
     "register_device_permissions",
     "seed_device",
+    "seed_recording",
     "seed_run",
 ]

@@ -42,6 +42,7 @@ from ._intake_dry_run_read import (  # noqa: F401 - re-exported for existing imp
     RECONCILE_DRY_RUN_ROW_CAP,
     _read_capped_frame,
     frame_row_samples,
+    frame_trimmed_rows,
     frame_union_columns as _frame_union_columns,
     sample_sheet_headers,
     unresolved_sample_columns as _unresolved_sample_columns,
@@ -319,6 +320,11 @@ def run_dry_run(
     missing_columns = _unresolved_sample_columns(definition, frames)
     if missing_columns:
         out["missing_columns"] = missing_columns
+    # TD-0174: footer rows the shared excel reader trimmed per sample (additive, absent
+    # when nothing was cut) — a heuristic trim must be visible, not only logged.
+    trimmed = frame_trimmed_rows(frames)
+    if trimmed:
+        out["trimmed_rows"] = trimmed
     # P0-D: lift the auto-bound source mappings (a lone sample stood in for a lone
     # fetch-producer output) to the top level so the user sees WHICH upload fed the fetch
     # table — not a silent bind. (Also present under ``preview.bound_sources``.)

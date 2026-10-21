@@ -1,6 +1,6 @@
 """B4 — live-worker worker-memory activation (finishes Wave B2 R-08).
 
-Covers ``worker._resolve_tenant_and_memory`` — the glue that resolves a run's
+Covers ``worker_activities._resolve_tenant_and_memory`` — the glue that resolves a run's
 tenant and attaches a ``TypedMemoryStore`` so ``WorkerRuntime.invoke``'s
 recall-before / record-after hooks fire in the real worker. The memory path is
 best-effort enrichment, so every failure mode must degrade to "no memory" rather
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from services.runtime import worker
+from services.runtime import worker_activities as worker  # seam home: the activity glue moved here from worker.py
 from services.runtime.memory.typed_store import TypedMemoryStore
 
 

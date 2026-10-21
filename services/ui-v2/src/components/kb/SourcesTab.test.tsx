@@ -184,7 +184,10 @@ describe("Thêm nguồn — cấu hình JSON", () => {
     fireEvent.change(screen.getByLabelText("Cấu hình connector (JSON)"), { target: { value: "{ not json" } });
     fireEvent.click(screen.getByRole("button", { name: "Thêm nguồn" }));
 
-    expect(await screen.findByText(/chưa phải JSON hợp lệ/)).toBeTruthy();
+    // TD-0414: câu tiếng Việt cố định — KHÔNG nối chữ tiếng Anh của engine `JSON.parse`.
+    expect(await screen.findByText(
+      "Cấu hình chưa phải JSON hợp lệ — kiểm tra dấu ngoặc, dấu phẩy và dấu nháy kép.",
+    )).toBeTruthy();
     expect(kbSourceApi.createSource).not.toHaveBeenCalled();
   });
 

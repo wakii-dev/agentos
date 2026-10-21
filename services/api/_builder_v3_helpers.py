@@ -164,21 +164,18 @@ def get_memory_store(tenant_id: str):
     return MemoryStore(conn, tenant_id)
 
 
-def get_retriever(tenant_id: str):
-    from .app import get_store
-    store = get_store()
-    from ..runtime.knowledge.retrieve import KnowledgeRetriever
-    import psycopg
-    from psycopg.rows import dict_row
-    conn = psycopg.connect(store.dsn, row_factory=dict_row)
-    return KnowledgeRetriever(conn, tenant_id)
-
-
 def retrieve_citations(tenant_id: str, query: str) -> list[dict]:
-    """Retrieve knowledge chunks as citations (returns dicts)."""
+    """Retrieve knowledge chunks as citations (returns dicts).
+
+    TD-0274: the retriever's connection is scoped to this call via the canonical
+    pool (the old ``get_retriever`` opened a raw connection that was never closed)."""
     try:
-        retriever = get_retriever(tenant_id)
-        chunks = retriever.retrieve(query, top_k=10, top_n=3)
+        from .app import get_store
+        from ..runtime.db_pool import pooled_connection
+        from ..runtime.knowledge.retrieve import KnowledgeRetriever
+
+        with pooled_connection(get_store().dsn) as conn:
+            chunks = KnowledgeRetriever(conn, tenant_id).retrieve(query, top_k=10, top_n=3)
         return [
             {
                 "chunk_id": c.get("chunk_id", ""),

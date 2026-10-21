@@ -106,7 +106,7 @@ class ReasonBody(BaseModel):
 
 
 # ── Errors: one table, one raiser (every code is registered — see
-# ``_workforce_permissions.WORKFORCE_ERROR_ROWS`` + ``error_registry``) ───────
+# ``error_registry._DEFINITIONS``) ───────
 #: ``code → (detail_vi, detail_en, resolution_vi, resolution_en, step_vi, step_en)``
 _ERRORS: dict[str, tuple[str, str, str, str, str, str]] = {
     "WORKER_NOT_FOUND": (

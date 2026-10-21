@@ -18,11 +18,11 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WorkerMembers } from "@/components/workforce/WorkerMembers";
-import { workerMembersApi, type WorkerMember, type WorkerMemberList } from "@/lib/teachApi";
+import { workerMembersApi, type WorkerMember, type WorkerMemberList } from "@/lib/workforceApi";
 import { ApiError } from "@/lib/http";
 
-vi.mock("@/lib/teachApi", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/teachApi")>();
+vi.mock("@/lib/workforceApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/workforceApi")>();
   return {
     ...actual,
     workerMembersApi: { list: vi.fn(), add: vi.fn(), revoke: vi.fn() },
@@ -140,8 +140,27 @@ describe("WorkerMembers — người được giao", () => {
 
     await screen.findByText("Bộ phận Đối soát");
     await user.click(screen.getByRole("button", { name: /Thu hồi Người dùng của Bộ phận Đối soát/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Thu hồi quyền" });
+    await user.click(within(dialog).getByRole("button", { name: "Thu hồi" }));
 
     await waitFor(() => expect(workerMembersApi.revoke).toHaveBeenCalledWith("wk_1", "wm_002"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("TD-0532: bấm thu hồi CHỈ mở hộp xác nhận; Huỷ ⇒ không gọi API", async () => {
+    const user = userEvent.setup();
+    vi.mocked(workerMembersApi.list).mockResolvedValue(listResult());
+    renderPanel();
+
+    await screen.findByText("Bộ phận Đối soát");
+    await user.click(screen.getByRole("button", { name: /Thu hồi Người dùng của Bộ phận Đối soát/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Thu hồi quyền" });
+    expect(within(dialog).getByText("Bộ phận Đối soát")).toBeTruthy();
+    expect(workerMembersApi.revoke).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Huỷ" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(workerMembersApi.revoke).not.toHaveBeenCalled();
   });
 
   it("không có quyền sửa (can_manage=false) ⇒ chỉ xem: không biểu mẫu, không nút thu hồi", async () => {

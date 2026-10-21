@@ -25,6 +25,7 @@ from ._op_check_refusal import (
     REFUSAL_DIFF_OP_NOT_A_TOLERANCE,
     REFUSAL_HINTS,
     REFUSAL_ROLE_COLUMN_ABSENT,
+    REFUSAL_ROLE_COLUMN_SIDE_AMBIGUOUS,
     REFUSAL_ROLE_HAS_NO_READING,
 )
 from ._op_columns import (
@@ -120,7 +121,9 @@ def grounded_reconcile_columns(
         return None
     shared = shared_headers(known)
     candidates = shared or list(known[0])
-    key = rank_by_tokens(candidates, _KEY_TOKENS)[0]
+    # TD-0503: "Số tiền" carries the key token ``so`` — never key on money while an id remains.
+    key = rank_by_tokens([c for c in candidates if not is_amount_column(c)] or candidates,
+                         _KEY_TOKENS)[0]
     compare = [
         col for col in shared
         if col != key and any(token in norm_header(col) for token in _AMOUNT_TOKENS)
@@ -275,6 +278,11 @@ def _ground_check(
               if any(token in norm_header(c) for token in tokens)]
     if not ranked:
         return None, {"code": REFUSAL_ROLE_COLUMN_ABSENT, "columns": list(cols)}
+    top = ranked[0]  # TD-0557: a ``_left``/``_right`` pair both matching → refuse, not guess
+    other = [top[: -len(a)] + b for a, b in (("_left", "_right"), ("_right", "_left"))
+             if top.endswith(a) and top[: -len(a)] + b in ranked]
+    if other:
+        return None, {"code": REFUSAL_ROLE_COLUMN_SIDE_AMBIGUOUS, "columns": [top, other[0]]}
     value = check["value"]  # rendered whole (``1000``, not ``1000.0``) for the step's form
     literal = str(int(value)) if value.is_integer() else repr(value)
     return f"expr: {_column_ref(ranked[0])} {_CHECK_OPERATORS[op]} {literal}", None
@@ -485,6 +493,6 @@ __all__ = ["grounded_reconcile_columns", "synthesize_op_params", "ordered_union"
            "REFUSAL_CHECK_INVALID", "REFUSAL_ROLE_HAS_NO_READING",
            "REFUSAL_ROLE_COLUMN_ABSENT", "REFUSAL_DIFF_OP_NOT_A_TOLERANCE",
            "REFUSAL_DIFF_AMBIGUOUS", "REFUSAL_DIFF_NEEDS_RECONCILE",
-           "REFUSAL_DIFF_NOTHING_COMPARED",
+           "REFUSAL_DIFF_NOTHING_COMPARED", "REFUSAL_ROLE_COLUMN_SIDE_AMBIGUOUS",
            "reconcile_rename_map", "columns_after_op",
            "_reconcile_key_compare"]

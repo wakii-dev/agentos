@@ -24,6 +24,7 @@ worker's skill types are derived from ``job_roles.default_skill_types`` and from
 """
 from __future__ import annotations
 
+from ._fk import Fk
 from ._status_vocab import check_clause as _chk
 
 # ── Real organisation tree (replaces v2's flat, global-PK ``departments``) ────
@@ -155,6 +156,17 @@ WORKERS: list[str] = [
     # (the 2nd FK) would otherwise seq-scan on "which workers have capability X".
     "CREATE INDEX IF NOT EXISTS idx_worker_capabilities_capability "
     "ON worker_capabilities(capability)",
+]
+
+
+# ``run_id`` → runs is an AUDIT reference: ON DELETE SET NULL, so the invocation row
+# outlives the run it belonged to (TD-0386 — declared here, by the owner, instead of
+# the deleted conditional ``audit_core_fk`` step).
+WI_RUN_FK = Fk("worker_invocations_run_id_fkey", "worker_invocations", "run_id",
+               "runs(run_id)", "SET NULL")
+
+# Applied AFTER ``RUNS`` (see ``agentos_core``) because ``run_id`` references it.
+INVOCATIONS: list[str] = [
     # ── Skill-call audit (v2 ``agent_invocations``) ───────────────────────────
     # fact-fix #6: ``tenant_id`` exists from the first CREATE, not bolted on later.
     # PK stays the carried TEXT ``invocation_id``: every writer upserts with
@@ -169,7 +181,7 @@ WORKERS: list[str] = [
         tenant_id     TEXT NOT NULL DEFAULT '',
         worker_id     TEXT NOT NULL REFERENCES workers(worker_id),
         skill_id      TEXT,                                    -- worker+skill pair (ADR-0058 §7d)
-        run_id        TEXT,
+        run_id        TEXT {WI_RUN_FK.inline()},
         step_id       TEXT,
         task_id       TEXT,                                    -- carried
         attempt       INTEGER NOT NULL DEFAULT 1,              -- carried
@@ -197,6 +209,7 @@ WORKERS: list[str] = [
     "CREATE INDEX IF NOT EXISTS idx_worker_invocations_domain "
     "ON worker_invocations(run_id, domain)",
     "CREATE INDEX IF NOT EXISTS idx_worker_invocations_tenant ON worker_invocations(tenant_id)",
+    WI_RUN_FK.ensure(),
 ]
 
 
@@ -334,4 +347,4 @@ RECORDINGS: list[str] = [
     "ON skill_recording_versions(recording_id, version DESC)",
 ]
 
-__all__ = ["ORG", "RECORDINGS", "SKILLS", "WORKERS"]
+__all__ = ["INVOCATIONS", "ORG", "RECORDINGS", "SKILLS", "WI_RUN_FK", "WORKERS"]

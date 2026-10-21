@@ -29,8 +29,8 @@ Bitnami `architecture: replication` would rename the R/W service to
    `image.registry`/`repository` point at it; pin by `@sha256` digest in prod):
    ```sh
    docker build -f infra/postgres/pgvector.Dockerfile \
-     -t <env-registry>/agentos/postgresql-pgvector:16.4-pgvector0.8.2 infra/postgres
-   docker push <env-registry>/agentos/postgresql-pgvector:16.4-pgvector0.8.2
+     -t <env-registry>/agentos/postgresql-pgvector:16.4-pgvector0.8.7 infra/postgres
+   docker push <env-registry>/agentos/postgresql-pgvector:16.4-pgvector0.8.7
    ```
 2. Create the auth secret the base values expects (`agentos-postgres-secret`
    with keys `postgres-password` + `password`).
@@ -46,7 +46,8 @@ Bitnami `architecture: replication` would rename the R/W service to
    then no-ops.
 4. Restart api/worker → the KB migration runs. Verify:
    ```sh
-   psql -c "SELECT extversion FROM pg_extension WHERE extname='vector'"  # Track-A image ships 0.8.2 (HNSW needs >= 0.5.0)
+   psql -c "ALTER EXTENSION vector UPDATE"   # existing DB after an image bump; no-op on fresh init
+   psql -c "SELECT extversion FROM pg_extension WHERE extname='vector'"  # Track-A image ships 0.8.7 (HNSW needs >= 0.5.0)
    psql -c "\d kb_chunk"   # embedding vector(768) + HNSW idx_kb_chunk_embedding
    ```
 

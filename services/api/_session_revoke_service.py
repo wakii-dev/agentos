@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import logging
 
+from ._sessions_owner import may_write_session
 from .errors import AppException, workflow_problem
 from ..runtime.session_remediation import RemediationAction, build_remediation
 from ..runtime.session_remediation_store import insert_pending, pending_id_for_session
@@ -128,7 +129,7 @@ def _authorize(authority: dict, *, session_id: str, principal) -> tuple[str, str
     """
     actor = str(authority.get("actor") or "").strip()
     source_system = str(authority.get("source_system") or "").strip()
-    if not principal.is_admin and (not actor or actor != principal.username):
+    if not may_write_session(actor, principal, blank_actor_admin_only=True):
         raise _permission_denied(session_id)
     return actor, source_system
 

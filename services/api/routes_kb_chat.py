@@ -38,6 +38,7 @@ from ._kb_chat_contract import (
     DONE_FIELDS, conversation_detail, cursor_errors, done_payload,
     forbid_offset_params, own_conversation,
 )
+from ._intent_chat import parse_intent_label, portal_turn
 from ._kb_db import kb_connection
 from ._kb_turn_conn import kb_turn_connection
 from .auth import Principal, require_permission, tenant_of
@@ -69,6 +70,9 @@ class ChatBody(BaseModel):
     #: kỳ lúc nào"). A separate flag because ``scope_id: null`` only means "this
     #: question names no scope", which still inherits the kept one (R-30).
     clear_scope: bool = False
+    #: The user's pick on a gateway ``clarify`` card (spec R-1): an intent label the
+    #: gateway re-checks against the caller's allowed set before routing.
+    intent_label: str | None = Field(default=None, max_length=128)
 
 
 class FeedbackBody(BaseModel):
@@ -170,6 +174,13 @@ def _prepare_turn(
                                   "fields": {"message": "required"}})
     if body.conversation_id:
         own_conversation(conn, tenant_id, body.conversation_id, p)
+    # Spec R-1: the ONE Intent Gateway first; ``None`` ⇒ the KB cascade, unchanged.
+    routed = portal_turn(conn, p, tenant_id, text=message, turn_id=turn_id,
+                         conversation_id=body.conversation_id,
+                         chosen_label=parse_intent_label(body.intent_label))
+    if routed is not None:
+        return (frame for frame in routed)  # a generator: the stream closes it
+    if body.conversation_id:
         conversation_id = body.conversation_id
     else:
         conversation_id = store.create_conversation(

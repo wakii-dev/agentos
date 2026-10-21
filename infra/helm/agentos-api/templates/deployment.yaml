@@ -204,6 +204,17 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: status.podIP
+            # TD-0521: the Edge Gateway's /internal/edge/* door checks ITS OWN secret
+            # (verify_edge_token), not BROWSER_WORKER_INTERNAL_TOKEN. Read from the SAME
+            # Secret the agentos-edge-gateway chart renders ({release}-secret, release
+            # "agentos-edge-gateway") so the two sides cannot drift. optional: a cluster
+            # without the gateway still starts, and the API then fails CLOSED (401).
+            - name: AGENTOS_EDGE_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: agentos-edge-gateway-secret
+                  key: AGENTOS_EDGE_INTERNAL_TOKEN
+                  optional: true
             {{- if .Values.externalSecrets.useExternalSecrets }}
             # MinIO credentials sourced from ExternalSecret (Vault kv/agentos/api/minio).
             # These override any AGENTOS_S3_* values from envFrom secretRef.

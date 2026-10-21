@@ -16,6 +16,9 @@
  * |   password, mật khẩu, OTP, one-time, captcha, verification or    |       |
  * |   security code, mã xác nhận / xác thực / kiểm tra / bảo mật     |       |
  * | the field's own picture (below) is described as a captcha      |  10   |
+ * | a short field (`maxlength` 1..8) in a sign-in form / dialog    |  10   |
+ * |   (one that holds a password field) where ANY picture is       |       |
+ * |   described as a captcha                                       |       |
  * | a captcha-shaped picture next to a text field (below)          |   2   |
  * | a password field in the same form / dialog                     |   1   |
  * | `maxlength` 1..8                                               |   1   |
@@ -29,7 +32,12 @@
  * ancestors of the field while the container holds no OTHER text field, the
  * largest `img` / `canvas` / `svg` found. "Captcha-shaped" is a banner-like box,
  * 50–320 × 18–100 px with a width/height ratio of 1.5–8 — an eye or magnifier
- * icon (≈16–24 px square) is not.
+ * icon (≈16–24 px square) is not. That walk stops at the first container
+ * holding another text field, so a captcha box whose picture sits one level
+ * further out (beside the password row) has no picture of its own (TD-0607);
+ * the sign-in-form row above covers it by searching the whole form for a
+ * picture *described* as a captcha — a description only, never the size rule,
+ * so a logo in the form does not make the user-name field a secret.
  */
 
 /** What the page measures about one form field. Plain data, no DOM. */
@@ -50,6 +58,11 @@ export type FieldFeatures = {
   image: { text: string; width: number; height: number } | null;
   /** A password field shares the field's form or dialog. */
   passwordNearby: boolean;
+  /**
+   * What describes every picture in the field's form / dialog (src, alt, id,
+   * class, title, aria-label, parent id/class), lower-case; "" when none.
+   */
+  scopePictures: string;
 };
 
 /** Score at which a field is a secret. */
@@ -89,6 +102,12 @@ export function sensitivityScore(f: FieldFeatures): number {
       score += 2;
     }
   }
+  // TD-0607: a short box in a sign-in form whose captcha picture is not
+  // "next to" it by the walk above (another text field sits in between).
+  if (f.passwordNearby && f.maxLength > 0 && f.maxLength <= 8
+    && CAPTCHA_PICTURE.test(f.scopePictures)) {
+    return 10;
+  }
   if (f.passwordNearby) {
     score += 1;
   }
@@ -119,6 +138,15 @@ export const PAGE_FIELD_SOURCE = `  // R-6: \`sensitivityScore\` is the function
     + "input[name*=pass i], input[id*=pass i]";
   const attr = (el, name) => (el && el.getAttribute && el.getAttribute(name)) || "";
 
+  const PICTURES = "img, canvas, svg";
+  const pictureText = (el) => {
+    const parent = el.parentElement;
+    return [attr(el, "src").slice(0, 300), attr(el, "alt"), el.id, attr(el, "class"),
+      attr(el, "title"), attr(el, "aria-label"), parent ? parent.id : "",
+      attr(parent, "class")].join(" ");
+  };
+  const nestedInSvg = (el) => Boolean(el.parentElement && el.parentElement.closest("svg"));
+
   // The largest picture beside the field, looking up at most 4 ancestors and
   // stopping at the first container that also holds another text field.
   const neighbourImage = (node) => {
@@ -126,23 +154,28 @@ export const PAGE_FIELD_SOURCE = `  // R-6: \`sensitivityScore\` is the function
     for (let depth = 0; box && depth < 4; depth += 1, box = box.parentElement) {
       if (box.querySelectorAll(TEXT_FIELDS).length > 1) { return null; }
       let best = null;
-      box.querySelectorAll("img, canvas, svg").forEach((el) => {
-        if (el.parentElement && el.parentElement.closest("svg")) { return; }
+      box.querySelectorAll(PICTURES).forEach((el) => {
+        if (nestedInSvg(el)) { return; }
         const rect = el.getBoundingClientRect();
         if (!best || rect.width * rect.height > best.width * best.height) {
-          const parent = el.parentElement;
-          best = {
-            text: [attr(el, "src").slice(0, 300), attr(el, "alt"), el.id, attr(el, "class"),
-              attr(el, "title"), attr(el, "aria-label"), parent ? parent.id : "",
-              attr(parent, "class")].join(" "),
-            width: rect.width,
-            height: rect.height,
-          };
+          best = { text: pictureText(el), width: rect.width, height: rect.height };
         }
       });
       if (best) { return best; }
     }
     return null;
+  };
+
+  // TD-0607: what describes every picture in the field's form / dialog (capped,
+  // a page with hundreds of icons must not make each keystroke slow).
+  const scopePicturesOf = (scope) => {
+    if (!scope) { return ""; }
+    const out = [];
+    const all = scope.querySelectorAll(PICTURES);
+    for (let i = 0; i < all.length && out.length < 20; i += 1) {
+      if (!nestedInSvg(all[i])) { out.push(pictureText(all[i])); }
+    }
+    return out.join(" ").toLowerCase();
   };
 
   // The labels that name the field. \`node.labels\` follows \`for=\` through
@@ -186,6 +219,7 @@ export const PAGE_FIELD_SOURCE = `  // R-6: \`sensitivityScore\` is the function
       maxLength: typeof max === "number" && max > 0 ? max : -1,
       image: neighbourImage(node),
       passwordNearby: others.length > 0,
+      scopePictures: others.length > 0 ? scopePicturesOf(scope) : "",
     };
   };
 

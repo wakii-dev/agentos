@@ -8,16 +8,3 @@ export interface TaughtRecording {
   /** nhãn hiển thị (host của target_url). */
   name: string;
 }
-
-/** File mẫu người dùng cung cấp ở bước 1 — mang qua các bước. Khi resume draft (reload)
- * các File object mất → bước 3 hiện re-upload; recordings lấy lại từ draft (khi BE hỗ trợ). */
-export interface WizardFiles {
-  /** File dữ liệu user tự up mỗi ca làm (không lấy từ portal). */
-  inputs: File[];
-  /** File kết quả mong muốn (đối chiếu golden ở bước 3). */
-  expected: File | null;
-  /** Có ít nhất 1 cổng portal đã dạy. */
-  hasPortal: boolean;
-  /** Danh sách cổng portal đã dạy (nguồn fetch). */
-  recordings: TaughtRecording[];
-}

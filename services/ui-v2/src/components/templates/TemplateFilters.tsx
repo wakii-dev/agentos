@@ -1,6 +1,6 @@
 /**
  * Thanh lọc danh sách mẫu. Mọi tham số khớp 1:1 query của
- * `GET /api/marketplace/listings` (`vertical · pricing_model · min_rating · search`)
+ * `GET /marketplace/listings` (`vertical · pricing_model · min_rating · search`)
  * — không thêm bộ lọc mà backend không có.
  */
 import { Search } from "lucide-react";

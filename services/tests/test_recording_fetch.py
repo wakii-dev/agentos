@@ -426,8 +426,28 @@ def test_ai_generated_branch_threads_inputs_into_run_skill_spec():
         "_session_worker_map/_run_chain and every taught recording fails closed")
 
 
+@pytest.fixture(scope="module")
+def time_skipping_temporal():
+    """TD-0202: decide ONCE per module whether the time-skipping Temporal test server
+    can start (it is a downloaded binary — absent offline). Unavailable ⇒ the dependent
+    test is skipped at SETUP with the reason; available ⇒ the test body may not skip,
+    so a server that starts here but fails inside the test fails loudly."""
+    import asyncio
+
+    from temporalio.testing import WorkflowEnvironment
+
+    async def _probe() -> None:
+        env = await WorkflowEnvironment.start_time_skipping()
+        await env.shutdown()
+
+    try:
+        asyncio.run(_probe())
+    except Exception as exc:  # noqa: BLE001 — any start failure = server unavailable
+        pytest.skip(f"time-skipping Temporal test server unavailable: {exc}")
+
+
 @pytest.mark.asyncio
-async def test_run_skill_spec_receives_binding_keys_under_inputs():
+async def test_run_skill_spec_receives_binding_keys_under_inputs(time_skipping_temporal):
     """BEHAVIORAL forcing-function: drive the REAL ``RunWorkflow`` with a one-step
     ``ai_generated`` workflow on a time-skipping Temporal env, stub the
     ``run_skill_spec`` activity to CAPTURE its payload, and assert the run-start
@@ -435,13 +455,9 @@ async def test_run_skill_spec_receives_binding_keys_under_inputs():
     that a TAUGHT browser recording can resolve its bound session on the prod
     engine (the bug: the activity used to get only the per-step resolved inputs)."""
     from temporalio import activity
+    from temporalio.testing import WorkflowEnvironment
     from temporalio.worker import Worker
     from services.runtime.workflow import RunWorkflow
-
-    try:
-        from temporalio.testing import WorkflowEnvironment
-    except Exception as exc:  # pragma: no cover - SDK guaranteed present
-        pytest.skip(f"temporalio testing unavailable: {exc}")
 
     captured: dict = {}
 
@@ -463,10 +479,7 @@ async def test_run_skill_spec_receives_binding_keys_under_inputs():
     async def _srs(run_id, status, outputs=None, error=None) -> dict:
         return {"run_id": run_id, "status": status}
 
-    try:
-        env = await WorkflowEnvironment.start_time_skipping()
-    except Exception as exc:  # pragma: no cover - offline / binary unavailable
-        pytest.skip(f"time-skipping Temporal test server unavailable: {exc}")
+    env = await WorkflowEnvironment.start_time_skipping()  # availability: fixture
 
     # The run-level inputs the API injects at start_run (the binding keys live HERE).
     run_inputs = {
@@ -489,3 +502,20 @@ async def test_run_skill_spec_receives_binding_keys_under_inputs():
     nested = payload["inputs"].get("_inputs") or {}
     assert nested.get("_session_worker_map") == {"cqt_portal": "worker-cqt"}, payload
     assert nested.get("_run_chain") == "long_chau", payload
+
+
+def test_no_test_body_skips_mid_test():
+    """TD-0202 guard: availability is decided by a fixture at setup; a ``pytest.skip``
+    inside a test body would let a half-run test report as skipped instead of red."""
+    import ast
+    import pathlib
+
+    tree = ast.parse(pathlib.Path(__file__).read_text(encoding="utf-8"))
+    offenders = [
+        fn.name for fn in ast.walk(tree)
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name.startswith("test_")
+        for node in ast.walk(fn)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "skip" and getattr(node.func.value, "id", "") == "pytest"
+    ]
+    assert offenders == []

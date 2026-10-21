@@ -27,6 +27,7 @@ REFUSAL_CHECK_MISSING = "CHECK_MISSING"
 REFUSAL_CHECK_INVALID = "CHECK_INVALID"
 REFUSAL_ROLE_HAS_NO_READING = "ROLE_HAS_NO_NUMERIC_READING"
 REFUSAL_ROLE_COLUMN_ABSENT = "ROLE_COLUMN_ABSENT"
+REFUSAL_ROLE_COLUMN_SIDE_AMBIGUOUS = "ROLE_COLUMN_SIDE_AMBIGUOUS"
 REFUSAL_DIFF_OP_NOT_A_TOLERANCE = "DIFF_OP_IS_NOT_A_TOLERANCE"
 REFUSAL_DIFF_AMBIGUOUS = "DIFF_THRESHOLD_AMBIGUOUS"
 REFUSAL_DIFF_NEEDS_RECONCILE = "DIFF_NEEDS_A_RECONCILE"
@@ -56,6 +57,11 @@ REFUSAL_HINTS: dict[str, str] = {
         "No column at this step carries that role. Use only the columns listed in `columns`: "
         "restate the rule against one of them, or ask_user which column is meant."
     ),
+    REFUSAL_ROLE_COLUMN_SIDE_AMBIGUOUS: (
+        "After the reconcile the role's column exists on BOTH sides (`columns` lists the "
+        "`_left`/`_right` pair), so a threshold on 'the' column is ambiguous. ask_user which "
+        "source the rule is about, then restate the rule against that one column."
+    ),
     REFUSAL_DIFF_OP_NOT_A_TOLERANCE: (
         "A reconciliation can only express 'the difference is ABOVE x' (its tolerance), so "
         "only op gt/gte has a reading for `column_role: amount_diff`. Restate the threshold "
@@ -81,5 +87,5 @@ __all__ = [
     "REFUSAL_CHECK_INVALID", "REFUSAL_CHECK_MISSING", "REFUSAL_DIFF_AMBIGUOUS",
     "REFUSAL_DIFF_NEEDS_RECONCILE", "REFUSAL_DIFF_NOTHING_COMPARED",
     "REFUSAL_DIFF_OP_NOT_A_TOLERANCE", "REFUSAL_HINTS", "REFUSAL_ROLE_COLUMN_ABSENT",
-    "REFUSAL_ROLE_HAS_NO_READING",
+    "REFUSAL_ROLE_HAS_NO_READING", "REFUSAL_ROLE_COLUMN_SIDE_AMBIGUOUS",
 ]

@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from services.runtime.tools.service_grants import (
@@ -38,6 +38,7 @@ from services.runtime.tools.service_grants import (
 )
 
 from .auth import Principal, require_permission
+from .errors import canonical_errors, workflow_problem
 
 logger = logging.getLogger("agentos.api.routes_service_grants")
 
@@ -53,6 +54,32 @@ def _get_store():
     return get_store()
 
 
+#: ``code → (detail_vi, detail_en, resolution_vi, resolution_en)`` — one table, one
+#: raiser, the same canonical problem shape as the sibling ``routes_worker_members``.
+_ERRORS: dict[str, tuple[str, str, str, str]] = {
+    "TENANT_REQUIRED": (
+        "Tài khoản không gắn với đơn vị nào nên không thể cấp phép.",
+        "Your account is not attached to a tenant, so it cannot issue licences.",
+        "Liên hệ quản trị để gắn tài khoản với một đơn vị.",
+        "Ask an administrator to attach your account to a tenant."),
+    "GRANT_NOT_ALLOWED": (
+        "Không cấp phép được: {msg}", "The licence cannot be issued: {msg}",
+        "Chỉ cấp phép công cụ ĐỌC, có người chịu trách nhiệm và hạn dùng hợp lệ.",
+        "Only read tools can be licensed, with an accountable person and a valid expiry."),
+}
+
+
+def _fail(code: str, *, worker_id: str | None = None, msg: str = ""):
+    d_vi, d_en, r_vi, r_en = _ERRORS[code]
+    return workflow_problem(
+        code, detail=d_vi.format(msg=msg), detail_en=d_en.format(msg=msg),
+        resolution=r_vi, resolution_en=r_en,
+        scope="service_grant", phase="service_identity",
+        phase_label="Cấp phép định danh dịch vụ",
+        phase_label_en="Service-identity licensing",
+        resource_id=worker_id)
+
+
 def _tenant(p: Principal) -> str:
     """The licence's tenant — taken from the verified identity, never from the body.
 
@@ -61,10 +88,7 @@ def _tenant(p: Principal) -> str:
     """
     tenant = (getattr(p, "tenant_id", None) or "").strip()
     if not tenant:
-        raise HTTPException(403, {
-            "error": "TENANT_REQUIRED",
-            "message": "Tài khoản không gắn với đơn vị nào nên không thể cấp phép.",
-        })
+        raise _fail("TENANT_REQUIRED")
     return tenant
 
 
@@ -79,6 +103,7 @@ class GrantBody(BaseModel):
 
 
 @router.get("/workers/{worker_id}/service-grants")
+@canonical_errors("TENANT_REQUIRED")
 async def list_grants(
     worker_id: str, include_revoked: bool = False,
     p: Principal = Depends(require_permission("workers.admin")),
@@ -93,6 +118,7 @@ async def list_grants(
 
 
 @router.post("/workers/{worker_id}/service-grants")
+@canonical_errors("TENANT_REQUIRED", "GRANT_NOT_ALLOWED")
 async def create_grant(
     worker_id: str, body: GrantBody,
     p: Principal = Depends(require_permission("workers.admin")),
@@ -114,7 +140,7 @@ async def create_grant(
             accountable_sub=body.accountable_sub.strip(), granted_by=p.username,
             expires_at=expires_at, reason=body.reason.strip())
     except ServiceGrantInvalid as exc:
-        raise HTTPException(422, {"error": "GRANT_NOT_ALLOWED", "message": str(exc)})
+        raise _fail("GRANT_NOT_ALLOWED", worker_id=worker_id, msg=str(exc)) from exc
     _get_store().audit(
         actor=p.username, event_type="service_grant.issued", tenant_id=tenant_id,
         payload={"grant_id": grant_id, "worker_id": worker_id,
@@ -126,6 +152,7 @@ async def create_grant(
 
 
 @router.delete("/service-grants/{grant_id}")
+@canonical_errors("TENANT_REQUIRED")
 async def revoke_grant(
     grant_id: str, p: Principal = Depends(require_permission("workers.admin")),
 ) -> dict:

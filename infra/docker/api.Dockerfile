@@ -35,8 +35,14 @@ ENV HF_HUB_OFFLINE=1 \
     AGENTOS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
     AGENTOS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
 
-# Presidio NER requires a spaCy language model (baked in to avoid runtime download)
-RUN python -m spacy download en_core_web_sm
+# Presidio NER requires a spaCy language model, baked in (no runtime download — needs
+# egress, slow, not reproducible; TD-0280). PINNED by exact wheel URL, byte-identical in
+# infra/docker/api.Dockerfile and infra/docker/worker.Dockerfile (the worker runs the same
+# redaction during KB ingest) — scripts/ci/tests/test_docker_spacy_model_pin.py asserts it.
+# en_core_web_sm 3.8.0 = the model line for spaCy 3.8.x (spacy-models compatibility.json,
+# verified 2026-10-20); pip's resolver fails loud if the installed spaCy is incompatible.
+ARG SPACY_MODEL_URL=https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+RUN pip install "$SPACY_MODEL_URL"
 
 RUN PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers playwright install chromium --with-deps
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers

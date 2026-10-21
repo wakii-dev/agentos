@@ -148,6 +148,21 @@ describe("manifest permissions stay minimal", () => {
     expect(JSON.stringify(manifest)).not.toContain("<all_urls>");
   });
 
+  it("asks for no wildcard host permission, optional or not", () => {
+    // TD-0430. RED when `optional_host_permissions: ["https://*/*"]` comes back:
+    // nothing in src/ calls `chrome.permissions.request`, so a blanket optional
+    // grant is unused surface — and once requested it would cover every https
+    // site instead of the policy pack's per-job allowlist.
+    const hosts = [
+      ...((manifest.host_permissions as string[] | undefined) ?? []),
+      ...((manifest.optional_host_permissions as string[] | undefined) ?? []),
+    ];
+    for (const pattern of hosts) {
+      expect(pattern, `wildcard host permission ${pattern}`).not.toMatch(/^(\*|<all_urls>|[a-z*]+:\/\/\*)/);
+    }
+    expect(manifest.optional_host_permissions ?? []).toEqual([]);
+  });
+
   it("is MV3 with a module service worker", () => {
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.background).toEqual({ service_worker: "sw.js", type: "module" });

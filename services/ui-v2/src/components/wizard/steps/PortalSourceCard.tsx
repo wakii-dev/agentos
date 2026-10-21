@@ -42,8 +42,11 @@ export function PortalSourceCard({
   rec: TaughtRecording;
   /** cột của file mẫu user đã up cho nguồn này (để so tương thích). */
   sampleColumns: string[];
-  /** mở lại studio ghi đè bản ghi của nguồn này (khi fetch fail / cổng đổi giao diện). */
-  onReteach: (sourceKey: string) => void;
+  /**
+   * mở lại studio ghi đè bản ghi của nguồn này (khi fetch fail / cổng đổi giao diện).
+   * Vắng ⇒ chỗ gọi không có studio để mở (TD-0595) ⇒ không hiện nút/lời mời dạy lại.
+   */
+  onReteach?: (sourceKey: string) => void;
   onReady: (sourceKey: string, ok: boolean) => void;
 }) {
   const detail = useQuery({
@@ -183,16 +186,18 @@ export function PortalSourceCard({
         <Button disabled={fetchNow.isPending} onClick={() => fetchNow.mutate()}>
           {fetchNow.isPending ? "Đang tải về…" : cols ? "Tải lại" : "Chạy thử tải dữ liệu về →"}
         </Button>
-        <Button variant="ghost" disabled={fetchNow.isPending} onClick={() => onReteach(rec.sourceKey)}>
-          Dạy lại thao tác
-        </Button>
+        {onReteach && (
+          <Button variant="ghost" disabled={fetchNow.isPending} onClick={() => onReteach(rec.sourceKey)}>
+            Dạy lại thao tác
+          </Button>
+        )}
         {fetchNow.isPending && <Spinner label="Đang đăng nhập & tải báo cáo…" />}
       </div>
       {fetchNow.isError && (
         <div className="mt-3 rounded-xl bg-status-err-bg px-4 py-3 text-sm text-status-err">
           <div className="font-medium">
             Không tải được dữ liệu — cổng có thể đã đổi giao diện hoặc phiên đăng nhập đã khác.
-            Hãy bấm <b>Dạy lại thao tác</b> rồi thử tải lại.
+            {onReteach ? <> Hãy bấm <b>Dạy lại thao tác</b> rồi thử tải lại.</> : " Hãy thử tải lại."}
           </div>
           <details className="mt-1 text-xs opacity-80">
             <summary className="cursor-pointer">Chi tiết kỹ thuật</summary>

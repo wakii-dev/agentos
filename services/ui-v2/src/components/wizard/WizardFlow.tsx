@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { Button, Spinner, ErrorNote } from "@/components/ui";
 import { WizardShell } from "@/components/wizard/WizardShell";
-import { RecordingStudio } from "@/components/wizard/RecordingStudio";
 import { Step2ReadData } from "@/components/wizard/steps/Step2ReadData";
 import { Step3BuildTrial } from "@/components/wizard/steps/Step3BuildTrial";
 import { Step4ReviewSchedule } from "@/components/wizard/steps/Step4ReviewSchedule";
 import { Step5Activated } from "@/components/wizard/steps/Step5Activated";
 import { buildScheduleNL, FREQ_LABELS } from "@/components/wizard/schedule";
-import type { TaughtRecording, WizardFiles } from "@/components/wizard/wizardTypes";
 import { STEP_PHASE } from "@/components/wizard/wizardResume";
 import type { WizardStep } from "@/components/teach/teachReducer";
 import type { UseTeachSession } from "@/components/teach/useTeachSession";
 import type { FullValidateStatus } from "@/lib/types";
 import type { TeachActivation } from "@/lib/teachApi";
+
+/** Bước 2 không nhận bản ghi portal nào từ biểu mẫu (xem chỗ dùng). Hằng để tham chiếu ổn định. */
+const NO_PORTAL_RECORDINGS: never[] = [];
 
 /**
  * Điều phối biểu mẫu dự phòng (bước 2→5) của MỘT phiên dạy việc.
@@ -34,13 +35,11 @@ import type { TeachActivation } from "@/lib/teachApi";
 export function WizardFlow({
   teach,
   sessionId,
-  initialFiles,
   onExit,
 }: {
   /** Phiên dạy việc đang mở — state + writer duy nhất. */
   teach: UseTeachSession;
   sessionId: string;
-  initialFiles: WizardFiles | null;
   onExit: () => void;
 }) {
   const navigate = useNavigate();
@@ -48,11 +47,6 @@ export function WizardFlow({
   const { form, build, draft } = state;
   const { step } = form;
 
-  // recordings/teaching là bề mặt DẠY LẠI một nguồn portal — không phải bản nháp:
-  // `recordings` là danh sách bản ghi đang hiển thị, `teaching` là "studio đang mở
-  // hay không" (trạng thái tạm của giao diện, như `formOpen` ở trang Dạy việc).
-  const [recordings, setRecordings] = useState<TaughtRecording[]>(() => initialFiles?.recordings ?? []);
-  const [teaching, setTeaching] = useState<{ sourceKey: string } | null>(null);
   // Đã tự chữa `phase` cho phiên này chưa — handle của một việc chạy MỘT lần, không
   // phải dữ liệu hiển thị (cùng lý do `useTeachSession` giữ `abortChat` bằng ref).
   const healedPhase = useRef(false);
@@ -148,22 +142,6 @@ export function WizardFlow({
     },
   });
 
-  // Dạy lại (ghi đè) một nguồn portal từ bước 2 — mở studio full-screen; xong cập nhật
-  // recording_id của source_key đó để thẻ portal fetch lại bằng bản ghi mới.
-  if (teaching) {
-    return (
-      <RecordingStudio
-        skillId={teaching.sourceKey}
-        teamSessionId={sessionId}
-        onStopped={(rid) => {
-          setRecordings((rs) => rs.map((r) => (r.sourceKey === teaching.sourceKey ? { ...r, recordingId: rid } : r)));
-          setTeaching(null);
-        }}
-        onExit={() => setTeaching(null)}
-      />
-    );
-  }
-
   if (teach.loadingDraft) return <Spinner label="Đang mở bản nháp…" />;
   if (teach.draftError || !draft) return <ErrorNote message="Không mở được bản nháp." />;
 
@@ -178,10 +156,11 @@ export function WizardFlow({
       actions={<Button variant="ghost" onClick={onExit}>← Về danh sách</Button>}
     >
       {step === 2 && (
+        // Biểu mẫu mở từ trang Dạy việc không mang bản ghi portal nào theo (bản nháp
+        // chưa lưu chúng), nên không có nguồn portal để dạy lại ở đây (TD-0595).
         <Step2ReadData
           sessionId={sessionId}
-          recordings={recordings}
-          onReteach={(sk) => setTeaching({ sourceKey: sk })}
+          recordings={NO_PORTAL_RECORDINGS}
           onBack={onExit}
           onNext={() => goToStep(3)}
         />

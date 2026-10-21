@@ -44,8 +44,12 @@ Two correctness fixes ride along, both previously silent:
 """
 from __future__ import annotations
 
+import hashlib
+import os
 import re
 import threading
+import time
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
 # Advisory-lock id guarding template creation+migration. Unchanged from the
@@ -58,6 +62,70 @@ _TEMPLATE_READY: set[str] = set()
 # Clones we failed to drop. Surfaced at session end instead of being swallowed, so
 # a teardown regression is visible rather than silently leaking databases.
 DROP_FAILURES: list[str] = []
+
+
+# TD-0558 — throwaway clone names embed the creating process's start epoch, so ANY
+# session can tell a clone orphaned by a crashed/killed run from a live one. 6h is far
+# longer than any suite run here (a full ``-n 4`` run is ~25 min) and other sessions run
+# pytest concurrently against the same server, so only clones that old are swept.
+STALE_CLONE_MAX_AGE_S = 6 * 3600
+STALE_CLONE_PREFIXES = ("agentos_t_", "agentos_flip_")
+_PROCESS_EPOCH = int(time.time())
+# ``<prefix><worker>_<run>_<epoch10>_<hex10>``: epoch + hex are anchored at the end, so a
+# legacy name (``<worker>_<run8>_<hex10>``) and the per-worker default DB never match.
+_CLONE_EPOCH_RE = re.compile(r"_(\d{10})_[0-9a-f]{10}$")
+
+
+def worker_tag() -> str:
+    """This process's xdist worker id + pytest run id + start epoch, for clone names.
+
+    The run id matters: every concurrent pytest session has workers named ``gw0``/``gw1``,
+    so a worker-only tag let one session's end-of-run sweep DROP another live session's
+    clones. xdist shares ``PYTEST_XDIST_TESTRUNUID`` across one session's workers;
+    without xdist the pid is it. The epoch lets :func:`sweep_stale` age-gate (TD-0558).
+    """
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "master").replace("-", "_").lower()
+    run = (os.environ.get("PYTEST_XDIST_TESTRUNUID") or f"p{os.getpid()}")[:8].lower()
+    return f"{worker}_{run}_{_PROCESS_EPOCH}"
+
+
+def clone_epoch(name: str) -> int | None:
+    """Creation epoch embedded in a throwaway clone name, or ``None`` (legacy/kept DB)."""
+    m = _CLONE_EPOCH_RE.search(name)
+    return int(m.group(1)) if m else None
+
+
+def sweep_stale(
+    admin_dsn: str, *, max_age_s: int = STALE_CLONE_MAX_AGE_S, now: float | None = None,
+    prefixes: Iterable[str] = STALE_CLONE_PREFIXES,
+) -> list[str]:
+    """Drop ANY session's throwaway clones whose embedded epoch is older than ``max_age_s``.
+
+    :func:`sweep` only removes this run's own names, so a run that was SIGKILLed before
+    ``pytest_sessionfinish`` leaked its clones forever (TD-0558). Names without an epoch
+    are never touched (unknown age ⇒ keep), nor is anything younger than the cut-off.
+    """
+    cutoff = (time.time() if now is None else now) - max_age_s
+    stale: list[str] = []
+    for prefix in prefixes:
+        like = prefix.replace("_", "\\_") + "%"
+        try:
+            rows = execute(admin_dsn, "SELECT datname FROM pg_database WHERE datname LIKE %s",
+                           (like,), fetch="all") or []
+        except Exception:  # noqa: BLE001 — sweeping is best-effort housekeeping
+            continue
+        for row in rows:
+            name = row[0] if not isinstance(row, dict) else row["datname"]
+            epoch = clone_epoch(name)
+            if epoch is not None and epoch < cutoff:
+                stale.append(name)
+    dropped: list[str] = []
+    for name in stale:
+        before = len(DROP_FAILURES)
+        drop_clone(admin_dsn, name)
+        if len(DROP_FAILURES) == before:
+            dropped.append(name)
+    return dropped
 
 
 def swap_db(dsn: str, db: str) -> str:
@@ -153,11 +221,62 @@ def _template_is_migrated(admin_dsn: str, template: str) -> bool:
         return False
 
 
-def ensure_template(admin_dsn: str, template: str, migrate: Callable[[str], None]) -> None:
+def migration_fingerprint(root: Path) -> str:
+    """sha256 over the migration SOURCES (``services/runtime/migrat*`` + ``migrate.py``).
+
+    The template DB outlives the process that migrated it (its name is fixed), so
+    "``schema_migrations`` exists" only proves the template was migrated by SOME
+    earlier code — not by this tree. A migration added since then (e.g. a new table)
+    is then missing from every clone and surfaces as ``relation "…" does not exist``
+    in tests that never touched the migration. The fingerprint ties the template to
+    the migration code that built it.
+    """
+    runtime = root / "services" / "runtime"
+    files = sorted(
+        [*runtime.glob("migrations/**/*.py"), *runtime.glob("migrations_*.py"),
+         runtime / "migrate.py"],
+        key=lambda f: f.as_posix(),
+    )
+    digest = hashlib.sha256()
+    for f in files:
+        if f.is_file():
+            digest.update(f.relative_to(root).as_posix().encode())
+            digest.update(f.read_bytes())
+    return "mig:" + digest.hexdigest()[:32]
+
+
+def database_fingerprint(admin_dsn: str, db: str) -> str | None:
+    """The fingerprint recorded on ``db`` (``COMMENT ON DATABASE``), or ``None``."""
+    row = execute(
+        admin_dsn,
+        "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=%s",
+        (db,), fetch="one",
+    )
+    return row[0] if row else None
+
+
+def set_database_fingerprint(admin_dsn: str, db: str, fingerprint: str) -> None:
+    """Record ``fingerprint`` on ``db`` (utility statements take no bind params, so
+    both parts are composed as quoted SQL identifiers/literals)."""
+    from psycopg import sql
+
+    execute(admin_dsn, sql.SQL("COMMENT ON DATABASE {} IS {}").format(
+        sql.Identifier(db), sql.Literal(fingerprint)))
+
+
+def ensure_template(
+    admin_dsn: str, template: str, migrate: Callable[[str], None],
+    *, fingerprint: str | None = None,
+) -> None:
     """Create + migrate ``template`` ONCE per process; cross-process race-safe.
 
     The advisory lock is held across BOTH the create and the migrate so a
     concurrent worker can never clone a partially-migrated template.
+
+    With ``fingerprint`` (see :func:`migration_fingerprint`) an EXISTING template whose
+    recorded fingerprint differs is migrated again — the production sequence is
+    idempotent, so this is exactly the upgrade path a deployed database takes — and
+    then stamped. Without it a template migrated by older code is reused forever.
     """
     if template in _TEMPLATE_READY:
         return
@@ -176,8 +295,12 @@ def ensure_template(admin_dsn: str, template: str, migrate: Callable[[str], None
                 execute(admin_dsn, f'CREATE DATABASE "{template}"')
             # Migrate when freshly created OR when a previous run left it half-built.
             # ``migrate`` is the production idempotent sequence, so re-running is safe.
-            if not exists or not _template_is_migrated(admin_dsn, template):
+            stale = fingerprint is not None and (
+                database_fingerprint(admin_dsn, template) != fingerprint)
+            if not exists or stale or not _template_is_migrated(admin_dsn, template):
                 migrate(swap_db(admin_dsn, template))
+                if fingerprint is not None:
+                    set_database_fingerprint(admin_dsn, template, fingerprint)
         finally:
             execute(admin_dsn, "SELECT pg_advisory_unlock(%s)", (TEMPLATE_LOCK_ID,))
         _TEMPLATE_READY.add(template)

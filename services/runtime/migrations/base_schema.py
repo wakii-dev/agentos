@@ -19,7 +19,20 @@ not reorder or merge statements. ``POSTGRES_SCHEMA`` stays re-exported from
 """
 from __future__ import annotations
 
+from ._fk import Fk
 from ._status_vocab import check_clause as _chk
+
+# Audit-core FKs (TD-0386), declared by the table owner. All are AUDIT/LOG
+# references → ON DELETE SET NULL, so the audit row outlives what it referenced.
+# Each is rendered inline in its CREATE TABLE and re-asserted for pre-existing
+# tables by ``Fk.ensure`` (see ``_fk``). ``handoff_events.run_id`` is owned by
+# ``cross_domain_orchestration`` (the module that adds that column).
+PD_INVOCATION_FK = Fk("policy_decisions_invocation_id_fkey", "policy_decisions",
+                      "invocation_id", "worker_invocations(invocation_id)", "SET NULL")
+HE_INVOCATION_FK = Fk("handoff_events_invocation_id_fkey", "handoff_events",
+                      "invocation_id", "worker_invocations(invocation_id)", "SET NULL")
+CONTRIB_RUN_FK = Fk("contributions_run_id_fkey", "contributions", "run_id",
+                    "runs(run_id)", "SET NULL")
 
 POSTGRES_SCHEMA = [
     # ── Deploy ledger: one row per GATED migrate run (services/runtime/migrate.py).
@@ -228,10 +241,11 @@ POSTGRES_SCHEMA = [
     # ``workers``, ``capabilities``, ``worker_capabilities`` and
     # ``worker_invocations`` are created by ``agentos_core`` (which runs first) —
     # the tables below only REFERENCE them.
-    """
+    # ``invocation_id`` is NULLABLE: ON DELETE SET NULL needs it to be.
+    f"""
     CREATE TABLE IF NOT EXISTS policy_decisions (
         id BIGSERIAL PRIMARY KEY,
-        invocation_id TEXT NOT NULL,
+        invocation_id TEXT {PD_INVOCATION_FK.inline()},
         policy_name TEXT NOT NULL,
         version TEXT NOT NULL DEFAULT '1.0',
         effect TEXT NOT NULL DEFAULT 'allow',
@@ -252,10 +266,10 @@ POSTGRES_SCHEMA = [
         expires_at TIMESTAMPTZ
     )
     """,
-    """
+    f"""
     CREATE TABLE IF NOT EXISTS handoff_events (
         id BIGSERIAL PRIMARY KEY,
-        invocation_id TEXT,
+        invocation_id TEXT {HE_INVOCATION_FK.inline()},
         from_worker_id TEXT,
         to_worker_id TEXT,
         to_capability TEXT,
@@ -283,7 +297,7 @@ POSTGRES_SCHEMA = [
     f"""
     CREATE TABLE IF NOT EXISTS contributions (
         id BIGSERIAL PRIMARY KEY,
-        run_id TEXT,
+        run_id TEXT {CONTRIB_RUN_FK.inline()},
         step_id TEXT,
         invocation_id TEXT,
         worker_id TEXT,
@@ -301,6 +315,19 @@ POSTGRES_SCHEMA = [
     "CREATE INDEX IF NOT EXISTS idx_contributions_run ON contributions(run_id)",
     "CREATE INDEX IF NOT EXISTS idx_contributions_worker ON contributions(worker_id)",
     "CREATE INDEX IF NOT EXISTS idx_contributions_invocation ON contributions(invocation_id)",
+    # Pre-existing tables: the CREATEs above were no-ops there.
+    """
+    DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name = 'policy_decisions' AND column_name = 'invocation_id'
+                     AND is_nullable = 'NO') THEN
+            ALTER TABLE policy_decisions ALTER COLUMN invocation_id DROP NOT NULL;
+        END IF;
+    END $$
+    """,
+    PD_INVOCATION_FK.ensure(),
+    HE_INVOCATION_FK.ensure(),
+    CONTRIB_RUN_FK.ensure(),
 ]
 
 # ── Workflow Drafts (Sprint 14) ──────────────────────────────────────────────

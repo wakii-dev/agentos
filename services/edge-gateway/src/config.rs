@@ -46,14 +46,9 @@ pub const ENV_SIGNING_PUBKEY: &str = "AGENTOS_EDGE_SIGNING_PUBKEY";
 pub const ENV_CREDENTIAL_ISSUER: &str = "AGENTOS_EDGE_CREDENTIAL_ISSUER";
 /// Expected `aud` of a device credential.
 pub const ENV_CREDENTIAL_AUDIENCE: &str = "AGENTOS_EDGE_CREDENTIAL_AUDIENCE";
-/// Keycloak JWKS endpoint. Used by the surfaces that authenticate a *person*
-/// rather than a machine; the device channel takes a device credential, so this
-/// is **optional** and empty means "no person-authenticating surface here".
-pub const ENV_JWKS_URL: &str = "AGENTOS_EDGE_KEYCLOAK_JWKS_URL";
-/// Expected `iss` for a Keycloak token, when one is accepted at all.
-pub const ENV_ISSUER: &str = "AGENTOS_EDGE_KEYCLOAK_ISSUER";
-/// Expected `aud` for a Keycloak token.
-pub const ENV_AUDIENCE: &str = "AGENTOS_EDGE_KEYCLOAK_AUDIENCE";
+// No `AGENTOS_EDGE_KEYCLOAK_{JWKS_URL,ISSUER,AUDIENCE}`: nothing here
+// authenticates a person (TD-0479). The ADR-0066 §4 long-poll fallback re-adds
+// them together with the verifier that reads them.
 /// This replica's name, recorded on a lease so a job traces to the pod that
 /// delivered it. Normally the pod name via `fieldRef`.
 pub const ENV_POD_NAME: &str = "AGENTOS_EDGE_POD_NAME";
@@ -73,7 +68,6 @@ pub const DEFAULT_LOG_LEVEL: &str = "info";
 /// 8000`) — not 8080, which is the *container* port and is not what the Service
 /// answers on.
 pub const DEFAULT_CORE_API_URL: &str = "http://agentos-api:8000";
-pub const DEFAULT_AUDIENCE: &str = "agentos-api";
 /// Issuer and audience a device credential must carry. These mirror
 /// `services/runtime/devices/credentials.py::{ISSUER, AUDIENCE}`; they are
 /// constants on both sides, so a default here is correct rather than lax — and
@@ -135,11 +129,6 @@ pub struct ChannelConfig {
     pub signing_pubkey: String,
     pub credential_issuer: String,
     pub credential_audience: String,
-    /// Keycloak JWKS endpoint, or empty when no person-authenticating surface
-    /// is configured.
-    pub jwks_url: String,
-    pub issuer: String,
-    pub audience: String,
     pub pod_name: String,
     pub outbox_poll: Duration,
     pub presence_interval: Duration,
@@ -246,23 +235,6 @@ impl ChannelConfig {
                 lookup,
                 ENV_CREDENTIAL_AUDIENCE,
                 DEFAULT_CREDENTIAL_AUDIENCE,
-                "a non-empty audience claim",
-                |raw| (!raw.is_empty()).then(|| raw.to_owned()),
-            )?,
-            jwks_url: parse(
-                lookup,
-                ENV_JWKS_URL,
-                "",
-                "an http(s) URL or nothing",
-                |raw| Some(raw.to_owned()),
-            )?,
-            issuer: parse(lookup, ENV_ISSUER, "", "any string", |raw| {
-                Some(raw.to_owned())
-            })?,
-            audience: parse(
-                lookup,
-                ENV_AUDIENCE,
-                DEFAULT_AUDIENCE,
                 "a non-empty audience claim",
                 |raw| (!raw.is_empty()).then(|| raw.to_owned()),
             )?,
@@ -405,7 +377,6 @@ mod tests {
         );
         assert_eq!(config.log_level, LevelFilter::INFO);
         assert_eq!(config.channel.core_api_url, DEFAULT_CORE_API_URL);
-        assert_eq!(config.channel.audience, DEFAULT_AUDIENCE);
         assert_eq!(config.channel.credential_issuer, DEFAULT_CREDENTIAL_ISSUER);
         assert_eq!(
             config.channel.credential_audience,
@@ -454,14 +425,25 @@ mod tests {
         }
     }
 
-    /// Keycloak verification is for surfaces that authenticate a *person*; the
-    /// device channel does not, so its absence must not stop the process.
+    /// TD-0479: no surface here authenticates a person, so the process must not
+    /// even read the Keycloak settings — a variable that is parsed but never used
+    /// reads like a control that is in force. RED if they are re-added without
+    /// the verifier that would consume them.
     #[test]
-    fn the_keycloak_variables_are_optional() {
-        let config = Config::from_lookup(lookup_of(&[]))
-            .expect("a gateway with no person-authenticating surface must start");
-        assert_eq!(config.channel.jwks_url, "");
-        assert_eq!(config.channel.issuer, "");
+    fn no_keycloak_variable_is_read() {
+        let asked = std::sync::Mutex::new(Vec::<String>::new());
+        let inner = lookup_of(&[]);
+        Config::from_lookup(|name| {
+            asked.lock().unwrap().push(name.to_owned());
+            inner(name)
+        })
+        .expect("defaults must be valid");
+        let asked = asked.into_inner().unwrap();
+        assert!(!asked.is_empty());
+        assert!(
+            asked.iter().all(|name| !name.contains("KEYCLOAK")),
+            "{asked:?}"
+        );
     }
 
     /// Revocation reaches a machine through the presence reply, so a value that

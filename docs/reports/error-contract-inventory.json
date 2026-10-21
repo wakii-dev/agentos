@@ -5,67 +5,70 @@
     "frontend": "services/ui-v2/src/**/*.{ts,tsx}"
   },
   "summary": {
-    "backend_files": 231,
+    "backend_files": 261,
     "backend_parse_errors": 0,
-    "http_exception_calls": 372,
-    "coded_object_errors": 191,
+    "http_exception_calls": 411,
+    "coded_object_errors": 196,
     "canonical_problem_errors": 7,
-    "legacy_uncoded_errors": 181,
-    "protocol_error_returns": 11,
-    "team_creation_error_calls": 65,
-    "frontend_findings": 55,
-    "frontend_raw_render_risks": 5,
-    "frontend_shared_formatter_uses": 0
+    "legacy_uncoded_errors": 215,
+    "protocol_error_returns": 16,
+    "team_creation_error_calls": 68,
+    "frontend_findings": 124,
+    "frontend_raw_render_risks": 0,
+    "frontend_shared_formatter_uses": 7
   },
   "backend_counts": {
     "by_shape": {
-      "dynamic:Call": 5,
-      "dynamic:Name": 1,
-      "formatted_string": 32,
-      "object": 200,
-      "string": 134
+      "dynamic:BoolOp": 2,
+      "dynamic:Call": 17,
+      "dynamic:Name": 3,
+      "formatted_string": 38,
+      "object": 206,
+      "string": 145
     },
     "by_owner": {
-      "admin": 25,
-      "authoring_catalog": 2,
-      "identity_access": 15,
-      "platform_api": 216,
+      "admin": 26,
+      "identity_access": 16,
+      "platform_api": 252,
       "runtime_operations": 46,
       "settings_integrations": 3,
-      "team_creation": 65
+      "team_creation": 68
     },
     "by_status": {
-      "400": 54,
+      "400": 67,
       "401": 12,
-      "403": 28,
-      "404": 103,
-      "409": 28,
+      "403": 32,
+      "404": 109,
+      "409": 34,
       "413": 8,
-      "422": 84,
+      "422": 91,
       "429": 13,
       "500": 12,
       "502": 5,
-      "503": 16,
+      "503": 17,
+      "STATUS_BY_REASON.get(getattr(exc, 'reason', 'invalid'), 400)": 1,
       "exc.status_code": 4,
       "status": 2,
-      "status.HTTP_401_UNAUTHORIZED": 2,
+      "status.HTTP_401_UNAUTHORIZED": 3,
       "status_code": 1
     }
   },
   "frontend_counts": {
     "by_category": {
-      "inline_surface": 50,
-      "raw_error_message": 4,
-      "stringified_error": 1
+      "inline_surface": 117,
+      "shared_formatter": 7
     },
     "by_owner": {
+      "admin": 40,
+      "authoring_catalog": 6,
       "identity_access": 2,
-      "platform_ui": 40,
-      "runtime_operations": 13
+      "platform_ui": 60,
+      "runtime_operations": 14,
+      "settings_integrations": 2
     },
     "by_surface": {
-      "handler_or_helper": 3,
-      "inline_state": 52
+      "handler_or_helper": 6,
+      "inline_state": 118
     }
   },
   "backend_files": [
@@ -112,6 +115,12 @@
       "http_exception_count": 0
     },
     {
+      "file": "services/api/_chat_dispatch.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
       "file": "services/api/_dataset_read_access.py",
       "owner": "platform_api",
       "status": "classified",
@@ -122,6 +131,24 @@
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_device_permissions.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_devices_internal.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_devices_shapes.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 4
     },
     {
       "file": "services/api/_intake_activate_bridge.py",
@@ -247,7 +274,7 @@
       "file": "services/api/_intake_sampling.py",
       "owner": "team_creation",
       "status": "classified",
-      "http_exception_count": 4
+      "http_exception_count": 6
     },
     {
       "file": "services/api/_intake_sheet_choice.py",
@@ -266,6 +293,12 @@
       "owner": "team_creation",
       "status": "classified",
       "http_exception_count": 3
+    },
+    {
+      "file": "services/api/_intent_chat.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 1
     },
     {
       "file": "services/api/_kb_chat_contract.py",
@@ -296,6 +329,12 @@
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 10
+    },
+    {
+      "file": "services/api/_lifecycle_permissions.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
     },
     {
       "file": "services/api/_owner_proxy.py",
@@ -331,7 +370,7 @@
       "file": "services/api/_recording_shared.py",
       "owner": "platform_api",
       "status": "classified",
-      "http_exception_count": 3
+      "http_exception_count": 4
     },
     {
       "file": "services/api/_run_dispatch_service.py",
@@ -396,6 +435,24 @@
     {
       "file": "services/api/_sessions_helpers.py",
       "owner": "runtime_operations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_sessions_owner.py",
+      "owner": "runtime_operations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_skill_permissions.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_skills_access.py",
+      "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
@@ -604,13 +661,37 @@
       "http_exception_count": 1
     },
     {
-      "file": "services/api/_worker_skill_type.py",
-      "owner": "authoring_catalog",
+      "file": "services/api/_workflow_lifecycle.py",
+      "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
     {
-      "file": "services/api/_workflow_lifecycle.py",
+      "file": "services/api/_workflow_owner.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_workflows_lifecycle_routes.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 5
+    },
+    {
+      "file": "services/api/_workflows_lifecycle_state.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_workflows_update.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/_workforce_permissions.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
@@ -637,7 +718,25 @@
       "file": "services/api/auth.py",
       "owner": "identity_access",
       "status": "classified",
-      "http_exception_count": 15
+      "http_exception_count": 11
+    },
+    {
+      "file": "services/api/auth_claims.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/auth_internal.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 3
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "owner": "identity_access",
+      "status": "classified",
+      "http_exception_count": 2
     },
     {
       "file": "services/api/auth_seed_users.py",
@@ -665,6 +764,12 @@
     },
     {
       "file": "services/api/config.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/config_environments.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
@@ -934,6 +1039,12 @@
       "http_exception_count": 0
     },
     {
+      "file": "services/api/routes_chat_gateway.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
       "file": "services/api/routes_dataset.py",
       "owner": "platform_api",
       "status": "classified",
@@ -944,6 +1055,24 @@
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
+    },
+    {
+      "file": "services/api/routes_device_grants.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 5
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 9
+    },
+    {
+      "file": "services/api/routes_devices.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 2
     },
     {
       "file": "services/api/routes_diagnosis.py",
@@ -994,10 +1123,22 @@
       "http_exception_count": 5
     },
     {
+      "file": "services/api/routes_intent.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 3
+    },
+    {
       "file": "services/api/routes_internal.py",
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
+    },
+    {
+      "file": "services/api/routes_issues.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 5
     },
     {
       "file": "services/api/routes_kb_admin.py",
@@ -1010,6 +1151,12 @@
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 4
+    },
+    {
+      "file": "services/api/routes_kb_chat_intent.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
     },
     {
       "file": "services/api/routes_kb_faq.py",
@@ -1075,7 +1222,7 @@
       "file": "services/api/routes_portal_catalog.py",
       "owner": "platform_api",
       "status": "classified",
-      "http_exception_count": 6
+      "http_exception_count": 7
     },
     {
       "file": "services/api/routes_rbac.py",
@@ -1162,6 +1309,12 @@
       "http_exception_count": 10
     },
     {
+      "file": "services/api/routes_service_grants.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
       "file": "services/api/routes_session_remediations.py",
       "owner": "runtime_operations",
       "status": "classified",
@@ -1186,6 +1339,12 @@
       "http_exception_count": 2
     },
     {
+      "file": "services/api/routes_sessions_resume.py",
+      "owner": "runtime_operations",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
       "file": "services/api/routes_sessions_ws.py",
       "owner": "runtime_operations",
       "status": "classified",
@@ -1194,6 +1353,18 @@
     {
       "file": "services/api/routes_skill_type_proposals.py",
       "owner": "authoring_catalog",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/routes_skills.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
+      "file": "services/api/routes_skills_lifecycle.py",
+      "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 0
     },
@@ -1208,6 +1379,12 @@
       "owner": "platform_api",
       "status": "classified",
       "http_exception_count": 3
+    },
+    {
+      "file": "services/api/routes_teach.py",
+      "owner": "platform_api",
+      "status": "classified",
+      "http_exception_count": 0
     },
     {
       "file": "services/api/routes_teams.py",
@@ -1231,7 +1408,7 @@
       "file": "services/api/routes_teams_chat.py",
       "owner": "team_creation",
       "status": "classified",
-      "http_exception_count": 6
+      "http_exception_count": 7
     },
     {
       "file": "services/api/routes_teams_directives.py",
@@ -1342,16 +1519,22 @@
       "http_exception_count": 0
     },
     {
+      "file": "services/api/routes_worker_members.py",
+      "owner": "authoring_catalog",
+      "status": "classified",
+      "http_exception_count": 0
+    },
+    {
       "file": "services/api/routes_workers.py",
       "owner": "authoring_catalog",
       "status": "classified",
-      "http_exception_count": 2
+      "http_exception_count": 0
     },
     {
       "file": "services/api/routes_workers_admin.py",
       "owner": "admin",
       "status": "classified",
-      "http_exception_count": 9
+      "http_exception_count": 10
     },
     {
       "file": "services/api/routes_workflows.py",
@@ -1457,6 +1640,50 @@
     }
   ],
   "backend_findings": [
+    {
+      "file": "services/api/_devices_shapes.py",
+      "line": 122,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "STATUS_BY_REASON.get(getattr(exc, 'reason', 'invalid'), 400)",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/_devices_shapes.py",
+      "line": 126,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/_devices_shapes.py",
+      "line": 129,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "503",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/_devices_shapes.py",
+      "line": 173,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
     {
       "file": "services/api/_intake_archive.py",
       "line": 83,
@@ -1663,7 +1890,7 @@
     },
     {
       "file": "services/api/_intake_routes_read.py",
-      "line": 283,
+      "line": 287,
       "owner": "team_creation",
       "route_method": "POST",
       "route_path": "/{session_id}/intake/infer-join",
@@ -1676,7 +1903,7 @@
     },
     {
       "file": "services/api/_intake_routes_read.py",
-      "line": 290,
+      "line": 294,
       "owner": "team_creation",
       "route_method": "POST",
       "route_path": "/{session_id}/intake/infer-join",
@@ -1690,7 +1917,7 @@
     },
     {
       "file": "services/api/_intake_routes_read.py",
-      "line": 296,
+      "line": 300,
       "owner": "team_creation",
       "route_method": "POST",
       "route_path": "/{session_id}/intake/infer-join",
@@ -1704,7 +1931,7 @@
     },
     {
       "file": "services/api/_intake_routes_read.py",
-      "line": 301,
+      "line": 307,
       "owner": "team_creation",
       "route_method": "POST",
       "route_path": "/{session_id}/intake/infer-join",
@@ -1759,7 +1986,39 @@
     },
     {
       "file": "services/api/_intake_sampling.py",
+      "line": 355,
+      "owner": "team_creation",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "object",
+      "code": "SHEET_NOT_FOUND",
+      "detail_keys": [
+        "detail",
+        "error",
+        "filename",
+        "sheets"
+      ]
+    },
+    {
+      "file": "services/api/_intake_sampling.py",
       "line": 360,
+      "owner": "team_creation",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "object",
+      "code": "SHEET_REQUIRED",
+      "detail_keys": [
+        "detail",
+        "error",
+        "filename",
+        "sheets"
+      ]
+    },
+    {
+      "file": "services/api/_intake_sampling.py",
+      "line": 394,
       "owner": "team_creation",
       "route_method": null,
       "route_path": null,
@@ -1812,8 +2071,22 @@
       ]
     },
     {
+      "file": "services/api/_intent_chat.py",
+      "line": 98,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "422",
+      "body_shape": "object",
+      "code": "VALIDATION_ERROR",
+      "detail_keys": [
+        "error",
+        "fields"
+      ]
+    },
+    {
       "file": "services/api/_kb_chat_contract.py",
-      "line": 92,
+      "line": 96,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -1827,7 +2100,7 @@
     },
     {
       "file": "services/api/_kb_chat_contract.py",
-      "line": 111,
+      "line": 115,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -1841,7 +2114,7 @@
     },
     {
       "file": "services/api/_kb_chat_contract.py",
-      "line": 127,
+      "line": 131,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -2117,7 +2390,7 @@
     },
     {
       "file": "services/api/_recording_columns.py",
-      "line": 77,
+      "line": 78,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -2131,7 +2404,7 @@
     },
     {
       "file": "services/api/_recording_columns.py",
-      "line": 99,
+      "line": 100,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -2145,7 +2418,7 @@
     },
     {
       "file": "services/api/_recording_columns.py",
-      "line": 111,
+      "line": 112,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -2159,7 +2432,7 @@
     },
     {
       "file": "services/api/_recording_columns.py",
-      "line": 141,
+      "line": 142,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -2228,6 +2501,20 @@
         "error",
         "message",
         "reason"
+      ]
+    },
+    {
+      "file": "services/api/_recording_shared.py",
+      "line": 138,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "409",
+      "body_shape": "object",
+      "code": "SKILL_TENANT_MISMATCH",
+      "detail_keys": [
+        "error",
+        "message"
       ]
     },
     {
@@ -2483,8 +2770,63 @@
       "detail_keys": []
     },
     {
+      "file": "services/api/_workflows_lifecycle_routes.py",
+      "line": 86,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "404",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/_workflows_lifecycle_routes.py",
+      "line": 88,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "403",
+      "body_shape": "dynamic:BoolOp",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/_workflows_lifecycle_routes.py",
+      "line": 90,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "422",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/_workflows_lifecycle_routes.py",
+      "line": 92,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "409",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/_workflows_lifecycle_routes.py",
+      "line": 249,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/{wf_id}/versions/{version_ref}/restore",
+      "status": "409",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
       "file": "services/api/app.py",
-      "line": 165,
+      "line": 167,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -2498,7 +2840,7 @@
     },
     {
       "file": "services/api/app.py",
-      "line": 193,
+      "line": 195,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -2512,7 +2854,7 @@
     },
     {
       "file": "services/api/auth.py",
-      "line": 150,
+      "line": 156,
       "owner": "identity_access",
       "route_method": null,
       "route_path": null,
@@ -2526,7 +2868,7 @@
     },
     {
       "file": "services/api/auth.py",
-      "line": 161,
+      "line": 172,
       "owner": "identity_access",
       "route_method": null,
       "route_path": null,
@@ -2537,144 +2879,155 @@
     },
     {
       "file": "services/api/auth.py",
-      "line": 199,
+      "line": 205,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "status.HTTP_401_UNAUTHORIZED",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 230,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "status.HTTP_401_UNAUTHORIZED",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 302,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 307,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 329,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 335,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 354,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "403",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 392,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "403",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth.py",
+      "line": 407,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_internal.py",
+      "line": 36,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_internal.py",
+      "line": 38,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_internal.py",
+      "line": 44,
+      "owner": "identity_access",
+      "route_method": null,
+      "route_path": null,
+      "status": "401",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/auth_keycloak.py",
+      "line": 65,
       "owner": "identity_access",
       "route_method": null,
       "route_path": null,
       "status": "503",
-      "body_shape": "formatted_string",
+      "body_shape": "dynamic:Name",
       "code": null,
       "detail_keys": []
     },
     {
-      "file": "services/api/auth.py",
-      "line": 201,
+      "file": "services/api/auth_keycloak.py",
+      "line": 67,
       "owner": "identity_access",
       "route_method": null,
       "route_path": null,
       "status": "status.HTTP_401_UNAUTHORIZED",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 224,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "status.HTTP_401_UNAUTHORIZED",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 376,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "401",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 381,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "401",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 420,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "401",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 426,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "401",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 445,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "403",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 483,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "403",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 498,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "403",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 522,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "401",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 524,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "401",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/auth.py",
-      "line": 531,
-      "owner": "identity_access",
-      "route_method": null,
-      "route_path": null,
-      "status": "401",
-      "body_shape": "string",
+      "body_shape": "dynamic:Name",
       "code": null,
       "detail_keys": []
     },
@@ -2729,7 +3082,7 @@
     },
     {
       "file": "services/api/routes_approvals.py",
-      "line": 48,
+      "line": 133,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/approvals/{approval_id}/decide",
@@ -2740,11 +3093,187 @@
     },
     {
       "file": "services/api/routes_approvals.py",
-      "line": 81,
+      "line": 170,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/approvals/{approval_id}/decide",
       "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_grants.py",
+      "line": 144,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_grants.py",
+      "line": 146,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_grants.py",
+      "line": 148,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_grants.py",
+      "line": 152,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_grants.py",
+      "line": 203,
+      "owner": "platform_api",
+      "route_method": "PUT",
+      "route_path": "/devices/{device_id}/grants",
+      "status": "409",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 124,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "422",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 137,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 139,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 161,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 167,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "400",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 187,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "404",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 295,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "404",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 332,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/devices/recordings/{recording_id}/attach",
+      "status": "400",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_device_recordings.py",
+      "line": 339,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/devices/recordings/{recording_id}/attach",
+      "status": "404",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_devices.py",
+      "line": 187,
+      "owner": "platform_api",
+      "route_method": "GET",
+      "route_path": "/devices",
+      "status": "403",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_devices.py",
+      "line": 262,
+      "owner": "platform_api",
+      "route_method": "PATCH",
+      "route_path": "/devices/{device_id}",
+      "status": "400",
       "body_shape": "string",
       "code": null,
       "detail_keys": []
@@ -3274,6 +3803,94 @@
       ]
     },
     {
+      "file": "services/api/routes_intent.py",
+      "line": 88,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/intent/route",
+      "status": "422",
+      "body_shape": "formatted_string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_intent.py",
+      "line": 98,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/intent/route",
+      "status": "422",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_intent.py",
+      "line": 122,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/intent/confirm",
+      "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_issues.py",
+      "line": 67,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "404",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_issues.py",
+      "line": 69,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "403",
+      "body_shape": "dynamic:BoolOp",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_issues.py",
+      "line": 71,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "422",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_issues.py",
+      "line": 73,
+      "owner": "platform_api",
+      "route_method": null,
+      "route_path": null,
+      "status": "409",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_issues.py",
+      "line": 196,
+      "owner": "platform_api",
+      "route_method": "GET",
+      "route_path": "/regressions",
+      "status": "404",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
       "file": "services/api/routes_kb_admin.py",
       "line": 150,
       "owner": "admin",
@@ -3408,7 +4025,7 @@
     },
     {
       "file": "services/api/routes_kb_chat.py",
-      "line": 169,
+      "line": 173,
       "owner": "platform_api",
       "route_method": null,
       "route_path": null,
@@ -3422,7 +4039,7 @@
     },
     {
       "file": "services/api/routes_kb_chat.py",
-      "line": 325,
+      "line": 336,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/kb/messages/{message_id}/feedback",
@@ -3436,7 +4053,7 @@
     },
     {
       "file": "services/api/routes_kb_chat.py",
-      "line": 331,
+      "line": 342,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/kb/messages/{message_id}/feedback",
@@ -3449,7 +4066,7 @@
     },
     {
       "file": "services/api/routes_kb_chat.py",
-      "line": 333,
+      "line": 344,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/kb/messages/{message_id}/feedback",
@@ -4247,7 +4864,7 @@
     },
     {
       "file": "services/api/routes_portal_catalog.py",
-      "line": 349,
+      "line": 353,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/runtime/sessions/{session_key}/storage-state",
@@ -4261,7 +4878,7 @@
     },
     {
       "file": "services/api/routes_portal_catalog.py",
-      "line": 352,
+      "line": 356,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/runtime/sessions/{session_key}/storage-state",
@@ -4275,7 +4892,7 @@
     },
     {
       "file": "services/api/routes_portal_catalog.py",
-      "line": 358,
+      "line": 362,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/runtime/sessions/{session_key}/storage-state",
@@ -4289,7 +4906,18 @@
     },
     {
       "file": "services/api/routes_portal_catalog.py",
-      "line": 369,
+      "line": 381,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/runtime/sessions/{session_key}/storage-state",
+      "status": "403",
+      "body_shape": "dynamic:Call",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_portal_catalog.py",
+      "line": 383,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/runtime/sessions/{session_key}/storage-state",
@@ -4303,7 +4931,7 @@
     },
     {
       "file": "services/api/routes_portal_catalog.py",
-      "line": 371,
+      "line": 385,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/runtime/sessions/{session_key}/storage-state",
@@ -4316,7 +4944,7 @@
     },
     {
       "file": "services/api/routes_portal_catalog.py",
-      "line": 375,
+      "line": 389,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/runtime/sessions/{session_key}/storage-state",
@@ -4329,7 +4957,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 134,
+      "line": 133,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/start",
@@ -4340,7 +4968,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 136,
+      "line": 135,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/start",
@@ -4351,7 +4979,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 138,
+      "line": 137,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/start",
@@ -4362,7 +4990,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 163,
+      "line": 162,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/start",
@@ -4376,7 +5004,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 224,
+      "line": 223,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/start",
@@ -4390,7 +5018,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 259,
+      "line": 258,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/start",
@@ -4404,7 +5032,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 421,
+      "line": 420,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/start",
@@ -4418,7 +5046,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 514,
+      "line": 511,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/stop",
@@ -4429,7 +5057,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 516,
+      "line": 513,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/stop",
@@ -4440,7 +5068,7 @@
     },
     {
       "file": "services/api/routes_recording.py",
-      "line": 521,
+      "line": 518,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/stop",
@@ -4484,7 +5112,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 448,
+      "line": 463,
       "owner": "platform_api",
       "route_method": "GET",
       "route_path": "/{skill_id}/recordings/{recording_id}",
@@ -4495,7 +5123,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 478,
+      "line": 493,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run",
@@ -4506,7 +5134,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 496,
+      "line": 511,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run",
@@ -4520,7 +5148,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 510,
+      "line": 525,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run",
@@ -4534,7 +5162,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 548,
+      "line": 563,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run",
@@ -4545,7 +5173,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 559,
+      "line": 574,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run",
@@ -4559,7 +5187,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 621,
+      "line": 636,
       "owner": "platform_api",
       "route_method": "GET",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run/status",
@@ -4570,7 +5198,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 659,
+      "line": 674,
       "owner": "platform_api",
       "route_method": "GET",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run/file",
@@ -4581,7 +5209,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 666,
+      "line": 681,
       "owner": "platform_api",
       "route_method": "GET",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run/file",
@@ -4595,7 +5223,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 673,
+      "line": 688,
       "owner": "platform_api",
       "route_method": "GET",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run/file",
@@ -4667,18 +5295,7 @@
     },
     {
       "file": "services/api/routes_recording_versions.py",
-      "line": 38,
-      "owner": "platform_api",
-      "route_method": "PUT",
-      "route_path": "/{skill_id}/recordings/{recording_id}",
-      "status": "404",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/routes_recording_versions.py",
-      "line": 48,
+      "line": 56,
       "owner": "platform_api",
       "route_method": "PUT",
       "route_path": "/{skill_id}/recordings/{recording_id}",
@@ -4689,7 +5306,18 @@
     },
     {
       "file": "services/api/routes_recording_versions.py",
-      "line": 82,
+      "line": 63,
+      "owner": "platform_api",
+      "route_method": "PUT",
+      "route_path": "/{skill_id}/recordings/{recording_id}",
+      "status": "404",
+      "body_shape": "string",
+      "code": null,
+      "detail_keys": []
+    },
+    {
+      "file": "services/api/routes_recording_versions.py",
+      "line": 119,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/detect",
@@ -4700,7 +5328,7 @@
     },
     {
       "file": "services/api/routes_recording_versions.py",
-      "line": 108,
+      "line": 150,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/rerecord",
@@ -4711,7 +5339,7 @@
     },
     {
       "file": "services/api/routes_recording_versions.py",
-      "line": 153,
+      "line": 210,
       "owner": "platform_api",
       "route_method": "POST",
       "route_path": "/{skill_id}/recordings/{recording_id}/rollback",
@@ -4722,7 +5350,7 @@
     },
     {
       "file": "services/api/routes_recording_versions.py",
-      "line": 176,
+      "line": 243,
       "owner": "platform_api",
       "route_method": "GET",
       "route_path": "/{skill_id}/recordings/{recording_id}/diff",
@@ -4815,7 +5443,7 @@
     },
     {
       "file": "services/api/routes_runs.py",
-      "line": 206,
+      "line": 229,
       "owner": "runtime_operations",
       "route_method": "POST",
       "route_path": "/runs",
@@ -4826,7 +5454,7 @@
     },
     {
       "file": "services/api/routes_runs.py",
-      "line": 272,
+      "line": 298,
       "owner": "runtime_operations",
       "route_method": "GET",
       "route_path": "/runs/{run_id}",
@@ -5288,7 +5916,7 @@
     },
     {
       "file": "services/api/routes_sessions.py",
-      "line": 108,
+      "line": 109,
       "owner": "runtime_operations",
       "route_method": null,
       "route_path": null,
@@ -5299,7 +5927,7 @@
     },
     {
       "file": "services/api/routes_sessions.py",
-      "line": 114,
+      "line": 115,
       "owner": "runtime_operations",
       "route_method": null,
       "route_path": null,
@@ -5310,7 +5938,7 @@
     },
     {
       "file": "services/api/routes_sessions_bindings.py",
-      "line": 212,
+      "line": 193,
       "owner": "runtime_operations",
       "route_method": "POST",
       "route_path": "/sessions/{session_id}/service-authorize",
@@ -5566,13 +6194,27 @@
     },
     {
       "file": "services/api/routes_teams_chat.py",
-      "line": 336,
+      "line": 335,
       "owner": "team_creation",
       "route_method": "POST",
       "route_path": "/{session_id}/chat/undo",
       "status": "404",
       "body_shape": "object",
       "code": "SNAPSHOT_NOT_FOUND",
+      "detail_keys": [
+        "detail",
+        "error"
+      ]
+    },
+    {
+      "file": "services/api/routes_teams_chat.py",
+      "line": 342,
+      "owner": "team_creation",
+      "route_method": "POST",
+      "route_path": "/{session_id}/chat/undo",
+      "status": "409",
+      "body_shape": "object",
+      "code": null,
       "detail_keys": [
         "detail",
         "error"
@@ -5728,7 +6370,7 @@
     },
     {
       "file": "services/api/routes_teams_drafts.py",
-      "line": 333,
+      "line": 338,
       "owner": "team_creation",
       "route_method": "PATCH",
       "route_path": "/{session_id}",
@@ -5742,7 +6384,7 @@
     },
     {
       "file": "services/api/routes_teams_drafts.py",
-      "line": 337,
+      "line": 342,
       "owner": "team_creation",
       "route_method": "PATCH",
       "route_path": "/{session_id}",
@@ -5756,7 +6398,7 @@
     },
     {
       "file": "services/api/routes_teams_drafts.py",
-      "line": 351,
+      "line": 356,
       "owner": "team_creation",
       "route_method": "PATCH",
       "route_path": "/{session_id}",
@@ -5900,10 +6542,10 @@
     },
     {
       "file": "services/api/routes_v2_setup_build.py",
-      "line": 127,
+      "line": 118,
       "owner": "platform_api",
       "route_method": "POST",
-      "route_path": "/teams/{session_id}/derive",
+      "route_path": "/teach/{session_id}/derive",
       "status": "503",
       "body_shape": "object",
       "code": "E3_UNAVAILABLE",
@@ -5911,28 +6553,6 @@
         "error",
         "message"
       ]
-    },
-    {
-      "file": "services/api/routes_workers.py",
-      "line": 87,
-      "owner": "authoring_catalog",
-      "route_method": "GET",
-      "route_path": "/skill-types/{type_id}/config-schema",
-      "status": "404",
-      "body_shape": "formatted_string",
-      "code": null,
-      "detail_keys": []
-    },
-    {
-      "file": "services/api/routes_workers.py",
-      "line": 299,
-      "owner": "authoring_catalog",
-      "route_method": "PUT",
-      "route_path": "/workers/{worker_id}",
-      "status": "400",
-      "body_shape": "string",
-      "code": null,
-      "detail_keys": []
     },
     {
       "file": "services/api/routes_workers_admin.py",
@@ -5964,7 +6584,21 @@
     },
     {
       "file": "services/api/routes_workers_admin.py",
-      "line": 103,
+      "line": 120,
+      "owner": "admin",
+      "route_method": null,
+      "route_path": null,
+      "status": "422",
+      "body_shape": "object",
+      "code": "SKILL_TYPE_CAPABILITY_MISMATCH",
+      "detail_keys": [
+        "error",
+        "message"
+      ]
+    },
+    {
+      "file": "services/api/routes_workers_admin.py",
+      "line": 134,
       "owner": "admin",
       "route_method": null,
       "route_path": null,
@@ -5978,7 +6612,7 @@
     },
     {
       "file": "services/api/routes_workers_admin.py",
-      "line": 117,
+      "line": 148,
       "owner": "admin",
       "route_method": null,
       "route_path": null,
@@ -5992,7 +6626,7 @@
     },
     {
       "file": "services/api/routes_workers_admin.py",
-      "line": 246,
+      "line": 277,
       "owner": "admin",
       "route_method": "POST",
       "route_path": "/admin/workers",
@@ -6006,7 +6640,7 @@
     },
     {
       "file": "services/api/routes_workers_admin.py",
-      "line": 249,
+      "line": 280,
       "owner": "admin",
       "route_method": "POST",
       "route_path": "/admin/workers",
@@ -6020,7 +6654,7 @@
     },
     {
       "file": "services/api/routes_workers_admin.py",
-      "line": 257,
+      "line": 289,
       "owner": "admin",
       "route_method": "POST",
       "route_path": "/admin/workers",
@@ -6034,7 +6668,7 @@
     },
     {
       "file": "services/api/routes_workers_admin.py",
-      "line": 285,
+      "line": 317,
       "owner": "admin",
       "route_method": "PUT",
       "route_path": "/admin/workers/{worker_id}",
@@ -6047,7 +6681,7 @@
     },
     {
       "file": "services/api/routes_workers_admin.py",
-      "line": 291,
+      "line": 323,
       "owner": "admin",
       "route_method": "PUT",
       "route_path": "/admin/workers/{worker_id}",
@@ -6117,6 +6751,46 @@
   ],
   "protocol_error_findings": [
     {
+      "file": "services/api/_devices_internal.py",
+      "line": 209,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/internal/edge/devices/{device_id}/lease",
+      "shape": "object_with_error"
+    },
+    {
+      "file": "services/api/_devices_internal.py",
+      "line": 228,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/internal/edge/devices/{device_id}/resume",
+      "shape": "object_with_error"
+    },
+    {
+      "file": "services/api/_devices_internal.py",
+      "line": 245,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/internal/edge/devices/{device_id}/ack",
+      "shape": "object_with_error"
+    },
+    {
+      "file": "services/api/_devices_internal.py",
+      "line": 263,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/internal/edge/devices/{device_id}/seq",
+      "shape": "object_with_error"
+    },
+    {
+      "file": "services/api/_devices_internal.py",
+      "line": 306,
+      "owner": "platform_api",
+      "route_method": "POST",
+      "route_path": "/internal/edge/jobs/{job_id}/report",
+      "shape": "object_with_error"
+    },
+    {
       "file": "services/api/routes_ai.py",
       "line": 363,
       "owner": "platform_api",
@@ -6182,7 +6856,7 @@
     },
     {
       "file": "services/api/routes_recording_library.py",
-      "line": 629,
+      "line": 644,
       "owner": "platform_api",
       "route_method": "GET",
       "route_path": "/{skill_id}/recordings/{recording_id}/test-run/status",
@@ -6190,10 +6864,10 @@
     },
     {
       "file": "services/api/routes_v2_setup_build.py",
-      "line": 227,
+      "line": 218,
       "owner": "platform_api",
       "route_method": "POST",
-      "route_path": "/teams/{session_id}/apply-fix",
+      "route_path": "/teach/{session_id}/apply-fix",
       "shape": "object_with_error"
     },
     {
@@ -6201,7 +6875,7 @@
       "line": 24,
       "owner": "platform_api",
       "route_method": "POST",
-      "route_path": "/teams/{session_id}/full-validate",
+      "route_path": "/teach/{session_id}/full-validate",
       "shape": "object_with_error"
     }
   ],
@@ -6251,6 +6925,326 @@
   ],
   "frontend_findings": [
     {
+      "file": "services/ui-v2/src/components/admin/DepartmentsPanel.tsx",
+      "line": 42,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DepartmentsPanel.tsx",
+      "line": 48,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DepartmentsPanel.tsx",
+      "line": 54,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không thêm được phòng ban.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DepartmentsPanel.tsx",
+      "line": 60,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DepartmentsPanel.tsx",
+      "line": 62,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không cập nhật được phòng ban.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DepartmentsPanel.tsx",
+      "line": 68,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DepartmentsPanel.tsx",
+      "line": 80,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"Chưa có thay đổi nào để lưu.\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainCreateForm.tsx",
+      "line": 33,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => setError(\"\"),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainCreateForm.tsx",
+      "line": 35,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không thêm được lĩnh vực.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainGovernancePanel.tsx",
+      "line": 72,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainGovernancePanel.tsx",
+      "line": 77,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không lưu được hồ sơ NIST.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainGovernancePanel.tsx",
+      "line": 88,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainGovernancePanel.tsx",
+      "line": 93,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không lưu được policy che dữ liệu.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainsPanel.tsx",
+      "line": 42,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainsPanel.tsx",
+      "line": 48,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainsPanel.tsx",
+      "line": 50,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không cập nhật được lĩnh vực.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainsPanel.tsx",
+      "line": 56,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/DomainsPanel.tsx",
+      "line": 65,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"Chưa có thay đổi nào để lưu.\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/PolicyThresholdsPanel.tsx",
+      "line": 53,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/PolicyThresholdsPanel.tsx",
+      "line": 58,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không lưu được ngưỡng duyệt.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/RbacMatrixPanel.tsx",
+      "line": 38,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/RbacMatrixPanel.tsx",
+      "line": 44,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không lưu được ma trận quyền.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/RbacMatrixPanel.tsx",
+      "line": 50,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantDomainsPanel.tsx",
+      "line": 45,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantDomainsPanel.tsx",
+      "line": 50,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không cập nhật được ràng buộc lĩnh vực.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantDomainsPanel.tsx",
+      "line": 68,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onChange={(e) => { setTenantId(e.target.value); setSaved(\"\"); setError(\"\"); }}"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantFlagsPanel.tsx",
+      "line": 52,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantFlagsPanel.tsx",
+      "line": 58,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không đổi được cờ tính năng.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantFlagsPanel.tsx",
+      "line": 85,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onChange={(e) => { setTenantId(e.target.value); setPending(null); setSaved(\"\"); setError(\"\"); }}"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantsPanel.tsx",
+      "line": 41,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantsPanel.tsx",
+      "line": 47,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantsPanel.tsx",
+      "line": 53,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không thêm được chuỗi.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantsPanel.tsx",
+      "line": 58,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantsPanel.tsx",
+      "line": 60,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không cập nhật được chuỗi.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantsPanel.tsx",
+      "line": 68,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/TenantsPanel.tsx",
+      "line": 79,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"Chưa có thay đổi nào để lưu.\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/UserCreateForm.tsx",
+      "line": 38,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => setError(\"\"),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/UserCreateForm.tsx",
+      "line": 43,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không tạo được người dùng.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/UsersPanel.tsx",
+      "line": 45,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "const note = (message: string) => { setSaved(message); setError(\"\"); };"
+    },
+    {
+      "file": "services/ui-v2/src/components/admin/UsersPanel.tsx",
+      "line": 46,
+      "owner": "admin",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "const fail = (e: unknown, fallback: string) => { setError(adminErrorMessage(e, fallback)); setSaved(\"\"); };"
+    },
+    {
       "file": "services/ui-v2/src/components/guard/GuardPolicyEditor.tsx",
       "line": 70,
       "owner": "platform_ui",
@@ -6276,7 +7270,7 @@
     },
     {
       "file": "services/ui-v2/src/components/kb/CitationList.tsx",
-      "line": 31,
+      "line": 33,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6284,7 +7278,7 @@
     },
     {
       "file": "services/ui-v2/src/components/kb/CitationList.tsx",
-      "line": 42,
+      "line": 44,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6444,23 +7438,15 @@
     },
     {
       "file": "services/ui-v2/src/components/kb/SourceCreateForm.tsx",
-      "line": 113,
-      "owner": "platform_ui",
-      "category": "raw_error_message",
-      "surface": "inline_state",
-      "excerpt": "setFormError(`Cấu hình chưa phải JSON hợp lệ: ${(err as Error).message}`);"
-    },
-    {
-      "file": "services/ui-v2/src/components/kb/SourceCreateForm.tsx",
-      "line": 113,
+      "line": 114,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
-      "excerpt": "setFormError(`Cấu hình chưa phải JSON hợp lệ: ${(err as Error).message}`);"
+      "excerpt": "setFormError(\"Cấu hình chưa phải JSON hợp lệ — kiểm tra dấu ngoặc, dấu phẩy và dấu nháy kép.\");"
     },
     {
       "file": "services/ui-v2/src/components/kb/SourceCreateForm.tsx",
-      "line": 117,
+      "line": 118,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6499,32 +7485,16 @@
       "excerpt": "onError: (error) => setActionError(syncErrorMessage(error)),"
     },
     {
-      "file": "services/ui-v2/src/components/kb/SyncRunReport.tsx",
-      "line": 80,
-      "owner": "runtime_operations",
-      "category": "raw_error_message",
-      "surface": "handler_or_helper",
-      "excerpt": "{err.external_id ? `${err.external_id}: ` : \"\"}{err.message || err.reason}"
-    },
-    {
       "file": "services/ui-v2/src/components/kb/useKbChat.ts",
-      "line": 62,
+      "line": 64,
       "owner": "platform_ui",
-      "category": "raw_error_message",
+      "category": "shared_formatter",
       "surface": "handler_or_helper",
-      "excerpt": "return err instanceof Error ? err.message : String(err);"
+      "excerpt": "return formatApiError(err, \"Phiên trả lời bị gián đoạn — vui lòng thử lại.\");"
     },
     {
       "file": "services/ui-v2/src/components/kb/useKbChat.ts",
-      "line": 62,
-      "owner": "platform_ui",
-      "category": "stringified_error",
-      "surface": "handler_or_helper",
-      "excerpt": "return err instanceof Error ? err.message : String(err);"
-    },
-    {
-      "file": "services/ui-v2/src/components/kb/useKbChat.ts",
-      "line": 136,
+      "line": 138,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6532,7 +7502,7 @@
     },
     {
       "file": "services/ui-v2/src/components/kb/useKbChat.ts",
-      "line": 179,
+      "line": 184,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6540,7 +7510,7 @@
     },
     {
       "file": "services/ui-v2/src/components/kb/useKbChat.ts",
-      "line": 246,
+      "line": 254,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6572,7 +7542,7 @@
     },
     {
       "file": "services/ui-v2/src/components/sessions/useSessionsPage.ts",
-      "line": 95,
+      "line": 101,
       "owner": "runtime_operations",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6580,15 +7550,15 @@
     },
     {
       "file": "services/ui-v2/src/components/sessions/useSessionsPage.ts",
-      "line": 110,
+      "line": 111,
       "owner": "runtime_operations",
       "category": "inline_surface",
       "surface": "inline_state",
-      "excerpt": "setCaptureError(null);"
+      "excerpt": "setCaptureError(\"Không mở được màn chụp trình duyệt. Thử lại.\");"
     },
     {
       "file": "services/ui-v2/src/components/sessions/useSessionsPage.ts",
-      "line": 123,
+      "line": 120,
       "owner": "runtime_operations",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6600,11 +7570,19 @@
       "owner": "runtime_operations",
       "category": "inline_surface",
       "surface": "inline_state",
+      "excerpt": "setCaptureError(null);"
+    },
+    {
+      "file": "services/ui-v2/src/components/sessions/useSessionsPage.ts",
+      "line": 143,
+      "owner": "runtime_operations",
+      "category": "inline_surface",
+      "surface": "inline_state",
       "excerpt": "setCaptureError(\"Lưu phiên thất bại. Kiểm tra kết nối rồi thử lại.\");"
     },
     {
       "file": "services/ui-v2/src/components/sessions/useSessionsPage.ts",
-      "line": 146,
+      "line": 156,
       "owner": "runtime_operations",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6612,7 +7590,7 @@
     },
     {
       "file": "services/ui-v2/src/components/sessions/useSessionsPage.ts",
-      "line": 164,
+      "line": 174,
       "owner": "runtime_operations",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6620,7 +7598,7 @@
     },
     {
       "file": "services/ui-v2/src/components/wizard/RecordingStudio.tsx",
-      "line": 85,
+      "line": 84,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6628,7 +7606,7 @@
     },
     {
       "file": "services/ui-v2/src/components/wizard/RecordingStudio.tsx",
-      "line": 104,
+      "line": 103,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6636,7 +7614,7 @@
     },
     {
       "file": "services/ui-v2/src/components/wizard/RecordingStudio.tsx",
-      "line": 111,
+      "line": 110,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6644,15 +7622,199 @@
     },
     {
       "file": "services/ui-v2/src/components/wizard/RecordingStudio.tsx",
-      "line": 142,
+      "line": 134,
       "owner": "platform_ui",
       "category": "inline_surface",
       "surface": "inline_state",
       "excerpt": "setStartError(httpStatus === 403 ? \"forbidden\" : httpStatus === 422 ? \"nav_failed\" : \"generic\");"
     },
     {
-      "file": "services/ui-v2/src/pages/Login.tsx",
+      "file": "services/ui-v2/src/components/workforce/ProposalCard.tsx",
+      "line": 50,
+      "owner": "authoring_catalog",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(null);"
+    },
+    {
+      "file": "services/ui-v2/src/components/workforce/ProposalCard.tsx",
+      "line": 59,
+      "owner": "authoring_catalog",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(\"Khuôn cấu hình không phải JSON hợp lệ — kiểm tra lại dấu ngoặc và dấu phẩy.\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/workforce/ProposalCard.tsx",
+      "line": 62,
+      "owner": "authoring_catalog",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(null);"
+    },
+    {
+      "file": "services/ui-v2/src/components/workforce/ProposeSkillTypeForm.tsx",
+      "line": 54,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(null);"
+    },
+    {
+      "file": "services/ui-v2/src/components/workforce/ProposeSkillTypeForm.tsx",
+      "line": 60,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(\"Mã này đang có một đề xuất chờ duyệt hoặc đã tồn tại — chọn mã khác.\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/workforce/ProposeSkillTypeForm.tsx",
+      "line": 63,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(workforceErrorMessage(error, \"Không gửi được đề xuất — vui lòng thử lại.\"));"
+    },
+    {
+      "file": "services/ui-v2/src/components/workforce/ProposeSkillTypeForm.tsx",
+      "line": 87,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(\"Nhập mã cho loại kỹ năng mới.\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/workforce/ProposeSkillTypeForm.tsx",
+      "line": 93,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(\"Khuôn cấu hình không phải JSON hợp lệ — kiểm tra lại dấu ngoặc và dấu phẩy.\");"
+    },
+    {
+      "file": "services/ui-v2/src/components/workforce/ProposeSkillTypeForm.tsx",
+      "line": 96,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setFormError(null);"
+    },
+    {
+      "file": "services/ui-v2/src/lib/teachErrors.test.ts",
+      "line": 8,
+      "owner": "platform_ui",
+      "category": "shared_formatter",
+      "surface": "handler_or_helper",
+      "excerpt": "expect(formatApiError(new TypeError(\"Failed to fetch\"), \"Mất kết nối.\")).toBe(\"Mất kết nối.\");"
+    },
+    {
+      "file": "services/ui-v2/src/lib/teachErrors.test.ts",
+      "line": 9,
+      "owner": "platform_ui",
+      "category": "shared_formatter",
+      "surface": "handler_or_helper",
+      "excerpt": "expect(formatApiError(\"boom\", \"Mất kết nối.\")).toBe(\"Mất kết nối.\");"
+    },
+    {
+      "file": "services/ui-v2/src/lib/teachErrors.test.ts",
+      "line": 13,
+      "owner": "platform_ui",
+      "category": "shared_formatter",
+      "surface": "handler_or_helper",
+      "excerpt": "expect(formatApiError(new ApiError(500, \"Server Error\", \"\"), \"Thử lại sau.\")).toBe(\"Thử lại sau.\");"
+    },
+    {
+      "file": "services/ui-v2/src/lib/teachErrors.test.ts",
       "line": 18,
+      "owner": "platform_ui",
+      "category": "shared_formatter",
+      "surface": "handler_or_helper",
+      "excerpt": "expect(formatApiError(err, \"x\")).toBe(\"Đang đồng bộ.\");"
+    },
+    {
+      "file": "services/ui-v2/src/lib/teachErrors.ts",
+      "line": 33,
+      "owner": "platform_ui",
+      "category": "shared_formatter",
+      "surface": "handler_or_helper",
+      "excerpt": "export function formatApiError(error: unknown, fallback = \"Không thực hiện được — vui lòng thử lại.\"): string {"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Approvals.tsx",
+      "line": 72,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setDecideError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Approvals.tsx",
+      "line": 82,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (error) => setDecideError(approvalErrorMessage(error)),"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Approvals.tsx",
+      "line": 150,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setDecideError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Approvals.tsx",
+      "line": 161,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setDecideError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/pages/DevicesDialogs.tsx",
+      "line": 55,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/pages/DevicesDialogs.tsx",
+      "line": 58,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (err) => setError(deviceErrorMessage(err, \"Không lưu được quyền thư mục.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/pages/DevicesDialogs.tsx",
+      "line": 182,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (err) => setError(deviceErrorMessage(err, \"Không thu hồi được máy này.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/pages/DevicesPairDialog.tsx",
+      "line": 37,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/pages/DevicesPairDialog.tsx",
+      "line": 41,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (err) => setError(deviceErrorMessage(err, \"Không phát được link liên kết.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Login.tsx",
+      "line": 44,
       "owner": "identity_access",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6660,15 +7822,71 @@
     },
     {
       "file": "services/ui-v2/src/pages/Login.tsx",
-      "line": 28,
+      "line": 51,
       "owner": "identity_access",
       "category": "inline_surface",
       "surface": "inline_state",
-      "excerpt": "setError(msg);"
+      "excerpt": "setError(loginErrorMessage(err));"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Settings.tsx",
+      "line": 54,
+      "owner": "settings_integrations",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onMutate: () => { setError(\"\"); setSaved(\"\"); },"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Settings.tsx",
+      "line": 56,
+      "owner": "settings_integrations",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "onError: (e) => setError(adminErrorMessage(e, \"Không lưu được tuỳ chọn thông báo.\")),"
+    },
+    {
+      "file": "services/ui-v2/src/pages/SkillTypeProposals.tsx",
+      "line": 72,
+      "owner": "authoring_catalog",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "const onError = (error: unknown) => setActionError(workforceErrorMessage(error));"
+    },
+    {
+      "file": "services/ui-v2/src/pages/SkillTypeProposals.tsx",
+      "line": 74,
+      "owner": "authoring_catalog",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setActionError(null);"
+    },
+    {
+      "file": "services/ui-v2/src/pages/SkillTypeProposals.tsx",
+      "line": 115,
+      "owner": "authoring_catalog",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setActionError(null);"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Tasks.tsx",
+      "line": 131,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(\"\");"
+    },
+    {
+      "file": "services/ui-v2/src/pages/Tasks.tsx",
+      "line": 136,
+      "owner": "platform_ui",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setError(taskErrorMessage(err));"
     },
     {
       "file": "services/ui-v2/src/pages/WorkflowRun.tsx",
-      "line": 36,
+      "line": 37,
       "owner": "runtime_operations",
       "category": "inline_surface",
       "surface": "inline_state",
@@ -6676,19 +7894,27 @@
     },
     {
       "file": "services/ui-v2/src/pages/WorkflowRun.tsx",
-      "line": 50,
-      "owner": "runtime_operations",
-      "category": "raw_error_message",
-      "surface": "inline_state",
-      "excerpt": "setUploadError(error instanceof Error ? error.message : \"Không tải được tệp. Vui lòng thử lại.\");"
-    },
-    {
-      "file": "services/ui-v2/src/pages/WorkflowRun.tsx",
-      "line": 50,
+      "line": 46,
       "owner": "runtime_operations",
       "category": "inline_surface",
       "surface": "inline_state",
-      "excerpt": "setUploadError(error instanceof Error ? error.message : \"Không tải được tệp. Vui lòng thử lại.\");"
+      "excerpt": "setUploadError(\"Tệp chưa được lưu vào kho dùng cho ca làm.\");"
+    },
+    {
+      "file": "services/ui-v2/src/pages/WorkflowRun.tsx",
+      "line": 57,
+      "owner": "runtime_operations",
+      "category": "shared_formatter",
+      "surface": "inline_state",
+      "excerpt": "setUploadError(formatApiError(error, \"Không tải được tệp. Vui lòng thử lại.\"));"
+    },
+    {
+      "file": "services/ui-v2/src/pages/WorkflowRun.tsx",
+      "line": 57,
+      "owner": "runtime_operations",
+      "category": "inline_surface",
+      "surface": "inline_state",
+      "excerpt": "setUploadError(formatApiError(error, \"Không tải được tệp. Vui lòng thử lại.\"));"
     }
   ]
 }

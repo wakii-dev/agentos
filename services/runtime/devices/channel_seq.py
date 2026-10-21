@@ -141,11 +141,16 @@ def resume(
         "UPDATE edge_devices SET seq_out = GREATEST(seq_out, ?) WHERE device_id = ?",
         (min(int(last_seq_in), _SEQ_CEILING), device_id),
     )
+    # I-2: a leased job whose run ended while the socket was down is settled,
+    # never re-sent (the lifecycle rule in `jobs_transitions`).
+    jobs_module.settle_ended(store, connection, scope_sql="device_id = ?",
+                             params=(device_id,))
     rows = store._fetchall(
         connection,
         f"SELECT {jobs_module._JOB_COLUMNS} FROM edge_jobs "
         "WHERE device_id = ? AND status = 'leased' AND acked_at IS NULL "
         "  AND dispatch_seq IS NOT NULL AND timeout_at > NOW() "
+        f"  AND {jobs_module.live_run_sql()} "
         "ORDER BY dispatch_seq FOR UPDATE",
         (device_id,),
     )

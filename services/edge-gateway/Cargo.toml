@@ -2,7 +2,8 @@
 name = "agentos-edge-gateway"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+# 1.88: the floor jsonwebtoken 11 declares (TD-0524). The image builds on `rust:1-alpine`.
+rust-version = "1.88"
 description = "AgentOS Edge Gateway — outbound device channel. Skeleton: health, metrics, contract types."
 publish = false
 
@@ -51,14 +52,14 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 # the server's challenge proves it still holds the private half. Possession of
 # the credential alone is deliberately not enough to be handed work.
 #
-# `rust_crypto` is NOT optional: jsonwebtoken 10 resolves its signing/verifying
+# `rust_crypto` is NOT optional: jsonwebtoken (10+) resolves its signing/verifying
 # backend from a feature, and with neither provider enabled every `decode` call
 # PANICS at run time ("Could not automatically determine the process-level
 # CryptoProvider") — a crash on the first credential rather than a refusal. The
 # pure-Rust provider is chosen over `aws_lc_rs` for the same reason `reqwest`
 # uses `rustls` here: no system C toolchain in the image. `use_pem` (the crate
 # default) is dropped: keys arrive as base64url JWK components, never as PEM.
-jsonwebtoken = { version = "10.3.0", default-features = false, features = ["rust_crypto"] }
+jsonwebtoken = { version = "11.1.0", default-features = false, features = ["rust_crypto"] }
 ed25519-dalek = "3.0.0"
 base64 = "0.23.1"
 # 32 random bytes for the challenge nonce. `getrandom` rather than `rand`: the OS

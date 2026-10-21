@@ -27,11 +27,13 @@ Endpoint:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends
 from pydantic import Field
 
+from ._kb_db import kb_connection
 from .auth import Principal, current_principal
 from .errors import canonical_errors, workflow_problem
 from ._teams_helpers import _get_tenant_id, _record_audit
@@ -137,6 +139,14 @@ async def activate_taught_workflow(
         ) from None
 
     data["worker_id"] = worker_id
+    # Spec tax-reconciliation-onboarding R-2 (v3 T-30): ground the Intent Gateway in
+    # the workflow just activated — ``workflow:<id>`` + ``status:<id>`` examples from
+    # its name/description. Never fails the activation (metered + logged instead).
+    from services.runtime.intent.examples import refresh_workflow_examples_safely
+
+    await asyncio.to_thread(
+        refresh_workflow_examples_safely, tenant_id=tenant_id,
+        workflow_id=workflow_id, connection=kb_connection)
     _record_audit(tenant_id, session_id, p, "teach_activate", "activate",
                   after_state={"workflow_id": workflow_id, "worker_id": worker_id})
     logger.info("quy trình %s (phiên %s) được gắn cho nhân viên số %s bởi %s",

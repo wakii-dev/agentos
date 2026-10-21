@@ -177,9 +177,9 @@ class TeamsChatStore:
         self._dsn = db_url
 
     def _conn(self):
-        import psycopg
-        from psycopg.rows import dict_row
-        return psycopg.connect(self._dsn, row_factory=dict_row)
+        """Scoped connection via the canonical pool (TD-0274); dict rows, commit on exit."""
+        from services.runtime.db_pool import pooled_connection
+        return pooled_connection(self._dsn)
 
     def append_message(
         self,

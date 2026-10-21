@@ -18,7 +18,7 @@ ADR-0067 (language placement) · ADR-0068 (BFF token-handler).
 
 | Path | What it is |
 |---|---|
-| `openapi/agentos-core.yaml` | Core HTTP API: `/workers`, `/skills`, `/runs`, `/devices`, `/issues`, `/catalog`. |
+| `openapi/agentos-core.yaml` | Core HTTP API: `/workers`, `/skills`, `/runs`, `/devices`, `/issues`, `/catalog`, `/workflows`, `/skill-types`, `/workforce/org-chart`. |
 | `schemas/edge-job.schema.json` | One unit of work sent to a user workstation. |
 | `schemas/edge-frame.schema.json` | Every frame on the device channel; references the two schemas below instead of copying them. |
 | `schemas/policy-pack.schema.json` | The signed rule set a workstation enforces locally. |
@@ -113,7 +113,8 @@ extend the files here rather than start a second contract directory.
 | `policy-pack.rules[]` is an opaque object. The policy DSL's single owner is `templates/_schema/policy-dsl.v1.json`, compiled by `services/runtime/policy_dsl.py`. | the task that moves it |
 | `edge-frame.job.evidence_manifest` is loosely typed. Its schema arrives with the Cowork host. | the Cowork host task |
 | `DeviceCapability` is a bounded string, not an enum. The approved vocabulary belongs to the edge capability registry, and it is a *different* vocabulary from the edge job `kind` enum. | the edge capability task |
-| Only six resource families are in the OpenAPI. `/workflows`, `/upgrade-proposals`, `/skill-types` and `/workforce/org-chart` are added by their own tasks. | those tasks |
+| `/upgrade-proposals` is not in the OpenAPI: no route serves it yet. | the task that builds it |
+| `GET /workflows/{wf_id}` and the two `/workflows/{wf_id}/versions*` reads are typed but still `additionalProperties: true`: the routes read rows with `SELECT *`, which echoes `tenant_id` + the raw `definition_json` and grows with every new column. They close once the routes project an explicit column list (TD-0450). | TD-0450 |
 | No Rust client is generated from the OpenAPI. The Rust layers speak frames, not the core HTTP API; generating one would be dead code. | — |
 
 ## Consuming the Rust types

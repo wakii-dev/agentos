@@ -221,7 +221,8 @@ def t1_faq(
     )
     if faq is None or not faq.answer.strip():
         return None
-    if faq.matched_question != turn.search_question:
+    own_wording = bool(turn.standalone_question) and faq.matched_question != turn.search_question
+    if own_wording:
         logger.info("kb turn %s: T1 answered from the employee's own wording, "
                     "not the rewrite", turn.turn_id)
     # Reuse the SAME grouping protocol as retrieval candidates: the FAQ is one
@@ -235,6 +236,8 @@ def t1_faq(
     if resolution.status == scope_mod.STATUS_NEEDS_SCOPE:
         return needs_scope_frame(turn, resolution)
     turn.intent = router.INTENT_FAQ
+    if own_wording:  # TD-0342: "Mình hiểu câu hỏi là …" must show what was ANSWERED
+        turn.standalone_question = turn.clean_question
     return emit_done(
         turn,
         reply=copy.faq_reply(
@@ -260,11 +263,40 @@ def retrieve(
     principal = KbPrincipal(
         tenant_id=turn.tenant_id, groups=tuple(turn.groups), roles=tuple(turn.roles),
     )
-    return knowledge_search(
-        principal=principal, conn=turn.conn, query=turn.search_question,
-        scope_ids=[requested.scope.id] if requested.scope else None,
-        top_n=top_n,
-    )
+
+    def search(query: str) -> list[dict[str, Any]]:
+        return knowledge_search(
+            principal=principal, conn=turn.conn, query=query,
+            scope_ids=[requested.scope.id] if requested.scope else None, top_n=top_n)
+
+    hits = search(turn.search_question)
+    asked = (turn.clean_question or "").strip()
+    if not turn.standalone_question or not asked or asked == turn.search_question:
+        return hits
+    # TD-0341: a rewrite can graft the previous turn's premise onto a follow-up that
+    # already named its own subject — search the employee's own words too (as T1 does).
+    return merge_formulation_hits(hits, search(asked), top_n=top_n)
+
+
+def merge_formulation_hits(
+    *legs: list[dict[str, Any]], top_n: int,
+) -> list[dict[str, Any]]:
+    """One hit list from several wordings of the same question: per chunk the
+    best-scoring hit (scores stay on the retriever's scale, so the evidence floor still
+    applies), lexical support kept if ANY wording had it; best score first."""
+    best: dict[Any, dict[str, Any]] = {}
+    for leg in legs:
+        for hit in leg:
+            cid, held = hit.get("chunk_id"), best.get(hit.get("chunk_id"))
+            if held is None or float(hit["score"]) > float(held["score"]):
+                keep = dict(hit)
+                if held is not None and keep.get("fts_rank") is None:
+                    keep["fts_rank"], keep["fts_score"] = held.get("fts_rank"), held.get("fts_score")
+                best[cid] = keep
+            elif held.get("fts_rank") is None and hit.get("fts_rank") is not None:
+                held["fts_rank"], held["fts_score"] = hit["fts_rank"], hit.get("fts_score")
+    ordered = sorted(best.values(), key=lambda h: (-float(h["score"]), str(h.get("chunk_id"))))
+    return ordered[: max(1, int(top_n))]
 
 
 def annotate_sections(

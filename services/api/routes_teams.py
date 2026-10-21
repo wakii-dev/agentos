@@ -594,6 +594,6 @@ async def refine_analysis(session_id: str, body: RefineBody, request: Request, p
     updated_analysis["required_sessions"] = _detect_required_sessions(
         updated_analysis, tenant_id=tenant_id, extra_text=body.message
     )
-    store.update(session_id, analysis=updated_analysis)
-
+    from ._teams_refine_commit import commit_refined_analysis  # TD-0570: via mutate_draft
+    commit_refined_analysis(store, session_id, tenant_id, sess, updated_analysis)
     return {"ok": True, "data": {"analysis": updated_analysis, "reply": result["data"]["reply"]}}

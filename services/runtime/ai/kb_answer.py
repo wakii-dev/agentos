@@ -144,8 +144,7 @@ def _guard_context(turn: KbTurn) -> str | None:
     the new message. Best-effort: any failure ⇒ ``None`` (judge standalone).
     """
     try:
-        rows = store.history_for_model(
-            turn.conn, turn.tenant_id, turn.conversation_id)[:-1]
+        rows = store.trim_history_window(stages.history_rows(turn))[:-1]  # TD-0332
     except Exception:  # noqa: BLE001 — context is best-effort; fall back to standalone
         logger.debug("kb turn %s: guard context unavailable", turn.turn_id, exc_info=True)
         return None

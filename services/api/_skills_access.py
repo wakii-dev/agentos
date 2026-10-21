@@ -16,73 +16,46 @@ import logging
 from contextlib import contextmanager
 from typing import Iterator
 
-from fastapi import Depends, HTTPException
-
 from ..runtime.skills import (
     SkillApprovalRequired, SkillConflict, SkillNotFound, SkillValidationError,
 )
-from ._skill_permissions import SKILL_PERMISSIONS, default_roles_for
-from .auth import VALID_ROLES, Principal, current_principal, require_permission, tenant_of
+from ._skill_permissions import SKILL_PERMISSIONS
+from .auth import Principal, require_permission, tenant_of
+from .error_models import ValidationIssue
+from .errors import safe_issue_code, workflow_problem
 
 logger = logging.getLogger("agentos.api.skills_access")
-
-
-def _registry_has(key: str) -> bool:
-    """Whether ``permissions.PERMISSIONS`` already carries this key.
-
-    Resolved ONCE per key at import time (the registry is a static module-level
-    dict), so the answer cannot change between requests and no import order can
-    make two callers disagree.
-    """
-    from .permissions import PERMISSIONS
-    return key in PERMISSIONS
 
 
 def require_skill_permission(key: str):
     """FastAPI dependency gating a ``skill.*`` permission — deny by default.
 
-    Once ``permissions.py`` carries the entries (INTEGRATION REQUEST IR-S2) this
-    delegates to the canonical ``auth.require_permission``, i.e. the RBAC matrix
-    (DB override → code default, fail-safe deny) and the single evaluator.
-
-    Until then it enforces EXACTLY that evaluator's code-default fallback — the role
-    set declared in ``_skill_permissions`` — so the surface is never ungated while
-    the registry line is pending, and the behaviour does not change when it lands.
-    An unknown key raises at import, mirroring ``require_permission``'s
-    fail-on-boot validation (a typo must crash the API, not silently 403 in prod).
+    Delegates to the canonical ``auth.require_permission``, i.e. the RBAC matrix
+    (DB override → code default, fail-safe deny) through the ONE evaluator —
+    every ``skill.*`` key is registered in ``permissions.PERMISSIONS`` (TD-0453
+    removed the pre-registration fallback, which had become a second, dead
+    authorization path). An unknown key raises at import, mirroring
+    ``require_permission``'s fail-on-boot validation (a typo must crash the API,
+    not silently 403 in prod).
     """
     if key not in SKILL_PERMISSIONS:
         raise ValueError(
             f"require_skill_permission: unknown permission {key!r}; must be in "
             f"{sorted(SKILL_PERMISSIONS)}")
-    if _registry_has(key):
-        return require_permission(key)
-
-    allowed = default_roles_for(key, tuple(sorted(VALID_ROLES)))
-
-    def dep(p: Principal = Depends(current_principal)) -> Principal:
-        if not p.has_any(list(allowed)):
-            raise HTTPException(
-                403, f"requires one of roles for {key!r}: {list(allowed)}")
-        return p
-
-    return dep
+    return require_permission(key)
 
 
 def has_skill_permission(p: Principal, key: str) -> bool:
     """Whether ``p`` holds ``key`` right now — used for the approver check.
 
-    Goes through the ONE authorization evaluator when the key is registered, so an
-    admin re-mapping ``skill.publish_wide`` takes effect without a redeploy; falls
-    back to the declared default role set otherwise. Never raises: the caller turns
-    a False into the 403 that explains an approver is needed.
+    Goes through the ONE authorization evaluator, so an admin re-mapping
+    ``skill.publish_wide`` takes effect without a redeploy. Never raises for a known
+    key: the caller turns a False into the 403 that explains an approver is needed.
     """
     if key not in SKILL_PERMISSIONS:
         raise ValueError(f"unknown skill permission {key!r}")
-    if _registry_has(key):
-        from .authz_evaluator import authorize
-        return bool(authorize(p, key).allow)
-    return p.has_any(list(default_roles_for(key, tuple(sorted(VALID_ROLES)))))
+    from .authz_evaluator import authorize
+    return bool(authorize(p, key).allow)
 
 
 def skill_actor(p: Principal) -> tuple[str, str, bool]:
@@ -94,31 +67,77 @@ def skill_actor(p: Principal) -> tuple[str, str, bool]:
     return tenant_of(p), p.username, bool(p.is_admin)
 
 
+#: ``code → (resolution_vi, resolution_en)`` — the detail is the runtime's own
+#: message (it names the exact rule that failed), the resolution is the next step.
+_SKILL_RESOLUTIONS: dict[str, tuple[str, str]] = {
+    "SKILL_NOT_FOUND": (
+        "Kiểm tra lại mã kỹ năng hoặc chọn từ danh sách.",
+        "Check the skill id or pick one from the list."),
+    "PERMISSION_DENIED": (
+        "Liên hệ người sở hữu kỹ năng để được cấp quyền.",
+        "Ask the skill's owner for access."),
+    "SKILL_GATE_CLOSED": (
+        "Gửi kỹ năng cho người duyệt có quyền chia sẻ rộng.",
+        "Send the skill to an approver who may share it widely."),
+    "VALIDATION_ERROR": (
+        "Sửa các trường được liệt kê rồi gửi lại.",
+        "Correct the listed fields and retry."),
+    "SKILL_CONFLICT": (
+        "Tải lại kỹ năng để xem trạng thái hiện tại rồi thử lại.",
+        "Reload the skill to see its current state, then retry."),
+}
+
+
+def _skill_problem(code: str, message: str, resource: str,
+                   errors: list[ValidationIssue] | None = None):
+    r_vi, r_en = _SKILL_RESOLUTIONS[code]
+    return workflow_problem(
+        code, detail=message, detail_en=message,
+        resolution=r_vi, resolution_en=r_en,
+        scope=resource, phase="skill",
+        phase_label="Kỹ năng", phase_label_en="Skills",
+        errors=errors)
+
+
+def _issues(raw: list[dict]) -> list[ValidationIssue]:
+    return [
+        ValidationIssue(
+            code=safe_issue_code(item.get("code")),
+            detail=str(item.get("message") or "Giá trị chưa hợp lệ."),
+            pointer=str(item.get("path") or "") or None,
+        )
+        for item in raw
+    ]
+
+
 @contextmanager
 def skill_errors(resource: str = "skill") -> Iterator[None]:
-    """Map the runtime's typed skill failures onto the API error contract.
+    """Map the runtime's typed skill failures onto the canonical error contract.
 
-    The envelope is the platform's existing ``{"detail": ...}`` (api-contract §4) —
-    deliberately NOT a new shape. The skill codes are not in
-    ``api/error_registry.py`` yet (that file belongs to the error-contract owner);
-    adding them is recorded as technical debt in the handoff rather than forked
-    here into a second registry.
+    Same RFC 9457 problem shape (``workflow_problem`` + ``error_registry``) as
+    ``/workflows/*`` and ``/workers/*`` (TD-0444), so one FE error path covers the
+    whole wizard: 404 ``SKILL_NOT_FOUND`` · 403 ``PERMISSION_DENIED`` /
+    ``SKILL_GATE_CLOSED`` · 422 ``VALIDATION_ERROR`` (structured findings in
+    ``errors``) · 409 ``SKILL_CONFLICT``.
     """
     try:
         yield
     except SkillNotFound as exc:
-        raise HTTPException(404, str(exc)) from exc
+        raise _skill_problem("SKILL_NOT_FOUND", str(exc) or f"{resource} not found",
+                             resource) from exc
     except PermissionError as exc:
-        raise HTTPException(403, str(exc) or f"{resource} is owned by someone else") from exc
+        raise _skill_problem("PERMISSION_DENIED",
+                             str(exc) or f"{resource} is owned by someone else",
+                             resource) from exc
     except SkillApprovalRequired as exc:
-        raise HTTPException(403, str(exc)) from exc
+        raise _skill_problem("SKILL_GATE_CLOSED",
+                             str(exc) or "publishing needs an approver", resource) from exc
     except SkillValidationError as exc:
-        detail: object = str(exc)
-        if exc.errors:
-            detail = {"message": str(exc), "errors": exc.errors}
-        raise HTTPException(422, detail) from exc
+        raise _skill_problem("VALIDATION_ERROR", str(exc) or f"{resource} is invalid",
+                             resource, errors=_issues(exc.errors) or None) from exc
     except SkillConflict as exc:
-        raise HTTPException(409, str(exc)) from exc
+        raise _skill_problem("SKILL_CONFLICT", str(exc) or f"{resource} state conflict",
+                             resource) from exc
 
 
 def get_store():

@@ -236,7 +236,7 @@ def _patch_thread(monkeypatch, rows: list[dict], calls: list | None = None):
 
     ``list_messages`` is what the stages read now (the whole conversation, bounded
     by ``FRAME_LOOKBACK``); ``history_for_model`` is the narrow model window they
-    read before this change, and is still used by ``kb_answer._guard_context``.
+    read before this change (``kb_answer._guard_context`` too, until TD-0332).
     Patching both keeps the model-window assertion below a true BEFORE/AFTER
     comparison: it must hold on either implementation.
     """
@@ -413,3 +413,26 @@ def test_a_thread_longer_than_the_lookback_reads_its_newest_rows(pg_conn):
     window = kbstore.history_for_model(pg_conn, TENANT, conversation_id)
     assert window[-1]["content"] == newest
     assert window[0]["role"] == "user"
+
+
+def test_guard_context_shares_the_turn_read(monkeypatch):
+    """TD-0332 — RED when ``kb_answer._guard_context`` reads ``history_for_model``
+    again: the guard context then costs a second ``kb_message`` query per turn."""
+    from services.runtime.ai import kb_answer
+
+    calls: list[tuple] = []
+    _patch_thread(monkeypatch, [
+        {"role": "user", "content": "nghỉ phép mấy ngày"},
+        {"role": "assistant", "content": A1},
+        {"role": "user", "content": "còn báo trước thì sao"},  # this turn
+    ], calls)
+
+    def no_second_read(*a, **k):
+        raise AssertionError("guard context must reuse history_rows")
+
+    monkeypatch.setattr(kbstore, "history_for_model", no_second_read)
+    turn = _fake_turn()
+    stages.history_rows(turn)
+    context = kb_answer._guard_context(turn)
+    assert context and "nghỉ phép mấy ngày" in context and A1[:20] in context
+    assert len(calls) == 1

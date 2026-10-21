@@ -66,15 +66,19 @@ env:
   # Shared serving-tier cache (sot-closeout Part C / ADR-0031). MUST be the SAME
   # Redis the api uses so invalidate-on-write (admin edits) is seen cross-replica
   # by the worker. Fail-safe: unset/unreachable → degrade to a direct Postgres read.
-  REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # NO endpoint here (TD-0358, 2026-10-20): the base chart carries no environment
+  # endpoint — same rule as "chart ships no default LLM". The kind value lives in
+  # values-local.yaml; every deployed overlay (infra/helm/values-*.yaml) / env.ci MUST set
+  # REDIS_URL + AGENTOS_REDIS_PUBSUB_URL on api AND worker. Unset ⇒ fail-safe degrade
+  # (direct Postgres read; SSE `auto` → in-process + agentos_sse_bus_fallback_total),
+  # never a silent publish into a Redis namespace that does not exist.
   # Cross-replica SSE fan-out (spec enterprise-scale-25k T-1/R-7). The worker PUBLISHES
   # run/step lifecycle events (run.running/succeeded/failed, step.*); the LISTENER runs
   # on the api. mode=auto mirrors them to Redis pub/sub when reachable, else a
   # best-effort no-op (the worker NEVER blocks on the bus / never crash-loops on it).
   AGENTOS_SSE_BUS_MODE: "auto"
-  # R-17 logical split: pub/sub off the cache DB. Base points at the shared single
-  # redis; a kind/prod overlay overrides to the HA instance (values-local.yaml / env.ci).
-  AGENTOS_REDIS_PUBSUB_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # R-17 logical split: pub/sub off the cache DB — AGENTOS_REDIS_PUBSUB_URL is set by the
+  # overlay (values-local.yaml / values-*.yaml / env.ci), never by this base file.
   AGENTOS_TEMPORAL_HOST: "temporal-frontend.agentos-infra.svc.cluster.local:7233"
   AGENTOS_KEYCLOAK_ISSUER: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos"
   AGENTOS_KEYCLOAK_JWKS_URL: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos/protocol/openid-connect/certs"
@@ -86,9 +90,10 @@ env:
   # code default (now EMPTY — AD-2) degrades to the cluster-internal endpoint,
   # which a machine outside the cluster cannot dial; it must never fall back to
   # a host this deployment does not own (handoff v3-e2e-device §4).
-  # Same value as infra/helm/agentos-api/values.yaml on purpose — one object
-  # store, one external name. The local overlay adds the kind hostPort (:8080).
-  AGENTOS_S3_EXTERNAL_URL: "http://s3.agentos.test"
+  # Empty here, same as infra/helm/agentos-api/values.yaml (TD-0519): the base
+  # chart names no host. The overlay sets it — kind: values-local.yaml (with the
+  # :8080 hostPort); CI/prod: DevOps env.ci — one object store, one external name.
+  AGENTOS_S3_EXTERNAL_URL: ""
   AGENTOS_S3_BUCKET: "agentos-artifacts"
   AGENTOS_BROWSER_WORKER_URL: "http://agentos-worker-browser:8001"
   # R-03/Stage 3I: the runtime reads bound sessions via the API (not the vault

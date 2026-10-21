@@ -56,6 +56,11 @@ _CHAIN_WALL: dict[str, tuple[str, ...]] = {
 #: B's decision (2026-10-14): "đọc chéo live chỉ sau khi RLS enforce thật".
 #: Flipping this on is a deliberate, reviewable change — not a config knob, so it
 #: cannot be turned on by an env var in an environment where RLS is still absent.
+#: TD-0437 — "RLS enforced for real" is NOT met yet: e.g. the intent-gateway tables
+#: (``migrations/intent_gateway.py``) only ENABLE row level security, without
+#: ``FORCE``, while the app connects as the table owner — so those policies are
+#: declarative only. Precondition for flipping this: a non-owner runtime role +
+#: ``FORCE ROW LEVEL SECURITY`` on every tenant table a cross-read can touch.
 CROSS_TENANT_READ_ENABLED = False
 
 

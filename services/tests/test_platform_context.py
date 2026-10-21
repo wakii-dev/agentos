@@ -77,9 +77,15 @@ EXPECTED_TOOL_NAMES = {
 }
 
 
+#: CHAT_TOOLS also carries the MUTATING ``apply_requirement_change`` definition
+#: (chat_worker_contract.APPLY_REQUIREMENT_CHANGE_TOOL); it is dispatched by
+#: chat_worker_tools._MUTATING_EXECUTORS, not by the read-only TOOL_EXECUTORS.
+EXPECTED_CHAT_TOOL_NAMES = EXPECTED_TOOL_NAMES | {"apply_requirement_change"}
+
+
 def test_chat_tools_definitions_shape():
-    assert {t["name"] for t in pc.CHAT_TOOLS} == EXPECTED_TOOL_NAMES
-    assert len(pc.CHAT_TOOLS) == 9
+    assert {t["name"] for t in pc.CHAT_TOOLS} == EXPECTED_CHAT_TOOL_NAMES
+    assert len(pc.CHAT_TOOLS) == len(EXPECTED_CHAT_TOOL_NAMES)
     for tool in pc.CHAT_TOOLS:
         # Anthropic tool envelope: name + description + input_schema (JSON Schema).
         assert tool["description"].strip()
@@ -91,6 +97,14 @@ def test_tool_executors_registry_matches_definitions():
     assert set(pc.TOOL_EXECUTORS) == EXPECTED_TOOL_NAMES
     for fn in pc.TOOL_EXECUTORS.values():
         assert callable(fn)
+
+
+def test_every_chat_tool_has_a_dispatcher():
+    # A tool the model is offered but nothing dispatches would surface as UNKNOWN_TOOL.
+    from services.runtime.ai.chat_worker_tools import _MUTATING_EXECUTORS
+
+    dispatchable = set(pc.TOOL_EXECUTORS) | set(_MUTATING_EXECUTORS)
+    assert {t["name"] for t in pc.CHAT_TOOLS} <= dispatchable
 
 
 def test_apply_draft_operations_schema_mirrors_directive_vocab():
@@ -114,7 +128,11 @@ def _call(name: str, tool_input: dict | None = None, *, session_id: str = "ts_no
 
 def test_exec_list_skill_types_shape():
     out = _call("list_skill_types")
-    assert out["count"] == len(out["skill_types"]) == 14
+    # The registry is the SoT for the count (TD-0311: was a stale literal 14 — the
+    # registry holds 17 since extractor + dataset_sink/dataset_source registered).
+    from services.runtime.skill_types import list_skill_types
+
+    assert out["count"] == len(out["skill_types"]) == len(list_skill_types())
     by_id = {t["type_id"]: t for t in out["skill_types"]}
     assert "fetch" in by_id and "reconcile" in by_id and "evaluator" in by_id
     fetch = by_id["fetch"]

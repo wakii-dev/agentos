@@ -6,11 +6,14 @@
 import { Loader2, ShieldAlert, UserRound } from "lucide-react";
 import { cn } from "@/lib/format";
 import { progressLabel, TIM, verdictLabel } from "@/lib/kbLabels";
-import type { KbCitation, KbClarifyOption, KbProgress, KbScopeOption, KbVerdict } from "@/lib/kbTypes";
+import type {
+  KbChatCard, KbCitation, KbClarifyOption, KbProgress, KbScopeOption, KbVerdict,
+} from "@/lib/kbTypes";
 import { Badge } from "@/components/ui";
 import { CitationList } from "@/components/kb/CitationList";
 import { ClarifyOptions } from "@/components/kb/ClarifyOptions";
 import { FeedbackButtons } from "@/components/kb/FeedbackButtons";
+import { IntentCards } from "@/components/kb/IntentCards";
 import { ScopeOptions } from "@/components/kb/ScopeOptions";
 import { TimAvatar } from "@/components/kb/TimAvatar";
 
@@ -38,12 +41,15 @@ export interface ChatBubbleProps {
   onPickSection?: (option: KbClarifyOption) => void;
   /** false where the source cannot be opened from this surface (RAI Cowork). */
   citationsOpenable?: boolean;
+  /** Thẻ của Cổng ý định (xác nhận chạy / tình hình chạy / Dạy việc / hỏi lại). */
+  cards?: KbChatCard[] | null;
+  onPickIntent?: (label: string) => void;
 }
 
 export function ChatBubble({
   role, text, streaming, toolNote, progress, verdict, citations, scope, scopeOptions,
   standaloneQuestion, clarifyOptions, contact, messageId, feedback,
-  onPickScope, onPickSection, citationsOpenable = true,
+  onPickScope, onPickSection, citationsOpenable = true, cards, onPickIntent,
 }: ChatBubbleProps) {
   const isUser = role === "user";
   const badge = verdictLabel(verdict);
@@ -121,6 +127,8 @@ export function ChatBubble({
           disabled={streaming}
         />
       )}
+
+      <IntentCards cards={cards} onPickIntent={onPickIntent} disabled={streaming} />
 
       <CitationList citations={citations ?? []} openable={citationsOpenable} />
 

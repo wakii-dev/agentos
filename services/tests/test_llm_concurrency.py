@@ -150,20 +150,17 @@ def test_stream_rejects_when_pool_full_before_first_event():
     """The streaming door holds a slot for the whole stream; a full pool raises
     LLMUnavailableError before any event is yielded (retry-before-first-token)."""
     llm_concurrency.reset(max_concurrency=1, wait_s=0.1)
-    release = threading.Event()
+    release, holding = threading.Event(), threading.Event()
 
     def _hold():
         with llm_concurrency.llm_slot("kb_answer"):  # occupy the only slot
+            holding.set()  # signalled only once the slot is HELD — no timing poll
             release.wait(5)
 
     holder = threading.Thread(target=_hold)
     holder.start()
     try:
-        # wait until the slot is actually held
-        for _ in range(200):
-            if llm_concurrency.current_inflight() == 1:
-                break
-            time.sleep(0.01)
+        assert holding.wait(5), "holder never acquired the slot"
         assert llm_concurrency.current_inflight() == 1
         svc = LLMService(api_key="test-key")
         with pytest.raises(LLMUnavailableError):

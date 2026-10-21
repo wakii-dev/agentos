@@ -27,7 +27,19 @@ for its function whitelist), so it can never cycle with ``intake_column_check``.
 from __future__ import annotations
 
 import ast
+import re
 from typing import Any
+
+#: TD-0229: a structured-derive operand that is a plain number is a LITERAL, not a column.
+_NUMERIC_LITERAL_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+
+
+def numeric_literal(value: Any) -> str | None:
+    """The canonical text of a plain-number derive operand (``"0"``, ``"1.5"``, ``"-2"``),
+    else ``None``. A digits-only header must be referenced via a free ``col['2024']``
+    expression; the structured builder reads a bare number as the number (TD-0229)."""
+    s = str(value if value is not None else "").strip()
+    return s if _NUMERIC_LITERAL_RE.match(s) else None
 
 #: The status values ``reconcile`` puts in its ``_match`` column. SoT:
 #: ``services/runtime/operations/reconcile.py::_status`` — the only four strings it can
@@ -286,7 +298,7 @@ def _derive_columns(params: dict) -> set[str]:
     # Structured no-expression builder {as/field, kind, left, right} → left+right ARE cols.
     for key in ("left", "right"):
         v = params.get(key)
-        if isinstance(v, str) and v.strip():
+        if isinstance(v, str) and v.strip() and numeric_literal(v) is None:
             cols.add(v.strip())
     # Single free-expression {field|as, expr}.
     expr = params.get("expr")

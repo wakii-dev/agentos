@@ -25,7 +25,7 @@ class TestMultiTurnRefinement:
     def test_session_persists_across_turns(self, client, auth_headers):
         # Turn 1
         r1 = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Tạo workflow đối soát thuế"},
             headers=auth_headers,
         )
@@ -34,7 +34,7 @@ class TestMultiTurnRefinement:
 
         # Turn 2 with same session
         r2 = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"session_id": sid, "message": "Thêm bước kiểm tra"},
             headers=auth_headers,
         )
@@ -43,7 +43,7 @@ class TestMultiTurnRefinement:
 
         # Turn 3
         r3 = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"session_id": sid, "message": "Bỏ bước cuối"},
             headers=auth_headers,
         )
@@ -53,7 +53,7 @@ class TestMultiTurnRefinement:
     def test_refinement_produces_diff(self, client, auth_headers):
         """Each turn produces a revised DSL (diff is implicit — FE compares)."""
         r1 = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Workflow đối soát"},
             headers=auth_headers,
         )
@@ -62,7 +62,7 @@ class TestMultiTurnRefinement:
         assert "steps" in dsl1
 
         r2 = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"session_id": r1.json()["session_id"], "message": "Thêm bước"},
             headers=auth_headers,
         )
@@ -75,7 +75,7 @@ class TestPECIntegration:
 
     def test_cycle_count_reported(self, client, auth_headers):
         resp = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Tạo workflow"},
             headers=auth_headers,
         )
@@ -84,7 +84,7 @@ class TestPECIntegration:
 
     def test_graph_dsl_has_nodes_and_edges(self, client, auth_headers):
         resp = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Đối soát thuế CQT vs BI"},
             headers=auth_headers,
         )
@@ -99,7 +99,7 @@ class TestCitationPresence:
 
     def test_citations_is_list(self, client, auth_headers):
         resp = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Đối soát thuế"},
             headers=auth_headers,
         )
@@ -109,7 +109,7 @@ class TestCitationPresence:
 
     def test_explain_step_has_citations(self, client, auth_headers):
         resp = client.post(
-            "/api/ai/explain-step",
+            "/ai/explain-step",
             json={"step": {"type": "reconcile", "title": "Đối soát"}},
             headers=auth_headers,
         )
@@ -123,7 +123,7 @@ class TestCopilotMockResponsive:
 
     def test_add_step_via_endpoint_grows_dsl(self, client, auth_headers):
         r1 = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"message": "Tạo workflow đối soát thuế"},
             headers=auth_headers,
         )
@@ -132,7 +132,7 @@ class TestCopilotMockResponsive:
         n1 = len(r1.json()["revised_dsl"]["steps"])
 
         r2 = client.post(
-            "/api/ai/draft-workflow-v3",
+            "/ai/draft-workflow-v3",
             json={"session_id": sid, "message": "Thêm bước gửi email thông báo"},
             headers=auth_headers,
         )
@@ -157,7 +157,7 @@ class TestCriticReasonsSurfaced:
 
         with patch("services.api.routes_builder_v3._run_pec_draft", _fake_pec):
             resp = client.post(
-                "/api/ai/draft-workflow-v3",
+                "/ai/draft-workflow-v3",
                 json={"message": "Tạo workflow"},
                 headers=auth_headers,
             )

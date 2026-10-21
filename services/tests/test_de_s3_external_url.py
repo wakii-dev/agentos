@@ -114,6 +114,22 @@ def test_both_charts_set_the_presigned_host(chart: str) -> None:
 
 
 @pytest.mark.parametrize("chart", ["agentos-api", "agentos-worker"])
+def test_the_base_chart_ships_no_presigned_host(chart: str) -> None:
+    """TD-0519: the base ``values.yaml`` is the prod-shared chart — it names NO host.
+
+    A dev hostname (`http://s3.agentos.test`) in the base would ride into any
+    deployment whose overlay forgets the key, presigning URLs against a host that
+    deployment does not own. Empty degrades to the internal endpoint (asserted
+    above); the real host is overlay data (kind: values-local.yaml; CI/prod: env.ci).
+
+    RED when a hostname is put back into either base chart.
+    """
+    assert _env(chart, "values.yaml")[ENV_KEY] == "", (
+        f"{chart}/values.yaml must leave {ENV_KEY} empty — the overlay owns the host"
+    )
+
+
+@pytest.mark.parametrize("chart", ["agentos-api", "agentos-worker"])
 def test_the_local_overlays_carry_the_kind_ingress_port(chart: str) -> None:
     """`:8080`, because SigV4 signs the `host` header — the port is in the signature.
 

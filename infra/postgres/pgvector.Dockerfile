@@ -9,7 +9,7 @@ ARG BITNAMI_BASE=bitnamilegacy/postgresql:16.4.0-debian-12-r0
 FROM ${BITNAMI_BASE}
 
 USER root
-ARG PGVECTOR_VERSION=v0.8.2
+ARG PGVECTOR_VERSION=v0.8.7
 # OPTFLAGS="" drops -march=native so the build is portable across CPUs (Context7
 # pgvector docker guidance). Compile with Bitnami's pg_config so the .so/.control
 # land in /opt/bitnami/postgresql/{lib,share/extension}.

@@ -232,8 +232,7 @@ def activate_workflow(
     tenant_id: str = "",
     created_by: str = "",
     authorization_grants: dict | None = None,
-    schedule_mode: str = "auto",
-    store=None,
+    schedule_mode: str = "auto", store=None, team_proposal: dict | None = None,
 ) -> dict:
     """Activate a workflow from a team creation session.
     Persists to workflows + workflow_versions + workflow_schedules through a
@@ -326,16 +325,14 @@ def activate_workflow(
                         len(_restored),
                         _restored,
                     )
-            # BUG-v3: a taught skill carries its real recording id in
-            # team_proposal.skills[].config_draft.recording_id, but its skill_spec op
-            # still holds the rec_pending sentinel. Build the {skill → real recording id}
-            # map here so build_workflow_definition stores the taught recording in the
-            # published definition (forward fix; the read path back-fills already-published
-            # workflows). Pure + fail-open — no binding leaves the sentinel untouched.
+            # BUG-v3: the {skill → real recording id} map from config_draft.recording_id
+            # so the published definition stores the taught recording, not rec_pending.
+            # ``team_proposal`` = the proposal the contract gate already BOUND (step-keyed
+            # recordings, R-4); the stored snapshot predates recordings made after propose.
             from .spec_inputs import recording_bindings_from_proposal
-            recording_bindings = recording_bindings_from_proposal(
-                (sess.get("team_proposal") or {}).get("skills")
-            )
+            proposal = team_proposal if isinstance(team_proposal, dict) else (
+                sess.get("team_proposal") or {})
+            recording_bindings = recording_bindings_from_proposal(proposal.get("skills"))
     except Exception:
         pass
 

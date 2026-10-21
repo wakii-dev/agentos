@@ -183,6 +183,18 @@ def _evidence_span(text: str, match: re.Match[str], kind: str) -> str:
     return match.group(0).strip()
 
 
+#: Why :func:`extract_doc_date` returned ``None`` — the bounded label of
+#: ``agentos_kb_doc_date_missing_total`` (TD-0294).
+MISSING_REASONS = ("empty", "no_marked_date", "conflicting_dates", "unverified")
+
+
+def _missing(reason: str) -> None:
+    from . import metrics as _m
+
+    _m.DOC_DATE_MISSING.labels(reason=reason).inc()
+    return None
+
+
 def extract_doc_date(text: str) -> DocDate | None:
     """The document's own date, or ``None`` when it cannot be proved.
 
@@ -191,7 +203,7 @@ def extract_doc_date(text: str) -> DocDate | None:
     ``kb_conflict``), whereas a guessed date would silently retire a live policy.
     """
     if not text or not text.strip():
-        return None
+        return _missing("empty")
     found: dict[str, list[tuple[date, str]]] = {KIND_EFFECTIVE: [], KIND_ISSUED: []}
     for match in _DATE_RE.finditer(text):
         kind = _classify(text, match.start())
@@ -213,15 +225,15 @@ def extract_doc_date(text: str) -> DocDate | None:
                 "pick one; the document will not auto-supersede (R-27)",
                 len(distinct), kind, sorted(d.isoformat() for d in distinct),
             )
-            return None
+            return _missing("conflicting_dates")
         value, span = hits[0]
         verified = verify_doc_date_proposal(text, value.isoformat(), span)
         if verified is None:
             logger.info("doc_date: %s date %s failed verify_span — discarded",
                         kind, value.isoformat())
-            return None
+            return _missing("unverified")
         return DocDate(value=value, kind=kind, span=verified)
-    return None
+    return _missing("no_marked_date")
 
 
 def verify_doc_date_proposal(text: str, iso_value: str, quote: str) -> str | None:
@@ -244,6 +256,6 @@ def verify_doc_date_proposal(text: str, iso_value: str, quote: str) -> str | Non
 
 
 __all__ = [
-    "KIND_EFFECTIVE", "KIND_ISSUED", "MARKER_WINDOW", "DocDate", "extract_doc_date",
-    "verify_doc_date_proposal",
+    "KIND_EFFECTIVE", "KIND_ISSUED", "MARKER_WINDOW", "MISSING_REASONS", "DocDate",
+    "extract_doc_date", "verify_doc_date_proposal",
 ]

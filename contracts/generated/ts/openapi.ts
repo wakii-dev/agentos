@@ -119,9 +119,10 @@ export interface paths {
         /**
          * Revoke a workstation or change its approved capabilities.
          * @description Revoking must also close the live channel and drop the Cowork session at
-         *     the identity provider — a lost laptop keeps working otherwise. Widening
-         *     capabilities returns the device to `pending` for re-approval on the
-         *     machine.
+         *     the identity provider — a lost laptop keeps working otherwise. Changing
+         *     `capabilities` re-publishes the machine's signed policy; the device keeps
+         *     its current status. A revocation cannot be undone by a patch — a revoked
+         *     machine re-enrols with a new key (ADR-0066 §5).
          */
         patch: operations["update_device"];
         trace?: never;
@@ -550,6 +551,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/skill-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The registered skill types and their config schemas.
+         * @description Any authenticated caller. The registry is platform code (14 types, see
+         *     `services/runtime/skill_types/`), not tenant data. Each entry carries its
+         *     catalog category label in Vietnamese and English.
+         */
+        get: operations["list_skill_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skill-types/{type_id}/config-schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The JSON Schema for one skill type's config.
+         * @description Any authenticated caller. An unregistered type is a 404.
+         */
+        get: operations["get_skill_type_config_schema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/skills": {
         parameters: {
             query?: never;
@@ -871,7 +916,9 @@ export interface paths {
         };
         /**
          * List processes visible to the caller.
-         * @description Requires `workflow.read`.
+         * @description Requires `workflow.read`. Archived processes are never listed. Every
+         *     filter is applied server-side to the same query that produces `total`,
+         *     so the pager is accurate across the whole filtered set.
          */
         get: operations["list_workflows"];
         put?: never;
@@ -1480,12 +1527,18 @@ export interface components {
             display_name: string;
             requested_caps?: components["schemas"]["DeviceCapability"][];
         };
-        /** @description Supply `status` to revoke, or `capabilities` to change the approved set. */
+        /**
+         * @description Supply `status` to revoke, `display_name` to rename, or `capabilities` to
+         *     change the approved set. `status` accepts ONLY `revoked`: un-revoking is a
+         *     new enrolment, never an edit (ADR-0066 §5), so the other `DeviceStatus`
+         *     values are deliberately not settable here.
+         */
         DevicePatch: {
             capabilities?: components["schemas"]["DeviceCapability"][];
             display_name?: string;
             reason?: string;
-            status?: components["schemas"]["DeviceStatus"];
+            /** @enum {string} */
+            status?: "revoked";
         };
         DeviceRecordingAck: {
             recording_id: string;
@@ -2066,6 +2119,37 @@ export interface components {
             gate_signature: string;
             version: string;
         };
+        /**
+         * @description One entry of the platform skill-type registry (`register_skill_type`),
+         *     plus the category labels the route adds.
+         */
+        SkillType: {
+            /** @enum {string} */
+            category: "ingest" | "transform" | "assess" | "decide" | "output" | "govern" | "monitor";
+            category_label: string;
+            category_label_en: string;
+            /** @description JSON Schema of this type's config. */
+            config_schema: {
+                [key: string]: unknown;
+            };
+            /** @description Tool allow-list a skill of this type inherits (deny-by-default). */
+            default_tools: string[];
+            /** @description CASAN delegation level L0–L5; L3+ needs human approval. */
+            delegation_level: number;
+            description: string;
+            /** @description Vietnamese label. */
+            display_name: string;
+            display_name_en: string;
+            /** @enum {string} */
+            execution_mode: "deterministic" | "llm" | "conditional";
+            input_schema: {
+                [key: string]: unknown;
+            };
+            output_schema: {
+                [key: string]: unknown;
+            };
+            type_id: string;
+        };
         SkillUnarchive: {
             reason: string;
         };
@@ -2200,6 +2284,11 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        WorkflowDeleted: {
+            id: string;
+            /** @enum {string} */
+            status: "archived";
+        };
         WorkflowDeprecate: {
             reason: string;
             /** @description The process that supersedes this one. Unknown id → 422 on this field. */
@@ -2215,6 +2304,65 @@ export interface components {
             /** @enum {string} */
             status: "deprecated";
             workflow_id: string;
+        };
+        /**
+         * @description `GET /workflows/{wf_id}`. The keys below are always present; the object is
+         *     deliberately left OPEN because the route reads the row with `SELECT *`,
+         *     so every column a migration adds (e.g. `activated_by_session`) appears in
+         *     the body without a contract change, and it still echoes `tenant_id` and
+         *     the raw `definition_json`. Closing it needs the route to project an
+         *     explicit column list first (server-side change, same fix as TD-0450).
+         */
+        WorkflowDetail: {
+            based_on?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            created_by?: string | null;
+            current_version_id?: string | null;
+            /** @description The served (run-safe) process definition. */
+            definition: {
+                [key: string]: unknown;
+            };
+            description?: string;
+            domain?: string;
+            id: string;
+            /** @description The run-level inputs the run form must collect. */
+            inputs: {
+                [key: string]: unknown;
+            }[];
+            /** @description An enabled auto schedule exists. */
+            is_scheduled: boolean;
+            name: string;
+            owner_role?: string;
+            owner_sub?: string;
+            /** @description Steps whose browser recording has not been taught yet. */
+            pending_recordings: components["schemas"]["WorkflowPendingRecording"][];
+            /** Format: date-time */
+            published_at?: string | null;
+            /** @description Logged-in sessions the steps need before a run can start. */
+            required_sessions: {
+                [key: string]: unknown;
+            }[];
+            status: components["schemas"]["WorkflowStatus"];
+            /** Format: date-time */
+            updated_at?: string;
+            version?: string;
+            visibility?: string;
+            worker_id?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description Offset-paged envelope (this carried route pages by number, not by cursor). */
+        WorkflowListPage: {
+            items: components["schemas"]["WorkflowSummary"][];
+            page: number;
+            page_size: number;
+            total: number;
+        };
+        WorkflowPendingRecording: {
+            recording_id: string;
+            skill_id: string | null;
+            step_id: string | null;
         };
         WorkflowPublished: {
             id: string;
@@ -2234,6 +2382,38 @@ export interface components {
         WorkflowRestore: {
             changelog?: string;
         };
+        /**
+         * @description Lifecycle vocabulary (migrations `_status_vocab.workflows.status`).
+         * @enum {string}
+         */
+        WorkflowStatus: "draft" | "tested" | "published" | "deprecated" | "archived";
+        /**
+         * @description One row of `GET /workflows`. Exactly the columns the list query selects
+         *     plus `is_scheduled` — frozen field-by-field.
+         */
+        WorkflowSummary: {
+            /** @description The process this one was forked from, if any. */
+            based_on: string | null;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string | null;
+            description: string;
+            domain: string;
+            id: string;
+            input_count: number;
+            /** @description An enabled auto schedule exists. */
+            is_scheduled: boolean;
+            name: string;
+            owner_role: string;
+            /** Format: date-time */
+            published_at: string | null;
+            status: components["schemas"]["WorkflowStatus"];
+            step_count: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Semver of the live definition. */
+            version: string;
+        };
         WorkflowTransfer: {
             new_owner_sub: string;
             reason?: string;
@@ -2250,6 +2430,42 @@ export interface components {
             name?: string | null;
             /** @description Digital worker that owns this workflow (spec v3-stage3-unblock O-3). Checked exactly like `/teach/{id}/activate`: the worker must exist in the caller's tenant and be assignable by the caller, else 422. A published workflow must have one. */
             worker_id?: components["schemas"]["WorkerId"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        WorkflowUpdated: {
+            id: string;
+            /** @enum {boolean} */
+            updated: true;
+        };
+        /**
+         * @description One immutable published version (`workflow_versions` row). Every key
+         *     below is always present. Left OPEN only because the route still reads
+         *     the row with `SELECT *`, which also echoes `tenant_id` and the raw
+         *     `definition_json` (TD-0450, server-side). Once the route projects
+         *     exactly these keys this becomes `additionalProperties: false`.
+         */
+        WorkflowVersion: {
+            changelog: string;
+            /** @description The frozen definition this version runs. */
+            definition: {
+                [key: string]: unknown;
+            };
+            /** @description sha256 of the canonical JSON of `definition`. */
+            definition_hash: string;
+            gate_signature: string | null;
+            /** @description Version id (`wfv_…`) — what a shift pins to. */
+            id: string;
+            /** Format: date-time */
+            published_at: string;
+            published_by: string;
+            /** @description The skill versions this version pins. */
+            skill_refs: {
+                [key: string]: unknown;
+            }[];
+            /** @description Semver assigned at publish. */
+            version: string;
+            workflow_id: string;
         } & {
             [key: string]: unknown;
         };
@@ -2450,6 +2666,7 @@ export type SchemaSkillPatch = components['schemas']['SkillPatch'];
 export type SchemaSkillPublish = components['schemas']['SkillPublish'];
 export type SchemaSkillStatus = components['schemas']['SkillStatus'];
 export type SchemaSkillTested = components['schemas']['SkillTested'];
+export type SchemaSkillType = components['schemas']['SkillType'];
 export type SchemaSkillUnarchive = components['schemas']['SkillUnarchive'];
 export type SchemaSkillVersion = components['schemas']['SkillVersion'];
 export type SchemaSkillVersionCreate = components['schemas']['SkillVersionCreate'];
@@ -2467,14 +2684,22 @@ export type SchemaWorkflowArchived = components['schemas']['WorkflowArchived'];
 export type SchemaWorkflowClone = components['schemas']['WorkflowClone'];
 export type SchemaWorkflowCloned = components['schemas']['WorkflowCloned'];
 export type SchemaWorkflowCreate = components['schemas']['WorkflowCreate'];
+export type SchemaWorkflowDeleted = components['schemas']['WorkflowDeleted'];
 export type SchemaWorkflowDeprecate = components['schemas']['WorkflowDeprecate'];
 export type SchemaWorkflowDeprecated = components['schemas']['WorkflowDeprecated'];
+export type SchemaWorkflowDetail = components['schemas']['WorkflowDetail'];
+export type SchemaWorkflowListPage = components['schemas']['WorkflowListPage'];
+export type SchemaWorkflowPendingRecording = components['schemas']['WorkflowPendingRecording'];
 export type SchemaWorkflowPublished = components['schemas']['WorkflowPublished'];
 export type SchemaWorkflowRef = components['schemas']['WorkflowRef'];
 export type SchemaWorkflowRestore = components['schemas']['WorkflowRestore'];
+export type SchemaWorkflowStatus = components['schemas']['WorkflowStatus'];
+export type SchemaWorkflowSummary = components['schemas']['WorkflowSummary'];
 export type SchemaWorkflowTransfer = components['schemas']['WorkflowTransfer'];
 export type SchemaWorkflowUnarchive = components['schemas']['WorkflowUnarchive'];
 export type SchemaWorkflowUpdate = components['schemas']['WorkflowUpdate'];
+export type SchemaWorkflowUpdated = components['schemas']['WorkflowUpdated'];
+export type SchemaWorkflowVersion = components['schemas']['WorkflowVersion'];
 export type SchemaWorkflowVersionDiff = components['schemas']['WorkflowVersionDiff'];
 export type SchemaWorkflowVersionRef = components['schemas']['WorkflowVersionRef'];
 export type SchemaWorkflowVersionRestored = components['schemas']['WorkflowVersionRestored'];
@@ -3225,6 +3450,53 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    list_skill_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every registered skill type, as a bare array. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillType"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    get_skill_type_config_schema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A JSON Schema document (its shape is the schema itself). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     list_skills: {
         parameters: {
             query?: {
@@ -3814,28 +4086,42 @@ export interface operations {
     };
     list_workflows: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description ISO-8601 cutoff — only processes created on/after it. An unparseable
+                 *     value is ignored rather than rejected.
+                 */
+                created_after?: string;
+                /** @description Comma-separated domain substrings (a department filter); a process matching ANY of them is kept. */
+                domains?: string;
+                page?: number;
+                page_size?: number;
+                /** @description Free-text search over name, description and domain (case-insensitive). */
+                q?: string;
+                /**
+                 * @description `name_asc` or `name_desc`. Any other value (or none) sorts by most
+                 *     recently updated first.
+                 */
+                sort?: string;
+                /**
+                 * @description `manual` or `scheduled` (scheduled = an enabled auto schedule exists).
+                 *     Any other value applies no trigger filter.
+                 */
+                trigger?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /**
-             * @description The carried v2-shaped listing. Deliberately NOT frozen field-by-field
-             *     yet: this route predates the contract and its shape is owned by the
-             *     workflow slice, so pinning it here from the outside would risk
-             *     documenting something different from what it returns. The lifecycle
-             *     verbs below ARE pinned.
-             */
+            /** @description One page of processes, newest-updated first unless `sort` says otherwise. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkflowListPage"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -3890,15 +4176,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The carried v2-shaped detail (see `list_workflows`). */
+            /** @description The process, with the run form it needs. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkflowDetail"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -3926,15 +4210,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The updated process. */
+            /** @description Update acknowledgement. Re-read the process for its new state. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkflowUpdated"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -3960,15 +4242,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Deletion acknowledgement. */
+            /** @description Deletion acknowledgement — the process is now archived. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkflowDeleted"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -4210,15 +4490,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Versions, newest first. */
+            /**
+             * @description Versions, newest first, as a bare array (not an envelope — the
+             *     /templates UI consumes the array as-is).
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkflowVersion"][];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -4250,9 +4531,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkflowVersion"];
                 };
             };
             401: components["responses"]["Unauthorized"];

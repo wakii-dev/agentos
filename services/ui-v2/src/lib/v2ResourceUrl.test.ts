@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { requireV2Path, safeV2DownloadUrl, v2DownloadUrl, v2WebSocketUrl } from "./v2ResourceUrl";
+import {
+  requireV2Path, safeV2DownloadUrl, v2DownloadUrl, v2TicketedWebSocketUrl, v2WebSocketUrl,
+} from "./v2ResourceUrl";
 
 describe("Portal v2 resource URLs", () => {
   it("accepts relative BFF paths and preserves download query", () => {
@@ -41,5 +43,19 @@ describe("Portal v2 resource URLs", () => {
     expect(safeV2DownloadUrl("/v1/file")).toBeNull();
     expect(safeV2DownloadUrl("https://example.com/file")).toBeNull();
     expect(safeV2DownloadUrl("/v2/file")).toBe("/bff/api/v2/file");
+  });
+
+  // TD-0148: vé ngắn hạn là cách DUY NHẤT xác thực WS — token đăng nhập không bao giờ nằm
+  // trên URL WS (lọt access log / lịch sử trình duyệt). Đỏ khi gỡ helper.
+  it("gắn vé vào URL WS và bỏ mọi token đăng nhập", () => {
+    const url = v2TicketedWebSocketUrl("/v2/sessions/s/browser?token=jwt.leak", "tk-1");
+    expect(url).toMatch(/^ws:\/\/[^/]+\/api\/v2\/sessions\/s\/browser\?ticket=tk-1$/);
+    expect(url).not.toContain("token");
+    expect(v2TicketedWebSocketUrl("/v2/setup/skills/a/recordings/r/stream", "a b"))
+      .toMatch(/\/stream\?ticket=a(\+|%20)b$/);
+  });
+
+  it("không có vé ⇒ ném lỗi (không bao giờ mở WS không xác thực hay bằng token)", () => {
+    expect(() => v2TicketedWebSocketUrl("/v2/sessions/s/browser", "")).toThrow();
   });
 });

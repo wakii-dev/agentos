@@ -101,6 +101,12 @@ VERSIONS: list[str] = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_workflow_versions_wf ON workflow_versions(workflow_id)",
+    # TD-0455(6): "which versions pin skill X" (skills/dependents.py — archive block,
+    # dependents list) is a containment probe on skill_refs; without this it is a
+    # full scan + jsonb_array_elements of every version row in the tenant.
+    # jsonb_path_ops: smaller index, supports exactly the ``@>`` the query uses.
+    "CREATE INDEX IF NOT EXISTS idx_workflow_versions_skill_refs "
+    "ON workflow_versions USING GIN (skill_refs jsonb_path_ops)",
     # Immutability guard. CREATE OR REPLACE + DROP/CREATE TRIGGER is the idempotent
     # shape (PostgreSQL has no CREATE TRIGGER IF NOT EXISTS); re-running replaces an
     # identical trigger, so a boot replay is a no-op in effect.
@@ -160,6 +166,11 @@ RUNS: list[str] = [
     #     ALTER TABLE runs ALTER COLUMN workflow_version_id SET NOT NULL;
     # Tracked in the stage handoff ledger — v3 must not reach users while a run can
     # exist without a pinned version.
+    # Status 2026-10-20 (TD-0442): the writer exists (``store.create_run`` →
+    # ``workflow_versions.pin_for_run``), but SET NOT NULL is still NOT safe: the v2
+    # ETL (``etl_v2/plan_knowledge.py`` runs spec) deliberately loads historic runs
+    # with ``workflow_version_id = NULL`` because v2 never had version rows. Closing
+    # it needs a B decision on how a migrated run is pinned (OQ in the ledger).
     # Carried: workflow_version (text), workspace.
     f"""
     CREATE TABLE IF NOT EXISTS runs (

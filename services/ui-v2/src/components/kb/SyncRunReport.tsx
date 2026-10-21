@@ -75,9 +75,12 @@ export function SyncRunReport({ run, compact = false }: { run: KbSyncRun | null 
       )}
       {!compact && !!run.errors?.length && (
         <ul className="flex flex-col gap-1">
-          {run.errors.slice(0, 5).map((err, i) => (
-            <li key={`${err.external_id ?? "x"}-${i}`} className="text-xs text-status-err">
-              {err.external_id ? `${err.external_id}: ` : ""}{err.message || err.reason}
+          {/* `issue` là MỘT DÒNG DỮ LIỆU của báo cáo đồng bộ (backend soạn sẵn `message`/
+              `reason` cho người đọc), không phải exception — đặt tên khác `err` để
+              inventory raw-render (TD-0414) không nhầm hai thứ. */}
+          {run.errors.slice(0, 5).map((issue, i) => (
+            <li key={`${issue.external_id ?? "x"}-${i}`} className="text-xs text-status-err">
+              {issue.external_id ? `${issue.external_id}: ` : ""}{issue.message || issue.reason}
             </li>
           ))}
           {run.errors.length > 5 && (

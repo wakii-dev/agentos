@@ -40,6 +40,8 @@ export function SessionsPage() {
 
       {page.isLoading && <Spinner label="Đang tải danh sách phiên…" />}
       {page.error && <ErrorNote message="Không tải được danh sách phiên." />}
+      {/* Lỗi mở màn chụp (vd không mint được vé WS — TD-0148) khi modal chụp chưa mở. */}
+      {page.captureError && !page.capture && <ErrorNote message={page.captureError} />}
       {!page.isLoading && !page.error && page.sessions.length === 0 && (
         <EmptyState title="Chưa có phiên nào" hint="Bấm Tạo phiên mới để đăng nhập vào một cổng." />
       )}

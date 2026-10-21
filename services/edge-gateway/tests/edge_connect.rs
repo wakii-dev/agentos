@@ -145,6 +145,9 @@ struct CoreState {
     seq_out: AtomicU64,
     /// Calls to `POST …/seq` (non-job frames only).
     seq_calls: AtomicUsize,
+    /// When set, `…/seq` answers `{"seq": null}` — the core's reply for a
+    /// machine that is no longer active (TD-0603).
+    seq_refused: AtomicBool,
     /// Pack version in force; `device` and `presence` both report it.
     policy_version: AtomicU64,
     /// `status` the device row reports. `None` ⇒ "active".
@@ -303,6 +306,9 @@ async fn stub_core() -> (SocketAddr, Arc<CoreState>) {
 
     async fn next_seq(State(state): State<Arc<CoreState>>) -> Json<Value> {
         state.seq_calls.fetch_add(1, Ordering::SeqCst);
+        if state.seq_refused.load(Ordering::SeqCst) {
+            return Json(json!({"seq": null, "error": "inactive"}));
+        }
         Json(json!({"seq": state.seq_out.fetch_add(1, Ordering::SeqCst) + 1}))
     }
 
@@ -336,9 +342,6 @@ async fn start_gateway(core: SocketAddr) -> SocketAddr {
         signing_pubkey: URL_SAFE_NO_PAD.encode(edge_key().verifying_key().to_bytes()),
         credential_issuer: "agentos-edge".to_owned(),
         credential_audience: "agentos-edge-gateway".to_owned(),
-        jwks_url: String::new(),
-        issuer: String::new(),
-        audience: "agentos-api".to_owned(),
         pod_name: "edge-test-0".to_owned(),
         // Fast enough for a test to finish, inside the ranges the config module
         // enforces for a real deployment.
@@ -1024,6 +1027,47 @@ async fn a_new_policy_version_is_pushed_and_an_unchanged_one_is_not() {
         push["seq"].as_u64().expect("a seq") > 41,
         "the push must carry a core-issued seq: {push}"
     );
+}
+
+/// TD-0603: a core that answers `{"seq": null}` gets no frame pushed, is asked
+/// once (not on every beat), and the channel stays up.
+///
+/// Red if `seq: null` is parsed as an error again: the push is retried on every
+/// presence beat (`seq_calls` > 1), or the socket is torn down.
+#[tokio::test]
+async fn a_refused_seq_skips_the_policy_push_once_and_keeps_the_channel() {
+    let (core, state) = stub_core().await;
+    let gateway = start_gateway(core).await;
+    let (mut socket, _) = attach_with(gateway, json!({})).await;
+    let job = next_frame(&mut socket, "job").await;
+
+    state.seq_refused.store(true, Ordering::SeqCst);
+    state.policy_version.store(4, Ordering::SeqCst);
+
+    // Three presence beats (1 s each in tests): no policy_pack may arrive.
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(3200);
+    while let Ok(Some(message)) = tokio::time::timeout_at(deadline, socket.next()).await {
+        if let Message::Text(text) = message.expect("a readable frame") {
+            let frame: Value = serde_json::from_str(&text).expect("JSON");
+            assert_ne!(frame["t"], "policy_pack", "an un-numbered push: {frame}");
+        }
+    }
+    assert_eq!(
+        state.seq_calls.load(Ordering::SeqCst),
+        1,
+        "a refused seq must be asked for once, not on every beat"
+    );
+
+    // Still attached: an ack still reaches the core.
+    send_json(
+        &mut socket,
+        json!({"v": 1, "t": "ack", "seq": job["seq"], "job_id": JOB_ID}),
+    )
+    .await;
+    eventually("the channel closed after a refused seq", || async {
+        state.acks.lock().await.as_slice() == [42]
+    })
+    .await;
 }
 
 /// A5: a machine the core says is revoked (or does not know) is refused BEFORE

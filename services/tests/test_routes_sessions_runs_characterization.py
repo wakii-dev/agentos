@@ -67,7 +67,7 @@ RUN_TENANT_GATED: tuple[tuple[str, str], ...] = (
     ("/runs/{run_id}/skills/{skill_id}/rerun", "POST"),
 )
 
-# The WS capture route authenticates IN-BAND (``_ws_authenticate`` + the dual-read
+# The WS capture route authenticates IN-BAND (scoped ticket, TD-0148 + the dual-read
 # authorize) rather than via a FastAPI dependency, so it has no Depends gate.
 WS_ROUTE = "/sessions/{session_id}/browser"
 
@@ -139,26 +139,21 @@ def _find_any(path: str) -> bool:
 
 
 def test_browser_ws_route_registered_and_has_no_depends_gate():
-    """WS capture authenticates in-band (TD-0148: ``resolve_ws_principal`` prefers a
-    short-lived scoped ``?ticket=``, else the legacy ``?token=`` JWT via
-    ``_ws_authenticate`` → authorize), so it deliberately carries no FastAPI dependency.
-    Locked so a refactor cannot silently drop the in-band gate and leave the socket
-    unauthenticated."""
+    """WS capture authenticates in-band (TD-0148: ``resolve_ws_principal`` accepts ONLY a
+    short-lived scoped ``?ticket=`` → authorize), so it deliberately carries no FastAPI
+    dependency. Locked so a refactor cannot silently drop the in-band gate and leave the
+    socket unauthenticated."""
     route = _find(WS_ROUTE, "WEBSOCKET")
     assert route is not None, "browser WS route is no longer registered"
     assert _dep_labels(route) == set()
     import services.api.routes_sessions_ws as ws_mod
-    import services.api.routes_sessions as sessions_mod
 
     src = __import__("inspect").getsource(ws_mod.browser_ws)
-    # TD-0148: in-band auth via the ONE ticket/JWT resolver, session-scoped, with the
-    # legacy JWT path wired as the fallback authenticator (additive, non-breaking).
-    assert "resolve_ws_principal(" in src
-    assert "jwt_authenticate=_ws_authenticate" in src
-    assert 'scope=f"sess:{session_id}"' in src
+    # TD-0148: in-band auth via the ONE ticket-only resolver, session-scoped; the login
+    # JWT is never read from the WS URL.
+    assert 'resolve_ws_principal(ticket=ticket, scope=f"sess:{session_id}")' in src
+    assert "token" not in __import__("inspect").signature(ws_mod.browser_ws).parameters
     assert 'authorize(principal, "sessions.manage")' in src
-    # the JWT fallback resolves through the OWNER module namespace (DEV_AUTH lives there)
-    assert ws_mod._ws_authenticate is sessions_mod._ws_authenticate
 
 
 # ── Group 2: stable import surface ──────────────────────────────────────────

@@ -38,6 +38,11 @@ FETCH_SOURCES: tuple[str, ...] = tuple(_schema_fetch_sources())
 
 # access_method for the browser record→replay source (browser_worker reads this).
 BROWSER_ACCESS_METHOD = "browser_recording"
+# The same taught recording replayed in the person's OWN browser through the Edge
+# Gateway (spec tax-reconciliation-onboarding R-5). Compiles to an ``edge_dispatch``
+# step (``ai/device_step.py``) instead of a server-side replay.
+DEVICE_ACCESS_METHOD = "device_recording"
+RECORDING_ACCESS_METHODS: tuple[str, ...] = (BROWSER_ACCESS_METHOD, DEVICE_ACCESS_METHOD)
 
 # Carry-over param keys that are source-AGNOSTIC (kept when switching source).
 _CARRY_KEYS = ("format", "sheet", "params", "columns", "date_field")
@@ -45,7 +50,8 @@ _CARRY_KEYS = ("format", "sheet", "params", "columns", "date_field")
 # Recording-replay config keys (validated vs FETCH_RECORDED_CONFIG_SCHEMA + carried
 # by canonical). ``access_method`` is NOT user-set — canonical forces browser_recording
 # (the only wired recording path); ``recording_id`` is the taught-recording handle.
-_RECORDING_CONFIG_KEYS = ("recording_id", "dynamic_params", "session_phase_end")
+_RECORDING_CONFIG_KEYS = ("recording_id", "dynamic_params", "session_phase_end",
+                          "access_method", "filename")
 # Upload config keys carried by canonical. ``name`` keys ctx.extra["uploads"][name]
 # (consumed by operations/fetch.py); ``expected`` is a column hint (FE/validation).
 _UPLOAD_CONFIG_KEYS = ("name", "expected", "content_kind")
@@ -80,11 +86,17 @@ def canonical_fetch_params(source: str, *, skill_id: str, prior: dict | None = N
         rid = prior.get("recording_id")
         if not (isinstance(rid, str) and rid.startswith("rec_") and not is_pending_recording(rid)):
             rid = pending_recording_id(skill_id)
+        # The two recording modes differ only in WHERE the browser runs; anything
+        # else (an unknown / absent method) is the server-side default.
+        method = prior.get("access_method")
+        if method not in RECORDING_ACCESS_METHODS:
+            method = BROWSER_ACCESS_METHOD
         out: dict[str, Any] = {**base, "source": "recording",
-                               "access_method": BROWSER_ACCESS_METHOD, "recording_id": rid}
-        # Carry validated recording-replay config (dynamic_params / session_phase_end);
-        # absent keys are not materialised.
-        for k in ("dynamic_params", "session_phase_end"):
+                               "access_method": method, "recording_id": rid}
+        # Carry validated recording-replay config (dynamic_params / session_phase_end;
+        # ``filename`` names the file a device step downloads, so its suffix tells the
+        # reader the format); absent keys are not materialised.
+        for k in ("dynamic_params", "session_phase_end", "filename"):
             if prior.get(k) is not None:
                 out[k] = prior[k]
         return out
@@ -276,7 +288,8 @@ def require_api_fetch_op(spec: dict, op_id: str) -> dict[str, Any]:
 
 
 __all__ = [
-    "FETCH_SOURCES", "BROWSER_ACCESS_METHOD", "FetchConfigError",
+    "FETCH_SOURCES", "BROWSER_ACCESS_METHOD", "DEVICE_ACCESS_METHOD",
+    "RECORDING_ACCESS_METHODS", "FetchConfigError",
     "is_pending_recording", "pending_recording_id",
     "canonical_fetch_params", "apply_fetch_source", "apply_fetch_config",
     "require_api_fetch_op",

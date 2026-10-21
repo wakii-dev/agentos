@@ -11,8 +11,8 @@ Endpoints (pinned FE↔BE contract):
   ``delta / tool_call / draft_updated / done / error``. Tokens stream directly
   on this response; ``draft_updated`` is ADDITIONALLY fanned out over sse_bus
   (topic ``teams:{sid}``) so other open tabs reconcile (AC-8.1).
-* ``POST /teach/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores the
-  analysis snapshot recorded on that turn, returns ``{ok, analysis}``.
+* ``POST /teach/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores every
+  draft field that turn changed, returns ``{ok, analysis, changed_fields, version}``.
 
 Kept separate from ``routes_teams.py`` (921 LOC — at the file-size guardrail);
 included in ``app.py`` exactly like ``routes_teams_directives``.
@@ -321,33 +321,33 @@ async def chat_undo(
     session_id: str, body: ChatUndoBody,
     p: Principal = Depends(current_principal),
 ) -> dict:
-    """Per-turn undo (D-2.5): restore the analysis snapshot recorded on
-    ``turn_id`` (the state BEFORE that turn's refine) — ``{ok, analysis}``."""
+    """Per-turn undo (D-2.5, TD-0169): restore every draft field the turn changed."""
+    from services.runtime.ai.chat_worker_undo import restore_undo_snapshot
+    from .teams_draft_mutations import DraftMutationError, DraftNoChangeError
     tenant_id = _get_tenant_id(p)
     store = _get_store()
     sess = _require_session(session_id, tenant_id, store, actor=p.username)
-
     turn_id = body.turn_id.strip()
     if not turn_id:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"turn_id": "required"}})
-
     snapshot = get_teams_chat_store().get_snapshot(session_id, tenant_id, turn_id)
     if snapshot is None:
-        raise HTTPException(404, {"error": "SNAPSHOT_NOT_FOUND",
-                                  "detail": f"no analysis snapshot for turn {turn_id}"})
-
-    # Same monotonic version contract as the chat mutations (draft_updated
-    # consumers reconcile by version) — chat_worker_tools._bump_draft_version
-    # semantics, inlined to keep the API layer free of runtime-private imports.
-    version = int(sess.get("draft_version") or 0) + 1
-    store.update(session_id, analysis=snapshot, draft_version=version)
-    _record_audit(
-        tenant_id, session_id, p, "chat_undo", sess.get("phase") or "recruit",
-        before_state={"turn_id": turn_id},
-        after_state={"summary": snapshot.get("summary"), "version": version},
-    )
-    _emit_sse(session_id, "draft_updated", {"fields": ["analysis"], "version": version})
-    return {"ok": True, "analysis": snapshot}
+        raise HTTPException(404, {"error": "SNAPSHOT_NOT_FOUND", "detail": f"turn {turn_id}"})
+    try:
+        receipt, restored = restore_undo_snapshot(store, session_id, tenant_id, snapshot)
+    except DraftNoChangeError:  # already undone — idempotent, nothing written
+        return {"ok": True, "analysis": sess.get("analysis"), "changed_fields": [],
+                "version": int(sess.get("draft_version") or 0)}
+    except (DraftMutationError, ValueError) as exc:
+        raise HTTPException(409, {"error": getattr(exc, "code", "UNDO_SNAPSHOT_INVALID"),
+                                  "detail": str(exc)}) from exc
+    changed = {"fields": list(receipt.changed_fields), "version": receipt.after_version,
+               "action_id": receipt.action_id}
+    _record_audit(tenant_id, session_id, p, "chat_undo", sess.get("phase") or "recruit",
+                  before_state={"turn_id": turn_id}, after_state=changed)
+    _emit_sse(session_id, "draft_updated", changed)
+    return {"ok": True, "analysis": restored.get("analysis", sess.get("analysis")),
+            "changed_fields": changed["fields"], "version": receipt.after_version}
 
 
 # ── POST /{session_id}/telemetry ─────────────────────────────────────────────

@@ -109,8 +109,32 @@ class FixtureSynthUnavailable(TrialInputUnavailable):
         )
 
 
+class UpstreamOutputMissing(TrialInputUnavailable):
+    """An input fed by ANOTHER step (``source: skill`` or ``table``) has no frame (TD-0197). Telling the user to upload a sample is wrong here: the data comes from
+    the upstream step, so the message names that output and points at the upstream step."""
+
+    code = "upstream_output"
+
+    @classmethod
+    def for_input(
+        cls, input_name: str, *, skill_name: str = "", upstream_label: str = "",
+    ) -> "UpstreamOutputMissing":
+        label = upstream_label or "bước trước"
+        return cls(
+            f"đầu vào '{input_name}' lấy từ kết quả của {label}, nhưng bước đó chưa tạo ra "
+            "kết quả này — hãy kiểm tra và chạy thử bước trước",
+            input_name=input_name, skill_name=skill_name, source_label=upstream_label,
+        )
+
+
+#: Input ``source`` values whose data is produced by another step in the workflow.
+UPSTREAM_SOURCES = frozenset({"skill", "table"})
+
+
 __all__ = [
     "TrialInputUnavailable",
     "UploadSampleNotAvailable",
     "FixtureSynthUnavailable",
+    "UpstreamOutputMissing",
+    "UPSTREAM_SOURCES",
 ]

@@ -39,11 +39,16 @@ const OUTBOUND_QUEUE: usize = 16;
 /// Where `*.event` frames go while a request is in flight.
 pub type ProgressSink = Box<dyn Fn(&ExtensionFrame) + Send + Sync>;
 
+/// Told `true` when a bridge connects and `false` when the live one goes away,
+/// so the host can republish the device status (TD-0599).
+pub type ConnectionSink = Box<dyn Fn(bool) + Send + Sync>;
+
 /// The app's end of the extension channel.
 pub struct ExtensionBridge {
     outbound: Mutex<Option<mpsc::Sender<serde_json::Value>>>,
     pending: Mutex<HashMap<String, oneshot::Sender<ExtensionFrame>>>,
     progress: Mutex<Option<ProgressSink>>,
+    connection: Mutex<Option<ConnectionSink>>,
     next_id: AtomicU64,
     /// Replies nobody was waiting for. Surfaced in the status card: a non-zero
     /// value means the extension is answering questions the host did not ask.
@@ -62,6 +67,7 @@ impl ExtensionBridge {
             outbound: Mutex::new(None),
             pending: Mutex::new(HashMap::new()),
             progress: Mutex::new(None),
+            connection: Mutex::new(None),
             next_id: AtomicU64::new(1),
             orphan_replies: AtomicU64::new(0),
         }
@@ -91,6 +97,21 @@ impl ExtensionBridge {
     /// is the live one.
     pub fn attach(&self, sender: mpsc::Sender<serde_json::Value>) {
         *self.outbound.lock().expect("bridge poisoned") = Some(sender);
+        self.connection_changed(true);
+    }
+
+    /// Installs the connection sink. One sink; a second call replaces it.
+    ///
+    /// Without it the status card's "tiện ích" line only changed when something
+    /// else happened to republish the device status (TD-0599).
+    pub fn on_connection_change(&self, sink: ConnectionSink) {
+        *self.connection.lock().expect("bridge poisoned") = Some(sink);
+    }
+
+    fn connection_changed(&self, connected: bool) {
+        if let Some(sink) = self.connection.lock().expect("bridge poisoned").as_ref() {
+            sink(connected);
+        }
     }
 
     /// Forgets **this** connection and fails its waiters, so a job does not hang
@@ -117,6 +138,7 @@ impl ExtensionBridge {
             *outbound = None;
         }
         self.pending.lock().expect("bridge poisoned").clear();
+        self.connection_changed(false);
     }
 
     /// A fresh envelope id.
@@ -482,6 +504,27 @@ mod tests {
 
         bridge.detach(&new);
         assert!(!bridge.is_connected(), "the live connection does detach");
+    }
+
+    #[tokio::test]
+    async fn connect_and_live_disconnect_are_announced_a_stale_detach_is_not() {
+        // TD-0599. RED when `attach`/`detach` stop calling the connection sink:
+        // the host republishes the device status from it, so without it the
+        // status card kept saying "chưa nối tiện ích" after the extension
+        // connected (and the reverse after it went away).
+        let bridge = ExtensionBridge::new();
+        let seen = Arc::new(Mutex::new(Vec::<bool>::new()));
+        {
+            let seen = seen.clone();
+            bridge.on_connection_change(Box::new(move |up| seen.lock().unwrap().push(up)));
+        }
+        let (old, _old_rx) = mpsc::channel::<serde_json::Value>(4);
+        let (new, _new_rx) = mpsc::channel::<serde_json::Value>(4);
+        bridge.attach(old.clone());
+        bridge.attach(new.clone());
+        bridge.detach(&old); // stale: a newer bridge already took over
+        bridge.detach(&new);
+        assert_eq!(*seen.lock().unwrap(), vec![true, true, false]);
     }
 
     #[tokio::test]

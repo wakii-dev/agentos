@@ -186,6 +186,8 @@ export function KbChatPage() {
                   onPickSection={(option) =>
                     chat.resendWithSection(chat.live?.question ?? "", option)
                   }
+                  cards={chat.live.done?.cards ?? []}
+                  onPickIntent={(label) => chat.resendWithIntent(chat.live?.question ?? "", label)}
                 />
               </>
             )}

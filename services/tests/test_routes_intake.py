@@ -888,12 +888,12 @@ _CSV_BYTES = (
 def _xlsx_bytes(columns: list[str], rows: list[list]) -> bytes:
     """Build a minimal in-memory XLSX (a real sample upload) for the sampler tests."""
     import pandas as pd
-
     buf = io.BytesIO()
     pd.DataFrame(rows, columns=columns).to_excel(buf, index=False)
     return buf.getvalue()
 
 
+@pytest.mark.usefixtures("object_store")  # in-memory MinIO seam (TD-0495/TD-0252)
 class TestSampleColumns:
     """R-05: ``POST /intake/sample-columns`` reads an uploaded CSV/XLSX's headers (+ a
     few sample rows) so Phase-6 join_key / group_by pickers can list REAL columns —
@@ -982,14 +982,12 @@ class TestSampleColumns:
         resp = client.post(
             f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
-            headers=auth_headers,
+            data={"input_name": "bcbh"}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
-        # Keyed by filename when no input_name is supplied.
-        from services.api._teams_session import get_store
-
+        from services.api._teams_session import get_store  # keyed by source identity (R-03)
         spec = get_store().get(session_id)["intake_spec"]
-        assert "bcbh.csv" in spec["sample_columns"]
+        assert "bcbh" in spec["sample_columns"]
 
     def test_sample_columns_rejects_traversal_filename(self, client, auth_headers, flag_on):
         # A path-traversal filename is rejected (Path(name).name strips the dirs → the
@@ -1026,11 +1024,10 @@ class TestSampleColumns:
             f"/teach/{session_id}/intake/sample-columns",
             # basename 'bcbh.csv' is valid → sanitized name has no dir component.
             files={"file": ("../../../etc/bcbh.csv", _CSV_BYTES, "text/csv")},
-            headers=auth_headers,
+            data={"input_name": "bcbh"}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
         import os
-
         # The temp path lived in the system temp dir, NOT under '/etc'.
         assert captured["path"]
         assert captured["path"].startswith(tempfile.gettempdir() + os.sep)
@@ -1066,11 +1063,10 @@ class TestSampleColumns:
         resp = client.post(
             f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
-            headers=auth_headers,
+            data={"input_name": "bcbh"}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
         import os
-
         assert created, "expected a temp file to be created"
         for path in created:
             assert not os.path.exists(path), f"temp file leaked: {path}"

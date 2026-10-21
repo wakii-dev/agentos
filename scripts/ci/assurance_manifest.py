@@ -18,6 +18,9 @@ from typing import Any, Iterable, Sequence
 
 DEFAULT_MANIFEST = Path(__file__).with_name("assurance-manifest.json")
 DEFAULT_CI_CONFIG = Path(__file__).resolve().parents[2] / ".gitlab-ci.yml"
+# TD-0415(b): ratchet baseline of git-tracked paths that no class claims yet. Hold-or-shrink:
+# a NEW unclassified tracked path fails, and so does a STALE entry (untracked or now classified).
+DEFAULT_UNCLASSIFIED_BASELINE = Path(__file__).with_name("assurance-unclassified-baseline.txt")
 _TOP_LEVEL_KEY = re.compile(r"^([A-Za-z0-9_.-]+):(?:\s*(?:#.*)?)?$")
 
 
@@ -176,6 +179,57 @@ def _matches(path: str, matcher: dict[str, str]) -> bool:
 
 def _class_matches(path: str, path_class: dict[str, Any]) -> bool:
     return any(_matches(path, matcher) for matcher in path_class["matchers"])
+
+
+def is_classified(path: str, manifest: dict[str, Any]) -> bool:
+    """True when a primary class or the docs fallback claims ``path``."""
+    return any(_class_matches(path, item) for item in manifest["path_classes"]) or (
+        _class_matches(path, manifest["docs_fallback"])
+    )
+
+
+def load_unclassified_baseline(path: Path | str = DEFAULT_UNCLASSIFIED_BASELINE) -> list[str]:
+    """Load the ratchet baseline; fail closed unless it is normalized, sorted and unique.
+
+    An entry is either one tracked path or a FAMILY prefix ending in ``/`` that covers every
+    tracked path below it (for a directory with no assurance job by design, see the file).
+    """
+    baseline_path = Path(path)
+    try:
+        lines = baseline_path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise AssuranceError(f"cannot load unclassified baseline {baseline_path}: {exc}") from exc
+    entries = [line for line in lines if line and not line.startswith("#")]
+    for entry in entries:
+        bare = entry.removesuffix("/")
+        if not bare or normalize_repo_path(bare) != bare:
+            raise AssuranceError(f"unclassified baseline entry is not normalized: {entry!r}")
+    if entries != sorted(set(entries)):
+        raise AssuranceError("unclassified baseline must be sorted and free of duplicates")
+    return entries
+
+
+def check_unclassified_baseline(
+    tracked_paths: Iterable[str], manifest: dict[str, Any], baseline: Sequence[str]
+) -> dict[str, list[str]]:
+    """Compare tracked-but-unclassified paths with the ratchet baseline.
+
+    ``new``   — unclassified tracked paths no baseline entry covers (classify them).
+    ``stale`` — entries to delete: a path no longer tracked or now classified, a path already
+    covered by a family prefix, or a family prefix that covers no unclassified tracked path.
+    Both empty means the ratchet holds (hold-or-shrink).
+    """
+    unclassified = {path for path in set(tracked_paths) if not is_classified(path, manifest)}
+    families = [entry for entry in baseline if entry.endswith("/")]
+    exact = {entry for entry in baseline if not entry.endswith("/")}
+
+    def in_family(path: str) -> bool:
+        return any(path.startswith(family) for family in families)
+
+    new = sorted(path for path in unclassified if path not in exact and not in_family(path))
+    stale = {path for path in exact if path not in unclassified or in_family(path)}
+    stale |= {fam for fam in families if not any(p.startswith(fam) for p in unclassified)}
+    return {"new": new, "stale": sorted(stale)}
 
 
 def select_requirements(

@@ -3,11 +3,11 @@
  * folds into the answer bubble (ChatBubble's own citation slot), exactly like
  * the portal's "Hỏi đáp quy định".
  */
-import { CheckCircle2, Clock3, PauseCircle, ShieldAlert, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, ExternalLink, PauseCircle, ShieldAlert, XCircle } from "lucide-react";
 
 import { Badge, Button, Card } from "@/components/ui";
 
-import type { ApprovalCard, ChatCard, ConfirmCard, RunStatusCard } from "../cards";
+import { type ApprovalCard, type ChatCard, type ConfirmCard, type RunStatusCard, isPortalPath } from "../cards";
 import { isWaitingForPerson, phaseLabel } from "../runStatus";
 import type { CoworkChat } from "./useCoworkChat";
 import { FormCardView } from "./FormCardView";
@@ -115,12 +115,24 @@ export function CardView({ card, chat, onReview }: {
     case "next_steps":
       return (
         <div data-testid="card-next_steps" data-card="next_steps" className="flex flex-wrap gap-2">
-          {card.options.map((o) => (
-            <Button key={o.id} variant="ghost" className="rounded-full px-3 py-1.5 text-xs"
-              data-testid={`chip-${o.id}`} disabled={chat.busy} onClick={() => chat.pickChip(o.id, o.label)}>
-              {o.label}
-            </Button>
-          ))}
+          {card.options.map((o) =>
+            o.kind === "link" ? (
+              // A Portal page (e.g. the teach session a `teach` turn opened): opened
+              // in the browser, never posted back as a chip turn. A path that is not
+              // a plain Portal path is not drawn at all.
+              isPortalPath(o.id) && (
+                <Button key={o.id} variant="ghost" className="rounded-full px-3 py-1.5 text-xs"
+                  data-testid={`link-${o.id}`} data-kind="link" onClick={() => chat.openLink(o.id)}>
+                  {o.label}<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              )
+            ) : (
+              <Button key={o.id} variant="ghost" className="rounded-full px-3 py-1.5 text-xs"
+                data-testid={`chip-${o.id}`} disabled={chat.busy} onClick={() => chat.pickChip(o.id, o.label)}>
+                {o.label}
+              </Button>
+            ),
+          )}
         </div>
       );
     case "form":

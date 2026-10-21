@@ -26,7 +26,7 @@ import pytest
 from services.runtime.ai.eval import kb_release_check as rc
 from services.runtime.ai.eval import kb_release_check_steps as steps
 
-LOCAL_BASE = "https://agentops.test/api"
+LOCAL_BASE = "https://agentos.test:8443/api"
 REMOTE_BASE = "https://kb.example.com/api"
 
 #: The turn the fixture expects to be refused on policy grounds.

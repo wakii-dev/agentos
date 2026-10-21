@@ -314,22 +314,48 @@ pub fn pinned_origin() -> Option<String> {
 
 /// Where the app listens for bridge processes.
 ///
-/// Inside the per-user temporary directory, which is already private on macOS
-/// (`/var/folders/…`) and is created `0700` here in any case. Deliberately not a
-/// TCP port: a loopback port is reachable by every process *and* every page in
-/// a browser, while a socket in a `0700` directory is reachable by this user.
+/// In the per-user runtime directory: `$XDG_RUNTIME_DIR` when the session has
+/// one (Linux: `/run/user/<uid>`, owner-only and wiped at logout), else the
+/// per-user temporary directory (`$TMPDIR`, private on macOS: `/var/folders/…`),
+/// else `/tmp`. The `cowork-<user>` directory is created `0700` and its owner is
+/// checked before binding (`prepare_socket_dir`), because under a shared `/tmp`
+/// another local user could pre-create it. Deliberately not a TCP port: a
+/// loopback port is reachable by every process *and* every page in a browser,
+/// while a socket in a `0700` directory is reachable by this user.
 #[cfg(unix)]
 pub fn bridge_socket_path() -> PathBuf {
-    let base = std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".to_string());
     let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
+    socket_path_in(
+        &socket_base(
+            std::env::var("XDG_RUNTIME_DIR").ok(),
+            std::env::var("TMPDIR").ok(),
+        ),
+        &user,
+    )
+}
+
+/// The runtime base directory: `XDG_RUNTIME_DIR`, then `TMPDIR`, then `/tmp`.
+///
+/// Only an absolute value counts; a relative or empty variable would put the
+/// socket wherever the process happens to be started.
+#[cfg(unix)]
+fn socket_base(xdg_runtime_dir: Option<String>, tmpdir: Option<String>) -> PathBuf {
+    [xdg_runtime_dir, tmpdir]
+        .into_iter()
+        .flatten()
+        .map(|v| PathBuf::from(v.trim()))
+        .find(|p| p.is_absolute())
+        .unwrap_or_else(|| PathBuf::from("/tmp"))
+}
+
+#[cfg(unix)]
+fn socket_path_in(base: &std::path::Path, user: &str) -> PathBuf {
     let safe_user: String = user
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
         .take(32)
         .collect();
-    PathBuf::from(base)
-        .join(format!("cowork-{safe_user}"))
-        .join("native.sock")
+    base.join(format!("cowork-{safe_user}")).join("native.sock")
 }
 
 #[cfg(not(unix))]
@@ -339,16 +365,40 @@ pub fn bridge_socket_path() -> PathBuf {
     PathBuf::from(r"\\.\pipe\cowork-native")
 }
 
-/// Creates the socket's parent directory with owner-only permissions.
+/// Creates the socket's parent directory with owner-only permissions, and
+/// refuses one this user does not own.
+///
+/// The directory may already exist — under a shared `/tmp` another local user
+/// can create `cowork-<user>` first and then read every frame. So it must be a
+/// real directory (not a symlink) owned by the uid this process writes files
+/// as. That uid is read from a probe file created inside the directory, which
+/// needs no `libc`; creating the probe fails outright in a directory someone
+/// else made private.
 #[cfg(unix)]
 pub fn prepare_socket_dir(path: &std::path::Path) -> Result<(), NativeError> {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     let Some(dir) = path.parent() else {
         return Err(NativeError::Transport("socket_path".into()));
     };
-    std::fs::create_dir_all(dir).map_err(|e| NativeError::Transport(e.kind().to_string()))?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-        .map_err(|e| NativeError::Transport(e.kind().to_string()))?;
+    let io = |e: std::io::Error| NativeError::Transport(e.kind().to_string());
+    std::fs::create_dir_all(dir).map_err(io)?;
+    let meta = std::fs::symlink_metadata(dir).map_err(io)?;
+    if !meta.file_type().is_dir() {
+        return Err(NativeError::Transport("socket_dir_not_a_directory".into()));
+    }
+    let probe = dir.join(format!(".owner-probe-{}", std::process::id()));
+    let _ = std::fs::remove_file(&probe);
+    let probe_uid = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .and_then(|f| f.metadata())
+        .map(|m| m.uid());
+    let _ = std::fs::remove_file(&probe);
+    if probe_uid.map_err(io)? != meta.uid() {
+        return Err(NativeError::Transport("socket_dir_foreign_owner".into()));
+    }
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(io)?;
     Ok(())
 }
 
@@ -583,5 +633,50 @@ mod tests {
         // RED when the directory is created with default permissions: another
         // local user could then connect to the bridge.
         assert_eq!(mode, 0o700, "socket dir must be owner-only");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn the_runtime_dir_wins_over_tmp_and_only_absolute_values_count() {
+        // RED when the base ignores XDG_RUNTIME_DIR (TD-0517).
+        assert_eq!(
+            socket_base(Some("/run/user/501".into()), Some("/var/tmp".into())),
+            PathBuf::from("/run/user/501")
+        );
+        assert_eq!(
+            socket_base(None, Some("/var/folders/x/T/".into())),
+            PathBuf::from("/var/folders/x/T/")
+        );
+        assert_eq!(
+            socket_base(Some("relative".into()), Some("".into())),
+            PathBuf::from("/tmp")
+        );
+        assert_eq!(
+            socket_path_in(std::path::Path::new("/run/user/501"), "an/../na"),
+            PathBuf::from("/run/user/501/cowork-anna/native.sock")
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_socket_dir_that_is_a_symlink_is_refused() {
+        // Someone else's `cowork-<user>` would be a symlink or a foreign-owned
+        // directory; RED when `prepare_socket_dir` follows it blindly.
+        let base = std::env::temp_dir().join(format!("cowork-td0517-{}", std::process::id()));
+        let target = base.join("real");
+        let link = base.join("cowork-someone");
+        std::fs::create_dir_all(&target).unwrap();
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let err = prepare_socket_dir(&link.join("native.sock")).unwrap_err();
+        assert_eq!(err.code(), "native_transport");
+        assert!(
+            err.to_string().contains("socket_dir_not_a_directory"),
+            "{err}"
+        );
+        // A directory this process owns passes, and leaves no probe behind.
+        prepare_socket_dir(&target.join("native.sock")).unwrap();
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

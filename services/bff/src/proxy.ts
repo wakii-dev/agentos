@@ -138,7 +138,14 @@ export function normalizedCorePath(pathWithQuery: string): string | null {
   } catch {
     return null;
   }
-  const collapsed = decoded.replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  // TD-0562: `fetch` gửi path qua bộ phân tích WHATWG, nó GIẢI dot-segment (`.`, `..`,
+  // cả `%2e`) và đọc `\` thành `/` — `/x/%2e%2e/auth/login` tới core là `/auth/login`.
+  // Không client nào của ta gửi dot-segment (trình duyệt đã giải trước), nên một path
+  // còn chứa nó là path đòi một chỗ KHÁC chỗ nó gọi tên ⇒ chặn (fail-closed), không đoán.
+  if (decoded.split(/[/\\]/).some((segment) => segment === '.' || segment === '..')) {
+    return null;
+  }
+  const collapsed = decoded.replace(/[/\\]{2,}|\\/g, '/').replace(/\/+$/, '');
   return collapsed === '' ? '/' : collapsed.toLowerCase();
 }
 

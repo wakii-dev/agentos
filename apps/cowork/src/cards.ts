@@ -185,6 +185,17 @@ export const CHAT_CARD_KINDS = [
 
 export type ChatCardKind = (typeof CHAT_CARD_KINDS)[number];
 
+/**
+ * A `next_steps` option of kind `link` names a Portal PAGE by path
+ * (`/workflows/new/<ts_…>` for a `teach` turn, `/runs`, `/workflows/<id>`).
+ * Only `/seg/seg…` with opaque segments passes — no scheme, no `//host`, no
+ * query — the same rule the host applies before it opens anything
+ * (`ipc_links.rs::portal_url`). Anything else is not drawn as a link.
+ */
+export function isPortalPath(path: string): boolean {
+  return path.length <= 512 && /^(\/[A-Za-z0-9_-]{1,128}){1,8}$/.test(path);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

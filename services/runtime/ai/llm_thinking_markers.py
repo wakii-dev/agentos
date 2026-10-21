@@ -212,6 +212,32 @@ def _unsettled_name_start(text: str) -> int | None:
     return match.start() if any(name.startswith(run) for name in names) else None
 
 
+def _safe_cut(settled: str) -> int:
+    """Where stripping may restart inside ``settled`` (a settled prefix of the turn)
+    without changing the result, or ``0`` for nowhere: no marker may interact across it.
+
+    With no ``<`` in ``settled`` there is no marker to interact with: cut at the end.
+    Otherwise the cut sits right after a PUNCTUATION character that follows the last
+    marker. Neither whitespace (a control token absorbs the whitespace after it, also
+    once a block between them is dropped) nor a word character (a role/channel name
+    ends at a word boundary that a later dropped block could move) is a stable edge.
+    Every block before the cut must be closed, and no harmony analysis block may run
+    to the cut (it ends at the NEXT control token, which may not have arrived yet)."""
+    last_lt = settled.rfind("<")
+    if last_lt < 0:
+        return len(settled)
+    close = settled.find(">", last_lt)
+    if close < 0:
+        return 0
+    cut = next((q for q in range(len(settled), close + 1, -1)
+                if not settled[q - 1].isspace() and not settled[q - 1].isalnum()
+                and settled[q - 1] not in "_>"), 0)
+    if not cut or _first_unclosed_opener(settled[:cut]) is not None:
+        return 0
+    _opener, open_ended = _BLOCKS[2]
+    return cut if all(m.end() < cut for m in open_ended.finditer(settled[:cut])) else 0
+
+
 def _pending_from(text: str) -> int:
     """Index where ``text`` stops being safe to emit, i.e. the start of either
 
@@ -242,7 +268,8 @@ class ThinkingMarkerFilter:
 
     A marker can be split across SSE frames (``"<|chan"`` + ``"nel>"``), so filtering
     each delta on its own would leak the halves. ``feed`` re-derives the clean text from
-    the whole turn so far, emits only the part that is settled
+    the turn since the last safe cut (:func:`_safe_cut`), emits only the part that is
+    settled
     (:func:`_pending_from`), and returns the newly settled suffix; ``flush`` releases
     the rest at end of stream (where an unclosed opener becomes an orphan: tag dropped,
     text kept — same answer the blocking path would give).
@@ -255,22 +282,38 @@ class ThinkingMarkerFilter:
         self._path = path
         self._raw = ""
         self._emitted = ""
+        #: TD-0506: ``_raw[:_base]`` is settled AND ends outside every marker, so it is
+        #: never re-stripped — each delta costs O(unsettled tail), not O(whole turn).
+        self._base = 0
+        self._removed = 0
 
     def feed(self, delta: str) -> str:
         """Absorb one delta; return the newly settled text (possibly empty)."""
         if not delta:
             return ""
         self._raw += delta
-        clean, _removed = _strip(self._raw[:_pending_from(self._raw)], trim=False)
-        return self._take(clean)
+        tail = self._raw[self._base:]
+        settled = _pending_from(tail)
+        clean, removed = _strip(tail[:settled], trim=False)
+        out = self._take(clean)
+        cut = _safe_cut(tail[:settled])
+        if cut:
+            # ``tail[cut:settled]`` holds no ``<`` (see _safe_cut), so it is its own clean
+            # text — already emitted as itself, and the restart re-derives it identically.
+            self._base += cut
+            self._removed += removed
+            self._emitted = tail[cut:settled]
+        return out
 
     def flush(self) -> str:
-        """End of stream: strip the whole turn and release whatever is left."""
-        clean, removed = _strip(self._raw, trim=False)
-        _count(self._path, removed)
+        """End of stream: strip the unsettled rest and release whatever is left."""
+        clean, removed = _strip(self._raw[self._base:], trim=False)
+        _count(self._path, self._removed + removed)
         out = self._take(clean)
         self._raw = ""
         self._emitted = ""
+        self._base = 0
+        self._removed = 0
         return out
 
     def _take(self, clean: str) -> str:

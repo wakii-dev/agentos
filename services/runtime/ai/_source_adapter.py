@@ -12,6 +12,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from ._device_source import (
+    DEVICE_SOURCE_KIND,
+    build_device_skill,
+    device_descriptor_fields,
+    is_device_source,
+)
 from ._intake_build_parts import build_api_skill, build_ingest_skill, build_portal_skill
 
 #: access_method values (analysis ``data_source.access_method``) that mean "log into a web
@@ -26,6 +32,8 @@ def source_descriptor(ds: dict[str, Any]) -> dict[str, Any]:
     """Map an analysis ``data_source`` → the intake source descriptor the SOURCE factories
     consume. The ``kind`` is derived from the analysis ``type``/``access_method``:
 
+      * ``device`` — ``access_method == "device_recording"``: the same login+download,
+        replayed in the person's OWN browser (``_device_source``).
       * ``portal`` — a web-UI/portal login+download (browser recording). Chosen when the
         access_method is portal/web_ui/browser, or the name/description names a portal/web.
       * ``api`` — a REST source (``type == "api"`` and NOT a portal).
@@ -46,13 +54,16 @@ def source_descriptor(ds: dict[str, Any]) -> dict[str, Any]:
         or "portal" in name.lower()
         or "web" in desc.lower()
     )
-    if is_portal:
+    device = device_descriptor_fields(ds) if is_device_source(ds) else {}
+    if device:
+        kind = device["kind"]  # replayed on the person's machine — never a server portal
+    elif is_portal:
         kind = "portal"
     elif type_ == "api":
         kind = "api"
     else:
         kind = "file"
-    descriptor: dict[str, Any] = {"name": name, "kind": kind, "description": desc}
+    descriptor: dict[str, Any] = {**device, "name": name, "kind": kind, "description": desc}
     source_key = ds.get("source_key") or ds.get("key")
     if source_key:
         descriptor["source_key"] = str(source_key)
@@ -77,6 +88,8 @@ def build_source_skill(index: int, descriptor: dict[str, Any]) -> tuple[dict[str
     (which also returns a session) down to ``(spec, node)`` — the session is derivable from
     the definition, so it is not threaded here (same as ``build_from_mapped`` Pass 1)."""
     kind = descriptor.get("kind")
+    if kind == DEVICE_SOURCE_KIND:
+        return build_device_skill(index, descriptor)
     if kind == "portal":
         spec, node, _session = build_portal_skill(index, descriptor)
         return spec, node

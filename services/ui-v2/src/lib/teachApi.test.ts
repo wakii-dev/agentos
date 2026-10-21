@@ -30,4 +30,21 @@ describe("teachErrorMessage", () => {
   it("thân không phải JSON ⇒ dùng câu mặc định", () => {
     expect(teachErrorMessage(new ApiError(500, "Err", "<html>"), "Mặc định")).toBe("Mặc định");
   });
+
+  // TD-0251: FastAPI 422 (`error_handlers.request_validation_handler`) trả `detail` là MẢNG
+  // `{loc, msg, type}` — phải liệt kê trường sai, không rơi về câu chung chung.
+  it("detail dạng mảng validate ⇒ liệt kê `trường: lý do`, bỏ trùng", () => {
+    const message = teachErrorMessage(problem({
+      detail: [
+        { loc: ["body", "title"], msg: "Field required", type: "missing" },
+        { loc: ["body", "owner_worker_id"], msg: "Input should be a valid string", type: "string_type" },
+        { loc: ["body", "title"], msg: "Field required", type: "missing" },
+      ],
+    }), "Mặc định");
+    expect(message).toBe("title: Field required; owner_worker_id: Input should be a valid string");
+  });
+
+  it("detail mảng không có msg ⇒ dùng câu mặc định", () => {
+    expect(teachErrorMessage(problem({ detail: [{ loc: ["body"] }] }), "Mặc định")).toBe("Mặc định");
+  });
 });

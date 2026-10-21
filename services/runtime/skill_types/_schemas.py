@@ -49,7 +49,10 @@ FETCH_RECORDED_CONFIG_SCHEMA: dict = {
     "properties": {
         "access_method": {
             "type": "string",
-            "enum": ["browser_recording", "manual_steps", "rest_api"],
+            # ``device_recording`` = the same taught recording, replayed in the person's
+            # own browser through the Edge Gateway (spec tax-reconciliation-onboarding
+            # R-5) instead of a server-side browser.
+            "enum": ["browser_recording", "device_recording", "manual_steps", "rest_api"],
         },
         "recording_id": {"type": "string"},
         "dynamic_params": {
@@ -57,6 +60,9 @@ FETCH_RECORDED_CONFIG_SCHEMA: dict = {
             "additionalProperties": {"type": "string"},
         },
         "session_phase_end": {"type": "integer", "minimum": 0},
+        # Name of the file a ``device_recording`` step downloads (e.g. ``bang-ke.xlsx``);
+        # its suffix is the reader's format hint (``device_download.py``).
+        "filename": {"type": "string", "minLength": 1, "maxLength": 200},
         "output": {
             "type": "object",
             "properties": {

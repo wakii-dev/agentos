@@ -8,7 +8,10 @@
 #
 #   helm upgrade --install agentos-worker infra/helm/agentos-worker \
 #     -f infra/helm/agentos-worker/values.yaml \
+#     -f infra/helm/agentos-worker/values-local.yaml \
 #     -f infra/helm/agentos-worker/values-perf.yaml
+#   (values-local.yaml is REQUIRED on kind: it carries REDIS_URL / AGENTOS_REDIS_PUBSUB_URL —
+#    the base values.yaml names no Redis endpoint since TD-0358.)
 #
 # Restore real model: redeploy without this file.
 env:

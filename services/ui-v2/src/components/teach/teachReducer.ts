@@ -40,9 +40,13 @@ import type {
   TeachTrialVerdict,
 } from "@/lib/teachApi";
 import {
-  appendDelta, hydratedBuild, hydratedForm, hydratedSamples, hydratedTurns,
+  appendDelta, hydratedBuild, hydratedForm, hydratedSamples, hydratedTrial, hydratedTurns,
   settleAssistantTurn,
 } from "@/components/teach/teachReducerHydrate";
+import {
+  initialTeachDeviceState, isDeviceAction, reduceDevice,
+  type TeachDeviceAction, type TeachDeviceState,
+} from "@/components/teach/teachDeviceReducer";
 
 /** Một lượt hiển thị trong cột hội thoại. `streaming` = đang nhận chữ. */
 export interface TeachTurn extends TeachMessage {
@@ -71,6 +75,13 @@ export interface TeachFormState {
    */
   workerId: string;
 }
+
+/**
+ * Một lần sửa biểu mẫu — dùng CHUNG bởi biểu mẫu dự phòng (wizard bước 4) và bảng
+ * "Kích hoạt" của trang Dạy việc (TD-0583): cả hai ghi qua `FORM_CHANGED`, nên tên,
+ * lịch và nhân viên số phụ trách chọn ở bề mặt này thì bề mặt kia thấy.
+ */
+export type TeachFormPatch = Partial<Omit<TeachFormState, "step">>;
 
 /**
  * Field mà NGƯỜI DÙNG (hoặc một hành động của chính biểu mẫu) đang giữ bản địa
@@ -160,6 +171,8 @@ export interface TeachState {
   build: TeachBuildState;
   /** Kết quả kích hoạt (bước 5) — từ phiên đã kích hoạt hoặc lần vừa bấm. */
   activation: TeachActivation | null;
+  /** Bước làm trên máy: bản ghi đã gắn + phần đang sửa (`teachDeviceReducer`). */
+  device: TeachDeviceState;
 }
 
 const initialFormState: TeachFormState = {
@@ -202,6 +215,7 @@ export const initialTeachState: TeachState = {
   stepPinned: false,
   build: initialBuildState,
   activation: null,
+  device: initialTeachDeviceState,
 };
 
 export type TeachAction =
@@ -228,7 +242,7 @@ export type TeachAction =
   | { type: "ERROR_CLEARED" }
   // ── Biểu mẫu dự phòng (wizard) — cùng một writer, không state song song ──
   /** Người dùng sửa một field biểu mẫu (tên / lịch / nhân viên số phụ trách). */
-  | { type: "FORM_CHANGED"; patch: Partial<Omit<TeachFormState, "step">> }
+  | { type: "FORM_CHANGED"; patch: TeachFormPatch }
   | { type: "STEP_CHANGED"; step: WizardStep }
   /** Người dùng sửa cách tính các cột ở bước 3. */
   | { type: "COLUMNS_CHANGED"; columns: DescribeColumn[] }
@@ -239,13 +253,20 @@ export type TeachAction =
   | { type: "BUILD_DONE"; built: DeriveResponse }
   | { type: "BUILD_CLEARED" }
   | { type: "FULL_VALIDATE_CHANGED"; status: FullValidateStatus | undefined }
-  | { type: "ACTIVATED"; activation: TeachActivation };
+  | { type: "ACTIVATED"; activation: TeachActivation }
+  // ── Bước làm trên máy — vẫn cùng một writer, chỉ tách hàm thuần ra file riêng ──
+  | TeachDeviceAction;
 
 
 /**
  * Writer DUY NHẤT của state phiên dạy. Thuần: cùng (state, action) ⇒ cùng kết quả.
  */
 export function teachReducer(state: TeachState, action: TeachAction): TeachState {
+  if (isDeviceAction(action)) {
+    const { device, draftChanged } = reduceDevice(state.device, action);
+    // Gắn bản ghi / sửa tham số là bản nháp đổi ⇒ chạy thử cũ hết hiệu lực (như DRAFT_CHANGED).
+    return { ...state, device, trialStale: draftChanged ? state.trial !== null : state.trialStale };
+  }
   switch (action.type) {
     case "SESSION_CREATED":
       return { ...state, sessionId: action.sessionId, error: null };
@@ -261,9 +282,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         : serverTurns.length > 0 || state.turns.length === 0
           ? serverTurns
           : state.turns;
-      const trial = draft.trial_results?.length
-        ? state.trial ?? { results: draft.trial_results }
-        : state.trial;
+      const trial = hydratedTrial(draft, state.trial);
       return {
         ...state,
         sessionId: draft.session_id ?? state.sessionId,

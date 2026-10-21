@@ -43,7 +43,7 @@ from .auth import Principal
 DONE_FIELDS = (
     "reply", "verdict", "tier", "intent", "scope", "scope_options", "citations",
     "contact", "turn_id", "conversation_id", "message_id", "standalone_question",
-    "clarify_options",
+    "clarify_options", "cards",
 )
 
 #: The value each ``done`` field takes when the producer did not fill it — the
@@ -58,6 +58,10 @@ DONE_DEFAULTS: dict[str, Any] = {
     "scope_options": (), "citations": (), "contact": "", "turn_id": None,
     "conversation_id": None, "message_id": None, "standalone_question": None,
     "clarify_options": (),
+    # Spec tax-reconciliation-onboarding R-1: validated ``chat_card`` union items
+    # for a turn the Intent Gateway answered (confirm / run_status / clarify /
+    # next_steps / held). A KB answer carries none.
+    "cards": (),
 }
 
 

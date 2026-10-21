@@ -14,9 +14,9 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket
 
 from .auth import Principal, require_permission
-from .config import DEV_AUTH, settings, self_pod_addr
+from .config import settings, self_pod_addr
 from ._recording_shared import (RecordingStartBody, ensure_reused_session_alive,
-                                ensure_skill_row as _ensure_skill_row, ws_authenticate)
+                                ensure_skill_row as _ensure_skill_row)
 from ._owner_proxy import is_proxied
 from ._recording_owner_control import (maybe_proxy_control_to_owner as _maybe_proxy_control_to_owner)
 from ._ws_ticket import resolve_ws_principal
@@ -122,7 +122,6 @@ async def recording_start(
     allow_provisional: bool = Depends(_legacy_recording_scope),
 ) -> dict:
     """Start a browser recording session for a skill."""
-    from .auth import make_dev_token
     from ..runtime.browser_session import BrowserSession, BrowserNavigationError
     from ..runtime.recording_engine import BrowserRecorder
 
@@ -467,13 +466,11 @@ async def recording_start(
                 "recording_live set_routing failed (rec=%s)", recording_id, exc_info=True
             )
 
-    token = make_dev_token(p.username) if DEV_AUTH else None
     # Base-RELATIVE route (no "/api" prefix, no host): the FE derives the host/scheme
     # from its runtime-configured WS base (lib/runtimeConfig.buildWsUrl) so a multi-pod /
-    # split-domain deploy connects to the right service instead of location.host.
+    # split-domain deploy connects to the right service instead of location.host. No
+    # credential here: the FE mints a scoped ``stream-ticket`` (TD-0148).
     ws_url = f"/skills/{skill_id}/recordings/{recording_id}/stream"
-    if token:
-        ws_url += f"?token={token}"
 
     store.audit(
         event_type="recording.started",
@@ -619,7 +616,6 @@ async def recording_stream_ws(
     skill_id: str,
     recording_id: str,
     ws: WebSocket,
-    token: str | None = Query(None),
     ticket: str | None = Query(None),
     proxied: str | None = Query(None, alias="_proxied"),
     allow_provisional: bool = Depends(_legacy_recording_scope),
@@ -629,10 +625,9 @@ async def recording_stream_ws(
     ``_proxied`` (owner-pod WS routing): set to ``1`` by a non-owning replica that
     has already reverse-proxied this connection to the owner (loop guard) — the owner
     pod must NOT proxy again on its own local miss."""
-    # TD-0148 (additive): prefer a scoped ``?ticket=`` (stateless, owner-proxy-safe) else the legacy ``?token=`` JWT — same authorize() gate + close codes after.
+    # TD-0148: the scoped ``?ticket=`` (stateless, owner-proxy-safe) is the ONLY credential; no JWT in a WS URL.
     try:
-        principal = resolve_ws_principal(ticket=ticket, token=token,
-            scope=f"rec:{skill_id}:{recording_id}", jwt_authenticate=ws_authenticate)
+        principal = resolve_ws_principal(ticket=ticket, scope=f"rec:{skill_id}:{recording_id}")
         from .authz_evaluator import authorize
         if not authorize(principal, "recording.manage").allow:
             raise PermissionError("forbidden")
@@ -700,7 +695,7 @@ async def recording_stream_ws(
                     prefix = "/v2/setup/workers" if allow_provisional is True else "/skills"
                     path = f"{prefix}/{skill_id}/recordings/{recording_id}/stream"
                     try:
-                        await proxy_ws_to_owner(ws, owner, path=path, token=token, ticket=ticket)
+                        await proxy_ws_to_owner(ws, owner, path=path, ticket=ticket)
                         return
                     except OwnerUnreachable:
                         # Owner gone/wedged → cannot resume (context bound to it). GC

@@ -12,13 +12,15 @@ job to whichever pod reads first, and only the pod holding that machine's socket
 can actually deliver it (ADR-0066 §4, alternative A8). Leasing by device id keeps
 delivery and ownership the same decision.
 
-Status transitions this module allows — nothing else writes `edge_jobs.status`:
+Status transitions — this module and `jobs_transitions` are the only writers of
+`edge_jobs.status` (the server-decided ones live there, TD-0604):
 
     queued ──lease_next──> leased ──report──> running ──report──> succeeded
       ^                      │                   │                failed
       │                      └───────────────────┴──────────────> degraded
       └──────────requeue─────────────────────────────────────────────┘
                                                  cancel_for_device ─> degraded
+    any live status ──settle_for_run (run ended)──> cancelled
 """
 from __future__ import annotations
 
@@ -258,14 +260,19 @@ def lease_next(
         # Defence in depth: the gateway should already have closed this socket.
         return None
 
+    scope = ("tenant_id = ? AND status = 'queued' "
+             "AND (device_id = ? OR (device_id IS NULL AND user_scope = ?))")
+    scope_params = (device["tenant_id"], device_id, device["user_sub"])
+    # I-2: a job whose run has ended is settled here, in the lease transaction,
+    # so it is never delivered and cannot occupy the bounded scan below.
+    settle_ended(store, connection, scope_sql=scope, params=scope_params)
     candidates = store._fetchall(
         connection,
         f"SELECT {_JOB_COLUMNS} FROM edge_jobs "
-        "WHERE tenant_id = ? AND status = 'queued' AND timeout_at > NOW() "
-        "  AND (device_id = ? OR (device_id IS NULL AND user_scope = ?)) "
+        f"WHERE {scope} AND timeout_at > NOW() AND {live_run_sql()} "
         "ORDER BY created_at "
         "LIMIT ? FOR UPDATE SKIP LOCKED",
-        (device["tenant_id"], device_id, device["user_sub"], _LEASE_SCAN_LIMIT),
+        (*scope_params, _LEASE_SCAN_LIMIT),
     )
     for record in candidates:
         job = dict(record)
@@ -393,91 +400,20 @@ def report(
     return get_job(store, connection, job_id=job_id)
 
 
-def requeue(
-    store: Any, connection: Any, *, job_id: str, tenant_id: str,
-    user_scope: str | None = None,
-) -> dict:
-    """Put a resolvable, degraded job back in the outbox.
-
-    This is the one transition back to `queued`, and it is how O-4 ends: the
-    person logs in to the portal that was asking for an OTP and says "carry on".
-    The pin to the previous machine is cleared, so linking a replacement laptop
-    is also a valid resolution.
-
-    The ceiling is `timeout_at`, the deadline the job was created with — past it
-    there is nothing to resume, so the row stays degraded. There is deliberately
-    no second "retry count" knob: one bound that the contract already carries
-    cannot drift from the bound the gateway enforces.
-    """
-    job = get_job(store, connection, job_id=job_id, tenant_id=tenant_id)
-    if user_scope is not None and job["user_scope"] != user_scope:
-        raise DeviceJobError("Việc này không thuộc về bạn.", reason="not_found")
-    if job["status"] != "degraded":
-        raise DeviceJobError(
-            f"Chỉ việc đang chờ mới chạy lại được (hiện: {job['status']}).",
-            reason="conflict")
-    reason = job.get("degrade_reason") or ""
-    if reason not in RESOLVABLE_DEGRADE_REASONS:
-        raise DeviceJobError(
-            f"Lý do chờ {reason!r} không thể tự chạy lại.", reason="conflict")
-    updated = store._exec(
-        connection,
-        "UPDATE edge_jobs SET status = 'queued', device_id = NULL, "
-        "lease_id = NULL, lease_pod = NULL, degrade_reason = NULL, "
-        "error = NULL, finished_at = NULL, dispatch_seq = NULL, acked_at = NULL, "
-        # Frame seqs are per machine: the next holder starts its own numbering.
-        "seq_last = 0 "
-        "WHERE job_id = ? AND status = 'degraded' AND timeout_at > NOW()",
-        (job_id,),
-    )
-    if not getattr(updated, "rowcount", 0):
-        raise DeviceJobError(
-            "Việc này đã quá hạn chờ, không chạy lại được.", reason="conflict")
-    logger.info("edge job requeued id=%s (was %s)", job_id, reason)
-    return get_job(store, connection, job_id=job_id, tenant_id=tenant_id)
-
-
-def cancel_for_device(
-    store: Any, connection: Any, *, device_id: str, tenant_id: str,
-    reason: str = DEGRADE_DEVICE_REVOKED,
-) -> int:
-    """Stop delivering this machine's undelivered work. Returns how many rows.
-
-    `degraded`, not `cancelled`: ADR-0066 §5 keeps work that was waiting on a
-    machine resolvable by a person (link another laptop, then `requeue`) instead
-    of silently ending a shift. Anything already terminal is untouched, and work
-    that was merely *scoped* to the person — not pinned to this machine — stays
-    queued so their other laptop can still pick it up.
-    """
-    cursor = store._exec(
-        connection,
-        "UPDATE edge_jobs SET status = 'degraded', degrade_reason = ?, "
-        "finished_at = NOW() "
-        "WHERE tenant_id = ? AND device_id = ? "
-        "  AND status IN ('queued', 'leased', 'running')",
-        (reason, tenant_id, device_id),
-    )
-    return int(getattr(cursor, "rowcount", 0) or 0)
-
-
-def expire_overdue(store: Any, connection: Any, *, tenant_id: str) -> int:
-    """Degrade jobs past their deadline. Returns how many.
-
-    Kept here beside the other transitions so "what happens at `timeout_at`" has
-    one answer; the caller decides when to sweep.
-    """
-    cursor = store._exec(
-        connection,
-        "UPDATE edge_jobs SET status = 'degraded', degrade_reason = ?, "
-        "finished_at = NOW() "
-        "WHERE tenant_id = ? AND timeout_at <= NOW() "
-        "  AND status IN ('queued', 'leased', 'running')",
-        (DEGRADE_TIMEOUT, tenant_id),
-    )
-    return int(getattr(cursor, "rowcount", 0) or 0)
-
+# Re-exported so callers keep one import (`jobs_module.requeue`). Imported last:
+# `jobs_transitions` reads this module's constants and `get_job`.
+from .jobs_transitions import (  # noqa: E402
+    RUN_ENDED_STATUSES, cancel_for_device, expire_overdue, job_lifecycle,
+    live_run_sql, requeue, run_has_ended, settle_ended, settle_for_run,
+)
 
 __all__ = [
+    "RUN_ENDED_STATUSES",
+    "job_lifecycle",
+    "live_run_sql",
+    "run_has_ended",
+    "settle_ended",
+    "settle_for_run",
     "DEGRADE_APPROVAL_TIMEOUT",
     "DEGRADE_DEVICE_REVOKED",
     "DEGRADE_GRANT_MISS",

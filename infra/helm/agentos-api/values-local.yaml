@@ -65,6 +65,8 @@ env:
   # plain `redis` Deployment from infra/k8s/local/redis.yaml, so the HA
   # addresses would resolve to nothing and mode=redis would fail loud at boot.)
   AGENTOS_SSE_BUS_MODE: "auto"
+  # Kind endpoints moved here from values.yaml (TD-0358): the base chart names none.
+  REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
   AGENTOS_REDIS_PUBSUB_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
   # CORS + the OIDC redirect target: this cluster is reached on the ingress
   # hostPort 8443, so the origin carries the port (v2 is the one on :443).
@@ -116,11 +118,10 @@ env:
   # ── LLM tiers → self-hosted open-weight models (ADR-0057) ──────────────────
   # Endpoint = FPT Cloud AI Marketplace (B 2026-10-15), reached over the public
   # internet via the networkPolicy.extraEgress rule at the bottom of this file.
-  # NOTE (TD-0421, no longer a blocker here): infra/kind/host-ollama.yaml — the
-  # selector-less Service that reaches a developer's local ollama — still hardcodes
-  # `namespace: ho-agentops` (v2), so its DNS name does not resolve on this cluster.
-  # That only matters if you point a tier back at host-ollama; while the tiers below
-  # name mkp-api.fptcloud.com, nothing in this overlay depends on it.
+  # NOTE: infra/kind/host-ollama.yaml (the selector-less Service that reaches a
+  # developer's local ollama) lives in `namespace: agentos` (TD-0455), i.e.
+  # http://host-ollama.agentos.svc.cluster.local:11434/v1 — only relevant if you point
+  # a tier back at local ollama; the tiers below name mkp-api.fptcloud.com.
   LLM_PROVIDER_LIGHT: "openai_compat"
   LLM_BASE_URL_LIGHT: "https://mkp-api.fptcloud.com/v1"
   LLM_MODEL_LIGHT: "gemma-4-26B-A4B-it"

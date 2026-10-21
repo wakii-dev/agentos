@@ -18,15 +18,28 @@ import {
   isRecordingStarted,
   readRecordingSession,
 } from "../machine";
+import { type RecordRequest, describeRecordFor, recordingOwner } from "../recordRequest";
 
 export type RecordingFeedback = {
   readonly setBusy: (busy: boolean) => void;
   readonly setError: (error: string) => void;
   readonly setNote: (note: string) => void;
+  /** A teach step's request (R-4): prefills the card; the save is filed under it. */
+  readonly request?: RecordRequest | null;
+  /** Called once the requested recording is saved, so the request is cleared. */
+  readonly onRequestDone?: () => void;
 };
 
-export function useRecording({ setBusy, setError, setNote }: RecordingFeedback) {
+export function useRecording({ setBusy, setError, setNote, request = null, onRequestDone }: RecordingFeedback) {
   const [startUrl, setStartUrl] = useState("");
+  // The request this capture answers, fixed when recording STARTS: a second link
+  // arriving mid-recording must not re-file steps recorded for the first step.
+  const [target, setTarget] = useState<RecordRequest | null>(null);
+
+  // A new request prefills the start address; it never starts a recording.
+  useEffect(() => {
+    if (request) setStartUrl(request.start_url ?? "");
+  }, [request]);
   const [recording, setRecording] = useState(false);
   // Separate from `busy`: only the start waits on Chrome, and the button says so.
   const [starting, setStarting] = useState(false);
@@ -68,6 +81,7 @@ export function useRecording({ setBusy, setError, setNote }: RecordingFeedback) 
           throw new Error("Chưa bắt đầu ghi được trên Chrome. Thử lại sau giây lát.");
         }
         setSession(readRecordingSession(payload, startUrl));
+        setTarget(request);
         setRecording(true);
         setNote(describeRecordStart(payload, startUrl));
       })
@@ -94,16 +108,19 @@ export function useRecording({ setBusy, setError, setNote }: RecordingFeedback) 
         // the steps only exist on this machine, so a note that sent them
         // elsewhere would quietly lose the recording they just made.
         const owner = session ?? readRecordingSession(null, startUrl);
-        const saved = (await recordSave({
-          steps,
-          sourceKey: owner.source,
-          teamSessionId: owner.session,
-          name: `Ghi trên máy — ${owner.source}`,
-        })) as { recording_id?: string; version?: number };
+        const saved = (await recordSave({ steps, ...recordingOwner(target, owner) })) as {
+          recording_id?: string;
+          version?: number;
+        };
         setSession(null);
-        const savedNote =
-          `Đã ghi ${steps.length} bước và lưu thành bản ghi ${saved.recording_id ?? ""}`.trim() +
-          ". Mở Recording studio trên Portal để gắn vào một kỹ năng.";
+        const savedAs = `Đã ghi ${steps.length} bước và lưu thành bản ghi ${saved.recording_id ?? ""}`.trim();
+        const savedNote = target
+          ? `${describeRecordFor(target)}. ${savedAs}. Quay lại Portal để xem bước đã có bản ghi.`
+          : `${savedAs}. Mở Recording studio trên Portal để gắn vào một kỹ năng.`;
+        if (target) {
+          setTarget(null);
+          onRequestDone?.();
+        }
         // Chrome cut the session (cancel / tab closed) but the host kept the
         // steps: say why it ended before "Dừng ghi", then that they are saved.
         const early = describeRecordEndedEarly(answer.notice, steps.length);

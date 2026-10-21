@@ -181,6 +181,46 @@ def test_a_request_on_an_effectful_label_routes():
     assert decision.decision == "route"
 
 
+def test_a_progress_question_on_a_run_twin_routes_to_the_status_twin():
+    """RED when ``decide`` loses ``_mood_label``: "xong chưa" sits between a workflow
+    and its status twin (inside the margin) and the decision tier picked the RUN
+    (intent golden over the ingress, 2026-10-20 — a false run on a question)."""
+    top = [_c("workflow:wf_tax", 0.93), _c("status:wf_tax", 0.925)]
+    decision = router.decide(top, S, question="doi soat thue xong chua")
+    assert (decision.decision, decision.label, decision.reason) == (
+        "route", "status:wf_tax", "mood_resolved")
+    bare = router.decide([_c("status", 0.93), _c("kb:default", 0.70)], S,
+                         question="việc em nhờ chạy tới đâu rồi")
+    assert bare.label == "status"
+
+
+def test_a_request_to_teach_routes_to_teach_even_near_a_workflow():
+    """RED when a teach request is left to the decision tier, which read
+    "dạy em quy trình …" as "teach me how" (KB) 6/11 times."""
+    top = [_c("workflow:wf_recon", 0.92), _c("status:wf_recon", 0.915),
+           _c("kb:default", 0.90)]
+    decision = router.decide(top, S, question="dạy em quy trình đối soát công nợ nhé")
+    assert (decision.decision, decision.label) == ("route", "teach")
+
+
+def test_mood_never_turns_a_question_into_a_run_or_a_teach():
+    """The mood rule only produces read-only labels, and a real question is not a
+    teach request."""
+    top = [_c("workflow:wf_recon", 0.95), _c("kb:default", 0.70)]
+    asked = router.decide(top, S, question="quy trình đối soát thuế làm thế nào")
+    assert asked.reason == "mood_conflict"
+    status_noun = router.decide(top, S, question="tiến độ mấy việc tự động hôm nay sao rồi")
+    assert status_noun.label == "status:wf_recon"
+
+
+def test_what_questions_read_as_questions_wherever_the_object_sits():
+    from services.runtime.ai.kb_answer_router import asks_for_information
+
+    assert asks_for_information("đối soát sao kê gồm những bước gì")
+    assert asks_for_information("cần quyền gì trên cổng hoá đơn")
+    assert not asks_for_information("chạy đối soát giúp em nhé")
+
+
 def test_no_candidate_falls_back():
     decision = router.decide([], S)
     assert (decision.decision, decision.label) == ("fallback", "kb:default")
@@ -247,3 +287,10 @@ def _int_reader(store):
         except ValueError:
             return default
     return read
+
+
+def test_the_done_yet_frame_reads_as_a_progress_question():
+    from services.runtime.intent.mood import asks_status
+
+    assert asks_status("bảng tổng hợp đã gửi nhân sự chưa em")
+    assert not asks_status("đối soát hoá đơn cho cửa hàng giúp em")

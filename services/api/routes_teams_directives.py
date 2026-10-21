@@ -19,6 +19,7 @@ from .error_models import ValidationIssue
 from .errors import canonical_errors, workflow_problem
 from .config import llm_mock_enabled
 from ._teams_decompose import approve_team_directive, handle_decompose
+from ._teams_directive_commit import commit_directive_graph
 from ._teams_helpers import (
     check_tenant_limit,
     _get_tenant_id,
@@ -200,25 +201,6 @@ def _diff_paths(diff: dict) -> list[str]:
             *[c["path"] for c in diff.get("changed", [])]]
 
 
-def _sync_config_drafts(after_graph: dict, sess: dict, store, session_id: str) -> None:
-    """Project approved node configuration back to proposal cards."""
-    proposal = sess.get("team_proposal")
-    if not proposal or not proposal.get("skills"):
-        return
-    node_cfg = {
-        node.get("id"): (node.get("data") or {}).get("config", {})
-        for node in after_graph.get("nodes", [])
-    }
-    changed = False
-    for skill in proposal["skills"]:
-        config = node_cfg.get(skill.get("id"))
-        if config is not None and skill.get("config_draft") != config:
-            skill["config_draft"] = config
-            changed = True
-    if changed:
-        store.update(session_id, team_proposal=proposal)
-
-
 # ── POST /{session_id}/directive/approve ────────────────────────────────────
 
 class ApproveBody(BaseModel):
@@ -282,16 +264,9 @@ async def approve_directive(session_id: str, body: ApproveBody, p: Principal = D
             resource_id=session_id, field="graph", errors=issues,
         )
 
+    # TD-0168: graph + config_draft sync + trial invalidation in ONE mutate_draft.
+    commit_directive_graph(store, session_id, tenant_id, after_graph, action="directive_approve")
     history.approve(session_id, directive_id)
-    # R-11/R-13: a graph change invalidates the persisted trial verdict — the publish
-    # gate must never accept a green earned by the PRE-edit team (stale-green hole).
-    store.update(session_id, current_graph=after_graph, trial_status={})
-
-    # Keep the proposal cards in sync with the graph the directive just changed:
-    # the Đề xuất view reads team_proposal.skills[].config_draft, while directives
-    # mutate current_graph node config. Without this, an approved config change
-    # (e.g. An Tuấn → loop over 3 entity tokens) would not show on the skill card.
-    _sync_config_drafts(after_graph, sess, store, session_id)
 
     _record_audit(tenant_id, session_id, p, "approve", "orchestrate", after_state={"directive_id": directive_id})
 
@@ -404,9 +379,8 @@ async def undo_directive(session_id: str, body: UndoBody, p: Principal = Depends
     except ValueError as e:
         raise HTTPException(400, str(e))
 
-    # R-11/R-13: undo CHANGES the executable graph too — any persisted trial verdict
-    # belonged to the pre-undo team, so the publish gate must not reuse it.
-    store.update(session_id, current_graph=previous_graph, trial_status={})
+    # TD-0168: undo changes the executable graph too → same write door (trial invalidated).
+    commit_directive_graph(store, session_id, tenant_id, previous_graph, action="directive_undo")
     _record_audit(tenant_id, session_id, p, "undo", "orchestrate")
 
     return {"ok": True, "data": {"reverted": True, "current_graph": previous_graph}}

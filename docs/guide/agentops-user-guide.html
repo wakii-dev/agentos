@@ -119,6 +119,8 @@
     <li><a href="#s5">Chạy &amp; theo dõi</a>
       <ul><li><a href="#s5-runs">Runs</a></li><li><a href="#s5-detail">Run detail</a></li><li><a href="#s5-approvals">Phê duyệt</a></li><li><a href="#s5-inbox">Hộp thư công việc</a></li></ul></li>
     <li><a href="#s6">Agents</a></li>
+    <li><a href="#s6b">Digital workers &amp; devices (v3)</a>
+      <ul><li><a href="#s6b-workforce">Digital workers</a></li><li><a href="#s6b-devices">Devices</a></li></ul></li>
     <li><a href="#s7">Quản trị (Admin)</a>
       <ul><li><a href="#s7-tenants">Tenants</a></li><li><a href="#s7-domains">Domains &amp; governance</a></li><li><a href="#s7-depts">Departments</a></li><li><a href="#s7-rbac">RBAC matrix</a></li><li><a href="#s7-flags">Feature flags</a></li><li><a href="#s7-agents">Agents</a></li><li><a href="#s7-users">Users / Runners / Policies</a></li></ul></li>
     <li><a href="#s8">RBAC &amp; multi-tenant</a>
@@ -222,6 +224,15 @@
 <p>Sau phase phân tích, hệ thống <strong>tự phát hiện domain</strong> (ví dụ một tài liệu hợp đồng → <code>legal</code>) dựa trên từ khóa (DB-backed). Nếu phát hiện sai hoặc bạn muốn ép domain khác, dùng <strong>bộ chọn override domain</strong>: danh sách domain lấy từ Domain SoT (<code>GET /domains</code>). Lựa chọn được lưu server-side để bước activate ưu tiên domain bạn chọn.</p>
 <blockquote>Domain quyết định <em>chính sách che PII (redaction)</em> và <em>hồ sơ NIST</em> áp cho run — nên chọn đúng domain rất quan trọng về tuân thủ.</blockquote>
 
+<h3 id="s3-device-steps">Teach by chat · Steps on your machine &amp; file rules (<code>/workflows/new/:sessionId</code>)</h3>
+<p>When the work you describe opens a website on your own machine, logs in (captcha included) and downloads a file, the draft shows a <strong>Steps on your machine</strong> panel. Record each website once in the Cowork app; steps that differ only by one value (e.g. a code) reuse the same recording.</p>
+<ol>
+  <li><strong>Record on Cowork</strong> (<em>Ghi trên Cowork</em>): click <em>Mở Cowork để ghi</em>, or <em>Copy mã</em> and paste the code into Cowork. Cowork opens a new tab — work as usual, then press <em>Dừng</em>. The step then shows <em>Đã ghi: N bước</em> (N recorded actions).</li>
+  <li><strong>Reuse a recording</strong>: pick another step's recording under <em>Dùng lại bản ghi có sẵn</em> and click <em>Dùng cho bước này</em>.</li>
+  <li><strong>Fixed parameters</strong>: edit a value (or add one) and click <em>Lưu tham số</em>; every run of that step uses it.</li>
+</ol>
+<p>The <strong>File rules</strong> panel (<em>Quy tắc xử lý file</em>) lists, in plain Vietnamese, the filter / normalise / merge / reconcile rules the workflow applies on every run. It is read-only; change a rule by saying so in the chat. Attaching a recording or saving parameters changes the draft — run the trial again before activating. Passwords and captchas are never stored; at run time Cowork waits for you to log in.</p>
+
 <!-- ════════════════════ 4. TEMPLATES ════════════════════ -->
 <h2 id="s4">Templates / Công việc (<code>/templates</code>)</h2>
 <div class="who"><b>Ai dùng được</b> · Mọi người dùng xem được; chạy/clone tùy theo workflow &amp; quyền của bạn. Sửa/publish template thuộc nhóm builder: <span class="role">workflow.publish</span> <span class="role">builder.finance</span> <span class="role">builder.tax</span> <span class="role admin">platform.admin</span>.</div>
@@ -269,6 +280,33 @@
 <h3>Đề xuất &amp; duyệt agent-type (<code>/agent-type-proposals</code>)</h3>
 <p>Khi cần một <em>kiểu agent</em> mới chưa có, người được phép <strong>đề xuất agent-type</strong>; người duyệt (approver/admin) xem xét và <strong>chấp nhận/từ chối</strong>. Agent-type đã duyệt mới được dùng để tuyển vào team ở phase <code>propose</code>.</p>
 <p class="tag">Danh sách đề xuất hiển thị cho hợp của nhóm đề xuất ∪ nhóm duyệt (permission <code>agent_type.list</code>).</p>
+
+<!-- ════════════════════ 6b. DIGITAL WORKERS & DEVICES (v3) ════════════════════ -->
+<h2 id="s6b">Digital workers &amp; devices (v3)</h2>
+<p>Portal v3 menu items <b>Nhân viên số</b> (Digital workers, <code>/workforce</code>) and <b>Thiết bị</b> (Devices, <code>/devices</code>). Labels below are the on-screen Vietnamese labels with an English gloss.</p>
+
+<h3 id="s6b-workforce">Digital workers (<code>/workforce</code>)</h3>
+<div class="who"><b>Who can use it</b> · see the menu: <code>workers.read</code>. Share wider than "only me": <code>workers.publish</code>.</div>
+<p>A digital worker holds a job role in the real org tree, owns some workflows and uses skills to do the work.</p>
+<ul class="steps">
+  <li><b>Find one</b> — type in <b>Tìm nhân viên số</b> (search); narrow with <b>Phạm vi chia sẻ</b> (sharing scope) and <b>Trạng thái</b> (status); click a card to open the profile.</li>
+  <li><b>Org chart</b> — <b>Sơ đồ tổ chức</b> shows Division → Department → Unit → Job role → Digital worker; click a job role to list its workers.</li>
+  <li><b>Create</b> — <b>Tạo nhân viên số</b>: a name (e.g. "An Kế"); unit and job role may stay empty; sharing scope (default: only you); where it works (platform server or the user's linked machine); optional manager login (e.g. <code>finance.head</code>), who can also edit it.</li>
+  <li><b>Profile</b> — info (job role, unit, delegation level, scope, place of work, owner, manager, dates), shifts in the last 30 days, owned workflows and skills.</li>
+  <li><b>Members</b> (<b>Người được giao</b>) — assign a person or unit with a role: <b>Quản lý</b> (manager: edits the profile and members), <b>Người dùng</b> (user: runs its workflows), <b>Người duyệt</b> (approver: receives approval tickets). Revoking keeps the record (soft delete).</li>
+  <li><b>Lifecycle</b> — <b>Chuyển người sở hữu</b> (transfer owner by login, e.g. <code>finance.lead</code>); <b>Lưu trữ nhân viên số</b> (archive): it stops taking new work and leaves the active list; nothing is deleted, and the optional reason goes to the audit trail.</li>
+</ul>
+
+<h3 id="s6b-devices">Devices (<code>/devices</code>)</h3>
+<div class="who"><b>Who can use it</b> · every signed-in user links their own machine (<code>devices.link</code>, self-service). Seeing every machine of the unit: <code>devices.manage</code>.</div>
+<p>Some steps must run on your own machine (your browser on a web portal, files in a granted folder). You link that machine through the <b>Cowork</b> app so a digital worker can do those steps for you.</p>
+<ul class="steps">
+  <li><b>Link a machine</b> — <b>Liên kết máy mới</b>: a machine name, then what it may do (nothing selected = the default: record web actions and replay web actions); <b>Phát link liên kết</b> issues a link — open it <b>on that machine</b> and Cowork finishes the pairing.</li>
+  <li><b>Read the list</b> — status (<b>Chờ liên kết</b> pending · <b>Đang dùng</b> active · <b>Đã thu hồi</b> revoked · <b>Hết hiệu lực</b> expired), connected or not (computed by the server from the last time it was seen), OS, owner, linked and last-seen time, allowed actions. Filter by status; tick <b>Hiện cả máy đã thu hồi</b> to include revoked machines.</li>
+  <li><b>Grant folders</b> — <b>Cấp quyền thư mục</b> (active machines only): each folder read-only or read-write, plus a reason. The list <b>replaces</b> everything the machine had; leaving it empty withdraws all. A connected machine keeps the old policy until it reconnects.</li>
+  <li><b>Revoke</b> — <b>Thu hồi</b> with a reason: the machine is cut off and <b>all its pending jobs are cancelled</b>. It cannot be reopened; link it again as a new machine.</li>
+  <li><b>Unlink from Cowork</b> — <b>Huỷ liên kết</b> in the Cowork app now also revokes the machine on the platform, closes its connection and clears unfinished local work. If the platform returns an error, nothing changes locally and the error is shown.</li>
+</ul>
 
 <!-- ════════════════════ 7. QUẢN TRỊ ════════════════════ -->
 <h2 id="s7">Quản trị (Admin) <span class="pill admin">platform.admin</span></h2>

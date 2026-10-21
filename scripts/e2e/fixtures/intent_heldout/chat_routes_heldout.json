@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "author": "independent-subagent-heldout",
+  "written_blind": true,
+  "description": "Held-out intent routing set, written without seeing the router, its examples, or the main golden.",
+  "workflows": [
+    {
+      "id": "wf_tong_hop_cong_no_ncc",
+      "name": "Tổng hợp công nợ nhà cung cấp",
+      "description": "Gom số dư phải trả theo từng nhà cung cấp, phân tuổi nợ và xuất báo cáo công nợ cuối kỳ."
+    },
+    {
+      "id": "wf_doi_chieu_ton_kho",
+      "name": "Đối chiếu tồn kho cửa hàng",
+      "description": "So khớp số tồn thực tế kiểm đếm tại cửa hàng với số tồn trên hệ thống và liệt kê chênh lệch."
+    },
+    {
+      "id": "wf_lap_bang_luong",
+      "name": "Lập bảng lương tháng",
+      "description": "Tính lương, phụ cấp, khấu trừ từ bảng chấm công và xuất bảng lương tháng để trình duyệt."
+    }
+  ],
+  "labels": [
+    "kb",
+    "teach",
+    "status",
+    "status:<id>",
+    "workflow:<id>"
+  ],
+  "items": [
+    {
+      "id": "ho-001",
+      "text": "Quy trình đối chiếu tồn kho cửa hàng gồm mấy bước vậy em?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-002",
+      "text": "Chạy tổng hợp công nợ nhà cung cấp giúp em nhé.",
+      "expected": "workflow:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-003",
+      "text": "Công nợ nhà cung cấp chạy xong chưa em?",
+      "expected": "status:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-004",
+      "text": "Mấy việc em giao chạy xong hết chưa?",
+      "expected": "status"
+    },
+    {
+      "id": "ho-005",
+      "text": "Em muốn dạy Tím một việc mới: đối chiếu tiền thu hộ COD với báo cáo của hãng vận chuyển.",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-006",
+      "text": "Công nợ nhà cung cấp quá hạn bao nhiêu ngày thì phải báo cáo kế toán trưởng?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-007",
+      "text": "tong hop cong no ncc thang nay di em",
+      "expected": "workflow:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-008",
+      "text": "Đối chiếu tồn kho cửa hàng đang ở bước nào rồi?",
+      "expected": "status:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-009",
+      "text": "Có lượt chạy nào đang bị lỗi không em?",
+      "expected": "status"
+    },
+    {
+      "id": "ho-010",
+      "text": "Tạo giúp chị một quy trình tự động tổng hợp chi phí điện nước các cửa hàng hằng tháng.",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-011",
+      "text": "Hạn chót nộp bảng chấm công cho phòng nhân sự là ngày nào trong tháng?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-012",
+      "text": "Tổng hợp công nợ NCC tháng 9 giùm chị.",
+      "expected": "workflow:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-013",
+      "text": "Bảng lương tháng chạy tới đâu rồi em?",
+      "expected": "status:wf_lap_bang_luong"
+    },
+    {
+      "id": "ho-014",
+      "text": "trang thai cac lan chay hom nay the nao",
+      "expected": "status"
+    },
+    {
+      "id": "ho-015",
+      "text": "Mình muốn thiết lập quy trình mới đối chiếu tồn kho giữa kho tổng và kho trung chuyển, không phải cái của cửa hàng nhé.",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-016",
+      "text": "Nhân viên thử việc có được hưởng phụ cấp ăn trưa không ạ?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-017",
+      "text": "run công nợ nhà cung cấp",
+      "expected": "workflow:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-018",
+      "text": "lan chay gan nhat cua doi chieu ton kho ket qua the nao",
+      "expected": "status:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-019",
+      "text": "Tiến độ các quy trình tự động của chị sao rồi?",
+      "expected": "status"
+    },
+    {
+      "id": "ho-020",
+      "text": "tao quy trinh moi tu dong gui nhac no cho nha cung cap",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-021",
+      "text": "Bảng lương tháng do ai ký duyệt cuối cùng vậy?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-022",
+      "text": "Em ơi làm báo cáo công nợ phải trả nhà cung cấp cho chị ngay nhé.",
+      "expected": "workflow:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-023",
+      "text": "Kết quả lần chạy công nợ NCC sáng nay ra sao?",
+      "expected": "status:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-024",
+      "text": "Việc vừa chạy xong chưa em?",
+      "expected": "status"
+    },
+    {
+      "id": "ho-025",
+      "text": "Dạy em cách tự động lập bảng phụ cấp xăng xe cho nhân viên giao hàng, việc này hiện chưa có.",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-026",
+      "text": "lam sao de xin cap lai the nhan vien bi mat?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-027",
+      "text": "Chạy lại quy trình công nợ nhà cung cấp cho kỳ tháng 10 ạ.",
+      "expected": "workflow:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-028",
+      "text": "Lần chạy bảng lương vừa rồi có bị lỗi gì không em?",
+      "expected": "status:wf_lap_bang_luong"
+    },
+    {
+      "id": "ho-029",
+      "text": "Hôm nay có job nào thất bại không?",
+      "expected": "status"
+    },
+    {
+      "id": "ho-030",
+      "text": "Thiết lập một tự động hoá mới để tổng hợp công nợ khách hàng doanh nghiệp.",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-031",
+      "text": "Chênh lệch tồn kho bao nhiêu phần trăm thì cửa hàng phải lập biên bản?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-032",
+      "text": "Đối chiếu tồn kho cửa hàng hôm nay giúp anh.",
+      "expected": "workflow:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-033",
+      "text": "Tồn kho cửa hàng chạy xong chưa nhỉ?",
+      "expected": "status:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-034",
+      "text": "Cho anh xem tình hình các lần chạy gần đây.",
+      "expected": "status"
+    },
+    {
+      "id": "ho-035",
+      "text": "Anh muốn tạo một nhân viên số mới để đối soát doanh thu trả góp với công ty tài chính.",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-036",
+      "text": "Hoá đơn đầu vào ghi sai mã số thuế thì xử lý thế nào?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-037",
+      "text": "doi chieu ton kho cua hang giup em voi",
+      "expected": "workflow:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-038",
+      "text": "Lần tổng hợp công nợ gần nhất đã hoàn tất chưa ạ?",
+      "expected": "status:wf_tong_hop_cong_no_ncc"
+    },
+    {
+      "id": "ho-039",
+      "text": "Có lần chạy nào đang chờ duyệt hoặc bị kẹt không em?",
+      "expected": "status"
+    },
+    {
+      "id": "ho-040",
+      "text": "Giúp em dựng quy trình mới tải chứng từ hoàn tiền ví điện tử về mỗi sáng.",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-041",
+      "text": "Tạm ứng công tác phí cần những giấy tờ gì?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-042",
+      "text": "Chạy kiểm khớp tồn kho các shop nhé.",
+      "expected": "workflow:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-043",
+      "text": "check trạng thái lập bảng lương giúp em",
+      "expected": "status:wf_lap_bang_luong"
+    },
+    {
+      "id": "ho-044",
+      "text": "day viec moi: kiem tra hoa don dau vao bi trung lap",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-045",
+      "text": "Khi tổng hợp công nợ nhà cung cấp thì số liệu được lấy từ hệ thống nào?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-046",
+      "text": "Run đối chiếu tồn kho đi em.",
+      "expected": "workflow:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-047",
+      "text": "Đối chiếu tồn kho hôm qua chạy có thành công không?",
+      "expected": "status:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-048",
+      "text": "Tạo automation mới tính thưởng doanh số cuối quý cho cửa hàng trưởng.",
+      "expected": "teach"
+    },
+    {
+      "id": "ho-049",
+      "text": "Chính sách cho khách đổi trả hàng áp dụng trong bao nhiêu ngày?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-050",
+      "text": "So khớp số tồn thực tế với hệ thống cho các cửa hàng giùm chị nhé.",
+      "expected": "workflow:wf_doi_chieu_ton_kho"
+    },
+    {
+      "id": "ho-051",
+      "text": "Nghỉ ốm có cần giấy xác nhận của bệnh viện không em?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-052",
+      "text": "Lập bảng lương tháng này giúp em.",
+      "expected": "workflow:wf_lap_bang_luong"
+    },
+    {
+      "id": "ho-053",
+      "text": "quy dinh ve thoi han thanh toan cho nha cung cap la bao lau",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-054",
+      "text": "lap bang luong thang 10 nha",
+      "expected": "workflow:wf_lap_bang_luong"
+    },
+    {
+      "id": "ho-055",
+      "text": "Ai phụ trách kiểm kê định kỳ ở kho tổng?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-056",
+      "text": "Chạy bảng lương đi.",
+      "expected": "workflow:wf_lap_bang_luong"
+    },
+    {
+      "id": "ho-057",
+      "text": "Mức đóng bảo hiểm xã hội của người lao động hiện là bao nhiêu phần trăm?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-058",
+      "text": "Tính lương tháng 9 cho nhân viên giúp chị ạ.",
+      "expected": "workflow:wf_lap_bang_luong"
+    },
+    {
+      "id": "ho-059",
+      "text": "Làm thêm giờ vào ngày lễ được tính hệ số lương bao nhiêu?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-060",
+      "text": "Em ơi xuất bảng lương tháng này luôn nhé.",
+      "expected": "workflow:wf_lap_bang_luong"
+    },
+    {
+      "id": "ho-061",
+      "text": "Bảng lương có bắt buộc gửi riêng cho từng nhân viên không?",
+      "expected": "kb"
+    },
+    {
+      "id": "ho-062",
+      "text": "Bảng lương tháng gồm những khoản khấu trừ nào?",
+      "expected": "kb"
+    }
+  ]
+}

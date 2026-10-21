@@ -105,23 +105,35 @@ def test_validator_reads_multi_deliverables_and_clears_after_supported_edit():
     assert unsupported_report_format_issues(session) == []
 
 
-def test_classic_report_alias_stays_unsupported_while_v2_output_normalizes_it():
-    from services.runtime.report_delivery.capabilities import normalize_deliverables, normalize_output_config
+def test_report_alias_normalizes_at_the_capability_boundary_while_unknown_stays_unsupported():
+    """SoT = ``report_delivery.capabilities``: a KNOWN alias (``excel``) normalizes to
+    its canonical id at the registry boundary on EVERY path (validator, executable
+    deliverables, v2 output config); an UNKNOWN format is never rewritten and fails
+    loud on every path."""
+    from services.runtime.report_delivery.capabilities import (
+        CAPABILITIES, normalize_deliverables, normalize_output_config, normalize_report_format,
+    )
     import pytest
 
-    session = {"skill_specs": [_report_spec("excel")]}
-    assert unsupported_report_format_issues(session)[0]["requested_format"] == "excel"
-    with pytest.raises(ValueError, match="unsupported report format"):
-        normalize_deliverables({"format": "excel"})
+    assert normalize_report_format("excel") == "xlsx" and "xlsx" in CAPABILITIES
+    assert unsupported_report_format_issues({"skill_specs": [_report_spec("excel")]}) == []
+    assert [d.format for d in normalize_deliverables({"format": "excel"})] == ["xlsx"]
     assert normalize_output_config({"format": "excel", "filename": "sales"}) == {
         "format": "xlsx", "filename": "sales.xlsx",
     }
+
+    assert "pages" not in CAPABILITIES
+    issues = unsupported_report_format_issues({"skill_specs": [_report_spec("pages")]})
+    assert [i["requested_format"] for i in issues] == ["pages"]
+    with pytest.raises(ValueError, match="unsupported report format"):
+        normalize_deliverables({"format": "pages"})
 
 
 def test_contract_summary_blocks_unknown_format_even_when_definition_cannot_build(monkeypatch):
     from services.api import _teams_contract
 
-    monkeypatch.setattr(_teams_contract, "_build_definition_for_validation", lambda *_: (None, []))
+    monkeypatch.setattr(_teams_contract, "_build_definition_for_validation",
+                        lambda *_a, **_kw: (None, []))  # real seam takes source_store=…
     issues, definition = _contract_issues_for_session({"skill_specs": [_report_spec("pages")]}, "t")
     summary = _summarize_contract_issues(issues, definition)
     assert summary["ok"] is False

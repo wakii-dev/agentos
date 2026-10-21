@@ -233,6 +233,9 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
         authorization_grants={"datasets.raw_read": dataset_grant} if dataset_grant else {},
         schedule_mode=body.schedule_mode,
         store=_app_store,
+        # The proposal the contract gate bound above (recordings resolved) — so the
+        # published definition is the validated one, not the stored pre-binding snapshot.
+        team_proposal=sess.get("team_proposal"),
     )
 
     if not result.get("ok"):

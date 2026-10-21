@@ -39,7 +39,12 @@ else raises:
 | machine lacks the capability | `EdgeStepGrantMissing` (a `ValueError`) | no — deterministic |
 | the job failed on the machine | `ApplicationError(EdgeJobFailed)` | no — the row is terminal |
 | the host's policy refused it (`HOST_HARD_DENIALS`) | `ApplicationError(EdgeJobDenied)` | no — waiting changes nothing |
-| the job passed its deadline | `EdgeDispatchError` | yes, bounded |
+| the job passed `timeout_at` | `ApplicationError(EdgeJobExpired)` | no — names the cause |
+| the run ended (cancelled / failed / done) | `ApplicationError(EdgeRunEnded)` | no — job settled `cancelled` |
+
+The last two are the bound on a machine step's unlimited retry policy: every
+attempt and every poll re-applies `devices.jobs_transitions.job_lifecycle`, and
+the raising lives in `_edge_outcome.raise_for` (TD-0596, I-2).
 
 The alternative — returning `{"ok": false}` — would let the next step read a file
 that was never produced, which is precisely the silent-wrong rules §0 inv. 4
@@ -71,8 +76,13 @@ from typing import Any
 
 from .. import devices
 from ..devices import artifacts, capabilities as caps_module, jobs as jobs_module
+from ..devices import replay_payload
 from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, resolve_run_actor
 from . import register
+from ._edge_outcome import (
+    HOST_HARD_DENIALS, WAIT_AWAITING_DEVICE, WAIT_AWAITING_GRANT, WAIT_AWAITING_LOGIN,
+    EdgeDispatchError, EdgeStepGrantMissing, EdgeStepWaiting, _wait_message, raise_for,
+)
 from ._db_uow import activity_audit, activity_connection
 from ._heartbeat import heartbeating
 
@@ -106,65 +116,12 @@ DEFAULT_LEVEL_BY_KIND: dict[str, int] = {
     "desktop_action": 3,
 }
 
-#: Wait states this activity reports. `degrade_reason` on the job maps onto these.
-WAIT_AWAITING_DEVICE = "awaiting_device"
-WAIT_AWAITING_LOGIN = "awaiting_login"
-WAIT_AWAITING_GRANT = "awaiting_grant"
-
-_REASON_TO_WAIT_STATE: dict[str, str] = {
-    jobs_module.DEGRADE_LOGIN_REQUIRED: WAIT_AWAITING_LOGIN,
-    jobs_module.DEGRADE_DEVICE_REVOKED: WAIT_AWAITING_DEVICE,
-    jobs_module.DEGRADE_GRANT_MISS: WAIT_AWAITING_GRANT,
-    jobs_module.DEGRADE_APPROVAL_TIMEOUT: WAIT_AWAITING_GRANT,
-}
-
-#: `degrade_reason`s the host's enforcer reports when its POLICY refuses a job
-#: (apps/cowork/src-tauri/src/enforcer.rs + policy.rs). Waiting fixes none of
-#: them — the pack, the level, the write rule or the allowlist has to change — so
-#: they fail the step at once, naming the reason (B-4), instead of parking it as
-#: `awaiting_device` for a laptop that is in fact online. `grant_miss` is NOT
-#: here: a person resolves it by granting a folder (`awaiting_grant`).
-HOST_HARD_DENIALS: frozenset[str] = frozenset({
-    "policy_invalid", "level_exceeded", "write_denied", "allowlist_miss",
-})
-
 #: Inputs the workflow engine threads in; they are not part of the job payload.
 _CONTROL_KEYS = frozenset({
     "_run_id", "_inputs", "_step_config", "_tenant_id", "_task_id", "_capability",
     "_initiator", "_approval_id", "_approval_decision",
     "kind", "step_id", "run_id", "timeout_s", "filename", "content_type",
 })
-
-
-class EdgeDispatchError(RuntimeError):
-    """The machine step could not be completed. `reason` is a bounded category."""
-
-    def __init__(self, message: str, *, reason: str = "failed") -> None:
-        self.reason = reason
-        super().__init__(message)
-
-
-class EdgeStepWaiting(EdgeDispatchError):
-    """The step is parked on a person: no machine online, or a login is needed.
-
-    A `RuntimeError`, deliberately — Temporal's default policy marks `ValueError`
-    non-retryable, and this state *must* be retried: the retry is how the shift
-    resumes when the laptop comes back.
-    """
-
-    def __init__(self, state: str, message: str, *, job_id: str = "") -> None:
-        self.state = state
-        self.job_id = job_id
-        super().__init__(message, reason=state)
-
-
-class EdgeStepGrantMissing(ValueError):
-    """No machine of this person holds the capability the step needs.
-
-    A `ValueError` so Temporal does **not** retry: no amount of waiting grants a
-    capability. The person resolves it by approving it on their machine, and the
-    shift is re-run.
-    """
 
 
 def _resolve_run(
@@ -318,11 +275,6 @@ def _terminal_outputs(job: dict, *, expected_key: str) -> dict:
     }
 
 
-def _wait_state_for(job: dict) -> str:
-    reason = (job.get("degrade_reason") or "").strip()
-    return _REASON_TO_WAIT_STATE.get(reason, WAIT_AWAITING_DEVICE)
-
-
 @register("edge_dispatch")
 async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
     """Queue one machine step for the shift's initiator and wait for its result.
@@ -352,11 +304,31 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
     # ── Queue (or re-find) the job ───────────────────────────────────────────
     with activity_connection(ctx, store) as connection:
         tenant_id, user_sub = _resolve_run(store, connection, str(run_id), ctx)
+        if jobs_module.run_has_ended(store, connection, run_id=str(run_id)):
+            # Queue nothing for a dead run, and end what an earlier attempt queued.
+            jobs_module.settle_for_run(store, connection, run_id=str(run_id))
+            connection.commit()
+            raise_for({"status": "cancelled"}, "run_ended", linked_devices=-1)
         _assert_capability_reachable(
             store, connection, tenant_id=tenant_id, user_sub=user_sub, kind=kind)
         payload, expected_key = _job_payload(
             inputs, kind=kind, level=level, tenant_id=tenant_id, run_id=str(run_id),
             step_id=str(step_id))
+        if kind == "replay_web":  # R-5: steps come from the recording, never the definition
+            try:
+                payload.update(replay_payload.replay_web_material(
+                    store, connection, tenant_id=tenant_id,
+                    recording_id=inputs.get("recording_id"),
+                    fixed_params=inputs.get("dynamic_params"),
+                    run_inputs=ctx.get("inputs") or inputs.get("_inputs")))
+            except replay_payload.ReplayPayloadError as exc:
+                activity_audit(
+                    ctx, store, connection=connection, run_id=str(run_id),
+                    actor=f"user:{user_sub}", event_type="edge.job.refused",
+                    tenant_id=tenant_id, payload={"step_id": str(step_id), "reason": exc.reason,
+                                                  "recording_id": inputs.get("recording_id")})
+                connection.commit()
+                raise replay_payload.refusal(exc) from exc
         job = jobs_module.create_or_reuse(
             store, connection, tenant_id=tenant_id, run_id=str(run_id),
             step_id=str(step_id), kind=kind, payload=payload,
@@ -376,65 +348,50 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                 job["job_id"], run_id, step_id, kind, len(online))
 
     # ── Wait for the machine ─────────────────────────────────────────────────
+    # Every pass re-applies the job lifecycle (TD-0596): a run that ended or a
+    # deadline that passed ends the step with a non-retryable error, so the
+    # unlimited retry policy of a machine step is bounded by data.
     deadline = time.monotonic() + MAX_WAIT_SECONDS
-    async with heartbeating("edge_dispatch", detail={"job_id": job["job_id"]}):
-        while True:
-            status = job["status"]
-            if status == "succeeded":
-                return _record_outcome(ctx, store, job, run_id=str(run_id),
-                                       tenant_id=tenant_id, user_sub=user_sub,
-                                       expected_key=expected_key)
-            if status == "failed":
-                # Terminal on the machine: the job row is unique per (run_id, step_id), so a
-                # Temporal retry would only re-read the SAME failed row — three attempts and
-                # ~3 minutes of "running" for an outcome already decided (O-8k E2E,
-                # `host_restarted`). Fail the step now, non-retryable.
-                from temporalio.exceptions import ApplicationError
-
-                raise ApplicationError(
-                    f"Bước chạy trên máy thất bại: {job.get('error') or 'không rõ lý do'}",
-                    type="EdgeJobFailed", non_retryable=True)
-            reason = (job.get("degrade_reason") or "").strip()
-            if status == "degraded" and reason in HOST_HARD_DENIALS:
-                from temporalio.exceptions import ApplicationError
-
-                raise ApplicationError(
-                    f"Máy từ chối chạy bước này theo chính sách ({reason}): "
-                    f"{_DENIAL_HINTS[reason]}",
-                    reason, type="EdgeJobDenied", non_retryable=True)
-            if status in ("degraded", "cancelled"):
-                state = _wait_state_for(job)
-                raise EdgeStepWaiting(
-                    state, _wait_message(state), job_id=job["job_id"])
-            if time.monotonic() >= deadline:
-                state = (WAIT_AWAITING_DEVICE if not online
-                         else "awaiting_result")
-                raise EdgeStepWaiting(
-                    state, _wait_message(state), job_id=job["job_id"])
-
-            await asyncio.sleep(POLL_INTERVAL_SECONDS)
-            with activity_connection(ctx, store) as connection:
-                job = jobs_module.get_job(
-                    store, connection, job_id=job["job_id"], tenant_id=tenant_id)
+    try:
+        async with heartbeating("edge_dispatch", detail={"job_id": job["job_id"]}):
+            while True:
+                job, end, linked = _lifecycle(ctx, store, job["job_id"],
+                                              tenant_id=tenant_id, user_sub=user_sub)
+                if end is None and job["status"] == "succeeded":
+                    return _record_outcome(ctx, store, job, run_id=str(run_id),
+                                           tenant_id=tenant_id, user_sub=user_sub,
+                                           expected_key=expected_key)
+                raise_for(job, end, linked_devices=linked)
+                if time.monotonic() >= deadline:
+                    state = (WAIT_AWAITING_DEVICE if not online
+                             else "awaiting_result")
+                    raise EdgeStepWaiting(
+                        state, _wait_message(state), job_id=job["job_id"])
+                await asyncio.sleep(POLL_INTERVAL_SECONDS)
+    except asyncio.CancelledError:
+        # The workflow was cancelled (the cancel route marks the run first): end
+        # the job now rather than leave it for the next lease to settle (I-2).
+        with activity_connection(ctx, store) as connection:
+            jobs_module.settle_for_run(store, connection, run_id=str(run_id))
+            connection.commit()
+        raise
 
 
-_DENIAL_HINTS: dict[str, str] = {
-    "policy_invalid": "máy chưa có chính sách hợp lệ (thiếu, hết hạn hoặc sai chữ ký).",
-    "level_exceeded": "mức uỷ quyền của bước cao hơn mức tối đa máy cho phép.",
-    "write_denied": "chính sách máy không cho phép ghi/xoá/gửi.",
-    "allowlist_miss": "trang web hoặc ứng dụng không nằm trong danh sách cho phép.",
-}
-
-
-def _wait_message(state: str) -> str:
-    return {
-        WAIT_AWAITING_DEVICE: (
-            "Đang chờ máy của bạn mở và kết nối Bàn làm việc để chạy bước này."),
-        WAIT_AWAITING_LOGIN: (
-            "Cần bạn đăng nhập trên máy (cổng yêu cầu OTP), sau đó bấm chạy tiếp."),
-        WAIT_AWAITING_GRANT: (
-            "Bước này cần bạn cấp thêm quyền cho máy, sau đó bấm chạy tiếp."),
-    }.get(state, "Đang chờ máy báo kết quả của bước này.")
+def _lifecycle(
+    ctx: dict, store: Any, job_id: str, *, tenant_id: str, user_sub: str,
+) -> tuple[dict, str | None, int]:
+    """`(job, end, linked_devices)` — the job after the lifecycle rule. The
+    machine count is only read when the job expired, to name the cause."""
+    with activity_connection(ctx, store) as connection:
+        job, end = jobs_module.job_lifecycle(
+            store, connection, job_id=job_id, tenant_id=tenant_id)
+        linked = -1
+        if end == "expired":
+            linked = len(devices.active_devices_for(
+                store, connection, tenant_id=tenant_id, user_sub=user_sub,
+                online_only=False))
+        connection.commit()
+    return job, end, linked
 
 
 def _record_outcome(

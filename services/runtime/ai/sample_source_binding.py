@@ -181,12 +181,14 @@ def _filename_forms(sample: UploadedSample) -> tuple[str, ...]:
     return tuple({f for f in (_norm(name), _norm(stem)) if len(f) >= 4})
 
 
-#: Word fragments that carry no identity: file-format noise, "file/data" filler and the
-#: test-data prefixes. Dropped before token overlap so they cannot create a false match.
+#: Word fragments that carry no identity: file-format noise and "file/data" filler.
+#: Dropped before token overlap so they cannot create a false match. No test-suite
+#: vocabulary (``e2e``/``ui``/``test``/``demo``, TD-0504): a user's "UI report" or
+#: "demo store" file is real evidence, and production code must not know its tests.
 _NOISE_TOKENS = frozenset({
     "csv", "xls", "xlsx", "xlsm", "pdf", "txt", "json", "zip", "file", "files", "tep",
     "data", "du", "lieu", "bang", "upload", "uploads", "sample", "mau", "copy", "final",
-    "e2e", "ui", "test", "demo", "tmp",
+    "tmp",
 })
 
 

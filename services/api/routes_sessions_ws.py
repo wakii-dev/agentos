@@ -6,9 +6,8 @@ authorize → tenant-scoped meta lookup → accept ordering, identical close cod
 (4003 forbidden / 4001 unauthorized / 4004 session not found / 4500 start failure),
 identical status/ping/keepalive frames and identical capture persistence.
 
-``_ws_authenticate`` stays in ``routes_sessions`` on purpose: it reads that module's
-``DEV_AUTH`` global (tests patch ``services.api.routes_sessions.DEV_AUTH``), so the
-gate must keep resolving through the original module namespace.
+Authentication is the short-lived scoped ``?ticket=`` ONLY (TD-0148): the login JWT is
+never accepted on this socket, so it cannot leak through a WS URL.
 """
 from __future__ import annotations
 
@@ -25,7 +24,7 @@ from ..runtime.session_identity import (
     resolve_inherited_identity,
 )
 from ._ws_ticket import resolve_ws_principal
-from .routes_sessions import _get_vault, _vault_tenant, _ws_authenticate
+from .routes_sessions import _get_vault, _vault_tenant
 
 logger = logging.getLogger("agentos.api.routes_sessions")
 
@@ -36,18 +35,14 @@ router = APIRouter(tags=["sessions"])
 async def browser_ws(
     session_id: str,
     ws: WebSocket,
-    token: str | None = Query(None),
     ticket: str | None = Query(None),
 ):
     from ..runtime.browser_session import BrowserSession
 
-    # TD-0148 (additive, non-breaking): prefer a short-lived scoped ``?ticket=``
-    # (stateless-verified); else the legacy ``?token=`` JWT. Invalid ticket → 4001.
+    # TD-0148: a short-lived scoped ``?ticket=`` is the ONLY credential; a missing or
+    # invalid ticket (incl. a login JWT sent as ``?token=``) closes 4001.
     try:
-        principal = resolve_ws_principal(
-            ticket=ticket, token=token,
-            scope=f"sess:{session_id}", jwt_authenticate=_ws_authenticate,
-        )
+        principal = resolve_ws_principal(ticket=ticket, scope=f"sess:{session_id}")
         # Same gate as the HTTP session endpoints, through the ONE dual-read evaluator.
         from .authz_evaluator import authorize
         if not authorize(principal, "sessions.manage").allow:

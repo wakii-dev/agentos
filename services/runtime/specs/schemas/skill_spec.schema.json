@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://frt-aix-bo/specs/skill_spec.schema.json",
+  "$id": "https://agentos/specs/skill_spec.schema.json",
   "title": "Skill spec",
   "description": "Versioned, schema-validated description of ONE skill's detailed work (skill-fidelity spec R-01). Captures requirement logic as PARAMETERS (e.g. merge of 6 files -> expected_parts:6, on_missing_part:'fail') rather than high-level labels, so the interpreter can execute it faithfully and the trial can assert acceptance criteria.",
   "type": "object",

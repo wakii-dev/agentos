@@ -194,15 +194,15 @@ impl PolicyState {
     ) -> Result<Applied, PolicyError> {
         let pack = verify_pack(raw, server_key, now)?;
 
-        if let Some(scoped) = pack.scope.device_id.as_ref() {
-            if scoped.as_str() != device_id {
-                return Err(PolicyError::Scope("device".into()));
-            }
+        if let Some(scoped) = pack.scope.device_id.as_ref()
+            && scoped.as_str() != device_id
+        {
+            return Err(PolicyError::Scope("device".into()));
         }
-        if let Some(scoped) = pack.scope.user_sub.as_deref() {
-            if Some(scoped) != user_sub {
-                return Err(PolicyError::Scope("user".into()));
-            }
+        if let Some(scoped) = pack.scope.user_sub.as_deref()
+            && Some(scoped) != user_sub
+        {
+            return Err(PolicyError::Scope("user".into()));
         }
 
         // The bytes the signature covers — over the RAW value as received, the

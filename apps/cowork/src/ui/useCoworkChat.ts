@@ -51,6 +51,8 @@ export interface CoworkChat {
   submitForm(card: FormCard, values: FormValues): void;
   confirm(card: ConfirmCard, decision: "approve" | "cancel"): void;
   resumeRun(runId: string): void;
+  /** A `link` option: open that Portal page in the browser (not a chat turn). */
+  openLink(path: string): void;
   reset(): void;
 }
 
@@ -190,6 +192,9 @@ export function useCoworkChat(
             if (payload !== null && isChatCard(payload)) absorb(payload);
           })
           .catch((error: unknown) => notice(messageFor(error)));
+      },
+      openLink(path) {
+        void transport.openPortal(path).catch((error: unknown) => notice(messageFor(error)));
       },
       reset() {
         setTurns([]);

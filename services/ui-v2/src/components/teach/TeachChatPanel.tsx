@@ -40,6 +40,14 @@ export function TeachChatPanel({
     endRef.current?.scrollIntoView({ block: "end" });
   }, [turns]);
 
+  // Lượt trả lời vừa XONG (không còn stream) — đọc một lần cho trình đọc màn hình.
+  // Bản ghi để `aria-live="off"`: nếu để polite, mỗi mảnh chữ đang stream là một lần
+  // đọc chen ngang. Suy từ prop, không thêm state (TD-0531).
+  const lastTurn = turns[turns.length - 1];
+  const announcement = !sending && lastTurn?.role === "assistant" && !lastTurn.streaming
+    ? `Trả lời: ${lastTurn.content}`
+    : "";
+
   const send = (value: string) => {
     const trimmed = value.trim();
     if (!trimmed || sending) return;
@@ -65,7 +73,7 @@ export function TeachChatPanel({
             Ví dụ: <span className="text-ink">“Mỗi sáng đối soát sổ phụ ngân hàng với sổ nội bộ, lệch quá 1.000 đồng thì báo tôi.”</span>
           </p>
         )}
-        <ul className="flex flex-col gap-3">
+        <ul role="log" aria-label="Bản ghi hội thoại" aria-live="off" className="flex flex-col gap-3">
           {turns.map((turn, index) => (
             <li
               key={`${turn.turn_id ?? "turn"}-${index}`}
@@ -84,6 +92,9 @@ export function TeachChatPanel({
             </li>
           ))}
         </ul>
+        <p className="sr-only" role="status" aria-live="polite" data-testid="teach-chat-announcer">
+          {announcement}
+        </p>
         {toolNote && (
           <p className="mt-3 text-xs italic text-muted" aria-live="polite">{toolNote}</p>
         )}

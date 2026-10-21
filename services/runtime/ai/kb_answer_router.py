@@ -249,8 +249,8 @@ _INFORMATIONAL = (
     "bao nhieu", "may ngay", "gom nhung gi", "can gi", "can nhung gi", "duong link",
     "o trang nao", "trang nao", "he thong nao", "cho ai", "ai duyet", "la gi",
 )
-_INFORMATIONAL_RE = re.compile(
-    "|".join(re.escape(marker) for marker in _INFORMATIONAL))
+_INFORMATIONAL_RE = re.compile(  # + whole-word "gì": "gồm những BƯỚC gì", not "giúp"
+    "|".join(re.escape(marker) for marker in _INFORMATIONAL) + r"|\bgi\b")
 
 
 def asks_for_information(question: str) -> bool:

@@ -89,19 +89,29 @@ export function useSessionsPage() {
   });
 
   // ── Tạo phiên / chụp browser ──────────────────────────────────────────────────
+  /** WS chụp chỉ xác thực bằng vé ngắn hạn của đúng phiên (TD-0148); lỗi vé ⇒ ném lên. */
+  const ticketedWsUrl = useCallback(async (sessionId: string, browserWsUrl: string) => {
+    const { ticket } = await api.sessionBrowserTicket(sessionId);
+    return resolveBrowserWsUrl(browserWsUrl, ticket);
+  }, []);
+
   const onStarted = useCallback(
-    (r: StartSessionResponse) => {
+    async (r: StartSessionResponse) => {
       setNewSessionOpen(false);
       setCaptureError(null);
-      setCapture({
-        sessionId: r.session_id,
-        wsUrl: resolveBrowserWsUrl(r.browser_ws_url),
-        targetUrl: r.target_url,
-        mode: "new",
-      });
       void invalidateSessions();
+      try {
+        setCapture({
+          sessionId: r.session_id,
+          wsUrl: await ticketedWsUrl(r.session_id, r.browser_ws_url),
+          targetUrl: r.target_url,
+          mode: "new",
+        });
+      } catch {
+        setCaptureError("Không mở được màn chụp trình duyệt. Thử lại.");
+      }
     },
-    [invalidateSessions],
+    [invalidateSessions, ticketedWsUrl],
   );
 
   const closeCapture = useCallback(() => {
@@ -151,20 +161,20 @@ export function useSessionsPage() {
           entity: s.entity ?? null,
           name: s.name,
         });
+        void invalidateSessions();
         setCapture({
           sessionId: r.session_id,
-          wsUrl: resolveBrowserWsUrl(r.browser_ws_url),
+          wsUrl: await ticketedWsUrl(r.session_id, r.browser_ws_url),
           targetUrl: r.target_url ?? s.target_url ?? "",
           mode: "relogin",
           prevId: s.session_id,
         });
-        void invalidateSessions();
       } catch {
         setReloggingId(null);
         setCaptureError("Không mở được phiên đăng nhập lại. Thử lại.");
       }
     },
-    [reloggingId, invalidateSessions],
+    [reloggingId, invalidateSessions, ticketedWsUrl],
   );
 
   // ── Khắc phục (?remediation=) ──────────────────────────────────────────────────

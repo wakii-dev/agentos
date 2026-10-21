@@ -127,7 +127,7 @@ async def v2_patch_setup_state(
 @router.delete("/teach/{session_id}")
 async def v2_delete_draft(session_id: str, p: Principal = Depends(current_principal)) -> dict:
     """Composes ``DELETE /teach/{sid}`` — discard a wizard draft."""
-    from .routes_teams_drafts import delete_draft
+    from .routes_teams_draft_delete import delete_draft
 
     return await delete_draft(session_id, p)
 

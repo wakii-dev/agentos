@@ -40,11 +40,32 @@ def test_unknown_shape_fails_loud(bad):
         anthropic_tool_choice_to_openai(bad)
 
 
+_OTHER = {"name": "other", "description": "d", "input_schema": {"type": "object"}}
+
+
 def test_stream_payload_uses_openai_named_function():
     payload = oai_stream._build_payload(
         model="m", system_prompt="s", user_prompt="u", history=None, max_tokens=7,
-        tools=[_TOOL], tool_choice={"type": "tool", "name": "submit_x"}, temperature=None)
+        tools=[_TOOL, _OTHER], tool_choice={"type": "tool", "name": "submit_x"},
+        temperature=None)
     assert payload["tool_choice"] == _NAMED
+
+
+def test_single_offered_tool_is_forced_with_required_on_both_paths():
+    """TD-0350 — RED when a force on the ONLY offered tool is sent in the named form
+    (the self-hosted runaway/empty-turn trigger). ``required`` is equivalent there."""
+    assert anthropic_tool_choice_to_openai(
+        {"type": "tool", "name": "submit_x"},
+        llm_openai_compat.anthropic_tools_to_openai([_TOOL])) == "required"
+    payload = oai_stream._build_payload(
+        model="m", system_prompt="s", user_prompt="u", history=None, max_tokens=7,
+        tools=[_TOOL], tool_choice={"type": "tool", "name": "submit_x"}, temperature=None)
+    assert payload["tool_choice"] == "required"
+    # A force naming a tool that is not the single offered one keeps the named form.
+    assert anthropic_tool_choice_to_openai(
+        {"type": "tool", "name": "other"},
+        llm_openai_compat.anthropic_tools_to_openai([_TOOL])) == {
+            "type": "function", "function": {"name": "other"}}
 
 
 def test_blocking_call_sends_openai_named_function(monkeypatch):
@@ -65,7 +86,7 @@ def test_blocking_call_sends_openai_named_function(monkeypatch):
     llm_openai_compat.invoke_openai_compat(
         base_url="http://vllm.test/v1", model="m", system_prompt="s", user_prompt="u",
         tools=[_TOOL], tool_choice={"type": "tool", "name": "submit_x"})
-    assert seen["tool_choice"] == _NAMED
+    assert seen["tool_choice"] == "required"  # single offered tool (TD-0350)
 
 
 def test_wire_schema_drops_grammar_unsupported_keywords_only_at_keyword_positions():

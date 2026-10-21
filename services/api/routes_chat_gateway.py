@@ -46,6 +46,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field
 
 from ._chat_dispatch import remember_run, run_context, start_confirmed_plan
+from ._intent_chat import teach_opener
 from .auth import Principal, bearer, require_permission, tenant_of
 from .errors import workflow_problem
 from .rate_limit_redis import quota_guard
@@ -250,7 +251,8 @@ async def _turn_stream(
                 return run_turn(
                     conn, principal=principal, tenant_id=tenant_id,
                     kind=message.kind, text=text, label=label, values=values,
-                    today=today, turn_id=body.turn_id)
+                    today=today, turn_id=body.turn_id,
+                    open_teach=teach_opener(principal, tenant_id))
 
         result = await asyncio.to_thread(_work)
         for frame in out.text(result.text):

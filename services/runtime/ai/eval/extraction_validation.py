@@ -58,8 +58,11 @@ def validate_extraction_result(
         "content_kind": "structured_data",
         # Phase D must not reach back into an extractor skill's config.  Carry the
         # ordered, user-authored display contract across the Phase-C boundary.
+        # ``label`` is OPTIONAL in params_extract (operation_kinds.schema.json): a
+        # schema-valid field without one displays under its canonical ``name``.
         "fields": [
-            {"name": field["name"], "label": field["label"], "type": field["type"]}
+            {"name": field["name"], "label": field.get("label") or field["name"],
+             "type": field["type"]}
             for field in fields
         ],
         "data": output_data,

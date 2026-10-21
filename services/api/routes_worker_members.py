@@ -36,19 +36,12 @@ import logging
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict
 
-from ._workforce_permissions import register_error_codes
 from .auth import Principal, require_permission, tenant_of
 from .errors import canonical_errors, workflow_problem
 
 logger = logging.getLogger("agentos.api.routes_worker_members")
 
 router = APIRouter(tags=["workers"])
-
-# ``canonical_errors`` resolves a code through ``error_registry`` at DECORATOR
-# construction time (= module import), so the interim workforce codes must exist
-# before the first decorated endpoint below. Idempotent + additive.
-register_error_codes()
-
 
 def _get_store():
     from .app import get_store

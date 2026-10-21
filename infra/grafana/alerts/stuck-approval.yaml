@@ -1,8 +1,11 @@
-# Phase 4D — Stuck Approval Alert (Mimir Ruler)
+# Workforce governance — Stuck Approval Alert (Mimir Ruler)
 #
 # Fires when any approval has been awaiting for > 30 minutes.
-# Source metric: `agentos_approval_pending_seconds` is exported by the API
-# service as a Gauge per (run_id, step_id, approver_role, tenant_id).
+# Source metric: `agentos_approval_pending_seconds`, a Gauge per
+# (run_id, step_id, approver_role, tenant_id).
+# ⚠️ As of 2026-10-20 NO code in services/ emits this metric (git grep
+# `approval_pending` = 0 hits), so this rule cannot fire yet — the emitter is
+# open debt (see the TD-0402 note in docs/devops-deployment/observability-stack.md §14.3).
 #
 # Install (Mimir Ruler / kube-prometheus PrometheusRule):
 #   kubectl apply -f infra/grafana/alerts/stuck-approval.yaml \
@@ -27,7 +30,7 @@ metadata:
     role: alert-rules
 spec:
   groups:
-    - name: agentos-phase4d-governance
+    - name: agentos-workforce-governance
       interval: 30s
       rules:
         - alert: AgentOSStuckApproval
@@ -40,7 +43,6 @@ spec:
             severity: critical
             team: governance
             component: worker-observability
-            phase: "4d"
           annotations:
             summary: >-
               Approval {{ $labels.step_id }} on run {{ $labels.run_id }}

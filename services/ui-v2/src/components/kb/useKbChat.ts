@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/http";
 import { kbApi } from "@/lib/kbApi";
+import { formatApiError } from "@/lib/teachErrors";
 import type {
   KbClarifyOption, KbDone, KbMessage, KbProgress, KbScopeOption,
 } from "@/lib/kbTypes";
@@ -41,7 +42,8 @@ export function conversationKey(id: string) {
 /**
  * Lời báo lỗi stream thân thiện. Quota (R-8) trả HTTP 429 với thân JSON
  * `{detail:{message_vi, retry_after}}` — hiện câu tiếng Việt đó (kèm "thử lại sau Ns")
- * thay vì chuỗi thô "429 Too Many Requests". Mọi lỗi khác giữ nguyên `message`.
+ * thay vì chuỗi thô "429 Too Many Requests". Mọi lỗi khác qua bộ định dạng chung
+ * `formatApiError` — KHÔNG render thông điệp lỗi thô (vd "500 Server Error", TD-0414).
  */
 export function friendlyStreamError(err: unknown): string {
   if (err instanceof ApiError && err.status === 429) {
@@ -59,7 +61,7 @@ export function friendlyStreamError(err: unknown): string {
     }
     return "Bạn gửi hơi nhanh — vui lòng chờ một chút rồi thử lại.";
   }
-  return err instanceof Error ? err.message : String(err);
+  return formatApiError(err, "Phiên trả lời bị gián đoạn — vui lòng thử lại.");
 }
 
 export function useKbChat(conversationId: string | undefined, onConversationCreated: (id: string) => void) {
@@ -170,7 +172,10 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
   }, []);
 
   const send = useCallback(
-    async (message: string, extra: { scopeId?: number | null; sectionId?: number | null } = {}) => {
+    async (
+      message: string,
+      extra: { scopeId?: number | null; sectionId?: number | null; intentLabel?: string | null } = {},
+    ) => {
       const question = message.trim();
       if (!question) return;
       abortRef.current?.abort();
@@ -191,6 +196,9 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
             // Chỉ gửi khi người dùng vừa chọn ở lượt này; các lượt sau server tự giữ (R-30).
             scope_id: extra.scopeId ?? (scopeTouched ? pinnedScope?.id ?? null : null),
             section_id: extra.sectionId ?? null,
+            // Lựa chọn trên thẻ hỏi lại của Cổng ý định (R-1) — chỉ gửi khi có;
+            // server kiểm lại nhãn theo quyền của người hỏi.
+            ...(extra.intentLabel ? { intent_label: extra.intentLabel } : {}),
             // Chủ động BỎ chọn phạm vi ⇒ phải nói rõ, vì `scope_id: null` chỉ có
             // nghĩa "không nêu" và server sẽ dùng phạm vi đang giữ (R-30).
             clear_scope: scopeTouched && !pinnedScope && extra.scopeId == null,
@@ -276,6 +284,12 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     [send],
   );
 
+  /** Chọn một việc trên thẻ hỏi lại của Cổng ý định: hỏi lại đúng câu đó, ghim nhãn. */
+  const resendWithIntent = useCallback(
+    (question: string, label: string) => send(question, { intentLabel: label }),
+    [send],
+  );
+
   const stop = useCallback(() => {
     abortRef.current?.abort();
     setLive(null);
@@ -290,6 +304,6 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
   return {
     conversations, conversationItems, detail, messages, detailScope, myScopes,
     live, streamError, activeScope,
-    send, resendWithScope, resendWithSection, stop, chooseScope,
+    send, resendWithScope, resendWithSection, resendWithIntent, stop, chooseScope,
   };
 }

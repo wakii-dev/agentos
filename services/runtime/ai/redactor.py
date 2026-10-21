@@ -278,20 +278,9 @@ def _find_identities(text: str) -> list[tuple[str, str, int, int]]:
 _presidio_analyzer = None
 _presidio_disabled = False
 
-#: Most frequent Vietnamese family names (covers the vast majority of the
-#: population). Used ONLY to keep an English-NER PERSON hit on Vietnamese text.
-_VN_SURNAMES = frozenset({
-    "nguyen", "tran", "le", "pham", "hoang", "huynh", "phan", "vu", "vo", "dang",
-    "bui", "do", "ho", "ngo", "duong", "ly", "truong", "dinh", "doan", "lam", "mai",
-    "trinh", "cao", "luu", "ha", "ta", "chu", "kieu", "quach", "luong", "to", "thai",
-    "tang", "lai", "la", "mac", "tieu", "hua", "vuong", "giang", "khuc", "au", "ung",
-})
-_VN_DIACRITICS = re.compile(
-    "[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệịỉĩọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE)
-
-
-def _looks_vietnamese(text: str) -> bool:
-    return len(_VN_DIACRITICS.findall(text or "")) >= 2
+#: Surname set + language gate live in ``_vn_lexicon`` (TD-0284 / TD-0439).
+from ._vn_lexicon import VN_SURNAMES as _VN_SURNAMES  # noqa: E402
+from ._vn_lexicon import looks_vietnamese as _looks_vietnamese  # noqa: E402
 
 
 def _starts_with_vn_surname(name: str) -> bool:

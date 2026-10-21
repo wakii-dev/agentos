@@ -42,6 +42,8 @@ from __future__ import annotations
 
 import pytest
 
+from services.tests._inline_rows import inline_rows
+
 from .conftest import run_proof_worker, seed_workers, seed_workflow
 
 pytestmark = pytest.mark.integration
@@ -170,9 +172,10 @@ async def test_proof_activate_topo_sort_fixes_out_of_order_on_legacy_linear_engi
     # (b) BOTH nodes produced output, and the consumer consumed the producer's REAL
     # output (derive ran end-to-end on the producer's rows: amount>100 → flag True).
     assert "producer" in result and "consumer" in result, result
-    assert result["consumer"]["clean"], (
+    consumer_rows = inline_rows(result["consumer"]["clean"])
+    assert consumer_rows, (
         "consumer produced no rows — it ran BEFORE the producer (topo-sort failed)")
-    flags = {r["amount"]: r["flag"] for r in result["consumer"]["clean"]}
+    flags = {r["amount"]: r["flag"] for r in consumer_rows}
     assert flags == {50: False, 150: True}, (
         f"consumer did not see the producer's REAL upstream rows: {flags}")
 

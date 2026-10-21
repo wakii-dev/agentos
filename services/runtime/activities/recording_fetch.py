@@ -236,6 +236,13 @@ async def resolve_browser_recording_fetch_data(
 
     Fail-closed: a taught op with no bound login session, or a replay that downloads
     nothing / cannot be parsed, RAISES (never a silent empty frame)."""
+    # R-7: the recording family's OTHER mode — a recording replayed on the person's
+    # own machine (``access_method=device_recording``) — lands its file in the same
+    # ``fetch_data`` slot, read from the machine step's object key.
+    from .device_download import resolve_device_recording_fetch_data
+
+    fetch = resolve_device_recording_fetch_data(
+        skill_spec, fetch, run_id=run_id, task_id=task_id, inputs=inputs, store=store)
     ops = (skill_spec or {}).get("operations") or []
     rec_ops = [
         op for op in ops

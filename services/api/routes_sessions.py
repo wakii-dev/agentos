@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from .auth import Principal, require_permission, make_dev_token
+from .auth import Principal, require_permission
 from .config import DEV_AUTH
 from .errors import workflow_problem
 from ..runtime.session_identity import (
@@ -195,10 +195,8 @@ async def session_start(
     if req.entity:
         meta["entity"] = req.entity
     persist_session_identity(vault, session_id, identity, tenant_id=tid, base_meta=meta)
-    token = make_dev_token(p.username) if DEV_AUTH else None
+    # No credential in the URL (TD-0148): the client mints ``POST …/browser-ticket``.
     browser_ws_url = f"ws://localhost:8000/api/sessions/{session_id}/browser"
-    if token:
-        browser_ws_url += f"?token={token}"
     return {"session_id": session_id, "name": meta["name"], "entity": req.entity,
             "target_url": req.target_url or source_system, "browser_ws_url": browser_ws_url}
 

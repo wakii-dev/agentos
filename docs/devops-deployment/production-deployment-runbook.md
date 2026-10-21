@@ -95,8 +95,8 @@ export BROWSER_WORKER_IMAGE="registry.example.fpt.com.vn/agentops/browser-worker
 # │ 'auto' default silently degrades to the in-process bus) + Redis HA live   │
 # │ + TD-0320 deployed + TD-0315 committed. Any one missing ⇒ hpa.enabled=    │
 # │ false + replicaCount=1. See §2.4 and kb-selfhost-deploy-runbook STEP 5.4. │
-# │ NOTE: the per-env overlays still pin replicaCount=1 with HPA off (§2.4    │
-# │ open gap) — they override this export.                                    │
+# │ NOTE: every env + region overlay pins replicaCount=1, hpa.enabled=false   │
+# │ as the STEP 5.4 gate (min/max pre-staged 2/10) — they override this.      │
 # └──────────────────────────────────────────────────────────────────────────┘
 export API_REPLICAS="2"        # only effective when hpa.enabled=false — see §2.4
 export UI_REPLICAS="2"         # UI is stateless — safe to scale
@@ -224,16 +224,9 @@ So with `hpa.enabled: true` the Deployment ships **no** `replicas` field and the
 >
 > Watch `agentops_sse_bus_fallback_total` in the post-deploy soak: if it rises with >1 replica, Redis is flapping and clients are losing events → scale api back to 1 until Redis HA is stable.
 
-> **🔴 OPEN GAP (2026-10-13) — the per-env overlays are now the stale side.** They were patched to `replicaCount: 1` under the old invariant and still carry the "HARD CONSTRAINT: API replicaCount MUST be 1" banner plus "Autoscaling DISABLED":
-> | Overlay | Current | Needed for the HPA story |
-> |---|---|---|
-> | `infra/helm/values-on-prem.yaml` | `replicaCount: 1`, hpa off | reconcile to HPA-owned (min 2) once the 3 conditions hold |
-> | `infra/helm/values-fpt-cloud.yaml` | `replicaCount: 1`, hpa off | same |
-> | `infra/helm/values-fpt-ai-factory.yaml` | `replicaCount: 1`, hpa off | same |
-> | `infra/helm/values-hyperscaler-aws.yaml` | `replicaCount: 1`, hpa off | same |
-> | `infra/helm/values-hyperscaler-gcp.yaml` | `replicaCount: 1`, hpa off | same |
+> **Overlay state (re-verified 2026-10-20, TD-0356/TD-0360).** The old "HARD CONSTRAINT: API replicaCount MUST be 1" banner is **gone** from every overlay. All 5 env overlays (`infra/helm/values-{on-prem,fpt-cloud,fpt-ai-factory,hyperscaler-aws,hyperscaler-gcp}.yaml`) and all 4 region overlays (`infra/helm/regions/values-{vn,us,eu,jp}.yaml`) now pin `replicaCount: 1` + `hpa.enabled: false` **as the STEP 5.4 gate** — not because of SSE — with a dated comment naming the open conditions, and `hpa.minReplicas: 2` / `maxReplicas: 10` pre-staged.
 >
-> Deploying any of these today holds the API at a single pod regardless of the base chart. Reconcile the overlay comments + HPA flags **in the same change** that turns multi-replica on for an environment — do not flip one without the other. Tracked as `AGENTOPS-SSE-001` (§8, re-scoped) and in the tech-debt ledger.
+> Deploying any of these today still holds the API at one pod, on purpose. Closing the gate for an environment = **one flag flip** (`hpa.enabled: true`, plus `AGENTOS_SSE_BUS_MODE=redis`) in the same change that proves the three STEP 5.4 conditions for that environment. Tracked as `AGENTOPS-SSE-001` (§8).
 
 The rate limiter is now Redis-backed quota (`AGENTOPS_QUOTA_*`); UI and Temporal workers remain stateless and scale freely (worker chart: `hpa` min 2 / max 5).
 

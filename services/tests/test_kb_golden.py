@@ -649,3 +649,23 @@ def test_judge_skips_rows_without_a_reference():
 
     out = judge.judge_rows([{"reference_answer": "", "reply": "x"}], sample=3)
     assert out["sampled"] == 0 and "no gradable turns" in out["reason"]
+
+
+def test_cost_charges_only_turns_that_reached_a_model_tier(tmp_path, monkeypatch):
+    """TD-0305 — RED when every turn is charged: FAQ/smalltalk/refusal/cache turns make
+    no composer call, so a flat per-turn estimate overstated the spend."""
+    import asyncio
+
+    tiers = {"c1": ["T1_faq", "T2"], "c2": ["T0_smalltalk", "T2_cache", "T2"]}
+
+    async def fake_run(client, conv):
+        return {"id": conv["id"], "turns": [{"done": {"tier": t}} for t in tiers[conv["id"]]]}
+
+    monkeypatch.setattr(runner, "run_conversation", fake_run)
+    convs = [{"id": cid, "turns": [{"user": "q"}] * len(ts)} for cid, ts in tiers.items()]
+    summary = asyncio.run(runner.execute(
+        convs, base_url="https://agentos.test:8443/api", password="x", concurrency=2,
+        max_cost_usd=0, results_path=tmp_path / "results.jsonl", timeout=5))
+    assert summary["turns_charged"] == 5          # the guard still reserves every turn
+    assert summary["model_turns"] == 2
+    assert summary["estimated_cost_usd"] == round(2 * runner.USD_PER_TURN, 4)

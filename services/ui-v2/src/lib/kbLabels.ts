@@ -68,6 +68,28 @@ export const SCOPE_BANNER = {
  * Lý do KHÔNG trả lời (R-07). `answered` không có nhãn — câu trả lời bình thường
  * không cần gắn cờ.
  */
+/**
+ * Chữ trên thẻ của Cổng ý định (spec tax-reconciliation-onboarding R-1). Câu dẫn
+ * của lượt do BE soạn (`done.reply`); ở đây chỉ là nhãn nút / trạng thái thẻ.
+ */
+export const INTENT_CARD = {
+  confirming: "Đang gửi việc…",
+  started: "Đã gửi việc. Theo dõi kết quả ở trang lượt chạy.",
+  cancelled: "Đã bỏ qua việc này.",
+  openRun: "Xem lượt chạy",
+  confirmFailed: "Chưa gửi được việc — anh chị thử lại giúp em.",
+  clarifyGroup: "Chọn việc anh chị muốn làm",
+  steps: (done: number, total: number) => (total ? `Bước ${done}/${total}` : ""),
+} as const;
+
+/** Màu thẻ tình hình chạy theo `runs.status` (semantic token, không raw palette). */
+export function runPhaseCls(phase: string): string {
+  if (phase === "succeeded") return "bg-status-ok-bg text-status-ok";
+  if (phase === "failed" || phase === "degraded") return "bg-status-err-bg text-status-err";
+  if (phase === "awaiting_approval" || phase === "awaiting_login") return "bg-status-warn-bg text-status-warn";
+  return "bg-status-info-bg text-status-info";
+}
+
 const VERDICT: Record<string, KbLabel> = {
   abstained: { text: "Không đủ căn cứ", cls: "bg-status-warn-bg text-status-warn" },
   verify_failed: { text: "Không xác minh được", cls: "bg-status-err-bg text-status-err" },

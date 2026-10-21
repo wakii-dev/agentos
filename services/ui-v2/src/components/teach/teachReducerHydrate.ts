@@ -9,7 +9,7 @@ import {
   FREQ_LABELS, scheduleFieldsFromCron, type ScheduleFreq,
 } from "@/components/wizard/schedule";
 import { STEP_PHASE } from "@/components/wizard/wizardResume";
-import type { TeachDraft, TeachSamplePreview } from "@/lib/teachApi";
+import type { TeachDraft, TeachSamplePreview, TeachTrialVerdict } from "@/lib/teachApi";
 import type {
   TeachBuildState, TeachFormState, TeachState, TeachTurn, WizardStep,
 } from "@/components/teach/teachReducer";
@@ -116,6 +116,44 @@ export function hydratedBuild(draft: TeachDraft, state: TeachState): TeachBuildS
     outputConfig: edits.outputConfig ? build.outputConfig : setup.output_config ?? build.outputConfig,
     built: edits.built ? build.built : setup.built ?? null,
   };
+}
+
+/**
+ * Phán quyết chạy thử bền mà server lưu (`trial_status.latest` — BE
+ * `teams_trial_state.py`: `{overall_status, mode, real_pass, any_simulated,
+ * not_ready, …}`) → `TeachTrialVerdict`. Allow-list theo KIỂU: chỉ field đã biết,
+ * đúng kiểu, mới được chép; field lạ/sai kiểu bị bỏ. Thiếu `overall_status` hợp lệ
+ * thì cổng kích hoạt (`teachDraftModel.activationReadiness`, cũng allow-list) nói
+ * "chưa đọc được" — KHÔNG bao giờ tự suy thành đạt (fail-closed, TD-0534).
+ */
+export function trialVerdictFromStatus(status: unknown): TeachTrialVerdict | null {
+  if (!status || typeof status !== "object") return null;
+  const latest = (status as { latest?: unknown }).latest;
+  if (!latest || typeof latest !== "object" || Array.isArray(latest)) return null;
+  const raw = latest as Record<string, unknown>;
+  const verdict: TeachTrialVerdict = {};
+  for (const key of ["overall_status", "mode"] as const) {
+    if (typeof raw[key] === "string") verdict[key] = raw[key] as string;
+  }
+  for (const key of ["real_pass", "any_simulated", "not_ready"] as const) {
+    if (typeof raw[key] === "boolean") verdict[key] = raw[key] as boolean;
+  }
+  return Object.keys(verdict).length > 0 ? verdict : null;
+}
+
+/**
+ * Chạy thử khi mở lại phiên. Kết quả của CHÍNH phiên này (vừa bấm chạy) thắng bản
+ * nháp; còn không thì dựng từ `trial_status.latest` (phán quyết) + `trial_results`
+ * (các dòng). Trước TD-0534 chỉ có các dòng ⇒ verdict không có `overall_status` ⇒
+ * mở lại một phiên đã chạy thử xanh vẫn bị khoá kích hoạt, và một phiên `not_ready`
+ * (BE xoá sạch `trial_results`) hiện như "chưa chạy thử lần nào".
+ */
+export function hydratedTrial(draft: TeachDraft, current: TeachTrialVerdict | null): TeachTrialVerdict | null {
+  if (current) return current;
+  const verdict = trialVerdictFromStatus(draft.trial_status);
+  const rows = draft.trial_results ?? [];
+  if (!verdict && rows.length === 0) return null;
+  return { ...verdict, ...(rows.length > 0 ? { results: rows } : {}) };
 }
 
 /** Gắn thêm chữ vào lượt trợ giúp đang stream; tạo lượt mới nếu chưa có. */

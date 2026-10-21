@@ -7,11 +7,10 @@ from __future__ import annotations
 import json
 import logging
 
-import psycopg
 from fastapi import APIRouter, Depends, HTTPException
-from psycopg.rows import dict_row
 
 from services.api.config import settings
+from services.runtime.db_pool import pooled_connection
 from services.api.auth import current_principal
 from services.time_utils import utc_now_iso as _now
 
@@ -26,7 +25,9 @@ router = APIRouter(prefix="/notifications", tags=["notifications"], dependencies
 
 
 def _conn():
-    return psycopg.connect(settings.db_url, row_factory=dict_row)
+    """Scoped DB connection via the canonical pool (TD-0274) — same commit-on-exit /
+    rollback-on-error contract as the raw connect it replaced."""
+    return pooled_connection(settings.db_url)
 
 
 def _ensure_tables() -> None:

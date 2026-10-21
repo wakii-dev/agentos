@@ -1,20 +1,16 @@
 /**
  * Typed API + nhãn tiếng Việt cho màn "Mẫu quy trình" (parity v2 `/templates`).
  *
- * ⚠ **Vì sao path có HAI lần `/api`** — đây là chỗ duy nhất trong ui-v2 như vậy:
- *   • core: `routes_marketplace.py` khai `APIRouter(prefix="/api/marketplace")` — tự
- *     mang `/api` (khác mọi router cùng nhóm: `/metrics/value`, `/diagnosis`, `/goals`,
- *     `/skills` đều đăng ký trần vì ingress đã strip `/api` — rules §5.6);
- *   • BFF: `coreTargetPath()` (`services/bff/src/proxy.ts`) bỏ **đúng một** `/api` ở đầu;
- *   • `lib/http.ts`: `BASE = "/bff/api"`.
- *   ⇒ gọi `call("/api/marketplace/listings")` → `/bff/api/api/marketplace/listings`
- *     → BFF strip 1 → core `/api/marketplace/listings`. Bỏ một `/api` là 404.
- * `MARKETPLACE_BASE` giữ hằng số đó ở MỘT chỗ (test chốt lại để không ai "sửa cho gọn").
+ * Path: core `routes_marketplace.py` đăng ký TRẦN `APIRouter(prefix="/marketplace")`
+ * như mọi router khác (ingress/BFF strip `/api` — rules §5.6; TD-0561 đã bỏ tiền tố
+ * `/api` thừa từng buộc FE gọi `/bff/api/api/...`). `lib/http.ts`: `BASE = "/bff/api"`
+ * ⇒ `call("/marketplace/listings")` → `/bff/api/marketplace/listings` → core
+ * `/marketplace/listings`. `MARKETPLACE_BASE` giữ prefix ở MỘT chỗ.
  */
 import { ApiError, call, qs } from "@/lib/http";
 
-/** Prefix của router marketplace trên core — xem ghi chú hai `/api` ở đầu file. */
-export const MARKETPLACE_BASE = "/api/marketplace";
+/** Prefix của router marketplace trên core (đăng ký trần — xem ghi chú đầu file). */
+export const MARKETPLACE_BASE = "/marketplace";
 
 /** Hàng `marketplace_listing` (store `SELECT *` → `_serialize`). */
 export interface TemplateListing {

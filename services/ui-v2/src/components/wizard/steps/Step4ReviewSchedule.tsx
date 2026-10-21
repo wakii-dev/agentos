@@ -6,6 +6,9 @@ import type { ScheduleFreq } from "@/components/wizard/schedule";
 import type { OwnerCandidates } from "@/components/wizard/ownerCandidates";
 import type { WorkflowPresentation } from "@/lib/types";
 
+/** `id` của dòng "vì sao chưa kích hoạt được" — nút kích hoạt trỏ tới nó (TD-0566). */
+const BLOCKED_REASON_ID = "wizard-activate-blocked-reason";
+
 /**
  * Bước 4 — Xem lại & lịch chạy. Đặt tên + chọn **nhân viên số phụ trách** + chọn thủ
  * công/tự động + tần suất/giờ. "2 ca làm kế tiếp" là DỰ KIẾN tính client-side (workflow
@@ -66,10 +69,7 @@ export function Step4ReviewSchedule({
 
       <Card className="mb-4">
         <TeachOwnerPicker
-          candidates={owners.candidates}
-          viewerGroups={owners.viewerGroups}
-          loading={owners.loading}
-          error={owners.error}
+          owners={owners}
           value={workerId}
           onChange={setWorkerId}
           idPrefix="wizard-owner"
@@ -101,9 +101,15 @@ export function Step4ReviewSchedule({
         <p className="text-sm text-ink">{scheduleLabel}</p>
       </Card>
 
-      <WizardNav onBack={onBack} onNext={onNext} nextLabel="✓ Kích hoạt nhân viên số →" nextDisabled={blockedReason !== ""} />
+      <WizardNav
+        onBack={onBack}
+        onNext={onNext}
+        nextLabel="✓ Kích hoạt nhân viên số →"
+        nextDisabled={blockedReason !== ""}
+        nextDescribedBy={blockedReason !== "" ? BLOCKED_REASON_ID : undefined}
+      />
       {blockedReason !== "" && (
-        <p className="mt-2 text-xs leading-5 text-muted" data-testid="wizard-activate-blocked">
+        <p id={BLOCKED_REASON_ID} className="mt-2 text-xs leading-5 text-muted" data-testid="wizard-activate-blocked">
           {blockedReason}
         </p>
       )}

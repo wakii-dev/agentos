@@ -10,7 +10,6 @@
   },
   "permissions": ["debugger", "downloads", "nativeMessaging"],
   "host_permissions": [],
-  "optional_host_permissions": ["https://*/*"],
   "action": {
     "default_title": "RAI Cowork"
   }

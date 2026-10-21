@@ -295,3 +295,40 @@ class TestDefaultOffUnchanged:
             tenant_id="fptshop", store=_RecordingStore(),
         )
         assert r["ok"] is True
+
+
+# ── TD-0221: every per-tenant override a resolver reads is admin-settable ────
+
+def test_put_intake_from_example_reaches_its_resolver(client, monkeypatch):
+    from services.api.config_flags import intake_from_example_enabled
+
+    monkeypatch.delenv("AGENTOS_INTAKE_FROM_EXAMPLE", raising=False)
+    assert intake_from_example_enabled(tenant_id="fptshop") is False
+    resp = client.put(
+        "/admin/tenant-flags",
+        json={"tenant_id": "fptshop", "flag_key": "intake.from_example", "enabled": True},
+        headers=_hdr(_ADMIN),
+    )
+    assert resp.status_code == 200 and resp.json()["source"] == "tenant"
+    assert intake_from_example_enabled(tenant_id="fptshop") is True
+    assert intake_from_example_enabled(tenant_id="long_chau") is False
+
+
+#: Override keys a resolver reads that are NOT (yet) in the admin registry. A ratchet:
+#: this set may only SHRINK. Ledger follow-ups (S2-5 report): ``ff.rerun_skill`` vs the
+#: registered ``ff.rerun_worker`` (v3 rename split the two), ``kb.faq_autogen``;
+#: ``rbac.parameterized`` is deliberately not tenant-editable from the admin page.
+_UNREGISTERED_OVERRIDE_KEYS = {"rbac.parameterized", "ff.rerun_skill", "kb.faq_autogen"}
+
+
+def test_resolver_override_keys_are_registered_flags():
+    import re
+    from pathlib import Path
+
+    api = Path(__file__).resolve().parents[1] / "api"
+    read = set()
+    for path in api.glob("config_flags*.py"):
+        read |= set(re.findall(r'_tenant_flag_override\(\s*"([^"]+)"', path.read_text()))
+    registered = {f.key for f in FEATURE_FLAGS}
+    assert "intake.from_example" in read
+    assert read - registered == _UNREGISTERED_OVERRIDE_KEYS

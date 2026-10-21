@@ -369,6 +369,48 @@ def _terminal_output_errors(spec: dict[str, Any]) -> list[SpecError]:
     ]
 
 
+def _recording_fetch_errors(spec: dict[str, Any]) -> list[SpecError]:
+    """A recording fetch names WHERE its browser runs with a known mode, and a skill
+    runs at most ONE machine job.
+
+    The op schema keeps ``access_method`` a free string (``live`` capabilities use it
+    too), so an invented recording mode ("device", "laptop") would pass the schema and
+    then silently fall back to a server-side replay — or, for a device op, compile to
+    nothing. Fail-loud here instead: the generated draft is rejected at the same gate
+    every spec edit goes through (``prepare_spec_edit``), and the model's tool loop sees
+    the error. Two device ops in one skill are refused for the reason
+    ``ai.device_step.compile_device_step`` gives (one skill = one machine job).
+    """
+    from .fetch_sources import DEVICE_ACCESS_METHOD, RECORDING_ACCESS_METHODS
+
+    out: list[SpecError] = []
+    device_ops = 0
+    for i, op in enumerate(spec.get("operations", []) or []):
+        if not isinstance(op, dict) or op.get("kind") != "fetch":
+            continue
+        params = op.get("params") or {}
+        if params.get("source") != "recording":
+            continue
+        method = params.get("access_method")
+        if method is not None and method not in RECORDING_ACCESS_METHODS:
+            out.append(SpecError(
+                code="recording_access_method",
+                path=f"operations/{i}/params/access_method",
+                message=(f"recording fetch access_method {method!r} is not one of "
+                         f"{list(RECORDING_ACCESS_METHODS)}"),
+            ))
+        if method == DEVICE_ACCESS_METHOD:
+            device_ops += 1
+            if device_ops > 1:
+                out.append(SpecError(
+                    code="device_fetch_count",
+                    path=f"operations/{i}",
+                    message=("a skill runs at most one device_recording fetch — "
+                             "split each machine download into its own skill"),
+                ))
+    return out
+
+
 def validate_skill_spec(spec: dict[str, Any]) -> ValidationResult:
     """Validate a skill spec. Returns a :class:`ValidationResult` (never raises
     for an invalid spec). Structural errors short-circuit the semantic layer,
@@ -388,6 +430,7 @@ def validate_skill_spec(spec: dict[str, Any]) -> ValidationResult:
     semantic += _tool_errors(spec)        # I-tool (R-A2/A3): tools ⊆ default_tools + delegation
     semantic += _op_family_errors(spec)   # I-op (R-6/T-5): ops ⊆ skill_type op-family
     semantic += _terminal_output_errors(spec)
+    semantic += _recording_fetch_errors(spec)  # recording mode ∈ known modes; ≤1 device op
     semantic += _br_coverage_errors(spec)
     return ValidationResult(ok=not semantic, errors=semantic)
 

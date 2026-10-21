@@ -1,14 +1,17 @@
 """Tests for AI Orchestration Designer (G4) — mock mode."""
 from __future__ import annotations
 
-import os
-
 import pytest
-
-os.environ.setdefault("LLM_MOCK", "1")
 
 from services.runtime.ai.orchestration_designer import design_orchestration
 from services.runtime.builder_dsl import validate_dsl
+
+
+@pytest.fixture(autouse=True)
+def _llm_mock(monkeypatch):
+    """Mock mode per test (``config.llm_mock_enabled`` reads LLM_MOCK at call time);
+    monkeypatch restores the env so it never leaks into other modules' tests."""
+    monkeypatch.setenv("LLM_MOCK", "1")
 
 
 def _linear_team(n: int = 3) -> dict:

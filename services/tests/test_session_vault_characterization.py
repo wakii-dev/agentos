@@ -60,6 +60,10 @@ _EXPECTED_SIGNATURES = {
         "recording: 'tuple[object, object] | None') -> 'str | None'"
     ),
     "_write_meta": "(self, key: 'str', meta: 'dict', *, tenant_id: 'str | None' = None) -> 'None'",
+    # Public at-rest codec for stores sharing the vault key — live caller:
+    # services/runtime/unverified_payload_vault.py (seal / open of held payloads).
+    "decrypt_bytes": "(self, blob: 'bytes') -> 'bytes'",
+    "encrypt_bytes": "(self, blob: 'bytes') -> 'bytes'",
     "bind_worker": "(self, key: 'str', worker_id: 'str', *, bound_by: 'str | None' = None) -> 'None'",
     "bound_workers": "(self, key: 'str') -> 'list[str]'",
     # TD-0140: the portal catalog is per-tenant, so every accessor takes the tenant

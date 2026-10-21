@@ -218,15 +218,20 @@ def _rewind(source: object) -> None:
 
 
 def _list_sheets_from_xml(source: "str | Path | io.BytesIO | bytes") -> list[SheetInfo]:
+    """``xl/workbook.xml`` sheet list — read through the ONE bounded metadata reader
+    (``csv_io._parse_meta_xml``: at most ``_XLSX_META_MAX_BYTES`` inflated, TD-0200), so an
+    untrusted upload's oversized workbook part is refused (``ValueError``), never inflated."""
     import xml.etree.ElementTree as ET
     import zipfile
+
+    from services.runtime.csv_io import _parse_meta_xml
 
     opener = str(source) if isinstance(source, (str, Path)) else _filelike(source)
     ns = {"a": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     try:
-        with zipfile.ZipFile(opener) as zf, zf.open("xl/workbook.xml") as fh:
-            root = ET.parse(fh).getroot()
-    except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as exc:
+        with zipfile.ZipFile(opener) as zf:
+            root = _parse_meta_xml(zf, "xl/workbook.xml")
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError, ValueError) as exc:
         raise ValueError(f"không đọc được danh sách sheet: {exc}") from exc
     finally:
         _rewind(source)

@@ -37,6 +37,8 @@ from __future__ import annotations
 
 import pytest
 
+from services.tests._inline_rows import inline_rows
+
 from services.tests._workflow_owner_support import give_workflow_an_owner
 
 from .conftest import run_proof_worker, seed_workers
@@ -146,14 +148,16 @@ async def test_proof_create_then_run_reaches_succeeded_with_output(
     # itself is pinned in test_workflow_lifecycle_api.py.
     give_workflow_an_owner(proof_store, wf_id)
     published = await publish_workflow(wf_id, p)
-    assert published["status"] == "active", published
+    # Contract: openapi WorkflowPublished.status enum == ["published"]
+    # (routes_workflows.publish_workflow writes status='published').
+    assert published["status"] == "published", published
 
-    # Prove the workflow row was persisted by the REAL create+publish path (active,
+    # Prove the workflow row was persisted by the REAL create+publish path (published,
     # with the runnable definition) — not a hand-seeded row.
     with proof_store._conn() as c:
         wrow = dict(proof_store._fetchone(
             c, "SELECT status, definition_json FROM workflows WHERE id=?", (wf_id,)))
-    assert wrow["status"] == "active", wrow
+    assert wrow["status"] == "published", wrow
     defn = wrow["definition_json"]
     if isinstance(defn, str):
         import json as _json
@@ -194,7 +198,7 @@ async def test_proof_create_then_run_reaches_succeeded_with_output(
     # (b) A REAL output flowed through — not empty, not a {_cached} sentinel.
     assert "n1" in result, result
     assert result["n1"].get("clean"), "created workflow produced no output rows"
-    flags = {r["amount"]: r["flag"] for r in result["n1"]["clean"]}
+    flags = {r["amount"]: r["flag"] for r in inline_rows(result["n1"]["clean"])}
     assert flags == {50: False, 150: True, 250: True}, flags
 
     # (c) The SoT persisted that real output (outputs_json → 'outputs'); not a sentinel.

@@ -151,15 +151,19 @@ class TestBuilderKinds:
         resp = client.get("/builder/kinds", headers=_hdr(_NON_ADMIN))
         assert resp.status_code == 200
         data = resp.json()
-        # op_kinds == the operation_kinds.schema.json kind enum
-        # (derive_column + pivot are real DataFrame ops; llm_generate appended by
-        # W4 — pure-LLM foundation). Kept in sync with the schema enum below.
-        assert data["op_kinds"] == ["merge", "transform", "reconcile", "detect",
-                                     "report", "fetch", "aggregate", "derive_column",
-                                     "pivot", "unpivot", "llm_generate"]
-        # ac_kinds == the skill_spec.schema.json acceptance kind enum
-        assert data["ac_kinds"] == ["output_schema", "no_nulls", "invariant",
-                                     "row_count", "value_range", "custom"]
+        # op_kinds / ac_kinds == the validator's schema enums, read straight from the
+        # schema files (the SoT) — no literal list to drift when a kind is registered.
+        import json
+        from pathlib import Path
+        schema_dir = Path(__file__).resolve().parents[1] / "runtime" / "specs" / "schemas"
+        op_schema = json.loads((schema_dir / "operation_kinds.schema.json").read_text())
+        spec_schema = json.loads((schema_dir / "skill_spec.schema.json").read_text())
+        op_enum = op_schema["$defs"]["operation"]["properties"]["kind"]["enum"]
+        ac_enum = (spec_schema["properties"]["acceptance_criteria"]["items"]
+                   ["properties"]["kind"]["enum"])
+        assert op_enum and ac_enum
+        assert data["op_kinds"] == op_enum
+        assert data["ac_kinds"] == ac_enum
         assert "fetch" in data["step_types"]
 
     def test_kinds_match_validator_source(self):

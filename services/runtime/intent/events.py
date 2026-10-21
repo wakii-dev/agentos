@@ -107,6 +107,49 @@ def upsert_example(
     return int(row["id"])
 
 
+#: v2 KB-router intents → gateway labels. ``action:*`` is NOT imported: an effect
+#: must come from a real workflow/tool label, never from a v2 closed-set row.
+KB_INTENT_LABELS: dict[str, str] = {
+    "policy_question": "kb:default", "faq": "kb:default",
+    "smalltalk": "smalltalk", "out_of_scope": "out_of_scope",
+}
+
+_IMPORT_KB = f"""
+    INSERT INTO {TABLE_EXAMPLE}
+        (tenant_id, label, text, origin, owner_sub, source_ref, embedding)
+    SELECT k.tenant_id, m.label, k.text, 'generated', NULL, %(ref)s, k.embedding
+    FROM kb_intent_example k
+    JOIN unnest(%(intents)s::text[], %(labels)s::text[]) AS m(intent, label)
+      ON m.intent = k.intent
+    WHERE k.tenant_id = %(tenant)s AND k.embedding IS NOT NULL
+    ORDER BY k.id DESC
+    LIMIT %(cap)s
+    ON CONFLICT (tenant_id, COALESCE(owner_sub, ''), label, text) DO NOTHING
+"""
+
+
+def import_kb_examples(conn: Any, *, tenant_id: str, cap: int,
+                       source_ref: str = "kb_intent_example") -> int:
+    """Copy the KB router's grounded corpus into the gateway's, tenant-wide.
+
+    ``kb_intent_example`` already holds the tenant's REAL policy questions
+    (published FAQ questions + paraphrases, ``intent_seed.sync_from_published_faq``)
+    embedded with the SAME model and ``query`` prefix, so the vectors are copied as
+    they are — no second embedding pass. Without these rows ``kb:*`` has nothing to
+    score in the gateway's kNN and every same-domain question looks like a workflow
+    (spec tax-reconciliation-onboarding R-2, measured in the stage-1a handoff).
+    Idempotent (``ON CONFLICT DO NOTHING``); returns rows added. Commits.
+    """
+    with conn.cursor() as cur:
+        cur.execute(_IMPORT_KB, {
+            "tenant": tenant_id, "ref": source_ref, "cap": max(1, int(cap)),
+            "intents": list(KB_INTENT_LABELS), "labels": list(KB_INTENT_LABELS.values()),
+        })
+        added = cur.rowcount or 0
+    conn.commit()
+    return int(added)
+
+
 def confirm(
     conn: Any, *, tenant_id: str, turn_id: str, confirmed_by: str,
     chosen_label: str | None = None, learn: bool = True,
@@ -156,6 +199,6 @@ def count_examples(conn: Any, *, tenant_id: str) -> int:
 
 
 __all__ = [
-    "ORIGIN_CONFIRMED", "confirm", "count_examples", "upsert_example",
-    "write_intent_event",
+    "KB_INTENT_LABELS", "ORIGIN_CONFIRMED", "confirm", "count_examples",
+    "import_kb_examples", "upsert_example", "write_intent_event",
 ]

@@ -11,15 +11,15 @@ Behavior is identical to the prior in-config definitions:
     is unchanged, and ``_tenant_flag_override`` lazy-imports the store so this
     module — like config.py — pulls in no DB layer at import.
 
-``settings`` is imported from ``config`` (late, after it is constructed) via the
-re-export block at the end of ``config.py``; importing it here is safe because
-``config_flags`` is only imported by ``config`` after ``settings`` exists.
+``settings`` is the lazy handle from ``config_flag_overrides`` (resolved at call
+time), so this module is import-order safe even when a caller imports it before
+``config`` (see ``config_flag_overrides._LazySettings``).
 """
 from __future__ import annotations
 
 import os
 
-from .config import settings
+from .config_flag_overrides import settings  # lazy handle — no import-time edge to config
 
 
 def rbac_parameterized_enabled(*, tenant_id: str | None = None) -> bool:

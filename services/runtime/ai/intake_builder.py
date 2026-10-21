@@ -42,8 +42,6 @@ import logging
 from typing import Any
 
 from ._intake_build_parts import (
-    build_api_skill,
-    build_portal_skill,
     build_report_skills,
     build_transform_skill,
     confirmed_refs,
@@ -58,6 +56,7 @@ from .intake_schema import (
     multi_source_join_issue,
 )
 from ._intake_document_build import omit_redundant_document_steps
+from ._intake_build_sources import build_source_producers
 from ._intake_retention import append_retention_nodes
 from .spec_workflow import build_workflow_definition
 from .work_chain import attach_op_source_br, intake_transforms_to_chain
@@ -96,14 +95,6 @@ from ._intake_resolvable import (  # noqa: E402
     incomplete_union_unresolved,
     join_inputs_unresolved,
     source_choice_unresolved,
-)
-# Workbook sheet binding (spec excel-multi-sheet-selection): sampled-sheet inventory per source
-# name (``source_sheets``) → bound sheet(s) on the producer, or a sheet_choice resolvable.
-from ._intake_sheet_binding import (  # noqa: E402
-    apply_portal_sheets,
-    bind_source_sheets,
-    build_ingest_producers,
-    sheet_display_names,
 )
 
 
@@ -170,68 +161,16 @@ def build_from_mapped(
     # (ambiguous branch step) + op_param (incomplete union). Emitted in intake order.
     unresolved: list[dict[str, Any]] = []
 
-    # ── Pass 1: INPUT sources → producer NODES. portal → a fetch skill (recording
-    #    replay + declared session); file/folder → a WIRED ingest skill (R-02 option b).
-    #    Output-role sources are deliverables (the report skill). The FIRST transform
-    #    fans in from ALL ``source_producers`` so a ≥2-input consumer has ≥2 producers and
-    #    spec_workflow._wire_inputs's sole-dep name-divergence heuristic never mis-fires.
-    source_producers: list[tuple[str, str]] = []  # (output ref name, producer node id)
-    input_types: dict[str, str] = {}  # ref name → declared type (always table here)
-    # Confirmed producer source DISPLAY-names, in intake SOURCE order — the ``options`` a
-    # source_choice unresolved renders (spec intake-resolvable-inputs R-2). Deterministic.
-    source_display_names: list[str] = []
-    # Issue-1 root fix: a reconcile's left/right may name a SOURCE by its DISPLAY name
-    # (the FE ReconcilePicker shows "BI FPTShop", not the internal ``cong_bi_data`` ref).
-    # Map every source's display-name (+ its ASCII slug) to the output ref it produces so
-    # ``_resolve_source_name_refs`` can rewrite a display-name left/right into the real
-    # produced output — without it the build rejected "left_ref 'BI FPTShop' does not
-    # resolve …" (the exact reported case). Deterministic, last-writer-wins on a dup name.
-    source_name_to_output: dict[str, str] = {}
-    for i, src in enumerate(sources):
-        if not isinstance(src, dict):
-            continue
-        ref = f"sources[{i}]"
-        if src.get("role") == "output":
-            continue  # a produced deliverable, not an input — see report skill
-        if ref not in confirmed:
-            continue  # not user-confirmed (or an unknown map-or-refuse seed) → skip
-        kind = src.get("kind")
-        binding = bind_source_sheets(i, src, (source_sheets or {}).get(str(src.get("name") or "")))
-        if binding.unresolved is not None:
-            unresolved.append(binding.unresolved)
-        if kind == "portal":
-            # The session dict (3rd element) is the DECLARED login requirement; it is
-            # derivable from the definition itself (``derive_required_sessions`` reads
-            # the pending recording-fetch op), so it is not re-threaded here.
-            spec, node, _session = build_portal_skill(i, src)
-            apply_portal_sheets(spec, binding.sheets)
-            producers = [(spec, node)]
-        elif kind in ("file", "folder"):
-            producers = build_ingest_producers(i, src, binding.sheets)
-        elif kind == "api":
-            # API source → a fetch skill (source="api"); url/auth configured post-build via
-            # the fetch-config route, run-time data threaded by resolve_api_fetch_data.
-            spec, node = build_api_skill(i, src)
-            producers = [(spec, node)]
-        else:
-            # An input kind that was confirmed but is not buildable here (e.g. email):
-            # the mapper should have routed it to unmapped[]; refuse clearly (R-07).
-            issues.append(
-                f"Nguồn '{src.get('name') or ref}' loại '{kind}' chưa dựng được "
-                f"(map-or-refuse) — không thể đưa vào luồng."
-            )
-            continue
-        produced = [(node, out) for spec, node in producers for out in spec["outputs"]]
-        for spec, node in producers:
-            skill_specs.append(spec)
-            nodes.append(node)
-        for (node, out), display in zip(produced, sheet_display_names(src, binding.sheets, len(produced))):
-            out_name = out["name"]
-            source_producers.append((out_name, node["id"]))
-            input_types[out_name] = str(out.get("type") or "table")
-            _register_source_name(source_name_to_output, display, node["id"], out_name)
-            # Candidate for a source_choice unresolved's ``options`` (intake source order).
-            source_display_names.append(str(display or out_name))
+    # ── Pass 1: INPUT sources → producer NODES (``_intake_build_sources``, TD-0176).
+    pass1 = build_source_producers(sources, confirmed, source_sheets)
+    skill_specs.extend(pass1.skill_specs)
+    nodes.extend(pass1.nodes)
+    issues.extend(pass1.issues)
+    unresolved.extend(pass1.unresolved)
+    source_producers = pass1.source_producers
+    input_types = pass1.input_types
+    source_display_names = pass1.source_display_names
+    source_name_to_output = pass1.source_name_to_output
 
     producer_refs = [ref for ref, _ in source_producers]
     source_node_ids = [nid for _, nid in source_producers]

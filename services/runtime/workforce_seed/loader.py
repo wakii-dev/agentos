@@ -338,16 +338,18 @@ def _seed_workflow(store, conn, pack: dict, tenant_id: str, worker_id: str) -> s
          workflow.get("owner_role") or "", store._json(definition)),
     )
     if existing is None:
-        version_id = f"wfv_{uuid4().hex[:12]}"
-        store._exec(
-            conn,
-            "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, "
-            " definition_json, definition_hash, changelog, published_by) "
-            "VALUES (?,?,?,?,?,?,?,'seed') "
-            "ON CONFLICT (workflow_id, version) DO NOTHING",
-            (version_id, wf_id, tenant_id, version, store._json(definition),
-             new_hash, f"seeded from pack {pack['pack_id']} {pack['pack_version']}"),
-        )
+        # TD-0441: the ONE writer of workflow_versions (§13.1.3) — same id shape,
+        # hash and immutable-row rules as every other publish. A racing install of
+        # the same pack now fails loud on uq_workflow_versions (the whole pack
+        # transaction rolls back) instead of pointing current_version_id at an id
+        # that ON CONFLICT DO NOTHING never wrote.
+        from ..workflow_versions import publish_version
+
+        version_id = publish_version(
+            conn.cursor(), wf_id, definition, published_by="seed",
+            changelog=f"seeded from pack {pack['pack_id']} {pack['pack_version']}",
+            tenant_id=tenant_id, version=version,
+        )["version_id"]
     else:
         version_id = str(existing["id"])
     store._exec(

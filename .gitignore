@@ -3,12 +3,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 node_modules/
-services/ui/dist/
-services/ui/node_modules/
-# Also match a symlink form of the same path (a trailing-slash rule only matches
-# real directories, so a `services/ui/node_modules -> …` symlink used for local FE
-# tooling would otherwise be committable by a blanket `git add`).
-services/ui/node_modules
 .DS_Store
 *.egg-info/
 build/
@@ -16,11 +10,6 @@ dist/
 .agent-status.md
 docs/verification/demo_e2e_result.json
 public/
-# Stage 6 (2026-05-25): allow PWA static assets that live under
-# services/ui/public/ — the broad `public/` rule above accidentally
-# caught them and kept icon-512-maskable.png out of the build artifacts.
-!services/ui/public/
-!services/ui/public/**
 
 # Agent / IDE metadata
 .claude/
@@ -56,7 +45,7 @@ sample_data/Đối soát sổ phụ ngân hàng.docx
 # Fine-tuning training data (generated)
 data/finetuning/
 
-# Vite dev cache (services/ui/.vite/ + workspace root .vite/)
+# Vite dev cache (any app tree .vite/ + workspace root .vite/)
 .vite/
 **/.vite/
 
@@ -96,6 +85,10 @@ qa_bakeoff_report*.json
 # External copyrighted reference PDFs (keep local, do NOT commit)
 docs/vision/references/
 .env
+# Env/credential files and folders of any environment (rules §9.8); templates stay tracked.
+.env.*
+!.env.example
+!*.env.example
 
 # ── Secrets & certificate material (rules.md §9.8) ────────────────
 # Added by MR!394 Package 4B.0: this repository now carries a certificate-evidence
@@ -110,6 +103,11 @@ docs/vision/references/
 *.p12
 *.pfx
 *.jks
+# Credential files by conventional name (TD-0276); committed samples keep the .example suffix.
+secrets.yaml
+id_rsa*
+!secrets.yaml.example
+!id_rsa*.example
 *.kdbx
 *.gpg
 *.asc

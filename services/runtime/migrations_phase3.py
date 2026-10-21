@@ -8,11 +8,18 @@ lifecycle vocabulary. Spreading a table's real shape across a CREATE here and
 ALTERs in four other modules is precisely what that finding was about.
 
 ``PHASE3_DDL`` is therefore empty and ``apply_phase3`` / ``ensure_phase3`` are
-no-ops, kept so the existing call sites (``services/runtime/migrate.py``, the API
-lifespan) stay valid; they can be dropped once those callers are updated.
+no-ops. The deploy gate (``services/runtime/migrate.py``) and the API lifespan
+(``services/api/_app_bootstrap.py``) no longer call them (TD-0387). They remain
+ONLY as compat names for the callers outside that change's ownership —
+``ai/eval/kb_golden_synth.py`` and the test harness (``services/tests/conftest.py``,
+``test_migration_registry_split.py``). Delete this module once those drop the call;
+do not add a new caller.
 
-What remains real here is ``seed_workflow_templates``: the baked template catalog
-on disk → rows in ``workflows``. One behaviour change for v3: a seeded template
+``seed_workflow_templates`` below is SUPERSEDED and has no production caller: the
+API lifespan seeds through ``workflow_versions.seed_workflow_templates``, which
+leaves a human-edited row alone (this one's ``ON CONFLICT DO UPDATE`` would
+overwrite it). Do not call it. Historic note on what it did: the baked template
+catalog on disk → rows in ``workflows``. One behaviour change for v3: a seeded template
 lands as ``'published'``, not ``'active'`` — ``'active'`` is not in the v3
 workflow vocabulary at all (``draft · tested · published · deprecated ·
 archived``), and the ETL applies the same ``'active' → 'published'`` mapping to v2

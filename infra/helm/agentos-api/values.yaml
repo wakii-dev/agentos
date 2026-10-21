@@ -105,14 +105,19 @@ env:
   # registry caching layer (services.runtime.sot_cache) is fail-safe: if this is
   # unset or Redis is unreachable, every read degrades to a direct Postgres read.
   # Deploy the Redis pod via infra/k8s/local/redis.yaml (agentos-infra ns).
-  REDIS_URL: "redis://redis.agentos-infra.svc.cluster.local:6379/0"
+  # NO endpoint here (TD-0358, 2026-10-20): the base chart carries no environment
+  # endpoint — same rule as "chart ships no default LLM". The kind value lives in
+  # values-local.yaml; every deployed overlay (infra/helm/values-*.yaml) / env.ci MUST set
+  # REDIS_URL + AGENTOS_REDIS_PUBSUB_URL on api AND worker. Unset ⇒ fail-safe degrade
+  # (direct Postgres read; SSE `auto` → in-process + agentos_sse_bus_fallback_total),
+  # never a silent publish into a Redis namespace that does not exist.
   # Cross-replica SSE fan-out transport (spec enterprise-scale-25k T-1 / R-7):
   #   auto   — Redis pub/sub when reachable, else in-process bus + a warning
   #            metric (agentos_sse_bus_fallback_total). Safe default.
   #   redis  — REQUIRED: fail loud at startup if Redis is unreachable (multi-replica).
   #   memory — in-process only (single replica; replicaCount MUST be 1).
   # The transport uses AGENTOS_REDIS_PUBSUB_URL when set (R-17 logical-DB split),
-  # else falls back to REDIS_URL above.
+  # else falls back to REDIS_URL (both set by the overlay — see the note above).
   AGENTOS_SSE_BUS_MODE: "auto"
   AGENTOS_TEMPORAL_HOST: "temporal-frontend.agentos-infra.svc.cluster.local:7233"
   # Issuer MUST equal the `iss` the realm actually mints. The bootstrap sets
@@ -126,7 +131,10 @@ env:
   AGENTOS_KEYCLOAK_INTERNAL_URL: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos"
   AGENTOS_KEYCLOAK_JWKS_URL: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos/protocol/openid-connect/certs"
   AGENTOS_S3_ENDPOINT: "http://minio.agentos-infra.svc.cluster.local:9000"
-  AGENTOS_S3_EXTERNAL_URL: "http://s3.agentos.test"
+  # Empty on purpose (TD-0519): the presigned host is deployment data — kind:
+  # values-local.yaml (`http://s3.agentos.test:8080`); CI/prod: DevOps env.ci. Empty
+  # degrades to AGENTOS_S3_ENDPOINT (internal, fails loud from outside the cluster).
+  AGENTOS_S3_EXTERNAL_URL: ""
   AGENTOS_S3_BUCKET: "agentos-artifacts"
   # FPT Chat integration
   AGENTOS_FPTCHAT_ENABLED: "true"
@@ -319,6 +327,9 @@ pdb:
 minio:
   ingress:
     host: s3.agentos.test
+    # Portal origin(s) allowed to fetch() presigned URLs (comma-separated).
+    # scripts/deploy/render-helm.sh sets it to https://$PROD_HOST.
+    corsAllowOrigin: "http://agentos.test,https://agentos.test"
 
 networkPolicy:
   enabled: true

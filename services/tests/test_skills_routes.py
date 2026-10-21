@@ -63,8 +63,10 @@ def api(pg_store):
     """``(client, headers_factory, store)`` on a local app carrying both routers."""
     from services.api import routes_skills, routes_skills_lifecycle
     from services.api.auth import make_dev_token
+    from services.api.error_handlers import register_error_handlers
 
     app = FastAPI()
+    register_error_handlers(app)  # the canonical problem envelope (TD-0444)
     app.include_router(routes_skills.router)
     app.include_router(routes_skills_lifecycle.router)
 
@@ -189,6 +191,9 @@ class TestCrud:
         client, headers, _ = api
         resp = client.get(f"/skills/{body['skill_id']}", headers=headers(ADMIN_USER))
         assert resp.status_code == 404
+        # TD-0444: canonical problem (same envelope as /workflows, /workers).
+        assert resp.json()["code"] == "SKILL_NOT_FOUND"
+        assert resp.json()["type"] == "/problems/skill-not-found"
 
     def test_a_stranger_reading_a_personal_skill_is_a_404(self, api):
         body = create(api)
@@ -208,6 +213,7 @@ class TestCrud:
         resp = client.patch(f"/skills/{body['skill_id']}", json={"name": "Chiếm"},
                             headers=headers(STRANGER_USER))
         assert resp.status_code == 403
+        assert resp.json()["code"] == "PERMISSION_DENIED"
 
     def test_patch_updates_metadata(self, api):
         body = create(api)
@@ -223,6 +229,7 @@ class TestCrud:
                             json={"visibility": "tenant"}, headers=headers())
         assert resp.status_code == 409
         assert "publish" in resp.json()["detail"]
+        assert resp.json()["code"] == "SKILL_CONFLICT"
 
     def test_delete_removes_a_draft(self, api):
         body = create(api)
@@ -248,7 +255,9 @@ class TestVersionsAndGate:
         resp = client.post(f"/skills/{body['skill_id']}/versions",
                            json={"spec": {"name": "thiếu"}}, headers=headers())
         assert resp.status_code == 422
-        assert resp.json()["detail"]["errors"], "structured findings must survive"
+        problem = resp.json()
+        assert problem["code"] == "VALIDATION_ERROR"
+        assert problem["errors"], "structured findings must survive"
 
     def test_capture_is_idempotent_at_the_boundary(self, api):
         body = create(api)
@@ -332,6 +341,7 @@ class TestPublishRoute:
                            json={"version": version["version"]}, headers=headers())
         assert resp.status_code == 403
         assert "L3" in resp.json()["detail"]
+        assert resp.json()["code"] == "SKILL_GATE_CLOSED"
 
 
 class TestLifecycleRoutes:
@@ -491,6 +501,20 @@ class TestPermissionCatalog:
         monkeypatch.setattr(access, "require_permission", _fake_require)
         access.require_skill_permission("skill.read")
         assert seen == ["skill.read"], "the matrix evaluator must own the decision"
+
+    def test_the_gate_has_no_second_authorization_path(self, monkeypatch):
+        """TD-0453: even with the key absent from ``PERMISSIONS`` the shim must
+        hand the decision to ``require_permission`` — no role-set fallback."""
+        import services.api._skills_access as access
+        import services.api.permissions as perms
+
+        monkeypatch.setattr(perms, "PERMISSIONS", {})
+        seen: list[str] = []
+        monkeypatch.setattr(access, "require_permission",
+                            lambda key: seen.append(key) or (lambda: None))
+        access.require_skill_permission("skill.read")
+        assert seen == ["skill.read"]
+        assert not hasattr(access, "_registry_has")
 
     def test_an_unknown_permission_key_fails_fast(self):
         from services.api._skills_access import require_skill_permission

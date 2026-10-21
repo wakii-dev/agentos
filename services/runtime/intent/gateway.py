@@ -199,7 +199,8 @@ def gateway_turn(
         candidates = router.knn(
             conn, tenant_id=tenant_id, query_vector=router.embed(redacted),
             labels=allowed.labels, owner_sub=sub, top_k=settings.top_k)
-        verdict_t0 = router.decide(candidates, settings, question=redacted)
+        verdict_t0 = router.decide(candidates, settings, question=redacted,
+                                   names=allowed.names)
         top = verdict_t0.top
         label_source = "t0"
 
@@ -226,6 +227,27 @@ def gateway_turn(
                 text=redacted, audit=audit)
     elif verdict_t0.decision == router.DECISION_FALLBACK:
         label = FALLBACK_LABEL
+
+    # Status granularity: whichever stage chose a status label, the WORKFLOW comes
+    # from what the turn names (grounding), else the caller's latest runs (bare).
+    if label_source != "pinned" and (label == "status" or label.startswith("status:")):
+        label = _status_of(label, redacted, allowed)
+
+    # TD-0614 — near-duplicate workflow names: never pick one. Applies to every
+    # path that chose a workflow on its own (T0 route, name grounding, T1); a label
+    # the user pinned by answering a clarify question is their choice.
+    confusable = () if label_source == "pinned" else _confusable(label, top,
+                                                                 allowed, redacted)
+    if confusable:
+        INTENT_CLARIFY.labels(reason="near_duplicate").inc()
+        return _finish(conn, GatewayOutcome(
+            OUTCOME_CLARIFY, reason="near_duplicate", turn_id=turn,
+            question="Anh chị muốn chạy quy trình nào ạ?",
+            options=_clarify_options(confusable, allowed),
+            label=label, label_source=label_source, t0_top=t0_top,
+            t1=t1_payload, decision="clarify", allowed=allowed.labels),
+            tenant_id=tenant_id, principal_sub=sub, surface=surface,
+            text=redacted, audit=audit)
 
     # S4 — compile the plan in code.
     schema = target_schema(conn, label, tenant_id=tenant_id)
@@ -270,12 +292,59 @@ def gateway_turn(
         text=redacted, audit=audit)
 
 
+def _status_of(label: str, text: str, allowed: AllowedLabels) -> str:
+    """``status:<the workflow the turn names>`` or bare ``status`` (read-only either way)."""
+    from .grounding import named_workflow
+
+    ident = label.split(":", 1)[1] if ":" in label else None
+    named = named_workflow(text, allowed.names, prefer=ident)
+    return f"status:{named}" if named else "status"
+
+
+def _confusable(
+    label: str, top: Sequence[router.Candidate], allowed: AllowedLabels, text: str,
+) -> tuple[router.Candidate, ...]:
+    """The chosen workflow plus the candidates it cannot be told apart from, or ``()``.
+
+    Candidates = the ``workflow:*`` labels the kNN offered for this turn. Two of
+    them with near-duplicate NAMES, and a turn that names none of the words that
+    separate them, make the choice ambiguous by construction (:mod:`.grounding`).
+    """
+    if not label.startswith("workflow:"):
+        return ()
+    from .grounding import confusable_with
+
+    chosen = label.split(":", 1)[1]
+    others = [c.label.split(":", 1)[1] for c in top if c.label.startswith("workflow:")]
+    twins = confusable_with(text, chosen, others, allowed.names)
+    if not twins:
+        return ()
+    sims = {c.label: c.sim for c in top}
+    picked = [label] + [f"workflow:{wid}" for wid in twins]
+    return tuple(router.Candidate(lbl, sims.get(lbl, 0.0)) for lbl in picked)
+
+
 def _run_t1(
     verdict_t0: router.RouterDecision, allowed: AllowedLabels, redacted: str,
     settings: intent_config.IntentSettings, *, transport: Any = None,
 ) -> tuple[str, str, dict[str, Any] | None, str | None]:
-    """S3. Returns ``(label, label_source, t1_payload, clarify_reason|None)``."""
-    options = t1.letter_options([c.label for c in verdict_t0.top])
+    """S3. Returns ``(label, label_source, t1_payload, clarify_reason|None)``.
+
+    The KB fallback is ALWAYS one of the options (spec tax-reconciliation-
+    onboarding R-2): it is the safe target of the whole gateway, so the decision
+    tier must be able to choose "answer it" even when the kNN top-k is filled by
+    run/status twins of the same workflow — otherwise a policy question that sits
+    near a workflow could only ever be offered effectful choices.
+    """
+    candidates = [c.label for c in verdict_t0.top]
+    if router.leads_with_imperative(redacted) and not router.asks_status(redacted):
+        # A command ("chạy …") is never a progress question (those were resolved at
+        # T0 by ``router._mood_label``): drop the read-only ``status:*`` twins, which
+        # share the workflow's name and drew T1 off the run (intent golden 2026-10-20).
+        candidates = [c for c in candidates if not c.startswith("status")]
+    if FALLBACK_LABEL not in candidates:
+        candidates = candidates[: len(t1.SYMBOLS) - 1] + [FALLBACK_LABEL]
+    options = t1.letter_options(candidates)
     choice = t1.choose_label(
         text_redacted=redacted, options=options,
         temperature=settings.t1_temperature_choice, titles=allowed.titles,
@@ -294,7 +363,12 @@ def _run_t1(
     # Mood check: an effectful label on an informational turn is a question
     # about the procedure, not a request to run it. Deterministic markers first
     # (free, measured); the Noul readout only arbitrates what they flag.
-    if is_effectful_prefix(label) and router.asks_how(redacted):
+    from .grounding import is_question
+
+    # A QUESTION ("… đang ở bước nào rồi?", "… được không em?") may still be a polite
+    # request, so it is not refused outright — the mood readout arbitrates, exactly as
+    # for a turn the marker set reads as asking how.
+    if is_effectful_prefix(label) and (router.asks_how(redacted) or is_question(redacted)):
         probability = t1.wants_action(
             text_redacted=redacted, candidate_title=allowed.title_of(label),
             transport=transport)

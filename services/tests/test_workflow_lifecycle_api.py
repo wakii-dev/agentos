@@ -318,6 +318,13 @@ class TestVersions:
         assert by_id.status_code == by_semver.status_code == 200
         assert by_id.json()["id"] == by_semver.json()["id"] == out["version_id"]
         assert by_id.json()["definition"]["steps"][0]["id"] == "step_1"
+        # TD-0450: exactly the WorkflowVersion contract keys — no tenant_id, and the
+        # definition once (not both ``definition`` and raw ``definition_json``).
+        contract_keys = {"id", "workflow_id", "version", "definition", "definition_hash",
+                         "gate_signature", "changelog", "skill_refs", "published_by",
+                         "published_at"}
+        assert set(by_id.json()) == contract_keys
+        assert set(listed.json()[0]) == contract_keys
 
     def test_diff_names_the_changed_step_and_the_added_input(self, api):
         client, headers, store = api

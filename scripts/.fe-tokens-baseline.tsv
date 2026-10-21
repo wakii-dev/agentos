@@ -1,0 +1,2 @@
+# Raw Tailwind palette ratchet (TD-0410, rules §3.7) — path<TAB>count. Hold-or-shrink only.
+# Regenerate: node scripts/check-fe-tokens.mjs --update-baseline (only after REMOVING violations).

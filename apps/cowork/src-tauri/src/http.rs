@@ -457,10 +457,10 @@ impl CoreClient {
         builder: reqwest::RequestBuilder,
     ) -> Result<serde_json::Value, HttpError> {
         let response = self.send(label, builder).await?;
-        if let Some(len) = response.content_length() {
-            if len as usize > MAX_RESPONSE_BYTES {
-                return Err(HttpError::TooLarge(len as usize));
-            }
+        if let Some(len) = response.content_length()
+            && len as usize > MAX_RESPONSE_BYTES
+        {
+            return Err(HttpError::TooLarge(len as usize));
         }
         let bytes = response
             .bytes()

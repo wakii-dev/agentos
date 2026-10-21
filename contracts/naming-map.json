@@ -248,6 +248,7 @@
     { "old": "op_to_agent", "new": "op_to_skill", "scope": "py", "match": "snake" },
     { "old": "agent_identity", "new": "skill_identity", "scope": "py", "match": "snake" },
     { "old": "agent_reuse", "new": "skill_reuse", "scope": "py", "match": "snake" },
+    { "old": "AGENTOS_WORKER_REUSE_SCOPE", "new": "AGENTOS_SKILL_REUSE_SCOPE", "scope": "all", "match": "snake", "why": "TD-0393: một hợp đồng, một tên. Trường Settings là skill_reuse_scope (phạm vi tái dùng KỸ NĂNG đã dựng — ai/skill_reuse.py) nhưng env vẫn mang chữ WORKER. Tên chuẩn = AGENTOS_SKILL_REUSE_SCOPE; tên cũ chỉ còn là alias đọc (AliasChoices) trong lúc env.ci đổi tên." },
     { "old": "persona_registry", "new": "skill_labels", "scope": "py", "match": "snake" },
     { "old": "agent_observability", "new": "worker_observability", "scope": "py", "match": "snake" },
     { "old": "chat_agent_contract", "new": "chat_worker_contract", "scope": "py", "match": "snake" },
@@ -537,10 +538,6 @@
     { "token": "MCP", "match": "literal", "why": "chuẩn Model Context Protocol" }
   ],
   "exclude_paths": [
-    {
-      "glob": "services/ui/**",
-      "why": "ui legacy ở lại v2, KHÔNG port, KHÔNG codemod (OQ-38). Cần quyết định của B: xoá khỏi repo agentos hay allowlist vĩnh viễn trong T-20."
-    },
     {
       "glob": "services/runtime/migrations/**",
       "why": "T-33 THAY THẾ bằng migrations/agentos_core.py (SDD 2.3) — tuyệt đối không codemod DDL v2 (sẽ sinh bảng tên mới nhưng shape v2 ⇒ xung đột lúc boot)."

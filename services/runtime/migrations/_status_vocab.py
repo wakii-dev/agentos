@@ -1,4 +1,12 @@
-"""ONE source of the AgentOS status/enum vocabulary — closes **B-P0-2**.
+"""ONE source of the AgentOS **v3 core** status/enum vocabulary — closes **B-P0-2**.
+
+Scope (TD-0433): this module owns the CHECKs of the v3 core tables
+(``agentos_core.OWNED_TABLES``) plus the few shared tables listed at the bottom of
+``VOCAB``. It is NOT yet the single source for every CHECK in the schema: some
+carried platform tables still declare their CHECK inline in their own module
+(e.g. ``base_schema``, ``flow_diagnosis_goals``, ``session_remediations`` and the
+``phase4b``/``phase4c`` SQL). Pull such a CHECK in here when its table is next
+touched — do not assume a status column absent from ``VOCAB`` is unconstrained.
 
 Why this module exists
 ======================
@@ -72,11 +80,6 @@ VOCAB: dict[str, dict[str, Enum]] = {
     },
     "worker_memory": {
         "kind": Enum(("short_term", "long_term", "episodic", "semantic", "procedural")),
-    },
-    "worker_token_budget": {
-        # enum_values map: level 'agent' → 'worker'.
-        "level": Enum(("worker", "user", "tenant")),
-        "period": Enum(("hourly", "daily", "monthly")),
     },
     # ── Skills ──────────────────────────────────────────────────────────────
     "skill_types": {

@@ -86,14 +86,8 @@ def bootstrap_store(store) -> None:
         logger.error("Phase 4C lazy migration FAILED: %s", exc)
         raise
 
-    try:
-        from ..runtime.migrations_phase3 import ensure_phase3 as _ensure_phase3
-        _ensure_phase3(store)
-    except (psycopg.errors.DuplicateTable, psycopg.errors.DuplicateColumn):
-        logger.warning("Phase 3 lazy migration skipped (already applied)")
-    except Exception as exc:
-        logger.error("Phase 3 lazy migration FAILED: %s", exc)
-        raise
+    # (No phase-3 step: its DDL moved to ``agentos_core`` and the old
+    # ``ensure_phase3`` was a no-op — TD-0387.)
 
     try:
         # pin/T-26 IR-2: the carried seeder was ``ON CONFLICT (id) DO UPDATE SET
@@ -306,6 +300,7 @@ def include_v3_routers(app: Any) -> None:
         routes_devices,
         routes_intent,
         routes_issues,
+        routes_kb_chat_intent,
         routes_service_grants,
         routes_skills,
         routes_skills_lifecycle,
@@ -327,6 +322,9 @@ def include_v3_routers(app: Any) -> None:
     # stream. It owns no intent logic of its own — it calls the same
     # intent.gateway_turn as /intent/route, then dispatch.start_run.
     app.include_router(routes_chat_gateway.router)
+    # tax-reconciliation-onboarding R-1: Portal Tím's "Đồng ý" on a run confirm
+    # card — the SAME confirm/plan_hash door as /chat, answered as JSON.
+    app.include_router(routes_kb_chat_intent.router)
     # v3-teach-byot: worker roster (O-3/O-4), service-identity grants (O-6),
     # teach activation with an owning worker (O-1). v3-device-execution: devices.
     app.include_router(routes_worker_members.router)

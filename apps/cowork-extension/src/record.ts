@@ -200,8 +200,22 @@ export async function startRecording(
   const steps: Step[] = (options.resumeFrom ?? []).map((step) => ({ ...step }));
   let lastUrl = [...steps].reverse().find((step) => step.action === "navigate")?.url ?? "";
 
+  // Whether the main frame is on the blank page right now. A new recording tab
+  // opened without a start address starts there; every main-frame navigation
+  // updates it. Nothing the person does on the blank page is a step — a click
+  // there (focusing the address bar's page) would replay against no page at
+  // all (TD-0606), so the rule covers every action, not only `navigate`.
+  const startsBlank =
+    options.startUrl !== undefined
+      ? isBlankUrl(options.startUrl)
+      : options.openedAtStartUrl === true && !options.resumeFrom;
+  let onBlankPage = startsBlank;
+
   const push = (step: Omit<Step, "seq">) => {
     if (steps.length >= MAX_STEPS) {
+      return;
+    }
+    if (onBlankPage) {
       return;
     }
     if (step.action === "navigate" && typeof step.url === "string" && isBlankUrl(step.url)) {
@@ -242,7 +256,8 @@ export async function startRecording(
       if (!frame || frame.parentId || typeof frame.url !== "string") {
         return;
       }
-      if (frame.url === lastUrl || isBlankUrl(frame.url)) {
+      onBlankPage = isBlankUrl(frame.url);
+      if (frame.url === lastUrl || onBlankPage) {
         return;
       }
       lastUrl = frame.url;
@@ -269,6 +284,9 @@ export async function startRecording(
         frameTree?: { frame?: { url?: string } };
       };
       const url = tree.frameTree?.frame?.url;
+      if (typeof url === "string") {
+        onBlankPage = isBlankUrl(url);
+      }
       if (typeof url === "string" && url !== lastUrl && !isBlankUrl(url)) {
         lastUrl = url;
         push({ action: "navigate", url, description_auto: `navigate ${url}` });

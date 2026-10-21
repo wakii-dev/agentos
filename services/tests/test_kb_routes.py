@@ -170,7 +170,7 @@ def test_upload_rejects_a_plain_reader(client):
 DONE_FIELDS = {
     "reply", "verdict", "tier", "intent", "scope", "scope_options", "citations",
     "contact", "turn_id", "conversation_id", "message_id", "standalone_question",
-    "clarify_options",
+    "clarify_options", "cards",
 }
 
 #: The FE's own copy of that contract (``KbDone``), read from its file rather than

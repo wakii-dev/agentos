@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import pytest
 
+from services.tests._inline_rows import inline_rows
+
 from .conftest import run_proof_worker, seed_workers, seed_workflow
 
 pytestmark = pytest.mark.integration
@@ -117,9 +119,11 @@ async def test_proof_four_step_ai_generated_team_succeeds_on_real_engine(
     assert row is not None and row["status"] == "succeeded", row
     # The terminal node's output flowed through the whole chain.
     assert "n4" in result, result
-    assert result["n4"]["clean"], "terminal ai node produced no output rows"
+    # Read rows via the product consumer door (records or frame-envelope).
+    n4_rows = inline_rows(result["n4"]["clean"])
+    assert n4_rows, "terminal ai node produced no output rows"
     # The derive ran end-to-end: amount>100 → flag True.
-    flags = {r["amount"]: r["flag"] for r in result["n4"]["clean"]}
+    flags = {r["amount"]: r["flag"] for r in n4_rows}
     assert flags == {50: False, 150: True, 250: True}, flags
 
     # (b) FOUR real worker_invocations rows — one per node, keyed on the REAL node

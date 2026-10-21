@@ -10,7 +10,7 @@ the agentic loop + public door; this module owns:
 * The REAL executors for the two mutating tools that were stubs in
   ``platform_context`` (T-1.2a): ``apply_draft_operations`` (directive_engine
   apply + validate_graph FAIL-CLOSED) and ``submit_refined_analysis``
-  (analysis_refiner._REFINE_TOOL semantics, snapshot for per-turn undo).
+  (analysis_refiner._REFINE_TOOL semantics, full-draft snapshot for per-turn undo).
 * :func:`execute_tool` — the dispatch door the loop calls per tool_use block.
 """
 from __future__ import annotations
@@ -22,12 +22,8 @@ from typing import Any
 # /refine endpoint) so both refine doors validate the identical analysis shape.
 from .analysis_refiner import _REFINE_TOOL as REFINE_ANALYSIS_TOOL
 from ._chat_contract_feedback import attach_contract_feedback
-from .chat_worker_contract import (
-    BUILD_TEAM_TOOL,
-    TOOL_SUMMARY_VI,
-    TurnState,
-    mutation_target,
-)
+from .chat_worker_contract import BUILD_TEAM_TOOL, TOOL_SUMMARY_VI, TurnState, mutation_target
+from .chat_worker_undo import undo_snapshot
 from .chat_requirement_change import (
     apply_requirement_change,
     has_structured_intake,
@@ -246,7 +242,7 @@ def _exec_submit_refined_analysis(
     )
     state.analysis_changed = True
     state.analysis = analysis
-    state.analysis_snapshot = snapshot if isinstance(snapshot, dict) else None
+    state.analysis_snapshot = undo_snapshot(sess, receipt.changed_fields)  # TD-0169
     state.tool_reply = str(tool_input.get("reply") or "")
     receipt_data = _queue_receipt(state, receipt)
     return ({"ok": True, "applied": "analysis", "version": receipt.after_version,
@@ -295,7 +291,7 @@ def _exec_apply_requirement_change(
     )
     state.analysis_changed = True
     state.analysis = analysis
-    state.analysis_snapshot = snapshot if isinstance(snapshot, dict) else None
+    state.analysis_snapshot = undo_snapshot(sess, receipt.changed_fields)  # TD-0169
     state.tool_reply = str(tool_input.get("reply") or "")
     receipt_data = _queue_receipt(state, receipt)
     return ({"ok": True, "applied": "requirement", "version": receipt.after_version,

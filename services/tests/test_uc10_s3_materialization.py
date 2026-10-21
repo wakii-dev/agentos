@@ -295,3 +295,33 @@ def test_persist_noop_when_s3_unconfigured(fake_s3, tmp_path, monkeypatch):
     # Must NOT raise and must NOT touch S3.
     persist_uploaded_sources("run-noop", {"cqt_files": ["/nonexistent/x.xlsx"]})
     assert fake_s3.upload_calls == 0
+
+
+# ── TD-0271: download_bytes_from_s3 is bounded and fails loud ────────────────
+
+
+class _TrackingBody(io.BytesIO):
+    def __init__(self, data: bytes) -> None:
+        super().__init__(data)
+        self.read_sizes: list[int] = []
+
+    def read(self, size=-1):
+        self.read_sizes.append(size)
+        return super().read(size)
+
+
+def test_download_bytes_refuses_a_declared_oversized_object_before_reading(monkeypatch):
+    body = _TrackingBody(b"x" * 64)
+    client = type("C", (), {"get_object": lambda self, **_kw: {"Body": body, "ContentLength": 64}})()
+    monkeypatch.setattr(s3mod, "_client", lambda: client)
+    with pytest.raises(s3mod.ObjectTooLargeError, match="over the 10-byte read limit"):
+        s3mod.download_bytes_from_s3("kb/t/u/a.pdf", max_bytes=10)
+    assert body.read_sizes == []  # refused on the header, nothing pulled into memory
+
+
+def test_download_bytes_bounds_the_read_when_the_header_is_missing(fake_s3):
+    s3mod.upload_to_s3("kb/t/u/big.pdf", b"y" * 11)
+    with pytest.raises(s3mod.ObjectTooLargeError):
+        s3mod.download_bytes_from_s3("kb/t/u/big.pdf", max_bytes=10)
+    s3mod.upload_to_s3("kb/t/u/ok.pdf", b"y" * 10)
+    assert s3mod.download_bytes_from_s3("kb/t/u/ok.pdf", max_bytes=10) == b"y" * 10

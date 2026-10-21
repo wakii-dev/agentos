@@ -408,6 +408,10 @@ def propose_for_sections(
             logger.warning("kb_derive: section %s failed (%s)",
                            getattr(section, "ord", "?"), type(exc).__name__)
             continue
+        if not got_faqs and not got_facts:  # TD-0287: a silent zero is now visible
+            _m.DERIVE_EMPTY_SECTIONS.labels(proposer=proposer).inc()
+            logger.info("kb_derive: section %s returned 0 proposals",
+                        getattr(section, "ord", "?"))
         faqs.extend(got_faqs)
         facts.extend(got_facts)
 

@@ -19,9 +19,12 @@ import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { WizardFlow } from "@/components/wizard/WizardFlow";
 import { TeachActivatePanel } from "@/components/teach/TeachActivatePanel";
 import { TeachChatPanel } from "@/components/teach/TeachChatPanel";
+import { TeachDeviceStepsPanel } from "@/components/teach/TeachDeviceStepsPanel";
 import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
 import { TeachFileDrop } from "@/components/teach/TeachFileDrop";
+import { TeachRulesPanel } from "@/components/teach/TeachRulesPanel";
 import { activationReadiness } from "@/components/teach/teachDraftModel";
+import { useTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
 import { useTeachSession } from "@/components/teach/useTeachSession";
 import { isValidSessionId } from "@/lib/sessionId";
 
@@ -37,6 +40,12 @@ export function TeachWorkflowPage() {
     onActivated: (workflowId) => navigate(`/workflows/${encodeURIComponent(workflowId)}`),
   });
   const { state } = teach;
+  const deviceActions = useTeachDeviceSteps({
+    sessionId: sessionId ?? state.sessionId,
+    state,
+    dispatch: teach.dispatch,
+    refreshDraft: teach.refreshDraft,
+  });
 
   // Mã phiên rác trên URL → về trang dạy việc trắng (không gọi API với mã sai).
   if (sessionId !== undefined && !isValidSessionId(sessionId)) {
@@ -49,7 +58,6 @@ export function TeachWorkflowPage() {
       <WizardFlow
         teach={teach}
         sessionId={sessionId}
-        initialFiles={null}
         onExit={() => {
           setFormOpen(false);
           // Sửa ở biểu mẫu đã ghi vào phiên ⇒ nạp lại để hội thoại kế thừa (O-2).
@@ -110,12 +118,12 @@ export function TeachWorkflowPage() {
             onRunTrial={teach.runTrial}
             onOpenForm={() => setFormOpen(true)}
           />
+          <TeachDeviceStepsPanel state={state} actions={deviceActions} />
+          <TeachRulesPanel draft={state.draft} />
           <TeachActivatePanel
-            defaultName={state.draft?.name ?? ""}
-            candidates={teach.owners.candidates}
-            viewerGroups={teach.owners.viewerGroups}
-            loadingCandidates={teach.owners.loading}
-            candidatesError={teach.owners.error}
+            form={state.form}
+            onFormChange={(patch) => teach.dispatch({ type: "FORM_CHANGED", patch })}
+            owners={teach.owners}
             blockedReason={readiness.ready ? "" : readiness.reason}
             activating={state.activating}
             activateError={state.activateError}

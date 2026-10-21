@@ -34,7 +34,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from prometheus_client import Counter
 
@@ -243,6 +243,7 @@ def run_turn(
     conn: Any, *, principal: Any, tenant_id: str, kind: str, text: str = "",
     label: str | None = None, values: Mapping[str, Any] | None = None,
     today: date, turn_id: str | None = None,
+    open_teach: Callable[[str], str] | None = None,
 ) -> TurnResult:
     """One Cowork turn → the text and cards the stream should emit.
 
@@ -259,6 +260,10 @@ def run_turn(
     ``kb_answer`` the KB cascade answers, the verifier decides whether the text
                   may be shown, and the chips come from the turn's own ranked
                   candidates.
+    ``teach`` / ``status`` read-only kinds (spec tax-reconciliation-onboarding
+                  R-1) ⇒ ``intent/chat_kinds``: a link to the teach session
+                  ``open_teach`` opened, or the caller's latest runs. Templated
+                  from platform rows, never model text.
     ``gate=ask``  an effectful plan ⇒ park a confirmation bound to
                   ``plan_hash`` and show the confirm card. Nothing runs here.
     other         an effectful kind this slice cannot start from chat (a tool
@@ -266,6 +271,7 @@ def run_turn(
                   the server could not honour.
     """
     from services.runtime.ai import chat_confirm
+    from services.runtime.intent.chat_kinds import READ_KINDS, reply_for_plan
     from services.runtime.intent.context import allowed_labels
     from services.runtime.intent.gateway import (
         OUTCOME_BLOCKED, OUTCOME_CLARIFY, new_turn_id,
@@ -351,6 +357,12 @@ def run_turn(
             after.append(chips)
         return TurnResult(outcome.turn_id, text=reply, cards=tuple(after))
 
+    if plan.kind in READ_KINDS:
+        reply = reply_for_plan(conn, plan=plan, principal=principal,
+                               tenant_id=tenant_id, allowed=allowed, text=text,
+                               open_teach=open_teach)
+        return TurnResult(outcome.turn_id, text=reply.text, cards=reply.cards)
+
     if plan.kind not in chat_confirm.RUN_KINDS:
         return TurnResult(outcome.turn_id, cards=(cards.held(
             "policy_denied",
@@ -362,20 +374,39 @@ def run_turn(
     if plan.gate == GATE_ALLOW:
         logger.warning("cowork turn %s: run plan arrived pre-allowed — asking "
                        "for confirmation anyway", outcome.turn_id)
+    task_id, card = park_confirmation(conn, plan=plan, principal=principal,
+                                      tenant_id=tenant_id, context=context)
+    return TurnResult(outcome.turn_id, cards=(card,), confirm_task_id=task_id)
+
+
+def park_confirmation(
+    conn: Any, *, plan: Any, principal: Any, tenant_id: str,
+    context: Mapping[str, Any] | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """Park a run plan behind ``plan_hash`` and build its confirm card.
+
+    ONE implementation for every chat surface (Cowork ``/chat`` and Portal Tím
+    ``/kb/chat`` — spec tax-reconciliation-onboarding R-1): the confirmation row
+    and the card that presents it must not differ by door, because the consume
+    side (``chat_confirm.consume_confirmation``) is shared.
+    """
+    from services.runtime.ai import chat_confirm
+
+    context = context if context else definition_of(conn, plan.target, tenant_id)
+    name = str(context.get("name") or plan.target)
     task_id = chat_confirm.create_confirmation(
         conn, tenant_id=tenant_id, plan=plan,
         principal_sub=str(getattr(principal, "username", "")),
-        title=f"Xác nhận: {context.get('name') or plan.target}",
-        worker_id=context.get("worker_id"),
+        title=f"Xác nhận: {name}", worker_id=context.get("worker_id"),
         workflow_id=context.get("workflow_id"))
-    return TurnResult(outcome.turn_id, cards=(cards.confirm_from_plan(
-        plan, definition=definition,
-        title=f"Xác nhận {str(context.get('name') or plan.target).lower()}"),),
-        confirm_task_id=task_id)
+    card = cards.confirm_from_plan(
+        plan, definition=context.get("definition") or {},
+        title=f"Xác nhận {name.lower()}")
+    return task_id, card
 
 
 __all__ = [
     "COWORK_GUARD", "REFUSAL_INPUT", "REFUSAL_OUTPUT", "SURFACE_COWORK",
     "TurnResult", "definition_of", "guard_answer", "guard_form_values",
-    "route_turn", "run_turn",
+    "park_confirmation", "route_turn", "run_turn",
 ]

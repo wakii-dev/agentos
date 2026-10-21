@@ -20,8 +20,8 @@ Signing key — DERIVED, not new config (config.py is at its ratchet ceiling):
     key from the SAME shared base → any pod (incl. the owner-proxy target)
     verifies the SAME ticket (multi-use within the TTL, NOT strict single-use).
 
-This is ADDITIVE: the JWT ``?token=`` path is kept everywhere for backward-compat;
-the ticket is preferred by the FE and takes precedence on WS accept. The ticket
+The ticket is the ONLY WebSocket credential: the legacy JWT ``?token=`` path was
+removed (TD-0148 close-out), so a login token can never ride a WS URL. The ticket
 and the derived key are NEVER logged.
 """
 from __future__ import annotations
@@ -165,18 +165,14 @@ def verify_ws_ticket(ticket: str | None, *, scope: str) -> Principal | None:
         return None
 
 
-def resolve_ws_principal(*, ticket: str | None, token: str | None, scope: str,
-                         jwt_authenticate) -> "Principal":
-    """Ticket-preferred WebSocket authentication (TD-0148) — the ONE resolver shared by
-    every ticket-enabled WS handler.
+def resolve_ws_principal(*, ticket: str | None, scope: str) -> "Principal":
+    """Ticket-ONLY WebSocket authentication (TD-0148) — the ONE resolver shared by every
+    WS handler.
 
-    A present ``ticket`` MUST verify to ``scope`` (else raise → the caller closes 4001);
-    with no ticket, fall back to the legacy JWT via ``jwt_authenticate(token,
-    allowed_roles=())``. Additive / non-breaking: the JWT path is unchanged, and the
-    caller's permission gate + close-code structure stay exactly as before."""
-    if ticket:
-        principal = verify_ws_ticket(ticket, scope=scope)
-        if principal is None:
-            raise ValueError("invalid ws ticket")
-        return principal
-    return jwt_authenticate(token, allowed_roles=())
+    The ticket MUST verify to ``scope``; a missing/invalid ticket raises (→ the caller
+    closes 4001). The login JWT is never a WS credential: a ``?token=`` in a WS URL would
+    land in browser history and proxy/ingress access logs, so it is not read at all."""
+    principal = verify_ws_ticket(ticket, scope=scope) if ticket else None
+    if principal is None:
+        raise ValueError("missing or invalid ws ticket")
+    return principal

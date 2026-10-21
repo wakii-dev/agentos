@@ -22,9 +22,11 @@ import logging
 from typing import Any
 
 from .trial_input_errors import (
+    UPSTREAM_SOURCES,
     FixtureSynthUnavailable,
     TrialInputUnavailable,
     UploadSampleNotAvailable,
+    UpstreamOutputMissing,
 )
 
 logger = logging.getLogger("agentos.ai.trial_runner")
@@ -94,6 +96,8 @@ def _assert_declared_inputs_present(spec: dict, resolved: dict) -> None:
 
       * ``source: "upload"`` → :class:`UploadSampleNotAvailable` — the user's own file is the
         only thing that can ground it;
+      * ``source: skill/table`` → :class:`UpstreamOutputMissing` (TD-0197) — names the
+        upstream output instead of asking for a sample upload;
       * anything else → :class:`FixtureSynthUnavailable` — nothing could be derived to build it.
 
     An input produced by an UPSTREAM skill is present here whenever that skill ran (the runner
@@ -106,11 +110,16 @@ def _assert_declared_inputs_present(spec: dict, resolved: dict) -> None:
         iname = inp.get("name")
         if not iname or iname in resolved:
             continue
-        if str(inp.get("source") or "").lower() == "upload":
+        source = str(inp.get("source") or "").lower()
+        if source == "upload":
             raise UploadSampleNotAvailable.for_input(
                 str(iname), skill_name=skill_name,
                 source_label=str(inp.get("description") or "") or skill_name,
             )
+        if source in UPSTREAM_SOURCES:  # TD-0197: an upstream output, not a sample file
+            raise UpstreamOutputMissing.for_input(
+                str(iname), skill_name=skill_name,
+                upstream_label=str(inp.get("description") or ""))
         raise FixtureSynthUnavailable.for_input(str(iname), skill_name=skill_name)
 
 

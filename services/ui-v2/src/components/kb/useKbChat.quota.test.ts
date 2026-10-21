@@ -36,10 +36,14 @@ describe("friendlyStreamError (quota 429 → message_vi)", () => {
     expect(friendlyStreamError(err)).not.toContain("429");
   });
 
-  it("passes a non-429 Error through by message", () => {
-    expect(friendlyStreamError(new Error("Phiên trả lời bị gián đoạn — vui lòng thử lại."))).toBe(
-      "Phiên trả lời bị gián đoạn — vui lòng thử lại.",
-    );
-    expect(friendlyStreamError(new ApiError(500, "Server Error", "boom"))).toBe("500 Server Error");
+  it("TD-0414: lỗi khác qua bộ định dạng chung — không render `message` thô", () => {
+    const interrupted = "Phiên trả lời bị gián đoạn — vui lòng thử lại.";
+    // Lỗi mạng của trình duyệt (tiếng Anh) ⇒ câu tiếng Việt của màn, không "Failed to fetch".
+    expect(friendlyStreamError(new TypeError("Failed to fetch"))).toBe(interrupted);
+    // 500 không có thân canonical ⇒ câu chung, KHÔNG "500 Server Error".
+    expect(friendlyStreamError(new ApiError(500, "Server Error", "boom"))).toBe(interrupted);
+    // Thân canonical có `detail` do backend soạn ⇒ hiện đúng chữ đó.
+    expect(friendlyStreamError(new ApiError(503, "Unavailable", JSON.stringify({ detail: "Kho tri thức đang bảo trì." }))))
+      .toBe("Kho tri thức đang bảo trì.");
   });
 });

@@ -9,6 +9,7 @@ Contract notes:
 
 * every statement is parameterized and **tenant-scoped**; ownership (``user_sub``)
   is checked by the caller's query, never assumed;
+* ``user_sub`` holds ``Principal.username``, not the token ``sub`` (TD-0272, ADR-0056);
 * ``kb_unanswered.question_redacted`` stores the REDACTED question — the backlog
   is read by KB admins, so the raw text must never land there (ADR-0050 §5);
 * conversations are soft-closed via ``status``, never deleted (infrastructure

@@ -355,13 +355,15 @@ def test_several_rules_become_several_checks_deduped_by_predicate():
     columns = ["ref", "so_tien_left", "so_tien_right", "so_luong", "_match"]
     rules = [
         AMOUNT_DIFF_RULE,
+        {"check": {"column_role": "count", "op": "gt", "value": 5000}},
+        {"check": {"column_role": "count", "op": "gt", "value": 5000}},  # same ⇒ one check
+        # TD-0557: ``amount`` matches BOTH so_tien_left and so_tien_right — refused, no check.
         {"check": {"column_role": "amount", "op": "gt", "value": 5000}},
-        {"check": {"column_role": "amount", "op": "gt", "value": 5000}},  # same ⇒ one check
         PROSE_ONLY_RULE,
     ]
     assert [c["id"] for c in detect_checks_from_rules(rules, columns)] == ["chk_1", "chk_2"]
     assert [c["predicate"] for c in detect_checks_from_rules(rules, columns)] == [
-        "expr: col['_match'] != 'match'", "expr: col['so_tien_left'] > 5000"]
+        "expr: col['_match'] != 'match'", "expr: col['so_luong'] > 5000"]
 
 
 def test_columns_after_op_states_the_reconcile_output_exactly():

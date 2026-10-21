@@ -278,6 +278,17 @@ describe("the start address", () => {
     ]);
   });
 
+  it("drops every step taken on the blank page, not only its navigate (TD-0606)", async () => {
+    const tab = await start();
+    navigated(tab, "about:blank");
+    report(tab, { action: "click", selectors: [{ strategy: "css", value: "body" }], url: "about:blank" });
+    navigated(tab, "https://portal.test/login");
+    report(tab, { action: "click", selectors: [{ strategy: "css", value: "#login" }] });
+    const id = await host("record.stop");
+    expect(stepsOf(id).map((s) => s.action)).toEqual(["navigate", "click"]);
+    expect(stepsOf(id)[0]).toMatchObject({ seq: 0, url: "https://portal.test/login" });
+  });
+
   it("drops about:blank as a start url in the recorder itself", async () => {
     const session = fakeCdp();
     const recorder = await startRecording(session, { startUrl: "about:blank", openedAtStartUrl: true });

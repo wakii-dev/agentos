@@ -309,7 +309,12 @@ async def _temporal_run(store, run_id, action: str, policy: str, *, decide=None,
                 # set awaiting_approval (the governed escalate path created the
                 # approval + is blocked on _await_terminal), THEN decide the
                 # approval terminal in the store and signal the workflow.
-                await asyncio.wait_for(awaiting.wait(), timeout=30)
+                # TD-0569: no fixed wall-clock cap — a 30s wait_for could expire under
+                # load BEFORE the workflow parked, leaving it waiting for a signal that
+                # never came. This task's lifetime is bounded by the workflow handle
+                # instead: ``handle.result()`` below returns/raises, then ``finally``
+                # cancels it.
+                await awaiting.wait()
                 apprs = store.list_approvals(run_id=run_id)
                 assert apprs, "escalate did not create an approval before awaiting"
                 appr = apprs[0]

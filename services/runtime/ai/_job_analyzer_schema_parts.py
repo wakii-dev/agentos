@@ -40,7 +40,33 @@ DATA_SOURCE_ITEM_SCHEMA: dict[str, Any] = {
                 "until the workflow runs, so it is NEVER fetched or uploaded as an input."
             ),
         },
-        "access_method": {"type": "string"},
+        "access_method": {
+            "type": "string",
+            "description": (
+                "How an input is read. upload = the operator uploads a file; api = a REST "
+                "endpoint; portal = a web UI replayed by the server; device_recording = the "
+                "person's OWN browser on their machine replays a recording made in Cowork "
+                "(open a website, log in — captcha allowed — and download a file). One "
+                "device_recording source = one machine step."
+            ),
+        },
+        # device_recording only (``_device_source`` repairs both deterministically).
+        "fixed_params": {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "description": (
+                "device_recording only: values FIXED for this step that differ between "
+                "steps replaying the same recording (one source per value set), e.g. "
+                "{\"account_code\": \"0101\"}."
+            ),
+        },
+        "recording_group": {
+            "type": "string",
+            "description": (
+                "device_recording only: sources that replay the SAME recording (same "
+                "website, different fixed_params) share one recording_group."
+            ),
+        },
         **OUTPUT_INTENT_PROPERTIES,
         "description": {"type": "string"},
     },

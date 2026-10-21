@@ -671,7 +671,9 @@ class TestReplayObservability:
         assert calls[0][0][1][2] == "running"
         # UPDATE at end
         assert "UPDATE worker_invocations" in calls[1][0][0]
-        assert calls[1][0][1][0] == "success"
+        # worker_invocations vocabulary is succeeded/failed/denied (TD-0383), not the
+        # ReplayResult's own 'success'.
+        assert calls[1][0][1][0] == "succeeded"
 
     @pytest.mark.asyncio
     async def test_replay_metrics_emitted(self, mock_page, sample_steps):

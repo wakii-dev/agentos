@@ -10,8 +10,11 @@ request models + the WebSocket authenticator, shared by both route modules.
 
 from __future__ import annotations
 
+from typing import Annotated
+from urllib.parse import urlsplit
+
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel
 
 from .auth import Principal
 from .config import DEV_AUTH
@@ -20,8 +23,26 @@ from .config import DEV_AUTH
 # ── Models ───────────────────────────────────────────────────────────────────
 
 
+def _http_url(value: str) -> str:
+    """Accept only an absolute ``http(s)://host…`` URL (TD-0527).
+
+    ``target_url`` is opened by the recording browser and shown back to people; a
+    ``javascript:`` / ``file:`` / ``data:`` value must be refused at the boundary
+    (422), never stored. ONE rule for every recording writer.
+    """
+    parts = urlsplit(value.strip())
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise ValueError("target_url must be an absolute http(s) URL")
+    return value.strip()
+
+
+#: The validated recording target URL — shared by ``RecordingStartBody`` (browser
+#: recording) and the device-recording upload body.
+HttpTargetUrl = Annotated[str, AfterValidator(_http_url)]
+
+
 class RecordingStartBody(BaseModel):
-    target_url: str
+    target_url: HttpTargetUrl
     success_pattern: str | None = None
     # R-06/R-07: reuse a previously-captured login session so the recording
     # browser lands already authenticated and we record only the fetch steps.

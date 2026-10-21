@@ -14,6 +14,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+from .template_writer import TEMPLATE_MAX_BYTES
+
 
 def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict[str, Any]], bytes]:
     extra = extra if isinstance(extra, dict) else {}
@@ -24,13 +26,14 @@ def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict
     def load(template: dict[str, Any]) -> bytes:
         name = str(template.get("input") or "").strip()
         if name in template_files:
-            return bytes(template_files[name])
+            return _bounded(bytes(template_files[name]), name)
         ref = run_inputs.get(name)
         if isinstance(ref, (list, tuple)):
             ref = ref[0] if ref else None
         if isinstance(ref, (bytes, bytearray)):
-            return bytes(ref)
-        if not isinstance(ref, str) or not ref.strip():
+            return _bounded(bytes(ref), name)
+        client_supplied = isinstance(ref, str) and bool(ref.strip())
+        if not client_supplied:
             # Not a run-form upload ⇒ a PORTAL source: its download was registered as a run
             # artifact by the browser worker. Use it only when it is the ONE workbook the run
             # downloaded — never guess between several.
@@ -39,19 +42,38 @@ def template_loader_from_context(extra: dict[str, Any] | None) -> Callable[[dict
         from services.runtime.specs.upload_data import _is_safe_local_upload
 
         if _is_safe_local_upload(ref):
-            return Path(ref).read_bytes()
+            # Read cap+1, never the whole file: an oversized upload is refused without
+            # landing in memory (same pattern as the intake upload routes).
+            with Path(ref).open("rb") as handle:
+                return _bounded(handle.read(TEMPLATE_MAX_BYTES + 1), name)
         if ref.startswith("/"):
             raise ValueError(
                 f"workbook mẫu của input '{name}' chưa đồng bộ lên kho lưu trữ — hãy tải lại tệp"
             )
         if store is None:
             raise ValueError(f"không đọc được workbook mẫu của input '{name}': thiếu kho lưu trữ")
+        if client_supplied:
+            # A run-form key is client-controlled: read it only inside the run's tenant
+            # (TD-0198, the one shared helper; ObjectKeyScopeError is a ValueError).
+            from services.infra.object_key_scope import require_tenant_scoped_key
+
+            require_tenant_scoped_key(ref, extra.get("tenant_id"))
         from services.runtime.specs.artifact_data import resolve_artifact_bytes
 
         body, _content_type = resolve_artifact_bytes(store, ref)
-        return body
+        return _bounded(body, name)
 
     return load
+
+
+def _bounded(body: bytes, name: str) -> bytes:
+    """Refuse a template over ``TEMPLATE_MAX_BYTES`` before anything parses it (TD-0186)."""
+    if len(body) > TEMPLATE_MAX_BYTES:
+        raise ValueError(
+            f"workbook mẫu của input '{name}' vượt giới hạn {TEMPLATE_MAX_BYTES // (1024 * 1024)} MB"
+            " — hãy dùng tệp mẫu nhỏ hơn"
+        )
+    return body
 
 
 def _portal_workbook_key(store: Any, run_id: Any, name: str) -> str:

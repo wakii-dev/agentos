@@ -35,6 +35,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Iterable, Sequence
 
+from .metrics import record_conflict_blocked
+
 logger = logging.getLogger(__name__)
 
 #: ``kb_conflict.subject_a`` / ``subject_b`` prefix written by
@@ -146,6 +148,7 @@ def blocking_conflicts(
             "document_ids": sorted((left, right)),
         })
     if out:
+        record_conflict_blocked()
         logger.warning(
             "kb conflict gate: tenant=%s blocked by %d open conflict(s) %s",
             tenant_id, len(out), [row["conflict_id"] for row in out],

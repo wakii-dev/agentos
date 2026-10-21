@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import Annotated, Any, Literal
 
 from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootModel
@@ -644,15 +644,23 @@ class DeviceEnrollResponse(BaseModel):
     """
 
 
+class Status(StrEnum):
+    revoked = 'revoked'
+
+
 class DevicePatch(BaseModel):
     """
-    Supply `status` to revoke, or `capabilities` to change the approved set.
+    Supply `status` to revoke, `display_name` to rename, or `capabilities` to
+    change the approved set. `status` accepts ONLY `revoked`: un-revoking is a
+    new enrolment, never an edit (ADR-0066 §5), so the other `DeviceStatus`
+    values are deliberately not settable here.
+
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    status: DeviceStatus | None = None
+    status: Status | None = None
     display_name: Annotated[str | None, Field(min_length=1)] = None
     capabilities: list[DeviceCapability] | None = None
     reason: str | None = None
@@ -778,7 +786,7 @@ class DeviceRecordingCreate(BaseModel):
     target_url: Annotated[str | None, Field(max_length=2048)] = None
 
 
-class Status(StrEnum):
+class Status1(StrEnum):
     """
     Always `draft`; promotion belongs to the lifecycle module.
     """
@@ -795,7 +803,7 @@ class DeviceRecordingAck(BaseModel):
     source_key: str | None = None
     team_session_id: str | None = None
     version: Annotated[int, Field(ge=1)]
-    status: Status
+    status: Status1
     """
     Always `draft`; promotion belongs to the lifecycle module.
     """
@@ -1138,6 +1146,246 @@ class SkillDependents(BaseModel):
     """
 
 
+class ExecutionMode(StrEnum):
+    deterministic = 'deterministic'
+    llm = 'llm'
+    conditional = 'conditional'
+
+
+class Category(StrEnum):
+    ingest = 'ingest'
+    transform = 'transform'
+    assess = 'assess'
+    decide = 'decide'
+    output = 'output'
+    govern = 'govern'
+    monitor = 'monitor'
+
+
+class SkillType(BaseModel):
+    """
+    One entry of the platform skill-type registry (`register_skill_type`),
+    plus the category labels the route adds.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    type_id: str
+    display_name: str
+    """
+    Vietnamese label.
+    """
+    display_name_en: str
+    description: str
+    config_schema: dict[str, Any]
+    """
+    JSON Schema of this type's config.
+    """
+    input_schema: dict[str, Any]
+    output_schema: dict[str, Any]
+    delegation_level: Annotated[int, Field(ge=0, le=5)]
+    """
+    CASAN delegation level L0–L5; L3+ needs human approval.
+    """
+    default_tools: list[str]
+    """
+    Tool allow-list a skill of this type inherits (deny-by-default).
+    """
+    execution_mode: ExecutionMode
+    category: Category
+    category_label: str
+    category_label_en: str
+
+
+class WorkflowStatus(StrEnum):
+    """
+    Lifecycle vocabulary (migrations `_status_vocab.workflows.status`).
+    """
+
+    draft = 'draft'
+    tested = 'tested'
+    published = 'published'
+    deprecated = 'deprecated'
+    archived = 'archived'
+
+
+class WorkflowSummary(BaseModel):
+    """
+    One row of `GET /workflows`. Exactly the columns the list query selects
+    plus `is_scheduled` — frozen field-by-field.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    name: str
+    description: str
+    version: str
+    """
+    Semver of the live definition.
+    """
+    domain: str
+    owner_role: str
+    status: WorkflowStatus
+    based_on: str | None
+    """
+    The process this one was forked from, if any.
+    """
+    created_by: str | None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    published_at: AwareDatetime | None
+    input_count: Annotated[int, Field(ge=0)]
+    step_count: Annotated[int, Field(ge=0)]
+    is_scheduled: bool
+    """
+    An enabled auto schedule exists.
+    """
+
+
+class WorkflowListPage(BaseModel):
+    """
+    Offset-paged envelope (this carried route pages by number, not by cursor).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[WorkflowSummary]
+    page: Annotated[int, Field(ge=1)]
+    page_size: Annotated[int, Field(ge=1, le=200)]
+    total: Annotated[int, Field(ge=0)]
+
+
+class WorkflowPendingRecording(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_id: str | None
+    skill_id: str | None
+    recording_id: str
+
+
+class WorkflowDetail(BaseModel):
+    """
+    `GET /workflows/{wf_id}`. The keys below are always present; the object is
+    deliberately left OPEN because the route reads the row with `SELECT *`,
+    so every column a migration adds (e.g. `activated_by_session`) appears in
+    the body without a contract change, and it still echoes `tenant_id` and
+    the raw `definition_json`. Closing it needs the route to project an
+    explicit column list first (server-side change, same fix as TD-0450).
+
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    id: str
+    name: str
+    description: str | None = None
+    version: str | None = None
+    domain: str | None = None
+    owner_role: str | None = None
+    status: WorkflowStatus
+    visibility: str | None = None
+    owner_sub: str | None = None
+    worker_id: str | None = None
+    current_version_id: str | None = None
+    based_on: str | None = None
+    created_by: str | None = None
+    created_at: AwareDatetime | None = None
+    updated_at: AwareDatetime | None = None
+    published_at: AwareDatetime | None = None
+    definition: dict[str, Any]
+    """
+    The served (run-safe) process definition.
+    """
+    inputs: list[dict[str, Any]]
+    """
+    The run-level inputs the run form must collect.
+    """
+    required_sessions: list[dict[str, Any]]
+    """
+    Logged-in sessions the steps need before a run can start.
+    """
+    pending_recordings: list[WorkflowPendingRecording]
+    """
+    Steps whose browser recording has not been taught yet.
+    """
+    is_scheduled: bool
+    """
+    An enabled auto schedule exists.
+    """
+
+
+class Updated(Enum):
+    boolean_True = True
+
+
+class WorkflowUpdated(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    updated: Updated
+
+
+class Status2(StrEnum):
+    archived = 'archived'
+
+
+class WorkflowDeleted(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: str
+    status: Status2
+
+
+class WorkflowVersion(BaseModel):
+    """
+    One immutable published version (`workflow_versions` row). Every key
+    below is always present. Left OPEN only because the route still reads
+    the row with `SELECT *`, which also echoes `tenant_id` and the raw
+    `definition_json` (TD-0450, server-side). Once the route projects
+    exactly these keys this becomes `additionalProperties: false`.
+
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    id: str
+    """
+    Version id (`wfv_…`) — what a shift pins to.
+    """
+    workflow_id: str
+    version: str
+    """
+    Semver assigned at publish.
+    """
+    definition: dict[str, Any]
+    """
+    The frozen definition this version runs.
+    """
+    definition_hash: str
+    """
+    sha256 of the canonical JSON of `definition`.
+    """
+    gate_signature: str | None
+    changelog: str
+    skill_refs: list[dict[str, Any]]
+    """
+    The skill versions this version pins.
+    """
+    published_by: str
+    published_at: AwareDatetime
+
+
 class WorkflowCreate(BaseModel):
     model_config = ConfigDict(
         extra='allow',
@@ -1169,7 +1417,7 @@ class WorkflowUpdate(BaseModel):
     """
 
 
-class Status1(StrEnum):
+class Status3(StrEnum):
     published = 'published'
 
 
@@ -1178,7 +1426,7 @@ class WorkflowPublished(BaseModel):
         extra='forbid',
     )
     id: str
-    status: Status1
+    status: Status3
     version_id: str
     """
     The immutable version this publish created (vN+1, never reused).
@@ -1239,7 +1487,7 @@ class WorkflowVersionRestored(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status1
+    status: Status3
     restored_from: WorkflowVersionRef
     version_id: str
     """
@@ -1260,7 +1508,7 @@ class WorkflowDeprecate(BaseModel):
     """
 
 
-class Status3(StrEnum):
+class Status5(StrEnum):
     deprecated = 'deprecated'
 
 
@@ -1269,7 +1517,7 @@ class WorkflowDeprecated(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status3
+    status: Status5
     replaced_by: str | None
     grace_until: AwareDatetime | None
     """
@@ -1288,7 +1536,7 @@ class WorkflowArchive(BaseModel):
     """
 
 
-class Status4(StrEnum):
+class Status6(StrEnum):
     archived = 'archived'
 
 
@@ -1297,7 +1545,7 @@ class WorkflowArchived(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status4
+    status: Status6
     already_archived: bool
     """
     True when the call was a no-op — archiving is idempotent.

@@ -9,7 +9,9 @@ request time. This module defines the OPEN grammar that replaces it:
     workflow:<id>       → kind run_workflow
     skill:<type_id>     → kind run_skill
     action:<tool>       → kind action
+    status:<id>         → kind status        (latest runs of ONE workflow; read-only)
     teach | brain       → kind teach / brain
+    status              → kind status        (latest runs of the caller's workflows)
     smalltalk | out_of_scope → kind kb_answer (END-TURN labels, canned reply)
 
 ``clarify`` is a KIND, never a label: nothing in the corpus is an example of
@@ -27,11 +29,13 @@ import re
 #: tuple is a programming error and fails loud in :mod:`.dispatch`.
 KINDS: tuple[str, ...] = (
     "kb_answer", "run_workflow", "run_skill", "action", "teach", "brain",
-    "clarify",
+    "status", "clarify",
 )
 
 #: Labels that carry no reference (no ``prefix:ref`` split).
-BARE_LABELS: tuple[str, ...] = ("teach", "brain", "smalltalk", "out_of_scope")
+BARE_LABELS: tuple[str, ...] = (
+    "teach", "brain", "status", "smalltalk", "out_of_scope",
+)
 
 #: Labels that END the turn with a canned reply, so a false hit REFUSES an
 #: answerable question. They need a higher bar than ``tau_route`` — see
@@ -45,12 +49,16 @@ _PREFIX_KIND: dict[str, str] = {
     "workflow": "run_workflow",
     "skill": "run_skill",
     "action": "action",
+    # spec tax-reconciliation-onboarding R-1: "how far has <workflow> got" is a
+    # READ of the caller's own runs, never an effect — so it is its own kind and
+    # ``is_effectful_prefix`` deliberately does not list it.
+    "status": "status",
 }
 
 #: ``prefix:ref`` where ref is an id/scope/tool name. Deliberately strict: the
 #: label is a KEY (it reaches SQL as a bound parameter and a metric label), so it
 #: stays ASCII lowercase-ish and bounded (rules.md §13.1 identifiers).
-_LABEL_RE = re.compile(r"^(kb|workflow|skill|action):[A-Za-z0-9][A-Za-z0-9._:+-]{0,118}$")
+_LABEL_RE = re.compile(r"^(kb|workflow|skill|action|status):[A-Za-z0-9][A-Za-z0-9._:+-]{0,118}$")
 
 #: The fallback label when nothing reaches ``tau_route`` — the SAFE path: hand the
 #: turn to the KB cascade, whose evidence gate + verifier can still refuse it.

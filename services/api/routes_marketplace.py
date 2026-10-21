@@ -13,7 +13,8 @@ from services.time_utils import utc_now_iso
 from .marketplace_store import MarketplaceStore, get_store
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/marketplace", tags=["marketplace"])
+# No ``/api`` in the prefix: the ingress strips it (rules §5.6, TD-0561).
+router = APIRouter(prefix="/marketplace", tags=["marketplace"])
 
 
 class PublishRequest(BaseModel):

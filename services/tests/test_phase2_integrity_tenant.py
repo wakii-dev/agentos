@@ -6,9 +6,8 @@ Covers the three deliverables:
          handoff_events (self-healed in the SQLite test schema);
        * write sites stamp it (workers runtime, rerun route, task completion);
        * the Postgres backfill SQL resolves NULL rows via the run's tenant.
-  2. FK migration logic (audit_core_fk): idempotent + skip-safe on orphans; the
-     0-orphan FKs' add-logic fires, the orphaned FK skips with a warning (the
-     live policy_decisions.invocation_id has legacy orphans → it skips).
+  2. (moved) audit-core FKs — now declared by the owning DDL, covered by
+     ``test_s26a_migrations_pg.py`` (TD-0386).
   3. Fail-closed DSN: ``select_backend`` raises in non-test mode on a non-Postgres
      DSN, falls back to in-memory only in test mode.
 """
@@ -98,118 +97,11 @@ async def test_worker_runtime_stamps_tenant_on_invocation_and_contribution(pg_st
     assert contrib["tenant_id"] == "long_chau"
 
 
-# ── Deliverable 2: FK migration logic (idempotent + skip-safe) ───────────────
-
-
-class _FakeCursor:
-    """Minimal psycopg-cursor stand-in recording executed SQL + scripted results
-    for the constraint-exists + orphan-count queries."""
-
-    def __init__(self, *, constraint_present: bool, orphans_by_table: dict[str, int]):
-        self._constraint_present = constraint_present
-        self._orphans_by_table = orphans_by_table
-        self.executed: list[str] = []
-        self._next: object | None = None
-
-    def execute(self, sql, params=None):
-        self.executed.append(sql)
-        norm = " ".join(sql.split())
-        if "information_schema.table_constraints" in norm:
-            self._next = (1,) if self._constraint_present else None
-            return
-        if "count(*)" in norm.lower():
-            # Pick the orphan count by the child table named in the FROM clause.
-            count = 0
-            for tbl, n in self._orphans_by_table.items():
-                if f"FROM {tbl} " in norm or f"from {tbl} " in norm.lower():
-                    count = n
-                    break
-            self._next = (count,)
-            return
-        self._next = None
-
-    def fetchone(self):
-        return self._next
-
-
-class _FakeConn:
-    def __init__(self, cur: _FakeCursor):
-        self._cur = cur
-        self.committed = False
-
-    def cursor(self):
-        outer = self
-
-        class _Ctx:
-            def __enter__(self_inner):
-                return outer._cur
-
-            def __exit__(self_inner, *a):
-                return False
-
-        return _Ctx()
-
-    def commit(self):
-        self.committed = True
-
-
-def test_fk_migration_adds_when_zero_orphans():
-    from services.runtime.migrations import audit_core_fk
-
-    cur = _FakeCursor(constraint_present=False, orphans_by_table={
-        "worker_invocations": 0, "contributions": 0, "policy_decisions": 0,
-    })
-    conn = _FakeConn(cur)
-    audit_core_fk.apply_postgres(conn)
-    joined = " ".join(" ".join(s.split()) for s in cur.executed)
-    # All four FKs are ADDed (0 orphans everywhere).
-    assert "ADD CONSTRAINT worker_invocations_run_id_fkey" in joined
-    assert "ON DELETE SET NULL" in joined
-    assert "ADD CONSTRAINT worker_invocations_worker_id_fkey" in joined
-    assert "ON DELETE RESTRICT" in joined
-    assert "ADD CONSTRAINT contributions_run_id_fkey" in joined
-    assert "ADD CONSTRAINT policy_decisions_invocation_id_fkey" in joined
-    # policy_decisions.invocation_id is made nullable first (so SET NULL is valid).
-    assert "ALTER COLUMN invocation_id DROP NOT NULL" in joined
-    assert conn.committed
-
-
-def test_fk_migration_skips_orphaned_policy_decisions(caplog):
-    """Mirrors the LIVE DB: policy_decisions.invocation_id has orphans → that FK
-    must SKIP (logged), while the 0-orphan FKs still ADD. The orphan rows are
-    never deleted by the migration."""
-    from services.runtime.migrations import audit_core_fk
-
-    cur = _FakeCursor(constraint_present=False, orphans_by_table={
-        "worker_invocations": 0, "contributions": 0, "policy_decisions": 5,
-    })
-    conn = _FakeConn(cur)
-    with caplog.at_level("WARNING"):
-        audit_core_fk.apply_postgres(conn)
-    joined = " ".join(" ".join(s.split()) for s in cur.executed)
-    # 0-orphan FKs added…
-    assert "ADD CONSTRAINT worker_invocations_run_id_fkey" in joined
-    assert "ADD CONSTRAINT contributions_run_id_fkey" in joined
-    # …orphaned FK NOT added.
-    assert "ADD CONSTRAINT policy_decisions_invocation_id_fkey" not in joined
-    # No DELETE of orphan rows.
-    assert "DELETE" not in joined.upper().replace("ON DELETE", "")
-    assert any("policy_decisions_invocation_id_fkey NOT added" in r.message
-               for r in caplog.records)
-
-
-def test_fk_migration_idempotent_fast_path():
-    """When constraints already exist, nothing is added (no ADD CONSTRAINT)."""
-    from services.runtime.migrations import audit_core_fk
-
-    cur = _FakeCursor(constraint_present=True, orphans_by_table={})
-    conn = _FakeConn(cur)
-    audit_core_fk.apply_postgres(conn)
-    joined = " ".join(" ".join(s.split()) for s in cur.executed)
-    assert "ADD CONSTRAINT" not in joined
-    # Child-side indexes are still ensured (idempotent CREATE INDEX IF NOT EXISTS).
-    assert "CREATE INDEX IF NOT EXISTS idx_worker_invocations_run" in joined
-
+# ── Deliverable 2: audit-core FKs ────────────────────────────────────────────
+# TD-0386: the conditional skip-on-orphan module ``audit_core_fk`` is gone — the FKs
+# are declared by their owning DDL (``migrations/_fk.Fk``). Real-PG coverage lives in
+# ``test_s26a_migrations_pg.py`` (pg_constraint on a migrated DB, legacy-DB
+# re-assert, orphan → NOT VALID degrade).
 
 # ── Deliverable 3: fail-closed DSN ───────────────────────────────────────────
 

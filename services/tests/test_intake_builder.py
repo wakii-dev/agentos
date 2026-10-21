@@ -878,7 +878,8 @@ def test_three_report_specs_are_schema_valid():
     intake = _multi_output_intake([
         {"name": "A", "format": "xlsx", "description": "a"},
         {"name": "B", "format": "csv", "description": "b"},
-        {"name": "C", "format": "json", "description": "c"},
+        # TD-0203: a CAPABILITIES format (was "json"; see test_intake_builder_report_formats).
+        {"name": "C", "format": "md", "description": "c"},
     ])
     mapped = map_intake(intake, tenant_id=TENANT).as_dict()
     res = build_from_mapped(intake, mapped, tenant_id=TENANT, name="3 spec")
@@ -886,6 +887,7 @@ def test_three_report_specs_are_schema_valid():
     for step in _report_steps(res["definition"]):
         result = validate_skill_spec(_spec_of(step))
         assert result.ok, [f"{e.path}: {e.message}" for e in result.errors]
+
 
 
 def test_single_output_unchanged_back_compat():
@@ -1548,11 +1550,11 @@ def test_batch_resolution_converges_to_zero_unresolved():
     resolved["transforms"][4]["params"]["as"] = "Ma_Doi_soat"
     r1 = build_from_mapped(resolved, mapped, tenant_id=TENANT, name="Batch")
     assert r1["unresolved"] == []                        # batch converges (no residual gap)
-    # …but this resolution leaves 3 filters feeding NOTHING (the bare union reads only the
-    # normalize step) — the DEAD_END_STEP gate refuses it instead of shipping a flow that
-    # silently discards those branches.
+    # …but this resolution leaves a branch feeding NOTHING — the DEAD_END_STEP gate refuses
+    # it. A source-named from_ref reads that source's branch HEAD (intake-source-ref-lineage
+    # R-1): A = T1→T4→T5→report, B = T2→T3 — ONE dead end, T3 (TD-0193: was 3, pre-R-1).
     assert r1["ok"] is False
-    assert len([i for i in r1["issues"] if "không chuyển kết quả" in i]) == 3
+    assert len([i for i in r1["issues"] if "không chuyển kết quả" in i]) == 1
 
 
 def test_unresolved_model_flat_shape_and_step_id_derivation():

@@ -109,8 +109,9 @@ export function SourceCreateForm({ scopes, onCreated }: { scopes: KbScopeOption[
     }
     try {
       JSON.parse(configText);
-    } catch (err) {
-      setFormError(`Cấu hình chưa phải JSON hợp lệ: ${(err as Error).message}`);
+    } catch {
+      // Chữ lỗi của `JSON.parse` là tiếng Anh của engine JS — không render thô (TD-0414).
+      setFormError("Cấu hình chưa phải JSON hợp lệ — kiểm tra dấu ngoặc, dấu phẩy và dấu nháy kép.");
       return;
     }
     if (authKind !== "none" && !secret.trim()) {

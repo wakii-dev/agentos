@@ -95,16 +95,57 @@ pub async fn device_link(
     Ok(state.device().status())
 }
 
-/// `device_unlink` — forget this machine locally.
+/// `device_unlink` — "Huỷ liên kết": revoke this machine, stop its channel,
+/// then forget it locally.
 ///
-/// Deliberately local-only: revoking server-side is an administrative action in
-/// the portal (`PATCH /devices/{id}`), and a machine must not be able to delete
-/// its own audit trail. The key is dropped too, so re-linking enrols a new
-/// device rather than resurrecting a revoked one.
+/// Forgetting locally is not enough (TD-0598): the registration would stay
+/// `active` on the server with a live socket, and the supervisor would keep the
+/// old channel, so a re-link could not start a new one. So, in this order:
+///
+/// 1. `PATCH /devices/{id}` `status=revoked` with the person's own token — the
+///    route lets an owner revoke their own machine with `devices.link`, in one
+///    transaction with cancelling its queued work and denying the credential.
+///    The audit trail stays on the server; revoking does not delete it. If the
+///    server cannot be reached, nothing changes here and the error is shown, so
+///    a machine is never "unlinked" on the laptop while still active upstream.
+/// 2. [`supervisor::stop`] — the socket closes now, rather than at the
+///    gateway's next presence check; running jobs are aborted.
+/// 3. Forget the link **and** the key, so re-linking enrols a new device rather
+///    than resurrecting the revoked one.
 #[tauri::command]
-pub fn device_unlink(state: tauri::State<'_, HostState>) -> Result<DeviceStatus, IpcError> {
+pub async fn device_unlink(state: tauri::State<'_, HostState>) -> Result<DeviceStatus, IpcError> {
+    if let Some(link) = state.device().link() {
+        let bearer = state.bearer().await?;
+        let device_id = crate::http::safe_id("device_id", &link.device_id)?;
+        let request = state
+            .core()
+            .request(
+                reqwest::Method::PATCH,
+                &["devices", &device_id],
+                &bearer,
+                &[],
+            )?
+            .json(&unlink_revoke_body());
+        if let Err(err) = state.core().json("devices.unlink", request).await
+            && !already_gone(&err)
+        {
+            return Err(err.into());
+        }
+    }
+    supervisor::stop();
     state.device().forget()?;
     Ok(state.device().status())
+}
+
+/// The body of the self-revoke an unlink sends.
+fn unlink_revoke_body() -> serde_json::Value {
+    serde_json::json!({ "status": "revoked", "reason": "unlinked_from_cowork" })
+}
+
+/// A 404 means the server no longer has this machine for this person (already
+/// removed): there is nothing left to revoke, so the local unlink goes ahead.
+fn already_gone(err: &crate::http::HttpError) -> bool {
+    matches!(err, crate::http::HttpError::Status { status: 404, .. })
 }
 
 /// `device_jobs_waiting` — shifts that stopped and need this person.
@@ -175,6 +216,14 @@ pub async fn device_job_retry(
 ///
 /// Either way the response carries the `recording_id` to follow, so it is
 /// returned as-is.
+///
+/// `teach_step` is set when the recording answers a teach step's request
+/// (`rai-cowork://record?…`, R-4): the body then names `teach_session_id` +
+/// `step_key` and the server binds the recording to that step. It replaces the
+/// provisional pair rather than joining it (the route refuses both together).
+// Flat IPC arguments are the command's contract with the webview; grouping them
+// into a struct would change every existing caller's payload.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn record_save(
     state: tauri::State<'_, HostState>,
@@ -182,6 +231,7 @@ pub async fn record_save(
     recording_id: Option<String>,
     source_key: Option<String>,
     team_session_id: Option<String>,
+    teach_step: Option<crate::ipc_links::TeachStepRef>,
     name: Option<String>,
     steps: serde_json::Value,
 ) -> Result<serde_json::Value, IpcError> {
@@ -217,21 +267,16 @@ pub async fn record_save(
                 .json(&serde_json::json!({ "recorded_steps": steps }))
         }
         None => {
-            let mut body = serde_json::Map::new();
-            body.insert("steps".into(), serde_json::Value::Array(steps));
-            if let Some(skill) = skill_id.as_deref() {
-                let skill = crate::http::safe_id("skill_id", skill)?;
-                body.insert("skill_id".into(), serde_json::Value::String(skill));
-            }
-            if let Some(key) = trimmed(source_key) {
-                body.insert("source_key".into(), serde_json::Value::String(key));
-            }
-            if let Some(session) = trimmed(team_session_id) {
-                body.insert("team_session_id".into(), serde_json::Value::String(session));
-            }
-            if let Some(label) = trimmed(name) {
-                body.insert("name".into(), serde_json::Value::String(label));
-            }
+            let body = new_recording_body(
+                steps,
+                skill_id.as_deref(),
+                RecordingOwner {
+                    source_key: trimmed(source_key),
+                    team_session_id: trimmed(team_session_id),
+                    teach_step,
+                },
+                trimmed(name),
+            )?;
             state
                 .core()
                 .request(
@@ -246,8 +291,87 @@ pub async fn record_save(
     Ok(state.core().json("recording.save", request).await?)
 }
 
+/// Who a new machine recording belongs to, besides a published skill.
+#[derive(Debug, Default)]
+pub struct RecordingOwner {
+    /// Provisional pair for a free recording ("Ghi thao tác", no teach link).
+    pub source_key: Option<String>,
+    pub team_session_id: Option<String>,
+    /// The teach step that asked for this recording (R-4).
+    pub teach_step: Option<crate::ipc_links::TeachStepRef>,
+}
+
+/// The `POST /devices/recordings` body (contract: stage-1b handoff §2.1).
+///
+/// A teach step sends `teach_session_id` + `step_key` and NOT `team_session_id`
+/// — the route answers 400 when both name a session; `source_key` stays
+/// optional (the server defaults it to `step_key` so a re-record versions up).
+pub fn new_recording_body(
+    steps: Vec<serde_json::Value>,
+    skill_id: Option<&str>,
+    owner: RecordingOwner,
+    name: Option<String>,
+) -> Result<serde_json::Map<String, serde_json::Value>, IpcError> {
+    use serde_json::Value;
+    let mut body = serde_json::Map::new();
+    body.insert("steps".into(), Value::Array(steps));
+    if let Some(skill) = skill_id {
+        let skill = crate::http::safe_id("skill_id", skill)?;
+        body.insert("skill_id".into(), Value::String(skill));
+    }
+    if let Some(key) = owner.source_key {
+        body.insert("source_key".into(), Value::String(key));
+    }
+    match (owner.teach_step, owner.team_session_id) {
+        (Some(_), Some(_)) => {
+            return Err(IpcError::InvalidRequest("record_save_two_sessions".into()));
+        }
+        (Some(step), None) => {
+            let step = step.validated()?;
+            body.insert(
+                "teach_session_id".into(),
+                Value::String(step.teach_session_id),
+            );
+            body.insert("step_key".into(), Value::String(step.step_key));
+        }
+        (None, Some(session)) => {
+            body.insert("team_session_id".into(), Value::String(session));
+        }
+        (None, None) => {}
+    }
+    if let Some(label) = name {
+        // The route caps `name` at 200 characters (422 above it). A teach save
+        // names the step ("Ghi cho bước: <label ≤ 200> — <host>"), so a long step
+        // label would otherwise make the whole save fail after the recording.
+        let label: String = label.chars().take(MAX_RECORDING_NAME_CHARS).collect();
+        body.insert("name".into(), Value::String(label));
+    }
+    Ok(body)
+}
+
+/// `DeviceRecordingCreateBody.name` (`max_length=200`, counted in characters).
+const MAX_RECORDING_NAME_CHARS: usize = 200;
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_unlink_revokes_on_the_server_and_only_a_404_is_already_done() {
+        // TD-0598. RED when the unlink stops sending the revoke body, or treats
+        // every server error as "already gone" (a local-only unlink again).
+        let body = super::unlink_revoke_body();
+        assert_eq!(body["status"], "revoked");
+        assert_eq!(body["reason"], "unlinked_from_cowork");
+        use crate::http::HttpError;
+        let status = |status| HttpError::Status {
+            status,
+            detail: "x".into(),
+        };
+        assert!(super::already_gone(&status(404)));
+        assert!(!super::already_gone(&status(403)));
+        assert!(!super::already_gone(&status(500)));
+        assert!(!super::already_gone(&HttpError::Transport("dns".into())));
+    }
+
     #[test]
     fn a_refused_record_start_is_an_error_not_a_recording() {
         assert!(super::record_start_outcome(Some("started"), None).is_ok());
@@ -264,6 +388,74 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_long_step_label_never_breaks_the_save() {
+        // RED without the cap: the route answers 422 for a name over 200
+        // characters and the recording made for the step is not saved.
+        let label = format!("Ghi cho bước: {} — portal.example.test", "Đ".repeat(200));
+        let body = new_recording_body(vec![], None, RecordingOwner::default(), Some(label))
+            .expect("a save");
+        assert_eq!(body["name"].as_str().expect("name").chars().count(), 200);
+    }
+
+    #[test]
+    fn a_teach_recording_is_saved_for_its_step() {
+        // RED when `teach_step` is dropped: the recording lands as a free,
+        // provisional one keyed by the capture id, and the teach step that asked
+        // for it never learns it was recorded (R-4).
+        let body = new_recording_body(
+            vec![serde_json::json!({"action": "navigate"})],
+            None,
+            RecordingOwner {
+                teach_step: Some(crate::ipc_links::TeachStepRef {
+                    teach_session_id: "ts_7f3a".into(),
+                    step_key: "tai_mst_1".into(),
+                }),
+                ..RecordingOwner::default()
+            },
+            Some("Ghi cho bước: Tải tờ khai".into()),
+        )
+        .expect("a teach save");
+        assert_eq!(body["teach_session_id"], "ts_7f3a");
+        assert_eq!(body["step_key"], "tai_mst_1");
+        assert!(!body.contains_key("team_session_id"));
+        assert!(!body.contains_key("source_key"), "the server defaults it");
+
+        // The free recording keeps the provisional pair.
+        let free = new_recording_body(
+            vec![],
+            None,
+            RecordingOwner {
+                source_key: Some("portal.vn".into()),
+                team_session_id: Some("rec_capture_1".into()),
+                teach_step: None,
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(free["team_session_id"], "rec_capture_1");
+        assert!(!free.contains_key("teach_session_id"));
+
+        // Both sessions at once, or a hostile step key: refused before the wire.
+        let both = RecordingOwner {
+            team_session_id: Some("x".into()),
+            teach_step: Some(crate::ipc_links::TeachStepRef {
+                teach_session_id: "ts".into(),
+                step_key: "s".into(),
+            }),
+            ..RecordingOwner::default()
+        };
+        assert!(new_recording_body(vec![], None, both, None).is_err());
+        let hostile = RecordingOwner {
+            teach_step: Some(crate::ipc_links::TeachStepRef {
+                teach_session_id: "ts".into(),
+                step_key: "a/b".into(),
+            }),
+            ..RecordingOwner::default()
+        };
+        assert!(new_recording_body(vec![], None, hostile, None).is_err());
+    }
 
     #[test]
     fn record_start_always_asks_for_a_new_tab() {
@@ -470,7 +662,7 @@ pub async fn record_stop(
         }
         jobs::ExtensionOutcome::LoginRequired { system } => Ok(serde_json::json!({
             "status": "login_required",
-            "notice": jobs::login_notice(system.as_deref()),
+            "notice": jobs::record_login_notice(system.as_deref()),
         })),
         jobs::ExtensionOutcome::Failed { reason } => {
             crate::edge::observe("record_stop", &format!("failed:{reason}"));

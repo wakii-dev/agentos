@@ -390,6 +390,15 @@ def test_jsonsafe_output_omits_internal_lineage_sidecar():
     assert safe["report"]["frame"] == [{"A": 1, "B": 2, "CL": -1}]
 
 
+# ReportArtifact.public_dict() — the ONE public projection (format/filename/columns/
+# row_count/frame + the delivery lane's inline ``text`` and ``deliverables``). Pinned
+# literally so a NEW field (e.g. the ``column_lineage`` sidecar) can never reach JSON
+# unnoticed. TD-0193: was the pre-delivery 5-key set.
+_PUBLIC_REPORT_KEYS = {
+    "format", "filename", "columns", "row_count", "frame", "text", "deliverables",
+}
+
+
 def test_jsonsafe_omits_lineage_on_the_REAL_activity_path_with_spill_enabled(monkeypatch):
     """The activity always passes ``run_id``/``step_id``, so ``spill_if_large`` mirrors the
     ReportArtifact to a dict BEFORE ``_coerce`` sees it — the ``isinstance(ReportArtifact)``
@@ -415,10 +424,10 @@ def test_jsonsafe_omits_lineage_on_the_REAL_activity_path_with_spill_enabled(mon
     )
     assert table_transport.spill_if_large(
         {"report": artifact}, run_id="r", step_id="s", name="out"
-    )["report"].keys() == {"format", "filename", "columns", "row_count", "frame"}
+    )["report"].keys() == _PUBLIC_REPORT_KEYS
 
     safe = jsonsafe_outputs({"report": artifact}, run_id="r", step_id="s")["report"]
-    assert set(safe) == {"format", "filename", "columns", "row_count", "frame"}
+    assert set(safe) == _PUBLIC_REPORT_KEYS
     assert "column_lineage" not in safe
     assert "FormulaSpec" not in json.dumps(safe)  # no repr()-stringified object leaks
     assert safe["frame"] == [{"A": 1, "B": 2, "CL": -1}]
@@ -471,7 +480,7 @@ def test_terminal_report_publishes_no_lineage_while_upstream_still_carries_it(mo
     wire = jsonsafe_outputs({"report_file": artifact}, run_id="r", step_id="s1")["report_file"]
     blob = json.dumps(wire)
     assert "column_lineage" not in blob and "FormulaSpec" not in blob
-    assert set(wire) == {"format", "filename", "columns", "row_count", "frame"}
+    assert set(wire) == _PUBLIC_REPORT_KEYS
     assert wire["frame"] == [{"A": 10.0, "B": 3.0, "CL": 7.0}, {"A": 8.0, "B": 2.0, "CL": 6.0}]
 
 

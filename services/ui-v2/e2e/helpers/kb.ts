@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { apiCall } from "./api";
 
 /**
  * Helper dùng chung cho lane KB E2E (spec kb-policy-chatbot T-9).
@@ -240,13 +241,6 @@ export async function openAdminTab(page: Page, label: string): Promise<void> {
   await page.getByRole("tab", { name: label, exact: true }).click();
 }
 
-/** Bearer mà CHÍNH app đang dùng (`lib/authToken.ts`) — không mint token riêng. */
-async function authBearer(page: Page): Promise<string> {
-  const token = await page.evaluate(() => localStorage.getItem("agentos-v2.token"));
-  expect(token, "chưa có token trong localStorage").toBeTruthy();
-  return token as string;
-}
-
 /**
  * Chờ cổng xuất bản ghi xong FAQ của văn bản vừa nạp.
  *
@@ -257,11 +251,10 @@ async function authBearer(page: Page): Promise<string> {
  * cổng, đo thực tế ~15s); mọi assertion về hành vi vẫn thực hiện trên UI.
  */
 export async function waitForFaqPublished(page: Page, marker: string): Promise<void> {
-  const headers = { Authorization: `Bearer ${await authBearer(page)}` };
+  // Qua CHÍNH phiên cookie + CSRF của app (BFF) — T-36 đã bỏ token khỏi localStorage.
   await expect(async () => {
-    const res = await page.request.get(`/api/kb/faq?q=${encodeURIComponent(marker)}`, { headers });
-    expect(res.ok(), `GET /kb/faq trả ${res.status()}`).toBeTruthy();
-    const body = (await res.json()) as { faq?: unknown[] };
-    expect(body.faq ?? [], "cổng chưa xuất bản FAQ nào cho văn bản này").not.toHaveLength(0);
+    const res = await apiCall<{ faq?: unknown[] }>(page, `/kb/faq?q=${encodeURIComponent(marker)}`);
+    expect(res.status, `GET /kb/faq trả ${res.status}`).toBe(200);
+    expect(res.body?.faq ?? [], "cổng chưa xuất bản FAQ nào cho văn bản này").not.toHaveLength(0);
   }).toPass({ timeout: INGEST_TIMEOUT, intervals: [2_000] });
 }

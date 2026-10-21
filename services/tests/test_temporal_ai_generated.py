@@ -42,6 +42,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from services.tests._inline_rows import inline_rows
+
 _FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 
 
@@ -231,8 +233,11 @@ async def test_ai_generated_and_noop_execute_on_temporal():
     an_khoa_out = result["an_khoa"]
     assert isinstance(an_khoa_out, dict) and "cqt_clean" in an_khoa_out, an_khoa_out
     temporal_clean = an_khoa_out["cqt_clean"]
-    assert isinstance(temporal_clean, list) and len(temporal_clean) == 12, temporal_clean
-    assert set(temporal_clean[0].keys()) == {"txn_id", "amount", "txn_date", "status"}
+    # Rows via the product consumer door (records or frame-envelope); the parity
+    # check below compares the FULL wire value, envelope included.
+    temporal_rows = inline_rows(temporal_clean)
+    assert len(temporal_rows) == 12, temporal_clean
+    assert set(temporal_rows[0].keys()) == {"txn_id", "amount", "txn_date", "status"}
 
     # (4) The noop step was SKIPPED (not an activity error).
     assert result["an_placeholder"] == {"skipped": True}, result["an_placeholder"]
@@ -314,7 +319,7 @@ def test_inprocess_executor_runs_ai_generated_and_noop(tmp_path):
         _spec_with_inputs(), {"cqt_files": _cqt_files()},
         run_id="r_devB", step_id="an_khoa", store=None, persist=False))
     dev_clean = jsonsafe_outputs(dev_out)["cqt_clean"]
-    assert isinstance(dev_clean, list) and len(dev_clean) == 12, dev_clean
+    assert len(inline_rows(dev_clean)) == 12, dev_clean
     _PARITY["dev_clean"] = dev_clean
 
 
@@ -353,8 +358,13 @@ def test_engines_agree_on_ai_generated_output():
             run_id="r_parity_t", step_id="an_khoa", store=None, persist=False))
         temporal = jsonsafe_outputs(out)["cqt_clean"]
 
-    # Same rows, same columns — the two engines are output-equivalent.
-    assert temporal == dev, (
+    # Same rows, same columns — the two engines are output-equivalent. Compared on
+    # ROWS (via the product consumer door) + column SET: Part A feeds plain records
+    # through Temporal's default JSON converter (sort_keys=True), which drops the
+    # input's column ORDER in this harness; the frame-envelope keeps order in prod.
+    temporal_rows, dev_rows = inline_rows(temporal), inline_rows(dev)
+    assert {k for r in temporal_rows for k in r} == {k for r in dev_rows for k in r}
+    assert temporal_rows == dev_rows, (
         "ai_generated output diverged between Temporal and dev engines:\n"
         f"temporal={temporal}\ndev={dev}")
 

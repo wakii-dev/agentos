@@ -132,6 +132,7 @@ class BrowserWorker:
             if not job.worker_id:
                 return {"job_id": job.job_id, "ok": False, "error": "recording replay requires worker_id", "mode": "recording"}
             from .runtime_session_client import fetch_session, RuntimeSessionError
+            import httpx
             try:
                 # Stage 3I: job.tenant_id is the run's chain — selects the per-chain
                 # runtime credential for the tenant-scoped read. job.on_behalf_of
@@ -148,11 +149,10 @@ class BrowserWorker:
                 # the person this run acts for — ONE shared mapper carries the hint.
                 from .session_runner_gate import session_unavailable_result
                 return session_unavailable_result(job.job_id, exc)
-            except Exception as exc:
-                # Network/Keycloak/config failure (httpx errors, missing secret):
-                # do NOT let a raw exception escape _handle — synchronous callers
-                # (FetchWorker.fetch_invoice) have no surrounding handler and would
-                # surface an opaque 500. Map to a clean job error for alerting.
+            except (httpx.HTTPError, OSError, RuntimeError, ValueError) as exc:
+                # Network/Keycloak/config failure (httpx/socket, missing secret → RuntimeError,
+                # bad body → ValueError) → clean job error, not an opaque 500. TD-0513:
+                # programming errors (TypeError/AttributeError/KeyError) propagate.
                 logger.exception("runtime session fetch errored (%s): %s", job.job_id, exc)
                 return {"job_id": job.job_id, "ok": False, "mode": "recording",
                         "error": "session fetch failed", "code": "SESSION_FETCH_ERROR"}

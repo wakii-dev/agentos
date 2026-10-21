@@ -144,7 +144,7 @@ def _is_safe_local_upload(path: str) -> bool:
 
 def _read_one_ref(
     ref: Any, *, store, input_name: str, run_id: str = "unscoped", step_id: str = "fetch",
-    sheet: str | None = None, sheet_pattern: str | None = None,
+    sheet: str | None = None, sheet_pattern: str | None = None, tenant_id: str | None = None,
 ) -> Any:
     """Read ONE upload ref into a ``DataFrame``.
 
@@ -194,6 +194,16 @@ def _read_one_ref(
         )
 
     # 3) MinIO object key — the production run path (worker pod reads object storage).
+    # The key came from the client (run form), so it must sit under the RUN's tenant
+    # before a single byte is read (TD-0198 IDOR; one shared helper, fail-closed).
+    from services.infra.object_key_scope import ObjectKeyScopeError, require_tenant_scoped_key
+    try:
+        require_tenant_scoped_key(ref, tenant_id)
+    except ObjectKeyScopeError as exc:
+        raise OperationError(
+            f"upload input {input_name!r}: tệp không thuộc tenant của lần chạy này ({exc})",
+            kind="fetch",
+        ) from exc
     logger.info("upload input %r: reading object-store key %s", input_name, ref)
     try:
         descriptor = classify_content(PurePosixPath(ref).name)
@@ -221,7 +231,7 @@ def _read_one_ref(
 
 def materialize_upload_inputs(
     spec: dict, inputs: dict[str, Any], *, store=None,
-    run_id: str = "unscoped", step_id: str = "fetch",
+    run_id: str = "unscoped", step_id: str = "fetch", tenant_id: str | None = None,
 ) -> dict[str, Any]:
     """Return a COPY of ``inputs`` with every declared ``source:"upload"`` input read
     from its object key / path into ``DataFrame`` shape.
@@ -234,7 +244,10 @@ def materialize_upload_inputs(
 
     Fail-LOUD (``OperationError``) when an upload input resolves to nothing readable
     — this is the guard that turns the opaque ``merge cannot interpret input of type
-    str`` into an actionable "uploaded file not found" at the correct layer."""
+    str`` into an actionable "uploaded file not found" at the correct layer.
+
+    ``tenant_id`` is the RUN's tenant: an object-key ref outside ``tenants/{tenant_id}/``
+    (or any key when the tenant is unknown) is refused before any read (TD-0198)."""
     import pandas as pd
 
     from services.runtime.operations.base import OperationError
@@ -265,7 +278,7 @@ def materialize_upload_inputs(
         frames = [
             _read_one_ref(
                 r, store=store, input_name=name, run_id=run_id, step_id=step_id,
-                sheet=sheet, sheet_pattern=sheet_pattern,
+                sheet=sheet, sheet_pattern=sheet_pattern, tenant_id=tenant_id,
             )
             for r in refs
         ]

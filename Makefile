@@ -8,9 +8,10 @@ PY ?= python3
 PIP ?= pip
 
 .PHONY: help infra-up infra-down api-up worker-up ui-install ui-up bff-up sample-data demo \
-        test test-services test-pg e2e-local e2e-local-quick ci contracts-gen contracts-check \
+        test test-services test-pg e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat \
+        ci contracts-gen contracts-check \
         bootstrap deploy deploy-api \
-        cluster-status teardown
+        cluster-status assert-real-llm teardown
 
 help:
 	@echo "Targets:"
@@ -18,6 +19,7 @@ help:
 	@echo "  deploy        Rebuild + roll every app on the agentos cluster (scripts/deploy-fast.sh)"
 	@echo "  deploy-api    Same, api only"
 	@echo "  cluster-status Pods in the agentos + agentos-infra namespaces"
+	@echo "  assert-real-llm Fail if the api/worker pods point at llm-sim (run before any golden)"
 	@echo "  teardown      Delete the kind cluster 'agentos' (v2 is untouched)"
 	@echo "  infra-up      Start Postgres, Keycloak, Temporal, MinIO, OTel via docker compose (no k8s)"
 	@echo "  infra-down    Stop the above"
@@ -48,6 +50,11 @@ deploy-api:
 cluster-status:
 	kubectl --context kind-agentos get pods -n agentos
 	kubectl --context kind-agentos get pods -n agentos-infra
+
+# TD-0457 / rules §7.1: a golden or real-model lane is only a gate on a real model.
+# Reads the LIVE pod env; exits non-zero when any LLM_BASE_URL_* is the simulator.
+assert-real-llm:
+	bash scripts/assert-real-llm.sh
 
 teardown:
 	bash infra/helm/bootstrap/teardown.sh
@@ -93,14 +100,22 @@ test-services:
 # the known kindnet 504 stall (TD-0575) instead of reporting it as a product
 # failure, logs each lane under tmp/e2e-local/<ts>/ and prints one summary
 # table. Exits non-zero if any lane fails.
-#   e2e-local        golden2 · teach_byot · device1 · device2 · parity · teach · kb
-#   e2e-local-quick  the same minus `teach` + `kb` (the long real-model lanes)
+#   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · teach · kb · intent_chat
+#   e2e-local-quick  the same minus `teach` + `kb` + `intent_chat` (the long real-model lanes)
 # Pick lanes by hand: bash scripts/e2e-local.sh --only golden2,parity | --list
 e2e-local:
 	bash scripts/e2e-local.sh
 
 e2e-local-quick:
 	bash scripts/e2e-local.sh --quick
+
+# Single lanes (spec tax-reconciliation-onboarding T-5): machine downloads → union →
+# reconcile with a simulated device; the intent golden through both chat doors.
+e2e-device-recon:
+	bash scripts/e2e-local.sh --only device_recon
+
+e2e-intent-chat:
+	bash scripts/e2e-local.sh --only intent_chat
 
 # Real-PostgreSQL lane (the PG-only harness: there is no SQLite path).
 # AGENTOPS_TEST_PG_URL keeps its v2 name on purpose — ADR-0069 §6 carve-out #2

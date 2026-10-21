@@ -240,3 +240,15 @@ describe("vòng đời nhân viên số (R-3)", () => {
     expect(screen.getByRole("button", { name: "Chuyển người sở hữu" })).toBeTruthy();
   });
 });
+
+describe("hồ sơ — chưa phụ trách quy trình nào (TD-0530)", () => {
+  beforeEach(() => {
+    vi.mocked(workforceApi.getWorker).mockReset().mockResolvedValue({ ...WORKER, workflows: [], job_role: null });
+  });
+
+  it("trỏ sang tab theo nhãn nav “Dạy việc”, không phải “Tạo quy trình”", async () => {
+    renderPage();
+    expect(await screen.findByText(/Sang tab “Dạy việc” để giao việc/)).toBeTruthy();
+    expect(screen.queryByText(/Tạo quy trình/)).toBeNull();
+  });
+});

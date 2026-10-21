@@ -27,7 +27,8 @@ from ._builder_v3_helpers import (
 
 logger = logging.getLogger("agentos.api.builder_v3")
 
-router = APIRouter(prefix="/api/ai", tags=["builder-v3"])
+# No ``/api`` in the prefix: the ingress strips it (rules §5.6, TD-0561).
+router = APIRouter(prefix="/ai", tags=["builder-v3"])
 
 # config-sot P4 (§3D): the builder-v3 assist role tuple moved into the DB-overridable
 # RBAC matrix as ``builder_v3.assist`` (default = workflow.publish + builders + admin).

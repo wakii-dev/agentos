@@ -289,15 +289,17 @@ def test_guard_input_releases_pool_connection_during_model_call(monkeypatch, fak
 
     conn = _ParkingConn("postgresql://u:p@h:5432/db")
 
-    def fake_history(_conn, _tenant, _conversation):
-        _conn.cursor()  # the real history_for_model opens a cursor on turn.conn → leases
+    def fake_history(_conn, _tenant, _conversation, **_kw):
+        # The real transcript read (``store.list_messages`` behind the memoised
+        # ``kb_answer_stages.history_rows``, TD-0332) opens a cursor on turn.conn → leases.
+        _conn.cursor()
         return [
             {"role": "user", "content": "nghỉ phép năm bao nhiêu ngày"},
             {"role": "assistant", "content": "12 ngày phép mỗi năm"},
             {"role": "user", "content": "thế còn ngành kia thì sao"},  # this turn (dropped)
         ]
 
-    monkeypatch.setattr(kb_answer.store, "history_for_model", fake_history)
+    monkeypatch.setattr(kb_answer.store, "list_messages", fake_history)
 
     captured: dict = {}
 

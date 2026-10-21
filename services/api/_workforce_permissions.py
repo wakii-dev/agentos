@@ -36,17 +36,13 @@ Why three keys and not one per endpoint:
   publish permission" for those, so sharing beyond yourself is the narrow gate
   (tax lead + admin by default, still overridable per tenant via the matrix).
 
-The error-code rows below stay an interim splice: ``error_registry.py`` is still
-a shared hot spot this wave reserves for a later integration pass, and that
-splice is purely ADDITIVE to a different registry (it never changed what
-``PERMISSIONS`` contains, so it was not part of the failure class above).
+The roster error codes (``WORKER_INVALID`` / ``WORKER_FORBIDDEN`` /
+``WORKER_PUBLISH_FORBIDDEN``) live in ``error_registry._DEFINITIONS`` like every
+other code (TD-0443 retired the import-time splice that used to add them here).
 """
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
-
-logger = logging.getLogger("agentos.api.workforce_permissions")
 
 #: Default roles for the NON-open-to-all row (narrow gate; matrix-overridable).
 PUBLISH_DEFAULT_ROLES: tuple[str, ...] = ("finance.tax_lead", "platform.admin")
@@ -110,60 +106,9 @@ def default_roles_for(key: str, all_roles: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(all_roles) if spec.open_to_all else spec.roles
 
 
-# ── Error codes ──────────────────────────────────────────────────────────────
-# Interim splice (see the module docstring): ``errors.canonical_errors`` /
-# ``workflow_problem`` resolve a code through ``error_registry.ERROR_REGISTRY`` at
-# decorator-construction time, and ``error_registry.py`` is a shared hot spot this
-# wave reserves for a later pass. The roster surface needs three codes the catalog
-# does not carry yet — the carried v2 worker codes (``WORKER_NAME_INVALID`` /
-# ``WORKER_CONFIG_INVALID``, both 400 and both about the retired v2 fields) do not
-# express "a contract field is invalid" (422) or "you are not the owner" (403).
-#
-#: ``(code, slug, category, status, title_vi, title_en)``
-WORKFORCE_ERROR_ROWS: tuple[tuple[str, str, str, int, str, str], ...] = (
-    ("WORKER_INVALID", "worker-invalid", "validation", 422,
-     "Thông tin nhân viên số chưa hợp lệ", "The worker details are invalid"),
-    ("WORKER_FORBIDDEN", "worker-forbidden", "permission", 403,
-     "Không có quyền sửa nhân viên số này", "You may not change this worker"),
-    ("WORKER_PUBLISH_FORBIDDEN", "worker-publish-forbidden", "permission", 403,
-     "Không có quyền chia sẻ nhân viên số", "You may not share this worker"),
-)
-
-
-def register_error_codes() -> list[str]:
-    """Splice any MISSING workforce error code into the live error registry.
-
-    Idempotent, additive-only (a code already in ``_DEFINITIONS`` wins) and
-    validated by ``ErrorDefinition`` itself. Returns the codes it added.
-    """
-    from .error_models import ErrorCategory
-    from . import error_registry as reg
-
-    added: list[str] = []
-    for code, slug, category, status, title_vi, title_en in WORKFORCE_ERROR_ROWS:
-        if code in reg.ERROR_REGISTRY:
-            continue
-        reg.ERROR_REGISTRY[code] = reg.ErrorDefinition(
-            code, slug, ErrorCategory(category), status, False, title_vi, title_en)
-        added.append(code)
-    if added:
-        logger.info(
-            "Registered %d interim workforce error code(s): %s — move them into "
-            "error_registry._DEFINITIONS and delete this splice (INTEGRATION REQUEST)",
-            len(added), ", ".join(added))
-    return added
-
-
-# Registered at import: ``routes_workers`` / ``routes_org_chart`` import this module
-# above their first ``canonical_errors`` decorator, which is evaluated at module
-# import — so the error codes must exist by then. (The PERMISSION rows are NOT
-# registered here; ``permissions.py`` owns that — see the module docstring.)
-register_error_codes()
-
-
 __all__ = [
-    "PUBLISH_DEFAULT_ROLES", "WORKFORCE_ERROR_ROWS", "WORKFORCE_PERMISSIONS",
+    "PUBLISH_DEFAULT_ROLES", "WORKFORCE_PERMISSIONS",
     "WORKFORCE_PERMISSION_KEYS", "WORKFORCE_PERMISSION_SPECS",
-    "WorkforcePermissionSpec", "default_roles_for", "register_error_codes",
+    "WorkforcePermissionSpec", "default_roles_for",
     "workforce_permissions",
 ]

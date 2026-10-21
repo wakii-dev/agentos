@@ -4,7 +4,7 @@
  * Bám logic phân loại trạng thái + hạn dùng của v1 (SessionsModel/sessionStatus).
  */
 import type { PortalCatalogItem, ProbeOutcome, SessionItem } from "@/lib/types";
-import { v2WebSocketUrl } from "@/lib/v2ResourceUrl";
+import { v2TicketedWebSocketUrl } from "@/lib/v2ResourceUrl";
 
 export type SessionStatusTone = "ok" | "warn" | "neutral";
 
@@ -83,8 +83,9 @@ export function normalizeProbe(res: { ok?: boolean; data?: ProbeOutcome }): Prob
 
 /**
  * WS URL cho màn chụp browser. Chỉ chấp nhận path /v2 từ BFF, rồi dựng URL
- * theo wsBase của môi trường; URL tuyệt đối từ response bị từ chối.
+ * theo wsBase của môi trường; URL tuyệt đối từ response bị từ chối. Xác thực
+ * bằng vé ngắn hạn của phiên (TD-0148) — không bao giờ bằng token trên URL.
  */
-export function resolveBrowserWsUrl(browserWsUrl: string): string {
-  return v2WebSocketUrl(browserWsUrl);
+export function resolveBrowserWsUrl(browserWsUrl: string, ticket: string): string {
+  return v2TicketedWebSocketUrl(browserWsUrl, ticket);
 }

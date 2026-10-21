@@ -208,19 +208,6 @@ impl Channel {
         }
     }
 
-    /// The gateway revoked this machine: stop every job, delete the journal
-    /// (the core refuses reports from a revoked machine, so the entries can
-    /// never be settled, and a revoked laptop keeps no record of its work —
-    /// ADR-0066 §5), and forget the link, key and rules.
-    pub fn revoke(&self, device: &DeviceRuntime) {
-        self.running.abort_all();
-        if let Err(err) = self.journal.forget() {
-            edge::observe("journal_wipe_failed", err.code());
-        }
-        device.revoke();
-        edge::observe("revoked", "wiped");
-    }
-
     /// Handles one frame. `Some(stop)` ends the connection.
     async fn handle<H, S>(
         &mut self,
@@ -258,6 +245,8 @@ impl Channel {
                 }
                 return Ok(None);
             }
+            // Durable and acked: only now is the frame taken (TD-0564).
+            device.commit_in(seq);
         }
 
         match action {
@@ -358,10 +347,10 @@ impl Channel {
         }
         let seq = device.next_out();
         edge::send_frame_on(socket, &edge::job_frame(seq, &done.job)?).await?;
-        if done.journaled {
-            if let Err(err) = self.journal.report_sent(&job_id, seq) {
-                edge::observe("journal_report_unwritable", err.code());
-            }
+        if done.journaled
+            && let Err(err) = self.journal.report_sent(&job_id, seq)
+        {
+            edge::observe("journal_report_unwritable", err.code());
         }
         Ok(())
     }
@@ -516,6 +505,9 @@ pub fn frame_seq(frame: &EdgeFrame) -> Option<u64> {
         _ => None,
     }
 }
+
+#[path = "channel_lifecycle.rs"]
+mod lifecycle;
 
 #[cfg(test)]
 #[path = "channel_tests.rs"]

@@ -8,11 +8,12 @@ one owner of the `edge_*` tables (rules §13: no second path to the same data),
 and a second writer in another language is exactly how two vocabularies of
 "revoked" appear.
 
-Gated by `verify_internal_token`, the same shared-secret dependency the browser
-worker's callbacks use (`routes_internal.py`). Reusing it keeps one internal-auth
-door rather than minting a second secret and a second config knob; the handoff
-records the follow-up to give the gateway its own token once the shared
-`config.py` is open for edits.
+Gated by `verify_edge_token`: the gateway's OWN shared secret
+(`AGENTOS_EDGE_INTERNAL_TOKEN`, the variable the gateway reads in
+`services/edge-gateway/src/config.rs`). TD-0521: these routes used to accept the
+browser worker's `BROWSER_WORKER_INTERNAL_TOKEN`, so a leak of the browser-worker
+secret opened the device channel's core API too. The browser-worker token is now
+refused here, and an unset edge token fails closed (401).
 
 These routes are **not** reachable from outside: the ingress exposes `/api/...`
 and the gateway talks to the Service directly, in-cluster. They are nevertheless
@@ -25,7 +26,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..runtime import devices
 from ..runtime.devices import (
@@ -36,7 +37,7 @@ from ..runtime.devices import (
     registry as registry_module,
 )
 from ._devices_shapes import audit
-from .auth import verify_internal_token
+from .auth import verify_edge_token
 
 logger = logging.getLogger("agentos.api.devices_internal")
 
@@ -65,6 +66,16 @@ class ResumeBody(LeaseBody):
 
     last_seq_in: int = Field(default=0, ge=0)
     last_seq_out: int = Field(default=0, ge=0)
+
+    @field_validator("last_seq_in", "last_seq_out", mode="before")
+    @classmethod
+    def _absent_is_zero(cls, value: Any) -> Any:
+        # `EdgeFrameAuth.last_seq_*` are OPTIONAL in contracts/schemas/edge-frame.schema.json
+        # and the gateway forwards them verbatim as `Option<u64>` (core.rs::ResumeRequest),
+        # so a host that has not received/sent anything yet arrives as `null`. "Nothing
+        # reported" is high-water mark 0; refusing it 422'd every such channel
+        # (`core_unavailable`, device1 lane 2026-10-20).
+        return 0 if value is None else value
 
 
 class AckBody(BaseModel):
@@ -96,7 +107,7 @@ class ReportBody(BaseModel):
 
 @router.get("/internal/edge/devices/{device_id}")
 async def device_auth_material(
-    device_id: str, _caller: dict = Depends(verify_internal_token),
+    device_id: str, _caller: dict = Depends(verify_edge_token),
 ) -> dict:
     """The gateway's authentication read: who this machine is, plus its policy.
 
@@ -146,7 +157,7 @@ async def device_auth_material(
 
 @router.post("/internal/edge/devices/{device_id}/presence")
 async def device_presence(
-    device_id: str, _caller: dict = Depends(verify_internal_token),
+    device_id: str, _caller: dict = Depends(verify_edge_token),
 ) -> dict:
     """Heartbeat. `{"active": false}` is the gateway's signal to close the socket.
 
@@ -177,7 +188,7 @@ async def device_presence(
 @router.post("/internal/edge/devices/{device_id}/lease")
 async def lease_job(
     device_id: str, body: LeaseBody,
-    _caller: dict = Depends(verify_internal_token),
+    _caller: dict = Depends(verify_edge_token),
 ) -> dict:
     """The outbox read: the next job for this machine, or `{"job": null}`.
 
@@ -202,7 +213,7 @@ async def lease_job(
 @router.post("/internal/edge/devices/{device_id}/resume")
 async def resume_jobs(
     device_id: str, body: ResumeBody,
-    _caller: dict = Depends(verify_internal_token),
+    _caller: dict = Depends(verify_edge_token),
 ) -> dict:
     """After auth on a (re)connected socket: the leased, unacknowledged jobs to
     re-send under their original seq, and `resume_from` for `hello` (D-6/M7)."""
@@ -222,7 +233,7 @@ async def resume_jobs(
 @router.post("/internal/edge/devices/{device_id}/ack")
 async def ack_frame(
     device_id: str, body: AckBody,
-    _caller: dict = Depends(verify_internal_token),
+    _caller: dict = Depends(verify_edge_token),
 ) -> dict:
     """The host durably took the frame sent under `seq`. Idempotent."""
     store = _store()
@@ -239,7 +250,7 @@ async def ack_frame(
 
 @router.post("/internal/edge/devices/{device_id}/seq")
 async def issue_seq(
-    device_id: str, _caller: dict = Depends(verify_internal_token),
+    device_id: str, _caller: dict = Depends(verify_edge_token),
 ) -> dict:
     """One server→device seq for a frame that is not a job (`policy_pack`,
     `approval_result`). `null` when the machine is not active."""
@@ -256,7 +267,7 @@ async def issue_seq(
 @router.post("/internal/edge/jobs/{job_id}/report")
 async def report_job(
     job_id: str, body: ReportBody,
-    _caller: dict = Depends(verify_internal_token),
+    _caller: dict = Depends(verify_edge_token),
 ) -> dict:
     """Record progress or the terminal outcome of one job.
 

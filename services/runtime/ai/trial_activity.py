@@ -184,7 +184,26 @@ def execute_sample_activity_skill(
     candidate_fixtures: list[dict], blackboard: dict[str, Any], run_id: str,
     tenant_id: str | None, activity_now: Any,
 ) -> tuple[dict[str, Any], bool] | None:
-    """Publish a synthetic source frame for Mode A without database access."""
+    """Publish a synthetic source frame for Mode A without database access.
+
+    TD-0501: a malformed step config (bad ``period``, coverage mode…) raises ValueError in
+    ANY branch; it becomes ONE step ``error`` envelope here instead of escaping the trial."""
+    try:
+        return _sample_activity_outcome(
+            skill, skill_id, step, candidate_fixtures=candidate_fixtures,
+            blackboard=blackboard, run_id=run_id, tenant_id=tenant_id,
+            activity_now=activity_now)
+    except ValueError as exc:
+        return ({"skill_id": skill_id, "skill_name": skill.get("name", skill_id),
+                 "status": "error", "output_summary": str(exc),
+                 "error": type(exc).__name__, "mode": "simulated"}, False)
+
+
+def _sample_activity_outcome(
+    skill: dict, skill_id: str, step: TrialActivityStep, *,
+    candidate_fixtures: list[dict], blackboard: dict[str, Any], run_id: str,
+    tenant_id: str | None, activity_now: Any,
+) -> tuple[dict[str, Any], bool] | None:
     if step.name == "dataset_store":
         from services.runtime.activities.dataset_completeness import (
             build_fetch_envelope, expected_dates,
@@ -192,27 +211,22 @@ def execute_sample_activity_skill(
         resolved = _resolve(step.inputs, blackboard)
         rows = resolved.get("rows") or []
         dataset_id = f"trial-synthetic:{skill_id}"
-        try:
-            from services.runtime.activities.source_coverage import (
-                COVERAGE_MODE_RUN_INPUT, build_recording_receipt, normalize_coverage_config,
-            )
-            mode, _timezone_name = normalize_coverage_config(step.config)
-            date_range = blackboard.get("date_range") or {}
-            params = ({"date_from": date_range.get("from"), "date_to": date_range.get("to")}
-                      if mode == COVERAGE_MODE_RUN_INPUT and isinstance(date_range, dict) else {})
-            receipt = build_recording_receipt(
-                recording_id="trial-synthetic", param_keys=list(params), dynamic_params=params,
-                requested_params=params, reference_at=activity_now,
-            )
-            envelope = build_fetch_envelope(
-                {"run_id": run_id, "task_id": skill_id,
-                 "inputs": {"_inputs": blackboard}, "vars": {"chain": tenant_id}},
-                step.config, dataset_id=dataset_id, portal="trial", fetch_receipt=receipt,
-            )
-        except ValueError as exc:
-            return ({"skill_id": skill_id, "skill_name": skill.get("name", skill_id),
-                     "status": "error", "output_summary": str(exc),
-                     "error": type(exc).__name__, "mode": "simulated"}, False)
+        from services.runtime.activities.source_coverage import (
+            COVERAGE_MODE_RUN_INPUT, build_recording_receipt, normalize_coverage_config,
+        )
+        mode, _timezone_name = normalize_coverage_config(step.config)
+        date_range = blackboard.get("date_range") or {}
+        params = ({"date_from": date_range.get("from"), "date_to": date_range.get("to")}
+                  if mode == COVERAGE_MODE_RUN_INPUT and isinstance(date_range, dict) else {})
+        receipt = build_recording_receipt(
+            recording_id="trial-synthetic", param_keys=list(params), dynamic_params=params,
+            requested_params=params, reference_at=activity_now,
+        )
+        envelope = build_fetch_envelope(
+            {"run_id": run_id, "task_id": skill_id,
+             "inputs": {"_inputs": blackboard}, "vars": {"chain": tenant_id}},
+            step.config, dataset_id=dataset_id, portal="trial", fetch_receipt=receipt,
+        )
         dates = expected_dates(envelope["requested_start"], envelope["requested_end"])
         daily = [{"business_date": value.isoformat(), "rows_fetched": 0,
                   "rows_inserted": 0, "rows_updated": 0,

@@ -333,3 +333,20 @@ def test_a_skipped_row_rolls_up_to_SIMULATED_which_is_what_gates_publish():
 
     # The same rows with a real failure outrank everything → 'fail' (never 'simulated').
     assert _gate_status([*rows, {"status": "fail", "mode": "executed"}]) == "fail"
+
+
+@pytest.mark.parametrize("source", ["skill", "table"])
+def test_missing_upstream_input_names_the_upstream_not_a_sample_upload(source):
+    """TD-0197 — RED when an input fed by another step falls to FixtureSynthUnavailable,
+    whose copy tells the user to upload a sample file for data an upstream step makes."""
+    from services.runtime.ai.trial_input_errors import UpstreamOutputMissing
+    from services.runtime.ai.trial_inputs import _assert_declared_inputs_present
+
+    spec = {"skill_id": "s2", "name": "Đối chiếu",
+            "inputs": [{"name": "bang_tong_hop", "type": "dataframe", "source": source,
+                        "description": "bước Tổng hợp"}]}
+    with pytest.raises(UpstreamOutputMissing) as ei:
+        _assert_declared_inputs_present(spec, {})
+    assert ei.value.meta()["error_code"] == "upstream_output"
+    assert "tải tệp mẫu" not in ei.value.reason
+    assert "bang_tong_hop" in ei.value.reason and "bước Tổng hợp" in ei.value.reason

@@ -13,12 +13,14 @@ Required env:
   APP_NAMESPACE                Application namespace. Default: ho-agentos
   INFRA_NAMESPACE              Middleware namespace. Default: ho-agentos-infra
   PROD_HOST                    Public production host, for example agentos.example.com.
-  API_IMAGE, UI_IMAGE, WORKER_IMAGE, BROWSER_WORKER_IMAGE
+  API_IMAGE, UI_IMAGE, WORKER_IMAGE, BROWSER_WORKER_IMAGE,
+  BFF_IMAGE, EDGE_GATEWAY_IMAGE
   AGENTOS_DB_URL
   AGENTOS_TEMPORAL_HOST
   AGENTOS_KEYCLOAK_ISSUER
   AGENTOS_KEYCLOAK_JWKS_URL
   AGENTOS_S3_ENDPOINT
+  AGENTOS_S3_EXTERNAL_URL      Browser-reachable object-store URL (presigned downloads).
   AGENTOS_S3_BUCKET
 
 Optional env:
@@ -63,8 +65,10 @@ pass "Kubernetes context and RBAC are usable"
 
 say "G1 - required production values"
 for var in PROD_HOST API_IMAGE UI_IMAGE WORKER_IMAGE BROWSER_WORKER_IMAGE \
+  BFF_IMAGE EDGE_GATEWAY_IMAGE \
   AGENTOS_DB_URL AGENTOS_TEMPORAL_HOST AGENTOS_KEYCLOAK_ISSUER \
-  AGENTOS_KEYCLOAK_JWKS_URL AGENTOS_S3_ENDPOINT AGENTOS_S3_BUCKET; do
+  AGENTOS_KEYCLOAK_JWKS_URL AGENTOS_S3_ENDPOINT AGENTOS_S3_EXTERNAL_URL \
+  AGENTOS_S3_BUCKET; do
   need_env "$var"
 done
 need_env AGENTOS_ENVIRONMENT

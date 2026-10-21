@@ -355,7 +355,7 @@ async def probe_session_outcomes(
                     make_outcome(
                         key,
                         reason=ProbeReason.PROBE_UNAVAILABLE,
-                        target_source=TargetSource.NONE,
+                        target_source=_target_source_of(_ctx.target_source),
                         evidence_kind=EvidenceKind.INFRA,
                     ),
                     tenant_id=tenant_id,

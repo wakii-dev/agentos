@@ -1,8 +1,11 @@
 """REST API routes for CASAN Diagnostic Tool (WS 2.11).
 
 Endpoints:
-- GET  /api/diagnostic/questions — return 40-question bank
-- POST /api/diagnostic/score — compute per-axis scores + overall + recommendations
+- GET  /diagnostic/questions — return 40-question bank
+- POST /diagnostic/score — compute per-axis scores + overall + recommendations
+
+Registered WITHOUT ``/api`` (the ingress strips it — rules §5.6, TD-0561); callers
+reach them at ``/api/diagnostic/...`` from outside.
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ logger = logging.getLogger(__name__)
 # Auth-default-deny (CLAUDE.md §4.1): the CASAN diagnostic is an internal self-assessment,
 # not a public endpoint — require an authenticated principal (was previously gate-free).
 router = APIRouter(
-    prefix="/api/diagnostic", tags=["diagnostic"],
+    prefix="/diagnostic", tags=["diagnostic"],
     dependencies=[Depends(current_principal)],
 )
 

@@ -17,10 +17,10 @@ either direction forces a lazy in-function import to dodge the cycle (what
 ``GET /sessions/{id}`` used to do). This module imports no route module, so BOTH import it
 at top level.
 
-Not in scope here: ``_session_revoke_service`` still carries its own in-transaction variant
-(``not principal.is_admin and (not actor or actor != principal.username)`` — it also denies
-a blank legacy actor). Folding that in means touching the revoke transaction, so it is
-ledgered rather than silently changed.
+TD-0549: ``_session_revoke_service`` used to carry its own in-transaction variant of the
+rule. Both callers now go through :func:`may_write_session`; the one real difference
+between them — whether a blank legacy ``actor`` is admin-only — is an explicit keyword,
+not a second predicate.
 """
 from __future__ import annotations
 
@@ -28,7 +28,25 @@ from .auth import Principal
 from .errors import workflow_problem
 
 
-def assert_session_owner(meta: dict, p: Principal, session_id: str) -> None:
+def may_write_session(actor, p: Principal, *, blank_actor_admin_only: bool) -> bool:
+    """THE owner-or-admin predicate for a login-session row (TD-0549).
+
+    ``platform.admin`` may always proceed. Otherwise the caller must be the row's
+    ``actor`` (compared stripped). ``blank_actor_admin_only=True`` makes a blank legacy
+    actor admin-only by rule rather than by accident: a blank actor never matches, even
+    for a principal whose username is itself blank — the caller never "assumes it owns"
+    an unowned row. Callers must choose the flag explicitly.
+    """
+    if p.is_admin:
+        return True
+    owner = str(actor or "").strip()
+    if blank_actor_admin_only and not owner:
+        return False
+    return owner == p.username
+
+
+def assert_session_owner(meta: dict, p: Principal, session_id: str, *,
+                         blank_actor_admin_only: bool = False) -> None:
     """Enforce that ``p`` owns this session row — or is a platform admin.
 
     A login session carries one human's portal credentials, so every write to it (capture,
@@ -40,7 +58,8 @@ def assert_session_owner(meta: dict, p: Principal, session_id: str) -> None:
     checked the role and the tenant-scoped meta read already checked the chain. Raises
     403 ``PERMISSION_DENIED``; returns ``None`` when the caller may proceed.
     """
-    if not p.is_admin and meta.get("actor") != p.username:
+    if not may_write_session(meta.get("actor"), p,
+                             blank_actor_admin_only=blank_actor_admin_only):
         raise workflow_problem(
             "PERMISSION_DENIED",
             detail="Bạn không phải chủ sở hữu phiên đăng nhập này.",

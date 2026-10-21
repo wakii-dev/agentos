@@ -64,15 +64,13 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO)
 
     from services.api.app import get_store
-    import psycopg
-    from psycopg.rows import dict_row
+    from services.runtime.db_pool import pooled_connection
 
     store = get_store()
-    conn = psycopg.connect(store.dsn, row_factory=dict_row)
-    try:
+    # TD-0274: canonical pool path. expire_stale commits itself; the scoped
+    # connection is returned to the pool (or closed on the direct fallback).
+    with pooled_connection(store.dsn) as conn:
         result = expire_stale(conn)
-    finally:
-        conn.close()
     total = sum(result.values())
     logger.info("memory expire_stale done: %s (total=%d)", result, total)
     return 0

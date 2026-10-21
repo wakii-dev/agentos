@@ -210,3 +210,24 @@ def test_mode_a_dataset_read_is_red_when_synthetic_coverage_has_a_gap():
     )
     assert outcome and outcome[1] is False
     assert "2026-09-08" in outcome[0]["output_summary"]
+
+
+def test_mode_a_dataset_read_bad_period_is_a_step_error_not_a_crash():
+    # TD-0501: an invalid ``period`` used to raise ValueError out of the trial (only the
+    # dataset_store branch caught it). Every sample branch now yields one error envelope.
+    from services.runtime.ai.trial_activity import (
+        TrialActivityStep, execute_sample_activity_skill,
+    )
+
+    outcome = execute_sample_activity_skill(
+        {"name": "Read"}, "read",
+        TrialActivityStep("dataset_read", {}, {"dataset_ref": {"mode": "catalog"},
+                                               "period": "quarter_bogus"}),
+        candidate_fixtures=[], blackboard={}, run_id="trial", tenant_id="tenant",
+        activity_now=pd.Timestamp("2026-09-09", tz="UTC"),
+    )
+    assert outcome is not None
+    envelope, ok = outcome
+    assert ok is False
+    assert envelope["status"] == "error" and envelope["error"] == "ValueError"
+    assert "invalid period" in envelope["output_summary"]

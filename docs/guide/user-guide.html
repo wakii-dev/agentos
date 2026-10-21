@@ -84,7 +84,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   </header>
   <nav class="toc">
     <h2>Mục lục</h2>
-    <ul><li class="toc-group">Bắt đầu<ul><li><a href="#concepts">Khái niệm cốt lõi</a></li><li><a href="#login">Đăng nhập & điều hướng</a></li></ul></li><li class="toc-group">Vận hành hằng ngày<ul><li><a href="#dashboard">Tổng quan (Dashboard)</a></li><li><a href="#templates">Công việc (Templates)</a></li><li><a href="#runs">Lịch sử (Runs)</a></li><li><a href="#run-detail">Chi tiết thực hiện (Run Detail)</a></li><li><a href="#approvals">Phê duyệt & Việc cho người</a></li><li><a href="#audit">Nhật ký</a></li></ul></li><li class="toc-group">Xây dựng đội nhóm AI<ul><li><a href="#teams">Đội nhóm AI — danh sách</a></li><li><a href="#team-creation">Tạo đội nhóm AI</a></li><li><a href="#recording">Dạy đồng đội (Recording Studio)</a></li><li><a href="#agents">Danh mục Agent & Đề xuất loại</a></li><li><a href="#sessions">Phiên truy cập</a></li></ul></li><li class="toc-group">Phân tích, cài đặt & gói nghiệp vụ<ul><li><a href="#insights">Giá trị & Phân tích</a></li><li><a href="#settings">Cài đặt cá nhân</a></li><li><a href="#marketplace">Marketplace & Onboarding gói</a></li></ul></li><li class="toc-group">Quản trị (Admin)<ul><li><a href="#admin-users">Người dùng & Phân quyền</a></li><li><a href="#admin-policies">Chính sách phê duyệt</a></li><li><a href="#admin-departments">Phòng ban</a></li><li><a href="#admin-tenants">Quản trị chuỗi (Tenants)</a></li><li><a href="#admin-domains">Quản trị · Domain</a></li><li><a href="#admin-rbac">RBAC · Ma trận quyền</a></li><li><a href="#admin-settings">Cài đặt hệ thống (Cờ tính năng)</a></li></ul></li><li class="toc-group">Tham chiếu<ul><li><a href="#roles-matrix">Vai trò & quyền</a></li><li><a href="#glossary">Thuật ngữ</a></li></ul></li></ul>
+    <ul><li class="toc-group">Bắt đầu<ul><li><a href="#concepts">Khái niệm cốt lõi</a></li><li><a href="#login">Đăng nhập & điều hướng</a></li></ul></li><li class="toc-group">Vận hành hằng ngày<ul><li><a href="#dashboard">Tổng quan (Dashboard)</a></li><li><a href="#templates">Công việc (Templates)</a></li><li><a href="#runs">Lịch sử (Runs)</a></li><li><a href="#run-detail">Chi tiết thực hiện (Run Detail)</a></li><li><a href="#approvals">Phê duyệt & Việc cho người</a></li><li><a href="#audit">Nhật ký</a></li></ul></li><li class="toc-group">Nhân viên số &amp; thiết bị<ul><li><a href="#workforce">Nhân viên số</a></li><li><a href="#devices">Thiết bị</a></li></ul></li><li class="toc-group">Xây dựng đội nhóm AI<ul><li><a href="#teams">Đội nhóm AI — danh sách</a></li><li><a href="#team-creation">Tạo đội nhóm AI</a></li><li><a href="#teach-device-steps">Dạy việc · Bước làm trên máy</a></li><li><a href="#recording">Dạy đồng đội (Recording Studio)</a></li><li><a href="#agents">Danh mục Agent & Đề xuất loại</a></li><li><a href="#sessions">Phiên truy cập</a></li></ul></li><li class="toc-group">Phân tích, cài đặt & gói nghiệp vụ<ul><li><a href="#insights">Giá trị & Phân tích</a></li><li><a href="#settings">Cài đặt cá nhân</a></li><li><a href="#marketplace">Marketplace & Onboarding gói</a></li></ul></li><li class="toc-group">Quản trị (Admin)<ul><li><a href="#admin-users">Người dùng & Phân quyền</a></li><li><a href="#admin-policies">Chính sách phê duyệt</a></li><li><a href="#admin-departments">Phòng ban</a></li><li><a href="#admin-tenants">Quản trị chuỗi (Tenants)</a></li><li><a href="#admin-domains">Quản trị · Domain</a></li><li><a href="#admin-rbac">RBAC · Ma trận quyền</a></li><li><a href="#admin-settings">Cài đặt hệ thống (Cờ tính năng)</a></li></ul></li><li class="toc-group">Tham chiếu<ul><li><a href="#roles-matrix">Vai trò & quyền</a></li><li><a href="#glossary">Thuật ngữ</a></li></ul></li></ul>
   </nav>
   <main><div class="group" id="grp-start"><div class="group-band">Bắt đầu</div><section id="concepts" class="feature"><h2>Khái niệm cốt lõi &amp; mô hình hệ thống</h2>
 <p class="meta">Vị trí: <b>Áp dụng toàn hệ thống</b> · Đường dẫn <code>—</code> · Vai trò: <b>Mọi người</b> (từ người chạy việc hàng ngày, quản lý bộ phận đến quản trị nền tảng).</p>
@@ -128,22 +128,28 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 </ol>
 
 <h3>Bản đồ các màn hình chính</h3>
+<p>Menu bên của Portal theo đúng thứ tự dưới đây (nguồn: <code>services/ui-v2/src/lib/nav.ts</code>). Mục có cột <b>Ai thấy</b> là một quyền chỉ hiện khi tài khoản của bạn có quyền đó; backend vẫn là nơi quyết định cuối cùng.</p>
 <table class="ref">
-  <thead><tr><th>Điều khiển</th><th>Ý nghĩa</th></tr></thead>
+  <thead><tr><th>Mục menu</th><th>Đường dẫn</th><th>Ai thấy</th><th>Dùng để</th></tr></thead>
   <tbody>
-    <tr><td><b>Tổng quan</b></td><td>Trang chủ: việc cần xử lý hôm nay, thống kê tuần (lần chạy, phê duyệt, tỷ lệ tự động, thời gian tiết kiệm) và hoạt động gần đây.</td></tr>
-    <tr><td><b>Công việc</b></td><td>Danh sách quy trình đang hoạt động bạn có thể chạy; mỗi mục hiện số lần chạy/tháng, đầu vào, các bước và nút <b>Bắt đầu</b>.</td></tr>
-    <tr><td><b>Lịch sử</b></td><td>Tất cả lần chạy, lọc theo <b>Của tôi / Toàn phòng / Chờ duyệt / Lỗi</b>; xem chi tiết, sơ đồ phối hợp (DAG), phê duyệt và nhật ký kiểm toán.</td></tr>
-    <tr><td><b>Giá trị &amp; ROI</b></td><td>Phân tích tỷ lệ tự động hóa, thời gian tiết kiệm, chi phí và ROI tích lũy.</td></tr>
-    <tr><td><b>Điểm nghẽn</b></td><td>Xác định bước chậm nhất hoặc tỷ lệ lỗi cao nhất để tối ưu.</td></tr>
-    <tr><td><b>Mục tiêu</b></td><td>Theo dõi KPI đặt cho các công việc và so sánh tiến độ thực tế.</td></tr>
-    <tr><td><b>Phê duyệt</b></td><td>Hộp các mục chờ duyệt: vai trò duyệt, tiến độ quorum, rủi ro, thời hạn và nút duyệt/từ chối.</td></tr>
-    <tr><td><b>Nhật ký</b></td><td>Trang kiểm toán toàn cục: mọi thao tác kèm người thực hiện, thời điểm và dữ liệu liên quan, phân trang theo tenant.</td></tr>
-    <tr><td><b>Phiên truy cập</b></td><td>Các phiên đăng nhập vào hệ thống bên ngoài (CQT, BI portal…) được giữ an toàn trong kho khóa.</td></tr>
-    <tr><td><b>Đội nhóm AI</b></td><td>Các draft đội nhóm đang phát triển qua các giai đoạn, lưu Agent, sơ đồ phối hợp, kết quả chạy thử và phần dạy thao tác.</td></tr>
-    <tr><td><b>Đề xuất loại Agent</b></td><td>Hộp đến các đề xuất tạo loại Agent mới để quản trị xem xét, phê duyệt hoặc từ chối.</td></tr>
-    <tr><td><b>Cài đặt</b></td><td>Chủ đề sáng/tối, thông báo, ngôn ngữ, hiển thị.</td></tr>
-    <tr><td><b>Quản trị</b></td><td>Quản lý Người dùng &amp; Phân quyền, Chính sách, Phòng ban, Tenant, Lĩnh vực, Ma trận RBAC và Cờ tính năng.</td></tr>
+    <tr><td><b>Giới thiệu chung</b></td><td><code>/overview</code></td><td>Mọi người</td><td>Cửa vào cho người mới: nền tảng làm gì và mỗi mục trong menu dùng để làm gì.</td></tr>
+    <tr><td><b>Hỏi đáp quy định</b></td><td><code>/kb-chat</code></td><td>Mọi người</td><td>Hỏi Tím về quy định công ty; câu trả lời kèm trích dẫn văn bản gốc.</td></tr>
+    <tr><td><b>Chạy quy trình</b></td><td><code>/workflows</code></td><td>Mọi người</td><td>Các quy trình của bạn: xem cách hoạt động, chuẩn bị dữ liệu và bắt đầu một ca làm.</td></tr>
+    <tr><td><b>Dạy việc</b></td><td><code>/workflows/new</code></td><td>Mọi người</td><td>Kể việc bằng lời, kéo file mẫu vào; hệ thống dựng bản nháp để bạn chạy thử rồi giao cho một nhân viên số.</td></tr>
+    <tr><td><b>Phiên đăng nhập</b></td><td><code>/sessions</code></td><td>Mọi người</td><td>Phiên đăng nhập cổng web đã lưu: kiểm tra, đăng nhập lại hoặc thu hồi.</td></tr>
+    <tr><td><b>Ca làm</b></td><td><code>/runs</code></td><td>Mọi người</td><td>Các ca làm gần đây; mở một ca làm để xem kết quả và đối soát.</td></tr>
+    <tr><td><b>Phiếu duyệt</b></td><td><code>/approvals</code></td><td>Mọi người (thấy phiếu được giao)</td><td>Việc nhân viên số đã làm xong nhưng cần người thật đồng ý trước khi chạy tiếp.</td></tr>
+    <tr><td><b>Việc chờ tôi</b></td><td><code>/tasks</code></td><td><code>tasks.manage</code></td><td>Chỗ nhân viên số cần người: nhập OTP, thông tin đăng nhập, giải captcha.</td></tr>
+    <tr><td><b>Nhân viên số</b></td><td><code>/workforce</code></td><td><code>workers.read</code></td><td>Danh sách nhân viên số, sơ đồ tổ chức, hồ sơ, người được giao và vòng đời — xem mục <a href="#workforce">Nhân viên số</a>.</td></tr>
+    <tr><td><b>Thiết bị</b></td><td><code>/devices</code></td><td><code>devices.link</code> (mọi người đã đăng nhập)</td><td>Máy bạn đã liên kết để nhân viên số làm việc ngay trên máy của bạn — xem mục <a href="#devices">Thiết bị</a>.</td></tr>
+    <tr><td><b>Mẫu quy trình</b></td><td><code>/templates</code></td><td>Mọi người</td><td>Mẫu quy trình đã phát hành; cài vào đơn vị rồi chạy ở <b>Chạy quy trình</b>.</td></tr>
+    <tr><td><b>Giá trị &amp; điểm nghẽn</b></td><td><code>/insights</code></td><td><code>metrics.read</code></td><td>Quy trình tiết kiệm được gì, chỗ nào đang nghẽn, mục tiêu cải thiện tới đâu.</td></tr>
+    <tr><td><b>Nhật ký</b></td><td><code>/audit</code></td><td><code>audit.read</code></td><td>Vết kiểm toán toàn cục của đơn vị.</td></tr>
+    <tr><td><b>Quản trị kho văn bản</b></td><td><code>/kb-admin</code></td><td><code>kb.admin</code></td><td>Nạp văn bản, phạm vi áp dụng, FAQ tự sinh, nhật ký cổng xuất bản. Nạp xong một văn bản thì tab <b>FAQ</b> và <b>Nhật ký cổng</b> tự làm mới.</td></tr>
+    <tr><td><b>An toàn nội dung</b></td><td><code>/content-safety</code></td><td><code>guard.admin</code></td><td>Chính sách chặn nội dung vào/ra theo nhóm chủ đề và nhật ký câu bị chặn (đã che danh tính).</td></tr>
+    <tr><td><b>Đề xuất loại kỹ năng</b></td><td><code>/skill-type-proposals</code></td><td><code>skill_type.list</code></td><td>Gửi và duyệt đề xuất loại kỹ năng mới khi việc cần làm chưa có loại phù hợp.</td></tr>
+    <tr><td><b>Quản trị hệ thống</b></td><td><code>/admin/users</code></td><td><code>rbac.admin</code></td><td>Người dùng, vai trò và phân quyền.</td></tr>
+    <tr><td><b>Cài đặt</b></td><td><code>/settings</code></td><td>Mọi người</td><td>Ngôn ngữ, thông báo và nơi quản lý bảo mật tài khoản.</td></tr>
   </tbody>
 </table>
 
@@ -853,7 +859,69 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout tip"><b>Mẹo.</b> Khi muốn theo dõi hoạt động của một công việc cụ thể, hãy mở trang công việc rồi nhấn vào <b>Nhật ký</b> để tự động lọc theo ID công việc đó — nhanh hơn so với lọc thủ công.</div>
 
-<div class="callout warn"><b>Lưu ý.</b> Dữ liệu được tải theo trang (50 sự kiện mỗi lần). Khi áp dụng bộ lọc (ngoài lọc công việc), hệ thống chỉ tìm kiếm trong trang hiện tại. Nếu bạn không tìm thấy sự kiện mong đợi, hãy thử bỏ lọc hoặc điều chỉnh khoảng ngày để tìm trên các trang khác.</div></section></div><div class="group" id="grp-build"><div class="group-band">Xây dựng đội nhóm AI</div><section id="teams" class="feature"><h2>Đội nhóm AI (Teams) — danh sách & quản lý</h2>
+<div class="callout warn"><b>Lưu ý.</b> Dữ liệu được tải theo trang (50 sự kiện mỗi lần). Khi áp dụng bộ lọc (ngoài lọc công việc), hệ thống chỉ tìm kiếm trong trang hiện tại. Nếu bạn không tìm thấy sự kiện mong đợi, hãy thử bỏ lọc hoặc điều chỉnh khoảng ngày để tìm trên các trang khác.</div></section></div><div class="group" id="grp-workforce"><div class="group-band">Nhân viên số &amp; thiết bị</div><section id="workforce" class="feature"><h2>Nhân viên số — danh sách, sơ đồ tổ chức &amp; hồ sơ</h2>
+<p class="meta">Vị trí: menu <b>Nhân viên số</b> · Đường dẫn <code>/workforce</code>, <code>/workforce/org-chart</code>, <code>/workforce/&lt;mã nhân viên số&gt;</code> · Vai trò: người có quyền <code>workers.read</code>.</p>
+<p class="lead">Nhân viên số là "người làm" của nền tảng: mỗi nhân viên số có một chức danh trong cây tổ chức thật, phụ trách một số quy trình và dùng các kỹ năng để làm việc. Màn này cho bạn thấy ai đang phụ trách việc gì, chạy bao nhiêu ca và có việc gì cần xử lý.</p>
+<h3>Tìm một nhân viên số</h3>
+<ol>
+  <li>Mở <b>Nhân viên số</b> trên menu.</li>
+  <li>Gõ tên vào ô <b>Tìm nhân viên số</b>; thu hẹp bằng <b>Phạm vi chia sẻ</b> và <b>Trạng thái</b>.</li>
+  <li>Bấm một thẻ để mở hồ sơ.</li>
+</ol>
+<h3>Xem theo sơ đồ tổ chức</h3>
+<p>Bấm <b>Sơ đồ tổ chức</b> ở đầu trang. Sơ đồ đi theo đúng tổ chức của bạn: <b>Khối → Phòng → Bộ phận → Chức danh → Nhân viên số</b>. Gõ vào ô <b>Tìm trong sơ đồ</b> để tìm theo tên bộ phận, chức danh hoặc nhân viên số; bấm một chức danh để xem các nhân viên số của chức danh đó.</p>
+<h3>Tạo nhân viên số</h3>
+<ol>
+  <li>Bấm <b>Tạo nhân viên số</b>.</li>
+  <li>Nhập <b>Tên nhân viên số</b> (ví dụ "An Kế"). <b>Bộ phận</b> và <b>Chức danh</b> để trống được — gán sau cũng được.</li>
+  <li>Chọn <b>Phạm vi chia sẻ</b>: mặc định chỉ bạn thấy; chia sẻ rộng hơn cần quyền công bố (<code>workers.publish</code>).</li>
+  <li>Chọn <b>Nơi làm việc</b>: trên máy chủ nền tảng, hay trên máy của người dùng (máy đã liên kết ở mục <a href="#devices">Thiết bị</a>).</li>
+  <li>Tuỳ chọn: <b>Người quản lý</b> (tên đăng nhập, ví dụ <code>finance.head</code>) — người quản lý cũng sửa được nhân viên số này.</li>
+  <li>Tạo xong, bấm <b>Xem hồ sơ</b> trên thông báo để mở hồ sơ.</li>
+</ol>
+<h3>Hồ sơ nhân viên số</h3>
+<p>Hồ sơ gồm: <b>Thông tin</b> (chức danh, bộ phận, mức uỷ quyền, phạm vi chia sẻ, nơi làm việc, người sở hữu, người quản lý, ngày tạo/cập nhật), số ca làm <b>30 ngày gần nhất</b>, <b>Quy trình phụ trách</b> và <b>Kỹ năng</b>.</p>
+<h3>Giao nhân viên số cho người khác</h3>
+<p>Phần <b>Người được giao</b> liệt kê ai được làm gì với nhân viên số này. Chọn người hoặc bộ phận ở <b>Giao cho</b>, chọn <b>Vai trò</b> rồi giao:</p>
+<table class="ref">
+  <thead><tr><th>Vai trò</th><th>Được làm gì</th></tr></thead>
+  <tbody>
+    <tr><td><b>Quản lý</b></td><td>Sửa được hồ sơ và danh sách thành viên.</td></tr>
+    <tr><td><b>Người dùng</b></td><td>Chạy được các quy trình của nhân viên số này.</td></tr>
+    <tr><td><b>Người duyệt</b></td><td>Nhận phiếu duyệt của các bước cần duyệt.</td></tr>
+  </tbody>
+</table>
+<p>Thu hồi một người: bấm thu hồi ở dòng của người đó. Bản ghi được giữ lại để tra (thu hồi mềm), không xoá.</p>
+<h3>Chuyển người sở hữu · Lưu trữ</h3>
+<p>Ở phần <b>Vòng đời</b> của hồ sơ:</p>
+<ul>
+  <li><b>Chuyển người sở hữu</b>: nhập tên đăng nhập của người sở hữu mới (ví dụ <code>finance.lead</code>) rồi bấm <b>Chuyển</b>.</li>
+  <li><b>Lưu trữ nhân viên số</b>: nhân viên số dừng nhận việc mới và biến mất khỏi danh sách đang làm. Dữ liệu <b>không</b> bị xoá — hồ sơ và vết chạy vẫn tra lại được, lọc theo trạng thái "Đã lưu trữ". Lý do (không bắt buộc) được ghi vào vết kiểm toán.</li>
+</ul>
+<div class="callout role"><b>Quyền.</b> Thấy menu cần <code>workers.read</code>; chia sẻ rộng hơn "chỉ mình tôi" cần <code>workers.publish</code>. Thiếu quyền thì trang nói rõ thay vì hiện danh sách trống.</div></section><section id="devices" class="feature"><h2>Thiết bị — liên kết máy của bạn</h2>
+<p class="meta">Vị trí: menu <b>Thiết bị</b> · Đường dẫn <code>/devices</code> · Vai trò: mọi người đã đăng nhập (<code>devices.link</code>); IT (<code>devices.manage</code>) xem được máy của cả đơn vị.</p>
+<p class="lead">Một số bước của quy trình phải chạy ngay trên máy của bạn (mở cổng web bằng trình duyệt của bạn, đọc/ghi file trong thư mục được cấp). Để nhân viên số làm hộ, bạn liên kết máy đó với nền tảng qua app <b>Cowork</b>. Trang này cho biết máy nào đang kết nối, được phép làm gì và được chạm vào thư mục nào.</p>
+<h3>Liên kết máy mới</h3>
+<ol>
+  <li>Bấm <b>Liên kết máy mới</b>.</li>
+  <li>Nhập <b>Tên máy</b> để bạn nhận ra máy trong danh sách (ví dụ "Laptop công ty").</li>
+  <li>Chọn <b>Máy được phép làm gì</b>. Không chọn gì thì nền tảng áp mặc định: <b>Ghi thao tác web</b> và <b>Chạy lại thao tác web</b>. Muốn máy không làm gì thì đừng liên kết máy.</li>
+  <li>Bấm <b>Phát link liên kết</b>, rồi mở link đó <b>trên chính máy cần liên kết</b> — app Cowork sẽ hoàn tất phần còn lại.</li>
+</ol>
+<h3>Đọc danh sách máy</h3>
+<p>Mỗi máy hiện tên, trạng thái (<b>Chờ liên kết</b> · <b>Đang dùng</b> · <b>Đã thu hồi</b> · <b>Hết hiệu lực</b>), <b>Đang kết nối</b>/<b>Không kết nối</b> (máy chủ tính theo lần thấy gần nhất), hệ điều hành, chủ máy, thời điểm liên kết và thấy lần cuối, cùng các việc máy được phép làm. Lọc bằng <b>Trạng thái</b>; tick <b>Hiện cả máy đã thu hồi</b> để xem cả máy cũ. IT tick thêm <b>Xem máy của cả đơn vị (IT)</b>.</p>
+<h3>Cấp quyền thư mục</h3>
+<ol>
+  <li>Ở máy đang dùng, bấm <b>Cấp quyền thư mục</b>.</li>
+  <li>Nhập từng thư mục và chọn <b>Chỉ đọc</b> hoặc <b>Đọc và ghi</b>; ghi lý do (vào nhật ký).</li>
+  <li>Bấm <b>Thay thế danh sách</b>.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Danh sách bạn nhập <b>thay thế toàn bộ</b> thư mục máy đang được cấp — hãy nhập đủ mọi thư mục máy cần; để trống hết là thu lại tất cả. Máy đang kết nối vẫn dùng chính sách cũ cho tới khi nó kết nối lại.</div>
+<h3>Thu hồi máy</h3>
+<p>Bấm <b>Thu hồi</b>, ghi lý do (ví dụ "Máy bị mất / đổi máy mới") rồi bấm <b>Thu hồi máy</b>. Máy bị cắt khỏi nền tảng và <b>mọi việc đang chờ của máy bị huỷ</b>. Không mở lại được: muốn dùng lại thì liên kết như một máy mới.</p>
+<h3>Huỷ liên kết từ app Cowork</h3>
+<p>Bấm <b>Huỷ liên kết</b> trong app Cowork trên máy cũng <b>thu hồi máy trên nền tảng</b> (giống nút Thu hồi ở trang này), dừng kết nối và xoá việc đang dở trên máy. Nếu nền tảng báo lỗi, app không đổi gì và hiện lỗi — thử lại khi có mạng.</p>
+<div class="callout role"><b>Quyền.</b> Ai đã đăng nhập cũng liên kết được máy của chính mình (<code>devices.link</code>) — đây là tự phục vụ, không phải việc của IT. Xem máy của cả đơn vị cần quyền <code>devices.manage</code>.</div></section></div><div class="group" id="grp-build"><div class="group-band">Xây dựng đội nhóm AI</div><section id="teams" class="feature"><h2>Đội nhóm AI (Teams) — danh sách & quản lý</h2>
 
 <p class="meta">Vị trí: <b>Đội nhóm AI</b> · Đường dẫn <code>/teams</code> · Vai trò: <b>Người xây dựng (builder)</b></p>
 
@@ -1086,7 +1154,30 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 
 <div class="callout role">
   <b>Quyền.</b> Mọi người dùng đã đăng nhập đều có thể tạo và kích hoạt đội nhóm. Mỗi người chỉ thấy và thao tác trên đội nhóm do <b>chính mình</b> tạo (phân tách theo chủ sở hữu và theo chuỗi) — không cần quyền đặc biệt.
-</div></section><section id="recording" class="feature"><h2>Dạy đồng đội bằng ghi thao tác (Recording Studio)</h2>
+</div></section><section id="teach-device-steps" class="feature"><h2>Dạy việc · Bước làm trên máy &amp; quy tắc xử lý file</h2>
+
+<p class="meta">Vị trí: <b>Dạy việc</b> · Đường dẫn <code>/workflows/new/:sessionId</code> · Vai trò: <b>Người xây dựng</b></p>
+
+<p class="lead">Khi bạn kể một việc cần mở trang web trên máy mình, đăng nhập (kể cả có captcha) rồi tải file, bản nháp có khung <b>Bước làm trên máy của bạn</b>. Mỗi trang web chỉ cần ghi một lần trên app Cowork; các bước chỉ khác nhau một giá trị (ví dụ một mã) dùng lại cùng bản ghi.</p>
+
+<h3>Ghi một bước trên Cowork</h3>
+<ol class="steps">
+  <li>Ở bước máy, bấm <b>Ghi trên Cowork</b>.</li>
+  <li>Bấm <b>Mở Cowork để ghi</b>; nếu trình duyệt không mở được app, bấm <b>Copy mã</b> rồi dán mã vào Cowork.</li>
+  <li>Cowork mở tab mới: làm như thường ngày (mở trang, đăng nhập, tải file) rồi bấm <b>Dừng</b>.</li>
+  <li>Bước tự chuyển sang <b>Đã ghi: N bước</b>.</li>
+</ol>
+
+<h3>Dùng lại bản ghi &amp; sửa tham số cố định</h3>
+<ul>
+  <li><b>Dùng lại bản ghi có sẵn</b>: chọn bản ghi của bước khác rồi bấm <b>Dùng cho bước này</b>.</li>
+  <li><b>Tham số cố định của bước</b>: sửa giá trị (hoặc <b>Thêm</b> tham số mới) rồi bấm <b>Lưu tham số</b>. Mỗi lần chạy, bước dùng đúng giá trị này.</li>
+</ul>
+
+<h3>Quy tắc xử lý file</h3>
+<p>Khung <b>Quy tắc xử lý file</b> liệt kê bằng lời các quy tắc lọc, chuẩn hoá, gộp, đối soát mà quy trình sẽ làm mỗi lần chạy. Khung này <b>chỉ để đọc</b>; muốn đổi một quy tắc, hãy nói ở khung hội thoại.</p>
+
+<div class="callout warn"><b>Lưu ý.</b> Gắn bản ghi hoặc sửa tham số là bản nháp đã đổi — hãy <b>Chạy thử</b> lại trước khi kích hoạt. Mật khẩu và captcha không bao giờ được lưu; khi chạy, Cowork dừng chờ bạn đăng nhập.</div></section><section id="recording" class="feature"><h2>Dạy đồng đội bằng ghi thao tác (Recording Studio)</h2>
 
 <p class="meta">Vị trí: <b>— (Dạy đồng đội)</b> · Đường dẫn <code>/builder/agents/:agentId/recording-studio</code> · Vai trò: <b>Người xây dựng</b></p>
 

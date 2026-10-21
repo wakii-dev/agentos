@@ -27,6 +27,7 @@ const AN_DOI_SOAT: Worker = {
 
 const OWNERS: OwnerCandidates = {
   candidates: [AN_DOI_SOAT], viewerGroups: ["finance.tax_lead"], loading: false, error: null,
+  truncated: false, query: "", setQuery: () => {},
 };
 
 const SUMMARY = { schema_version: 1, overview: "Quy trình tạo 1 cột kết quả.", steps: ["Tính các cột kết quả"] };
@@ -97,5 +98,19 @@ describe("wizard bước 4 — chủ sở hữu là BẮT BUỘC", () => {
       owners: { ...OWNERS, candidates: [], error: "Không tải được danh sách nhân viên số." },
     });
     expect(screen.getByText("Không tải được danh sách nhân viên số.")).toBeTruthy();
+  });
+
+  // TD-0566: trình đọc màn hình đọc kèm LÝ DO khi tới nút đang khoá. Đỏ khi gỡ
+  // `nextDescribedBy` (nút không trỏ tới dòng lý do nào).
+  it("nút khoá trỏ aria-describedby tới đúng dòng lý do; mở khoá thì bỏ", () => {
+    const { props, rerender } = renderStep();
+    const describedBy = activateButton().getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? "")?.textContent).toContain(
+      "Hãy chọn nhân viên số phụ trách",
+    );
+
+    rerender(<Step4ReviewSchedule {...props} workerId="wk_1" />);
+    expect(activateButton().getAttribute("aria-describedby")).toBeNull();
   });
 });

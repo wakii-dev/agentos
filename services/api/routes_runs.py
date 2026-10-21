@@ -138,8 +138,8 @@ async def start_run(
     # R-2 fail-loud gate: refuse to run a workflow that has NO executable steps.
     start_service.assert_workflow_runnable(_defn, req.workflow_id)
 
-    # Fail-loud date-range guard: reject an inverted range BEFORE dispatch.
     start_service.assert_input_date_ranges(req.inputs or {}, req.workflow_id)
+    start_service.assert_input_object_keys_in_tenant(req.inputs or {}, _tid)
 
     from ..runtime.session_vault import SessionVault
 

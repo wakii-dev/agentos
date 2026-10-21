@@ -70,3 +70,17 @@ export function activeNavPath(
   }
   return best;
 }
+
+/** Route của tab "Dạy việc" — copy trỏ sang tab này đọc nhãn qua `navLabel`, không gõ lại. */
+export const TEACH_PATH = "/workflows/new";
+
+/**
+ * Nhãn hiển thị của một mục nav — để copy kiểu "Sang tab …" luôn khớp sidebar (TD-0530:
+ * nav đổi "Tạo quy trình" → "Dạy việc" nhưng ba chỗ gõ tay vẫn giữ chữ cũ). Route không
+ * có trong `NAV_ITEMS` là lỗi lập trình ⇒ ném lỗi (fail-loud), không trả chuỗi rỗng.
+ */
+export function navLabel(to: string, items: readonly NavItem[] = NAV_ITEMS): string {
+  const item = items.find((i) => i.to === to);
+  if (!item) throw new Error(`navLabel: route ${to} không có trong NAV_ITEMS`);
+  return item.label;
+}

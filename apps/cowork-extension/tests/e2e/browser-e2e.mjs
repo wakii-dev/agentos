@@ -32,7 +32,7 @@
  *
  * Run: bash scripts/e2e/device_browser_e2e.sh
  */
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

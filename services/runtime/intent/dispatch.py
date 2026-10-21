@@ -9,7 +9,7 @@ later is a single ``UPDATE ephemeral = FALSE``, not a migration of a different
 execution model.
 
 Kinds that do not run server-side (``kb_answer``, ``teach``, ``brain``,
-``clarify``) return a typed FRAME and nothing else: the KB cascade still owns
+``status``, ``clarify``) return a typed FRAME and nothing else: the KB cascade still owns
 answering (ADR-0048) and the wizard still owns teaching. The gateway does not
 re-implement either — it hands over with the label pinned, which is the whole
 point of having one gate in front of many surfaces.
@@ -128,6 +128,8 @@ _HANDLERS = {
     "action": _dispatch_action,
     "teach": _dispatch_frame,
     "brain": _dispatch_frame,
+    # Read-only: the surface renders the run list (``intent/chat_kinds.py``).
+    "status": _dispatch_frame,
     "clarify": _dispatch_frame,
 }
 

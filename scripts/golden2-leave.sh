@@ -245,10 +245,20 @@ done
 [ "$health" = "ok" ] \
   || die "ingress $BASE/healthz is not ok — deploy first (./scripts/deploy-fast.sh)"
 
-TOKEN_REQ="$(login "$REQUESTER")"
-[ -n "$TOKEN_REQ" ] || die "dev login failed for $REQUESTER"
-TOKEN_APP="$(login "$APPROVER")"
-[ -n "$TOKEN_APP" ] || die "dev login failed for $APPROVER"
+# Tokens live 300 s in the `agentos` realm and this lane runs for minutes, so every
+# call asks `tok` for one that is still valid (re-login near expiry — TD-0578).
+# shellcheck source=lib/jwt-refresh.sh
+. "$REPO_ROOT/scripts/lib/jwt-refresh.sh"
+JWT_PY="$PY"
+tok() { # tok REQ|APP → a currently valid token for the requester / approver
+  case "$1" in
+    REQ) jwt_token "$TMP/.tok.req" "$REQUESTER" ;;
+    APP) jwt_token "$TMP/.tok.app" "$APPROVER" ;;
+    *) return 1 ;;
+  esac
+}
+[ -n "$(tok REQ)" ] || die "dev login failed for $REQUESTER"
+[ -n "$(tok APP)" ] || die "dev login failed for $APPROVER"
 note "logged in: $REQUESTER (requester) + $APPROVER (approver); tokens are never printed"
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -293,7 +303,7 @@ sys.exit(0 if ok else 1)'
 # ─────────────────────────────────────────────────────────────────────────────
 b1_b4_question() {
   local conv="conv_g2_$(date +%s)_$$" out="$TMP/turn1.sse" text chip
-  chat "$TOKEN_REQ" \
+  chat "$(tok REQ)" \
     "{\"surface\":\"cowork\",\"conversation_id\":\"$conv\",\"message\":{\"kind\":\"text\",\"text\":\"1 năm nghỉ phép bao nhiêu ngày?\"}}" \
     "$out"
   CONV_ID="$conv"
@@ -328,7 +338,7 @@ b1_b4_question() {
 # ─────────────────────────────────────────────────────────────────────────────
 b5_b7_form() {
   local out="$TMP/turn2.sse" out2="$TMP/turn2chip.sse" want got days adv route
-  chat "$TOKEN_REQ" \
+  chat "$(tok REQ)" \
     "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"text\",\"text\":\"log giúp nghỉ phép thứ 3 tuần sau\"}}" \
     "$out"
 
@@ -337,7 +347,7 @@ b5_b7_form() {
   elif has_card "$out" clarify; then
     local turn
     turn="$(card_field "$out" clarify turn_id)"
-    chat "$TOKEN_REQ" \
+    chat "$(tok REQ)" \
       "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"chip\",\"of_turn\":\"$turn\",\"chip_id\":\"$WF_LABEL\"}}" \
       "$out2"
     out="$out2"
@@ -376,7 +386,7 @@ b5_b7_form() {
 # ─────────────────────────────────────────────────────────────────────────────
 b8_confirm() {
   local out="$TMP/turn3.sse" runs_before runs_after status bad_hash code
-  chat "$TOKEN_REQ" \
+  chat "$(tok REQ)" \
     "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"form\",\"of_turn\":\"$FORM_TURN\",\"form_id\":\"$WF_LABEL\",\"values\":{\"start_date\":\"$FORM_START\",\"days\":1,\"reason\":\"việc gia đình\",\"leave_type\":\"annual\"}}}" \
     "$out"
   has_card "$out" confirm
@@ -393,7 +403,7 @@ b8_confirm() {
   code=""
   for attempt in 1 2; do
     code="$(curl -sk -m 60 --resolve "$HOST:127.0.0.1" -o "$TMP/bad.json" -w '%{http_code}' \
-      -X POST "$BASE/chat" -H "Authorization: Bearer $TOKEN_REQ" \
+      -X POST "$BASE/chat" -H "Authorization: Bearer $(tok REQ)" \
       -H 'Content-Type: application/json' -H "Idempotency-Key: g2-bad-$(date +%s)" \
       --data-binary "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"confirm\",\"of_turn\":\"$CONFIRM_TURN\",\"plan_hash\":\"$bad_hash\",\"decision\":\"approve\"}}")"
     # 5xx/000 = the request never reached a verdict (ingress/proxy); retry once.
@@ -408,7 +418,7 @@ b8_confirm() {
 
   # The real confirmation (one-shot).
   IDEM_KEY="g2-$(date +%s)-$$"
-  chat "$TOKEN_REQ" \
+  chat "$(tok REQ)" \
     "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"confirm\",\"of_turn\":\"$CONFIRM_TURN\",\"plan_hash\":\"$CONFIRM_HASH\",\"decision\":\"approve\"}}" \
     "$TMP/turn4.sse" -H "Idempotency-Key: $IDEM_KEY"
   RUN_ID="$(card_field "$TMP/turn4.sse" run_status run_id)"
@@ -419,7 +429,7 @@ b8_confirm() {
   # answered with the run already started — never a second run (TD-0466).
   local runs_mid
   runs_mid="$(sql_scalar "select count(*) from runs")"
-  chat "$TOKEN_REQ" \
+  chat "$(tok REQ)" \
     "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"confirm\",\"of_turn\":\"$CONFIRM_TURN\",\"plan_hash\":\"$CONFIRM_HASH\",\"decision\":\"approve\"}}" \
     "$TMP/replay.sse" -H "Idempotency-Key: $IDEM_KEY"
   [ "$(card_field "$TMP/replay.sse" run_status run_id)" = "$RUN_ID" ] \
@@ -428,7 +438,7 @@ b8_confirm() {
 
   # Replay with a DIFFERENT key: the confirmation is consumed, so nothing starts.
   code="$(curl -sk --resolve "$HOST:127.0.0.1" -o "$TMP/replay.json" -w '%{http_code}' \
-    -X POST "$BASE/chat" -H "Authorization: Bearer $TOKEN_REQ" \
+    -X POST "$BASE/chat" -H "Authorization: Bearer $(tok REQ)" \
     -H 'Content-Type: application/json' -H "Idempotency-Key: $IDEM_KEY-other" \
     --data-binary "{\"surface\":\"cowork\",\"conversation_id\":\"$CONV_ID\",\"message\":{\"kind\":\"confirm\",\"of_turn\":\"$CONFIRM_TURN\",\"plan_hash\":\"$CONFIRM_HASH\",\"decision\":\"approve\"}}")"
   [ "$code" = "409" ]
@@ -486,7 +496,7 @@ sys.exit(1 if leaks else 0)'
 # ─────────────────────────────────────────────────────────────────────────────
 b12_b13_approval() {
   local pending appr_id code1 code2 role src
-  pending="$(curl_api GET "/approvals?status=pending" -H "Authorization: Bearer $TOKEN_APP")"
+  pending="$(curl_api GET "/approvals?status=pending" -H "Authorization: Bearer $(tok APP)")"
   printf '%s' "$pending" > "$TMP/approvals.json"
   appr_id="$("$PY" - "$TMP/approvals.json" "$RUN_ID" <<'PY'
 import json, sys
@@ -518,13 +528,13 @@ PY
   check b12 $? "the manager identity is attributed (payload_json.manager.source=${src:-<none>})"
 
   code1="$(curl -sk --resolve "$HOST:127.0.0.1" -o "$TMP/decide1.json" -w '%{http_code}' \
-    -X POST "$BASE/approvals/$appr_id/decide" -H "Authorization: Bearer $TOKEN_APP" \
+    -X POST "$BASE/approvals/$appr_id/decide" -H "Authorization: Bearer $(tok APP)" \
     -H 'Content-Type: application/json' --data-binary '{"status":"approved","comment":null}')"
   [ "$code1" = "200" ]
   check b13 $? "manager approved → HTTP $code1"
 
   code2="$(curl -sk --resolve "$HOST:127.0.0.1" -o "$TMP/decide2.json" -w '%{http_code}' \
-    -X POST "$BASE/approvals/$appr_id/decide" -H "Authorization: Bearer $TOKEN_APP" \
+    -X POST "$BASE/approvals/$appr_id/decide" -H "Authorization: Bearer $(tok APP)" \
     -H 'Content-Type: application/json' --data-binary '{"status":"approved","comment":null}')"
   [ "$code2" = "200" ]
   check b13 $? "pressing approve twice → HTTP $code2 (signal re-delivered, not a 409)"
@@ -590,7 +600,7 @@ b11_negative() {
 
   local conv="conv_g2neg_$(date +%s)_$$"
   out="$TMP/neg_form.sse"
-  chat "$TOKEN_REQ" \
+  chat "$(tok REQ)" \
     "{\"surface\":\"cowork\",\"conversation_id\":\"$conv\",\"message\":{\"kind\":\"chip\",\"of_turn\":\"turn_seed_negative\",\"chip_id\":\"$WF_LABEL\"}}" \
     "$out"
   has_card "$out" form
@@ -599,12 +609,12 @@ b11_negative() {
   start="$(card_field "$out" form fields.0.value)"
   [ -n "$start" ] || start="$(next_tuesday)"
 
-  chat "$TOKEN_REQ" \
+  chat "$(tok REQ)" \
     "{\"surface\":\"cowork\",\"conversation_id\":\"$conv\",\"message\":{\"kind\":\"form\",\"of_turn\":\"$turn\",\"form_id\":\"$WF_LABEL\",\"values\":{\"start_date\":\"$start\",\"days\":1,\"reason\":\"test số dư 0\",\"leave_type\":\"annual\"}}}" \
     "$TMP/neg_confirm.sse"
   turn="$(card_field "$TMP/neg_confirm.sse" confirm turn_id)"
   hash="$(card_field "$TMP/neg_confirm.sse" confirm plan_hash)"
-  chat "$TOKEN_REQ" \
+  chat "$(tok REQ)" \
     "{\"surface\":\"cowork\",\"conversation_id\":\"$conv\",\"message\":{\"kind\":\"confirm\",\"of_turn\":\"$turn\",\"plan_hash\":\"$hash\",\"decision\":\"approve\"}}" \
     "$TMP/neg_run.sse" -H "Idempotency-Key: g2-neg-$(date +%s)"
   run_id="$(card_field "$TMP/neg_run.sse" run_status run_id)"

@@ -26,4 +26,14 @@ describe("isValidSessionId", () => {
     expect(isValidSessionId("a".repeat(128))).toBe(true);
     expect(isValidSessionId("a".repeat(129))).toBe(false);
   });
+
+  // TD-0535: `/workflows/new/run` khớp cả `/workflows/:id/run` lẫn
+  // `/workflows/new/:sessionId` — đoạn route dành riêng không phải mã phiên.
+  it("từ chối đoạn route dành riêng (run/detail/new/drafts), kể cả khác hoa thường", () => {
+    for (const reserved of ["run", "detail", "new", "drafts", "RUN", "Drafts"]) {
+      expect(isValidSessionId(reserved)).toBe(false);
+    }
+    expect(isValidSessionId("run-1")).toBe(true);
+    expect(isValidSessionId("newest")).toBe(true);
+  });
 });
