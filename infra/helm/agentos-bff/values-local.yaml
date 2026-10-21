@@ -23,12 +23,16 @@ replicaCount: 1
 # resolve agentos.localhost:8443 (a hostPort on the developer's machine), so the
 # server→Keycloak calls go to the in-cluster issuer instead — same split as the
 # api overlay (AGENTOS_KEYCLOAK_ISSUER public, _INTERNAL_URL in-cluster).
-# `agentos-web` is the realm's public PKCE client; its redirect URIs
-# (${WEB_ORIGIN}/*) already cover /bff/auth/callback.
+# Client = the confidential `agentos-bff`, same as CI `ain-dev` (TD-0800): SSO, the
+# password form and token refresh all go through it, so this lane exercises client
+# authentication and "Direct access grants" exactly like CI. The client and its
+# secret (key AGENTOS_BFF_OIDC_CLIENT_SECRET in Secret agentos-bff-secret, never in
+# git) are provisioned by infra/keycloak/provision-bff-client.py (install-all.sh 10d
+# and the `sso` E2E lane). Local access-token TTL there is 90 s (refresh is exercised).
 env:
   AGENTOS_BFF_OIDC_ISSUER: "https://agentos.localhost:8443/auth/realms/agentos"
   AGENTOS_BFF_OIDC_INTERNAL_ISSUER: "http://keycloak.agentos-infra.svc.cluster.local/realms/agentos"
   AGENTOS_BFF_OIDC_ALLOW_INSECURE: "true"
-  AGENTOS_BFF_OIDC_CLIENT_ID: "agentos-web"
+  AGENTOS_BFF_OIDC_CLIENT_ID: "agentos-bff"
   AGENTOS_BFF_OIDC_REDIRECT_URI: "https://agentos.test:8443/bff/auth/callback"
   AGENTOS_BFF_OIDC_POST_LOGOUT_URI: "https://agentos.test:8443/login"
