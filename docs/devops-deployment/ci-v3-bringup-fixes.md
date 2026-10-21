@@ -169,3 +169,29 @@ kubectl -n agentos get pods                     # all 1/1 Running, no restarts
 kubectl -n agentos exec deploy/agentos-api -- python -c "import urllib.request;print(urllib.request.urlopen('http://10.206.137.95:8090/v1/models',timeout=5).status)"
 curl -sk https://<ci-host>/api/healthz           # 200
 ```
+
+## Round 2 — status 2026-10-21 08:45 (after DevOps fixes)
+
+**OK, verified on the cluster:**
+- 6/6 pods Running on new images.
+- Jenkins templates fixed: bff runs `node dist/main.js` in `/app`; edge-gateway uses its image command; probes hit `/healthz`.
+- Keys are now in Vault. The interim Secrets are no longer attached.
+- Egress to the H100 (`10.206.137.95:8090`) and to `ci-keycloak.frt.vn:443` works.
+- Round-1 `env.ci` MRs are merged.
+- Ingress `ci-agentos.frt.vn`: `/api/healthz` 200 and `/` 200.
+
+**Still open (DevOps):**
+
+| # | Problem | Evidence | Fix |
+|---|---|---|---|
+| R2-1 | `https://ci-agentos.frt.vn/bff/*` and `/edge/connect` return **503** | Ingress `agentos-bff` / `agentos-edge-gateway` point at service port **80**, but Service `agentos-bff` exposes **3000** and `agentos-edge-gateway` exposes **8000**. In-cluster `bff:3000/healthz` and `edge-gateway:8000/healthz` both return 200. | Set the Ingress backend port to the Service port (3000 / 8000), or expose port 80 on both Services with `targetPort` 3000 / 8000. Without this, Portal login and Cowork connections fail. |
+| R2-2 | Browser origin and Cowork gateway URL still point at the dev host `agentos.test` | `AGENTOS_CORS_ALLOWED_ORIGINS`, `AGENTOS_EDGE_GATEWAY_URL`, `AGENTOS_BFF_ALLOWED_ORIGINS` | Merge [api !2](https://git2.fptshop.com.vn/devops-common/ci-configuration/bo/agentos-api/-/merge_requests/2), [worker !2](https://git2.fptshop.com.vn/devops-common/ci-configuration/bo/agentos-worker/-/merge_requests/2), [bff !2](https://git2.fptshop.com.vn/devops-common/ci-configuration/bo/agentos-bff/-/merge_requests/2), then redeploy. |
+| R2-3 | BFF has no OIDC config, so Portal login cannot work | `agentos-bff-secret` holds `AGENTOS_BFF_OIDC_CLIENT_SECRET`, but `env.ci` has no `AGENTOS_BFF_OIDC_ISSUER`, `AGENTOS_BFF_OIDC_CLIENT_ID` or `AGENTOS_BFF_OIDC_REDIRECT_URI`. Declaring only part of the group stops the BFF at boot. | Add all three together in `agentos-bff/env.ci`: issuer `https://ci-keycloak.frt.vn/realms/ain-dev`, client id = the confidential client you created on `ain-dev`, redirect `https://ci-agentos.frt.vn/bff/auth/callback`. Optional: `AGENTOS_BFF_OIDC_POST_LOGOUT_URI=https://ci-agentos.frt.vn/`. The client must allow that redirect URI. |
+| R2-4 | Needed before deploying AgentOS MR !8 | After MR !8 the api accepts device-internal calls only with `AGENTOS_EDGE_INTERNAL_TOKEN` (TD-0521, TD-0622). `agentos-api-secret` does not have it, so device routes would return 401. | Add `AGENTOS_EDGE_INTERNAL_TOKEN` to `agentos-api-secret` (Vault), with the same value as in `agentos-edge-gateway-secret`. |
+| R2-5 | Cleanup | The interim Secrets `agentos-runtime-interim`, `agentos-edge-gateway-interim` and `agentos-bff-interim` are still in ns `agentos` but no pod uses them. | Delete them once the Vault values are confirmed in use: `kubectl -n agentos delete secret -l agentos.frt/interim=true`. |
+
+**After the fixes, verify with:**
+```bash
+for p in /api/healthz / /bff/healthz; do curl -s -o /dev/null -w "$p %{http_code}\n" https://ci-agentos.frt.vn$p; done   # all 200
+curl -s -o /dev/null -w "%{http_code}\n" -H "Upgrade: websocket" -H "Connection: Upgrade" https://ci-agentos.frt.vn/edge/connect   # not 503
+```

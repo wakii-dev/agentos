@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **CI v3 vòng 2**: DevOps đã sửa template/Vault/mạng/Ingress — 6/6 pod OK, `/api` + `/` 200; còn R2-1 Ingress bff/edge sai port (503), R2-2 host CORS/gateway (3 MR env.ci !2), R2-3 OIDC BFF, R2-4 token edge cho api trước khi deploy MR !8 | `ci-v3-bringup-fixes.md` §Round 2 |
 | 2026-10-21 | **S2 infra**: creds CI đổi tên (TD-0434), nâng pgvector (TD-0257 — kind cần rebuild), dọn rule FE v1 | secret-scan BLOCK 0 |
 | 2026-10-21 | **S2 apps**: Cowork/extension/gateway — sửa tiếp theo đợt S2-6E | cargo + vitest extension xanh |
 | 2026-10-21 | **S2 FE**: quyền + xác nhận màn nhân viên số, bảng Kích hoạt dùng teachReducer, định dạng lỗi chung | vitest 632 · check:fe |
