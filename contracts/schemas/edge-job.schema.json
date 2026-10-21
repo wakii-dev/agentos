@@ -36,7 +36,7 @@
     },
     "payload": {
       "type": "object",
-      "description": "Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed).",
+      "description": "Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed). A recorded form submit (spec mcp-enablement R-13) also carries `confirm` — see $defs/EdgeJobWriteConfirm: the only way such a job runs past the ceiling is a server-signed EdgeWriteApprovalRef (edge-frame.schema.json) for exactly this summary.",
       "additionalProperties": true
     },
     "status": {
@@ -83,6 +83,61 @@
     "finished_at": { "type": ["string", "null"], "format": "date-time" }
   },
   "$defs": {
+    "EdgeJobWriteConfirm": {
+      "title": "EdgeJobWriteConfirm",
+      "type": "object",
+      "description": "`payload.confirm` (spec mcp-enablement R-13, B 2026-10-21). Present on a `replay_web` job that submits a form (`result_fields` set). The machine runs every step whose `seq` is below `before_seq` (fills the form), pauses, raises an `approval_request` whose `decision_hash` is `summary_hash`, and runs `before_seq` onwards (the submit and the read-back) ONLY after an `approval_result{approved}` carrying an EdgeWriteApprovalRef bound to this job and this hash. Built by the server from the same substituted steps it sends (`services/runtime/devices/write_approvals.py`); the host checks `summary_hash = sha256(canonical_json(summary))` and that every filled value equals `summary.fields[].value` before it asks. Kept out of `payload.required` for the same reason as EdgeJobLevel.",
+      "required": ["before_seq", "summary", "summary_hash", "timeout_s"],
+      "additionalProperties": false,
+      "properties": {
+        "before_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`seq` of the commit step (the first `click` after the last `input`/`select`): nothing from here on runs before a valid reference."
+        },
+        "summary": { "$ref": "#/$defs/EdgeJobFormSummary" },
+        "summary_hash": { "$ref": "#/$defs/EdgeJobSha256Hex" },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 3600,
+          "description": "How long the paused machine waits for a decision before it cancels the submit (`write_confirm_timeout`). Never longer than the job's own `timeout_at`."
+        }
+      }
+    },
+    "EdgeJobFormSummary": {
+      "title": "EdgeJobFormSummary",
+      "type": "object",
+      "description": "What the person is asked to confirm: which workflow and step, which site, and every field with the value the machine filled in. The same object is stored with the confirmation (`edge_write_confirmations.summary`) for audit, for manual and standing approvals alike.",
+      "required": ["workflow_name", "step_name", "origin", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "workflow_id": { "type": ["string", "null"] },
+        "workflow_name": { "type": "string" },
+        "step_name": { "type": "string" },
+        "origin": { "type": "string", "description": "`scheme://host[:port]` of the form." },
+        "page_url": { "type": ["string", "null"] },
+        "fields": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "required": ["seq", "label", "value", "sensitive"],
+            "additionalProperties": false,
+            "properties": {
+              "seq": { "type": "integer", "minimum": 0 },
+              "label": { "type": "string", "maxLength": 200 },
+              "value": {
+                "type": ["string", "null"],
+                "maxLength": 2000,
+                "description": "The resolved value typed or selected; null for a field recorded as sensitive (shown as hidden, never sent here)."
+              },
+              "sensitive": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
     "EdgeJobLevel": {
       "title": "EdgeJobLevel",
       "type": "integer",

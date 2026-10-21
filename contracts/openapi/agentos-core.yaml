@@ -1586,6 +1586,143 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /devices/write-confirmations:
+    get:
+      operationId: list_device_write_confirmations
+      summary: Form submits on a machine that wait for (or got) a person's confirmation.
+      description: |
+        Spec mcp-enablement R-13 (B 2026-10-21). A recorded form submit runs on the
+        person's own machine at L3, above the policy pack's L2 ceiling: the machine
+        fills the form, pauses, and asks. Each ask is one row here, with the full form
+        summary (workflow, step, site, every field and its value).
+
+        Requires `devices.link` and is self-scoped: the caller sees the confirmations
+        of THEIR machines. `scope=tenant` needs `devices.manage` (IT) and lists the
+        whole tenant. Rows created automatically under a standing approval are listed
+        too (`status=auto_approved`) — the summary of every submit is kept for audit.
+        Newest first, capped at 100.
+      tags: [devices]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: '`pending` (default) or `all`.'
+          schema: { type: string, enum: [pending, all] }
+        - name: scope
+          in: query
+          required: false
+          schema: { type: string, enum: [mine, tenant] }
+      responses:
+        '200':
+          description: The confirmations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceWriteConfirmationList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /devices/write-confirmations/{confirmation_id}/decide:
+    parameters:
+      - name: confirmation_id
+        in: path
+        required: true
+        schema: { type: string, pattern: '^dwc_[0-9a-f]{8,32}$' }
+    post:
+      operationId: decide_device_write_confirmation
+      summary: Xác nhận or Huỷ one pending form submit on the caller's machine.
+      description: |
+        Only the owner of the machine decides (this is the person's own consent to a
+        write made on their machine in their session, not a workflow approval — the
+        workflow's approval step already ran upstream). `confirm` makes the server
+        sign an EdgeWriteApprovalRef bound to (run, step, job, device, summary hash)
+        and hand it to the machine; `cancel` stops the step with
+        `write_not_confirmed`. `standing: true` on a confirm also creates a standing
+        approval for (workflow, step, user, device) — refused with `409` when the
+        tenant has turned standing approval off
+        (`devices.standing_approval_enabled`). A decision on a row that is no longer
+        pending (expired, already decided) is `409`.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceWriteConfirmationDecision'
+      responses:
+        '200':
+          description: The confirmation after the decision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceWriteConfirmation'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /devices/standing-approvals:
+    get:
+      operationId: list_device_standing_approvals
+      summary: '"Tự duyệt các lần sau" — standing approvals for form submits on machines.'
+      description: |
+        Requires `devices.link`, self-scoped; `scope=tenant` needs `devices.manage`.
+        `status=active` (default) or `all` (revoked and invalidated rows stay, soft).
+        `standing_enabled` echoes the tenant flag so a client can say why a standing
+        approval is not being honoured.
+      tags: [devices]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [active, all] }
+        - name: scope
+          in: query
+          required: false
+          schema: { type: string, enum: [mine, tenant] }
+      responses:
+        '200':
+          description: The standing approvals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceStandingApprovalList'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /devices/standing-approvals/{standing_id}/revoke:
+    parameters:
+      - name: standing_id
+        in: path
+        required: true
+        schema: { type: string, pattern: '^dsa_[0-9a-f]{8,32}$' }
+    post:
+      operationId: revoke_device_standing_approval
+      summary: Revoke a standing approval; the next run asks again.
+      description: |
+        The owner (`devices.link`) revokes their own; `devices.manage` revokes
+        anyone's in the tenant. Soft: the row becomes `revoked` with who, when and
+        why, and an audit event `edge.write.standing_revoked` is written. Revoking a
+        row that is not active is `409`.
+      tags: [devices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceStandingApprovalRevoke'
+      responses:
+        '200':
+          description: The standing approval, now revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceStandingApproval'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
   /issues:
     get:
       operationId: list_issues
@@ -3038,6 +3175,132 @@ components:
         started_at: { type: [string, 'null'], format: date-time }
         finished_at: { type: [string, 'null'], format: date-time }
       additionalProperties: false
+    DeviceWriteFormSummary:
+      type: object
+      description: |
+        Mirror of `contracts/schemas/edge-job.schema.json#/$defs/EdgeJobFormSummary`
+        (the object the machine fills and the person confirms). Field for field.
+      required: [workflow_name, step_name, origin, fields]
+      properties:
+        workflow_id: { type: [string, 'null'] }
+        workflow_name: { type: string }
+        step_name: { type: string }
+        origin: { type: string }
+        page_url: { type: [string, 'null'] }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [seq, label, value, sensitive]
+            properties:
+              seq: { type: integer, minimum: 0 }
+              label: { type: string }
+              value: { type: [string, 'null'] }
+              sensitive: { type: boolean }
+            additionalProperties: false
+      additionalProperties: false
+
+    DeviceWriteConfirmation:
+      type: object
+      description: |
+        One ask "may this machine submit this form?" (`edge_write_confirmations`).
+        `status`: `pending` → `confirmed` | `cancelled` | `expired`; `auto_approved`
+        when a standing approval answered it; `refused` when the server would not
+        issue a reference (the machine's summary did not match the job's).
+      required: [confirmation_id, job_id, run_id, step_id, device_id, user_sub, level, status, mode, summary, summary_hash, expires_at, created_at, standing_allowed]
+      properties:
+        confirmation_id: { type: string, pattern: '^dwc_[0-9a-f]{8,32}$' }
+        job_id: { type: string }
+        run_id: { type: string }
+        step_id: { type: string }
+        device_id: { type: string }
+        device_name: { type: [string, 'null'] }
+        user_sub: { type: string }
+        workflow_id: { type: [string, 'null'] }
+        level: { type: integer, minimum: 0, maximum: 5 }
+        status:
+          type: string
+          enum: [pending, confirmed, cancelled, expired, auto_approved, refused]
+        mode: { type: string, enum: [manual, standing] }
+        standing_id: { type: [string, 'null'] }
+        summary: { $ref: '#/components/schemas/DeviceWriteFormSummary' }
+        summary_hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        decided_by: { type: [string, 'null'] }
+        decided_at: { type: [string, 'null'], format: date-time }
+        reason: { type: [string, 'null'] }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        standing_allowed:
+          type: boolean
+          description: Whether the tenant lets this confirmation create a standing approval (the "Tự duyệt các lần sau" option is shown only when true).
+      additionalProperties: false
+
+    DeviceWriteConfirmationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DeviceWriteConfirmation' }
+      additionalProperties: false
+
+    DeviceWriteConfirmationDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [confirm, cancel] }
+        standing:
+          type: boolean
+          default: false
+          description: '"Tự duyệt các lần sau cho quy trình này" — only with `confirm`.'
+        reason: { type: [string, 'null'], maxLength: 500 }
+      additionalProperties: false
+
+    DeviceStandingApproval:
+      type: object
+      description: |
+        "Tự duyệt các lần sau" for one (workflow, step, user, machine)
+        (`edge_standing_approvals`). Honoured only while `status=active`, the tenant
+        flag is on, and the workflow fingerprint (published definition + the step's
+        recording) is unchanged; any change makes it `invalidated` and the next run
+        asks again.
+      required: [standing_id, workflow_id, step_id, user_sub, device_id, status, created_by, created_at]
+      properties:
+        standing_id: { type: string, pattern: '^dsa_[0-9a-f]{8,32}$' }
+        workflow_id: { type: string }
+        workflow_name: { type: [string, 'null'] }
+        step_id: { type: string }
+        step_name: { type: [string, 'null'] }
+        user_sub: { type: string }
+        device_id: { type: string }
+        device_name: { type: [string, 'null'] }
+        status: { type: string, enum: [active, revoked, invalidated] }
+        created_from: { type: [string, 'null'] }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        ended_by: { type: [string, 'null'] }
+        ended_at: { type: [string, 'null'], format: date-time }
+        end_reason: { type: [string, 'null'] }
+        last_used_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+
+    DeviceStandingApprovalList:
+      type: object
+      required: [items, standing_enabled]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DeviceStandingApproval' }
+        standing_enabled: { type: boolean }
+      additionalProperties: false
+
+    DeviceStandingApprovalRevoke:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5, maxLength: 500 }
+      additionalProperties: false
+
     DeviceWaitingJobs:
       type: object
       description: |

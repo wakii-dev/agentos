@@ -523,6 +523,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/devices/standing-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Tự duyệt các lần sau" — standing approvals for form submits on machines.
+         * @description Requires `devices.link`, self-scoped; `scope=tenant` needs `devices.manage`.
+         *     `status=active` (default) or `all` (revoked and invalidated rows stay, soft).
+         *     `standing_enabled` echoes the tenant flag so a client can say why a standing
+         *     approval is not being honoured.
+         */
+        get: operations["list_device_standing_approvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/standing-approvals/{standing_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                standing_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a standing approval; the next run asks again.
+         * @description The owner (`devices.link`) revokes their own; `devices.manage` revokes
+         *     anyone's in the tenant. Soft: the row becomes `revoked` with who, when and
+         *     why, and an audit event `edge.write.standing_revoked` is written. Revoking a
+         *     row that is not active is `409`.
+         */
+        post: operations["revoke_device_standing_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/write-confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Form submits on a machine that wait for (or got) a person's confirmation.
+         * @description Spec mcp-enablement R-13 (B 2026-10-21). A recorded form submit runs on the
+         *     person's own machine at L3, above the policy pack's L2 ceiling: the machine
+         *     fills the form, pauses, and asks. Each ask is one row here, with the full form
+         *     summary (workflow, step, site, every field and its value).
+         *
+         *     Requires `devices.link` and is self-scoped: the caller sees the confirmations
+         *     of THEIR machines. `scope=tenant` needs `devices.manage` (IT) and lists the
+         *     whole tenant. Rows created automatically under a standing approval are listed
+         *     too (`status=auto_approved`) — the summary of every submit is kept for audit.
+         *     Newest first, capped at 100.
+         */
+        get: operations["list_device_write_confirmations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/write-confirmations/{confirmation_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confirmation_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xác nhận or Huỷ one pending form submit on the caller's machine.
+         * @description Only the owner of the machine decides (this is the person's own consent to a
+         *     write made on their machine in their session, not a workflow approval — the
+         *     workflow's approval step already ran upstream). `confirm` makes the server
+         *     sign an EdgeWriteApprovalRef bound to (run, step, job, device, summary hash)
+         *     and hand it to the machine; `cancel` stops the step with
+         *     `write_not_confirmed`. `standing: true` on a confirm also creates a standing
+         *     approval for (workflow, step, user, device) — refused with `409` when the
+         *     tenant has turned standing approval off
+         *     (`devices.standing_approval_enabled`). A decision on a row that is no longer
+         *     pending (expired, already decided) is `409`.
+         */
+        post: operations["decide_device_write_confirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/intent/confirm": {
         parameters: {
             query?: never;
@@ -1826,6 +1934,42 @@ export interface components {
             target_url?: string;
             team_session_id?: string;
         };
+        /**
+         * @description "Tự duyệt các lần sau" for one (workflow, step, user, machine)
+         *     (`edge_standing_approvals`). Honoured only while `status=active`, the tenant
+         *     flag is on, and the workflow fingerprint (published definition + the step's
+         *     recording) is unchanged; any change makes it `invalidated` and the next run
+         *     asks again.
+         */
+        DeviceStandingApproval: {
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            created_from?: string | null;
+            device_id: string;
+            device_name?: string | null;
+            end_reason?: string | null;
+            /** Format: date-time */
+            ended_at?: string | null;
+            ended_by?: string | null;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            standing_id: string;
+            /** @enum {string} */
+            status: "active" | "revoked" | "invalidated";
+            step_id: string;
+            step_name?: string | null;
+            user_sub: string;
+            workflow_id: string;
+            workflow_name?: string | null;
+        };
+        DeviceStandingApprovalList: {
+            items: components["schemas"]["DeviceStandingApproval"][];
+            standing_enabled: boolean;
+        };
+        DeviceStandingApprovalRevoke: {
+            reason: string;
+        };
         /** @enum {string} */
         DeviceStatus: "pending" | "active" | "revoked" | "expired";
         /**
@@ -1846,6 +1990,70 @@ export interface components {
                 /** Format: date-time */
                 timeout_at?: string | null;
             }[];
+        };
+        /**
+         * @description One ask "may this machine submit this form?" (`edge_write_confirmations`).
+         *     `status`: `pending` → `confirmed` | `cancelled` | `expired`; `auto_approved`
+         *     when a standing approval answered it; `refused` when the server would not
+         *     issue a reference (the machine's summary did not match the job's).
+         */
+        DeviceWriteConfirmation: {
+            confirmation_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            decided_by?: string | null;
+            device_id: string;
+            device_name?: string | null;
+            /** Format: date-time */
+            expires_at: string;
+            job_id: string;
+            level: number;
+            /** @enum {string} */
+            mode: "manual" | "standing";
+            reason?: string | null;
+            run_id: string;
+            /** @description Whether the tenant lets this confirmation create a standing approval (the "Tự duyệt các lần sau" option is shown only when true). */
+            standing_allowed: boolean;
+            standing_id?: string | null;
+            /** @enum {string} */
+            status: "pending" | "confirmed" | "cancelled" | "expired" | "auto_approved" | "refused";
+            step_id: string;
+            summary: components["schemas"]["DeviceWriteFormSummary"];
+            summary_hash: string;
+            user_sub: string;
+            workflow_id?: string | null;
+        };
+        DeviceWriteConfirmationDecision: {
+            /** @enum {string} */
+            decision: "confirm" | "cancel";
+            reason?: string | null;
+            /**
+             * @description "Tự duyệt các lần sau cho quy trình này" — only with `confirm`.
+             * @default false
+             */
+            standing: boolean;
+        };
+        DeviceWriteConfirmationList: {
+            items: components["schemas"]["DeviceWriteConfirmation"][];
+        };
+        /**
+         * @description Mirror of `contracts/schemas/edge-job.schema.json#/$defs/EdgeJobFormSummary`
+         *     (the object the machine fills and the person confirms). Field for field.
+         */
+        DeviceWriteFormSummary: {
+            fields: {
+                label: string;
+                sensitive: boolean;
+                seq: number;
+                value: string | null;
+            }[];
+            origin: string;
+            page_url?: string | null;
+            step_name: string;
+            workflow_id?: string | null;
+            workflow_name: string;
         };
         /**
          * @description The HTTP projection of one `edge_jobs` row, produced by the single
@@ -3018,8 +3226,15 @@ export type SchemaDevicePairingCreate = components['schemas']['DevicePairingCrea
 export type SchemaDevicePatch = components['schemas']['DevicePatch'];
 export type SchemaDeviceRecordingAck = components['schemas']['DeviceRecordingAck'];
 export type SchemaDeviceRecordingCreate = components['schemas']['DeviceRecordingCreate'];
+export type SchemaDeviceStandingApproval = components['schemas']['DeviceStandingApproval'];
+export type SchemaDeviceStandingApprovalList = components['schemas']['DeviceStandingApprovalList'];
+export type SchemaDeviceStandingApprovalRevoke = components['schemas']['DeviceStandingApprovalRevoke'];
 export type SchemaDeviceStatus = components['schemas']['DeviceStatus'];
 export type SchemaDeviceWaitingJobs = components['schemas']['DeviceWaitingJobs'];
+export type SchemaDeviceWriteConfirmation = components['schemas']['DeviceWriteConfirmation'];
+export type SchemaDeviceWriteConfirmationDecision = components['schemas']['DeviceWriteConfirmationDecision'];
+export type SchemaDeviceWriteConfirmationList = components['schemas']['DeviceWriteConfirmationList'];
+export type SchemaDeviceWriteFormSummary = components['schemas']['DeviceWriteFormSummary'];
 export type SchemaEdgeJobView = components['schemas']['EdgeJobView'];
 export type SchemaError = components['schemas']['Error'];
 export type SchemaEvidenceRef = components['schemas']['EvidenceRef'];
@@ -3783,6 +3998,117 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_device_standing_approvals: {
+        parameters: {
+            query?: {
+                scope?: "mine" | "tenant";
+                status?: "active" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The standing approvals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStandingApprovalList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    revoke_device_standing_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                standing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceStandingApprovalRevoke"];
+            };
+        };
+        responses: {
+            /** @description The standing approval, now revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStandingApproval"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    list_device_write_confirmations: {
+        parameters: {
+            query?: {
+                scope?: "mine" | "tenant";
+                /** @description `pending` (default) or `all`. */
+                status?: "pending" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The confirmations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceWriteConfirmationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    decide_device_write_confirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confirmation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceWriteConfirmationDecision"];
+            };
+        };
+        responses: {
+            /** @description The confirmation after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceWriteConfirmation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     confirm_intent: {

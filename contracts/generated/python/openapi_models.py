@@ -848,6 +848,161 @@ class EdgeJobView(BaseModel):
     finished_at: AwareDatetime | None = None
 
 
+class FieldModel(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=0)]
+    label: str
+    value: str | None
+    sensitive: bool
+
+
+class DeviceWriteFormSummary(BaseModel):
+    """
+    Mirror of `contracts/schemas/edge-job.schema.json#/$defs/EdgeJobFormSummary`
+    (the object the machine fills and the person confirms). Field for field.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str | None = None
+    workflow_name: str
+    step_name: str
+    origin: str
+    page_url: str | None = None
+    fields: list[FieldModel]
+
+
+class Status2(StrEnum):
+    pending = 'pending'
+    confirmed = 'confirmed'
+    cancelled = 'cancelled'
+    expired = 'expired'
+    auto_approved = 'auto_approved'
+    refused = 'refused'
+
+
+class Mode1(StrEnum):
+    manual = 'manual'
+    standing = 'standing'
+
+
+class DeviceWriteConfirmation(BaseModel):
+    """
+    One ask "may this machine submit this form?" (`edge_write_confirmations`).
+    `status`: `pending` → `confirmed` | `cancelled` | `expired`; `auto_approved`
+    when a standing approval answered it; `refused` when the server would not
+    issue a reference (the machine's summary did not match the job's).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    confirmation_id: Annotated[str, Field(pattern='^dwc_[0-9a-f]{8,32}$')]
+    job_id: str
+    run_id: str
+    step_id: str
+    device_id: str
+    device_name: str | None = None
+    user_sub: str
+    workflow_id: str | None = None
+    level: Annotated[int, Field(ge=0, le=5)]
+    status: Status2
+    mode: Mode1
+    standing_id: str | None = None
+    summary: DeviceWriteFormSummary
+    summary_hash: Annotated[str, Field(pattern='^[0-9a-f]{64}$')]
+    decided_by: str | None = None
+    decided_at: AwareDatetime | None = None
+    reason: str | None = None
+    expires_at: AwareDatetime
+    created_at: AwareDatetime
+    standing_allowed: bool
+    """
+    Whether the tenant lets this confirmation create a standing approval (the "Tự duyệt các lần sau" option is shown only when true).
+    """
+
+
+class DeviceWriteConfirmationList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[DeviceWriteConfirmation]
+
+
+class Decision(StrEnum):
+    confirm = 'confirm'
+    cancel = 'cancel'
+
+
+class DeviceWriteConfirmationDecision(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    decision: Decision
+    standing: bool | None = False
+    """
+    "Tự duyệt các lần sau cho quy trình này" — only with `confirm`.
+    """
+    reason: Annotated[str | None, Field(max_length=500)] = None
+
+
+class Status3(StrEnum):
+    active = 'active'
+    revoked = 'revoked'
+    invalidated = 'invalidated'
+
+
+class DeviceStandingApproval(BaseModel):
+    """
+    "Tự duyệt các lần sau" for one (workflow, step, user, machine)
+    (`edge_standing_approvals`). Honoured only while `status=active`, the tenant
+    flag is on, and the workflow fingerprint (published definition + the step's
+    recording) is unchanged; any change makes it `invalidated` and the next run
+    asks again.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    standing_id: Annotated[str, Field(pattern='^dsa_[0-9a-f]{8,32}$')]
+    workflow_id: str
+    workflow_name: str | None = None
+    step_id: str
+    step_name: str | None = None
+    user_sub: str
+    device_id: str
+    device_name: str | None = None
+    status: Status3
+    created_from: str | None = None
+    created_by: str
+    created_at: AwareDatetime
+    ended_by: str | None = None
+    ended_at: AwareDatetime | None = None
+    end_reason: str | None = None
+    last_used_at: AwareDatetime | None = None
+
+
+class DeviceStandingApprovalList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[DeviceStandingApproval]
+    standing_enabled: bool
+
+
+class DeviceStandingApprovalRevoke(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+
+
 class Item(BaseModel):
     """
     The columns the waiting list selects — a narrower projection than
@@ -1334,7 +1489,7 @@ class WorkflowUpdated(BaseModel):
     updated: Updated
 
 
-class Status2(StrEnum):
+class Status4(StrEnum):
     archived = 'archived'
 
 
@@ -1343,7 +1498,7 @@ class WorkflowDeleted(BaseModel):
         extra='forbid',
     )
     id: str
-    status: Status2
+    status: Status4
 
 
 class WorkflowVersion(BaseModel):
@@ -1417,7 +1572,7 @@ class WorkflowUpdate(BaseModel):
     """
 
 
-class Status3(StrEnum):
+class Status5(StrEnum):
     published = 'published'
 
 
@@ -1426,7 +1581,7 @@ class WorkflowPublished(BaseModel):
         extra='forbid',
     )
     id: str
-    status: Status3
+    status: Status5
     version_id: str
     """
     The immutable version this publish created (vN+1, never reused).
@@ -1487,7 +1642,7 @@ class WorkflowVersionRestored(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status3
+    status: Status5
     restored_from: WorkflowVersionRef
     version_id: str
     """
@@ -1508,7 +1663,7 @@ class WorkflowDeprecate(BaseModel):
     """
 
 
-class Status5(StrEnum):
+class Status7(StrEnum):
     deprecated = 'deprecated'
 
 
@@ -1517,7 +1672,7 @@ class WorkflowDeprecated(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status5
+    status: Status7
     replaced_by: str | None
     grace_until: AwareDatetime | None
     """
@@ -1536,7 +1691,7 @@ class WorkflowArchive(BaseModel):
     """
 
 
-class Status6(StrEnum):
+class Status8(StrEnum):
     archived = 'archived'
 
 
@@ -1545,7 +1700,7 @@ class WorkflowArchived(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status6
+    status: Status8
     already_archived: bool
     """
     True when the call was a no-op — archiving is idempotent.
@@ -1775,7 +1930,7 @@ class Kind4(StrEnum):
     confirm = 'confirm'
 
 
-class Decision(StrEnum):
+class Decision1(StrEnum):
     approve = 'approve'
     cancel = 'cancel'
 
@@ -1794,7 +1949,7 @@ class ChatConfirmMessage(BaseModel):
     kind: Literal['confirm']
     of_turn: Annotated[str, Field(max_length=64)]
     plan_hash: Annotated[str, Field(max_length=128)]
-    decision: Decision
+    decision: Decision1
 
 
 class IntentRouteRequest(BaseModel):
@@ -1847,7 +2002,7 @@ class JobPlan(BaseModel):
     plan_hash: str | None = None
 
 
-class Decision1(StrEnum):
+class Decision2(StrEnum):
     """
     `missing` is NOT an error — the plan compiled and inputs are still
     needed, which is the elicitation path.
@@ -1872,7 +2027,7 @@ class IntentOutcome(BaseModel):
     """
     Where the label came from (the user's choice, kNN, or the decision model).
     """
-    decision: Decision1
+    decision: Decision2
     """
     `missing` is NOT an error — the plan compiled and inputs are still
     needed, which is the elicitation path.
