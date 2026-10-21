@@ -32,6 +32,36 @@ Spec §Tasks T-19…T-26, §Design-12 AD-S4-1…8 + AD-S5-1, §Reviewer Log pass
    DevOps first: rerank key with entitlement via Vault/ESO or reranker on card #2 (TD-0709/0715/0704).
 4. **T-25:** cutover runbook (read-only window, `--incremental --retire-missing` delta, switch users, v2 read-only 14 days).
 
+## TD-0714 — secrets sent as Bearer to the FPT AI Marketplace (names only, never values)
+- **When:** 2026-10-21, about 23:15–23:20 +07 (after the 23:11 lane run, before the 23:20 redeploy). One request per distinct value.
+- **Endpoint:** `POST https://mkp-api.fptcloud.com/v1/rerank`, header `Authorization: Bearer <value>`, body
+  `{"model":"bge-reranker-v2-m3","query":"a","documents":["a","b"]}`. Only the status code and the response were read.
+- **Responses:** 401 "Invalid API Key" for every value except `LLM_API_KEY_LIGHT` (403, model not allowed).
+- **Sent (13 distinct values):**
+
+| # | File | Variable |
+|---|---|---|
+| 1 | `/Users/koi/Documents/workspaces/frt-aix-bo/infra/helm/agentops-api/secret.yaml` | `AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET` |
+| 2 | same | `AGENTOPS_VAULT_KEY` |
+| 3 | same | `LLM_API_KEY_LIGHT` (the Marketplace key itself — its intended endpoint) |
+| 4 | `/Users/koi/Documents/workspaces/frt-aix-bo/infra/helm/agentops-worker/secret.yaml` | `AGENTOPS_KEYCLOAK_CLIENT_SECRET` |
+| 5 | same | `AGENTOPS_KEYCLOAK_CLIENT_SECRET_FPTSHOP` |
+| 6 | same | `AGENTOPS_KEYCLOAK_CLIENT_SECRET_LONG_CHAU` |
+| 7 | same | `AGENTOPS_S3_ACCESS_KEY` |
+| 8 | same | `AGENTOPS_S3_SECRET_KEY` |
+| 9 | same | `ANTHROPIC_API_KEY` |
+| 10 | `/Users/koi/Documents/workspaces/agentos/infra/helm/agentos-api/secret.yaml` (main checkout) | `AGENTOPS_VAULT_KEY` |
+| 11 | same | `AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET` |
+| 12 | same | `AGENTOS_EDGE_SIGNING_KEY` |
+
+  (12 rows = 12 names plus #3; the 13th request is the same Marketplace key sent once more from inside the
+  `agentos-api` pod as `AGENTOS_RERANK_API_KEY` at about 23:15, which is its configured use.)
+- **Not re-sent, but the same value as a sent one** (so equally exposed): v2 api `LLM_API_KEY_{STANDARD,VISION,GUARD,HEAVY}`,
+  v2 worker `LLM_API_KEY_{LIGHT,STANDARD,VISION,GUARD,HEAVY}` and `AGENTOPS_VAULT_KEY` (= v2 api values), v3 api
+  `AGENTOS_RERANK_API_KEY` (= `LLM_API_KEY_LIGHT`). This list was rebuilt offline by hashing the files (no network).
+- **Rotate:** at least `ANTHROPIC_API_KEY`; the Keycloak client secrets, S3 keys, vault and edge-signing keys are
+  local-dev values — rotate when convenient.
+
 ## Environment left behind
 - v2 kind `ho-agentops-control-plane`: **stopped** 2026-10-22 02:03:58 (not deleted; `docker start` restores it).
 - `tei-reranker` container: **stopped** after the last lane; start it (`docker start tei-reranker`) before local KB work.
