@@ -27,7 +27,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from services.api import auth as auth_mod
-from services.api import auth_keycloak
+from services.api.config_infra import get_keycloak_ropc_client_id
 from services.api.routes_auth import router
 
 # Values that must never show up in a response body or a log line.
@@ -139,7 +139,7 @@ def test_refresh_uses_the_refresh_grant_on_the_issuing_client(keycloak):
     sent = keycloak["calls"][0]["data"]
     assert sent["grant_type"] == "refresh_token"
     assert sent["refresh_token"] == REFRESH_TOKEN
-    assert sent["client_id"] == auth_keycloak.KEYCLOAK_WEB_CLIENT == "agentos-web"
+    assert sent["client_id"] == get_keycloak_ropc_client_id() == "agentos-web"
     assert result["access_token"] == "NEW-ACCESS"
     # Rotation is carried back so the BFF can replace what it stores.
     assert result["refresh_token"] == ROTATED_REFRESH_TOKEN

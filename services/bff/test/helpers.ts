@@ -37,6 +37,7 @@ export function testConfig(overrides: Partial<BffConfig> = {}): BffConfig {
     oidc: undefined,
     trustProxy: true,
     coreTimeoutMs: 1_000,
+    coreInternalToken: 'bff-internal-test-token',
     ...overrides,
   };
 }

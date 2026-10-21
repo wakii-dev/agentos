@@ -15,11 +15,11 @@
  * với "để trong session store": không cần store thứ hai cho một giá trị sống
  * 10 phút, và phiên thì chưa tồn tại ở thời điểm redirect đi.
  *
- * ⚠️ Đường này **chưa E2E được** trên cụm local: realm `agentos` chỉ có issuer
- * nội cụm (`http://keycloak.agentos-infra.svc.cluster.local/...`) và KHÔNG có
- * ingress ra ngoài, nên trình duyệt không tới được `authorization_endpoint`.
- * Vì vậy OIDC là **config-gated** (`AGENTOS_BFF_OIDC_*`): không khai thì không
- * đăng ký route, và đường mật khẩu qua core vẫn chạy.
+ * OIDC là **config-gated** (`AGENTOS_BFF_OIDC_*`): không khai thì không đăng ký
+ * route SSO, và đường mật khẩu rơi về core `/auth/login` (dev-auth / cụm không
+ * có Keycloak). Có khai thì **mật khẩu + refresh cũng đi client này**
+ * (`passwordGrant`/`refresh`) — một client Keycloak cho mọi đường web
+ * (fix/v3-login-single-client, quyết định B 2026-10-21).
  */
 
 import * as client from 'openid-client';
@@ -67,9 +67,75 @@ export interface OidcStartOptions {
   readonly idpHint?: string | undefined;
 }
 
+/**
+ * Vì sao một lượt grant (mật khẩu / refresh) thất bại — phân loại theo mã lỗi
+ * OAuth của Keycloak, KHÔNG theo HTTP status (Keycloak trả 401 cho cả
+ * `invalid_client` lẫn nhiều lỗi khác):
+ *
+ *   • `rejected`     — CHỈ `invalid_grant`: sai mật khẩu / refresh token chết.
+ *   • `misconfigured` — mọi mã OAuth khác (`invalid_client`, `unauthorized_client`,
+ *                      `unsupported_grant_type`…): lỗi cấu hình của TA (client sai,
+ *                      chưa bật Direct access grants). Báo "sai mật khẩu" ở đây là
+ *                      silent-wrong (sự cố CI `ain-dev` 2026-10-21).
+ *   • `unavailable`  — không gọi được Keycloak (mạng, discovery), hoặc Keycloak hỏng
+ *                      (HTTP 5xx, mã `server_error` / `temporarily_unavailable`).
+ */
+export type TokenGrantFailure = 'rejected' | 'misconfigured' | 'unavailable';
+
+export class TokenGrantError extends Error {
+  constructor(
+    readonly failure: TokenGrantFailure,
+    /** Mã lỗi OAuth (vd `invalid_client`) — để log, KHÔNG trả ra client. */
+    readonly oauthError: string | undefined,
+    override readonly cause: unknown,
+  ) {
+    super(`token grant thất bại: ${failure}${oauthError === undefined ? '' : ` (${oauthError})`}`);
+    this.name = 'TokenGrantError';
+  }
+}
+
+/** Mã lỗi OAuth trong một lỗi của openid-client (body JSON, hoặc `WWW-Authenticate`). */
+function oauthErrorCode(error: unknown): string | undefined {
+  if (error instanceof client.ResponseBodyError) return error.error;
+  if (error instanceof client.WWWAuthenticateChallengeError) {
+    const code = error.cause[0]?.parameters.error;
+    return typeof code === 'string' ? code : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Mã OAuth nói "máy chủ đang hỏng", không nói gì về cấu hình (RFC 6749 §5.2 /
+ * §4.1.2.1). Cùng với mọi HTTP 5xx ⇒ `unavailable`, không phải `misconfigured`.
+ */
+const SERVER_SIDE_OAUTH_ERRORS: ReadonlySet<string> = new Set(['server_error', 'temporarily_unavailable']);
+
+/** Lỗi bất kỳ của một lượt grant → `TokenGrantError` (một bảng tra cho login + refresh). */
+export function classifyGrantError(error: unknown): TokenGrantError {
+  if (error instanceof TokenGrantError) return error;
+  if (error instanceof OidcUnavailableError) return new TokenGrantError('unavailable', undefined, error);
+  const code = oauthErrorCode(error);
+  if (code === undefined) return new TokenGrantError('unavailable', undefined, error);
+  if (code === 'invalid_grant') return new TokenGrantError('rejected', code, error);
+  // AS tự báo đang hỏng ⇒ thử lại được, không phải lỗi cấu hình: báo "liên hệ quản
+  // trị" ở đây là nói sai nguyên nhân. (HTTP 5xx không bao giờ tới đây: openid-client
+  // chỉ đọc body lỗi OAuth của 4xx, 5xx thành lỗi không mã ⇒ `unavailable` ở trên.)
+  if (SERVER_SIDE_OAUTH_ERRORS.has(code)) {
+    return new TokenGrantError('unavailable', code, error);
+  }
+  return new TokenGrantError('misconfigured', code, error);
+}
+
 export interface OidcService {
   start(next: string, options?: OidcStartOptions): Promise<OidcStart>;
   complete(currentUrl: URL, transaction: OidcTransaction): Promise<OidcTokens>;
+  /**
+   * Resource Owner Password grant bằng CHÍNH client OIDC của BFF (một client cho
+   * cả SSO lẫn mật khẩu — quyết định B 2026-10-21). Ném `TokenGrantError`.
+   */
+  passwordGrant(username: string, password: string): Promise<OidcTokens>;
+  /** Refresh grant, cùng client đã phát token (Keycloak gắn refresh token với client). Ném `TokenGrantError`. */
+  refresh(refreshToken: string): Promise<OidcTokens>;
   /** `null` khi AS không công bố `end_session_endpoint`. */
   buildLogoutUrl(idToken: string | undefined): Promise<string | null>;
 }
@@ -231,6 +297,30 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
         ...(transaction.state === undefined ? {} : { expectedState: transaction.state }),
       });
       return tokensFrom(response);
+    },
+
+    async passwordGrant(username: string, password: string): Promise<OidcTokens> {
+      try {
+        const configured = await discover();
+        // KHÔNG log tham số: chúng chứa mật khẩu.
+        const response = await client.genericGrantRequest(configured, 'password', {
+          username,
+          password,
+          scope: oidc.scope,
+        });
+        return tokensFrom(response);
+      } catch (error) {
+        throw classifyGrantError(error);
+      }
+    },
+
+    async refresh(refreshToken: string): Promise<OidcTokens> {
+      try {
+        const configured = await discover();
+        return tokensFrom(await client.refreshTokenGrant(configured, refreshToken));
+      } catch (error) {
+        throw classifyGrantError(error);
+      }
     },
 
     async buildLogoutUrl(idToken: string | undefined): Promise<string | null> {

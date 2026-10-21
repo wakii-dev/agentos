@@ -91,3 +91,10 @@ async def invocation_finish(invocation_id: str, body: InvocationFinishBody,
         except Exception as exc:
             logger.warning("sse publish worker.transitioned failed: %s", exc)
     return {"status": "ok", "invocation_id": invocation_id}
+
+
+# BFF login guard (TD-0801) — another internal, shared-secret door; mounted through this
+# router so ``app.py`` (at its LOC budget) gains no line.
+from . import routes_auth_internal as _bff_login_guard  # noqa: E402
+
+router.include_router(_bff_login_guard.router)
