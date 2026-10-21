@@ -12,9 +12,12 @@ import { AUTH_STATE, USERS } from "./helpers/kb";
  */
 async function login(page: Page, username: string, password: string, statePath: string) {
   await page.goto("/login");
-  await page.getByLabel("Tài khoản").fill(username);
-  await page.getByLabel("Mật khẩu").fill(password);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  // `exact` ở cả ba locator: khi có IdP được bật (R-2) trang còn danh sách SSO
+  // ("Đăng nhập bằng tài khoản công ty") và các nút "Đăng nhập <IdP>" — so khớp
+  // một phần sẽ trúng cả chúng (strict-mode violation) ngay khi danh sách tải xong.
+  await page.getByLabel("Tài khoản", { exact: true }).fill(username);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
 
   // Điều hướng xong ⇒ phiên cookie đã có (App.RequireAuth cho qua).
   await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });

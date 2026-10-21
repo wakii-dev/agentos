@@ -9,9 +9,10 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { RouterProvider, createMemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/http";
-import { LoginPage, loginErrorMessage } from "@/pages/Login";
+import { LoginPage, loginErrorMessage, NO_TENANT_MESSAGE, ssoErrorMessage } from "@/pages/Login";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -36,7 +37,8 @@ function renderLogin(url = "/login") {
     ],
     { initialEntries: [url] },
   );
-  render(<RouterProvider router={router} />);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
   return router;
 }
 
@@ -44,6 +46,13 @@ function submit(username = "finance.lead", password = "demo") {
   fireEvent.change(screen.getByLabelText("Tài khoản"), { target: { value: username } });
   fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: password } });
   fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
+}
+
+/** Lời gọi tới một URL (trang còn gọi `/bff/auth/providers` lúc mount). */
+function callTo(url: string): [string, RequestInit] {
+  const hit = fetchMock.mock.calls.find((c) => c[0] === url);
+  if (!hit) throw new Error(`không có lời gọi tới ${url}`);
+  return hit as unknown as [string, RequestInit];
 }
 
 beforeEach(() => {
@@ -64,8 +73,8 @@ describe("đăng nhập đi qua BFF", () => {
 
     submit();
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[0] === "/bff/auth/login")).toBe(true));
+    const [url, init] = callTo("/bff/auth/login");
     expect(url).toBe("/bff/auth/login");
     expect(init.method).toBe("POST");
     expect(init.credentials).toBe("include");
@@ -168,5 +177,86 @@ describe("loginErrorMessage", () => {
     const msg = loginErrorMessage(new TypeError("Failed to fetch"));
     expect(msg).toMatch(/mạng/i);
     expect(msg).not.toMatch(/mật khẩu/i);
+  });
+});
+
+// ── SSO công ty (spec v3-sso-login R-2 / R-4) ───────────────────────────────
+
+const PROVIDERS = { providers: [{ alias: "frt-identity", label: "FPTShop" }, { alias: "frt-identity-lc", label: "Long Châu" }] };
+
+function routeFetch(providers: unknown, status = 200) {
+  fetchMock.mockImplementation(async (url: string) =>
+    url === "/bff/auth/providers" ? response(providers, status) : response({ user: { username: "finance.lead" } }, 200));
+}
+
+describe("nút SSO", () => {
+  let assign: ReturnType<typeof vi.fn>;
+  const original = window.location;
+  beforeEach(() => {
+    assign = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...original, assign } });
+  });
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+  });
+
+  it("mỗi IdP từ /bff/auth/providers một nút, nhãn lấy từ API; form mật khẩu vẫn còn (OQ-2)", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin();
+
+    expect(await screen.findByRole("button", { name: "Đăng nhập FPTShop" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Đăng nhập Long Châu" })).toBeTruthy();
+    expect(screen.getByLabelText("Mật khẩu")).toBeTruthy();
+    expect(callTo("/bff/auth/providers")[1].credentials).toBe("include");
+  });
+
+  it("bấm nút ⇒ chuyển cả trang tới BFF start kèm idp + next", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin("/login?next=%2Fruns%2F7");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Đăng nhập Long Châu" }));
+
+    expect(assign).toHaveBeenCalledWith("/bff/auth/oidc/start?idp=frt-identity-lc&next=%2Fruns%2F7");
+  });
+
+  it("next không phải path nội bộ ⇒ bỏ, chỉ gửi idp", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin("/login?next=%2F%2Fevil.example");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Đăng nhập FPTShop" }));
+
+    expect(assign).toHaveBeenCalledWith("/bff/auth/oidc/start?idp=frt-identity");
+  });
+
+  it("tải danh sách lỗi ⇒ không có nút SSO, form mật khẩu vẫn dùng được", async () => {
+    routeFetch({ error: "core_unavailable" }, 503);
+    renderLogin();
+
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => c[0] === "/bff/auth/providers")).toBe(true));
+    expect(screen.queryByRole("button", { name: /Đăng nhập FPTShop/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Đăng nhập" })).toBeTruthy();
+  });
+});
+
+describe("lỗi SSO từ ?error=", () => {
+  it("no_tenant ⇒ báo chưa gán đơn vị", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin("/login?error=no_tenant");
+
+    expect(await screen.findByText(NO_TENANT_MESSAGE)).toBeTruthy();
+    expect(NO_TENANT_MESSAGE).toMatch(/chưa được gán đơn vị/);
+  });
+
+  it("mã khác ⇒ câu chung, không in mã thô", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin("/login?error=oidc_exchange_failed");
+
+    expect(await screen.findByText(/không thành công/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("oidc_exchange_failed");
+  });
+
+  it("ssoErrorMessage: không có mã ⇒ null; no_tenant khác câu chung", () => {
+    expect(ssoErrorMessage(null)).toBeNull();
+    expect(ssoErrorMessage("no_tenant")).not.toBe(ssoErrorMessage("x"));
   });
 });

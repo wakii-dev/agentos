@@ -54,6 +54,21 @@ function uploadFileForm(form: FormData): Promise<Record<string, unknown>> {
  */
 let cachedUser: User | null = null;
 
+/**
+ * `end_session_url` từ body logout của BFF, chỉ khi là URL http(s) tuyệt đối —
+ * không bao giờ `assign` một `javascript:`/chuỗi lạ chỉ vì nó nằm trong body.
+ */
+export function endSessionUrlOf(body: unknown): string | null {
+  const raw = (body as { end_session_url?: unknown } | null)?.end_session_url;
+  if (typeof raw !== "string") return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export const api = {
   // ── Phiên (route của chính BFF — KHÔNG đi qua proxy /api) ──────────────────
   /**
@@ -75,7 +90,13 @@ export const api = {
     cachedUser = r.user;
     return r.user;
   },
-  /** Huỷ phiên ở server + xoá cookie. `void` vì caller chỉ cần điều hướng. */
+  /**
+   * Huỷ phiên ở server + xoá cookie. `void` vì caller chỉ cần điều hướng.
+   *
+   * Phiên SSO (R-4): BFF trả `200 {end_session_url}` ⇒ PHẢI theo URL đó để huỷ
+   * luôn phiên Keycloak; bỏ qua thì lần vào sau Keycloak tự đăng nhập lại và
+   * "đăng xuất" thành vô nghĩa. Phiên mật khẩu ⇒ 204, không có gì để theo.
+   */
   async logout(): Promise<void> {
     cachedUser = null;
     // Thứ tự ở đây là cố ý: bắt token CSRF **trước**, hạ dấu hiệu **sau**, rồi
@@ -85,17 +106,22 @@ export const api = {
     // rules §0 cấm).
     const csrf = csrfToken();
     clearSessionHint();
+    let endSession: string | null = null;
     try {
-      await call("/auth/logout", {
+      const r = await call<unknown>("/auth/logout", {
         method: "POST",
         noAuthRedirect: true,
         scope: "session",
         headers: csrf ? { [CSRF_HEADER]: csrf } : {},
       });
+      endSession = endSessionUrlOf(r);
     } catch {
       // Đã hết phiên / BFF không trả lời: cookie vẫn được BFF xoá ở nhánh
       // idempotent, và người dùng vẫn phải về /login. Không chặn điều hướng.
     }
+    // Rời app sang end-session của IdP (trang ngoài, cần reset toàn app state) —
+    // rules §3.7 cho phép `assign` cho SSO redirect kèm comment.
+    if (endSession !== null && typeof window !== "undefined") window.location.assign(endSession);
   },
   /**
    * Hồ sơ + `capabilities` do server tính. Dùng để bật/tắt surface theo
