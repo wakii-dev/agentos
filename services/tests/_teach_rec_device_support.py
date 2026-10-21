@@ -61,14 +61,18 @@ def typed_schema(**extra: Any) -> dict:
 
 def seed_recording(pg_store, *, recording_id: str, steps: list[dict], config: Any,
                    version: int = 1, session: str = "ts_teach_rec", tenant_id: str = TENANT,
-                   target_url: str | None = "https://portal.example.test/report") -> str:
+                   target_url: str | None = "https://portal.example.test/report",
+                   effect: str | None = "read") -> str:
+    """``effect`` defaults to ``read`` (a download the teacher classified read, TD-0674 —
+    as ``_de_support.seed_recording``); a form recording passes ``None`` (unclassified
+    ⇒ write) or ``write``."""
     with pg_store._conn() as c:
         pg_store._exec(
             c, "INSERT INTO skill_recordings (id, tenant_id, version, current_version, "
             "recorded_steps, recorded_by, status, team_session_id, source_key, target_url, "
-            "dynamic_param_config) VALUES (?,?,?,?,?,?,'draft',?,?,?,?)",
+            "dynamic_param_config, effect) VALUES (?,?,?,?,?,?,'draft',?,?,?,?,?)",
             (recording_id, tenant_id, version, version, pg_store._json(steps), OWNER,
-             session, recording_id, target_url, json.dumps(config)))
+             session, recording_id, target_url, json.dumps(config), effect))
     return recording_id
 
 

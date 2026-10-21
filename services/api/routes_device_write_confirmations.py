@@ -117,7 +117,7 @@ async def decide_device_write_confirmation(
         row = write_store.decide(
             store, connection, tenant_id=tenant_id, principal_sub=p.username,
             confirmation_id=confirmation_id, decision=body.decision,
-            standing=body.standing, reason=body.reason)
+            standing=body.standing, reason=body.reason, principal_roles=list(p.roles))
     return _confirmation_view(
         row, standing_allowed=write_store.standing_enabled(store, tenant_id))
 

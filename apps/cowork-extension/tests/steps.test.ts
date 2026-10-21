@@ -63,6 +63,11 @@ describe("the recorded-step format is the server's, not a second copy", () => {
     expect(parseSteps([{ seq: 0, action: "click", submits: true }])[0].submits).toBe(true);
   });
 
+  it("knows the navigates flag the schema declares (TD-0675, C-2)", () => {
+    expect(source).toContain(`"navigates": {"type": "boolean", "default": False}`);
+    expect(parseSteps([{ seq: 0, action: "select", navigates: true }])[0].navigates).toBe(true);
+  });
+
   it("knows read_text and the result_field pattern the schema declares (R-8)", () => {
     expect(RECORDED_ACTIONS).toContain("read_text");
     expect(source).toContain(`"result_field": {"type": "string", "pattern": "${RESULT_FIELD_PATTERN.source}"}`);

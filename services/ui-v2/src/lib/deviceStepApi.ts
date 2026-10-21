@@ -11,6 +11,8 @@
  *     khác (cùng cổng, khác tham số cố định).
  *   • `PATCH /teach/{id}/skills/{skill}/operations/{op}/fetch-source` — sửa tham số cố
  *     định (`dynamic_params`) của bước qua CÙNG đường sửa đặc tả có kiểm (fail-closed).
+ *   • `PUT  /devices/recordings/{recording_id}/effect` — đổi loại thao tác của bản ghi
+ *     (TD-0674, hợp đồng C-1): `read` chạy không hỏi, `write` hỏi xác nhận trước khi gửi.
  *
  * Yêu cầu ghi gửi sang Cowork là một **deep link** trên scheme đã đăng ký của app
  * (`rai-cowork://`, ADR-0066 — hiện chỉ có `pair`). `record` là hợp đồng MỚI cho app
@@ -21,6 +23,13 @@
  * Mọi request qua `lib/http.ts::call` (rules §3.7).
  */
 import { call } from "@/lib/http";
+
+/**
+ * Loại thao tác của một bản ghi (TD-0674): `read` = tải về / tra cứu, chạy không hỏi;
+ * `write` = gửi / nộp dữ liệu, máy dừng hỏi xác nhận trước khi gửi. Server trả `null`
+ * cho bản ghi chưa phân loại — mọi nơi coi là `write` (fail-closed).
+ */
+export type RecordingEffect = "read" | "write";
 
 /** Một bước đã gắn bản ghi — `GET /devices/recordings/sessions/{id}` → `steps[]`. */
 export interface TeachStepRecording {
@@ -36,6 +45,8 @@ export interface TeachStepRecording {
   step_count: number;
   recorded_at?: string | null;
   bound_at?: string | null;
+  /** Loại thao tác; `null`/thiếu = chưa phân loại ⇒ coi là `write`. */
+  effect?: RecordingEffect | null;
 }
 
 /**
@@ -103,6 +114,17 @@ export const deviceStepApi = {
     return call(`/devices/recordings/${encodeURIComponent(recordingId)}/attach`, {
       method: "POST",
       body,
+    });
+  },
+
+  /** Đổi loại thao tác của bản ghi. 409 khi đặt `read` cho bản ghi đã đóng băng. */
+  setRecordingEffect(
+    recordingId: string,
+    effect: RecordingEffect,
+  ): Promise<{ recording_id: string; effect: RecordingEffect }> {
+    return call(`/devices/recordings/${encodeURIComponent(recordingId)}/effect`, {
+      method: "PUT",
+      body: { effect },
     });
   },
 

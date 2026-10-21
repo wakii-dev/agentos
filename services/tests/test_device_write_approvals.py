@@ -33,8 +33,9 @@ from services.runtime.devices import write_approvals_store as ws
 from services.runtime.devices.replay_payload import ReplayPayloadError
 from services.runtime.tenant_config_store import set_value
 from services.tests._de_support import OTHER, OWNER, TENANT, seed_device
+from services.api._devices_internal import standing_creator_permitted
 from services.tests._write_approvals_support import (
-    FORM_REC, FORM_STEPS, PARAMS, STEP_ID, STEP_TITLE, WORKFLOW_NAME, audit_events,
+    FORM_REC, FORM_STEPS, PARAMS, STEP_ID, STEP_TITLE, WORKFLOW_NAME, audit_events, seed_roles,
     confirmation_rows, dispatch_form, form_env, form_job_on_machine, request_frame,
 )
 
@@ -43,14 +44,16 @@ __all__ = ["form_env"]  # the fixture is used by name below
 
 def _ask(pg_store, device_id: str, frame: dict) -> dict:
     with pg_store._conn() as c:
-        return ws.handle_request(pg_store, c, device_id=device_id, request=frame)
+        return ws.handle_request(pg_store, c, device_id=device_id, request=frame,
+                                 creator_permitted=standing_creator_permitted)
 
 
 def _decide(pg_store, confirmation_id: str, *, who: str = OWNER, decision: str = "confirm",
             standing: bool = False) -> dict:
     with pg_store._conn() as c:
         return ws.decide(pg_store, c, tenant_id=TENANT, principal_sub=who,
-                         confirmation_id=confirmation_id, decision=decision, standing=standing)
+                         confirmation_id=confirmation_id, decision=decision, standing=standing,
+                         principal_roles=seed_roles(who))
 
 
 def _next(pg_store, device_id: str) -> dict:
@@ -82,13 +85,15 @@ def test_an_input_after_the_submit_button_never_lets_the_submit_run_first():
     assert wa.commit_point(unmarked) == 3
 
 
-def test_the_marker_wins_over_an_earlier_state_changing_step():
-    """The recorder's explicit marker is the submit: a multi-page form's "Tiếp" (seq 3)
-    runs, the pause is before the marked "Gửi" (seq 5)."""
+def test_an_unmarked_click_before_the_marked_submit_pauses_first():
+    """B 2026-10-21 (TD-0675) — the EARLIEST of the marked submit and the first
+    state-changing step once filling starts. A multi-page form's "Tiếp" (seq 3, an SPA
+    "Lưu" of type=button looks the same) may already write, so the machine asks there,
+    not at the marked "Gửi" (seq 5). Red when the marker is preferred again."""
     steps = [{"seq": 1, "action": "input"}, {"seq": 2, "action": "select"},
              {"seq": 3, "action": "click"}, {"seq": 4, "action": "input"},
              {"seq": 5, "action": "click", "submits": True}, {"seq": 6, "action": "click"}]
-    assert wa.commit_point(steps) == 5
+    assert wa.commit_point(steps) == 3
 
 
 def test_an_unmarked_recording_pauses_at_the_first_state_changing_step():
@@ -175,7 +180,7 @@ def test_a_duplicate_or_out_of_order_seq_is_refused(seqs):
 
 
 @pytest.mark.parametrize("steps", [
-    [{"seq": 0, "action": "navigate"}, {"seq": 1, "action": "click"}],          # no field
+    [{"seq": 0, "action": "navigate"}, {"seq": 1, "action": "navigate"}],       # opens only
     [{"seq": 0, "action": "click"}, {"seq": 1, "action": "input"}],             # no submit
     [{"seq": 0, "action": "input"}, {"action": "click"}],                        # no seq
 ])

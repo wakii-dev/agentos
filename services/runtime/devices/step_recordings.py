@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .recording_effect import EFFECTS  # the column's ONE vocabulary (re-exported)
+
 
 class StepRecordingError(ValueError):
     """A request that cannot be honoured. ``reason`` is a bounded code
@@ -81,7 +83,7 @@ def list_for_session(store: Any, connection: Any, *, tenant_id: str,
     rows = store._fetchall(  # noqa: SLF001
         connection,
         "SELECT b.step_key, b.recording_id, b.recorded_here, b.bound_at, r.name, "
-        "r.version, r.status, r.target_url, r.recorded_at, "
+        "r.version, r.status, r.target_url, r.recorded_at, r.effect, "
         "jsonb_array_length(r.recorded_steps) AS step_count "
         "FROM teach_step_recordings b JOIN skill_recordings r "
         "ON r.id = b.recording_id AND r.tenant_id = b.tenant_id "
@@ -116,7 +118,6 @@ def rebind_recording(store: Any, connection: Any, *, tenant_id: str, from_record
 
 # ── step list (R-3 / R-4): what a save may change, validated before any write ──
 
-EFFECTS: tuple[str, ...] = ("read", "write")
 
 
 def derive_effect(steps: list[dict]) -> str | None:
@@ -128,6 +129,13 @@ def derive_effect(steps: list[dict]) -> str | None:
     if "write" in effects:
         return "write"
     return "read" if effects and all(e == "read" for e in effects) else None
+
+
+def recording_effect_of(stored: Any, steps: list[dict]) -> str | None:
+    """The class an existing recording has: its stored ``skill_recordings.effect`` (the
+    recorder's / Teach form's, TD-0674) when set, else :func:`derive_effect` of its
+    steps. ``None`` = unclassified ⇒ write (``recording_effect.effect_of``)."""
+    return stored if stored in EFFECTS else derive_effect(steps)
 
 
 def submit_point(steps: list[dict], recording_id: str = "") -> int | None:
@@ -169,7 +177,7 @@ def _remap_refs(config: Any, old_steps: list[dict], seq_map: dict[int, int]) -> 
 
 
 def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
-                      recording_id: str = "") -> dict:
+                      recording_id: str = "", old_effect: str | None = None) -> dict:
     """Validate an edited step list (delete / reorder / per-step ``effect`` + ``submits``)
     against the version it edits; returns ``{steps, config, seq_map, submit_seq, effect,
     session_phase_end}`` or raises ``StepRecordingError("recording_invalid")``.
@@ -179,7 +187,10 @@ def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
       ``bind``/``check`` follows its step;
     * the recording's R-13 commit point (unless it is classified ``read``) must survive:
       deleting the step the machine pauses before is refused, never re-guessed;
-    * a recording classified ``write`` must still have a commit point."""
+    * a recording classified ``write`` must still have a commit point.
+
+    ``old_effect`` is the edited row's stored ``skill_recordings.effect`` (the recorder's
+    or the Teach form's class, TD-0674); when set it wins over the old steps' own marks."""
     import jsonschema
 
     from ..session_recording_policy import login_boundary_seq
@@ -200,7 +211,7 @@ def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
     bad = [s["seq"] for s in new_steps if s.get("effect") not in (None, *EFFECTS)]
     if bad:
         raise _invalid(f"Bước {bad[0]}: hiệu ứng phải là read hoặc write.", reason="enum")
-    old_commit = (None if derive_effect(old_steps) == "read"
+    old_commit = (None if recording_effect_of(old_effect, old_steps) == "read"
                   else submit_point(old_steps, recording_id))
     if old_commit is not None and old_commit not in kept:
         raise _invalid(f"Bước {old_commit} là bước gửi (điểm xác nhận R-13) nên không xoá "
@@ -228,5 +239,6 @@ __all__ = [
     "list_for_session",
     "prepare_step_list",
     "rebind_recording",
+    "recording_effect_of",
     "recording_in_tenant",
 ]

@@ -148,3 +148,66 @@ Mutation check (S1-I, 15 mutations, each reverted after): every fix above turned
 ## 9. Versions
 
 No new dependency. Python: jsonschema 4.26.0, PyYAML (tests), prometheus_client 0.26.0, temporalio 1.30.0 (unchanged). Rust: unchanged lockfiles (typify 0.8.0 is the contract generator — the `if/then` limitation is in it). TS: vitest 4.1.11 (BFF), unchanged. Context7: n/a (no new library API).
+
+## 10. MCP merge (4e55923)
+
+`git merge feat/v3-mcp-enablement` (4e55923 — R-13 read/write classification, earliest commit
+point, standing perms) onto a27ff86. Resolved by M1 (teach_m1); merge left staged, **not committed**.
+
+**Conflicts and resolution**
+
+| File | Resolution |
+|---|---|
+| `services/runtime/activities/edge_dispatch.py` | Kept our split (`resolve_run`, `assert_capability_reachable`, `job_payload`, `job_profile`, `_replay_material` live in `edge_dispatch_kinds` / helper). MCP's logic ported into `_replay_material`: `effect = material.pop("effect")`; `effect == recording_effect.EFFECT_WRITE` ⇒ level ≥ `CONFIRMABLE_LEVEL` + `confirm_block` (was `expects_result`). MCP's `caps_module` / `session_runner_gate` imports dropped (they live in `edge_dispatch_kinds` on our side). 315 LOC. Only `replay_web` reaches `_replay_material`; `replay_test` is a RUNLESS kind refused by `edge_dispatch` and is queued by `devices.replay_test` — it never takes the confirm path. |
+| `apps/cowork-extension/src/sw.ts` | both imports: `runProbe` (ours) + `classifyRecording` (MCP). |
+| `contracts/generated/**` | sources auto-merged; regenerated with `make contracts-gen`; `make contracts-check` OK. |
+| `docs/project/tracker.md` / `.html` | both log rows kept (ours above MCP's, same date); header identical on both sides; html regenerated. |
+| `docs/techdebt/TECHDEBT.md` | MCP TD-0689…0694 then ours TD-0900…0930, no duplicates (the older TD-0328 disorder exists on both parents). |
+
+**Semantic follow-ups made (auto-merged areas)**
+
+1. `devices/replay_test.create` — `replay_web_material` now returns `effect`; it is popped (the
+   edge-job payload is closed). **Decision:** a test replay stops before `commit_point` when the
+   recording's `effect` column is `write` or NULL (MCP fail-closed, the same rule a production
+   `replay_web` confirms on) instead of S1-D's own guess (`submits` / `read_text`). Consequence:
+   an unclassified download recording with filter fields stops before its download click — the
+   teacher must classify it "Chỉ đọc" first (MCP `TeachDeviceEffectField`) to get a full test
+   replay. `_is_write` removed.
+2. `recording_lifecycle.save_step_list` writes `skill_recordings.effect = prepared["effect"]`
+   (`step_recordings.derive_effect(steps)`); never inherits the parent's (NULL ⇒ write, as MCP
+   `copy_on_write`). The R-13 fingerprint (`write_approvals.workflow_fingerprint`) already hashes
+   `effect`, so a read/write change via a step-list save invalidates standing approvals (R-4).
+3. New `step_recordings.recording_effect_of(stored, steps)` — the stored column wins when set,
+   else `derive_effect`; used by `GET /recordings/{id}/steps` and by `prepare_step_list(old_effect=)`
+   (a recording the recorder/Teach form classified `read` has no commit point to protect).
+   `step_recordings.EFFECTS` is now the `recording_effect.EFFECTS` import (one vocabulary).
+4. Commit point: `write_approvals.commit_point` is a re-export of MCP's
+   `write_commit_point.commit_point` — S1-B / `replay_test` already go through it; one canonical path.
+5. Test fixtures: `_teach_rec_device_support.seed_recording(effect="read")` default (mirrors MCP
+   `_de_support.seed_recording`); form recordings in `test_teach_rec_replay` /
+   `test_teach_rec_steplist_api` seed `effect=None`.
+
+**New tests (red when the fix is removed — verified by reverting each fix)**
+`test_teach_rec_steplist_api.py::test_a_save_stores_the_steps_class_as_the_recording_effect` (×3:
+write / read / NULL), `::test_the_stored_effect_wins_over_the_steps_own_marks`,
+`test_teach_rec_replay.py::test_an_unclassified_recording_is_a_write_and_stops_at_its_commit_point`
+(+ `effect`/`confirm` absent from a test-replay payload).
+
+**Gates (PG 5434, `-n 0`, 4 chunks)** — 38 files (`test_teach_rec*`, `test_teach_recorded_migrations`,
+`test_mcp_gate`, `test_device_write_approvals*`, all tests touched by 4e55923, `test_de_*`,
+`test_edge*`, `test_spec_workflow`, `test_step_vocab`, `test_device_action_step`):
+**672 passed, 1 failed** — the failure is the known pre-existing
+`test_spec_workflow::TestCrossStepWiring::test_divergent_input_wired_to_sole_dependency_output` (§5.1 item 6).
+cargo: edge-gateway 91 passed, cowork src-tauri 402 passed. npm: cowork-extension 221 passed +
+typecheck OK; cowork 131 passed + typecheck OK; ui-v2 tsc OK + vitest `src/components/teach src/lib`
+270 passed. `make contracts-check` OK. ruff on changed .py clean. `lint-guardrails.sh --staged`
+ALL CLEAN. `secret-scan.sh --staged` CLEAN.
+
+**Debt (orchestrator: ledger)**
+- P2 ux/teach: under MCP fail-closed, a recorder-classified `write` download-with-filters recording
+  pauses for confirmation on every map row and its test replay stops before the download until the
+  teacher flips it to "Chỉ đọc". Stage 2 Portal (T-9) must surface "Loại thao tác" before "Chạy thử".
+- P3 api/teach: a step-list save of a `read` recording whose steps carry no per-step `effect`
+  re-classifies it NULL (write) — consistent with MCP `recording_update`, but the step editor should
+  pre-fill per-step `effect` from the stored class (or the contract should carry a recording-level
+  `effect`) so deleting a noise step does not silently tighten it.

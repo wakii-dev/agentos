@@ -377,3 +377,30 @@ describe("native port reconnect", () => {
     expect(chrome.connects).toBe(4);
   });
 });
+
+// ── TD-0674: the recording's classification goes to the host ────────────────
+
+describe("the effect handed to the host (C-3)", () => {
+  it("a stopped recording says read or write, also when Chrome cut it", async () => {
+    const tab = await start({ new_tab: true, start_url: "https://portal.test/a" });
+    report(tab, { action: "click", selectors: [{ strategy: "css", value: "#export" }] });
+    chrome.emit(tab, "Page.downloadWillBegin", { suggestedFilename: "bang-ke.xlsx" });
+    expect(answer(await host("record.stop"))).toMatchObject({ status: "success", effect: "read" });
+
+    const cut = await start({ new_tab: true, start_url: "https://portal.test/b" });
+    report(cut, { action: "input", value: "x", selectors: [{ strategy: "css", value: "#q" }] });
+    await onSessionLost(cut, "canceled_by_user");
+    expect(answer(await host("record.stop"))).toMatchObject({ notice: "canceled_by_user", effect: "write" });
+  });
+
+  it("classifies after the login marker is inserted, so the sign-in's submit does not count", async () => {
+    const tab = await start({ new_tab: true, start_url: "https://portal.test/login" });
+    report(tab, { action: "input", sensitive: true, value: null, selectors: [{ strategy: "css", value: "#pw" }] });
+    report(tab, { action: "click", submits: true, selectors: [{ strategy: "css", value: "#login" }] });
+    navigated(tab, "https://portal.test/home");
+    chrome.emit(tab, "Page.downloadWillBegin", { suggestedFilename: "bang-ke.xlsx" });
+    const id = await host("record.stop");
+    expect(stepsOf(id).map((s) => s.action)).toContain("__login_phase_end");
+    expect(answer(id)).toMatchObject({ status: "success", effect: "read" });
+  });
+});

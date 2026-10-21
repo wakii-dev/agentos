@@ -10,14 +10,14 @@ summary hash binds the decision to exactly what the machine filled), **Observabi
 This module is the ONE place the confirmation is BUILT (one algorithm, never
 re-implemented in Rust or TS — the host only compares):
 
-* :func:`commit_point` — ``before_seq``: the recorder's ``submits`` marker after
-  filling begins, else the first state-changing step after it (AD-R13-1). None ⇒
-  ``recording_invalid`` at dispatch, never a guess.
+* :func:`commit_point` (``write_commit_point``, re-exported) — ``before_seq``: the
+  EARLIEST state-changing step once filling begins, the recorder's ``submits``
+  marker included (TD-0675). None ⇒ ``recording_invalid`` at dispatch, never a guess.
 * :func:`build_summary` / :func:`summary_hash` — the ``EdgeJobFormSummary`` the
   person sees, built from the SAME substituted steps the job carries, and its
   ``sha256(canonical_json)``.
-* :func:`confirm_block` — ``payload.confirm`` for a ``replay_web`` job that reads a
-  result back (``edge_dispatch``, ``expect=result``).
+* :func:`confirm_block` — ``payload.confirm`` for a ``replay_web`` job whose
+  recording is classified ``write`` (or unclassified — TD-0674, ``edge_dispatch``).
 * :func:`workflow_fingerprint` — what a standing approval is bound to: the
   published definition + the step + its recording; any change ⇒ ask again.
 * :func:`sign_ref` / :func:`verify_ref` — the ``EdgeWriteApprovalRef``, signed
@@ -35,6 +35,10 @@ from typing import Any
 
 from . import policy_pack
 from .replay_payload import ReplayPayloadError, _json
+from .write_commit_point import (  # re-exported: one import for callers
+    FIELD_ACTIONS, LOGIN_PHASE_END, NAVIGATES_FLAG, STATE_CHANGING_ACTIONS, SUBMIT_MARKER,
+    commit_point, is_state_changing, replayed_steps,
+)
 
 #: Seconds a paused machine waits for a decision before it cancels the submit
 #: (``payload.confirm.timeout_s`` → ``write_confirm_timeout``). Spec Autonomous
@@ -51,21 +55,6 @@ REF_VERSION = 1
 MODE_MANUAL = "manual"
 MODE_STANDING = "standing"
 
-#: Recorded actions that put a value into the form.
-FIELD_ACTIONS: frozenset[str] = frozenset({"input", "select"})
-#: The recorder's explicit marker on the step that submits (AD-R13-1,
-#: ``RECORDED_STEP_SCHEMA.submits``; set by ``record.ts`` on a submit-type control).
-SUBMIT_MARKER = "submits"
-#: Steps that can change state on the portal — the conservative rule pauses before
-#: the first of these once filling has begun (a click, an Enter recorded as the
-#: default button's click, a navigation, a download, a page opened/closed).
-STATE_CHANGING_ACTIONS: frozenset[str] = frozenset(
-    {"click", "navigate", "download", "new_page", "close_page"})
-#: The sign-in boundary the recorder inserts (``record.ts::withLoginPhaseMarker``).
-#: The extension never replays a step up to and including the FIRST marker
-#: (``steps.ts::replayStartIndex``), so those steps are neither filled nor submitted
-#: on the machine and must not be part of what the person confirms.
-LOGIN_PHASE_END = "__login_phase_end"
 #: The highest level a confirmation can lift a job to (host twin:
 #: ``write_confirm.rs::CONFIRMABLE_LEVEL``). L4+ stays ``level_exceeded``.
 CONFIRMABLE_LEVEL = 3
@@ -88,77 +77,6 @@ def _sha256_hex(text: str) -> str:
 def _iso(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).replace(microsecond=0).isoformat().replace(
         "+00:00", "Z")
-
-
-def _seq_of(step: dict, recording_hint: str) -> int:
-    seq = step.get("seq")
-    if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
-        raise ReplayPayloadError(
-            "recording_invalid",
-            f"Bản ghi thao tác{recording_hint} có bước thiếu số thứ tự (seq) — máy không "
-            "thể dừng đúng trước bước gửi biểu mẫu.")
-    return seq
-
-
-def replayed_steps(steps: list[dict]) -> list[dict]:
-    """The steps the extension actually replays: everything after the FIRST
-    ``__login_phase_end`` (``replayStartIndex`` — same rule, same marker), else all.
-    A sign-in field is typed by the person, not by the replay, so a summary that
-    listed it would never match what the machine filled (``write_confirm_mismatch``
-    on every run of a recording made behind a login)."""
-    marker = next((i for i, s in enumerate(steps) if s.get("action") == LOGIN_PHASE_END),
-                  None)
-    return list(steps) if marker is None else list(steps[marker + 1:])
-
-
-def _assert_ordered_seqs(steps: list[dict], hint: str) -> None:
-    """The machine pauses by ``seq`` and the summary selects fields by ``seq``: a
-    duplicate or out-of-order ``seq`` would let a step slip past the pause (or be
-    summarised twice and refused on the host, which then fell back to a plain
-    replay). Fail closed at dispatch."""
-    seqs = [_seq_of(step, hint) for step in steps]
-    if any(b <= a for a, b in zip(seqs, seqs[1:])):
-        raise ReplayPayloadError(
-            "recording_invalid",
-            f"Bản ghi thao tác{hint} có số thứ tự (seq) trùng hoặc lộn xộn — máy không "
-            "thể dừng đúng trước bước gửi biểu mẫu.")
-
-
-def commit_point(steps: list[dict], *, recording_id: str = "") -> int:
-    """``seq`` of the step the machine must NOT run before a signed reference
-    (AD-R13-1 — never inferred from "the last field", fail closed):
-
-    1. the FIRST step AFTER filling begins that the recorder marked ``submits`` (a
-       click on a submit-type control, or the default button an Enter activated; a
-       marker before the first field — a search submitted to find the record — is
-       not this form's submit) — explicit, so a form with
-       a field AFTER its submit button (a search box used to read the result back)
-       still pauses before the submit;
-    2. no marker (an older recording, the server recorder): the FIRST step after
-       filling begins (the first ``input``/``select``) that can change state
-       (:data:`STATE_CHANGING_ACTIONS`). A step after a submit can therefore never
-       run unconfirmed; a multi-page form simply asks at its first "Tiếp".
-
-    Raises ``ReplayPayloadError("recording_invalid")`` when the recording fills no
-    field or nothing can change state after filling: a submit we cannot locate is
-    refused at dispatch, never guessed at on the machine."""
-    hint = f" {recording_id!r}" if recording_id else ""
-    _assert_ordered_seqs(steps, hint)
-    first_field = next((i for i, s in enumerate(steps) if s.get("action") in FIELD_ACTIONS),
-                       None)
-    after_fill = [] if first_field is None else steps[first_field + 1:]
-    # A marker BEFORE filling begins (a search box submitted to find the record) is
-    # not this form's submit: pausing there would confirm an empty form and let the
-    # fill and the real submit run unasked.
-    commit = next((s for s in after_fill if s.get(SUBMIT_MARKER) is True), None) or next(
-        (s for s in after_fill if s.get("action") in STATE_CHANGING_ACTIONS), None)
-    if commit is None:
-        raise ReplayPayloadError(
-            "recording_invalid",
-            f"Bản ghi thao tác{hint} không có bước gửi sau khi điền biểu mẫu — không "
-            "xác định được lúc gửi để hỏi xác nhận. Hãy ghi lại bước bấm "
-            "\"Gửi\"/\"Tạo\".")
-    return _seq_of(commit, hint)
 
 
 def field_label(step: dict, seq: int) -> str:
@@ -313,8 +231,10 @@ def workflow_fingerprint(
     recording_id: str,
 ) -> str:
     """sha256 of ``canonical_json{definition, step_id, recording_id, recorded_steps,
-    dynamic_param_config}`` — a new published version ("sửa bước") or a re-recorded
-    form ("sửa biểu mẫu", which needs no re-publish) both change it.
+    dynamic_param_config, effect}`` — a new published version ("sửa bước"), a
+    re-recorded form ("sửa biểu mẫu", which needs no re-publish) or a changed
+    read/write classification (TD-0674 — the stored value, so classifying an old
+    NULL recording ``write`` also asks again) all change it.
 
     ``definition`` is ``workflow_versions.definition_hash``, else the version id
     (versions are immutable), else the hash of ``workflows.definition_json``. A
@@ -326,7 +246,7 @@ def workflow_fingerprint(
                   _json(ctx.get("workflow_definition"), {}) or {})))
     record = store._fetchone(  # noqa: SLF001
         connection,
-        "SELECT recorded_steps, dynamic_param_config FROM skill_recordings "
+        "SELECT recorded_steps, dynamic_param_config, effect FROM skill_recordings "
         "WHERE id = ? AND tenant_id = ?", (recording_id, tenant_id))
     row = dict(record) if record is not None else {}
     document = {
@@ -335,6 +255,8 @@ def workflow_fingerprint(
             {"v": _json(row.get("recorded_steps"), None)})),
         "dynamic_param_config": _sha256_hex(policy_pack.canonical_json(
             {"v": _json(row.get("dynamic_param_config"), None)})),
+        # The STORED value (NULL kept distinct): any re-classification asks again.
+        "effect": row.get("effect"),
     }
     return _sha256_hex(policy_pack.canonical_json(document))
 
@@ -470,6 +392,7 @@ __all__ = [
     "LOGIN_PHASE_END",
     "CONFIRM_TIMEOUT_S",
     "FIELD_ACTIONS",
+    "NAVIGATES_FLAG",
     "STATE_CHANGING_ACTIONS",
     "SUBMIT_MARKER",
     "MODE_MANUAL",
@@ -480,6 +403,7 @@ __all__ = [
     "commit_point",
     "confirm_block",
     "field_label",
+    "is_state_changing",
     "list_confirmations",
     "list_standing",
     "replayed_steps",

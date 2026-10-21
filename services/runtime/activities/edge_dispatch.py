@@ -80,7 +80,7 @@ from temporalio.exceptions import ApplicationError
 
 from .. import devices
 from ..devices import artifacts, jobs as jobs_module  # noqa: F401 — `artifacts` patched by tests
-from ..devices import replay_payload, write_approvals
+from ..devices import recording_effect, replay_payload, write_approvals
 from . import register
 from ._edge_outcome import (
     HOST_HARD_DENIALS, WAIT_AWAITING_DEVICE, WAIT_AWAITING_GRANT, WAIT_AWAITING_LOGIN,
@@ -148,19 +148,25 @@ def job_level(inputs: dict, kind: str) -> int:
 def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, payload: dict, *,
                      tenant_id: str, user_sub: str, run_id: str, step_id: str,
                      timeout_s: int) -> None:
-    """R-5: a replay's steps come from the recording, never the definition. R-13: a form
-    submit pauses and asks before it sends — at least CONFIRMABLE_LEVEL."""
+    """R-5: a replay's steps come from the recording, never the definition. R-13 /
+    TD-0674: a recording classified `write` (or never classified — fail-closed) ALWAYS
+    pauses and asks before its commit point, whether or not it reads a result back; a
+    `read` one never does. A write is at least CONFIRMABLE_LEVEL, never the replay_web
+    read default (L2). Only `replay_web` comes here — a `replay_test` job is queued by
+    `devices.replay_test` and never takes the confirm path."""
     # Lazy: a module-level `..ai` import drags llm_service into the workflow sandbox.
     from ..ai.device_step import EXPECT_RESULT
 
     expects_result = inputs.get("expect") == EXPECT_RESULT
     try:
-        payload.update(replay_payload.replay_web_material(
+        material = replay_payload.replay_web_material(
             store, connection, tenant_id=tenant_id, recording_id=inputs.get("recording_id"),
             fixed_params=inputs.get("dynamic_params"),
             run_inputs=ctx.get("inputs") or inputs.get("_inputs"),
-            expect_result=expects_result))
-        if expects_result:
+            expect_result=expects_result)
+        effect = material.pop("effect")  # decides the pause; not part of the machine payload
+        payload.update(material)
+        if effect == recording_effect.EFFECT_WRITE:
             payload["level"] = max(int(payload["level"]), write_approvals.CONFIRMABLE_LEVEL)
             payload["confirm"] = write_approvals.confirm_block(
                 store, connection, run_id=run_id, step_id=step_id, material=payload,

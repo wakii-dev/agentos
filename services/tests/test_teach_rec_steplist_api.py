@@ -45,9 +45,11 @@ def client(pg_store, monkeypatch):
     monkeypatch.setattr("services.api.routes_device_recordings.get_teams_session_store",
                         lambda: _Sessions())
     with pg_store._conn() as c:
-        seed_recording(pg_store, c, recording_id="rec_sl_mine", steps=STEPS, session="ts_mine")
+        # effect NULL: a recording that submits is unclassified ⇒ write (TD-0674).
+        seed_recording(pg_store, c, recording_id="rec_sl_mine", steps=STEPS, session="ts_mine",
+                       effect=None)
         seed_recording(pg_store, c, recording_id="rec_sl_other", steps=STEPS,
-                       session="ts_other")
+                       session="ts_other", effect=None)
         pg_store._exec(
             c, "INSERT INTO teach_step_recordings (tenant_id, teach_session_id, step_key, "
                "recording_id, recorded_here, bound_by, bound_at) VALUES (?,?,?,?,?,?,NOW())",
@@ -151,6 +153,48 @@ def test_a_steps_read_write_effect_is_part_of_the_r13_fingerprint(pg_store):
         pg_store._exec(c, "UPDATE skill_recordings SET recorded_steps = ? WHERE id = ?",
                        (pg_store._json(marked), "rec_fp"))
         assert fingerprint() != before
+
+
+@pytest.mark.parametrize(("marks", "expected"), [
+    ({5: "write"}, "write"),
+    ("all_read", "read"),
+    ({}, None),  # unclassified steps ⇒ NULL ⇒ write (fail-closed), never the parent's
+])
+def test_a_save_stores_the_steps_class_as_the_recording_effect(client, pg_store, marks,
+                                                                expected):
+    """MCP merge (R-4 + TD-0674): ``save_step_list`` writes ``skill_recordings.effect``
+    = ``derive_effect(steps)`` — the column ``edge_dispatch`` pauses on and the R-13
+    fingerprint hashes — so a step-list save that changes read/write changes both."""
+    api, headers = client
+    with pg_store._conn() as c:
+        pg_store._exec(c, "UPDATE skill_recordings SET effect = 'read' WHERE id = ?",
+                       ("rec_sl_mine",))
+        c.commit()
+    kept = [dict(s) for s in STEPS]
+    for step in kept:
+        mark = "read" if marks == "all_read" else marks.get(step["seq"])
+        if mark:
+            step["effect"] = mark
+    saved = api.put("/recordings/rec_sl_mine/steps", headers=headers[OWNER],
+                    json={"steps": kept})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["effect"] == expected
+    assert _row(pg_store, saved.json()["recording_id"])["effect"] == expected
+
+
+def test_the_stored_effect_wins_over_the_steps_own_marks(client, pg_store):
+    """A recording the recorder / Teach form classified ``read`` (column) has no commit
+    point to protect: GET reports ``read`` and deleting the marked step is allowed."""
+    api, headers = client
+    with pg_store._conn() as c:
+        pg_store._exec(c, "UPDATE skill_recordings SET effect = 'read' WHERE id = ?",
+                       ("rec_sl_mine",))
+        c.commit()
+    got = api.get("/recordings/rec_sl_mine/steps", headers=headers[OWNER]).json()
+    assert got["effect"] == "read" and got["submit_seq"] is None
+    saved = api.put("/recordings/rec_sl_mine/steps", headers=headers[OWNER],
+                    json={"steps": [s for s in STEPS if s["seq"] != 5]})
+    assert saved.status_code == 200, saved.text
 
 
 def test_the_step_list_routes_match_their_published_contract(client):

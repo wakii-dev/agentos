@@ -12,9 +12,11 @@ One send path (rules §13.1.3): the steps, params and origin come from
 ``replay_web`` uses, steps loaded from the DB — so what is tested is what will run.
 The upload grants come from ``artifacts`` like any machine file.
 
-Never writes: a recording that submits a form (``submits`` marker / ``read_text``
-read-back) is replayed only up to ``write_approvals.commit_point`` —
-``payload.stop_before_seq`` — and the host never runs that step (R-6, R-13).
+Never writes: a recording whose ``effect`` is ``write`` — or was never classified
+(NULL ⇒ write, MCP R-13 / TD-0674, ``recording_effect.effect_of``; the SAME rule a
+production ``replay_web`` pauses on) — is replayed only up to
+``write_approvals.commit_point`` (``payload.stop_before_seq``) and the host never runs
+that step (R-6, R-13). A test replay never asks for a confirmation: it stops instead.
 
 Job frame + the ``replay-report.json`` the host uploads:
 ``docs/_handoff/teach-recorded-workflow-e2e-stage-1-S1D.md`` §1a.
@@ -27,7 +29,7 @@ import secrets
 from typing import Any
 
 from . import artifacts, capabilities as caps_module, jobs as jobs_module
-from . import replay_payload, write_approvals
+from . import recording_effect, replay_payload, write_approvals
 from .metrics import record_test_replay
 from .profiles import normalise_profile
 from .replay_test_ingest import ingest, row_view  # noqa: F401 — re-exported
@@ -89,12 +91,6 @@ def recording_facts(store: Any, connection: Any, *, tenant_id: str,
             "config": _json(data.get("dynamic_param_config"), []),
             "steps": _json(data.get("recorded_steps"), []),
             "status": str(data.get("status") or "")}
-
-
-def _is_write(steps: list[dict]) -> bool:
-    return any(isinstance(s, dict) and (s.get(write_approvals.SUBMIT_MARKER) is True
-                                        or s.get("action") == replay_payload.READ_TEXT_ACTION)
-               for s in steps)
 
 
 def _pick_device(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
@@ -177,12 +173,13 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
         values, profile = _param_set_row(store, connection, tenant_id=tenant_id,
                                          row_key=param_set_row_key)
     values = _text_values({**values, **(sample or {})})
-    is_write = _is_write(facts["steps"] if isinstance(facts["steps"], list) else [])
     try:
         material = replay_payload.replay_web_material(
             store, connection, tenant_id=tenant_id, recording_id=recording_id,
-            fixed_params=values, expect_result=is_write and any(
-                s.get("action") == replay_payload.READ_TEXT_ACTION for s in facts["steps"]))
+            fixed_params=values, expect_result=any(  # a read-back is validated, never run
+                isinstance(s, dict) and s.get("action") == replay_payload.READ_TEXT_ACTION
+                for s in facts["steps"]))
+        is_write = material.pop("effect") == recording_effect.EFFECT_WRITE
         stop_before = (write_approvals.commit_point(
             write_approvals.replayed_steps(facts["steps"]), recording_id=recording_id)
             if is_write else None)

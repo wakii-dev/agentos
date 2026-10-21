@@ -16,6 +16,15 @@ table (the gateway has no database):
   invalidated rows stay (soft-delete by ``status``); at most one ``active`` row per
   key (partial unique index).
 
+Two additive columns ride along (B 2026-10-21, TD-0674 / TD-0676), each an
+``ADD COLUMN IF NOT EXISTS`` for databases created before them:
+
+* ``skill_recordings.effect`` — ``read`` | ``write`` | NULL (unclassified ⇒ write);
+  the same named CHECK the core DDL carries for new databases.
+* ``edge_standing_approvals.created_by_roles`` — the creator's roles when the
+  standing approval was given; it stops being honoured once those roles no longer
+  pass ``devices.link`` (NULL ⇒ a person is asked).
+
 Vocabularies come from ``_status_vocab`` (named CHECKs). Idempotent: every
 statement is ``IF NOT EXISTS``, so the two-pass migration run is a no-op on the
 second pass. Requires ``edge_jobs`` / ``edge_devices`` (core DDL) — their absence
@@ -85,6 +94,9 @@ STATEMENTS: tuple[str, ...] = (
     "WHERE status = 'active'",
     "CREATE INDEX IF NOT EXISTS idx_edge_standing_tenant_user "
     "ON edge_standing_approvals (tenant_id, user_sub, created_at DESC)",
+    "ALTER TABLE edge_standing_approvals ADD COLUMN IF NOT EXISTS created_by_roles JSONB",
+    "ALTER TABLE skill_recordings ADD COLUMN IF NOT EXISTS effect TEXT "
+    + _chk("skill_recordings", "effect"),
 )
 
 

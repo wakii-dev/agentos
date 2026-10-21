@@ -9,7 +9,8 @@
 import { useState, type FormEvent } from "react";
 import { Copy, Laptop, Link2, Video } from "lucide-react";
 import { Badge, Button, Field, Spinner, TextInput } from "@/components/ui";
-import { coworkRecordLink } from "@/lib/deviceStepApi";
+import { coworkRecordLink, type RecordingEffect } from "@/lib/deviceStepApi";
+import { TeachDeviceEffectField } from "@/components/teach/TeachDeviceEffectField";
 import { effectiveParams, type DeviceStepView, type ReusableRecording } from "@/components/teach/teachDeviceModel";
 
 export interface TeachDeviceStepCardProps {
@@ -26,6 +27,10 @@ export interface TeachDeviceStepCardProps {
   onEditParam: (name: string, value: string) => void;
   onDiscardParams: () => void;
   onSaveParams: (params: Record<string, string>) => void;
+  /** Đang lưu loại thao tác của bản ghi đang gắn (TD-0674). */
+  effectSaving: boolean;
+  effectError: string | null;
+  onSetEffect: (effect: RecordingEffect) => void;
 }
 
 export function TeachDeviceStepCard(props: TeachDeviceStepCardProps) {
@@ -71,6 +76,15 @@ export function TeachDeviceStepCard(props: TeachDeviceStepCardProps) {
       </div>
       {step.recording && !step.recording.recorded_here && (
         <p className="mt-1 text-xs text-muted">Dùng lại bản ghi “{step.recording.name || step.recording.recording_id}”.</p>
+      )}
+      {step.recording && (
+        <TeachDeviceEffectField
+          idBase={idBase}
+          recording={step.recording}
+          saving={props.effectSaving}
+          error={props.effectError}
+          onChange={props.onSetEffect}
+        />
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

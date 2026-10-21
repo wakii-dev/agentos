@@ -42,10 +42,16 @@ RECORDED_STEP_SCHEMA: dict = {
         "result_field": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
         # R-13 / AD-R13-1: the recorder's explicit "this step submits the form" marker (a
         # click on a submit-type control, or the default button an Enter in a form field
-        # activates). The machine pauses for a signed confirmation BEFORE the first marked
-        # step; a recording without one takes the conservative rule
-        # (``devices/write_approvals.commit_point``).
+        # activates). A marked step after filling begins is state-changing: the machine
+        # pauses for a signed confirmation before the EARLIEST state-changing step
+        # (TD-0675, ``devices/write_commit_point.commit_point``).
         "submits": {"type": "boolean", "default": False},
+        # TD-0675 (B 2026-10-21): set by the recorder on an ``input``/``select`` after
+        # which the main frame committed a new document (a postback — the SAME url
+        # included) before the next step was recorded. Such a field is itself a
+        # state-changing step: the machine pauses before it
+        # (``devices/write_commit_point.is_state_changing``).
+        "navigates": {"type": "boolean", "default": False},
     },
     "allOf": [{"if": {"properties": {"action": {"const": "read_text"}}, "required": ["action"]},
                "then": {"required": ["result_field", "selectors"]}}],

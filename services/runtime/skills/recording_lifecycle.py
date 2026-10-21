@@ -115,7 +115,8 @@ def next_version(store, *, skill_id: str, tenant_id: str) -> int:
 
 def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
                   steps: list | None = None,
-                  session_phase_end: int | None = None) -> dict:
+                  session_phase_end: int | None = None,
+                  effect: str | None = None) -> dict:
     """Fork an edit of a FROZEN recording into a new draft version.
 
     Returns ``{"copy_on_write": False, ...}`` when the recording is editable in
@@ -126,7 +127,8 @@ def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
     recording is inserted (``version = max+1``, ``parent_recording_id`` = the frozen
     row) carrying the edited steps, and the new id is returned. The active recording
     is left byte-for-byte untouched, so a pinned run keeps replaying what it was
-    proven against.
+    proven against. The fork's read/write ``effect`` (TD-0674) is the caller's value,
+    else NULL (treated as write) — never inherited from the frozen parent.
     """
     with store._conn() as c:
         row = store._fetchone(
@@ -152,13 +154,13 @@ def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
             "INSERT INTO skill_recordings (id, skill_id, tenant_id, name, version, "
             "current_version, recorded_steps, recorded_by, created_by, status, "
             "parent_recording_id, session_phase_end, session_ref, team_session_id, "
-            "source_key, target_url, dynamic_param_config) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s)",
+            "source_key, target_url, dynamic_param_config, effect) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s,%s)",
             (new_id, skill_id, tenant_id, current.get("name") or "", version, version,
              store._json(new_steps), actor, actor, recording_id, phase_end,
              current.get("session_ref"), current.get("team_session_id"),
              current.get("source_key"), current.get("target_url"),
-             store._json(_as_steps(current.get("dynamic_param_config")))),
+             store._json(_as_steps(current.get("dynamic_param_config"))), effect),
         )
     store.audit(event_type="recording.copy_on_write", actor=actor, tenant_id=tenant_id,
                 payload={"recording_id": new_id, "parent_recording_id": recording_id,
@@ -218,7 +220,10 @@ def save_step_list(store, *, current: dict, prepared: dict, actor: str) -> dict:
     one, the teach steps bound to the old id follow the new one, and a skill's dependents
     are offered the new version (nothing auto-migrates). A changed step — e.g. one marked
     ``write`` — changes ``recorded_steps``, hence ``write_approvals.workflow_fingerprint``
-    of any workflow that adopts it: its standing approvals stop matching (MCP R-13)."""
+    of any workflow that adopts it: its standing approvals stop matching (MCP R-13).
+    The new row's ``effect`` column (TD-0674, what ``edge_dispatch`` pauses on) is the
+    steps' class (``step_recordings.derive_effect``) — never inherited from the edited
+    row; unclassified steps store NULL, i.e. write (fail-closed, as ``copy_on_write``)."""
     from ..devices import step_recordings
 
     tenant_id, old_id = current["tenant_id"], current["id"]
@@ -236,13 +241,14 @@ def save_step_list(store, *, current: dict, prepared: dict, actor: str) -> dict:
             "INSERT INTO skill_recordings (id, skill_id, tenant_id, name, version, "
             "current_version, recorded_steps, recorded_by, created_by, status, "
             "parent_recording_id, session_phase_end, session_ref, team_session_id, "
-            "source_key, target_url, dynamic_param_config) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s)",
+            "source_key, target_url, dynamic_param_config, effect) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s,%s)",
             (new_id, skill_id, tenant_id, current.get("name") or "", version, version,
              store._json(prepared["steps"]), actor, actor, old_id,
              prepared["session_phase_end"], current.get("session_ref"),
              current.get("team_session_id"), current.get("source_key"),
-             current.get("target_url"), store._json(prepared["config"] or [])))
+             current.get("target_url"), store._json(prepared["config"] or []),
+             prepared["effect"]))
         rebound = step_recordings.rebind_recording(
             store, c, tenant_id=tenant_id, from_recording_id=old_id, to_recording_id=new_id)
     store.audit(event_type="recording.steps.saved", actor=actor, tenant_id=tenant_id,

@@ -9,7 +9,7 @@
  *     + stop_before_seq    [... stop BEFORE that step, keep CDP] --replay.done(paused, filled)--> host
  *   host --replay.resume-> [run the held steps from the stop step, detach] --replay.done--> host
  *   host --record.start--> [attach CDP, install listener] --record.done(ack)--> host
- *   host --record.stop---> [stop, collect steps] --record.done(steps)--> host
+ *   host --record.stop---> [stop, collect steps] --record.done(steps, effect)--> host
  *   host --replay.cancel-> [detach, paused or not] --replay.done(cancelled)--> host
  * ```
  *
@@ -41,7 +41,7 @@ import {
   type HostMessage,
 } from "./native";
 import { runProbe } from "./probe";
-import { type Recorder, startRecording, withLoginPhaseMarker } from "./record";
+import { type Recorder, classifyRecording, startRecording, withLoginPhaseMarker } from "./record";
 import { describe } from "./replay";
 import {
   PAUSED_JOB_MISMATCH,
@@ -423,11 +423,8 @@ async function onRecordStop(id: string): Promise<void> {
     if (ended && ended.steps.length > 0) {
       // Chrome cut the session, but what was recorded before is real work:
       // returned with the reason as a notice rather than thrown away (R-5).
-      send("record.done", id, {
-        status: "success",
-        steps: withLoginPhaseMarker(ended.steps),
-        notice: ended.reason,
-      });
+      const steps = withLoginPhaseMarker(ended.steps);
+      send("record.done", id, { status: "success", steps, effect: classifyRecording(steps), notice: ended.reason });
       return;
     }
     send("record.done", id, { status: "failed", reason: ended?.reason ?? "not_recording" });
@@ -442,7 +439,7 @@ async function onRecordStop(id: string): Promise<void> {
       send("record.done", id, { status: "failed", reason: "no_steps" });
       return;
     }
-    send("record.done", id, { status: "success", steps });
+    send("record.done", id, { status: "success", steps, effect: classifyRecording(steps) });
   } catch (error) {
     await release();
     send("record.done", id, { status: "failed", reason: describe(error) });

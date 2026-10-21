@@ -107,12 +107,30 @@ def test_a_write_recording_stops_before_its_submit_point(client, pg_store):
     api, headers = client
     seed_device(pg_store, user_sub=OWNER)
     seed_recording(pg_store, recording_id="rec_w", steps=WRITE_STEPS, config=[],
-                   target_url="https://portal.example.test/form")
-    body = _create(api, headers, teach_session(), "rec_w", sample={"amount": "12"}).json()
+                   target_url="https://portal.example.test/form", effect=None)
+    created = _create(api, headers, teach_session(), "rec_w", sample={"amount": "12"})
+    assert created.status_code == 202, created.text
+    body = created.json()
 
     payload = _job(pg_store, body["test_replay_id"])["payload"]
     assert payload["stop_before_seq"] == 3  # the `submits` click — never run
     assert "result_fields" not in payload
+    assert "effect" not in payload and "confirm" not in payload  # stops, never asks
+
+
+def test_an_unclassified_recording_is_a_write_and_stops_at_its_commit_point(client, pg_store):
+    """MCP R-13 / TD-0674 merge: the test replay pauses on the recording's `effect`
+    column — the rule a production replay_web confirms on — not on its own guess from
+    `submits` / `read_text`. An unclassified (NULL) download stops before the click."""
+    api, headers = client
+    seed_device(pg_store, user_sub=OWNER)
+    seed_recording(pg_store, recording_id="rec_null", steps=DOWNLOAD_STEPS,
+                   config=typed_schema(), effect=None)
+    body = _create(api, headers, teach_session(), "rec_null").json()
+
+    payload = _job(pg_store, body["test_replay_id"])["payload"]
+    assert payload["stop_before_seq"] == 4  # the "Tải về" click — the earliest write
+    assert "effect" not in payload and "confirm" not in payload
 
 
 def test_someone_elses_session_is_404_and_someone_elses_machine_is_409(ready, pg_store):

@@ -121,6 +121,69 @@ impl RecordProgress {
     }
 }
 
+/// The `record_stop` success reply: `{status, steps}`, plus `notice` (a code)
+/// when the session ended early but the steps were kept, and `effect` when the
+/// extension classified the recording (TD-0674) — what the window saves with.
+pub fn record_stop_success(
+    steps: serde_json::Value,
+    notice: Option<String>,
+    effect: Option<String>,
+) -> serde_json::Value {
+    let mut reply = serde_json::json!({ "status": "success", "steps": steps });
+    if let Some(code) = notice {
+        reply["notice"] = serde_json::json!(code);
+    }
+    if let Some(effect) = effect {
+        reply["effect"] = serde_json::json!(effect);
+    }
+    reply
+}
+
+/// What a recording does to the system it runs against (TD-0674, contract
+/// C-1/C-3): the extension classifies it, the window passes it to
+/// `record_save`, the server stores it. Absent ⇒ unclassified ⇒ the server
+/// treats it as `write` (fail-closed), so it is never invented here.
+pub const RECORDING_EFFECTS: &[&str] = &["read", "write"];
+
+/// The classification the extension reported in `record.done`, if it is one
+/// of [`RECORDING_EFFECTS`]. Anything else is dropped — unclassified, which
+/// the server treats as write — rather than forwarded.
+pub fn reported_effect(body: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
+    let effect = body.get("effect").and_then(|v| v.as_str())?;
+    RECORDING_EFFECTS
+        .contains(&effect)
+        .then(|| effect.to_string())
+}
+
+/// The `effect` the window passed to `record_save`: absent stays absent;
+/// anything but `read`/`write` is refused before the wire.
+pub fn validated_effect(raw: Option<String>) -> Result<Option<String>, IpcError> {
+    match raw {
+        None => Ok(None),
+        Some(effect) if RECORDING_EFFECTS.contains(&effect.as_str()) => Ok(Some(effect)),
+        Some(_) => Err(IpcError::InvalidRequest("record_save_effect".into())),
+    }
+}
+
+/// Adds `effect` to a save body (`POST /devices/recordings` or the PUT's
+/// `{recorded_steps}`) — omitted when unclassified.
+pub fn with_effect(
+    mut body: serde_json::Map<String, serde_json::Value>,
+    effect: Option<String>,
+) -> serde_json::Value {
+    if let Some(effect) = effect {
+        body.insert("effect".into(), serde_json::Value::String(effect));
+    }
+    serde_json::Value::Object(body)
+}
+
+/// The PUT body that replaces a recording's steps: `{recorded_steps, effect?}`.
+pub fn update_body(steps: Vec<serde_json::Value>, effect: Option<String>) -> serde_json::Value {
+    let mut body = serde_json::Map::new();
+    body.insert("recorded_steps".into(), serde_json::Value::Array(steps));
+    with_effect(body, effect)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,5 +345,69 @@ mod tests {
             serde_json::json!({"steps": 2, "last_action": "click"})
         );
         assert_eq!(RECORD_PROGRESS_EVENT, "record_progress");
+    }
+
+    #[test]
+    fn a_save_carries_the_effect_only_when_classified() {
+        // TD-0674: RED when the effect is dropped (every recording would read as
+        // unclassified ⇒ write, so a download never runs without asking) or
+        // when an absent one is sent as something.
+        let steps = vec![serde_json::json!({"seq": 0, "action": "download"})];
+        let put = update_body(steps.clone(), Some("read".into()));
+        assert_eq!(put["recorded_steps"], serde_json::json!(steps));
+        assert_eq!(put["effect"], "read");
+        let unclassified = update_body(steps, None);
+        assert!(unclassified.get("effect").is_none(), "absent ⇒ omitted");
+        let post = with_effect(serde_json::Map::new(), Some("write".into()));
+        assert_eq!(post, serde_json::json!({"effect": "write"}));
+    }
+
+    #[test]
+    fn only_read_or_write_is_accepted_from_the_window() {
+        assert_eq!(validated_effect(None).unwrap(), None);
+        assert_eq!(
+            validated_effect(Some("read".into())).unwrap(),
+            Some("read".into())
+        );
+        assert_eq!(
+            validated_effect(Some("write".into())).unwrap(),
+            Some("write".into())
+        );
+        for bad in ["", "READ", "readonly", "delete"] {
+            assert_eq!(
+                validated_effect(Some(bad.into())).unwrap_err().to_string(),
+                "invalid_request:record_save_effect",
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stopped_recording_hands_the_window_its_effect() {
+        // RED when record_stop drops the extension's classification: the
+        // window then saves every recording unclassified (⇒ write).
+        let reply = record_stop_success(serde_json::json!([]), None, Some("read".into()));
+        assert_eq!(
+            reply,
+            serde_json::json!({"status": "success", "steps": [], "effect": "read"})
+        );
+    }
+
+    #[test]
+    fn the_extension_effect_is_forwarded_only_when_it_is_a_known_value() {
+        let body = |v: serde_json::Value| v.as_object().cloned().unwrap();
+        assert_eq!(
+            reported_effect(&body(serde_json::json!({"effect": "read"}))),
+            Some("read".into())
+        );
+        assert_eq!(
+            reported_effect(&body(serde_json::json!({"effect": "maybe"}))),
+            None
+        );
+        assert_eq!(
+            reported_effect(&body(serde_json::json!({"effect": 1}))),
+            None
+        );
+        assert_eq!(reported_effect(&body(serde_json::json!({}))), None);
     }
 }

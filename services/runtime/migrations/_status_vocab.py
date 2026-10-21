@@ -98,6 +98,10 @@ VOCAB: dict[str, dict[str, Enum]] = {
         # for exactly that) ⇒ included per rule 2.
         "status": Enum(("draft", "tested", "active", "deprecated", "archived",
                         "needs_rerecord")),
+        # B 2026-10-21 (TD-0674): what replaying the recording does to the portal.
+        # Nullable — NULL is "never classified" and is treated as 'write'
+        # (``devices/recording_effect.effect_of``); a CHECK lets NULL through.
+        "effect": Enum(("read", "write")),
     },
     # ── Workflows + immutable versions ──────────────────────────────────────
     "workflows": {

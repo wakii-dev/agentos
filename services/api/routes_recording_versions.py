@@ -53,7 +53,7 @@ async def recording_update(
     """
     store = _get_store()
     tid = effective_recording_tenant(store, p, recording_id)
-    if body.recorded_steps is None and body.session_phase_end is None:
+    if body.recorded_steps is None and body.session_phase_end is None and body.effect is None:
         raise HTTPException(400, "nothing to update")
     with store._conn() as c:
         if allow_provisional is True:
@@ -64,7 +64,8 @@ async def recording_update(
             raise HTTPException(404, "recording not found")
     forked = copy_on_write(
         store, recording_id=recording_id, tenant_id=tid, actor=p.username,
-        steps=body.recorded_steps, session_phase_end=body.session_phase_end)
+        steps=body.recorded_steps, session_phase_end=body.session_phase_end,
+        effect=body.effect)
     if forked.get("copy_on_write"):
         store.audit(event_type="recording.updated", actor=p.username, tenant_id=tid,
                     payload={"recording_id": forked["recording_id"], "skill_id": skill_id,
@@ -79,6 +80,10 @@ async def recording_update(
         if body.recorded_steps is not None:
             updates.append("recorded_steps=%s")
             params.append(store._json(body.recorded_steps))
+        if body.recorded_steps is not None or body.effect is not None:
+            # TD-0674: new steps are re-classified — the body's value, else NULL (write).
+            updates.append("effect=%s")
+            params.append(body.effect)
         if body.session_phase_end is not None:
             updates.append("session_phase_end=%s")
             params.append(body.session_phase_end)
@@ -312,11 +317,11 @@ async def get_recording_steps(
     """The step list with the R-13 submit point, the read/write class and the
     deterministic noise hints (``devices/step_noise.py`` — suggestions, never applied)."""
     from ..runtime.devices.step_noise import suggest_noise
-    from ..runtime.devices.step_recordings import submit_point, derive_effect
+    from ..runtime.devices.step_recordings import recording_effect_of, submit_point
 
     current = load_caller_recording(_get_store(), p, recording_id)
     steps = [s for s in (current.get("recorded_steps") or []) if isinstance(s, dict)]
-    effect = derive_effect(steps)
+    effect = recording_effect_of(current.get("effect"), steps)
     return {"recording_id": recording_id, "skill_id": current.get("skill_id"),
             "version": current.get("version"), "status": current.get("status"),
             "steps": steps, "session_phase_end": current.get("session_phase_end"),
@@ -343,7 +348,8 @@ async def put_recording_steps(
     try:
         prepared = prepare_step_list(
             current.get("recorded_steps") or [], body.steps,
-            config=current.get("dynamic_param_config"), recording_id=recording_id)
+            config=current.get("dynamic_param_config"), recording_id=recording_id,
+            old_effect=current.get("effect"))
     except StepRecordingError as exc:
         raise HTTPException(422, [{"loc": ["body", "steps"], "msg": str(exc),
                                    "type": exc.reason, "key": exc.key,

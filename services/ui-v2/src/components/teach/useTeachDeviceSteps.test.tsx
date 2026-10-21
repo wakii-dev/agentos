@@ -10,6 +10,7 @@ import { type ReactNode } from "react";
 import { useTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
 import { initialTeachState } from "@/components/teach/teachReducer";
 import { deviceStepApi } from "@/lib/deviceStepApi";
+import { ApiError } from "@/lib/http";
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -42,5 +43,27 @@ describe("useTeachDeviceSteps", () => {
         submitsForm: false },
       { code: "1" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith("ts_1", "sk", "op", { code: "1" }));
+  });
+
+  it("TD-0674: đổi loại thao tác gọi PUT effect; 409 hiện chữ của server, gắn với bản ghi", async () => {
+    vi.spyOn(deviceStepApi, "listSessionRecordings").mockResolvedValue([]);
+    const setEffect = vi.spyOn(deviceStepApi, "setRecordingEffect")
+      .mockResolvedValueOnce({ recording_id: "rec_1", effect: "write" })
+      .mockRejectedValueOnce(new ApiError(409, "Conflict",
+        JSON.stringify({ detail: "Bản ghi đã đóng băng — ghi lại hoặc sửa để tạo bản nháp mới." })));
+    const { result } = renderHook(() => useTeachDeviceSteps({
+      sessionId: "ts_1", state: initialTeachState, dispatch: vi.fn(), refreshDraft: vi.fn(),
+    }), { wrapper });
+
+    act(() => result.current.setEffect("rec_1", "write"));
+    await waitFor(() => expect(setEffect).toHaveBeenCalledWith("rec_1", "write"));
+    await waitFor(() => expect(result.current.effectSaving).toBeNull());
+    expect(result.current.effectError).toBeNull();
+
+    act(() => result.current.setEffect("rec_1", "read"));
+    await waitFor(() => expect(result.current.effectError).toEqual({
+      recordingId: "rec_1", message: "Bản ghi đã đóng băng — ghi lại hoặc sửa để tạo bản nháp mới.",
+    }));
+    expect(setEffect).toHaveBeenLastCalledWith("rec_1", "read");
   });
 });
