@@ -107,6 +107,18 @@ _EXPECTED_APPLY_ORDER = [
     "_apply_domain_period_dataset",
     "_apply_dataset_completeness",
     "_apply_guard_tables_postgres",
+    # kb-v2-port T-2 (R-26): the v2 KB schema waves, in v2 order, appended LAST.
+    "_apply_kb_shorthand_postgres",
+    "_apply_kb_feedback_wave_postgres",
+    "_apply_kb_quality_wave2_postgres",
+    "_apply_kb_harness_hardening_postgres",
+    "_apply_kb_table_postgres",
+    "_apply_kb_intent_folded_postgres",
+    "_apply_kb_governance_wave3_postgres",
+    "_apply_kb_governance_wave4_postgres",
+    "_apply_kb_faq_delete_wave4_postgres",
+    "_apply_kb_shorthand_group_postgres",
+    "_apply_kb_category_wave4_postgres",
 ]
 
 # Names the rest of the codebase imports from the package (runtime bootstrap,

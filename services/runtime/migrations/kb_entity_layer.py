@@ -217,17 +217,15 @@ def _fact_alter_ddl() -> list[str]:
     ]
 
 
-def _scope_alter_ddl() -> list[str]:
-    return [
-        "ALTER TABLE kb_scope ADD COLUMN IF NOT EXISTS parent_id BIGINT REFERENCES kb_scope(id)",
-        "CREATE INDEX IF NOT EXISTS idx_kb_scope_parent "
-        "ON kb_scope (parent_id) WHERE parent_id IS NOT NULL",
-        # 2-level tree backfill (TD-0263): link each BU scope to its tenant's
-        # whole-company scope. Option B (B 2026-10-11): display/lookup ONLY — retrieval
-        # is NOT widened to ancestors, so this changes no answer. Idempotent: only fills
-        # a NULL parent_id, so a re-run updates zero rows. Whole-company / FRT-wide rows
-        # stay roots (parent_id NULL).
-        """
+#: 2-level tree backfill (TD-0263): link each BU scope to its tenant's
+#: whole-company scope. Idempotent: only fills a NULL ``parent_id``, so a re-run
+#: updates zero rows. Whole-company / FRT-wide rows stay roots (``parent_id``
+#: NULL). This is the ONE statement that establishes ``kb_scope.parent_id``; any
+#: path that inserts scope rows AFTER the migration has run (e.g. the eval
+#: harness seeder) must re-run it through :func:`backfill_scope_tree` rather than
+#: copy the SQL, so retrieval's ancestor chain (``kb_topic_closure``) is grounded
+#: in the same tree in tests as in production (R-3 / TD-0476).
+SCOPE_TREE_BACKFILL_SQL = """
         UPDATE kb_scope child SET parent_id = parent.id
         FROM kb_scope parent
         WHERE child.business_unit IS NOT NULL
@@ -235,7 +233,33 @@ def _scope_alter_ddl() -> list[str]:
           AND parent.business_unit IS NULL
           AND parent.tenant_id IS NOT DISTINCT FROM child.tenant_id
           AND parent.id <> child.id
-        """,
+        """
+
+
+def backfill_scope_tree(conn: Any) -> None:
+    """Fill ``kb_scope.parent_id`` for every BU scope lacking one (idempotent).
+
+    The migration applies :data:`SCOPE_TREE_BACKFILL_SQL` ONCE, so scope rows
+    inserted later (the eval harness seeds its catalogue after the schema is
+    migrated) keep ``parent_id`` NULL and the ancestor-chain retrieval filter
+    (``kb_topic_closure.retrieval_scope_ids``, R-3/TD-0476) can never reach a
+    tenant-wide document. Re-running the same statement after such an insert is
+    the canonical way to establish the tree — never a second copy of the SQL.
+    """
+    with conn.cursor() as cur:
+        cur.execute(SCOPE_TREE_BACKFILL_SQL)
+
+
+def _scope_alter_ddl() -> list[str]:
+    return [
+        "ALTER TABLE kb_scope ADD COLUMN IF NOT EXISTS parent_id BIGINT REFERENCES kb_scope(id)",
+        "CREATE INDEX IF NOT EXISTS idx_kb_scope_parent "
+        "ON kb_scope (parent_id) WHERE parent_id IS NOT NULL",
+        # Option B (B 2026-10-11): display/lookup ONLY at the migration level —
+        # the one-shot backfill below changes no production answer because prod
+        # scopes exist before this runs. The statement is shared with
+        # ``backfill_scope_tree`` so a later inserter reuses it verbatim.
+        SCOPE_TREE_BACKFILL_SQL,
     ]
 
 
@@ -294,5 +318,6 @@ def apply_postgres(conn: Any) -> None:
 
 __all__ = [
     "ATTRIBUTE_VALUE_TYPES", "ENTITY_RLS_TABLES", "ENTITY_STATUSES", "ENTITY_TYPE_SEED",
-    "RELATION_PREDICATES", "RELATION_STATUSES", "apply_postgres",
+    "RELATION_PREDICATES", "RELATION_STATUSES", "SCOPE_TREE_BACKFILL_SQL",
+    "apply_postgres", "backfill_scope_tree",
 ]

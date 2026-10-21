@@ -673,5 +673,12 @@ Status: `Open` · `Deferred` · `In-progress` · `Done (<evidence>)`.
 | TD-0636 | 2026-10-21 | P3 | docs (guide) | Review SSO D8 | Hướng dẫn sử dụng chưa có dòng về nút SSO trên Cowork | Bổ sung `user-guide.html` + `agentops-user-guide.html` | Open |
 | TD-0637 | 2026-10-21 | P3 | infra (size baseline) | Review SSO D9 | Trần baseline của `apps/cowork/src-tauri/src/ipc.rs` (601→537) và `lib.rs` (520→507) hạ được | Ratchet xuống trong `scripts/.code-health-size-baseline.tsv` | Open |
 | TD-0638 | 2026-10-21 | P3 | api (admin users) | SSO S1-C | Chưa có API đổi tenant (chuyển user sang group `/chains/<khác>`); hiện phải làm tay trên Keycloak | B quyết có cần endpoint đổi tenant (đổi hợp đồng) không | Open |
-
+| TD-0700 | 2026-10-21 | P3 | runtime/ai (guard) | kb-v2-port S0 T-1 | Fingerprint policy nằm trong khoá cache dạng phần băm riêng, chưa vào `redis_keys.guard_verdict_key` như segment `:pf<fp>` của v2 | Đưa vào builder khoá chuẩn `redis_keys.py` | Open |
+| TD-0701 | 2026-10-21 | P3 | runtime/ai (guard) | kb-v2-port S0 T-1 | `guard/engine.py` chạm trần 500 dòng | Tách module trước lần sửa kế tiếp | Open |
+| TD-0702 | 2026-10-21 | P2 | runtime (deps) | kb-v2-port S0 T-3 | PyMuPDF ghim `<2` vì bản 2.x kéo onnxruntime (~80 MB) không dùng | Lên 2.x khi upstream cho bỏ phần layout hoặc chấp nhận dung lượng; chạy test OCR trên 2.x trước | Open |
+| TD-0703 | 2026-10-21 | P2 | api (config) | kb-v2-port S0 T-3 (đỏ sẵn trên `ci`) | `test_config_owner_split_4p` size gate đỏ: `config_infra.py` 414 > 400 | Tách `config_infra.py` | Open |
+| TD-0704 | 2026-10-21 | P1 | infra (GPU) | kb-v2-port S0 T-4 | Card #2 nhiều model: trong k8s mặc định 1 pod/GPU ⇒ cần time-slicing hoặc MPS; endpoint H100 CI hiện chưa phục vụ reranker/embedding ⇒ R-31 bị chặn | DevOps cài reranker (đợt 1) + 2 embedding ứng viên (đợt 2) theo env doc §5/§8, báo URL | Open |
+| TD-0705 | 2026-10-21 | P3 | runtime/ai (metrics) | kb-v2-port S0 T-3 | `agentops_llm_decision_total` còn tiền tố v2 (không phải series KB) | Đổi sang `agentos_` qua naming map | Open |
+| TD-0706 | 2026-10-21 | P3 | runtime (migrations) | kb-v2-port S0 T-2 (có sẵn trên `ci`) | ruff F541 ở `migrations/kb_entity_layer.py:115`, lỗi ở `migrations/_apply_guard.py:50` | Sửa khi chạm file | Open |
+| TD-0707 | 2026-10-21 | P2 | eval (LLM H100) | B 2026-10-21 | Đổi model sang H100: intent strict 0.986→0.971, KB citation trên câu trả lời 1.0→0.933 (mẫu nhỏ 30 lượt) | B: gác lại, đo đầy đủ + tối ưu sau khi port KB xong (S4 + sau release) | Deferred |
 <!-- Thêm dòng mới ở cuối bảng, ID tăng dần TD-NNNN. Khi xử xong: đổi Status = Done (<MR/commit>). -->
