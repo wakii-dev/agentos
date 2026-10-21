@@ -66,8 +66,10 @@ npm run typecheck && npm run lint && npx vitest run && npm run build
 | `downloads` | Biết file tải xong + tên file; **host** mới là nơi đọc byte |
 | `nativeMessaging` | Kênh duy nhất ra ngoài: stdio tới host (`chrome.runtime.connectNative`) |
 
-- **`host_permissions` rỗng** (test khoá điều này). CDP không cần host permission;
-  origin được cấp theo từng job từ allowlist của policy pack đã ký.
+- **`host_permissions` rỗng, không có `optional_host_permissions`** (test khoá cả hai,
+  TD-0430: không quyền host wildcard nào, kể cả optional — `src/` không gọi
+  `chrome.permissions.request`). CDP không cần host permission; origin được cấp theo
+  từng job từ allowlist của policy pack đã ký.
 - Extension **không** `fetch`, **không** giữ token, **không** nhận presigned URL,
   **không** lưu nội dung trang (SDD §4.4 “Giới hạn & luật”).
 - Giá trị ô **mật khẩu / OTP / captcha** không bao giờ vào recording (`value: null`,

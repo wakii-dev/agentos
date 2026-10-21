@@ -126,10 +126,10 @@ pub async fn device_unlink(state: tauri::State<'_, HostState>) -> Result<DeviceS
                 &[],
             )?
             .json(&unlink_revoke_body());
-        if let Err(err) = state.core().json("devices.unlink", request).await {
-            if !already_gone(&err) {
-                return Err(err.into());
-            }
+        if let Err(err) = state.core().json("devices.unlink", request).await
+            && !already_gone(&err)
+        {
+            return Err(err.into());
         }
     }
     supervisor::stop();

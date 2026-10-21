@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **S2 apps**: Cowork/extension/gateway — sửa tiếp theo đợt S2-6E | cargo + vitest extension xanh |
 | 2026-10-21 | **S2 FE**: quyền + xác nhận màn nhân viên số, bảng Kích hoạt dùng teachReducer, định dạng lỗi chung | vitest 632 · check:fe |
 | 2026-10-21 | **S2 test**: harness (clone riêng + dọn clone sót), test lệch neo lại theo code, test mới cho từng bản sửa | — |
 | 2026-10-21 | **S2-1/S2-5/S2-6 backend**: lô nợ api/runtime/AI/KB/migration — chi tiết từng TD ở handoff s2-1/s2-6 | test từng nhánh đỏ-khi-gỡ; guardrail toàn repo sạch |

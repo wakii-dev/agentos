@@ -30,8 +30,8 @@ await build({
 
 // Same permissions as the real manifest — `debugger` is what replay needs, and
 // `downloads` is how a finished download is observed. `host_permissions` is
-// widened to the local test server only; the shipped extension asks for
-// `https://*/*` optionally, which a test server on http would not match.
+// widened to the local test server only; the shipped extension asks for no
+// host permission at all, optional or not (TD-0430).
 await writeFile(
   `${out}/manifest.json`,
   `${JSON.stringify({

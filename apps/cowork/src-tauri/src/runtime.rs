@@ -355,10 +355,10 @@ impl DeviceRuntime {
         if !meta.is_file() {
             return Err("file:not_a_file".to_string());
         }
-        if let Some(cap) = max_bytes {
-            if meta.len() > cap {
-                return Err(format!("file:over_grant_cap:{}", meta.len()));
-            }
+        if let Some(cap) = max_bytes
+            && meta.len() > cap
+        {
+            return Err(format!("file:over_grant_cap:{}", meta.len()));
         }
         read_capped(file, max_bytes)
     }
@@ -400,9 +400,9 @@ impl DeviceRuntime {
         // 18 quintillion jobs in flight. Written as a compare-exchange loop on
         // purpose: `fetch_update` is deprecated from Rust 1.99 and its
         // replacement `try_update` is 1.95+, while this crate declares MSRV
-        // 1.85 (`Cargo.toml` `rust-version`) — so neither is usable across the
-        // supported range, and clippy rejects both (`deprecated` /
-        // `incompatible_msrv`).
+        // 1.90 (`Cargo.toml` `rust-version`, = tauri 2.12's own floor) — so
+        // neither is usable across the supported range, and clippy rejects
+        // both (`deprecated` / `incompatible_msrv`).
         let mut seen = self.jobs_in_flight.load(Ordering::Relaxed);
         while seen > 0 {
             match self.jobs_in_flight.compare_exchange_weak(
@@ -847,10 +847,10 @@ pub(crate) fn read_capped<R: std::io::Read>(
         }
     };
     read.map_err(|_| "file:unreadable".to_string())?;
-    if let Some(cap) = cap {
-        if bytes.len() as u64 > cap {
-            return Err(format!("file:over_grant_cap:{}", bytes.len()));
-        }
+    if let Some(cap) = cap
+        && bytes.len() as u64 > cap
+    {
+        return Err(format!("file:over_grant_cap:{}", bytes.len()));
     }
     Ok(bytes)
 }

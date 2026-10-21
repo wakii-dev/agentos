@@ -366,6 +366,10 @@ pub fn spawn_bridge(app: tauri::AppHandle) {
             let _ = emitter.emit_to(MAIN_WINDOW, crate::recording::RECORD_PROGRESS_EVENT, event);
         }
     }));
+    // TD-0599: the status card's "tiện ích" line reads `bridge.is_connected()`,
+    // so a connect/disconnect must republish the status the window listens to.
+    let publisher = app.clone();
+    bridge.on_connection_change(Box::new(move |_connected| publish(&publisher)));
     tauri::async_runtime::spawn(async move {
         if let Err(err) = crate::bridge::listen(bridge).await {
             // Fail loud in the log: without this listener "ghi thao tác" cannot

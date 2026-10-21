@@ -347,10 +347,10 @@ impl Channel {
         }
         let seq = device.next_out();
         edge::send_frame_on(socket, &edge::job_frame(seq, &done.job)?).await?;
-        if done.journaled {
-            if let Err(err) = self.journal.report_sent(&job_id, seq) {
-                edge::observe("journal_report_unwritable", err.code());
-            }
+        if done.journaled
+            && let Err(err) = self.journal.report_sent(&job_id, seq)
+        {
+            edge::observe("journal_report_unwritable", err.code());
         }
         Ok(())
     }
