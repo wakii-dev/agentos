@@ -48,6 +48,7 @@ pub mod enforcer;
 pub mod files;
 pub mod http;
 pub mod ipc;
+pub mod ipc_auth;
 pub mod ipc_device;
 pub mod ipc_links;
 pub mod ipc_teach;
@@ -66,10 +67,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use serde::Serialize;
 use tauri::{Emitter as _, Manager as _};
 
 pub use ipc::{FORBIDDEN_IPC_COMMANDS, IPC_COMMANDS, IpcError};
+pub use ipc_auth::{AUTH_EVENT, AuthEvent};
 pub use keychain::AuthStatus;
 pub use runtime::DeviceStatus;
 pub use updater::{UpdateState, UpdateStatus};
@@ -81,10 +82,6 @@ pub const APPROVAL_WINDOW: &str = "approval";
 /// Label of the main window.
 pub const MAIN_WINDOW: &str = "main";
 
-/// Event carrying session changes the user did not ask for: a renewal that
-/// happened in the background, or a session that ended.
-pub const AUTH_EVENT: &str = "cowork://auth";
-
 /// Renew once the access token has this little life left.
 ///
 /// Keycloak hands out ~300s access tokens, so a minute of lead is enough for a
@@ -94,17 +91,6 @@ const REFRESH_LEAD: Duration = Duration::from_secs(60);
 /// How often the keeper looks at the clock. Short relative to [`REFRESH_LEAD`],
 /// so a renewal cannot be missed because the app was busy for one tick.
 const KEEPER_TICK: Duration = Duration::from_secs(20);
-
-/// A session change the webview did not initiate.
-///
-/// `error` is populated when the change was a *loss*: it is what makes an
-/// expired session visible instead of the UI silently going quiet (B: "refresh
-/// lỗi invalid_grant ⇒ về màn login rõ ràng (không im lặng)").
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct AuthEvent {
-    pub status: AuthStatus,
-    pub error: Option<String>,
-}
 
 /// Process-wide state: where the core is, who is signed in, and where the
 /// refresh token lives.
@@ -502,9 +488,10 @@ pub fn run() {
             ipc_teach::teach_undo,
             ipc_teach::teach_workers,
             ipc_teach::teach_activate,
-            ipc::auth_login,
-            ipc::auth_status,
-            ipc::auth_sign_out,
+            ipc_auth::auth_providers,
+            ipc_auth::auth_login,
+            ipc_auth::auth_status,
+            ipc_auth::auth_sign_out,
             ipc::chat_send,
             ipc::runs_subscribe,
             ipc::approvals_list,
