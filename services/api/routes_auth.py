@@ -6,12 +6,28 @@ via ``app.get_store`` so test monkeypatching of the singleton is honoured.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from . import auth as _auth
 from .auth import Principal, current_principal, login, refresh
+from .rate_limit_redis import limiter
+
+#: Pre-auth throttle on the two credential-exchange routes (TD-0567), on the ONE shared
+#: quota component (``rate_limit_redis``: Redis fixed window shared by every replica,
+#: per-pod fallback when Redis is down). The "user" bucket is the guessed credential's
+#: owner: per USERNAME on login (online password guessing against one account, from any
+#: number of IPs), per refresh-token DIGEST on refresh (the raw token never becomes a
+#: key). The "tenant" bucket is a route-wide ceiling that caps the ROPC load this API
+#: can push onto Keycloak; it sits far above the legitimate peak (25k staff signing in
+#: within an hour; the BFF renews each web session about every 4 minutes).
+_LOGIN_PER_USERNAME_RPM = 10
+_LOGIN_ROUTE_RPM = 6000
+_REFRESH_PER_TOKEN_RPM = 10
+_REFRESH_ROUTE_RPM = 60000
 
 logger = logging.getLogger("agentos.api")
 
@@ -32,8 +48,32 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+def _throttle(route: str, ident: str, per_ident_rpm: int, route_rpm: int) -> None:
+    """429 + ``Retry-After`` once ``ident`` (or the whole route) exceeds its window.
+
+    Applies to the Keycloak (ROPC) authenticator only. Dev auth (refused outside the
+    development tiers by ``config_environments.dev_auth_allowed``) signs seeded demo
+    users whose passwords are public, so there is nothing to guess — and the test
+    harness logs the same seed users in hundreds of times a minute.
+    """
+    if _auth.DEV_AUTH:
+        return
+    decision = limiter().check(
+        f"__auth_{route}__", ident, user_rpm=per_ident_rpm, tenant_rpm=route_rpm,
+    )
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=429,
+            detail={"error": "RATE_LIMITED", "scope": decision.scope,
+                    "retry_after": decision.retry_after},
+            headers={"Retry-After": str(decision.retry_after)},
+        )
+
+
 @router.post("/auth/login")
 async def auth_login(req: LoginRequest, request: Request) -> dict:
+    _throttle("login", req.username.strip().lower(),
+              _LOGIN_PER_USERNAME_RPM, _LOGIN_ROUTE_RPM)
     result = login(req.username, req.password)
     try:
         xff = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
@@ -64,6 +104,8 @@ async def auth_refresh(req: RefreshRequest) -> dict:
     login trail this table exists for, and the ``login`` that started the chain
     is already audited.
     """
+    digest = hashlib.sha256(req.refresh_token.encode("utf-8")).hexdigest()[:32]
+    _throttle("refresh", digest, _REFRESH_PER_TOKEN_RPM, _REFRESH_ROUTE_RPM)
     return refresh(req.refresh_token)
 
 

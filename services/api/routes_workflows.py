@@ -11,7 +11,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from services.runtime.session_preflight import derive_required_sessions
 from services.runtime.ai.spec_workflow import derive_run_inputs_from_definition
@@ -28,12 +28,12 @@ from services.runtime.ai.spec_inputs import (
 )
 from services.runtime.text_utils import slugify_vi
 
-from ._dataset_read_access import assert_workflow_definition_mutable, stamp_raw_dataset_grant
+from ._dataset_read_access import stamp_raw_dataset_grant
 from ._lifecycle_permissions import has_lifecycle_permission, require_lifecycle_permission
-from ._workflow_owner import WORKFLOW_SURFACE, assign_workflow_owner
+from ._workflow_owner import assign_workflow_owner  # noqa: F401 — O-3 shared-verb identity (test_workflow_owner_assign)
 from ._workflows_lifecycle_state import needs_approver
 from .auth import Principal, tenant_of
-from .errors import canonical_errors, workflow_problem
+from .errors import canonical_errors
 logger = logging.getLogger("agentos.api.routes_workflows")
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 def _get_store():
@@ -52,12 +52,6 @@ class WorkflowCreateBody(BaseModel):
     definition: dict = {}
 
 
-class WorkflowUpdateBody(BaseModel):
-    name: str | None = None
-    description: str | None = None
-    definition: dict | None = None
-    # O-3 (``_workflow_owner``): the owner verb this surface lacked; "" ⇒ 422 at the edge.
-    worker_id: str | None = Field(None, min_length=1, max_length=64)
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 @router.get("")
@@ -424,58 +418,6 @@ async def create_workflow(
     return {"id": wf_id, "name": body.name, "status": "draft"}
 
 
-@router.put("/{wf_id}")
-async def update_workflow(wf_id: str, body: WorkflowUpdateBody, p: Principal = Depends(
-        require_lifecycle_permission("workflow.edit"))) -> dict:
-    store = _get_store()
-    # IR-L7: PUT was permission-gated + tenant-scoped but NOT owner-scoped, so a
-    # colleague could rename someone else's process. ``load_for_write`` is the same
-    # check every other lifecycle verb uses (404 in your own tenant before any 403).
-    from ._workflows_lifecycle_state import WorkflowNotFound, load_for_write
-    try:
-        load_for_write(store, tenant_of(p), wf_id, actor_sub=p.username, is_admin=p.is_admin)
-    except (WorkflowNotFound, PermissionError) as exc:
-        mine = not isinstance(exc, WorkflowNotFound)
-        raise workflow_problem(
-            "PERMISSION_DENIED" if mine else "WORKFLOW_NOT_FOUND",
-            detail=str(exc) if mine else f"Không tìm thấy quy trình {wf_id}",
-            scope="workflow", resource_id=wf_id) from None
-    # O-3: the ONE owner verb (``_workflow_owner``, shared with /teach/*/activate).
-    if body.worker_id is not None:
-        assign_workflow_owner(wf_id, body.worker_id, p, tenant_of(p), surface=WORKFLOW_SURFACE)
-    sets, params = [], []
-    if body.name is not None:
-        sets.append("name=%s")
-        params.append(body.name)
-    if body.description is not None:
-        sets.append("description=%s")
-        params.append(body.description)
-    if body.definition is not None:
-        sets.append("definition_json=%s")
-        params.append(store._json(stamp_raw_dataset_grant(p, body.definition)))
-    if not sets and body.worker_id is None:
-        raise workflow_problem(
-            "VALIDATION_ERROR", detail="Không có trường nào để cập nhật",
-            detail_en="No fields to update", scope="workflow",
-            resolution="Cung cấp ít nhất một trường để cập nhật.",
-            resolution_en="Provide at least one field to update.")
-    now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-    sets.append("updated_at=%s")
-    params.append(now)
-    params.append(wf_id)
-    sql = f"UPDATE workflows SET {', '.join(sets)} WHERE id=%s"
-    with store._conn() as c:
-        if body.definition is not None:
-            locked = store._fetchone(
-                c, "SELECT id, status, EXISTS (SELECT 1 FROM workflow_schedules s WHERE "
-                "s.workflow_id=workflows.id AND s.enabled=TRUE) AS has_enabled_schedule "
-                "FROM workflows WHERE id=%s AND tenant_id=%s FOR UPDATE",
-                (wf_id, tenant_of(p)))
-            assert_workflow_definition_mutable(store._row(locked), wf_id)
-        store._exec(c, sql, tuple(params))
-    return {"id": wf_id, "updated": True}
-
-
 @router.post("/{wf_id}/publish")
 @canonical_errors("WORKFLOW_NOT_FOUND", "PERMISSION_DENIED", "RESOURCE_CONFLICT")
 async def publish_workflow(
@@ -574,6 +516,12 @@ from ._workflows_lifecycle_routes import (  # noqa: E402
 )
 
 router.include_router(_lifecycle_router)
+
+# TD-0555: PUT /{wf_id} lives in ``_workflows_update`` (owner bound AFTER the gate).
+from ._workflows_update import (  # noqa: E402
+    router as _update_router, WorkflowUpdateBody, update_workflow,  # noqa: F401
+)
+router.include_router(_update_router)
 
 
 from .routes_workflows_schedule import (  # noqa: F401,E402 — re-exported after the TD-0041 schedule split so services.api.routes_workflows.<symbol> keeps resolving

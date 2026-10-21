@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-20 (tối)** · Tích hợp: `ci` (MR !4 đã merge `ea6451c`) · Đang mở: MR !5 `feat/v3-device-real-machine-2` · Đang làm: `feat/v3-tax-recon-onboarding` (xếp chồng trên !5)
+> Cập nhật lần cuối: **2026-10-21** · Tích hợp: `ci` (MR !4 đã merge `ea6451c`) · Đang mở: MR !5 `feat/v3-device-real-machine-2` · Đang làm: `feat/v3-tax-recon-onboarding` (xếp chồng trên !5)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **S2-1/S2-5/S2-6 backend**: lô nợ api/runtime/AI/KB/migration — chi tiết từng TD ở handoff s2-1/s2-6 | test từng nhánh đỏ-khi-gỡ; guardrail toàn repo sạch |
 | 2026-10-20 | **S1-b** intent: hỏi lại khi tên quy trình gần trùng, grounding không dấu; lane E2E tự dọn — golden 1.000, held-out mù 0.927 (TD-0618) | kb 15/15 · device_recon 25/25 · 401 test intent |
 | 2026-10-20 | **S1-e** test đỏ có sẵn: vòng import config, rò harness, lệch format report — suite PG 98 → 76 ID đỏ (TD-0193/0203/0551; còn lại TD-0617) | `overnight-debt-burndown-s1-e.md` |
 | 2026-10-20 | **S2-4** ui-v2/bff/tài liệu: ratchet token FE vào check:fe, 6 dòng Done, nâng React + react-query, guide thêm Thiết bị/Nhân viên số | vitest 597 · bff 142 |

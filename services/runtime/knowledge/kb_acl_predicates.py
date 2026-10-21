@@ -1,0 +1,40 @@
+"""The ONE visibility predicate for KB chunks (Security component, TD-0314).
+
+Retrieval (:data:`services.runtime.knowledge.hybrid._FILTERS`, both legs) and the
+answer-cache re-check (:mod:`services.runtime.ai.answer_cache_acl`) must prove the SAME
+thing: the asker may see this chunk — tenant · ``status='ready'`` · effective window ·
+``kb_document_audience`` visibility · ``kb_applicability`` scope. They used to carry two
+hand-kept copies; a filter tightened in one and not the other would let a cached answer
+reach someone retrieval would refuse. Both now compose these fragments.
+
+Fully static: only named placeholders (``tenant``, ``groups``, ``roles``, ``scope_ids``),
+no user data is ever interpolated.
+"""
+from __future__ import annotations
+
+#: Chunk → document → collection join every visibility check runs over (aliases c/d/col).
+KB_CHUNK_FROM = """
+    FROM kb_chunk c
+    JOIN kb_document d ON d.id = c.document_id
+    JOIN kb_collection col ON col.id = d.collection_id"""
+
+#: The visibility predicate (no leading WHERE/AND). ``scope_ids`` NULL ⇒ no scope filter.
+KB_ACL_PREDICATES = """
+          col.tenant_id = %(tenant)s
+      AND d.status = 'ready'
+      AND (d.effective_from IS NULL OR d.effective_from <= CURRENT_DATE)
+      AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)
+      AND EXISTS (
+            SELECT 1 FROM kb_document_audience a
+            WHERE a.document_id = d.id
+              AND (a.kind = 'all'
+                   OR (a.kind = 'group' AND a.value = ANY(%(groups)s::text[]))
+                   OR (a.kind = 'role'  AND a.value = ANY(%(roles)s::text[])))
+      )
+      AND (%(scope_ids)s::bigint[] IS NULL OR EXISTS (
+            SELECT 1 FROM kb_applicability ap
+            WHERE ap.subject_kind = 'document' AND ap.subject_id = d.id
+              AND ap.scope_id = ANY(%(scope_ids)s::bigint[])
+      ))"""
+
+__all__ = ["KB_ACL_PREDICATES", "KB_CHUNK_FROM"]

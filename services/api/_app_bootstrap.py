@@ -86,14 +86,8 @@ def bootstrap_store(store) -> None:
         logger.error("Phase 4C lazy migration FAILED: %s", exc)
         raise
 
-    try:
-        from ..runtime.migrations_phase3 import ensure_phase3 as _ensure_phase3
-        _ensure_phase3(store)
-    except (psycopg.errors.DuplicateTable, psycopg.errors.DuplicateColumn):
-        logger.warning("Phase 3 lazy migration skipped (already applied)")
-    except Exception as exc:
-        logger.error("Phase 3 lazy migration FAILED: %s", exc)
-        raise
+    # (No phase-3 step: its DDL moved to ``agentos_core`` and the old
+    # ``ensure_phase3`` was a no-op — TD-0387.)
 
     try:
         # pin/T-26 IR-2: the carried seeder was ``ON CONFLICT (id) DO UPDATE SET

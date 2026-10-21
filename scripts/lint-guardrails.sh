@@ -348,7 +348,8 @@ EOF
   while IFS= read -r file; do
     [ -z "$file" ] && continue
     [ -f "$file" ] || continue
-    case "$file" in */csv_io.py|*/tests/*|*test_*) continue ;; esac
+    # csv_io = one public module + its private helpers (_csv_io_*.py, split for §6.2).
+    case "$file" in */csv_io.py|*/_csv_io_*.py|*/tests/*|*test_*) continue ;; esac
     hits="$(grep -nE 'pd\.read_csv\(|pd\.read_excel\(|pandas\.read_csv\(|pandas\.read_excel\(' "$file" | grep -v '# guardrail-ignore' || true)"
     if [ -n "$hits" ]; then
       printf '%s\n' "$hits" | while IFS= read -r h; do echo -e "${RED}BLOCKED${NC}: raw pandas reader outside csv_io — use csv_io.read_csv_robust / the shared excel helper (or '# guardrail-ignore: <reason>'): $file:$h"; done

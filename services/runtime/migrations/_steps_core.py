@@ -78,15 +78,6 @@ def _apply_audit_core_tenant_postgres(conn) -> None:
     apply_audit_tenant_pg(conn)
 
 
-def _apply_audit_core_fk_postgres(conn) -> None:
-    """Conditionally add the audit-core FKs (worker_invocations.run_id/worker_id,
-    contributions.run_id, policy_decisions.invocation_id) with a documented ON
-    DELETE policy. Each FK skips (logged) if its column has orphans. Never breaks
-    boot on a dirty DB. Idempotent. Phase-2a."""
-    from .audit_core_fk import apply_postgres as apply_audit_fk_pg
-    apply_audit_fk_pg(conn)
-
-
 def _apply_approvals_pending_unique_postgres(conn) -> None:
     """Add the partial UNIQUE(run_id, step_id) WHERE status='pending' idempotency
     key to ``approvals`` so a CONCURRENT duplicate pending insert (the

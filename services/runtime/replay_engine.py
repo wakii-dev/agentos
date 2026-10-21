@@ -95,7 +95,7 @@ if _meter:
 
 @dataclass
 class ReplayResult:
-    status: str  # 'success' | 'failed'
+    status: str  # 'success' | 'failed' (persisted as succeeded/failed — TD-0383)
     steps_completed: int = 0
     total_steps: int = 0
     downloads: list[dict] = field(default_factory=list)
@@ -718,13 +718,13 @@ async def replay(
     if _replay_total:
         _replay_total.add(1, {"status": result.status, "worker_id": worker_id or ""})
 
-    # Update worker_invocations row at end
     if store and invocation_id and worker_id:
         try:
             error_code = result.error[:200] if result.error else None
             store.execute(
                 "UPDATE worker_invocations SET status=%s, finished_at=%s, error_code=%s WHERE invocation_id=%s",
-                (result.status, datetime.now(timezone.utc), error_code, invocation_id),
+                ("succeeded" if result.status == "success" else "failed",  # TD-0383 vocab
+                 datetime.now(timezone.utc), error_code, invocation_id),
             )
         except Exception:
             logger.debug("worker_invocations UPDATE skipped")

@@ -115,9 +115,7 @@ class LLMResponse:
     provider: str = ""
 
 
-# ── Retry logic ─────────────────────────────────────────────────────────────
-
-_MAX_RETRIES = 3
+_MAX_RETRIES = 3  # ── retry logic
 _RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 
 
@@ -277,6 +275,7 @@ class LLMService:
         _check_breaker(tenant_id)
         with llm_slot(feature):  # TD-0313: cap concurrent LLM calls (keeps /health responsive)
             t0 = time.time()
+            deadline = t0 + timeout if timeout else None  # TD-0349: timeout = whole-call budget
             last_exc: Exception | None = None
             for attempt in range(_MAX_RETRIES):
                 try:
@@ -298,9 +297,7 @@ class LLMService:
 
                     _record_success(tenant_id)
                     _bump_metric(feature, model, "ok")
-                    # Cost + token observability for EVERY call (this is the single door
-                    # to the model — text and tool, anthropic and openai_compat callers
-                    # all pass through here, so cost/log is centralised once, universally).
+                    # Cost + token observability for EVERY call (the single door to the model).
                     cost_usd = estimate_cost_usd(model, usage, provider=provider)
                     _observe_call(feature, tenant_id, model, usage, cost_usd, latency_ms)
 
@@ -324,8 +321,12 @@ class LLMService:
                     last_exc = exc
                     if not _is_retryable(exc):
                         break
-                    if attempt < _MAX_RETRIES - 1:
-                        time.sleep(min(2 ** attempt * 0.5, 4.0) + random.uniform(0, 0.5))
+                    pause = min(2 ** attempt * 0.5, 4.0) + random.uniform(0, 0.5)
+                    left = None if deadline is None else deadline - time.time() - pause
+                    if attempt >= _MAX_RETRIES - 1 or (left is not None and left <= 0):
+                        break  # no retry may outlive the caller's ``timeout``
+                    time.sleep(pause)
+                    tier_cfg = tier_cfg if left is None else {**tier_cfg, "timeout": left}
 
             # All retries exhausted or non-retryable
             _record_failure(tenant_id)

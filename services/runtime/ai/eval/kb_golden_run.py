@@ -19,7 +19,9 @@ turns:
   interrupted run continues instead of re-paying for finished conversations.
 * **Budget guard** — turns are counted against ``--max-cost-usd`` at
   :data:`USD_PER_TURN` (the spec's Haiku estimate; ``done.data`` carries no cost
-  field today, so the estimate is the honest number and is labelled as such).
+  field today, so the estimate is the honest number and is labelled as such). The
+  reported ``estimated_cost_usd`` charges only turns that reached a model tier
+  (:data:`MODEL_TIERS`, TD-0305); the guard still reserves every turn up front.
   The estimate is printed BEFORE the first request.
 * **Stratified sampling** — ``--limit`` round-robins across kinds after a seeded
   shuffle, so a 60-conversation smoke still covers every kind instead of 60
@@ -44,6 +46,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from ..kb_answer_frames import TIER_COMPOSER
 from .kb_golden_probes import TENANT_USERS
 
 DEFAULT_BASE = "https://agentops.test/api"
@@ -52,6 +55,18 @@ DEFAULT_PASSWORD = "demo"  # noqa: S105 — the seeded local demo realm password
 #: Cost estimate per generated turn (spec §Context: Haiku ≈ $0.006/câu). Used by
 #: the budget guard because the ``done`` frame does not report spend.
 USD_PER_TURN = 0.006
+
+#: ``done.tier`` values that reached the answer composer (a paid model call on a paid
+#: tier). FAQ / smalltalk / refusal / cache / clarify tiers make no composer call, so
+#: TD-0305 stops charging them. Self-hosted ``openai_compat`` is $0 (``llm_cost``) —
+#: the figure is then an upper bound, which ``cost_source`` states.
+MODEL_TIERS = frozenset({TIER_COMPOSER})
+
+
+def model_turns(record: dict[str, Any]) -> int:
+    """How many of a conversation record's turns reached a model tier (TD-0305)."""
+    return sum(1 for t in record.get("turns") or []
+               if ((t.get("done") or {}).get("tier")) in MODEL_TIERS)
 
 #: Hosts whose certificate is the local self-signed kind ingress cert. TLS
 #: verification is disabled ONLY for these; any other host keeps verification on,
@@ -266,6 +281,7 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
                   results_path: Path, timeout: float) -> dict[str, Any]:
     """Run every conversation, appending to ``results.jsonl`` as they finish."""
     spent_turns = 0
+    composer_turns = 0
     budget_turns = int(max_cost_usd / USD_PER_TURN) if max_cost_usd > 0 else 0
     stopped_early = False
     semaphore = asyncio.Semaphore(max(1, concurrency))
@@ -281,7 +297,7 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
         with results_path.open("a", encoding="utf-8") as sink:
 
             async def worker(conv: dict[str, Any]) -> None:
-                nonlocal spent_turns, stopped_early, completed
+                nonlocal spent_turns, stopped_early, completed, composer_turns
                 async with semaphore:
                     async with lock:
                         if budget_turns and spent_turns >= budget_turns:
@@ -293,6 +309,7 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
                         sink.write(json.dumps(record, ensure_ascii=False) + "\n")
                         sink.flush()
                         completed += 1
+                        composer_turns += model_turns(record)
                         if completed % 10 == 0:
                             rate = completed / max(1e-6, time.perf_counter() - started)
                             print(f"[run] {completed}/{len(conversations)} "
@@ -301,7 +318,8 @@ async def execute(conversations: list[dict[str, Any]], *, base_url: str,
             await asyncio.gather(*(worker(c) for c in conversations))
 
     return {"completed": completed, "turns_charged": spent_turns,
-            "estimated_cost_usd": round(spent_turns * USD_PER_TURN, 4),
+            "model_turns": composer_turns,
+            "estimated_cost_usd": round(composer_turns * USD_PER_TURN, 4),
             "stopped_on_budget": stopped_early,
             "elapsed_s": round(time.perf_counter() - started, 1)}
 
@@ -357,7 +375,10 @@ def main(argv: list[str] | None = None) -> int:
                     "limit": args.limit, "sample_seed": args.sample_seed,
                     "concurrency": args.concurrency,
                     "usd_per_turn": USD_PER_TURN,
-                    "cost_source": "estimate (done.data carries no cost field)"})
+                    "cost_source": ("estimate: model_turns (done.tier in MODEL_TIERS) × "
+                                    "usd_per_turn; done.data carries no cost field; "
+                                    "self-hosted openai_compat is $0 so this is an "
+                                    "upper bound there")})
     (out_dir / "run.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))

@@ -261,17 +261,16 @@ async def _signal_workflow_approve(client, run_id: str, payload: dict) -> None:
 # ── App ─────────────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def _lifespan(_app: "FastAPI"):
-    """App lifespan. Starts the MR-L / P1-7 approval-signal reconciler (a
-    background task that re-delivers swallowed approve signals) and, on shutdown,
-    cancels it cleanly + best-effort closes the psycopg connection pool
-    (data-remediation Phase 2b) to release its worker threads. The OS reclaims
-    sockets on process exit regardless, so the pool close is hygiene only and
-    never raises."""
+    """App lifespan: starts the approval-signal reconciler (MR-L / P1-7) and the
+    recording + device GC reapers; on shutdown cancels them and best-effort closes
+    the psycopg pool (Phase 2b) — hygiene only, never raises."""
     reconciler_task = asyncio.create_task(signal_reconciler_loop())
     # Idle live-recording GC reaper (multi-user isolation, T-8). No-op when isolation
     # is OFF, so it's always-on + harmless by default.
     from .recording_gc import reaper_loop as _recording_reaper
     recording_gc_task = asyncio.create_task(_recording_reaper())
+    from .devices_gc import reaper_loop as _devices_reaper  # TD-0481: device housekeeping
+    devices_gc_task = asyncio.create_task(_devices_reaper())
     # Cross-pod SSE fan-out: wire the bus to Redis when REDIS_URL is set so every
     # wizard/run event reaches the pod holding the client's SSE stream (replicas>1).
     # The fail-loud policy lives in the bus module (start_sse_bridge).
@@ -282,7 +281,8 @@ async def _lifespan(_app: "FastAPI"):
     finally:
         await stop_sse_bridge(logger)
         for _task, _name in ((reconciler_task, "signal reconciler"),
-                             (recording_gc_task, "recording GC reaper")):
+                             (recording_gc_task, "recording GC reaper"),
+                             (devices_gc_task, "devices GC reaper")):
             _task.cancel()
             try:
                 await _task

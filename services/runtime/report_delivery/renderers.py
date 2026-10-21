@@ -10,6 +10,7 @@ from typing import Callable
 from xml.sax.saxutils import escape
 
 from .capabilities import CAPABILITIES, DeliveryRequest
+from .cell_safety import neutralize_formula_cells
 from .contracts import CanonicalReport, RenderedDelivery
 from .presentation import render_extraction_text, render_markdown
 
@@ -45,35 +46,9 @@ def _presentation_frame(report: CanonicalReport, language: str):
     return report.frame.__class__([values])
 
 
-# OWASP CSV-injection triggers: a spreadsheet (Excel/Sheets/LibreOffice) executes any
-# cell whose text starts with one of these as a formula/DDE. Leading tab/CR can also be
-# interpreted as a formula lead-in by some parsers, so they are neutralized too.
-_FORMULA_TRIGGERS = frozenset("=+-@\t\r")
-
-
-def _neutralize_csv_injection(frame):
-    """Make a tabular frame safe to open in a spreadsheet (OWASP CSV Injection / DDE).
-
-    The report source (document/URL) is UNTRUSTED and a "verified" value only means it
-    was grounded in the source — not that it is safe active content. A STRING cell whose
-    first character is a formula trigger (``= + - @`` or a leading tab/CR) is prefixed with
-    a single quote so the spreadsheet renders it as LITERAL TEXT instead of executing it.
-    Numeric/other cells are not a vector and are left untouched. Applies to every tabular
-    export (extraction verified values AND table/json cells)."""
-    # Map every column and gate on ``isinstance(cell, str)`` INSIDE the callable — do
-    # NOT pre-filter by ``dtype == object``: newer pandas infers a dedicated ``str``
-    # (and ``string``/pyarrow) dtype for text columns, so an object-only gate would skip
-    # exactly the string cells that are the injection vector. Non-string cells fail the
-    # isinstance check and pass through unchanged (numeric dtype preserved).
-    def _neutralize_cell(cell):
-        if isinstance(cell, str) and cell[:1] in _FORMULA_TRIGGERS:
-            return f"'{cell}"
-        return cell
-
-    safe = frame.copy()
-    for column in safe.columns:
-        safe[column] = safe[column].map(_neutralize_cell)
-    return safe
+# OWASP CSV-injection / DDE: the ONE shared neutralizer (also used by the artifact
+# streamer). Kept under the historical private name for existing callers.
+_neutralize_csv_injection = neutralize_formula_cells
 
 
 def _tabular_bytes(report: CanonicalReport, fmt: str, language: str) -> bytes:

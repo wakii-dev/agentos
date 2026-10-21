@@ -17,6 +17,7 @@ Generic — no use-case sheet names (architecture-conformance §2).
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +30,8 @@ from services.runtime.excel_sheets import (
 
 from ._intake_build_parts import build_ingest_skill, slugify
 from ._intake_resolvable import sheet_choice_unresolved
+
+logger = logging.getLogger("agentos.runtime.intake_sheet_binding")
 
 #: ``(sheet name, confirmed period pattern or None)`` in the order the user chose.
 BoundSheet = tuple[str, "str | None"]
@@ -119,6 +122,10 @@ def sheet_display_names(source: dict[str, Any], sheets: tuple[BoundSheet, ...], 
     """Display name per produced output: the source name itself for a single producer (so a
     sheet-less build registers exactly as before), ``<source> · <sheet>`` per sheet otherwise."""
     if count <= 1 or len(sheets) != count:
+        if count > 1:  # TD-0187: the per-sheet labels are lost — say so, do not degrade silently
+            logger.warning("sheet_display_names: %d outputs but %d bound sheets for %r — "
+                           "using the source name for every output", count, len(sheets),
+                           source.get("name"))
         return [source.get("name")] * count
     base = str(source.get("name") or "")
     return [f"{base} · {sheet}" for sheet, _ in sheets]
@@ -131,7 +138,13 @@ def _inventory(inventory: list[dict[str, Any]] | None) -> list[SheetInfo]:
     out: list[SheetInfo] = []
     for i, entry in enumerate(inventory or []):
         if isinstance(entry, dict) and isinstance(entry.get("name"), str):
-            out.append(SheetInfo(name=entry["name"], index=int(entry.get("index", i)),
+            try:
+                index = int(entry.get("index", i))
+            except (TypeError, ValueError):  # TD-0187: a malformed entry is skipped, loudly
+                logger.warning("sheet inventory: entry %r has a non-integer index %r — skipped",
+                               entry["name"], entry.get("index"))
+                continue
+            out.append(SheetInfo(name=entry["name"], index=index,
                                  visible=bool(entry.get("visible", True))))
     return out
 
@@ -141,7 +154,12 @@ def _valid_pattern(pattern: str | None, sheet: str) -> str | None:
     pattern that would already resolve to a different sheet)."""
     if not pattern:
         return None
-    return pattern if match_sheet_pattern(pattern, [SheetInfo(sheet, 0, True)]) else None
+    if match_sheet_pattern(pattern, [SheetInfo(sheet, 0, True)]):
+        return pattern
+    # TD-0187: the confirmed pattern no longer matches its own sheet — dropped, said aloud.
+    logger.warning("sheet pattern %r does not match its sheet %r — pattern dropped "
+                   "(a renamed sheet will fail loud instead of auto-matching)", pattern, sheet)
+    return None
 
 
 def _with_sheet(params: dict[str, Any], sheet: str, pattern: str | None) -> dict[str, Any]:

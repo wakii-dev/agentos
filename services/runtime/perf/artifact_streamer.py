@@ -85,9 +85,15 @@ def stream_frame_to_csv(
     file handle row-block by row-block — it does NOT build the whole CSV string in
     memory the way ``to_csv()`` (no path) does.
     """
+    from services.runtime.report_delivery.cell_safety import neutralize_formula_cells
+
+    # OWASP CSV injection: string data cells that start with a formula trigger are
+    # written as literal text (the same neutralizer as the delivery renderers).
     return _stream_frame_to_object(
         frame, key=key, suffix=".csv", content_type=content_type,
-        write=lambda f, tmp: f.to_csv(tmp, index=False, encoding="utf-8-sig"),
+        write=lambda f, tmp: neutralize_formula_cells(f).to_csv(
+            tmp, index=False, encoding="utf-8-sig"
+        ),
     )
 
 
@@ -122,6 +128,7 @@ def stream_frame_to_xlsx_result(
     """
     from services.api.config import settings
     from services.runtime.perf.formula_export import apply_formula_plan, plan_formula_export
+    from services.runtime.report_delivery.cell_safety import neutralize_formula_cells
 
     plan = plan_formula_export(
         frame, column_lineage,
@@ -129,9 +136,11 @@ def stream_frame_to_xlsx_result(
     )
 
     def _write(f, tmp) -> None:
-        # Start from the exact pandas/openpyxl legacy workbook, then mutate only cells
-        # explicitly authorized by the immutable plan.
-        f.to_excel(tmp, index=False, engine="openpyxl")
+        # Start from the pandas/openpyxl workbook of the NEUTRALIZED data cells (OWASP
+        # CSV injection — openpyxl stores a ``=``-leading str as a live formula), then
+        # mutate only cells explicitly authorized by the immutable plan. The plan reads
+        # the ORIGINAL frame, so lineage formulas and numeric coercion are untouched.
+        neutralize_formula_cells(f).to_excel(tmp, index=False, engine="openpyxl")
         if not plan.enabled:
             return
         from openpyxl import load_workbook

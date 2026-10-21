@@ -81,7 +81,7 @@ def _build_payload(
     if oai_tools:
         payload["tools"] = oai_tools
         if tool_choice:
-            payload["tool_choice"] = anthropic_tool_choice_to_openai(tool_choice)
+            payload["tool_choice"] = anthropic_tool_choice_to_openai(tool_choice, oai_tools)
     return payload
 
 

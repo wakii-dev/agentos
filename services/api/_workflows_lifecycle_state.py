@@ -134,6 +134,11 @@ def load_for_write(store, tenant_id: str, wf_id: str, *, actor_sub: str,
     return row
 
 
+_VERSION_COLUMNS = ("id, workflow_id, version, definition_json AS definition, definition_hash, "
+                    "gate_signature, changelog, skill_refs, published_by, published_at")
+_VERSION_JSON_COLS = ["definition", "skill_refs"]  # TD-0450: contract keys, no tenant_id
+
+
 def version_rows(store, wf_id: str, tenant_id: str, *, is_admin: bool = False
                  ) -> list[dict]:
     """Every published version of a workflow, newest first.
@@ -146,11 +151,10 @@ def version_rows(store, wf_id: str, tenant_id: str, *, is_admin: bool = False
     with store._conn() as c:
         rows = store._fetchall(
             c,
-            "SELECT * FROM workflow_versions WHERE workflow_id=%s "
+            f"SELECT {_VERSION_COLUMNS} FROM workflow_versions WHERE workflow_id=%s "
             "ORDER BY published_at DESC, id DESC",
             (wf_id,))
-    return [store._row(r, json_cols=["definition_json", "skill_refs"]) or {}
-            for r in rows]
+    return [store._row(r, json_cols=_VERSION_JSON_COLS) or {} for r in rows]
 
 
 def version_row(store, wf_id: str, tenant_id: str, version_ref: str, *,
@@ -164,10 +168,10 @@ def version_row(store, wf_id: str, tenant_id: str, version_ref: str, *,
     with store._conn() as c:
         row = store._fetchone(
             c,
-            "SELECT * FROM workflow_versions WHERE workflow_id=%s "
+            f"SELECT {_VERSION_COLUMNS} FROM workflow_versions WHERE workflow_id=%s "
             "AND (id=%s OR version=%s) ORDER BY published_at DESC LIMIT 1",
             (wf_id, version_ref, version_ref))
-    data = store._row(row, json_cols=["definition_json", "skill_refs"])
+    data = store._row(row, json_cols=_VERSION_JSON_COLS)
     if not data:
         raise WorkflowNotFound(
             f"Không tìm thấy phiên bản {version_ref} của quy trình {wf_id}")

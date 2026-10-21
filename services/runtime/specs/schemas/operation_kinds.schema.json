@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://frt-aix-bo/specs/operation_kinds.schema.json",
+  "$id": "https://agentos/specs/operation_kinds.schema.json",
   "title": "Operation kinds registry",
   "description": "Single-source schema for the parameterized operation vocabulary (skill-fidelity spec R-03/R-04). Every operation in an skill_spec MUST have a `kind` from this registry; the interpreter is fail-closed on unknown kinds. Each kind constrains its `params`. `expr:`-prefixed strings are evaluated by the hardened expression engine, never raw eval.",
   "$defs": {
@@ -497,7 +497,15 @@
           "description": "Op-level lineage back-pointer to the source work-chain op this operation was normalized from (Q4 — teams-wizard-coherence). OPTIONAL + additive: an op WITHOUT it stays valid; an op WITH it traces to its origin so the wizard can render '← từ Phân tích: [op gốc]'. `intake_idx` is the 0-based index of the source op in its entry-mode list; `entry_mode` is which ingestion lane produced it ('intake' = structured intake transforms, 'analysis' = classic analysis detailed_operations). Distinct semantics from `source_br` (business-rule trace), so NOT reused. Left open (no additionalProperties) for additive lineage fields in later phases.",
           "properties": {
             "intake_idx": { "type": "integer" },
-            "entry_mode": { "type": "string" }
+            "entry_mode": { "type": "string" },
+            "synth": {
+              "type": "object",
+              "description": "Composer synth stamp (TD-0572; written by `ai/_reground_ops.py::synth_provenance`, key `SYNTH_KEY`). OPTIONAL: present only on ops whose `params` the composer generated. `by` is who generated them (`composer` is the only value a re-ground trusts; anything else counts as hand-written) and `params_hash` is the sha256 of the canonical-JSON `params` at stamp time — a mismatch means the user edited the params, so a re-ground must not overwrite them. Left open for additive fields.",
+              "properties": {
+                "by": { "type": "string" },
+                "params_hash": { "type": "string" }
+              }
+            }
           }
         }
       },

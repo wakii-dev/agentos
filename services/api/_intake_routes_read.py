@@ -133,31 +133,7 @@ async def sample_columns(
         detect_columns_from_bytes, filename, content, sheet.strip() or None
     )
 
-    columns = detected.get("columns") or []
-    payload: dict[str, Any] = {
-        "filename": filename,
-        "columns": [str(c) for c in columns],
-    }
-    row_sample = detected.get("row_sample")
-    if row_sample is not None:
-        payload["row_sample"] = row_sample
-    # spec excel-multi-sheet-selection R-1/R-4: sheet inventory + the sheet the columns came from.
-    # ``sheet_row_samples`` / ``sheet_column_meta`` (spec trial-sample-grounding R-1, TD-0191)
-    # MUST travel with them: they are the per-sheet rows + real-date flags that
-    # ``_intake_column_gate._entry_for_sheet`` promotes when the user later picks the sheet.
-    # The projection must follow the selected sheet across reload/resume. Keep this tuple == the keys
-    # ``_intake_sampling.detect_columns_from_bytes`` emits (``test_sample_columns_persists_
-    # per_sheet_rows_for_a_later_sheet_pick`` pins it end-to-end).
-    for key in ("sheets", "sheet_used", "sheet_columns", "sheet_row_samples",
-                "sheet_column_meta"):
-        if key in detected:
-            payload[key] = detected[key]
-    # Excel source formulas per column (xlsx only) — forwarded into the per-file payload so
-    # ``merge_sample_columns`` lifts them to slot level (first-file-wins) and they persist
-    # for GET /intake restore. Absent for CSV / non-formula sheets (additive field).
-    column_formulas = detected.get("column_formulas")
-    if column_formulas:
-        payload["column_formulas"] = column_formulas
+    payload = sample_upload_payload(filename, detected)
 
     # CHANGED: use slot_id if provided (stable per skill/op), fallback to input_name
     # (intake lane) or filename (legacy). The slot becomes the stable key so re-upload
@@ -369,3 +345,19 @@ async def delete_sample_file(
         "source_samples": public_source_samples(spec),
         "source_sample_revision": spec.get("source_sample_revision", 0),
     }
+
+
+def sample_upload_payload(filename: str, detected: dict[str, Any]) -> dict[str, Any]:
+    """The per-file ``sample_columns`` entry for one upload: EVERY key
+    ``_intake_sampling.detect_columns_from_bytes`` emits, forwarded as-is (TD-0213).
+
+    This used to copy a hand-kept key list and silently dropped ``column_meta`` (the
+    real-date flags, spec derive-date-format R-6) — ``slot_column_meta`` then found nothing
+    until a sheet was picked. Forwarding the whole emitted dict means a key the sampler adds
+    can never be lost here again; only ``columns`` is normalised (str). The emitted keys are
+    already conditional (``row_sample`` / ``column_formulas`` / ``column_meta`` only when
+    present), so this adds nothing the sampler did not decide to emit."""
+    payload: dict[str, Any] = {key: value for key, value in detected.items() if key != "columns"}
+    payload["filename"] = filename
+    payload["columns"] = [str(c) for c in detected.get("columns") or []]
+    return payload

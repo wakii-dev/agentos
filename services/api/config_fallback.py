@@ -55,7 +55,9 @@ class _Fallback:
     analyzer_mode = os.environ.get("AGENTOS_ANALYZER_MODE", "auto")
     # Worker reuse (spec teams-new-worker-reuse)
     skill_reuse_enabled = os.environ.get("AGENTOS_WORKER_REUSE_ENABLED", "true").lower() == "true"
-    skill_reuse_scope = os.environ.get("AGENTOS_WORKER_REUSE_SCOPE", "tenant")
+    # TD-0393: canonical AGENTOS_SKILL_REUSE_SCOPE first; the v2 name is a deprecated alias.
+    skill_reuse_scope = (os.environ.get("AGENTOS_SKILL_REUSE_SCOPE")
+                         or os.environ.get("AGENTOS_WORKER_REUSE_SCOPE", "tenant"))
     # Temporal intra-run parallel frontier kill-switch (R-14)
     parallel_frontier_enabled = os.environ.get(
         "AGENTOS_PARALLEL_FRONTIER_ENABLED", "true").lower() == "true"

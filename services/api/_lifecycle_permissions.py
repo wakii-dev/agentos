@@ -45,9 +45,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from fastapi import Depends, HTTPException
-
-from .auth import VALID_ROLES, Principal, current_principal, require_permission
+from .auth import Principal, require_permission
 
 logger = logging.getLogger("agentos.api.lifecycle_permissions")
 
@@ -139,61 +137,35 @@ def default_roles_for(key: str, all_roles: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(all_roles) if spec.open_to_all else spec.roles
 
 
-def _registry_has(key: str) -> bool:
-    """Whether ``permissions.PERMISSIONS`` already carries this key.
-
-    The registry is a static module-level dict, so the answer cannot change
-    between requests and no import order can make two callers disagree.
-    """
-    from .permissions import PERMISSIONS
-    return key in PERMISSIONS
-
-
 def require_lifecycle_permission(key: str):
     """FastAPI dependency gating a ``workflow.*`` / ``issue.*`` permission.
 
-    Once ``permissions.py`` carries the entries (IR-L1) this delegates to the
-    canonical :func:`auth.require_permission`, i.e. the RBAC matrix (DB override →
-    code default, fail-safe DENY) through the ONE authorization evaluator.
-
-    Until the registry line lands it enforces EXACTLY that evaluator's code-default
-    fallback — the role set declared above — so the surface is **never ungated**
-    while the integration request is pending, and behaviour does not change when it
-    lands. An unknown key raises at import, mirroring ``require_permission``'s
+    Delegates to the canonical :func:`auth.require_permission`, i.e. the RBAC matrix
+    (DB override → code default, fail-safe DENY) through the ONE authorization
+    evaluator — every key is registered in ``permissions.PERMISSIONS`` (TD-0453
+    removed the pre-registration role-set fallback, a second, dead authorization
+    path). An unknown key raises at import, mirroring ``require_permission``'s
     fail-on-boot validation: a typo must crash the API, never silently 403 in prod.
     """
     if key not in LIFECYCLE_PERMISSIONS:
         raise ValueError(
             f"require_lifecycle_permission: unknown permission {key!r}; must be in "
             f"{sorted(LIFECYCLE_PERMISSIONS)}")
-    if _registry_has(key):
-        return require_permission(key)
-
-    allowed = default_roles_for(key, tuple(sorted(VALID_ROLES)))
-
-    def dep(p: Principal = Depends(current_principal)) -> Principal:
-        if not p.has_any(list(allowed)):
-            raise HTTPException(
-                403, f"requires one of roles for {key!r}: {list(allowed)}")
-        return p
-
-    return dep
+    return require_permission(key)
 
 
 def has_lifecycle_permission(p: Principal, key: str) -> bool:
     """Whether ``p`` holds ``key`` right now — used for the approver / admin checks.
 
-    Goes through the ONE authorization evaluator when the key is registered, so an
-    admin re-mapping ``workflow.publish_wide`` takes effect without a redeploy;
-    falls back to the declared default role set otherwise. Never raises: the caller
-    turns a ``False`` into the 403 that explains an approver is needed.
+    Goes through the ONE authorization evaluator, so an admin re-mapping
+    ``workflow.publish_wide`` takes effect without a redeploy. Never raises for a
+    known key: the caller turns a ``False`` into the 403 that explains an approver
+    is needed.
     """
     if key not in LIFECYCLE_PERMISSIONS:
         raise ValueError(f"unknown lifecycle permission {key!r}")
-    if _registry_has(key):
-        from .authz_evaluator import authorize
-        return bool(authorize(p, key).allow)
-    return p.has_any(list(default_roles_for(key, tuple(sorted(VALID_ROLES)))))
+    from .authz_evaluator import authorize
+    return bool(authorize(p, key).allow)
 
 
 __all__ = [

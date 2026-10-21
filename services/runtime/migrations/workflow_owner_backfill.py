@@ -89,7 +89,17 @@ def unassigned_worker_name(tenant_id: str) -> str:
     # One capitalised word from the tenant id (fptshop → Fptshop, long_chau → Longchau)
     # keeps the name inside the persona rule while staying unique per tenant.
     word = "".join(ch for ch in (tenant_id or "") if ch.isalnum())[:_MAX_TENANT_IN_NAME]
-    return f"{UNASSIGNED_NAME_PREFIX} {(word or 'Chung').capitalize()}"
+    word = (word or "Chung").capitalize()
+    # TD-0541: a digit-leading tenant ("123shop") capitalises to "123shop", which the
+    # persona rule rejects (each word must start with a capital letter). Prefix a
+    # letter so the word starts with one, then validate through THE registry name
+    # check — fail loud here instead of the registry skipping the row later.
+    if not word[0].isupper():
+        word = "T" + word
+    name = f"{UNASSIGNED_NAME_PREFIX} {word}"
+    from services.runtime.workers.registry import _validate_display_name
+
+    return _validate_display_name(name)
 
 
 def missing_owner_reason(workflow: dict) -> str | None:

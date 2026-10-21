@@ -186,6 +186,26 @@ _DEFINITIONS = (
                     "Cấu hình worker không hợp lệ", "Worker configuration is invalid"),
     ErrorDefinition("WORKER_DUPLICATE", "worker-duplicate", ErrorCategory.CONFLICT, 409, False,
                     "Worker với tên này đã tồn tại", "A worker with this name already exists"),
+    # Workforce roster codes (TD-0443 — formerly spliced at import time by
+    # ``_workforce_permissions.register_error_codes``): "a contract field is
+    # invalid" (422) and "you are not the owner / may not share" (403).
+    ErrorDefinition("WORKER_INVALID", "worker-invalid", ErrorCategory.VALIDATION, 422, False,
+                    "Thông tin nhân viên số chưa hợp lệ", "The worker details are invalid"),
+    ErrorDefinition("WORKER_FORBIDDEN", "worker-forbidden", ErrorCategory.PERMISSION, 403, False,
+                    "Không có quyền sửa nhân viên số này", "You may not change this worker"),
+    ErrorDefinition("WORKER_PUBLISH_FORBIDDEN", "worker-publish-forbidden",
+                    ErrorCategory.PERMISSION, 403, False,
+                    "Không có quyền chia sẻ nhân viên số", "You may not share this worker"),
+    # Skill catalog codes (TD-0444 — ``_skills_access.skill_errors``). Validation
+    # failures reuse VALIDATION_ERROR, owner checks reuse PERMISSION_DENIED.
+    ErrorDefinition("SKILL_NOT_FOUND", "skill-not-found", ErrorCategory.VALIDATION, 404, False,
+                    "Không tìm thấy kỹ năng", "Skill not found"),
+    ErrorDefinition("SKILL_CONFLICT", "skill-conflict", ErrorCategory.CONFLICT, 409, False,
+                    "Kỹ năng đang ở trạng thái không cho phép thao tác này",
+                    "The skill's current state does not allow this action"),
+    ErrorDefinition("SKILL_GATE_CLOSED", "skill-gate-closed", ErrorCategory.PERMISSION, 403, False,
+                    "Cần người duyệt để chia sẻ kỹ năng ở phạm vi này",
+                    "Sharing the skill at this scope needs an approver"),
     ErrorDefinition("DRAFT_NOT_FOUND", "draft-not-found", ErrorCategory.VALIDATION, 404, False,
                     "Không tìm thấy bản thảo", "Draft not found"),
     ErrorDefinition("DRAFT_ALREADY_PUBLISHED", "draft-already-published", ErrorCategory.CONFLICT, 409, False,
@@ -222,6 +242,12 @@ _DEFINITIONS = (
                     ErrorCategory.PERMISSION, 403, False,
                     "Không thể tự duyệt việc của chính mình",
                     "You cannot decide an approval on your own request"),
+    # Service-identity licensing (TD-0539 — ``routes_service_grants``)
+    ErrorDefinition("TENANT_REQUIRED", "tenant-required", ErrorCategory.PERMISSION, 403, False,
+                    "Tài khoản chưa gắn với đơn vị", "The account is not attached to a tenant"),
+    ErrorDefinition("GRANT_NOT_ALLOWED", "grant-not-allowed", ErrorCategory.VALIDATION, 422, False,
+                    "Không cấp phép được định danh dịch vụ",
+                    "The service-identity licence cannot be issued"),
     # Organization structure codes
     ErrorDefinition("DEPARTMENT_EXISTS", "department-exists", ErrorCategory.CONFLICT, 409, False,
                     "Đơn vị đã tồn tại", "Department already exists"),

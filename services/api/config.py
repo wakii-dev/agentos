@@ -11,9 +11,10 @@ from .dataset_settings import DatasetSettings
 
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
-    from pydantic import Field, field_validator
+    from pydantic import AliasChoices, Field, field_validator
 except ImportError:  # pragma: no cover - allow import without dep
     BaseSettings = object  # type: ignore
+    AliasChoices = lambda *names: names[0]  # type: ignore  # noqa: E731 - pydantic-absent shim
     SettingsConfigDict = dict  # type: ignore
     def Field(**kw):  # type: ignore
         return kw.get("default")
@@ -428,9 +429,8 @@ class Settings(DatasetSettings):  # type: ignore[misc]
     skill_reuse_enabled: bool = Field(
         default=True, validation_alias="AGENTOS_WORKER_REUSE_ENABLED"
     )
-    skill_reuse_scope: str = Field(
-        default="tenant", validation_alias="AGENTOS_WORKER_REUSE_SCOPE"
-    )
+    skill_reuse_scope: str = Field(default="tenant", validation_alias=AliasChoices(  # TD-0393
+        "AGENTOS_SKILL_REUSE_SCOPE", "AGENTOS_WORKER_REUSE_SCOPE"))  # new name wins; old = alias
 
     # --- Portal-catalog self-service add permission (spec portal-catalog-self-service
     # R-9) --- Role required to POST a NEW portal to the catalog. EMPTY (default) =

@@ -34,6 +34,15 @@ from services.runtime.operations._conditions import (
     compose_one as _compose_one,
     quote_filter_value as _quote_filter_value,
 )
+from ._intake_column_refs import numeric_literal
+
+
+def _operand_ref(value: str) -> str:
+    """Structured-derive operand → expr text: a plain number stays a literal (TD-0229 — a
+    ``right: "0"`` used to become ``col["0"]``), anything else is a column ref."""
+    lit = numeric_literal(value)
+    return lit if lit is not None else _col_ref(value)
+
 
 #: A guided-filter comparator → the expr-engine operator it composes to. Accepts the
 #: natural-language / spreadsheet spellings an extractor or accountant emits (``<>``,
@@ -271,4 +280,4 @@ def _clean_condition(cond: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-__all__ = ["filter_rules_or_issue", "filter_rules", "_col_ref"]
+__all__ = ["filter_rules_or_issue", "filter_rules", "_col_ref", "_operand_ref"]

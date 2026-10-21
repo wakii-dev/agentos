@@ -38,6 +38,7 @@ SELECT wv.workflow_id, wv.id AS workflow_version_id, wv.version AS workflow_vers
       CASE WHEN jsonb_typeof(wv.skill_refs) = 'array' THEN wv.skill_refs
            ELSE '[]'::jsonb END) AS ref
  WHERE wv.tenant_id = %s AND ref->>'skill_id' = %s
+   AND wv.skill_refs @> jsonb_build_array(jsonb_build_object('skill_id', %s::text))
 """
 
 
@@ -54,7 +55,9 @@ def skill_dependents(store, tenant_id: str, skill_id: str, *,
     every dependents read in the tenant.
     """
     sql = _DEPENDENTS_SQL
-    params: list[Any] = [tenant_id, skill_id]
+    # skill_id twice: the ``@>`` probe (served by idx_workflow_versions_skill_refs,
+    # TD-0455) narrows the rows; the per-element match then yields the exact ref.
+    params: list[Any] = [tenant_id, skill_id, skill_id]
     if active_only:
         sql += " AND w.status = 'published'"
     sql += " ORDER BY w.name, wv.version"
@@ -73,7 +76,7 @@ def active_schedules_for_skill(store, tenant_id: str, skill_id: str) -> list[dic
      WHERE sch.tenant_id = %s AND sch.status = 'active'
     """
     with store._conn() as c:
-        rows = store._fetchall(c, sql, (tenant_id, skill_id, tenant_id))
+        rows = store._fetchall(c, sql, (tenant_id, skill_id, skill_id, tenant_id))
     return [dict(r) for r in rows]
 
 

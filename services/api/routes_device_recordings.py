@@ -54,6 +54,7 @@ from ..runtime.skills.recording_lifecycle import next_version
 from ..runtime.devices import step_recordings
 from .teams_session_store import get_teams_session_store
 from ._devices_shapes import audit
+from ._recording_shared import HttpTargetUrl
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_device_recordings")
@@ -94,7 +95,7 @@ class DeviceRecordingCreateBody(BaseModel):
     teach_session_id: str | None = Field(default=None, min_length=1, max_length=128)
     step_key: str | None = Field(default=None, min_length=1, max_length=128)
     name: str | None = Field(default=None, max_length=200)
-    target_url: str | None = Field(default=None, max_length=2048)
+    target_url: HttpTargetUrl | None = Field(default=None, max_length=2048)
 
 
 class StepBindingBody(BaseModel):

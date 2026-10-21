@@ -8,8 +8,6 @@ When AGENTOS_DEV_AUTH=0 (prod): validate Bearer JWT against Keycloak JWKS
 """
 from __future__ import annotations
 
-import re
-import secrets
 import time
 from dataclasses import dataclass, field
 
@@ -17,9 +15,17 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from .auth_keycloak import keycloak_grant
-from .config import (DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE,
-                     get_browser_worker_token, settings)
+# Claim extraction (TD-0254 carve-out) — re-exported: ``_extract_roles`` / ``_derive_chain``
+# are imported from here by tests and the WebSocket authenticators.
+from .auth_claims import (  # noqa: F401  (re-export — historical import path)
+    _CHAIN_GROUP_PREFIX,
+    _derive_chain,
+    _extract_departments,
+    _extract_roles,
+    _principal_kind,
+)
+from .auth_keycloak import keycloak_profile_grant as _grant
+from .config import DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE, settings
 
 
 # Closed-set role inventory — ADR-0006 §Decision item 1.
@@ -184,27 +190,8 @@ def make_dev_token(username: str) -> str:
     return jwt.encode(claims, JWT_DEV_SECRET, algorithm="HS256")
 
 
-def _grant(form: dict[str, str], denied: str) -> dict:
-    """Keycloak grant → the ONE login/refresh response shape.
-
-    ``refresh_token`` + ``expires_in`` pass THROUGH so the BFF can renew before
-    expiry (TD-0436: without them a web session outlived its 5-minute token and
-    ``/bff/auth/session`` said "signed in" while every data call 401'd). Both
-    stay server-to-server and never reach a browser (ADR-0068 §1).
-    """
-    data, claims = keycloak_grant(form, denied)
-    fallback = form.get("username", "")
-    return {
-        "access_token": data["access_token"],
-        **{k: data[k] for k in ("refresh_token", "expires_in") if data.get(k)},
-        "user": {
-            "username": claims.get("preferred_username", fallback),
-            "email": claims.get("email", ""),
-            "name": claims.get("name", fallback),
-            "roles": _extract_roles(claims),
-            "groups": claims.get("groups", []),
-        },
-    }
+# ``_grant`` (Keycloak grant → the ONE login/refresh response shape) lives in
+# ``auth_keycloak.keycloak_profile_grant`` next to the transport it wraps (TD-0254).
 
 
 def login(username: str, password: str) -> dict:
@@ -286,76 +273,6 @@ def _decode_keycloak(token: str) -> dict:
     )
 
 
-# ── Role + tenant-claim extraction (own-realm + shared ain-* realm ready) ─────
-# Roles may arrive from THREE places depending on token source — we UNION all so
-# the SAME code serves local dev, the legacy ho-agentos realm, AND the shared
-# ain-* realm with zero per-env branching:
-#   • dev token         → top-level ``roles``
-#   • ho-agentos realm → ``realm_access.roles`` (legacy realm roles)
-#   • ain-* shared realm → CLIENT roles under ``resource_access[<client>].roles``
-#     (app roles are client-scoped in the shared realm, not realm roles — avoids
-#      colliding with other apps' roles and polluting the shared realm).
-def _extract_roles(claims: dict) -> list[str]:
-    out: list[str] = []
-    for src in (
-        claims.get("roles"),
-        (claims.get("realm_access") or {}).get("roles"),
-        ((claims.get("resource_access") or {}).get(KEYCLOAK_AUDIENCE) or {}).get("roles"),
-    ):
-        if isinstance(src, list):
-            out.extend(str(r) for r in src)
-    seen: set[str] = set()
-    return [r for r in out if not (r in seen or seen.add(r))]
-
-
-#: Group path prefix that carries the tenant (chain) in the shared ain-* realm,
-#: e.g. ``/chains/fptshop``. Provisioned by infra/keycloak/provision_ain_realm.py.
-_CHAIN_GROUP_PREFIX = "/chains/"
-
-
-def _derive_chain(claims: dict) -> str | None:
-    """Resolve the tenant (chain) — a HARD isolation boundary, server-authoritative,
-    FAIL-CLOSED. Order: an explicit ``chain`` claim (dev token / attribute mapper on
-    the legacy realm) wins; otherwise membership of EXACTLY ONE ``/chains/<name>``
-    group (shared ain-* realm). Zero or more-than-one chain → ``None`` (deny). There
-    is NEVER a default tenant."""
-    direct = claims.get("chain")
-    if isinstance(direct, str) and direct.strip():
-        return direct.strip()
-    chains: set[str] = set()
-    for g in claims.get("groups") or []:
-        if isinstance(g, str) and g.startswith(_CHAIN_GROUP_PREFIX):
-            tail = g[len(_CHAIN_GROUP_PREFIX):].strip("/").split("/")[0]
-            if tail:
-                chains.add(tail)
-    return next(iter(chains)) if len(chains) == 1 else None
-
-
-def _extract_departments(claims: dict) -> list[str]:
-    """SSO department codes from the ``departments`` claim (ADR-0054 §3, D-20).
-
-    Tolerant by design because the claim shape depends on the mapper the IdP
-    broker is configured with: a list, or a comma/semicolon-separated string.
-    Anything else yields an empty list — KB then simply has no business-unit hint
-    (it never defaults a scope, so an absent claim degrades to "ask the user",
-    not to a wrong answer)."""
-    raw = claims.get("departments")
-    if isinstance(raw, str):
-        parts: list[str] = re.split(r"[,;]", raw)
-    elif isinstance(raw, (list, tuple)):
-        parts = [str(item) for item in raw]
-    else:
-        return []
-    seen: set[str] = set()
-    out: list[str] = []
-    for part in parts:
-        code = part.strip()
-        if code and code not in seen:
-            seen.add(code)
-            out.append(code)
-    return out
-
-
 def principal_from_claims(claims: dict) -> "Principal":
     """The ONE canonical claims→Principal mapping — used by EVERY auth entry point
     (HTTP ``current_principal`` / ``current_principal_or_token`` + all WebSocket
@@ -390,23 +307,6 @@ def current_principal(
         raise HTTPException(401, f"invalid token: {exc}")
 
     return principal_from_claims(claims)
-
-
-def _principal_kind(claims: dict) -> tuple[str, str | None]:
-    """Classify a token as human vs service (R-03).
-
-    The worker runtime authenticates via the Keycloak ``agentos-runtime``
-    client-credentials grant; its token carries an ``worker_id`` claim (custom
-    protocol mapper) and ``azp == 'agentos-runtime'``. Such tokens may only
-    read sessions bound to that worker.
-    """
-    worker_id = claims.get("worker_id")
-    azp = claims.get("azp") or claims.get("client_id") or ""
-    # Stage 3I: the runtime authenticates via per-chain confidential clients
-    # (agentos-runtime / agentos-runtime-<chain>) — all classified as service.
-    if worker_id or azp == "agentos-runtime" or azp.startswith("agentos-runtime-"):
-        return "service", worker_id
-    return "human", None
 
 
 def current_principal_or_token(
@@ -508,34 +408,6 @@ def require_service_principal(p: Principal = Depends(current_principal)) -> Prin
     return p
 
 
-def verify_internal_token(
-    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
-) -> dict:
-    """FastAPI dependency for internal callback endpoints.
-
-    Validates ``Authorization: Bearer <token>`` against
-    ``BROWSER_WORKER_INTERNAL_TOKEN`` env var. Used for browser-worker (and
-    future internal worker) callbacks that must not be hit by browser
-    sessions/users.
-
-    Returns:
-        dict with worker identity (``{"worker": "internal"}`` for now —
-        extend if multiple internal callers ever need to be distinguished).
-
-    Raises:
-        HTTPException(401): when env var is unset/empty, or when supplied
-        token does not match.
-    """
-    expected = get_browser_worker_token()
-    if not expected:
-        raise HTTPException(401, "internal token not configured")
-    if creds is None or creds.scheme.lower() != "bearer":
-        raise HTTPException(401, "missing bearer token")
-    # Constant-time compare (gating MR2 item A): a plain ``!=`` short-circuits on
-    # the first differing byte, leaking token length/prefix via response timing.
-    # ``secrets.compare_digest`` compares in time independent of the contents (it
-    # also tolerates differing lengths without early-exit). Behavior is otherwise
-    # identical — any mismatch (length or content) → 401.
-    if not secrets.compare_digest(creds.credentials, expected):
-        raise HTTPException(401, "invalid internal token")
-    return {"worker": "internal"}
+# Internal shared-secret doors (browser-worker callbacks, Edge Gateway) — carved out for
+# TD-0254 and split per caller for TD-0521. Re-exported: routes import them from here.
+from .auth_internal import verify_edge_token, verify_internal_token  # noqa: E402,F401

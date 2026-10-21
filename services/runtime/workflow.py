@@ -7,10 +7,8 @@ iterates steps. Approval steps wait on a `approve` signal.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -22,7 +20,7 @@ from temporalio.exceptions import ApplicationError, CancelledError
 # MR-M / P3-3: the fail-loud error type + literal detector are shared with the dev
 # executor (``services.runtime.refs``) so both engines fail IDENTICALLY. ``refs`` is
 # pure stdlib — safe to import into the deterministic workflow module.
-from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal
+from .refs import UnresolvedReferenceError
 
 # W6 / guard-hang P1: import the SHARED step-guard evaluator at workflow MODULE TOP
 # (not lazily inside the workflow body). ``specs.guard`` is pure + deterministic and
@@ -55,21 +53,20 @@ with workflow.unsafe.imports_passed_through():
 
 logger = logging.getLogger("agentos.workflow")
 
-# R-09 / Lane F2 — REGISTRY-DRIVEN barrier classification.
-#
-# A "barrier" is a step that MUST run one-at-a-time (never inside a parallel
-# ``asyncio.gather`` batch) because it gates the steps that depend on it: a
-# governance gate or human approval can BLOCK/terminate the run, and a parallel
-# batch ignores that control signal. ``_is_barrier`` (in ``_run_frontier``) keys
-# off THIS set instead of a hand-maintained inline literal so a new
-# gate/approval-class executable step type is recognised in ONE place — the pin
-# test (``test_barrier_registry.py``) asserts every gate/approval designer kind in
-# ``specs.step_vocab`` routes (via ``map_designer_kind``) to a type IN this set, so
-# a future executable gate type that is not listed here makes the pin test go RED
-# rather than silently lose its serialization under the frontier scheduler.
-# ``risky_action`` is a per-step MARKER (``step['risky_action']``), not a step
-# *type*, so it is OR-ed in by the predicate separately (see ``_is_barrier``).
-BARRIER_STEP_TYPES: frozenset[str] = frozenset({"governance_gate", "approval"})
+# R-09 / Lane F2 barrier registry + the frontier scheduler live in
+# workflow_frontier (TD-0580); the ${ref} resolver helpers in
+# workflow_resolve. Both are re-exported here (tests + callers import them from
+# this module). Plain (non-passthrough) imports, same as .refs: both modules are
+# stdlib/temporalio-only and deterministic.
+from .workflow_frontier import BARRIER_STEP_TYPES, FrontierSchedulerMixin  # noqa: E402,F401
+from .workflow_resolve import (  # noqa: E402,F401
+    _REF_RE,
+    _json_safe,
+    _legacy_eval_guard,
+    _lookup,
+    _resolve,
+    _resolve_amount,
+)
 
 
 def _describe_failure(exc: BaseException) -> str:
@@ -1275,7 +1272,7 @@ def _is_legacy_arity(run_id: Any, workflow_def_id: Any, inputs: Any) -> bool:
 
 
 @workflow.defn
-class RunWorkflow:
+class RunWorkflow(FrontierSchedulerMixin):
     def __init__(self) -> None:
         self._approved: dict[str, bool] = {}
         self._approval_payload: dict[str, dict] = {}
@@ -1914,201 +1911,6 @@ class RunWorkflow:
             outputs[step_id] = result
             return "continue"
 
-    async def _run_frontier(
-        self,
-        steps: list[dict],
-        vars_: dict[str, Any],
-        outputs: dict[str, Any],
-        *,
-        run_id: str,
-        inputs: dict,
-        guard: "Any",
-        fail_loud_refs: bool,
-        route_fetch: bool,
-        fetch_task_queue: str,
-        parallel_enabled: bool = True,
-    ) -> str:
-        """Schedule steps on the depends_on FRONTIER with true intra-run
-        parallelism (MR-N / P1-3). Returns a control signal:
-          * ``"break"``  — a barrier approval was rejected (caller falls through to
-                           the terminal set_run_status, exactly like the legacy
-                           loop's break).
-          * ``"return"`` — a barrier governance gate wrote the terminal status
-                           (governance reject); the caller returns ``outputs``.
-          * ``"done"``   — every step ran; the caller writes the terminal success.
-
-        Determinism rules honoured:
-          * adjacency / indegree are PURE dict math (no I/O, no clock, no random).
-          * a PARALLELIZABLE batch is dispatched with ``asyncio.gather`` — the SDK
-            issues commands in gather START order (deterministic). Each step reads a
-            SNAPSHOT of ``vars_`` taken BEFORE the batch (its predecessors are all
-            done, so its inputs are stable) and writes into its OWN scratch dict;
-            results are MERGED back into the shared ``vars_``/``outputs`` AFTER the
-            gather in a STABLE order (original step-array index), so the
-            setdefault-flatten order is replay-identical regardless of which
-            coroutine finishes first.
-          * BARRIER steps (approval / governance_gate / risky_action) run ONE AT A
-            TIME after the current parallel batch drains, reusing ``_execute_step``
-            verbatim (incl. _await_terminal + set_run_status), so their command
-            stream is unchanged. Barrier *type* classification is REGISTRY-DRIVEN via
-            the module-level ``BARRIER_STEP_TYPES`` (R-09 / Lane F2).
-          * ``parallel_enabled`` (R-10 / R-14, Lane G2 operator KILL-SWITCH): when
-            False, the parallelizable batch's coroutines are awaited ONE AT A TIME in
-            array order instead of via ``asyncio.gather`` (an operator throttle). The
-            flag is FROZEN onto the loaded def (recorded in history), so a REPLAY of a
-            given run reads the SAME value, takes the SAME branch, and reproduces ITS
-            OWN recorded command stream exactly — so NO ``workflow.patched`` gate is
-            needed (a parallel run and a serialized run are different runs with
-            different histories; only self-replay must match). The array-order await
-            keeps the downstream scratch/merge byte-identical to the parallel path, so
-            OUTPUTS match regardless of the flag.
-        """
-        # Stable original index per step id (for deterministic merge ordering).
-        order_index: dict[str, int] = {}
-        by_id: dict[str, dict] = {}
-        for i, s in enumerate(steps):
-            sid = s["id"]
-            order_index[sid] = i
-            by_id[sid] = s
-
-        # depends_on adjacency filtered to KNOWN step ids only — a stray reference
-        # to a non-step id is ignored (it would otherwise deadlock the frontier;
-        # build_workflow_definition already filters edges to real nodes).
-        all_ids = set(order_index)
-        deps: dict[str, list[str]] = {
-            s["id"]: [d for d in (s.get("depends_on") or []) if d in all_ids] for s in steps
-        }
-
-        done: set[str] = set()
-
-        while len(done) < len(steps):
-            # READY = steps whose deps are all done, not yet started. Iterate in
-            # ORIGINAL array order so the ready list (and thus gather start order)
-            # is deterministic.
-            ready = [
-                s for s in steps if s["id"] not in done and all(d in done for d in deps[s["id"]])
-            ]
-            if not ready:
-                # No progress possible — a cycle or a dangling dep. The activate-time
-                # topo-sort + validate_graph already preclude this; fail loud rather
-                # than spin forever.
-                remaining = [s["id"] for s in steps if s["id"] not in done]
-                raise ApplicationError(
-                    "FRONTIER_STUCK: no ready steps but work remains "
-                    f"(unsatisfiable depends_on among {remaining})",
-                    type="FRONTIER_STUCK",
-                    non_retryable=True,
-                )
-
-            # A barrier (approval / governance_gate / risky_action) cannot run
-            # concurrently with data steps — it gates them, and (W6 / OQ-3) a
-            # risky_action step's pre_action gate can RETURN/terminate the run (block
-            # without approval). A parallelizable batch IGNORES the control signal
-            # (it assumes "continue" only), so a risky_action step MUST be a barrier
-            # — run one-at-a-time so its block "return" is honored (else the protected
-            # downstream step would still run). Partition the ready set.
-            def _is_barrier(s: dict) -> bool:
-                # REGISTRY-DRIVEN (R-09 / Lane F2): the module-level
-                # ``BARRIER_STEP_TYPES`` set is the single source for which step
-                # *types* gate. ``risky_action`` is a per-step MARKER (not a type),
-                # so it is OR-ed in separately.
-                return s["type"] in BARRIER_STEP_TYPES or bool(s.get("risky_action"))
-
-            barrier = [s for s in ready if _is_barrier(s)]
-            parallelizable = [s for s in ready if not _is_barrier(s)]
-
-            if parallelizable:
-                # Snapshot vars_ for the batch's reads (predecessors already merged).
-                # Each step writes into its OWN scratch vars/outputs so concurrent
-                # mutation can't interleave; merge deterministically afterwards.
-                snapshot = dict(vars_)
-                batch = sorted(parallelizable, key=lambda s: order_index[s["id"]])
-                scratch: list[tuple[dict, dict, dict]] = []
-                coros = []
-                for s in batch:
-                    s_vars = dict(snapshot)
-                    s_out: dict[str, Any] = {}
-                    scratch.append((s, s_vars, s_out))
-                    coros.append(
-                        self._execute_step(
-                            s,
-                            s_vars,
-                            s_out,
-                            run_id=run_id,
-                            inputs=inputs,
-                            guard=guard,
-                            fail_loud_refs=fail_loud_refs,
-                            route_fetch=route_fetch,
-                            fetch_task_queue=fetch_task_queue,
-                        )
-                    )
-                if parallel_enabled:
-                    # gather start order == batch (array-index) order → deterministic
-                    # command issue order. A failing step propagates its exception (the
-                    # run-level except records it), exactly like the linear loop.
-                    await asyncio.gather(*coros)
-                else:
-                    # R-10 / R-14 (Lane G2) operator KILL-SWITCH: force-serialize. Await
-                    # each batch coroutine ONE AT A TIME in array (batch) order so
-                    # independent steps no longer overlap (an operator throttle).
-                    #
-                    # DETERMINISM: the flag is FROZEN onto the loaded def
-                    # (``_parallel_frontier_enabled``, recorded in history by the
-                    # load_workflow_def activity), so a REPLAY of THIS run reads the
-                    # SAME value and takes the SAME branch → the recorded command
-                    # stream (whichever branch produced it) is reproduced exactly. No
-                    # ``workflow.patched`` gate is needed: the gate's job is to stop a
-                    # run from CHANGING behaviour vs its OWN history, and a frozen-input
-                    # branch never does. (A serialized run and a parallel run are
-                    # DIFFERENT runs with different histories — that is fine; only
-                    # self-replay must match.) The array-order await also keeps the
-                    # downstream scratch/merge byte-identical to the parallel path, so
-                    # OUTPUTS match. A raising step propagates exactly as under gather.
-                    for coro in coros:
-                        await coro
-                # MERGE in STABLE (array-index) order so the flatten/setdefault order
-                # into the shared vars_ is replay-identical. A parallelizable step
-                # only ever returns "continue" (no break/return), so we ignore the
-                # signal here.
-                for s, s_vars, s_out in scratch:
-                    sid = s["id"]
-                    # The step's own keyed result (vars_[sid]) + any flattened keys
-                    # it setdefault-ed: re-apply the SAME merge the step did, but now
-                    # against the SHARED vars_ in deterministic order.
-                    if sid in s_vars:
-                        vars_[sid] = s_vars[sid]
-                    for k, v in s_vars.items():
-                        if k == sid:
-                            continue
-                        vars_.setdefault(k, v)
-                    for k, v in s_out.items():
-                        outputs[k] = v
-                    done.add(sid)
-                # Re-loop: newly-satisfied steps (incl. barriers) may now be ready.
-                continue
-
-            # No parallelizable work ready → run ONE barrier step (lowest original
-            # index for determinism), one at a time, against the SHARED vars_ (it
-            # may set_run_status / await a human). It can return break/return.
-            barrier_step = min(barrier, key=lambda s: order_index[s["id"]])
-            ctl = await self._execute_step(
-                barrier_step,
-                vars_,
-                outputs,
-                run_id=run_id,
-                inputs=inputs,
-                guard=guard,
-                fail_loud_refs=fail_loud_refs,
-                route_fetch=route_fetch,
-                fetch_task_queue=fetch_task_queue,
-            )
-            done.add(barrier_step["id"])
-            if ctl in ("break", "return"):
-                return ctl
-            # "continue" → proceed; the loop re-derives the ready frontier.
-
-        return "done"
-
     @workflow.run
     async def run(self, run_id, workflow_def_id=_ARITY_SENTINEL, inputs=_ARITY_SENTINEL) -> dict:
         # ── R1 arity shim — these are the VERY FIRST statements, BEFORE any
@@ -2396,60 +2198,7 @@ class ScheduledRunWorkflow:
         return {"run_id": run_id, "workflow_def_id": workflow_def_id}
 
 
-# ── Tiny resolver (workflow-deterministic) ──────────────────────────────────
-_REF_RE = re.compile(r"\$\{([^}]+)\}")
-
-
-def _lookup(path: str, vars_: dict) -> Any:
-    """Lookup a dotted path in vars. Supports || fallback: 'a || b' tries a first,
-    then b. A fallback ALTERNATIVE may be a literal ('default', 0, false, null) —
-    returned as-is when reached (so ``${missing || 'd'}`` yields ``'d'``)."""
-    if " || " in path:
-        for alt in path.split(" || "):
-            alt = alt.strip()
-            is_lit, lit = _maybe_literal(alt)
-            if is_lit:
-                # A literal alternative ALWAYS resolves (even to None for ``null``) —
-                # it is the explicit default, so stop here and return it.
-                return lit
-            result = _lookup(alt, vars_)
-            if result is not None:
-                return result
-        return None
-    cur: Any = vars_
-    for p in path.split("."):
-        if isinstance(cur, dict):
-            cur = cur.get(p)
-        else:
-            cur = getattr(cur, p, None)
-        if cur is None:
-            return None
-    return cur
-
-
-def _resolve_amount(amount_expr: Any, vars_: dict) -> float | None:
-    """Resolve a step's ``amount_expr`` to a number (or None) — deterministic.
-
-    Mirrors ``executor_governance.resolve_amount`` so both engines feed the SAME
-    shared policy ``evaluate`` an identical amount. Missing/non-numeric → None
-    (the amount-thresholds then don't apply). Never raises (workflow-safe)."""
-    if amount_expr is None or amount_expr == "":
-        return None
-    try:
-        val = _resolve(amount_expr, vars_)
-    except Exception:
-        return None
-    if isinstance(val, bool):
-        return None
-    if isinstance(val, (int, float)):
-        return float(val)
-    if isinstance(val, str):
-        try:
-            return float(val.replace(",", "").strip())
-        except (TypeError, ValueError):
-            return None
-    return None
-
+# ── Guard helpers (need the passthrough-imported shared evaluator) ─────────
 
 def _eval_guard(expr: str, vars_: dict) -> bool:
     """Shared compound-correct guard (P1-11); ``default=False`` legacy verdict — the
@@ -2467,95 +2216,3 @@ def _barrier_skip(guard_expr: str, vars_: dict, guard_fn) -> bool:
         return not guard_fn(guard_expr, vars_)
     except Exception:  # noqa: BLE001 - legacy fail-safe parity
         return False
-
-
-def _legacy_eval_guard(expr: str, vars_: dict) -> bool:
-    """LEGACY single-binary guard evaluator — kept VERBATIM for deterministic replay of
-    workflows started before the P1-11 shared-evaluator patch. Do NOT change. New runs
-    use ``_eval_guard`` (the shared compound-correct evaluator) via the workflow.patched
-    gate in ``RunWorkflow.run``."""
-    import operator
-
-    ops = {
-        ">": operator.gt,
-        "<": operator.lt,
-        ">=": operator.ge,
-        "<=": operator.le,
-        "==": operator.eq,
-        "!=": operator.ne,
-    }
-    for sym, fn in ops.items():
-        if sym in expr:
-            lhs_s, rhs_s = [s.strip() for s in expr.split(sym, 1)]
-            lhs = _lookup(lhs_s, vars_)
-            # Parse RHS: booleans, numbers, strings
-            if rhs_s.lower() == "true":
-                rhs: Any = True
-            elif rhs_s.lower() == "false":
-                rhs = False
-            elif rhs_s.lower() in ("null", "none"):
-                rhs = None
-            else:
-                try:
-                    rhs = int(rhs_s)
-                except ValueError:
-                    try:
-                        rhs = float(rhs_s)
-                    except ValueError:
-                        rhs = rhs_s
-            if lhs is None:
-                return False
-            return bool(fn(lhs, rhs))
-    return bool(_lookup(expr, vars_))
-
-
-def _resolve(val: Any, vars_: dict, *, fail_loud: bool = False) -> Any:
-    """Resolve ``${ref}`` placeholders against ``vars_`` (the blackboard).
-
-    Namespaced ``${step_id.key}`` is the PREFERRED form (each step's result is
-    stored under ``vars_[step_id]`` so dotted lookup never collides across steps);
-    the flat ``${key}`` form is still honored for backward compat with existing
-    teams (the workflow body also setdefault-flattens each step's keys into vars_).
-
-    ``fail_loud`` (MR-M / P3-3, gated by ``fail-loud-missing-ref-v1`` in the body):
-    when True, a FULL-MATCH ``${ref}`` that resolves to ``None`` RAISES
-    ``UnresolvedReferenceError`` — UNLESS the ref is optional (``${ref?}``) or
-    carries a ``|| fallback``. Embedded refs inside a larger string keep the legacy
-    ``str()``/``''`` behaviour (just log a warning on a missing segment), so a
-    template string never hard-fails on a missing piece. ``fail_loud=False`` is the
-    verbatim legacy behaviour (return ``None`` / ``''``)."""
-    if isinstance(val, str):
-        m = _REF_RE.fullmatch(val)
-        if m:
-            inner = m.group(1)
-            optional = inner.endswith("?")
-            ref = inner[:-1] if optional else inner
-            resolved = _lookup(ref, vars_)
-            if resolved is None and fail_loud and not optional and " || " not in ref:
-                raise UnresolvedReferenceError(ref)
-            return resolved
-
-        def repl(match: "re.Match") -> str:
-            inner = match.group(1)
-            ref = inner[:-1] if inner.endswith("?") else inner
-            v = _lookup(ref, vars_)
-            if v is None and fail_loud and not inner.endswith("?"):
-                # Embedded (not full-match) missing ref: keep the legacy '' so a
-                # template string never hard-fails, but surface the gap in the log.
-                logger.warning("unresolved embedded reference ${%s} in %r → ''", ref, val)
-            return str(v) if v is not None else ""
-
-        return _REF_RE.sub(repl, val)
-    if isinstance(val, dict):
-        return {k: _resolve(v, vars_, fail_loud=fail_loud) for k, v in val.items()}
-    if isinstance(val, list):
-        return [_resolve(v, vars_, fail_loud=fail_loud) for v in val]
-    return val
-
-
-def _json_safe(val: Any) -> Any:
-    try:
-        json.dumps(val, ensure_ascii=False, default=str)
-        return val
-    except TypeError:
-        return json.loads(json.dumps(val, ensure_ascii=False, default=str))

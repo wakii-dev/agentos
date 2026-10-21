@@ -96,14 +96,20 @@ def anthropic_tools_to_openai(tools: list[dict] | None) -> list[dict] | None:
 _ANTHROPIC_TOOL_CHOICE_MODE = {"auto": "auto", "any": "required", "none": "none"}
 
 
-def anthropic_tool_choice_to_openai(tool_choice: Any) -> Any:
+def anthropic_tool_choice_to_openai(
+    tool_choice: Any, offered: list[dict] | None = None,
+) -> Any:
     """Translate the gateway's anthropic-shaped ``tool_choice`` to the OpenAI shape.
 
     Callers build ``{"type": "tool", "name": X}`` (anthropic). Sent verbatim to an
     OpenAI-compatible server it is a schema violation: ollama silently ignores it
     (so the force was never applied), a strict server (vLLM behind FPT Cloud
     marketplace) rejects the whole request with HTTP 400. Already-OpenAI values pass
-    through unchanged; anything else fails loud instead of reaching the wire."""
+    through unchanged; anything else fails loud instead of reaching the wire.
+
+    TD-0350: when ``offered`` (the translated OpenAI tools) holds exactly ONE tool and
+    the force names it, send ``"required"`` — semantically identical, and it avoids the
+    named-function path that self-hosted servers answer with a runaway/empty turn."""
     if tool_choice is None or isinstance(tool_choice, str):
         return tool_choice
     if not isinstance(tool_choice, dict):
@@ -112,6 +118,9 @@ def anthropic_tool_choice_to_openai(tool_choice: Any) -> Any:
     if kind == "function":
         return tool_choice
     if kind == "tool" and tool_choice.get("name"):
+        names = [((t or {}).get("function") or {}).get("name") for t in offered or []]
+        if names == [tool_choice["name"]]:
+            return "required"
         return {"type": "function", "function": {"name": tool_choice["name"]}}
     if kind in _ANTHROPIC_TOOL_CHOICE_MODE:
         return _ANTHROPIC_TOOL_CHOICE_MODE[kind]
@@ -290,7 +299,7 @@ def invoke_openai_compat(
     if oai_tools:
         payload["tools"] = oai_tools
         if tool_choice:
-            payload["tool_choice"] = anthropic_tool_choice_to_openai(tool_choice)
+            payload["tool_choice"] = anthropic_tool_choice_to_openai(tool_choice, oai_tools)
 
     headers = {"Content-Type": "application/json"}
     if api_key:

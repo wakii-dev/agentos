@@ -63,6 +63,7 @@ SOT_DEFAULT_TTL_S = 300               # sot cache-aside default
 SOT_SECURITY_TTL_S = 30               # sot security namespaces (rbac/redaction/nist)
 SOT_VERSION_TTL_S = 30 * 24 * 3600    # sot namespace version counter GC backstop (see note)
 STM_TTL_FALLBACK_S = 3600             # short-term memory default (ADR-0031 serving tier)
+SCHEDULED_ALERT_SUPPRESSION_TTL_S = 3600  # scheduled-lane dead-session alert window (1 h)
 
 # ── bounded reverse index (R-17: "index ngược phải giới hạn kích thước") ─────
 #: Max members kept in a reverse-index SET (doc→answer-keys, scope→semantic-keys).
@@ -225,6 +226,17 @@ def short_term_memory_key(tenant_id: str | None, worker_id: str, key: str) -> st
     return _cap(f"stm:v1:{_tenant(tenant_id)}:{_seg(worker_id)}:{sha(key)}")
 
 
+# ── scheduled-lane alert suppression — purpose: CACHE (TD-0141) ────────────────
+def scheduled_alert_suppression_key(tenant_id: str | None, workflow_def_id: str,
+                                    session_key: str, reason: str) -> str:
+    """Shared "already alerted" marker for one (workflow, session, reason) refusal on
+    the Autopilot lane: ``schedalert:v1:<tenant>:sup:<sha256(wf, session, reason)>``.
+    Set NX with a TTL = the suppression window, so every worker pod shares ONE window.
+    The fingerprint is hashed (session keys never appear raw in the keyspace)."""
+    digest = sha("\x1f".join([workflow_def_id or "", session_key or "", reason or ""]))
+    return _cap(f"schedalert:v1:{_tenant(tenant_id)}:sup:{digest}")
+
+
 __all__ = [
     "ANSWER_SCHEMA_VERSION", "GUARD_SCHEMA_VERSION", "REWRITE_SCHEMA_VERSION",
     "SEMANTIC_SCHEMA_VERSION", "SINGLEFLIGHT_SCHEMA_VERSION",
@@ -236,4 +248,5 @@ __all__ = [
     "answer_semantic_index_key", "answer_embedding_key", "guard_verdict_key",
     "rewrite_key", "singleflight_lock_key", "singleflight_result_key",
     "sot_entry_key", "sot_version_key", "short_term_memory_key",
+    "SCHEDULED_ALERT_SUPPRESSION_TTL_S", "scheduled_alert_suppression_key",
 ]

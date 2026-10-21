@@ -278,30 +278,9 @@ def _find_identities(text: str) -> list[tuple[str, str, int, int]]:
 _presidio_analyzer = None
 _presidio_disabled = False
 
-#: Most frequent Vietnamese family names (covers the vast majority of the
-#: population). Used ONLY to keep an English-NER PERSON hit on Vietnamese text.
-_VN_SURNAMES = frozenset({
-    "nguyen", "tran", "le", "pham", "hoang", "huynh", "phan", "vu", "vo", "dang",
-    "bui", "do", "ho", "ngo", "duong", "ly", "truong", "dinh", "doan", "lam", "mai",
-    "trinh", "cao", "luu", "ha", "ta", "chu", "kieu", "quach", "luong", "to", "thai",
-    "tang", "lai", "la", "mac", "tieu", "hua", "vuong", "giang", "khuc", "au", "ung",
-})
-_VN_DIACRITICS = re.compile(
-    "[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệịỉĩọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE)
-
-
-#: Unaccented Vietnamese words that are not English: chat typed without diacritics
-#: ("doi soat thue xong chua") must follow the Vietnamese NER rule too, or English NER
-#: masks "xong chua" as «NAME_n» (intent golden over the ingress, 2026-10-20).
-_VN_PLAIN_WORDS = frozenset(
-    "khong ko duoc chua roi giup nhe nha voi cua nhung nhieu cach viec xong chay quy "
-    "trinh doi soat thue phep nghi ngay thang toi minh bao gio sau truoc dau nao hop "
-    "tong hang thi phai nhan vien".split())
-
-
-def _looks_vietnamese(text: str) -> bool:
-    words = set(re.findall(r"[a-z]+", (text or "").lower()))
-    return len(_VN_DIACRITICS.findall(text or "")) >= 2 or len(words & _VN_PLAIN_WORDS) >= 2
+#: Surname set + language gate live in ``_vn_lexicon`` (TD-0284 / TD-0439).
+from ._vn_lexicon import VN_SURNAMES as _VN_SURNAMES  # noqa: E402
+from ._vn_lexicon import looks_vietnamese as _looks_vietnamese  # noqa: E402
 
 
 def _starts_with_vn_surname(name: str) -> bool:

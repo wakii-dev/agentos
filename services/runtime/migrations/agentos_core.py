@@ -59,7 +59,7 @@ import logging
 
 from ._core_ddl_edge import EDGE
 from ._core_ddl_lifecycle import ISSUES, RUNS, VERSIONS, WORKFLOWS
-from ._core_ddl_workforce import ORG, RECORDINGS, SKILLS, WORKERS
+from ._core_ddl_workforce import INVOCATIONS, ORG, RECORDINGS, SKILLS, WORKERS
 
 logger = logging.getLogger("agentos.runtime.migrations.agentos_core")
 
@@ -71,6 +71,7 @@ logger = logging.getLogger("agentos.runtime.migrations.agentos_core")
 #   → workflows                  (.worker_id → workers; .org_unit_id → org_units)
 #   → workflow_versions          (.workflow_id → workflows.id)
 #   → runs / run_steps           (runs.workflow_version_id → workflow_versions.id)
+#   → worker_invocations         (.run_id → runs.run_id, .worker_id → workers)
 #   → issues / upgrade_proposals (issues.workflow_version_id → workflow_versions)
 #   → edge_*                     (edge_jobs.run_id → runs.run_id)
 POSTGRES_AGENTOS_CORE: list[str] = [
@@ -81,6 +82,7 @@ POSTGRES_AGENTOS_CORE: list[str] = [
     *WORKFLOWS,
     *VERSIONS,
     *RUNS,
+    *INVOCATIONS,
     *ISSUES,
     *EDGE,
 ]

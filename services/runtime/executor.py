@@ -107,25 +107,25 @@ def _lookup(path: str, vars_: dict) -> Any:
     return cur
 
 
-def _guard_verdict(expr: str | None, vars_: dict) -> bool | None:
-    """Tri-state step-guard verdict (P1-11 shared evaluator + TD-0159): ``True``/``False``
-    for a cleanly-evaluated guard, ``None`` when it cannot be evaluated (invalid/eval
-    error). Pre-pass: empty guard → ``True`` (no guard → run/enforce); a ``${ref}`` that
-    resolves to a bool short-circuits. CONTROL barriers treat ``None`` as fail-CLOSED."""
+def _guard_verdict(expr: str | None, vars_: dict, *, strict: bool = False) -> bool | None:
+    """Tri-state step-guard verdict (P1-11 + TD-0159): ``True``/``False`` if evaluable, else
+    ``None`` (CONTROL barriers: fail-CLOSED) or, ``strict``, a ``GUARD_UNEVALUABLE`` raise.
+    Pre-pass: empty guard → ``True``; a ``${ref}`` resolving to a bool short-circuits."""
     if not expr:
         return True
     expr_resolved = _resolve_value(expr, vars_)
     if isinstance(expr_resolved, bool):
         return expr_resolved
-    from services.runtime.specs.guard import eval_guard_tristate
-    return eval_guard_tristate(expr_resolved if isinstance(expr_resolved, str) else expr, vars_)
+    from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
+    target = expr_resolved if isinstance(expr_resolved, str) else expr
+    if strict:
+        return eval_guard_strict(target, vars_, raise_with=lambda msg, **_k: RuntimeError(msg))
+    return eval_guard_tristate(target, vars_)
 
 
 def _eval_guard(expr: str | None, vars_: dict) -> bool:
-    """Compound-correct guard verdict; an unevaluable guard fails SAFE to ``False``
-    (data-plane default). CONTROL barriers use :func:`_guard_verdict` to fail-closed."""
-    verdict = _guard_verdict(expr, vars_)
-    return verdict if verdict is not None else False
+    """Effectful step: the durable engine's strict contract (TD-0460) — unevaluable raises."""
+    return _guard_verdict(expr, vars_, strict=True)
 
 
 @dataclass

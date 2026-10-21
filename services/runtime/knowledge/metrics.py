@@ -152,7 +152,13 @@ ANSWER_TIERS = (
     "T1_gate",        # evidence gate refused before any LLM call
     "T2",             # composer ran (answered or verify_failed)
     "T2_cache",       # verified-answer cache replay (R-1) — a prior T2, 0 GPU tokens
+    "G_input",        # platform content guard blocked the input (R-1/R-3)
+    "T1_clarify",     # R-31: ask back inside one scope (section ambiguity)
+    "S_ask_limit",    # R-31: ask-back budget spent
+    "T1_conflict",    # R-25: an open kb_conflict blocked the evidence (TD-0292)
 )
+# Every ``TIER_*`` constant in ``ai/kb_answer_frames`` MUST be listed above (pinned by
+# ``test_s26f_kb_tier_labels``) — an unlisted tier silently folds into ``other``.
 
 ANSWER_TIER_TOTAL = Counter(
     "agentos_kb_answer_tier_total",
@@ -182,6 +188,19 @@ def record_answer(tier: str, verdict: str, elapsed_seconds: float) -> None:
     safe_tier = tier if tier in ANSWER_TIERS else "other"
     ANSWER_TIER_TOTAL.labels(tier=safe_tier, verdict=verdict or "unknown").inc()
     ANSWER_LATENCY.labels(tier=safe_tier).observe(max(0.0, float(elapsed_seconds)))
+
+
+#: TD-0292 (R-25): turns refused because an OPEN ``kb_conflict`` covers their
+#: evidence. Unlabelled on purpose — the conflict ids are logged, never a label.
+CONFLICT_BLOCKED_TOTAL = Counter(
+    "agentos_kb_conflict_blocked_total",
+    "KB turns blocked by an open kb_conflict on their evidence (R-25)",
+)
+
+
+def record_conflict_blocked() -> None:
+    """Count one turn the conflict gate refused (R-25)."""
+    CONFLICT_BLOCKED_TOTAL.inc()
 
 
 def record_answer_error(code: str) -> None:
@@ -330,6 +349,21 @@ DERIVE_ERRORS = Counter(
     "agentos_kb_derive_errors_total",
     "Errors raised while proposing derived knowledge, by exception class",
     ["proposer", "code"],
+)
+#: TD-0287: a section the proposer answered with ZERO faqs and ZERO facts (no error).
+#: Errors are counted above; a silent empty answer was invisible until now.
+DERIVE_EMPTY_SECTIONS = Counter(
+    "agentos_kb_derive_empty_sections_total",
+    "Document sections for which the proposer returned no FAQ and no fact",
+    ["proposer"],
+)
+#: TD-0294: documents whose own date could not be proved (so they never auto-supersede).
+#: ``reason`` ∈ doc_dates.MISSING_REASONS (fixed tuple) — coverage of the marker list is
+#: measured from this before it is extended.
+DOC_DATE_MISSING = Counter(
+    "agentos_kb_doc_date_missing_total",
+    "Documents whose effective/issued date extraction returned none, by reason",
+    ["reason"],
 )
 GATE_DECISION_TOTAL = Counter(
     "agentos_kb_gate_decision_total",

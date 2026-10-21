@@ -24,6 +24,9 @@ import logging
 import time
 from typing import Any
 
+from .redis_keys import SCHEDULED_ALERT_SUPPRESSION_TTL_S, scheduled_alert_suppression_key
+from .session_probe_metrics import record_error
+
 logger = logging.getLogger("agentos.runtime.session_scheduled_gate")
 
 # Alert suppression window — senior review 2026-07-27. The interactive lane is paced by a
@@ -32,10 +35,15 @@ logger = logging.getLogger("agentos.runtime.session_scheduled_gate")
 # day, and a channel people mute is not an alert any more — the same reasoning that already
 # excludes ``retry`` rows to avoid a browser-pool outage becoming a storm. So a given
 # (workflow, session, reason) alerts at most once per window; the refusal itself is still
-# raised, logged and counted on EVERY firing, so nothing becomes invisible. Per-process and
-# best-effort by design (a worker restart may re-alert once); the cap keeps it bounded.
-_ALERT_SUPPRESSION_SECONDS = 3600.0
+# raised, logged and counted on EVERY firing, so nothing becomes invisible.
+# TD-0141: the window is SHARED across worker pods — a Redis key claimed SET NX EX (CACHE
+# client from ``services.runtime.cache``, key from ``redis_keys``). Only when Redis is not
+# configured / unreachable does it degrade to the per-process table below, LOUDLY (WARNING
+# + ``agentos_session_probe_errors_total{phase="scheduled_alert_suppression"}``): the
+# degraded mode can only over-alert (once per pod), never suppress a first alert.
+_ALERT_SUPPRESSION_SECONDS = float(SCHEDULED_ALERT_SUPPRESSION_TTL_S)
 _ALERT_TRACKING_CAP = 512
+_SUPPRESSION_PHASE = "scheduled_alert_suppression"
 _alerted_at: dict[tuple[str, str, str], float] = {}
 
 
@@ -53,6 +61,60 @@ def _remember_alerts(fingerprints: list[tuple[str, str, str]], *, now: float) ->
     if overflow > 0:
         for fingerprint, _ in sorted(_alerted_at.items(), key=lambda kv: kv[1])[:overflow]:
             _alerted_at.pop(fingerprint, None)
+
+
+def _degrade(kind: str, detail: object) -> None:
+    logger.warning(
+        "scheduled-lane alert suppression degraded to a per-process window (%s: %s) — "
+        "each worker pod may alert once per window until Redis is reachable", kind, detail,
+    )
+    record_error(_SUPPRESSION_PHASE, kind)
+
+
+def _suppression_client() -> Any | None:
+    """The canonical CACHE-purpose Redis client (``services.runtime.cache``), or ``None``."""
+    from .cache import get_cache_client
+
+    return get_cache_client()
+
+
+def _claim_fresh(rows: list, fingerprints: dict, *, tenant_id: str,
+                 now: float) -> tuple[list, list[str] | None]:
+    """Return (rows to alert now, Redis keys claimed for them — ``None`` when the
+    per-process window was used). SYNC (Redis I/O): call it via ``asyncio.to_thread``."""
+    client = _suppression_client()
+    if client is None:
+        _degrade("redis_unavailable", "no CACHE client (unconfigured or down)")
+    else:
+        from redis.exceptions import RedisError
+
+        ttl = max(1, int(_ALERT_SUPPRESSION_SECONDS))
+        fresh, claimed = [], []
+        try:
+            for row in rows:
+                key = scheduled_alert_suppression_key(tenant_id, *fingerprints[row.session_key])
+                if client.set(key, "1", nx=True, ex=ttl):
+                    fresh.append(row)
+                    claimed.append(key)
+            return fresh, claimed
+        except (RedisError, OSError) as exc:
+            _release_claims(client, claimed)
+            _degrade("redis_error", type(exc).__name__)
+    return [r for r in rows if _outside_suppression_window(fingerprints[r.session_key],
+                                                           now=now)], None
+
+
+def _release_claims(client: Any, keys: list[str]) -> None:
+    """Drop claims whose alert was NOT sent so the next firing retries it."""
+    if not keys or client is None:
+        return
+    from redis.exceptions import RedisError
+
+    try:
+        client.delete(*keys)
+    except (RedisError, OSError) as exc:  # the TTL still bounds the over-suppression
+        logger.warning("scheduled-lane alert claim release failed: %s", type(exc).__name__)
+        record_error(_SUPPRESSION_PHASE, "release_failed")
 
 
 def _alert_label(definition: Any, workflow_def_id: str) -> str:
@@ -130,10 +192,8 @@ async def assert_scheduled_sessions_live(
         row.session_key: (workflow_def_id, row.session_key, row.reason.value)
         for row in owner_rows
     }
-    fresh_rows = [
-        row for row in owner_rows
-        if _outside_suppression_window(fingerprints[row.session_key], now=now)
-    ]
+    fresh_rows, claimed = await asyncio.to_thread(
+        _claim_fresh, owner_rows, fingerprints, tenant_id=tenant_id, now=now)
     if fresh_rows:
         try:
             # TD-0124: resolve owners (blocking vault read) + alert INSIDE the thread
@@ -144,9 +204,12 @@ async def assert_scheduled_sessions_live(
                 vault, fresh_rows, tenant_id=tenant_id,
                 workflow_name=_alert_label(definition, workflow_def_id),
             )
-            _remember_alerts([fingerprints[row.session_key] for row in fresh_rows], now=now)
+            if claimed is None:
+                _remember_alerts([fingerprints[row.session_key] for row in fresh_rows], now=now)
         except Exception as exc:  # noqa: BLE001 - the refusal below is what matters
             logger.warning("scheduled-lane owner alert failed: %s", exc)
+            if claimed:
+                await asyncio.to_thread(_release_claims, _suppression_client(), claimed)
     raise ApplicationError(
         f"{verdict.code}: scheduled run of {workflow_def_id} refused — {summary}",
         verdict.payload(),

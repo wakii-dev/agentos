@@ -53,6 +53,14 @@ def _embedding_dim() -> int:
 
 
 def _rls_ddl() -> list[str]:
+    # TD-0437 — DECLARATIVE ONLY. ``ENABLE`` without ``FORCE`` means the policy
+    # below is NOT enforced for the table owner, and the app connects AS the owner
+    # (no separate non-owner runtime role yet). So these policies document intent
+    # and protect only a non-owner session; tenant isolation for intent rows rests
+    # on the repository ``WHERE tenant_id`` filter in ``intent/router.py``. Making
+    # it real (non-owner role + ``FORCE ROW LEVEL SECURITY``) is DevOps/infra work,
+    # and it is one of the preconditions ``workers/ho_access.CROSS_TENANT_READ_ENABLED``
+    # waits on — do not count this as "RLS enforced".
     ddl: list[str] = []
     for table in RLS_TABLES:
         ddl += [f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY", f"""

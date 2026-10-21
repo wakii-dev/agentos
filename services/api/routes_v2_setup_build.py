@@ -207,32 +207,11 @@ async def v2_apply_fix(
 ) -> dict:
     """T-B7: apply one verify suggestion to the persisted intake and re-verify."""
     tenant_id, store, sess = _require_intake_session(session_id, p)
-    from ._intake_routes_helpers import _INTAKE_SPEC_KEY
-    from ._v2_setup_derive import build_engine_inputs_from_slots
-    from ._v2_setup_persist import persist_built_team
-    from services.runtime.ai.intake_from_columns import apply_fix_on_team
+    from ._v2_setup_persist import apply_fix_and_persist
 
-    persisted = sess.get(_INTAKE_SPEC_KEY)
-    intake = persisted.get("intake") if isinstance(persisted, dict) else None
-    if not isinstance(intake, dict):
-        return {"ok": False, "error": "NO_PERSISTED_TEAM",
-                "message_vi": "Chưa có đội đã dựng để áp dụng gợi ý."}
-    setup_state = sess.get("v2_setup")
-    setup_state = setup_state if isinstance(setup_state, dict) else {}
-    input_slots = setup_state.get("input_slots") or []
-    expected_slot = setup_state.get("expected_slot") or ""
-    inputs, expected = build_engine_inputs_from_slots(sess, input_slots, expected_slot)
-    if missing := missing_example_data(inputs, expected):
-        return missing
-    result = await asyncio.to_thread(
-        apply_fix_on_team, inputs, expected, [], intake, body.cluster_id,
-        params=body.params, tenant_id=tenant_id, locale="vi",
-    )
-    confirmed = (sess.get("v2_setup") or {}).get("columns") or []
-    return persist_built_team(
-        result, session_id=session_id, sess=sess, store=store,
-        confirmed_columns=confirmed,
-    )
+    return await apply_fix_and_persist(
+        session_id=session_id, sess=sess, store=store, tenant_id=tenant_id,
+        cluster_id=body.cluster_id, params=body.params)
 
 
 # ── B2: intake (đọc dữ liệu / khớp cột) ──────────────────────────────────────

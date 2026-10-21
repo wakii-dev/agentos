@@ -18,6 +18,11 @@ No new business table is created — the accountability chain reuses the existin
 """
 from __future__ import annotations
 
+from ._fk import Fk
+
+HE_RUN_FK = Fk("handoff_events_run_id_fkey", "handoff_events", "run_id",
+               "runs(run_id)", "SET NULL")
+
 POSTGRES_CROSS_DOMAIN = [
     # worker_invocations.domain — per-step domain pack id (swimlane bucket).
     """
@@ -52,6 +57,8 @@ POSTGRES_CROSS_DOMAIN = [
     END $$
     """,
     "CREATE INDEX IF NOT EXISTS idx_handoff_events_run ON handoff_events(run_id)",
+    # TD-0386: the owner of the column owns its FK (AUDIT ref → SET NULL).
+    HE_RUN_FK.ensure(),
     "CREATE INDEX IF NOT EXISTS idx_worker_invocations_domain ON worker_invocations(run_id, domain)",
 ]
 

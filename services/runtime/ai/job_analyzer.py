@@ -131,6 +131,13 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
                             ),
                         },
                         "source_br": {"type": "array", "items": {"type": "string"}},
+                        "produces": {
+                            "type": "array", "items": {"type": "string"},
+                            "description": (
+                                "Exact column names this operation creates, removes rows "
+                                "on, or keys on (as written in the data). Optional."
+                            ),
+                        },
                     },
                 },
             },

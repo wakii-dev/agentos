@@ -43,16 +43,31 @@ SURFACE_COWORK = "cowork"
 #: the guard. ``teams_chat`` (the spec's ``chat_worker`` surface) routes through the
 #: ``chat_worker_guard`` adapter module (split out of the ``chat_worker`` engine for
 #: the 500-LOC guardrail), which is where its guard calls live.
+#: The Intent Gateway (``services.runtime.intent.gateway``) — the routing door the
+#: chat surfaces and ``fptchat`` / ``a2a`` turns pass through (TD-0440). It calls
+#: ``check_input`` with the CALLER's surface id; registered here so the contract test
+#: keeps that call from being dropped.
+SURFACE_INTENT = "intent"
+
 CONVERSATIONAL_SURFACES: dict[str, str] = {
     SURFACE_KB_CHAT: "services.runtime.ai.kb_answer",
     SURFACE_TEAMS_CHAT: "services.runtime.ai.chat_worker_guard",
     SURFACE_COWORK: "services.runtime.ai.surface_cowork",
+    SURFACE_INTENT: "services.runtime.intent.gateway",
 }
+
+#: Registered surfaces that emit NO model-generated text (platform-authored cards and
+#: copy only), so there is nothing for ``check_output`` to judge. Membership is
+#: checked, not trusted: ``test_guard_surfaces`` fails if such a surface's package
+#: ever calls a model, at which point it needs an output guard.
+INPUT_ONLY_SURFACES: frozenset[str] = frozenset({SURFACE_INTENT})
 
 __all__ = [
     "CONVERSATIONAL_SURFACES",
     "GuardVerdict",
+    "INPUT_ONLY_SURFACES",
     "SURFACE_COWORK",
+    "SURFACE_INTENT",
     "SURFACE_KB_CHAT",
     "SURFACE_TEAMS_CHAT",
     "check_input",

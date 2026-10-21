@@ -260,6 +260,9 @@ async def execute_skill_spec_step_detailed(
     extra: dict[str, Any] = {
         "run_id": run_id,
         "step_id": step_id,
+        # TD-0390: the node's worker identity (same value the worker_invocations write
+        # receives above) — read by ops that attribute their own audit rows (extract).
+        "worker_id": skill_id,
         **_rehydrate_fetch_data(fetch),
         # spec excel-multi-sheet-selection R-14: a report deliverable that fills a sheet of an
         # input workbook reads it from the run-level inputs (threaded as ``_inputs``) + store.

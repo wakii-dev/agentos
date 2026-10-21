@@ -45,9 +45,8 @@ def _get_db_url() -> str:
 
 
 def _get_session_data(session_id: str) -> dict[str, Any] | None:
-    import psycopg
-    from psycopg.rows import dict_row
-    with psycopg.connect(_get_db_url(), row_factory=dict_row) as conn:
+    from ..runtime.db_pool import pooled_connection
+    with pooled_connection(_get_db_url()) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT data FROM onboarding_sessions WHERE id = %s", (session_id,))
             row = cur.fetchone()
@@ -55,9 +54,10 @@ def _get_session_data(session_id: str) -> dict[str, Any] | None:
 
 
 def _upsert_session_data(session_id: str, tenant_id: str, data: dict, *, name: str = "", intent: str = "") -> None:
-    import psycopg
     from psycopg.types.json import Json
-    with psycopg.connect(_get_db_url()) as conn:
+
+    from ..runtime.db_pool import pooled_connection
+    with pooled_connection(_get_db_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO onboarding_sessions (id, tenant_id, name, intent, data) "
@@ -69,9 +69,10 @@ def _upsert_session_data(session_id: str, tenant_id: str, data: dict, *, name: s
 
 
 def _update_session_data(session_id: str, updates: dict) -> None:
-    import psycopg
     from psycopg.types.json import Json
-    with psycopg.connect(_get_db_url()) as conn:
+
+    from ..runtime.db_pool import pooled_connection
+    with pooled_connection(_get_db_url()) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "UPDATE onboarding_sessions SET data = data || %s::jsonb, updated_at = NOW() WHERE id = %s",

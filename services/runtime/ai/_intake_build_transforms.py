@@ -19,7 +19,7 @@ from typing import Any
 
 from ._skill_factory import op_to_skill
 from ._intake_column_wildcard import is_wildcard_column
-from ._intake_filter_rules import filter_rules_or_issue, _col_ref
+from ._intake_filter_rules import filter_rules_or_issue, _operand_ref, numeric_literal
 from ._intake_normalize_rules import normalize_rules_or_issue
 from .intake_schema import (
     KNOWN_OP_KINDS,
@@ -540,12 +540,12 @@ def _compose_derive_expr(kind: str, left: str, right: str, sep: str) -> str | No
     expr-engine expression. ``concat`` (Excel ``=A&B``) joins both columns as strings,
     NULL-safe (a blank cell → ``""`` like Excel, never the literal ``"None"`` — see
     :func:`_concat_term`), with an optional separator literal; arithmetic kinds emit
-    ``L <op> R``. Columns are referenced via :func:`_col_ref` so spaced/Vietnamese
+    ``L <op> R``. Operands go through :func:`_operand_ref` so spaced/Vietnamese
     headers work. Returns ``None`` when un-buildable (unknown kind / missing column)."""
     mode = _DERIVE_KINDS.get((kind or "").strip().lower())
     if not mode or not str(left).strip() or not str(right).strip():
         return None
-    lref, rref = _col_ref(left), _col_ref(right)
+    lref, rref = _operand_ref(left), _operand_ref(right)  # a bare number is a literal
     if mode == "concat":
         if sep:
             return f"{_concat_term(lref)} + {json.dumps(str(sep), ensure_ascii=False)} + {_concat_term(rref)}"
@@ -599,7 +599,7 @@ def _normalize_derivations(params: dict[str, Any]) -> list[dict[str, Any]]:
             # expr-only path. ``_vec`` is consumed by ``derive_column``; it is additive +
             # ignored by any other reader.
             mode = _DERIVE_KINDS.get(kind.strip().lower())
-            if mode in ("+", "-", "*") and left and right:
+            if mode in ("+", "-", "*") and all(c and numeric_literal(c) is None for c in (left, right)):
                 deriv["_vec"] = {"op": mode, "left": left, "right": right}
             return [deriv]
         return []

@@ -47,6 +47,7 @@ import logging
 from typing import Any, Sequence
 
 from . import lexical_leg
+from .kb_acl_predicates import KB_ACL_PREDICATES, KB_CHUNK_FROM
 
 logger = logging.getLogger(__name__)
 
@@ -75,28 +76,11 @@ _SELECT_COLS = (
 )
 
 # Shared, fully static filter predicate (no user data is interpolated — only named
-# placeholders), applied identically to BOTH legs.
-_FILTERS = """
-    FROM kb_chunk c
-    JOIN kb_document d ON d.id = c.document_id
-    JOIN kb_collection col ON col.id = d.collection_id
-    WHERE col.tenant_id = %(tenant)s
-      AND d.status = 'ready'
-      AND (d.effective_from IS NULL OR d.effective_from <= CURRENT_DATE)
-      AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)
+# placeholders), applied identically to BOTH legs. The visibility part is the ONE
+# ``kb_acl_predicates`` fragment the answer-cache re-check also runs (TD-0314).
+_FILTERS = f"""{KB_CHUNK_FROM}
+    WHERE {KB_ACL_PREDICATES}
       AND (%(collection)s::text IS NULL OR col.name = %(collection)s::text)
-      AND EXISTS (
-            SELECT 1 FROM kb_document_audience a
-            WHERE a.document_id = d.id
-              AND (a.kind = 'all'
-                   OR (a.kind = 'group' AND a.value = ANY(%(groups)s::text[]))
-                   OR (a.kind = 'role'  AND a.value = ANY(%(roles)s::text[])))
-      )
-      AND (%(scope_ids)s::bigint[] IS NULL OR EXISTS (
-            SELECT 1 FROM kb_applicability ap
-            WHERE ap.subject_kind = 'document' AND ap.subject_id = d.id
-              AND ap.scope_id = ANY(%(scope_ids)s::bigint[])
-      ))
 """
 
 _VECTOR_SQL = f"""
@@ -211,6 +195,9 @@ def _fuse(
     did not measure. Rows already ranked by the leg are left untouched, so every
     genuine leg contribution is bit-for-bit what it was. With no support rows the
     function is byte-identical to pre-probe fusion.
+
+    Leg champions (TD-0330): each leg's rank-1 is always returned (while ``top_n`` has
+    room for it), displacing the lowest-fused non-champion — never more than ``top_n``.
     """
     hits: dict[int, dict[str, Any]] = {}
     for rank, row in enumerate(vector_rows, start=1):
@@ -235,7 +222,17 @@ def _fuse(
                                 if row.get("leg_score") is not None else None)
             hit["score"] += 1.0 / (RRF_K + support_rank)
     ordered = sorted(hits.values(), key=lambda h: (-h["score"], h["chunk_id"]))
-    return ordered[: max(1, int(top_n))]
+    top = ordered[: max(1, int(top_n))]
+    # TD-0330: each leg's rank-1 is its strongest single signal; RRF can push it past
+    # ``top_n`` when the other leg never saw it. A missing champion takes the slot of the
+    # lowest-fused non-champion hit (the cap holds; the fused order is kept).
+    champions = {int(leg[0]["chunk_id"]) for leg in (vector_rows, fts_rows) if leg}
+    for champ in sorted(champions - {h["chunk_id"] for h in top}):
+        tail = [i for i, h in enumerate(top) if h["chunk_id"] not in champions]
+        if tail:
+            top[tail[-1]] = hits[champ]
+    top.sort(key=lambda h: (-h["score"], h["chunk_id"]))
+    return top
 
 
 def _attach_scopes(conn: Any, tenant_id: str, hits: list[dict[str, Any]]) -> None:

@@ -3,10 +3,11 @@
 Thành phần harness: **Validation** (thành phần 3) ở cổng ``tested → published``.
 
 Đây là đường DUY NHẤT được ``INSERT INTO workflow_versions`` cho một bản publish
-(§13.1.3). ``routes_workflows.publish``, ``ai/activate_flow`` và
-``ai/builtin_usecase_teams`` hiện còn tự INSERT với version ``"1.0.0"`` cứng —
-nghĩa là publish lần thứ hai KHÔNG tăng số và "activate" không phải vN+1; xem
-INTEGRATION REQUESTS trong ``docs/_handoff/v3-chang1-w1-pin-done.md``.
+(§13.1.3). Trạng thái 2026-10-20 (TD-0441): ``workforce_seed/loader.py`` đã đi
+qua đây; ``ai/activate_flow`` và ``ai/builtin_usecase_teams`` VẪN tự INSERT với
+version ``"1.0.0"`` cứng — nghĩa là "activate" không phải vN+1 (đường thứ hai,
+còn mở). ``store._snapshot_pin`` là ngoại lệ có chủ đích: bản ghim tự động cho
+ca làm của quy trình chưa publish, không phải một bản publish.
 
 "activate = publish vN+1" không phải nhánh code riêng: activate gọi CHÍNH
 :func:`publish_version` nên hai đường không bao giờ lệch quy tắc đánh số.

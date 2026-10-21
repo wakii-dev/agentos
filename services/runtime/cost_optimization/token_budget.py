@@ -75,8 +75,11 @@ class BudgetUsage:
 class TokenBudgetManager:
     """Manages token budgets with cascade enforcement.
 
-    In production, persists to `worker_token_budget` table.
-    This implementation uses in-memory store for testability.
+    State is IN-MEMORY, per process — that is the real runtime behaviour, not a
+    test double. There is no ``worker_token_budget`` table: the v2 migration for it
+    was never registered in v3 and was deleted (TD-0385/TD-0431). Budgets therefore
+    reset on pod restart and are not shared between replicas; a durable store would
+    be new feature work (a migration in ``migrations/`` + a registry step).
     """
 
     def __init__(self) -> None:

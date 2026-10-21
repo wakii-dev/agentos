@@ -52,7 +52,6 @@ from ._steps_core import (
     _apply_approvals_quorum_postgres,
     _apply_analytics_tenant_postgres,
     _apply_audit_core_tenant_postgres,
-    _apply_audit_core_fk_postgres,
     _apply_approvals_pending_unique_postgres,
     _apply_team_chat_messages_postgres,
     _apply_recording_sessions_live_postgres,
@@ -393,11 +392,10 @@ def _apply_all(conn) -> None:
     # Additive ADD COLUMN IF NOT EXISTS; safe after the tenant column lands.
     _apply_approvals_quorum_postgres(conn)
     _apply_analytics_tenant_postgres(conn)
-    # ── Referential integrity + tenant denormalisation on the audit core.
-    # Tenant denorm first (additive), then the conditional FKs (each skips on
-    # orphans, never breaks boot).
+    # ── Tenant denormalisation on the audit core. (Its FKs are declared by the
+    # owning DDL — agentos_core / base_schema / cross_domain_orchestration via
+    # ``_fk.Fk``; the conditional skip-on-orphan step is gone, TD-0386.)
     _apply_audit_core_tenant_postgres(conn)
-    _apply_audit_core_fk_postgres(conn)
     # Approvals idempotency: partial UNIQUE(run_id, step_id) WHERE status='pending'
     # so a CONCURRENT duplicate pending insert (the find_open_approval→
     # create_approval TOCTOU) is rejected at the data layer. Runs after the
