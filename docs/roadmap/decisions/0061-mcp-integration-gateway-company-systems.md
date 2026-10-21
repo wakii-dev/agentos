@@ -1,6 +1,6 @@
 # ADR-0061 — Cổng tích hợp MCP ra hệ thống công ty: **nhánh OSS** — tự host **agentgateway (Rust)** hoặc **IBM ContextForge (Python)** sau Kong OSS (spike 1 tuần chọn dứt điểm); Kong OSS **không** kiểm được token Keycloak; SSO công ty **broker vào Keycloak**; LEARN Higress; policy per-tool giữ ở Governance
 
-**Status:** Proposed — chờ B duyệt cùng `approve spec v3-digital-workforce` (OQ-18 **đã gỡ chặn**: Kong công ty là OSS)
+**Status:** **Accepted — agentgateway** (B, 2026-10-21; xem "Cập nhật quyết định — vòng 4"). Trước đó: Proposed (2026-10-14)
 **Date:** 2026-10-14 (vòng 3)
 **Decider:** KhoiPD (B — Builder, CTO)
 **Author (M):** agent (Claude Code) · nghiên cứu bởi sub-agent (verified GitHub/PyPI/docs 2026-10-14)
@@ -51,6 +51,17 @@
 4. **Ràng buộc đối số cho xác nhận (B-P0-4)** áp cho kỹ năng `mcp.call` ra ngoài: bản xác nhận mang `plan_hash = sha256(tool, canonical_json(args))`, kiểm lại lúc gọi (hash khớp, dùng 1 lần, TTL ≤ 15 phút, cùng tenant) — gateway **không** chịu trách nhiệm này; HITL luôn ở AgentOS (Decision §5).
 
 **OQ còn mở sau vòng 3:** metadata SSO công ty (OIDC/SAML, client, tài khoản test) + danh sách endpoint MCP/REST của Inside/SSC.
+
+## Cập nhật quyết định — vòng 4 (B, 2026-10-21)
+
+- **Chọn agentgateway** (Rust, Apache-2.0, Linux Foundation) làm MCP gateway duy nhất giữa AgentOS và hệ thống công ty. Bỏ nhánh ContextForge. Không làm "hub mỏng" tạm thời: B yêu cầu làm đúng ngay từ đầu.
+- **Phạm vi:** khoảng 40–50 hệ thống FRT. Gateway là điểm vào duy nhất, lo xác thực JWT theo realm `ain-dev` (SSO công ty), RBAC theo tool, giới hạn tần suất và audit/OTel. AgentOS chỉ gọi một endpoint (`tools/list`, `tools/call`). Thực hiện ở spec `docs/specs/mcp-enablement.html` R-2, R-3, R-10, R-11.
+- **Còn phải kiểm trước khi code (G3):**
+  - Phiên bản agentgateway ổn định mới nhất.
+  - Mức hỗ trợ thật của OpenAPI→MCP (bảng ở trên ghi "độ sâu chưa kiểm").
+  - Cách gateway chuyển tiếp token người dùng (BYOT) tới hệ thống đích.
+  Nếu OpenAPI→MCP không đủ, các hệ thống loại (1) chuyển sang loại (2), tức viết MCP server trong monorepo `agentos-mcps`.
+- PPX tập đoàn không có API, nên dùng bản ghi qua Cowork extension, không đi qua gateway.
 
 ## Consequences
 

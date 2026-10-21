@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MCP enablement</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MCP enablement — nối skill với hệ thống công ty để team sinh nhiều nhân viên số</h1>
+  <div class="sub">Spec slug <code>mcp-enablement</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-21 · Nhánh dự kiến <code>feat/v3-mcp-enablement</code> (tách từ <code>ci</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-21</td><td>Tạo spec từ buổi bàn với B: mục tiêu sinh ra nhiều nhân viên số → workflow → skill nhất có thể; rà hiện trạng MCP trên code; chia việc cho team. Keycloak CI (<code>ain-dev</code>) đã gắn SSO công ty (<code>frt-identity</code>, <code>frt-identity-lc</code>) ⇒ phần SSO của OQ-41 gỡ. <span class="lock">B duyệt 2026-10-21</span></td></tr>
+    <tr><td>2026-10-21</td><td>B duyệt qua chat ("MCP OK"; OQ-4/5/6 OK) kèm yêu cầu UI admin cho mọi cấu hình ⇒ thêm R-12, T-9. Làm sau <code>v3-sso-login</code>.</td></tr>
+    <tr><td>2026-10-21</td><td>B chốt OQ-1/2/3: SSO trước; <b>agentgateway ngay</b> (không hub mỏng); PPX đi extension. Thêm R-10 (chiến lược 40–50 hệ thống, monorepo <code>agentos-mcps</code>), R-11 (triển khai agentgateway). Đưa đề xuất của Pass 0 vào spec: một catalog, op-family 1:1, tool đọc L0.</td></tr>
+    <tr><td>2026-10-21</td><td>S3: chốt OQ-R8-2 theo bất biến R-5 — bảng "Onboarding nhân sự mới" đổi thứ tự, HR lead duyệt (bước 2) đứng trước bước tạo tài khoản PPX (bước 3) và mọi bước ghi; khớp composer (duyệt → PPX → <code>onboarding_update</code> → báo). Thêm OQ-R8-1 (trần L2 của policy pack trên máy) chờ B.</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Mục tiêu.</b> Sau baseline (MR !8, !9), team cùng làm để người nghiệp vụ tự <b>dạy</b> ra nhiều nhân viên số. Mỗi bước chạm hệ thống công ty phải có sẵn một <b>enabler</b>: tool MCP cho hệ thống có API, hoặc bản ghi thao tác cho hệ thống chỉ có web. Người dùng không viết code, chỉ ráp các enabler này lại.</p>
+    <h3>Hiện trạng (rà code 2026-10-21, có file:dòng)</h3>
+    <table>
+      <tr><th>Năng lực</th><th>TT</th><th>Bằng chứng</th></tr>
+      <tr><td>Bước <code>mcp_call</code> trong workflow (đọc/ghi qua server MCP)</td><td>✅ với mock</td><td>Golden 2 nghỉ phép 50/50 trên <code>mcp-mock-inside</code>/<code>mcp-mock-ssc</code>; <code>activities/mcp_call.py</code></td></tr>
+      <tr><td>Token của người giao việc (BYOT) · service grant cho tool chỉ đọc · tool ghi ≥ L3 + phải có bước duyệt · chống gọi trùng</td><td>✅ phía mình</td><td><code>intent/dispatch.py:245-261</code>, <code>mcp_client_hub.py:191-231</code>, <code>mcp_policy.py:9-105</code>, <code>mcp_call.py:19-31</code></td></tr>
+      <tr><td>Đăng ký MCP server</td><td>🟡 chỉ qua seed pack</td><td>writer duy nhất <code>workforce_seed/loader.py:212-277</code>; không có API/UI</td></tr>
+      <tr><td>Tự lấy danh sách tool (<code>tools/list</code> upstream)</td><td>❌</td><td>schema tool chép tay trong pack JSON (<code>services/runtime/workforce_seed/packs/</code>)</td></tr>
+      <tr><td><b>Skill gắn với tool MCP</b></td><td>❌</td><td>MCP là activity riêng ngoài hệ skill type; <code>action</code> chỉ có <code>http_fetch</code> (<code>skill_types/__init__.py:490-507</code>)</td></tr>
+      <tr><td>Giao thức MCP thật (<code>tools/call</code>)</td><td>❌</td><td>đang <code>POST /tools/{tool}</code> thuần; SDK <code>mcp</code> xung đột starlette (<code>mcp_client_hub.py:21-26</code>)</td></tr>
+      <tr><td>Dạy việc đề xuất bước MCP</td><td>❌</td><td>không có tham chiếu MCP trong code Dạy việc</td></tr>
+      <tr><td>Chat ra lệnh ⇒ gọi tool</td><td>❌ chỉ xem trước</td><td><code>dispatch.py:112-153</code></td></tr>
+      <tr><td>Cổng "tool ghi phải có duyệt" lúc kích hoạt workflow</td><td>🟡 chỉ ở seed</td><td><code>mcp_policy.py:304-326</code> chỉ được gọi từ <code>loader.py:178</code></td></tr>
+      <tr><td>MCP server Inside / SSC thật</td><td>❌</td><td>repo <code>agentos-mcps</code> mới có README; OQ-41 còn chờ endpoint</td></tr>
+      <tr><td>Bản ghi chạy trên máy qua extension</td><td>🟡 dùng cho bước <b>tải về</b> (<code>fetch</code>)</td><td>lane kind xanh; ghi thật cổng thuế ✅; chạy lại trên máy thật chưa xong; chưa có bước <b>submit form</b></td></tr>
+    </table>
+    <p>Component harness (§0): <b>Tool</b> (năng lực qua registry), <b>Security</b> (BYOT, credential), <b>Governance</b> (L3 + duyệt), <b>Context</b> (Dạy việc chọn đúng tool từ catalog).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><b>Tool MCP nối vào skill theo đúng op-family.</b> <b>Đọc</b> ⇒ skill <code>fetch</code> với <code>params.source="mcp"</code> (thêm vào <code>params_fetch.source</code>, cạnh <code>api</code>/<code>recording</code>), mức L0. <b>Ghi</b> ⇒ skill <code>action</code> với một op-kind mới <code>tool_call</code> trong family của <code>action</code> (dùng chung với R-8 submit form), mức L3. Giữ ánh xạ 1:1 op↔skill type (<code>SKILL_TYPE_OP_FAMILY</code>, <code>test_op_family.py</code>)</td><td>Bước <code>mcp_call</code> viết tay trong pack được thay bằng skill. Golden 2 vẫn 50/50. <code>test_op_family</code> cập nhật có chủ đích. ADR ghi lý do <code>action</code> có op-family</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><b>MỘT catalog tool.</b> Tool từ agentgateway (<code>tools/list</code>) được nạp vào catalog sẵn có (<code>ToolRegistry</code>/<code>tool_catalog()</code>, authoring-loop R-A1–A4), namespace <code>mcp:&lt;server&gt;.&lt;tool&gt;</code>. Nhãn đọc/ghi lấy từ annotation MCP (<code>readOnlyHint</code>/<code>destructiveHint</code>), có override của admin. Route quản trị <code>routes_mcp_servers.py</code> (mới, <code>mcp.admin</code>) chỉ để làm mới catalog. Bảng <code>mcp_server_tools</code> chỉ là nguồn nạp, không phải catalog thứ hai</td><td>Làm mới ⇒ tool mock Inside xuất hiện trong ToolPicker và <code>allowed_tools</code>. Không còn đường enforce nào đọc catalog khác</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><b>Gọi qua agentgateway bằng giao thức MCP</b> (streamable HTTP <code>tools/call</code>). AgentOS chỉ biết <b>một</b> endpoint là gateway. Mọi lệnh gọi ra ngoài vẫn qua <code>tools/http_gateway.py</code>, hoặc SDK <code>mcp</code> nếu cùng chính sách timeout/retry/metric/SSRF (kiểm phiên bản trước khi code, §G3)</td><td>Test hợp đồng với mock qua gateway trên kind. Bỏ <code>POST /tools/{tool}</code> sau khi chuyển xong</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><b>Dạy việc đề xuất bước MCP từ chính catalog đó.</b> Ground bằng tên, mô tả, schema tool. Kiểm tra tất định: tool ngoài <code>allowed_tools</code> của tenant ⇒ từ chối. Lựa chọn tool ghi vào <code>teachReducer</code> (§3.4) dưới dạng field nghiệp vụ, không có op-chain editor</td><td>Mô tả "lấy danh sách nhân sự mới rồi cập nhật trạng thái onboarding" ⇒ bản nháp có <code>fetch</code>(mcp) + <code>approval</code> + <code>action</code>(tool_call)</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><b>Cổng duyệt khi kích hoạt:</b> workflow có tool ghi (L3+) mà không có bước duyệt đứng trước ⇒ chặn kích hoạt, kèm lý do</td><td>Test đỏ khi gỡ bản sửa; áp cho mọi đường kích hoạt</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><b>BYOT với SSO công ty:</b> chốt token nào được gửi sang Inside (token <code>ain-dev</code>, hoặc token gốc của <code>frt-identity</code> qua broker / token exchange). Thiếu token ⇒ dừng chờ đăng nhập, không lỗi im lặng</td><td>Một cuộc gọi đọc tới Inside thật bằng token của người dùng thật trên CI</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><b>Chat ra lệnh ⇒ gọi tool</b>, qua thẻ xác nhận đã có (<code>plan_hash</code>)</td><td>"xem số ngày phép còn lại" ⇒ trả số từ MCP; lệnh ghi phải qua xác nhận và duyệt</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-8</td><td><b>Bản ghi cho bước action</b> (điền và submit form trên web, nhận kết quả, không cần tải file)</td><td>Lane E2E: form mẫu được điền đủ tham số, kết quả submit đọc lại được</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-10</td><td><b>Chiến lược enabler cho 40–50 hệ thống</b>, chia 3 loại. (1) Có OpenAPI/REST chuẩn ⇒ gateway tự sinh tool từ OpenAPI spec, chỉ cần cấu hình. (2) API không chuẩn hoặc cần ghép nhiều lệnh ⇒ MCP server trong <b>monorepo <code>agentos-mcps</code></b>: mỗi hệ thống một thư mục + image + chart, SDK dùng chung (BYOT, HTTP có metric, schema, nhãn đọc/ghi, mã lỗi), template tạo mới, CODEOWNERS theo hệ thống, CI chỉ build phần thay đổi, bộ test hợp đồng chung. (3) Chỉ có web ⇒ bản ghi qua extension (vd PPX)</td><td>Skeleton <code>agentos-mcps</code> (SDK + template + CI + test hợp đồng). Có 1 hệ thống loại (1) chạy qua gateway và 1 server loại (2) (Inside trên mock)</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-11</td><td><b>Triển khai agentgateway</b> (ADR-0061, chọn agentgateway): xác thực JWT theo realm <code>ain-dev</code>, phân quyền theo tool, giới hạn tần suất, audit/telemetry OTel; chart chạy trên kind và CI</td><td>Kind: gateway chạy, AgentOS gọi được mock qua gateway, log audit có user + tool. CI: DevOps triển khai cùng chart</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-12</td><td><b>UI quản trị "Kết nối hệ thống" trên Portal</b> (B, 2026-10-21: cái nào cấu hình được thì phải có UI). Gồm: danh sách server và tool lấy từ agentgateway; nút làm mới; chỉnh nhãn đọc/ghi và mức delegation (override có lý do); allow-list tool theo tenant; trạng thái kết nối. Đặt trong nhóm "Quản trị hệ thống" của <code>lib/nav.ts</code>, quyền <code>mcp.admin</code>, có ghi audit</td><td>Admin làm mới catalog và cho phép một tool cho một tenant trên Portal ⇒ Dạy việc đề xuất được tool đó. Không cần seed tay hay redeploy</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9</td><td><b>Hợp đồng MCP server</b> (tài liệu + bộ kiểm tra) để team Connector làm song song: tên tool, JSON schema, nhãn đọc/ghi, kiểu xác thực, mã lỗi, mock, test</td><td><code>docs/conventions/tool-mcp-protocol.md</code> (mở rộng convention có sẵn, descriptor theo <code>tools/mcp_schema.json</code>) + bộ kiểm tra chạy được trên mock</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Mô hình</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Nhân viên số</span><span class="d">vd HR</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Workflow</span><span class="d">Onboarding nhân sự mới</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Skill</span><span class="d">1 skill type · 1 việc</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Cửa (a): Tool MCP</span><span class="d">hệ thống có API · token người giao việc</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode good"><span class="t">Cửa (b): Bản ghi</span><span class="d">hệ thống chỉ có web · chạy trên máy qua extension</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đã có</span><span class="l-ok">Enabler do team làm</span></div>
+    </div>
+
+    <h3>Ví dụ HR — Onboarding nhân sự mới</h3>
+    <table>
+      <tr><th>Bước</th><th>Skill</th><th>Cửa</th><th>Enabler</th><th>Ai làm</th></tr>
+      <tr><td>1. Lấy danh sách nhân sự mới</td><td><code>fetch</code></td><td>MCP Inside (đọc, L1)</td><td><code>inside.new_hires(from,to)</code></td><td>Connector</td></tr>
+      <tr><td>2. HR lead duyệt</td><td><code>approval</code></td><td>—</td><td>có sẵn</td><td>—</td></tr>
+      <tr><td>3. Tạo tài khoản trên PPX tập đoàn</td><td><code>action</code></td><td>Bản ghi qua extension, dừng chờ người đăng nhập</td><td>Bản ghi "tạo tài khoản PPX" (họ tên, mã NV, phòng ban)</td><td>Web enabler + người HR ghi</td></tr>
+      <tr><td>4. Cập nhật trạng thái onboarding</td><td><code>action</code></td><td>MCP Inside (ghi, L3)</td><td><code>inside.onboarding_update(...)</code></td><td>Connector</td></tr>
+      <tr><td>5. Báo quản lý và nhân sự mới</td><td><code>notify</code></td><td>FPTChat</td><td>có sẵn</td><td>—</td></tr>
+    </table>
+    <p>Người HR dạy workflow này bằng chat. Platform core làm R-1…R-5 để bước 1 và 4 tự đề xuất được, R-8 để bước 3 chạy được. Mọi bước ghi (3, 4) nằm sau bước duyệt 2 (bất biến R-5: tool ghi phải có bước duyệt phía trước).</p>
+
+    <h3>Chia team</h3>
+    <table>
+      <tr><th>Nhóm</th><th>Người</th><th>Việc</th><th>Đầu ra đo được</th></tr>
+      <tr><td><b>Platform core</b></td><td>2–3</td><td>R-1…R-8 (spec này)</td><td>Dạy được workflow có MCP mà không cần seed tay</td></tr>
+      <tr><td><b>Connector / MCP</b></td><td>1 / hệ thống</td><td>MCP server trong repo <code>agentos-mcps</code> theo R-9: Inside, SSC, PPX (nếu có API)…</td><td>Tool vào catalog, đi qua các nấc mock → thật → E2E</td></tr>
+      <tr><td><b>Web enabler</b></td><td>1 kỹ sư + người nghiệp vụ</td><td>Hệ thống chỉ có web: ghi bản ghi qua Cowork, gắn tham số, chạy thử trên máy thật Mac/Windows, quản lý thư viện bản ghi</td><td>Mỗi bản ghi chạy lại được ≥3 lần với tham số khác nhau</td></tr>
+      <tr><td><b>Domain builder</b></td><td>BA + người nghiệp vụ mỗi phòng</td><td>Viết BRD và quy tắc, dạy workflow bằng chat, viết golden cho từng workflow</td><td>Số nhân viên số / workflow / skill đang chạy; % workflow chạy thử đạt</td></tr>
+      <tr><td><b>Quality / Ops</b></td><td>1</td><td>Lane E2E cho từng workflow, deploy CI, quản trị (checklist RAI cho L3+)</td><td>Lane xanh trước khi đưa lên CI</td></tr>
+    </table>
+    <p><b>Thứ tự:</b>
+    <ul>
+      <li>Tuần 1–2: Platform làm R-1…R-5 và R-9. Song song, Connector dựng MCP Inside trên mock theo R-9; Domain viết BRD cho 3–5 workflow đầu.</li>
+      <li>Tuần 3+: nhân rộng. Mỗi hệ thống mới chỉ cần 1 MCP server hoặc 1 bản ghi; mỗi workflow mới thì người nghiệp vụ tự dạy.</li>
+    </ul></p>
+
+    <h3>Thay đổi theo vùng (Platform core)</h3>
+    <table>
+      <tr><th>Vùng</th><th>File chính (đọc trước khi sửa, §13.1)</th><th>Việc</th></tr>
+      <tr><td>A. Skill ↔ MCP</td><td><code>skill_types/__init__.py</code> (<code>SKILL_TYPE_OP_FAMILY</code>), <code>ai/intake_mapper.py::_OP_KIND_TO_SKILL_TYPE</code>, <code>specs/schemas/operation_kinds.schema.json</code>, <code>ai/_skill_factory.py::op_to_skill</code>, <code>tools/binding.py</code> (<code>allowed_tools</code>, <code>check_tool_delegation</code>), <code>specs/validator.py</code>, <code>ai/spec_workflow.py</code></td><td>Thêm op <code>mcp</code> {server, tool, params}; compile ra activity <code>mcp_call</code></td></tr>
+      <tr><td>B. Hub</td><td><code>services/api/routes_mcp_servers.py</code> (mới — <code>routes_mcp.py</code> hiện có là catalog <code>ToolRegistry</code> của authoring-loop R-A1, giữ nguyên), <code>tools/mcp_schema_ddl.py</code>, <code>tools/mcp_client_hub.py</code></td><td>API đăng ký server, làm mới tool, gọi đúng giao thức MCP</td></tr>
+      <tr><td>C. Dạy việc</td><td><code>ai/chat_worker_tools.py</code>, phân tích, <code>ui-v2/components/teach/**</code></td><td>Đề xuất bước MCP từ catalog; chỗ chọn tool; nhãn đọc/ghi</td></tr>
+      <tr><td>D. Governance</td><td><code>tools/mcp_policy.py::assert_approval_ancestor</code>, các đường kích hoạt: <code>api/routes_teach.py::activate_taught_workflow</code>, <code>api/routes_teams_activate.py::activate</code>, <code>api/routes_v2_setup_build.py::v2_activate</code></td><td>Cổng duyệt khi kích hoạt (R-5)</td></tr>
+      <tr><td>E. Bản ghi cho action</td><td><code>devices/**</code>, <code>edge_dispatch.py</code>, extension <code>replay.ts</code></td><td>R-8</td></tr>
+    </table>
+    <h3>R-12 · Vị trí trong IA và quyết định tự chọn (S2-B, 2026-10-21)</h3>
+    <p><b>IA.</b> Màn <b>Kết nối hệ thống</b>, route <code>/admin/mcp-servers</code>, là một mục của khu vực <b>Quản trị hệ thống</b>. Sidebar (<code>lib/nav.ts</code>) giữ đúng MỘT mục "Quản trị hệ thống" → <code>/admin/users</code>; các màn admin đi ngang qua thanh điều hướng nội khu <code>ADMIN_SECTIONS</code> (<code>components/admin/AdminPage.tsx</code>, nguồn duy nhất của danh sách màn admin, cũng là nguồn của các liên kết quản trị ở trang Cài đặt). Mục mới thêm vào đó: nhãn "Kết nối hệ thống", <code>capability: "mcp.admin"</code> (ẩn với người thiếu quyền; vào thẳng URL vẫn render kèm cảnh báo, backend trả 403). Người dùng đi từ sidebar "Quản trị hệ thống" → thanh nội khu → "Kết nối hệ thống". Không thêm mục sidebar thứ hai (AdminPage: "không rải màn admin vào sidebar").</p>
+    <p><b>Autonomous Decisions.</b> (1) R-12 gồm thêm / sửa / tắt máy chủ ⇒ thêm <code>POST /admin/mcp/servers</code> + <code>PATCH /admin/mcp/servers/{server_key}</code> (audit <code>admin.mcp.server_create</code> / <code>server_update</code>, lý do ≥5 ký tự), logic ghi ở module mới <code>tools/mcp_server_admin.py</code> (để <code>mcp_catalog_sync.py</code> không vượt 500 dòng); máy chủ do admin tạo mang <code>source='seed'</code> (do người vận hành khai, làm mới không tắt nó) — không đổi vocab CHECK. "Tắt" = <code>enabled=false</code> (xoá mềm), <code>mcp_policy</code> đã từ chối máy chủ tắt. <code>McpServer</code> thêm <code>base_url</code>, <code>timeout_s</code> để form sửa có giá trị hiện tại. (2) Client FE ở module riêng <code>lib/mcpAdminApi.ts</code> (cùng mẫu <code>adminApi</code>/<code>guardApi</code>; <code>lib/api.ts</code> 429 dòng sẽ vượt ngân sách 500). (3) Panel nằm dưới <code>pages/admin/mcp/</code> (ranh giới file của stage), không ở <code>components/admin/</code>.</p>
+    <h3>R-9 · R-10 · Hợp đồng MCP server và skeleton agentos-mcps (S2-C, 2026-10-21)</h3>
+    <p><b>Vị trí.</b> Thuộc component Tool (hợp đồng tool đi vào catalog) và Validation (bộ kiểm tra tất định). Hợp đồng là một mục mới trong convention có sẵn <code>docs/conventions/tool-mcp-protocol.md</code>, tên "MCP server contract". Skeleton nằm ở <code>connectors/agentos-mcps-template/</code> trong repo này cho tới khi tách thành repo <code>agentos-mcps</code>. Skeleton gồm:</p>
+    <ul>
+      <li><code>sdk/agentos_mcp_sdk/</code> với ba module: <code>contract</code>, <code>server</code>, <code>upstream</code>;</li>
+      <li>bộ kiểm tra <code>conformance/mcp_conformance.py</code>;</li>
+      <li>server mẫu <code>servers/example-hr/</code>: catalog, handler, Dockerfile, đoạn values để đăng ký với gateway, test;</li>
+      <li>đoạn values cho loại (1) <code>gateway/openapi-target-example.yaml</code>;</li>
+      <li><code>CODEOWNERS</code>, <code>.gitlab-ci.yml</code> (chỉ build phần thay đổi), và README hướng dẫn thêm hệ thống X trong 8 bước.</li>
+    </ul>
+    <p>Phía platform có test <code>services/tests/test_mcp_conformance_checker.py</code>.</p>
+    <p><b>Khuôn và canonical path.</b></p>
+    <ul>
+      <li>Server mẫu theo đúng mẫu SDK của mock S1-B (<code>tools/mcp_mock/server.py</code>): lowlevel <code>Server(on_list_tools, on_call_tool)</code>, <code>streamable_http_app(stateless_http=True, json_response=True)</code>, bọc ASGI bắt buộc bearer.</li>
+      <li>File catalog dùng đúng shape fixture của mock (<code>tools/mcp_mock/fixtures/*.json</code>). Đây là nguồn duy nhất cho <code>tools/list</code>, cho việc kiểm tham số và kết quả, và cho câu trả lời <code>--mock</code>. Không dựng mock thứ hai.</li>
+      <li>Bộ kiểm tra là client độc lập, chỉ dùng stdlib và <code>jsonschema</code>. Header của nó được ghim bằng test là bằng đúng <code>mcp_wire.build_request</code>.</li>
+      <li>Nhãn và khoá mà bộ kiểm tra dự đoán được ghim bằng test là bằng đúng <code>mcp_catalog_sync.parse_gateway_tool</code> và <code>catalog_name</code>.</li>
+      <li>Descriptor chiếu ra được kiểm theo <code>tools/mcp_schema.json</code>.</li>
+    </ul>
+    <p><b>Hợp đồng ở biên.</b> Có ba biên: server ↔ gateway (MCP 2026-07-28 stateless), gateway ↔ catalog (<code>&lt;server&gt;_&lt;tool&gt;</code> → <code>mcp:&lt;server&gt;.&lt;tool&gt;</code>, annotation → read/L0 hoặc write/L3), và lỗi tool ↔ <code>mcp_wire.tool_output</code>.</p>
+    <ul>
+      <li>Lỗi tool có dạng <code>isError</code> + text, cộng thêm <code>_meta["io.agentos/error"]={code,retryable}</code>, với 10 mã ổn định.</li>
+      <li>Hub hiện chỉ đọc phần text. Mã lỗi dành cho các bước sau (ledger).</li>
+    </ul>
+    <p><b>Technology verification (G3).</b> Đã kiểm 2026-10-21 bằng Context7 <code>/modelcontextprotocol/python-sdk/v2.3.0</code> và <code>pip index versions</code>:</p>
+    <ul>
+      <li><code>mcp</code> 2.3.0 là bản mới nhất. Xử lý lỗi: <code>MCPError(INVALID_PARAMS)</code> cho tool không tồn tại, <code>CallToolResult(is_error=True, _meta=…)</code> cho lỗi tool. <code>ServerRequestContext.request</code> cho đọc header bearer.</li>
+      <li>Thư viện kèm theo: <code>starlette</code> 1.9.0, <code>httpx2</code> 2.15.1 (đi kèm SDK, dùng cho lời gọi upstream để mỗi image chỉ có một stack HTTP).</li>
+      <li>Thư viện khác: <code>jsonschema</code> 4.26.0, <code>uvicorn</code> 0.54.0, <code>prometheus-client</code> 0.26.0, <code>pytest</code> 9.1.1. <code>httpx</code> 0.28.1 không dùng.</li>
+      <li>SDK chỉ nằm trong image connector. TD-0042 vẫn mở, và <code>services/</code> không import SDK.</li>
+    </ul>
+    <p><code>unverified</code>:</p>
+    <ul>
+      <li>tên field chính xác của <code>backendAuth.oauthTokenExchange</code> (để dạng comment trong snippet; R-6);</li>
+      <li>tên target có dấu <code>-</code> trên agentgateway (S0 chỉ xác nhận cấm <code>_</code>).</li>
+    </ul>
+    <p><b>Autonomous Decisions.</b></p>
+    <ol>
+      <li><b>Hai mức kiểm.</b> Mặc định có WARN và FAIL; <code>--strict</code> coi WARN là FAIL. Server dựng từ template phải qua <code>--strict</code>. Peer mình không sở hữu (OpenAPI loại 1, mock cũ) chỉ cần không FAIL.</li>
+      <li><b>Tool không tồn tại ⇒ <code>-32602</code></b> (theo spec MCP). Mock cũ trả <code>isError</code>, nên đó là WARN.</li>
+      <li><b>Bộ kiểm tra chỉ gọi tool ghi khi có <code>--probe-writes</code></b>, và luôn dùng tham số sai lược đồ. Server phải kiểm tham số trước mọi side effect.</li>
+      <li><b>File Python đặt tên snake_case</b> vì phải import được (<code>mcp_conformance.py</code>, <code>agentos_mcp_sdk</code>). Thư mục và file khác dùng kebab-case.</li>
+      <li><b><code>pytest.ini</code> riêng cho template</b>, vì <code>addopts</code> của repo (<code>-n</code>) không áp cho repo connector.</li>
+      <li><b>Chart deploy riêng cho từng server chưa làm.</b> Skeleton chỉ có đoạn values đăng ký với gateway, như task yêu cầu.</li>
+    </ol>
+    <h3>Technology verification</h3>
+    <p>Đã kiểm 2026-10-21 (S0, chi tiết + URL nguồn: <code>docs/_handoff/mcp-enablement-s0-spike.md</code>). <b>agentgateway v1.6.0</b> (2026-10-02): image <code>cr.agentgateway.dev/agentgateway:v1.6.0</code> (amd64+arm64), chart <code>oci://cr.agentgateway.dev/charts/agentgateway-standalone</code> v1.6.0 (config render vào ConfigMap) — đã <code>helm show chart</code> + <code>docker manifest inspect</code>; không cần kgateway. Gom nhiều server vào một endpoint, tên tool <code>&lt;target&gt;_&lt;tool&gt;</code> (<code>prefixMode</code>). OpenAPI→MCP có, nhưng chỉ <b>OpenAPI 3.0.x</b> (crate <code>openapiv3 2.2</code>), bắt buộc <code>operationId</code>, một <code>servers</code>, body JSON, không cookie, <b>không sinh annotation</b> ⇒ nhãn đọc/ghi do admin gán (R-2). Xác thực: <code>jwtAuth</code> <code>mode: strict</code> (mặc định là optional) với issuer/JWKS Keycloak (<code>…/protocol/openid-connect/certs</code>). BYOT: <code>backendAuth.passthrough</code> theo target (gửi lại JWT đã kiểm); có token exchange RFC 8693 với Keycloak; credential tĩnh <code>backendAuth.key</code> theo target. RBAC per tool: <code>mcpAuthorization</code> CEL trên <code>mcp.tool.name/target</code> + <code>jwt.*</code>, lọc luôn <code>tools/list</code>. Có rate limit local/remote, metric <code>:15020/metrics</code>, OTLP trace. Giao thức MCP hiện hành <b>2026-07-28</b> (stateless: bỏ <code>initialize</code> và <code>Mcp-Session-Id</code>; header <code>MCP-Protocol-Version</code>, <code>Mcp-Method</code>, <code>Mcp-Name</code>; phản hồi JSON hoặc SSE); gateway hỗ trợ và tự dịch xuống bản cũ. Annotation <code>readOnlyHint</code>/<code>destructiveHint</code>/<code>idempotentHint</code> có từ 2025-03-26, client phải coi là không tin cậy. <b>SDK <code>mcp</code> 2.3.0</b> (2026-10-02): <code>pip install --dry-run</code> với <code>services/requirements.txt</code> ⇒ ResolutionImpossible do pin <code>sse-starlette&lt;3.0</code> của mình; SDK còn kéo thêm <code>httpx2</code> (client HTTP thứ hai) ⇒ <b>quyết định: không đưa SDK vào <code>services/</code></b> (TD-0042 vẫn mở), dùng client streamable-HTTP JSON-RPC tối giản trong <code>mcp_client_hub</code> đi qua <code>tools/http_gateway.py</code>, nói 2026-07-28 và fallback về handshake khi gateway báo không hỗ trợ phiên bản. <code>unverified</code>: JWKS refresh interval, runtime starlette 0.38 + sse-starlette 3.0.3, đường claim role trong token, hot-reload ConfigMap, Inside/SSC có nhận token passthrough/exchange không (R-6).</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>R-9 hợp đồng MCP server + bộ kiểm tra trên mock</td><td>M</td><td>—</td><td>⬜</td></tr>
+    <tr><td>T-2</td><td>R-1 skill ↔ MCP (vùng A) + dựng lại workflow nghỉ phép</td><td>M</td><td>—</td><td>⬜</td></tr>
+    <tr><td>T-3</td><td>R-2 + R-3 hub: đăng ký, làm mới tool, giao thức MCP</td><td>M</td><td>—</td><td>⬜</td></tr>
+    <tr><td>T-4</td><td>R-4 Dạy việc đề xuất bước MCP</td><td>M</td><td>T-2, T-3</td><td>⬜</td></tr>
+    <tr><td>T-5</td><td>R-5 cổng duyệt khi kích hoạt</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+    <tr><td>T-6</td><td>R-6 BYOT với SSO công ty (cùng bên Inside)</td><td>M + B</td><td>OQ-1</td><td>⬜</td></tr>
+    <tr><td>T-7</td><td>R-7 chat gọi tool · R-8 bản ghi cho action</td><td>M</td><td>T-2</td><td>⬜</td></tr>
+    <tr><td>T-9</td><td>R-11 agentgateway (chart kind + CI) · R-12 UI "Kết nối hệ thống" · R-10 skeleton <code>agentos-mcps</code></td><td>M + DevOps</td><td>T-3</td><td>⬜</td></tr>
+    <tr><td>T-8</td><td>E2E: dạy "Onboarding nhân sự mới" bằng chat trên mock ⇒ chạy ⇒ golden</td><td>M</td><td>T-1…T-7</td><td>⬜</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>Golden 2 vẫn 50/50 sau R-1 và R-3.</li>
+    <li>Lane E2E mới <code>mcp_onboarding</code> qua ingress: dạy bằng chat ⇒ có bước MCP đọc/ghi và bước duyệt ⇒ kích hoạt ⇒ chạy trên mock ⇒ báo cáo.</li>
+    <li>Thiếu bước duyệt trước tool ghi ⇒ kích hoạt bị chặn (test đỏ khi gỡ bản sửa).</li>
+    <li>R-6: một cuộc gọi đọc tới Inside thật trên CI bằng token người dùng thật.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Inside chấp nhận token nào, và danh sách endpoint Inside/SSC? (trùng v3-digital-workforce OQ-36/OQ-41)</td><td><b>B chốt:</b> làm spec <code>v3-sso-login</code> trước, sau đó mới chốt</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-2</td><td>MCP gateway: hub nội bộ hay agentgateway ngay?</td><td><b>B chốt: agentgateway ngay</b>, làm đúng từ đầu, không làm hub mỏng ⇒ ADR-0061 Accepted</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-3</td><td>PPX có API không?</td><td><b>B chốt: không</b>, đi bản ghi qua extension</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-4</td><td>Cấu trúc repo cho 40–50 hệ thống?</td><td><b>B chốt: OK</b> (theo R-10)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-5</td><td>Cho <code>action</code> có op-family (op-kind <code>tool_call</code>, dùng chung với R-8) — đổi invariant op-family, cần ADR</td><td><b>B chốt: OK</b> (<code>action</code> có op-kind <code>tool_call</code>, kèm ADR)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-6</td><td>Mức delegation tool đọc: L0 theo <code>fetch</code>, còn quyền đọc thật do gateway và <code>allowed_tools</code> giữ?</td><td><b>B chốt: OK</b> (tool đọc L0)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-R8-1</td><td>Bước ghi bằng bản ghi (R-8) chạy ở L3, nhưng policy pack trên máy chặn ở <b>L2</b> (<code>devices/policy_pack.DEFAULT_MAX_LEVEL</code>) ⇒ máy Cowork thật từ chối <code>level_exceeded</code>. Chọn: (a) nâng trần lên L3 theo tenant/máy qua cài đặt admin, hay (b) job mang tham chiếu duyệt do server ký để máy nhận job L3 đã duyệt?</td><td><b>Chờ B</b> (lane E2E không bị chặn vì host giả lập không áp pack)</td><td>—</td></tr>
+    <tr><td>OQ-R8-2</td><td>Bảng ví dụ Onboarding đặt bước PPX trước bước HR lead duyệt, trái bất biến R-5 (duyệt trước mọi bước ghi)</td><td><b>Chốt theo R-5:</b> duyệt trước, rồi PPX, rồi <code>onboarding_update</code>, rồi báo; bảng §Design đã sửa</td><td>2026-10-21</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/v3-digital-workforce.html</code> (T-16, T-19, OQ-41) · <code>docs/specs/v3-teach-byot.html</code> · <code>docs/specs/authoring-loop-tool-binding-and-type-approval.html</code></li>
+    <li><code>docs/roadmap/decisions/0061-mcp-integration-gateway-company-systems.md</code> · <code>services/runtime/workforce_seed/packs/hr-leave-request.json</code> · <code>tools/mcp_mock/server.py</code></li>
+    <li>rules §0, §3, §4.5, §11 (L3+ duyệt), §13</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-21 (architecture conformance)</h3>
+    <p>Reviewer: senior architect (read-only, so với code <code>origin/ci e396bc6</code>). Verdict: <b>drift</b>. Hướng đúng, nhưng R-1 và R-4 xung đột với invariant op-family và mở một đường catalog thứ hai.</p>
+    <p><b>Đã sửa trong spec (chỉ path/symbol):</b></p>
+    <ul>
+      <li>Bỏ <code>&lt;h1&gt;</code> thừa còn sót từ spec Cowork.</li>
+      <li>Vùng A: thêm các file thực sự sở hữu op→skill_type: <code>SKILL_TYPE_OP_FAMILY</code>, <code>intake_mapper._OP_KIND_TO_SKILL_TYPE</code>, <code>operation_kinds.schema.json</code> và <code>tools/binding.py</code>.</li>
+      <li>Vùng B: <code>routes_mcp*.py</code> trùng tên với <code>routes_mcp.py</code>, vốn là catalog <code>ToolRegistry</code> (<code>POST /mcp</code> và <code>GET /tools</code>, authoring-loop R-A1). Đã đổi thành <code>routes_mcp_servers.py</code> (mới).</li>
+      <li>Vùng D: <code>mcp_policy.py</code> ⇒ <code>tools/mcp_policy.py::assert_approval_ancestor</code>, kèm 3 đường kích hoạt hiện có.</li>
+      <li>R-9: <code>docs/conventions/mcp-server-contract.md</code> mới sẽ chạy song song với convention canonical <code>tool-mcp-protocol.md</code> (§13.1.7). Đã đổi thành mở rộng file có sẵn.</li>
+    </ul>
+    <p><b>Đề xuất (chưa sửa, cần B):</b></p>
+    <ul>
+      <li>[P1] R-1: một op <code>mcp</code> map sang <em>hoặc</em> <code>fetch</code> <em>hoặc</em> <code>action</code> phá vỡ invariant I-op. <code>SKILL_TYPE_OP_FAMILY</code> là ánh xạ 1:1 nghịch với <code>_OP_KIND_TO_SKILL_TYPE</code>, được ghim bởi <code>test_op_family.py</code>, và <code>skill_type_for_op</code> chỉ trả một kết quả. Ngoài ra <code>action</code> hiện cố ý có op-family rỗng. Đề xuất: (a) đọc ⇒ <code>fetch</code> với <code>params.source="mcp"</code> (mở rộng <code>params_fetch.source</code>, cùng chỗ với <code>api</code>/<code>recording</code>); (b) ghi ⇒ một op-kind mới thuộc family của <code>action</code> (dùng chung với R-8 recording-submit). Phương án (b) đổi invariant nên B phải duyệt.</li>
+      <li>[P1] Delegation: <code>fetch</code> = L0, nhưng ví dụ <code>inside.new_hires</code> là L1 ⇒ <code>tools/binding.check_tool_delegation</code> sẽ từ chối. Có hai cách: đặt tool đọc ở L0, hoặc chốt override có lý do.</li>
+      <li>[P1] R-2 và R-4: hiện có hai catalog, <code>ToolRegistry</code>/<code>tool_catalog()</code> (authoring-loop R-A1–A4, <code>allowed_tools</code>, ToolPicker) và bảng <code>server_tools</code> của hub. Tool upstream phải chiếu vào đúng MỘT catalog mà Dạy việc ground và runtime enforce. Không dựng catalog thứ ba.</li>
+      <li>[P2] R-5 tái dùng <code>assert_approval_ancestor</code> (docstring đã chừa chỗ cho "future activate hook"). Hàm cần một resolver level dùng chung giữa loader và activate, không chép lại.</li>
+      <li>[P2] R-6 trùng <code>v3-digital-workforce</code> OQ-36/OQ-41. Credential đi qua <code>tools/mcp_user_token.py</code> + <code>session_vault.py</code> (đã có), nên tham chiếu thay vì định nghĩa lại. "Token exchange" cần đối chiếu ADR-0061 (broker vào Keycloak).</li>
+      <li>[P2] C/Dạy việc: chỗ chọn tool phải ghi vào <code>teachReducer</code> (§3.4), là field nghiệp vụ, không phải op-chain editor (ADR no-opchain-surface).</li>
+      <li>[P3] Map harness thiếu Validation (schema hai chiều, allow-list tất định ở R-4), Observability (metric hub) và Orchestration (compile sang activity <code>mcp_call</code>).</li>
+      <li>Đã kiểm, đúng: hub đi <code>tools/http_gateway.fetch</code> (<code>mcp_client_hub.py:265-267</code>); <code>action</code> chỉ có <code>http_fetch</code> (<code>skill_types/__init__.py:490-507</code>); các trích dẫn file:dòng khác ở §Context đều khớp.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>
