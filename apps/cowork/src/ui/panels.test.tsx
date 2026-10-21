@@ -9,8 +9,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { DeviceNotice, DeviceStatus } from "../ipc";
-import { describeDevice, readWaitingJobs } from "../machine";
+import type { DeviceNotice, DeviceStatus, RecordProgress } from "../ipc";
+import { describeDevice, describeRecordEndedEarly, readWaitingJobs } from "../machine";
 import { MachinePanel } from "./MachinePanel";
 import { TeachPanel } from "./TeachPanel";
 
@@ -32,6 +32,7 @@ const UNLINKED: DeviceStatus = { ...LINKED, linked: false, device_id: null, stat
 const handlers: {
   device?: (status: DeviceStatus) => void;
   notice?: (notice: DeviceNotice) => void;
+  progress?: (progress: RecordProgress) => void;
 } = {};
 
 const ipc = vi.hoisted(() => ({
@@ -63,6 +64,10 @@ vi.mock("../ipc", async () => {
       handlers.notice = handler;
       return unlisten();
     },
+    onRecordProgress: (handler: (progress: RecordProgress) => void) => {
+      handlers.progress = handler;
+      return unlisten();
+    },
     onFilesDropped: () => unlisten(),
     onStreamChunk: () => unlisten(),
     onStreamEnd: () => unlisten(),
@@ -92,6 +97,18 @@ describe("describeDevice", () => {
     [LINKED, "Đã liên kết · đang kết nối"],
   ])("says %j is %s", (status, expected) => {
     expect(describeDevice(status as DeviceStatus | null)).toBe(expected);
+  });
+});
+
+describe("describeRecordEndedEarly", () => {
+  it("names a closed tab, keeps unknown codes out of sight, and is silent on a normal stop", () => {
+    expect(describeRecordEndedEarly("tab_closed", 4)).toBe(
+      "Tab đang ghi đã bị đóng, nhưng 4 bước đã ghi vẫn được giữ lại.",
+    );
+    expect(describeRecordEndedEarly("attach_failed:x", 1)).toBe(
+      "Phiên ghi đã dừng sớm, nhưng 1 bước đã ghi vẫn được giữ lại.",
+    );
+    expect(describeRecordEndedEarly(undefined, 3)).toBeNull();
   });
 });
 
@@ -212,7 +229,7 @@ describe("Máy này", () => {
     // never been written anywhere — the capture was simply lost.
     ipc.deviceStatus.mockResolvedValue(LINKED);
     ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
-    ipc.recordStart.mockResolvedValue({ recording: "ext-rec-9" });
+    ipc.recordStart.mockResolvedValue({ status: "started", recording: "ext-rec-9" });
     ipc.recordStop.mockResolvedValue({
       status: "success",
       steps: [{ seq: 0, action: "navigate" }, { seq: 1, action: "click" }],
@@ -244,7 +261,7 @@ describe("Máy này", () => {
   it("surfaces a failed save rather than claiming the recording was kept", async () => {
     ipc.deviceStatus.mockResolvedValue(LINKED);
     ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
-    ipc.recordStart.mockResolvedValue({ recording: "ext-rec-10" });
+    ipc.recordStart.mockResolvedValue({ status: "started", recording: "ext-rec-10" });
     ipc.recordStop.mockResolvedValue({
       status: "success",
       steps: [{ seq: 0, action: "navigate" }],
@@ -261,6 +278,142 @@ describe("Máy này", () => {
     );
     // And it must not also claim the recording was kept.
     expect(screen.getByTestId("machine-note").textContent).not.toContain("Đã ghi");
+  });
+
+  describe("ghi thao tác trên tab mới", () => {
+    const linked = () => {
+      ipc.deviceStatus.mockResolvedValue(LINKED);
+      ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    };
+
+    it("says which address the new tab opened when a start address was filled", async () => {
+      linked();
+      ipc.recordStart.mockResolvedValue({
+        status: "started",
+        recording: "ext-rec-1",
+        tab_id: 42,
+        url: "https://hoadondientu.gdt.gov.vn/",
+      });
+      render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      fireEvent.change(screen.getByTestId("record-start-url"), {
+        target: { value: "https://hoadondientu.gdt.gov.vn/" },
+      });
+      fireEvent.click(screen.getByTestId("record-start"));
+      await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+      expect(screen.getByTestId("machine-note").textContent).toBe(
+        "Đã mở https://hoadondientu.gdt.gov.vn/ trong tab mới của Chrome. Làm như thường rồi bấm “Dừng ghi”.",
+      );
+    });
+
+    it("tells the person to type the address when the new tab is blank", async () => {
+      linked();
+      ipc.recordStart.mockResolvedValue({
+        status: "started",
+        recording: "ext-rec-2",
+        tab_id: 43,
+        url: "about:blank",
+      });
+      render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("record-start"));
+      await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+      const note = screen.getByTestId("machine-note").textContent ?? "";
+      expect(note).toBe(
+        "Chrome đã mở một tab mới — gõ địa chỉ trang cần làm, rồi làm như thường. Bấm “Dừng ghi” khi xong.",
+      );
+      // The tab id / about:blank are the host's codes, never shown.
+      expect(note).not.toContain("about:blank");
+    });
+
+    it("counts recorded steps from record_progress and resets on the next start", async () => {
+      linked();
+      ipc.recordStart.mockResolvedValue({ status: "started", recording: "ext-rec-3" });
+      ipc.recordStop.mockResolvedValue({ status: "success", steps: [{ seq: 0, action: "click" }] });
+      ipc.recordSave.mockResolvedValue({ recording_id: "rec_p", version: 1 });
+      render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("record-start"));
+      await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+      expect(screen.getByTestId("record-progress").textContent).toBe("Đã ghi 0 bước");
+
+      act(() => handlers.progress?.({ steps: 1, last_action: "navigate" }));
+      act(() => handlers.progress?.({ steps: 3, last_action: "click" }));
+      expect(screen.getByTestId("record-progress").textContent).toBe("Đã ghi 3 bước · vừa bấm");
+
+      fireEvent.click(screen.getByTestId("record-stop"));
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      expect(screen.queryByTestId("record-progress")).toBeNull();
+      // A new recording starts from zero, not from the last session's count.
+      fireEvent.click(screen.getByTestId("record-start"));
+      await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+      expect(screen.getByTestId("record-progress").textContent).toBe("Đã ghi 0 bước");
+    });
+
+    it("shows “Đang mở Chrome…” on the button while the start waits for Chrome", async () => {
+      linked();
+      let release: (value: unknown) => void = () => {};
+      ipc.recordStart.mockReturnValue(new Promise((resolve) => (release = resolve)));
+      render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("record-start"));
+      const button = screen.getByTestId("record-start") as HTMLButtonElement;
+      expect(button.textContent).toContain("Đang mở Chrome…");
+      expect(button.disabled).toBe(true);
+      await act(async () => release({ status: "started", recording: "ext-rec-4" }));
+      await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+    });
+
+    it("stays out of the recording state when the start is refused", async () => {
+      linked();
+      ipc.recordStart.mockRejectedValue(
+        "invalid_request:record_failed:extension_not_connected",
+      );
+      render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("record-start"));
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toContain("extension_not_connected"),
+      );
+      expect(screen.queryByTestId("record-stop")).toBeNull();
+      expect(screen.queryByTestId("record-progress")).toBeNull();
+      expect((screen.getByTestId("record-start") as HTMLButtonElement).textContent).toContain(
+        "Bắt đầu ghi",
+      );
+    });
+
+    it("stays out of the recording state on a reply that is not “started”", async () => {
+      linked();
+      ipc.recordStart.mockResolvedValue({ status: "failed", reason: "busy" });
+      render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("record-start"));
+      await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+      expect(screen.queryByTestId("record-stop")).toBeNull();
+    });
+
+    it("says the recording ended early in Chrome but the steps were kept", async () => {
+      linked();
+      ipc.recordStart.mockResolvedValue({ status: "started", recording: "ext-rec-5" });
+      ipc.recordStop.mockResolvedValue({
+        status: "success",
+        steps: [{ seq: 0, action: "navigate" }, { seq: 1, action: "click" }],
+        notice: "canceled_by_user",
+      });
+      ipc.recordSave.mockResolvedValue({ recording_id: "rec_e", version: 1 });
+      render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("record-start"));
+      await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("record-stop"));
+      await waitFor(() => expect(ipc.recordSave).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(screen.getByTestId("machine-note").textContent).toContain(
+          "Anh chị đã huỷ ghi trên Chrome, nhưng 2 bước đã ghi vẫn được giữ lại.",
+        ),
+      );
+      expect(screen.getByTestId("machine-note").textContent).not.toContain("canceled_by_user");
+    });
   });
 });
 

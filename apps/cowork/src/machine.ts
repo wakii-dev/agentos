@@ -125,3 +125,86 @@ export function readRecordingSession(
   }
   return { session, source };
 }
+
+/**
+ * Whether `record_start` really started a recording.
+ *
+ * The host only resolves on `{status:"started"}` and rejects everything else,
+ * but the panel checks again: entering the red "Dừng ghi" state on any other
+ * reply is exactly the bug where the button said "recording" while Chrome did
+ * nothing. Fail-loud — the caller turns `false` into an error under the card.
+ */
+export function isRecordingStarted(payload: unknown): boolean {
+  return (
+    !!payload &&
+    typeof payload === "object" &&
+    (payload as { status?: unknown }).status === "started"
+  );
+}
+
+/**
+ * What the person is told once the new tab is open.
+ *
+ * Both cases record in a NEW tab (OQ-1): with a start address the tab already
+ * shows it; without one the tab is blank and they type it. The address shown is
+ * the one the extension reports opening, falling back to what was typed.
+ */
+export function describeRecordStart(payload: unknown, startUrl: string): string {
+  const typed = startUrl.trim();
+  if (!typed) {
+    return "Chrome đã mở một tab mới — gõ địa chỉ trang cần làm, rồi làm như thường. Bấm “Dừng ghi” khi xong.";
+  }
+  const reported = (payload as { url?: unknown } | null)?.url;
+  const opened =
+    typeof reported === "string" && /^https?:\/\//.test(reported) ? reported : typed;
+  return `Đã mở ${opened} trong tab mới của Chrome. Làm như thường rồi bấm “Dừng ghi”.`;
+}
+
+/** The kind of a recorded step, in the person's words; unknown kinds say nothing. */
+const ACTION_TEXT: Record<string, string> = {
+  navigate: "mở trang",
+  click: "bấm",
+  fill: "nhập ô",
+  type: "nhập ô",
+  select: "chọn",
+  check: "đánh dấu",
+  uncheck: "bỏ đánh dấu",
+  press: "nhấn phím",
+  upload: "tải tệp lên",
+  download: "tải tệp về",
+  wait: "chờ trang",
+};
+
+/**
+ * "Đã ghi N bước" while recording, plus the latest step when its kind is known.
+ * A payload that does not carry a step count reads as zero rather than throwing.
+ */
+export function describeRecordProgress(progress: {
+  steps?: unknown;
+  last_action?: unknown;
+} | null): string {
+  const steps =
+    typeof progress?.steps === "number" && Number.isFinite(progress.steps) && progress.steps > 0
+      ? Math.floor(progress.steps)
+      : 0;
+  const last =
+    typeof progress?.last_action === "string" ? ACTION_TEXT[progress.last_action] : undefined;
+  return last && steps > 0 ? `Đã ghi ${steps} bước · vừa ${last}` : `Đã ghi ${steps} bước`;
+}
+
+/** Why a recording ended before "Dừng ghi", keyed by the host's stop `notice`. */
+const ENDED_EARLY_TEXT: Record<string, string> = {
+  canceled_by_user: "Anh chị đã huỷ ghi trên Chrome",
+  tab_closed: "Tab đang ghi đã bị đóng",
+};
+
+/**
+ * The note for a recording that Chrome cut short but whose steps were kept
+ * (R-5). `null` when the stop was a normal one. An unknown notice code still
+ * says "ended early" — the code itself is never shown.
+ */
+export function describeRecordEndedEarly(notice: unknown, steps: number): string | null {
+  if (typeof notice !== "string" || !notice) return null;
+  const why = ENDED_EARLY_TEXT[notice] ?? "Phiên ghi đã dừng sớm";
+  return `${why}, nhưng ${steps} bước đã ghi vẫn được giữ lại.`;
+}

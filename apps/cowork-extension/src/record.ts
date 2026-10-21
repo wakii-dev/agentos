@@ -34,9 +34,17 @@ import {
   isRecordedAction,
   isSelectorStrategy,
 } from "./steps";
+import { PAGE_FIELD_SOURCE, SECRETS_GONE } from "./sensitive";
 
 /** Binding the injected listener calls. Namespaced so a page cannot mistake it. */
 export const STEP_BINDING = "__raiCoworkStep";
+
+/**
+ * Set on the step after which the page reported [`SECRETS_GONE`]. A symbol so
+ * it rides along through `{...step}` copies (re-attach resumes) but never
+ * reaches the wire — `JSON.stringify` skips symbol keys.
+ */
+export const LOGIN_ENDED_AFTER: unique symbol = Symbol("login_ended_after");
 
 /** Most steps one recording may hold — the host refuses more than this too. */
 export const MAX_STEPS = 2000;
@@ -108,20 +116,11 @@ export const RECORDER_SOURCE = `(() => {
     return out;
   };
 
-  const sensitive = (node) => {
-    const type = (node.type || "").toLowerCase();
-    const hints = ((node.autocomplete || "") + " " + (node.name || "") + " "
-      + (node.id || "")).toLowerCase();
-    return type === "password"
-      || hints.indexOf("otp") >= 0
-      || hints.indexOf("one-time-code") >= 0
-      || hints.indexOf("captcha") >= 0
-      || hints.indexOf("password") >= 0;
-  };
-
+${PAGE_FIELD_SOURCE}
   const report = (action, node, value) => {
     try {
       const secret = node ? sensitive(node) : false;
+      if (secret) { watch(node); }
       window[BINDING](JSON.stringify({
         action: action,
         selectors: node ? selectorsFor(node) : [],
@@ -164,9 +163,28 @@ export type Recorder = {
 export type RecorderOptions = {
   /** Where to start. Omitted => record the page the person is already on. */
   startUrl?: string;
+  /**
+   * The tab was opened at `startUrl` already (a new recording tab): record it
+   * as step 0 but do not navigate again — a second navigation would reload a
+   * sign-in page the person may already be typing into.
+   */
+  openedAtStartUrl?: boolean;
+  /**
+   * Steps captured before the debugger was re-attached to the same tab: the
+   * new recorder continues after them instead of starting from zero (R-5).
+   */
+  resumeFrom?: readonly Step[];
   /** Called as steps arrive, so a long recording can report progress. */
   onStep?: (step: Step) => void;
 };
+
+/**
+ * The blank page a new recording tab opens on. It is where the person starts
+ * typing an address, never something they did, so it is never a step.
+ */
+export function isBlankUrl(url: string): boolean {
+  return /^about:blank([?#]|$)/.test(url);
+}
 
 /**
  * Starts recording the attached tab.
@@ -179,11 +197,14 @@ export async function startRecording(
   session: CdpSession,
   options: RecorderOptions = {},
 ): Promise<Recorder> {
-  const steps: Step[] = [];
-  let lastUrl = "";
+  const steps: Step[] = (options.resumeFrom ?? []).map((step) => ({ ...step }));
+  let lastUrl = [...steps].reverse().find((step) => step.action === "navigate")?.url ?? "";
 
   const push = (step: Omit<Step, "seq">) => {
     if (steps.length >= MAX_STEPS) {
+      return;
+    }
+    if (step.action === "navigate" && typeof step.url === "string" && isBlankUrl(step.url)) {
       return;
     }
     const complete: Step = { seq: steps.length, ...step };
@@ -202,6 +223,13 @@ export async function startRecording(
       if (params.name !== STEP_BINDING || typeof params.payload !== "string") {
         return;
       }
+      if (readReportedSignal(params.payload) === SECRETS_GONE) {
+        const last = steps[steps.length - 1] as MarkedStep | undefined;
+        if (last) {
+          last[LOGIN_ENDED_AFTER] = true;
+        }
+        return;
+      }
       const step = readReportedStep(params.payload);
       if (step) {
         push(step);
@@ -214,7 +242,7 @@ export async function startRecording(
       if (!frame || frame.parentId || typeof frame.url !== "string") {
         return;
       }
-      if (frame.url === lastUrl || frame.url === "about:blank") {
+      if (frame.url === lastUrl || isBlankUrl(frame.url)) {
         return;
       }
       lastUrl = frame.url;
@@ -231,14 +259,44 @@ export async function startRecording(
     }
   });
 
-  if (options.startUrl) {
-    lastUrl = options.startUrl;
-    push({
-      action: "navigate",
-      url: options.startUrl,
-      description_auto: `navigate ${options.startUrl}`,
-    });
-    await session.send("Page.navigate", { url: options.startUrl });
+  if (options.resumeFrom) {
+    // Chrome cut the session and the page may have moved on meanwhile (the
+    // sign-in submitted, the portal went to its home page): no
+    // `frameNavigated` was seen for that, so the page the tab is on now is
+    // recorded, or the steps after it would replay on the wrong page (G-3).
+    try {
+      const tree = (await session.send("Page.getFrameTree")) as {
+        frameTree?: { frame?: { url?: string } };
+      };
+      const url = tree.frameTree?.frame?.url;
+      if (typeof url === "string" && url !== lastUrl && !isBlankUrl(url)) {
+        lastUrl = url;
+        push({ action: "navigate", url, description_auto: `navigate ${url}` });
+      }
+    } catch (error) {
+      // The page is mid-navigation: its `frameNavigated` follows and is recorded.
+      console.warn("[cowork] could not read the page after re-attach", error);
+    }
+  }
+
+  const startUrl =
+    options.startUrl && !isBlankUrl(options.startUrl) ? options.startUrl : undefined;
+  if (startUrl) {
+    lastUrl = startUrl;
+    push({ action: "navigate", url: startUrl, description_auto: `navigate ${startUrl}` });
+  }
+  if (startUrl && !options.openedAtStartUrl) {
+    await session.send("Page.navigate", { url: startUrl });
+  } else if (options.openedAtStartUrl || options.resumeFrom) {
+    // A tab we just opened (or re-attached to) may still be loading, so the
+    // document in it can be replaced while this runs. That document is then
+    // covered by the new-document script installed above; a failure here is
+    // not a lost listener and must not end the recording.
+    try {
+      await evaluate<string>(session, RECORDER_SOURCE);
+    } catch (error) {
+      console.warn("[cowork] recorder not installed in the loading document", error);
+    }
   } else {
     // Install into the document that is already open.
     await evaluate<string>(session, RECORDER_SOURCE);
@@ -256,6 +314,19 @@ export async function startRecording(
       return withLoginPhaseMarker(steps);
     },
   };
+}
+
+/** A step that may carry the in-page "sign-in ended here" evidence. */
+type MarkedStep = Step & { [LOGIN_ENDED_AFTER]?: true };
+
+/** Reads an in-page signal (not a step); `null` for anything else. */
+export function readReportedSignal(payload: string): string | null {
+  try {
+    const parsed = JSON.parse(payload) as { signal?: unknown } | null;
+    return parsed && typeof parsed.signal === "string" ? parsed.signal : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Reads one reported interaction, dropping anything that is not a step. */
@@ -303,15 +374,29 @@ export function readReportedStep(payload: string): Omit<Step, "seq"> | null {
 }
 
 /**
- * Inserts `__login_phase_end` after the sign-in.
+ * Inserts `__login_phase_end` after the sign-in (F-2).
  *
- * A conservative heuristic: the marker goes after the last step that touched a
- * sensitive field (the password or the OTP), plus the submit click that follows
- * it. With no sensitive step there was no sign-in to skip and nothing is
- * inserted — replay then runs everything, which is the safe direction to be
- * wrong in.
+ * The sign-in runs up to the last step that touched a secret field (password,
+ * OTP, captcha — R-6) and then on until the first evidence that it SUCCEEDED:
+ *
+ * * a main-frame navigation after that step ⇒ the marker goes just before it
+ *   (classic form post, redirect to the home page);
+ * * the page reported every secret field gone (`LOGIN_ENDED_AFTER`, a modal
+ *   closed after its XHR — the address never changes) ⇒ the marker goes just
+ *   after the step it was reported behind.
+ *
+ * So a failed attempt (the dialog stays, the person retypes the captcha), a
+ * misclick inside the dialog and the final submit all fall before the marker,
+ * and nothing after the dialog closed does. With no evidence the old rule
+ * stands: after the last secret step, plus the click that follows it. With no
+ * secret step there was no sign-in and nothing is inserted — replay then runs
+ * everything, which is the safe direction to be wrong in.
  */
 export function withLoginPhaseMarker(steps: readonly Step[]): Step[] {
+  const plain = (step: Step, seq: number): Step => {
+    const { [LOGIN_ENDED_AFTER]: _evidence, ...rest } = step as MarkedStep;
+    return { ...rest, seq };
+  };
   let lastSensitive = -1;
   steps.forEach((step, index) => {
     if (step.sensitive === true) {
@@ -319,12 +404,22 @@ export function withLoginPhaseMarker(steps: readonly Step[]): Step[] {
     }
   });
   if (lastSensitive < 0) {
-    return steps.map((step, index) => ({ ...step, seq: index }));
+    return steps.map((step, index) => plain(step, index));
   }
-  const boundary = steps[lastSensitive + 1]?.action === "click" ? lastSensitive + 1 : lastSensitive;
+  let boundary = -1;
+  for (let index = lastSensitive; index < steps.length && boundary < 0; index += 1) {
+    if (index > lastSensitive && steps[index].action === "navigate") {
+      boundary = index - 1;
+    } else if ((steps[index] as MarkedStep)[LOGIN_ENDED_AFTER] === true) {
+      boundary = index;
+    }
+  }
+  if (boundary < 0) {
+    boundary = steps[lastSensitive + 1]?.action === "click" ? lastSensitive + 1 : lastSensitive;
+  }
   const out: Step[] = [];
   steps.forEach((step, index) => {
-    out.push({ ...step, seq: out.length });
+    out.push(plain(step, out.length));
     if (index === boundary) {
       out.push({
         seq: out.length,

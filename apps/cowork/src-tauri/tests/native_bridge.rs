@@ -361,3 +361,83 @@ fn chrome_launching_the_binary_relays_instead_of_starting_the_app() {
         output.stdout.len()
     );
 }
+
+/// G-2 (spec `cowork-recording-reliability`): the relay Chrome launched must
+/// **exit** when the app's socket closes.
+///
+/// RED when `serve_native_host` lets its runtime drop normally: `run_bridge`
+/// returns on the app's EOF, but tokio's stdin is a blocking read on a helper
+/// thread that cannot be cancelled, and Chrome never closes the host's stdin —
+/// so the runtime's shutdown waits for ever and the process lingers. A
+/// lingering host keeps Chrome's port "connected" to nobody, so the extension
+/// never reconnects to the restarted app (observed on the real Mac: the host
+/// PID surviving app restarts).
+///
+/// On a socket of the test's own (D-8): `bridge_socket_path` is derived from
+/// `TMPDIR` + `USER`, so the child is pointed at a temporary directory and the
+/// running app's socket is never touched.
+#[test]
+#[cfg(unix)]
+fn the_relay_exits_when_the_app_socket_closes() {
+    use std::os::unix::net::UnixListener;
+    use std::time::{Duration, Instant};
+
+    let tmp = std::env::temp_dir().join(format!("cowork-relay-exit-{}", std::process::id()));
+    let user = "relaytest";
+    let socket = tmp.join(format!("cowork-{user}")).join("native.sock");
+    std::fs::create_dir_all(socket.parent().unwrap()).expect("socket dir");
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).expect("bind the test socket");
+    listener.set_nonblocking(true).expect("nonblocking accept");
+
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_cowork"))
+        .arg("chrome-extension://abcdefghijklmnopabcdefghijklmnop/")
+        .env("TMPDIR", &tmp)
+        .env("USER", user)
+        .env_remove(cowork::native::EXTENSION_ORIGIN_ENV)
+        // Chrome's side stays open for the whole test, as it does in Chrome.
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn the host binary");
+
+    // The relay connects to "the app".
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let app_side = loop {
+        match listener.accept() {
+            Ok((stream, _)) => break stream,
+            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
+            Err(err) => {
+                let _ = child.kill();
+                panic!("the relay never connected to the app socket: {err}");
+            }
+        }
+    };
+    // Let the relay start reading Chrome's stdin before the app goes away —
+    // that read is what used to keep the process alive.
+    std::thread::sleep(Duration::from_millis(300));
+
+    // The app quits.
+    drop(app_side);
+    drop(listener);
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let status = loop {
+        match child.try_wait().expect("poll the relay") {
+            Some(status) => break status,
+            None if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = std::fs::remove_dir_all(&tmp);
+                panic!("the relay outlived the app: Chrome can never reconnect");
+            }
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    };
+    let _stdin_kept_open_until_here = child.stdin.take();
+    let _ = std::fs::remove_dir_all(&tmp);
+    assert!(
+        status.success(),
+        "a closed app socket is a clean end: {status:?}"
+    );
+}

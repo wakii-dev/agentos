@@ -139,6 +139,9 @@ export const DEVICE_EVENT = "cowork://device";
 export const NOTICE_EVENT = "cowork://notice";
 /** Host → main window: files the person dropped onto the window. */
 export const FILES_DROPPED_EVENT = "cowork://files-dropped";
+/** Host → main window: one more step recorded (name must match the Rust emit). */
+export const RECORD_PROGRESS_EVENT = "record_progress";
+export type RecordProgress = { readonly steps: number; readonly last_action: string };
 
 /**
  * Commands this webview bundle may call.
@@ -236,11 +239,9 @@ export async function deviceJobRetry(jobId: string): Promise<unknown> {
 }
 
 /**
- * Starts recording in the person's own browser tab.
- *
- * `startUrl` is optional, as the card says: left out, the extension records the
- * page the person is already looking at, which is the common case ("mở đúng
- * trang cần làm rồi bấm Bắt đầu ghi").
+ * Starts recording in a NEW Chrome tab (host opens Chrome, waits ≤ 15 s for the
+ * extension). `startUrl` filled ⇒ the tab opens it; omitted ⇒ blank tab. Resolves
+ * on `{status:"started", recording, tab_id, url}`, else rejects `record_failed:*`.
  */
 export async function recordStart(startUrl?: string): Promise<unknown> {
   const trimmed = startUrl?.trim();
@@ -357,6 +358,11 @@ export async function onDeviceNotice(
   handler: (notice: DeviceNotice) => void,
 ): Promise<UnlistenFn> {
   return await listen<DeviceNotice>(NOTICE_EVENT, (event) => handler(event.payload));
+}
+
+/** Steps recorded so far, pushed by the host on every `record.event`. */
+export async function onRecordProgress(handler: (p: RecordProgress) => void): Promise<UnlistenFn> {
+  return await listen<RecordProgress>(RECORD_PROGRESS_EVENT, (event) => handler(event.payload));
 }
 
 /** Files dropped onto the window; the host brokered them into tokens. */

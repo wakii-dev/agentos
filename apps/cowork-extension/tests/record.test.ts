@@ -4,11 +4,14 @@ import {
   MAX_STEPS,
   RECORDER_SOURCE,
   STEP_BINDING,
+  LOGIN_ENDED_AFTER,
   filenamePattern,
+  readReportedSignal,
   readReportedStep,
   startRecording,
   withLoginPhaseMarker,
 } from "../src/record";
+import { SECRETS_GONE } from "../src/sensitive";
 import { LOGIN_PHASE_END, type Step } from "../src/steps";
 import { fakeCdp } from "./fake-cdp";
 
@@ -194,6 +197,86 @@ describe("marking where the sign-in ended", () => {
       { seq: 1, action: "click" },
     ]);
     expect(steps.some((step) => step.action === LOGIN_PHASE_END)).toBe(false);
+  });
+});
+
+describe("marking where a sign-in WITHOUT a page change ended (KB-2 F-2)", () => {
+  // The real portal: a modal over XHR, a failed captcha, an eye toggle, a
+  // misclick on "Quên mật khẩu", then the submit that closes the dialog.
+  const modalSignIn = (): Step[] => [
+    { seq: 0, action: "navigate", url: "https://portal.test/" },
+    { seq: 1, action: "click", description_auto: "click Đăng nhập" },
+    { seq: 2, action: "input", value: "0101234567" },
+    { seq: 3, action: "input", value: null, sensitive: true },
+    { seq: 4, action: "click", description_auto: "click svg" },
+    { seq: 5, action: "input", value: null, sensitive: true },
+    { seq: 6, action: "click", description_auto: "click Đăng nhập" },
+    { seq: 7, action: "input", value: null, sensitive: true },
+    { seq: 8, action: "click", description_auto: "click Quên mật khẩu" },
+    { seq: 9, action: "click", description_auto: "click Đăng nhập" },
+    { seq: 10, action: "click", description_auto: "click Tra cứu" },
+    { seq: 11, action: "navigate", url: "https://portal.test/tra-cuu" },
+  ];
+
+  it("goes after the step the page reported the secret fields gone behind", () => {
+    const steps = modalSignIn();
+    (steps[9] as Step & { [LOGIN_ENDED_AFTER]?: true })[LOGIN_ENDED_AFTER] = true;
+    const out = withLoginPhaseMarker(steps);
+    const marker = out.findIndex((step) => step.action === LOGIN_PHASE_END);
+    // RED when reverted: the old rule put it after seq 8 (captcha + misclick).
+    expect(marker).toBe(10);
+    expect(out[marker - 1].description_auto).toBe("click Đăng nhập");
+    expect(out[marker + 1].description_auto).toBe("click Tra cứu");
+    expect(out.map((step) => step.seq)).toEqual(out.map((_step, index) => index));
+    // The evidence is internal: never on the wire, never on the output.
+    expect(out.some((step) => LOGIN_ENDED_AFTER in step)).toBe(false);
+  });
+
+  it("goes before the first navigation after the last secret step", () => {
+    const out = withLoginPhaseMarker([
+      { seq: 0, action: "navigate", url: "https://portal.test/login" },
+      { seq: 1, action: "input", value: null, sensitive: true },
+      { seq: 2, action: "click", description_auto: "click Quên mật khẩu" },
+      { seq: 3, action: "click", description_auto: "click Đăng nhập" },
+      { seq: 4, action: "navigate", url: "https://portal.test/home" },
+    ]);
+    expect(out.map((step) => step.action)).toEqual([
+      "navigate", "input", "click", "click", LOGIN_PHASE_END, "navigate",
+    ]);
+  });
+
+  it("ignores evidence from before the last secret step (a failed attempt)", () => {
+    const steps = modalSignIn();
+    // A first step of a two-step sign-in hid the password, then the code came.
+    (steps[4] as Step & { [LOGIN_ENDED_AFTER]?: true })[LOGIN_ENDED_AFTER] = true;
+    const out = withLoginPhaseMarker(steps);
+    // No later evidence but the navigate at seq 11 ⇒ just before it.
+    expect(out.findIndex((step) => step.action === LOGIN_PHASE_END)).toBe(11);
+  });
+
+  it("is carried by the recorder from the page's signal onto the step before it", async () => {
+    const session = fakeCdp();
+    const recorder = await startRecording(session);
+    session.emit(reported({ action: "input", sensitive: true, value: null }));
+    session.emit(reported({ action: "click", description_auto: "click Quên mật khẩu" }));
+    session.emit(reported({ action: "click", description_auto: "click Đăng nhập" }));
+    session.emit({
+      method: "Runtime.bindingCalled",
+      params: { name: STEP_BINDING, payload: JSON.stringify({ signal: SECRETS_GONE }) },
+    });
+    session.emit(reported({ action: "click", description_auto: "click Tra cứu" }));
+    const steps = await recorder.stop();
+    expect(steps.map((step) => step.description_auto ?? step.action)).toEqual([
+      "input", "click Quên mật khẩu", "click Đăng nhập", "hết phần đăng nhập", "click Tra cứu",
+    ]);
+    expect(JSON.stringify(steps)).not.toContain(SECRETS_GONE);
+  });
+
+  it("reads a signal only from a signal payload", () => {
+    expect(readReportedSignal(JSON.stringify({ signal: SECRETS_GONE }))).toBe(SECRETS_GONE);
+    expect(readReportedSignal(JSON.stringify({ action: "click" }))).toBeNull();
+    expect(readReportedSignal("not json")).toBeNull();
+    expect(readReportedSignal("null")).toBeNull();
   });
 });
 

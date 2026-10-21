@@ -27,12 +27,17 @@
  * exact steps and the evidence of the blocker. Everything between "a job says
  * replay these steps" and "a file is on disk" is covered here.
  *
+ * The RECORD lane (spec cowork-recording-reliability T-4) lives in
+ * `record-e2e.mjs` and runs in the same browser after the replay checks.
+ *
  * Run: bash scripts/e2e/device_browser_e2e.sh
  */
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { runRecordScenarios } from "./record-e2e.mjs";
 
 /**
  * Playwright comes from the one install the repo already has
@@ -168,9 +173,14 @@ function portal() {
 const step = (seq, action, extra = {}) => ({ seq, action, ...extra });
 const css = (value) => [{ strategy: "css", value }];
 
+let replayCount = -1;
+
 async function main() {
   const here = new URL(".", import.meta.url).pathname;
   const extension = join(here, "dist-harness");
+  // A second, test-only extension: plays another extension's in-page frame (a
+  // password manager's autofill menu) for the record lane R7. Opt-in per page.
+  const foreign = join(here, "foreign-frame-ext");
   const profile = await mkdtemp(join(tmpdir(), "e2e-dev-profile-"));
   const downloads = await mkdtemp(join(tmpdir(), "e2e-dev-downloads-"));
 
@@ -194,8 +204,8 @@ async function main() {
     // nothing.
     acceptDownloads: true,
     args: [
-      `--disable-extensions-except=${extension}`,
-      `--load-extension=${extension}`,
+      `--disable-extensions-except=${extension},${foreign}`,
+      `--load-extension=${extension},${foreign}`,
       // The *browser's* download directory — the user's own setting, which is
       // where an extension-triggered download lands. Set here only so the test
       // can read the bytes back; the extension is not told about it.
@@ -205,8 +215,14 @@ async function main() {
 
   try {
     // ── the extension really loaded ───────────────────────────────────────
-    let [worker] = context.serviceWorkers();
-    if (!worker) worker = await context.waitForEvent("serviceworker", { timeout: 30_000 });
+    // The harness is the only extension with a service worker (the fixture in
+    // `foreign-frame-ext/` has none), but pick it by name rather than by order.
+    const isHarness = (w) => w.url().endsWith("/sw.js");
+    let worker = context.serviceWorkers().find(isHarness);
+    if (!worker) {
+      worker = await context.waitForEvent("serviceworker",
+        { predicate: isHarness, timeout: 30_000 });
+    }
     record("extension nạp được vào Chromium thật (MV3 service worker chạy)",
            Boolean(worker), worker?.url()?.slice(0, 60) ?? "");
 
@@ -359,6 +375,12 @@ async function main() {
     record("mất phiên giữa replay ⇒ báo login_required (không bịa kết quả)",
            afterLogout?.status === "login_required",
            JSON.stringify(afterLogout));
+
+    // ── Record lane (spec cowork-recording-reliability T-4) ──────────────
+    // After replay on purpose: the replay checks use "the active tab", and the
+    // record lane opens and closes tabs of its own.
+    replayCount = results.length;
+    await runRecordScenarios({ context, worker, check: record });
   } finally {
     await context.close();
     server.close();
@@ -367,6 +389,11 @@ async function main() {
 
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${"─".repeat(70)}`);
+  const lane = (rows) => `${rows.filter((r) => r.ok).length}/${rows.length}`;
+  if (replayCount >= 0) {
+    console.log(`replay ${lane(results.slice(0, replayCount))} · `
+                + `record ${lane(results.slice(replayCount))}`);
+  }
   console.log(`${results.length - failed.length}/${results.length} checks passed`);
   for (const row of failed) console.log(`  FAIL ${row.name} — ${row.detail}`);
   return failed.length === 0 ? 0 : 1;

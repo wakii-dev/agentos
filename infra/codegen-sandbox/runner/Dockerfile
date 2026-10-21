@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir "pandas>=2.2,<4" "numpy>=1.26"
 
 # The harness lives at /runner/harness.py (matches build_gvisor_job_manifest).
 RUN mkdir -p /runner /work && chown -R 65534:65534 /work
-COPY harness.py /runner/harness.py
+COPY infra/codegen-sandbox/runner/harness.py /runner/harness.py
 
 # nobody — matches the pod securityContext runAsUser: 65534.
 USER 65534:65534
