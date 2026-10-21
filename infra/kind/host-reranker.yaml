@@ -1,0 +1,82 @@
+# LOCAL-ONLY (kind on Docker Desktop): expose the developer machine's reranker to pods
+# under a stable in-cluster DNS name, so values-local.yaml never hardcodes an IP.
+# Ported from v2 frt-aix-bo @ a51e47ba (infra/kind/host-reranker.yaml) by kb-v2-port S4
+# (namespace ho-agentops → agentos).
+#
+# Why: the FPT Marketplace key used on kind has no rerank entitlement
+# (403 "Model 'bge-reranker-v2-m3' is not allowed for this API key"), so with the
+# Marketplace endpoint every turn degraded to the RRF order. v2 local runs the reranker
+# on the dev machine with HF text-embeddings-inference (TEI) — this restores that lane.
+#
+# Why a HOST process and not a pod: the api/worker pods are memory-capped and a single
+# in-pod embedding load has already been cgroup OOM-killed (exit 137); a cross-encoder
+# in the same pod reproduces exactly that. The reranker runs OUTSIDE the pod, behind an
+# endpoint, and the backend is config (AGENTOS_RERANK_BACKEND / _BASE_URL).
+#
+# Why the same shape as host-ollama.yaml: pods cannot resolve `host.docker.internal`
+# (CoreDNS does not forward it), but the Docker Desktop host gateway IP is reachable and
+# proxies to the host loopback. A selector-less Service + EndpointSlice pins that IP
+# behind `host-reranker.agentos.svc.cluster.local:8081`. The api/worker NetworkPolicy
+# allows 192.168.65.254/32:8081 (values-local.yaml extraEgress) — without that rule the
+# Service resolves but every call times out and silently looks like "rerank did nothing"
+# (it degrades to RRF and counts agentos_kb_rerank_degraded_total{reason="endpoint"}).
+#
+# Production / CI do NOT use this file: the reranker there is vLLM (card #2, ADR-0057)
+# with backend=vllm and AGENTOS_RERANK_BASE_URL carrying the server prefix (…/v1).
+#
+# Serve it on the dev machine (TEI CPU image, tag 1.9; cpu-arm64-1.9 on Apple Silicon).
+# TEI listens on container port 80; 8081 on the host avoids the ingress port 8080:
+#   docker run -d --name tei-reranker --restart unless-stopped -p 8081:80 \
+#     -v "$PWD/tmp/tei-data:/data" \
+#     ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.9 \
+#     --model-id BAAI/bge-reranker-base
+#   (already created on this machine: `docker start tei-reranker`)
+#
+# WHY bge-reranker-BASE and not bge-reranker-v2-m3 (v2 measurement, Apple Silicon CPU,
+# float32, 20 passages x 1200 chars = the AGENTOS_RERANK_TOP_K / _MAX_DOC_CHARS budget):
+#   bge-reranker-v2-m3 (568M) : p50 36 001 ms · p95 48 353 ms
+#   bge-reranker-base  (278M) : p50  2 852 ms · p95  3 100 ms
+# Both put the right passage first, so this is a compute choice, not a quality one; with
+# v2-m3 every turn blew the timeout. bge-reranker-base has max_input_length=512 tokens;
+# the TEI adapter sends truncate:true, so an over-long pair is truncated, never a 413.
+#
+# Apply:  kubectl --context kind-agentos apply -f infra/kind/host-reranker.yaml
+# Verify (from the host):
+#   curl -s localhost:8081/rerank -H 'Content-Type: application/json' \
+#     -d '{"query":"nghỉ phép năm","texts":["Chế độ nghỉ phép năm là 12 ngày","Quy định đồng phục"]}'
+#   # → [{"index":0,"score":…},{"index":1,"score":…}]   (bare array, sorted by score)
+# Verify (from a pod):
+#   kubectl --context kind-agentos exec -n agentos deploy/agentos-api -- python -c \
+#     "import httpx;print(httpx.get('http://host-reranker:8081/info').text[:200])"
+# If Docker Desktop changes its gateway, read it with:
+#   docker exec agentos-control-plane getent hosts host.docker.internal
+apiVersion: v1
+kind: Service
+metadata:
+  name: host-reranker
+  namespace: agentos
+  labels:
+    app.kubernetes.io/part-of: agentos-local
+spec:
+  ports:
+    - name: http
+      port: 8081
+      targetPort: 8081
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: host-reranker-1
+  namespace: agentos
+  labels:
+    kubernetes.io/service-name: host-reranker
+    app.kubernetes.io/part-of: agentos-local
+addressType: IPv4
+ports:
+  - name: http
+    port: 8081
+    protocol: TCP
+endpoints:
+  - addresses:
+      - "192.168.65.254"  # Docker Desktop host gateway (host.docker.internal)

@@ -128,17 +128,28 @@ env:
   # Kind uses the SAME H100 endpoints as CI (R-31): put the card #2 host here, or the
   # in-cluster Service if the infra/helm/vllm releases run in this cluster. Keep api and
   # worker in sync. Bearer keys are credentials → gitignored secret.yaml, never here.
-  # RERANK FALLBACK (B 2026-10-21, docs/_handoff/kb-v2-port.md §RERANK FALLBACK, TD-0709):
-  # until DevOps serves BAAI/bge-reranker-v2-m3 on H100 card #2, the reranker uses the
-  # FPT AI Marketplace endpoint, same as v2 CI. Only the reranker goes external; every
-  # LLM tier stays on H100. Public 443 egress is already allowed by networkPolicy below.
-  # Switch to the H100 URL (http://<h100-card2-host>:<port> or
-  # http://agentos-vllm-reranker.agentos-infra.svc.cluster.local:8000) when DevOps reports it.
-  AGENTOS_RERANK_BACKEND: "vllm"
-  AGENTOS_RERANK_BASE_URL: "https://mkp-api.fptcloud.com/v1"
-  AGENTOS_RERANK_MODEL: "bge-reranker-v2-m3"
-  AGENTOS_RERANK_TIMEOUT_S: "2.0"
-  # AGENTOS_RERANK_API_KEY → gitignored secret.yaml (secrets.AGENTOS_RERANK_API_KEY), never here.
+  # RERANK — LOCAL = TEI on the dev machine (v2 local parity, kb-v2-port S4; TD-0709).
+  # The FPT Marketplace key on kind has no rerank entitlement (403 "Model
+  # 'bge-reranker-v2-m3' is not allowed for this API key"), so every turn degraded to RRF.
+  # Local now stays ON THE MACHINE: HF text-embeddings-inference serving
+  # BAAI/bge-reranker-base on host :8081, reached through the selector-less Service in
+  # infra/kind/host-reranker.yaml (apply it once + `docker start tei-reranker`) and the
+  # 192.168.65.254/32:8081 egress rule at the bottom of this file. No API key is sent to TEI.
+  # TEI serves at the root (adapter appends /rerank) and ignores the model field — the
+  # MODEL key documents what the container serves; keep it in sync with that docker run.
+  # TIMEOUT 6.0 s is kind-only (v2 value): a CPU cross-encoder measures p50 ~2.9 s / p95
+  # ~3.1 s on 20 x 1200 chars, so 2.0 s would mean "always degrade". Not V-17 evidence.
+  AGENTOS_RERANK_BACKEND: "tei"
+  AGENTOS_RERANK_BASE_URL: "http://host-reranker.agentos.svc.cluster.local:8081"
+  AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-base"
+  AGENTOS_RERANK_TIMEOUT_S: "6.0"
+  # CI / prod path (documented, NOT local): vLLM on H100 card #2 —
+  #   AGENTOS_RERANK_BACKEND "vllm", BASE_URL http://<h100-card2-host>:<port>/v1 or
+  #   http://agentos-vllm-reranker.agentos-infra.svc.cluster.local:8000/v1,
+  #   MODEL "BAAI/bge-reranker-v2-m3", TIMEOUT "2.0". Interim CI fallback until DevOps
+  #   serves card #2 (B 2026-10-21, docs/_handoff/kb-v2-port.md §RERANK FALLBACK): FPT AI
+  #   Marketplace, BASE_URL https://mkp-api.fptcloud.com/v1, MODEL "bge-reranker-v2-m3",
+  #   AGENTOS_RERANK_API_KEY → gitignored secret.yaml / env.ci secret, never here.
   # Embedding stays "local" (in-process e5-base, CPU) until the bake-off (R-7, OQ-2):
   # AGENTOS_EMBEDDING_BACKEND: "openai_compat"
   # AGENTOS_EMBEDDING_BASE_URL: "http://<h100-card2-host>:<port>/v1"   # or http://agentos-vllm-embedding-<candidate>.agentos-infra.svc.cluster.local:8000/v1
@@ -170,3 +181,12 @@ networkPolicy:
       ports:
         - protocol: TCP
           port: 11434
+    # Dev-machine reranker (infra/kind/host-reranker.yaml, TEI on host :8081) on the same
+    # Docker Desktop gateway. Without this rule the Service resolves but every rerank call
+    # times out — which degrades to RRF instead of failing ("rerank did nothing").
+    - to:
+        - ipBlock:
+            cidr: 192.168.65.254/32
+      ports:
+        - protocol: TCP
+          port: 8081

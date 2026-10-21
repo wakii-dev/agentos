@@ -23,6 +23,14 @@
 #   S4_GUARD_BASE_URL  guard /v1 for the R-7 bake-off   (default: LLM_BASE_URL_GUARD of values-local)
 #   S4_GOLDEN_DIR      sanitised golden                 (default: tmp/kb-golden-sanitised, OQ-4)
 #   S4_V2_ROOT         v2 checkout for secrets + v2 runs (default: ../frt-aix-bo next to this repo)
+#   S4_V2_SOURCE_POD   v2 source pod (default postgres-replica-0; the primary when the replica lags)
+#   S4_ETL_DRY_ONLY=1  stop the etl step after the dry-run (inspect the report first)
+#   S4_SEEDS           golden seeds (default "11 23")
+#   S4_ETL_CHECKS_ONLY=1  skip the passes; run only reembed --check + verify_kb_migration
+#   S4_ETL_REEMBED=1   rebuild served kb_chunk + kb_intent_example vectors before the checks
+#   S4_ETL_RETIRE=1    pass --retire-missing to the write pass (OQ-10, soft-delete only)
+#   S4_SRC_AS_POSTGRES=1   read v2 as its `postgres` superuser (still read-only) when the
+#                      v2 app role lacks SELECT on a source table
 #   S4_DEST_AS_POSTGRES=1  run the ETL as the v3 `postgres` superuser (when the report header
 #                      says the app role does not bypass RLS — runbook §0 "Database role")
 #   S4_EMBED_URL_BGE_M3 / S4_EMBED_URL_QWEN3   embedding /v1 URLs when not served in-cluster
@@ -32,7 +40,9 @@
 # this with `bash -x`.
 #
 # ⚠ AgentOps v2 is LIVE on this machine. v2 is touched ONLY by `kubectl port-forward` on
-#   context kind-ho-agentops (reads). Every write goes to --context kind-agentos.
+#   context kind-ho-agentops (reads; with S4_SRC_AS_POSTGRES=1 also one `get secret` for
+#   the v2 postgres password, and the source session is then forced read-only by
+#   default_transaction_read_only). Every write goes to --context kind-agentos.
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -45,7 +55,7 @@ V2_ROOT="${S4_V2_ROOT:-$(cd "$REPO_ROOT/../.." 2>/dev/null && pwd)/frt-aix-bo}"
 [ -d "$V2_ROOT" ] || V2_ROOT="$HOME/Documents/workspaces/frt-aix-bo"
 GOLDEN="${S4_GOLDEN_DIR:-$REPO_ROOT/tmp/kb-golden-sanitised}"
 BASE="https://agentos.test:8443/api"
-SEEDS="11 23"
+SEEDS="${S4_SEEDS:-11 23}"
 TS="$(date +%Y%m%d-%H%M%S)"
 OUT="$REPO_ROOT/tmp/kb-v2-port-s4/$TS-$$"
 
@@ -104,10 +114,10 @@ step_realm() { "$PY" infra/keycloak/seed-local-users.py --apply; }
 
 # Builds the ETL env from the four gitignored secret files; DSN hosts become local forwards.
 write_etl_env() {
-  ( umask 077; "$PY" - "$V2_ROOT" "$REPO_ROOT" "$KCTX" "${S4_DEST_AS_POSTGRES:-0}" >"$ENV_FILE" <<'PYEOF'
+  ( umask 077; "$PY" - "$V2_ROOT" "$REPO_ROOT" "$KCTX" "${S4_DEST_AS_POSTGRES:-0}" "${S4_SRC_AS_POSTGRES:-0}" >"$ENV_FILE" <<'PYEOF'
 import base64, shlex, subprocess, sys, yaml
 from urllib.parse import quote, urlsplit, urlunsplit
-v2, v3, kctx, as_pg = sys.argv[1:5]
+v2, v3, kctx, as_pg, src_as_pg = sys.argv[1:6]
 def sec(path):
     with open(path) as f:
         return (yaml.safe_load(f) or {}).get("secrets") or {}
@@ -130,8 +140,21 @@ if as_pg == "1":
     dst_dsn = local(dst, 5437, "postgres", base64.b64decode(raw).decode())
 else:
     dst_dsn = local(dst, 5437)
+if src_as_pg == "1":
+    # v2 superuser, READ ONLY (etl_v2/job.py opens the source read_only=True): for v2
+    # tables the app role cannot read (2026-10-21: kb_category_suggestion owned by postgres).
+    raw = subprocess.run(["kubectl", "--context", "kind-ho-agentops", "get", "secret", "-n",
+                          "ho-agentops-infra", "postgres-postgresql", "-o",
+                          "jsonpath={.data.postgres-password}"],
+                         check=True, capture_output=True, text=True).stdout
+    src_dsn = local(src, 5436, "postgres", base64.b64decode(raw).decode())
+else:
+    src_dsn = local(src, 5436)
+# Server-side read-only too (T-22 pass 3): read_only=True in job.py is a client setting
+# a superuser session could undo; this makes every source transaction read-only.
+src_dsn += ("&" if "?" in src_dsn else "?") + "options=-c%20default_transaction_read_only%3Don"
 env = {
-    "AGENTOS_ETL_SOURCE_DB_URL": local(src, 5436),
+    "AGENTOS_ETL_SOURCE_DB_URL": src_dsn,
     "AGENTOS_DB_URL": dst_dsn,
     "AGENTOS_ETL_SOURCE_S3_ENDPOINT": "http://127.0.0.1:9101",
     "AGENTOS_ETL_SOURCE_S3_BUCKET": "agentops-artifacts",
@@ -153,7 +176,10 @@ PYEOF
 
 step_etl() {
   # v2 = READ ONLY: replica pod, and run_etl opens the source with read_only=True.
-  forward "$V2CTX" ho-agentops-infra pod/postgres-replica-0 5436:5432 || return 1
+  # Source pod: the replica by default; S4_V2_SOURCE_POD=postgres-postgresql-0 when the local
+  # replica lags the primary (2026-10-21: replica had 27 kb_* tables, primary 34). The source
+  # connection is opened read_only=True by etl_v2/job.py either way.
+  forward "$V2CTX" ho-agentops-infra "pod/${S4_V2_SOURCE_POD:-postgres-replica-0}" 5436:5432 || return 1
   forward "$V2CTX" ho-agentops-infra svc/minio 9101:9000 || return 1
   forward "$KCTX" agentos-infra pod/postgres-postgresql-0 5437:5432 || return 1
   forward "$KCTX" agentos-infra svc/minio 9102:9000 || return 1
@@ -164,12 +190,36 @@ step_etl() {
   . "$ENV_FILE"
   set +a
   export AGENTOS_ETL_REPORT_DIR="$OUT/etl-reports"; mkdir -p "$AGENTOS_ETL_REPORT_DIR"
-  say "ETL dry-run (writes nothing)";  "$PY" scripts/etl/run_etl.py --dry-run --group knowledge || return 1
-  say "ETL write pass";                "$PY" scripts/etl/run_etl.py --group knowledge || return 1
-  say "ETL re-run (must write 0 rows — check new_ids = 0 in the report)"
-  "$PY" scripts/etl/run_etl.py --group knowledge || return 1
-  say "vectors (cosine ≥ 0.999)";      "$PY" -m services.runtime.knowledge.reembed --check || return 1
-  say "verify_kb_migration";           "$PY" scripts/etl/verify_kb_migration.py || return 1
+  local rc=0
+  if [ "${S4_ETL_CHECKS_ONLY:-0}" != "1" ]; then
+    say "ETL dry-run (writes nothing)";  "$PY" scripts/etl/run_etl.py --dry-run --group knowledge || return 1
+    [ "${S4_ETL_DRY_ONLY:-0}" = "1" ] && { ok "dry-run only (S4_ETL_DRY_ONLY=1)"; return 0; }
+    say "ETL write pass";                "$PY" scripts/etl/run_etl.py --group knowledge ${S4_ETL_RETIRE:+--retire-missing} || return 1
+    say "ETL re-run (must write 0 rows)"
+    "$PY" scripts/etl/run_etl.py --group knowledge || return 1
+    # R-26 idempotency as a GATE, not an instruction: the newest write report must show
+    # no row inserted / updated / re-keyed / succeeded / retired and no new id.
+    "$PY" - "$AGENTOS_ETL_REPORT_DIR" <<'PYEOF' || { err "ETL re-run wrote rows (not idempotent)"; return 1; }
+import json, pathlib, sys
+latest = max(pathlib.Path(sys.argv[1]).glob("etl-*-write.json"), key=lambda p: p.name)
+fields = ("inserted", "updated", "new_ids", "succeeded_vanished_v2_ids",
+          "rekeyed_by_natural_key", "retired")
+wrote = {e["entity"]: {f: e.get(f) for f in fields if e.get(f)}
+         for e in json.loads(latest.read_text())["entities"]}
+wrote = {k: v for k, v in wrote.items() if v}
+print(f"re-run report {latest.name}: " + (f"WROTE {wrote}" if wrote else "0 writes"))
+sys.exit(1 if wrote else 0)
+PYEOF
+  fi
+  if [ "${S4_ETL_REEMBED:-0}" = "1" ]; then   # canonical rebuild of served rows (TD: v2 vectors)
+    say "reembed kb_chunk + kb_intent_example (served rows only)"
+    "$PY" -m services.runtime.knowledge.reembed --table kb_chunk || return 1
+    "$PY" -m services.runtime.knowledge.reembed --table kb_intent_example || return 1
+  fi
+  # Both checks always run so one pass shows every gap (rules §13.3 step 2).
+  say "vectors (cosine ≥ 0.999)";      "$PY" -m services.runtime.knowledge.reembed --check || rc=1
+  say "verify_kb_migration";           "$PY" scripts/etl/verify_kb_migration.py || rc=1
+  [ "$rc" -eq 0 ] || return 1
   ok "ETL reports: ${AGENTOS_ETL_REPORT_DIR#"$REPO_ROOT"/}"
 }
 
@@ -192,8 +242,11 @@ step_golden() {
   for seed in $SEEDS; do
     ev="$OUT/kb-release-A-s$seed"
     say "seed $seed · health · auth · kb-smoke · guard R-7 → ${ev#"$REPO_ROOT"/}"
+    # A red pre-check is recorded (the release step reads it) but does not stop the golden:
+    # rules §13.3 step 2 wants every failure of the run, not the first one.
     "$PY" -m services.runtime.ai.eval.kb_release_check --base-url "$BASE" --user finance.approver \
-      --guard-base-url "$guard" --guard-model google/gemma-4-E4B-it --skip golden --out "$ev" || return 1
+      --guard-base-url "$guard" --guard-model google/gemma-4-E4B-it --skip golden --out "$ev" \
+      || err "seed $seed pre-checks NOT READY (see $ev/summary.md); continuing to measure"
     say "seed $seed · golden corpus A: cold (discarded), then the counted warm run"
     golden_run "$GOLDEN/conversations.jsonl" "$ev-cold" 200 "$seed" || return 1
     golden_run "$GOLDEN/conversations.jsonl" "$ev/golden-single_turn" 200 "$seed" || return 1
@@ -204,9 +257,15 @@ step_golden() {
     "$PY" -m services.runtime.ai.eval.kb_golden_score --golden "$GOLDEN/conversations.multiturn.jsonl" \
       --run "$ev/golden-multiturn" --dialog-gate || return 1
     say "seed $seed · deterministic lanes on the throwaway DB"
-    "$PY" -m services.runtime.ai.eval.kb_tool_calc --out "$ev" --dsn "$dsn" || return 1
-    "$PY" -m services.runtime.ai.eval.kb_feedback_lane --out "$ev" --dsn "$dsn" \
-      --baseline "services/tests/fixtures/kb_feedback_regression/baselines/feedback-regression-seed$seed.json" || return 1
+    # Lane misses are gate results (the release step reads the scores), not run failures.
+    "$PY" -m services.runtime.ai.eval.kb_tool_calc --out "$ev" --dsn "$dsn" \
+      || err "seed $seed tool_calc below its gate (scores in $ev)"
+    # The lane's baselines were graded under the mock embedding (v2 ran it the same
+    # way); the lane refuses any other backend (LaneEnvironmentError).
+    AGENTOS_EMBEDDING_BACKEND=mock \
+      "$PY" -m services.runtime.ai.eval.kb_feedback_lane --out "$ev" --dsn "$dsn" \
+      --baseline "services/tests/fixtures/kb_feedback_regression/baselines/feedback-regression-seed$seed.json" \
+      || err "seed $seed feedback lane below its gate (scores in $ev)"
     say "seed $seed · compare with v2 wave-4 corpus A"
     "$PY" -m services.runtime.ai.eval.kb_golden_report --compare \
       "$V2_ROOT/data/knowledge-base/golden/runs/20261021-w4-A-s200-seed$seed-r2" "$ev/golden-single_turn" \

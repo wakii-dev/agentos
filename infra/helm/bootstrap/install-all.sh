@@ -68,6 +68,11 @@ fi
 assert_target_cluster   # re-assert: the context exists only after creation
 
 # 2. helm repos
+say "kindnet resources (no CPU limit, 256Mi): the kind default 100m/50Mi throttles the"
+say "  NetworkPolicy nfqueue consumer and drops new connections under load (TD-0575)"
+kc -n kube-system patch ds kindnet --type=json -p='[{"op":"replace","path":"/spec/template/spec/containers/0/resources","value":{"requests":{"cpu":"100m","memory":"64Mi"},"limits":{"memory":"256Mi"}}}]' >/dev/null
+kc -n kube-system rollout status ds/kindnet --timeout=180s
+
 say "Add helm repos"
 helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx >/dev/null 2>&1 || true
 helm repo add bitnami https://charts.bitnami.com/bitnami >/dev/null 2>&1 || true
