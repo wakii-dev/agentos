@@ -80,6 +80,7 @@ KB_PREREQ: tuple[EntitySpec, ...] = (
     ),
     EntitySpec(
         entity="kb_unanswered",
+        append_only="event log of unanswered questions; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="kb_unanswered",
         dst_table="kb_unanswered",
@@ -101,6 +102,7 @@ KB_PREREQ: tuple[EntitySpec, ...] = (
 KB_V2_ONLY: tuple[EntitySpec, ...] = (
     EntitySpec(
         entity="kb_category_suggestion",
+        append_only="HITL verdict events; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="kb_category_suggestion",
         dst_table="kb_category_suggestion",
@@ -127,9 +129,13 @@ KB_V2_ONLY: tuple[EntitySpec, ...] = (
         serial_pk="id",
         unique_keys=(("faq_id", "text"),),
         notes="Vector carried (R-28); reembed --check gates it after the pass.",
+        # AD-S4-5: v2 deletes these on edit; a vanished one is archived.
+        constants={"status": "active"},
+        retire=("status", "archived"),
     ),
     EntitySpec(
         entity="kb_shorthand",
+        append_only="dictionary rows change status, never vanish; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="kb_shorthand",
         dst_table="kb_shorthand",
@@ -184,9 +190,13 @@ KB_V2_ONLY: tuple[EntitySpec, ...] = (
         value_maps={"tenant_id": TENANT_MERGE},
         id_refs={"table_id": "kb_table"},
         serial_pk="id",
+        # AD-S4-5: v2 deletes these on edit; a vanished one is archived.
+        constants={"status": "active"},
+        retire=("status", "archived"),
     ),
     EntitySpec(
         entity="kb_gate_log",
+        append_only="audit log; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="kb_gate_log",
         dst_table="kb_gate_log",
@@ -230,6 +240,7 @@ KB_CHAT: tuple[EntitySpec, ...] = (
     ),
     EntitySpec(
         entity="kb_message",
+        append_only="chat transcript; v2 @5daf8ee6 has no DELETE path (the conversation retires)",
         group="knowledge",
         src_table="kb_message",
         dst_table="kb_message",
@@ -258,6 +269,7 @@ KB_CHAT: tuple[EntitySpec, ...] = (
     ),
     EntitySpec(
         entity="kb_citation",
+        append_only="answer evidence log; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="kb_citation",
         dst_table="kb_citation",
@@ -294,6 +306,7 @@ GUARD: tuple[EntitySpec, ...] = (
     ),
     EntitySpec(
         entity="guard_event",
+        append_only="guard audit log; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="guard_event",
         dst_table="guard_event",

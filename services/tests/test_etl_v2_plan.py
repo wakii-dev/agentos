@@ -373,3 +373,16 @@ def test_dry_run_is_never_certifiable():
     assert body["verdict"]["ok"] is True
     assert body["verdict"]["certifiable"] is False
     assert "DRY RUN" in report.render_markdown(body)
+
+
+# ── AD-S4-5: no KB entity may leave a vanished v2 row silently live ───────────
+
+
+def test_every_kb_entity_retires_vanished_rows_or_declares_why_none_vanish():
+    undecided = [s.entity for s in PLAN
+                 if s.group == "knowledge" and not s.retire and not s.append_only]
+    assert undecided == [], (
+        "a KB entity whose v2 rows can vanish must declare retire=(col, value) (soft "
+        "delete, served rows filter on it) or append_only='<why none vanish>'")
+    with pytest.raises(ValueError, match="exclusive"):
+        dataclasses.replace(spec_by_entity("kb_chunk"), append_only="x")

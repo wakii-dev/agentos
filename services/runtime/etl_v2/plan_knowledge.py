@@ -15,6 +15,8 @@ from services.runtime.etl_v2.spec import TENANT_MERGE, EntitySpec
 KNOWLEDGE: tuple[EntitySpec, ...] = (
     EntitySpec(
         entity="kb_collection",
+        append_only="document container; v2 @5daf8ee6 has no DELETE path "
+        "(documents retire instead)",
         group="knowledge",
         src_table="kb_collection",
         dst_table="kb_collection",
@@ -105,6 +107,10 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         id_refs={"document_id": "kb_document"},
         serial_pk="id",
         unique_keys=(("document_id", "ord"),),
+        # AD-S4-5: v2 re-ingest rebuilds sections; a vanished one is archived, never
+        # deleted (kb_faq references it). Written rows are backed by a live v2 row.
+        constants={"status": "active"},
+        retire=("status", "archived"),
         notes="Required before kb_faq: kb_faq.section_id REFERENCES kb_section(id).",
     ),
     EntitySpec(
@@ -125,6 +131,14 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         dropped_columns={"tsv": "GENERATED in v3 (rebuilt from text on insert)"},
         id_refs={"document_id": "kb_document", "section_id": "kb_section"},
         serial_pk="id",
+        # AD-S4-3: v2 re-ingest rebuilds chunks under new ids; (document_id, ord) is the
+        # natural key a new v2 chunk succeeds a vanished one by (no DB constraint — the
+        # id map only joins on it). A row the pass writes is backed by a LIVE v2 row, so
+        # it is (re)activated; --retire-missing archives mapped chunks whose v2 row is
+        # gone. Never deleted (rules §5.2); every serving reader filters on status.
+        unique_keys=(("document_id", "ord"),),
+        constants={"status": "active"},
+        retire=("status", "archived"),
         notes="'embedding' IS carried (kb-v2-port R-28: same e5-base model, revision and "
         "768 dims on both sides); 'reembed --check' gates it after the pass.",
     ),
@@ -138,6 +152,9 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
                     "kind": "kind", "value": "value"},
         value_maps={"tenant_id": TENANT_MERGE},
         id_refs={"document_id": "kb_document"},
+        # AD-S4-5: a revoked v2 audience row is archived ⇒ the ACL predicate drops it.
+        constants={"status": "active"},
+        retire=("status", "archived"),
         notes="Who may read a document. Without it every migrated document is "
         "invisible to retrieval (RBAC-in-SQL), so the KB would 'answer nothing'.",
     ),

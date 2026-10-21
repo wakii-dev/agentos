@@ -165,6 +165,10 @@ class EntitySpec:
     #: ``(column, value)`` written by ``--retire-missing`` (OQ-10) to a migrated row
     #: whose v2 source row no longer exists. Soft-delete only; never ``DELETE``.
     retire: tuple[str, str] | None = None
+    #: Why a vanished v2 row cannot happen for this entity (AD-S4-5): an entity without
+    #: ``retire`` MUST declare this reason, so a future entity cannot silently leave
+    #: stale rows live (``test_etl_v2_plan`` enforces it for the KB group).
+    append_only: str = ""
     notes: str = ""
 
     @property
@@ -221,6 +225,8 @@ class EntitySpec:
             raise ValueError(f"{self.entity}: source column(s) {both} are both mapped and dropped")
         if self.serial_pk and self.minted_pk:
             raise ValueError(f"{self.entity}: serial_pk and minted_pk are exclusive")
+        if self.retire and self.append_only:
+            raise ValueError(f"{self.entity}: retire and append_only are exclusive")
         named = [*self.object_keys, *([self.retire[0]] if self.retire else []),
                  *self.ref_columns, *(self.sorted_pair or ()),
                  *([self.remap_column] if self.remap_column else [])]

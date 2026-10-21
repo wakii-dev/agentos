@@ -118,6 +118,18 @@ def require_table(conn, table: str, *, side: str) -> dict[str, Column]:
     """Columns of ``table``, raising a cutover-actionable error when absent."""
     cols = table_columns(conn, table)
     if not cols:
+        # information_schema hides a table the role cannot read; pg_class does not.
+        # Name the real cause so the operator grants SELECT instead of hunting a DSN.
+        owner = conn.execute(
+            "SELECT pg_get_userbyid(c.relowner) FROM pg_class c "
+            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'public' AND c.relname = %s", (table,)).fetchone()
+        if owner is not None:
+            raise SchemaError(
+                f"{side} table {table!r} exists (owner {owner[0]!r}) but the ETL role "
+                f"cannot read it: GRANT SELECT on it to the ETL role, or run the pass "
+                f"as a role that can (the source is opened read-only either way)."
+            )
         raise SchemaError(
             f"{side} table {table!r} does not exist. The ETL reads the v2 schema and "
             f"writes the v3 schema; check the DSN points at the database you think "
@@ -165,10 +177,18 @@ def check_vocabulary(conn, table: str, column: str) -> frozenset[str] | None:
             continue
         # Only the constraint that constrains THIS column, e.g.
         #   CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text])))
-        if not re.search(rf"\b{re.escape(column)}\s*=\s*ANY", definition):
-            continue
-        allowed.update(re.findall(r"'((?:[^']|'')*)'", definition))
-    return frozenset(v.replace("''", "'") for v in allowed) or None
+        # Read the elements of THIS column's ARRAY only. PostgreSQL renders a
+        # numeric vocabulary with mixed quoting — ``feedback IN (-1, 1)`` comes back
+        # as ``ARRAY['-1'::integer, 1]`` — so bare numbers are elements too.
+        for body in re.findall(
+                rf"\b{re.escape(column)}\s*=\s*ANY\s*\(\s*ARRAY\[(.*?)\]", definition):
+            for quoted, bare in _ARRAY_ELEMENT.findall(body):
+                allowed.add(quoted.replace("''", "'") if quoted or not bare else bare)
+    return frozenset(allowed) or None
+
+
+#: One ARRAY element: a quoted literal (optionally cast) or a bare number.
+_ARRAY_ELEMENT = re.compile(r"'((?:[^']|'')*)'(?:::[\w ]+)?|(-?\d+(?:\.\d+)?)")
 
 
 def foreign_keys(conn, table: str) -> dict[str, tuple[str, str]]:

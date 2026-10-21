@@ -29,6 +29,8 @@ from psycopg.types.json import Jsonb
 
 from services.runtime.etl_v2 import schema as sch
 from services.runtime.etl_v2.idmap import IdMapError, IdMaps, ResolveStats, resolve_rows
+from services.runtime.etl_v2.ref_resolve import drop_dangling
+from services.runtime.etl_v2.vectors import upsert_assignments
 from services.runtime.etl_v2.metrics import ETL_ERRORS, ETL_ROWS, ETL_SECONDS
 from services.runtime.etl_v2.ownership import IdCollisionError, guard_batch
 from services.runtime.etl_v2.translate import (
@@ -58,6 +60,11 @@ class EntityResult:
     updated: int = 0
     unchanged: int = 0
     adopted: int = 0
+    #: S4: succession (vanished v2 id) · natural-key re-key · rows whose parent is gone
+    #: from v2 (skipped, per column) — ``succession`` / ``ref_resolve``.
+    succeeded: int = 0
+    rekeyed: int = 0
+    dangling_in_source: dict[str, int] = field(default_factory=dict)
     retired: int = 0
     #: v2 ids that got a NEW v3 id this pass (T-9b, ``etl_id_map``).
     new_ids: int = 0
@@ -228,14 +235,10 @@ def _upsert_sql(spec, columns: tuple[str, ...]) -> str:
         # Every written column is part of the key: there is nothing to update, and
         # DO NOTHING is then the honest statement of that.
         return head + "DO NOTHING RETURNING (xmax = 0) AS inserted"
-    assignments = ", ".join(f"{quote(c)} = EXCLUDED.{quote(c)}" for c in updatable)
-    left = ", ".join(f"t.{quote(c)}" for c in updatable)
-    right = ", ".join(f"EXCLUDED.{quote(c)}" for c in updatable)
-    return (
-        head
-        + f"DO UPDATE SET {assignments} WHERE ({left}) IS DISTINCT FROM ({right}) "
-        + "RETURNING (xmax = 0) AS inserted"
-    )
+    assignments, guard = upsert_assignments(spec, updatable)  # vectors: etl_v2.vectors
+    left, right = (", ".join(f"{p}{quote(c)}" for c in guard) for p in ("t.", "EXCLUDED."))
+    return (head + f"DO UPDATE SET {assignments} WHERE ROW({left}) IS DISTINCT FROM "
+            f"ROW({right}) RETURNING (xmax = 0) AS inserted")
 
 
 def _bind(row: dict[str, object], columns: tuple[str, ...], dst_cols) -> list[object]:
@@ -406,7 +409,7 @@ def migrate_entity(
         from services.runtime.etl_v2.plan import PLAN
 
         id_maps = IdMaps(dst_conn, mode="dry" if dry_run else "write", specs=PLAN,
-                         pass_entities={s.entity for s in PLAN})
+                         pass_entities={s.entity for s in PLAN}, src_conn=src_conn)
     stats = ResolveStats()
 
     try:
@@ -435,6 +438,7 @@ def migrate_entity(
                 ETL_ROWS.labels(spec.entity, "read").inc(len(translated))
                 resolve_rows(spec, translated, id_maps, dst_cols=dst_cols,
                              references=references, stats=stats)
+                raw, translated = drop_dangling(raw, translated)  # parent gone from v2
                 check_references(
                     spec, dst_conn, references, translated, skip_parents=skip_parents
                 )
@@ -446,7 +450,10 @@ def migrate_entity(
                 if on_rows is not None:
                     on_rows(spec, raw, translated)
                 translated = _dedupe_by_key(spec, translated, result)
-                guard_batch(spec, dst_conn, dst_cols, translated)
+                try:
+                    guard_batch(spec, dst_conn, dst_cols, translated)
+                except IdCollisionError as exc:
+                    id_maps.collision(exc)  # re-raised unless a collecting dry run
                 if dry_run:
                     continue
                 _defer_forward_self_refs(spec, dst_conn, references, translated, seen_self, deferred)
@@ -469,6 +476,8 @@ def migrate_entity(
     if deferred:
         _apply_deferred(spec, dst_conn, deferred)
     result.new_ids, result.adopted = stats.new_ids, stats.adopted
+    result.succeeded, result.rekeyed = stats.succeeded, stats.rekeyed
+    result.dangling_in_source = dict(stats.dangling)
     result.unresolved_refs = dict(stats.unresolved_refs)
     for action in ("inserted", "updated", "unchanged"):
         ETL_ROWS.labels(spec.entity, action).inc(getattr(result, action))

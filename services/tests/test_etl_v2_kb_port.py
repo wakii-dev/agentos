@@ -279,17 +279,48 @@ def test_vanished_rows_block_until_retired_and_are_never_deleted(env):
 
 def test_vanished_row_without_soft_delete_is_reported_not_deleted(env):
     job.run()
-    chunk = _dst_id(env, "kb_chunk", 32)
+    # kb_unanswered declares append_only (v2 has no delete path): if a row vanishes
+    # anyway, it is a reported blocker, never silently live and never deleted.
+    row = _dst_id(env, "kb_unanswered", 51)
     with _src(env) as conn:
-        conn.execute("DELETE FROM kb_chunk WHERE id = 32")
+        conn.execute("UPDATE kb_faq SET source_unanswered_id = NULL WHERE id = 41")
+        conn.execute("DELETE FROM kb_unanswered WHERE id = 51")
         conn.commit()
     from services.runtime.etl_v2.job import EtlFailure
 
     with pytest.raises(EtlFailure) as exc:
         job.run(retire_missing=True)
-    assert "no soft-delete column" in str(_recon(exc.value.body, "kb_chunk")["problems"])
+    assert "no soft-delete column" in str(_recon(exc.value.body, "kb_unanswered")["problems"])
     with _dst(env) as conn:
-        assert _one(conn, "SELECT count(*) FROM kb_chunk WHERE id = %s", (chunk,))[0] == 1
+        assert _one(conn, "SELECT count(*) FROM kb_unanswered WHERE id = %s", (row,))[0] == 1
+
+
+def test_vanished_rebuilt_rows_are_archived_and_verify_passes(env, monkeypatch, capsys):
+    """AD-S4-5: sections / audience rows v2 dropped are archived, never deleted, and the
+    verifier exits 0 (T-20)."""
+    job.run()
+    section = _dst_id(env, "kb_section", 21)
+    doc = _dst_id(env, "kb_document", 11)
+    with _src(env) as conn:
+        conn.execute("DELETE FROM kb_section WHERE id = 21")
+        conn.execute("DELETE FROM kb_document_audience WHERE document_id = 11")
+        conn.execute("INSERT INTO kb_document_audience (document_id, tenant_id, kind, value) "
+                     "VALUES (11, 'frt', 'group', 'hr')")
+        conn.commit()
+    body = job.run(retire_missing=True).body
+    assert body["verdict"]["ok"], body["verdict"]
+    assert _recon(body, "kb_section")["retired"] == 1
+    assert _recon(body, "kb_document_audience")["retired"] == 1
+    with _dst(env) as conn:
+        assert _one(conn, "SELECT status FROM kb_section WHERE id = %s", (section,))[0] \
+            == "archived"
+        assert conn.execute("SELECT kind, status FROM kb_document_audience "
+                            "WHERE document_id = %s ORDER BY kind", (doc,)).fetchall() \
+            == [("all", "archived"), ("group", "active")]
+    key = next(r["object_key"] for r in SAMPLE["kb_document"])
+    code, out = _verify(env, monkeypatch, capsys, source_client=_Store({key: b"x"}),
+                        dest_client=_Store({key.replace("/frt/", "/ho/"): b"x"}))
+    assert code == 0, out
 
 
 # ── verify script ────────────────────────────────────────────────────────────

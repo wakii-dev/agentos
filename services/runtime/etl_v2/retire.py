@@ -13,8 +13,9 @@ answering. Now:
 * The reconciliation (:mod:`reconcile`) treats a missing row as a blocker unless it
   is retired, so the operator cannot certify a pass that still serves vanished data.
 
-An entity without a soft-delete column (``kb_chunk``, ``kb_document_audience`` …)
-cannot be retired; its missing rows stay a reported blocker for a person to resolve.
+An entity whose spec declares no ``retire`` column cannot be retired; its missing rows
+stay a reported blocker for a person to resolve. (Since AD-S4-5 the section, audience,
+scope-link, intent-example, variant and table-row tables carry ``status`` and retire.)
 """
 from __future__ import annotations
 

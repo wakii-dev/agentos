@@ -51,6 +51,26 @@ def key_match_sql(spec, key: tuple[str, ...], *, values: str = "v", table: str =
     return " AND ".join(parts)
 
 
+def natural_key_hits(conn, spec, dst_cols, rows: list[dict], key: tuple[str, ...]
+                     ) -> dict[int, str]:
+    """Row index → the v3 id (text) holding that row's ``key``, ONE query per batch.
+    Shared by id-map adoption and relocation so both agree on "same natural key"."""
+    pk = spec.remap_column
+    types = [dst_cols[c].data_type for c in key]
+    one = "(" + ", ".join(["CAST(%s AS bigint)"]
+                          + [f"CAST(%s AS {t})" for t in types]) + ")"
+    params: list[object] = []
+    for i, row in enumerate(rows):
+        params.append(i)
+        params.extend(row.get(c) for c in key)
+    names = ", ".join(["_i", *(f"_c{j}" for j in range(len(key)))])
+    found = conn.execute(
+        f"SELECT v._i, t.{_q(pk)}::text FROM (VALUES {', '.join([one] * len(rows))}) "
+        f"AS v({names}) JOIN {_q(spec.dst_table)} t ON {key_match_sql(spec, key)}",
+        params).fetchall()
+    return {int(i): dst for i, dst in found}
+
+
 def _fail(spec, what: str, ids: list[str], fix: str) -> None:
     shown = ", ".join(ids[:_SHOW]) + (" …" if len(ids) > _SHOW else "")
     raise IdCollisionError(
@@ -94,4 +114,4 @@ def _guard_unique(spec, dst_conn, dst_cols, rows, key: tuple[str, ...]) -> None:
         )
 
 
-__all__ = ["IdCollisionError", "guard_batch", "key_match_sql"]
+__all__ = ["IdCollisionError", "guard_batch", "key_match_sql", "natural_key_hits"]

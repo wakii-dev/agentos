@@ -49,6 +49,7 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
     ),
     EntitySpec(
         entity="kb_entity_type",
+        append_only="type vocabulary; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="kb_entity_type",
         dst_table="kb_entity_type",
@@ -59,6 +60,7 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
     ),
     EntitySpec(
         entity="kb_attribute_registry",
+        append_only="attribute vocabulary; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="kb_attribute_registry",
         dst_table="kb_attribute_registry",
@@ -179,6 +181,9 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         sorted_pair=("subject_a", "subject_b"),
         serial_pk="id",
         unique_keys=(("tenant_id", "attribute", "subject_a", "subject_b"),),
+        # AD-S4-5: a vanished v2 conflict is set to 'archived' (kb_retire_status widens
+        # the CHECK); the gate only reads 'open', admin lists exclude 'archived'.
+        retire=("status", "archived"),
         notes="No watermark: status/resolution change without a timestamp column.",
     ),
     EntitySpec(
@@ -228,6 +233,9 @@ KNOWLEDGE_DERIVED: tuple[EntitySpec, ...] = (
         value_maps={"tenant_id": TENANT_MERGE},
         serial_pk="id",
         unique_keys=(("tenant_id", "intent", "text"),),
+        # AD-S4-5: v2 re-derives intent examples; a vanished one is archived.
+        constants={"status": "active"},
+        retire=("status", "archived"),
     ),
 )
 
@@ -250,9 +258,14 @@ KNOWLEDGE_LINKS: tuple[EntitySpec, ...] = (
         value_maps={"tenant_id": TENANT_MERGE},
         id_refs={"scope_id": "kb_scope"},
         poly_refs={"subject_id": ("subject_kind", _SUBJECTS)},
+        # AD-S4-5: v2 deletes scope links on edit; a vanished one is archived and every
+        # scope reader filters ``status = 'active'`` (contract: test_kb_retire_status).
+        constants={"status": "active"},
+        retire=("status", "archived"),
     ),
     EntitySpec(
         entity="kb_faq_feedback",
+        append_only="feedback events; v2 @5daf8ee6 has no DELETE path",
         group="knowledge",
         src_table="kb_faq_feedback",
         dst_table="kb_faq_feedback",

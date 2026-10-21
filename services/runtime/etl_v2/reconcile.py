@@ -34,6 +34,8 @@ from dataclasses import dataclass, field
 from services.runtime.etl_v2 import schema as sch
 from services.runtime.etl_v2.engine import preflight, quote, source_select_sql
 from services.runtime.etl_v2.idmap import IdMaps, resolve_rows
+from services.runtime.etl_v2.ref_resolve import live_rows
+from services.runtime.etl_v2.vectors import compared_columns
 from services.runtime.etl_v2.metrics import ETL_MISMATCH
 from services.runtime.etl_v2.retire import dst_key_expr, missing_at_source, retired_keys
 from services.runtime.etl_v2.translate import canonical_row, canonical_value, translate_row
@@ -61,6 +63,8 @@ class EntityReconciliation:
     out_of_window: int = 0
     retired: int = 0
     missing_at_source: int = 0
+    #: source rows not expected in v3: a non-nullable reference names a row gone from v2.
+    dangling_in_source: int = 0
     compared: bool = True
     problems: list[str] = field(default_factory=list)
 
@@ -83,6 +87,7 @@ class EntityReconciliation:
             "out_of_window": self.out_of_window,
             "retired": self.retired,
             "missing_at_source": self.missing_at_source,
+            "dangling_in_source": self.dangling_in_source,
             "compared": self.compared,
             "ok": self.ok,
             "problems": list(self.problems),
@@ -111,20 +116,23 @@ def _folds_keys(spec) -> bool:
         spec.remap_column and spec.unique_keys)
 
 
-def check_maps(dst_conn) -> IdMaps:
+def check_maps(dst_conn, src_conn=None) -> IdMaps:
     """Read-only id map for verification: an unmapped id gets a value that can
-    never match, so a row that should have moved and did not is a mismatch."""
+    never match, so a row that should have moved and did not is a mismatch. With
+    ``src_conn`` a row whose parent is gone from v2 is skipped exactly as the writer
+    skips it (``ref_resolve.DANGLING``)."""
     from services.runtime.etl_v2.plan import PLAN
 
-    return IdMaps(dst_conn, mode="check", specs=PLAN)
+    return IdMaps(dst_conn, mode="check", specs=PLAN, src_conn=src_conn)
 
 
 def expected_side(
     src_conn, dst_conn, spec, *, cutoff, now
-) -> tuple[int, int, int, str, set[str]]:
+) -> tuple[int, int, int, str, set[str], int]:
     """Stream the full source scope through the real translation.
 
-    Returns ``(source rows, distinct destination keys, folded keys, digest, keys)``.
+    Returns ``(source rows, distinct destination keys, folded keys, digest, keys,
+    rows skipped as dangling in source)``.
 
     Memory: O(1) for the 14 entities whose key cannot fold. For the two where the
     ADR-0062 tenant merge touches the key (``tenants``, ``user_domain_assignments``)
@@ -135,14 +143,15 @@ def expected_side(
     sql = source_select_sql(
         spec, present, sch.primary_key_columns(src_conn, spec.src_table), watermark=None
     )
-    columns = spec.dst_columns
-    maps = check_maps(dst_conn)
+    columns = compared_columns(spec)
+    maps = check_maps(dst_conn, src_conn)
     references = sch.foreign_keys(dst_conn, spec.dst_table)
     total = 0
     rows = 0
     keys = 0
     per_key: dict[str, int] | None = {} if _folds_keys(spec) else None
     seen_keys: set[str] = set()
+    dangling = 0
 
     with src_conn.cursor(name=f"etl_recon_{spec.entity}") as cur:
         cur.itersize = 500
@@ -158,8 +167,10 @@ def expected_side(
                 for raw in chunk
             ]
             # The SAME id rewrite the writer applied (one translation, two consumers).
-            resolve_rows(spec, batch, maps, dst_cols=dst_cols, references=references)
-            for translated in batch:
+            stats = resolve_rows(spec, batch, maps, dst_cols=dst_cols,
+                                 references=references)
+            dangling += sum(stats.dangling.values())
+            for translated in live_rows(batch):
                 rows += 1
                 digest = row_digest(translated, columns)
                 key = key_of(translated, spec.key)
@@ -175,7 +186,7 @@ def expected_side(
                 total += digest
     if per_key is not None:
         keys = len(per_key)
-    return rows, keys, rows - keys, _render(total), seen_keys
+    return rows, keys, rows - keys, _render(total), seen_keys, dangling
 
 
 def actual_side(dst_conn, spec, in_scope: set[str] | None = None) -> tuple[int, str, set[str]]:
@@ -188,7 +199,7 @@ def actual_side(dst_conn, spec, in_scope: set[str] | None = None) -> tuple[int, 
     instead of failing the count — a shift or chat row aging out of the 90-day window
     between two passes is not data loss.
     """
-    columns = spec.dst_columns
+    columns = compared_columns(spec)
     col_sql = ", ".join(f"t.{quote(c)}" for c in columns)
     sql = (
         f"SELECT {col_sql} FROM {quote(spec.dst_table)} t "
@@ -233,7 +244,8 @@ def reconcile_entity(
         dst_table=spec.dst_table,
     )
     (out.src_rows, out.expected_keys, out.folded_keys, out.expected_digest,
-     in_scope) = expected_side(src_conn, dst_conn, spec, cutoff=cutoff, now=now)
+     in_scope, out.dangling_in_source) = expected_side(src_conn, dst_conn, spec,
+                                                        cutoff=cutoff, now=now)
     if not compare_destination:
         out.compared = False
         return out
@@ -251,7 +263,7 @@ def reconcile_entity(
         ETL_MISMATCH.labels(spec.entity, "checksum").inc()
         out.problems.append(
             f"checksum: expected {out.expected_digest[:16]}… but destination hashes "
-            f"{out.actual_digest[:16]}… over columns {list(spec.dst_columns)}"
+            f"{out.actual_digest[:16]}… over columns {list(compared_columns(spec))}"
         )
     return out
 
@@ -282,6 +294,7 @@ __all__ = [
     "EntityReconciliation",
     "actual_side",
     "check_maps",
+    "compared_columns",
     "expected_side",
     "key_of",
     "reconcile_entity",

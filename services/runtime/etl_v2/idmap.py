@@ -12,6 +12,11 @@ stop). Every KB entity with its own id therefore goes through the map:
   it (``minted_pk``, then a fresh one is minted);
 * **later passes** — the same v2 id is looked up and lands on the same v3 row, so a
   second pass is a no-op;
+* **natural key is the identity** (entities with ``unique_keys``) — a row lands on the
+  v3 row holding its natural key: from a vanished v2 id (re-ingest succession) or a live
+  one that now carries another key (rename / permutation, incl. cycles); only a live v2
+  row with the SAME key is a duplicate and fails loud
+  (:mod:`services.runtime.etl_v2.succession`);
 * **references** — every column that points at another remapped row is rewritten
   through that entity's map: plain ids (``id_refs``), ``(kind, id)`` pairs
   (``poly_refs``), ``"kind:<id>"`` tokens (``token_refs``) and ids inside a JSON list
@@ -33,12 +38,23 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from services.runtime.etl_v2.errors import EtlError
-from services.runtime.etl_v2.ownership import IdCollisionError, key_match_sql
-from services.runtime.etl_v2.translate import MissingParentError, canonical_value
+from services.runtime.etl_v2.ownership import IdCollisionError
+from services.runtime.etl_v2.ref_resolve import (
+    UNRESOLVED as _UNRESOLVED,
+)
+from services.runtime.etl_v2.ref_resolve import (
+    live_rows,
+    resolve_json,
+    resolve_plain,
+    resolve_poly,
+    resolve_tokens,
+)
+from services.runtime.etl_v2.succession import alive_at_source, resolve_batch
+from services.runtime.etl_v2.translate import canonical_value
 
 MODES = ("write", "dry", "check")
-#: Ids shown in one error message before truncation (the count is always exact).
-_SHOW = 20
+#: ``etl_id_map.src_id`` of a v3 row left without a v2 owner (see ``IdMaps.orphan``).
+ORPHAN_PREFIX = "etl-orphaned:"
 
 
 class IdMapError(EtlError):
@@ -57,7 +73,13 @@ class ResolveStats:
 
     new_ids: int = 0
     adopted: int = 0
+    #: v3 rows taken over from a v2 id that no longer exists (re-ingest, succession).
+    succeeded: int = 0
+    #: live v2 ids re-pointed to the v3 row their natural key names (rename/permutation).
+    rekeyed: int = 0
     unresolved_refs: dict[str, int] = field(default_factory=dict)
+    #: rows skipped because a non-nullable reference names a row gone from v2.
+    dangling: dict[str, int] = field(default_factory=dict)
 
     def add_unresolved(self, column: str, n: int = 1) -> None:
         self.unresolved_refs[column] = self.unresolved_refs.get(column, 0) + n
@@ -71,15 +93,25 @@ class IdMaps:
     destination transaction), so a failed entity leaves no orphan mapping behind.
     """
 
-    def __init__(self, dst_conn, *, mode: str, specs, pass_entities=frozenset()):
+    def __init__(self, dst_conn, *, mode: str, specs, pass_entities=frozenset(),
+                 src_conn=None, collect: bool = False):
         if mode not in MODES:
             raise ValueError(f"unknown id-map mode {mode!r}")
         self.conn = dst_conn
+        #: read-only v2 connection — tells a vanished owner from a live duplicate.
+        self.src_conn = src_conn
+        #: dry run: every collision is gathered; the job fails ONCE at the end (§13.3).
+        self.collected: list[str] | None = [] if (collect and mode == "dry") else None
         self.mode = mode
         self.specs = {s.entity: s for s in specs}
         self.pass_entities = frozenset(pass_entities)
         self._maps: dict[str, dict[str, str]] = {}
         self._unique_seen: dict[str, dict[tuple, str]] = {}
+        #: entities whose live v2 ids changed v3 row this pass (job: re-read referrers).
+        self.rekeyed: set[str] = set()
+        #: v2 ids READ this pass per entity: a dry run only gives a provisional value to
+        #: a reference the write pass would also resolve (no dry/write divergence).
+        self._read: dict[str, set[str]] = {}
 
     # ── map access ───────────────────────────────────────────────────────────
     def _map(self, entity: str) -> dict[str, str]:
@@ -97,6 +129,39 @@ class IdMaps:
 
     def _put(self, entity: str, src_id: str, dst_id: str) -> None:
         self._map(entity)[src_id] = dst_id
+
+    def owners(self, entity: str) -> dict[str, set[str]]:
+        """v3 id → the v2 ids mapped onto it."""
+        out: dict[str, set[str]] = {}
+        for src, dst in self._map(entity).items():
+            out.setdefault(dst, set()).add(src)
+        return out
+
+    def collision(self, exc: IdCollisionError) -> None:
+        """Raise ``exc`` — or, in a collecting dry run, record it and carry on."""
+        if self.collected is None:
+            raise exc
+        self.collected.append(str(exc))
+
+    def orphan(self, entity: str, dst_id: str) -> None:
+        """A v3 row whose last v2 owner moved away gets a mapping no v2 id matches, so it
+        is reported missing at source (``--retire-missing`` retires it), never silent."""
+        src = f"{ORPHAN_PREFIX}{dst_id}"
+        self._put(entity, src, dst_id)
+        if self.mode == "write":
+            self.conn.execute("INSERT INTO etl_id_map (entity, src_id, dst_id) "
+                              "VALUES (%s, %s, %s) ON CONFLICT (entity, src_id) DO NOTHING",
+                              (entity, src, dst_id))
+
+    def forget(self, entity: str, src_ids: set[str]) -> None:
+        """Drop stale mappings (succession). ``write`` also deletes them from
+        ``etl_id_map`` in the entity's destination transaction; ``dry`` only in memory."""
+        mapping = self._map(entity)
+        for src in src_ids:
+            mapping.pop(src, None)
+        if self.mode == "write" and src_ids:
+            self.conn.execute("DELETE FROM etl_id_map WHERE entity = %s AND src_id = ANY(%s)",
+                              (entity, sorted(src_ids)))
 
     def _target(self, entity: str):
         spec = self.specs.get(entity)
@@ -131,10 +196,18 @@ class IdMaps:
             new = self._allocate(spec, 1)[0]
             self._put(target_entity, src, str(new))
             return new
-        if self.mode == "dry" and (target_entity in self.pass_entities
-                                   or target_entity == own_entity):
+        if self.mode == "dry" and (target_entity == own_entity
+                                   or src in self._read.get(target_entity, ())):
             return self._provisional(spec, value)
         return _UNRESOLVED
+
+    def dangling(self, target_entity: str, values: set[str]) -> set[str]:
+        """Which of ``values`` (v2 ids of ``target_entity``) no longer exist in v2.
+        Empty without a source connection: nothing is ever presumed gone."""
+        if self.src_conn is None or not values:
+            return set()
+        spec = self._target(target_entity)
+        return set(values) - alive_at_source(self.src_conn, spec, set(values))
 
     def unresolved_hard(self, target_entity: str, value):
         """An unmapped reference that must not be NULLed: provisional in ``check``
@@ -157,26 +230,26 @@ class IdMaps:
     def assign_pk(self, spec, dst_cols, rows: list[dict], stats: ResolveStats) -> None:
         """Replace each row's v2 id with its v3 id (lookup → adopt → allocate/mint)."""
         pk = spec.remap_column
-        pending: list[tuple[dict, str]] = []
-        for row in rows:
-            src = canonical_value(row.get(pk))
-            dst = self.lookup(spec.entity, src)
-            if dst is not None:
-                row[pk] = self._typed(spec, dst)
-            else:
-                pending.append((row, src))
-        if not pending:
-            return
-        if self.mode == "check":
-            for row, src in pending:
-                row[pk] = self._provisional(spec, row.get(pk))
-            return
-        adopted = self._adopt(spec, dst_cols, [r for r, _ in pending])
+        srcs = [canonical_value(row.get(pk)) for row in rows]
+        self._read.setdefault(spec.entity, set()).update(srcs)
+        if self.mode == "check" or not spec.unique_keys:
+            final = {src: self.lookup(spec.entity, src) for src in srcs}
+        else:  # natural key is the identity (succession · rename · permutation)
+            final, outcome = resolve_batch(self, spec, dst_cols, rows, srcs,
+                                           self._unique_seen.get(spec.entity, {}), _ukey)
+            for src in srcs:
+                kind = outcome.get(src)
+                if kind:
+                    setattr(stats, kind, getattr(stats, kind) + 1)
+            if any(outcome.get(src) == "rekeyed" for src in srcs):
+                self.rekeyed.add(spec.entity)
         fresh = []
-        for (row, src), dst in zip(pending, adopted):
+        for row, src in zip(rows, srcs):
+            dst = final.get(src)
             if dst is not None:
-                stats.adopted += 1
                 self._settle(spec, row, src, dst)
+            elif self.mode == "check":
+                row[pk] = self._provisional(spec, row.get(pk))
             else:
                 fresh.append((row, src))
         if not fresh:
@@ -223,62 +296,6 @@ class IdMaps:
             (ids,)).fetchall()
         return {r[0] for r in rows}
 
-    def _adopt(self, spec, dst_cols, rows: list[dict]) -> list[str | None]:
-        """The v3 row each incoming row IS by natural key (seed rows, earlier folds)."""
-        out: list[str | None] = [None] * len(rows)
-        if not spec.unique_keys:
-            return out
-        pk = spec.remap_column
-        seen = self._unique_seen.get(spec.entity, {})
-        for key in spec.unique_keys:
-            types = [dst_cols[c].data_type for c in key]
-            one = "(" + ", ".join(["CAST(%s AS bigint)"]
-                                  + [f"CAST(%s AS {t})" for t in types]) + ")"
-            params: list[object] = []
-            for i, row in enumerate(rows):
-                params.append(i)
-                params.extend(row.get(c) for c in key)
-            names = ", ".join(["_i", *(f"_c{j}" for j in range(len(key)))])
-            match = key_match_sql(spec, key)
-            found = self.conn.execute(
-                f"SELECT v._i, t.{_q(pk)}::text FROM (VALUES "
-                f"{', '.join([one] * len(rows))}) AS v({names}) "
-                f"JOIN {_q(spec.dst_table)} t ON {match}", params).fetchall()
-            hits = {int(i): dst for i, dst in found}
-            owned = set(self._map(spec.entity).values())
-            for i, row in enumerate(rows):
-                dst = seen.get(_ukey(key, row))
-                if dst is None and hits.get(i) is not None:
-                    dst = hits[i]
-                    if dst in owned:
-                        # Held by a row migrated from ANOTHER v2 id in an earlier pass
-                        # (v2 renamed one row and reused its key for a new one).
-                        # Adopting would merge two v2 rows into one v3 row.
-                        raise IdCollisionError(
-                            f"{spec.entity}: v2 id {row.get(pk)} has the natural key "
-                            f"{list(key)} of v3 row {dst}, which an earlier pass "
-                            f"migrated from a different v2 row. Resolve the duplicate "
-                            f"in v2 (or retire the v3 row) and re-run.")
-                if dst is None:
-                    continue
-                if out[i] is not None and out[i] != dst:
-                    raise IdCollisionError(
-                        f"{spec.entity}: v2 id {row.get(pk)} matches v3 row {out[i]} on "
-                        f"one natural key and v3 row {dst} on another "
-                        f"({list(spec.unique_keys)}). Decide which v3 row it is and "
-                        f"retire the other before re-running.")
-                out[i] = dst
-        return out
-
-
-class _Unresolved:
-    def __repr__(self) -> str:
-        return "<unresolved>"
-
-
-_UNRESOLVED = _Unresolved()
-
-
 def _ukey(key: tuple[str, ...], row: dict) -> tuple:
     return tuple(canonical_value(row.get(c)) for c in key)
 
@@ -296,7 +313,8 @@ def resolve_rows(spec, rows: list[dict], maps: IdMaps, *, dst_cols, references,
     """Rewrite one batch of translated rows into v3 ids, in place.
 
     Order: references to OTHER entities → own primary key (adoption compares the
-    natural key with references already in v3 ids) → self-references.
+    natural key with references already in v3 ids) → self-references. Rows marked
+    ``ref_resolve.DANGLING`` stay in ``rows``; every caller filters with ``live_rows``.
     """
     stats = stats or ResolveStats()
     if not rows:
@@ -304,122 +322,29 @@ def resolve_rows(spec, rows: list[dict], maps: IdMaps, *, dst_cols, references,
     own = spec.entity
     plain = {c: e for c, e in spec.id_refs.items() if e != own}
     selfs = {c: e for c, e in spec.id_refs.items() if e == own}
-    _resolve_plain(spec, rows, maps, plain, dst_cols, references, stats)
-    _resolve_poly(spec, rows, maps, dst_cols, stats)
-    _resolve_tokens(spec, rows, maps)
-    _resolve_json(spec, rows, maps, stats)
+    resolve_plain(spec, rows, maps, plain, dst_cols, references, stats)
+    resolve_poly(spec, rows, maps, dst_cols, stats)
+    resolve_tokens(spec, rows, maps, stats)
+    resolve_json(spec, rows, maps, stats)
+    # A row whose parent no longer exists in v2 is skipped by every consumer.
+    live = live_rows(rows)
     if spec.sorted_pair:
         a, b = spec.sorted_pair
-        for row in rows:
+        for row in live:
             if row.get(a) is not None and row.get(b) is not None and row[a] > row[b]:
                 row[a], row[b] = row[b], row[a]
     if spec.remap_column:
-        maps.assign_pk(spec, dst_cols, rows, stats)
-    _resolve_plain(spec, rows, maps, selfs, dst_cols, references, stats)
+        maps.assign_pk(spec, dst_cols, live, stats)
+    resolve_plain(spec, live, maps, selfs, dst_cols, references, stats)
     return stats
 
 
-def _resolve_plain(spec, rows, maps, refs, dst_cols, references, stats) -> None:
-    for column, target in refs.items():
-        failed: list[str] = []
-        for row in rows:
-            if column not in row:
-                continue
-            value = maps.ref(target, row[column], own_entity=spec.entity)
-            if value is _UNRESOLVED and (column in references or dst_cols[column].not_null):
-                value = maps.unresolved_hard(target, row[column])
-                if value is _UNRESOLVED:
-                    failed.append(canonical_value(row[column]))
-                    continue
-            elif value is _UNRESOLVED:
-                stats.add_unresolved(column)
-                value = None
-            row[column] = value
-        if failed:
-            _fail(spec, column, target, failed)
-
-
-def _resolve_poly(spec, rows, maps, dst_cols, stats) -> None:
-    for column, (kind_column, targets) in spec.poly_refs.items():
-        failed: list[str] = []
-        for row in rows:
-            target = targets.get(row.get(kind_column))
-            if target is None or row.get(column) is None:
-                continue
-            value = maps.ref(target, row[column], own_entity=spec.entity)
-            if value is _UNRESOLVED and dst_cols[column].not_null:
-                value = maps.unresolved_hard(target, row[column])
-                if value is _UNRESOLVED:
-                    failed.append(f"{row.get(kind_column)}:{canonical_value(row[column])}")
-                    continue
-            elif value is _UNRESOLVED:
-                stats.add_unresolved(column)
-                value = None
-            row[column] = value
-        if failed:
-            _fail(spec, column, "/".join(sorted(set(targets.values()))), failed)
-
-
-def _resolve_tokens(spec, rows, maps) -> None:
-    """``"<kind>:<digits>"`` subject tokens. An unmapped token fails loud: keeping it
-    would name an unrelated v3 row with the same number (silent-wrong)."""
-    for column, targets in spec.token_refs.items():
-        failed: list[str] = []
-        for row in rows:
-            token = row.get(column)
-            if not isinstance(token, str) or ":" not in token:
-                continue
-            kind, _, ident = token.partition(":")
-            target = targets.get(kind)
-            if target is None or not ident.isdigit():
-                continue
-            value = maps.ref(target, int(ident), own_entity=spec.entity)
-            if value is _UNRESOLVED:
-                value = maps.unresolved_hard(target, int(ident))
-            if value is _UNRESOLVED:
-                failed.append(token)
-                continue
-            row[column] = f"{kind}:{value}"
-        if failed:
-            _fail(spec, column, "/".join(sorted(set(targets.values()))), failed)
-
-
-def _resolve_json(spec, rows, maps, stats) -> None:
-    """Ids inside a JSON list of objects (``kb_message.citations``). Unmapped ⇒ null."""
-    for column, keys in spec.json_refs.items():
-        for row in rows:
-            items = row.get(column)
-            if not isinstance(items, list):
-                continue
-            out = []
-            for item in items:
-                if not isinstance(item, dict):
-                    out.append(item)
-                    continue
-                item = dict(item)
-                for key, target in keys.items():
-                    if item.get(key) is None:
-                        continue
-                    value = maps.ref(target, item[key], own_entity=spec.entity)
-                    if value is _UNRESOLVED:
-                        stats.add_unresolved(f"{column}.{key}")
-                        value = None
-                    item[key] = value
-                out.append(item)
-            row[column] = out
-
-
-def _fail(spec, column: str, target: str, values: list[str]) -> None:
-    shown = ", ".join(sorted(set(values), key=lambda v: (len(v), v))[:_SHOW])
-    raise MissingParentError(
-        f"{spec.entity}: {spec.dst_table}.{column} references {target} v2 id(s) that "
-        f"were never migrated ({len(values)} row(s): {shown}). Migrate the parent "
-        f"first (run its group in the same pass) — the ETL will not keep a v2 id that "
-        f"could name an unrelated v3 row."
-    )
-
-
-
+def ref_targets(spec) -> set[str]:
+    """Every remapped entity ``spec`` references (plain, poly, token, JSON)."""
+    targets = set(spec.id_refs.values())
+    targets |= {e for _, kinds in spec.poly_refs.values() for e in kinds.values()}
+    targets |= {e for kinds in spec.token_refs.values() for e in kinds.values()}
+    return targets | {e for keys in spec.json_refs.values() for e in keys.values()}
 
 
 def check_plan(specs, dst_conn=None) -> None:
@@ -437,10 +362,7 @@ def check_plan(specs, dst_conn=None) -> None:
     remapped = {s.dst_table: s.entity for s in specs if s.remap_column}
     problems: list[str] = []
     for i, spec in enumerate(specs):
-        targets = set(spec.id_refs.values())
-        targets |= {e for _, kinds in spec.poly_refs.values() for e in kinds.values()}
-        targets |= {e for kinds in spec.token_refs.values() for e in kinds.values()}
-        targets |= {e for keys in spec.json_refs.values() for e in keys.values()}
+        targets = ref_targets(spec)
         for target in sorted(targets):
             if target not in order or order[target] > i:
                 problems.append(f"{spec.entity}: references {target}, which this pass "
@@ -458,4 +380,5 @@ def check_plan(specs, dst_conn=None) -> None:
         raise IdMapError("ETL plan cannot remap ids consistently:\n  - "
                          + "\n  - ".join(problems))
 
-__all__ = ["IdMapError", "IdMaps", "MODES", "ResolveStats", "check_plan", "resolve_rows"]
+__all__ = ["IdMapError", "IdMaps", "MODES", "ResolveStats", "check_plan", "ref_targets",
+           "resolve_rows"]
