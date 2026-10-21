@@ -137,11 +137,12 @@ def test_opening_a_long_thread_returns_its_newest_page(client):
                          "messages", "older_cursor", "has_older"}
     assert body["id"] == conversation_id and body["status"] == "active"
     assert body["scope"] is None
-    # One transcript row — the FE type is ``KbMessage`` (unchanged by the paging).
+    # One transcript row — the FE type is ``KbMessage``. The pin stays EXACT; it grew
+    # by ``next_step`` when that ``done`` field got a column (TD-0426), nothing else.
     assert set(body["messages"][0]) == {
         "id", "role", "content", "citations", "verdict", "tier", "intent",
         "feedback", "feedback_note", "created_at", "scope_id", "scope_label",
-        "standalone_question", "clarify_options",
+        "standalone_question", "clarify_options", "next_step",
     }
 
 

@@ -6,24 +6,32 @@ route carries ``require_permission``.
 =========================================  ==========  ==========================
 ``GET/POST /kb/collections``               kb.admin    collection catalog
 ``POST     /kb/documents``                 kb.admin    multipart upload → ingest
-``GET      /kb/documents``                 kb.admin    list + status + scopes
-``GET      /kb/documents/{id}``            kb.admin    detail
+``GET      /kb/documents``                 kb.admin    list + search + filters
+``GET      /kb/documents/{id}``            kb.admin    detail + processing detail
 ``PATCH    /kb/documents/{id}``            kb.admin    metadata/audience/archive
-``GET      /kb/documents/{id}/source``     kb.read     presigned original (+audience)
 ``GET      /kb/jobs/{id}``                 kb.admin    ingest job status
 ``GET/POST /kb/scopes`` · ``PATCH``        kb.admin    applicability catalog
-``GET      /kb/unanswered``                kb.admin    backlog (R-07)
 =========================================  ==========  ==========================
 
 Source/connector routes (``/kb/sources…``, spec T-15/T-16) live in
-``routes_kb_sources`` and are mounted here as a SUB-ROUTER: one ``kb.admin``
-surface, one registration in ``app.py``.
+``routes_kb_sources``, the OCR review gate (``POST /kb/documents/{id}/ocr-review``,
+spec ``kb-ocr-scanned-pdf`` R-8) in ``routes_kb_ocr``, the chat-shorthand
+dictionary (``/kb/shorthand…``, D-4) in ``routes_kb_shorthand``, the per-document
+reads (``/source``, ``/content``, ``/dependents`` — spec ``kb-feedback-wave``
+R-1/R-5/R-10) in ``routes_kb_doc_detail``, the business-category catalog
+(``/kb/categories``, R-12) in ``routes_kb_categories`` and the QMS-link document
+(``POST /kb/documents/link`` — spec ``kb-quality-wave-2`` R-17) in
+``routes_kb_doc_link``; all six are mounted here as SUB-ROUTERS: one ``kb.admin``
+surface, one registration in ``app.py``. (R-18/R-27's ``/kb/shorthand/import`` and
+``/kb/shorthand/synonyms/mine`` live with the rest of the dictionary in
+``routes_kb_shorthand``.)
 
-``GET /kb/documents/{id}/source`` is the one ``kb.read`` route here: it backs the
-citation link an employee clicks, so it re-checks the document AUDIENCE in the
-handler (R-03 fail-closed) — the retrieval SQL guards chat, but this is a second
-door onto the same bytes and must not trust that the caller legitimately obtained
-the id.
+The unanswered backlog (``GET /kb/unanswered`` + its ``xlsx``/``csv`` export —
+spec ``kb-quality-wave-2`` R-26a) MOVED out of this module into
+``routes_kb_unanswered``, which ``app.py`` registers DIRECTLY rather than as a
+sub-router here. Do not re-mount it below: two registrations of one path put two
+entries in the OpenAPI schema and let a future divergence be resolved silently by
+whichever was registered first.
 """
 from __future__ import annotations
 
@@ -33,16 +41,29 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from . import _kb_db as kbdb
+from . import _kb_docs_db as kbdocs
 from . import _kb_upload as kbup
-from . import routes_kb_ocr, routes_kb_sources
+from . import (
+    routes_kb_categories,
+    routes_kb_doc_detail,
+    routes_kb_doc_link,
+    routes_kb_ocr,
+    routes_kb_shorthand,
+    routes_kb_sources,
+    routes_kb_worklist,
+)
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_admin")
 
 router = APIRouter(tags=["kb-admin"])
 router.include_router(routes_kb_sources.router)
-# POST /kb/documents/{id}/ocr-review (kb-v2-port R-2) — same sub-router pattern.
 router.include_router(routes_kb_ocr.router)
+router.include_router(routes_kb_shorthand.router)
+router.include_router(routes_kb_doc_detail.router)
+router.include_router(routes_kb_categories.router)
+router.include_router(routes_kb_doc_link.router)
+router.include_router(routes_kb_worklist.router)
 
 #: Default audience when the uploader does not declare one. EXPLICIT on purpose:
 #: zero audience rows means "nobody can retrieve it" (fail-closed, R-03), which
@@ -64,6 +85,14 @@ class CollectionBody(BaseModel):
 
 
 class DocumentPatch(BaseModel):
+    """Editable document metadata.
+
+    The ``clear_*`` booleans exist because JSON cannot distinguish "field absent"
+    from "set this to null" through an optional field: without them, emptying the
+    effective window, the category or the external link would be impossible
+    (``None`` means "not supplied" everywhere else in this body).
+    """
+
     title: str | None = Field(default=None, max_length=500)
     effective_from: str | None = None
     effective_to: str | None = None
@@ -71,6 +100,11 @@ class DocumentPatch(BaseModel):
     status: str | None = None
     audience: list[dict] | None = None
     scope_ids: list[int] | None = None
+    allow_download: bool | None = None
+    category_id: int | None = None
+    clear_category: bool = False
+    external_url: str | None = Field(default=None, max_length=2000)
+    clear_external_url: bool = False
 
 
 class ScopeBody(BaseModel):
@@ -101,8 +135,10 @@ async def create_collection(
     body: CollectionBody, p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
     with kbdb.kb_connection() as conn:
-        return kbdb.create_collection(
+        row = kbdb.create_collection(
             conn, tenant_of(p), body.name.strip(), source_type=body.source_type)
+    kbdocs.audit_admin_write(tenant_of(p), p.username, "kb.collection.create", dict(row))
+    return row
 
 
 # ── documents ────────────────────────────────────────────────────────────────
@@ -120,6 +156,7 @@ async def upload_document(
     audience: str = Form(""),
     owner_contact: str = Form(""),
     supersedes_id: str = Form(""),
+    category_id: str = Form(""),
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
     """Upload an original + metadata, then dispatch the ingest job (R-01, R-17).
@@ -128,9 +165,18 @@ async def upload_document(
     ``ready`` (ADR-0054 §1), and failing here is far better than failing deep
     inside the activity after a multi-megabyte upload.
 
-    Returns ``{document_id: null, job_id, status: "processing"}`` — the
+    Returns ``{document_id: null, job_id, status: "processing", category_id}`` — the
     ``kb_document`` row is created INSIDE the activity, so poll ``GET
     /kb/jobs/{job_id}`` for the id and the terminal status.
+
+    ``category_id`` (R-12) is VALIDATED here — a category belonging to another
+    tenant, or archived, is rejected with 422 before the file is processed — and
+    echoed back, but the row it belongs on does not exist yet, so the caller applies
+    it with ``PATCH /kb/documents/{id}`` once the job reports ``document_id``. That
+    two-step is deliberate and documented rather than hidden: writing it at creation
+    time means plumbing the field through the ingest activity and the ingestor, which
+    is outside this task's file boundary (see the stage handoff — carrying it in the
+    payload while nothing applied it would be a silently dropped field).
     """
     from services.runtime.knowledge.doc_ingest import normalize_audience, normalize_scope_ids
 
@@ -150,6 +196,7 @@ async def upload_document(
             kbdb.parse_json_field(audience, "audience", default=None) or DEFAULT_AUDIENCE)
     except ValueError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
+    wanted_category = int(category_id) if (category_id or "").strip().isdigit() else None
     eff_from = kbdb.as_date(effective_from, "effective_from")
     eff_to = kbdb.as_date(effective_to, "effective_to")
     if eff_from and eff_to and eff_to < eff_from:
@@ -167,6 +214,11 @@ async def upload_document(
                       or original.rsplit(".", 1)[0].strip()[:500] or filename)
     with kbdb.kb_connection() as conn:
         kbdb.assert_scopes_visible(conn, tenant_id, wanted_scopes)
+        try:
+            kbdb.assert_category_assignable(conn, tenant_id, wanted_category)
+        except ValueError as exc:
+            raise HTTPException(422, {
+                "error": "VALIDATION_ERROR", "fields": {"category_id": str(exc)}})
         await kbup.store_object(object_key, data)
         kbdb.create_ingest_job(
             conn, tenant_id, job_id, object_key=object_key, filename=filename,
@@ -186,27 +238,59 @@ async def upload_document(
     client = await _get_temporal_client()
     await kbup.start_ingest_workflow(client, job_id, payload)
     logger.info("kb upload accepted tenant=%s job=%s key=%s", tenant_id, job_id, object_key)
-    return {"document_id": None, "job_id": job_id, "status": "processing"}
+    return {"document_id": None, "job_id": job_id, "status": "processing",
+            "category_id": wanted_category}
 
 
 @router.get("/kb/documents")
 async def list_documents(
-    status: str | None = None, limit: int = kbdb.LIST_LIMIT,
+    status: str | None = None, q: str | None = None, scope_id: int | None = None,
+    category_id: int | None = None, effective: str | None = None,
+    limit: int = kbdb.LIST_LIMIT, offset: int = 0,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
-    with kbdb.kb_connection() as conn:
-        return {"documents": kbdb.list_documents(
-            conn, tenant_of(p), status=status, limit=limit)}
+    """The document store: search + filters + bounded pages (R-7, R-10, #6/#13).
+
+    ``q`` matches an exact ID (digits), the ``doc_code`` or the title,
+    diacritic-insensitively through ``kb_unaccent`` — the same folding the retrieval
+    lexical leg uses, so "quyet dinh" finds "Quyết định" here exactly as it does in
+    chat. ``effective`` is ``current|expired|future`` against ``CURRENT_DATE``.
+
+    ``total`` is the count under the SAME filters, so the screen can page through a
+    filtered result instead of guessing whether a short page was the last one.
+    """
+    tenant_id = tenant_of(p)
+    filters = {"status": status, "q": q, "scope_id": scope_id,
+               "category_id": category_id, "effective": effective}
+    try:
+        with kbdb.kb_connection() as conn:
+            rows = kbdb.list_documents(conn, tenant_id, limit=limit, offset=offset,
+                                       **filters)
+            total = kbdb.count_documents(conn, tenant_id, **filters)
+    except ValueError as exc:
+        raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
+    return {"documents": rows, "count": len(rows), "total": total,
+            "limit": kbdb.clamp_limit(limit), "offset": max(0, int(offset or 0))}
 
 
 @router.get("/kb/documents/{document_id}")
 async def get_document(
     document_id: int, p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
+    """Document detail + what ingest produced for it (R-10, #6).
+
+    ``processing`` carries the raw counts (chunks, sections, provenance, FAQ
+    generated/approved) with NO verdict attached: ``status`` alone cannot tell a
+    ``ready`` document with zero chunks (an empty parse) from a healthy one, and the
+    screen decides what to call "một phần" so that wording can change without a
+    backend release.
+    """
+    tenant_id = tenant_of(p)
     with kbdb.kb_connection() as conn:
-        row = kbdb.get_document(conn, tenant_of(p), document_id)
-    if row is None:
-        raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
+        row = kbdb.get_document(conn, tenant_id, document_id)
+        if row is None:
+            raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
+        row["processing"] = kbdb.processing_detail(conn, tenant_id, document_id)
     return row
 
 
@@ -215,56 +299,36 @@ async def patch_document(
     document_id: int, body: DocumentPatch,
     p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
-    """Metadata / effective window / audience / applicability / archive (R-02)."""
+    """Metadata / effective window / audience / applicability / archive (R-02).
+
+    Also the download flag, the business category and the external link (R-5, R-12,
+    AD-2). Archiving or closing the effective window RETRACTS the FAQ/facts derived
+    from the document (R-2, #14) in the same transaction; the response reports
+    ``retracted_faq_ids`` so the admin is told what the edit took out of service
+    rather than discovering it later on the FAQ screen.
+    """
     tenant_id = tenant_of(p)
     try:
         with kbdb.kb_connection() as conn:
-            ok = kbdb.update_document(
+            result = kbdb.update_document(
                 conn, tenant_id, document_id,
                 title=body.title,
                 effective_from=kbdb.as_date(body.effective_from, "effective_from"),
                 effective_to=kbdb.as_date(body.effective_to, "effective_to"),
                 clear_effective_to=body.clear_effective_to,
                 status=body.status, audience=body.audience, scope_ids=body.scope_ids,
+                allow_download=body.allow_download, category_id=body.category_id,
+                clear_category=body.clear_category, external_url=body.external_url,
+                clear_external_url=body.clear_external_url, actor=p.username,
             )
-            if not ok:
+            if result is None:
                 raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
-            return kbdb.get_document(conn, tenant_id, document_id) or {}
+            row = kbdb.get_document(conn, tenant_id, document_id) or {}
+        kbdocs.audit_admin_write(tenant_id, p.username, "kb.document.patch", {
+            "document_id": document_id, "fields": sorted(body.model_fields_set), **result})
+        return {**row, **result}
     except ValueError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
-
-
-@router.get("/kb/documents/{document_id}/source")
-async def document_source(
-    document_id: int, p: Principal = Depends(require_permission("kb.read")),
-) -> dict:
-    """Short-lived presigned URL for the original (citation link).
-
-    Audience is re-checked here (R-03): a presigned URL is a bearer capability,
-    so issuing one IS the authorisation decision. A caller outside the audience
-    gets 404 — not 403 — so the endpoint cannot be used to probe which documents
-    exist.
-    """
-    from services.runtime.knowledge.object_keys import ObjectKeyError, validate_kb_object_key
-
-    tenant_id = tenant_of(p)
-    with kbdb.kb_connection() as conn:
-        row = kbdb.get_document(conn, tenant_id, document_id)
-    if row is None or not row.get("object_key"):
-        raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
-    if not kbdb.document_audience_allows(row, p.groups, p.roles):
-        logger.info("kb source denied by audience: doc=%s user=%s", document_id, p.username)
-        raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
-    try:
-        key = validate_kb_object_key(row["object_key"], tenant_id)
-    except ObjectKeyError as exc:
-        logger.error("kb document %s has a non-tenant object key: %s", document_id, exc)
-        raise HTTPException(404, {"error": "DOCUMENT_NOT_FOUND"})
-    return {
-        "document_id": document_id, "url": kbup.presign_source_url(key),
-        "expires_in": kbup.SOURCE_URL_TTL_SECONDS,
-        "mime_type": row.get("mime_type"), "title": row.get("title"),
-    }
 
 
 @router.get("/kb/jobs/{job_id}")
@@ -305,10 +369,12 @@ async def create_scope(
     body: ScopeBody, p: Principal = Depends(require_permission("kb.admin")),
 ) -> dict:
     with kbdb.kb_connection() as conn:
-        return kbdb.create_scope(
+        row = kbdb.create_scope(
             conn, tenant_of(p), label=body.label.strip(),
             business_unit=(body.business_unit or "").strip() or None,
             aliases=body.aliases, source_department_codes=body.source_department_codes)
+    kbdocs.audit_admin_write(tenant_of(p), p.username, "kb.scope.write", dict(row))
+    return row
 
 
 @router.patch("/kb/scopes/{scope_id}")
@@ -323,20 +389,9 @@ async def patch_scope(
             source_department_codes=body.source_department_codes, status=body.status)
         if not ok:
             raise HTTPException(404, {"error": "SCOPE_NOT_FOUND"})
-        return kbdb.get_scope(conn, tenant_id, scope_id) or {}
-
-
-@router.get("/kb/unanswered")
-async def list_unanswered(
-    limit: int = kbdb.LIST_LIMIT, include_resolved: bool = False,
-    p: Principal = Depends(require_permission("kb.admin")),
-) -> dict:
-    """Backlog of refused questions — the "add a document" worklist (R-07)."""
-    from services.runtime.ai import kb_answer_store as store
-
-    with kbdb.kb_connection() as conn:
-        return {"unanswered": store.list_unanswered(
-            conn, tenant_of(p), limit=limit, include_resolved=include_resolved)}
+        row = kbdb.get_scope(conn, tenant_id, scope_id) or {}
+    kbdocs.audit_admin_write(tenant_id, p.username, "kb.scope.write", dict(row))
+    return row
 
 
 __all__ = ["DEFAULT_AUDIENCE", "router"]

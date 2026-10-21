@@ -116,4 +116,36 @@ def journal(
     )
 
 
-__all__ = ["DOC_LIFECYCLE_GATE", "DOC_LIFECYCLE_VERBS", "SUBJECT_KIND", "journal"]
+def journal_admin_patch(
+    conn: Any, tenant_id: str, document_id: int, *, before: dict[str, Any],
+    status: str | None, category_id: int | None, clear_category: bool, actor: str,
+) -> list[str]:
+    """Journal what an admin ``PATCH /kb/documents/{id}`` changed; return the verbs.
+
+    The PATCH is the only admin write that can archive, restore or recategorize a
+    document without going through :mod:`source_store`, so before kb-v2-port T-14 it
+    changed the lifecycle with ZERO ``kb_gate_log`` rows (v2 gap). Only a REAL change
+    is journaled: re-sending the current status or category writes nothing, so a
+    double-click cannot inflate the journal. ``before`` is the row read before the
+    UPDATE. Caller owns the transaction.
+    """
+    verbs: list[str] = []
+    old_status = str(before.get("status") or "")
+    if status is not None and status != old_status:
+        if status == "archived":
+            verbs.append("archived")
+        elif old_status == "archived":
+            verbs.append("restored")
+    old_category = before.get("category_id")
+    new_category = None if clear_category else category_id
+    if (clear_category or category_id is not None) and new_category != old_category:
+        verbs.append("recategorized")
+    for verb in verbs:
+        journal(conn, tenant_id, verb=verb, document_id=int(document_id), actor=actor)
+    return verbs
+
+
+__all__ = [
+    "DOC_LIFECYCLE_GATE", "DOC_LIFECYCLE_VERBS", "SUBJECT_KIND", "journal",
+    "journal_admin_patch",
+]

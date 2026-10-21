@@ -195,6 +195,33 @@ def seed_registries(store) -> None:
     except Exception as exc:  # noqa: BLE001 — boot must survive a bad demo pack
         logger.warning("demo pack seeding failed (non-fatal): %s", exc)
 
+    run_kb_governance_checks(store)
+
+
+def run_kb_governance_checks(store) -> None:
+    """KB governance invariants at boot (spec kb-v2-port R-11 / R-12, v2 port).
+
+    ``faq_unservable.startup_check`` retracts published FAQ whose source is no longer
+    live and publishes ``agentos_kb_faq_published_unservable``;
+    ``approval_consistency.startup_check`` is READ-ONLY and publishes the approval-stage
+    gauges (it never repairs — which half of an RBAC/chain disagreement is wrong is a
+    governance decision). Both swallow their own errors, and this wrapper catches the
+    rest, so a locked/unreachable KB never blocks boot. ``store._conn()`` is the pooled
+    door (``app`` is mid-import here, so ``_kb_db.kb_connection`` would be circular).
+    """
+    try:
+        from ..runtime.knowledge.approval_consistency import (
+            startup_check as _approval_invariant_check,
+        )
+        from ..runtime.knowledge.faq_unservable import startup_check as _faq_drift_check
+
+        with store._conn() as _conn:  # noqa: SLF001 — the canonical pooled door
+            _faq_drift_check(_conn)
+        with store._conn() as _conn:  # noqa: SLF001
+            _approval_invariant_check(_conn)
+    except Exception as exc:  # noqa: BLE001 — an invariant report must never block boot
+        logger.warning("kb governance invariant check skipped (non-fatal): %s", exc)
+
 
 async def signal_reconciler_loop() -> None:
     """Re-deliver terminal approvals whose durable ``approve`` signal FAILED
@@ -301,6 +328,7 @@ def include_v3_routers(app: Any) -> None:
         routes_intent,
         routes_issues,
         routes_kb_chat_intent,
+        routes_kb_unanswered,
         routes_service_grants,
         routes_skills,
         routes_skills_lifecycle,
@@ -325,6 +353,9 @@ def include_v3_routers(app: Any) -> None:
     # tax-reconciliation-onboarding R-1: Portal Tím's "Đồng ý" on a run confirm
     # card — the SAME confirm/plan_hash door as /chat, answered as JSON.
     app.include_router(routes_kb_chat_intent.router)
+    # kb-v2-port T-14 / R-17: unanswered backlog + xlsx/csv export. Registered ONCE,
+    # here — NOT as a routes_kb_admin sub-router (test_kb_unanswered_export pins it).
+    app.include_router(routes_kb_unanswered.router)
     # v3-teach-byot: worker roster (O-3/O-4), service-identity grants (O-6),
     # teach activation with an owning worker (O-1). v3-device-execution: devices.
     app.include_router(routes_worker_members.router)

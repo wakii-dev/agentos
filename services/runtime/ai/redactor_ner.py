@@ -1,0 +1,235 @@
+"""Presidio NER layer of the redactor (defense-in-depth on top of the regex layer).
+
+Extracted from ``redactor.py`` to keep files under 500 LOC — the same reason, and the
+same shape, as ``redactor_hr.py``. It is also the right home for the layer's
+**availability contract**, which is what T-12 changes.
+
+§4 FAIL-CLOSED (spec ``kb-harness-wave-3`` OQ-T2-3). Before T-12 this layer degraded
+**silently**: ``presidio-analyzer`` missing ⇒ log a warning and return the text
+**UNCHANGED**, so one of the two PII defences vanished with nothing but a log line to
+say so. A security layer may not disappear quietly.
+
+The fix is NOT "make the model/regex better" — it is to make the missing layer
+*observable and resolvable* at the boundary:
+
+* a redaction run that **declares** the NER layer AND is marked ``required``
+  (``RedactionPolicy.ner_required`` — set on the END-USER conversational turn by
+  :func:`services.runtime.ai.redactor.conversational_policy`) raises
+  :class:`NerUnavailableError` instead of passing un-NER'd text to the model;
+* every other caller (batch pipelines, ingest, finance/HR features, the audit-log
+  policy that has NER switched off) keeps **today's** behaviour exactly — the
+  ``required`` default is ``False``, so nothing silently changes posture.
+
+That is "degrade to resolvable": the end-user turn fails loud with a message naming
+the missing dependency (install ``presidio-analyzer`` + the spaCy model into the
+image), rather than leaking a name into the prompt.
+
+``reset_state()`` exists because the availability verdict is LATCHED per process (an
+ImportError will not fix itself); a test that simulates the missing layer must be able
+to put the module back.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import replace
+from typing import TYPE_CHECKING, Any
+
+from ._vn_lexicon import VN_SURNAMES, looks_vietnamese
+
+if TYPE_CHECKING:  # runtime helpers are imported lazily: ``redactor`` re-exports this
+    from .redactor import RedactionPolicy, TokenMap  # module, so either may load first
+
+logger = logging.getLogger(__name__)
+
+#: ``(domain, feature)`` of the redaction policies served to an END-USER
+#: conversational surface. ``gateway._CAPTURE_POLICY`` is the single policy behind
+#: both surfaces registered in ``services.runtime.ai.guard.CONVERSATIONAL_SURFACES``
+#: (``kb_chat`` → ``kb_answer``, ``teams_chat`` → ``chat_worker``/``chat_worker_guard``).
+#: Spelled ONCE so :func:`conversational_policy` has one list to consult.
+CONVERSATIONAL_SURFACE_POLICIES: frozenset[tuple[str, str]] = frozenset({
+    ("finance", "p2_capture_spec_gen"),
+})
+
+
+def conversational_policy(policy: RedactionPolicy) -> RedactionPolicy:
+    """``policy`` with the NER layer made MANDATORY for an END-USER chat turn.
+
+    Deliberately NARROW — it only flips a policy that BOTH declares the NER layer (so
+    the audit-log policy, NER off, is untouched) AND is one of
+    :data:`CONVERSATIONAL_SURFACE_POLICIES`. The two *internal* pipelines that share
+    the very same policy object via ``gateway.capture_spec_policy()`` without going
+    through a chat turn (``kb_faq_paraphrase``, ``kb_synonym_mining`` — both
+    re-redacting text already redacted at ingest) call ``Redactor.redact`` directly
+    and are therefore unaffected, as is the golden-eval judge. An admin can still
+    require NER anywhere as DATA (``extra.ner_required``); this only supplies the
+    in-code default for the end-user surfaces.
+    """
+    if policy.ner_required or not policy.use_presidio_ner:
+        return policy
+    if (policy.domain, policy.feature) not in CONVERSATIONAL_SURFACE_POLICIES:
+        return policy
+    return replace(policy, ner_required=True)
+
+
+class NerUnavailableError(RuntimeError):
+    """The NER layer was REQUIRED for this redaction run but is unavailable.
+
+    Fail-loud instead of silently shipping text that only passed the regex layer.
+    Carries ``reason`` so the operator sees *what* is missing without reading logs."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(
+            "Lớp NER (presidio) được yêu cầu cho lượt redact này nhưng không dùng được: "
+            f"{reason}. Từ chối gửi văn bản chưa qua NER tới mô hình (§4 fail-closed). "
+            "Cần cài 'presidio-analyzer' + model spaCy 'en_core_web_sm' vào image."
+        )
+
+
+# ---------------------------------------------------------------------------
+# Latched availability state (an ImportError does not heal mid-process)
+# ---------------------------------------------------------------------------
+_analyzer: Any = None
+_disabled = False
+_disabled_reason = ""
+
+#: Surname set + language gate live in ``_vn_lexicon`` (TD-0284 / TD-0439): one list,
+#: shared with the golden sanitiser, and a language gate that also catches Vietnamese
+#: typed without diacritics.
+_VN_SURNAMES = VN_SURNAMES
+_looks_vietnamese = looks_vietnamese
+
+
+def _starts_with_vn_surname(name: str) -> bool:
+    words = (name or "").split()
+    # A Vietnamese full name is Title Case word by word ("Tăng Văn Bình"); a policy
+    # phrase is not ("Tặng thưởng") — needed because some surnames fold onto
+    # ordinary words (tăng/tặng → "tang").
+    if len(words) < 2 or not all(w[:1].isupper() for w in words):
+        return False
+    from .redactor import _fold_ascii
+
+    return _fold_ascii(words[0]) in _VN_SURNAMES
+
+
+def reset_state() -> None:
+    """Testing only: forget the latched availability verdict + cached engine."""
+    global _analyzer, _disabled, _disabled_reason
+    _analyzer = None
+    _disabled = False
+    _disabled_reason = ""
+
+
+def unavailable_reason() -> str:
+    """Why the layer is unavailable, or ``""`` when it has not been ruled out."""
+    return _disabled_reason
+
+
+def _mark_unavailable(reason: str) -> None:
+    global _disabled, _disabled_reason
+    _disabled = True
+    _disabled_reason = reason
+
+
+def _engine() -> Any:
+    """The cached Presidio ``AnalyzerEngine``, or ``None`` when unavailable.
+
+    Latches the verdict: a missing package or an un-buildable spaCy pipeline will not
+    become available later in the same process, so we pay the probe once. ``SystemExit``
+    is caught too — a missing spaCy model exits rather than raising."""
+    global _analyzer
+    if _analyzer is not None:
+        return _analyzer
+    try:
+        from presidio_analyzer import AnalyzerEngine  # type: ignore[import-untyped]
+        from presidio_analyzer.nlp_engine import NlpEngineProvider  # type: ignore[import-untyped]
+    except ImportError as exc:
+        _mark_unavailable(f"presidio-analyzer chưa được cài ({exc})")
+        logger.warning("presidio-analyzer not installed. NER defense-in-depth layer is OFF.")
+        return None
+    try:
+        provider = NlpEngineProvider(nlp_configuration={
+            "nlp_engine_name": "spacy",
+            "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
+        })
+        _analyzer = AnalyzerEngine(nlp_engine=provider.create_engine())
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - probe once, report the reason
+        _mark_unavailable(f"không dựng được engine presidio: {exc}")
+        logger.warning("Presidio engine build failed (NER layer OFF): %s", exc)
+        return None
+    return _analyzer
+
+
+def run_ner(
+    text: str, token_map: TokenMap, *, required: bool = False, gazetteer: Any = None,
+) -> str:
+    """Mask PERSON / PHONE / EMAIL / CREDIT_CARD spans Presidio finds in ``text``.
+
+    ``required=True`` ⇒ an unavailable layer RAISES :class:`NerUnavailableError`
+    instead of returning ``text`` untouched (§4 fail-closed; the end-user
+    conversational turn). ``required=False`` keeps the pre-T-12 behaviour byte for
+    byte: warn once, return the text the regex layer produced.
+
+    ``gazetteer`` is the tenant's administrative-unit allowlist (R-4). It is consulted
+    HERE as well as in the regex layer, otherwise the English NER would re-mask a place
+    name the regex layer deliberately spared.
+    """
+    if _disabled:
+        if required:
+            raise NerUnavailableError(_disabled_reason or "lớp NER đã bị vô hiệu hoá")
+        return text
+
+    analyzer = _engine()
+    if analyzer is None:
+        if required:
+            raise NerUnavailableError(_disabled_reason or "lớp NER không dùng được")
+        return text
+
+    from .redactor import _TOKEN_PATTERN, _is_place_or_religion
+
+    try:
+        results = analyzer.analyze(
+            text=text, language="en",
+            entities=["PERSON", "PHONE_NUMBER", "EMAIL_ADDRESS", "CREDIT_CARD"],
+        )
+        results.sort(key=lambda r: r.start, reverse=True)
+        vietnamese = _looks_vietnamese(text)
+        for r in results:
+            original = text[r.start:r.end]
+            if _TOKEN_PATTERN.match(original):
+                continue
+            if r.entity_type == "PERSON" and _is_place_or_religion(original):
+                # T-10: a place/faith span ("Hoàng Sa" starts with surname "Hoàng")
+                # is not a person — never mask it.
+                continue
+            if (r.entity_type == "PERSON" and gazetteer is not None
+                    and gazetteer.allows(original)):
+                # R-4: this tenant's gazetteer says the span is an administrative
+                # unit, not a person — keep the lookup key in the clear.
+                continue
+            if (r.entity_type == "PERSON" and vietnamese
+                    and not _starts_with_vn_surname(original)):
+                # The NER model is ENGLISH (en_core_web_sm): on Vietnamese text it
+                # tags capitalised policy terms ("Tặng thưởng", "Công đoàn") as
+                # PERSON. Vietnamese names are covered by the regex layer above; here
+                # a PERSON hit must at least start with a Vietnamese family name.
+                continue
+            cat = "NAME" if r.entity_type == "PERSON" else r.entity_type
+            token = token_map.get_or_create(cat, original)
+            text = text[:r.start] + token + text[r.end:]
+    except (Exception, SystemExit) as e:
+        _mark_unavailable(f"presidio NER lỗi khi chạy: {e}")
+        if required:
+            # The run may have replaced SOME spans before failing: returning that
+            # half-redacted text would be silently-wrong. Fail loud instead.
+            raise NerUnavailableError(_disabled_reason) from e
+        logger.warning("Presidio NER failed (non-fatal, disabling): %s", e)
+
+    return text
+
+
+__all__ = [
+    "CONVERSATIONAL_SURFACE_POLICIES", "NerUnavailableError", "conversational_policy",
+    "reset_state", "run_ner", "unavailable_reason",
+]

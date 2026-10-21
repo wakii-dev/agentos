@@ -6,7 +6,7 @@ carries ``require_permission`` — auth is deny-by-default.
 
 ====================================================  ==========  ===============
 ``POST   /kb/chat``                                   kb.read     SSE answer turn
-``GET    /kb/conversations``                          kb.read     own list (paged)
+``GET    /kb/conversations``                          kb.read     own list (paged, ?q=)
 ``GET    /kb/conversations/{id}``                     kb.read     own transcript (paged)
 ``POST   /kb/messages/{id}/feedback``                 kb.read     👍/👎 + reason
 ``GET    /kb/scopes/mine``                            kb.read     choosable scopes
@@ -22,11 +22,10 @@ filtered on the way out.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import uuid
 from collections.abc import AsyncIterator, Iterator
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -34,6 +33,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import admission
+from ._kb_chat_sse import _STREAM_END, _event_stream, _sse_frame  # noqa: F401 (re-export)
 from ._kb_chat_contract import (
     DONE_FIELDS, conversation_detail, cursor_errors, done_payload,
     forbid_offset_params, own_conversation,
@@ -48,9 +48,6 @@ from services.runtime.knowledge import metrics as kb_metrics
 logger = logging.getLogger("agentos.api.routes_kb_chat")
 
 router = APIRouter(tags=["kb-chat"])
-
-#: End-of-iteration marker for driving the sync generator via asyncio.to_thread.
-_STREAM_END = object()
 
 MAX_QUESTION_CHARS = 2000
 
@@ -77,88 +74,15 @@ class ChatBody(BaseModel):
 
 class FeedbackBody(BaseModel):
     value: int = Field(..., description="1 = 👍, -1 = 👎")
+    #: R-9 quick reason, MANDATORY on 👎 (checked in the handler, which knows the
+    #: ``value``): a 👎 with no reason is unactionable on the review screen.
+    #: Vocabulary = the DB CHECK's (``kb_feedback_store.FEEDBACK_REASONS``).
+    reason: Literal["wrong_info", "missing_info", "irrelevant",
+                    "hard_to_understand", "other"] | None = None
     note: str | None = Field(default=None, max_length=1000)
 
 
-def _sse_frame(event: str, data: dict[str, Any]) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
-
-
 # ── POST /kb/chat ────────────────────────────────────────────────────────────
-
-
-async def _event_stream(
-    events: Iterator[dict[str, Any]], request: Request, *, turn_id: str,
-    timer: "kb_metrics.KbTurnTimer | None" = None,
-) -> AsyncIterator[str]:
-    """Bridge the sync cascade generator onto the async SSE response.
-
-    A client disconnect stops the drive loop; the generator is always closed. A
-    mid-stream exception becomes the contract ``error`` frame instead of a torn
-    response (the user has already seen partial text, so the stream must end with
-    a frame that tells the FE to discard it).
-
-    ``timer`` (a per-turn :class:`~services.runtime.knowledge.metrics.KbTurnTimer`,
-    T-8) observes the R-1 TTFT (first user-visible frame) + R-2 full-turn latency
-    per tenant, and the R-4 transport-error count. It records nothing itself until
-    the tier is known at ``done`` (first-frame is deferred inside the timer), so a
-    torn stream still counts as an error without a bogus latency sample.
-    """
-    loop = asyncio.get_running_loop()
-    inflight: "asyncio.Future[Any] | None" = None
-    try:
-        while True:
-            if await request.is_disconnected():
-                return
-            try:
-                # Shielded: a client disconnect cancels THIS await, not the worker
-                # step — the sync generator (and its DB connection) is still running
-                # on a thread and must finish before close/park touch it (TD-0320).
-                inflight = loop.run_in_executor(None, next, events, _STREAM_END)
-                event = await asyncio.shield(inflight)
-            except Exception as exc:  # noqa: BLE001 — terminal: never a torn stream
-                logger.error("kb chat %s: stream failed mid-turn: %s", turn_id, exc)
-                if timer is not None:
-                    timer.error("STREAM_FAILED")
-                yield _sse_frame("error", {
-                    "error": "STREAM_FAILED",
-                    "message_vi": "Phiên trả lời bị gián đoạn — vui lòng thử lại.",
-                })
-                return
-            if event is _STREAM_END:
-                return
-            name = str(event.get("event") or "")
-            data = event.get("data") or {}
-            if name == "done":
-                # TTFT is the time to the FIRST visible frame; mark it here too so a
-                # frame-free turn (immediate done) still records a TTFT == turn time.
-                # mark_first_frame is idempotent — an earlier delta already pinned it.
-                if timer is not None:
-                    timer.mark_first_frame()
-                    timer.finish(str(data.get("tier") or "other"))
-                yield _sse_frame("done", done_payload(data))
-                return
-            if name == "error":
-                if timer is not None:
-                    timer.error(str(data.get("error") or "STREAM_FAILED"))
-                yield _sse_frame("error", data)
-                return
-            if timer is not None:
-                timer.mark_first_frame()
-            yield _sse_frame(name or "message", data)
-    finally:
-        # Serialise cleanup AFTER any in-flight step: closing a generator executing
-        # on another thread returned the parking conn while in use → corrupt psycopg
-        # → native crash (perf S2 2026-10-12, TD-0320). anyio-shielded: Starlette
-        # cancels a disconnect via an anyio scope that re-cancels EVERY await, so a
-        # bare asyncio.shield() await raised at once and skipped this cleanup.
-        with anyio.CancelScope(shield=True):
-            if inflight is not None and not inflight.done():
-                await asyncio.wait([inflight])
-            try:
-                await asyncio.to_thread(events.close)
-            except Exception as exc:  # noqa: BLE001 — cleanup must not mask the outcome
-                logger.warning("kb chat %s: generator close failed: %s", turn_id, exc)
 
 
 def _prepare_turn(
@@ -272,25 +196,26 @@ async def kb_chat(
 
 @router.get("/kb/conversations")
 async def list_conversations(
-    request: Request, limit: int = 50, cursor: str | None = None,
+    request: Request, limit: int = 50, cursor: str | None = None, q: str | None = None,
     p: Principal = Depends(require_permission("kb.read")),
 ) -> dict:
     """One PAGE of the caller's OWN conversations, newest first (R-09).
 
     Cursor pagination per ``docs/conventions/api-contract.md`` §3:
-    ``?cursor=<opaque>&limit=<default 50, max 200>`` → ``{conversations,
-    next_cursor, has_more}``. ``limit`` is CLAMPED (not rejected) like every other
-    KB list; a cursor the server did not mint is a client bug and fails loud with
-    400 instead of silently restarting at page 1, and so does an attempt to page
-    by ``?offset=``/``?page=`` (§3 reserves those names).
+    ``?cursor=<opaque>&limit=<default 50, max 200>`` → ``{conversations, next_cursor,
+    has_more}``. ``limit`` is CLAMPED (not rejected); a cursor the server did not mint
+    fails loud with 400 (never a silent page 1), and so does ``?offset=``/``?page=``.
+
+    ``?q=`` (R-28) narrows to the caller's own threads whose title or own question
+    text contains the needle, diacritic-insensitively — a WHERE-clause filter, so
+    this envelope and the owner scoping are untouched (predicate + rationale:
+    ``kb_conversation_page._SEARCH_SQL``).
     """
-    from services.runtime.ai import kb_answer_store as store
+    from services.runtime.ai.kb_conversation_page import list_page
 
     forbid_offset_params(request)
-    tenant_id = tenant_of(p)
     with cursor_errors(), kb_connection() as conn:
-        return store.list_conversations(
-            conn, tenant_id, p.username, limit=limit, cursor=cursor)
+        return list_page(conn, tenant_of(p), p.username, limit=limit, cursor=cursor, q=q)
 
 
 @router.get("/kb/conversations/{conversation_id}")
@@ -329,12 +254,23 @@ async def message_feedback(
     message_id: str, body: FeedbackBody,
     p: Principal = Depends(require_permission("kb.read")),
 ) -> dict:
-    """👍/👎 (+ reason) on an assistant message in the caller's own conversation."""
+    """👍/👎 (+ reason) on an assistant message in the caller's own conversation.
+
+    A 👎 REQUIRES ``reason`` (R-9) — the review screen groups by it. The enum is
+    the body model's job, so the only check here is "a 👎 carried one"; the DB
+    independently refuses a reason with no vote (``kb_message_feedback_reason_chk``).
+    """
     from services.runtime.ai import kb_answer_store as store
+    from services.runtime.ai import kb_feedback_store as feedback_store
 
     if body.value not in (1, -1):
         raise HTTPException(422, {"error": "VALIDATION_ERROR",
                                   "fields": {"value": "chỉ nhận 1 hoặc -1"}})
+    if body.value == -1 and not body.reason:
+        raise HTTPException(422, {
+            "error": "VALIDATION_ERROR",
+            "fields": {"reason": "bắt buộc khi đánh giá không hữu ích"},
+            "message_vi": "Hãy chọn lý do để bộ phận quản trị biết cần sửa gì."})
     tenant_id = tenant_of(p)
     with kb_connection() as conn:
         message = store.get_message(conn, tenant_id, message_id)
@@ -343,8 +279,8 @@ async def message_feedback(
         if message.get("role") != "assistant":
             raise HTTPException(422, {"error": "VALIDATION_ERROR",
                                       "detail": "chỉ đánh giá được câu trả lời"})
-        store.set_feedback(conn, tenant_id, message_id,
-                           value=body.value, note=body.note or "")
+        feedback_store.set_feedback(conn, tenant_id, message_id, value=body.value,
+                                    note=body.note or "", reason=body.reason)
         # A T1 answer is a published FAQ: its 👍/👎 also feeds the auto-retract
         # rule (≥3 👎 / 30 ngày ⇒ gỡ khỏi T1, R-25). Not a T1 answer ⇒ no-op.
         from services.runtime.knowledge import faq_lifecycle
@@ -357,7 +293,7 @@ async def message_feedback(
             retracted = bool(outcome.get("retracted"))
             conn.commit()
     return {"ok": True, "message_id": message_id, "value": body.value,
-            "faq_retracted": retracted}
+            "reason": body.reason, "faq_retracted": retracted}
 
 
 @router.get("/kb/scopes/mine")

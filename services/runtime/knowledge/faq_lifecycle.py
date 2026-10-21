@@ -26,9 +26,46 @@ import logging
 from typing import Any
 
 from . import faq_gate as gate, faq_store
+from .faq_delete import DeleteNotPermitted, delete_faq  # R-32, §6.2 split; re-exported  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
+# ── R-1: the FAQ ↔ document lifecycle invariant ──────────────────────────────
+#
+# **Published FAQ ⇒ its source document is live.** The serving predicate
+# (``ai/kb_faq_sql.FAQ_SQL``) joins ``kb_document`` and requires ``d.status =
+# 'ready'`` plus an open effective window, so an FAQ left reading ``published``
+# behind a document that left service is not "slightly stale" — it is INVISIBLE
+# while still claiming to be live in every admin screen and count. The KB then
+# answers "chưa tìm thấy văn bản" to a question it holds an HR-approved answer
+# for: silent loss at a lifecycle boundary (rules §0 invariant 4).
+#
+# That is not hypothetical. On CI, three documents were archived on 2026-10-15 by
+# ``source_store.archive_document`` (the connector-sync deletion path), which
+# flipped the status and evicted the answer cache but did NOT retract the 209 FAQ
+# derived from them. Two days later the golden run scored 0.6813 with 59 of 87
+# wrong turns traceable to exactly those rows (``docs/_handoff/
+# kb-golden-90-diagnosis.md`` §3.1).
+#
+# Enforcement is deliberately BOTH edge- and level-triggered, the controller shape
+# rather than a pile of hooks:
+#
+# * **edge** — every writer that moves ``kb_document.status`` calls
+#   :func:`sync_for_document` in the SAME transaction as its own write, so the
+#   invariant never has an observable gap (R-1 "trong cùng giao dịch");
+# * **level** — :func:`sweep_unservable` reconciles from STATE, not from an event,
+#   so a writer that forgets (or a status changed by hand in SQL, or a path added
+#   next quarter) is corrected at the next boot instead of rotting silently, and
+#   :func:`count_published_unservable` makes the drift a number before it is a
+#   wrong answer.
+#
+# Why Python and not a DB trigger: the rule is not a column flip. One retraction
+# snapshots ``kb_faq_revision``, bumps the revision, journals ``kb_gate_log``
+# (which is also the Prometheus decision counter) and retracts the derived facts;
+# the restore re-runs the publish gate's span verification. Re-spelling that in
+# PL/pgSQL would be a SECOND implementation of the same rule in a second language
+# — precisely the "two writers that can disagree" failure ``supersede_cascade``
+# exists to prevent — so the trigger option was rejected and no migration added.
 
 #: Journal actor for a decision the lifecycle took BY ITSELF (no human, no
 #: feedback). It is what makes the auto-retraction reversible and the human one
@@ -43,6 +80,43 @@ ACTOR_LIFECYCLE = "lifecycle"
 #: voted it wrong), ``conflict`` (two sources disagree), ``source_changed`` (the
 #: text moved — the publish gate re-proposes and re-verifies those, R-24).
 RESTORABLE_REASON = gate.REASON_SOURCE_NOT_LIVE
+
+#: "The source document is not live" has a SQL twin in :mod:`faq_unservable`
+#: (``NOT_LIVE_SQL``) used by the drift count and the sweep. The PYTHON authority is
+#: and stays :func:`faq_gate.verify_source_live` — status plus both ends of the
+#: effective window — which is what :func:`sync_for_document` below asks.
+
+#: Every module that writes ``kb_document.status``, by the ground it writes for.
+#: Pinned by ``services/tests/test_kb_faq_lifecycle_invariant.py``, which AST-walks
+#: each one and fails when it does not call an enforcement door — the same posture
+#: as ``test_guard_surfaces.py``, and the reason a NEW status writer cannot land
+#: without the cascade the way ``archive_document`` did.
+STATUS_WRITER_MODULES: dict[str, str] = {
+    # admin PATCH /kb/documents/{id} — archive, or close the effective window
+    "document_patch": "services.api._kb_db",
+    # connector sync — the external record was deleted (archive) or came back (restore)
+    "source_sync": "services.runtime.knowledge.source_store",
+    # ingest terminal status — ready / incomplete / ocr_review (the content gate)
+    "ingest_terminal": "services.runtime.knowledge.doc_quality",
+    # ingest failure — a live document re-ingested and the run died
+    "ingest_failure": "services.runtime.knowledge.ingest",
+    # Temporal ingest activity — an interrupted run marked failed
+    "ingest_activity": "services.runtime.activities.kb_ingest",
+    # re-ingest CLI — hands a live document back to the pipeline as `processing`
+    "reingest": "services.runtime.knowledge.kb_reingest",
+    # OCR review decision — the ONLY door out of `ocr_review`, in both directions
+    # (`ready` must restore what the ingest terminal status retracted). Registered at
+    # the ROUTE because `doc_ingest` is exactly at its 500-LOC budget (TD-0472).
+    "ocr_review": "services.api.routes_kb_ocr",
+    # supersede (explicit grounds + in-document date) — the pre-existing cascade
+    "supersede": "services.runtime.knowledge.supersede_cascade",
+}
+
+#: The enforcement doors. Two shapes of ONE rule, both landing in
+#: :func:`retract_for_document`: this module's per-document reconcile, and
+#: ``supersede_cascade.retract_derived_for`` (the multi-document retract-only form a
+#: supersede pass needs). A writer satisfies the invariant by calling either.
+ENFORCEMENT_CALLS: tuple[str, ...] = ("sync_for_document", "retract_derived_for")
 
 
 def thresholds() -> tuple[int, int]:
@@ -418,7 +492,8 @@ def restore_for_document(conn: Any, tenant_id: str, document_id: int, *,
 
 
 __all__ = [
-    "ACTOR_LIFECYCLE", "RESTORABLE_REASON", "faq_id_for_message", "maybe_retract_faq",
-    "record_faq_feedback", "restore_for_document", "retract_for_document",
-    "sync_for_document", "thresholds", "unhelpful_in_window",
+    "ACTOR_LIFECYCLE", "ENFORCEMENT_CALLS", "RESTORABLE_REASON",
+    "STATUS_WRITER_MODULES", "DeleteNotPermitted", "delete_faq", "faq_id_for_message",
+    "maybe_retract_faq", "record_faq_feedback", "restore_for_document",
+    "retract_for_document", "sync_for_document", "thresholds", "unhelpful_in_window",
 ]

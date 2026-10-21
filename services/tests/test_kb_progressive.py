@@ -441,3 +441,52 @@ def test_second_answer_in_a_thread_streams_no_opener(pg_conn, monkeypatch):
         if line.strip() in persona.PERSONA_FRAME_LINES
     ]
     assert len(frame_lines) == len(set(frame_lines)), frame_lines
+
+
+# ── R-9: the address pass runs at BOTH display sites, so the preview matches ──
+
+
+def test_streamed_display_is_address_normalised_and_matches_done_reply(
+        pg_conn, monkeypatch, batch_one):
+    """R-9 (B 2026-10-18) on the T2 path: a grounded answer quotes passages that
+    address the employee as "bạn" / "Anh/Chị", so the display text is normalised
+    to :data:`kb_persona.ADDRESS` — at BOTH places display text is produced (each
+    streamed prefix and the final body), which is what keeps the preview
+    byte-identical to the authoritative ``done.reply``.
+
+    Red when either call to ``kb_address`` in ``kb_answer_progressive`` is removed:
+    drop the streamed one and the joined deltas stop matching ``done.reply``; drop
+    the final one and "bạn" reaches ``done.reply`` (and the cached body).
+
+    Only the ADDRESS may move: every figure is asserted to survive, because the
+    voice is never allowed to cost a fact.
+    """
+    chunk = _leave_fixture(pg_conn)
+    _install_guard(monkeypatch, SeqGuard())
+    PieceStreamLLM([
+        f"Bạn được nghỉ 12 ngày phép mỗi năm [c:{chunk}]. ",
+        f"Nhờ anh/chị lưu ý là thử việc chỉ được 6 ngày phép [c:{chunk}]. ",
+        f"Bạn phải báo trước 3 ngày làm việc [c:{chunk}].",
+    ]).install(monkeypatch)
+
+    events = _turn(pg_conn, QUESTION, conversation_id=_conversation(pg_conn))
+    data = _done(events)
+    assert data["verdict"] == kb_answer.VERDICT_ANSWERED
+
+    reply = data["reply"]
+    # The address is Tím's everywhere, in both capitalisations.
+    assert "Anh chị được nghỉ 12 ngày" in reply
+    assert "Nhờ anh chị lưu ý" in reply
+    assert "Anh chị phải báo trước 3 ngày" in reply
+    # ... and the source's address words are gone from what the employee reads.
+    assert "Bạn " not in reply and "anh/chị" not in reply
+    # Facts untouched (R-9's whole licence).
+    for fact in ("12 ngày", "6 ngày", "3 ngày"):
+        assert fact in reply
+    assert "[c:" not in reply
+
+    # The streamed preview concatenates EXACTLY to the authoritative reply — the
+    # property the second display site exists to preserve.
+    assert "".join(_deltas(events)) == reply
+    assert all("Bạn " not in delta and "anh/chị" not in delta
+               for delta in _deltas(events))

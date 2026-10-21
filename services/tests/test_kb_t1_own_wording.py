@@ -1,6 +1,10 @@
 """TD-0342 — when T1 answers from the employee's OWN wording, the "Mình hiểu câu hỏi
 là …" line must not show the rewrite (the FE keeps the ``rewrite`` frame's text unless
 ``done.standalone_question`` replaces it). Stage-level double, no DB, no model.
+
+kb-v2-port T-11: the seams are v2's — T1 looks the FAQ up through
+``kb_faq_grounding.faq_for_turn`` and displays it through ``kb_display.display_reply``;
+the matched FAQ is near-exact here, so it stays the answer (not parked as grounds).
 """
 from __future__ import annotations
 
@@ -11,13 +15,15 @@ from services.runtime.ai import kb_answer_stages as stages
 
 def _run(monkeypatch, *, matched: str, standalone: str) -> SimpleNamespace:
     faq = SimpleNamespace(id=7, answer="12 ngày.", matched_question=matched, scope_ids=[],
-                          owner_contact=None)
-    monkeypatch.setattr(stages.router, "find_faq_for_turn", lambda *a, **k: faq)
+                          owner_contact=None, matched_text=matched, question=matched)
+    monkeypatch.setattr(stages.faq_grounding, "faq_for_turn", lambda *a, **k: faq)
+    monkeypatch.setattr(stages.faq_evidence, "is_near_exact", lambda *a, **k: True)
+    monkeypatch.setattr(stages.closure, "retrieval_scope_ids", lambda *a, **k: [])
     monkeypatch.setattr(stages.scope_mod, "resolve_from_candidates",
                         lambda *a, **k: SimpleNamespace(status="resolved"))
-    monkeypatch.setattr(stages.copy, "faq_reply", lambda answer, **k: answer)
+    monkeypatch.setattr(stages.kb_display, "display_reply", lambda answer, **k: answer)
     monkeypatch.setattr(stages, "prior_assistant_replies", lambda turn: [])
-    monkeypatch.setattr(stages, "citation_from_faq", lambda f: {"faq_id": f.id})
+    monkeypatch.setattr(stages, "citation_from_faq", lambda f, **k: {"faq_id": f.id})
     monkeypatch.setattr(stages, "emit_done", lambda turn, **k: {"event": "done"})
     turn = SimpleNamespace(
         conn=None, tenant_id="t", turn_id="tt", groups=[], roles=[],

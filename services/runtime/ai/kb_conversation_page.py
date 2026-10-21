@@ -5,7 +5,8 @@ sort key differs:
 
 * :func:`list_page` — ``GET /kb/conversations``, the chat sidebar. A long-running
   employee has hundreds of threads (golden runs put >400 on one account), keyset
-  on ``(updated_at DESC, id DESC)``.
+  on ``(updated_at DESC, id DESC)``, optionally narrowed by ``q`` (R-28: title +
+  own question text, diacritic-insensitive).
 * :func:`message_page` — ``GET /kb/conversations/{id}``, one transcript. Keyset on
   ``(created_at DESC, id DESC)``, i.e. the page walks BACKWARDS from the newest
   message, because that is the end a reopened conversation must show (TD-0343:
@@ -73,14 +74,41 @@ _LIST_COLUMNS = (
     "(SELECT count(*) FROM kb_message m WHERE m.conversation_id = c.id) AS message_count"
 )
 
-#: Row shape of one transcript line (the FE type is ``KbMessage``) — the same
-#: columns the transcript has always returned, so the paged read is a window
-#: change, not a shape change.
+#: Row shape of one transcript line (the FE type is ``KbMessage``) — every ``done``
+#: field that has a column, so a reopened turn renders exactly like the live one
+#: (``next_step`` joined the set with TD-0426; the window, not the shape, is what
+#: the keyset read changed).
 _MESSAGE_COLUMNS = (
     "m.id, m.role, m.content, m.citations, m.verdict, m.tier, m.intent, "
     "m.feedback, m.feedback_note, m.created_at, m.scope_id, "
-    "m.standalone_question, m.clarify_options, s.label AS scope_label"
+    "m.standalone_question, m.clarify_options, m.next_step, s.label AS scope_label"
 )
+
+#: ``?q=`` on the sidebar (R-28, triage #18 "tìm lại hội thoại cũ"). Matches the
+#: conversation TITLE or the text of any of its USER turns — the two things an
+#: employee remembers about a thread; the assistant's own wording is deliberately
+#: not matched, so searching "công tác phí" finds the threads where somebody ASKED
+#: about it rather than every thread the bot happened to mention it in.
+#:
+#: Diacritic-insensitive on BOTH sides through ``kb_unaccent`` — the same IMMUTABLE
+#: folding the retrieval lexical leg uses, so "cong tac phi" finds "công tác phí"
+#: here exactly as a chat question would.
+#:
+#: ``strpos(haystack, needle) > 0`` rather than ``LIKE '%' || needle || '%'``
+#: (which is what the document search uses): a needle is RAW USER INPUT, and under
+#: ``LIKE`` a typed ``%`` or ``_`` is a wildcard — searching "tăng lương 100%"
+#: would quietly match every conversation. ``strpos`` has no metacharacters, so no
+#: escaping rule can be forgotten.
+_SEARCH_SQL = """
+    (%(q)s::text IS NULL
+     OR strpos(kb_unaccent(lower(coalesce(c.title, ''))),
+               kb_unaccent(lower(%(q)s::text))) > 0
+     OR EXISTS (SELECT 1 FROM kb_message m
+                 WHERE m.conversation_id = c.id AND m.tenant_id = %(tenant)s
+                   AND m.role = 'user'
+                   AND strpos(kb_unaccent(lower(coalesce(m.content, ''))),
+                              kb_unaccent(lower(%(q)s::text))) > 0))
+"""
 
 
 class InvalidCursor(ValueError):
@@ -118,6 +146,7 @@ def decode_cursor(value: str) -> tuple[datetime, str]:
 
 def list_page(
     conn: Any, tenant_id: str, user_sub: str, *, limit: int, cursor: str | None = None,
+    q: str | None = None,
 ) -> dict[str, Any]:
     """One page of the caller's OWN conversations, newest first (R-09).
 
@@ -125,18 +154,32 @@ def list_page(
     ``limit + 1`` rows are read as a cheap "is there a next page?" probe (no
     second COUNT), the extra row is dropped, and ``next_cursor`` is minted from
     the last row that IS returned — so the next page resumes exactly after it.
+
+    ``q`` (R-28) narrows to the threads whose title or whose own questions contain
+    the needle, diacritic-insensitively (:data:`_SEARCH_SQL`). It is part of the
+    WHERE clause, so it applies IDENTICALLY on every page and the cursor contract
+    is untouched: the cursor stays the sort key only, and the caller re-sends ``q``
+    with it (changing ``q`` mid-walk simply positions into the new filtered set —
+    the same semantics as every other filtered list read in the repo). The owner
+    filter stays in the WHERE clause too, so searching can never reach another
+    employee's thread.
     """
     page = max(1, min(int(limit), MAX_PAGE_LIMIT))
     after = decode_cursor(cursor) if cursor else None
-    keyset = " AND (c.updated_at, c.id) < (%s, %s)" if after else ""
+    keyset = (" AND (c.updated_at, c.id) < (%(after_ts)s, %(after_id)s)"
+              if after else "")
+    needle = (q or "").strip() or None
     with conn.cursor() as cur:
         cur.execute(
             f"SELECT {_LIST_COLUMNS} FROM kb_conversation c "
             "LEFT JOIN kb_scope s ON s.id = c.scope_id "
-            "WHERE c.tenant_id = %s AND c.user_sub = %s AND c.status = 'active'"
+            "WHERE c.tenant_id = %(tenant)s AND c.user_sub = %(user)s "
+            f"  AND c.status = 'active' AND {_SEARCH_SQL}"
             f"{keyset} "
-            "ORDER BY c.updated_at DESC, c.id DESC LIMIT %s",
-            (tenant_id, user_sub, *(after or ()), page + 1),
+            "ORDER BY c.updated_at DESC, c.id DESC LIMIT %(limit)s",
+            {"tenant": tenant_id, "user": user_sub, "q": needle,
+             "after_ts": after[0] if after else None,
+             "after_id": after[1] if after else None, "limit": page + 1},
         )
         rows = [dict(r) for r in cur.fetchall()]
     has_more = len(rows) > page

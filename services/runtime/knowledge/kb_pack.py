@@ -17,19 +17,17 @@ calls the Temporal activities make, in the same order:
                                + ``ready`` (the whole R-01/R-02/R-17 lifecycle)
 ``store_doc_date`` → ``apply_date_supersede``
                              same order as ``activities/kb_ingest`` (R-27)
-``faq_gen.propose_for_sections`` → ``faq_publish.publish_derived``
-                             same gate as ``activities/kb_derive`` (R-24)
+``faq_gen.propose_for_sections`` → ``faq_publish.publish_derived`` (gate, R-24) →
+``approval_seed.release_through_chain`` (the R-12 chain, ``seed:`` approver)
 
 **No model is ever called.** Only sections that already ARE curated Q&A rows
 (``- Câu hỏi:`` / ``- Trả lời:``, recognised by ``faq_gen.qa_row_proposal``) are
 handed to the proposer, so ``propose_for_sections`` finds nothing left to ask an
 LLM about and the published FAQ is byte-identical on every run. Prose articles
-("Điều 4 …") are deliberately NOT proposed: they serve retrieval + citation (T2),
-and inventing a T1 shortcut for them is exactly the kind of model-dependence the
-harness rule forbids. The publish gate still verifies every span verbatim.
+("Điều 4 …") are NOT proposed: they serve retrieval + citation (T2) and a T1
+shortcut for them is model-dependence. The gate still verifies every span verbatim.
 
-Idempotence is the ingest path's own ``content_hash`` check, not a second
-mechanism: a repeated run reports ``duplicate`` and republishes nothing.
+Idempotence = the ingest ``content_hash`` check (a re-run reports ``duplicate``).
 Fail-loud: a pack declares how many FAQ it expects per document
 (``expect_published_faq``); a run that cannot account for them raises instead of
 leaving a knowledge base that answers some questions and silently refuses others.
@@ -365,7 +363,7 @@ def _publish_curated_faq(conn: Any, tenant_id: str, document_id: int, *,
     keep the sections whose hash still matches, propose, gate, commit. The only
     difference is the filter to Q&A rows, which is what removes the model.
     """
-    from . import faq_gen, faq_publish
+    from . import approval_seed, faq_gen, faq_publish
     from .faq_gate import load_document, load_sections
     from .structure import split_sections
 
@@ -382,6 +380,9 @@ def _publish_curated_faq(conn: Any, tenant_id: str, document_id: int, *,
     proposals = faq_gen.propose_for_sections(curated, tenant_id=tenant_id)
     report = faq_publish.publish_derived(conn, tenant_id, document_id, proposals,
                                          actor=actor)
+    conn.commit()  # gated rows persist as candidate even if the release below refuses
+    approval_seed.release_through_chain(conn, tenant_id, document_id, [
+        *report.published_faq_ids, *report.duplicate_faq_ids], actor=actor)
     conn.commit()
     return report
 

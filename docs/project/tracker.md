@@ -166,6 +166,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-21 | **KB v2→v3 S2 xong**: đường trả lời (chặn câu thiếu trích dẫn), FAQ + chuỗi duyệt theo danh mục, từ điển + hỏi lại qua Intent Gateway, API tài liệu/feedback/chưa trả lời/danh mục/worklist. Cổng: 6307 pass, 15 đỏ (2 có sẵn, 13 chờ S3 T-18) | `kb-v2-port-stage-2-done.md` |
 | 2026-10-21 | **KB v2→v3 S1 xong**: truy hồi gộp 3 nguồn + rerank; ingest/OCR/bảng; embedding `openai_compat` + rerank vLLM + reembed; ETL fail-loud + dữ liệu mới + MinIO + verify; golden đã làm sạch (ngoài git). Cổng: 3941 pass, 27 đỏ (2 có sẵn, 25 chờ S2) | `kb-v2-port-stage-1-done.md` |
 | 2026-10-21 | **KB v2→v3 (`kb-v2-port`) S0 xong**: guard thêm fingerprint policy vào khoá cache; 11 migration KB của v2 + `tenants.parent_slug`; 17 khoá cấu hình + 33 metric `agentos_kb_*` + PyMuPDF; Helm card #2 (guard 0.45 · reranker 0.08 · embedding 0.08); tài liệu DevOps; ADR 0074–0082. pytest 691 pass (1 đỏ sẵn trên `ci`, TD-0703) | `kb-v2-port-stage-0-done.md` |
 | 2026-10-21 | **LLM local chuyển sang H100**: overlay kind (api + worker) gọi vLLM H100 công ty cho mọi tier (text `gemma-4-26B-A4B-it`, guard `gemma-4-E4B-it`), bỏ FPT Cloud Marketplace; mở egress `10.206.137.95:8090` (trước đó NetworkPolicy chặn dải 10.0.0.0/8 nên pod timeout). Logprobs tier decision đã kiểm trên H100 | `infra/helm/agentos-{api,worker}/values-local.yaml` |

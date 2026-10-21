@@ -25,6 +25,9 @@ v2 source (read only): `/Users/koi/Documents/workspaces/frt-aix-bo` at `origin/c
 - OQ-9: gate `excl_qa_sheet` at v2 − 1 point. OQ-10: ETL `--retire-missing` approved (soft-delete only).
 - LLM: every tier on the company H100 (no FPT Cloud, no Anthropic).
 
+## PORT PRINCIPLE (B 2026-10-21)
+v2 KB behaviour is already shaped by user feedback, so it is the reference: **port the behaviour as v2 does it, built the v3 way** (v3 architecture, canonical paths, contracts, naming). When v2 and v3 behaviour differ, v2 wins unless a v3 architecture rule forbids it; record those cases. AD-S0-1 (HR roles in `kb.admin` / `kb.faq.edit`) confirmed by B.
+
 ## CONSTRAINTS
 rules §0 (harness component per change), §3 (no per-case, canonical paths), §4 (self-hosted, guard in+out), §5 (PG-only, idempotent
 migrations, soft-delete), §6 (size budgets, config only in config modules), §13 (read before write, no hallucinated symbols,

@@ -33,11 +33,18 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from services.runtime.knowledge import conflict_gate
+from . import kb_answer_citations as citation_gate
 from . import kb_answer_prompt as copy
 from . import kb_answer_router as router
 from . import kb_answer_store as store
+from . import kb_cell_coords as cell_coords
 from . import kb_clarify as clarify
+from . import kb_contact
+from . import kb_intent_guards as guards
+from . import kb_persona
 from . import kb_scope as scope_mod
+from . import kb_turn_outcome as outcome_mod
 from .chat_turn_redaction import TurnRedaction
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer")
@@ -46,16 +53,16 @@ logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 TIER_SCOPE = "S_scope"
 TIER_SMALLTALK = "T0_smalltalk"
 TIER_OUT_OF_SCOPE = "T0_out_of_scope"
-TIER_ACTION = "T0_action"
+TIER_ACTION = guards.ACTION_TIER
 TIER_FAQ = "T1_faq"
 TIER_GATE = "T1_gate"
 TIER_COMPOSER = "T2"
 #: Verified-answer cache replay (spec ``llm-cache-and-serving`` R-1): a prior T2
 #: answer re-served from Redis after a per-asker ACL re-check + source-version
 #: revalidation. A SEPARATE tier from ``T2`` so the cost saving is a MEASURED fact
-#: (listed in ``knowledge.metrics.ANSWER_TIERS``), but the verdict stays
-#: ``answered`` and the ``done`` frame is byte-identical to a fresh T2 answer — the
-#: FE renders by ``verdict``/``reply``/``citations`` and does NOT branch on ``tier``.
+#: (listed in ``knowledge.metrics.ANSWER_TIERS``), but the verdict stays ``answered``
+#: and the ``done`` frame is byte-identical to a fresh T2 answer — the FE renders by
+#: ``verdict``/``reply``/``citations``, never ``tier``.
 TIER_CACHE = "T2_cache"
 #: Platform content guard blocked the INPUT (R-1/R-3): the turn ends before any
 #: rewrite/retrieval/LLM, with the surface persona's refusal copy and verdict
@@ -81,6 +88,22 @@ VERDICT_NEEDS_CLARIFY = "needs_clarify"
 #: Backlog reason when the ask-back budget stops a turn (R-31) — a question the
 #: assistant asked about 5 times and never answered IS a documentation gap.
 REASON_ASK_BACK_LIMIT = "ask_back_limit"
+
+#: R-15 — the two classes that are NOT a documentation hole: "giá cổ phiếu hôm
+#: nay" (the KB will never hold it) and "em còn bao nhiêu ngày phép" (a TOOL
+#: answers it — spec D-4). Both used to leave through the gap door: measured on
+#: the retrieval bench 2026-10-16, 8/8 ``out_of_scope`` and 7/9 ``transactional``
+#: turns filed a hole while the per-kind pass-rate sat at 1.0.
+REASON_OFF_CORPUS = "off_corpus_question"
+REASON_OWN_RECORD = "own_record_question"
+
+#: Reasons that PROVE the turn is in-domain, so :func:`_not_a_gap` must not touch
+#: them: an open conflict means two documents DO answer and disagree, the ask-back
+#: budget means we asked five times. ``verify_failed`` is excluded by its VERDICT.
+#: The literal is imported from the owning module so it cannot drift.
+_IN_DOMAIN_REASONS = frozenset({
+    REASON_ASK_BACK_LIMIT, conflict_gate.REASON_OPEN_CONFLICT,
+})
 
 #: Mock-mode excerpt budget. Trimmed on a whitespace boundary so a grouped number
 #: ("450.000") is never cut in half — a half number would be an UNGROUNDED claim
@@ -131,39 +154,8 @@ class KbTurn:
         return time.perf_counter() - self.started
 
 
-# ── citations ────────────────────────────────────────────────────────────────
-
-
-def citation_from_hit(hit: dict[str, Any]) -> dict[str, Any]:
-    """The ONE citation shape (spec §API ``done.data.citations[]``)."""
-    return {
-        "chunk_id": int(hit["chunk_id"]),
-        "document_id": int(hit["document_id"]),
-        "doc_code": hit.get("doc_code"),
-        "title": hit.get("title") or "",
-        "section_path": hit.get("section_path") or "",
-        "page_from": hit.get("page_from"),
-        "effective_from": hit.get("effective_from"),
-        "snippet": str(hit.get("text") or "")[: copy.SNIPPET_CHARS],
-    }
-
-
-def citation_from_faq(faq: router.FaqHit) -> dict[str, Any]:
-    """Same shape for a T1 answer. ``chunk_id`` is ``None``: an FAQ is sourced
-    from a document SECTION, not a retrieved chunk — the key stays present so the
-    FE reads one shape only."""
-    return {
-        "chunk_id": None,
-        # Exact FAQ attribution for 👎 auto-retract (R-25) — see faq_lifecycle.
-        "faq_id": faq.id,
-        "document_id": faq.document_id,
-        "doc_code": faq.doc_code,
-        "title": faq.title,
-        "section_path": faq.section_path,
-        "page_from": None,
-        "effective_from": faq.effective_from,
-        "snippet": faq.answer[: copy.SNIPPET_CHARS],
-    }
+# ── citations (builders + the answered-turn gate live in kb_answer_citations) ──
+from .kb_answer_citations import citation_from_faq, citation_from_hit  # noqa: E402, F401
 
 
 # ── frames ───────────────────────────────────────────────────────────────────
@@ -182,14 +174,25 @@ def emit_done(
 ) -> dict[str, Any]:
     """Persist the assistant row, record the tier metric, build the ``done`` frame.
 
-    The transcript write is best-effort AT THIS POINT: the reply has already
-    streamed to the user, so failing the turn over a row write would discard a
-    delivered answer. It is logged at ERROR because a lost row breaks history.
-    ``message_id`` is then ``None`` — the FE must treat feedback as unavailable
-    rather than posting against an id that does not exist.
+    The transcript write is best-effort AT THIS POINT: the reply has already streamed to
+    the user, so failing the turn over a row write would discard a delivered answer. It is
+    logged at ERROR because a lost row breaks history. ``message_id`` is then ``None`` —
+    the FE must treat feedback as unavailable rather than posting against an id that does
+    not exist.
+
+    R-5 (spec ``kb-quality-wave-2``): also the FRAME BOUNDARY enforcing the cell-coordinate
+    invariant (:func:`kb_cell_coords.scrub_frame`) BEFORE the row is written, so the chip,
+    excerpt, buttons, scope labels, stored transcript and every later reader are clean from
+    ONE place (metric action ``frame``). R-13 (``kb-harness-hardening``): the turn's
+    statistics dimensions ride on the same row (:func:`kb_turn_outcome.dimensions`), so no
+    tier can forget them either. T-11: and the citation gate — :mod:`kb_answer_citations`.
     """
     from services.runtime.knowledge import metrics as kb_metrics
 
+    if verdict == VERDICT_ANSWERED:  # no answered turn without a source (B 2026-10-21)
+        citations = citation_gate.valid_citations(citations)
+        if not citations:
+            return citation_gate.held_frame(turn, resolution, tier=tier)
     scope = resolution.scope if resolution else None
     options = resolution.options if resolution else ()
     clarify_data = [o.as_option() for o in clarify_options]
@@ -202,19 +205,23 @@ def emit_done(
         "scope_options": [s.as_option() for s in options],
         "citations": list(citations or []),
         "contact": contact,
-        "turn_id": turn.turn_id,
-        "conversation_id": turn.conversation_id,
+        "turn_id": turn.turn_id, "conversation_id": turn.conversation_id,
         "message_id": None,
+        "next_step": guards.leave_next_step(tier, turn),
         "standalone_question": turn.standalone_question or None,
         "clarify_options": clarify_data,
     }
+    # R-5 frame boundary — before persistence, so the stored row is clean too.
+    cell_coords.scrub_frame(data, cell_coords.labels_from_hits(data["citations"]))
+    category_id, codes = outcome_mod.dimensions(turn, data["citations"])
     try:
         data["message_id"] = store.insert_message(
             turn.conn, turn.tenant_id, turn.conversation_id, role="assistant",
-            content=reply, citations=data["citations"], verdict=verdict, tier=tier,
-            intent=turn.intent, scope_id=scope.id if scope else None,
-            standalone_question=turn.standalone_question,
-            clarify_options=clarify_data,
+            content=data["reply"], citations=data["citations"], verdict=verdict,
+            tier=tier, intent=turn.intent, scope_id=scope.id if scope else None,
+            standalone_question=turn.standalone_question, next_step=data["next_step"],
+            clarify_options=data["clarify_options"],
+            category_id=category_id, department_codes=codes,
         )
     except Exception as exc:  # noqa: BLE001 — see docstring; never retract a delivered turn
         logger.error("kb turn %s: assistant row lost (turn delivered): %s",
@@ -225,6 +232,31 @@ def emit_done(
             logger.debug("kb turn %s: rollback failed", turn.turn_id, exc_info=True)
     kb_metrics.record_answer(tier, verdict, turn.elapsed())
     return {"event": "done", "data": data}
+
+
+def _not_a_gap(turn: KbTurn, verdict: str, reason: str) -> tuple[str, str, str] | None:
+    """R-15: ``(tier, body, reason)`` when this refusal is NOT a documentation gap.
+
+    Read ONLY on the already-failed path, and only for a plain ``abstained``
+    refusal whose reason does not itself prove the question is in-domain — so it
+    can never cost an answer, only a refusal's wording and a backlog row (cost
+    argument in :mod:`kb_intent_guards`). ``turn.intent`` is NOT rewritten (the
+    metric reads it); the outcome rides on the TIER, which already separates
+    "outside my scope" from "no evidence".
+    """
+    if verdict != VERDICT_ABSTAINED or reason in _IN_DOMAIN_REASONS:
+        return None
+    question = turn.search_question or turn.clean_question
+    if guards.asks_about_own_record(question):
+        # Spec D-4: replaced by the leave tools' own "chưa kết nối, đi đâu tiếp"
+        # once 2-G registers them — never a policy figure as the asker's balance.
+        return TIER_ACTION, copy.ACTION_NOT_SUPPORTED_REPLY, REASON_OWN_RECORD
+    kind = guards.off_corpus_class(question)
+    if not kind:
+        return None
+    logger.info("kb turn %s: off-corpus (%s) — not a documentation gap",
+                turn.turn_id, kind)
+    return TIER_OUT_OF_SCOPE, copy.OUT_OF_SCOPE_REPLY, f"{REASON_OFF_CORPUS}:{kind}"
 
 
 def refuse(
@@ -245,17 +277,31 @@ def refuse(
     unsupported action) — the backlog drives "add a document", so polluting it
     would hide the real gaps. The turn's INTENT enforces the same rule generically
     inside :func:`~services.runtime.ai.kb_answer_store.log_unanswered`, so a tier
-    that forgets this flag still cannot file a vent as a documentation gap.
+    that forgets this flag still cannot file a vent as a documentation gap. R-15
+    adds the two classes that gate cannot see (:func:`_not_a_gap`), and tells the
+    employee which of the two it was.
+
+    R-5 (spec ``kb-clarify-intent-first``): the "no evidence" body is re-rendered
+    to NAME what the employee asked about — "chưa thấy chỗ nào nói rõ **về nghỉ
+    phép năm**" instead of "về việc này" — because a generic refusal after a
+    4-button ask-back reads like the assistant did not even understand the
+    question. Also HERE, so no tier can emit a topic-less version; the topic is a
+    VERBATIM phrase of the user's own sentence (:func:`kb_clarify.topic_phrase`,
+    which returns ``""`` rather than anything it cannot vouch for).
     """
-    if log_backlog:
+    reclassified = _not_a_gap(turn, verdict, reason)
+    if reclassified is not None:
+        tier, body, reason = reclassified
+    elif log_backlog:
         store.log_unanswered(
             turn.conn, turn.tenant_id, question_redacted=turn.redacted_question,
             reason=reason, stopped_at_tier=tier, top_score=top_score,
             intent=turn.intent,
         )
+    said = kb_persona.with_topic(body, clarify.topic_phrase(turn.search_question))
     return emit_done(
-        turn, reply=body + copy.contact_line(contact), verdict=verdict, tier=tier,
-        resolution=resolution, contact=contact,
+        turn, reply=said + kb_contact.note_for(contact) + copy.contact_line(contact),
+        verdict=verdict, tier=tier, resolution=resolution, contact=contact,
     )
 
 
@@ -339,13 +385,21 @@ def needs_clarify_frame(
 
     Same posture as :func:`needs_scope_frame`: a closed list, no backlog row (the
     documents exist and answer; only the case is open), and no LLM call — the
-    section headings are the question.
+    option labels are the question.
+
+    R-3 (spec ``kb-clarify-intent-first``): the ask-back NAMES the subject ("Về
+    nghỉ phép năm thì …") and the buttons are the cases' distinguishing words, not
+    raw section headings — :func:`kb_clarify.detect` builds those, this frame only
+    renders them. The list already ENDS with the R-4 escape option, so the closed
+    list can never corner the user.
     """
     if _ask_back_spent(turn):
-        return _ask_limit_frame(turn, resolution, contact=contact)
+        return _ask_limit_frame(turn, resolution, contact)
+    asked = kb_persona.with_topic(
+        copy.NEEDS_CLARIFY_REPLY, clarify.topic_phrase(turn.search_question))
     return emit_done(
         turn,
-        reply=copy.NEEDS_CLARIFY_REPLY + copy.clarify_options_line(
+        reply=asked + copy.clarify_options_line(
             [o.as_option() for o in options]),
         verdict=VERDICT_NEEDS_CLARIFY, tier=TIER_CLARIFY, resolution=resolution,
         contact=contact, clarify_options=options,
@@ -360,8 +414,7 @@ def verify_failed_frame(
     reason: str,
 ) -> dict[str, Any]:
     """ADR-0050 §3/§4: discard the composed text, show the standard refusal."""
-    contact = store.owner_contact_for(
-        turn.conn, turn.tenant_id, [h.get("document_id") for h in hits])
+    contact = kb_contact.resolve_contact(turn.conn, turn.tenant_id)
     return refuse(
         turn, tier=TIER_COMPOSER, verdict=VERDICT_VERIFY_FAILED,
         body=copy.REFUSAL_VERIFY_FAILED, reason=reason, resolution=resolution,
@@ -393,7 +446,7 @@ def mock_answer(hits: list[dict[str, Any]]) -> str:
 
 
 __all__ = [
-    "MOCK_EXCERPT_CHARS", "REASON_ASK_BACK_LIMIT",
+    "MOCK_EXCERPT_CHARS", "REASON_ASK_BACK_LIMIT", "REASON_OFF_CORPUS", "REASON_OWN_RECORD",
     "TIER_ACTION", "TIER_ASK_LIMIT", "TIER_CACHE", "TIER_CLARIFY", "TIER_COMPOSER",
     "TIER_FAQ", "TIER_GATE", "TIER_GUARD_INPUT", "TIER_OUT_OF_SCOPE", "TIER_SCOPE",
     "TIER_SMALLTALK",

@@ -3,6 +3,11 @@
 A rewrite can graft the previous turn's premise onto a follow-up that already named its
 own subject; retrieving only on the rewrite then misses the passage the employee asked
 about. Stage-level double: no DB, no embeddings.
+
+kb-v2-port T-11 (R-4): the merge rule is v2's ``kb_formulations.widen`` — the primary
+pool keeps its order (the evidence gate's ``hits[0]`` stays bit-identical) and the own
+wording's passages are APPENDED. v3's re-sorting ``merge_formulation_hits`` is gone;
+its lexical-support carry is pinned by ``test_kb_retrieval_merge``.
 """
 from __future__ import annotations
 
@@ -43,8 +48,8 @@ def test_a_rewritten_follow_up_also_searches_its_own_words(monkeypatch):
                  "phép năm khối vaccine")
     hits = stages.retrieve(turn, SimpleNamespace(scope=None), top_n=5)
     assert calls == ["phép năm khối vaccine", "phép năm của cộng tác viên"]
-    assert [h["chunk_id"] for h in hits] == [2, 1]
-    assert hits[1]["score"] == 0.03 and hits[1]["fts_rank"] == 1  # best score per chunk
+    assert [h["chunk_id"] for h in hits] == [1, 2]  # primary order kept, extras appended
+    assert hits[0]["score"] == 0.03 and hits[0]["fts_rank"] == 1
 
 
 def test_no_rewrite_searches_once(monkeypatch):
@@ -52,8 +57,3 @@ def test_no_rewrite_searches_once(monkeypatch):
     hits = stages.retrieve(_turn("", "q", "q"), SimpleNamespace(scope=None), top_n=5)
     assert calls == ["q"] and [h["chunk_id"] for h in hits] == [1]
 
-
-def test_lexical_support_from_either_wording_is_kept():
-    merged = stages.merge_formulation_hits(
-        [_hit(1, 0.05)], [_hit(1, 0.02, fts=3)], top_n=5)
-    assert merged[0]["score"] == 0.05 and merged[0]["fts_rank"] == 3

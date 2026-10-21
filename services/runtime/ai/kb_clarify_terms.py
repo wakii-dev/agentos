@@ -1,0 +1,278 @@
+"""Deterministic TEXT rules behind the R-31 ask-back (spec kb-clarify-intent-first).
+
+Split out of :mod:`services.runtime.ai.kb_clarify` on 2026-10-15 for the 500-LOC
+guardrail (rules.md §6.2) — exactly like :mod:`kb_persona_copy` before it. It is
+an internal split, **NOT a second surface**: :mod:`kb_clarify` re-exports every
+public name, so callers keep importing ``kb_clarify.*`` and there is still ONE
+place that decides when the assistant may ask back.
+
+What lives here: the pure string rules, none of which touches a hit, a score or an
+option — "what is a word" (:func:`words`), "what is this question ABOUT"
+(:func:`topic_terms`, :func:`topic_phrase`), "is this candidate on that topic"
+(:func:`covers_topic`), "is this heading a spreadsheet row" (:func:`is_row`), and
+"what distinguishes this case from the others" (:func:`distinguishing_label`).
+What stays in :mod:`kb_clarify`: grouping the hits, the five original conditions,
+the escape option and the ask-back budget.
+
+Everything is folded through :func:`services.runtime.ai.kb_scope.fold` (reused,
+never re-implemented) so diacritics and casing never decide anything.
+"""
+from __future__ import annotations
+
+import math
+from typing import Collection
+
+from services.runtime.knowledge import sheet_markdown
+
+from . import kb_scope as scope_mod
+
+#: Folded Vietnamese document-structure words + generic filler. Carrying no case
+#: information, they must never make two headings look "different".
+STRUCTURE = frozenset({
+    "dieu", "chuong", "khoan", "muc", "phan", "phu", "luc", "tiet", "diem",
+    "bang", "bieu", "mau", "so", "thu", "tu", "quy", "dinh", "quyet", "trinh",
+    "van", "ban", "noi", "dung", "chung", "khac", "va", "hoac", "cua", "cho",
+    "ve", "theo", "tai", "trong", "voi", "la", "cac", "nhung", "tren", "duoi",
+})
+
+#: The SAME structure words with their diacritics, used ONLY to build a button
+#: label (R-3). Folding collapses distinct Vietnamese words — "thử" (thử việc,
+#: probation) and "thứ" (ordinal) both fold to "thu" — so stripping by the folded
+#: form cut "Nghỉ phép thử việc" down to "việc". Detection keeps comparing folded
+#: tokens (accent-insensitive matching is right there); the label keeps every word
+#: the user would recognise as the case.
+STRUCTURE_LABEL = frozenset({
+    "điều", "chương", "khoản", "mục", "phần", "phụ", "lục", "tiết", "điểm",
+    "bảng", "biểu", "mẫu", "số", "thứ", "từ", "quy", "định", "quyết", "trình",
+    "văn", "bản", "nội", "dung", "chung", "khác", "và", "hoặc", "của", "cho",
+    "về", "theo", "tại", "trong", "với", "là", "các", "những", "trên", "dưới",
+})
+
+#: Folded question words + grammatical glue + address/politeness, dropped before a
+#: question's TOPIC words are read (R-1). A CLOSED, hand-curated list, NOT a
+#: general stoplist: everything domain-bearing must survive, so "phép", "nghỉ",
+#: "lương", "phụ", "quy", "định" are deliberately absent (they ARE the topic) even
+#: though :data:`STRUCTURE` drops some of them when comparing two HEADINGS.
+#:
+#: Seeded from the retrieval leg's own interrogative list
+#: (``knowledge/lexical_leg.py :: _VI_STOPWORDS_RAW``, kept as a copy rather than
+#: an import so the two can be tuned for their different jobs — that list is the
+#: denominator of a search threshold, this one decides what a question is ABOUT)
+#: plus the pronouns/particles of ``kb_answer_router._FAQ_STOP``.
+TOPIC_STOP = frozenset({
+    # interrogatives / quantity questions
+    "duoc", "may", "bao", "nhieu", "nao", "gi", "sao", "the", "dau", "khi",
+    "lau", "ra", "vao",
+    # grammatical glue. "tại" is absent on purpose: it folds onto "tài"
+    # ("tài khoản", "tài liệu", "tài sản"), which IS a topic, and a stray
+    # preposition only ever makes the coverage bar stricter — the safe direction.
+    "la", "co", "khong", "thi", "va", "cua", "cho", "cac", "nhung", "mot",
+    "nhu", "phai", "ve", "voi", "trong", "neu", "de", "theo", "tren",
+    "duoi", "hay", "hoac", "cung", "roi", "ma", "nua", "day", "gom",
+    # address / politeness / self-reference
+    "anh", "chi", "em", "minh", "toi", "ban", "hoi", "muon", "biet",
+    "xin", "nhe", "nha", "vay", "giup", "dum", "ak", "oi", "nhi",
+})
+
+#: Below this a token is noise once diacritics are gone ("ca", "ke", …).
+MIN_TOKEN = 3
+
+#: A question with at most this many topic words must be covered ENTIRELY by a
+#: candidate section; a longer one only has to reach :data:`TOPIC_MIN_RATIO`.
+#: Rationale: with 2-3 topic words every one of them IS the subject ("nghỉ phép
+#: năm"), while a long question carries incidental words no single section repeats.
+TOPIC_SHORT_TERMS = 3
+
+#: Share of a long question's topic words a candidate must contain. 2/3 measured
+#: on the 2026-10-15 CI incident: the four false "cases" of "Nghỉ phép năm được
+#: mấy ngày?" (topic words nghi · phep · nam · ngay ⇒ bar 3 of 4) cover at most
+#: 3 — and the only one that reaches 3 is a spreadsheet row, which R-2 drops — so
+#: the turn stops asking back. The real two-case fixture ("trực cuối tuần được phụ
+#: cấp bao nhiêu", topic words truc · cuoi · tuan · phu · cap ⇒ bar 4 of 5) covers
+#: 5 of 5 in BOTH sections, so the genuine ask-back is untouched.
+TOPIC_MIN_RATIO = 2 / 3
+
+#: Cap of the verbatim topic phrase quoted back in the R-5 refusal copy. Long
+#: enough for "chính sách hỗ trợ mua máy tính xách tay", short enough that a
+#: pasted paragraph can never become the refusal's subject line.
+TOPIC_PHRASE_CHARS = 60
+
+#: Punctuation trimmed off a word before it is folded into a token. Internal
+#: characters are left alone so a document code keeps its shape.
+TRIM = "()[]{}:;,-–—/\\\"'·…?!"
+
+#: The sheet-row signature, **imported from the module that WRITES it**
+#: (``knowledge/sheet_markdown.ROW_HEADING_RE``) rather than copied. A row of an
+#: allowance grid is evidence, never a "case" (R-2): its heading names a sheet and
+#: one row of it, which tells the employee nothing about whose case it is, and two
+#: rows of the same sheet always "differ by a word" — which is exactly how three of
+#: them became buttons in the 2026-10-15 incident.
+#:
+#: Why an import and not a format string: R-3 of ``kb-feedback-wave`` replaced the
+#: row's ordinal label (``<sheet> · dòng 12``) with its KEY VALUE
+#: (``<sheet> · Bảo vệ ca đêm``), so a consumer holding a copy of the old shape
+#: would have silently stopped recognising rows — re-opening the hole. The
+#: producer now owns both the builder and the matcher, and
+#: ``test_kb_clarify_intent.py::test_the_row_marker_is_the_one_sheet_markdown_emits``
+#: calls ``sheet_markdown._render_sheet`` itself, so a layout change breaks a test
+#: instead of a guard.
+SHEET_ROW_HEADING = sheet_markdown.ROW_HEADING_RE
+
+#: Option labels are buttons — bounded so a long heading cannot break the layout.
+LABEL_CHARS = 160
+
+
+def words(text: str) -> list[str]:
+    """Folded, punctuation-trimmed words of ``text``, IN ORDER and UNFILTERED.
+
+    The shared bottom of every text rule here: :func:`tokens` filters it for
+    HEADING comparison, :func:`topic_terms` filters it differently for QUESTION
+    topics, and :func:`covers_topic` uses it raw. One splitter, so "what counts as
+    a word" cannot drift between the three.
+    """
+    out: list[str] = []
+    for raw in scope_mod.fold(text).replace("›", " ").replace(".", " ").split():
+        token = raw.strip(TRIM)
+        if token:
+            out.append(token)
+    return out
+
+
+def tokens(text: str) -> set[str]:
+    """Folded content words of ``text`` — structure words, numbers and short
+    fragments removed, so what remains can only be CASE information."""
+    return {
+        token for token in words(text)
+        if len(token) >= MIN_TOKEN and not token.isdigit()
+        and token not in STRUCTURE
+    }
+
+
+def topic_terms(question: str) -> frozenset[str]:
+    """What the question is ABOUT (R-1): its folded words minus question words.
+
+    Differs from :func:`tokens` on purpose — :data:`STRUCTURE` is NOT applied,
+    because "phụ cấp", "quy định" and "văn bản" are structure noise when comparing
+    two headings but are the SUBJECT when they appear in a question.
+    """
+    return frozenset(
+        token for token in words(question)
+        if len(token) >= MIN_TOKEN and not token.isdigit()
+        and token not in TOPIC_STOP
+    )
+
+
+def covers_topic(text: str, terms: Collection[str]) -> bool:
+    """Is ``text`` on the topic described by ``terms`` (R-1)?
+
+    ``True`` when it contains EVERY term for a short question
+    (:data:`TOPIC_SHORT_TERMS`) or at least :data:`TOPIC_MIN_RATIO` of them for a
+    longer one. No terms ⇒ ``False``: a question made only of question words gives
+    nothing to check topicality against, and an unverifiable candidate must not
+    become a button (fail toward "do not ask back").
+    """
+    wanted = frozenset(terms)
+    if not wanted:
+        return False
+    found = wanted & set(words(text))
+    need = (len(wanted) if len(wanted) <= TOPIC_SHORT_TERMS
+            else math.ceil(len(wanted) * TOPIC_MIN_RATIO))
+    return len(found) >= need
+
+
+def is_row(heading: str) -> bool:
+    """Is ``heading`` one ROW of an ingested spreadsheet (R-2)?
+
+    See :data:`SHEET_ROW_HEADING`. The decision is delegated to the producer
+    (:func:`services.runtime.knowledge.sheet_markdown.is_row_label`); this
+    function owns only the FOLDING, which is what makes the check immune to
+    diacritics and casing. Checked on the section's readable heading, which falls
+    back to its ``section_path`` — both carry the row separator, so one test
+    covers a row whose first chunk line is a heading and one whose is a cell list.
+    """
+    return sheet_markdown.is_row_label(scope_mod.fold(heading))
+
+
+def topic_phrase(question: str) -> str:
+    """The question's topic as a VERBATIM phrase, for the R-5 refusal ("… chưa
+    thấy chỗ nào nói rõ **về nghỉ phép năm**"), or ``""``.
+
+    The LONGEST RUN of consecutive topic words in the user's own sentence — never
+    a re-assembly of scattered words, because joining "nghỉ phép năm" with a later
+    "ngày" would read as "nghỉ phép năm ngày" (five days' leave) and state
+    something the user never asked. A run may BRIDGE a word that is merely too
+    short to be a term on its own ("chế **độ** FPT Care"), since dropping it would
+    cut the phrase in half, but it breaks on a question word and on any token
+    carrying a DIGIT — a figure quoted back inside a refusal would read as a claim
+    about that figure.
+
+    A phrase carrying anything but letters, digits, spaces and hyphens, or longer
+    than :data:`TOPIC_PHRASE_CHARS`, is dropped (``""`` ⇒ the caller keeps the
+    generic refusal) — a refusal must never become a channel for echoing arbitrary
+    text back.
+    """
+    terms = topic_terms(question)
+    if not terms:
+        return ""
+    runs: list[list[tuple[str, bool]]] = [[]]
+    for raw in (question or "").split():
+        word = raw.strip(TRIM)
+        folded = words(word)
+        token = folded[0] if folded else ""
+        is_term = token in terms
+        bridges = bool(token) and not token.isdigit() and token not in TOPIC_STOP
+        if is_term or (bridges and runs[-1]):
+            runs[-1].append((word, is_term))
+            continue
+        if runs[-1]:
+            runs.append([])
+    best = max(runs, key=lambda run: sum(1 for _w, is_term in run if is_term))
+    while best and not best[0][1]:          # never start on a bridge word
+        best = best[1:]
+    while best and not best[-1][1]:         # … nor end on one
+        best = best[:-1]
+    phrase = " ".join(word for word, _is_term in best).strip()
+    if not phrase or len(phrase) > TOPIC_PHRASE_CHARS:
+        return ""
+    if not all(ch.isalnum() or ch in " -" for ch in phrase):
+        return ""
+    head = best[0][0]
+    if head.isalpha() and head[1:].islower():
+        # Mid-sentence in the refusal copy, so "Nghỉ phép năm" → "nghỉ phép năm";
+        # an acronym ("FPT Care") keeps its own casing.
+        phrase = phrase[0].lower() + phrase[1:]
+    return phrase
+
+
+def distinguishing_label(heading: str, shared: Collection[str]) -> str:
+    """R-3: ``heading`` minus everything it SHARES with the other cases.
+
+    "Điều 4. Phụ cấp trực cuối tuần cho nhân sự chính thức" against "Điều 8. Phụ
+    cấp trực cuối tuần cho cộng tác viên thời vụ" ⇒ "nhân sự chính thức" /
+    "cộng tác viên thời vụ": the words the employee actually chooses between,
+    verbatim and in order, with the numbering and the shared subject removed.
+
+    Kept word-wise (never re-phrased) so the label is always a substring sequence
+    of the document's own heading; ``""`` when nothing survives, which the caller
+    treats as "fall back to the full heading".
+    """
+    drop = frozenset(shared)
+    kept: list[str] = []
+    for raw in (heading or "").split():
+        word = raw.strip(TRIM)
+        folded = words(word)
+        if not word or not folded:
+            continue
+        token = folded[0]
+        if token.isdigit() or word.lower() in STRUCTURE_LABEL or token in drop:
+            continue
+        kept.append(word)
+    return " ".join(kept).strip()[:LABEL_CHARS]
+
+
+__all__ = [
+    "LABEL_CHARS", "MIN_TOKEN", "SHEET_ROW_HEADING", "STRUCTURE", "STRUCTURE_LABEL",
+    "TOPIC_MIN_RATIO", "TOPIC_PHRASE_CHARS", "TOPIC_SHORT_TERMS", "TOPIC_STOP",
+    "TRIM", "covers_topic", "distinguishing_label", "is_row", "tokens",
+    "topic_phrase", "topic_terms", "words",
+]

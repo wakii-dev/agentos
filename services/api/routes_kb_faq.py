@@ -9,6 +9,8 @@ carries ``require_permission``.
 ``GET    /kb/faq/{id}/revisions``       kb.admin       version history
 ``POST   /kb/faq``                      kb.faq.edit    add a manual FAQ
 ``PATCH  /kb/faq/{id}``                 kb.faq.edit    edit (⇒ origin=manual)
+``POST   /kb/faq/{id}/request-changes`` kb.faq.edit    send back + note (R-6)
+``POST   /kb/faq/{id}/paraphrase-suggestions``  kb.faq.edit  AI ways-of-asking (R-11)
 ``POST   /kb/faq/{id}/retract``         kb.faq.edit    pull out of T1
 ``POST   /kb/faq/{id}/restore``         kb.faq.edit    re-admit (re-runs the gate)
 ``POST   /kb/faq/{id}/acknowledge``     kb.faq.edit    clear "cần xem lại"
@@ -18,14 +20,15 @@ carries ``require_permission``.
 ``POST   /kb/conflicts/{id}/resolve``   kb.admin       mark handled
 ======================================  =============  ==========================
 
-Reads are ``kb.admin`` (the KB admin screen already requires it and the role matrix
-gives that role sight of rejected/retracted content); MUTATIONS are the separate
-``kb.faq.edit`` key, which defaults to the same group but can be widened to a
-department contact without also granting document upload/archive (R-28).
+:mod:`routes_kb_feedback` (``/kb/feedback*``, R-9) and :mod:`routes_kb_approval`
+(``/kb/approval/*``, the R-19 chain) are mounted on this router, so the KB admin
+surface stays ONE router tree and ``app.py`` keeps its single ``include_router``.
 
-Validation failures from the manual-edit contract surface as **422 with a Vietnamese
-message** — notably "số/ngày không có trong mục văn bản nguồn", which must block the
-save rather than warn (ADR-0055 §6b).
+Reads are ``kb.admin`` (the role matrix gives that role sight of rejected/retracted
+content); MUTATIONS are the separate ``kb.faq.edit`` key, which defaults to the same
+group but can be widened to a department contact without also granting document
+upload/archive (R-28). Error envelope (R-6): one shape for the whole FAQ surface, built
+in :mod:`_kb_faq_http`; ``PARAPHRASE_UNAVAILABLE`` (503) is the only code raised here.
 """
 from __future__ import annotations
 
@@ -36,14 +39,22 @@ from pydantic import BaseModel, Field
 
 from . import _kb_db as kbdb
 from . import _kb_faq_db as faqdb
+from . import routes_kb_approval, routes_kb_feedback
+from ._kb_faq_http import (
+    EDIT, READ, chain_forbidden, invalid_transition, not_found,
+    require_faq_edit, unwrap_validation,
+)
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_faq")
 
 router = APIRouter(tags=["kb-faq"])
-
-READ = "kb.admin"
-EDIT = "kb.faq.edit"
+# R-9 lives on its own module but under this router: one KB-admin router tree, and
+# `app.py` keeps its single `include_router(routes_kb_faq.router)`.
+router.include_router(routes_kb_feedback.router)
+# R-19 approval chain: same FAQ surface (shared envelope + permissions), so mounting it
+# here keeps `app.py` untouched.
+router.include_router(routes_kb_approval.router)
 
 
 class FaqCreateBody(BaseModel):
@@ -53,6 +64,9 @@ class FaqCreateBody(BaseModel):
     source_document_id: int = Field(..., gt=0)
     section_id: int | None = Field(default=None, gt=0)
     paraphrases: list[str] = Field(default_factory=list, max_length=10)
+    #: R-26b: the ``kb_unanswered`` row this FAQ answers. The backlog row is resolved
+    #: only when the FAQ clears the FINAL approval stage — not here.
+    source_unanswered_id: int | None = Field(default=None, gt=0)
 
 
 class FaqPatchBody(BaseModel):
@@ -67,8 +81,16 @@ class RetractBody(BaseModel):
     reason: str = Field(default="", max_length=500)
 
 
-def _unwrap(exc: ValueError) -> HTTPException:
-    return HTTPException(422, {"error": "VALIDATION_ERROR", "detail": str(exc)})
+class RequestChangesBody(BaseModel):
+    """R-6 "Yêu cầu chỉnh sửa". ``note`` is MANDATORY — the state is an instruction
+    to a colleague, and an empty one is a dead end for whoever must fix the row.
+
+    Required by the STORE, not by ``min_length`` here, so that a missing, empty or
+    whitespace-only note all answer with the one ``VALIDATION_ERROR`` +
+    ``message_vi`` envelope instead of pydantic's untranslated field report.
+    """
+
+    note: str = Field(default="", max_length=1000)
 
 
 # ── FAQ reads ────────────────────────────────────────────────────────────────
@@ -78,7 +100,8 @@ def _unwrap(exc: ValueError) -> HTTPException:
 async def list_faq(
     status: str | None = None, origin: str | None = None,
     needs_review: bool | None = None, document_id: int | None = None,
-    q: str | None = None, limit: int = kbdb.LIST_LIMIT,
+    category_id: int | None = None, q: str | None = None,
+    needs_dup_review: bool | None = None, limit: int = kbdb.LIST_LIMIT,
     p: Principal = Depends(require_permission(READ)),
 ) -> dict:
     """All derived + manual FAQ of the tenant, newest change first.
@@ -86,16 +109,31 @@ async def list_faq(
     Includes ``rejected`` / ``retracted`` rows on purpose: with no approval queue, the
     KB admin's only way to see what the gate refused is to list it (role matrix:
     "Quản trị KB — tất cả, kể cả nội dung rejected/đã gỡ").
-    """
-    from services.runtime.knowledge import faq_lifecycle, faq_store
 
-    threshold, window = faq_lifecycle.thresholds()
-    with kbdb.kb_connection() as conn:
-        rows = faq_store.list_faq(
-            conn, tenant_of(p), status=status, origin=origin,
-            needs_review=needs_review, document_id=document_id, search=q,
-            limit=kbdb.clamp_limit(limit))
-    return {"faq": rows, "retract_threshold": threshold, "retract_window_days": window}
+    Filters (R-6 / R-12, all optional and ANDed): ``status`` — one of
+    ``statuses`` in the response (``candidate`` = Nháp/Chờ duyệt, ``published`` =
+    Đã duyệt, ``rejected`` = Từ chối, ``changes_requested`` = Yêu cầu chỉnh sửa,
+    ``retracted``/``archived`` = đã rút/lưu trữ); ``document_id``;
+    ``category_id`` — the SOURCE DOCUMENT's category, since an FAQ inherits it
+    (AD-10: there is no ``kb_faq.category_id`` to drift from the document's);
+    ``q`` — substring of question or answer, OR an FAQ id when the term is a bare
+    integer (R-25: one search box, no ``?id=`` and no ``/kb/faq/search`` second path);
+    ``needs_dup_review`` — HR's R-11 worklist.
+
+    Each row carries ``allowed_actions`` — the server's verdict on which buttons this
+    caller may use (R-25/R-12), computed from the lifecycle status AND the Governance
+    approval chain. The FE renders that set and derives nothing from ``status``. The
+    full vocabulary is echoed in ``actions`` so the client never spells an action name.
+
+    An unknown ``status`` is rejected rather than silently returning everything:
+    an empty list for a typo'd filter is readable, a full list is a lie.
+    """
+    from ._kb_faq_list import list_faq_response
+
+    return list_faq_response(
+        p, status=status, origin=origin, needs_review=needs_review,
+        document_id=document_id, category_id=category_id, q=q,
+        needs_dup_review=needs_dup_review, limit=limit)
 
 
 @router.get("/kb/faq/{faq_id}")
@@ -105,7 +143,7 @@ async def get_faq(
     with kbdb.kb_connection() as conn:
         row = faqdb.detail(conn, tenant_of(p), faq_id)
     if row is None:
-        raise HTTPException(404, {"error": "FAQ_NOT_FOUND"})
+        raise not_found()
     return row
 
 
@@ -118,7 +156,7 @@ async def list_revisions(
     tenant_id = tenant_of(p)
     with kbdb.kb_connection() as conn:
         if faq_store.get_faq(conn, tenant_id, faq_id) is None:
-            raise HTTPException(404, {"error": "FAQ_NOT_FOUND"})
+            raise not_found()
         return {"revisions": faq_store.list_revisions(
             conn, tenant_id, faq_id, limit=kbdb.clamp_limit(limit, maximum=200))}
 
@@ -128,7 +166,7 @@ async def list_revisions(
 
 @router.post("/kb/faq")
 async def create_faq(
-    body: FaqCreateBody, p: Principal = Depends(require_permission(EDIT)),
+    body: FaqCreateBody, p: Principal = Depends(require_faq_edit),
 ) -> dict:
     """Add a hand-written FAQ. Numbers/dates must exist in the source section."""
     try:
@@ -136,17 +174,25 @@ async def create_faq(
             return faqdb.create_manual(
                 conn, tenant_of(p), question=body.question, answer=body.answer,
                 document_id=body.source_document_id, section_id=body.section_id,
-                paraphrases=body.paraphrases, actor=p.username)
+                paraphrases=body.paraphrases, actor=p.username,
+                source_unanswered_id=body.source_unanswered_id)
     except ValueError as exc:
-        raise _unwrap(exc)
+        raise unwrap_validation(exc)
 
 
 @router.patch("/kb/faq/{faq_id}")
 async def patch_faq(
     faq_id: int, body: FaqPatchBody,
-    p: Principal = Depends(require_permission(EDIT)),
+    p: Principal = Depends(require_faq_edit),
 ) -> dict:
-    """Edit an FAQ. The row becomes ``origin='manual'`` and regeneration skips it."""
+    """Edit an FAQ. The row becomes ``origin='manual'`` and regeneration skips it.
+
+    R-6: a row the reviewer sent back (``changes_requested``) returns to
+    ``candidate`` on save — the fix waits for approval instead of going straight
+    back in front of employees. Any other row keeps publishing on save
+    (ADR-0055 §6b: editing IS the approval, there is no second queue). Either way
+    the transition is journalled in ``kb_gate_log``.
+    """
     changes: dict = {}
     if body.question is not None:
         changes["question"] = body.question
@@ -161,55 +207,135 @@ async def patch_faq(
                 changes[key] = kbdb.as_date(raw, key)
         with kbdb.kb_connection() as conn:
             row = faqdb.update_manual(conn, tenant_of(p), faq_id, actor=p.username,
-                                      **changes)
+                                      roles=p.roles, **changes)
+    except PermissionError as exc:   # faq_approval.ChainRoleError — stage role/can_edit
+        raise chain_forbidden(exc)
+    except faqdb.TransitionError as exc:
+        raise invalid_transition(exc, status=exc.status)
     except ValueError as exc:
-        raise _unwrap(exc)
+        raise unwrap_validation(exc)
     if row is None:
-        raise HTTPException(404, {"error": "FAQ_NOT_FOUND"})
+        raise not_found()
     return row
+
+
+@router.post("/kb/faq/{faq_id}/request-changes")
+async def request_changes(
+    faq_id: int, body: RequestChangesBody,
+    p: Principal = Depends(require_faq_edit),
+) -> dict:
+    """R-6 "Yêu cầu chỉnh sửa": send an FAQ back with a MANDATORY note.
+
+    ``status → changes_requested`` + ``review_note``, journalled in
+    ``kb_gate_log``. A published row therefore leaves T1 by construction (the
+    answer router serves ``published`` only) — no second "pull it out" write that
+    could be forgotten. A row already out of service (``retracted``/``archived``)
+    answers 409 ``INVALID_TRANSITION``: the door back for those is ``restore``,
+    which re-runs the publish gate.
+    """
+    try:
+        with kbdb.kb_connection() as conn:
+            row = faqdb.request_changes(conn, tenant_of(p), faq_id, note=body.note,
+                                        actor=p.username, roles=p.roles)
+    except faqdb.TransitionError as exc:
+        raise invalid_transition(exc, status=exc.status)
+    except ValueError as exc:
+        raise unwrap_validation(exc)
+    if row is None:
+        raise not_found()
+    return row
+
+
+@router.post("/kb/faq/{faq_id}/paraphrase-suggestions")
+async def paraphrase_suggestions(
+    faq_id: int, p: Principal = Depends(require_faq_edit),
+) -> dict:
+    """R-11: AI-suggested equivalent ways to ASK this FAQ. Saves NOTHING.
+
+    Returns ``{"suggestions": [...], "model": "..."}`` — candidates the editor
+    picks from (HITL); accepting them is an ordinary ``PATCH`` with the chosen
+    ``paraphrases``, so nothing enters the index without a human. Suggestions
+    already present on the row (or equal to its question) are filtered out.
+
+    The model being unreachable is a 503 with ``message_vi`` — not an empty list,
+    which the screen would read as "this FAQ needs no other phrasing".
+    """
+    from services.runtime.ai import kb_faq_paraphrase as paraphrase
+    from services.runtime.knowledge import faq_store
+
+    tenant_id = tenant_of(p)
+    with kbdb.kb_connection() as conn:
+        row = faq_store.get_faq(conn, tenant_id, faq_id)
+    if row is None:
+        raise not_found()
+    try:
+        outcome = paraphrase.suggest(
+            question=str(row.get("question") or ""),
+            answer=str(row.get("answer") or ""), tenant_id=tenant_id,
+            existing=[str(x) for x in (row.get("paraphrases") or [])],
+            actor=p.username)
+    except paraphrase.ParaphraseUnavailable as exc:
+        logger.warning("kb.faq.paraphrase faq=%s unavailable: %s", faq_id, exc)
+        raise HTTPException(503, {
+            "error": "PARAPHRASE_UNAVAILABLE",
+            "message_vi": "Trợ lý chưa đề xuất được cách hỏi lúc này — vui lòng "
+                          "thử lại sau ít phút.",
+        })
+    except ValueError as exc:
+        raise unwrap_validation(exc)
+    return {"faq_id": faq_id, **outcome}
 
 
 @router.post("/kb/faq/{faq_id}/retract")
 async def retract_faq(
     faq_id: int, body: RetractBody | None = None,
-    p: Principal = Depends(require_permission(EDIT)),
+    p: Principal = Depends(require_faq_edit),
 ) -> dict:
     """Pull an FAQ out of T1 (soft — T2 still answers from the source document)."""
     with kbdb.kb_connection() as conn:
         row = faqdb.retract(conn, tenant_of(p), faq_id, actor=p.username,
                             reason=(body.reason if body else ""))
     if row is None:
-        raise HTTPException(404, {"error": "FAQ_NOT_FOUND"})
+        raise not_found()
     return row
 
 
 @router.post("/kb/faq/{faq_id}/restore")
 async def restore_faq(
-    faq_id: int, p: Principal = Depends(require_permission(EDIT)),
+    faq_id: int, p: Principal = Depends(require_faq_edit),
 ) -> dict:
-    """Re-admit a retracted/rejected FAQ — only if it still passes the gate."""
+    """Re-admit a retracted/rejected/sent-back FAQ — only if it still passes the gate.
+
+    This is also the APPROVE door of the R-6 review loop: a ``candidate`` row (a
+    fix submitted after "Yêu cầu chỉnh sửa") enters service through exactly the
+    gate checks, so a human approval can never publish ungrounded text.
+    """
     try:
         with kbdb.kb_connection() as conn:
             row = faqdb.restore(conn, tenant_of(p), faq_id, actor=p.username)
+    except faqdb.TransitionError as exc:
+        raise invalid_transition(exc, status=exc.status)
     except ValueError as exc:
-        raise _unwrap(exc)
+        raise unwrap_validation(exc)
     if row is None:
-        raise HTTPException(404, {"error": "FAQ_NOT_FOUND"})
+        raise not_found()
     return row
 
 
 @router.post("/kb/faq/{faq_id}/acknowledge")
 async def acknowledge_faq(
-    faq_id: int, p: Principal = Depends(require_permission(EDIT)),
+    faq_id: int, p: Principal = Depends(require_faq_edit),
 ) -> dict:
     """Confirm a manual FAQ after its source changed — clears "cần xem lại"."""
     try:
         with kbdb.kb_connection() as conn:
             row = faqdb.acknowledge(conn, tenant_of(p), faq_id, actor=p.username)
+    except faqdb.TransitionError as exc:
+        raise invalid_transition(exc, status=exc.status)
     except ValueError as exc:
-        raise _unwrap(exc)
+        raise unwrap_validation(exc)
     if row is None:
-        raise HTTPException(404, {"error": "FAQ_NOT_FOUND"})
+        raise not_found()
     return row
 
 

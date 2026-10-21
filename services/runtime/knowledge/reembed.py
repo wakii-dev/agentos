@@ -94,6 +94,11 @@ class VectorTable:
         """The PRIMARY pair's text column."""
         return self.pairs[0].text_col
 
+    @property
+    def context_col(self) -> str:
+        """The PRIMARY pair's context column (v2 port, T-12)."""
+        return self.pairs[0].context_col
+
 
 # Table/column names are module constants (never user input) — safe to format into SQL.
 TABLES: tuple[VectorTable, ...] = (
@@ -278,6 +283,62 @@ def _get(row: Any, key: str, idx: int) -> Any:
     return row[key] if isinstance(row, dict) else row[idx]
 
 
+#: Documents a re-chunk pass cannot re-run: the real ingest path re-parses the STORED
+#: ORIGINAL, so a row without ``object_key`` (seeded/connector text) has nothing to
+#: re-parse. Counted and reported rather than silently left out of the totals.
+_NO_ORIGINAL_SQL = """
+SELECT count(*) AS n
+  FROM kb_document d JOIN kb_collection c ON c.id = d.collection_id
+ WHERE d.object_key IS NULL
+   AND d.status = ANY(%(statuses)s)
+   AND (%(tenant)s::text IS NULL OR c.tenant_id = %(tenant)s)
+"""
+
+
+def rechunk(
+    conn: Any, *, apply: bool = False, tenant_id: str | None = None,
+    limit: int | None = None,
+) -> dict[str, Any]:
+    """Re-split + re-embed stored documents through the real ingest path (R-8, v2 port).
+
+    Dry-run by default. Delegates to :mod:`~services.runtime.knowledge.kb_reingest` —
+    the ONE re-ingest implementation — which runs the production ingest activity and
+    re-binds ``kb_faq.section_id`` afterwards (``faq_rebind``). The FAQ numbers are
+    ``faq_rebind.OUTCOMES``; ``faq_unbound`` (published FAQ that left T1) non-empty is
+    a failure, not a note.
+    """
+    from . import kb_reingest
+
+    report = kb_reingest.reingest(
+        conn, tenant_id=tenant_id, formats=tuple(kb_reingest.FORMATS),
+        limit=limit if limit is not None else kb_reingest.DEFAULT_LIMIT,
+        dry_run=not apply)
+    with conn.cursor() as cur:
+        cur.execute(_NO_ORIGINAL_SQL, {
+            "statuses": list(kb_reingest.REINGESTABLE_STATUSES), "tenant": tenant_id})
+        no_original = int(_get(cur.fetchone(), "n", 0) or 0)
+    planned = [p for p in report["plans"] if p.get("planned")]
+    rebind = report.get("faq_rebind") or {}
+    return {
+        "apply": bool(apply), "scanned": int(report["scanned"]),
+        "would_change": len(report["would_change"]),
+        "applied": len(report.get("applied") or []),
+        "sections_before": sum(p["current"]["sections"] for p in planned),
+        "sections_after": sum(p["planned"]["sections"] for p in planned),
+        "chunks_before": sum(p["current"]["chunks"] for p in planned),
+        "chunks_after": sum(p["planned"]["chunks"] for p in planned),
+        "refused": len(report["refused"]),
+        "unreadable": len(report.get("unreadable") or []),
+        "no_original": no_original,
+        "faq_rebind_same": int(rebind.get("same") or 0),
+        "faq_rebind_moved": int(rebind.get("moved") or 0),
+        "faq_needs_review": int(rebind.get("needs_review") or 0),
+        "faq_rebind_unverified": int(rebind.get("unverified") or 0),
+        "faq_at_risk": int(report["faq_at_risk"]),
+        "faq_unbound": list(report.get("faq_unbound") or []),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--table", choices=sorted(_BY_NAME), action="append",
@@ -291,6 +352,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="resume: only rows with id > N (single-table runs)")
     parser.add_argument("--sample", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=128)
+    parser.add_argument("--rechunk", action="store_true",
+                        help="re-split + re-embed EXISTING documents through the real "
+                             "ingest path (kb_reingest); dry-run unless --apply")
+    parser.add_argument("--apply", action="store_true", help="with --rechunk: write")
+    parser.add_argument("--tenant", help="with --rechunk: one tenant slug")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="with --rechunk: max documents scanned")
     args = parser.parse_args(argv)
 
     import psycopg
@@ -311,6 +379,11 @@ def main(argv: list[str] | None = None) -> int:
     head = {"model": get_embedding_model(), "dim": provider.dim,
             "target": args.target or LIVE_COLUMN}
     with psycopg.connect(dsn, row_factory=dict_row) as conn:
+        if args.rechunk:  # R-8: re-split through kb_reingest; exit 1 if a FAQ lost T1
+            summary = rechunk(conn, apply=args.apply, tenant_id=args.tenant or None,
+                              limit=args.limit)
+            print(json.dumps(summary, ensure_ascii=False))
+            return 1 if summary["faq_unbound"] else 0
         if args.check:
             report = [check_drift(conn, t, args.sample, target=args.target)
                       for t in tables]

@@ -12,9 +12,11 @@ cascade — that is the one thing :mod:`kb_answer` owns.
                             lexical and must see the full question.
 :func:`scope_phase`         Stage S — which applicability is KNOWN (R-30 bases),
                             and remembers a deliberate choice on the conversation
-:func:`t1_faq`              Stage T1 — published FAQ, verbatim, no LLM
+:func:`t1_faq`              Stage T1 — a NEAR-EXACT published FAQ, verbatim, no
+                            LLM; a merely related one is parked as T2 evidence
 :func:`retrieve`            hybrid retrieval through the ``knowledge.search``
-                            TOOL (never the retriever directly)
+                            TOOL (never the retriever directly), over the asker's
+                            scope CHAIN (R-3), plus any FAQ-pinned section
 :func:`annotate_sections`   adds ``section_id`` to the hits (R-31 needs a stable
                             section identity; the tool contract returns a path)
 :func:`model_history`       redacted prior turns, as the model may see them
@@ -22,7 +24,8 @@ cascade — that is the one thing :mod:`kb_answer` owns.
                             and shared by every consumer
 :func:`prior_assistant_replies`
                             what Tím already said this thread (persona frame, G1)
-:func:`compose`             Stage T2 — stream, then verify deterministically
+:func:`compose`             Stage T2 — close the pool over its sections (R-2),
+                            stream, verify deterministically
 ==========================  ===================================================
 """
 from __future__ import annotations
@@ -36,10 +39,16 @@ from . import kb_answer_router as router
 from . import kb_answer_store as store
 from . import kb_answer_cache as cache_mod
 from . import kb_answer_progressive
+from . import kb_anaphora as anaphora
+from . import kb_contact
+from . import kb_display
+from . import kb_faq_evidence as faq_evidence
+from . import kb_faq_grounding as faq_grounding
+from . import kb_formulations as formulations_mod
 from . import kb_persona
 from . import kb_rewrite as rewrite_mod
 from . import kb_scope as scope_mod
-from .injection_defense import sanitize_input
+from . import kb_topic_closure as closure
 from .kb_answer_frames import (
     TIER_COMPOSER,
     TIER_FAQ,
@@ -69,25 +78,24 @@ def _local_unit_switch(
 ) -> rewrite_mod.Rewrite | None:
     """Bare "Còn <ngành khác> thì sao?" resolved on the employee's OWN words.
 
-    Deterministic and in-process (nothing reaches a model), so it runs on the
-    sanitised but UNREDACTED text: the name regex masks "Còn Điện" as a person
-    («NAME_1» máy), which hid the unit from the redacted path (2026-10-09).
+    Deterministic and in-process (no model), so it runs on sanitised but
+    UNREDACTED text: the name regex masks "Còn Điện" as a person (2026-10-09).
     """
     from .kb_rewrite_switch import switch_unit_question
 
     question = turn.clean_question
     if len(question.split()) > rewrite_mod.SWITCH_MAX_WORDS:
         return None
-    # The model window (not the wider frame-policy lookback): this deterministic
-    # resolver has always looked at the last few turns, and widening its input
-    # would change which prior question a bare "Còn X thì sao?" re-targets.
+    # The model window, not the wider frame-policy lookback (widening it would
+    # change which prior question "Còn X thì sao?" re-targets).
     rows = _model_window(turn)[:-1]
     candidate = switch_unit_question(question, rows, visible)
     if not candidate:
         return None
     history_text = "\n".join(str(r.get("content") or "") for r in rows)
-    if rewrite_mod.validate_rewrite(candidate, question=question,
-                                    history_text=history_text, scopes=visible):
+    if rewrite_mod.validate_rewrite(
+            candidate, question=question, history_text=history_text,
+            scopes=visible, prior_user_turns=anaphora.prior_user_questions(rows)):
         return None
     logger.info("kb turn %s: follow-up resolved by local unit switch", turn.turn_id)
     return rewrite_mod.Rewrite(question=candidate, standalone_question=candidate,
@@ -100,12 +108,11 @@ def rewrite_phase(
 ) -> rewrite_mod.Rewrite:
     """Resolve a follow-up against the thread, then VALIDATE the result (R-29).
 
-    Mutates ``turn.search_question`` / ``turn.standalone_question`` so every later
-    stage — retrieval, the scope dictionary, the composer prompt — works on the
-    same question, and so every ``done`` frame of the turn reports it.
-
-    The history handed over is the REDACTED model view (:func:`model_history`),
-    i.e. exactly what the composer would get; raw user text never leaves the DB.
+    The resolved wording goes to :func:`kb_formulations.adopt` — the ONE writer
+    since R-9 (3), so no stage mutates the question itself any more and later
+    stages read a FORMULATION instead of an overwritten field. The history handed
+    over is the REDACTED model view (:func:`model_history`), i.e. exactly what the
+    composer would get; raw user text never leaves the DB.
     """
     result = _local_unit_switch(turn, visible)
     if result is None:
@@ -134,10 +141,7 @@ def rewrite_phase(
                 question=turn.clean_question, outcome=rewrite_mod.OUTCOME_INVALID,
                 detail=(REASON_REWRITE_SENTINEL,),
             )
-        turn.standalone_question = restored
-        from .kb_query_norm import normalize_query
-
-        turn.search_question = normalize_query(restored)
+        formulations_mod.adopt(turn, restored)
         logger.info("kb turn %s: rewrote follow-up (%s)", turn.turn_id, result.outcome)
     elif result.outcome != rewrite_mod.OUTCOME_SKIPPED:
         logger.info("kb turn %s: rewrite %s", turn.turn_id, result.outcome)
@@ -154,16 +158,16 @@ def scope_phase(
     """Stage S. Resolve what is KNOWN about the question's applicability (R-30).
 
     Bases in order: named in the question > chosen this turn > kept on the
-    conversation > the asker's account. A DELIBERATE basis (named/chosen) is
-    written back to ``kb_conversation.scope_id``, which is how naming another
-    unit switches the thread for good and how the next turn inherits it without
-    the client resending anything.
+    conversation > the asker's account. A DELIBERATE basis (named/chosen) is written
+    back to ``kb_conversation.scope_id``, which is how naming another unit switches
+    the thread for good and how the next turn inherits it with no client resend.
     """
     asker = scope_mod.AskerScope(turn.tenant_id, turn.department_codes)
     requested = scope_mod.resolve_requested_scope(
-        asker, question=turn.search_question, visible=visible,
+        asker, question=formulations_mod.resolved_question(turn), visible=visible,
         chosen_scope_id=chosen_scope_id, kept_scope_id=kept_scope_id,
     )
+    closure.remember_visible(turn, visible)  # R-3: chain filter costs no 2nd query
     logger.info(
         "kb turn %s: scope basis=%s scope=%s kept=%s account_scopes=%s",
         turn.turn_id, requested.basis or "open",
@@ -192,39 +196,41 @@ def t1_faq(
 
     Returns ``None`` to fall through to retrieval — including when the FAQ carries
     no visible applicability scope, since unlabelled content must never be served
-    (R-17).
+    (R-17). R-3: the lookup runs over the asker's ANCESTOR CHAIN, so their tenant's
+    whole-company FAQ reaches them (TD-0476) and a sibling unit's never can.
 
-    R-32: the persona only WRAPS the answer (``kb_persona.faq_reply`` adds a
-    deterministic opener/closer around it) — the curated text stays byte-for-byte
-    a contiguous part of the reply, because a reviewed FAQ answer is the one place
-    where no model and no tone rule may edit a word. Which frame lines appear is
-    decided from what Tím already said in THIS conversation
-    (:func:`prior_assistant_replies`, G1), so a thread never opens with the same
-    canned greeting twice.
+    R-32: the persona only WRAPS the answer — the ONE display door
+    (:func:`kb_display.display_reply`, R-10) adds the opener/closer, so the curated
+    text stays CONTIGUOUS and no model may edit it; R-9 (``kb_address``) rewrites
+    the reader-address words alone. Which frame lines appear comes from what Tím
+    already said in THIS conversation (:func:`prior_assistant_replies`, G1).
 
-    On a REWRITTEN follow-up the stage offers the gate two formulations — the
-    employee's own words first, then the rewrite (:func:`router.find_faq_for_turn`)
-    — because the rewrite can graft the previous turn's premise onto a follow-up
-    that already carried its own subject. The gate itself is unchanged, so this can
-    only add recall. With no rewrite the two fold to one question and the caller's
-    ``query_vector`` is reused, i.e. exactly one query as before.
+    On a REWRITTEN follow-up the stage offers the gate two formulations, the
+    employee's own words first (:func:`kb_faq_grounding.turn_formulations`, which
+    carries the measurement). The gate is unchanged, so this only adds recall.
+    Near-exactness is then judged against the FAQ's OWN matching formulation
+    (``FaqHit.matched_text``, R-5 — :func:`kb_faq_evidence.is_near_exact`).
     """
-    from .kb_query_norm import normalize_query
-
-    asked = normalize_query(turn.clean_question)
-    faq = router.find_faq_for_turn(
-        turn.conn, turn.tenant_id,
-        formulations=(((asked, None), (turn.search_question, query_vector))
-                      if asked != turn.search_question else ((asked, query_vector),)),
-        groups=turn.groups, roles=turn.roles,
-        scope_ids=[requested.scope.id] if requested.scope else None,
-    )
+    resolved = formulations_mod.resolved_question(turn)
+    faq = faq_grounding.faq_for_turn(
+        turn, query_vector,
+        scope_ids=closure.retrieval_scope_ids(turn, requested, visible=visible))
     if faq is None or not faq.answer.strip():
         return None
-    own_wording = bool(turn.standalone_question) and faq.matched_question != turn.search_question
+    # TD-0342: T1 matched the employee's OWN wording, not the rewrite.
+    own_wording = bool(turn.standalone_question) and faq.matched_question != resolved
     if own_wording:
         logger.info("kb turn %s: T1 answered from the employee's own wording, "
                     "not the rewrite", turn.turn_id)
+    if not faq_evidence.is_near_exact(
+            faq.matched_question or resolved,
+            faq.matched_text or faq.question):
+        # D-4: the FAQ is RELATED, not the question that was asked, and there is no
+        # verifier after T1 (the silent-wrong risk of TD-0323). So it stops being
+        # the answer and becomes the GROUNDS for one — ``remember`` parks it (with
+        # up to MAX_PINNED_FAQ-1 others) for :func:`retrieve` to pin.
+        faq_evidence.remember(turn, faq)
+        return None
     # Reuse the SAME grouping protocol as retrieval candidates: the FAQ is one
     # pseudo-candidate carrying its applicability scopes.
     resolution = scope_mod.resolve_from_candidates(
@@ -240,11 +246,12 @@ def t1_faq(
         turn.standalone_question = turn.clean_question
     return emit_done(
         turn,
-        reply=copy.faq_reply(
-            faq.answer, turn_id=turn.turn_id, question=turn.search_question,
+        reply=kb_display.display_reply(
+            faq.answer, turn_id=turn.turn_id, question=resolved,
             prior_replies=prior_assistant_replies(turn)),
         verdict=VERDICT_ANSWERED, tier=TIER_FAQ,
-        resolution=resolution, citations=[citation_from_faq(faq)],
+        resolution=resolution,
+        citations=[citation_from_faq(faq, query=resolved)],
         contact=faq.owner_contact,
     )
 
@@ -255,48 +262,46 @@ def t1_faq(
 def retrieve(
     turn: KbTurn, requested: scope_mod.RequestedScope, *, top_n: int,
 ) -> list[dict[str, Any]]:
-    """Hybrid retrieval through the ``knowledge.search`` TOOL (R-11), not the
-    retriever directly — one function serves the chatbot and MCP, so the ACL and
-    lifecycle guarantees cannot diverge between the two surfaces."""
+    """Hybrid retrieval through the ``knowledge.search`` TOOL (R-11), never the
+    retriever directly: one door for the chatbot and MCP, so the ACL and lifecycle
+    guarantees cannot diverge between the two surfaces.
+
+    R-7 (``kb-harness-hardening``): the question travels AS ASKED — the synonym /
+    shorthand dictionary widens the LEXICAL leg only, one tier down
+    (``knowledge.retrieve.lexical_expansion_for`` → ``hybrid``'s ``exp_qtext``).
+
+    Two things are then APPENDED — never interleaved, never reordered, so the
+    evidence gate's ``hits[0]["score"]`` is bit-identical to today's: the passages
+    the EMPLOYEE's own wording finds when the rewrite replaced it
+    (:func:`kb_formulations.widen`), and the source sections of the FAQs T1 parked
+    as GROUNDS (D-4, ≤:data:`kb_faq_evidence.MAX_PINNED_FAQ` since R-2, sharing one
+    chunk budget in ``kb_topic_closure.pinned_pool``).
+
+    R-3: the scope filter is the asker's ANCESTOR CHAIN
+    (:func:`kb_topic_closure.retrieval_scope_ids`), not their single scope, so
+    whole-tenant content reaches an employee inside a unit (TD-0476) — pool only:
+    ranking, the evidence gate and the cache key are untouched.
+    """
     from services.runtime.knowledge.search_tool import KbPrincipal, knowledge_search
 
     principal = KbPrincipal(
         tenant_id=turn.tenant_id, groups=tuple(turn.groups), roles=tuple(turn.roles),
     )
-
-    def search(query: str) -> list[dict[str, Any]]:
-        return knowledge_search(
-            principal=principal, conn=turn.conn, query=query,
-            scope_ids=[requested.scope.id] if requested.scope else None, top_n=top_n)
-
-    hits = search(turn.search_question)
-    asked = (turn.clean_question or "").strip()
-    if not turn.standalone_question or not asked or asked == turn.search_question:
+    hits = knowledge_search(
+        # ``turn.search_question`` literally: two contract tests outside this file
+        # set read this very expression to prove the cascade hands retrieval the
+        # question AS ASKED (test_kb_expansion_lexical_only, test_kb_synonyms).
+        # OQ-T13-1 retires it with the field.
+        principal=principal, conn=turn.conn, query=turn.search_question,
+        scope_ids=closure.retrieval_scope_ids(turn, requested),
+        top_n=top_n,
+    )
+    hits = formulations_mod.widen(turn, requested, hits, top_n=top_n)
+    faqs = faq_evidence.pinned_faqs(turn)
+    if not faqs:
         return hits
-    # TD-0341: a rewrite can graft the previous turn's premise onto a follow-up that
-    # already named its own subject — search the employee's own words too (as T1 does).
-    return merge_formulation_hits(hits, search(asked), top_n=top_n)
-
-
-def merge_formulation_hits(
-    *legs: list[dict[str, Any]], top_n: int,
-) -> list[dict[str, Any]]:
-    """One hit list from several wordings of the same question: per chunk the
-    best-scoring hit (scores stay on the retriever's scale, so the evidence floor still
-    applies), lexical support kept if ANY wording had it; best score first."""
-    best: dict[Any, dict[str, Any]] = {}
-    for leg in legs:
-        for hit in leg:
-            cid, held = hit.get("chunk_id"), best.get(hit.get("chunk_id"))
-            if held is None or float(hit["score"]) > float(held["score"]):
-                keep = dict(hit)
-                if held is not None and keep.get("fts_rank") is None:
-                    keep["fts_rank"], keep["fts_score"] = held.get("fts_rank"), held.get("fts_score")
-                best[cid] = keep
-            elif held.get("fts_rank") is None and hit.get("fts_rank") is not None:
-                held["fts_rank"], held["fts_score"] = hit["fts_rank"], hit.get("fts_score")
-    ordered = sorted(best.values(), key=lambda h: (-float(h["score"]), str(h.get("chunk_id"))))
-    return ordered[: max(1, int(top_n))]
+    return faq_evidence.merge(
+        hits, closure.pinned_pool(turn.conn, turn.tenant_id, faqs))
 
 
 def annotate_sections(
@@ -325,96 +330,10 @@ def annotate_sections(
     return hits
 
 
-# ── history for the model ────────────────────────────────────────────────────
-
-#: Where :func:`history_rows` memoizes the turn's transcript rows. A private
-#: attribute on the turn instance (``KbTurn`` is a plain dataclass, so this is a
-#: normal attribute) rather than a declared field, because the field belongs on
-#: ``KbTurn`` in :mod:`kb_answer_frames` — out of this change's file scope, logged
-#: as tech debt. The lifetime is exactly the turn's, so nothing leaks.
-_HISTORY_ATTR = "_kb_history_rows"
-
-
-def history_rows(turn: KbTurn) -> list[dict[str, Any]]:
-    """The turn's transcript — read ONCE per turn, at :data:`store.FRAME_LOOKBACK`.
-
-    Several stages need the thread (the rewrite, the model prompt, and the
-    persona's frame policy). They all go through here so one turn costs ONE
-    ``kb_message`` read instead of one per consumer. Safe to memoize: the rows
-    cannot change during a turn — the user row is written (and committed) by
-    ``run_kb_turn`` before the cascade starts, and the assistant row is written at
-    ``emit_done``, i.e. after every consumer has read it.
-
-    WIDTH: the CONVERSATION's rows, not the model's last-6 window. The frame policy
-    asks a conversation-wide question ("has Tím greeted in this thread yet?"), and
-    the narrow window answered it wrong from the 4th turn on — the greeting had
-    scrolled out, so the policy concluded "first answer" and greeted again
-    (kb-dialog-quality G1). The model's window is derived from these same rows by
-    :func:`_model_window`, so widening the read added no query and changed nothing
-    about what the model sees.
-    """
-    rows = getattr(turn, _HISTORY_ATTR, None)
-    if rows is None:
-        rows = store.list_messages(
-            turn.conn, turn.tenant_id, turn.conversation_id,
-            limit=store.FRAME_LOOKBACK, newest=True)
-        setattr(turn, _HISTORY_ATTR, rows)
-    return rows
-
-
-def _model_window(turn: KbTurn) -> list[dict[str, str]]:
-    """The model's bounded window ``[{role, content}]``, trimmed from the rows
-    :func:`history_rows` already holds — :func:`store.trim_history_window`, the
-    SAME three steps ``store.history_for_model`` applies, so what the model sees is
-    unchanged. The last row is this turn's own question."""
-    return store.trim_history_window(history_rows(turn))
-
-
-def prior_assistant_replies(turn: KbTurn) -> list[str]:
-    """What Tím already SAID in this conversation (oldest → newest), raw text.
-
-    Feeds the persona's frame policy (:func:`kb_persona.frame_for`, G1): an opener
-    only on the thread's first answered reply, and never a closer this thread has
-    already used. Read from the FULL :func:`history_rows` lookback rather than the
-    model window, so a thread is greeted once however long it runs.
-
-    Raw (not redacted) on purpose — these strings never leave the process; they are
-    only matched against the closed frame list, and a redaction sentinel in the
-    middle of a body would not change that match.
-    """
-    return [
-        str(row.get("content") or "")
-        for row in history_rows(turn)
-        if row.get("role") == "assistant"
-    ]
-
-
-def model_history(turn: KbTurn) -> list[dict[str, str]]:
-    """Prior turns as the MODEL may see them: injection-sanitised + redacted.
-
-    R-08 / ADR-0050 §6 require the question **and the history** to be redacted
-    before any LLM call — the stored transcript keeps the employee's own raw words,
-    but a name or phone number they typed two turns ago must not travel to the
-    provider either. Redaction uses THIS turn's shared ``TurnRedaction`` map, so
-    ``stream_unredact`` can still restore a sentinel the model echoes back.
-
-    The last row is the question of this very turn (persisted before streaming);
-    it is dropped here because it rides in the per-turn envelope instead.
-    """
-    rows = _model_window(turn)
-    out: list[dict[str, str]] = []
-    for row in rows[:-1]:
-        text = str(row.get("content") or "")
-        if row.get("role") == "user":
-            text, events = sanitize_input(text)
-            turn.security_events.extend(events)
-        clean = turn.red.redact_text(text).strip()
-        if clean:
-            out.append({"role": str(row.get("role") or "user"), "content": clean})
-    # Messages API requires the first history row to be a user turn.
-    while out and out[0]["role"] != "user":
-        out.pop(0)
-    return out
+# ── history for the model (kb_answer_history; re-exported, one name per seam) ──
+from .kb_answer_history import (  # noqa: E402, F401
+    _HISTORY_ATTR, _model_window, history_rows, model_history, prior_assistant_replies,
+)
 
 
 # ── stage T2 ─────────────────────────────────────────────────────────────────
@@ -427,26 +346,26 @@ def compose(
 ) -> Iterator[dict[str, Any]]:
     """Stage T2. Progressive VERIFIED streaming (T-14 / OQ-9 b).
 
-    Drives :func:`kb_answer_progressive.stream_compose`, which emits ``progress``
-    + per-verified-sentence ``delta`` frames and RETURNS the terminal
+    Drives :func:`kb_answer_progressive.stream_compose`, which emits ``progress`` +
+    per-verified-sentence ``delta`` frames and RETURNS the terminal
     :class:`kb_answer_cache.ComposeOutcome`. Every shipped word has already passed
-    BOTH the deterministic verifier AND the output guard (R-5), so a later
-    failure's refusal ``done.reply`` safely replaces what the FE previewed (it
-    swaps streamed text whenever ``verdict != answered``) — a shown sentence is
-    never unverified. On ``ANSWERED`` and when eligible, the certified answer is
-    written to the cache (R-1) so a repeat skips the composer (served buffered by
-    :func:`kb_answer_cache.emit_hit`). ``cache_eligible`` is false for
-    section-pinned turns and mock mode; the key scope is the pre-retrieval
-    ``cache_scope_id``.
+    BOTH the deterministic verifier AND the output guard (R-5), so a shown sentence
+    is never unverified and a later failure's ``done.reply`` safely replaces the
+    preview. An ANSWERED + eligible turn is written to the cache (R-1), which owns
+    its own eligibility and key rules.
 
     T-14 note: live per-sentence streaming is a generator the caller iterates, so
     this path no longer wraps the compute in ``compose_singleflight`` (a generator
-    cannot be shared through singleflight's value-returning ``compute``).
-    Cross-TIME dedup — the dominant win — is unchanged via the verified-answer
-    cache; concurrent-identical-miss dedup within the compose window is left as
-    tech-debt (restore via a generator-aware singleflight; ``compose_singleflight``
-    stays intact + unit-tested for that).
+    cannot be shared through a value-returning ``compute``). Cross-TIME dedup — the
+    dominant win — is unchanged via the verified-answer cache; the concurrent-miss
+    leg stays tech debt, with ``compose_singleflight`` intact and unit-tested.
+
+    R-2 topic closure runs HERE, on the admitted pool, with only evidence consumers
+    left after it (prompt, verifier, condition audit): every DECIDING gate above has
+    already run on the UN-closed pool, which is what makes "chỉ thêm · không
+    reorder · không nới downstream" provable rather than asserted.
     """
+    hits = closure.close(turn.conn, turn.tenant_id, hits)
     outcome = yield from kb_answer_progressive.stream_compose(
         turn, hits, resolution=resolution, mock=mock)
 
@@ -460,11 +379,11 @@ def compose(
             contact=outcome.contact)
         return
     if outcome.kind == cache_mod.NO_ANSWER:
-        contact = store.owner_contact_for(
-            turn.conn, turn.tenant_id, [h.get("document_id") for h in hits])
+        # R-14: nothing composed ⇒ nothing cited ⇒ never the pool's owner.
         yield refuse(turn, tier=TIER_COMPOSER, verdict=VERDICT_ABSTAINED,
                      body=copy.REFUSAL_NO_EVIDENCE, reason=REASON_COMPOSER_NO_ANSWER,
-                     resolution=resolution, contact=contact)
+                     resolution=resolution,
+                     contact=kb_contact.resolve_contact(turn.conn, turn.tenant_id))
         return
     if outcome.kind == cache_mod.GUARD_BLOCKED:
         yield _output_block_frame(turn)

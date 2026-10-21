@@ -8,11 +8,20 @@ than an FAQ: an FAQ is identified by its *question*, a fact by its *attribute*
 ``kb_fact`` has no ``source_document_id`` column — lineage runs through
 ``section_id`` → ``kb_section.document_id``, so every read here joins via the
 section and stays tenant-scoped.
+
+ADR-0067 note: :data:`_FACT_SQL` binds a tenant **set** (``tenants``), and every
+call site passes it EXPLICITLY — ``[tenant_id]`` for the admin/dedupe/gate/write
+functions, :func:`knowledge.tenant_scope.visible_tenants` for :func:`served_facts`
+alone. Explicit per call site on purpose: the serving read is the only one allowed
+to see a parent tenant's facts, and a shared default would make widening the
+others a one-character accident.
 """
 from __future__ import annotations
 
 import logging
 from typing import Any, Sequence
+
+from . import tenant_scope
 
 logger = logging.getLogger(__name__)
 
@@ -20,12 +29,12 @@ _FACT_SQL = """
     SELECT f.id, f.attribute, f.value, f.unit, f.value_type, f.section_id,
            f.evidence_span, f.status, f.published_by, f.published_at, f.reject_reason,
            f.subject_entity_id, f.attribute_key,
-           f.created_at, f.updated_at, s.section_path, s.document_id,
+           f.created_at, f.updated_at, s.section_path, s.document_id, f.tenant_id,
            (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id) FROM kb_applicability ap
              WHERE ap.subject_kind = 'fact' AND ap.subject_id = f.id) AS scope_ids
     FROM kb_fact f
     LEFT JOIN kb_section s ON s.id = f.section_id
-    WHERE f.tenant_id = %(tenant)s
+    WHERE f.tenant_id = ANY(%(tenants)s::text[])
 """
 
 
@@ -55,13 +64,17 @@ def insert_fact(
 
 def find_existing_fact(conn: Any, tenant_id: str, *, attribute: str,
                        section_id: int | None) -> dict[str, Any] | None:
-    """The fact row this proposal repeats (same attribute, same source section)."""
+    """The fact row this proposal repeats (same attribute, same source section).
+
+    Write-path probe ⇒ SINGLE tenant (ADR-0067 R-4): a subsidiary must never
+    dedupe its own publish against the holding company's fact, nor edit it.
+    """
     with conn.cursor() as cur:
         cur.execute(
             _FACT_SQL + " AND f.status <> 'archived' AND f.attribute = %(attr)s"
             "   AND (%(section)s::bigint IS NULL OR f.section_id = %(section)s::bigint)"
             " ORDER BY f.id LIMIT 1",
-            {"tenant": tenant_id, "attr": attribute,
+            {"tenants": [tenant_id], "attr": attribute,
              "section": int(section_id) if section_id else None})
         row = cur.fetchone()
     return dict(row) if row else None
@@ -70,7 +83,14 @@ def find_existing_fact(conn: Any, tenant_id: str, *, attribute: str,
 def published_fact_rivals(conn: Any, tenant_id: str, *, attribute: str,
                           scope_ids: Sequence[int],
                           exclude_id: int | None = None) -> list[dict[str, Any]]:
-    """Published facts for the SAME attribute in an overlapping scope (condition 4)."""
+    """Published facts for the SAME attribute in an overlapping scope (condition 4).
+
+    Publish-gate input ⇒ SINGLE tenant (ADR-0067 R-4). A holding-company fact is
+    NOT a rival that may block a subsidiary's publish: under D-2 the subsidiary's
+    own value wins, so treating it as a contradiction would refuse the more
+    specific answer. Cross-level disagreement is handled at the document level by
+    ``supersede.apply_parent_precedence`` instead.
+    """
     scopes = sorted({int(s) for s in scope_ids or []})
     if not scopes:
         return []
@@ -82,7 +102,7 @@ def published_fact_rivals(conn: Any, tenant_id: str, *, attribute: str,
             "               WHERE ap.subject_kind = 'fact' AND ap.subject_id = f.id"
             "                 AND ap.scope_id = ANY(%(scopes)s::bigint[]))"
             " ORDER BY f.id",
-            {"tenant": tenant_id, "attr": attribute, "scopes": scopes,
+            {"tenants": [tenant_id], "attr": attribute, "scopes": scopes,
              "exclude": int(exclude_id) if exclude_id else None})
         return [dict(r) for r in cur.fetchall()]
 
@@ -117,12 +137,14 @@ def retract_facts_for_document(conn: Any, tenant_id: str, document_id: int, *,
 
 def list_facts(conn: Any, tenant_id: str, *, status: str | None = None,
                document_id: int | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    """Admin listing ⇒ SINGLE tenant (ADR-0067 R-4): a subsidiary's admin screens
+    show only what that subsidiary owns and may edit."""
     with conn.cursor() as cur:
         cur.execute(
             _FACT_SQL + "   AND (%(status)s::text IS NULL OR f.status = %(status)s)"
             "   AND (%(doc)s::bigint IS NULL OR s.document_id = %(doc)s::bigint)"
             " ORDER BY f.updated_at DESC, f.id DESC LIMIT %(limit)s",
-            {"tenant": tenant_id, "status": status or None,
+            {"tenants": [tenant_id], "status": status or None,
              "doc": int(document_id) if document_id else None,
              "limit": max(1, min(int(limit), 500))})
         return [dict(r) for r in cur.fetchall()]
@@ -143,9 +165,18 @@ def served_facts(conn: Any, tenant_id: str, *, scope_ids: Sequence[int] | None =
 
     Optional filters narrow by applicability scope, registry key, and subject entity;
     identity (tenant) is always server-side.
+
+    ADR-0067: being the serving read, this is the ONE function here that spans the
+    reader's visible tenant set — own tenant + active ancestors — so a holding-company
+    fact answers for a subsidiary without being copied. Two subsidiaries are never in
+    each other's set, and ``f.tenant_id`` comes back on every row so a caller can tell
+    whose fact it is.
     """
     clauses = [" AND f.status = 'published'", " AND f.attribute_key IS NOT NULL"]
-    params: dict[str, Any] = {"tenant": tenant_id, "limit": max(1, min(int(limit), 500))}
+    params: dict[str, Any] = {
+        "tenants": tenant_scope.visible_tenants(conn, tenant_id),
+        "limit": max(1, min(int(limit), 500)),
+    }
     if attribute_keys:
         clauses.append(" AND f.attribute_key = ANY(%(keys)s::text[])")
         params["keys"] = [str(k) for k in attribute_keys]

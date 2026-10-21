@@ -19,9 +19,29 @@ degrades to "retrieve and check", never to a guess.
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass, replace
 from typing import Any, Sequence
+
+# The deterministic (non-kNN) half of the T0 decision — ``asks_for_information``
+# (mood: a question about a procedure vs a request to run it) and
+# ``is_greeting_only`` (R-8: is there anything to look up at all) — lives in
+# ``kb_intent_guards``, an internal 500-LOC split re-exported here so
+# ``kb_answer_router.*`` stays the ONE import surface.
+from .kb_intent_guards import asks_for_information, is_greeting_only
+from . import kb_intent_distribution as distribution
+# T1 precision gate (margin + symmetric content-word overlap) — an internal
+# 500-LOC split, re-exported here so ``kb_answer_router.*`` stays the ONE import
+# surface, exactly as ``kb_intent_guards`` and ``kb_faq_sql`` are.
+from .kb_faq_gate import (  # noqa: F401  (re-export)
+    FAQ_MARGIN,
+    FAQ_MIN_OVERLAP,
+    _content_words,
+    faq_hit_is_relevant,
+    faq_hit_is_unambiguous,
+    faq_overlap,
+    matched_formulation,
+)
+from services.runtime.knowledge import tenant_scope
 
 logger = logging.getLogger("agentos.runtime.ai.kb_answer_router")
 
@@ -49,6 +69,18 @@ SHORT_CIRCUIT_INTENTS = ("smalltalk", "action:leave_request", "out_of_scope")
 #: Stricter bar + margin over the best policy neighbour for those intents.
 TAU_SHORT_CIRCUIT = 0.88
 SHORT_CIRCUIT_MARGIN = 0.02
+
+#: The FOLDED lane's own bars (R-15). A SEPARATE knob on purpose: folding both sides
+#: removes the surface mismatch but not the information diacritics carry, so the
+#: folded lane's similarity DISTRIBUTION is its own and calibrating it must not move
+#: the accented lane. They start AT the accented values — no bake-off has run (spec
+#: OQ-19 defers per-tenant calibration to the next wave, and inventing a number here
+#: would be the "make the model more accurate" anti-pattern), so this is a knob with
+#: an honest default, not a measured threshold. The folded lane still cannot
+#: short-circuit (:func:`decide_intent`), so ``*_SHORT_CIRCUIT_FOLDED`` is what a
+#: future bake-off would unlock, not what ships today.
+TAU_INTENT_FOLDED = TAU_INTENT
+TAU_SHORT_CIRCUIT_FOLDED = TAU_SHORT_CIRCUIT
 
 #: Why there is NO lower bar for ``out_of_scope``, although general world knowledge
 #: ("quần đảo đó thuộc nước nào", "ai là tổng thống nước Mỹ") never reaches 0.88 —
@@ -91,81 +123,24 @@ TAU_FAQ = 0.88
 #: How many neighbours the FAQ leg pulls before the margin check.
 FAQ_TOP_K = 3
 
-#: How many neighbours PER INTENT the router scores. One is enough because the
-#: per-intent score is defined as the MAX similarity among that intent's
-#: neighbours — see :data:`_INTENT_SQL` for why this is per-intent and not a
-#: global top-k.
-INTENT_TOP_K = 5
+#: How many neighbours PER INTENT the per-intent score averages, and the two lane
+#: statements — MEAN of the k nearest per LABEL (not a global top-k, not the single
+#: best neighbour), one ANN probe per label, on the accented or the FOLDED surface.
+#: The statements and all of their rationale live in ``kb_intent_sql``, re-exported
+#: here under their historical names so ``kb_answer_router._INTENT_SQL`` stays the one
+#: handle on them (500-LOC budget, §6.2 — exactly as ``_FAQ_SQL`` is).
+from .kb_intent_sql import (  # noqa: E402  (re-export)
+    INTENT_SQL as _INTENT_SQL,
+    INTENT_SQL_FOLDED as _INTENT_SQL_FOLDED,
+    INTENT_TOP_K,
+)
 
-# Best neighbour PER INTENT — deliberately NOT a global ``LIMIT k``.
-#
-# ``kb_intent_example`` is heavily IMBALANCED by construction: ``policy_question``
-# grows with the corpus (``intent_seed.sync_from_published_faq``, measured
-# 2026-10-12: 1575 rows for fptshop / 2536 for long_chau) while the hand-written
-# minority intents stay at 8-12 rows each. A global top-5 therefore returns mostly
-# ``policy_question`` rows and leaves the minority intents with NO score at all —
-# measured on the real failing turns: "hoàng sa là của nước nào em" scored only
-# {policy_question, smalltalk}, with ``out_of_scope`` missing entirely.
-#
-# That broke the SHORT-CIRCUIT MARGIN rule in :func:`decide_intent` in BOTH
-# directions: a missing minority intent can never win, and a missing
-# ``policy_question`` makes the margin compare against ``-1.0`` and short-circuit
-# a question it should have retrieved for. ``DISTINCT ON (intent)`` scores every
-# label on every turn, which is what the function's contract already claimed.
-_INTENT_SQL = """
-    SELECT DISTINCT ON (intent) intent,
-           1 - (embedding <=> %(qvec)s::vector) AS sim
-    FROM kb_intent_example
-    WHERE tenant_id = %(tenant)s AND embedding IS NOT NULL
-    ORDER BY intent, embedding <=> %(qvec)s::vector, id
-"""
-
-# Published + effective FAQ, gated by the SOURCE DOCUMENT's audience, status and
-# effective window: an FAQ inherits the lifecycle and visibility of the document
-# it was derived from (R-14). The INNER JOIN also means an FAQ with no source
-# document is invisible — fail-closed, consistent with "no audience row ⇒ nobody
-# sees it" (R-03).
-#
-# ``NOT f.needs_review`` implements ADR-0055 §6b: when the source section changes
-# under a MANUALLY edited FAQ, the row is flagged instead of overwritten, and must
-# leave T1 until a human confirms it. A flagged row is still answerable at T2 from
-# the document itself, so the capability degrades rather than disappearing.
-_FAQ_SQL = """
-    SELECT f.id, f.question, f.answer, f.answer_spans, f.section_path,
-           f.source_document_id, f.effective_from AS faq_effective_from,
-           d.doc_code, d.title, d.owner_contact, d.effective_from,
-           1 - (f.embedding <=> %(qvec)s::vector) AS sim,
-           (SELECT array_agg(ap.scope_id ORDER BY ap.scope_id)
-              FROM kb_applicability ap
-             WHERE ap.subject_kind = 'faq' AND ap.subject_id = f.id) AS scope_ids
-    FROM kb_faq f
-    JOIN kb_document d ON d.id = f.source_document_id
-    JOIN kb_collection col ON col.id = d.collection_id
-    WHERE f.tenant_id = %(tenant)s
-      AND f.status = 'published'
-      AND NOT f.needs_review
-      AND f.embedding IS NOT NULL
-      AND (f.effective_from IS NULL OR f.effective_from <= CURRENT_DATE)
-      AND (f.effective_to IS NULL OR f.effective_to >= CURRENT_DATE)
-      AND col.tenant_id = %(tenant)s
-      AND d.status = 'ready'
-      AND (d.effective_from IS NULL OR d.effective_from <= CURRENT_DATE)
-      AND (d.effective_to IS NULL OR d.effective_to >= CURRENT_DATE)
-      AND EXISTS (
-            SELECT 1 FROM kb_document_audience a
-            WHERE a.document_id = d.id
-              AND (a.kind = 'all'
-                   OR (a.kind = 'group' AND a.value = ANY(%(groups)s::text[]))
-                   OR (a.kind = 'role'  AND a.value = ANY(%(roles)s::text[])))
-      )
-      AND (%(scope_ids)s::bigint[] IS NULL OR EXISTS (
-            SELECT 1 FROM kb_applicability ap
-            WHERE ap.subject_kind = 'faq' AND ap.subject_id = f.id
-              AND ap.scope_id = ANY(%(scope_ids)s::bigint[])
-      ))
-    ORDER BY f.embedding <=> %(qvec)s::vector, f.id
-    LIMIT %(top_k)s
-"""
+# Published + effective FAQ for one question vector, scored over EVERY approved way
+# of asking (R-5) and gated by the source document's audience, status and effective
+# window — the statement and all of its rationale live in ``kb_faq_sql``, re-exported
+# here under its historical name so ``kb_answer_router._FAQ_SQL`` stays the one
+# handle on it (500-LOC budget, §6.2).
+from .kb_faq_sql import FAQ_SQL as _FAQ_SQL  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -193,8 +168,15 @@ class FaqHit:
     effective_from: str | None
     owner_contact: str
     scope_ids: tuple[int, ...] = ()
-    #: WHICH formulation matched — see :func:`find_faq_for_turn`.
+    #: WHICH formulation of the TURN matched — see :func:`find_faq_for_turn`.
     matched_question: str = ""
+    #: WHICH approved formulation OF THE FAQ earned the score (R-5): its canonical
+    #: question or one of its ways of asking (``kb_faq_variant``). ``""`` on a row
+    #: shape that predates the variant table.
+    matched_text: str = ""
+    #: Source SECTION — lets a merely RELATED FAQ ground T2 from its own section
+    #: (:mod:`kb_faq_evidence`); ``None`` on a legacy row ⇒ no pin available.
+    section_id: int | None = None
 
 
 def embed_question(question: str) -> list[float]:
@@ -212,66 +194,81 @@ def route_intent(conn: Any, tenant_id: str, query_vector: Sequence[float],
                  *, question: str = "") -> IntentDecision:
     """kNN over ``kb_intent_example`` → one label from :data:`INTENTS`.
 
-    Per-intent score is the MAX similarity among the neighbours of that intent, so
-    a single very close example wins over three mediocre ones. Ties break on the
-    :data:`INTENTS` declaration order, keeping the decision deterministic.
+    Per-intent score is the MEAN similarity of that intent's :data:`INTENT_TOP_K`
+    nearest examples, so a label whose neighbourhood is consistently close beats one
+    lucky outlier in a 200×-bigger class. Ties break on the :data:`INTENTS` declaration
+    order, keeping the decision deterministic.
 
-    ``question`` is the raw text, used ONLY by the deterministic guards in
-    :func:`decide_intent` (never embedded here) — omit it and the decision is
-    similarity-only, which is what the pure-function tests exercise.
+    **One surface on both sides (R-15, closes TD-0468/TD-0475).** An example row is
+    accented Vietnamese, so a question typed WITHOUT diacritics scored against
+    ``embedding`` is compared across surfaces and the ranking between labels stops
+    meaning anything (:mod:`kb_intent_distribution`). When
+    :func:`kb_intent_distribution.comparable` says the question is out of
+    distribution, the router re-embeds ``fold(question)`` and scores it against
+    ``embedding_folded`` — the vector of the example's own folded text — so both sides
+    are folded. The caller's ``query_vector`` is then unused BY DESIGN (it is the
+    accented-surface vector; mixing the two is the bug being fixed), and the two lanes
+    are never MAXed together either — that would make every ``TAU_*`` meaningless.
+
+    ``question`` is the raw text: it drives the lane choice and the deterministic
+    guards in :func:`decide_intent` (the accented lane never embeds it here). Omit it
+    and the decision is similarity-only on the accented lane, which is what the
+    pure-function tests exercise.
     """
+    folded = not distribution.comparable(question)
+    if folded:
+        from .kb_scope import fold
+
+        # One extra embed, only for a turn that would otherwise be scored on the
+        # wrong surface. Cheap next to the retrieval it protects, and off the
+        # accented path entirely.
+        vector: Sequence[float] = embed_question(fold(question))
+    else:
+        vector = query_vector
     with conn.cursor() as cur:
-        cur.execute(_INTENT_SQL, {
-            "tenant": tenant_id, "qvec": _vector_literal(query_vector),
+        cur.execute(_INTENT_SQL_FOLDED if folded else _INTENT_SQL, {
+            "tenant": tenant_id, "qvec": _vector_literal(vector),
+            "intents": list(INTENTS),
         })
         rows = [dict(r) for r in cur.fetchall()]
     best: dict[str, float] = {}
     for row in rows:
         intent = str(row.get("intent") or "")
         if intent not in INTENTS:
+            # Unreachable while the statement probes ``unnest(INTENTS)``; kept because
+            # ``decide_intent`` indexes INTENTS to break ties, so an unknown label
+            # reaching it would raise on a user's turn.
             logger.warning("kb_intent_example carries unknown intent %r — ignored", intent)
             continue
         score = float(row.get("sim") or 0.0)
         if score > best.get(intent, -1.0):
             best[intent] = score
-    return decide_intent(best, question=question)
+    return decide_intent(best, question=question, folded=folded)
 
 
-#: Markers of an INFORMATION-SEEKING question ("where / how / what procedure"),
-#: folded (:func:`services.runtime.ai.kb_scope.fold`) so diacritics and casing do
-#: not matter. A question carrying one of these asks us to EXPLAIN something; it is
-#: never a request to perform an action on the employee's behalf — see
-#: :func:`asks_for_information`. Deliberately excludes polite request tails
-#: ("được không", "giúp em"), which are how a real action request is phrased.
-_INFORMATIONAL = (
-    "o dau", "dau ra", "the nao", "nhu the nao", "ra sao", "lam sao", "cach nao",
-    "bang cach nao", "quy trinh", "thu tuc", "huong dan", "khi nao", "bao lau",
-    "bao nhieu", "may ngay", "gom nhung gi", "can gi", "can nhung gi", "duong link",
-    "o trang nao", "trang nao", "he thong nao", "cho ai", "ai duyet", "la gi",
-)
-_INFORMATIONAL_RE = re.compile(  # + whole-word "gì": "gồm những BƯỚC gì", not "giúp"
-    "|".join(re.escape(marker) for marker in _INFORMATIONAL) + r"|\bgi\b")
+def decide_intent(best: dict[str, float], *, question: str = "",
+                  folded: bool = False) -> IntentDecision:
+    """Per-intent score → decision (pure; see :func:`route_intent`).
 
-
-def asks_for_information(question: str) -> bool:
-    """``True`` when ``question`` asks HOW/WHERE/WHEN something works.
-
-    Deterministic, closed marker set — the Validation half of the T0 decision
-    (rules.md §0: reliability comes from the harness, not from hoping the
-    embedding separates two sentence MOODS that share every content word).
+    ``folded=True`` reads the scores against :data:`TAU_INTENT_FOLDED` /
+    :data:`TAU_SHORT_CIRCUIT_FOLDED`; the ``False`` default keeps every existing
+    caller (and the measured-similarity tests) on the accented bars unchanged.
     """
-    from .kb_scope import fold
-
-    return bool(_INFORMATIONAL_RE.search(fold(question)))
-
-
-def decide_intent(best: dict[str, float], *, question: str = "") -> IntentDecision:
-    """Per-intent best similarity → decision (pure; see :func:`route_intent`)."""
+    tau = TAU_INTENT_FOLDED if folded else TAU_INTENT
+    tau_short = TAU_SHORT_CIRCUIT_FOLDED if folded else TAU_SHORT_CIRCUIT
+    if is_greeting_only(question):
+        # R-8: a message with nothing to look up is smalltalk whatever the kNN
+        # says — BEFORE the similarity rules, because the failure being fixed is
+        # precisely a greeting that scored too low to be labelled. ``score`` keeps
+        # the measured similarity so the log/metric still shows what the kNN saw.
+        return IntentDecision(INTENT_SMALLTALK,
+                              best.get(INTENT_SMALLTALK, 0.0) if best else 0.0,
+                              "greeting")
     if not best:
         return IntentDecision(INTENT_POLICY, 0.0, "default")
     intent = min(best, key=lambda name: (-best[name], INTENTS.index(name)))
     score = best[intent]
-    if score < TAU_INTENT:
+    if score < tau:
         return IntentDecision(INTENT_POLICY, score, "default")
     if intent in SHORT_CIRCUIT_INTENTS:
         # These labels END the turn with a canned reply, so a false hit refuses an
@@ -281,8 +278,17 @@ def decide_intent(best: dict[str, float], *, question: str = "") -> IntentDecisi
         # smalltalk still 100% caught. A missed out-of-scope question falls through
         # to retrieval, whose evidence gate refuses it (fail toward the safe path).
         policy = max(best.get(INTENT_POLICY, -1.0), best.get(INTENT_FAQ, -1.0))
-        if score < TAU_SHORT_CIRCUIT or score - policy < SHORT_CIRCUIT_MARGIN:
+        if score < tau_short or score - policy < SHORT_CIRCUIT_MARGIN:
             return IntentDecision(INTENT_POLICY, score, "default")
+        if not distribution.comparable(question):
+            # WITHHOLD, kept deliberately after R-15 (spec T-6). The folded lane now
+            # compares like with like, so the ranking is meaningful — but not yet
+            # CALIBRATED (no bake-off), and these tiers have no retrieval, evidence
+            # gate or verifier behind them. An unaccented turn therefore still keeps
+            # every tier that can CHECK itself and loses only the one that cannot
+            # (:mod:`kb_intent_distribution`); what R-15 buys it is a true ``knn``
+            # score for the labels that DO get retrieved.
+            return IntentDecision(INTENT_POLICY, score, "unaccented")
         if intent.startswith("action:") and asks_for_information(question):
             # "log nghỉ phép ở đâu em?" and "đăng ký nghỉ phép giúp tôi" share
             # every content word, so the embedding puts them ~0.02 apart (measured
@@ -306,18 +312,32 @@ def find_faq(
     roles: Sequence[str],
     scope_ids: Sequence[int] | None = None,
     question_text: str = "",
+    for_grounding: bool = False,
 ) -> FaqHit | None:
     """Nearest published FAQ at or above :data:`TAU_FAQ`, or ``None``.
 
+    ``for_grounding=True`` asks the SAME question of the SAME statement for a
+    DIFFERENT decision: may this FAQ GROUND an answer (the D-4 evidence pin) rather
+    than BE one. Then the acceptance test is :func:`faq_hit_is_relevant` — the
+    RELEVANCE half of the gate, without the WHICH-of-two tie-break that was measured
+    for verbatim precision only (R-3; see :mod:`kb_faq_grounding`). ``TAU_FAQ`` and
+    the relevance bar always apply.
+
     Visibility + lifecycle + applicability are filtered IN SQL (same posture as
     ``knowledge/hybrid.py``) so an FAQ the caller may not see never reaches this
-    process. The returned ``answer`` is assembled from ``answer_spans`` — the
+    process; the tenant set is the reader's VISIBLE one (ADR-0067, one canonical
+    helper). The returned ``answer`` is assembled from ``answer_spans`` — the
     verbatim extracts the publish gate verified (R-24) — falling back to
     ``answer`` when a row predates spans.
+
+    Each FAQ is scored over EVERY approved way of asking, best one wins (R-5,
+    :mod:`kb_faq_sql`); ``FaqHit.matched_text`` says which one did. The threshold and
+    the acceptance gate are untouched by that, so the change can only add recall.
     """
     with conn.cursor() as cur:
         cur.execute(_FAQ_SQL, {
-            "tenant": tenant_id, "qvec": _vector_literal(query_vector),
+            "tenants": tenant_scope.visible_tenants(conn, tenant_id),
+            "qvec": _vector_literal(query_vector),
             "groups": [str(g) for g in groups or []],
             "roles": [str(r) for r in roles or []],
             "scope_ids": [int(s) for s in scope_ids] if scope_ids else None,
@@ -328,9 +348,13 @@ def find_faq(
         return None
     row = rows[0]
     score = float(row.get("sim") or 0.0)
-    if score < TAU_FAQ:
+    if not score >= TAU_FAQ:  # noqa: SIM300 — positive form: a NaN score must REFUSE
+        # A degenerate stored vector (all zeros) makes pgvector's cosine distance NaN,
+        # and every comparison with NaN is False — so ``score < TAU_FAQ`` would let an
+        # unscorable row through and serve it verbatim with no verifier behind it.
         return None
-    if not faq_hit_is_unambiguous(question_text, rows):
+    accepts = faq_hit_is_relevant if for_grounding else faq_hit_is_unambiguous
+    if not accepts(question_text, rows):
         # A T1 answer is served VERBATIM with no verifier after it, so a near-miss
         # is a silent-wrong answer. Fall through to T2 (retrieval + grounded
         # composer + verifier), which can still answer from the same source.
@@ -348,6 +372,8 @@ def find_faq(
         effective_from=effective.isoformat() if hasattr(effective, "isoformat") else None,
         owner_contact=str(row.get("owner_contact") or ""),
         scope_ids=tuple(int(s) for s in (row.get("scope_ids") or [])),
+        matched_text=str(row.get("matched_text") or ""),
+        section_id=int(row["section_id"]) if row.get("section_id") else None,
     )
 
 
@@ -356,6 +382,7 @@ def find_faq_for_turn(
     formulations: Sequence[tuple[str, Sequence[float] | None]],
     groups: Sequence[str], roles: Sequence[str],
     scope_ids: Sequence[int] | None = None,
+    for_grounding: bool = False,
 ) -> FaqHit | None:
     """First QUESTION FORMULATION that passes the T1 gate, in priority order.
 
@@ -384,85 +411,12 @@ def find_faq_for_turn(
         seen.add(fold(text))
         vec = vector if vector is not None else embed_question(text)
         hit = find_faq(conn, tenant_id, vec, groups=groups, roles=roles,
-                       scope_ids=scope_ids, question_text=text)
+                       scope_ids=scope_ids, question_text=text,
+                       for_grounding=for_grounding)
         if hit is not None:
             return replace(hit, matched_question=text)
     return None
 
-
-#: T1 precision guard (measured 2026-10-09 on 400 real HR questions, exact source
-#: row as label): cosine alone at TAU_FAQ served the wrong FAQ ~70% of the time —
-#: e5 similarities of same-domain Vietnamese questions sit in a narrow band. A
-#: clear margin over the runner-up (when the runner-up says something else) plus
-#: content-word overlap with the FAQ question lifts precision to ~80% at the cost
-#: of recall, and recall is recovered by T2.
-FAQ_MARGIN = 0.02
-#: Minimum SYMMETRIC (Jaccard) content-word overlap — see :func:`faq_overlap`.
-#:
-#: TD-0323 (measured 2026-10-12 on all 2352 servable published FAQs): the previous
-#: rule divided the intersection by the FAQ's own word count only, so a SHORT query
-#: against a LONG FAQ question passed on coincidental words. Real failure —
-#: "nhân viên bình thường thì nhận lương ngày nào?" was served the verbatim FAQ
-#: "Lương tính bao nhiêu ngày nếu sinh thường?" because {lương, ngày, thường}
-#: covered 3/7 = 0.43 ≥ 0.34, even though "thường" matched "bình thường" against
-#: "sinh thường" (childbirth) — a silent-wrong T1 answer, served with no verifier.
-#:
-#: Jaccard counts BOTH sides' uncovered words (that pair scores 3/10 = 0.30) and is
-#: 1.0 for an exact question, so the primary recall leg does not move at all.
-#: Measured before → after at 0.35:
-#:   * self-recall (each FAQ's own question as the query): 94.0% → 94.0% (unchanged),
-#:     wrong FAQ 0.5% → 0.5%;
-#:   * paraphrase leg (606 stored paraphrases): hit 50.0% → 45.4%, WRONG FAQ
-#:     8.6% → 7.4%.
-#: The 4.6-point paraphrase cost is accepted on purpose: a blocked T1 falls through
-#: to T2 (retrieval + grounded composer + verifier), which answers the same question
-#: from the same source WITH a proof, so the trade is "slower but provable" against
-#: "fast and silently wrong". Alternatives measured and rejected: max-ratio 0.45
-#: closed the same trap but cost 5.8 points, Jaccard 0.30/0.32 left too little
-#: headroom over the failing pair.
-FAQ_MIN_OVERLAP = 0.35
-_FAQ_STOP = frozenset(
-    "la gi thi sao co khong duoc nao the nhu toi em minh ban cho hoi hay va cua cac "
-    "nhung mot khi neu ve voi o tai de da se dang bi can phai lam nhe a ak vay roi ma "
-    "chi anh chu ai lien he muon biet".split())
-
-
-def _content_words(text: str) -> set[str]:
-    import unicodedata
-
-    folded = unicodedata.normalize("NFD", (text or "").replace("đ", "d").replace("Đ", "D"))
-    folded = "".join(c for c in folded if not unicodedata.combining(c)).lower()
-    return {w for w in re.findall(r"\w+", folded) if len(w) > 1 and w not in _FAQ_STOP}
-
-
-def faq_overlap(question: str, faq_question: str) -> float:
-    """Jaccard overlap of the two questions' content words (0.0 when either is empty).
-
-    SYMMETRIC on purpose: the asker's uncovered words matter as much as the FAQ's.
-    "nhân viên bình thường …" vs "… nếu sinh thường?" share 3 words but each side
-    carries 3-4 the other does not, which is exactly what makes them different
-    questions (see :data:`FAQ_MIN_OVERLAP`).
-    """
-    asked = _content_words(question)
-    faq = _content_words(faq_question)
-    if not asked or not faq:
-        return 0.0
-    return len(asked & faq) / len(asked | faq)
-
-
-def faq_hit_is_unambiguous(question: str, rows: Sequence[dict[str, Any]]) -> bool:
-    """Deterministic acceptance test for the top FAQ candidate (pure)."""
-    top = rows[0]
-    if len(rows) > 1:
-        second = rows[1]
-        same_answer = (_content_words(str(second.get("answer") or ""))
-                       == _content_words(str(top.get("answer") or "")))
-        if not same_answer and float(top.get("sim") or 0) - float(second.get("sim") or 0) < FAQ_MARGIN:
-            return False
-    if question and _content_words(str(top.get("question") or "")):
-        if faq_overlap(question, str(top.get("question") or "")) < FAQ_MIN_OVERLAP:
-            return False
-    return True
 
 
 def _answer_text(row: dict[str, Any]) -> str:
@@ -491,8 +445,10 @@ def _answer_text(row: dict[str, Any]) -> str:
 __all__ = [
     "BACKLOG_INTENTS", "FAQ_MARGIN", "FAQ_MIN_OVERLAP", "FAQ_TOP_K", "INTENTS",
     "asks_for_information", "faq_hit_is_unambiguous", "faq_overlap", "decide_intent",
+    "matched_formulation",
+    "is_greeting_only",
     "SHORT_CIRCUIT_INTENTS", "SHORT_CIRCUIT_MARGIN",
-    "TAU_SHORT_CIRCUIT",
+    "TAU_SHORT_CIRCUIT", "TAU_INTENT_FOLDED", "TAU_SHORT_CIRCUIT_FOLDED",
     "INTENT_ACTION_LEAVE", "INTENT_FAQ",
     "INTENT_OUT_OF_SCOPE", "INTENT_POLICY", "INTENT_SMALLTALK", "INTENT_TOP_K",
     "TAU_FAQ", "TAU_INTENT", "FaqHit", "IntentDecision", "embed_question",

@@ -15,6 +15,12 @@ can actually break in a keyset pager is covered here:
 * owner scoping (R-09) still holds on every page, cursors included — another
   employee's conversations never appear, and their cursor cannot reach them.
 
+R-28 (triage #18 "tìm lại hội thoại cũ") adds ``?q=`` to the SAME endpoint, so
+the search cases live here too: diacritic/case-insensitive matching on the title
+AND on the employee's own question text, the assistant's wording deliberately not
+searched, LIKE metacharacters treated as literals, owner scoping under search,
+and the cursor contract holding unchanged while a filter is applied.
+
 Runs against the per-test PostgreSQL clone (autouse isolation fixture), seeding
 through the same pooled connection the routes use.
 """
@@ -198,3 +204,133 @@ def test_another_users_conversations_never_appear_on_any_page(client):
     body = client.get("/kb/conversations", params={"limit": 50, "cursor": stolen},
                       headers=_hdr(READER)).json()
     assert all(c["id"] in mine for c in body["conversations"])
+
+
+# ── R-28 · ?q= — finding an old thread again (triage #18) ────────────────────
+
+
+def _seed_titled(user_sub: str, title: str, *, asked: str = "", answered: str = "") -> str:
+    """One conversation with an explicit title and (optionally) one real turn."""
+    with kb_connection() as conn:
+        conversation_id = kbstore.create_conversation(conn, TENANT, user_sub, title=title)
+        if asked:
+            kbstore.insert_message(conn, TENANT, conversation_id, role="user",
+                                   content=asked)
+        if answered:
+            kbstore.insert_message(conn, TENANT, conversation_id, role="assistant",
+                                   content=answered, verdict="answered", tier="T2")
+        conn.commit()
+    return conversation_id
+
+
+def _search(client: TestClient, user: str, needle: str, **extra) -> list[str]:
+    body = client.get("/kb/conversations", params={"q": needle, "limit": 50, **extra},
+                      headers=_hdr(user)).json()
+    return [c["id"] for c in body["conversations"]]
+
+
+@pytest.mark.parametrize("needle", ["cong tac phi", "Công tác phí", "CÔNG TÁC",
+                                    "công tác phí"])
+def test_the_title_matches_without_diacritics_or_case(client, needle):
+    """The acceptance criterion: typing "cong tac phi" finds "công tác phí".
+
+    Folded through ``kb_unaccent`` on BOTH sides — the same IMMUTABLE function the
+    retrieval lexical leg uses, so the sidebar and chat agree on what "matches".
+    """
+    wanted = _seed_titled(READER, "Hoàn ứng công tác phí")
+    _seed_titled(READER, "Nghỉ phép hằng năm")
+
+    assert _search(client, READER, needle) == [wanted]
+
+
+def test_the_question_text_matches_even_when_the_title_does_not(client):
+    """The title is only the FIRST question (truncated), so a thread's later
+    questions are unreachable by title alone — which is exactly the "tìm lại hội
+    thoại cũ" case."""
+    wanted = _seed_titled(READER, "Xin chào", asked="cho em hỏi về công tác phí với")
+    _seed_titled(READER, "Xin chào bạn", asked="nghỉ phép bao nhiêu ngày")
+
+    assert _search(client, READER, "cong tac phi") == [wanted]
+
+
+def test_the_assistants_own_wording_is_not_searched(client):
+    """Deliberate: matching the answer text would return every thread where Tím
+    merely mentioned the topic, burying the ones where somebody ASKED about it."""
+    _seed_titled(READER, "Xin chào", asked="cho em hỏi chính sách",
+                 answered="Theo quy định về công tác phí, anh chị được...")
+
+    assert _search(client, READER, "cong tac phi") == []
+
+
+def test_a_blank_q_is_no_filter(client):
+    seeded = _seed(READER, 3)
+
+    for needle in ("", "   "):
+        assert set(_search(client, READER, needle)) == set(seeded)
+
+
+def test_like_metacharacters_in_the_needle_are_literal(client):
+    """A needle is RAW USER INPUT. Under ``LIKE '%' || needle || '%'`` a typed
+    ``%`` or ``_`` is a WILDCARD, so searching "tăng lương 100%" would quietly
+    return every conversation. ``strpos`` has no metacharacters — RED if the
+    predicate goes back to ``LIKE``."""
+    literal = _seed_titled(READER, "Tăng lương 100% từ tháng 7")
+    _seed_titled(READER, "Nghỉ phép hằng năm")
+
+    assert _search(client, READER, "100%") == [literal]
+    assert _search(client, READER, "%") == [literal], "'%' phải là ký tự, không phải wildcard"
+    assert _search(client, READER, "_") == []
+
+
+def test_search_never_reaches_another_employees_thread(client):
+    """R-09 holds under search too: the owner filter is in the WHERE clause, so a
+    needle that matches someone else's thread returns nothing — and their cursor
+    cannot re-position into it either."""
+    theirs = _seed_titled(OTHER_READER, "Hoàn ứng công tác phí")
+    mine = _seed_titled(READER, "Nghỉ phép hằng năm")
+
+    assert _search(client, READER, "cong tac phi") == []
+    assert _search(client, OTHER_READER, "cong tac phi") == [theirs]
+    assert _search(client, READER, "nghi phep") == [mine]
+
+
+def test_the_cursor_contract_is_unchanged_under_a_filter(client):
+    """``q`` is part of the WHERE clause, so it applies identically on every page:
+    walking the pages of a filtered list still yields each match exactly once,
+    the last page reports ``has_more=False``, and the envelope keeps its keys."""
+    matches = {_seed_titled(READER, f"Hoàn ứng công tác phí lần {i}") for i in range(5)}
+    for i in range(3):
+        _seed_titled(READER, f"Nghỉ phép {i}")
+
+    seen: list[str] = []
+    cursor: str | None = None
+    pages = 0
+    while True:
+        params: dict[str, object] = {"q": "cong tac phi", "limit": 2}
+        if cursor:
+            params["cursor"] = cursor
+        body = client.get("/kb/conversations", params=params, headers=_hdr(READER)).json()
+        assert set(body) == {"conversations", "next_cursor", "has_more"}
+        pages += 1
+        seen.extend(c["id"] for c in body["conversations"])
+        cursor = body["next_cursor"]
+        if not cursor:
+            assert body["has_more"] is False
+            break
+        assert body["has_more"] is True
+        assert pages < 10, "phân trang có lọc không kết thúc"
+
+    assert pages == 3, "5 kết quả / limit 2 phải là 3 trang"
+    assert len(seen) == len(set(seen)) == len(matches)
+    assert set(seen) == matches, "trang có lọc bỏ sót hoặc lặp kết quả"
+
+
+def test_a_forged_cursor_is_still_400_when_searching(client):
+    _seed_titled(READER, "Hoàn ứng công tác phí")
+
+    res = client.get("/kb/conversations",
+                     params={"q": "cong tac phi", "cursor": "not-base64!!"},
+                     headers=_hdr(READER))
+
+    assert res.status_code == 400
+    assert res.json()["detail"]["error"] == "INVALID_CURSOR"

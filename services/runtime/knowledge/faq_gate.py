@@ -49,6 +49,13 @@ DECISION_PUBLISHED = "published"
 DECISION_REJECTED = "rejected"
 DECISION_RETRACTED = "retracted"
 DECISION_RESTORED = "restored"
+#: R-32 — a human soft-deleted ONE FAQ. The verdict the single journal writer records
+#: so the audit trail survives the removal; the status it drives
+#: (``kb_faq_delete_wave4.STATUS_DELETED``) sits in no ``faq_lifecycle`` restore query,
+#: so a source-document archive→restore cycle can never resurrect a deleted row. This
+#: is the "one new verdict in GATE_DECISIONS" of R-32 (vocabulary widened by the
+#: migration; this is its gate-layer name).
+DECISION_DELETED = "deleted"
 
 #: Bounded reason vocabulary — used as a Prometheus label and as a UI copy key, so
 #: it must never carry free text (R-10 label cardinality).
@@ -73,6 +80,14 @@ REASONS: tuple[str, ...] = (
     REASON_NO_SCOPE, REASON_CONFLICT, REASON_SOURCE_NOT_LIVE, REASON_SOURCE_CHANGED,
     REASON_SECTION_MISSING, REASON_DUPLICATE, REASON_FEEDBACK, REASON_MANUAL,
 )
+
+#: Reject reasons a GENERATED proposal may be re-asked about (spec kb-harness-hardening
+#: R-12, :func:`faq_gen.revise_proposal`). Both say "this SPAN is wrong" — the question
+#: itself is still answerable from the section, so dropping the proposal loses recall for
+#: a mistake the proposer can fix. Every OTHER reason is a refusal about the SUBJECT
+#: (conflict, scope, missing section, a human's edit) where re-asking would be wrong:
+#: a second opinion from the model must never overrule the gate's judgement on those.
+REVISABLE_REASONS: tuple[str, ...] = (REASON_ANSWER_NOT_VERBATIM, REASON_ANSWER_EMPTY)
 
 #: ``kb_fact.value_type`` → the ``grounding.verify_span`` field type that grounds it.
 _FIELD_TYPE = {"number": "number", "money": "number", "duration": "number",
@@ -288,6 +303,29 @@ def verify_manual_claims(answer: str, section_text: str) -> GateOutcome:
     return GateOutcome(True)
 
 
+# ── soft-delete guard (R-32) ─────────────────────────────────────────────────
+
+
+#: Statuses a soft-delete may be applied to. Everything EXCEPT an already-deleted row:
+#: a second delete is a no-op the caller should see as such, never a new journal line.
+#: Deliberately a positive allow-list built from the live status set so a status added
+#: later is deletable by construction, not forgotten.
+def verify_deletable(status: str) -> "GateOutcome":
+    """Condition for R-32 soft-delete: the row is not already ``deleted``.
+
+    Pure — no DB, no mutation. Soft-delete keeps the row and its audit trail, so there
+    is nothing to verify about the ANSWER (unlike publish): the only illegal case is
+    deleting a row that is already gone, which would write a duplicate journal line for
+    an act that did not happen. The transition owner (``faq_lifecycle.delete_faq``)
+    reads this verdict before it flips the status.
+    """
+    from services.runtime.migrations.kb_faq_delete_wave4 import STATUS_DELETED
+
+    if str(status or "") == STATUS_DELETED:
+        return GateOutcome(False, REASON_MANUAL, "FAQ đã bị xoá trước đó")
+    return GateOutcome(True, REASON_MANUAL)
+
+
 # ── source loading ──────────────────────────────────────────────────────────
 
 
@@ -333,12 +371,14 @@ def load_sections(conn: Any, tenant_id: str, document_id: int,
 
 
 __all__ = [
-    "DECISION_PUBLISHED", "DECISION_REJECTED", "DECISION_RESTORED", "DECISION_RETRACTED",
+    "DECISION_DELETED", "DECISION_PUBLISHED", "DECISION_REJECTED", "DECISION_RESTORED",
+    "DECISION_RETRACTED",
     "REASONS", "REASON_ANSWER_EMPTY", "REASON_ANSWER_NOT_VERBATIM",
     "REASON_CLAIM_NOT_IN_SOURCE", "REASON_CONFLICT", "REASON_DUPLICATE",
     "REASON_FACT_UNVERIFIED", "REASON_FEEDBACK", "REASON_MANUAL", "REASON_NO_SCOPE",
     "REASON_OK", "REASON_SCOPE_MISMATCH", "REASON_SECTION_MISSING",
-    "REASON_SOURCE_CHANGED", "REASON_SOURCE_NOT_LIVE", "SUBJECT_FACT", "SUBJECT_FAQ",
-    "GateOutcome", "GateReport", "load_document", "load_sections", "verify_fact",
-    "verify_manual_claims", "verify_scope", "verify_source_live", "verify_spans",
+    "REASON_SOURCE_CHANGED", "REASON_SOURCE_NOT_LIVE", "REVISABLE_REASONS",
+    "SUBJECT_FACT", "SUBJECT_FAQ", "GateOutcome", "GateReport", "load_document",
+    "load_sections", "verify_deletable", "verify_fact", "verify_manual_claims",
+    "verify_scope", "verify_source_live", "verify_spans",
 ]

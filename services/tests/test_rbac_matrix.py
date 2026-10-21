@@ -55,6 +55,8 @@ _BUILDER = ("workflow.publish", "builder.finance", "builder.tax", "platform.admi
 _AUTHORING = ("builder.finance", "builder.tax", "finance.tax_lead",
               "finance.operator", "platform.admin")
 _REVIEWER = ("finance.approver", "platform.admin")
+# kb-v2-port R-12 / AD-S0-1: the HR content roles hold the KB keys by code default.
+_KB_HR = ("hr.operator", "hr.lead", "hr.approver")
 _INBOX_WRITE = ("finance.tax_lead", "finance.operator", "finance.approver", "platform.admin")
 _POLICY_READ = ("finance.tax_lead", "finance.approver", "finance.auditor", "platform.admin")
 _SSE_APPROVALS = ("finance.approver", "finance.tax_lead", "platform.admin")
@@ -153,11 +155,11 @@ _EXPECTED_DEFAULTS = {
     # applicability filtering in SQL, not this role tuple. kb.admin is the
     # authoring group (curation is a business-owner job, NOT admin-floor).
     "kb.read": tuple(sorted(VALID_ROLES)),
-    "kb.admin": _AUTHORING,
+    "kb.admin": _AUTHORING + _KB_HR,
     # kb.faq.edit (R-28): same DEFAULT tuple as kb.admin (B 2026-10-08) but a
     # separate key so a tenant can widen FAQ editing via the matrix without also
     # granting document upload/archive.
-    "kb.faq.edit": _AUTHORING,
+    "kb.faq.edit": _AUTHORING + _KB_HR,
     # llm-guardrails T-9: content-safety guard admin (policy + decision audit).
     # platform.admin-only, admin-floor (platform governance, like tenants.admin).
     "guard.admin": _ADMIN_ONLY,

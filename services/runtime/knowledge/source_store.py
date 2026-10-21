@@ -242,13 +242,25 @@ def upsert_state(
         )
 
 
-def archive_document(conn: Any, tenant_id: str, document_id: int) -> bool:
+def archive_document(conn: Any, tenant_id: str, document_id: int,
+                     *, actor: str = "", actor_role: str = "") -> bool:
     """Soft-delete a document whose source record was deleted (R-19).
 
     Tenant-scoped through ``kb_collection`` (``kb_document`` has no ``tenant_id``
     column), so a forged id can never archive another tenant's document. Only a
     live document is touched — re-archiving is a no-op, which keeps the sync
     idempotent.
+
+    **Archiving retracts what the document derived** (spec kb-golden-90 R-1). This
+    path used to flip the status and evict the answer cache only, so the FAQ
+    generated from the document kept reading ``published`` while ``FAQ_SQL``'s
+    ``d.status = 'ready'`` join made them unservable — invisible in every admin
+    screen, and the KB answering "chưa tìm thấy văn bản" to questions it held
+    approved answers for. On CI that cost 59 of 87 wrong golden turns from three
+    documents archived here on 2026-10-15. The retraction runs in the SAME
+    transaction as the status write, through the one shared rule
+    (:func:`~.faq_lifecycle.sync_for_document`), and is reversed by
+    :func:`restore_document` when the record comes back.
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -260,6 +272,15 @@ def archive_document(conn: Any, tenant_id: str, document_id: int) -> bool:
         )
         archived = bool(cur.rowcount)
     if archived:
+        from .faq_lifecycle import sync_for_document
+
+        sync_for_document(conn, int(document_id), tenant_id=tenant_id)
+        # R-22: record WHO archived this document (append-only journal, one writer).
+        # doc_lifecycle_journal.journal() → faq_store.log_gate() (the sole gate writer).
+        from .doc_lifecycle_journal import journal
+
+        journal(conn, tenant_id, verb="archived", document_id=int(document_id),
+                actor=actor, actor_role=actor_role)
         # R-3 (spec llm-cache-and-serving): an archived document must never be
         # served, including from the verified-answer cache. Best-effort — a cache
         # fault must not fail the archive, and the cache read revalidates document
@@ -274,13 +295,21 @@ def archive_document(conn: Any, tenant_id: str, document_id: int) -> bool:
     return archived
 
 
-def restore_document(conn: Any, tenant_id: str, document_id: int) -> bool:
+def restore_document(conn: Any, tenant_id: str, document_id: int,
+                     *, actor: str = "", actor_role: str = "") -> bool:
     """Un-archive a document THIS sync had archived, because the record came back.
 
     Narrow on purpose: only an ``archived`` row is touched, and the caller only
     calls this when ``kb_sync_state.deleted_at`` was set — i.e. the sync itself
     tombstoned it. A document an ADMIN archived by hand (R-02 soft delete) is never
     resurrected by a sync, because no tombstone was written for it.
+
+    **Returning to service restores what archiving retracted** (R-1): the FAQ the
+    LIFECYCLE pulled (``retract_reason = source_not_effective``) are re-published in
+    the same transaction, each re-verified against the current section text first.
+    Human and feedback retractions are never undone — see
+    :func:`~.faq_lifecycle.restore_for_document`. Without this half, one sync
+    reporting a record deleted would permanently destroy every FAQ derived from it.
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -290,7 +319,17 @@ def restore_document(conn: Any, tenant_id: str, document_id: int) -> bool:
             "            WHERE c.id = d.collection_id AND c.tenant_id = %s)",
             (int(document_id), tenant_id),
         )
-        return bool(cur.rowcount)
+        restored = bool(cur.rowcount)
+    if restored:
+        from .faq_lifecycle import sync_for_document
+
+        sync_for_document(conn, int(document_id), tenant_id=tenant_id)
+        # R-22: record WHO restored this document.
+        from .doc_lifecycle_journal import journal
+
+        journal(conn, tenant_id, verb="restored", document_id=int(document_id),
+                actor=actor, actor_role=actor_role)
+    return restored
 
 
 def link_sync_run(conn: Any, tenant_id: str, document_id: int, run_id: int) -> bool:
