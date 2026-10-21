@@ -341,7 +341,7 @@ async def _dial(
             arguments, token=token, timeout_s=policy.timeout_s,
             # A read may be repeated after a transport fault; a write never is here
             # (its exactly-once guarantee is the activity's tool_invocations ledger).
-            repeatable=not policy.is_write)
+            repeatable=not policy.is_write, idempotency_key=idempotency_key)
         return output, 200
     url = tool_url(policy.base_url, policy.tool_name)
     status, body = await _post_tool_call(

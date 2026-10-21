@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from services.runtime.tools import http_gateway, mcp_client_hub
+from services.runtime.tools import http_gateway, mcp_client_hub, mcp_wire
 from services.runtime.tools.http_gateway import HttpFetchResult
 from services.runtime.tools.mcp_schema_ddl import apply_to
 
@@ -102,6 +102,27 @@ async def test_gateway_path_speaks_mcp_tools_call_to_the_one_endpoint(hub_db, wi
     assert headers["Authorization"] == "Bearer usertok"  # BYOT
     assert headers["MCP-Protocol-Version"] == "2026-07-28"
     assert headers["Mcp-Name"] == "inside_leave_balance"
+
+
+@pytest.mark.asyncio
+async def test_gateway_path_carries_the_idempotency_key_in_meta(hub_db, wire, monkeypatch):
+    """The gateway forwards ``_meta``, not an ``Idempotency-Key`` header, so the key must
+    ride in ``params._meta`` (Golden 2 b14 was red on the gateway transport, S3 kind)."""
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GW)
+    await _call(hub_db, idempotency_key="k-run-step")
+    meta = wire[0]["body"]["params"]["_meta"]
+    assert meta[mcp_wire.IDEMPOTENCY_META_KEY] == "k-run-step"
+    assert meta["io.modelcontextprotocol/protocolVersion"] == "2026-07-28"  # merged, kept
+
+
+def test_the_mock_reads_the_same_meta_key():
+    """``tools/mcp_mock/server.py`` cannot import the platform; pin its copy of the key."""
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[2] / "tools/mcp_mock/server.py").read_text("utf-8")
+    assert f'IDEMPOTENCY_META_KEY = "{mcp_wire.IDEMPOTENCY_META_KEY}"' in src
+    assert "(params.meta or {}).get(IDEMPOTENCY_META_KEY)" in src
 
 
 @pytest.mark.asyncio

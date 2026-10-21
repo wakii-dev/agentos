@@ -81,6 +81,8 @@ from . import (
 logger = logging.getLogger("mcp_mock.server")
 
 STATE = MockState()
+#: Same value as ``services/runtime/tools/mcp_wire.IDEMPOTENCY_META_KEY`` (test-pinned).
+IDEMPOTENCY_META_KEY = "io.agentos/idempotency-key"
 
 
 def _problem(status: int, detail: str, *, code: str) -> JSONResponse:
@@ -255,9 +257,11 @@ def build_app(server_key: str):
         _ctx: ServerRequestContext, params: CallToolRequestParams,
     ) -> CallToolResult:
         try:
+            # The gateway path carries the key in ``_meta`` (no HTTP header reaches
+            # the target): ``mcp_wire.IDEMPOTENCY_META_KEY``, pinned by the contract test.
             output, _replayed = _run_tool(
                 server_key, params.name, dict(params.arguments or {}),
-                idempotency_key=None)
+                idempotency_key=(params.meta or {}).get(IDEMPOTENCY_META_KEY))
         except (MockFixtureError, jsonschema.ValidationError) as exc:
             message = getattr(exc, "message", str(exc))
             return CallToolResult(

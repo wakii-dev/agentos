@@ -71,6 +71,12 @@ GATEWAY_REQUESTS = Counter(
 )
 
 
+#: A write's idempotency key on the MCP wire (the gateway path has no HTTP header to
+#: carry it; ``params._meta`` reaches the target unchanged). Contract rule 7a in
+#: ``docs/conventions/tool-mcp-protocol.md``; the mock honours it like the header.
+IDEMPOTENCY_META_KEY = "io.agentos/idempotency-key"
+
+
 def _meta() -> dict[str, Any]:
     return {
         "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
@@ -87,7 +93,7 @@ def build_request(method: str, params: dict[str, Any], *, request_id: int,
         # 401, so refuse before dialling with the hub's own "auth" reason.
         raise McpCallError("Thiếu thông tin đăng nhập để gọi cổng MCP.", reason="auth")
     body = {"jsonrpc": "2.0", "id": request_id, "method": method,
-            "params": {**params, "_meta": _meta()}}
+            "params": {**params, "_meta": {**_meta(), **(params.get("_meta") or {})}}}
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
@@ -274,9 +280,14 @@ def tool_output(result: dict[str, Any], *, qualified: str) -> dict[str, Any]:
 
 
 async def call_tool(endpoint: str, gateway_name: str, arguments: dict[str, Any], *,
-                    token: str, timeout_s: float, repeatable: bool) -> dict[str, Any]:
-    """``tools/call`` for the gateway-qualified name (``<target>_<tool>``)."""
-    result = await rpc(endpoint, "tools/call", {"name": gateway_name, "arguments": arguments},
+                    token: str, timeout_s: float, repeatable: bool,
+                    idempotency_key: str | None = None) -> dict[str, Any]:
+    """``tools/call`` for the gateway-qualified name (``<target>_<tool>``). A write's
+    ``idempotency_key`` travels as ``params._meta[IDEMPOTENCY_META_KEY]``."""
+    params: dict[str, Any] = {"name": gateway_name, "arguments": arguments}
+    if idempotency_key:
+        params["_meta"] = {IDEMPOTENCY_META_KEY: idempotency_key}
+    result = await rpc(endpoint, "tools/call", params,
                        token=token, timeout_s=timeout_s, repeatable=repeatable)
     return tool_output(result, qualified=gateway_name)
 
@@ -298,6 +309,7 @@ def split_gateway_name(name: str) -> tuple[str, str] | None:
 __all__ = [
     "GATEWAY_REQUESTS",
     "GATEWAY_SECONDS",
+    "IDEMPOTENCY_META_KEY",
     "MAX_RETRIES",
     "PROTOCOL_VERSION",
     "build_request",

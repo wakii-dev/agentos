@@ -162,6 +162,7 @@ The platform treats annotations as **untrusted** (MCP spec). An admin can overri
    | `internal` | a bug in the server (detail only in its log) | no |
 
    `retryable` applies to reads only. The platform never repeats a write by itself: the `tool_invocations` ledger allows one call per run/step.
+   - **7a. Idempotency.** A write call carries its key in `params._meta["io.agentos/idempotency-key"]` (`sha256(run_id, step_id)`; the gateway forwards `_meta`, not custom HTTP headers). A server whose upstream honours idempotency passes it on (e.g. as `Idempotency-Key`); a repeated key must not repeat the side effect.
 8. **Results.** A success returns `structuredContent` that validates against `outputSchema`, plus the same JSON as a text block.
 9. **Operations.**
    - Expose `GET /healthz` and `GET /metrics` (Prometheus): calls and latency per tool, and upstream latency and outcome.
