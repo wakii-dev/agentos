@@ -196,7 +196,20 @@
   </ul></section>
 
   <h2>Reviewer Log</h2>
-  <section class="card"><p class="muted">Chưa có pass.</p></section>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-21</h3>
+    <p>Senior review (§8) của diff <code>ee9bba1^..HEAD</code>, ưu tiên mã bảo mật và đổi hành vi. Verdict: <b>0 P0, 0 P1</b>; 2 P2 + 2 P3 đã vá (3 kèm test đỏ-khi-gỡ, 1 chỉ docstring); 4 mục đề xuất ledger.</p>
+    <ul>
+      <li><b>[P2] vá</b> — <code>services/api/_run_start_service.py</code> <code>assert_input_object_keys_in_tenant</code>: run input dạng TableRef (<code>{__kind__: agentos.table_ref/v1, uri: runs/…/spill/…}</code>) do client gửi lọt cổng TD-0198 (worker coi TableRef là "đã materialize", không kiểm tenant; <code>resolve_ref</code> còn <code>read_pickle</code>). Nay 403 ở request. Test: <code>test_object_key_scope.py::test_run_start_refuses_a_client_supplied_table_ref</code>.</li>
+      <li><b>[P2] vá</b> — <code>services/api/routes_auth.py</code>: khoá throttle login là username thô (độ dài không giới hạn) ⇒ chuỗi tuỳ ý của kẻ tấn công thành key Redis / bộ đếm fallback mỗi request. Nay băm SHA-256 (helper chung <code>_ident_digest</code> với refresh). Test: <code>test_auth_login_throttle.py::test_quota_key_never_carries_the_raw_username</code>.</li>
+      <li><b>[P3] vá</b> — <code>services/api/auth_internal.py</code>: <code>compare_digest</code> trên <code>str</code> không-ASCII ném TypeError ⇒ 500 thay vì 401. Nay so bytes UTF-8. Test: <code>test_auth_edge_token.py::test_non_ascii_bearer_is_a_401_not_a_500</code>.</li>
+      <li><b>[P3] vá</b> — <code>services/api/_ws_ticket.py</code>: docstring còn nói FE "lùi về <code>?token=</code>" sau khi TD-0148 đã gỡ đường JWT.</li>
+      <li><b>Đã soát, không thấy lỗi:</b> object_key_scope + mọi call site; WS ticket-only (sessions, recording, owner proxy); BFF <code>normalizedCorePath</code> (dot-segment, backslash, percent); throttle chỉ bỏ qua khi DEV_AUTH (chỉ tier development); <code>db_bulk_insert</code> không log giá trị hàng; xlsx <code>_CappedStream</code>; <code>cell_safety</code> ở renderer, template, artifact streamer; template cap; vòng đời edge job (<code>jobs_transitions</code>, <code>edge_dispatch</code>, <code>_edge_outcome</code>); tách <code>workflow.py</code> (so AST: thân hàm giống hệt, không import bất định mới); <code>_workflows_update</code> thứ tự gate → commit → bind; door refine/directive/undo qua <code>mutate_draft</code>; migration sentinel idempotent; <code>_LazySettings</code>; hạ TS 7.0.2 → 5.9.3 hợp lệ (typescript-eslint 8.71.2 peer <code>typescript &lt;6.1.0</code>, đã <code>npm view</code>); test bị xoá đều là đổi tên/chuyển chỗ hoặc theo mã đã xoá (audit_core_fk, JWT WS) — không nới assertion.</li>
+      <li><b>Boundary:</b> edge token api ↔ gateway cùng biến <code>AGENTOS_EDGE_INTERNAL_TOKEN</code> (config.rs ↔ config_infra ↔ helm <code>secretKeyRef agentos-edge-gateway-secret</code>, optional ⇒ 401 fail-closed); <code>/kb/chat</code> chỉ đổi định dạng lỗi phía FE; device-recording <code>target_url</code> giữ <code>max_length</code> + scheme http(s) (đã chạy pydantic).</li>
+      <li><b>Đề xuất ledger (chưa ghi):</b> (a) P2 worker <code>materialize_upload_inputs</code> vẫn bỏ qua TableRef không kiểm run/tenant — cổng có thẩm quyền nên ở worker; (b) P2 bucket toàn route login 6000 rpm cho phép một kẻ tấn công khoá đăng nhập của mọi người trong một phút; (c) P2 <code>runs.status='degraded'</code> mang 2 nghĩa (đang chờ người / kết thúc lệch) ⇒ job của run kết thúc <code>degraded</code> không được settle; (d) P3 gateway và API chấp nhận placeholder <code>REPLACE-ME-INTERNAL-TOKEN</code> như secret thật.</li>
+      <li><b>Test:</b> pytest 802 passed / 1 skipped (nhóm file liên quan, PG :5434, <code>-n 0</code>); ui-v2 <code>check:fe</code> sạch + vitest 632/632; bff <code>npm run check</code> 144/144; edge-gateway <code>cargo test</code> 80 passed.</li>
+    </ul>
+  </section>
 </div>
 </body>
 </html>

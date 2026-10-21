@@ -40,7 +40,10 @@ def _check_shared_secret(
     # the first differing byte, leaking token length/prefix via response timing.
     # ``secrets.compare_digest`` compares in time independent of the contents (it
     # also tolerates differing lengths without early-exit). Any mismatch → 401.
-    if not secrets.compare_digest(creds.credentials, expected):
+    # Compared as UTF-8 BYTES: ``compare_digest`` raises ``TypeError`` on a ``str``
+    # holding a non-ASCII character, which a hostile header can carry (latin-1
+    # decoded) — that would be a 500, not the 401 this door promises.
+    if not secrets.compare_digest(creds.credentials.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(401, "invalid internal token")
 
 

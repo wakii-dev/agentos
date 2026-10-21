@@ -49,8 +49,8 @@ _TICKET_VERSION = 1
 
 class WsTicketUnavailable(Exception):
     """Raised by :func:`mint_ws_ticket` when no signing key can be derived (no
-    vault key AND no dev JWT secret). The mint endpoints map this to HTTP 503 so
-    the FE cleanly falls back to the legacy ``?token=`` JWT path — never a 500."""
+    vault key AND no dev JWT secret). The mint endpoints map this to HTTP 503 — the
+    WebSocket is then unavailable (there is no JWT fallback since TD-0148), never a 500."""
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -84,8 +84,8 @@ def _ticket_key() -> bytes | None:
 def mint_ws_ticket(principal: Principal, *, scope: str) -> str:
     """Mint a short-lived, ``scope``-bound signed ticket for ``principal``.
 
-    Raises :class:`WsTicketUnavailable` when no signing key can be derived (so the
-    caller degrades to the JWT path). Returns the full wire ticket
+    Raises :class:`WsTicketUnavailable` when no signing key can be derived (the
+    caller answers 503; there is no JWT fallback). Returns the full wire ticket
     ``base64url(payload).base64url(sig)``. NEVER logged."""
     key = _ticket_key()
     if key is None:

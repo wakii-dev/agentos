@@ -55,6 +55,15 @@ def test_edge_door_fails_closed_when_its_secret_is_unset(monkeypatch):
         assert exc.value.status_code == 401
 
 
+def test_non_ascii_bearer_is_a_401_not_a_500(both_secrets):
+    """Review Pass 1 (P3): a header value is latin-1 decoded, so a hostile caller can send
+    a non-ASCII token; ``compare_digest`` on such a ``str`` raises TypeError (a 500)."""
+    for door in (verify_edge_token, verify_internal_token):
+        with pytest.raises(HTTPException) as exc:
+            door(_creds("edge-token-for-t\u00e9sts"))
+        assert exc.value.status_code == 401
+
+
 @pytest.fixture
 def client(pg_store, both_secrets):
     yield from device_client(pg_store)

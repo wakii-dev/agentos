@@ -206,12 +206,21 @@ def assert_input_object_keys_in_tenant(inputs: dict | None, tenant_id: str) -> N
         TENANT_KEY_ROOT, ObjectKeyScopeError, require_tenant_scoped_key,
     )
 
+    from services.runtime.perf.table_transport import is_table_ref
+
     for name, value in (inputs or {}).items():
         refs = value if isinstance(value, (list, tuple)) else [value]
         for ref in refs:
-            if not (isinstance(ref, str) and ref.lstrip("/").startswith(TENANT_KEY_ROOT + "/")):
+            # A TableRef is a producer-minted handle to a ``runs/*/spill`` object; the
+            # worker treats one as already materialized and never tenant-checks it, so a
+            # client may not hand one in (review Pass 1: TD-0198 bypass by shape).
+            forged_ref = is_table_ref(ref)
+            if not forged_ref and not (
+                    isinstance(ref, str) and ref.lstrip("/").startswith(TENANT_KEY_ROOT + "/")):
                 continue
             try:
+                if forged_ref:
+                    raise ObjectKeyScopeError("client-supplied TableRef")
                 require_tenant_scoped_key(ref, tenant_id)
             except ObjectKeyScopeError:
                 logger.warning("run start refused: input %r names an object outside the "

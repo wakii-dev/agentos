@@ -63,3 +63,24 @@ def test_refresh_is_throttled_per_token(client):
     # The raw refresh token never appears in the response.
     assert "rt-under-attack" not in blocked.text
     assert client.post("/auth/refresh", json={"refresh_token": "other"}).status_code == 401
+
+
+def test_quota_key_never_carries_the_raw_username(monkeypatch):
+    """Review Pass 1 (P2): the login bucket id is a fixed-size digest — an attacker-chosen
+    multi-MB username must not become a Redis key (nor appear in one)."""
+    seen: list[str] = []
+
+    class _Spy:
+        def check(self, tenant_id, user_id, **_kw):
+            seen.append(user_id)
+            from services.api.rate_limit_redis import QuotaDecision
+            return QuotaDecision(allowed=False, scope="user", retry_after=1, limit=1)
+
+    monkeypatch.setattr(auth_mod, "DEV_AUTH", False)
+    monkeypatch.setattr(routes_auth, "limiter", lambda: _Spy())
+    app = FastAPI()
+    app.include_router(routes_auth.router)
+    huge = "finance.lead" + "x" * 100_000
+    r = TestClient(app).post("/auth/login", json={"username": huge, "password": "p"})
+    assert r.status_code == 429
+    assert len(seen) == 1 and len(seen[0]) == 32 and "finance.lead" not in seen[0]
