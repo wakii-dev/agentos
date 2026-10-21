@@ -84,7 +84,10 @@ export function TeachDeviceStepCard(props: TeachDeviceStepCardProps) {
         <div className="mt-3 flex flex-col gap-2 rounded-xl border border-accent/30 bg-card px-3 py-3" role="region" aria-label="Hướng dẫn ghi trên Cowork">
           <p className="text-sm leading-6 text-ink">
             Mở app Cowork trên máy của bạn để ghi bước này: Cowork mở một tab mới, bạn làm như thường ngày
-            (mở trang, đăng nhập, tải file) rồi bấm <b>Dừng</b>. Bản ghi tự gắn vào bước.
+            {step.submitsForm
+              ? <> (mở trang, đăng nhập, điền và gửi biểu mẫu, rồi giữ <b>Alt</b> và bấm vào ô kết quả — mã/thông báo trả về — để máy đọc lại)</>
+              : " (mở trang, đăng nhập, tải file)"}{" "}
+            rồi bấm <b>Dừng</b>. Bản ghi tự gắn vào bước.
           </p>
           {/* Scheme NGOÀI (`rai-cowork://`, app Cowork) — anchor thường, không phải điều hướng
               trong app (rules §3.7). Không mở được app ⇒ mã bên dưới để dán tay. */}

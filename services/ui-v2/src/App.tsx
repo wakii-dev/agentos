@@ -38,6 +38,7 @@ import { AdminDepartmentsPage } from "@/pages/admin/AdminDepartments";
 import { AdminTenantsPage } from "@/pages/admin/AdminTenants";
 import { AdminDomainsPage } from "@/pages/admin/AdminDomains";
 import { AdminSettingsPage } from "@/pages/admin/AdminSettings";
+import { AdminMcpServersPage } from "@/pages/admin/AdminMcpServers";
 
 /** Chặn truy cập khi chưa đăng nhập (auth default-DENY — spec R-8). */
 /** O-7: link cũ `/teams/...` → đường mới, giữ nguyên mã trong URL. */
@@ -109,6 +110,8 @@ export default function App() {
       <Route path="/admin/tenants" element={<RequireAuth><AdminTenantsPage /></RequireAuth>} />
       <Route path="/admin/domains" element={<RequireAuth><AdminDomainsPage /></RequireAuth>} />
       <Route path="/admin/settings" element={<RequireAuth><AdminSettingsPage /></RequireAuth>} />
+      {/* Kết nối hệ thống (mcp-enablement R-12): máy chủ + công cụ MCP, quyền mcp.admin. */}
+      <Route path="/admin/mcp-servers" element={<RequireAuth><AdminMcpServersPage /></RequireAuth>} />
       <Route path="*" element={<Navigate to="/workflows" replace />} />
     </Routes>
   );

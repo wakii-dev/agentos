@@ -76,6 +76,26 @@ describe("teachDeviceModel", () => {
     expect(steps[1].recording).toBeNull();
   });
 
+  it("R-8: thẻ action gửi biểu mẫu qua bản ghi cũng là bước máy, đánh dấu gửi biểu mẫu", () => {
+    // RED nếu `isDeviceOp` chỉ nhận `fetch`: bước gửi biểu mẫu không có nút "Ghi trên Cowork".
+    const submit: TeachSkillCard = {
+      id: "act_ppx", name: "Tạo tài khoản", skill_type: "action",
+      config_draft: { step_key: "act_ppx", access_method: "device_recording" },
+      skill_spec: { skill_id: "act_ppx", operations: [{ id: "op_submit_0", kind: "tool_call",
+        params: { source: "recording", access_method: "device_recording",
+          recording_id: "rec_pending_act_ppx", dynamic_params: { full_name: "${read.next.full_name}" } } }] },
+    };
+    const mcpWrite: TeachSkillCard = {
+      id: "write_x", name: "Ghi hệ thống", skill_type: "action",
+      skill_spec: { operations: [{ id: "w", kind: "tool_call",
+        params: { server: "inside", tool: "onboarding_update" } }] },
+    };
+    const draft = { ...DRAFT, team_proposal: { skills: [deviceCard("file_a_1", "A"), submit, mcpWrite] } };
+    const steps = deviceSteps(draft, []);
+    expect(steps.map((s) => [s.stepKey, s.submitsForm])).toEqual([["file_a_1", false], ["act_ppx", true]]);
+    expect(steps[1].fixedParams).toEqual({ full_name: "${read.next.full_name}" });
+  });
+
   it("dùng lại = bản ghi của bước khác, không lặp, không gồm bản đang gắn", () => {
     const rows = [RECORDED, { ...RECORDED, step_key: "x", recorded_here: false }];
     expect(reusableRecordings(rows, "file_a_2").map((r) => r.recordingId)).toEqual(["rec_1"]);

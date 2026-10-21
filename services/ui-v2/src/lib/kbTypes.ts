@@ -162,6 +162,11 @@ export interface KbConfirmResult {
   workflow_id: string | null;
   run_path: string | null;
   card: KbRunStatusCard | null;
+  /**
+   * Câu trả lời trích kết quả hệ thống khi việc là MỘT công cụ MCP và chạy xong kịp
+   * (mcp-enablement R-7) — đã qua guard đầu ra ở server. Vắng/`null` ⇒ chỉ có thẻ lượt chạy.
+   */
+  reply?: string | null;
 }
 
 /** Frame `delta` — một đoạn chữ đã unredact. */

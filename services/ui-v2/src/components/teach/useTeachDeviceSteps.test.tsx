@@ -38,7 +38,8 @@ describe("useTeachDeviceSteps", () => {
     expect(dispatch).toHaveBeenCalledWith({ type: "DEVICE_ACTION_DONE", stepKey: "b" });
 
     act(() => result.current.saveParams(
-      { stepKey: "a", skillId: "sk", opId: "op", name: "", fixedParams: {}, targetUrl: "", recording: null },
+      { stepKey: "a", skillId: "sk", opId: "op", name: "", fixedParams: {}, targetUrl: "", recording: null,
+        submitsForm: false },
       { code: "1" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith("ts_1", "sk", "op", { code: "1" }));
   });
