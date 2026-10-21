@@ -20,13 +20,15 @@ onboarding is only the fixture.
 | R-1  | a run with the run-form inputs reads mock Inside ``new_hires`` once, then parks on the approval |
 | R-2  | the approver approves; ONE ``replay_web`` job reaches the machine with the new hire's values |
 | R-3  | the machine uploads ``{account_id}`` JSON to the presigned key and reports it |
+| C-1  | (R-13) the job is L3 over the pack's L2: the machine fills, pauses and asks; the owner sees the summary (API + browser) and confirms; a verified manual reference lets it submit |
 | R-4  | ``onboarding_update`` is called exactly once for that employee; notify runs; run succeeded |
 | G-1  | the run report equals ``fixtures/mcp_onboarding/golden.json`` field by field |
+| X/S/I/V | (R-13, runs 2–6) cancel · standing approval · form edit re-asks · revoke re-asks — ``mcp_onboarding_confirm.py`` |
 
 What is simulated: the **analysis** (``fixtures/mcp_onboarding/analysis.json`` is written
 into the session in place of the model's analysis — a deterministic double, exactly as
 ``device_recon_e2e.py`` does) and the **Cowork host** (lease, upload, report — as
-``device_e2e_lib``). Everything else is real: the ingress, Keycloak, the admin catalog
+``device_e2e_lib``, which ENFORCES its signed policy pack: ``device_e2e_policy``). Everything else is real: the ingress, Keycloak, the admin catalog
 routes, propose, the R-5 gate, the recording routes, activate + compile, Temporal,
 ``mcp_call`` through agentgateway (JWT + CEL RBAC + BYOT passthrough) to the in-cluster
 mocks, ``edge_dispatch``, the gateway channel, MinIO, the approval inbox.
@@ -56,6 +58,7 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import device_e2e_lib as L  # noqa: E402
 import device_recon_e2e as R  # noqa: E402
 import e2e_teardown as T  # noqa: E402
+import mcp_onboarding_confirm as W  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "mcp_onboarding"
 PREFIX = "e2e-onb-"
@@ -262,10 +265,17 @@ async def scenario_teach(ctx: dict, report: L.Report) -> None:
         raise RuntimeError("activation refused — nothing to run")
     ctx["published"].add(workflow_id)
     ctx["workflow_id"] = workflow_id
+    ctx["workflow_name"] = L.sql(f"SELECT name FROM workflows WHERE id = '{workflow_id}'")
     definition = json.loads(L.sql(
         f"SELECT definition_json FROM workflows WHERE id = '{workflow_id}'") or "{}")
     steps = {st["id"]: st for st in definition.get("steps", [])}
     machine = steps.get(act_id) or {}
+    # The name the R-13 summary gives this step: the node's task ("Tạo tài khoản PPX"),
+    # then the worker's name (the step title) — devices/write_approvals.step_display_name.
+    task = next((str((n.get("data") or {}).get("desc") or "").strip()
+                 for n in definition.get("nodes", []) if n.get("id") == act_id), "")
+    who = str(machine.get("title") or "").strip()
+    ctx["step_name"] = f"{task} · {who}" if task and who and who != task else (task or who)
     inputs = machine.get("inputs") or {}
     report.record("T-4 bước PPX biên dịch thành edge_dispatch replay_web (level 3, "
                   "expect result, result.json), KHÔNG chép bước ghi vào định nghĩa",
@@ -316,7 +326,7 @@ async def scenario_run(ctx: dict, report: L.Report) -> None:
                  or (started.get("data") or {}).get("run_id") or "")
     ctx["published"].add_run(run_id)
     print(f"    {L.DIM}run_id={run_id}{L.RESET}")
-    status = L.wait_for(lambda: (lambda st: st if st in {
+    status = await asyncio.to_thread(L.wait_for, lambda: (lambda st: st if st in {
         "awaiting_approval", "failed", "succeeded", "degraded"} else None)(
             L.run_status(run_id)), timeout=180, what="run parks", interval=2)
     calls = mock("inside", "/__stats").get("calls") or {}
@@ -354,17 +364,17 @@ async def scenario_run(ctx: dict, report: L.Report) -> None:
                   "điền họ tên + phòng ban của nhân sự mới từ bước đọc",
                   ctx["report_data"]["device_payload"] == want,
                   json.dumps(ctx["report_data"]["device_payload"], ensure_ascii=False))
-    body = json.dumps(GOLDEN["uploaded_result"]).encode("utf-8")
-    await L.report_job(machine, job, status="succeeded", result_ref=L.upload(job, body))
+    if not await W.confirm_first_run(ctx, report, run_id, job):
+        raise RuntimeError("C-1: the form was not submitted — nothing downstream to grade")
     report.record("R-3 máy tải JSON kết quả lên khoá đã ký và báo succeeded", True,
                   payload["upload"]["object_key"])
 
-    final = R.wait_terminal(run_id, timeout=240)
+    final = await asyncio.to_thread(R.wait_terminal, run_id, 240)
     calls = mock("inside", "/__stats").get("calls") or {}
     report.record("R-4 onboarding_update đúng 1 lần, run kết thúc succeeded",
                   final == "succeeded" and calls.get("inside.onboarding_update") == 1,
                   f"status={final} calls={calls}")
-    golden_check(ctx, report, run_id)
+    await asyncio.to_thread(golden_check, ctx, report, run_id)
 
 
 def golden_check(ctx: dict, report: L.Report, run_id: str) -> None:
@@ -409,13 +419,15 @@ def golden_check(ctx: dict, report: L.Report, run_id: str) -> None:
                       f"want={json.dumps(want, ensure_ascii=False)}"[:400])
 
 
-SCENARIOS = [("A", scenario_admin), ("T", scenario_teach), ("R", scenario_run)]
+SCENARIOS = [("A", scenario_admin), ("T", scenario_teach), ("R", scenario_run),
+             *W.SCENARIOS]
 
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", action="append", default=[],
-                        help="N (missing-approval gate) and/or R (run + golden); "
+                        help="N (missing-approval gate), R (run 1 + C-1 + golden), and "
+                             "the R-13 runs X, S, I, V (each needs R; I needs S, V needs I); "
                              "A and T always run")
     args = parser.parse_args()
     L._assert_sandbox()
@@ -424,7 +436,10 @@ async def main() -> int:
     report = L.Report()
     ctx: dict = {"http": L._client(), "token": L.Session(USER, PASSWORD),
                  "admin": L.Session(ADMIN, PASSWORD), "report": report, "report_data": {},
-                 "chosen": set(args.only) if args.only else {"N", "R"}}
+                 "chosen": set(args.only) if args.only else {"N", "R", "X", "S", "I", "V"},
+                 "user": USER, "password": PASSWORD,
+                 "approver": L.Session(APPROVER, PASSWORD), "mock": mock, "golden": GOLDEN,
+                 "fixtures": {"recording": fixture("recording.json")}, "evidence": {}}
     ctx["published"] = T.Published(ctx["http"], ctx["token"], reason=f"{PREFIX}lane artefact")
     swept, errors = T.retire_leftovers(ctx["http"], ctx["token"], USER, q=PREFIX,
                                        match=lambda name: name.startswith(PREFIX),
@@ -450,6 +465,8 @@ async def main() -> int:
             ctx["http"].patch(f"/devices/{machine.device_id}", headers=ctx["token"].headers,
                               json={"status": "revoked", "reason": f"{PREFIX}xong"})
     print(f"\n{'─' * 70}")
+    for tag, ids in ctx["evidence"].items():
+        print(f"{L.DIM}evidence {tag}: {json.dumps(ids)}{L.RESET}")
     failed = report.failed
     colour = L.RED if failed else L.GREEN
     print(f"{colour}{len(report.rows) - len(failed)}/{len(report.rows)} checks passed{L.RESET}")

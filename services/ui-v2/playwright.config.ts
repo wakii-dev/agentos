@@ -99,5 +99,14 @@ export default defineConfig({
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      // Xác nhận gửi biểu mẫu trên máy (spec mcp-enablement R-13 · T-15). Invoked BY the
+      // `mcp_onboarding` driver while the simulated machine is paused before the submit,
+      // driven by env (E2E_WC_*); skipped when run on its own. Logs in as the machine's
+      // owner through /login itself, so no kb-auth dependency.
+      name: "mcp-write-confirm",
+      testMatch: /mcp-write-confirm\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
   ],
 });
