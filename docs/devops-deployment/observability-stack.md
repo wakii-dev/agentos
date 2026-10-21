@@ -1168,7 +1168,7 @@ Grafana dashboard and a stuck-approval alert.
 
 ### 14.1 Attribute glossary
 
-Emitted by `services/runtime/agent_observability.py` (`enrich_step_span` /
+Emitted by `services/runtime/worker_observability.py` (`enrich_step_span` /
 `enrich_governance_span`) on every `step:<id>` span produced by
 `services/runtime/executor.py`. All attributes are best-effort — missing values
 are silently skipped, so legacy spans never break.
@@ -1179,12 +1179,12 @@ are silently skipped, so legacy spans never break.
 | `workflow.id` | string | `WorkflowDefinition.id` | low |
 | `step.id` | string | `WorkflowStep.id` | medium |
 | `step.kind` | string | `WorkflowStep.type` (one of 9 DSL types) | low |
-| `agent.id` | string | `AgentRegistry.lookup → AgentSpec.agent_id` | low |
-| `agent.family` | string | one of `{human, ai, system, governance}` | low |
-| `agent.kind` | string | one of 7 `AgentKind` values | low |
-| `agent.version` | string | `AgentSpec.version` (semver) | low |
-| `agent.risk_level` | string | one of `{normal, sensitive, risky_action}` | low |
-| `agent.owner_role` | string | `AgentSpec.owner_role` | low |
+| `worker.id` | string | skill spec `worker_id` | low |
+| `worker.family` | string | `skill_type_to_family(skill_type)` — one of `{human, ai, system, governance}` | low |
+| `worker.kind` | string | the skill type id (registry of 14, `services/runtime/skill_types/`) | low |
+| `worker.version` | string | skill spec `version` (semver) | low |
+| `worker.risk_level` | string | one of `{normal, sensitive, risky_action}` | low |
+| `worker.owner_role` | string | skill spec `owner_role` | low |
 | `tool.name` | string | `step.activity` or `step.capability` | low |
 | `policy.decision.effect` | string | one of `{allow, deny, escalate}` | low |
 | `policy.decision.policy_name` | string | versioned policy id | low |
@@ -1197,22 +1197,22 @@ are silently skipped, so legacy spans never break.
 
 ```bash
 # Render-only validation (recommended before kubectl apply):
-kubectl create configmap grafana-dashboard-agent-observability \
-  --from-file=infra/grafana/dashboards/agent-observability.json \
+kubectl create configmap grafana-dashboard-workforce-observability \
+  --from-file=infra/grafana/dashboards/workforce-observability.json \
   --dry-run=client -o yaml | kubectl apply -f - -n observability
 
 # Or, if dashboards are managed via Helm (grafana chart sidecar):
 helm upgrade grafana grafana/grafana \
   --namespace observability \
   --reuse-values \
-  --set-file "dashboards.default.agent-observability.json"=infra/grafana/dashboards/agent-observability.json \
+  --set-file "dashboards.default.workforce-observability.json"=infra/grafana/dashboards/workforce-observability.json \
   --dry-run --debug
 ```
 
-Dashboard UID: `agentops-phase4d-agents`. Variables: `$tenant`, `$agent_family`.
-Panels (6): span count per `agent.kind`, p95 step duration per `agent.family`,
-policy decisions donut, error rate per `agent.id`, stuck approval stat, risky-
-action trace table.
+Dashboard UID: `agentos-workforce-observability` (`infra/grafana/dashboards/workforce-observability.json`).
+Variables: `$tenant`, `$worker_skill_family`. Panels (5): span count per
+`worker.skill_type`, p95 step duration per `worker.skill_family`, policy decisions
+distribution, error rate per `worker.id`, recent traces for `risky_action` workers.
 
 ### 14.3 Alert install
 
@@ -1225,9 +1225,16 @@ kubectl apply -f infra/grafana/alerts/stuck-approval.yaml \
 kubectl apply -f infra/grafana/alerts/stuck-approval.yaml -n observability
 ```
 
-`AgentOpsStuckApproval` fires when `agentops_approval_pending_seconds > 1800`
-for 5 minutes. Severity: `critical`. Annotations include `dashboard_url` and
+`AgentOSStuckApproval` (rule group `agentos-workforce-governance`) fires when
+`agentos_approval_pending_seconds > 1800` for 5 minutes. Severity: `critical`.
+Annotations include `dashboard_url` (→ `agentos-workforce-observability`) and
 `run_detail_url` templating against the labels.
+
+> ⚠️ **TD-0402 note (2026-10-20):** no code in `services/` emits
+> `agentos_approval_pending_seconds` yet (`git grep approval_pending` = 0 hits), so
+> this alert cannot fire until an emitter lands. Likewise the ATLAS Sigma rules in
+> `infra/grafana/alerts/atlas-*.yaml` select `event_type`s nothing emits, so they
+> are `status: draft`.
 
 ### 14.4 Helm chart wrapping
 
@@ -1236,8 +1243,8 @@ the render check is:
 
 ```bash
 helm template observability infra/helm/bootstrap/ \
-  --show-only templates/prometheus-rules/agentops-stuck-approval.yaml \
-  --show-only templates/configmaps/grafana-dashboard-agent-observability.yaml
+  --show-only templates/prometheus-rules/agentos-stuck-approval.yaml \
+  --show-only templates/configmaps/grafana-dashboard-workforce-observability.yaml
 ```
 
 Currently the dashboard JSON + alert YAML are repo-only artefacts; ops applies

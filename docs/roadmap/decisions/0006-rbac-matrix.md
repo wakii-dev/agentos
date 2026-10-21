@@ -19,6 +19,7 @@ S14 Workflow Builder and S15 Admin panels both need RBAC gates on the FE. Audit 
 - `services/api/auth.py:23-52` — `SEED_USERS` dict (dev mode `AGENTOPS_DEV_AUTH=1`): 4 usernames.
 - `services/api/auth.py:90-127` — Prod path delegates to Keycloak ROPC token endpoint (`/protocol/openid-connect/token`); decoded JWT pulls `realm_access.roles` (`auth.py:122-126`).
 - `services/api/auth.py:173-196` (`current_principal`) — Roles resolution: prefer top-level `claims["roles"]` (dev), fallback to `claims["realm_access"]["roles"]` (Keycloak), then `[]`. Groups in parallel.
+  - *Superseded (2026-10-20, TD-0255):* role resolution is now `services/api/auth.py::_extract_roles` — the de-duplicated **union** of `roles` + `realm_access.roles` + `resource_access[<API audience>].roles` (Keycloak client roles count too). Authoritative description: `docs/conventions/api-contract.md` §Bearer token. The audit lines above/below describe the 2026-05-20 code and are kept for history.
 - `services/api/auth.py:237-242` — `require_role(*allowed)` → FastAPI dep that 403s if `Principal.has_any(allowed)` returns False.
 
 **Roles in current ship (BE-authoritative, from `auth.py:23-51` `SEED_USERS[*]["roles"]`):**
