@@ -10,12 +10,21 @@ single import surface while bounding its size.
 DB-free at import: the stores are lazy-imported INSIDE each accessor, and any
 DB/import error falls through to the default — a tunable read never raises into
 its caller (mirrors ``config._tenant_flag_override``). The boolean feature flags
-stay in ``config.py`` because they own the env reads (single env home); these
-tunables read no env, only ``tenant_config`` → ``Settings`` default.
+stay in ``config.py`` because they own the env reads (single env home); the
+per-tenant tunables above read no env, only ``tenant_config`` → ``Settings`` default.
+
+Env reads: the KB ingest/serve knobs at the BOTTOM of this module (ported from v2
+``frt-aix-bo`` @ ``a51e47ba``, spec ``kb-v2-port`` T-3 / R-23) are worker-process or
+platform bounds that resolve env → code default today. Env only SEEDS them: the typed
+admin registry + DB override (spec T-16) takes over resolution later. Env reads are
+permitted here by ``lint-guardrails.sh::is_config_file`` (``*config_tunables.py``).
 """
 from __future__ import annotations
 
+import os
+
 from .config_flag_overrides import settings  # lazy handle — no import-time edge to config
+from .config_flags_extra import _positive_int  # one "junk → default" int parse
 
 # Default reporting/schedule timezone (matches the tenants DDL column default and
 # tenant_registry._DEFAULT_TIMEZONE).
@@ -182,3 +191,218 @@ def tenant_timezone(tenant_id: str | None = None) -> str:
         if tz:
             return tz
     return _DEFAULT_TIMEZONE
+
+
+# ── KB ingest concurrency (v2 spec kb-harness-hardening R-4, TD-0452) ────────
+# NOT per-tenant: bounds how many KB-ingest activity bodies may hold a document in
+# memory AT ONCE INSIDE ONE WORKER PROCESS. ``max_concurrent_activities`` cannot
+# express it (worker-wide across every activity type), so lowering it to protect
+# ingest would also throttle the short control-plane activities.
+
+#: Default simultaneous KB-ingest activity bodies per worker process. 4 × (parse +
+#: chunk + embed of one document) fits the chart's 2Gi worker limit; a 20-per-pod
+#: burst did not (v2 TD-0452: 3 pods OOMKilled, 49 workflows FAILED).
+KB_INGEST_MAX_CONCURRENCY_DEFAULT = 4
+
+
+def _at_least_one(name: str, default: int) -> int:
+    """An env integer clamped to ``>= 1``; unset or junk → ``default``.
+
+    Every caller turns the value into a semaphore or a slice bound, where ``0``
+    would stall or silently empty the pipeline — junk degrades to ``1``, never 0."""
+    raw = os.environ.get(name)
+    if raw is not None:
+        try:
+            return max(1, int(raw))
+        except ValueError:
+            pass
+    return max(1, int(default))
+
+
+def get_kb_ingest_max_concurrency() -> int:
+    """Simultaneous KB-ingest activity bodies per worker process
+    (``AGENTOS_KB_INGEST_MAX_CONCURRENCY``, default
+    :data:`KB_INGEST_MAX_CONCURRENCY_DEFAULT`, clamped ``>= 1``)."""
+    return _at_least_one("AGENTOS_KB_INGEST_MAX_CONCURRENCY",
+                         KB_INGEST_MAX_CONCURRENCY_DEFAULT)
+
+
+# ── Derived-FAQ cap per section (v2 spec kb-harness-hardening R-12) ──────────
+# Bounds how many FAQ proposals ONE document section may push into the publish gate
+# (``faq_gen`` keeps the first N), so a runaway model cannot inflate one article into
+# hundreds of rows. The per-DOCUMENT section cap is
+# ``config_flags_extra.kb_faq_max_sections``.
+
+#: Default FAQ proposals accepted per section (the historical ``faq_gen`` literal).
+KB_FAQ_MAX_PER_SECTION_DEFAULT = 5
+
+
+def get_kb_faq_max_per_section() -> int:
+    """FAQ proposals accepted from one document section
+    (``AGENTOS_KB_FAQ_MAX_PER_SECTION``, default
+    :data:`KB_FAQ_MAX_PER_SECTION_DEFAULT`, clamped ``>= 1``: ``0`` would silently
+    derive nothing from every document)."""
+    return _at_least_one("AGENTOS_KB_FAQ_MAX_PER_SECTION", KB_FAQ_MAX_PER_SECTION_DEFAULT)
+
+
+# ── KB claim-graph prune (v2 spec kb-harness-wave-3 R-7, TD-0549) ───────────
+# Owner: ``services.runtime.ai.kb_verify_salvage``. Code-OFF and NOT exposed in the
+# admin UI until an L3 sign-off (spec kb-v2-port R-23).
+
+
+def get_kb_claim_prune_enabled() -> bool:
+    """Whether a failed verification may be PRUNED to its provable remainder
+    (``AGENTOS_KB_CLAIM_PRUNE``, **default OFF**).
+
+    OFF is an acceptance criterion, not caution: the conditional-conjunction rule's
+    precision/recall must be measured on real ``claim_not_in_cited_chunk`` turns
+    before it decides anything. While OFF the prune still runs in SHADOW
+    (``agentos_kb_salvage_outcome_total{mode="shadow"}``), so the shipped answer is
+    byte-for-byte unchanged."""
+    raw = os.environ.get("AGENTOS_KB_CLAIM_PRUNE")
+    if raw is not None:
+        return raw.strip().lower() in ("1", "true")
+    return False
+
+
+# ── KB OCR for scanned PDFs (v2 spec kb-ocr-scanned-pdf T-2, R-1/R-5) ───────
+# A scanned policy PDF carries no text layer, so ingest refuses it (``scanned_pdf``).
+# The OCR path renders each page (PyMuPDF) and reads it with the ``vision`` tier;
+# every result goes to human review before it can serve as evidence.
+
+#: Cap on pages OCR'd for ONE document (R-5). Past the cap ingest fails loud with
+#: ``scanned_pdf_too_long`` rather than OCR-ing a slice and calling it done.
+KB_OCR_MAX_PAGES_DEFAULT = 30
+#: Render resolution. v2 measured 150 dpi at JPEG q85 → 0.9–2.2 MB per A4 page, under
+#: the 12 MiB image cap, and the model read Vietnamese scan text correctly.
+KB_OCR_DPI_DEFAULT = 150
+#: JPEG quality for the rendered page (same measurement as the DPI above).
+KB_OCR_JPEG_QUALITY_DEFAULT = 85
+#: Bounds for the render knobs. An over-large page image is NOT loud downstream (the
+#: SSRF-guarded fetcher skips an image above the byte cap, which reads as "OCR produced
+#: nothing"), so a typo'd value is clamped here.
+KB_OCR_DPI_MIN = 36
+KB_OCR_DPI_MAX = 400
+KB_OCR_JPEG_QUALITY_MAX = 100
+
+
+def kb_ocr_enabled() -> bool:
+    """Whether a scanned PDF is OCR'd at ingest (``AGENTOS_KB_OCR_ENABLED``).
+
+    DEFAULT ON: without OCR a scanned policy is refused. The flag is the KILL-SWITCH
+    (R-1): ``false`` ⇒ scan detection fails loud with ``scanned_pdf``, not a single
+    vision call."""
+    env = os.environ.get("AGENTOS_KB_OCR_ENABLED")
+    if env is not None:
+        return env.strip().lower() in ("1", "true")
+    return True
+
+
+def kb_ocr_enabled_source() -> str:
+    """``"env"`` when ``AGENTOS_KB_OCR_ENABLED`` is set, else ``"default"``."""
+    return "env" if os.environ.get("AGENTOS_KB_OCR_ENABLED") is not None else "default"
+
+
+def kb_ocr_max_pages() -> int:
+    """Max pages OCR'd per document (``AGENTOS_KB_OCR_MAX_PAGES``, default 30;
+    ``< 1`` or junk → default)."""
+    return _positive_int("AGENTOS_KB_OCR_MAX_PAGES", KB_OCR_MAX_PAGES_DEFAULT)
+
+
+def kb_ocr_dpi() -> int:
+    """Page render dpi (``AGENTOS_KB_OCR_DPI``, 150; ``< 36`` → default, ``> 400`` → 400)."""
+    return min(_positive_int("AGENTOS_KB_OCR_DPI", KB_OCR_DPI_DEFAULT,
+                             minimum=KB_OCR_DPI_MIN), KB_OCR_DPI_MAX)
+
+
+def kb_ocr_jpeg_quality() -> int:
+    """Page JPEG quality (``AGENTOS_KB_OCR_JPEG_QUALITY``, 85; ``< 1`` → default,
+    ``> 100`` → 100)."""
+    return min(_positive_int("AGENTOS_KB_OCR_JPEG_QUALITY", KB_OCR_JPEG_QUALITY_DEFAULT),
+               KB_OCR_JPEG_QUALITY_MAX)
+
+
+# ── KB semantic rerank endpoint (v2 spec kb-quality-wave-2 R-1 / T-5) ────────
+# A self-hosted cross-encoder reorders the FUSED KB candidate pool before the ``top_n``
+# cut (``knowledge.rerank``). Backend, endpoint, model and budget are PURE CONFIG
+# (ADR-0057 — never an outside provider). Read at CALL time.
+#
+# Two deliberate defaults:
+#   * backend ``off`` — retrieval stays byte-identical until a deploy opts in, so no
+#     environment silently acquires a dependency on an endpoint.
+#   * base_url has NO default (the ``config_llm._LLM_NO_DEFAULT_BASE_URL_TIERS``
+#     posture): a backend switched on without its endpoint is a loud mis-deploy in the
+#     adapter, not a tier that quietly never ranks anything.
+
+
+def get_rerank_backend() -> str:
+    """Rerank backend (``AGENTOS_RERANK_BACKEND``): ``off`` (default) | ``mock`` |
+    ``vllm`` | ``tei``. ``mock`` is the deterministic bench/CI proxy — never
+    representative of model quality. The adapter rejects any other value."""
+    return os.environ.get("AGENTOS_RERANK_BACKEND", "off").strip().lower()
+
+
+def get_rerank_base_url() -> str:
+    """Rerank endpoint base url (``AGENTOS_RERANK_BASE_URL``); ``''`` = unset.
+
+    The adapter appends ``/rerank``, so the value carries the server prefix:
+    ``http://<vllm-service>:8000/v1`` for vLLM (→ ``/v1/rerank``). Unset + an HTTP
+    backend ⇒ the tier fails loud."""
+    return os.environ.get("AGENTOS_RERANK_BASE_URL", "").strip()
+
+
+def get_rerank_model() -> str:
+    """Rerank model id (``AGENTOS_RERANK_MODEL``); ``''`` = the server's own model.
+    vLLM validates it; a single-model server only records it on the metric/log."""
+    return os.environ.get("AGENTOS_RERANK_MODEL", "").strip()
+
+
+def get_rerank_api_key() -> str:
+    """Bearer key for the rerank endpoint (``AGENTOS_RERANK_API_KEY``, a SECRET —
+    env/vault only, never in the admin registry, never logged). ``''`` = no
+    ``Authorization`` header (in-cluster vLLM)."""
+    return os.environ.get("AGENTOS_RERANK_API_KEY", "").strip()
+
+
+def _rerank_number(key: str, default: float) -> float:
+    """A positive numeric rerank knob; malformed or ``<= 0`` → ``default``. A typo
+    must never make a retrieval turn raise or hang."""
+    raw = os.environ.get(key)
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def get_rerank_top_k() -> int:
+    """Fused candidates scored per turn (``AGENTOS_RERANK_TOP_K``, default 20) — the
+    cost bound. Candidates beyond it keep their fused order behind the reranked head."""
+    return int(_rerank_number("AGENTOS_RERANK_TOP_K", 20))
+
+
+def get_rerank_timeout_s() -> float:
+    """Per-call rerank timeout in seconds (``AGENTOS_RERANK_TIMEOUT_S``, default 2.0).
+    A wedged reranker degrades the turn to the fused order instead of hanging it."""
+    return _rerank_number("AGENTOS_RERANK_TIMEOUT_S", 2.0)
+
+
+def get_rerank_max_doc_chars() -> int:
+    """Per-passage character cap sent to the reranker
+    (``AGENTOS_RERANK_MAX_DOC_CHARS``, default 1200) — a token/cost bound."""
+    return int(_rerank_number("AGENTOS_RERANK_MAX_DOC_CHARS", 1200))
+
+
+# ── KB eval runner credential (v2 ``ai/eval/kb_eval_auth``, R-11) ───────────
+#: Env var carrying the login password for the KB eval CLIs (golden run, release
+#: check, load test). A SECRET: env/vault only — never a default here. The "demo"
+#: default for the LOCAL self-signed host only stays in the eval auth rule.
+KB_CHECK_PASSWORD_ENV = "AGENTOS_KB_CHECK_PASSWORD"
+
+
+def get_kb_check_password() -> str:
+    """The KB eval login password (``AGENTOS_KB_CHECK_PASSWORD``); ``''`` = unset.
+    A non-local host with no password must then fail loud in the eval auth rule."""
+    return (os.environ.get(KB_CHECK_PASSWORD_ENV) or "").strip()

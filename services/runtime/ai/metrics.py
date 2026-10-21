@@ -117,3 +117,69 @@ DECISION_CALLS = Counter(
     "Decision-tier calls by call site and outcome",
     ["feature", "status"],  # status: ok | error | degraded
 )
+
+# ── KB answer-path series ported from v2 (spec kb-v2-port T-3 / R-22) ──────────
+# v2 (``frt-aix-bo`` @ ``a51e47ba``) declared these INLINE in the ``ai/kb_*`` module
+# that emits each one; in v3 each is declared ONCE here and the ported module only
+# imports it (a second declaration raises ``Duplicated timeseries``). Label values
+# are closed sets owned by the emitting module — never tenant, question or answer text.
+KB_ADDRESS_PASS = Counter(  # owner: ai/kb_address (R-9)
+    "agentos_kb_address_total",
+    "Reader-address normalisation passes over a KB answer body, by outcome",
+    ["outcome"],
+)
+KB_ADDRESS_AMBIGUOUS = Counter(  # owner: ai/kb_address
+    "agentos_kb_address_ambiguous_total",
+    "Ambiguous self/other-references left untouched by the address pass, by word",
+    ["pronoun"],
+)
+KB_CATEGORY_CLASSIFY = Counter(  # owner: ai/kb_category_classify
+    "agentos_kb_category_classify_total",
+    "Category-suggestion attempts, by what the classifier did",
+    ["result"],
+)
+KB_CELL_COORDS = Counter(  # owner: ai/kb_cell_coords
+    "agentos_kb_cell_coords_total",
+    "Spreadsheet cell coordinates scrubbed from a composed KB answer",
+    ["action"],
+)
+KB_CONDITION_AUDIT = Counter(  # owner: ai/kb_condition_audit
+    "agentos_kb_condition_audit_total",
+    "Missing-condition audits over a verified KB answer, by what the audit did",
+    ["result"],
+)
+KB_CONTACT_BASIS = Counter(  # owner: ai/kb_contact
+    "agentos_kb_contact_basis_total",
+    "KB owner-contact resolutions by the BASIS the contact was resolved from "
+    "(R-14: a contact is never inferred from an un-cited passage)",
+    ["basis"],
+)
+KB_DISPLAY_FRAME_STRIP = Counter(  # owner: ai/kb_display
+    "agentos_kb_display_frame_strip_total",
+    "Model-written frame lines removed at the KB display stage, by action",
+    ["action"],
+)
+KB_REWRITE_STANDALONE = Counter(  # owner: ai/kb_rewrite_standalone
+    "agentos_kb_rewrite_standalone_total",
+    "Frame removed from a resolved KB question, by which edge carried it",
+    ["part"],
+)
+KB_SALVAGE_OUTCOME = Counter(  # owner: ai/kb_verify_salvage (claim prune, R-7)
+    "agentos_kb_salvage_outcome_total",
+    "Claim-graph prune decisions over a failed KB verification (R-7)",
+    ["outcome", "mode"],
+)
+KB_SHORTHAND_SOURCE = Counter(  # owner: ai/kb_query_norm
+    "agentos_kb_shorthand_source_total",
+    "KB query normalisations by dictionary source (db | fallback)",
+    ["source"],
+)
+KB_TURN_OUTCOME = Counter(  # owner: ai/kb_turn_outcome
+    "agentos_kb_turn_outcome_total",
+    "KB turns by terminal outcome (an aborted turn is COUNTED, not lost)",
+    ["outcome"],
+)
+KB_TURN_OUTCOME_LOST = Counter(  # owner: ai/kb_turn_outcome
+    "agentos_kb_turn_outcome_lost_total",
+    "KB turns whose terminal outcome could not be persisted (R-6 audit gap)",
+)

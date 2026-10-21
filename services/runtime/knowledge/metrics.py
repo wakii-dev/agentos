@@ -102,6 +102,43 @@ def measure_vector_search(backend: str, namespace: str) -> Iterator[None]:
         )
 
 
+# Semantic rerank tier over the fused pool (v2 kb-quality-wave-2 R-1, ported by
+# kb-v2-port T-3). Labels bounded: ``backend`` ∈ ``rerank.RERANK_BACKENDS`` minus
+# ``off``; ``reason`` ∈ :data:`RERANK_DEGRADE_REASONS`, unknown → ``other``.
+RERANK_LATENCY = Histogram(
+    "agentos_kb_rerank_seconds",
+    "Latency of one semantic rerank call over the fused KB candidate pool",
+    ["backend"], buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 2.5, 5])
+RERANK_TOTAL = Counter(
+    "agentos_kb_rerank_total",
+    "Turns whose candidate pool was reordered by the semantic rerank tier", ["backend"])
+RERANK_DEGRADED = Counter(
+    "agentos_kb_rerank_degraded_total",
+    "Turns that kept the fused RRF order because the rerank tier could not run",
+    ["reason"])
+#: Mirror of ``rerank.DEGRADE_REASONS`` (literal: this module stays import-light).
+RERANK_DEGRADE_REASONS = ("config", "endpoint", "shape", "empty")
+
+
+@contextmanager
+def measure_rerank(backend: str) -> Iterator[None]:
+    """Time one rerank call; observed even on failure, exception propagates."""
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        RERANK_LATENCY.labels(backend=backend).observe(time.perf_counter() - start)
+
+
+def record_rerank_done(backend: str) -> None:
+    RERANK_TOTAL.labels(backend=backend or "unknown").inc()
+
+
+def record_rerank_degraded(reason: str) -> None:
+    RERANK_DEGRADED.labels(
+        reason=reason if reason in RERANK_DEGRADE_REASONS else "other").inc()
+
+
 # KB document ingest (spec kb-policy-chatbot T-3, R-10). ``stage`` is a bounded set
 # — activity | fetch | parse | structure | embed | store — never tenant/document/
 # collection.
