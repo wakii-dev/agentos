@@ -817,31 +817,70 @@ class DeviceGrantsAck(BaseModel):
     """
 
 
-class DeviceRecordingCreate(BaseModel):
+class RecordingEffect(StrEnum):
     """
-    Steps captured on the machine, plus who owns them. Exactly one owner
-    must be named, because `skill_recordings` says so
-    (`chk_skill_recordings_owner`): either a published `skill_id`, or the
-    provisional pair `source_key` + `team_session_id` for a recording taught
-    before its skill exists. Naming both, or neither, is a `400`.
+    What replaying the recording does to the portal (B 2026-10-21, TD-0674):
+    `read` (download / lookup) or `write` (send / submit). Absent / null means
+    never classified and is treated as `write` everywhere (fail-closed): the
+    machine pauses for a confirmation before the write.
 
     """
 
+    read = 'read'
+    write = 'write'
+
+
+class DeviceRecordingEffect(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    steps: Annotated[list[dict[str, Any]], Field(max_length=1000, min_length=1)]
-    """
-    Recorded steps, validated against the same schema the server's own
-    recorder uses. A step the replay engine could not read is a `422`,
-    never a repaired step.
+    effect: RecordingEffect
 
+
+class DeviceRecordingEffectAck(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    recording_id: str
+    effect: RecordingEffect
+
+
+class Effect(Enum):
     """
-    skill_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
-    source_key: Annotated[str | None, Field(max_length=128, min_length=1)] = None
-    team_session_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
-    name: Annotated[str | None, Field(max_length=200)] = None
-    target_url: Annotated[str | None, Field(max_length=2048)] = None
+    The stored classification; null = never classified (treated as `write`).
+    """
+
+    read = 'read'
+    write = 'write'
+    NoneType_None = None
+
+
+class Step(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    step_key: str
+    recording_id: str
+    recorded_here: bool
+    name: str | None = None
+    version: int | None = None
+    status: str | None = None
+    target_url: str | None = None
+    step_count: Annotated[int, Field(ge=0)]
+    recorded_at: str | None = None
+    bound_at: str | None = None
+    effect: Effect | None
+    """
+    The stored classification; null = never classified (treated as `write`).
+    """
+
+
+class DeviceSessionRecordings(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    teach_session_id: str
+    steps: list[Step]
 
 
 class Status1(StrEnum):
@@ -904,6 +943,161 @@ class EdgeJobView(BaseModel):
     created_at: AwareDatetime | None = None
     started_at: AwareDatetime | None = None
     finished_at: AwareDatetime | None = None
+
+
+class FieldModel(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=0)]
+    label: Annotated[str, Field(max_length=200)]
+    value: Annotated[str | None, Field(max_length=2000)]
+    sensitive: bool
+
+
+class DeviceWriteFormSummary(BaseModel):
+    """
+    Mirror of `contracts/schemas/edge-job.schema.json#/$defs/EdgeJobFormSummary`
+    (the object the machine fills and the person confirms). Field for field.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str | None = None
+    workflow_name: str
+    step_name: str
+    origin: str
+    page_url: str | None = None
+    fields: Annotated[list[FieldModel], Field(max_length=100)]
+
+
+class Status2(StrEnum):
+    pending = 'pending'
+    confirmed = 'confirmed'
+    cancelled = 'cancelled'
+    expired = 'expired'
+    auto_approved = 'auto_approved'
+    refused = 'refused'
+
+
+class Mode1(StrEnum):
+    manual = 'manual'
+    standing = 'standing'
+
+
+class DeviceWriteConfirmation(BaseModel):
+    """
+    One ask "may this machine submit this form?" (`edge_write_confirmations`).
+    `status`: `pending` → `confirmed` | `cancelled` | `expired`; `auto_approved`
+    when a standing approval answered it; `refused` when the server would not
+    issue a reference (the machine's summary did not match the job's).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    confirmation_id: Annotated[str, Field(pattern='^dwc_[0-9a-f]{8,32}$')]
+    job_id: str
+    run_id: str
+    step_id: str
+    device_id: str
+    device_name: str | None = None
+    user_sub: str
+    workflow_id: str | None = None
+    level: Annotated[int, Field(ge=0, le=5)]
+    status: Status2
+    mode: Mode1
+    standing_id: str | None = None
+    summary: DeviceWriteFormSummary
+    summary_hash: Annotated[str, Field(pattern='^[0-9a-f]{64}$')]
+    decided_by: str | None = None
+    decided_at: AwareDatetime | None = None
+    reason: str | None = None
+    expires_at: AwareDatetime
+    created_at: AwareDatetime
+    standing_allowed: bool
+    """
+    Whether the tenant lets this confirmation create a standing approval (the "Tự duyệt các lần sau" option is shown only when true).
+    """
+
+
+class DeviceWriteConfirmationList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[DeviceWriteConfirmation]
+
+
+class Decision(StrEnum):
+    confirm = 'confirm'
+    cancel = 'cancel'
+
+
+class DeviceWriteConfirmationDecision(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    decision: Decision
+    standing: bool | None = False
+    """
+    "Tự duyệt các lần sau cho quy trình này" — only with `confirm`.
+    """
+    reason: Annotated[str | None, Field(max_length=500)] = None
+
+
+class Status3(StrEnum):
+    active = 'active'
+    revoked = 'revoked'
+    invalidated = 'invalidated'
+
+
+class DeviceStandingApproval(BaseModel):
+    """
+    "Tự duyệt các lần sau" for one (workflow, step, user, machine)
+    (`edge_standing_approvals`). Honoured only while `status=active`, the tenant
+    flag is on, and the workflow fingerprint (published definition + the step's
+    recording) is unchanged; any change makes it `invalidated` and the next run
+    asks again.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    standing_id: Annotated[str, Field(pattern='^dsa_[0-9a-f]{8,32}$')]
+    workflow_id: str
+    workflow_name: str | None = None
+    step_id: str
+    step_name: str | None = None
+    user_sub: str
+    device_id: str
+    device_name: str | None = None
+    status: Status3
+    created_from: str | None = None
+    created_by: str
+    created_at: AwareDatetime
+    ended_by: str | None = None
+    ended_at: AwareDatetime | None = None
+    end_reason: str | None = None
+    last_used_at: AwareDatetime | None = None
+
+
+class DeviceStandingApprovalList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    items: list[DeviceStandingApproval]
+    standing_enabled: bool
+
+
+class DeviceStandingApprovalRevoke(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
 
 
 class Item(BaseModel):
@@ -1392,7 +1586,7 @@ class WorkflowUpdated(BaseModel):
     updated: Updated
 
 
-class Status2(StrEnum):
+class Status4(StrEnum):
     archived = 'archived'
 
 
@@ -1401,7 +1595,7 @@ class WorkflowDeleted(BaseModel):
         extra='forbid',
     )
     id: str
-    status: Status2
+    status: Status4
 
 
 class WorkflowVersion(BaseModel):
@@ -1475,7 +1669,7 @@ class WorkflowUpdate(BaseModel):
     """
 
 
-class Status3(StrEnum):
+class Status5(StrEnum):
     published = 'published'
 
 
@@ -1484,7 +1678,7 @@ class WorkflowPublished(BaseModel):
         extra='forbid',
     )
     id: str
-    status: Status3
+    status: Status5
     version_id: str
     """
     The immutable version this publish created (vN+1, never reused).
@@ -1545,7 +1739,7 @@ class WorkflowVersionRestored(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status3
+    status: Status5
     restored_from: WorkflowVersionRef
     version_id: str
     """
@@ -1566,7 +1760,7 @@ class WorkflowDeprecate(BaseModel):
     """
 
 
-class Status5(StrEnum):
+class Status7(StrEnum):
     deprecated = 'deprecated'
 
 
@@ -1575,7 +1769,7 @@ class WorkflowDeprecated(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status5
+    status: Status7
     replaced_by: str | None
     grace_until: AwareDatetime | None
     """
@@ -1594,7 +1788,7 @@ class WorkflowArchive(BaseModel):
     """
 
 
-class Status6(StrEnum):
+class Status8(StrEnum):
     archived = 'archived'
 
 
@@ -1603,7 +1797,7 @@ class WorkflowArchived(BaseModel):
         extra='forbid',
     )
     workflow_id: str
-    status: Status6
+    status: Status8
     already_archived: bool
     """
     True when the call was a no-op — archiving is idempotent.
@@ -1833,7 +2027,7 @@ class Kind4(StrEnum):
     confirm = 'confirm'
 
 
-class Decision(StrEnum):
+class Decision1(StrEnum):
     approve = 'approve'
     cancel = 'cancel'
 
@@ -1852,7 +2046,7 @@ class ChatConfirmMessage(BaseModel):
     kind: Literal['confirm']
     of_turn: Annotated[str, Field(max_length=64)]
     plan_hash: Annotated[str, Field(max_length=128)]
-    decision: Decision
+    decision: Decision1
 
 
 class IntentRouteRequest(BaseModel):
@@ -1905,7 +2099,7 @@ class JobPlan(BaseModel):
     plan_hash: str | None = None
 
 
-class Decision1(StrEnum):
+class Decision2(StrEnum):
     """
     `missing` is NOT an error — the plan compiled and inputs are still
     needed, which is the elicitation path.
@@ -1930,7 +2124,7 @@ class IntentOutcome(BaseModel):
     """
     Where the label came from (the user's choice, kNN, or the decision model).
     """
-    decision: Decision1
+    decision: Decision2
     """
     `missing` is NOT an error — the plan compiled and inputs are still
     needed, which is the elicitation path.
@@ -2001,6 +2195,198 @@ class RunAccepted(BaseModel):
     """
     The pin actually used — supplied by the caller or resolved by the server.
     """
+
+
+class McpEffects(StrEnum):
+    read = 'read'
+    write = 'write'
+
+
+class McpDelegationLevel(StrEnum):
+    L0 = 'L0'
+    L1 = 'L1'
+    L2 = 'L2'
+    L3 = 'L3'
+    L4 = 'L4'
+    L5 = 'L5'
+
+
+class McpToolOverride(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    effects: McpEffects | None
+    delegation_level: McpDelegationLevel | None
+    reason: str | None
+    by: str | None
+    at: AwareDatetime | None
+
+
+class Source1(StrEnum):
+    seed = 'seed'
+    gateway = 'gateway'
+
+
+class LabelSource(StrEnum):
+    seed = 'seed'
+    annotation = 'annotation'
+    default = 'default'
+    admin = 'admin'
+
+
+class McpTool(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    """
+    Catalog key, `mcp:<server>.<tool>`.
+    """
+    server_key: str
+    tool_name: str
+    description: str
+    effects: McpEffects
+    delegation_level: McpDelegationLevel
+    enabled: bool
+    source: Source1
+    label_source: LabelSource
+    upstream_effects: McpEffects | None
+    annotations: dict[str, Any] | None
+    """
+    MCP ToolAnnotations as the gateway reported them (untrusted).
+    """
+    override: McpToolOverride | None
+    last_seen_at: AwareDatetime | None
+
+
+class TokenStrategy(StrEnum):
+    user = 'user'
+    client_credentials = 'client_credentials'
+
+
+class McpServer(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    server_key: str
+    display_name: str
+    enabled: bool
+    source: Source1
+    base_url: str
+    timeout_s: Annotated[int, Field(ge=1, le=300)]
+    token_strategy: TokenStrategy
+    allow_tools: list[str] | None
+    tools: list[McpTool]
+
+
+class McpServerCreateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    server_key: Annotated[str, Field(max_length=63, min_length=1, pattern='^[a-z][a-z0-9-]{0,62}$')]
+    display_name: Annotated[str, Field(max_length=120, min_length=1)]
+    base_url: Annotated[str, Field(max_length=500, min_length=1)]
+    token_strategy: TokenStrategy | None = 'user'
+    timeout_s: Annotated[int | None, Field(ge=1, le=300)] = 30
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+
+
+class McpServerUpdateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    display_name: Annotated[str | None, Field(max_length=120, min_length=1)] = None
+    base_url: Annotated[str | None, Field(max_length=500, min_length=1)] = None
+    token_strategy: TokenStrategy | None = None
+    timeout_s: Annotated[int | None, Field(ge=1, le=300)] = None
+    enabled: bool | None = None
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+
+
+class Transport(StrEnum):
+    gateway = 'gateway'
+    legacy_http = 'legacy_http'
+
+
+class Gateway(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    configured: bool
+    transport: Transport
+
+
+class McpServerList(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    gateway: Gateway
+    servers: list[McpServer]
+
+
+class McpRefreshRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+
+
+class SkippedItem(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: str
+    reason: str
+
+
+class McpRefreshReport(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    seen: Annotated[int, Field(ge=0)]
+    upserted: list[str]
+    disabled: list[str]
+    skipped: list[SkippedItem]
+    label_drift: list[str]
+    """
+    Write tools the upstream now annotates read-only. A refresh never relabels a
+    write as a read (annotations are untrusted); they stay write until an admin
+    overrides the label with a reason.
+
+    """
+
+
+class McpToolLabelRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    effects: McpEffects | None = None
+    delegation_level: McpDelegationLevel | None = None
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+    clear: bool | None = False
+
+
+class McpAllowToolsRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    tools: list[str] | None
+    reason: Annotated[str, Field(max_length=500, min_length=5)]
+
+
+class McpAllowTools(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    server_key: str
+    allow_tools: list[str] | None
 
 
 class IdpAlias(RootModel[str]):
@@ -2079,7 +2465,7 @@ class SsoProvider(BaseModel):
     """
 
 
-class Source1(StrEnum):
+class Source3(StrEnum):
     """
     `env` = nothing saved yet (seed); `db` = admin-saved list.
     """
@@ -2093,7 +2479,7 @@ class SsoProviderList(BaseModel):
         extra='forbid',
     )
     providers: list[SsoProvider]
-    source: Source1
+    source: Source3
     """
     `env` = nothing saved yet (seed); `db` = admin-saved list.
     """
@@ -2300,7 +2686,7 @@ class KbChatDoneFrame(BaseModel):
     """
 
 
-class Decision2(StrEnum):
+class Decision3(StrEnum):
     approve = 'approve'
     cancel = 'cancel'
 
@@ -2321,7 +2707,7 @@ class KbChatConfirmRequest(BaseModel):
     """
     `confirm.plan_hash` exactly as the card carried it.
     """
-    decision: Decision2
+    decision: Decision3
 
 
 class Card1(StrEnum):
@@ -2385,7 +2771,7 @@ class KbChatConfirmResult(BaseModel):
     data: Data
 
 
-class Status7(StrEnum):
+class Status9(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -2398,7 +2784,7 @@ class KbConversationBrief(BaseModel):
     id: str
     title: str
     scope_id: int | None
-    status: Status7
+    status: Status9
     created_at: AwareDatetime
     updated_at: AwareDatetime
     scope_label: str | None
@@ -2842,7 +3228,7 @@ class ValueType(StrEnum):
     text = 'text'
 
 
-class Status9(StrEnum):
+class Status11(StrEnum):
     candidate = 'candidate'
     published = 'published'
     rejected = 'rejected'
@@ -2862,7 +3248,7 @@ class KbFact(BaseModel):
     value_type: ValueType
     section_id: int | None
     evidence_span: str
-    status: Status9
+    status: Status11
     published_by: str | None
     published_at: AwareDatetime | None
     reject_reason: str | None
@@ -2892,7 +3278,7 @@ class SubjectKind(StrEnum):
     document = 'document'
 
 
-class Decision3(StrEnum):
+class Decision4(StrEnum):
     published = 'published'
     rejected = 'rejected'
     retracted = 'retracted'
@@ -2913,7 +3299,7 @@ class KbGateLogEntry(BaseModel):
     subject_id: int | None
     document_id: int | None
     section_path: str
-    decision: Decision3
+    decision: Decision4
     reason_code: str
     detail: str
     gate_version: str
@@ -2941,7 +3327,7 @@ class Kind5(StrEnum):
     doc_date = 'doc_date'
 
 
-class Status10(StrEnum):
+class Status12(StrEnum):
     open = 'open'
     resolved = 'resolved'
 
@@ -2956,7 +3342,7 @@ class KbConflict(BaseModel):
     subject_a: str
     subject_b: str
     detail: str
-    status: Status10
+    status: Status12
     scope_id: int | None
     scope_label: str | None
     resolved_by: str | None
@@ -3584,7 +3970,7 @@ class KbUploadAccepted(BaseModel):
     """
 
 
-class Status11(StrEnum):
+class Status13(StrEnum):
     processing = 'processing'
     ready = 'ready'
     failed = 'failed'
@@ -3598,7 +3984,7 @@ class KbJob(BaseModel):
 
     job_id: str
     document_id: int | None
-    status: Status11
+    status: Status13
     error_code: str | None
     filename: str
     title: str
@@ -3614,7 +4000,7 @@ class KbJob(BaseModel):
     """
 
 
-class Status12(StrEnum):
+class Status14(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -3638,7 +4024,7 @@ class KbScope(BaseModel):
     label: str
     aliases: list[str]
     source_department_codes: list[str]
-    status: Status12
+    status: Status14
 
 
 class KbScopeListItem(KbScope):
@@ -3678,14 +4064,14 @@ class KbOcrReviewRequest(BaseModel):
     """
 
 
-class Decision4(StrEnum):
+class Decision5(StrEnum):
     ready = 'ready'
     archived = 'archived'
 
 
 class KbOcrReviewResult(BaseModel):
     document: KbDocument
-    decision: Decision4
+    decision: Decision5
     gate_log_id: int
     """
     The `kb_gate_log` row journaling this decision.
@@ -3780,7 +4166,7 @@ class KbDocDetailDependents(BaseModel):
     """
 
 
-class Mode1(StrEnum):
+class Mode2(StrEnum):
     """
     `auto` tries to fetch and falls back to link-only with a reason; `link_only` never fetches. Other values ⇒ 422.
     """
@@ -3798,7 +4184,7 @@ class KbDocLinkBody(BaseModel):
     """
     http(s) URL without whitespace (else 422).
     """
-    mode: Mode1 | None = 'auto'
+    mode: Mode2 | None = 'auto'
     """
     `auto` tries to fetch and falls back to link-only with a reason; `link_only` never fetches. Other values ⇒ 422.
     """
@@ -3872,12 +4258,12 @@ class KbDocLinkDocument(BaseModel):
     chunk_count: int | None = None
 
 
-class Mode2(StrEnum):
+class Mode3(StrEnum):
     ingest = 'ingest'
     link_only = 'link_only'
 
 
-class Status13(StrEnum):
+class Status15(StrEnum):
     processing = 'processing'
     link_only = 'link_only'
 
@@ -3893,7 +4279,7 @@ class Reason(Enum):
 
 
 class KbDocLinkResult(BaseModel):
-    mode: Mode2
+    mode: Mode3
     document_id: int | None
     """
     Null on the ingest branch (the row is created by the ingest activity).
@@ -3902,7 +4288,7 @@ class KbDocLinkResult(BaseModel):
     """
     Ingest job / Temporal workflow id (`kb-ingest-…`); null on link_only.
     """
-    status: Status13
+    status: Status15
     external_url: str
     reason: Reason | None
     reason_text: str | None
@@ -3912,7 +4298,7 @@ class KbDocLinkResult(BaseModel):
     document: KbDocLinkDocument | None
 
 
-class Status14(StrEnum):
+class Status16(StrEnum):
     active = 'active'
     archived = 'archived'
 
@@ -3929,7 +4315,7 @@ class KbCategory(BaseModel):
     """
     label: str
     ord: int
-    status: Status14
+    status: Status16
     owner_contact: str | None
     owner_department_slug: str | None
     created_at: AwareDatetime
@@ -4018,7 +4404,7 @@ class KbWorklistCounts(BaseModel):
     """
 
 
-class Status15(StrEnum):
+class Status17(StrEnum):
     quarantined = 'quarantined'
 
 
@@ -4041,7 +4427,7 @@ class KbTableQuarantined(BaseModel):
     measure: str | None
     unit: str | None
     row_count: int
-    status: Status15
+    status: Status17
     quarantine_reason: QuarantineReason
     source_hash: str
     created_at: AwareDatetime
@@ -4137,7 +4523,7 @@ class KbShorthandList(BaseModel):
     kinds: list[KbShorthandKind]
 
 
-class Status16(StrEnum):
+class Status18(StrEnum):
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -4165,7 +4551,7 @@ class KbShorthandCreate(BaseModel):
     """
     Required (non-empty) when `status` is `active`.
     """
-    status: Status16 | None = 'active'
+    status: Status18 | None = 'active'
     """
     Trimmed, then checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -4176,7 +4562,7 @@ class KbShorthandCreate(BaseModel):
     note: Annotated[str | None, Field(max_length=300)] = ''
 
 
-class Status17(Enum):
+class Status19(Enum):
     active = 'active'
     proposed = 'proposed'
     rejected = 'rejected'
@@ -4194,7 +4580,7 @@ class KbShorthandPatch(BaseModel):
     At least one field must be non-null (422 otherwise).
     """
 
-    status: Status17 | None = None
+    status: Status19 | None = None
     expansion: Annotated[str | None, Field(max_length=200)] = None
     """
     Stored trimmed.
@@ -4489,7 +4875,7 @@ class KbSource(BaseModel):
     updated_at: AwareDatetime
 
 
-class Status18(StrEnum):
+class Status20(StrEnum):
     running = 'running'
     ok = 'ok'
     partial = 'partial'
@@ -4529,7 +4915,7 @@ class KbSourceSyncRun(BaseModel):
     """
     True for a SHARED row (no owning tenant). R-21: `tenant_id` never leaves the API (`_kb_response.KbJSONResponse`).
     """
-    status: Status18
+    status: Status20
     trigger: Trigger
     workflow_id: str
     since_cursor: str | None
@@ -4601,7 +4987,7 @@ class KbSourceCreate(BaseModel):
     """
 
 
-class Status19(Enum):
+class Status21(Enum):
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -4626,7 +5012,7 @@ class KbSourcePatch(BaseModel):
     """
     Empty string clears it.
     """
-    status: Status19 | None = None
+    status: Status21 | None = None
     """
     Checked by the store (422 `VALIDATION_ERROR` otherwise).
     """
@@ -4670,7 +5056,7 @@ class KbSourceRunList(BaseModel):
     source_id: int
 
 
-class Status20(StrEnum):
+class Status22(StrEnum):
     running = 'running'
 
 
@@ -4680,7 +5066,7 @@ class KbSourceSyncStarted(BaseModel):
     """
     `kb-sync-<source_id>-<run_id>`
     """
-    status: Status20
+    status: Status22
     source_id: int
 
 
@@ -4699,7 +5085,7 @@ class Kind10(StrEnum):
     str = 'str'
 
 
-class Source2(StrEnum):
+class Source4(StrEnum):
     db = 'db'
     env = 'env'
     default = 'default'
@@ -4727,7 +5113,7 @@ class KbSetting(BaseModel):
     """
     kind: Kind10
     value: KbSettingValue
-    source: Source2
+    source: Source4
     seed_value: KbSettingValue
     seed_source: SeedSource
     read_only: bool
@@ -4783,6 +5169,42 @@ class KbErrorEnvelope(RootModel[Error | KbError]):
     """
 
 
+class DeviceRecordingCreate(BaseModel):
+    """
+    Steps captured on the machine, plus who owns them. Exactly one owner
+    must be named, because `skill_recordings` says so
+    (`chk_skill_recordings_owner`): either a published `skill_id`, or the
+    provisional pair `source_key` + `team_session_id` for a recording taught
+    before its skill exists. Naming both, or neither, is a `400`.
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[dict[str, Any]], Field(max_length=1000, min_length=1)]
+    """
+    Recorded steps, validated against the same schema the server's own
+    recorder uses. A step the replay engine could not read is a `422`,
+    never a repaired step.
+
+    """
+    skill_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    source_key: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    team_session_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    teach_session_id: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    """
+    R-4: the Dạy việc session this recording was made for — with `step_key`
+    (both or neither) the recording is bound to that step. Not combined with
+    `team_session_id`.
+
+    """
+    step_key: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    name: Annotated[str | None, Field(max_length=200)] = None
+    target_url: Annotated[str | None, Field(max_length=2048)] = None
+    effect: RecordingEffect | None = None
+
+
 class ChatTurnRequest(BaseModel):
     """
     One turn. `message` is a discriminated union on `kind`; unknown members
@@ -4819,7 +5241,7 @@ class KbConversationDetail(BaseModel):
 
     id: str
     title: str
-    status: Status7
+    status: Status9
     scope: KbChatScopeOption | None
     """
     The conversation's kept scope; null when none (or the scope row is gone).

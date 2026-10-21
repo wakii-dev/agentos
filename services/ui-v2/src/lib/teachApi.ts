@@ -89,7 +89,11 @@ export interface TeachSkillCard {
   mission?: string;
   sources?: string[];
   /** `step_key` = khoá Cowork ghi theo (bước làm trên máy); `recording_id` đã gắn. */
-  config_draft?: { step_key?: string; recording_id?: string; access_method?: string };
+  config_draft?: {
+    step_key?: string; recording_id?: string; access_method?: string;
+    /** Công cụ hệ thống của bước (mcp-enablement R-4): `mcp:<server>.<tool>` + đọc/ghi. */
+    tool?: string; tool_effects?: "read" | "write";
+  };
   /** Đặc tả nhúng — chỉ ĐỌC (bước máy, câu quy tắc); sửa đi qua cổng có kiểm. */
   skill_spec?: { skill_id?: string; operations?: TeachSpecOperation[] };
 }

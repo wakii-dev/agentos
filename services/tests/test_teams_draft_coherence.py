@@ -451,3 +451,34 @@ def test_mutate_draft_matching_expected_version_commits():
     )
     assert receipt.before_version == 5 and receipt.after_version == 6
     assert store.data["draft_version"] == 6
+
+
+def _with_gate_and_mcp_card(before: dict) -> dict:
+    """``_chain_before`` + an approval gate between transform and report, and the
+    ``file`` card carrying card-level facts the graph node does not (an MCP tool)."""
+    before["current_graph"]["nodes"].insert(2, {"id": "gate", "type": "approval", "data": {}})
+    before["current_graph"]["edges"] = [
+        {"source": "file", "target": "transform"},
+        {"source": "transform", "target": "gate"},
+        {"source": "gate", "target": "report"},
+    ]
+    cards = before["team_proposal"]["skills"]
+    cards[0]["config_draft"] = {"tool": "mcp:inside.new_hires", "tool_effects": "read"}
+    cards.insert(2, {"id": "gate", "skill_type": "approval"})
+    return before
+
+
+def test_remove_approval_drops_its_card_and_keeps_card_level_config():
+    """mcp-enablement S3 (lane mcp_onboarding UI): removing the approval left its card
+    in the proposal (governance cards were re-appended from the old proposal), and the
+    membership rebuild replaced every ``config_draft`` with the node config, wiping the
+    MCP ``tool``/``tool_effects`` labels. Red when either half is reverted."""
+    before = _with_gate_and_mcp_card(_chain_before())
+    patch, _, _ = build_graph_operations_patch(
+        before, [{"type": "remove_skill", "skill_id": "gate", "reconnect": True}])
+
+    ids = [c["id"] for c in patch["team_proposal"]["skills"]]
+    assert "gate" not in ids
+    file_card = next(c for c in patch["team_proposal"]["skills"] if c["id"] == "file")
+    assert file_card["config_draft"]["tool"] == "mcp:inside.new_hires"
+    assert file_card["config_draft"]["tool_effects"] == "read"

@@ -55,7 +55,7 @@ def list_for_session(store: Any, connection: Any, *, tenant_id: str,
     rows = store._fetchall(  # noqa: SLF001
         connection,
         "SELECT b.step_key, b.recording_id, b.recorded_here, b.bound_at, r.name, "
-        "r.version, r.status, r.target_url, r.recorded_at, "
+        "r.version, r.status, r.target_url, r.recorded_at, r.effect, "
         "jsonb_array_length(r.recorded_steps) AS step_count "
         "FROM teach_step_recordings b JOIN skill_recordings r "
         "ON r.id = b.recording_id AND r.tenant_id = b.tenant_id "

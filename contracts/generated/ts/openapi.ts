@@ -70,6 +70,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/mcp/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull the gateway's tools/list into the ONE tool catalog.
+         * @description Requires `mcp.admin`. Runs AS the calling admin: their bearer is forwarded
+         *     to the MCP gateway, which validates it and filters `tools/list` with its
+         *     per-tool RBAC. Tools land under `mcp:<server>.<tool>`; a tool without
+         *     annotations is labelled WRITE until an admin overrides it. Tools that
+         *     vanished from the gateway are disabled (soft); an empty list disables
+         *     nothing.
+         */
+        post: operations["refresh_mcp_catalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * MCP servers of a tenant with their catalog tools and labels.
+         * @description Requires `mcp.admin`.
+         */
+        get: operations["list_mcp_servers"];
+        put?: never;
+        /**
+         * Add an MCP server for a tenant (operator-provisioned row).
+         * @description Requires `mcp.admin`; audited (`admin.mcp.server_create`). The key is
+         *     refused when it already exists (never overwritten). `base_url` must be an
+         *     absolute http(s) URL without credentials; on the `gateway` transport it is
+         *     informational, on `legacy_http` it is the egress allow-list.
+         */
+        post: operations["create_mcp_server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/servers/{server_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit, enable or disable one MCP server of a tenant.
+         * @description Requires `mcp.admin`; audited (`admin.mcp.server_update`). Only the fields
+         *     sent change. `enabled: false` is the soft kill-switch: every call to the
+         *     server is refused for that tenant until it is enabled again.
+         */
+        patch: operations["update_mcp_server"];
+        trace?: never;
+    };
+    "/admin/mcp/servers/{server_key}/allow-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Per-tenant allow-list of a server's tools.
+         * @description Requires `mcp.admin`; audited (`admin.mcp.allow_tools`). `tools: null`
+         *     means not narrowed; `[]` denies every tool. Each name must be a catalog
+         *     tool of that server.
+         */
+        put: operations["set_mcp_allow_tools"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/mcp/servers/{server_key}/tools/{tool_name}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Override a tool's read/write label and/or delegation level, with a reason.
+         * @description Requires `mcp.admin`; audited (`admin.mcp.tool_label`). MCP annotations are
+         *     untrusted, so the admin decides. A write tool cannot be set below L3 (the
+         *     approval floor). `clear: true` returns the tool to its upstream label.
+         */
+        put: operations["set_mcp_tool_label"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sso-providers": {
         parameters: {
             query?: never;
@@ -453,6 +571,170 @@ export interface paths {
          *     and rejected, never repaired.
          */
         post: operations["create_device_recording"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/recordings/{recording_id}/effect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Classify a recording as a read (download / lookup) or a write (send / submit).
+         * @description Requires `recording.manage`; tenant from the token, a recording of another
+         *     tenant is a `404`. B 2026-10-21 (TD-0674): a `replay_web` job whose recording
+         *     is `read` never pauses on the machine; a `write` one (or one never
+         *     classified — NULL) always pauses for a confirmation before its commit point.
+         *
+         *     Loosening is the dangerous direction: `read` on a frozen recording (one a
+         *     pinned run replays, status `active`) is a `409` — re-record it or edit it
+         *     (which makes a new draft) and classify that. `write` is always allowed.
+         *     Audited as `recording.effect_changed` `{recording_id, from, to}`.
+         */
+        put: operations["set_recording_effect"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/recordings/sessions/{teach_session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teach_session_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The recordings bound to each step of a Dạy việc session.
+         * @description Requires `recording.manage`. Spec tax-reconciliation-onboarding R-4: each
+         *     step shows "Đã ghi: N bước" and offers recordings to reuse. A session that
+         *     is not the caller's is a `404`. Each row carries the recording's read/write
+         *     classification (`effect`, B 2026-10-21 TD-0674) so the Teach form can show
+         *     and change it.
+         */
+        get: operations["list_session_recordings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/standing-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Tự duyệt các lần sau" — standing approvals for form submits on machines.
+         * @description Requires `devices.link`, self-scoped; `scope=tenant` needs `devices.manage`.
+         *     `status=active` (default) or `all` (revoked and invalidated rows stay, soft).
+         *     `standing_enabled` echoes the tenant flag so a client can say why a standing
+         *     approval is not being honoured.
+         */
+        get: operations["list_device_standing_approvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/standing-approvals/{standing_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                standing_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a standing approval; the next run asks again.
+         * @description The owner (`devices.link`) revokes their own; `devices.manage` revokes
+         *     anyone's in the tenant. Soft: the row becomes `revoked` with who, when and
+         *     why, and an audit event `edge.write.standing_revoked` is written. Revoking a
+         *     row that is not active is `409`.
+         */
+        post: operations["revoke_device_standing_approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/write-confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Form submits on a machine that wait for (or got) a person's confirmation.
+         * @description Spec mcp-enablement R-13 (B 2026-10-21). A recorded form submit runs on the
+         *     person's own machine at L3, above the policy pack's L2 ceiling: the machine
+         *     fills the form, pauses, and asks. Each ask is one row here, with the full form
+         *     summary (workflow, step, site, every field and its value).
+         *
+         *     Requires `devices.link` and is self-scoped: the caller sees the confirmations
+         *     of THEIR machines. `scope=tenant` needs `devices.manage` (IT) and lists the
+         *     whole tenant. Rows created automatically under a standing approval are listed
+         *     too (`status=auto_approved`) — the summary of every submit is kept for audit.
+         *     Newest first, capped at 100.
+         */
+        get: operations["list_device_write_confirmations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/devices/write-confirmations/{confirmation_id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confirmation_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xác nhận or Huỷ one pending form submit on the caller's machine.
+         * @description Only the owner of the machine decides (this is the person's own consent to a
+         *     write made on their machine in their session, not a workflow approval — the
+         *     workflow's approval step already ran upstream). `confirm` makes the server
+         *     sign an EdgeWriteApprovalRef bound to (run, step, job, device, summary hash)
+         *     and hand it to the machine; `cancel` stops the step with
+         *     `write_not_confirmed`. `standing: true` on a confirm also creates a standing
+         *     approval for (workflow, step, user, device) — refused with `409` when the
+         *     tenant has turned standing approval off
+         *     (`devices.standing_approval_enabled`). A decision on a row that is no longer
+         *     pending (expired, already decided) is `409`.
+         */
+        post: operations["decide_device_write_confirmation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3448,9 +3730,11 @@ export interface components {
          *     before its skill exists. Naming both, or neither, is a `400`.
          */
         DeviceRecordingCreate: {
+            effect?: components["schemas"]["RecordingEffect"];
             name?: string;
             skill_id?: string;
             source_key?: string;
+            step_key?: string;
             /**
              * @description Recorded steps, validated against the same schema the server's own
              *     recorder uses. A step the replay engine could not read is a `422`,
@@ -3458,7 +3742,76 @@ export interface components {
              */
             steps: Record<string, never>[];
             target_url?: string;
+            /**
+             * @description R-4: the Dạy việc session this recording was made for — with `step_key`
+             *     (both or neither) the recording is bound to that step. Not combined with
+             *     `team_session_id`.
+             */
+            teach_session_id?: string;
             team_session_id?: string;
+        };
+        DeviceRecordingEffect: {
+            effect: components["schemas"]["RecordingEffect"];
+        };
+        DeviceRecordingEffectAck: {
+            effect: components["schemas"]["RecordingEffect"];
+            recording_id: string;
+        };
+        DeviceSessionRecordings: {
+            steps: {
+                bound_at?: string | null;
+                /**
+                 * @description The stored classification; null = never classified (treated as `write`).
+                 * @enum {string|null}
+                 */
+                effect: "read" | "write" | null;
+                name?: string;
+                recorded_at?: string | null;
+                recorded_here: boolean;
+                recording_id: string;
+                status?: string | null;
+                step_count: number;
+                step_key: string;
+                target_url?: string | null;
+                version?: number | null;
+            }[];
+            teach_session_id: string;
+        };
+        /**
+         * @description "Tự duyệt các lần sau" for one (workflow, step, user, machine)
+         *     (`edge_standing_approvals`). Honoured only while `status=active`, the tenant
+         *     flag is on, and the workflow fingerprint (published definition + the step's
+         *     recording) is unchanged; any change makes it `invalidated` and the next run
+         *     asks again.
+         */
+        DeviceStandingApproval: {
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            created_from?: string | null;
+            device_id: string;
+            device_name?: string | null;
+            end_reason?: string | null;
+            /** Format: date-time */
+            ended_at?: string | null;
+            ended_by?: string | null;
+            /** Format: date-time */
+            last_used_at?: string | null;
+            standing_id: string;
+            /** @enum {string} */
+            status: "active" | "revoked" | "invalidated";
+            step_id: string;
+            step_name?: string | null;
+            user_sub: string;
+            workflow_id: string;
+            workflow_name?: string | null;
+        };
+        DeviceStandingApprovalList: {
+            items: components["schemas"]["DeviceStandingApproval"][];
+            standing_enabled: boolean;
+        };
+        DeviceStandingApprovalRevoke: {
+            reason: string;
         };
         /** @enum {string} */
         DeviceStatus: "pending" | "active" | "revoked" | "expired";
@@ -3480,6 +3833,70 @@ export interface components {
                 /** Format: date-time */
                 timeout_at?: string | null;
             }[];
+        };
+        /**
+         * @description One ask "may this machine submit this form?" (`edge_write_confirmations`).
+         *     `status`: `pending` → `confirmed` | `cancelled` | `expired`; `auto_approved`
+         *     when a standing approval answered it; `refused` when the server would not
+         *     issue a reference (the machine's summary did not match the job's).
+         */
+        DeviceWriteConfirmation: {
+            confirmation_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            decided_by?: string | null;
+            device_id: string;
+            device_name?: string | null;
+            /** Format: date-time */
+            expires_at: string;
+            job_id: string;
+            level: number;
+            /** @enum {string} */
+            mode: "manual" | "standing";
+            reason?: string | null;
+            run_id: string;
+            /** @description Whether the tenant lets this confirmation create a standing approval (the "Tự duyệt các lần sau" option is shown only when true). */
+            standing_allowed: boolean;
+            standing_id?: string | null;
+            /** @enum {string} */
+            status: "pending" | "confirmed" | "cancelled" | "expired" | "auto_approved" | "refused";
+            step_id: string;
+            summary: components["schemas"]["DeviceWriteFormSummary"];
+            summary_hash: string;
+            user_sub: string;
+            workflow_id?: string | null;
+        };
+        DeviceWriteConfirmationDecision: {
+            /** @enum {string} */
+            decision: "confirm" | "cancel";
+            reason?: string | null;
+            /**
+             * @description "Tự duyệt các lần sau cho quy trình này" — only with `confirm`.
+             * @default false
+             */
+            standing: boolean;
+        };
+        DeviceWriteConfirmationList: {
+            items: components["schemas"]["DeviceWriteConfirmation"][];
+        };
+        /**
+         * @description Mirror of `contracts/schemas/edge-job.schema.json#/$defs/EdgeJobFormSummary`
+         *     (the object the machine fills and the person confirms). Field for field.
+         */
+        DeviceWriteFormSummary: {
+            fields: {
+                label: string;
+                sensitive: boolean;
+                seq: number;
+                value: string | null;
+            }[];
+            origin: string;
+            page_url?: string | null;
+            step_name: string;
+            workflow_id?: string | null;
+            workflow_name: string;
         };
         /**
          * @description The HTTP projection of one `edge_jobs` row, produced by the single
@@ -5631,6 +6048,122 @@ export interface components {
                 [key: string]: number;
             };
         };
+        McpAllowTools: {
+            allow_tools: string[] | null;
+            server_key: string;
+            tenant_id: string;
+        };
+        McpAllowToolsRequest: {
+            reason: string;
+            tenant_id: string;
+            tools: string[] | null;
+        };
+        /** @enum {string} */
+        McpDelegationLevel: "L0" | "L1" | "L2" | "L3" | "L4" | "L5";
+        /** @enum {string} */
+        McpEffects: "read" | "write";
+        McpRefreshReport: {
+            disabled: string[];
+            /**
+             * @description Write tools the upstream now annotates read-only. A refresh never relabels a
+             *     write as a read (annotations are untrusted); they stay write until an admin
+             *     overrides the label with a reason.
+             */
+            label_drift: string[];
+            seen: number;
+            skipped: {
+                name: string;
+                reason: string;
+            }[];
+            tenant_id: string;
+            upserted: string[];
+        };
+        McpRefreshRequest: {
+            tenant_id: string;
+        };
+        McpServer: {
+            allow_tools: string[] | null;
+            base_url: string;
+            display_name: string;
+            enabled: boolean;
+            server_key: string;
+            /** @enum {string} */
+            source: "seed" | "gateway";
+            timeout_s: number;
+            /** @enum {string} */
+            token_strategy: "user" | "client_credentials";
+            tools: components["schemas"]["McpTool"][];
+        };
+        McpServerCreateRequest: {
+            base_url: string;
+            display_name: string;
+            reason: string;
+            server_key: string;
+            tenant_id: string;
+            /** @default 30 */
+            timeout_s: number;
+            /**
+             * @default user
+             * @enum {string}
+             */
+            token_strategy: "user" | "client_credentials";
+        };
+        McpServerList: {
+            gateway: {
+                configured: boolean;
+                /** @enum {string} */
+                transport: "gateway" | "legacy_http";
+            };
+            servers: components["schemas"]["McpServer"][];
+            tenant_id: string;
+        };
+        McpServerUpdateRequest: {
+            base_url?: string | null;
+            display_name?: string | null;
+            enabled?: boolean | null;
+            reason: string;
+            tenant_id: string;
+            timeout_s?: number | null;
+            token_strategy?: ("user" | "client_credentials") | null;
+        };
+        McpTool: {
+            /** @description MCP ToolAnnotations as the gateway reported them (untrusted). */
+            annotations: {
+                [key: string]: unknown;
+            } | null;
+            delegation_level: components["schemas"]["McpDelegationLevel"];
+            description: string;
+            effects: components["schemas"]["McpEffects"];
+            enabled: boolean;
+            /** @enum {string} */
+            label_source: "seed" | "annotation" | "default" | "admin";
+            /** Format: date-time */
+            last_seen_at: string | null;
+            /** @description Catalog key, `mcp:<server>.<tool>`. */
+            name: string;
+            override: components["schemas"]["McpToolOverride"] | null;
+            server_key: string;
+            /** @enum {string} */
+            source: "seed" | "gateway";
+            tool_name: string;
+            upstream_effects: components["schemas"]["McpEffects"] | null;
+        };
+        McpToolLabelRequest: {
+            /** @default false */
+            clear: boolean;
+            delegation_level?: components["schemas"]["McpDelegationLevel"] | null;
+            effects?: components["schemas"]["McpEffects"] | null;
+            reason: string;
+            tenant_id: string;
+        };
+        McpToolOverride: {
+            /** Format: date-time */
+            at: string | null;
+            by: string | null;
+            delegation_level: components["schemas"]["McpDelegationLevel"] | null;
+            effects: components["schemas"]["McpEffects"] | null;
+            reason: string | null;
+        };
         OrgChartJobRole: {
             /** @description The skill types a person in this role starts their team from. */
             default_skill_types: string[];
@@ -5690,6 +6223,14 @@ export interface components {
         ReasonBody: {
             reason?: string;
         };
+        /**
+         * @description What replaying the recording does to the portal (B 2026-10-21, TD-0674):
+         *     `read` (download / lookup) or `write` (send / submit). Absent / null means
+         *     never classified and is treated as `write` everywhere (fail-closed): the
+         *     machine pauses for a confirmation before the write.
+         * @enum {string}
+         */
+        RecordingEffect: "read" | "write";
         /** @description One shift — a single execution of one pinned workflow version. */
         Run: {
             error?: string | null;
@@ -6485,8 +7026,18 @@ export type SchemaDevicePairingCreate = components['schemas']['DevicePairingCrea
 export type SchemaDevicePatch = components['schemas']['DevicePatch'];
 export type SchemaDeviceRecordingAck = components['schemas']['DeviceRecordingAck'];
 export type SchemaDeviceRecordingCreate = components['schemas']['DeviceRecordingCreate'];
+export type SchemaDeviceRecordingEffect = components['schemas']['DeviceRecordingEffect'];
+export type SchemaDeviceRecordingEffectAck = components['schemas']['DeviceRecordingEffectAck'];
+export type SchemaDeviceSessionRecordings = components['schemas']['DeviceSessionRecordings'];
+export type SchemaDeviceStandingApproval = components['schemas']['DeviceStandingApproval'];
+export type SchemaDeviceStandingApprovalList = components['schemas']['DeviceStandingApprovalList'];
+export type SchemaDeviceStandingApprovalRevoke = components['schemas']['DeviceStandingApprovalRevoke'];
 export type SchemaDeviceStatus = components['schemas']['DeviceStatus'];
 export type SchemaDeviceWaitingJobs = components['schemas']['DeviceWaitingJobs'];
+export type SchemaDeviceWriteConfirmation = components['schemas']['DeviceWriteConfirmation'];
+export type SchemaDeviceWriteConfirmationDecision = components['schemas']['DeviceWriteConfirmationDecision'];
+export type SchemaDeviceWriteConfirmationList = components['schemas']['DeviceWriteConfirmationList'];
+export type SchemaDeviceWriteFormSummary = components['schemas']['DeviceWriteFormSummary'];
 export type SchemaEdgeJobView = components['schemas']['EdgeJobView'];
 export type SchemaError = components['schemas']['Error'];
 export type SchemaEvidenceRef = components['schemas']['EvidenceRef'];
@@ -6659,6 +7210,19 @@ export type SchemaKbUnansweredPage = components['schemas']['KbUnansweredPage'];
 export type SchemaKbUploadAccepted = components['schemas']['KbUploadAccepted'];
 export type SchemaKbUploadForm = components['schemas']['KbUploadForm'];
 export type SchemaKbWorklistCounts = components['schemas']['KbWorklistCounts'];
+export type SchemaMcpAllowTools = components['schemas']['McpAllowTools'];
+export type SchemaMcpAllowToolsRequest = components['schemas']['McpAllowToolsRequest'];
+export type SchemaMcpDelegationLevel = components['schemas']['McpDelegationLevel'];
+export type SchemaMcpEffects = components['schemas']['McpEffects'];
+export type SchemaMcpRefreshReport = components['schemas']['McpRefreshReport'];
+export type SchemaMcpRefreshRequest = components['schemas']['McpRefreshRequest'];
+export type SchemaMcpServer = components['schemas']['McpServer'];
+export type SchemaMcpServerCreateRequest = components['schemas']['McpServerCreateRequest'];
+export type SchemaMcpServerList = components['schemas']['McpServerList'];
+export type SchemaMcpServerUpdateRequest = components['schemas']['McpServerUpdateRequest'];
+export type SchemaMcpTool = components['schemas']['McpTool'];
+export type SchemaMcpToolLabelRequest = components['schemas']['McpToolLabelRequest'];
+export type SchemaMcpToolOverride = components['schemas']['McpToolOverride'];
 export type SchemaOrgChartJobRole = components['schemas']['OrgChartJobRole'];
 export type SchemaOrgChartNode = components['schemas']['OrgChartNode'];
 export type SchemaOrgChartWorker = components['schemas']['OrgChartWorker'];
@@ -6666,6 +7230,7 @@ export type SchemaOrgUnitRef = components['schemas']['OrgUnitRef'];
 export type SchemaOwnerTransfer = components['schemas']['OwnerTransfer'];
 export type SchemaPageMeta = components['schemas']['PageMeta'];
 export type SchemaReasonBody = components['schemas']['ReasonBody'];
+export type SchemaRecordingEffect = components['schemas']['RecordingEffect'];
 export type SchemaRun = components['schemas']['Run'];
 export type SchemaRunAccepted = components['schemas']['RunAccepted'];
 export type SchemaRunCreate = components['schemas']['RunCreate'];
@@ -6816,6 +7381,184 @@ export interface operations {
                     "application/problem+json": components["schemas"]["KbProblem"];
                 };
             };
+        };
+    };
+    refresh_mcp_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpRefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description What the refresh wrote. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpRefreshReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            /** @description The MCP gateway could not be reached. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    list_mcp_servers: {
+        parameters: {
+            query: {
+                /** @description Target tenant slug (admin is cross-tenant). */
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Servers, tools and the gateway configuration state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    create_mcp_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The server as it is now stored. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    update_mcp_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The server as it is now stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServer"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_mcp_allow_tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpAllowToolsRequest"];
+            };
+        };
+        responses: {
+            /** @description The allow-list now in force. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAllowTools"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_mcp_tool_label: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_key: string;
+                tool_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpToolLabelRequest"];
+            };
+        };
+        responses: {
+            /** @description The tool as it is now enforced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTool"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     list_sso_providers: {
@@ -7277,6 +8020,173 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_recording_effect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recording_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceRecordingEffect"];
+            };
+        };
+        responses: {
+            /** @description The stored classification. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRecordingEffectAck"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    list_session_recordings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teach_session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One row per bound step. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceSessionRecordings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    list_device_standing_approvals: {
+        parameters: {
+            query?: {
+                scope?: "mine" | "tenant";
+                status?: "active" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The standing approvals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStandingApprovalList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    revoke_device_standing_approval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                standing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceStandingApprovalRevoke"];
+            };
+        };
+        responses: {
+            /** @description The standing approval, now revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStandingApproval"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    list_device_write_confirmations: {
+        parameters: {
+            query?: {
+                scope?: "mine" | "tenant";
+                /** @description `pending` (default) or `all`. */
+                status?: "pending" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The confirmations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceWriteConfirmationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    decide_device_write_confirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                confirmation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceWriteConfirmationDecision"];
+            };
+        };
+        responses: {
+            /** @description The confirmation after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceWriteConfirmation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     confirm_intent: {

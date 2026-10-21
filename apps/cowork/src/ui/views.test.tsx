@@ -78,6 +78,7 @@ describe("InboxPanel", () => {
       decisionMode: "direct",
       approvals: () => new Promise((resolve) => pending.push(resolve)),
       decide: vi.fn(), review: vi.fn(), chat: vi.fn(), runEvents: vi.fn(),
+      writeConfirmations: () => Promise.resolve({ items: [] }),
     } as unknown as Transport;
     let refresh = () => {};
     render(<InboxPanel transport={transport} active onDecided={vi.fn()} register={(h) => { refresh = h.refresh; }} />);

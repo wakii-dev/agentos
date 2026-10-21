@@ -16,7 +16,9 @@
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminApi, adminErrorMessage, flagLabel, sourceLabel, type TenantFlag } from "@/lib/adminApi";
+import {
+  adminApi, adminErrorMessage, flagDescription, flagLabel, sourceLabel, type TenantFlag,
+} from "@/lib/adminApi";
 import { Badge, Button, Card, ErrorNote, Field, Spinner } from "@/components/ui";
 import { CheckboxField, SavedNote, SelectInput } from "@/components/admin/adminUi";
 
@@ -104,7 +106,7 @@ export function TenantFlagsPanel() {
               Đây là cờ <strong>hành động thật</strong>: bật lên là hệ thống sẽ thực hiện tác động ra bên ngoài
               (không đảo ngược được) cho chuỗi <strong>{tenantId}</strong>.
             </p>
-            <p className="text-xs text-muted">{pending.flag.description}</p>
+            <p className="text-xs text-muted">{flagDescription(pending.flag) ?? pending.flag.description}</p>
             <div className="flex flex-wrap gap-3">
               <Button
                 type="button"
@@ -145,6 +147,7 @@ export function TenantFlagsPanel() {
                 </Badge>
               </div>
             </div>
+            {flagDescription(f) && <p className="text-sm text-muted">{flagDescription(f)}</p>}
             <p className="font-mono text-xs text-muted">{f.key}</p>
             {f.security_sensitive && (
               <p className="text-xs text-status-warn">

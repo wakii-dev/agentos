@@ -307,6 +307,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 tool_name=tool_name, arguments=arguments, idempotency_key=key,
                 principal_token=principal_token, vault=vault,
                 worker_id=worker_id, principal_sub=principal_sub,
+                compiled_effects=inputs.get("compiled_effects"),
             )
         except McpCallError as exc:
             _finish(store, connection, key=key, status="failed",
@@ -320,7 +321,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                          "worker_id": worker_id},
             )
             connection.commit()
-            raise McpCallActivityError(str(exc), reason=exc.reason) from exc
+            # The message may quote upstream text (a JSON-RPC error, an isError block):
+            # it reaches the step error the Portal shows, so it is redacted like the
+            # response (review Pass 2), fail-closed to a fixed text.
+            shown = _redact({"m": str(exc)}, tenant_id).get("m") or (
+                f"Công cụ {server_key}.{tool_name} báo lỗi ({exc.reason}).")
+            raise McpCallActivityError(str(shown), reason=exc.reason) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",

@@ -1,0 +1,15 @@
+apiVersion: v2
+name: agentos-mcp-gateway
+description: >-
+  AgentOS MCP gateway — the ONE endpoint AgentOS calls to reach company systems
+  (spec mcp-enablement R-11, ADR-0061). Thin wrapper around the upstream
+  agentgateway standalone chart; AgentOS owns only the values + a fail-loud guard.
+type: application
+version: 0.1.0
+appVersion: "v1.6.0"
+dependencies:
+  # Pinned (S0 spike, 2026-10-21: `helm show chart … --version v1.6.0` resolves,
+  # image multi-arch). Bump = edit here + `helm dependency update` + re-run the kind proof.
+  - name: agentgateway-standalone
+    version: v1.6.0
+    repository: oci://cr.agentgateway.dev/charts

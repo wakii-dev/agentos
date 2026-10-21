@@ -223,6 +223,27 @@ describe("Máy này", () => {
     );
   });
 
+  it("saves the recording with the read/write classification the host handed back (TD-0674)", async () => {
+    // RED when the effect is not passed on: every recording would be saved
+    // unclassified (⇒ write), so a download-only one could never run unasked.
+    ipc.deviceStatus.mockResolvedValue(LINKED);
+    ipc.deviceJobsWaiting.mockResolvedValue({ items: [] });
+    ipc.recordStart.mockResolvedValue({ status: "started", recording: "ext-rec-r" });
+    for (const [effect, expected] of [["read", "read"], ["write", "write"], ["maybe", undefined]]) {
+      ipc.recordStop.mockResolvedValue({ status: "success", steps: [{ seq: 0, action: "download" }], effect });
+      ipc.recordSave.mockResolvedValue({ recording_id: "rec_r", version: 1 });
+      const view = render(<MachinePanel />);
+      await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
+      fireEvent.click(screen.getByTestId("record-start"));
+      await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
+      ipc.recordSave.mockClear();
+      fireEvent.click(screen.getByTestId("record-stop"));
+      await waitFor(() => expect(ipc.recordSave).toHaveBeenCalled());
+      expect(ipc.recordSave.mock.calls.at(-1)?.[0].effect).toBe(expected);
+      view.unmount();
+    }
+  });
+
   it("saves the steps it just recorded instead of sending the person away", async () => {
     // The steps only exist on this machine. Before this was wired, the note
     // said "open the Recording studio on the Portal" for a recording that had
@@ -252,6 +273,8 @@ describe("Máy này", () => {
     expect(sent.skillId).toBeUndefined();
     expect(sent.teamSessionId).toBe("ext-rec-9");
     expect(sent.sourceKey).toBe("hoadondientu.gdt.gov.vn");
+    // No classification from the host ⇒ none sent (the server treats it as write).
+    expect(sent.effect).toBeUndefined();
     // And the person is told the recording exists, with its id.
     await waitFor(() =>
       expect(screen.getByTestId("machine-note").textContent).toContain("rec_abc123"),

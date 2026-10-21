@@ -209,9 +209,13 @@ def _apply_device_layer_postgres(conn) -> None:
        name survives on the pairing row.
     2. ``teach_step_recordings`` (spec tax-reconciliation-onboarding R-4) — which
        recording a Dạy việc step replays; FK → ``skill_recordings`` (agentos_core).
+    3. ``edge_write_confirmations`` + ``edge_standing_approvals`` (spec mcp-enablement
+       R-13) — a form submit on a machine and its standing approvals; FK → ``edge_*``.
     """
     from .edge_pairing_display import apply_postgres as _apply_pairing_display
+    from .edge_write_approvals import apply_postgres as _apply_edge_write_approvals
     from .teach_step_recordings import apply_postgres as _apply_teach_step_recordings
 
     _apply_pairing_display(conn)
     _apply_teach_step_recordings(conn)
+    _apply_edge_write_approvals(conn)

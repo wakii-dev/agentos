@@ -30,7 +30,7 @@ export function TeachDeviceStepsPanel({
         <span className="ml-auto text-xs text-muted">{steps.length} bước</span>
       </header>
       <p className="mt-2 text-xs leading-5 text-muted">
-        Các bước này mở trang web và tải file ngay trên máy bạn (đăng nhập vẫn do bạn gõ). Ghi mỗi
+        Các bước này mở trang web để tải file hoặc gửi biểu mẫu ngay trên máy bạn (đăng nhập vẫn do bạn gõ). Ghi mỗi
         trang một lần trên Cowork; bước nào chỉ khác một giá trị thì dùng lại bản ghi và sửa tham số.
       </p>
       {device.error && <div className="mt-3"><ErrorNote message={device.error} /></div>}
@@ -51,6 +51,10 @@ export function TeachDeviceStepsPanel({
             onEditParam={(name, value) => actions.editParam(step.stepKey, name, value)}
             onDiscardParams={() => actions.discardParams(step.stepKey)}
             onSaveParams={(params) => actions.saveParams(step, params)}
+            effectSaving={step.recording !== null && actions.effectSaving === step.recording.recording_id}
+            effectError={step.recording && actions.effectError?.recordingId === step.recording.recording_id
+              ? actions.effectError.message : null}
+            onSetEffect={(effect) => { if (step.recording) actions.setEffect(step.recording.recording_id, effect); }}
           />
         ))}
       </ol>

@@ -240,6 +240,25 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
 
     if not result.get("ok"):
         err = result.get("error", "ACTIVATE_FAILED")
+        # mcp-enablement R-5: a write into a company system with no approval step in
+        # front of it → 422 naming the step (the ``ERR_MCP_*`` reason from tools/mcp_gate).
+        if err.startswith("GRAPH_INVALID: ERR_MCP_"):
+            reason = err.removeprefix("GRAPH_INVALID: ")
+            approval = reason.startswith("ERR_MCP_APPROVAL_REQUIRED")
+            raise workflow_problem(
+                "WORKFLOW_CONTRACT_INVALID",
+                detail=("Bước ghi vào hệ thống công ty phải có một bước duyệt đứng trước nó."
+                        if approval else
+                        "Một bước gọi công cụ của hệ thống công ty chưa hợp lệ."),
+                detail_en=reason,
+                resolution="Thêm bước duyệt trước bước ghi (hoặc đổi bước đó sang chỉ đọc).",
+                resolution_en="Add an approval step before the write step (or make it read-only).",
+                scope="team_graph", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
+                step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
+                step_task_en="Configure and activate the workflow.", resource_id=session_id,
+                errors=[ValidationIssue(code=reason.split(":", 1)[0], detail=reason,
+                                        pointer="/graph")],
+            )
         # GRAPH_INVALID from activate_flow → 422 (validation class)
         if err.startswith("GRAPH_INVALID"):
             raise workflow_problem(

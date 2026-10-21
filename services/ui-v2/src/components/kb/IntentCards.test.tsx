@@ -53,6 +53,22 @@ describe("Thẻ Cổng ý định trên Tím Portal (R-1)", () => {
     expect(link.getAttribute("href")).toBe("/runs/run_1");
   });
 
+  it("việc là công cụ hệ thống: hiện câu trả lời trích kết quả thay câu 'đã gửi việc' (R-7)", async () => {
+    vi.mocked(kbApi.confirmPlan).mockResolvedValue({
+      cancelled: false, run_id: "run_2", workflow_id: "wf_eph_1", run_path: "/runs/run_2",
+      reply: "Dạ, kết quả từ hệ thống (inside.leave_balance):\n• balance_days: 7",
+      card: {
+        card: "run_status", run_id: "run_2", workflow_id: "wf_eph_1", phase: "succeeded",
+        step_index: 1, steps_total: 1, step_id: "tool_read",
+        status_text: "Đã xong", degraded_reason: null, artifacts: [],
+      },
+    });
+    renderCards([CONFIRM]);
+    fireEvent.click(screen.getByRole("button", { name: /Đồng ý/ }));
+    await waitFor(() => expect(screen.getByText(/balance_days: 7/)).toBeTruthy());
+    expect(screen.queryByText(/Đã gửi việc/)).toBeNull();
+  });
+
   it("khoá chống trùng cố định theo thẻ — bấm lại cùng thẻ không chạy hai lần", () => {
     expect(confirmIdempotencyKey(CONFIRM)).toBe(confirmIdempotencyKey({ ...CONFIRM }));
     expect(confirmIdempotencyKey(CONFIRM).length).toBeLessThanOrEqual(128);

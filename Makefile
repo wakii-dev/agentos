@@ -9,6 +9,7 @@ PIP ?= pip
 
 .PHONY: help infra-up infra-down api-up worker-up ui-install ui-up bff-up sample-data demo \
         test test-services test-pg e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat e2e-sso e2e-kb-admin \
+        e2e-mcp-admin e2e-mcp-onboarding \
         ci contracts-gen contracts-check \
         bootstrap deploy deploy-api \
         cluster-status assert-real-llm teardown
@@ -103,6 +104,7 @@ test-services:
 # failure, logs each lane under tmp/e2e-local/<ts>/ and prints one summary
 # table. Exits non-zero if any lane fails.
 #   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · kb_admin · intent_chat
+#                    · mcp_admin · mcp_onboarding
 #   e2e-local-quick  the same minus `teach` + `kb` + `kb_admin` + `intent_chat` (the long real-model lanes)
 # Pick lanes by hand: bash scripts/e2e-local.sh --only golden2,parity | --list
 e2e-local:
@@ -128,6 +130,14 @@ e2e-sso:
 # Needs realm users hr.operator / hr.lead / hr.approver (infra/keycloak/seed-local-users.py).
 e2e-kb-admin:
 	bash scripts/e2e-local.sh --only kb_admin
+
+# Spec mcp-enablement: the R-12 admin screen (Playwright) and T-8 "Onboarding nhân sự mới"
+# taught by chat, run on the MCP mocks through the gateway, graded against a golden.
+e2e-mcp-admin:
+	bash scripts/e2e-local.sh --only mcp_admin
+
+e2e-mcp-onboarding:
+	bash scripts/e2e-local.sh --only mcp_onboarding
 
 # Real-PostgreSQL lane (the PG-only harness: there is no SQLite path).
 # AGENTOPS_TEST_PG_URL keeps its v2 name on purpose — ADR-0069 §6 carve-out #2

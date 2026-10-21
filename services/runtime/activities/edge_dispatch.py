@@ -76,7 +76,7 @@ from typing import Any
 
 from .. import devices
 from ..devices import artifacts, capabilities as caps_module, jobs as jobs_module
-from ..devices import replay_payload
+from ..devices import recording_effect, replay_payload, write_approvals
 from ..session_runner_gate import RUN_ACTOR_INPUT_KEY, resolve_run_actor
 from . import register
 from ._edge_outcome import (
@@ -120,7 +120,7 @@ DEFAULT_LEVEL_BY_KIND: dict[str, int] = {
 _CONTROL_KEYS = frozenset({
     "_run_id", "_inputs", "_step_config", "_tenant_id", "_task_id", "_capability",
     "_initiator", "_approval_id", "_approval_decision",
-    "kind", "step_id", "run_id", "timeout_s", "filename", "content_type",
+    "kind", "step_id", "run_id", "timeout_s", "filename", "content_type", "expect",
 })
 
 
@@ -314,13 +314,31 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
         payload, expected_key = _job_payload(
             inputs, kind=kind, level=level, tenant_id=tenant_id, run_id=str(run_id),
             step_id=str(step_id))
+        # R-8: a form-submit job reports its read-back, not a file. Lazy import: a
+        # module-level `..ai` import drags llm_service into the workflow sandbox.
+        from ..ai.device_step import EXPECT_RESULT
+        expects_result = inputs.get("expect") == EXPECT_RESULT
         if kind == "replay_web":  # R-5: steps come from the recording, never the definition
             try:
-                payload.update(replay_payload.replay_web_material(
+                material = replay_payload.replay_web_material(
                     store, connection, tenant_id=tenant_id,
                     recording_id=inputs.get("recording_id"),
                     fixed_params=inputs.get("dynamic_params"),
-                    run_inputs=ctx.get("inputs") or inputs.get("_inputs")))
+                    run_inputs=ctx.get("inputs") or inputs.get("_inputs"),
+                    expect_result=expects_result)
+                effect = material.pop("effect")
+                payload.update(material)
+                # R-13 / TD-0674: a recording classified `write` (or never classified —
+                # fail-closed) ALWAYS pauses and asks before its commit point, whether
+                # or not the step reads a result back; a `read` one never does. A write
+                # is at least CONFIRMABLE_LEVEL, never the replay_web read default (L2)
+                # a step without `level` would get.
+                if effect == recording_effect.EFFECT_WRITE:
+                    payload["level"] = max(int(payload["level"]),
+                                           write_approvals.CONFIRMABLE_LEVEL)
+                    payload["confirm"] = write_approvals.confirm_block(
+                        store, connection, run_id=str(run_id), step_id=str(step_id),
+                        material=payload, job_timeout_s=timeout_s)
             except replay_payload.ReplayPayloadError as exc:
                 activity_audit(
                     ctx, store, connection=connection, run_id=str(run_id),
@@ -360,7 +378,8 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
                 if end is None and job["status"] == "succeeded":
                     return _record_outcome(ctx, store, job, run_id=str(run_id),
                                            tenant_id=tenant_id, user_sub=user_sub,
-                                           expected_key=expected_key)
+                                           expected_key=expected_key,
+                                           result_fields=payload.get("result_fields"))
                 raise_for(job, end, linked_devices=linked)
                 if time.monotonic() >= deadline:
                     state = (WAIT_AWAITING_DEVICE if not online
@@ -396,10 +415,16 @@ def _lifecycle(
 
 def _record_outcome(
     ctx: dict, store: Any, job: dict, *, run_id: str, tenant_id: str,
-    user_sub: str, expected_key: str,
+    user_sub: str, expected_key: str, result_fields: list[str] | None = None,
 ) -> dict:
-    """Validate the result, audit it, and return the step's outputs."""
+    """Validate the result, audit it, and return the step's outputs. A form-submit job
+    (R-8, `result_fields` set) also returns the read-back, held to those fields."""
     outputs = _terminal_outputs(job, expected_key=expected_key)
+    if result_fields is not None:
+        from .device_result import result_outputs
+
+        outputs.update(result_outputs(
+            str(outputs.get("object_key") or ""), expected_fields=list(result_fields)))
     with activity_connection(ctx, store) as connection:
         activity_audit(
             ctx, store, connection=connection, run_id=run_id,
@@ -407,7 +432,10 @@ def _record_outcome(
             tenant_id=tenant_id,
             payload={"job_id": job["job_id"], "device_id": job.get("device_id"),
                      "kind": job["kind"], "object_key": outputs.get("object_key"),
-                     "bytes": outputs.get("bytes")})
+                     "bytes": outputs.get("bytes"),
+                     # field NAMES only — the read-back values stay out of the audit row
+                     "result_fields": sorted(outputs["result"]) if "result" in outputs
+                     else None})
         connection.commit()
     return outputs
 

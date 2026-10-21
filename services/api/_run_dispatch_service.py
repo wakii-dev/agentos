@@ -101,3 +101,29 @@ async def start_in_process_run(
     wf = parse_workflow(defn)
     wf.id = workflow_id
     return await executor.start(wf, run_inputs, initiator=initiator)
+
+
+def _calls_mcp(defn: object) -> bool:
+    steps = defn.get("steps") if isinstance(defn, dict) else None
+    return any(isinstance(s, dict) and s.get("activity") == "mcp_call" for s in steps or [])
+
+
+def vault_requester_token(vault, defn: object, wf_data: dict, creds, tenant_id: str,
+                          run_id: str, actor: str) -> dict:
+    """The requester's bearer for an MCP ``user``-strategy tool (spec mcp-enablement
+    R-3), vaulted against ``run_id`` exactly as chat dispatch does
+    (``intent/dispatch.py`` → ``tools/mcp_user_token.store_user_token``), bound to the
+    digital worker that owns the workflow so the ``mcp_call`` activity can read it as a
+    service caller. Returns the extra workflow inputs (``{"worker_id": …}``).
+
+    Only a definition with an ``mcp_call`` step vaults anything (no token at rest for a
+    run that never presents it). A vault failure raises: the run is not started, rather
+    than failing later with "missing credential" after side effects began."""
+    if not _calls_mcp(defn) or creds is None or not getattr(creds, "credentials", None):
+        return {}
+    from ..runtime.tools.mcp_user_token import store_user_token
+
+    worker_id = wf_data.get("worker_id") or None
+    store_user_token(vault, tenant_id=tenant_id, run_id=run_id, token=creds.credentials,
+                     actor=actor, worker_id=worker_id)
+    return {"worker_id": worker_id} if worker_id else {}

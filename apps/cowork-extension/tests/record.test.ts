@@ -12,7 +12,7 @@ import {
   withLoginPhaseMarker,
 } from "../src/record";
 import { SECRETS_GONE } from "../src/sensitive";
-import { LOGIN_PHASE_END, type Step } from "../src/steps";
+import { LOGIN_PHASE_END, type Step, parseSteps } from "../src/steps";
 import { fakeCdp } from "./fake-cdp";
 
 const reported = (payload: Record<string, unknown>) => ({
@@ -303,5 +303,108 @@ describe("filenamePattern", () => {
     ["", "*"],
   ])("generalises %s to %s", (input, expected) => {
     expect(filenamePattern(input)).toBe(expected);
+  });
+});
+
+describe("marking a read-back (R-8 read_text)", () => {
+  /** Runs the injected listener against a minimal page and returns its click handler. */
+  function installInFakePage() {
+    const calls: string[] = [];
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const win: Record<string, unknown> = { __raiCoworkStep: (json: string) => calls.push(json) };
+    const doc = {
+      addEventListener: (type: string, handler: (event: unknown) => void) => {
+        handlers[type] = handler;
+      },
+      querySelectorAll: () => [],
+    };
+    const install = new Function(
+      "window",
+      "document",
+      "location",
+      "CSS",
+      `return ${RECORDER_SOURCE};`,
+    ) as (...args: unknown[]) => string;
+    expect(install(win, doc, { href: "https://portal.test/ket-qua" }, { escape: (v: string) => v })).toBe(
+      "installed",
+    );
+    return { calls, click: handlers.click };
+  }
+
+  const resultCell = {
+    nodeType: 1,
+    tagName: "SPAN",
+    id: "so-hd",
+    textContent: "  Số hoá đơn 0001234 ",
+    parentElement: null,
+    getAttribute: () => null,
+  };
+
+  it("records Alt+click as read_text with selectors only, and swallows the gesture", () => {
+    // RED when the altKey branch goes: a click step is recorded (with the
+    // element's text in it), and Chrome downloads the link the person marked.
+    const { calls, click } = installInFakePage();
+    let prevented = 0;
+    let stopped = 0;
+    click({
+      target: resultCell,
+      altKey: true,
+      preventDefault: () => (prevented += 1),
+      stopImmediatePropagation: () => (stopped += 1),
+    });
+    expect(prevented).toBe(1);
+    expect(stopped).toBe(1);
+    expect(calls).toHaveLength(1);
+    const payload = JSON.parse(calls[0]) as { action: string; selectors: Array<{ strategy: string }> };
+    expect(payload.action).toBe("read_text");
+    // No `text` strategy and no text-derived role-name: the text IS the result.
+    expect(payload.selectors.map((s) => s.strategy)).toEqual(["css", "xpath"]);
+    // Nothing of the element's text leaves at record time.
+    expect(calls[0]).not.toContain("0001234");
+    expect(calls[0]).not.toContain("Số hoá đơn");
+  });
+
+  it("leaves a plain click a click", () => {
+    const { calls, click } = installInFakePage();
+    click({ target: resultCell, altKey: false });
+    expect(JSON.parse(calls[0]).action).toBe("click");
+  });
+
+  it("reads a reported read_text as selectors only, and drops one with no selector", () => {
+    expect(
+      readReportedStep(
+        JSON.stringify({
+          action: "read_text",
+          value: "0001234",
+          description_auto: "read_text Số hoá đơn 0001234",
+          selectors: [{ strategy: "css", value: "span#so-hd" }],
+          url: "https://portal.test/ket-qua",
+        }),
+      ),
+    ).toEqual({
+      action: "read_text",
+      selectors: [{ strategy: "css", value: "span#so-hd" }],
+      url: "https://portal.test/ket-qua",
+    });
+    expect(readReportedStep(JSON.stringify({ action: "read_text", selectors: [] }))).toBeNull();
+  });
+
+  it("names each read-back result_<n>, counting read_text steps from 1 across a resume", async () => {
+    const session = fakeCdp({ evaluate: () => "installed" });
+    const resumeFrom: Step[] = [
+      { seq: 0, action: "navigate", url: "https://portal.test/" },
+      { seq: 1, action: "read_text", result_field: "result_1", selectors: [{ strategy: "css", value: "#a" }] },
+    ];
+    const recorder = await startRecording(session, { resumeFrom });
+    const read = { action: "read_text", selectors: [{ strategy: "css", value: "#b" }] };
+    session.emit(reported(read));
+    session.emit(reported({ action: "click", selectors: [{ strategy: "css", value: "#gui" }] }));
+    session.emit(reported(read));
+    const steps = recorder.steps().filter((step) => step.action === "read_text");
+    expect(steps.map((step) => step.result_field)).toEqual(["result_1", "result_2", "result_3"]);
+    expect(steps[1]).toMatchObject({ seq: 2, description_auto: "read_text result_2" });
+    expect(steps[1]).not.toHaveProperty("value");
+    // The recording is one the replayer (and the schema) accepts.
+    expect(() => parseSteps(recorder.steps())).not.toThrow();
   });
 });

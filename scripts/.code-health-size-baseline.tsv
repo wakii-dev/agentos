@@ -40,11 +40,10 @@ services/tests/test_intake_builder.py	800	1761
 services/tests/test_intake_extractor.py	800	964
 services/tests/test_routes_intake.py	800	2286
 apps/cowork/src-tauri/src/auth.rs	500	535
-apps/cowork/src-tauri/src/channel.rs	500	511
+apps/cowork/src-tauri/src/channel.rs	500	509
 apps/cowork/src-tauri/src/edge.rs	500	531
 apps/cowork/src-tauri/src/http.rs	500	551
 apps/cowork/src-tauri/src/ipc.rs	500	601
 apps/cowork/src-tauri/src/jobs.rs	500	787
 apps/cowork/src-tauri/src/lib.rs	500	520
-apps/cowork/src-tauri/src/runtime.rs	500	905
-services/edge-gateway/tests/edge_connect.rs	800	1110
+apps/cowork/src-tauri/src/runtime.rs	500	692

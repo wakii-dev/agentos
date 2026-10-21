@@ -232,6 +232,13 @@ export type EdgeJobSha256Hex = string;
  */
 export type EdgeFrameEffect = "read" | "write" | "delete" | "send_external";
 /**
+ * `payload.level` — delegation level of the step (L0–L5, the scale of PolicyPack.max_level). Kept out of `payload.required` on purpose: a typed payload would make the generated Rust/TS clients drop every other payload member. The server always sets it (services/runtime/activities/edge_dispatch.py) and the host treats a missing value as 5.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobLevel".
+ */
+export type EdgeJobLevel = number;
+/**
  * Where the value comes from. `skill` means another skill's output in the same workflow — this replaces the v2 value `agent`, since a node is a skill now.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -261,13 +268,6 @@ export type EdgeFrameType =
   | "approval_request"
   | "approval_result"
   | "revoke";
-/**
- * `payload.level` — delegation level of the step (L0–L5, the scale of PolicyPack.max_level). Kept out of `payload.required` on purpose: a typed payload would make the generated Rust/TS clients drop every other payload member. The server always sets it (services/runtime/activities/edge_dispatch.py) and the host treats a missing value as 5.
- *
- * This interface was referenced by `AgentosContracts`'s JSON-Schema
- * via the `definition` "EdgeJobLevel".
- */
-export type EdgeJobLevel = number;
 
 /**
  * Generated index of the AgentOS contract set — one entry per file in contracts/schemas/. Do not edit: it is rebuilt by scripts/contracts/bundle.mjs on every generation run. Its only job is to give the TypeScript, Python and Rust generators one identical, self-contained input so the three languages cannot drift apart at a boundary.
@@ -523,7 +523,7 @@ export interface EdgeJob {
   user_scope?: string | null;
   kind: EdgeJobKind;
   /**
-   * Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed).
+   * Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed). A recorded form submit (spec mcp-enablement R-13) also carries `confirm` — see $defs/EdgeJobWriteConfirm: the only way such a job runs past the ceiling is a server-signed EdgeWriteApprovalRef (edge-frame.schema.json) for exactly this summary.
    */
   payload: {
     [k: string]: unknown;
@@ -670,6 +670,48 @@ export interface EdgeFrameApprovalResult {
    */
   decision_hash?: EdgeJobSha256Hex | null;
   reason?: string | null;
+  /**
+   * Spec mcp-enablement R-13. Present only with `decision = approved` for a job whose level is above the pack's `max_level` (a recorded form submit, L3): the server-signed reference that is the ONLY thing letting the host run that job past its ceiling. The host verifies it on its own (pinned key, bindings, expiry) — an approved result without a valid reference is refused (`write_ref_invalid`), never trusted on the strength of `decision`.
+   */
+  approval_ref?: EdgeWriteApprovalRef | null;
+}
+/**
+ * Spec mcp-enablement R-13 (B 2026-10-21, OQ-R8-1). A person (or their standing approval) said yes to ONE write on ONE machine: the server signs this, the host checks it before it lets a job above the pack's `max_level` do its submit. Signed like a policy pack, with the same Edge signing key (`services/runtime/devices/credentials.sign_bytes`) and the same canonical form (`policy_pack.canonical_json` ⇄ host `policy.rs::canonical_json`): Ed25519 over the object WITHOUT its `signature` member, sorted keys, no whitespace, UTF-8 kept. Every binding is checked by the host against the job it is running: `job_id`/`run_id`/`step_id` = the job, `device_id` = this machine, `level` = `payload.level`, `summary_hash` = `payload.confirm.summary_hash` = SHA-256 of the canonical summary the machine actually filled, `expires_at` in the future.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeWriteApprovalRef".
+ */
+export interface EdgeWriteApprovalRef {
+  v: 1;
+  /**
+   * The confirmation row (`edge_write_confirmations.confirmation_id`) this reference was issued for — manual or automatic, every write has one, so the stored form summary is always findable from the job.
+   */
+  approval_id: string;
+  tenant_id: string;
+  job_id: string;
+  run_id: string;
+  step_id: string;
+  device_id: string;
+  level: EdgeJobLevel;
+  summary_hash: EdgeJobSha256Hex;
+  /**
+   * `manual` = a person pressed Xác nhận for this run; `standing` = issued automatically under a standing approval (`standing_id`) for this workflow step, user and machine.
+   */
+  mode: "manual" | "standing";
+  standing_id?: string | null;
+  issued_at: string;
+  /**
+   * A reference is single-use and short-lived: past this the host refuses it even if everything else matches.
+   */
+  expires_at: string;
+  signature: {
+    alg: "Ed25519";
+    kid: string;
+    /**
+     * base64url Ed25519 signature.
+     */
+    sig: string;
+  };
 }
 /**
  * Server to device: this credential is dead. The socket closes, running jobs degrade, and the host wipes the sealed secrets it held. Revocation also drops the identity-provider session, otherwise a lost laptop keeps calling the API as its user.
@@ -851,4 +893,50 @@ export interface SkillSpecProvenance {
   generated_by?: string;
   confidence?: number;
   [k: string]: unknown;
+}
+/**
+ * What the person is asked to confirm: which workflow and step, which site, and every field with the value the machine filled in. The same object is stored with the confirmation (`edge_write_confirmations.summary`) for audit, for manual and standing approvals alike.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobFormSummary".
+ */
+export interface EdgeJobFormSummary {
+  workflow_id?: string | null;
+  workflow_name: string;
+  step_name: string;
+  /**
+   * `scheme://host[:port]` of the form.
+   */
+  origin: string;
+  page_url?: string | null;
+  /**
+   * @maxItems 100
+   */
+  fields: {
+    seq: number;
+    label: string;
+    /**
+     * The resolved value typed or selected; null for a field recorded as sensitive (shown as hidden, never sent here).
+     */
+    value: string | null;
+    sensitive: boolean;
+  }[];
+}
+/**
+ * `payload.confirm` (spec mcp-enablement R-13, B 2026-10-21). Present on every `replay_web` job whose recording is classified `write` — or never classified, which is treated as `write` (B 2026-10-21, TD-0674) — whether or not it reads a result back; never on a `read` one. The machine runs every step whose `seq` is below `before_seq` (fills the form), pauses, raises an `approval_request` whose `decision_hash` is `summary_hash`, and runs `before_seq` onwards (the submit and the read-back) ONLY after an `approval_result{approved}` carrying an EdgeWriteApprovalRef bound to this job and this hash. Built by the server from the same substituted steps it sends (`services/runtime/devices/write_approvals.py`); the host checks `summary_hash = sha256(canonical_json(summary))` and that every filled value equals `summary.fields[].value` before it asks. Kept out of `payload.required` for the same reason as EdgeJobLevel.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "EdgeJobWriteConfirm".
+ */
+export interface EdgeJobWriteConfirm {
+  /**
+   * `seq` of the commit step — the EARLIEST state-changing step once filling begins: a step marked `submits`, a click / navigate / download / new_page / close_page, or an input/select that navigates (TD-0675; with no field, the first state-changing step after the opening navigations): nothing from here on runs before a valid reference.
+   */
+  before_seq: number;
+  summary: EdgeJobFormSummary;
+  summary_hash: EdgeJobSha256Hex;
+  /**
+   * How long the paused machine waits for a decision before it cancels the submit (`write_confirm_timeout`). Never longer than the job's own `timeout_at`.
+   */
+  timeout_s: number;
 }

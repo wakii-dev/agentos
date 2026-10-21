@@ -221,6 +221,9 @@ pub async fn device_job_retry(
 /// (`rai-cowork://record?…`, R-4): the body then names `teach_session_id` +
 /// `step_key` and the server binds the recording to that step. It replaces the
 /// provisional pair rather than joining it (the route refuses both together).
+///
+/// `effect` (TD-0674) is the extension's `read`/`write` classification, sent
+/// in either body; absent ⇒ omitted, which the server treats as write.
 // Flat IPC arguments are the command's contract with the webview; grouping them
 // into a struct would change every existing caller's payload.
 #[allow(clippy::too_many_arguments)]
@@ -234,8 +237,10 @@ pub async fn record_save(
     teach_step: Option<crate::ipc_links::TeachStepRef>,
     name: Option<String>,
     steps: serde_json::Value,
+    effect: Option<String>,
 ) -> Result<serde_json::Value, IpcError> {
     let steps = jobs::validate_recorded_steps(&steps)?;
+    let effect = crate::recording::validated_effect(effect)?;
     let trimmed = |value: Option<String>| {
         value
             .map(|v| v.trim().to_string())
@@ -264,7 +269,7 @@ pub async fn record_save(
                     &bearer,
                     &[],
                 )?
-                .json(&serde_json::json!({ "recorded_steps": steps }))
+                .json(&crate::recording::update_body(steps, effect))
         }
         None => {
             let body = new_recording_body(
@@ -285,7 +290,7 @@ pub async fn record_save(
                     &bearer,
                     &[],
                 )?
-                .json(&serde_json::Value::Object(body))
+                .json(&crate::recording::with_effect(body, effect))
         }
     };
     Ok(state.core().json("recording.save", request).await?)
@@ -477,11 +482,15 @@ mod tests {
     fn an_early_ended_recording_tells_the_window_why() {
         // UI contract: `notice` only when there is one; today's shape otherwise.
         assert_eq!(
-            record_stop_success(serde_json::json!([]), None),
+            crate::recording::record_stop_success(serde_json::json!([]), None, None),
             serde_json::json!({ "status": "success", "steps": [] })
         );
         assert_eq!(
-            record_stop_success(serde_json::json!([]), Some("tab_closed".into())),
+            crate::recording::record_stop_success(
+                serde_json::json!([]),
+                Some("tab_closed".into()),
+                None
+            ),
             serde_json::json!({ "status": "success", "steps": [], "notice": "tab_closed" })
         );
     }
@@ -605,16 +614,6 @@ pub fn record_start_outcome(status: Option<&str>, reason: Option<&str>) -> Resul
     }
 }
 
-/// The `record_stop` success reply: `{status, steps}`, plus `notice` (a code)
-/// when the session ended early but the steps were kept.
-pub fn record_stop_success(steps: serde_json::Value, notice: Option<String>) -> serde_json::Value {
-    let mut reply = serde_json::json!({ "status": "success", "steps": steps });
-    if let Some(code) = notice {
-        reply["notice"] = serde_json::json!(code);
-    }
-    reply
-}
-
 /// Validates the optional start URL, normalising blank to "no URL".
 ///
 /// Pure so the rule is testable without a bridge: a recording starts in a tab,
@@ -658,7 +657,8 @@ pub async fn record_stop(
                     notice.as_deref().unwrap_or("-")
                 ),
             );
-            Ok(record_stop_success(steps, notice))
+            let effect = crate::recording::reported_effect(&frame.body);
+            Ok(crate::recording::record_stop_success(steps, notice, effect))
         }
         jobs::ExtensionOutcome::LoginRequired { system } => Ok(serde_json::json!({
             "status": "login_required",

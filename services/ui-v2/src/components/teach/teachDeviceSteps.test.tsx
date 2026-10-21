@@ -64,6 +64,7 @@ function actions(): UseTeachDeviceSteps {
   return {
     openRecord: vi.fn(), closeRecord: vi.fn(), attach: vi.fn(),
     editParam: vi.fn(), discardParams: vi.fn(), saveParams: vi.fn(),
+    setEffect: vi.fn(), effectSaving: null, effectError: null,
   };
 }
 
@@ -74,6 +75,26 @@ describe("teachDeviceModel", () => {
     expect(steps[0].fixedParams).toEqual({ account_code: "0101" });
     expect(steps[0].recording?.step_count).toBe(7);
     expect(steps[1].recording).toBeNull();
+  });
+
+  it("R-8: thẻ action gửi biểu mẫu qua bản ghi cũng là bước máy, đánh dấu gửi biểu mẫu", () => {
+    // RED nếu `isDeviceOp` chỉ nhận `fetch`: bước gửi biểu mẫu không có nút "Ghi trên Cowork".
+    const submit: TeachSkillCard = {
+      id: "act_ppx", name: "Tạo tài khoản", skill_type: "action",
+      config_draft: { step_key: "act_ppx", access_method: "device_recording" },
+      skill_spec: { skill_id: "act_ppx", operations: [{ id: "op_submit_0", kind: "tool_call",
+        params: { source: "recording", access_method: "device_recording",
+          recording_id: "rec_pending_act_ppx", dynamic_params: { full_name: "${read.next.full_name}" } } }] },
+    };
+    const mcpWrite: TeachSkillCard = {
+      id: "write_x", name: "Ghi hệ thống", skill_type: "action",
+      skill_spec: { operations: [{ id: "w", kind: "tool_call",
+        params: { server: "inside", tool: "onboarding_update" } }] },
+    };
+    const draft = { ...DRAFT, team_proposal: { skills: [deviceCard("file_a_1", "A"), submit, mcpWrite] } };
+    const steps = deviceSteps(draft, []);
+    expect(steps.map((s) => [s.stepKey, s.submitsForm])).toEqual([["file_a_1", false], ["act_ppx", true]]);
+    expect(steps[1].fixedParams).toEqual({ full_name: "${read.next.full_name}" });
   });
 
   it("dùng lại = bản ghi của bước khác, không lặp, không gồm bản đang gắn", () => {
@@ -212,6 +233,37 @@ describe("TeachDeviceStepsPanel", () => {
       expect.objectContaining({ stepKey: "file_a_1", opId: "op_fetch_file_a_1" }),
       { account_code: "0909" },
     );
+  });
+
+  it("TD-0674: Loại thao tác — chưa phân loại hiện là Ghi (an toàn); Chỉ đọc hiện đúng", () => {
+    // RED nếu gỡ `TeachDeviceEffectField` khỏi thẻ, hoặc `effectiveEffect` coi null là đọc.
+    const read = { ...RECORDED, step_key: "file_a_2", recording_id: "rec_2", effect: "read" as const };
+    const state = stateWith({ device: { ...initialTeachState.device, recordings: [{ ...RECORDED, effect: null }, read] } });
+    render(<TeachDeviceStepsPanel state={state} actions={actions()} />);
+    const [first, second] = screen.getAllByTestId("device-step");
+    const group = within(first).getByRole("group", { name: "Loại thao tác" });
+    expect((within(group).getByLabelText(/^Ghi \(gửi/) as HTMLInputElement).checked).toBe(true);
+    expect((within(group).getByLabelText(/^Chỉ đọc/) as HTMLInputElement).checked).toBe(false);
+    expect(within(first).getByText("Chưa phân loại — coi là Ghi (an toàn).")).toBeTruthy();
+    expect((within(second).getByLabelText(/^Chỉ đọc/) as HTMLInputElement).checked).toBe(true);
+    expect(within(second).queryByText(/Chưa phân loại/)).toBeNull();
+  });
+
+  it("TD-0674: chọn Chỉ đọc gọi setEffect(read) cho bản ghi đang gắn; lỗi server hiện trên thẻ", async () => {
+    const acts = actions();
+    const state = stateWith({ device: { ...initialTeachState.device, recordings: [{ ...RECORDED, effect: "write" }] } });
+    const { rerender } = render(<TeachDeviceStepsPanel state={state} actions={acts} />);
+    const first = screen.getAllByTestId("device-step")[0];
+    await userEvent.click(within(first).getByLabelText(/^Chỉ đọc/));
+    expect(acts.setEffect).toHaveBeenCalledWith("rec_1", "read");
+
+    const failed = { ...acts, effectError: { recordingId: "rec_1", message: "Bản ghi đã khoá — ghi lại để đổi." } };
+    rerender(<TeachDeviceStepsPanel state={state} actions={failed} />);
+    expect(within(screen.getAllByTestId("device-step")[0]).getByRole("alert").textContent)
+      .toBe("Bản ghi đã khoá — ghi lại để đổi.");
+    const saving = { ...acts, effectSaving: "rec_1" };
+    rerender(<TeachDeviceStepsPanel state={state} actions={saving} />);
+    expect((screen.getByRole("group", { name: "Loại thao tác" }) as HTMLFieldSetElement).disabled).toBe(true);
   });
 
   it("không có bước máy ⇒ không hiện khung", () => {

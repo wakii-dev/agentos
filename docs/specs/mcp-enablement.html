@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MCP enablement</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MCP enablement — nối skill với hệ thống công ty để team sinh nhiều nhân viên số</h1>
+  <div class="sub">Spec slug <code>mcp-enablement</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-21 · Nhánh dự kiến <code>feat/v3-mcp-enablement</code> (tách từ <code>ci</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-21</td><td>Tạo spec từ buổi bàn với B: mục tiêu sinh ra nhiều nhân viên số → workflow → skill nhất có thể; rà hiện trạng MCP trên code; chia việc cho team. Keycloak CI (<code>ain-dev</code>) đã gắn SSO công ty (<code>frt-identity</code>, <code>frt-identity-lc</code>) ⇒ phần SSO của OQ-41 gỡ. <span class="lock">B duyệt 2026-10-21</span></td></tr>
+    <tr><td>2026-10-21</td><td>B duyệt qua chat ("MCP OK"; OQ-4/5/6 OK) kèm yêu cầu UI admin cho mọi cấu hình ⇒ thêm R-12, T-9. Làm sau <code>v3-sso-login</code>.</td></tr>
+    <tr><td>2026-10-21</td><td>B chốt OQ-1/2/3: SSO trước; <b>agentgateway ngay</b> (không hub mỏng); PPX đi extension. Thêm R-10 (chiến lược 40–50 hệ thống, monorepo <code>agentos-mcps</code>), R-11 (triển khai agentgateway). Đưa đề xuất của Pass 0 vào spec: một catalog, op-family 1:1, tool đọc L0.</td></tr>
+    <tr><td>2026-10-21</td><td>S3: chốt OQ-R8-2 theo bất biến R-5 — bảng "Onboarding nhân sự mới" đổi thứ tự, HR lead duyệt (bước 2) đứng trước bước tạo tài khoản PPX (bước 3) và mọi bước ghi; khớp composer (duyệt → PPX → <code>onboarding_update</code> → báo). Thêm OQ-R8-1 (trần L2 của policy pack trên máy) chờ B.</td></tr>
+    <tr><td>2026-10-21</td><td>S3 trên kind (nối trên SSO, transport <code>gateway</code>) — 6 lỗi, mỗi lỗi sửa ở tầng gốc kèm test đỏ khi gỡ: (1) Lỗi: bước gửi biểu mẫu bằng bản ghi giữ <code>rec_pending_*</code> khi kích hoạt; Gốc: <code>_provisional_recording_binding._recording_op</code> chỉ nhận op <code>fetch</code>; Vì sao chưa bắt: test R-8 dừng ở biên dịch, chưa qua bước gắn bản ghi theo bước. (2) Lỗi: lượt chạy bắt đầu từ Portal (<code>POST /runs</code>) gọi MCP bị <code>reason=auth</code>; Gốc: chỉ chat dispatch cất token người yêu cầu vào vault; Vì sao: lane chưa từng chạy. (3) Lỗi: bước duyệt dạy bằng chat được <code>system</code> tự duyệt, bước ghi chạy không qua người; Gốc: engine tự duyệt approval không có guard, cổng R-5 chỉ kiểm có approval tổ tiên; Vì sao: test cổng kiểm hình DAG, không kiểm ngữ nghĩa engine. Sửa: approval chặn một bước ghi được gắn guard luôn-đúng lúc build, cổng từ chối approval không guard. (4) Lỗi: sửa bản nháp (bỏ bước) làm mất nhãn hệ thống và giữ lại thẻ duyệt đã bỏ; Gốc: <code>reconcile_membership_projection</code> thay cả <code>config_draft</code> và chép lại thẻ quản trị cũ. (5) Lỗi: làm mới danh mục 503; Gốc: NetworkPolicy của api không cho ra cổng MCP. (6) Lỗi: bộ kiểm conformance qua cổng chấm sai tên và chấm cả target khác; Gốc: chưa hiểu tiền tố <code>&lt;target&gt;_</code>. (7) Lỗi: Golden 2 b14 đỏ sau khi chuyển sang transport <code>gateway</code> (khoá idempotency không tới SSC); Gốc: đường gateway bỏ khoá, cổng không chuyển header riêng; Sửa: khoá đi trong <code>params._meta["io.agentos/idempotency-key"]</code> (hợp đồng 7a). Có sẵn trên <code>ci</code> (ghi sổ, không sửa): bước báo (notify) dạy bằng chat biên dịch thành <code>noop</code> — TD-0662.</td></tr>
+    <tr><td>2026-10-21</td><td><b>B 2026-10-21 in chat</b> — chốt OQ-R8-1: máy tự làm hết (điều hướng, điền, bấm, tải, gửi). Bước GHI chạy trên máy người dùng (gửi biểu mẫu bằng bản ghi, L3; trần máy là L2) mặc định <b>dừng trước nút gửi để người xác nhận</b>; xác nhận ⇒ server ký <b>tham chiếu duyệt</b> gắn (lượt chạy, bước, băm tóm tắt biểu mẫu, máy); máy chỉ nhận job L3 khi có tham chiếu hợp lệ. Tuỳ chọn <b>"Tự duyệt các lần sau cho quy trình này"</b> (theo phiên bản quy trình, người, máy; có audit; thu hồi được; admin tắt được theo tenant; đổi quy trình hoặc biểu mẫu ⇒ mất hiệu lực). Thêm R-13, §Design "R-13", T-10…T-15; đóng OQ-R8-1.</td></tr>
+    <tr><td>2026-10-21</td><td>R-13 xong trên kind: lane <code>mcp_onboarding</code> 49/50 với host giả lập ÁP trần pack (xác nhận trên trình duyệt, huỷ, tự duyệt, sửa biểu mẫu ⇒ hỏi lại, thu hồi), <code>mcp_admin</code> 6/6, <code>device_recon</code> 25/25, <code>device2</code> 60/60, <code>device1</code> 48/48. Review Pass 1 (Reviewer Log). Nợ TD-0664…0673.</td></tr>
+    <tr><td>2026-10-21</td><td><b>AD-R13-1</b> (orchestrator, phương án an toàn nhất, đóng TD-0664): Lỗi: biểu mẫu có ô nhập sau nút gửi thì nút gửi chạy trước khi người xác nhận; Gốc: <code>commit_point</code> suy điểm gửi từ "click đầu tiên sau ô nhập CUỐI"; Vì sao chưa bắt: mọi fixture chỉ có ô nhập trước nút gửi. Sửa: bản ghi đánh dấu tường minh bước gửi (<code>submits</code>, recorder Cowork: control submit + Enter ⇒ nút mặc định); không có dấu ⇒ dừng trước bước đổi trạng thái đầu tiên sau khi bắt đầu điền. Test đỏ khi gỡ: (a) ô nhập sau nút gửi, (b) bản ghi không dấu, (c) ca thường dừng đúng một lần; recorder 4 test. Lane <code>mcp_onboarding</code> 49/50 (bước PPX đánh dấu, <code>before_seq=3</code>).</td></tr>
+    <tr><td>2026-10-21</td><td><b>B 2026-10-21 ("Đồng ý") — TD-0674 / TD-0675 / TD-0676.</b> (1) <b>Phân loại đọc/ghi lúc dạy</b>: mỗi bản ghi mang <code>effect</code> = <code>read</code> (tải về / tra cứu) hoặc <code>write</code> (gửi / nộp); chưa phân loại hoặc mơ hồ ⇒ <code>write</code> (fail-closed); người dạy đổi sang "Chỉ đọc" trên form nghiệp vụ Dạy việc. Bước <code>replay_web</code> đọc không bao giờ dừng; bước ghi luôn dừng trước điểm gửi (kể cả không có <code>expect=result</code>). Bản ghi cũ không phân loại = ghi. (2) <b>Điểm gửi = bước SỚM NHẤT</b> giữa bước đánh dấu <code>submits</code> và bước đổi trạng thái đầu tiên sau khi bắt đầu điền; đổi trạng thái gồm cả <code>select</code>/<code>input</code> gây postback/điều hướng (cờ recorder <code>navigates</code>, hoặc bước kế là <code>navigate</code>), nút "Lưu" <code>type=button</code>, tải trang, tải file, mở/đóng trang. Được hỏi sớm, không bao giờ ghi trước khi hỏi. (3) <b>Duyệt thường trực KHÔNG gắn giá trị</b> (giá trị đổi mỗi lần là mục đích của "tự duyệt các lần sau"; mỗi lần vẫn lưu tóm tắt); <b>mất hiệu lực khi người tạo mất quyền <code>devices.link</code></b>; vẫn mất hiệu lực khi đổi quy trình/biểu mẫu. Đóng TD-0674/0675/0676.</td></tr>
+      <tr><td>2026-10-21</td><td>Review Pass 2 (toàn nhánh): 5 P1 + 7 P2 + 8 P3 vá kèm test đỏ khi gỡ (điểm gửi, khối confirm hỏng, cổng R-5 trên bản nháp, làm mới danh mục không hạ ghi→đọc, kiểm lại lúc chạy, cửa sổ Cowork không emit, base_url, ref dùng một lần, gateway allow-list/audiences/rate limit). Nợ TD-0674…0688. Cần chạy lại trên kind (xem <code>docs/_handoff/mcp-enablement-review.md</code>).</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Mục tiêu.</b> Sau baseline (MR !8, !9), team cùng làm để người nghiệp vụ tự <b>dạy</b> ra nhiều nhân viên số. Mỗi bước chạm hệ thống công ty phải có sẵn một <b>enabler</b>: tool MCP cho hệ thống có API, hoặc bản ghi thao tác cho hệ thống chỉ có web. Người dùng không viết code, chỉ ráp các enabler này lại.</p>
+    <h3>Hiện trạng (rà code 2026-10-21, có file:dòng)</h3>
+    <table>
+      <tr><th>Năng lực</th><th>TT</th><th>Bằng chứng</th></tr>
+      <tr><td>Bước <code>mcp_call</code> trong workflow (đọc/ghi qua server MCP)</td><td>✅ với mock</td><td>Golden 2 nghỉ phép 50/50 trên <code>mcp-mock-inside</code>/<code>mcp-mock-ssc</code>; <code>activities/mcp_call.py</code></td></tr>
+      <tr><td>Token của người giao việc (BYOT) · service grant cho tool chỉ đọc · tool ghi ≥ L3 + phải có bước duyệt · chống gọi trùng</td><td>✅ phía mình</td><td><code>intent/dispatch.py:245-261</code>, <code>mcp_client_hub.py:191-231</code>, <code>mcp_policy.py:9-105</code>, <code>mcp_call.py:19-31</code></td></tr>
+      <tr><td>Đăng ký MCP server</td><td>🟡 chỉ qua seed pack</td><td>writer duy nhất <code>workforce_seed/loader.py:212-277</code>; không có API/UI</td></tr>
+      <tr><td>Tự lấy danh sách tool (<code>tools/list</code> upstream)</td><td>❌</td><td>schema tool chép tay trong pack JSON (<code>services/runtime/workforce_seed/packs/</code>)</td></tr>
+      <tr><td><b>Skill gắn với tool MCP</b></td><td>❌</td><td>MCP là activity riêng ngoài hệ skill type; <code>action</code> chỉ có <code>http_fetch</code> (<code>skill_types/__init__.py:490-507</code>)</td></tr>
+      <tr><td>Giao thức MCP thật (<code>tools/call</code>)</td><td>❌</td><td>đang <code>POST /tools/{tool}</code> thuần; SDK <code>mcp</code> xung đột starlette (<code>mcp_client_hub.py:21-26</code>)</td></tr>
+      <tr><td>Dạy việc đề xuất bước MCP</td><td>❌</td><td>không có tham chiếu MCP trong code Dạy việc</td></tr>
+      <tr><td>Chat ra lệnh ⇒ gọi tool</td><td>❌ chỉ xem trước</td><td><code>dispatch.py:112-153</code></td></tr>
+      <tr><td>Cổng "tool ghi phải có duyệt" lúc kích hoạt workflow</td><td>🟡 chỉ ở seed</td><td><code>mcp_policy.py:304-326</code> chỉ được gọi từ <code>loader.py:178</code></td></tr>
+      <tr><td>MCP server Inside / SSC thật</td><td>❌</td><td>repo <code>agentos-mcps</code> mới có README; OQ-41 còn chờ endpoint</td></tr>
+      <tr><td>Bản ghi chạy trên máy qua extension</td><td>🟡 dùng cho bước <b>tải về</b> (<code>fetch</code>)</td><td>lane kind xanh; ghi thật cổng thuế ✅; chạy lại trên máy thật chưa xong; chưa có bước <b>submit form</b></td></tr>
+    </table>
+    <p>Component harness (§0): <b>Tool</b> (năng lực qua registry), <b>Security</b> (BYOT, credential), <b>Governance</b> (L3 + duyệt), <b>Context</b> (Dạy việc chọn đúng tool từ catalog).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><b>Tool MCP nối vào skill theo đúng op-family.</b> <b>Đọc</b> ⇒ skill <code>fetch</code> với <code>params.source="mcp"</code> (thêm vào <code>params_fetch.source</code>, cạnh <code>api</code>/<code>recording</code>), mức L0. <b>Ghi</b> ⇒ skill <code>action</code> với một op-kind mới <code>tool_call</code> trong family của <code>action</code> (dùng chung với R-8 submit form), mức L3. Giữ ánh xạ 1:1 op↔skill type (<code>SKILL_TYPE_OP_FAMILY</code>, <code>test_op_family.py</code>)</td><td>Bước <code>mcp_call</code> viết tay trong pack được thay bằng skill. Golden 2 vẫn 50/50. <code>test_op_family</code> cập nhật có chủ đích. ADR ghi lý do <code>action</code> có op-family</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><b>MỘT catalog tool.</b> Tool từ agentgateway (<code>tools/list</code>) được nạp vào catalog sẵn có (<code>ToolRegistry</code>/<code>tool_catalog()</code>, authoring-loop R-A1–A4), namespace <code>mcp:&lt;server&gt;.&lt;tool&gt;</code>. Nhãn đọc/ghi lấy từ annotation MCP (<code>readOnlyHint</code>/<code>destructiveHint</code>), có override của admin. Route quản trị <code>routes_mcp_servers.py</code> (mới, <code>mcp.admin</code>) chỉ để làm mới catalog. Bảng <code>mcp_server_tools</code> chỉ là nguồn nạp, không phải catalog thứ hai</td><td>Làm mới ⇒ tool mock Inside xuất hiện trong ToolPicker và <code>allowed_tools</code>. Không còn đường enforce nào đọc catalog khác</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><b>Gọi qua agentgateway bằng giao thức MCP</b> (streamable HTTP <code>tools/call</code>). AgentOS chỉ biết <b>một</b> endpoint là gateway. Mọi lệnh gọi ra ngoài vẫn qua <code>tools/http_gateway.py</code>, hoặc SDK <code>mcp</code> nếu cùng chính sách timeout/retry/metric/SSRF (kiểm phiên bản trước khi code, §G3)</td><td>Test hợp đồng với mock qua gateway trên kind. Bỏ <code>POST /tools/{tool}</code> sau khi chuyển xong</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><b>Dạy việc đề xuất bước MCP từ chính catalog đó.</b> Ground bằng tên, mô tả, schema tool. Kiểm tra tất định: tool ngoài <code>allowed_tools</code> của tenant ⇒ từ chối. Lựa chọn tool ghi vào <code>teachReducer</code> (§3.4) dưới dạng field nghiệp vụ, không có op-chain editor</td><td>Mô tả "lấy danh sách nhân sự mới rồi cập nhật trạng thái onboarding" ⇒ bản nháp có <code>fetch</code>(mcp) + <code>approval</code> + <code>action</code>(tool_call)</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><b>Cổng duyệt khi kích hoạt:</b> workflow có tool ghi (L3+) mà không có bước duyệt đứng trước ⇒ chặn kích hoạt, kèm lý do</td><td>Test đỏ khi gỡ bản sửa; áp cho mọi đường kích hoạt</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><b>BYOT với SSO công ty:</b> chốt token nào được gửi sang Inside (token <code>ain-dev</code>, hoặc token gốc của <code>frt-identity</code> qua broker / token exchange). Thiếu token ⇒ dừng chờ đăng nhập, không lỗi im lặng</td><td>Một cuộc gọi đọc tới Inside thật bằng token của người dùng thật trên CI</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><b>Chat ra lệnh ⇒ gọi tool</b>, qua thẻ xác nhận đã có (<code>plan_hash</code>)</td><td>"xem số ngày phép còn lại" ⇒ trả số từ MCP; lệnh ghi phải qua xác nhận và duyệt</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-8</td><td><b>Bản ghi cho bước action</b> (điền và submit form trên web, nhận kết quả, không cần tải file)</td><td>Lane E2E: form mẫu được điền đủ tham số, kết quả submit đọc lại được</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-10</td><td><b>Chiến lược enabler cho 40–50 hệ thống</b>, chia 3 loại. (1) Có OpenAPI/REST chuẩn ⇒ gateway tự sinh tool từ OpenAPI spec, chỉ cần cấu hình. (2) API không chuẩn hoặc cần ghép nhiều lệnh ⇒ MCP server trong <b>monorepo <code>agentos-mcps</code></b>: mỗi hệ thống một thư mục + image + chart, SDK dùng chung (BYOT, HTTP có metric, schema, nhãn đọc/ghi, mã lỗi), template tạo mới, CODEOWNERS theo hệ thống, CI chỉ build phần thay đổi, bộ test hợp đồng chung. (3) Chỉ có web ⇒ bản ghi qua extension (vd PPX)</td><td>Skeleton <code>agentos-mcps</code> (SDK + template + CI + test hợp đồng). Có 1 hệ thống loại (1) chạy qua gateway và 1 server loại (2) (Inside trên mock)</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-11</td><td><b>Triển khai agentgateway</b> (ADR-0061, chọn agentgateway): xác thực JWT theo realm <code>ain-dev</code>, phân quyền theo tool, giới hạn tần suất, audit/telemetry OTel; chart chạy trên kind và CI</td><td>Kind: gateway chạy, AgentOS gọi được mock qua gateway, log audit có user + tool. CI: DevOps triển khai cùng chart</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-12</td><td><b>UI quản trị "Kết nối hệ thống" trên Portal</b> (B, 2026-10-21: cái nào cấu hình được thì phải có UI). Gồm: danh sách server và tool lấy từ agentgateway; nút làm mới; chỉnh nhãn đọc/ghi và mức delegation (override có lý do); allow-list tool theo tenant; trạng thái kết nối. Đặt trong nhóm "Quản trị hệ thống" của <code>lib/nav.ts</code>, quyền <code>mcp.admin</code>, có ghi audit</td><td>Admin làm mới catalog và cho phép một tool cho một tenant trên Portal ⇒ Dạy việc đề xuất được tool đó. Không cần seed tay hay redeploy</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-9</td><td><b>Hợp đồng MCP server</b> (tài liệu + bộ kiểm tra) để team Connector làm song song: tên tool, JSON schema, nhãn đọc/ghi, kiểu xác thực, mã lỗi, mock, test</td><td><code>docs/conventions/tool-mcp-protocol.md</code> (mở rộng convention có sẵn, descriptor theo <code>tools/mcp_schema.json</code>) + bộ kiểm tra chạy được trên mock</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-13</td><td><b>Xác nhận trước khi gửi biểu mẫu trên máy</b> (B 2026-10-21, đóng OQ-R8-1). Máy tự làm hết; bước ghi trên máy người dùng (L3, vượt trần L2 của policy pack) chạy tới trước nút gửi rồi dừng. Cowork và Portal hiện tóm tắt: biểu mẫu nào, trang nào, mọi ô và giá trị đã điền, quy trình và bước nào. <b>Xác nhận</b> ⇒ server cấp <b>tham chiếu duyệt có chữ ký</b> gắn (lượt chạy, bước, băm tóm tắt, máy); máy chỉ nhận job L3 khi tham chiếu hợp lệ. <b>Huỷ</b> hoặc hết giờ ⇒ bước dừng với lý do có tên, không bao giờ tự gửi. Tuỳ chọn <b>"Tự duyệt các lần sau cho quy trình này"</b> tạo duyệt thường trực theo (phiên bản quy trình, người, máy), có audit; lần sau tự gửi nhưng vẫn lưu tóm tắt; người dùng hoặc admin thu hồi được trên Portal; admin tắt được theo tenant (cờ <code>devices.standing_approval_enabled</code>, DB + API có audit + panel); <b>mọi thay đổi quy trình (bước hoặc biểu mẫu) làm duyệt thường trực mất hiệu lực</b>. Pack trên máy vẫn L2 mặc định</td><td>Lane <code>mcp_onboarding</code> trên kind, host giả lập <b>áp</b> trần pack: (1) tóm tắt hiện trên Portal, Xác nhận ⇒ gửi; (2) Huỷ ⇒ không gửi, bước dừng <code>write_not_confirmed</code>; (3) duyệt thường trực ⇒ lần chạy 2 tự gửi, tóm tắt được lưu; (4) sửa biểu mẫu ⇒ hỏi lại; (5) thu hồi ⇒ hỏi lại. Test mỗi tầng đỏ khi gỡ bản sửa</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Mô hình</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">Nhân viên số</span><span class="d">vd HR</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Workflow</span><span class="d">Onboarding nhân sự mới</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Skill</span><span class="d">1 skill type · 1 việc</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Cửa (a): Tool MCP</span><span class="d">hệ thống có API · token người giao việc</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode good"><span class="t">Cửa (b): Bản ghi</span><span class="d">hệ thống chỉ có web · chạy trên máy qua extension</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đã có</span><span class="l-ok">Enabler do team làm</span></div>
+    </div>
+
+    <h3>Ví dụ HR — Onboarding nhân sự mới</h3>
+    <table>
+      <tr><th>Bước</th><th>Skill</th><th>Cửa</th><th>Enabler</th><th>Ai làm</th></tr>
+      <tr><td>1. Lấy danh sách nhân sự mới</td><td><code>fetch</code></td><td>MCP Inside (đọc, L1)</td><td><code>inside.new_hires(from,to)</code></td><td>Connector</td></tr>
+      <tr><td>2. HR lead duyệt</td><td><code>approval</code></td><td>—</td><td>có sẵn</td><td>—</td></tr>
+      <tr><td>3. Tạo tài khoản trên PPX tập đoàn</td><td><code>action</code></td><td>Bản ghi qua extension, dừng chờ người đăng nhập</td><td>Bản ghi "tạo tài khoản PPX" (họ tên, mã NV, phòng ban)</td><td>Web enabler + người HR ghi</td></tr>
+      <tr><td>4. Cập nhật trạng thái onboarding</td><td><code>action</code></td><td>MCP Inside (ghi, L3)</td><td><code>inside.onboarding_update(...)</code></td><td>Connector</td></tr>
+      <tr><td>5. Báo quản lý và nhân sự mới</td><td><code>notify</code></td><td>FPTChat</td><td>có sẵn</td><td>—</td></tr>
+    </table>
+    <p>Người HR dạy workflow này bằng chat. Platform core làm R-1…R-5 để bước 1 và 4 tự đề xuất được, R-8 để bước 3 chạy được. Mọi bước ghi (3, 4) nằm sau bước duyệt 2 (bất biến R-5: tool ghi phải có bước duyệt phía trước).</p>
+
+    <h3>Chia team</h3>
+    <table>
+      <tr><th>Nhóm</th><th>Người</th><th>Việc</th><th>Đầu ra đo được</th></tr>
+      <tr><td><b>Platform core</b></td><td>2–3</td><td>R-1…R-8 (spec này)</td><td>Dạy được workflow có MCP mà không cần seed tay</td></tr>
+      <tr><td><b>Connector / MCP</b></td><td>1 / hệ thống</td><td>MCP server trong repo <code>agentos-mcps</code> theo R-9: Inside, SSC, PPX (nếu có API)…</td><td>Tool vào catalog, đi qua các nấc mock → thật → E2E</td></tr>
+      <tr><td><b>Web enabler</b></td><td>1 kỹ sư + người nghiệp vụ</td><td>Hệ thống chỉ có web: ghi bản ghi qua Cowork, gắn tham số, chạy thử trên máy thật Mac/Windows, quản lý thư viện bản ghi</td><td>Mỗi bản ghi chạy lại được ≥3 lần với tham số khác nhau</td></tr>
+      <tr><td><b>Domain builder</b></td><td>BA + người nghiệp vụ mỗi phòng</td><td>Viết BRD và quy tắc, dạy workflow bằng chat, viết golden cho từng workflow</td><td>Số nhân viên số / workflow / skill đang chạy; % workflow chạy thử đạt</td></tr>
+      <tr><td><b>Quality / Ops</b></td><td>1</td><td>Lane E2E cho từng workflow, deploy CI, quản trị (checklist RAI cho L3+)</td><td>Lane xanh trước khi đưa lên CI</td></tr>
+    </table>
+    <p><b>Thứ tự:</b>
+    <ul>
+      <li>Tuần 1–2: Platform làm R-1…R-5 và R-9. Song song, Connector dựng MCP Inside trên mock theo R-9; Domain viết BRD cho 3–5 workflow đầu.</li>
+      <li>Tuần 3+: nhân rộng. Mỗi hệ thống mới chỉ cần 1 MCP server hoặc 1 bản ghi; mỗi workflow mới thì người nghiệp vụ tự dạy.</li>
+    </ul></p>
+
+    <h3>Thay đổi theo vùng (Platform core)</h3>
+    <table>
+      <tr><th>Vùng</th><th>File chính (đọc trước khi sửa, §13.1)</th><th>Việc</th></tr>
+      <tr><td>A. Skill ↔ MCP</td><td><code>skill_types/__init__.py</code> (<code>SKILL_TYPE_OP_FAMILY</code>), <code>ai/intake_mapper.py::_OP_KIND_TO_SKILL_TYPE</code>, <code>specs/schemas/operation_kinds.schema.json</code>, <code>ai/_skill_factory.py::op_to_skill</code>, <code>tools/binding.py</code> (<code>allowed_tools</code>, <code>check_tool_delegation</code>), <code>specs/validator.py</code>, <code>ai/spec_workflow.py</code></td><td>Thêm op <code>mcp</code> {server, tool, params}; compile ra activity <code>mcp_call</code></td></tr>
+      <tr><td>B. Hub</td><td><code>services/api/routes_mcp_servers.py</code> (mới — <code>routes_mcp.py</code> hiện có là catalog <code>ToolRegistry</code> của authoring-loop R-A1, giữ nguyên), <code>tools/mcp_schema_ddl.py</code>, <code>tools/mcp_client_hub.py</code></td><td>API đăng ký server, làm mới tool, gọi đúng giao thức MCP</td></tr>
+      <tr><td>C. Dạy việc</td><td><code>ai/chat_worker_tools.py</code>, phân tích, <code>ui-v2/components/teach/**</code></td><td>Đề xuất bước MCP từ catalog; chỗ chọn tool; nhãn đọc/ghi</td></tr>
+      <tr><td>D. Governance</td><td><code>tools/mcp_policy.py::assert_approval_ancestor</code>, các đường kích hoạt: <code>api/routes_teach.py::activate_taught_workflow</code>, <code>api/routes_teams_activate.py::activate</code>, <code>api/routes_v2_setup_build.py::v2_activate</code></td><td>Cổng duyệt khi kích hoạt (R-5)</td></tr>
+      <tr><td>E. Bản ghi cho action</td><td><code>devices/**</code>, <code>edge_dispatch.py</code>, extension <code>replay.ts</code></td><td>R-8</td></tr>
+    </table>
+    <h3>R-12 · Vị trí trong IA và quyết định tự chọn (S2-B, 2026-10-21)</h3>
+    <p><b>IA.</b> Màn <b>Kết nối hệ thống</b>, route <code>/admin/mcp-servers</code>, là một mục của khu vực <b>Quản trị hệ thống</b>. Sidebar (<code>lib/nav.ts</code>) giữ đúng MỘT mục "Quản trị hệ thống" → <code>/admin/users</code>; các màn admin đi ngang qua thanh điều hướng nội khu <code>ADMIN_SECTIONS</code> (<code>components/admin/AdminPage.tsx</code>, nguồn duy nhất của danh sách màn admin, cũng là nguồn của các liên kết quản trị ở trang Cài đặt). Mục mới thêm vào đó: nhãn "Kết nối hệ thống", <code>capability: "mcp.admin"</code> (ẩn với người thiếu quyền; vào thẳng URL vẫn render kèm cảnh báo, backend trả 403). Người dùng đi từ sidebar "Quản trị hệ thống" → thanh nội khu → "Kết nối hệ thống". Không thêm mục sidebar thứ hai (AdminPage: "không rải màn admin vào sidebar").</p>
+    <p><b>Autonomous Decisions.</b> (1) R-12 gồm thêm / sửa / tắt máy chủ ⇒ thêm <code>POST /admin/mcp/servers</code> + <code>PATCH /admin/mcp/servers/{server_key}</code> (audit <code>admin.mcp.server_create</code> / <code>server_update</code>, lý do ≥5 ký tự), logic ghi ở module mới <code>tools/mcp_server_admin.py</code> (để <code>mcp_catalog_sync.py</code> không vượt 500 dòng); máy chủ do admin tạo mang <code>source='seed'</code> (do người vận hành khai, làm mới không tắt nó) — không đổi vocab CHECK. "Tắt" = <code>enabled=false</code> (xoá mềm), <code>mcp_policy</code> đã từ chối máy chủ tắt. <code>McpServer</code> thêm <code>base_url</code>, <code>timeout_s</code> để form sửa có giá trị hiện tại. (2) Client FE ở module riêng <code>lib/mcpAdminApi.ts</code> (cùng mẫu <code>adminApi</code>/<code>guardApi</code>; <code>lib/api.ts</code> 429 dòng sẽ vượt ngân sách 500). (3) Panel nằm dưới <code>pages/admin/mcp/</code> (ranh giới file của stage), không ở <code>components/admin/</code>.</p>
+    <h3>R-9 · R-10 · Hợp đồng MCP server và skeleton agentos-mcps (S2-C, 2026-10-21)</h3>
+    <p><b>Vị trí.</b> Thuộc component Tool (hợp đồng tool đi vào catalog) và Validation (bộ kiểm tra tất định). Hợp đồng là một mục mới trong convention có sẵn <code>docs/conventions/tool-mcp-protocol.md</code>, tên "MCP server contract". Skeleton nằm ở <code>connectors/agentos-mcps-template/</code> trong repo này cho tới khi tách thành repo <code>agentos-mcps</code>. Skeleton gồm:</p>
+    <ul>
+      <li><code>sdk/agentos_mcp_sdk/</code> với ba module: <code>contract</code>, <code>server</code>, <code>upstream</code>;</li>
+      <li>bộ kiểm tra <code>conformance/mcp_conformance.py</code>;</li>
+      <li>server mẫu <code>servers/example-hr/</code>: catalog, handler, Dockerfile, đoạn values để đăng ký với gateway, test;</li>
+      <li>đoạn values cho loại (1) <code>gateway/openapi-target-example.yaml</code>;</li>
+      <li><code>CODEOWNERS</code>, <code>.gitlab-ci.yml</code> (chỉ build phần thay đổi), và README hướng dẫn thêm hệ thống X trong 8 bước.</li>
+    </ul>
+    <p>Phía platform có test <code>services/tests/test_mcp_conformance_checker.py</code>.</p>
+    <p><b>Khuôn và canonical path.</b></p>
+    <ul>
+      <li>Server mẫu theo đúng mẫu SDK của mock S1-B (<code>tools/mcp_mock/server.py</code>): lowlevel <code>Server(on_list_tools, on_call_tool)</code>, <code>streamable_http_app(stateless_http=True, json_response=True)</code>, bọc ASGI bắt buộc bearer.</li>
+      <li>File catalog dùng đúng shape fixture của mock (<code>tools/mcp_mock/fixtures/*.json</code>). Đây là nguồn duy nhất cho <code>tools/list</code>, cho việc kiểm tham số và kết quả, và cho câu trả lời <code>--mock</code>. Không dựng mock thứ hai.</li>
+      <li>Bộ kiểm tra là client độc lập, chỉ dùng stdlib và <code>jsonschema</code>. Header của nó được ghim bằng test là bằng đúng <code>mcp_wire.build_request</code>.</li>
+      <li>Nhãn và khoá mà bộ kiểm tra dự đoán được ghim bằng test là bằng đúng <code>mcp_catalog_sync.parse_gateway_tool</code> và <code>catalog_name</code>.</li>
+      <li>Descriptor chiếu ra được kiểm theo <code>tools/mcp_schema.json</code>.</li>
+    </ul>
+    <p><b>Hợp đồng ở biên.</b> Có ba biên: server ↔ gateway (MCP 2026-07-28 stateless), gateway ↔ catalog (<code>&lt;server&gt;_&lt;tool&gt;</code> → <code>mcp:&lt;server&gt;.&lt;tool&gt;</code>, annotation → read/L0 hoặc write/L3), và lỗi tool ↔ <code>mcp_wire.tool_output</code>.</p>
+    <ul>
+      <li>Lỗi tool có dạng <code>isError</code> + text, cộng thêm <code>_meta["io.agentos/error"]={code,retryable}</code>, với 10 mã ổn định.</li>
+      <li>Hub hiện chỉ đọc phần text. Mã lỗi dành cho các bước sau (ledger).</li>
+    </ul>
+    <p><b>Technology verification (G3).</b> Đã kiểm 2026-10-21 bằng Context7 <code>/modelcontextprotocol/python-sdk/v2.3.0</code> và <code>pip index versions</code>:</p>
+    <ul>
+      <li><code>mcp</code> 2.3.0 là bản mới nhất. Xử lý lỗi: <code>MCPError(INVALID_PARAMS)</code> cho tool không tồn tại, <code>CallToolResult(is_error=True, _meta=…)</code> cho lỗi tool. <code>ServerRequestContext.request</code> cho đọc header bearer.</li>
+      <li>Thư viện kèm theo: <code>starlette</code> 1.9.0, <code>httpx2</code> 2.15.1 (đi kèm SDK, dùng cho lời gọi upstream để mỗi image chỉ có một stack HTTP).</li>
+      <li>Thư viện khác: <code>jsonschema</code> 4.26.0, <code>uvicorn</code> 0.54.0, <code>prometheus-client</code> 0.26.0, <code>pytest</code> 9.1.1. <code>httpx</code> 0.28.1 không dùng.</li>
+      <li>SDK chỉ nằm trong image connector. TD-0042 vẫn mở, và <code>services/</code> không import SDK.</li>
+    </ul>
+    <p><code>unverified</code>:</p>
+    <ul>
+      <li>tên field chính xác của <code>backendAuth.oauthTokenExchange</code> (để dạng comment trong snippet; R-6);</li>
+      <li>tên target có dấu <code>-</code> trên agentgateway (S0 chỉ xác nhận cấm <code>_</code>).</li>
+    </ul>
+    <p><b>Autonomous Decisions.</b></p>
+    <ol>
+      <li><b>Hai mức kiểm.</b> Mặc định có WARN và FAIL; <code>--strict</code> coi WARN là FAIL. Server dựng từ template phải qua <code>--strict</code>. Peer mình không sở hữu (OpenAPI loại 1, mock cũ) chỉ cần không FAIL.</li>
+      <li><b>Tool không tồn tại ⇒ <code>-32602</code></b> (theo spec MCP). Mock cũ trả <code>isError</code>, nên đó là WARN.</li>
+      <li><b>Bộ kiểm tra chỉ gọi tool ghi khi có <code>--probe-writes</code></b>, và luôn dùng tham số sai lược đồ. Server phải kiểm tham số trước mọi side effect.</li>
+      <li><b>File Python đặt tên snake_case</b> vì phải import được (<code>mcp_conformance.py</code>, <code>agentos_mcp_sdk</code>). Thư mục và file khác dùng kebab-case.</li>
+      <li><b><code>pytest.ini</code> riêng cho template</b>, vì <code>addopts</code> của repo (<code>-n</code>) không áp cho repo connector.</li>
+      <li><b>Chart deploy riêng cho từng server chưa làm.</b> Skeleton chỉ có đoạn values đăng ký với gateway, như task yêu cầu.</li>
+    </ol>
+    <h3>R-13 · Xác nhận trước khi gửi biểu mẫu trên máy (B 2026-10-21, đóng OQ-R8-1)</h3>
+    <p><b>Component harness:</b> <b>Governance / HITL</b> (người quyết định lần ghi; duyệt thường trực là chính sách có phạm vi, thu hồi được, tắt được theo tenant), <b>Security</b> (tham chiếu ký Ed25519, máy tự kiểm), <b>Validation</b> (băm tóm tắt ràng buộc đúng những gì máy đã điền; lệch ⇒ từ chối có tên), <b>AgentOps</b> (mỗi lần ghi có một dòng xác nhận + audit, kể cả tự duyệt). Bất biến giữ nguyên: pack trên máy vẫn <code>max_level = 2</code> (<code>devices/policy_pack.DEFAULT_MAX_LEVEL</code>); <b>máy không bao giờ tự quyết một lần ghi</b> — L3 chỉ chạy khi có tham chiếu server ký; L4+ vẫn <code>level_exceeded</code>.</p>
+    <div class="diagram">
+      <div class="flabel">Luồng một bước gửi biểu mẫu (L3) trên máy</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">1. Server giao job</span><span class="d"><code>edge_dispatch</code>: <code>replay_web</code> L3 + <code>confirm{before_seq, summary, summary_hash, timeout_s}</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">2. Máy điền, dừng</span><span class="d">chạy các bước <code>seq &lt; before_seq</code>; kiểm giá trị đã điền = <code>summary</code>; giữ tab</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">3. <code>approval_request</code></span><span class="d"><code>decision_hash = summary_hash</code> → edge-gateway → core</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">4a. Có duyệt thường trực hợp lệ</span><span class="d">cờ tenant bật + fingerprint khớp ⇒ ký ngay (<code>mode=standing</code>), lưu tóm tắt (<code>auto_approved</code>)</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode act"><span class="t">4b. Hỏi người</span><span class="d">phiếu <code>pending</code> ⇒ Portal "Phiếu duyệt" + Cowork (hộp việc, cửa sổ quyết định của host). Xác nhận ⇒ ký (<code>manual</code>), tuỳ chọn tạo duyệt thường trực</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode bad"><span class="t">4c. Huỷ / hết giờ / lệch băm</span><span class="d"><code>rejected</code> / <code>expired</code> ⇒ không có tham chiếu</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">5. <code>approval_result</code></span><span class="d">gateway đẩy kết quả (+ <code>approval_ref</code>) xuống máy</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">6. Máy tự kiểm tham chiếu</span><span class="d">chữ ký khoá đã ghim · job/run/step/máy · level · băm · hạn ⇒ bấm gửi + đọc kết quả</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode bad"><span class="t">6'. Không hợp lệ / bị huỷ</span><span class="d">huỷ phiên, báo <code>degraded</code> với lý do có tên; bước dừng, không gửi</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Server</span><span class="l-ok">Cho phép</span><span class="l-err">Dừng có tên</span></div>
+    </div>
+
+    <p><b>Tham chiếu duyệt — dùng lại primitive ký sẵn có, không thêm mật mã mới.</b> Ký bằng đúng khoá Edge đang ký policy pack (<code>services/runtime/devices/credentials.sign_bytes</code>, <code>config.signing_kid()</code>), dạng chuẩn hoá giống hệt pack (<code>policy_pack.canonical_json</code> ⇄ host <code>policy.rs::canonical_json</code>, đã có test chéo ngôn ngữ), máy kiểm bằng khoá server đã ghim lúc đăng ký (<code>DeviceLink.server_signing_key</code>, cùng chỗ kiểm pack). Băm tóm tắt theo đúng mẫu <code>decision_hash</code> / <code>plan_hash</code>: SHA-256 hex của <code>canonical_json(summary)</code>. Hợp đồng: <code>contracts/schemas/edge-frame.schema.json#/$defs/EdgeWriteApprovalRef</code> (+ <code>EdgeFrameApprovalResult.approval_ref</code>), <code>edge-job.schema.json#/$defs/EdgeJobWriteConfirm</code> + <code>EdgeJobFormSummary</code>.</p>
+<pre>{ "v": 1, "approval_id": "dwc_…", "tenant_id": "…", "job_id": "ej_…", "run_id": "…", "step_id": "…",
+  "device_id": "dev_…", "level": 3, "summary_hash": "&lt;sha256 hex&gt;", "mode": "manual" | "standing",
+  "standing_id": null | "dsa_…", "issued_at": "…Z", "expires_at": "…Z",
+  "signature": { "alg": "Ed25519", "kid": "…", "sig": "&lt;base64url over canonical_json(ref − signature)&gt;" } }</pre>
+
+    <p><b>Điểm gửi (commit point) — AD-R13-1, không suy từ thứ tự bước, fail-closed.</b> (1) Bản ghi Cowork <b>đánh dấu tường minh</b> bước gửi: <code>submits: true</code> (thuộc tính mới của <code>RECORDED_STEP_SCHEMA</code>) trên cú bấm vào control loại submit (<code>&lt;button&gt;</code> mặc định/<code>type=submit</code>, <code>input type=submit|image</code> trong form) và trên cú bấm nút mặc định mà một phím Enter trong ô của form kích hoạt (HTML implicit submission — ghi đúng cú bấm đó nên lúc chạy lại làm đúng việc trang đã làm). <code>before_seq</code> = bước đánh dấu ĐẦU TIÊN <i>(B 2026-10-21 / TD-0675: nay là bước SỚM NHẤT giữa dấu và bước đổi trạng thái — xem "Điểm gửi sớm nhất" dưới)</i>. (2) Không có dấu (bản ghi cũ, bản ghi phía server): dừng trước bước ĐẦU TIÊN có thể đổi trạng thái (<code>click</code>, <code>navigate</code>, <code>download</code>, <code>new_page</code>, <code>close_page</code>) <b>sau khi bắt đầu điền</b> (sau <code>input</code>/<code>select</code> đầu tiên) — một bước sau nút gửi không bao giờ chạy khi chưa xác nhận; biểu mẫu nhiều trang hỏi ở nút "Tiếp" đầu tiên. Không tìm được ⇒ <code>recording_invalid</code> ngay lúc giao việc. Máy dừng đúng một lần, trước <code>before_seq</code>. Tóm tắt do server dựng từ chính các bước đã thay tham số (một thuật toán, một chỗ: <code>devices/write_approvals.py</code>): nhãn ô = <code>description_user</code> → <code>description_auto</code> → selector <code>aria-label</code>/<code>role-name</code>/<code>text</code> → "Ô &lt;seq&gt;"; ô <code>sensitive</code> ⇒ <code>value=null</code>. Máy chỉ so: băm khớp, giá trị đã điền khớp từng <code>seq</code>.</p>
+
+    <p><b>Dữ liệu (migration idempotent, soft-delete, TIMESTAMPTZ).</b> Hai bảng thuộc miền <code>devices</code> (cùng chủ với <code>edge_*</code>, gateway không có DB):</p>
+    <table>
+      <tr><th>Bảng</th><th>Cột chính</th><th>Ghi chú</th></tr>
+      <tr><td><code>edge_write_confirmations</code></td><td><code>confirmation_id</code> (<code>dwc_</code>), <code>tenant_id</code>, <code>job_id</code>, <code>run_id</code>, <code>step_id</code>, <code>device_id</code>, <code>user_sub</code>, <code>workflow_id</code>, <code>workflow_fingerprint</code>, <code>level</code>, <code>summary</code> JSONB, <code>summary_hash</code>, <code>mode</code>, <code>standing_id</code>, <code>status</code> (<code>pending|confirmed|cancelled|expired|auto_approved|refused</code>), <code>decided_by/at</code>, <code>reason</code>, <code>approval_ref</code> JSONB, <code>expires_at</code>, <code>result_delivered_at</code>, <code>created_at</code></td><td>Một dòng cho MỖI lần ghi (cả tự duyệt) ⇒ tóm tắt luôn được lưu. Một <code>pending</code> / job (unique partial index). Không xoá</td></tr>
+      <tr><td><code>edge_standing_approvals</code></td><td><code>standing_id</code> (<code>dsa_</code>), <code>tenant_id</code>, <code>workflow_id</code>, <code>step_id</code>, <code>user_sub</code>, <code>device_id</code>, <code>workflow_fingerprint</code>, <code>status</code> (<code>active|revoked|invalidated</code>), <code>created_from</code>, <code>created_by/at</code>, <code>ended_by/at</code>, <code>end_reason</code>, <code>last_used_at</code></td><td>Một <code>active</code> / (tenant, workflow, step, user, máy). Thu hồi/mất hiệu lực = đổi <code>status</code>, giữ dòng</td></tr>
+    </table>
+    <p><b>Fingerprint quy trình</b> = SHA-256 của <code>canonical_json</code>{<code>workflow_versions.definition_hash</code> (hoặc id phiên bản), <code>step_id</code>, <code>recording_id</code>, băm <code>recorded_steps</code> + <code>dynamic_param_config</code> của bản ghi}. Tính ở core lúc nhận <code>approval_request</code>. Khác fingerprint đang lưu ⇒ duyệt thường trực chuyển <code>invalidated</code> (audit <code>edge.write.standing_invalidated</code>) và hỏi lại — phủ cả "sửa bước" (phiên bản mới) lẫn "sửa biểu mẫu" (ghi lại bản ghi, vốn không cần publish lại).</p>
+    <p><b>Phân loại đọc/ghi (B 2026-10-21, TD-0674).</b> Cột <code>skill_recordings.effect</code> (<code>read</code> | <code>write</code> | NULL; NULL = chưa phân loại ⇒ ghi ở MỌI chỗ). Recorder Cowork phân loại lúc ghi (một thuật toán, <code>record-report.ts::classifyRecording</code>, chỉ xét các bước máy chạy lại — sau dấu đăng nhập): <code>read</code> chỉ khi có bước <code>download</code>, không có <code>read_text</code>, KHÔNG điền ô nào (<code>input</code>/<code>select</code>) và không bước nào có dấu <code>submits</code>; còn lại <code>write</code> (ô lọc/tìm + "Xem"/"Tìm", hay ô + nút "Lưu" <code>type=button</code> + tải biên nhận ⇒ mơ hồ ⇒ ghi; người dạy đổi lookup thật sang "Chỉ đọc"). <code>POST /devices/recordings</code> nhận <code>effect</code>; <code>PUT /{skill_id}/recordings/{id}</code> thay bước ⇒ thay luôn phân loại (giá trị gửi kèm, không có ⇒ NULL); form nghiệp vụ Dạy việc đổi qua <code>PUT /devices/recordings/{id}/effect</code> (<code>recording.manage</code>, audit <code>recording.effect_changed</code>; đặt <code>read</code> cho bản ghi đã khoá ⇒ 409, đặt <code>write</code> luôn được). <code>edge_dispatch</code>: bản ghi ghi ⇒ <code>level ≥ 3</code> + <code>payload.confirm</code>; bản ghi đọc ⇒ không <code>confirm</code>, level theo bước. Fingerprint thêm <code>effect</code> ⇒ đổi phân loại thì hỏi lại.</p>
+    <p><b>Điểm gửi sớm nhất (B 2026-10-21, TD-0675 — thay luật "dấu thắng" của AD-R13-1).</b> Trên các bước máy chạy lại: bước đổi trạng thái = có dấu <code>submits</code>, hoặc <code>click</code>/<code>navigate</code>/<code>download</code>/<code>new_page</code>/<code>close_page</code>, hoặc <code>input</code>/<code>select</code> có <code>navigates=true</code> (recorder gắn khi khung chính tải tài liệu mới — kể cả CÙNG địa chỉ, postback ASP.NET — trước bước kế) hay bước kế là <code>navigate</code>. Có ô nhập ⇒ <code>before_seq</code> = bước đổi trạng thái ĐẦU TIÊN từ ô nhập đầu tiên (chính ô đó nếu nó gây postback); dấu đứng TRƯỚC ô nhập đầu tiên không tính (Pass 2 #1). Không có ô nhập (bấm "Duyệt", bản ghi tải về cũ nay coi là ghi) ⇒ bước đổi trạng thái đầu tiên sau chuỗi <code>navigate</code> mở trang. Không có ⇒ <code>recording_invalid</code>. Code: <code>devices/write_commit_point.py</code>.</p>
+    <p><b>Duyệt thường trực và quyền người tạo (B 2026-10-21, TD-0676).</b> Duyệt thường trực <b>không</b> gắn với giá trị đã điền — giá trị khác nhau mỗi lần chạy là chính mục đích của "tự duyệt các lần sau"; mỗi lần vẫn lưu tóm tắt (<code>edge_write_confirmations.summary</code>, <code>auto_approved</code>) để audit. <code>edge_standing_approvals.created_by_roles</code> (JSONB) lưu vai trò của người tạo từ token đã kiểm lúc bấm Xác nhận; mỗi lần dùng, core chạy lại bộ đánh giá DUY NHẤT <code>authz_evaluator.authorize(…, "devices.link")</code> với ma trận quyền hiện hành; không còn quyền, vai trò NULL hoặc lỗi ⇒ <code>invalidated</code> (<code>end_reason=permission_lost</code>, audit <code>edge.write.standing_invalidated</code>) và hỏi người. Đổi quy trình/biểu mẫu vẫn ⇒ <code>workflow_changed</code> như cũ.</p>
+
+    <p><b>Ranh giới và hợp đồng.</b></p>
+    <table>
+      <tr><th>Biên</th><th>Hợp đồng</th><th>Ghi chú</th></tr>
+      <tr><td>core → máy (job)</td><td><code>edge-job.schema.json</code> <code>payload.confirm</code></td><td><code>edge_dispatch</code> + <code>replay_payload.replay_web_material</code> thêm khối khi bước là gửi biểu mẫu (<code>expect=result</code>)</td></tr>
+      <tr><td>máy ⇄ gateway</td><td><code>edge-frame.schema.json</code> <code>approval_request</code> (có sẵn) / <code>approval_result.approval_ref</code> (mới)</td><td>Gateway thôi trả <code>rejected</code> cứng cho mọi yêu cầu (TD-0480 phần L3 ghi): chuyển cho core; kết quả quyết định sau được đẩy ở nhịp outbox</td></tr>
+      <tr><td>gateway → core (nội bộ)</td><td><code>POST /internal/edge/devices/{id}/approvals</code> (trả <code>approved|rejected|pending</code> + ref) · <code>POST /internal/edge/devices/{id}/approval-results</code> (lấy MỘT kết quả đã quyết, chưa giao, kèm <code>seq</code>)</td><td>Cùng cổng <code>verify_edge_token</code>, cùng mẫu <code>lease</code></td></tr>
+      <tr><td>Portal / Cowork → core</td><td>OpenAPI <code>GET /devices/write-confirmations</code>, <code>POST …/{id}/decide</code>, <code>GET /devices/standing-approvals</code>, <code>POST …/{id}/revoke</code>; cờ <code>devices.standing_approval_enabled</code> qua <code>/admin/tenant-flags</code> có sẵn</td><td>Quyết định do <b>chủ máy</b> (sự đồng ý cho một lần ghi trên máy/phiên của chính họ — khác phiếu duyệt quy trình vốn cấm người khởi tạo tự duyệt). <code>devices.manage</code> xem/thu hồi toàn tenant</td></tr>
+      <tr><td>host ⇄ extension</td><td><code>replay.start</code> + <code>stop_before_seq</code> ⇒ <code>replay.done{status:"paused", filled}</code> (giữ phiên) · <code>replay.resume</code> · <code>replay.cancel</code></td><td>Cùng mẫu request/response của bridge; không thêm loại khung</td></tr>
+    </table>
+    <p><b>Lý do dừng có tên</b> (job <code>degraded</code>, thêm vào <code>HOST_HARD_DENIALS</code> ⇒ bước dừng ngay, không thử lại): <code>write_not_confirmed</code> (Huỷ), <code>write_confirm_timeout</code> (hết <code>timeout_s</code>), <code>write_ref_invalid</code> (tham chiếu sai chữ ký/ràng buộc/hết hạn), <code>write_confirm_mismatch</code> (giá trị máy điền ≠ tóm tắt, hoặc băm sai).</p>
+    <p><b>IA.</b> Không thêm mục nav. Portal: trang <b>Phiếu duyệt</b> (<code>/approvals</code>, mọi người đăng nhập) có thêm khu "Xác nhận gửi biểu mẫu trên máy" — đây là thông báo trên Portal; trang <b>Thiết bị</b> (<code>/devices</code>, <code>devices.link</code>) có khu "Tự duyệt gửi biểu mẫu" (danh sách + Thu hồi; <code>devices.manage</code> thấy cả tenant); admin bật/tắt ở <b>Quản trị hệ thống → Cờ tính năng</b> (panel <code>TenantFlagsPanel</code> có sẵn). Cowork: thẻ trong <b>Hộp việc</b> (<code>InboxPanel</code>) + thông báo hệ điều hành; quyết định trên máy tính để bàn đi qua cửa sổ quyết định do host sở hữu (B-P0-5, cùng cơ chế phiếu duyệt).</p>
+    <p><b>Technology verification (G3).</b> Không thêm thư viện. Dùng lại: Python <code>cryptography</code> (Ed25519, đã có trong <code>devices/credentials.py</code>), Rust <code>ed25519-dalek</code> + <code>sha2</code> (đã có trong <code>apps/cowork/src-tauri</code>), sinh client bằng toolchain <code>scripts/contracts</code> sẵn có (<code>make contracts-gen</code> chạy sạch 2026-10-21).</p>
+    <p><b>Autonomous Decisions.</b> (1) <b>Bảng riêng, không dùng <code>approvals</code>/<code>human_tasks</code></b>: <code>approvals</code> là rào duyệt quy trình (cấm người khởi tạo tự duyệt, người duyệt được giao, tín hiệu Temporal) — ngược nghĩa với "chủ máy đồng ý"; <code>human_tasks</code> không có người nhận và cần <code>tasks.manage</code>. (2) Duyệt thường trực theo <b>(quy trình, bước, người, máy)</b>: một quy trình có thể có nhiều bước ghi; duyệt từng bước là cách hiểu an toàn của "cho quy trình này". (3) <code>timeout_s</code> = 600 giây, hằng số có tài liệu trong <code>write_approvals.py</code> (không phải cấu hình mới); tham chiếu sống 10 phút. (4) Tóm tắt do server dựng, máy chỉ đối chiếu (một thuật toán, không chép sang Rust). (5) Hỏi duyệt <code>Ask</code> chung cho xoá/gửi ra ngoài (TD-0480) vẫn ngoài phạm vi: chỉ đường L3 có <code>confirm</code> được chuyển tới core; mọi <code>approval_request</code> khác vẫn bị từ chối (fail-closed) như cũ. (6) Thu hồi cần lý do ≥5 ký tự (cùng quy ước admin MCP).</p>
+    <p><b>Autonomous Decisions (B 2026-10-21, TD-0674/0675/0676).</b> (7) Phân loại ở mức <b>bản ghi</b> (B: "bản ghi cũ không phân loại = ghi"); bước dùng bản ghi kế thừa. (8) Dấu <code>submits</code> đứng trước ô nhập đầu tiên vẫn không phải điểm gửi (giữ sửa Pass 2 #1; "sớm nhất" tính sau khi bắt đầu điền, đúng lời B). (9) Hỏi sớm ⇒ tóm tắt chỉ gồm các ô máy đã điền trước điểm dừng (máy chỉ kiểm được các ô đó); phần sau chạy theo sự đồng ý đó — phương án "dừng nhiều lần" không được chọn. (10) Bản ghi đọc có <code>expect=result</code> cũng không dừng (B: "đọc không bao giờ dừng"); cổng kích hoạt R-5 vẫn coi hình dạng gửi biểu mẫu là ghi (chặt hơn, không đổi). (11) Quyền người tạo kiểm bằng ảnh chụp vai trò lúc tạo + ma trận quyền HIỆN HÀNH (cùng mẫu <code>owner_role</code> của lịch chạy); việc Keycloak gỡ vai trò/khoá tài khoản sau đó chưa thấy được ở đường này — ghi nợ TD-0689. (12) <code>handle_request</code> bắt buộc nhận <code>creator_permitted</code> (không có mặc định ⇒ không thể vô tình cho qua); duyệt thường trực mất quyền bị vô hiệu kể cả khi cờ tenant đang tắt. (13) Fingerprint băm <code>effect</code> nguyên giá trị (NULL ≠ <code>write</code>) ⇒ mọi lần phân loại lại đều hỏi lại. (14) Sửa bước bản ghi (PUT) xoá phân loại về NULL (= ghi) nếu không gửi kèm; bản fork copy-on-write không thừa kế phân loại của bản cha. (15) Luật phân loại recorder siết hơn hợp đồng ban đầu (review Pass 3): bản ghi có điền ô là mơ hồ ⇒ ghi.</p>
+
+    <h3>Technology verification</h3>
+    <p>Đã kiểm 2026-10-21 (S0, chi tiết + URL nguồn: <code>docs/_handoff/mcp-enablement-s0-spike.md</code>). <b>agentgateway v1.6.0</b> (2026-10-02): image <code>cr.agentgateway.dev/agentgateway:v1.6.0</code> (amd64+arm64), chart <code>oci://cr.agentgateway.dev/charts/agentgateway-standalone</code> v1.6.0 (config render vào ConfigMap) — đã <code>helm show chart</code> + <code>docker manifest inspect</code>; không cần kgateway. Gom nhiều server vào một endpoint, tên tool <code>&lt;target&gt;_&lt;tool&gt;</code> (<code>prefixMode</code>). OpenAPI→MCP có, nhưng chỉ <b>OpenAPI 3.0.x</b> (crate <code>openapiv3 2.2</code>), bắt buộc <code>operationId</code>, một <code>servers</code>, body JSON, không cookie, <b>không sinh annotation</b> ⇒ nhãn đọc/ghi do admin gán (R-2). Xác thực: <code>jwtAuth</code> <code>mode: strict</code> (mặc định là optional) với issuer/JWKS Keycloak (<code>…/protocol/openid-connect/certs</code>). BYOT: <code>backendAuth.passthrough</code> theo target (gửi lại JWT đã kiểm); có token exchange RFC 8693 với Keycloak; credential tĩnh <code>backendAuth.key</code> theo target. RBAC per tool: <code>mcpAuthorization</code> CEL trên <code>mcp.tool.name/target</code> + <code>jwt.*</code>, lọc luôn <code>tools/list</code>. Có rate limit local/remote, metric <code>:15020/metrics</code>, OTLP trace. Giao thức MCP hiện hành <b>2026-07-28</b> (stateless: bỏ <code>initialize</code> và <code>Mcp-Session-Id</code>; header <code>MCP-Protocol-Version</code>, <code>Mcp-Method</code>, <code>Mcp-Name</code>; phản hồi JSON hoặc SSE); gateway hỗ trợ và tự dịch xuống bản cũ. Annotation <code>readOnlyHint</code>/<code>destructiveHint</code>/<code>idempotentHint</code> có từ 2025-03-26, client phải coi là không tin cậy. <b>SDK <code>mcp</code> 2.3.0</b> (2026-10-02): <code>pip install --dry-run</code> với <code>services/requirements.txt</code> ⇒ ResolutionImpossible do pin <code>sse-starlette&lt;3.0</code> của mình; SDK còn kéo thêm <code>httpx2</code> (client HTTP thứ hai) ⇒ <b>quyết định: không đưa SDK vào <code>services/</code></b> (TD-0042 vẫn mở), dùng client streamable-HTTP JSON-RPC tối giản trong <code>mcp_client_hub</code> đi qua <code>tools/http_gateway.py</code>, nói 2026-07-28; gateway báo không hỗ trợ phiên bản ⇒ lỗi tường minh (fail-loud), <b>không</b> fallback về handshake (Autonomous Decision, review Pass 2 — <code>mcp_wire.PROTOCOL_VERSION</code>). <code>unverified</code>: JWKS refresh interval, runtime starlette 0.38 + sse-starlette 3.0.3, đường claim role trong token, hot-reload ConfigMap, Inside/SSC có nhận token passthrough/exchange không (R-6).</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>R-9 hợp đồng MCP server + bộ kiểm tra trên mock</td><td>M</td><td>—</td><td>✅ 2026-10-21 — checker 36 test; qua cổng kind: example-hr 20 PASS/0 FAIL, inside 0 FAIL</td></tr>
+    <tr><td>T-2</td><td>R-1 skill ↔ MCP (vùng A) + dựng lại workflow nghỉ phép</td><td>M</td><td>—</td><td>✅ 2026-10-21 — Golden 2 49/49 qua agentgateway (H100)</td></tr>
+    <tr><td>T-3</td><td>R-2 + R-3 hub: đăng ký, làm mới tool, giao thức MCP</td><td>M</td><td>—</td><td>✅ 2026-10-21 — lane mcp_admin 6/6 (làm mới danh mục qua cổng)</td></tr>
+    <tr><td>T-4</td><td>R-4 Dạy việc đề xuất bước MCP</td><td>M</td><td>T-2, T-3</td><td>✅ 2026-10-21 — lane mcp_onboarding T-1…T-4</td></tr>
+    <tr><td>T-5</td><td>R-5 cổng duyệt khi kích hoạt</td><td>M</td><td>T-2</td><td>✅ 2026-10-21 — N-1 422 ERR_MCP_APPROVAL_REQUIRED; duyệt chặn bước ghi được build có guard</td></tr>
+    <tr><td>T-6</td><td>R-6 BYOT với SSO công ty (cùng bên Inside)</td><td>M + B</td><td>OQ-1</td><td>⬜</td></tr>
+    <tr><td>T-7</td><td>R-7 chat gọi tool · R-8 bản ghi cho action</td><td>M</td><td>T-2</td><td>✅ kind (R-7 intent_chat gate PASS; R-8 bản ghi gửi biểu mẫu chạy trên host giả lập) · máy thật: R-13 (T-10…T-15), lane trình duyệt thật TD-0651</td></tr>
+    <tr><td>T-9</td><td>R-11 agentgateway (chart kind + CI) · R-12 UI "Kết nối hệ thống" · R-10 skeleton <code>agentos-mcps</code></td><td>M + DevOps</td><td>T-3</td><td>✅ kind (chart gateway, UI admin, skeleton + conformance) · CI chờ DevOps (runbook)</td></tr>
+    <tr><td>T-8</td><td>E2E: dạy "Onboarding nhân sự mới" bằng chat trên mock ⇒ chạy ⇒ golden</td><td>M</td><td>T-1…T-7</td><td>🟡 28/29 — G-1 notify_0 là noop có sẵn trên ci (TD-0662)</td></tr>
+    <tr><td>T-10</td><td>R-13 spec + hợp đồng (<code>edge-frame</code> <code>approval_ref</code>, <code>edge-job</code> <code>confirm</code>, OpenAPI <code>/devices/write-confirmations*</code>, <code>/devices/standing-approvals*</code>)</td><td>M</td><td>OQ-R8-1</td><td>✅ 2026-10-21 — contracts-gen sạch; fixture chéo ngôn ngữ <code>write_approval_ref.json</code> (Python ký ⇄ Rust kiểm)</td></tr>
+    <tr><td>T-11</td><td>R-13 core: migration 2 bảng, <code>devices/write_approvals.py</code> (tóm tắt, điểm gửi, fingerprint, ký, thường trực), <code>edge_dispatch</code> khối <code>confirm</code>, route nội bộ cho gateway, route Portal, cờ tenant, audit</td><td>M</td><td>T-10</td><td>✅ 2026-10-21 — pytest PG 451 pass (30 module device/edge/flags); đỏ khi gỡ từng luật</td></tr>
+    <tr><td>T-12</td><td>R-13 edge-gateway: chuyển <code>approval_request</code> cho core, đẩy <code>approval_result</code> + ref</td><td>M</td><td>T-10</td><td>✅ 2026-10-21 — cargo 88 pass, clippy/fmt sạch</td></tr>
+    <tr><td>T-13</td><td>R-13 máy: host áp trần + kiểm tham chiếu, dừng/tiếp/huỷ; extension dừng trước bước gửi; Cowork hộp việc + cửa sổ quyết định</td><td>M</td><td>T-10</td><td>✅ 2026-10-21 — host cargo 359 · extension 181 · Cowork UI 130; review Pass 1 vá P1 phiên dừng theo job</td></tr>
+    <tr><td>T-14</td><td>R-13 Portal: Phiếu duyệt (xác nhận), Thiết bị (tự duyệt + thu hồi), nhãn cờ tenant; hướng dẫn VN/EN</td><td>M</td><td>T-10</td><td>✅ 2026-10-21 — ui-v2 check:fe + 683 pass; hướng dẫn VN/EN</td></tr>
+    <tr><td>T-15</td><td>R-13 E2E kind: lane <code>mcp_onboarding</code> (host giả lập áp trần pack) — xác nhận, huỷ, tự duyệt, sửa ⇒ hỏi lại, thu hồi</td><td>M</td><td>T-11…T-14</td><td>✅ kind 2026-10-21 — AD-R13-1 (điểm gửi tường minh, TD-0664 Done) chạy lại <code>mcp_onboarding</code> 49/50 với bước gửi được đánh dấu; trước đó <code>mcp_onboarding</code> 49/50 (C-1 xác nhận trên trình duyệt, X-1 huỷ, S-1/S-2 tự duyệt, I-1 sửa biểu mẫu ⇒ hỏi lại, V-1 thu hồi; đỏ duy nhất G-1 <code>notify_0</code> có sẵn TD-0662), <code>mcp_admin</code> 6/6, <code>device_recon</code> 25/25, <code>device2</code> 60/60, <code>device1</code> 48/48 (chạy riêng sau khi dọn lượt chạy sót, TD-0663; trong lượt chạy chung 29/35 do job cũ)</td></tr>
+    <tr><td>T-16</td><td>B 2026-10-21 — TD-0674 phân loại đọc/ghi (core + recorder Cowork + form Dạy việc), TD-0675 điểm gửi sớm nhất (+ cờ <code>navigates</code>), TD-0676 duyệt thường trực mất hiệu lực khi người tạo mất <code>devices.link</code></td><td>M</td><td>T-11…T-15</td><td>✅ 2026-10-21 — xem <code>docs/_handoff/mcp-enablement-review.md</code> "B decisions TD-0674…0676" (số test, đỏ khi gỡ, lane kind)</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>Golden 2 vẫn 50/50 sau R-1 và R-3.</li>
+    <li>Lane E2E mới <code>mcp_onboarding</code> qua ingress: dạy bằng chat ⇒ có bước MCP đọc/ghi và bước duyệt ⇒ kích hoạt ⇒ chạy trên mock ⇒ báo cáo.</li>
+    <li>Thiếu bước duyệt trước tool ghi ⇒ kích hoạt bị chặn (test đỏ khi gỡ bản sửa).</li>
+    <li>R-6: một cuộc gọi đọc tới Inside thật trên CI bằng token người dùng thật.</li>
+    <li>R-13: lane <code>mcp_onboarding</code> với host giả lập áp trần pack L2 — job L3 không tham chiếu bị từ chối; Xác nhận ⇒ gửi; Huỷ ⇒ không gửi (<code>write_not_confirmed</code>); tự duyệt ⇒ lần 2 tự gửi và có dòng <code>auto_approved</code> kèm tóm tắt; sửa biểu mẫu ⇒ hỏi lại; thu hồi ⇒ hỏi lại.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Inside chấp nhận token nào, và danh sách endpoint Inside/SSC? (trùng v3-digital-workforce OQ-36/OQ-41)</td><td><b>B chốt:</b> làm spec <code>v3-sso-login</code> trước, sau đó mới chốt</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-2</td><td>MCP gateway: hub nội bộ hay agentgateway ngay?</td><td><b>B chốt: agentgateway ngay</b>, làm đúng từ đầu, không làm hub mỏng ⇒ ADR-0061 Accepted</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-3</td><td>PPX có API không?</td><td><b>B chốt: không</b>, đi bản ghi qua extension</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-4</td><td>Cấu trúc repo cho 40–50 hệ thống?</td><td><b>B chốt: OK</b> (theo R-10)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-5</td><td>Cho <code>action</code> có op-family (op-kind <code>tool_call</code>, dùng chung với R-8) — đổi invariant op-family, cần ADR</td><td><b>B chốt: OK</b> (<code>action</code> có op-kind <code>tool_call</code>, kèm ADR)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-6</td><td>Mức delegation tool đọc: L0 theo <code>fetch</code>, còn quyền đọc thật do gateway và <code>allowed_tools</code> giữ?</td><td><b>B chốt: OK</b> (tool đọc L0)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-R8-1</td><td>Bước ghi bằng bản ghi (R-8) chạy ở L3, nhưng policy pack trên máy chặn ở <b>L2</b> (<code>devices/policy_pack.DEFAULT_MAX_LEVEL</code>) ⇒ máy Cowork thật từ chối <code>level_exceeded</code>. Chọn: (a) nâng trần lên L3 theo tenant/máy qua cài đặt admin, hay (b) job mang tham chiếu duyệt do server ký để máy nhận job L3 đã duyệt?</td><td><b>B chốt (b), mở rộng:</b> mặc định dừng trước nút gửi chờ người xác nhận ⇒ server ký tham chiếu gắn (run, bước, băm tóm tắt, máy); tuỳ chọn duyệt thường trực có audit, thu hồi được, admin tắt theo tenant, đổi quy trình ⇒ mất hiệu lực; pack giữ L2. ⇒ R-13</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-R8-2</td><td>Bảng ví dụ Onboarding đặt bước PPX trước bước HR lead duyệt, trái bất biến R-5 (duyệt trước mọi bước ghi)</td><td><b>Chốt theo R-5:</b> duyệt trước, rồi PPX, rồi <code>onboarding_update</code>, rồi báo; bảng §Design đã sửa</td><td>2026-10-21</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/specs/v3-digital-workforce.html</code> (T-16, T-19, OQ-41) · <code>docs/specs/v3-teach-byot.html</code> · <code>docs/specs/authoring-loop-tool-binding-and-type-approval.html</code></li>
+    <li><code>docs/roadmap/decisions/0061-mcp-integration-gateway-company-systems.md</code> · <code>services/runtime/workforce_seed/packs/hr-leave-request.json</code> · <code>tools/mcp_mock/server.py</code></li>
+    <li>rules §0, §3, §4.5, §11 (L3+ duyệt), §13</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-21 (architecture conformance)</h3>
+    <p>Reviewer: senior architect (read-only, so với code <code>origin/ci e396bc6</code>). Verdict: <b>drift</b>. Hướng đúng, nhưng R-1 và R-4 xung đột với invariant op-family và mở một đường catalog thứ hai.</p>
+    <p><b>Đã sửa trong spec (chỉ path/symbol):</b></p>
+    <ul>
+      <li>Bỏ <code>&lt;h1&gt;</code> thừa còn sót từ spec Cowork.</li>
+      <li>Vùng A: thêm các file thực sự sở hữu op→skill_type: <code>SKILL_TYPE_OP_FAMILY</code>, <code>intake_mapper._OP_KIND_TO_SKILL_TYPE</code>, <code>operation_kinds.schema.json</code> và <code>tools/binding.py</code>.</li>
+      <li>Vùng B: <code>routes_mcp*.py</code> trùng tên với <code>routes_mcp.py</code>, vốn là catalog <code>ToolRegistry</code> (<code>POST /mcp</code> và <code>GET /tools</code>, authoring-loop R-A1). Đã đổi thành <code>routes_mcp_servers.py</code> (mới).</li>
+      <li>Vùng D: <code>mcp_policy.py</code> ⇒ <code>tools/mcp_policy.py::assert_approval_ancestor</code>, kèm 3 đường kích hoạt hiện có.</li>
+      <li>R-9: <code>docs/conventions/mcp-server-contract.md</code> mới sẽ chạy song song với convention canonical <code>tool-mcp-protocol.md</code> (§13.1.7). Đã đổi thành mở rộng file có sẵn.</li>
+    </ul>
+    <p><b>Đề xuất (chưa sửa, cần B):</b></p>
+    <ul>
+      <li>[P1] R-1: một op <code>mcp</code> map sang <em>hoặc</em> <code>fetch</code> <em>hoặc</em> <code>action</code> phá vỡ invariant I-op. <code>SKILL_TYPE_OP_FAMILY</code> là ánh xạ 1:1 nghịch với <code>_OP_KIND_TO_SKILL_TYPE</code>, được ghim bởi <code>test_op_family.py</code>, và <code>skill_type_for_op</code> chỉ trả một kết quả. Ngoài ra <code>action</code> hiện cố ý có op-family rỗng. Đề xuất: (a) đọc ⇒ <code>fetch</code> với <code>params.source="mcp"</code> (mở rộng <code>params_fetch.source</code>, cùng chỗ với <code>api</code>/<code>recording</code>); (b) ghi ⇒ một op-kind mới thuộc family của <code>action</code> (dùng chung với R-8 recording-submit). Phương án (b) đổi invariant nên B phải duyệt.</li>
+      <li>[P1] Delegation: <code>fetch</code> = L0, nhưng ví dụ <code>inside.new_hires</code> là L1 ⇒ <code>tools/binding.check_tool_delegation</code> sẽ từ chối. Có hai cách: đặt tool đọc ở L0, hoặc chốt override có lý do.</li>
+      <li>[P1] R-2 và R-4: hiện có hai catalog, <code>ToolRegistry</code>/<code>tool_catalog()</code> (authoring-loop R-A1–A4, <code>allowed_tools</code>, ToolPicker) và bảng <code>server_tools</code> của hub. Tool upstream phải chiếu vào đúng MỘT catalog mà Dạy việc ground và runtime enforce. Không dựng catalog thứ ba.</li>
+      <li>[P2] R-5 tái dùng <code>assert_approval_ancestor</code> (docstring đã chừa chỗ cho "future activate hook"). Hàm cần một resolver level dùng chung giữa loader và activate, không chép lại.</li>
+      <li>[P2] R-6 trùng <code>v3-digital-workforce</code> OQ-36/OQ-41. Credential đi qua <code>tools/mcp_user_token.py</code> + <code>session_vault.py</code> (đã có), nên tham chiếu thay vì định nghĩa lại. "Token exchange" cần đối chiếu ADR-0061 (broker vào Keycloak).</li>
+      <li>[P2] C/Dạy việc: chỗ chọn tool phải ghi vào <code>teachReducer</code> (§3.4), là field nghiệp vụ, không phải op-chain editor (ADR no-opchain-surface).</li>
+      <li>[P3] Map harness thiếu Validation (schema hai chiều, allow-list tất định ở R-4), Observability (metric hub) và Orchestration (compile sang activity <code>mcp_call</code>).</li>
+      <li>Đã kiểm, đúng: hub đi <code>tools/http_gateway.fetch</code> (<code>mcp_client_hub.py:265-267</code>); <code>action</code> chỉ có <code>http_fetch</code> (<code>skill_types/__init__.py:490-507</code>); các trích dẫn file:dòng khác ở §Context đều khớp.</li>
+    </ul>
+    <h3>Pass 1 — 2026-10-21 (R-13 senior review)</h3>
+    <p>Reviewer: senior architect, toàn bộ diff R-13 (hợp đồng, core, edge-gateway, host, extension, Cowork UI, Portal, lane). Kết quả: 2 P1 + 2 P2 + 2 P3 đã vá kèm test đỏ khi gỡ; còn 0 P0/P1; P2/P3 không vá ghi sổ TD-0664…0673.</p>
+    <ul>
+      <li>[P1 bảo mật] Lỗi: <code>replay.resume</code>/<code>replay.cancel</code> của extension không kiểm <code>job_id</code> — phiên dừng của job X bị mất (Chrome tách), job Z dừng sau đó, lệnh "tiếp" của X sẽ bấm nút gửi của Z không có tham chiếu cho Z. Gốc: <code>replay-job.ts</code> giữ phiên dừng không gắn job. Vì sao chưa bắt: test chỉ có một job. Sửa: phiên dừng mang <code>job_id</code>; lệnh của job khác ⇒ <code>paused_job_mismatch</code>, không đụng phiên; dừng mà không có <code>job_id</code> ⇒ <code>invalid_job_id</code> (<code>replay-pause.test.ts</code>).</li>
+      <li>[P1] Lỗi: bản ghi có đăng nhập (ô tên đăng nhập không nhạy cảm) luôn <code>write_confirm_mismatch</code>, và người dùng thấy cả ô đăng nhập. Gốc: <code>confirm_block</code> dựng tóm tắt và điểm gửi từ MỌI bước, kể cả pha đăng nhập mà extension không chạy lại. Vì sao chưa bắt: fixture lane không có pha đăng nhập. Sửa: <code>replayed_steps()</code> theo đúng luật của extension (bỏ tới <code>__login_phase_end</code> đầu tiên), host giả lập cũng vậy (<code>test_the_sign_in_phase_is_neither_summarised_nor_a_commit_point</code>).</li>
+      <li>[P2] Server ký tham chiếu cho job L4/L5 (chỉ máy chặn) ⇒ core từ chối <code>level_exceeded</code> (<code>CONFIRMABLE_LEVEL = 3</code>), dòng <code>refused</code> + audit.</li>
+      <li>[P2] Job có khối <code>confirm</code> nhưng ở/dưới trần pack chạy không dừng. Theo B ("máy không bao giờ tự quyết một lần ghi"): host (<code>enforcer::decide</code>) và host giả lập nay LUÔN dừng chờ tham chiếu khi có khối <code>confirm</code>; trần chỉ quyết job có được chạy hay không.</li>
+      <li>[P3] Ô nhạy cảm phải có mặt trong <code>filled</code> (giá trị <code>null</code>); nhãn trạng thái <code>refused</code> trên Portal sửa cho đúng cả trường hợp <code>level_exceeded</code>; số giả trong test Rust trùng mẫu số điện thoại (chặn pre-commit) ⇒ đổi.</li>
+      <li>Orchestrator vá thêm: tóm tắt gọi bước theo VIỆC (<code>data.desc</code> của node, vd "Tạo tài khoản PPX · An Dũng") thay vì chỉ tên nhân viên số; <code>_iso</code> bị định nghĩa hai lần (bản sau che bản trước) ⇒ đổi tên <code>_iso_or_none</code>; thêm fixture chéo ngôn ngữ <code>services/tests/fixtures/write_approval_ref.json</code> (Python ký ⇄ Rust kiểm, ghim cả <code>"standing_id": null</code>).</li>
+      <li>Đã kiểm, đúng: ranh giới core ⇄ gateway (ref chuyển nguyên JSON), gateway ⇄ host (<code>write_gate</code>), <code>payload.confirm</code> ⇄ <code>read_confirm</code> ⇄ schema, host ⇄ extension, OpenAPI ⇄ route ⇄ <code>deviceWriteApi.ts</code> ⇄ Cowork, khoá cờ ⇄ nhãn FE; không thêm phụ thuộc mới.</li>
+    </ul>
+    <h3>Pass 2 — 2026-10-21 (senior review toàn nhánh vs <code>origin/ci</code>: governance ghi, BYOT, catalog, SSRF, biên, freshness)</h3>
+    <p>Reviewer: senior architect, diff <code>feat/v3-mcp-enablement</code> (tip <code>da5b21b</code>) trừ phần SSO/H100 đã ở <code>ci</code>. Kết quả: 5 P1 + 7 P2 + 8 P3 đã vá kèm test đỏ khi gỡ; còn 0 P0/P1; điểm cần B quyết hoặc ngoài phạm vi ghi sổ TD-0674…0688. Chi tiết, bảng biên, freshness: <code>docs/_handoff/mcp-enablement-review.md</code>.</p>
+    <ul>
+      <li>[P1] Lỗi: dấu <code>submits</code> đứng TRƯỚC ô nhập đầu tiên (nút "Tìm" để tìm bản ghi) thành điểm gửi ⇒ người xác nhận biểu mẫu rỗng, phần điền và nút gửi thật chạy không hỏi. Gốc: <code>write_approvals.commit_point</code> lấy dấu đầu tiên của cả bản ghi. Vì sao chưa bắt: fixture chỉ có dấu sau ô nhập. Sửa: chỉ xét dấu sau khi bắt đầu điền.</li>
+      <li>[P1] Lỗi: khối <code>confirm</code> đọc không được (seq trùng/lộn xộn, sai băm, khác origin) trên job ≤ trần pack ⇒ host chạy lại thường, không dừng. Gốc: <code>jobs::job_request</code> coi "đọc không được" = "không có khối"; server không chặn seq trùng; bước <code>expect=result</code> thiếu <code>level</code> nhận mặc định L2. Sửa: host từ chối (<code>write_confirm_mismatch</code>) khi khối có mà đọc không được hoặc job không phải <code>replay_web</code>; server <code>recording_invalid</code> khi seq trùng/lộn xộn; bước gửi biểu mẫu luôn ≥ L3.</li>
+      <li>[P1] Lỗi: bản nháp (<code>POST/PUT /workflows</code>) có bước ghi không có duyệt chạy được qua <code>POST /runs</code>. Gốc: cổng R-5 chỉ ở activate/publish; <code>_snapshot_pin</code> ghim bản nháp không qua cổng; bước gửi biểu mẫu chỉ được nhận diện qua <code>device_for</code>. Sửa: <code>_snapshot_pin</code> chạy cổng (→ 422 <code>WORKFLOW_CONTRACT_INVALID</code>); <code>mcp_steps</code> nhận diện cả theo hình chạy (<code>edge_dispatch</code> + <code>replay_web</code> + <code>expect=result</code>).</li>
+      <li>[P1] Lỗi: làm mới danh mục hạ tool GHI xuống ĐỌC/L0 khi upstream đổi <code>readOnlyHint</code>, không audit. Gốc: <code>_upsert_tool</code> lấy thẳng <code>EXCLUDED.effects</code>. Sửa: làm mới không bao giờ hạ ghi→đọc, báo <code>label_drift</code> (hợp đồng + Portal); dòng seed giữ <code>source='seed'</code>; <code>readOnlyHint</code> + <code>destructiveHint</code> ⇒ ghi.</li>
+      <li>[P1] Lỗi: bước được kích hoạt như ĐỌC vẫn gọi được tool sau đó đổi thành GHI (không có duyệt). Gốc: cổng chỉ chạy lúc kích hoạt. Sửa: <code>mcp_step</code> ghi <code>compiled_effects</code>; hub từ chối <code>not_permitted</code> trước mọi lời gọi mạng.</li>
+      <li>[P1] Lỗi: cửa sổ chính Cowork (<code>core:default</code> ⊃ <code>core:event:allow-emit*</code>) giả được sự kiện review gửi tới cửa sổ quyết định (B-P0-5). Sửa: quyền core liệt kê từng nhóm, không có quyền emit ở cả hai cửa sổ; test <code>no_webview_can_emit_an_event_to_another_window</code>.</li>
+      <li>[P2] SSRF / lộ token: admin nhập <code>base_url</code> bất kỳ; ở <code>legacy_http</code> host đó nhận bearer của mọi người. Sửa: <code>base_url</code> chỉ ghi được khi transport là <code>gateway</code> (nơi giá trị này không được gọi).</li>
+      <li>[P2] Tham chiếu dùng lại được: host giữ tập <code>approval_id</code> đã dùng (<code>ref_reused</code>); core không ký tham chiếu thứ hai cho job đã duyệt (khoá advisory theo job). [P2] <code>issued_at</code> ở tương lai bị từ chối. [P2] <code>summary.origin</code> phải bằng <code>payload.origin</code>. [P2] Kết quả duyệt chỉ giao cho pod giữ lease của job.</li>
+      <li>[P2] Gateway: luật CEL đọc của Inside thành allow-list; guard bắt buộc <code>audiences</code>, <code>localRateLimit</code> (R-11) và cấm luật dùng <code>!=</code>.</li>
+      <li>[P3] Lý do ≥5 ký tự cho nhãn/allow-list ở hợp đồng + Pydantic; giới hạn <code>DeviceWriteFormSummary</code> khớp edge-job; <code>/decide</code> trả <code>device_name</code>; phiếu quá hạn hiện <code>expired</code>; giá trị null hiện "ẩn" trên Portal như Cowork; lỗi upstream được redact trước khi thành lỗi bước; <code>replay.cancel</code> không có <code>job_id</code> không huỷ phiên dừng; lỗi shape ở gateway không lặp lại giá trị ref; §Technology verification sửa "fallback handshake" thành fail-loud đúng code.</li>
+      <li>Đã kiểm, đúng: ràng buộc ref (job/run/step/máy/level/băm/hạn), quyết định chỉ chủ máy, cách ly tenant, cờ tenant kiểm lúc dùng, thu hồi + lý do + audit, L4+ bị từ chối ở cả server và host, trần pack L2 giữ nguyên, token BYOT trong vault và không log, <code>jwtAuth: strict</code>, mọi lời gọi ra ngoài qua <code>http_gateway</code>.</li>
+    </ul>
+  
+    <h3>Pass 3 — 2026-10-21 (B decisions TD-0674/0675/0676)</h3>
+    <ul>
+      <li>0 P0. P1 (vá theo phương án an toàn nhất): luật phân loại recorder để lọt ghi thật ("điền ô ⇒ bấm 'Lưu' <code>type=button</code> ⇒ tải biên nhận" ra <code>read</code>) ⇒ siết: có điền ô hoặc có dấu <code>submits</code> ⇒ <code>write</code>; test <code>record-effect.test.ts</code> (ca SPA + ca bộ lọc) đỏ với luật cũ.</li>
+      <li>P2 vá: bản ghi cũ chưa phân loại kiểu tra cứu (không có bước gửi) bị <code>recording_invalid</code> với lời khuyên sai ⇒ thông báo nay chỉ cả hai cách (đặt "Chỉ đọc" cho tra cứu, ghi lại bước gửi cho ghi); test <code>test_commit_point_refusal_names_the_read_classification_remedy</code> đỏ khi gỡ.</li>
+      <li>P2 ghi nhận (thiết kế, theo B "một lần dừng, được hỏi sớm"): cú bấm TRƯỚC ô nhập đầu tiên của bản ghi ghi ("Tạo mới") chạy không hỏi; ô đầu tiên gây postback ⇒ tóm tắt rỗng, các giá trị sau điền không hiện. Ghi nợ TD-0691.</li>
+      <li>P3 ledger TD-0692 (PUT bản ghi chỉ đổi <code>effect</code> không ghi <code>recording.effect_changed</code>, và cho đặt <code>read</code> trên bản ghi tạm đang <code>active</code>), TD-0693 (fork copy-on-write vì đổi tham số reset về ghi), TD-0694 (UI không cho lưu tường minh "Ghi" cho bản ghi chưa phân loại).</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

@@ -22,13 +22,24 @@ So re-seeding compares hashes:
   (what ``builtin_usecase_teams`` does) would silently break lineage for any run
   pointing at it, so the loader refuses instead of working around the invariant.
 
+SKILL STEPS (spec mcp-enablement R-1)
+=====================================
+A pack step may be a SKILL — ``{"type": "ai_generated", "config": {"skill_spec": …}}``,
+the same shape ``spec_workflow.build_workflow_definition`` emits — instead of a
+hand-written activity. A skill whose op is an MCP read (``fetch`` + ``source="mcp"``)
+or write (``tool_call``) is compiled to its ``mcp_call`` step by the ONE compiler
+(``ai/mcp_step.compile_mcp_steps``) before validation, and the COMPILED definition is
+what gets published. Hand-written ``mcp_call`` steps still load unchanged (backward
+compatible); they simply carry no skill provenance.
+
 SEED-TIME GOVERNANCE GATE
 =========================
-Before writing anything, every ``mcp_call`` step is resolved to its tool's
-effective delegation level and :func:`mcp_policy.assert_approval_ancestor` proves
-an ``approval`` step precedes each L3+ one. A pack that would let a write-tool run
-without a human in front of it fails HERE — at install, offline — rather than at
-run time when the side effect is one line away (ADR-0053).
+Before writing anything, the shared gate (``tools/mcp_gate.assert_mcp_gate``, the
+same one every activate path runs) resolves each ``mcp_call`` step against the
+pack's own tool declarations and proves an ``approval`` step precedes each L3+ one.
+A pack that would let a write-tool run without a human in front of it fails HERE —
+at install, offline — rather than at run time when the side effect is one line away
+(ADR-0053). ``publish_version`` re-runs the gate against the rows just written.
 """
 from __future__ import annotations
 
@@ -39,16 +50,13 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from ..ai.mcp_step import compile_mcp_steps
 from ..specs.run_terminal import DECLARE_KEY as DEGRADE_DECLARE_KEY
-from ..tools.mcp_policy import assert_approval_ancestor, effective_level
+from ..tools.mcp_gate import MCP_ACTIVITY, assert_mcp_gate
 
 logger = logging.getLogger("agentos.runtime.workforce_seed.loader")
 
 PACK_DIR = Path(__file__).parent / "packs"
-
-#: The activity name a tool-calling step dispatches. A step is a "tool step" iff
-#: it declares this, so the gate below cannot be dodged by a differently-typed node.
-MCP_ACTIVITY = "mcp_call"
 
 _REQUIRED_TOP_LEVEL = ("pack_id", "pack_version", "worker", "workflow")
 
@@ -125,19 +133,43 @@ def _tool_index(pack: dict) -> dict[tuple[str, str], dict]:
     return index
 
 
-def _validate_workflow(pack: dict) -> None:
-    """Structural + governance validation of the pack's process definition."""
-    workflow = pack.get("workflow") or {}
-    definition = workflow.get("definition") or {}
+def published_definition(pack: dict) -> dict:
+    """The definition this pack publishes: its steps with every MCP skill step
+    compiled to ``mcp_call`` (pure; a pack without skill steps is returned as is)."""
+    definition = (pack.get("workflow") or {}).get("definition") or {}
     steps = definition.get("steps")
     if not isinstance(steps, list) or not steps:
         raise PackValidationError(
             f"pack {pack.get('pack_id')!r}: workflow.definition.steps must be a "
             "non-empty array (a stepless process is a silent no-op)")
+    try:
+        compiled = compile_mcp_steps(steps)
+    except ValueError as exc:
+        raise PackValidationError(f"pack {pack.get('pack_id')!r}: {exc}") from exc
+    return {**definition, "steps": compiled}
 
+
+def _validate_skill_steps(definition: dict) -> None:
+    """A skill step's spec passes the common skill-spec gate (schema + I-op + I-tool)."""
+    from ..specs.validator import validate_skill_spec
+
+    for step in definition.get("steps") or []:
+        spec = (step.get("config") or {}).get("skill_spec")
+        if step.get("type") != "ai_generated" or not isinstance(spec, dict):
+            continue
+        result = validate_skill_spec(spec)
+        if not result.ok:
+            raise PackValidationError(
+                f"step {step.get('id')!r}: skill_spec invalid: "
+                + "; ".join(f"{e.path}: {e.message}" for e in result.errors))
+
+
+def _validate_workflow(pack: dict) -> None:
+    """Structural + governance validation of the pack's process definition."""
+    _validate_skill_steps((pack.get("workflow") or {}).get("definition") or {})
+    definition = published_definition(pack)
     tools = _tool_index(pack)
-    levels: dict[str, str] = {}
-    for step in steps:
+    for step in definition["steps"]:
         # DATA contract of the degrade writer (specs/run_terminal.py, gap F-2):
         # a step may declare that SKIPPING it means the run did not achieve its
         # purpose. Validated HERE because a workflow body cannot fail loud on a
@@ -161,21 +193,23 @@ def _validate_workflow(pack: dict) -> None:
             continue
         step_inputs = step.get("inputs") or {}
         ref = (str(step_inputs.get("server")), str(step_inputs.get("tool")))
-        tool = tools.get(ref)
-        if tool is None:
+        if ref not in tools:
             # Fail loud: a step naming a tool the pack does not install would
             # resolve to nothing at run time and fail mid-process.
             raise PackValidationError(
                 f"step {step.get('id')!r} calls {ref[0]}.{ref[1]} which this pack "
                 "does not declare")
-        levels[str(step.get("id"))] = effective_level(
-            str(tool.get("delegation_level") or "L3"),
-            effects=str(tool.get("effects") or "write"),
-        )
-    # Raises ValueError naming the offending step when an L3+ call has no
-    # approval ancestor; re-raised as a pack error so the CLI reports one type.
+
+    def _pack_tool(server: str, tool: str) -> dict:
+        # An undeclared effect/level resolves STRICT (write, L3), as it always has.
+        decl = tools[(server, tool)]
+        return {"effects": decl.get("effects") or "write",
+                "delegation_level": decl.get("delegation_level") or "L3"}
+
+    # Raises (ValueError) naming the offending step when an L3+ call has no approval
+    # ancestor; re-raised as a pack error so the CLI reports one type.
     try:
-        assert_approval_ancestor(definition, levels=levels)
+        assert_mcp_gate(definition, tool_lookup=_pack_tool)
     except ValueError as exc:
         raise PackValidationError(str(exc)) from exc
 
@@ -299,7 +333,7 @@ def _seed_manager_overrides(store, conn, pack: dict, tenant_id: str) -> int:
 
 def _seed_workflow(store, conn, pack: dict, tenant_id: str, worker_id: str) -> str:
     workflow = pack["workflow"]
-    definition = workflow["definition"]
+    definition = published_definition(pack)
     wf_id = str(workflow["id"])
     version = str(workflow.get("version") or pack["pack_version"])
     new_hash = definition_hash(definition)
@@ -410,6 +444,7 @@ __all__ = [
     "available_packs",
     "definition_hash",
     "load_pack",
+    "published_definition",
     "pack_path",
     "seed_worker_pack",
 ]

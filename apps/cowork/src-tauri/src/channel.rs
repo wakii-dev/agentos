@@ -195,6 +195,10 @@ impl Channel {
                     let in_flight = host.device().status().jobs_in_flight;
                     edge::send_frame_on(socket, &edge::heartbeat_frame(in_flight)).await?;
                 }
+                Some(ask) = device.approvals().next_ask() => {
+                    edge::send_frame_on(socket, &ask.frame(device.next_out())?).await?;
+                    host.notify(&ask.notice, &ask.job_id, None);
+                }
                 Some(done) = self.done_rx.recv() => {
                     self.send_finished(host.device(), socket, done).await?;
                 }
@@ -271,13 +275,7 @@ impl Channel {
                 );
                 host.publish();
             }
-            ChannelAction::Approval { job_id, approved } => edge::observe(
-                "approval_result",
-                &format!(
-                    "{job_id}:{}",
-                    if approved { "approved" } else { "rejected" }
-                ),
-            ),
+            ChannelAction::Approval { .. } => device.approvals().deliver_frame(&inbound),
             ChannelAction::Run(job) => {
                 self.start(host, *job);
                 host.publish();

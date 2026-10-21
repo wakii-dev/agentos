@@ -26,6 +26,23 @@ export interface TeachStepView {
   kindLabel: string;
   /** Nguồn dữ liệu bước này đọc (nếu biết). */
   sources: string[];
+  /**
+   * Hệ thống công ty bước này đọc/ghi qua công cụ MCP (spec mcp-enablement R-4) — field
+   * NGHIỆP VỤ, không phải trình sửa thao tác (§3.5): đổi công cụ thì nói với trợ lý,
+   * bản nháp đổi trên server rồi `HYDRATE` nạp lại. `null` = bước không gọi hệ thống.
+   */
+  system: TeachStepSystem | null;
+}
+
+/** Công cụ hệ thống của một bước, đã sẵn sàng để hiển thị. */
+export interface TeachStepSystem {
+  /** Tên trong danh mục, `mcp:<server>.<tool>`. */
+  tool: string;
+  /** "inside · leave_balance" — tên đọc được, không có tiền tố kỹ thuật. */
+  label: string;
+  effects: "read" | "write";
+  /** "Chỉ đọc" | "Ghi — cần duyệt trước". */
+  effectsLabel: string;
 }
 
 /** Nhãn tiếng Việt cho loại kỹ năng (không dùng từ kỹ thuật ở bề mặt người dùng). */
@@ -39,11 +56,29 @@ const KIND_LABELS: Record<string, string> = {
   approval: "Chờ duyệt",
   notify: "Thông báo",
   db_insert: "Ghi vào hệ thống",
+  action: "Ghi vào hệ thống",
 };
 
 export function stepKindLabel(skillType: string | undefined): string {
   if (!skillType) return "Việc khác";
   return KIND_LABELS[skillType] ?? "Việc khác";
+}
+
+const MCP_TOOL = /^mcp:([a-z][a-z0-9-]*)\.([A-Za-z0-9][A-Za-z0-9_.-]*)$/;
+
+/** Công cụ hệ thống của thẻ; tên lạ ⇒ `null` (không hiện chuỗi chưa kiểm). */
+export function stepSystem(card: TeachSkillCard): TeachStepSystem | null {
+  const tool = card.config_draft?.tool ?? "";
+  const match = MCP_TOOL.exec(tool);
+  if (!match) return null;
+  // Không rõ đọc/ghi ⇒ coi là GHI (cùng chiều an toàn với backend: nhãn lạ = ghi).
+  const effects = card.config_draft?.tool_effects === "read" ? "read" : "write";
+  return {
+    tool,
+    label: `${match[1]} · ${match[2]}`,
+    effects,
+    effectsLabel: effects === "read" ? "Chỉ đọc" : "Ghi — cần duyệt trước",
+  };
 }
 
 function stepFromCard(card: TeachSkillCard): TeachStepView {
@@ -53,6 +88,7 @@ function stepFromCard(card: TeachSkillCard): TeachStepView {
     mission: (card.mission ?? "").trim(),
     kindLabel: stepKindLabel(card.skill_type),
     sources: Array.isArray(card.sources) ? card.sources.filter(Boolean) : [],
+    system: stepSystem(card),
   };
 }
 
@@ -70,6 +106,7 @@ export function draftSteps(draft: TeachDraft | null): TeachStepView[] {
     mission: "",
     kindLabel: stepKindLabel(node.type),
     sources: [],
+    system: null,
   }));
 }
 

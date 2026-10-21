@@ -413,6 +413,17 @@ FEATURE_FLAGS: list[FlagDef] = [
         default_resolver=_intake_from_example_default,
         default_source_resolver=_intake_from_example_source,
     ),
+    # spec mcp-enablement R-13: "Tự duyệt các lần sau" for a form submit on a
+    # person's machine. DEFAULT ON (opt-out, B 2026-10-21); an admin turns it OFF per
+    # tenant — then no standing approval is honoured or created and every submit asks
+    # (``devices/write_approvals_store.standing_enabled``). The PUT audits every toggle.
+    FlagDef(
+        key="devices.standing_approval_enabled",
+        label_i18n_key="admin.flags.devices_standing_approval_enabled",
+        description_i18n_key="admin.flags.devices_standing_approval_enabled.desc",
+        default_resolver=_on_default,
+        default_source_resolver=_tenant_default_source,
+    ),
 ]
 
 # O(1) lookup by key.

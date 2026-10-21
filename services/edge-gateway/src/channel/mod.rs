@@ -21,8 +21,9 @@
 //!     │  ◄─────────────── ack{seq of that report} ────────  core answered
 //!     │  ── heartbeat ─────────────────────────────────►
 //!     │  ◄─────────────── policy_pack (core seq) ─────────  presence: new version
-//!     │  ── approval_request ──────────────────────────►
-//!     │  ◄─────────────── approval_result (rejected) ─────  fail closed, T-12
+//!     │  ── approval_request ──────────────────────────►  core.request_approval
+//!     │  ◄──── approval_result (+ signed approval_ref) ────  decided now, or
+//!     │  ◄──── approval_result (core seq) ──────────────────  later, outbox tick
 //!     │  ◄─────────────── revoke, then close ─────────────  presence said inactive
 //! ```
 //!

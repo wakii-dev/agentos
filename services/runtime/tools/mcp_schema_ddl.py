@@ -83,6 +83,16 @@ IDEMPOTENCY_CLASSES: tuple[str, ...] = ("run_step", "none")
 #: a refusal/timeout instead of deleting the row (which would re-open the window).
 INVOCATION_STATUSES: tuple[str, ...] = ("running", "succeeded", "failed")
 
+#: Who put a server/tool row there (spec mcp-enablement R-2). ``seed`` = a worker
+#: pack; ``gateway`` = a catalog refresh from the gateway's ``tools/list``. A refresh
+#: only ever disables rows IT created, never a seeded one.
+ROW_SOURCES: tuple[str, ...] = ("seed", "gateway")
+
+#: Where the EFFECTIVE read/write label came from. ``annotation`` = MCP
+#: ``readOnlyHint``; ``default`` = no annotation ⇒ WRITE (fail-safe: an OpenAPI-
+#: generated tool carries none, S0); ``admin`` = an override with a reason.
+LABEL_SOURCES: tuple[str, ...] = ("seed", "annotation", "default", "admin")
+
 #: Where a ``ManagerRef`` came from — recorded so an approval can always answer
 #: "why was THIS person asked?" (§2.7).
 MANAGER_SOURCES: tuple[str, ...] = ("keycloak", "hrm", "user_override")
@@ -228,6 +238,39 @@ def statements() -> tuple[str, ...]:
         """,
         f"CREATE UNIQUE INDEX IF NOT EXISTS uq_user_manager_override_user ON "
         f"{TABLE_MANAGER_OVERRIDE} (tenant_id, user_username)",
+        # ── R-2 catalog refresh + admin override (spec mcp-enablement) ───────
+        # ``effects`` / ``delegation_level`` stay the EFFECTIVE values every reader
+        # already enforces (mcp_policy, mcp_gate); these columns record where they
+        # came from so a refresh can recompute them without clobbering an override.
+        # ADD COLUMN IF NOT EXISTS skips the column (and its named CHECK) on a
+        # second pass, so the statements stay idempotent.
+        f"""
+        ALTER TABLE {TABLE_SERVERS}
+            ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'seed'
+                {_chk(TABLE_SERVERS, 'source', ROW_SOURCES)}
+        """,
+        f"""
+        ALTER TABLE {TABLE_SERVER_TOOLS}
+            ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'seed'
+                {_chk(TABLE_SERVER_TOOLS, 'source', ROW_SOURCES)},
+            ADD COLUMN IF NOT EXISTS label_source TEXT NOT NULL DEFAULT 'seed'
+                {_chk(TABLE_SERVER_TOOLS, 'label_source', LABEL_SOURCES)},
+            ADD COLUMN IF NOT EXISTS annotations JSONB,
+            ADD COLUMN IF NOT EXISTS upstream_effects TEXT
+                CONSTRAINT chk_mcp_server_tools_upstream_effects
+                CHECK (upstream_effects IS NULL OR upstream_effects IN ({_in_list(TOOL_EFFECTS)})),
+            ADD COLUMN IF NOT EXISTS override_effects TEXT
+                CONSTRAINT chk_mcp_server_tools_override_effects
+                CHECK (override_effects IS NULL OR override_effects IN ({_in_list(TOOL_EFFECTS)})),
+            ADD COLUMN IF NOT EXISTS override_delegation_level TEXT
+                CONSTRAINT chk_mcp_server_tools_override_level
+                CHECK (override_delegation_level IS NULL
+                       OR override_delegation_level IN ({_in_list(DELEGATION_LEVELS)})),
+            ADD COLUMN IF NOT EXISTS override_reason TEXT,
+            ADD COLUMN IF NOT EXISTS override_by TEXT,
+            ADD COLUMN IF NOT EXISTS override_at TIMESTAMPTZ,
+            ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ
+        """,
     )
 
 
@@ -245,7 +288,9 @@ __all__ = [
     "DELEGATION_LEVELS",
     "IDEMPOTENCY_CLASSES",
     "INVOCATION_STATUSES",
+    "LABEL_SOURCES",
     "MANAGER_SOURCES",
+    "ROW_SOURCES",
     "TABLE_INVOCATIONS",
     "TABLE_MANAGER_OVERRIDE",
     "TABLE_SERVERS",

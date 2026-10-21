@@ -34,6 +34,7 @@ export const ENVELOPE_VERSION = 1;
 export const HOST_MESSAGE_TYPES = [
   "replay.start",
   "replay.cancel",
+  "replay.resume",
   "record.start",
   "record.stop",
 ] as const;

@@ -9,7 +9,8 @@
 import { useState, type FormEvent } from "react";
 import { Copy, Laptop, Link2, Video } from "lucide-react";
 import { Badge, Button, Field, Spinner, TextInput } from "@/components/ui";
-import { coworkRecordLink } from "@/lib/deviceStepApi";
+import { coworkRecordLink, type RecordingEffect } from "@/lib/deviceStepApi";
+import { TeachDeviceEffectField } from "@/components/teach/TeachDeviceEffectField";
 import { effectiveParams, type DeviceStepView, type ReusableRecording } from "@/components/teach/teachDeviceModel";
 
 export interface TeachDeviceStepCardProps {
@@ -26,6 +27,10 @@ export interface TeachDeviceStepCardProps {
   onEditParam: (name: string, value: string) => void;
   onDiscardParams: () => void;
   onSaveParams: (params: Record<string, string>) => void;
+  /** Đang lưu loại thao tác của bản ghi đang gắn (TD-0674). */
+  effectSaving: boolean;
+  effectError: string | null;
+  onSetEffect: (effect: RecordingEffect) => void;
 }
 
 export function TeachDeviceStepCard(props: TeachDeviceStepCardProps) {
@@ -72,6 +77,15 @@ export function TeachDeviceStepCard(props: TeachDeviceStepCardProps) {
       {step.recording && !step.recording.recorded_here && (
         <p className="mt-1 text-xs text-muted">Dùng lại bản ghi “{step.recording.name || step.recording.recording_id}”.</p>
       )}
+      {step.recording && (
+        <TeachDeviceEffectField
+          idBase={idBase}
+          recording={step.recording}
+          saving={props.effectSaving}
+          error={props.effectError}
+          onChange={props.onSetEffect}
+        />
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="ghost" onClick={recordOpen ? props.onCloseRecord : props.onOpenRecord} aria-expanded={recordOpen}>
@@ -84,7 +98,10 @@ export function TeachDeviceStepCard(props: TeachDeviceStepCardProps) {
         <div className="mt-3 flex flex-col gap-2 rounded-xl border border-accent/30 bg-card px-3 py-3" role="region" aria-label="Hướng dẫn ghi trên Cowork">
           <p className="text-sm leading-6 text-ink">
             Mở app Cowork trên máy của bạn để ghi bước này: Cowork mở một tab mới, bạn làm như thường ngày
-            (mở trang, đăng nhập, tải file) rồi bấm <b>Dừng</b>. Bản ghi tự gắn vào bước.
+            {step.submitsForm
+              ? <> (mở trang, đăng nhập, điền và gửi biểu mẫu, rồi giữ <b>Alt</b> và bấm vào ô kết quả — mã/thông báo trả về — để máy đọc lại)</>
+              : " (mở trang, đăng nhập, tải file)"}{" "}
+            rồi bấm <b>Dừng</b>. Bản ghi tự gắn vào bước.
           </p>
           {/* Scheme NGOÀI (`rai-cowork://`, app Cowork) — anchor thường, không phải điều hướng
               trong app (rules §3.7). Không mở được app ⇒ mã bên dưới để dán tay. */}

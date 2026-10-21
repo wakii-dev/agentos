@@ -11,7 +11,7 @@ RECORDED_STEP_SCHEMA: dict = {
         "seq": {"type": "integer", "minimum": 0},
         "action": {
             "type": "string",
-            "enum": ["navigate", "click", "input", "select", "wait", "download", "wait_manual", "new_page", "close_page", "hover", "__login_phase_end"],
+            "enum": ["navigate", "click", "input", "select", "wait", "download", "wait_manual", "new_page", "close_page", "hover", "__login_phase_end", "read_text"],
         },
         "selectors": {
             "type": "array",
@@ -36,7 +36,25 @@ RECORDED_STEP_SCHEMA: dict = {
         "description_auto": {"type": "string"},
         "description_user": {"type": "string"},
         "page_index": {"type": "integer", "default": 0, "minimum": 0},
+        # ``read_text`` (spec mcp-enablement R-8): the visible text of the selected element
+        # is read back after a form submit and reported as this result field. Required on
+        # a ``read_text`` step; the replay of a recorded action returns ``{field: text}``.
+        "result_field": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        # R-13 / AD-R13-1: the recorder's explicit "this step submits the form" marker (a
+        # click on a submit-type control, or the default button an Enter in a form field
+        # activates). A marked step after filling begins is state-changing: the machine
+        # pauses for a signed confirmation before the EARLIEST state-changing step
+        # (TD-0675, ``devices/write_commit_point.commit_point``).
+        "submits": {"type": "boolean", "default": False},
+        # TD-0675 (B 2026-10-21): set by the recorder on an ``input``/``select`` after
+        # which the main frame committed a new document (a postback — the SAME url
+        # included) before the next step was recorded. Such a field is itself a
+        # state-changing step: the machine pauses before it
+        # (``devices/write_commit_point.is_state_changing``).
+        "navigates": {"type": "boolean", "default": False},
     },
+    "allOf": [{"if": {"properties": {"action": {"const": "read_text"}}, "required": ["action"]},
+               "then": {"required": ["result_field", "selectors"]}}],
 }
 
 RECORDED_STEPS_ARRAY_SCHEMA: dict = {

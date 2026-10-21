@@ -268,3 +268,22 @@ def test_activity_is_registered_under_its_canonical_name():
     from services.runtime.activities import REGISTRY
 
     assert REGISTRY.get("mcp_call") is mcp_call_mod.mcp_call
+
+
+@pytest.mark.asyncio
+async def test_upstream_error_text_is_redacted_before_it_becomes_the_step_error(
+        seeded, monkeypatch):
+    """Review Pass 2: a JSON-RPC error / isError text quoted from the company system
+    reaches the Portal as the step error — redacted like a response. RED when the
+    activity re-raises ``str(exc)`` verbatim."""
+    from services.runtime.tools import mcp_client_hub
+
+    async def _refuse(*_a, **_k):
+        raise mcp_client_hub.McpCallError(
+            "inside báo lỗi: nhân viên nguyen.van.a@fpt.com.vn không tồn tại", reason="http")
+
+    monkeypatch.setattr(mcp_client_hub, "call_tool", _refuse)
+    with pytest.raises(mcp_call_mod.McpCallActivityError) as err:
+        await _call(seeded)
+    assert err.value.reason == "http"
+    assert "nguyen.van.a@fpt.com.vn" not in str(err.value)

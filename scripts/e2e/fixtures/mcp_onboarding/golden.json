@@ -1,0 +1,30 @@
+{
+  "_comment": "Expected run report of the mcp_onboarding lane (spec mcp-enablement T-8). Hand-derived from the fixtures: mock Inside new_hires returns NV-E2E-0001 as `next` (tools/mcp_mock/fixtures/inside.json), the simulated Cowork host uploads {account_id: PPX-E2E-0001}, onboarding_update answers updated=true ONLY for NV-E2E-0001. Step ids follow the composer: read_<slug(source name)>, gate_<i>_approval, act_<slug(action name)>, write_<tool>_<i> (i = index among ALL system_actions, so the recorded PPX submit is 0 and the tool write 1), notify_0. A list value = any of these statuses is correct (the approval barrier's run_steps status is engine-specific); everything else is exact. The driver exits non-zero on any mismatch.",
+  "run_inputs": {"from": "2026-10-01", "to": "2026-10-31", "employee_id": "NV-E2E-0001"},
+  "run_status": "succeeded",
+  "steps": {
+    "read_nhan_su_moi": "succeeded",
+    "gate_0_approval": ["succeeded", "approved"],
+    "act_tao_tai_khoan_ppx": "succeeded",
+    "write_onboarding_update_1": "succeeded",
+    "notify_0": "succeeded"
+  },
+  "mock_calls": {
+    "inside": {"inside.new_hires": 1, "inside.onboarding_update": 1},
+    "ssc": {}
+  },
+  "edge_jobs": 1,
+  "device_payload": {
+    "kind": "replay_web",
+    "level": 3,
+    "result_fields": ["account_id"],
+    "input_values": ["Nhân Viên Thử Một", "Phòng Thử Nghiệm"]
+  },
+  "uploaded_result": {"account_id": "PPX-E2E-0001"},
+  "action_output": {"account_id": "PPX-E2E-0001"},
+  "onboarding_update": {
+    "_note": "the ledger (tool_invocations.request_redacted) masks identities (mcp_call._redact, mask_identity=True), so the request is checked on the non-identity field only; WHICH employee was written is proven by the mock answering updated=true only for NV-E2E-0001",
+    "request": {"status": "account_created"},
+    "output": {"updated": true, "employee_id": "NV-E2E-0001", "status": "account_created"}
+  }
+}

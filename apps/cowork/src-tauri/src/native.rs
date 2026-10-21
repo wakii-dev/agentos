@@ -42,6 +42,7 @@ pub const NATIVE_HOST_NAME: &str = "vn.frt.raicowork.host";
 pub const HOST_MESSAGE_TYPES: &[&str] = &[
     "replay.start",
     "replay.cancel",
+    "replay.resume",
     "record.start",
     "record.stop",
 ];

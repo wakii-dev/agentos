@@ -63,7 +63,9 @@ function ConfirmView({ card, disabled }: { card: KbConfirmCard; disabled?: boole
   if (result?.card) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm text-ink">{INTENT_CARD.started}</p>
+        {result.reply
+          ? <p className="whitespace-pre-line text-sm text-ink" data-confirm-reply>{result.reply}</p>
+          : <p className="text-sm text-ink">{INTENT_CARD.started}</p>}
         <RunStatusView card={result.card} />
       </div>
     );

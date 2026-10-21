@@ -385,7 +385,7 @@
       "type": "object",
       "required": ["source"],
       "properties": {
-        "source": { "type": "string", "enum": ["recording", "live", "upload", "api", "url"] },
+        "source": { "type": "string", "enum": ["recording", "live", "upload", "api", "url", "mcp"] },
         "content_kind": { "type": "string", "enum": ["table", "document", "binary"], "description": "Shape produced by this fetch. Upload defaults to table; URL is document; opaque portal downloads may be binary." },
         "recording_id": { "type": "string" },
         "source_key": { "type": "string", "description": "Stable draft-scoped identity for a workflow input source." },
@@ -406,6 +406,10 @@
         "sheet_pattern": { "type": "string", "minLength": 1, "description": "Workbook download/upload: confirmed period pattern for a renamed sheet ('*' = one digit run, R-7)." },
         "dynamic_params": { "type": "object", "additionalProperties": { "type": "string" }, "description": "`recording` source: replay placeholder values for {{runtime.<key>}} bindings." },
         "session_phase_end": { "type": "integer", "minimum": 0, "description": "`recording` source: index splitting the captured login phase from the fetch phase." },
+        "server": { "$ref": "#/$defs/mcpServerKey", "description": "`mcp` source: the registered MCP server key (a READ tool; spec mcp-enablement R-1, OQ-6 = L0)." },
+        "tool": { "$ref": "#/$defs/mcpToolName", "description": "`mcp` source: the read tool on that server." },
+        "arguments": { "type": "object", "description": "`mcp` source: tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
+        "idempotency": { "$ref": "#/$defs/mcpIdempotency" },
         "auth": {
           "type": "object",
           "description": "API auth config. The raw secret is NEVER stored here — only secret_ref (a vault key). Per-type field validity is enforced in the canonicalizer/route layer.",
@@ -435,8 +439,46 @@
         {
           "if": { "properties": { "source": { "const": "url" } } },
           "then": { "required": ["url"] }
+        },
+        {
+          "if": { "properties": { "source": { "const": "mcp" } } },
+          "then": { "required": ["server", "tool"] }
         }
       ],
+      "additionalProperties": false
+    },
+    "mcpServerKey": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+    "mcpToolName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$" },
+    "mcpIdempotency": { "type": "string", "enum": ["run_step", "none"], "description": "`run_step` collapses retries of one step into one upstream call (tool_invocations PK); `none` ledgers every call." },
+    "params_tool_call": {
+      "description": "Parameters for the `tool_call` op — the WRITE side of a company system, owned by skill type `action` (ADR-0073). Never run by the interpreter. Two shapes: an MCP tool (spec mcp-enablement R-1: compiled to `mcp_call`, `ai/mcp_step.py`) or a form submitted by replaying a recording on the person's machine (R-8: compiled to `edge_dispatch`, `ai/device_step.py`). Both run at an effective level of max(tool, L3), behind a mandatory `approval` ancestor (R-5, `tools/mcp_gate.py`).",
+      "oneOf": [
+        { "$ref": "#/$defs/params_tool_call_mcp" },
+        { "$ref": "#/$defs/params_tool_call_recording" }
+      ]
+    },
+    "params_tool_call_mcp": {
+      "type": "object",
+      "required": ["server", "tool"],
+      "properties": {
+        "server": { "$ref": "#/$defs/mcpServerKey" },
+        "tool": { "$ref": "#/$defs/mcpToolName" },
+        "arguments": { "type": "object", "description": "Tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
+        "idempotency": { "const": "run_step", "description": "A write is ALWAYS de-duplicated per (run, step) — mirrors the mcp_server_tools CHECK (effects = 'read' OR idempotency = 'run_step')." }
+      },
+      "additionalProperties": false
+    },
+    "params_tool_call_recording": {
+      "type": "object",
+      "description": "R-8: fill in and submit a web form by replaying a Cowork recording in the person's own browser, then read the result back (`read_text` steps). No file is downloaded.",
+      "required": ["source", "access_method", "recording_id"],
+      "properties": {
+        "source": { "const": "recording" },
+        "access_method": { "const": "device_recording" },
+        "recording_id": { "type": "string", "minLength": 1 },
+        "target_url": { "type": "string", "format": "uri", "description": "Portal URL the form lives on (shown when the recording is still pending)." },
+        "dynamic_params": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Fixed replay values for the recording's placeholders; `${ref}` binds an upstream output at run time." }
+      },
       "additionalProperties": false
     },
     "params_llm_generate": {
@@ -482,7 +524,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -521,7 +563,8 @@
         { "if": { "properties": { "kind": { "const": "pivot" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_pivot" } } } },
         { "if": { "properties": { "kind": { "const": "unpivot" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_unpivot" } } } },
         { "if": { "properties": { "kind": { "const": "llm_generate" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_llm_generate" } } } },
-        { "if": { "properties": { "kind": { "const": "extract" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_extract" } } } }
+        { "if": { "properties": { "kind": { "const": "extract" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_extract" } } } },
+        { "if": { "properties": { "kind": { "const": "tool_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_tool_call" } } } }
       ],
       "additionalProperties": false
     }

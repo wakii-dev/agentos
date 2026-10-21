@@ -17,7 +17,7 @@
           "type": { "enum": ["annual", "sick", "unpaid"] },
           "start_date": { "type": "string", "format": "date" },
           "days": { "type": "integer", "minimum": 1, "maximum": 30 },
-          "requester": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "requester": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" },
           "reason": { "type": "string", "maxLength": 500 }
         }
       },

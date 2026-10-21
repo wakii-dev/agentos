@@ -45,6 +45,13 @@ DEGRADE_DEVICE_REVOKED = "device_revoked"
 DEGRADE_GRANT_MISS = "grant_miss"
 DEGRADE_TIMEOUT = "timeout"
 DEGRADE_APPROVAL_TIMEOUT = "approval_timeout"
+#: Spec mcp-enablement R-13 — why a host stopped a form submit (L3) before sending it.
+#: None is resolvable by waiting: the person said no, did not answer in time, or the
+#: reference / the filled values did not match. The step stops and names the reason.
+DEGRADE_WRITE_NOT_CONFIRMED = "write_not_confirmed"
+DEGRADE_WRITE_CONFIRM_TIMEOUT = "write_confirm_timeout"
+DEGRADE_WRITE_REF_INVALID = "write_ref_invalid"
+DEGRADE_WRITE_CONFIRM_MISMATCH = "write_confirm_mismatch"
 
 #: Reasons a person can clear by acting on their machine (log in, grant a folder,
 #: link a replacement laptop). Anything else stays put: re-queueing a job whose
@@ -419,6 +426,10 @@ __all__ = [
     "DEGRADE_GRANT_MISS",
     "DEGRADE_LOGIN_REQUIRED",
     "DEGRADE_TIMEOUT",
+    "DEGRADE_WRITE_CONFIRM_MISMATCH",
+    "DEGRADE_WRITE_CONFIRM_TIMEOUT",
+    "DEGRADE_WRITE_NOT_CONFIRMED",
+    "DEGRADE_WRITE_REF_INVALID",
     "DeviceJobError",
     "DuplicateReport",
     "JOB_KIND_VALUES",

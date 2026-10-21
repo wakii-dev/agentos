@@ -1,14 +1,16 @@
 /**
  * MV3 service worker — the extension's only long-lived piece.
  *
- * It does one thing: serve the four instructions the host can send, in the tab
- * the person is looking at, and answer with exactly one `*.done` frame.
+ * It does one thing: serve the five instructions the host can send, in the tab
+ * the person is looking at, and answer with exactly one `*.done` frame each.
  *
  * ```text
  *   host --replay.start--> [attach CDP, replay steps] --replay.done--> host
+ *     + stop_before_seq    [... stop BEFORE that step, keep CDP] --replay.done(paused, filled)--> host
+ *   host --replay.resume-> [run the held steps from the stop step, detach] --replay.done--> host
  *   host --record.start--> [attach CDP, install listener] --record.done(ack)--> host
- *   host --record.stop---> [stop, collect steps] --record.done(steps)--> host
- *   host --replay.cancel-> [detach] --replay.done(cancelled)--> host
+ *   host --record.stop---> [stop, collect steps] --record.done(steps, effect)--> host
+ *   host --replay.cancel-> [detach, paused or not] --replay.done(cancelled)--> host
  * ```
  *
  * Rules from the SDD this file keeps:
@@ -25,32 +27,38 @@
 import {
   BLANK_URL,
   CdpError,
-  activeTabId,
   attachTab,
   type CdpSession,
   forgetDetachedTab,
   openRecordingTab,
   tabExists,
 } from "./cdp";
-import { chromeDownloadWatcher } from "./downloads";
 import {
   EnvelopeError,
   extensionMessage,
   parseHostMessage,
   type HostMessage,
 } from "./native";
-import { type Recorder, startRecording, withLoginPhaseMarker } from "./record";
-import { describe, replay } from "./replay";
-import { parseSteps, type Step } from "./steps";
+import { type Recorder, classifyRecording, startRecording, withLoginPhaseMarker } from "./record";
+import { describe } from "./replay";
+import {
+  PAUSED_JOB_MISMATCH,
+  type ReplayJobHost,
+  type ReplayLive,
+  cancelNamesAnotherJob,
+  resumeReplayJob,
+  startReplay,
+} from "./replay-job";
+import type { Step } from "./steps";
 import { createHostPort } from "./host-port";
-import { readParams, readStartUrl } from "./host-input";
+import { readStartUrl } from "./host-input";
 
 export { RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "./host-port";
 export { readParams, readStartUrl } from "./host-input";
 
 /** The job in flight. One at a time: two replays in one tab would interleave. */
 type Live =
-  | { kind: "replay"; session: CdpSession }
+  | ReplayLive
   | {
       kind: "record";
       session: CdpSession;
@@ -155,7 +163,10 @@ export function onSessionLost(tabId: number, reason: string): Promise<void> {
     return Promise.resolve();
   }
   live = undefined;
-  if (current.kind === "replay") {
+  if (current.kind === "replay" || current.kind === "replay_paused") {
+    if (current.kind === "replay_paused") {
+      clearTimeout(current.timer);
+    }
     lost = { reason: `replay_detached:${reason}`, steps: [] };
     void current.session.detach();
     return Promise.resolve();
@@ -292,21 +303,43 @@ function send(type: "replay.done" | "record.done" | "replay.event" | "record.eve
 async function release(): Promise<void> {
   const current = live;
   live = undefined;
+  if (current?.kind === "replay_paused") {
+    clearTimeout(current.timer);
+  }
   if (current) {
     await current.session.detach();
   }
 }
+
+/** The `live` slot, `release` and `send`, lent to the replay instructions. */
+const replayJobHost: ReplayJobHost = {
+  current: () => live,
+  hold: (next) => {
+    live = next;
+  },
+  release,
+  send,
+};
 
 /** Handles one validated host frame, answering exactly once. */
 export async function handleHostMessage(message: HostMessage): Promise<void> {
   const id = String(message.id);
   switch (message.type) {
     case "replay.start":
-      await onReplayStart(message, id);
+      await startReplay(replayJobHost, message, id);
       return;
     case "replay.cancel":
+      // Also ends a paused session (R-13): the debugger is detached — but only
+      // for the job that paused it; another job's cancel leaves it alone.
+      if (cancelNamesAnotherJob(live, message)) {
+        send("replay.done", id, { status: "failed", reason: PAUSED_JOB_MISMATCH });
+        return;
+      }
       await release();
       send("replay.done", id, { status: "failed", reason: "cancelled" });
+      return;
+    case "replay.resume":
+      await resumeReplayJob(replayJobHost, message, id);
       return;
     case "record.start":
       await onRecordStart(message, id);
@@ -320,45 +353,6 @@ export async function handleHostMessage(message: HostMessage): Promise<void> {
       throw new EnvelopeError("unknown_type", String(unexpected));
     }
   }
-}
-
-async function onReplayStart(message: HostMessage, id: string): Promise<void> {
-  if (live) {
-    send("replay.done", id, { status: "failed", reason: "busy" });
-    return;
-  }
-  let steps: Step[];
-  try {
-    steps = parseSteps(message.steps);
-  } catch (error) {
-    send("replay.done", id, { status: "failed", reason: describe(error) });
-    return;
-  }
-  // No `download_dir` is read: the host stopped sending one (AD-1 — an
-  // extension cannot point Chrome at a folder), and it is the host that
-  // verifies the downloaded file and moves it into the granted folder.
-  const dynamicParams = readParams(message.dynamic_params);
-
-  let session: CdpSession;
-  try {
-    session = await attachTab(await activeTabId());
-  } catch (error) {
-    send("replay.done", id, { status: "failed", reason: describe(error) });
-    return;
-  }
-  live = { kind: "replay", session };
-
-  // The watcher is created BEFORE the steps run: a fast download must not
-  // complete before anything is listening for it.
-  const downloads = chromeDownloadWatcher();
-  const outcome = await replay(session, {
-    steps,
-    dynamicParams,
-    downloads,
-    onProgress: (progress) => send("replay.event", id, progress),
-  });
-  await release();
-  send("replay.done", id, { ...outcome });
 }
 
 /**
@@ -424,11 +418,8 @@ async function onRecordStop(id: string): Promise<void> {
     if (ended && ended.steps.length > 0) {
       // Chrome cut the session, but what was recorded before is real work:
       // returned with the reason as a notice rather than thrown away (R-5).
-      send("record.done", id, {
-        status: "success",
-        steps: withLoginPhaseMarker(ended.steps),
-        notice: ended.reason,
-      });
+      const steps = withLoginPhaseMarker(ended.steps);
+      send("record.done", id, { status: "success", steps, effect: classifyRecording(steps), notice: ended.reason });
       return;
     }
     send("record.done", id, { status: "failed", reason: ended?.reason ?? "not_recording" });
@@ -443,7 +434,7 @@ async function onRecordStop(id: string): Promise<void> {
       send("record.done", id, { status: "failed", reason: "no_steps" });
       return;
     }
-    send("record.done", id, { status: "success", steps });
+    send("record.done", id, { status: "success", steps, effect: classifyRecording(steps) });
   } catch (error) {
     await release();
     send("record.done", id, { status: "failed", reason: describe(error) });

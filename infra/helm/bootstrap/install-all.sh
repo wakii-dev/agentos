@@ -354,6 +354,21 @@ WEB_ORIGIN="$WEB_ORIGIN" python3 "$REPO_ROOT/infra/keycloak/provision-bff-client
 # pod, so root credentials never leave it).
 say "Apply Cowork update feed (/cowork/updates — GET/HEAD only)"
 kc apply -n "$APP_NS" -f "$REPO_ROOT/infra/k8s/local/cowork-updates.yaml"
+# 10d. MCP: mock company systems + the ONE MCP gateway (spec mcp-enablement R-11)
+# The mocks (infra/kind/mcp-mocks.yaml) stand in for Inside / SSC; agentgateway
+# (infra/helm/agentos-mcp-gateway, upstream chart pinned v1.6.0) is the only MCP
+# endpoint AgentOS calls: JWT strict against realm $KC_REALM, per-tool CEL RBAC,
+# caller-token passthrough, OTel traces. ClusterIP only — no Ingress for either.
+say "Build + load the MCP mock image, apply the mocks"
+DOCKER_BUILDKIT=1 docker build -t mcp-mock:dev -f "$REPO_ROOT/tools/mcp_mock/Dockerfile" "$REPO_ROOT"
+kind load docker-image mcp-mock:dev --name "$CLUSTER_NAME"
+kc apply -f "$REPO_ROOT/infra/kind/mcp-mocks.yaml"
+say "helm upgrade --install agentos-mcp-gateway (agentgateway v1.6.0)"
+MCPGW_CHART="$REPO_ROOT/infra/helm/agentos-mcp-gateway"
+helm dependency build "$MCPGW_CHART" >/dev/null
+hlm upgrade --install agentos-mcp-gateway "$MCPGW_CHART" -n "$APP_NS" \
+  -f "$MCPGW_CHART/values.yaml" -f "$MCPGW_CHART/values-local.yaml" --wait --timeout 4m
+
 # 11. Done — verify without touching /etc/hosts
 say "READY. Verify (no sudo, no /etc/hosts edit needed):"
 cat <<EOF

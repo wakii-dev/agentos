@@ -245,7 +245,9 @@ def reconcile_membership_projection(
             "skill_type": spec.get("skill_type") or node.get("type") or "transform",
             "mission": spec.get("mission") or card.get("mission") or "",
             "skill_spec": deepcopy(spec),
-            "config_draft": deepcopy((node.get("data") or {}).get("config", {})),
+            # node config wins; card facts it lacks (MCP tool, recording_id) survive
+            "config_draft": {**deepcopy(card.get("config_draft") or {}),
+                             **deepcopy((node.get("data") or {}).get("config", {}))},
         })
         skills.append(card)
     skills.extend(
@@ -393,18 +395,17 @@ def build_graph_operations_patch(
             _splice_downstream_refs(specs, upstream, spec, new_id=canonical_skill_id(node_id))
             membership_changed = True
     proposal = before.get("team_proposal") or {}
+    gone = {canonical_skill_id(o.get("skill_id")) for o in operations  # a removed approval
+            if isinstance(o, dict) and o.get("type") == "remove_skill"}  # has no spec
+    proposal = {**proposal, "skills": [s for s in proposal.get("skills") or []
+                                       if canonical_skill_id((s or {}).get("id")) not in gone]}
     proposal = (
         reconcile_membership_projection(proposal, specs, after_graph)
         if membership_changed else project_specs_to_proposal(proposal, specs, after_graph)
     )
-    # Assert coherence ONLY when this op mutated membership: the invariant is a
-    # POST-CONDITION of a membership change, not a heal-all gate. Legacy sessions may
-    # carry pre-existing drift (an orphan spec, a missing card) that predates this
-    # write door; a topology-only op (drag / add_edge / remove_edge / update_config)
-    # cannot make membership worse (it never touches specs/proposal membership), so
-    # blocking those ops on inherited drift would strand every legacy session on the
-    # first click. Membership-mutating ops (add_skill/remove_skill) DO assert — the
-    # invariant is the whole point there.
+    # Assert coherence ONLY after a membership change (add_skill/remove_skill): it is
+    # that op's post-condition, not a heal-all gate. A topology-only op cannot worsen
+    # membership, and blocking it on drift a legacy session inherited would strand it.
     if membership_changed:
         assert_membership_coherent(after_graph, specs, proposal)
     return {

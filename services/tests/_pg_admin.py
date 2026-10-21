@@ -230,11 +230,16 @@ def migration_fingerprint(root: Path) -> str:
     is then missing from every clone and surfaces as ``relation "…" does not exist``
     in tests that never touched the migration. The fingerprint ties the template to
     the migration code that built it.
+
+    Also hashes the ``*schema_ddl.py`` modules: some migrations deliberately import
+    their DDL TEXT from the owning package (``tools/mcp_schema_ddl.py``,
+    ``intent/schema_ddl.py``) so tests and migration run one copy — an edit there is a
+    migration change too, and missing it reused a stale template.
     """
     runtime = root / "services" / "runtime"
     files = sorted(
         [*runtime.glob("migrations/**/*.py"), *runtime.glob("migrations_*.py"),
-         runtime / "migrate.py"],
+         *runtime.glob("**/*schema_ddl.py"), runtime / "migrate.py"],
         key=lambda f: f.as_posix(),
     )
     digest = hashlib.sha256()

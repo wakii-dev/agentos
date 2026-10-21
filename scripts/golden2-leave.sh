@@ -265,24 +265,35 @@ note "logged in: $REQUESTER (requester) + $APPROVER (approver); tokens are never
 # b0 — the seed IS the contract: servers, per-tool policy, published process
 # ─────────────────────────────────────────────────────────────────────────────
 b0_seed() {
-  local n_servers n_tools wf tools faq
-  n_servers="$(sql_scalar "select count(*) from mcp_servers where tenant_id='$TENANT'")"
-  check b0 "$([ "$n_servers" = "2" ]; echo $?)" "mcp_servers = $n_servers (expected 2: inside + ssc)"
+  local wf tools faq servers
+  # By NAME, not by count: other lanes legitimately add rows to the same tenant —
+  # the R-12 admin lane adds a (disabled) probe server, and a gateway refresh
+  # (R-2) brings every tool the mocks serve, e.g. the onboarding lane's
+  # inside.new_hires / inside.onboarding_update. Golden 2 needs ITS rows, enabled.
+  servers="$(sql_json "select server_key, enabled from mcp_servers where tenant_id='$TENANT' order by 1")"
+  printf '%s' "$servers" | "$PY" -c "
+import json, sys
+rows = {r['server_key']: r for r in json.load(sys.stdin)}
+sys.exit(0 if all(k in rows and rows[k]['enabled'] for k in ('inside', 'ssc')) else 1)"
+  check b0 $? "mcp_servers: inside + ssc present and enabled ($(printf '%s' "$servers" | "$PY" -c 'import sys,json; print(len(json.load(sys.stdin)))') server row(s) in the tenant)"
 
-  tools="$(sql_json "select server_key, tool_name, delegation_level, effects, idempotency from mcp_server_tools where tenant_id='$TENANT' order by 1,2")"
-  n_tools="$(printf '%s' "$tools" | "$PY" -c 'import sys,json; print(len(json.load(sys.stdin)))')"
-  check b0 "$([ "$n_tools" = "3" ]; echo $?)" "mcp_server_tools = $n_tools (inside.leave_balance, inside.manager_of, ssc.ticket_create)"
+  tools="$(sql_json "select server_key, tool_name, delegation_level, effects, idempotency, enabled from mcp_server_tools where tenant_id='$TENANT' order by 1,2")"
+  # The leave tools with their policy. A read's level is L1 as the pack seeds it,
+  # or L0 once a gateway refresh re-derives it from readOnlyHint (OQ-6: reads are
+  # L0) — both are the platform's own label; a write must stay L3 + run_step.
   printf '%s' "$tools" | "$PY" -c "
 import json, sys
 rows = {f\"{r['server_key']}.{r['tool_name']}\": r for r in json.load(sys.stdin)}
-want = {'inside.leave_balance': ('L1', 'read'), 'ssc.ticket_create': ('L3', 'write')}
-bad = [key for key, (level, effects) in want.items()
-       if key not in rows or rows[key]['delegation_level'] != level
-       or rows[key]['effects'] != effects]
+want = {'inside.leave_balance': ('read', {'L0', 'L1'}, 'none'),
+        'inside.manager_of': ('read', {'L0', 'L1'}, 'none'),
+        'ssc.ticket_create': ('write', {'L3'}, 'run_step')}
+bad = [key for key, (effects, levels, idem) in want.items()
+       if key not in rows or not rows[key]['enabled'] or rows[key]['effects'] != effects
+       or rows[key]['delegation_level'] not in levels or rows[key]['idempotency'] != idem]
 if bad:
     print('per-tool policy wrong for: ' + ', '.join(bad), file=sys.stderr)
 sys.exit(1 if bad else 0)"
-  check b0 $? "per-tool policy: inside.leave_balance = L1/read · ssc.ticket_create = L3/write"
+  check b0 $? "leave tools present + enabled: inside.leave_balance / manager_of = read (L0|L1) · ssc.ticket_create = L3/write/run_step ($(printf '%s' "$tools" | "$PY" -c 'import sys,json; print(len(json.load(sys.stdin)))') tool row(s) in the tenant)"
 
   wf="$(sql_json "select status, visibility, (definition_json->'next_steps') is not null as has_next, jsonb_array_length(definition_json->'steps') as steps from workflows where id='$WF_ID' and tenant_id='$TENANT'")"
   printf '%s' "$wf" | "$PY" -c '

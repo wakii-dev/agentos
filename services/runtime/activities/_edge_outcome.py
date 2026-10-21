@@ -35,8 +35,13 @@ _REASON_TO_WAIT_STATE: dict[str, str] = {
 #: they fail the step at once, naming the reason (B-4), instead of parking it as
 #: `awaiting_device` for a laptop that is in fact online. `grant_miss` is NOT
 #: here: a person resolves it by granting a folder (`awaiting_grant`).
+#: R-13 adds the four reasons a form submit stops before it is sent (no
+#: confirmation, no answer in time, a reference or a filled value that does not
+#: match): the step stops — it never retries into an unconfirmed submit.
 HOST_HARD_DENIALS: frozenset[str] = frozenset({
     "policy_invalid", "level_exceeded", "write_denied", "allowlist_miss",
+    jobs_module.DEGRADE_WRITE_NOT_CONFIRMED, jobs_module.DEGRADE_WRITE_CONFIRM_TIMEOUT,
+    jobs_module.DEGRADE_WRITE_REF_INVALID, jobs_module.DEGRADE_WRITE_CONFIRM_MISMATCH,
 })
 
 
@@ -81,6 +86,15 @@ _DENIAL_HINTS: dict[str, str] = {
     "level_exceeded": "mức uỷ quyền của bước cao hơn mức tối đa máy cho phép.",
     "write_denied": "chính sách máy không cho phép ghi/xoá/gửi.",
     "allowlist_miss": "trang web hoặc ứng dụng không nằm trong danh sách cho phép.",
+    jobs_module.DEGRADE_WRITE_NOT_CONFIRMED:
+        "người dùng đã huỷ, biểu mẫu không được gửi.",
+    jobs_module.DEGRADE_WRITE_CONFIRM_TIMEOUT:
+        "không ai xác nhận gửi biểu mẫu trong thời gian chờ, biểu mẫu không được gửi.",
+    jobs_module.DEGRADE_WRITE_REF_INVALID:
+        "xác nhận gửi biểu mẫu không hợp lệ (sai chữ ký, sai bước hoặc đã hết hạn), "
+        "biểu mẫu không được gửi.",
+    jobs_module.DEGRADE_WRITE_CONFIRM_MISMATCH:
+        "giá trị máy điền khác với nội dung đã đưa ra xác nhận, biểu mẫu không được gửi.",
 }
 
 

@@ -182,10 +182,15 @@ def definition_of(conn: Any, label: str, tenant_id: str) -> dict[str, Any]:
 
     if kind_of(label) != "run_workflow":
         return {}
+    return workflow_context(conn, ref_of(label), tenant_id)
+
+
+def workflow_context(conn: Any, workflow_id: str, tenant_id: str) -> dict[str, Any]:
+    """:func:`definition_of` by workflow id (also an ephemeral tool-plan workflow)."""
     with conn.cursor() as cur:
         cur.execute(
             "SELECT id, name, worker_id, definition_json FROM workflows "
-            "WHERE id = %s AND tenant_id = %s", (ref_of(label), tenant_id))
+            "WHERE id = %s AND tenant_id = %s", (workflow_id, tenant_id))
         row = cur.fetchone()
     if row is None:
         return {}
@@ -363,15 +368,16 @@ def run_turn(
                                open_teach=open_teach)
         return TurnResult(outcome.turn_id, text=reply.text, cards=reply.cards)
 
-    if plan.kind not in chat_confirm.RUN_KINDS:
+    if not chat_confirm.is_startable(plan.kind, plan.target):
         return TurnResult(outcome.turn_id, cards=(cards.held(
             "policy_denied",
             "Việc này cần công cụ chưa mở trên kênh chat — em chưa làm được."),))
 
     # Effectful and startable. ``gate == allow`` cannot happen for a run kind
     # (``intent/gate.py`` makes every workflow a write), but if it ever did,
-    # asking a human is the fail-safe direction, not starting silently.
-    if plan.gate == GATE_ALLOW:
+    # asking a human is the fail-safe direction, not starting silently. A READ tool
+    # plan is allowed by the gate and is still confirmed (R-7: one door for tools).
+    if plan.gate == GATE_ALLOW and plan.kind in chat_confirm.RUN_KINDS:
         logger.warning("cowork turn %s: run plan arrived pre-allowed — asking "
                        "for confirmation anyway", outcome.turn_id)
     task_id, card = park_confirmation(conn, plan=plan, principal=principal,
@@ -382,8 +388,10 @@ def run_turn(
 def park_confirmation(
     conn: Any, *, plan: Any, principal: Any, tenant_id: str,
     context: Mapping[str, Any] | None = None,
-) -> tuple[str, dict[str, Any]]:
+) -> tuple[str | None, dict[str, Any]]:
     """Park a run plan behind ``plan_hash`` and build its confirm card.
+
+    Returns ``(None, held card)`` for a tool plan this tenant may not run.
 
     ONE implementation for every chat surface (Cowork ``/chat`` and Portal Tím
     ``/kb/chat`` — spec tax-reconciliation-onboarding R-1): the confirmation row
@@ -391,7 +399,19 @@ def park_confirmation(
     side (``chat_confirm.consume_confirmation``) is shared.
     """
     from services.runtime.ai import chat_confirm
+    from services.runtime.ai.mcp_chat_plan import ToolPlanError, compile_tool_plan, is_tool_plan
+    from services.runtime.ai.mcp_tool_choice import ToolChoiceError
 
+    if is_tool_plan(plan.kind, plan.target):
+        # mcp-enablement R-7: the tool runs as an ephemeral workflow compiled NOW, so the
+        # card previews exactly the definition the confirmation will start.
+        try:
+            context = compile_tool_plan(conn, plan=plan, principal=principal,
+                                        tenant_id=tenant_id)
+        except (ToolPlanError, ToolChoiceError) as exc:
+            logger.warning("tool plan %s refused: %s", plan.target, exc)
+            return None, cards.held(
+                "policy_denied", "Công cụ này chưa được mở cho đơn vị — em chưa làm được.")
     context = context if context else definition_of(conn, plan.target, tenant_id)
     name = str(context.get("name") or plan.target)
     task_id = chat_confirm.create_confirmation(
@@ -408,5 +428,5 @@ def park_confirmation(
 __all__ = [
     "COWORK_GUARD", "REFUSAL_INPUT", "REFUSAL_OUTPUT", "SURFACE_COWORK",
     "TurnResult", "definition_of", "guard_answer", "guard_form_values",
-    "park_confirmation", "route_turn", "run_turn",
+    "park_confirmation", "route_turn", "run_turn", "workflow_context",
 ]

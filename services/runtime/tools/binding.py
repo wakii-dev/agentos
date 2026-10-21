@@ -101,6 +101,50 @@ def check_tool_delegation(skill_type: str, tool_name: str) -> str | None:
     return None
 
 
+#: OQ-6 (B 2026-10-21): an MCP READ binds at L0 — the level of the ``fetch`` skill
+#: that owns it. Who may actually read what is held by the gateway and the tenant's
+#: ``allowed_tools`` / ``mcp_servers.allow_tools``, not by a delegation level, so a
+#: read tool declared L1 in the catalog still binds to an L0 ``fetch`` skill.
+MCP_READ_BIND_LEVEL = DelegationLevel.L0
+
+
+def check_mcp_tool_delegation(skill_type: str, *, effects: str, tool_level: str) -> str | None:
+    """Return an error message if an MCP tool may not be bound to ``skill_type``, else
+    ``None`` (spec mcp-enablement R-1, ADR-0073).
+
+    * ``effects='read'`` binds at :data:`MCP_READ_BIND_LEVEL` (OQ-6), and ONLY to a
+      skill_type whose op-family holds ``fetch`` — a read is a fetch.
+    * anything else is a write: it binds at the EFFECTIVE level ``max(tool, L3)``
+      (``mcp_policy.effective_level``) and ONLY to a skill_type whose op-family holds
+      ``tool_call``. A write whose effective level exceeds that skill_type's level is
+      refused — there is no higher write-owning skill_type to move it to.
+
+    Fail-closed: an unknown skill_type is a refusal (unlike
+    :func:`check_tool_delegation`, which cannot gate legacy skill_types), because an MCP
+    tool reaches a company system and has no "governed elsewhere" fallback.
+    """
+    from ..skill_types import op_family
+    from .mcp_policy import effective_level
+
+    try:
+        worker_level = get_delegation_level(skill_type)
+    except KeyError:
+        return f"skill_type {skill_type!r} is not registered — cannot bind an MCP tool"
+    if effects == "read":
+        if "fetch" not in op_family(skill_type):
+            return f"an MCP read tool binds to a fetch skill, not {skill_type!r}"
+        need = MCP_READ_BIND_LEVEL
+    else:
+        if "tool_call" not in op_family(skill_type):
+            return (f"an MCP write tool binds to an action skill (op tool_call), "
+                    f"not {skill_type!r}")
+        need = DelegationLevel[effective_level(tool_level, effects="write")]
+    if need > worker_level:
+        return (f"MCP {effects} tool at {need.name} exceeds skill_type {skill_type!r} "
+                f"({worker_level.name})")
+    return None
+
+
 def permit_tool(allowed: list[str], name: str) -> None:
     """Deny-by-default runtime gate: raise :class:`ToolNotPermitted` unless
     ``name`` is on the ``allowed`` list."""
@@ -147,6 +191,8 @@ __all__ = [
     "known_tool_names",
     "resolve_allowed_tools",
     "check_tool_delegation",
+    "check_mcp_tool_delegation",
+    "MCP_READ_BIND_LEVEL",
     "permit_tool",
     "invoke_tool",
 ]

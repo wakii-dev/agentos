@@ -24,7 +24,7 @@ use crate::device::{self, DeviceError, DeviceKey, DeviceLink};
 use crate::edge::{self, EdgeError, SeqTracker};
 use crate::enforcer::{self, Decision, JobRequest};
 use crate::http::CoreClient;
-use crate::jobs::{self, ExtensionOutcome, Outcome};
+use crate::jobs::{self, Outcome};
 use crate::keychain::{Secret, SecretStore};
 use crate::policy::PolicyState;
 
@@ -93,6 +93,8 @@ pub struct DeviceRuntime {
     bridge: std::sync::Arc<crate::bridge::ExtensionBridge>,
     /// Steps of the recording in progress, for the window's counter.
     record_progress: std::sync::Arc<crate::recording::RecordProgress>,
+    /// R-13 form-submit questions out, their answers back (`crate::write_gate`).
+    approvals: crate::write_gate::ApprovalGate,
 }
 
 impl DeviceRuntime {
@@ -109,6 +111,7 @@ impl DeviceRuntime {
             revoked: Mutex::new(None),
             bridge: std::sync::Arc::new(crate::bridge::ExtensionBridge::new()),
             record_progress: std::sync::Arc::default(),
+            approvals: crate::write_gate::ApprovalGate::default(),
         }
     }
 
@@ -127,6 +130,10 @@ impl DeviceRuntime {
 
     pub fn record_progress(&self) -> std::sync::Arc<crate::recording::RecordProgress> {
         self.record_progress.clone()
+    }
+
+    pub fn approvals(&self) -> &crate::write_gate::ApprovalGate {
+        &self.approvals
     }
 
     /// This machine's signing key, minting one on first use.
@@ -492,9 +499,13 @@ async fn execute_inner(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob
         };
     }
 
+    // R-13: past the ceiling only by pausing before the submit and asking.
+    if decision == Decision::Confirm {
+        return crate::write_confirm_run::run(runtime, core, job, policy_version, hash).await;
+    }
     match job.kind {
         EdgeJobKind::ReplayWeb | EdgeJobKind::RecordWeb => {
-            run_browser_job(runtime, core, job, policy_version, hash).await
+            crate::browser_job::run(runtime, core, job, policy_version, hash).await
         }
         EdgeJobKind::FileRead => run_file_read(runtime, core, job, policy_version, hash).await,
         // Unreachable: `is_supported` above refused these.
@@ -509,230 +520,6 @@ async fn execute_inner(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob
             notice: None,
             recording: None,
         },
-    }
-}
-
-/// Hands a browser job to the extension and turns its answer into a report.
-async fn run_browser_job(
-    runtime: &DeviceRuntime,
-    core: &CoreClient,
-    job: &EdgeJob,
-    policy_version: Option<u64>,
-    hash: Option<String>,
-) -> JobReport {
-    let recording = job.kind == EdgeJobKind::RecordWeb;
-    let kind = if recording {
-        "record.start"
-    } else {
-        "replay.start"
-    };
-    let body = jobs::browser_request_body(job);
-
-    let answer = match runtime.bridge.request(kind, body).await {
-        Ok(frame) => frame,
-        Err(err) => {
-            let reason = if err.code() == "native_app_not_running" {
-                jobs::EXTENSION_MISSING
-            } else {
-                "extension_unavailable"
-            };
-            return JobReport {
-                job: jobs::report(
-                    job,
-                    EdgeJobStatus::Degraded,
-                    Outcome::degraded(reason),
-                    policy_version,
-                    hash,
-                ),
-                notice: Some("Chưa kết nối được tiện ích trình duyệt.".into()),
-                recording: None,
-            };
-        }
-    };
-
-    match jobs::read_extension_outcome(&answer.body) {
-        ExtensionOutcome::LoginRequired { system } => JobReport {
-            job: jobs::report(
-                job,
-                EdgeJobStatus::Degraded,
-                Outcome::degraded(jobs::LOGIN_REQUIRED),
-                policy_version,
-                hash,
-            ),
-            notice: Some(jobs::login_notice(job, system.as_deref())),
-            recording: None,
-        },
-        ExtensionOutcome::Failed { reason } => JobReport {
-            job: jobs::report(
-                job,
-                EdgeJobStatus::Failed,
-                Outcome::failed(reason),
-                policy_version,
-                hash,
-            ),
-            notice: None,
-            recording: None,
-        },
-        ExtensionOutcome::Recorded { steps, .. } => {
-            // `record_web` IS an artifact kind server-side
-            // (`activities/edge_dispatch.py::ARTIFACT_KINDS`): the server minted
-            // an object key, signed a PUT for it, and `_terminal_outputs` holds
-            // the report to `verify_result_ref(expected_key)`. Reporting
-            // "succeeded" with no `result_ref` therefore failed the step with
-            // "Kết quả từ máy không hợp lệ". So the steps go up as the artifact,
-            // and `recording` is kept only for what the window shows.
-            let outcome = upload_recording(core, job, &steps).await;
-            let status = if outcome.error.is_some() {
-                EdgeJobStatus::Failed
-            } else if outcome.degrade_reason.is_some() {
-                EdgeJobStatus::Degraded
-            } else {
-                EdgeJobStatus::Succeeded
-            };
-            JobReport {
-                job: jobs::report(job, status, outcome, policy_version, hash),
-                notice: None,
-                recording: Some(steps),
-            }
-        }
-        ExtensionOutcome::Done { download } => {
-            // Nothing downloaded ⇒ nothing to upload; the step still succeeded.
-            let Some(name) = download else {
-                return JobReport {
-                    job: jobs::report(
-                        job,
-                        EdgeJobStatus::Succeeded,
-                        Outcome::default(),
-                        policy_version,
-                        hash,
-                    ),
-                    notice: None,
-                    recording: None,
-                };
-            };
-            let outcome = upload_download(runtime, core, job, &name).await;
-            let status = if outcome.error.is_some() {
-                EdgeJobStatus::Failed
-            } else if outcome.degrade_reason.is_some() {
-                EdgeJobStatus::Degraded
-            } else {
-                EdgeJobStatus::Succeeded
-            };
-            JobReport {
-                job: jobs::report(job, status, outcome, policy_version, hash),
-                notice: None,
-                recording: None,
-            }
-        }
-    }
-}
-
-/// PUTs recorded steps to the presigned target as the job's artifact.
-///
-/// The bytes are the canonical recorded-steps JSON — the same shape
-/// `skill_recordings.recorded_steps` holds — so the server can store them
-/// without a translation step. Nothing is written to this machine's disk: a
-/// recording of the user's own tab stays in memory until it is uploaded.
-async fn upload_recording(core: &CoreClient, job: &EdgeJob, steps: &serde_json::Value) -> Outcome {
-    let target = match jobs::upload_target(job) {
-        Ok(target) => target,
-        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
-    };
-    let bytes = match serde_json::to_vec(steps) {
-        Ok(bytes) => bytes,
-        Err(err) => return Outcome::failed(format!("recording:{err}")),
-    };
-    let reference = match jobs::result_ref(&target, &bytes) {
-        Ok(reference) => reference,
-        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
-    };
-    match core
-        .put_bytes("edge.recording", &target.url, bytes, &target.content_type)
-        .await
-    {
-        Ok(()) => Outcome::success(reference),
-        Err(err) => Outcome::failed(format!("upload:{}", err.code())),
-    }
-}
-
-/// Verifies the file Chrome downloaded, moves it into the granted folder, and
-/// PUTs it to the presigned target (AD-1).
-///
-/// The extension reports an absolute path because it cannot choose one (see
-/// `crate::downloads`), so the path is treated as a claim and checked in three
-/// steps before a byte is read:
-///
-/// 1. it must resolve inside the user's own download folder — the check that
-///    stops a compromised extension naming `~/.ssh/id_rsa`;
-/// 2. the file must measure exactly what was reported;
-/// 3. the destination inside the job's `download_dir` must pass the **write**
-///    grant, which is the same grant the enforcer approved before the browser
-///    was told anything.
-///
-/// Only then is it moved and read through [`DeviceRuntime::read_granted`], so
-/// the grant's per-file ceiling still applies to what gets uploaded.
-async fn upload_download(
-    runtime: &DeviceRuntime,
-    core: &CoreClient,
-    job: &EdgeJob,
-    report: &jobs::DownloadReport,
-) -> Outcome {
-    let Some(dir) = job
-        .payload
-        .get(jobs::payload::DOWNLOAD_DIR)
-        .and_then(|v| v.as_str())
-    else {
-        return Outcome::failed("payload:download_dir_missing");
-    };
-    let Some(root) = crate::downloads::downloads_root() else {
-        return Outcome::failed(crate::downloads::ROOT_UNKNOWN);
-    };
-    // (1) + (2): inside the download folder, and the size it was reported as.
-    let source = match crate::downloads::accept_downloaded(&report.path, report.bytes, &root) {
-        Ok(path) => path,
-        Err(reason) => return Outcome::degraded(reason),
-    };
-    // The name comes from the resolved file, not from the reported string, so a
-    // directory component can never survive into the destination.
-    let Ok(name) = crate::files::safe_file_name(&source) else {
-        return Outcome::failed("file:name_rejected");
-    };
-    let destination = std::path::Path::new(dir).join(name);
-    // (3) The move is a write, so it goes through the write grant.
-    let destination = match runtime.resolve_write(&destination) {
-        Ok(path) => path,
-        Err(reason) if reason == crate::enforcer::GRANT_MISS => {
-            return Outcome::degraded(crate::enforcer::GRANT_MISS);
-        }
-        Err(reason) => return Outcome::failed(reason),
-    };
-
-    let target = match jobs::upload_target(job) {
-        Ok(target) => target,
-        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
-    };
-    if let Err(reason) = crate::downloads::move_into(&source, &destination) {
-        return Outcome::failed(reason);
-    }
-    // Read back through the grants: the ceiling is the grant's promise, and the
-    // file now lives where the job said it would.
-    let bytes = match runtime.read_granted(&destination) {
-        Ok(bytes) => bytes,
-        Err(reason) if reason == crate::enforcer::GRANT_MISS => {
-            return Outcome::degraded(crate::enforcer::GRANT_MISS);
-        }
-        Err(reason) => return Outcome::failed(reason),
-    };
-    let reference = match jobs::result_ref(&target, &bytes) {
-        Ok(reference) => reference,
-        Err(err) => return Outcome::failed(err.degrade_reason().to_string()),
-    };
-    match core
-        .put_bytes("edge.result", &target.url, bytes, &target.content_type)
-        .await
-    {
-        Ok(()) => Outcome::success(reference),
-        Err(err) => Outcome::failed(format!("upload:{}", err.code())),
     }
 }
 
@@ -906,6 +693,7 @@ pub fn should_retry(err: &EdgeError) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::jobs::form_result;
     use crate::keychain::MemorySecretStore;
     use crate::policy::fixtures::{far_future, pack_body, sign, signing_key};
 
@@ -1394,6 +1182,182 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&granted);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    /// A one-shot presigned-PUT target on the loopback: answers 200 and hands
+    /// back the request head and body, or `None` when nothing came.
+    async fn fake_object_store() -> (u16, tokio::task::JoinHandle<Option<(String, Vec<u8>)>>) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = tokio::spawn(async move {
+            let (mut stream, _) =
+                tokio::time::timeout(std::time::Duration::from_secs(2), listener.accept())
+                    .await
+                    .ok()?
+                    .ok()?;
+            let mut raw = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let head_end = loop {
+                let n = stream.read(&mut chunk).await.ok()?;
+                if n == 0 {
+                    return None;
+                }
+                raw.extend_from_slice(&chunk[..n]);
+                if let Some(at) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break at + 4;
+                }
+            };
+            let head = String::from_utf8_lossy(&raw[..head_end]).to_ascii_lowercase();
+            let length: usize = head
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length:"))
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(0);
+            while raw.len() < head_end + length {
+                let n = stream.read(&mut chunk).await.ok()?;
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&chunk[..n]);
+            }
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                .await;
+            Some((head, raw[head_end..].to_vec()))
+        });
+        (port, handle)
+    }
+
+    /// A linked machine with a pack that allows `https://portal.test` at level 1.
+    fn allowing_runtime() -> DeviceRuntime {
+        let runtime = runtime();
+        runtime.adopt(link(&signing_key())).unwrap();
+        let mut body = pack_body(1, far_future());
+        body["allowlist"] = serde_json::json!({ "origins": ["https://portal.test"], "apps": [] });
+        runtime.apply_policy(&sign(&body), None).expect("pack");
+        runtime
+    }
+
+    /// Plays the extension: answers the next `replay.start` with `done`.
+    fn answer_replay(runtime: &DeviceRuntime, done: serde_json::Value) {
+        let bridge = runtime.bridge();
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<serde_json::Value>(4);
+        bridge.attach(tx);
+        tokio::spawn(async move {
+            let Some(request) = rx.recv().await else {
+                return;
+            };
+            assert_eq!(request["type"], "replay.start");
+            // The presigned target and the field list stay in the host.
+            assert!(request.get("upload").is_none());
+            assert!(request.get("result_fields").is_none());
+            bridge.deliver(crate::native::ExtensionFrame {
+                id: request["id"].as_str().unwrap().to_string(),
+                kind: "replay.done".into(),
+                body: done.as_object().unwrap().clone(),
+            });
+        });
+    }
+
+    fn read_back_job(port: u16, result_fields: serde_json::Value) -> EdgeJob {
+        serde_json::from_value(serde_json::json!({
+            "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "nop-to-khai",
+            "kind": "replay_web",
+            "payload": {
+                "level": 1,
+                "origin": "https://portal.test",
+                "steps": [
+                    { "seq": 0, "action": "click", "selectors": [{ "strategy": "css", "value": "#gui" }] },
+                    { "seq": 1, "action": "read_text", "result_field": "so_hoa_don",
+                      "selectors": [{ "strategy": "css", "value": "#so" }] },
+                ],
+                "result_fields": result_fields,
+                "upload": {
+                    "url": format!("http://127.0.0.1:{port}/b/out.json?X-Amz-Signature=abc"),
+                    "object_key": "out.json",
+                    "headers": { "Content-Type": "application/json" },
+                },
+            },
+            "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_read_back_result_is_uploaded_as_json_through_the_presigned_put() {
+        // R-8. RED when the result branch goes (the job reports succeeded with
+        // no `result_ref` and the server has nothing to read back), or when it
+        // grows a second upload path that drops the signed Content-Type.
+        let runtime = allowing_runtime();
+        let (port, store) = fake_object_store().await;
+        answer_replay(
+            &runtime,
+            serde_json::json!({
+                "status": "success", "steps_run": 2, "steps_skipped": 0,
+                "result": { "so_hoa_don": "Số hoá đơn: 0001234" },
+            }),
+        );
+        let core =
+            CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
+                .unwrap();
+        let report = execute(
+            &runtime,
+            &core,
+            &read_back_job(port, serde_json::json!(["so_hoa_don"])),
+        )
+        .await;
+
+        assert_eq!(
+            report.job.status,
+            EdgeJobStatus::Succeeded,
+            "{:?}",
+            report.job.error
+        );
+        let (head, body) = store.await.unwrap().expect("the result was PUT");
+        assert!(
+            head.starts_with("put /b/out.json?x-amz-signature=abc"),
+            "{head}"
+        );
+        assert!(head.contains("content-type: application/json"), "{head}");
+        let uploaded: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            uploaded,
+            serde_json::json!({ "so_hoa_don": "Số hoá đơn: 0001234" })
+        );
+        let reference = report.job.result_ref.expect("result_ref");
+        assert_eq!(reference.bytes, body.len() as u64);
+        assert_eq!(*reference.sha256, jobs::sha256_hex(&body));
+        assert_eq!(*reference.object_key, "out.json");
+        assert!(report.recording.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_result_with_the_wrong_fields_fails_and_uploads_nothing() {
+        // RED when `check_result_fields` is not applied: a replay that skipped
+        // a read (or read one nobody asked for) would be uploaded as succeeded.
+        let runtime = allowing_runtime();
+        let (port, store) = fake_object_store().await;
+        answer_replay(
+            &runtime,
+            serde_json::json!({ "status": "success", "result": { "so_hoa_don": "1" } }),
+        );
+        let core =
+            CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
+                .unwrap();
+        let report = execute(
+            &runtime,
+            &core,
+            &read_back_job(port, serde_json::json!(["so_hoa_don", "trang_thai"])),
+        )
+        .await;
+        assert_eq!(report.job.status, EdgeJobStatus::Failed);
+        assert_eq!(
+            report.job.error.as_deref(),
+            Some(form_result::RESULT_FIELDS_MISMATCH)
+        );
+        assert!(report.job.result_ref.is_none());
+        assert!(store.await.unwrap().is_none(), "nothing may be uploaded");
     }
 
     #[tokio::test]

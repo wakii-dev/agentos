@@ -35,6 +35,20 @@ def test_op_family_lookup():
     assert at.op_family("form_upload") == frozenset()
 
 
+def test_action_owns_exactly_the_mcp_write_op():
+    """DELIBERATE invariant change (spec mcp-enablement R-1 / OQ-5, ADR-0073): ``action``
+    was op-less; it now owns ONE op kind, ``tool_call`` (the MCP write side), and the
+    mapping stays 1:1 — the read side is NOT a second op kind but ``fetch`` with
+    ``params.source="mcp"``. RED if ``tool_call`` is dropped from either view, moved to
+    another skill_type, or if a second MCP op kind is invented."""
+    assert at.op_family("action") == frozenset({"tool_call"})
+    assert at.skill_type_for_op("tool_call") == "action"
+    assert _OP_KIND_TO_SKILL_TYPE["tool_call"] == "action"
+    assert at.op_family("fetch") == frozenset({"fetch"})   # the read side stays fetch
+    owners = [st for st, fam in at.SKILL_TYPE_OP_FAMILY.items() if "tool_call" in fam]
+    assert owners == ["action"]
+
+
 def test_skill_type_for_op_inverse():
     assert at.skill_type_for_op("merge") == "transform"
     assert at.skill_type_for_op("derive_column") == "transform"

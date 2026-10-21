@@ -70,3 +70,31 @@ export const LOGIN_WANTED = {
   url: "https://hoadondientu.gdt.gov.vn/login",
   title: "Hoá đơn điện tử",
 };
+
+/** Answers the page probes a replay makes: the login check, then the element. */
+export function page(options: {
+  login?: typeof NO_LOGIN;
+  box?: { x: number; y: number } | null;
+  select?: boolean;
+  text?: string | null;
+}) {
+  return (expression: string): unknown => {
+    if (expression.includes("innerText")) {
+      return options.text === undefined ? "  Số hoá đơn:\n  0001234 " : options.text;
+    }
+    if (expression.includes('input[type="password"]')) {
+      return options.login ?? NO_LOGIN;
+    }
+    if (expression.includes("getBoundingClientRect")) {
+      return options.box === undefined ? { x: 10, y: 20 } : options.box;
+    }
+    if (expression.includes('node.value = ')) {
+      return options.select ?? true;
+    }
+    if (expression.includes("document.title")) {
+      return { title: "Hoá đơn điện tử", url: "https://hoadondientu.gdt.gov.vn/" };
+    }
+    // `fireChange`
+    return true;
+  };
+}

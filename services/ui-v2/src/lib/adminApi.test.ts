@@ -9,7 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { call, ApiError } from "@/lib/http";
 import {
-  adminApi, adminErrorCode, adminErrorMessage, flagLabel, meApi, sourceLabel, statusLabel,
+  adminApi, adminErrorCode, adminErrorMessage, flagDescription, flagLabel, meApi, sourceLabel, statusLabel,
   type TenantFlag,
 } from "@/lib/adminApi";
 
@@ -199,6 +199,16 @@ describe("nhãn tiếng Việt", () => {
     expect(flagLabel(flag("redaction.enabled", "admin.flags.redaction_enabled"))).toBe("Bật che PII");
     expect(flagLabel(flag("x.unknown", "admin.flags.x"))).toBe("admin.flags.x");
     expect(flagLabel({ ...flag("x.unknown", ""), label: "" })).toBe("x.unknown");
+  });
+
+  it("cờ tự duyệt gửi biểu mẫu (R-13) có nhãn + mô tả VN, không lộ i18n key", () => {
+    const f = {
+      ...flag("devices.standing_approval_enabled", "admin.flags.devices_standing_approval_enabled"),
+      description: "admin.flags.devices_standing_approval_enabled.desc",
+    };
+    expect(flagLabel(f)).toBe("Cho phép tự duyệt gửi biểu mẫu trên máy");
+    expect(flagDescription(f)).toMatch(/Tắt cờ thì mọi lần gửi biểu mẫu trên máy đều dừng hỏi lại/);
+    expect(flagDescription(flag("x.unknown", "admin.flags.x"))).toBeNull();
   });
 
   it("nguồn + trạng thái có nhãn VN, giá trị lạ hiện nguyên văn", () => {

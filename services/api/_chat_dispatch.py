@@ -66,20 +66,74 @@ async def start_confirmed_plan(
     return {"run_id": run_id, "store": store, "tenant_id": tenant_id}
 
 
-def run_context(conn: Any, plan: Any, turn_id: str, tenant_id: str) -> dict[str, Any]:
-    """What starting / relaying a confirmed plan needs (one place for both paths)."""
-    from services.runtime.ai.surface_cowork import definition_of
+def run_context(conn: Any, plan: Any, turn_id: str, tenant_id: str,
+                workflow_id: str | None = None) -> dict[str, Any]:
+    """What starting / relaying a confirmed plan needs (one place for both paths).
+
+    ``workflow_id`` is the one the confirmation was parked with: a tool plan (R-7) runs
+    the ephemeral workflow compiled at preview, not anything its label names."""
+    from services.runtime.ai.mcp_chat_plan import is_tool_plan
+    from services.runtime.ai.surface_cowork import definition_of, workflow_context
     from services.runtime.intent.labels import ref_of
 
-    context = definition_of(conn, plan.target, tenant_id)
+    if is_tool_plan(plan.kind, plan.target):
+        if not workflow_id:
+            raise workflow_problem(
+                "RESOURCE_CONFLICT", detail="Việc này cần xác nhận lại.",
+                detail_en="tool confirmation has no compiled workflow", scope="chat_gateway",
+                phase="chat", extensions={"reason": "tool_plan_unbound"})
+        context = workflow_context(conn, workflow_id, tenant_id)
+    else:
+        workflow_id = ref_of(plan.target)
+        context = definition_of(conn, plan.target, tenant_id)
     definition = context.get("definition") or {}
     steps = definition.get("steps")
     return {"cancelled": False, "plan": plan, "turn_id": turn_id,
-            "workflow_id": ref_of(plan.target), "definition": definition,
+            "workflow_id": workflow_id, "definition": definition,
             # The digital worker that OWNS the process = the identity the run
             # acts as; the vault binds the requester credential to it.
             "worker_id": str(context.get("worker_id") or ""),
             "steps_total": len(steps) if isinstance(steps, list) else 0}
+
+
+def _reply_guard(prepared: Mapping[str, Any]):
+    """The output guard for a tool reply (end-user surface ⇒ fail-closed in guard_answer)."""
+    from services.runtime.ai.surface_cowork import guard_answer
+
+    from ._kb_db import kb_connection
+
+    def guard(text: str) -> str | None:
+        with kb_connection() as conn:
+            return guard_answer(conn, question=str(prepared["plan"].target), answer=text,
+                                tenant_id=str(prepared["tenant_id"]),
+                                turn_id=str(prepared.get("turn_id") or ""))
+
+    return guard
+
+
+def tool_reply_now(prepared: Mapping[str, Any]) -> str | None:
+    """The quoted result of a FINISHED tool plan run (R-7), or ``None`` (not a tool plan,
+    not finished successfully). SYNC — call after the run relay ended."""
+    from services.runtime.ai.mcp_chat_plan import is_tool_plan, tool_reply
+
+    plan, store, run_id = prepared.get("plan"), prepared.get("store"), prepared.get("run_id")
+    if plan is None or store is None or not run_id or not is_tool_plan(plan.kind, plan.target):
+        return None
+    return tool_reply(store.list_steps(str(run_id)), run=store.get_run(str(run_id)),
+                      guard=_reply_guard(prepared))
+
+
+async def await_tool_reply(prepared: Mapping[str, Any]) -> str | None:
+    """:func:`tool_reply_now` after a bounded wait — for the one-shot Portal door."""
+    from services.runtime.ai import mcp_chat_plan
+
+    plan, store, run_id = prepared.get("plan"), prepared.get("store"), prepared.get("run_id")
+    if plan is None or store is None or not run_id or \
+            not mcp_chat_plan.is_tool_plan(plan.kind, plan.target):
+        return None
+    return await mcp_chat_plan.await_tool_reply(
+        read_run=lambda: store.get_run(str(run_id)),
+        read_steps=lambda: store.list_steps(str(run_id)), guard=_reply_guard(prepared))
 
 
 def remember_run(prepared: Mapping[str, Any]) -> None:
@@ -94,4 +148,5 @@ def remember_run(prepared: Mapping[str, Any]) -> None:
                                     run_id=str(prepared["run_id"]))
 
 
-__all__ = ["remember_run", "run_context", "start_confirmed_plan"]
+__all__ = ["await_tool_reply", "remember_run", "run_context", "start_confirmed_plan",
+           "tool_reply_now"]

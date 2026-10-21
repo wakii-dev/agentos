@@ -17,6 +17,7 @@ import { MemoryRouter } from "react-router-dom";
 import { DevicesPage } from "@/pages/Devices";
 import { ApiError } from "@/lib/http";
 import { devicesApi, type Device, type DevicePage } from "@/lib/devicesApi";
+import { deviceWriteApi } from "@/lib/deviceWriteApi";
 import { NAV_ITEMS, activeNavPath } from "@/lib/nav";
 import { api } from "@/lib/api";
 
@@ -33,6 +34,21 @@ vi.mock("@/lib/devicesApi", async (importOriginal) => {
       createPairing: vi.fn(),
       revokeDevice: vi.fn(),
       replaceGrants: vi.fn(),
+    },
+  };
+});
+
+// Khu R-13 trên cùng trang (xác nhận gửi biểu mẫu / tự duyệt) có test riêng ở
+// `components/devices/*.test.tsx`; ở đây chỉ chặn mạng, trả danh sách rỗng.
+vi.mock("@/lib/deviceWriteApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/deviceWriteApi")>();
+  return {
+    ...actual,
+    deviceWriteApi: {
+      listConfirmations: vi.fn().mockResolvedValue({ items: [] }),
+      decide: vi.fn(),
+      listStanding: vi.fn().mockResolvedValue({ items: [], standing_enabled: true }),
+      revokeStanding: vi.fn(),
     },
   };
 });
@@ -97,6 +113,13 @@ describe("trang Thiết bị — danh sách", () => {
     expect(within(card).getByText("Ghi thao tác web")).toBeTruthy();
     expect(within(card).getByText("Chạy lại thao tác web")).toBeTruthy();
     expect(within(card).queryByText("replay_web")).toBeNull();
+  });
+
+  it("có khu 'Tự duyệt gửi biểu mẫu' (R-13) cuối trang", async () => {
+    vi.mocked(devicesApi.listDevices).mockResolvedValue(page([]));
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Tự duyệt gửi biểu mẫu" })).toBeTruthy();
+    await waitFor(() => expect(deviceWriteApi.listStanding).toHaveBeenCalled());
   });
 
   it("`online=false` nói 'Không kết nối' chứ không im lặng (server tính, FE không tự suy)", async () => {

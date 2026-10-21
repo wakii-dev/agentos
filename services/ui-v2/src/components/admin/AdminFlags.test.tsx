@@ -71,6 +71,18 @@ describe("TenantFlagsPanel", () => {
     expect(screen.queryByText("admin.flags.redaction_enabled")).toBeNull();
   });
 
+  it("cờ tự duyệt gửi biểu mẫu (R-13) hiện nhãn + mô tả tiếng Việt", async () => {
+    vi.mocked(adminApi.listTenantFlags).mockResolvedValue([{
+      key: "devices.standing_approval_enabled", label: "admin.flags.devices_standing_approval_enabled",
+      description: "admin.flags.devices_standing_approval_enabled.desc", enabled: true,
+      source: "default", risk: null, security_sensitive: false,
+    }]);
+    renderWithClient(<TenantFlagsPanel />);
+    expect(await screen.findByLabelText("Cho phép tự duyệt gửi biểu mẫu trên máy")).toBeTruthy();
+    expect(screen.getByText(/các tự duyệt đang có thôi được áp dụng/)).toBeTruthy();
+    expect(screen.queryByText(/admin\.flags\.devices_standing/)).toBeNull();
+  });
+
   it("chọn sẵn chuỗi đầu tiên và tải cờ của chuỗi đó", async () => {
     renderWithClient(<TenantFlagsPanel />);
     await screen.findByLabelText("Bật che PII");

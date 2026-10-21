@@ -1,0 +1,205 @@
+/**
+ * The replay instructions: `replay.start` (optionally stopping before the
+ * commit step) and `replay.resume` (spec mcp-enablement R-13). Moved out of
+ * `sw.ts`, which keeps the one `live` job and hands this module accessors.
+ *
+ * Every instruction answers exactly once, on its own id:
+ *
+ * * `replay.start` without `stop_before_seq` — as before: attach, run, release,
+ *   answer the outcome.
+ * * `replay.start` with `stop_before_seq` — run up to (not including) the first
+ *   step whose `seq >= stop_before_seq`, answer `paused` with the values that
+ *   were filled, and KEEP the debugger attached so the person's decision lands
+ *   on the very form that was filled.
+ * * `replay.resume` — run the held steps from the stop step on, release, answer
+ *   the outcome; with nothing held, `not_paused`.
+ *
+ * A paused session belongs to the job that started it (`job_id`). A resume —
+ * or a cancel — naming another job never touches it (`paused_job_mismatch`):
+ * the approval the host verified is bound to ONE job, and resuming whatever
+ * happens to be paused would submit a different job's form on it.
+ */
+import { type CdpSession, activeTabId, attachTab } from "./cdp";
+import { chromeDownloadWatcher } from "./downloads";
+import { readParams, readStopBeforeSeq } from "./host-input";
+import type { HostMessage } from "./native";
+import {
+  type ReplayOutcome,
+  type ReplayPause,
+  describe,
+  replay,
+  replayUntil,
+  resumeReplay,
+} from "./replay";
+import { parseSteps, type Step } from "./steps";
+
+/**
+ * How long a paused session is held for the person's decision: 15 minutes,
+ * the host's maximum wait for that decision (the host caps its own wait to the
+ * same bound). Past it nobody will resume, so the debugger is detached rather
+ * than left on the tab; a late `replay.resume` then answers `not_paused`.
+ */
+export const PAUSED_SESSION_MAX_MS = 15 * 60 * 1000;
+
+/** The replay jobs `sw.ts` may hold in `live`. */
+export type ReplayLive =
+  | { kind: "replay"; session: CdpSession }
+  | {
+      kind: "replay_paused";
+      /** The job that started (and alone may resume or cancel) this session. */
+      jobId: string;
+      session: CdpSession;
+      steps: Step[];
+      dynamicParams: Record<string, string>;
+      /** Where to go on from, with the first half's counts / result / download. */
+      held: ReplayPause;
+      /** Detaches at [`PAUSED_SESSION_MAX_MS`]; cleared on resume/cancel/loss. */
+      timer: ReturnType<typeof setTimeout>;
+    };
+
+/** What `sw.ts` lends this module: its `live` slot, `release` and `send`. */
+export type ReplayJobHost = {
+  current(): { kind: string } | undefined;
+  hold(next: ReplayLive): void;
+  release(): Promise<void>;
+  send(type: "replay.done" | "replay.event", id: string, body: Record<string, unknown>): void;
+};
+
+/** `replay.start {steps, dynamic_params?, stop_before_seq?}`. */
+export async function startReplay(host: ReplayJobHost, message: HostMessage, id: string): Promise<void> {
+  if (host.current()) {
+    host.send("replay.done", id, { status: "failed", reason: "busy" });
+    return;
+  }
+  let steps: Step[];
+  try {
+    steps = parseSteps(message.steps);
+  } catch (error) {
+    host.send("replay.done", id, { status: "failed", reason: describe(error) });
+    return;
+  }
+  const stopBeforeSeq = readStopBeforeSeq(message.stop_before_seq);
+  if (stopBeforeSeq === null) {
+    host.send("replay.done", id, { status: "failed", reason: "invalid_stop_before_seq" });
+    return;
+  }
+  const jobId = readJobId(message.job_id);
+  if (stopBeforeSeq !== undefined && jobId === undefined) {
+    // A pause nobody can be bound to could be resumed by any job's approval.
+    host.send("replay.done", id, { status: "failed", reason: "invalid_job_id" });
+    return;
+  }
+  // No `download_dir` is read: the host stopped sending one (AD-1 — an
+  // extension cannot point Chrome at a folder), and it is the host that
+  // verifies the downloaded file and moves it into the granted folder.
+  const dynamicParams = readParams(message.dynamic_params);
+
+  let session: CdpSession;
+  try {
+    session = await attachTab(await activeTabId());
+  } catch (error) {
+    host.send("replay.done", id, { status: "failed", reason: describe(error) });
+    return;
+  }
+  const job: ReplayLive = { kind: "replay", session };
+  host.hold(job);
+
+  // The watcher is created BEFORE the steps run: a fast download must not
+  // complete before anything is listening for it.
+  const options = {
+    steps,
+    dynamicParams,
+    downloads: chromeDownloadWatcher(),
+    onProgress: (progress: { seq: number; action: string }) => host.send("replay.event", id, progress),
+  };
+  if (stopBeforeSeq === undefined) {
+    await finish(host, id, await replay(session, options));
+    return;
+  }
+  const outcome = await replayUntil(session, options, stopBeforeSeq);
+  if (outcome.status !== "paused") {
+    await finish(host, id, outcome);
+    return;
+  }
+  if (host.current() !== job) {
+    // Cancelled or cut while the last step settled: there is no session left
+    // to hold, so claiming `paused` would be false.
+    host.send("replay.done", id, { status: "failed", reason: "paused_session_lost" });
+    return;
+  }
+  const paused: ReplayLive = {
+    kind: "replay_paused",
+    jobId: jobId as string,
+    session,
+    steps,
+    dynamicParams,
+    held: outcome,
+    timer: setTimeout(() => {
+      if (host.current() === paused) {
+        void host.release();
+      }
+    }, PAUSED_SESSION_MAX_MS),
+  };
+  host.hold(paused);
+  // Exactly these four members: the resume index, partial result and download
+  // stay here until the run ends.
+  host.send("replay.done", id, {
+    status: "paused",
+    filled: outcome.filled,
+    steps_run: outcome.steps_run,
+    steps_skipped: outcome.steps_skipped,
+  });
+}
+
+/** `replay.resume {job_id}` — only the job that paused the session resumes it. */
+export async function resumeReplayJob(host: ReplayJobHost, message: HostMessage, id: string): Promise<void> {
+  const current = host.current();
+  if (current?.kind !== "replay_paused") {
+    host.send("replay.done", id, { status: "failed", reason: "not_paused" });
+    return;
+  }
+  const paused = current as Extract<ReplayLive, { kind: "replay_paused" }>;
+  if (readJobId(message.job_id) !== paused.jobId) {
+    host.send("replay.done", id, { status: "failed", reason: PAUSED_JOB_MISMATCH });
+    return;
+  }
+  clearTimeout(paused.timer);
+  // Running again: a second resume now answers `not_paused`, a start `busy`.
+  host.hold({ kind: "replay", session: paused.session });
+  const outcome = await resumeReplay(
+    paused.session,
+    {
+      steps: paused.steps,
+      dynamicParams: paused.dynamicParams,
+      // Fresh, and created BEFORE the submit step runs (same race as a start).
+      downloads: chromeDownloadWatcher(),
+      onProgress: (progress) => host.send("replay.event", id, progress),
+    },
+    paused.held,
+  );
+  await finish(host, id, outcome);
+}
+
+/** A paused session is held for another job than the one named. */
+export const PAUSED_JOB_MISMATCH = "paused_job_mismatch";
+
+/**
+ * `true` when `replay.cancel` does not name the paused job — another job, or no
+ * job at all (review Pass 2: a paused session is ended only by its own job,
+ * exactly as `replay.resume` is bound).
+ */
+export function cancelNamesAnotherJob(current: { kind: string } | undefined, message: HostMessage): boolean {
+  if (current?.kind !== "replay_paused") {
+    return false;
+  }
+  return readJobId(message.job_id) !== (current as Extract<ReplayLive, { kind: "replay_paused" }>).jobId;
+}
+
+function readJobId(raw: unknown): string | undefined {
+  return typeof raw === "string" && raw.length > 0 ? raw : undefined;
+}
+
+async function finish(host: ReplayJobHost, id: string, outcome: ReplayOutcome): Promise<void> {
+  await host.release();
+  host.send("replay.done", id, { ...outcome });
+}

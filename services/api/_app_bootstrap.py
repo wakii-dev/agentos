@@ -329,6 +329,7 @@ def include_v3_routers(app: Any) -> None:
         routes_issues,
         routes_kb_chat_intent,
         routes_kb_unanswered,
+        routes_mcp_servers,
         routes_service_grants,
         routes_skills,
         routes_skills_lifecycle,
@@ -362,6 +363,8 @@ def include_v3_routers(app: Any) -> None:
     app.include_router(routes_service_grants.router)
     app.include_router(routes_teach.router)
     app.include_router(routes_devices.router)
+    # spec mcp-enablement R-2: MCP catalog admin (/admin/mcp/*, mcp.admin).
+    app.include_router(routes_mcp_servers.router)
 
 
 def install_funnel_metrics(store_factory: Any) -> None:

@@ -8,6 +8,7 @@ import { ApiError, type Transport } from "../api";
 import type { DecisionStatus } from "../cards";
 import { type ApprovalRow, managerOf, toApprovalRows } from "../inbox";
 import { describeDecisionError } from "../session";
+import { WriteConfirmSection } from "./WriteConfirmSection";
 
 export interface InboxHandle {
   refresh(): void;
@@ -23,6 +24,8 @@ export function InboxPanel({ transport, active, onDecided, register }: {
   const [rows, setRows] = useState<ApprovalRow[] | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Bumped on every refresh so the write-confirmation section re-reads with the inbox.
+  const [tick, setTick] = useState(0);
   // Overlapping refreshes (sign-in, button, after a decision): only the LATEST
   // read may land, so an older list never overwrites a newer one.
   const generation = useRef(0);
@@ -33,6 +36,7 @@ export function InboxPanel({ transport, active, onDecided, register }: {
       return;
     }
     const mine = ++generation.current;
+    setTick((n) => n + 1);
     setLoading(true);
     transport
       .approvals("pending")
@@ -109,6 +113,7 @@ export function InboxPanel({ transport, active, onDecided, register }: {
             </div>
           );
         })}
+        <WriteConfirmSection transport={transport} active={active} refreshKey={tick} />
       </div>
     </Card>
   );

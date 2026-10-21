@@ -1,0 +1,270 @@
+"""The ONE activation gate for MCP tool steps (spec mcp-enablement R-5, ADR-0053 step 3).
+
+Harness mapping (rules §0): **Governance** — a write into a company system must have a
+human approval upstream of it, proven BEFORE the definition can run.
+
+Why this module exists
+----------------------
+``mcp_policy.assert_approval_ancestor`` is pure: it needs ``step_id → effective level``
+and only proves the DAG shape. Until R-5 the only caller that computed those levels was
+the seed loader, with its own inline loop, so a workflow built by Dạy việc, a team
+activation, a re-publish or an ad-hoc chat plan reached the database without the gate.
+This module owns the level resolution ONCE (:func:`mcp_step_levels`) and every path
+that makes a definition runnable calls :func:`assert_mcp_gate` with the tool catalog it
+has at hand:
+
+* ``ai/spec_workflow.build_workflow_definition`` — no catalog (static: the op kind says
+  read or write) — covers activate, Dạy việc, intent ad-hoc plans, cross-domain, intake;
+* ``ai/activate_flow.activate_workflow`` — :func:`activation_block_reason` (DB catalog);
+* ``workflow_versions.publish_version`` — the one ``workflow_versions`` writer (DB);
+* ``workforce_seed/loader`` — the pack's own tool declarations (offline).
+
+R-8: a form submitted by replaying a recording on the person's machine
+(``edge_dispatch`` compiled from an ``action``/``tool_call`` op, ``device_for``) is a write
+into a company system just like an MCP write, so it is governed here too — same level
+rule, same approval-ancestor proof, same error codes.
+
+How a step's level is resolved
+------------------------------
+* effects: the op kind of the skill the step was compiled from (``mcp_for.op_kind``:
+  ``fetch`` → read, ``tool_call`` → write) and the catalog's ``effects``. Only "both
+  known sources say read" is a read; anything unknown is a WRITE (fail-closed — an
+  unknown effect must never be why a side effect escapes its approval).
+* a ``fetch`` skill calling a tool the catalog marks ``write`` is refused outright: the
+  read side cannot carry a write (R-1, ADR-0073).
+* level: the catalog's declared level; with no catalog a read is L0 (OQ-6) and a write
+  the action floor L3. Then ``mcp_policy.effective_level`` (write ⇒ ``max(tool, L3)``).
+* a step compiled from a skill also passes ``binding.check_mcp_tool_delegation``.
+
+All refusals are ``ValueError`` subclasses whose message starts with a stable
+``ERR_MCP_*`` code, so every caller maps them with its existing structural-error path
+(``GRAPH_INVALID`` / ``PublishRefused`` / ``PackValidationError``) and the activate
+route can name the reason.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Any, Callable
+
+from .mcp_policy import (
+    ACTION_FLOOR_LEVEL,
+    _ancestors,
+    assert_approval_ancestor,
+    effective_level,
+    requires_approval,
+)
+from .mcp_schema_ddl import TABLE_SERVER_TOOLS
+
+logger = logging.getLogger("agentos.runtime.tools.mcp_gate")
+
+#: The activity a tool-calling step dispatches (``activities/mcp_call.py``).
+MCP_ACTIVITY = "mcp_call"
+#: Key on a compiled step naming the skill/op it came from (``ai/mcp_step``).
+MCP_ORIGIN_KEY = "mcp_for"
+#: Same provenance on a machine step (``ai/device_step``); R-8 gates the ``tool_call`` one.
+DEVICE_ORIGIN_KEY = "device_for"
+#: Op kind → what the op does to the company system (R-1: one op-kind per side).
+MCP_OP_EFFECTS: dict[str, str] = {"fetch": "read", "tool_call": "write"}
+#: OQ-6: a read with no catalog entry resolves at L0, the ``fetch`` skill's level.
+READ_DEFAULT_LEVEL = "L0"
+
+#: The always-true guard of an approval that gates a write. The engine AUTO-APPROVES a
+#: guardless approval (``workflow.py``: ``auto_skip = … if guard_expr else True``), so an
+#: approval that proves R-5 must carry one — the same reason ``cross_domain/compile``
+#: has ``_BOUNDARY_GUARD``. Found on kind (lane mcp_onboarding, 2026-10-21): a taught
+#: "HR lead duyệt" was auto-approved by ``system`` and the write ran un-approved.
+ENFORCED_APPROVAL_GUARD = "True"
+
+#: Stable error codes (message prefixes).
+ERR_APPROVAL_REQUIRED = "ERR_MCP_APPROVAL_REQUIRED"
+ERR_BINDING = "ERR_MCP_BINDING"
+ERR_UNRESOLVED = "ERR_MCP_POLICY_UNRESOLVED"
+
+#: ``(server_key, tool_name)`` → ``{"effects", "delegation_level"}`` or ``None``.
+ToolLookup = Callable[[str, str], "dict[str, Any] | None"]
+
+
+class McpGateError(ValueError):
+    """An MCP step that must not become runnable. ``code`` ∈ the ``ERR_MCP_*`` set."""
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(f"{code}: {message}")
+
+
+#: What a recorded form submit IS at run time (``edge_dispatch`` replays a recording
+#: and reads its result back) — governed by what it does, not only by provenance.
+DEVICE_SUBMIT_SHAPE = {"activity": "edge_dispatch", "kind": "replay_web", "expect": "result"}
+
+
+def _device_write_origin(step: dict) -> dict | None:
+    """The ``device_for`` provenance of a recorded form submit (R-8), else — for a step
+    with the run-time shape of a form submit but no provenance (hand-written, PUT
+    /workflows) — a synthetic ``tool_call`` origin, else ``None``."""
+    origin = step.get(DEVICE_ORIGIN_KEY)
+    if isinstance(origin, dict) and origin.get("op_kind") in MCP_OP_EFFECTS:
+        return origin
+    inputs = step.get("inputs") if isinstance(step.get("inputs"), dict) else {}
+    if (step.get("activity") == DEVICE_SUBMIT_SHAPE["activity"]
+            and inputs.get("kind") == DEVICE_SUBMIT_SHAPE["kind"]
+            and inputs.get("expect") == DEVICE_SUBMIT_SHAPE["expect"]):
+        return {"op_kind": "tool_call"}
+    return None
+
+
+def mcp_steps(definition: dict) -> list[dict]:
+    """Every step this gate governs: an MCP tool call (the step names the activity) or a
+    form submitted through a recording on the person's machine (R-8, ``device_for``
+    names the ``tool_call`` op it was compiled from) — both write into a company system."""
+    return [s for s in (definition.get("steps") or [])
+            if isinstance(s, dict) and (s.get("activity") == MCP_ACTIVITY
+                                        or _device_write_origin(s) is not None)]
+
+
+def _resolve_effects(step_id: str, server: str, tool: str, op_effects: str | None,
+                     tool_effects: str | None) -> str:
+    if op_effects == "read" and tool_effects not in (None, "read"):
+        raise McpGateError(
+            ERR_BINDING,
+            f"step {step_id!r} is a read (fetch) but {server}.{tool} is a "
+            f"{tool_effects!r} tool — a write belongs to an action skill (tool_call)")
+    known = {e for e in (op_effects, tool_effects) if e}
+    return "read" if known == {"read"} else "write"
+
+
+def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) -> dict[str, str]:
+    """``step_id`` → EFFECTIVE delegation level for every MCP step (the ONE resolver)."""
+    from .binding import check_mcp_tool_delegation
+
+    levels: dict[str, str] = {}
+    for step in mcp_steps(definition):
+        step_id = str(step.get("id"))
+        inputs = step.get("inputs") or {}
+        server, tool = str(inputs.get("server") or ""), str(inputs.get("tool") or "")
+        device = _device_write_origin(step)
+        origin = device or (step.get(MCP_ORIGIN_KEY)
+                            if isinstance(step.get(MCP_ORIGIN_KEY), dict) else {})
+        op_effects = MCP_OP_EFFECTS.get(str(origin.get("op_kind") or ""))
+        # A recorded form has no catalog entry: its level comes from the op kind alone.
+        decl = tool_lookup(server, tool) if tool_lookup is not None and not device else None
+        tool_effects = str(decl.get("effects")) if decl and decl.get("effects") else None
+        effects = _resolve_effects(step_id, server, tool, op_effects, tool_effects)
+        if decl and decl.get("delegation_level"):
+            declared = str(decl["delegation_level"])
+        else:
+            declared = READ_DEFAULT_LEVEL if effects == "read" else ACTION_FLOOR_LEVEL
+        skill_type = origin.get("skill_type")
+        if skill_type:
+            refusal = check_mcp_tool_delegation(
+                str(skill_type), effects=effects, tool_level=declared)
+            if refusal:
+                raise McpGateError(ERR_BINDING, f"step {step_id!r}: {refusal}")
+        levels[step_id] = effective_level(declared, effects=effects)
+    return levels
+
+
+def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
+    ancestors = _ancestors(steps, step_id)
+    return [s for s in steps
+            if str(s.get("type")) == "approval" and str(s.get("id")) in ancestors]
+
+
+def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None) -> None:
+    """Resolve every MCP step's level and prove an ENFORCED ``approval`` ancestor gates
+    each L3+ one (a guardless approval is auto-approved by the engine, so it proves
+    nothing). Raises :class:`McpGateError`; a definition without MCP steps is a no-op."""
+    if not mcp_steps(definition):
+        return
+    levels = mcp_step_levels(definition, tool_lookup=tool_lookup)
+    try:
+        assert_approval_ancestor(definition, levels=levels)
+    except ValueError as exc:
+        raise McpGateError(ERR_APPROVAL_REQUIRED, str(exc)) from exc
+    steps = list(definition.get("steps") or [])
+    for step_id, level in levels.items():
+        if requires_approval(level) and not any(
+                a.get("guard") for a in _gating_approvals(steps, step_id)):
+            raise McpGateError(
+                ERR_APPROVAL_REQUIRED,
+                f"step {step_id!r} calls an {level} tool but every approval upstream of it "
+                f"has no guard — the engine auto-approves a guardless approval, so the "
+                f"write would run un-approved")
+
+
+def govern_mcp_writes(definition: dict) -> None:
+    """Build seam (``spec_workflow``): give every guardless approval upstream of a
+    governed write the always-true guard, IN PLACE, then run :func:`assert_mcp_gate`.
+    A guarded approval keeps its own guard (its condition is the author's)."""
+    steps = list(definition.get("steps") or [])
+    for write in mcp_steps(definition):
+        for approval in _gating_approvals(steps, str(write.get("id"))):
+            if not approval.get("guard"):
+                approval["guard"] = ENFORCED_APPROVAL_GUARD
+    assert_mcp_gate(definition)
+
+
+def _cell(row: Any, key: str, index: int) -> Any:
+    if row is None:
+        return None
+    return row[key] if isinstance(row, dict) else row[index]
+
+
+def db_tool_lookup(cur, tenant_id: str | None) -> ToolLookup:
+    """A :data:`ToolLookup` over ``mcp_server_tools`` for ``tenant_id`` (psycopg cursor).
+
+    Reads the platform layer only (``effects`` + declared level of an ENABLED tool); the
+    allow-list intersection stays a run-time decision of ``mcp_policy``. The table's
+    existence is probed with ``to_regclass`` (never raises), so a database without the
+    MCP tables degrades to the static resolution instead of aborting the caller's
+    transaction. All SQL parameterised."""
+    state: dict[str, Any] = {}
+
+    def lookup(server: str, tool: str) -> dict[str, Any] | None:
+        if not tenant_id:
+            return None
+        if "exists" not in state:
+            cur.execute("SELECT to_regclass(%s) AS t", (TABLE_SERVER_TOOLS,))
+            state["exists"] = bool(_cell(cur.fetchone(), "t", 0))
+        if not state["exists"]:
+            return None
+        cur.execute(
+            f"SELECT effects, delegation_level FROM {TABLE_SERVER_TOOLS} "
+            "WHERE tenant_id = %s AND server_key = %s AND tool_name = %s AND enabled",
+            (tenant_id, server, tool))
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return {"effects": _cell(row, "effects", 0),
+                "delegation_level": _cell(row, "delegation_level", 1)}
+
+    return lookup
+
+
+def activation_block_reason(definition: dict, *, tenant_id: str, store: Any) -> str | None:
+    """The activate path's form of the gate: ``None`` when the definition may run, else
+    the ``ERR_MCP_*`` reason. Uses the tenant's catalog through ``store``; a failure to
+    READ the catalog blocks (fail-closed) — "may this tenant write to that system" has
+    no safe default."""
+    if not mcp_steps(definition):
+        return None
+    try:
+        if store is None:
+            assert_mcp_gate(definition)
+        else:
+            with store._conn() as conn, conn.cursor() as cur:
+                assert_mcp_gate(definition, tool_lookup=db_tool_lookup(cur, tenant_id))
+    except McpGateError as exc:
+        return str(exc)
+    except Exception as exc:  # noqa: BLE001 - fail-CLOSED: an unread catalog blocks
+        logger.warning("mcp_gate: catalog read failed for tenant=%s: %s", tenant_id, exc)
+        return f"{ERR_UNRESOLVED}: could not read the tool catalog ({type(exc).__name__})"
+    return None
+
+
+__all__ = [
+    "DEVICE_ORIGIN_KEY", "ERR_APPROVAL_REQUIRED", "ERR_BINDING", "ERR_UNRESOLVED", "MCP_ACTIVITY",
+    "MCP_OP_EFFECTS", "MCP_ORIGIN_KEY", "McpGateError", "READ_DEFAULT_LEVEL",
+    "ToolLookup", "activation_block_reason", "assert_mcp_gate", "db_tool_lookup",
+    "ENFORCED_APPROVAL_GUARD", "govern_mcp_writes",
+    "mcp_step_levels", "mcp_steps",
+]

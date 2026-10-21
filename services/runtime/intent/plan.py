@@ -146,8 +146,13 @@ def _tool_schema(tool_name: str) -> TargetSchema:
     if descriptor is None:
         raise PlanError(f"tool {tool_name!r} is not registered")
     schema = descriptor.input_schema or {}
-    properties = list((schema.get("properties") or {}).keys())
-    required = [str(k) for k in (schema.get("required") or [])]
+    # A property the tool binds to the person the run acts for (``x-agentos-bind``) is
+    # filled by the platform, never asked for nor taken from the turn (mcp-enablement R-7).
+    from services.runtime.ai.mcp_tool_choice import principal_bound
+
+    bound = set(principal_bound(schema))
+    properties = [k for k in (schema.get("properties") or {}) if k not in bound]
+    required = [str(k) for k in (schema.get("required") or []) if k not in bound]
     optional = [k for k in properties if k not in required]
     return TargetSchema(tuple(required), tuple(optional), "tool",
                         str(descriptor.display_name or descriptor.name))
