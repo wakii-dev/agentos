@@ -84,8 +84,10 @@ env:
   # code path exists and is config-gated: set the four keys below and PKCE goes
   # live with no code change. Until then password login via the core's ROPC is
   # the only reachable flow (handoff v3-chang1-w1-bff-auth-done.md, AD-1).
+  # Once set, the PASSWORD form and token refresh also run through this client
+  # (fix/v3-login-single-client) — it needs "Direct access grants" enabled.
   #   AGENTOS_BFF_OIDC_ISSUER: "https://<browser-reachable-keycloak>/realms/agentos"
-  #   AGENTOS_BFF_OIDC_CLIENT_ID: "agentos-web"
+  #   AGENTOS_BFF_OIDC_CLIENT_ID: "agentos-bff"
   #   AGENTOS_BFF_OIDC_REDIRECT_URI: "https://agentos.test:8443/bff/auth/callback"
   #   AGENTOS_BFF_OIDC_POST_LOGOUT_URI: "https://agentos.test:8443/login"
   #   AGENTOS_BFF_OIDC_INTERNAL_ISSUER: in-cluster issuer for server→Keycloak calls

@@ -6,6 +6,8 @@ Carved out of ``auth.py`` (TD-0254, LOC budget) and split per caller for TD-0521
   checked against ``BROWSER_WORKER_INTERNAL_TOKEN``.
 * ``verify_edge_token`` — the Edge Gateway's ``/internal/edge/*`` calls, checked against
   ``AGENTOS_EDGE_INTERNAL_TOKEN`` (the variable the gateway itself reads).
+* ``verify_bff_token`` — the BFF's ``/internal/bff/*`` login guard (TD-0801), checked
+  against ``AGENTOS_BFF_INTERNAL_TOKEN`` (the variable the BFF itself reads).
 
 Before TD-0521 the device-internal routes accepted the browser-worker secret, so the
 gateway and the browser worker had to share one token and a leak of either opened both
@@ -21,7 +23,11 @@ import secrets
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from .config_infra import get_browser_worker_token, get_edge_internal_token
+from .config_infra import (
+    get_bff_internal_token,
+    get_browser_worker_token,
+    get_edge_internal_token,
+)
 
 #: Own bearer extractor (``auth.bearer`` is identical); kept local so this module
 #: imports nothing from ``auth`` ⇒ no import cycle.
@@ -72,3 +78,16 @@ def verify_edge_token(
     """
     _check_shared_secret(creds, get_edge_internal_token())
     return {"worker": "edge-gateway"}
+
+
+def verify_bff_token(
+    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> dict:
+    """FastAPI dependency for the BFF's ``/internal/bff/*`` calls (TD-0801).
+
+    Validates ``Authorization: Bearer <token>`` against ``AGENTOS_BFF_INTERNAL_TOKEN``
+    ONLY. Returns ``{"worker": "bff"}``. Raises ``HTTPException(401)`` when unset/empty
+    or on mismatch.
+    """
+    _check_shared_secret(creds, get_bff_internal_token())
+    return {"worker": "bff"}

@@ -22,6 +22,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import type { BffConfig } from './config.js';
 import type { CoreClient } from './coreClient.js';
+import type { OidcService } from './oidc.js';
 import { sessionCookieName } from './cookies.js';
 import type { BffMetrics } from './metrics.js';
 import { ensureFreshSession, accessTokenExpired } from './refresh.js';
@@ -78,6 +79,8 @@ export interface AuthDeps {
   readonly metrics: BffMetrics;
   /** Để làm mới access token trước khi nó hết hạn (`refresh.ts`, TD-0436). */
   readonly core: CoreClient;
+  /** Client OIDC của BFF — có thì refresh đi thẳng Keycloak bằng nó (`refresh.ts`). */
+  readonly oidc?: OidcService | undefined;
 }
 
 function bearerFrom(request: FastifyRequest): string | null {
@@ -100,7 +103,7 @@ export async function resolveAuth(
   reply: FastifyReply,
   deps: AuthDeps,
 ): Promise<AuthResult> {
-  const { config, store, metrics, core } = deps;
+  const { config, store, metrics, core, oidc } = deps;
   const raw = request.cookies[sessionCookieName(config)];
 
   if (raw !== undefined && raw !== '') {
@@ -131,7 +134,7 @@ export async function resolveAuth(
     // `/auth/session` và `/api/*` không thể nói lệch nhau về "còn phiên"
     // (TD-0436). `ensureFreshSession` không gọi gì khi token còn tươi.
     const now = Date.now();
-    const fresh = await ensureFreshSession(session, { store, metrics, core }, now, request.log);
+    const fresh = await ensureFreshSession(session, { store, metrics, core, oidc }, now, request.log);
     if (fresh.kind === 'dead') return { kind: 'failure', reason: 'session_refresh_failed' };
     if (fresh.kind === 'unavailable') {
       if (accessTokenExpired(session, now)) {

@@ -335,6 +335,14 @@ say "Provision the agentos-admin service account in realm '$KC_REALM'"
 python3 "$REPO_ROOT/infra/keycloak/provision-admin-client.py" --apply \
   --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
 
+# 10d. The confidential agentos-bff client (TD-0800, fix/v3-login-single-client).
+# Same client as CI `ain-dev`: the BFF runs SSO, the password form and refresh through
+# it. Needs the agentos-bff Secret (writes AGENTOS_BFF_OIDC_CLIENT_SECRET there when
+# missing, never printed) and verifies a real password grant. Idempotent.
+say "Provision the agentos-bff client in realm '$KC_REALM'"
+WEB_ORIGIN="$WEB_ORIGIN" python3 "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply \
+  --context "$KCTX" --namespace "$INFRA_NS" --realm "$KC_REALM"
+
 # 10b. RAI Cowork update feed — read-only front door to MinIO bucket
 # cowork-releases/updates (infra/k8s/local/cowork-updates.yaml). The bucket itself is
 # created by scripts/cowork-release.sh on the first release (mc runs inside the MinIO

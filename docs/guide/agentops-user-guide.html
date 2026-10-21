@@ -183,6 +183,8 @@
   <li>Click your company's button: the browser goes to the company sign-in page (no Keycloak form) and comes back to the page you were opening.</li>
   <li>The username/password form stays available.</li>
   <li>If you see <b>“Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống”</b>, your company account is not assigned to a chain yet. Ask an administrator, then sign in again.</li>
+  <li>Password sign-in shows the same “not assigned” message. If you see <b>“Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống”</b>, the sign-in configuration is wrong (not your password): do not retry, report it to an administrator.</li>
+  <li>If you see <b>“Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.”</b>, that account has had too many sign-in attempts within a minute (password-guessing protection): wait about a minute, then sign in again.</li>
   <li>Signing out of an SSO session also signs you out of the company account, so the next visit asks for SSO again.</li>
 </ul>
 <blockquote class="note">Phiên đăng nhập hết hạn theo TTL token của Keycloak (mặc định ~8 giờ). Khi token hết hạn, các thao tác trả về 401 và bạn được đưa về trang đăng nhập — chỉ cần đăng nhập lại.</blockquote>

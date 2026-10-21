@@ -1,0 +1,37 @@
+{{- if .Values.ingress.enabled }}
+# Deny the BFF login guard (/internal/bff/*, TD-0801) from the outside world.
+#
+# The main ingress rewrites `/api(/|$)(.*)` → `/$2`, so without this `/api/internal/bff/…`
+# would reach core from the internet. The door is shared-secret protected
+# (`verify_bff_token`), but B's decision is that it is internal-only: only the BFF calls
+# it, in-cluster, at http://agentos-api:8000/internal/bff/login/{check,audit}.
+#
+# Same mechanism as ingress-metrics-deny.yaml (no snippet annotations): a per-ingress
+# `denylist-source-range: 0.0.0.0/0` renders `deny` in THIS ingress's locations only, and
+# the regex path string is longer than the main `/api(/|$)(.*)` catch-all, which is how
+# ingress-nginx orders regex locations (case-insensitive `~*`, on the decoded URI) ⇒ 403.
+# Not gated by a value on purpose: there is no deployment where this should be public.
+# Verify:
+#   curl -sk --resolve agentos.test:8443:127.0.0.1 -o /dev/null -w '%{http_code}\n' \
+#     -X POST https://agentos.test:8443/api/internal/bff/login/check      # → 403
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-internal-deny
+  annotations:
+    nginx.ingress.kubernetes.io/denylist-source-range: "0.0.0.0/0"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          - path: /api/internal/bff(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port:
+                  number: {{ .Values.service.port }}
+{{- end }}

@@ -77,6 +77,12 @@ function fakeOidc(calls: StartCall[] = []): OidcService {
     async buildLogoutUrl() {
       return null;
     },
+    async passwordGrant() {
+      return { accessToken: 'AT_PW', refreshToken: 'RT_PW', idToken: undefined, expiresAt: undefined };
+    },
+    async refresh() {
+      return { accessToken: 'AT_NEW', refreshToken: 'RT_NEW', idToken: undefined, expiresAt: undefined };
+    },
   };
 }
 
