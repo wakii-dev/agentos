@@ -58,7 +58,6 @@ export function TeachWorkflowPage() {
       <WizardFlow
         teach={teach}
         sessionId={sessionId}
-        initialFiles={null}
         onExit={() => {
           setFormOpen(false);
           // Sửa ở biểu mẫu đã ghi vào phiên ⇒ nạp lại để hội thoại kế thừa (O-2).
@@ -122,11 +121,9 @@ export function TeachWorkflowPage() {
           <TeachDeviceStepsPanel state={state} actions={deviceActions} />
           <TeachRulesPanel draft={state.draft} />
           <TeachActivatePanel
-            defaultName={state.draft?.name ?? ""}
-            candidates={teach.owners.candidates}
-            viewerGroups={teach.owners.viewerGroups}
-            loadingCandidates={teach.owners.loading}
-            candidatesError={teach.owners.error}
+            form={state.form}
+            onFormChange={(patch) => teach.dispatch({ type: "FORM_CHANGED", patch })}
+            owners={teach.owners}
             blockedReason={readiness.ready ? "" : readiness.reason}
             activating={state.activating}
             activateError={state.activateError}

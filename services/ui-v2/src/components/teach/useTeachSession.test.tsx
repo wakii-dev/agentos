@@ -35,6 +35,9 @@ vi.mock("@/components/wizard/ownerCandidates", () => ({
     viewerGroups: ["finance.tax_lead"],
     loading: false,
     error: null,
+    truncated: false,
+    query: "",
+    setQuery: () => {},
   })),
 }));
 

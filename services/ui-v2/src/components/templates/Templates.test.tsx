@@ -50,10 +50,10 @@ beforeEach(() => {
 });
 
 describe("đường dẫn marketplace", () => {
-  // Chốt lại điều dễ bị "sửa cho gọn": core khai prefix `/api/marketplace` nên path
-  // gửi vào `call()` PHẢI còn `/api` (BFF strip đúng một lần). Bỏ đi là 404.
-  it("giữ tiền tố /api của router marketplace", () => {
-    expect(MARKETPLACE_BASE).toBe("/api/marketplace");
+  // TD-0561: core đăng ký trần `/marketplace` (ingress/BFF strip `/api` — rules §5.6),
+  // nên path gửi vào `call()` KHÔNG được mang thêm `/api` (thành `/bff/api/api/...`).
+  it("gọi router marketplace không kèm tiền tố /api thừa", () => {
+    expect(MARKETPLACE_BASE).toBe("/marketplace");
   });
 });
 

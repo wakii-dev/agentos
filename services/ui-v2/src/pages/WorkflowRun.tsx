@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, Card, ErrorNote, Field, PageHeader, Spinner, TextInput } from "@/components/ui";
 import { api } from "@/lib/api";
+import { formatApiError } from "@/lib/teachErrors";
 import type { WorkflowInput } from "@/lib/types";
 import { acceptedFileTypes, isFileInput, isMultiFileInput, missingRequired, runInputPayload } from "@/pages/workflowRunInputs";
 
@@ -39,7 +40,13 @@ export function WorkflowRunPage() {
       const keys: string[] = [];
       for (const file of files) {
         const result = await api.uploadRunFile(file);
-        if (!result.key) throw new Error("Tệp chưa được lưu vào kho dùng cho ca làm.");
+        if (!result.key) {
+          // Thiếu khoá kho là lỗi của CHÍNH màn này ⇒ câu riêng, không ném rồi đọc lại `message`.
+          if (uploadGeneration.current[input.name] === generation) {
+            setUploadError("Tệp chưa được lưu vào kho dùng cho ca làm.");
+          }
+          return;
+        }
         keys.push(result.key);
       }
       if (uploadGeneration.current[input.name] === generation) {
@@ -47,7 +54,7 @@ export function WorkflowRunPage() {
       }
     } catch (error) {
       if (uploadGeneration.current[input.name] === generation) {
-        setUploadError(error instanceof Error ? error.message : "Không tải được tệp. Vui lòng thử lại.");
+        setUploadError(formatApiError(error, "Không tải được tệp. Vui lòng thử lại."));
       }
     } finally {
       if (uploadGeneration.current[input.name] === generation) setUploading(null);

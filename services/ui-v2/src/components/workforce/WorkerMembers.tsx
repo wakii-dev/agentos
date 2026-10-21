@@ -15,12 +15,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, Trash2, UserPlus, Users } from "lucide-react";
+import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
+import { teachErrorMessage } from "@/lib/teachErrors";
 import {
-  teachErrorMessage, workerMembersApi,
-  type MemberKind, type MemberRole, type WorkerMember,
-} from "@/lib/teachApi";
+  workerMembersApi, type MemberKind, type MemberRole, type WorkerMember,
+} from "@/lib/workforceApi";
 
 const ROLE_LABELS: Record<MemberRole, string> = {
   owner: "Quản lý",
@@ -50,6 +51,8 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
   const [kind, setKind] = useState<MemberKind>("user");
   const [ref, setRef] = useState("");
   const [role, setRole] = useState<MemberRole>("user");
+  // Thu hồi là thao tác mất quyền ngay ⇒ hỏi lại trước (TD-0532), không bấm-là-xoá.
+  const [pendingRevoke, setPendingRevoke] = useState<WorkerMember | null>(null);
 
   const membersKey = ["workers", workerId, "members"];
   const members = useQuery({
@@ -71,7 +74,10 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
 
   const revoke = useMutation({
     mutationFn: (member: WorkerMember) => workerMembersApi.revoke(workerId, member.id),
-    onSuccess: () => void invalidate(),
+    onSuccess: () => {
+      setPendingRevoke(null);
+      void invalidate();
+    },
   });
 
   const rows = members.data?.members ?? [];
@@ -140,7 +146,7 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
                   type="button"
                   aria-label={`Thu hồi ${ROLE_LABELS[member.role] ?? member.role} của ${member.member_label || member.member_ref}`}
                   disabled={revoke.isPending}
-                  onClick={() => revoke.mutate(member)}
+                  onClick={() => { revoke.reset(); setPendingRevoke(member); }}
                   className="shrink-0 rounded-lg p-1.5 text-muted transition hover:bg-status-err-bg hover:text-status-err disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -151,10 +157,36 @@ export function WorkerMembers({ workerId }: { workerId: string }) {
         </ul>
       )}
 
-      {revoke.isError && (
-        <div className="mt-3">
-          <ErrorNote message={teachErrorMessage(revoke.error, "Không thu hồi được quyền của thành viên này.")} />
-        </div>
+      {pendingRevoke && (
+        <Modal
+          open
+          onClose={() => setPendingRevoke(null)}
+          title="Thu hồi quyền"
+          footer={
+            <>
+              {revoke.isPending && <Spinner label="Đang thu hồi…" />}
+              <Button variant="ghost" onClick={() => setPendingRevoke(null)} disabled={revoke.isPending}>
+                Huỷ
+              </Button>
+              <Button variant="danger" onClick={() => revoke.mutate(pendingRevoke)} disabled={revoke.isPending}>
+                Thu hồi
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm leading-6 text-muted">
+            Thu hồi vai trò {ROLE_LABELS[pendingRevoke.role] ?? pendingRevoke.role} của{" "}
+            <strong className="font-semibold text-ink">
+              {pendingRevoke.member_label || pendingRevoke.member_ref}
+            </strong>
+            ? Quyền mất ngay; muốn cấp lại thì giao việc lần nữa.
+          </p>
+          {revoke.isError && (
+            <div className="mt-3">
+              <ErrorNote message={teachErrorMessage(revoke.error, "Không thu hồi được quyền của thành viên này.")} />
+            </div>
+          )}
+        </Modal>
       )}
 
       {!members.isLoading && !members.isError && !canManage && (

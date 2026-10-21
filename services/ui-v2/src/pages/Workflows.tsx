@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
+import { navLabel, TEACH_PATH } from "@/lib/nav";
 import { Card, PageHeader, Spinner, EmptyState, ErrorNote, Badge } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { runStatusLabel, workflowStatusLabel } from "@/lib/labels";
@@ -21,7 +22,7 @@ export function WorkflowsPage() {
       {isLoading && <Spinner />}
       {error && <ErrorNote message="Không tải được danh sách quy trình." />}
       {data && data.items.length === 0 && (
-        <EmptyState title="Chưa có quy trình nào" hint="Sang tab Tạo quy trình để dựng cái đầu tiên." />
+        <EmptyState title="Chưa có quy trình nào" hint={`Sang tab “${navLabel(TEACH_PATH)}” để dựng cái đầu tiên.`} />
       )}
       <div className="grid gap-4 md:grid-cols-2">
         {data?.items.map((w) => {

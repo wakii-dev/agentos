@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import {
   initialTeachState, teachReducer, type TeachState,
 } from "@/components/teach/teachReducer";
+import { activationReadiness } from "@/components/teach/teachDraftModel";
 import type { TeachDraft, TeachSamplePreview, TeachV2Setup } from "@/lib/teachApi";
 
 function draftOf(partial: Partial<TeachDraft> = {}): TeachDraft {
@@ -467,5 +468,68 @@ describe("teachReducer — biểu mẫu dự phòng là cùng một SoT (R-5)", 
     );
     expect(after.form.step).toBe(5);
     expect(after.activation?.workflow_id).toBe("wf-new");
+  });
+});
+
+/**
+ * TD-0534 — mở lại phiên phải đọc phán quyết chạy thử BỀN (`trial_status.latest`)
+ * qua allow-list kiểu, rồi đi qua CÙNG cổng kích hoạt allow-list.
+ * Đỏ khi gỡ `trialVerdictFromStatus` khỏi `hydratedTrial`: phiên đã chạy thử xanh
+ * mở lại vẫn bị khoá ("chưa đọc được"), phiên `not_ready` hiện như chưa chạy thử.
+ */
+describe("teachReducer — HYDRATE đọc trial_status.latest", () => {
+  const steps: Partial<TeachDraft> = { current_graph: { nodes: [{ id: "s1", type: "ai" }] } };
+
+  it("phiên đã chạy thử xanh ⇒ mở lại là kích hoạt được, kèm các dòng kết quả", () => {
+    const rows = [{ skill_id: "s1", skill_name: "Đọc sổ phụ", status: "pass" }];
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE",
+      draft: draftOf({
+        ...steps,
+        trial_results: rows,
+        trial_status: { latest: { overall_status: "pass", mode: "B", real_pass: true, any_simulated: false } },
+      }),
+    });
+    expect(after.trial).toEqual({
+      overall_status: "pass", mode: "B", real_pass: true, any_simulated: false, results: rows,
+    });
+    expect(activationReadiness({ draft: after.draft, trial: after.trial, trialStale: false }).ready).toBe(true);
+  });
+
+  it("not_ready (BE đã xoá trial_results) ⇒ vẫn có phán quyết, nói đúng lý do", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE",
+      draft: draftOf({
+        ...steps,
+        trial_results: [],
+        trial_status: { latest: { overall_status: "not_ready", not_ready: true, real_pass: false } },
+      }),
+    });
+    expect(after.trial?.overall_status).toBe("not_ready");
+    expect(activationReadiness({ draft: after.draft, trial: after.trial, trialStale: false }).reason)
+      .toContain("chưa đủ điều kiện");
+  });
+
+  it("field sai kiểu / lạ bị bỏ ⇒ không tự suy thành đạt (fail-closed)", () => {
+    const after = teachReducer(initialTeachState, {
+      type: "HYDRATE",
+      draft: draftOf({
+        ...steps,
+        trial_results: [{ skill_id: "s1", skill_name: "Đọc sổ phụ", status: "pass" }],
+        trial_status: { latest: { overall_status: 1, real_pass: "yes", injected: "pass" } },
+      }),
+    });
+    expect(after.trial).toEqual({ results: [{ skill_id: "s1", skill_name: "Đọc sổ phụ", status: "pass" }] });
+    expect(activationReadiness({ draft: after.draft, trial: after.trial, trialStale: false }).ready).toBe(false);
+  });
+
+  it("kết quả chạy thử của chính phiên này thắng bản nháp", () => {
+    const live = { overall_status: "error" };
+    const state = { ...initialTeachState, trial: live };
+    const after = teachReducer(state, {
+      type: "HYDRATE",
+      draft: draftOf({ trial_status: { latest: { overall_status: "pass" } } }),
+    });
+    expect(after.trial).toBe(live);
   });
 });

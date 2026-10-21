@@ -35,7 +35,7 @@ import {
   type AuthDeps,
 } from './authenticate.js';
 import type { BffConfig } from './config.js';
-import { clearSessionCookies, setSessionCookies } from './cookies.js';
+import { clearSessionCookies, sessionCookieName, setSessionCookies } from './cookies.js';
 import { verifyCsrf, verifyOriginIfPresent } from './csrf.js';
 import { CoreUnreachableError, type CoreClient } from './coreClient.js';
 import {
@@ -70,12 +70,22 @@ function oidcTxCookieName(config: BffConfig): string {
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
   const { config, store, metrics, core, oidc } = deps;
 
-  /** Huỷ phiên cũ trước khi phát phiên mới (chống session fixation). */
+  /**
+   * Huỷ phiên cũ trước khi phát phiên mới (chống session fixation).
+   *
+   * Cố ý KHÔNG đi qua `resolveAuth`: hàm đó làm mới access token khi nó sắp hết
+   * hạn (TD-0436), tức là một lượt gọi Keycloak + một lần ghi store cho chính
+   * phiên sắp bị huỷ — tốn vô ích, và nếu refresh lỗi thì phiên cũ còn bị
+   * xoá/ghi theo một nhánh khác trước khi tới đây (TD-0566). Chỉ cần đọc `sid`
+   * từ cookie đã ký rồi huỷ: chữ ký sai ⇒ không phải cookie của ta, bỏ qua;
+   * `destroy` một `sid` không tồn tại là no-op.
+   */
   async function dropExistingSession(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    const existing = await resolveAuth(request, reply, deps);
-    if (!isAuthFailure(existing) && existing.kind === 'cookie') {
-      await store.destroy(existing.session.sid);
-    }
+    const raw = request.cookies[sessionCookieName(config)];
+    if (raw === undefined || raw === '') return;
+    const unsigned = reply.unsignCookie(raw);
+    if (!unsigned.valid || unsigned.value === null) return;
+    await store.destroy(unsigned.value);
   }
 
   app.post('/auth/login', async (request, reply) => {
@@ -156,6 +166,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   app.get('/auth/session', async (request, reply) => {
     const auth = await resolveAuth(request, reply, deps);
     if (isAuthFailure(auth)) {
+      // Cùng series với cổng `/api/*` (`proxy.ts::authorizeProxy`) — trước TD-0566
+      // bề mặt này từ chối mà không đếm, nên `session_refresh_failed`/`store_error`
+      // ở đây không bao giờ lên dashboard cảnh báo.
+      metrics.authRejectionsTotal.inc({ reason: auth.reason });
       // Lỗi của ta (store chết / không làm mới được token) phải là 5xx, không
       // phải "chưa đăng nhập" — nếu không FE sẽ đẩy người dùng ra `/login` vì
       // một sự cố hạ tầng. Cùng bảng tra với `/api/*` nên hai bề mặt không

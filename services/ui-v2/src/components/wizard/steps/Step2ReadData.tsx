@@ -29,7 +29,8 @@ export function Step2ReadData({
 }: {
   sessionId: string;
   recordings: TaughtRecording[];
-  onReteach: (sourceKey: string) => void;
+  /** Mở studio dạy lại một nguồn portal. Vắng ⇒ thẻ portal không hiện nút dạy lại. */
+  onReteach?: (sourceKey: string) => void;
   onBack: () => void;
   onNext: () => void;
 }) {

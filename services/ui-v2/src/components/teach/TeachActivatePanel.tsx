@@ -10,20 +10,22 @@
  * PRESENTATIONAL: danh sách ứng viên + trạng thái đến từ prop; bấm kích hoạt gọi
  * callback của trang. Lịch chạy dùng lại `components/wizard/schedule` (một nguồn
  * duy nhất cho câu lịch bằng tiếng Việt → backend tự phân tích).
+ *
+ * KHÔNG `useState` (TD-0583, rules §3.4 INV-1): tên, lịch và nhân viên số phụ trách
+ * là `state.form` của `teachReducer` — CÙNG field mà bước 4 của biểu mẫu dự phòng
+ * sửa — nên chọn ở bề mặt này thì bề mặt kia thấy, và tên gợi ý từ bản nháp tới
+ * qua `HYDRATE` (`hydratedForm`) chứ không qua một bản sao đồng bộ tay ở đây.
  */
-import { useState } from "react";
-import { Rocket, UserCheck } from "lucide-react";
+import { Rocket, Search, UserCheck } from "lucide-react";
 import { Button, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
 import { buildScheduleNL, FREQ_LABELS, type ScheduleFreq } from "@/components/wizard/schedule";
 import { groupOwnerCandidates, ownerSubtitle } from "@/components/teach/teachOwners";
-import type { Worker } from "@/lib/workforceApi";
+import type { TeachFormPatch, TeachFormState } from "@/components/teach/teachReducer";
+import type { OwnerCandidates } from "@/components/wizard/ownerCandidates";
 
 export interface TeachOwnerPickerProps {
-  candidates: Worker[];
-  /** Nhóm của người đang đăng nhập — chỉ dùng để xếp gợi ý. */
-  viewerGroups: string[] | undefined;
-  loading: boolean;
-  error: string | null;
+  /** Ứng viên + trạng thái tải + ô tìm — từ `useOwnerCandidates` (một hook cho cả hai bề mặt). */
+  owners: OwnerCandidates;
   /** `""` = chưa chọn ai (kích hoạt phải bị khoá). */
   value: string;
   onChange: (workerId: string) => void;
@@ -42,9 +44,11 @@ export interface TeachOwnerPickerProps {
  * PRESENTATIONAL: dữ liệu + lựa chọn do chỗ gọi sở hữu (không state song song).
  */
 export function TeachOwnerPicker({
-  candidates, viewerGroups, loading, error, value, onChange, idPrefix = "teach-owner",
+  owners, value, onChange, idPrefix = "teach-owner",
 }: TeachOwnerPickerProps) {
+  const { candidates, viewerGroups, loading, error, truncated, query, setQuery } = owners;
   const groups = groupOwnerCandidates(candidates, viewerGroups);
+  const searching = query.trim() !== "";
   return (
     <div className="flex flex-col gap-2">
       <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
@@ -54,9 +58,35 @@ export function TeachOwnerPicker({
       <p className="text-xs leading-5 text-muted">
         Bắt buộc chọn. Người phụ trách quyết định ai được chạy và ai duyệt các bước cần duyệt.
       </p>
+      {(truncated || searching) && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${idPrefix}-search`} className="sr-only">Tìm nhân viên số theo tên</label>
+          <div className="flex items-center gap-2 rounded-xl border border-line bg-card-2 px-3 py-2 focus-within:ring-2 focus-within:ring-accent">
+            <Search className="h-4 w-4 text-muted" aria-hidden="true" />
+            <input
+              id={`${idPrefix}-search`}
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Tìm nhân viên số theo tên"
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-muted focus:outline-none"
+            />
+          </div>
+          {truncated && (
+            <p className="text-xs leading-5 text-status-warn" role="status" data-testid={`${idPrefix}-truncated`}>
+              Danh sách chưa hiện hết nhân viên số. Gõ tên để tìm người không có ở dưới.
+            </p>
+          )}
+        </div>
+      )}
       {loading && <Spinner label="Đang tải danh sách nhân viên số…" />}
       {error && <ErrorNote message={error} />}
-      {!loading && !error && candidates.length === 0 && (
+      {!loading && !error && candidates.length === 0 && searching && (
+        <p className="rounded-xl border border-dashed border-line bg-card-2 px-3 py-2 text-sm leading-6 text-muted">
+          Không tìm thấy nhân viên số nào khớp “{query.trim()}”.
+        </p>
+      )}
+      {!loading && !error && candidates.length === 0 && !searching && (
         <p className="rounded-xl border border-dashed border-line bg-card-2 px-3 py-2 text-sm leading-6 text-muted">
           Chưa có nhân viên số nào để giao. Hãy tạo một nhân viên số ở mục “Nhân viên số” trước.
         </p>
@@ -101,14 +131,17 @@ export function TeachOwnerPicker({
   );
 }
 
+/** Field của `state.form` mà bảng kích hoạt đọc — chỉ đọc, ghi qua `onFormChange`. */
+export type TeachActivateForm = Pick<
+  TeachFormState, "name" | "scheduleMode" | "scheduleFreq" | "scheduleTime" | "workerId"
+>;
+
 export interface TeachActivatePanelProps {
-  /** Tên quy trình gợi ý (từ bản nháp) — người dùng sửa được. */
-  defaultName: string;
-  candidates: Worker[];
-  /** Nhóm của người đang đăng nhập — chỉ dùng để xếp gợi ý. */
-  viewerGroups: string[] | undefined;
-  loadingCandidates: boolean;
-  candidatesError: string | null;
+  /** `state.form` của `teachReducer` — tên gợi ý từ bản nháp đã nằm sẵn trong đó. */
+  form: TeachActivateForm;
+  /** Ghi một lần sửa về reducer (`FORM_CHANGED`) — writer duy nhất. */
+  onFormChange: (patch: TeachFormPatch) => void;
+  owners: OwnerCandidates;
   /** Chưa đủ điều kiện kích hoạt (chưa chạy thử, bản nháp đổi…). */
   blockedReason: string;
   activating: boolean;
@@ -121,34 +154,18 @@ export interface TeachActivatePanelProps {
   }) => void;
 }
 
+/** `id` của dòng "vì sao chưa kích hoạt được" — nút trỏ tới nó (`aria-describedby`). */
+const BLOCKED_REASON_ID = "teach-activate-blocked-reason";
+
 export function TeachActivatePanel({
-  defaultName, candidates, viewerGroups, loadingCandidates, candidatesError,
-  blockedReason, activating, activateError, onActivate,
+  form, onFormChange, owners, blockedReason, activating, activateError, onActivate,
 }: TeachActivatePanelProps) {
-  const [name, setName] = useState(defaultName);
-  /**
-   * `defaultName` đến **sau** khi component mount: bản nháp được nạp bất đồng bộ,
-   * nên lần render đầu nó luôn là `""` và `useState` (chỉ dùng giá trị khởi tạo
-   * MỘT lần) sẽ làm mất gợi ý tên vĩnh viễn — người dùng phải tự nghĩ tên dù hệ
-   * thống đã có một cái sẵn. Đồng bộ lại khi gợi ý đổi, nhưng KHÔNG ghi đè chữ
-   * người dùng đã gõ: chỉ nhận gợi ý mới khi ô còn trống hoặc đang giữ đúng gợi
-   * ý trước đó. Điều chỉnh state ngay trong render (thay vì `useEffect`) là cách
-   * React khuyến nghị cho "đổi prop ⇒ đặt lại state", và tránh một nhịp render
-   * hiện giá trị cũ.
-   */
-  const [suggestedName, setSuggestedName] = useState(defaultName);
-  if (defaultName !== suggestedName) {
-    setSuggestedName(defaultName);
-    if (name.trim() === "" || name === suggestedName) setName(defaultName);
-  }
-  const [workerId, setWorkerId] = useState("");
-  const [mode, setMode] = useState<"manual" | "auto">("manual");
-  const [freq, setFreq] = useState<ScheduleFreq>("daily");
-  const [time, setTime] = useState("07:00");
+  const { name, scheduleMode: mode, scheduleFreq: freq, scheduleTime: time, workerId } = form;
 
   const nameReady = name.trim() !== "";
   const ownerReady = workerId !== "";
   const canActivate = nameReady && ownerReady && blockedReason === "" && !activating;
+  const showBlocked = !canActivate && !activating;
 
   return (
     <section className="rounded-2xl border border-line bg-card p-5 shadow-[var(--shadow-card)]" aria-label="Kích hoạt quy trình">
@@ -162,18 +179,15 @@ export function TeachActivatePanel({
           <TextInput
             id="teach-wf-name"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => onFormChange({ name: event.target.value })}
             placeholder="VD: Đối soát sổ phụ MB hằng ngày"
           />
         </Field>
 
         <TeachOwnerPicker
-          candidates={candidates}
-          viewerGroups={viewerGroups}
-          loading={loadingCandidates}
-          error={candidatesError}
+          owners={owners}
           value={workerId}
-          onChange={setWorkerId}
+          onChange={(next) => onFormChange({ workerId: next })}
         />
 
         <fieldset className="flex flex-col gap-2">
@@ -187,7 +201,7 @@ export function TeachActivatePanel({
                 type="radio"
                 name="teach-schedule-mode"
                 checked={mode === option.value}
-                onChange={() => setMode(option.value)}
+                onChange={() => onFormChange({ scheduleMode: option.value })}
                 className="accent-accent"
               />
               {option.label}
@@ -201,7 +215,7 @@ export function TeachActivatePanel({
               <select
                 id="teach-freq"
                 value={freq}
-                onChange={(event) => setFreq(event.target.value as ScheduleFreq)}
+                onChange={(event) => onFormChange({ scheduleFreq: event.target.value as ScheduleFreq })}
                 className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 {Object.entries(FREQ_LABELS).map(([value, label]) => (
@@ -214,7 +228,7 @@ export function TeachActivatePanel({
                 id="teach-time"
                 type="time"
                 value={time}
-                onChange={(event) => setTime(event.target.value)}
+                onChange={(event) => onFormChange({ scheduleTime: event.target.value })}
               />
             </Field>
           </div>
@@ -225,6 +239,7 @@ export function TeachActivatePanel({
         <div className="flex flex-wrap items-center gap-3">
           <Button
             disabled={!canActivate}
+            aria-describedby={showBlocked ? BLOCKED_REASON_ID : undefined}
             onClick={() =>
               onActivate({
                 worker_id: workerId,
@@ -238,8 +253,8 @@ export function TeachActivatePanel({
           </Button>
           {activating && <Spinner label="Đang kích hoạt…" />}
         </div>
-        {!canActivate && !activating && (
-          <p className="text-xs leading-5 text-muted" data-testid="teach-activate-blocked">
+        {showBlocked && (
+          <p id={BLOCKED_REASON_ID} className="text-xs leading-5 text-muted" data-testid="teach-activate-blocked">
             {!nameReady
               ? "Hãy đặt tên cho quy trình."
               : !ownerReady

@@ -26,7 +26,7 @@ function WizardHarness({ sessionId }: { sessionId: string }) {
     onSessionCreated: () => {},
     onActivated: () => {},
   });
-  return <WizardFlow teach={teach} sessionId={sessionId} initialFiles={null} onExit={() => {}} />;
+  return <WizardFlow teach={teach} sessionId={sessionId} onExit={() => {}} />;
 }
 
 /** Một nhân viên số thật để chọn làm chủ — kích hoạt bắt buộc có (ADR-0058 · O-7). */
@@ -124,5 +124,31 @@ describe("step 5 activated workflow", () => {
     expect(screen.getByText("Chạy thủ công — bạn tự bấm chạy khi cần.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Xem quy trình vừa tạo/ }));
     expect(await screen.findByText("workflow-detail:wf-new-77")).toBeTruthy();
+  });
+
+  /**
+   * TD-0595 — bề mặt "dạy lại" chết đã xoá khỏi `WizardFlow` (chỗ gọi duy nhất truyền
+   * `initialFiles={null}`). Hành vi bước 2 không đổi: không có nguồn portal ⇒ câu
+   * "không lấy dữ liệu từ portal", không có nút "Dạy lại thao tác". Chỉ thị
+   * `@ts-expect-error` dưới là chốt kiểu: thêm lại prop ⇒ chỉ thị thừa ⇒ `tsc` đỏ.
+   */
+  it("bước 2 không có bề mặt dạy lại; WizardFlow không còn nhận initialFiles", async () => {
+    const props: Parameters<typeof WizardFlow>[0] = {
+      teach: {} as never, sessionId: "s", onExit: () => {},
+      // @ts-expect-error — prop đã xoá (TD-0595).
+      initialFiles: null,
+    };
+    expect(props.sessionId).toBe("s");
+
+    vi.mocked(api.getDraft).mockResolvedValue({ data: { name: "Bản nháp", phase: "intake" } });
+    vi.mocked(api.patchDraft).mockResolvedValue({});
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createMemoryRouter(createRoutesFromElements(
+      <Route path="/workflows/new/:sessionId" element={<WizardHarness sessionId="session-1" />} />,
+    ), { initialEntries: ["/workflows/new/session-1"] });
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>);
+
+    expect(await screen.findByText("Quy trình này không lấy dữ liệu từ portal.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Dạy lại thao tác" })).toBeNull();
   });
 });

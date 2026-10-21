@@ -21,6 +21,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Archive, UserCog } from "lucide-react";
 import { Modal } from "@/components/sessions/Modal";
 import { Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+import { useCapabilitySet } from "@/lib/useCapability";
 import { type Worker, workforceApi, workforceErrorMessage } from "@/lib/workforceApi";
 
 type Action = "transfer" | "archive" | null;
@@ -35,8 +36,19 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
   const workerId = worker.worker_id;
   const archived = worker.status === "archived";
 
-  /** Hồ sơ này + mọi trang danh sách đều cũ sau khi ghi ⇒ nạp lại cả hai. */
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["workers"] });
+  // Lớp HIỂN THỊ của luật `_authorize_write` (TD-0593): cần `workers.write` VÀ là chủ
+  // sở hữu / người quản lý / quản trị. Fail-open khi chưa biết `/auth/me` (cùng quy ước
+  // `useCapability`); backend vẫn là cổng thật và trả 403 nếu FE đoán sai.
+  const caps = useCapabilitySet();
+  const isMine = !caps.username || [worker.owner_sub, worker.manager_sub].includes(caps.username);
+  const canWrite = !caps.resolved || (caps.can("workers.write") && (caps.can("workers.admin") || isMine));
+
+  /** Sơ đồ tổ chức gom nhân viên số theo bộ phận ⇒ mọi lần ghi đều làm nó cũ (TD-0594). */
+  const refreshOrgChart = () => queryClient.invalidateQueries({ queryKey: ["workforce", "org-chart"] });
+
+  /** Hồ sơ này + mọi trang danh sách + sơ đồ tổ chức đều cũ sau khi ghi ⇒ nạp lại. */
+  const refresh = () =>
+    Promise.all([queryClient.invalidateQueries({ queryKey: ["workers"] }), refreshOrgChart()]);
 
   /**
    * Sau khi CHUYỂN thì KHÔNG đọc lại hồ sơ: chuyển một nhân viên số "Riêng tôi" làm
@@ -46,10 +58,13 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
    */
   const applyTransferred = (updated: Worker) => {
     queryClient.setQueryData(["workers", "detail", workerId], updated);
-    return queryClient.invalidateQueries({
-      queryKey: ["workers"],
-      predicate: (query) => query.queryKey[1] !== "detail",
-    });
+    return Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ["workers"],
+        predicate: (query) => query.queryKey[1] !== "detail",
+      }),
+      refreshOrgChart(),
+    ]);
   };
 
   /** Đóng hộp + xoá dữ liệu đang nhập (focus không còn phụ thuộc định danh hàm này: TD-0581 đã sửa ở `Modal`). */
@@ -95,6 +110,14 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
         </p>
       )}
 
+      {!canWrite && (
+        <p className="mt-4 text-xs leading-5 text-muted">
+          Bạn chỉ có quyền xem. Chỉ người sở hữu, người quản lý hoặc quản trị mới chuyển hay lưu
+          trữ được nhân viên số này.
+        </p>
+      )}
+
+      {canWrite && (
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button
           variant="ghost"
@@ -113,6 +136,7 @@ export function WorkerLifecycle({ worker }: { worker: Worker }) {
           </Button>
         )}
       </div>
+      )}
 
       {action === "transfer" && (
         <Modal open onClose={close} title="Chuyển người sở hữu">

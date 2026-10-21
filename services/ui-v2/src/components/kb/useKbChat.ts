@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/http";
 import { kbApi } from "@/lib/kbApi";
+import { formatApiError } from "@/lib/teachErrors";
 import type {
   KbClarifyOption, KbDone, KbMessage, KbProgress, KbScopeOption,
 } from "@/lib/kbTypes";
@@ -41,7 +42,8 @@ export function conversationKey(id: string) {
 /**
  * Lời báo lỗi stream thân thiện. Quota (R-8) trả HTTP 429 với thân JSON
  * `{detail:{message_vi, retry_after}}` — hiện câu tiếng Việt đó (kèm "thử lại sau Ns")
- * thay vì chuỗi thô "429 Too Many Requests". Mọi lỗi khác giữ nguyên `message`.
+ * thay vì chuỗi thô "429 Too Many Requests". Mọi lỗi khác qua bộ định dạng chung
+ * `formatApiError` — KHÔNG render thông điệp lỗi thô (vd "500 Server Error", TD-0414).
  */
 export function friendlyStreamError(err: unknown): string {
   if (err instanceof ApiError && err.status === 429) {
@@ -59,7 +61,7 @@ export function friendlyStreamError(err: unknown): string {
     }
     return "Bạn gửi hơi nhanh — vui lòng chờ một chút rồi thử lại.";
   }
-  return err instanceof Error ? err.message : String(err);
+  return formatApiError(err, "Phiên trả lời bị gián đoạn — vui lòng thử lại.");
 }
 
 export function useKbChat(conversationId: string | undefined, onConversationCreated: (id: string) => void) {

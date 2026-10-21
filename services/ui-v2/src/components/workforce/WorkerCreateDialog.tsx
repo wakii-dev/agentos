@@ -71,7 +71,11 @@ export function WorkerCreateDialog({
     onSuccess: async (worker) => {
       // Trả Promise để hộp còn ở trạng thái "đang tạo" tới khi danh sách đã tươi
       // (TanStack Query v5 — invalidations-from-mutations).
-      await queryClient.invalidateQueries({ queryKey: ["workers"] });
+      // Sơ đồ tổ chức cũng đếm/hiện nhân viên số theo bộ phận ⇒ cũ theo (TD-0594).
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["workers"] }),
+        queryClient.invalidateQueries({ queryKey: ["workforce", "org-chart"] }),
+      ]);
       onCreated(worker);
     },
   });

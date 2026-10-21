@@ -142,6 +142,9 @@ describe("trang Nhân viên số", () => {
     vi.mocked(workforceApi.listWorkers).mockResolvedValue(page([]));
     renderPage();
     expect(await screen.findByText("Chưa có nhân viên số nào")).toBeTruthy();
+    // TD-0530: copy trỏ sang tab theo NHÃN NAV hiện hành, không phải chữ cũ gõ tay.
+    expect(screen.getByText(/Sang tab “Dạy việc”/)).toBeTruthy();
+    expect(screen.queryByText(/Tạo quy trình/)).toBeNull();
   });
 
   it("lỗi tải thì hiện thông điệp, không im lặng", async () => {
@@ -157,6 +160,15 @@ describe("trang Nhân viên số", () => {
     vi.mocked(workforceApi.listWorkers).mockResolvedValue(page([]));
     renderPage();
     expect(await screen.findByText(/workers\.read/)).toBeTruthy();
+  });
+
+  it("TD-0593: server nói KHÔNG có workers.write ⇒ ẩn nút tạo", async () => {
+    vi.mocked(workforceApi.listWorkers).mockResolvedValue(page([]));
+    renderPage();
+    await screen.findByText("Chưa có nhân viên số nào");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Tạo nhân viên số" })).toBeNull());
+    expect(screen.getByRole("button", { name: /Sơ đồ tổ chức/ })).toBeTruthy();
   });
 });
 
@@ -207,6 +219,8 @@ describe("tạo nhân viên số (R-3)", () => {
       }));
     expect(await screen.findByText(/Đã tạo nhân viên số “An Mới”/)).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
+    // TD-0594: sơ đồ tổ chức gom nhân viên số theo bộ phận ⇒ tạo xong phải nạp lại nó.
+    expect(vi.mocked(workforceApi.getOrgChart)).toHaveBeenCalledTimes(2);
   });
 
   it("không chọn bộ phận/chức danh thì KHÔNG gửi khoá rỗng", async () => {

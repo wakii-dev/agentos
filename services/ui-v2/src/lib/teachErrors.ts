@@ -1,7 +1,10 @@
 /**
- * Chữ tiếng Việt cho lỗi HTTP của các cổng Dạy việc / nhân viên số. Tách khỏi
- * `teachApi.ts` (ngân sách 500 LOC, rules §6.2); `teachApi` re-export để mọi chỗ gọi
- * cũ giữ nguyên. Một nguồn chữ: ưu tiên chữ backend soạn (`detail`, `errors[]`).
+ * Bộ định dạng lỗi có cấu trúc DÙNG CHUNG của portal (`formatApiError`, TD-0414) — chữ
+ * tiếng Việt cho một lỗi HTTP, ưu tiên chữ backend soạn (`detail`, `errors[]`).
+ * Lỗi không phải `ApiError` (mạng, JS) ⇒ câu `fallback` của chỗ gọi, KHÔNG bao giờ
+ * render thông điệp/chuỗi hoá của lỗi thô ra màn (inventory
+ * `scripts/error_contract_inventory.py` đếm các chỗ đó là raw render risk).
+ * `teachErrorMessage` là tên cũ của chính hàm này (giữ cho các chỗ gọi hiện có).
  */
 import { ApiError } from "@/lib/http";
 
@@ -27,7 +30,7 @@ function validationLines(issues: ValidationIssue[]): string[] {
  * Chữ tiếng Việt cho một lỗi HTTP. Ưu tiên `detail.detail` do backend soạn (một
  * nguồn chữ — FE không viết lại luật nghiệp vụ).
  */
-export function teachErrorMessage(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
+export function formatApiError(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
   if (!(error instanceof ApiError)) return fallback;
   if (error.status === 403) return "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng.";
   if (error.status === 429) return "Bạn vừa gửi quá nhiều yêu cầu — chờ một chút rồi thử lại.";
@@ -60,3 +63,6 @@ export function teachErrorMessage(error: unknown, fallback = "Không thực hi�
   if (error.status === 404) return "Không tìm thấy dữ liệu — có thể đã bị đổi hoặc bạn không có quyền xem.";
   return fallback;
 }
+
+/** Tên cũ của `formatApiError` — cùng một hàm, không phải bộ định dạng thứ hai. */
+export const teachErrorMessage = formatApiError;

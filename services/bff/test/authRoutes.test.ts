@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createServer } from '../src/server.js';
 import { CSRF_HEADER } from '../src/csrf.js';
+import { createMetrics } from '../src/metrics.js';
 import { createSessionStore, type SessionStore } from '../src/session.js';
 import {
   CORE_LOGIN_OK,
@@ -30,12 +31,19 @@ interface Harness {
   readonly store: SessionStore;
 }
 
-function harness(options: { core?: ReturnType<typeof jsonCore>; config?: Partial<BffConfig> } = {}): Harness {
+function harness(
+  options: {
+    core?: ReturnType<typeof jsonCore>;
+    config?: Partial<BffConfig>;
+    metrics?: ReturnType<typeof createMetrics>;
+  } = {},
+): Harness {
   const config = testConfig(options.config ?? {});
   const store = createSessionStore(config);
   const app = createServer(config, {
     sessionStore: store,
     coreClient: options.core ?? jsonCore(CORE_LOGIN_OK),
+    ...(options.metrics === undefined ? {} : { metrics: options.metrics }),
   });
   return { app, store };
 }
@@ -192,6 +200,37 @@ describe('POST /auth/login', () => {
   });
 });
 
+/**
+ * TD-0566 — huỷ phiên cũ KHÔNG được làm mới token của chính phiên đó trước.
+ * Đỏ khi `dropExistingSession` quay lại đi qua `resolveAuth`: token của phiên cũ
+ * đã "sắp hết hạn" (expires_in < REFRESH_SKEW) nên `resolveAuth` sẽ gọi
+ * `/auth/refresh` một lần chỉ để rồi xoá phiên.
+ */
+describe('đăng nhập lại — huỷ phiên cũ không làm mới token', () => {
+  it('cookie phiên cũ có token sắp hết hạn ⇒ không gọi /auth/refresh, phiên cũ vẫn bị huỷ', async () => {
+    const core = fakeCore((request) => {
+      const body = request.pathWithQuery === '/auth/refresh'
+        ? { access_token: 'REFRESHED', refresh_token: 'R2', expires_in: 300, user: CORE_LOGIN_OK.user }
+        : { ...CORE_LOGIN_OK, refresh_token: 'R1', expires_in: 30 };
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    const h = harness({ core });
+    active = h.app;
+
+    const first = await login(h.app);
+    const firstSid = first.cookies.agentos_session ?? '';
+    await login(h.app, { cookie: cookieHeader(first.cookies) });
+
+    expect(core.calls.filter((call) => call.pathWithQuery === '/auth/refresh')).toHaveLength(0);
+    const probe = await h.app.inject({
+      method: 'GET',
+      url: '/auth/session',
+      headers: { cookie: `agentos_session=${firstSid}` },
+    });
+    expect(probe.json()).toEqual({ authenticated: false });
+  });
+});
+
 describe('bất biến: token không bao giờ ra trình duyệt (ADR-0068 §1)', () => {
   it('không response nào của đường phiên chứa access_token', async () => {
     const h = harness();
@@ -286,6 +325,28 @@ describe('GET /auth/session', () => {
     });
 
     expect(response.json()).toEqual({ authenticated: false });
+  });
+
+  /**
+   * TD-0566 — `/auth/session` từ chối phải lên CÙNG series với cổng `/api/*`.
+   * Đỏ khi gỡ dòng `authRejectionsTotal.inc` trong nhánh lỗi của route này.
+   */
+  it('cookie bị sửa ⇒ đếm vào bff_auth_rejections_total{reason="cookie_unsigned"}', async () => {
+    const metrics = createMetrics();
+    const h = harness({ metrics });
+    active = h.app;
+
+    const { cookies } = await login(h.app);
+    const tampered = `${(cookies.agentos_session ?? '').slice(0, -2)}xx`;
+    await h.app.inject({
+      method: 'GET',
+      url: '/auth/session',
+      headers: { cookie: `agentos_session=${tampered}` },
+    });
+
+    const metric = await metrics.authRejectionsTotal.get();
+    const value = metric.values.find((sample) => sample.labels.reason === 'cookie_unsigned')?.value;
+    expect(value).toBe(1);
   });
 });
 

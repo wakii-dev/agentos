@@ -67,6 +67,7 @@ export function WizardNav({
   nextLabel = "Tiếp tục →",
   backLabel = "← Quay lại",
   nextDisabled,
+  nextDescribedBy,
   busy,
 }: {
   onBack?: () => void;
@@ -74,6 +75,8 @@ export function WizardNav({
   nextLabel?: string;
   backLabel?: string;
   nextDisabled?: boolean;
+  /** `id` của dòng giải thích vì sao nút "tiếp" đang khoá (`aria-describedby`). */
+  nextDescribedBy?: string;
   busy?: boolean;
 }) {
   return (
@@ -94,6 +97,7 @@ export function WizardNav({
           type="button"
           onClick={onNext}
           disabled={nextDisabled || busy}
+          aria-describedby={nextDescribedBy}
           className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:pointer-events-none disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {busy ? "Đang xử lý…" : nextLabel}

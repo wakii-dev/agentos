@@ -449,3 +449,51 @@ export const workforceApi = {
     });
   },
 };
+
+// ── Thành viên của nhân viên số (O-3; chuyển từ `teachApi.ts`, TD-0498) ───────
+
+export type MemberKind = "user" | "org_unit";
+export type MemberRole = "owner" | "user" | "approver";
+
+/**
+ * Một bản ghi giao việc — `routes_worker_members.py::_view`. `member_label` là chuỗi
+ * HIỂN THỊ (backend đã đổi `ou_…` thành tên bộ phận); `id` là khoá thu hồi.
+ */
+export interface WorkerMember {
+  id: string;
+  worker_id?: string;
+  member_kind: MemberKind;
+  member_ref: string;
+  member_label?: string;
+  role: MemberRole;
+  granted_by?: string | null;
+  granted_at?: string | null;
+  revoked_at?: string | null;
+}
+
+/** `GET /workers/{id}/members`; `canManage` do backend quyết (`can_manage`). */
+export interface WorkerMemberList { members: WorkerMember[]; canManage: boolean; hasRoster: boolean }
+
+export interface WorkerMemberBody { member_kind: MemberKind; member_ref: string; role: MemberRole }
+
+const membersPath = (workerId: string) => `/workers/${encodeURIComponent(workerId)}/members`;
+
+export const workerMembersApi = {
+  async list(workerId: string): Promise<WorkerMemberList> {
+    const r = await call<{ members?: WorkerMember[]; can_manage?: boolean; has_roster?: boolean }>(
+      membersPath(workerId),
+    );
+    return {
+      members: Array.isArray(r.members) ? r.members : [],
+      canManage: Boolean(r.can_manage),
+      hasRoster: Boolean(r.has_roster),
+    };
+  },
+  add(workerId: string, body: WorkerMemberBody): Promise<WorkerMember> {
+    return call(membersPath(workerId), { method: "POST", body });
+  },
+  /** Thu hồi theo `member_id` trên path (một người có thể giữ nhiều vai trò); soft-delete. */
+  revoke(workerId: string, memberId: string): Promise<{ revoked?: boolean }> {
+    return call(`${membersPath(workerId)}/${encodeURIComponent(memberId)}`, { method: "DELETE" });
+  },
+};

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { WorkflowRunPage } from "@/pages/WorkflowRun";
 import { api } from "@/lib/api";
+import { ApiError } from "@/lib/http";
 import type { WorkflowDetail, WorkflowInput } from "@/lib/types";
 
 vi.mock("@/lib/api", () => ({ api: { getWorkflow: vi.fn(), uploadRunFile: vi.fn(), runWorkflow: vi.fn() } }));
@@ -79,5 +80,30 @@ describe("workflow run inputs", () => {
     await clickRunWhenEnabled();
     expect(await screen.findByText("Run started")).toBeTruthy();
     expect(api.runWorkflow).toHaveBeenCalledWith("wf_1", { tables: ["k/a.csv", "k/b.csv"] });
+  });
+
+  it("TD-0414: upload lỗi ⇒ chữ của bộ định dạng chung, không phải thông điệp lỗi thô", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow([
+      { name: "report_file", label: "Báo cáo", type: "file", required: true },
+    ]));
+    vi.mocked(api.uploadRunFile).mockRejectedValue(new ApiError(413, "Payload Too Large", ""));
+    renderRun();
+
+    fireEvent.change(await screen.findByLabelText("Báo cáo") as HTMLInputElement,
+      { target: { files: [new File(["data"], "report.xlsx")] } });
+    expect(await screen.findByText("Không tải được tệp. Vui lòng thử lại.")).toBeTruthy();
+    expect(screen.queryByText(/413|Payload Too Large/)).toBeNull();
+  });
+
+  it("upload trả về không có khoá kho ⇒ nói rõ tệp chưa được lưu", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow([
+      { name: "report_file", label: "Báo cáo", type: "file", required: true },
+    ]));
+    vi.mocked(api.uploadRunFile).mockResolvedValue({ key: "", filename: "report.xlsx" });
+    renderRun();
+
+    fireEvent.change(await screen.findByLabelText("Báo cáo") as HTMLInputElement,
+      { target: { files: [new File(["data"], "report.xlsx")] } });
+    expect(await screen.findByText("Tệp chưa được lưu vào kho dùng cho ca làm.")).toBeTruthy();
   });
 });

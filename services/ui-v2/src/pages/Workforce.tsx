@@ -11,7 +11,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Network, Search, UserPlus } from "lucide-react";
 import { Button, EmptyState, ErrorNote, PageHeader, Spinner, TextInput } from "@/components/ui";
-import { useCapability } from "@/lib/useCapability";
+import { navLabel, TEACH_PATH } from "@/lib/nav";
+import { useCapabilitySet } from "@/lib/useCapability";
 import { WorkerCard } from "@/components/workforce/WorkerCard";
 import { WorkerCreateDialog } from "@/components/workforce/WorkerCreateDialog";
 import {
@@ -33,7 +34,10 @@ const PAGE_LIMIT = 50;
 
 export function WorkforcePage() {
   const navigate = useNavigate();
-  const capability = useCapability("workers.read");
+  const caps = useCapabilitySet();
+  const capability = { resolved: caps.resolved, allowed: caps.can("workers.read") };
+  // Tạo = `POST /workers` (`workers.write`) — ẩn nút khi server đã nói KHÔNG có quyền (TD-0593).
+  const canCreate = caps.can("workers.write");
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [visibility, setVisibility] = useState("");
@@ -80,9 +84,11 @@ export function WorkforcePage() {
             <Button variant="ghost" onClick={() => navigate("/workforce/org-chart")}>
               <Network className="h-4 w-4" aria-hidden="true" /> Sơ đồ tổ chức
             </Button>
-            <Button onClick={() => { setCreated(null); setCreateOpen(true); }}>
-              <UserPlus className="h-4 w-4" aria-hidden="true" /> Tạo nhân viên số
-            </Button>
+            {canCreate && (
+              <Button onClick={() => { setCreated(null); setCreateOpen(true); }}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" /> Tạo nhân viên số
+              </Button>
+            )}
           </>
         }
       />
@@ -176,7 +182,7 @@ export function WorkforcePage() {
           hint={
             query || visibility || status
               ? "Không có kết quả khớp bộ lọc. Thử xoá bớt điều kiện tìm."
-              : "Sang tab “Tạo quy trình” để dựng đội nhân viên số đầu tiên."
+              : `Sang tab “${navLabel(TEACH_PATH)}” để dựng đội nhân viên số đầu tiên.`
           }
         />
       )}

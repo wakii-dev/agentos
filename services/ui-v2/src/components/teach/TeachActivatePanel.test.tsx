@@ -4,12 +4,22 @@
  * Test đỏ khi gỡ đúng luật: nếu bỏ điều kiện `ownerReady` trong
  * `TeachActivatePanel`, test đầu tiên đỏ (nút kích hoạt bật khi chưa chọn ai) —
  * đúng cái mà một quy trình vô chủ sẽ gây ra ở O-3/O-4.
+ *
+ * Harness dựng CHÍNH `teachReducer` (TD-0583): bảng kích hoạt không còn `useState`,
+ * nó đọc `state.form` và ghi `FORM_CHANGED` — nên các test dưới đi qua writer thật,
+ * giống trang Dạy việc.
  */
+import { useEffect, useReducer } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { TeachActivatePanel } from "@/components/teach/TeachActivatePanel";
+import { TeachActivatePanel, type TeachActivatePanelProps } from "@/components/teach/TeachActivatePanel";
 import { groupOwnerCandidates, groupDomains, ownerSubtitle } from "@/components/teach/teachOwners";
+import {
+  initialTeachState, teachReducer, type TeachFormState, type TeachState,
+} from "@/components/teach/teachReducer";
+import type { OwnerCandidates } from "@/components/wizard/ownerCandidates";
+import type { TeachDraft } from "@/lib/teachApi";
 import type { Worker } from "@/lib/workforceApi";
 
 function worker(partial: Partial<Worker> & { worker_id: string; display_name: string }): Worker {
@@ -32,23 +42,49 @@ const AN_KHO = worker({
 });
 const AN_NGHI = worker({ worker_id: "wk_3", display_name: "An Đã Nghỉ", status: "archived" });
 
-function renderPanel(overrides: Partial<Parameters<typeof TeachActivatePanel>[0]> = {}) {
-  const onActivate = vi.fn();
-  render(
+function owners(partial: Partial<OwnerCandidates> = {}): OwnerCandidates {
+  return {
+    candidates: [AN_DOI_SOAT, AN_KHO], viewerGroups: ["finance.tax_lead"], loading: false,
+    error: null, truncated: false, query: "", setQuery: vi.fn(), ...partial,
+  };
+}
+
+type HarnessProps = Partial<Omit<TeachActivatePanelProps, "form" | "onFormChange">> & {
+  /** Bản nháp server — đổi prop ⇒ `HYDRATE` (như `useTeachSession` làm khi query trả về). */
+  draft?: TeachDraft;
+  /** `state.form` ban đầu — vd lựa chọn đã làm ở bước 4 của biểu mẫu dự phòng. */
+  initialForm?: Partial<TeachFormState>;
+  onState?: (state: TeachState) => void;
+};
+
+function Harness({ draft, initialForm, onState, ...props }: HarnessProps) {
+  const [state, dispatch] = useReducer(teachReducer, {
+    ...initialTeachState, form: { ...initialTeachState.form, ...initialForm },
+  });
+  useEffect(() => {
+    if (draft) dispatch({ type: "HYDRATE", draft });
+  }, [draft]);
+  useEffect(() => onState?.(state), [state, onState]);
+  return (
     <TeachActivatePanel
-      defaultName="Đối soát sổ phụ MB"
-      candidates={[AN_DOI_SOAT, AN_KHO]}
-      viewerGroups={["finance.tax_lead"]}
-      loadingCandidates={false}
-      candidatesError={null}
+      form={state.form}
+      onFormChange={(patch) => dispatch({ type: "FORM_CHANGED", patch })}
+      owners={owners()}
       blockedReason=""
       activating={false}
       activateError={null}
-      onActivate={onActivate}
-      {...overrides}
-    />,
+      onActivate={vi.fn()}
+      {...props}
+    />
   );
-  return { onActivate };
+}
+
+const DRAFT: TeachDraft = { session_id: "tsess_1", name: "Đối soát sổ phụ MB" };
+
+function renderPanel(overrides: HarnessProps = {}) {
+  const onActivate = vi.fn();
+  const view = render(<Harness draft={DRAFT} onActivate={onActivate} {...overrides} />);
+  return { onActivate, ...view };
 }
 
 describe("TeachActivatePanel — chủ sở hữu là BẮT BUỘC", () => {
@@ -91,7 +127,7 @@ describe("TeachActivatePanel — chủ sở hữu là BẮT BUỘC", () => {
 
   it("tên rỗng ⇒ khoá, và nói đúng việc còn thiếu", async () => {
     const user = userEvent.setup();
-    renderPanel({ defaultName: "" });
+    renderPanel({ draft: { session_id: "tsess_1" } });
     await user.click(screen.getByRole("radio", { name: /An Đối Soát/ }));
     expect(screen.getByRole("button", { name: /Kích hoạt quy trình/ })).toHaveProperty("disabled", true);
     expect(screen.getByTestId("teach-activate-blocked").textContent).toContain("đặt tên");
@@ -106,12 +142,12 @@ describe("TeachActivatePanel — chủ sở hữu là BẮT BUỘC", () => {
   });
 
   it("không có nhân viên số nào ⇒ chỉ đường tạo, không để người dùng bế tắc", () => {
-    renderPanel({ candidates: [] });
+    renderPanel({ owners: owners({ candidates: [] }) });
     expect(screen.getByText(/Chưa có nhân viên số nào để giao/)).toBeTruthy();
   });
 
   it("nhân viên số đã lưu trữ KHÔNG xuất hiện trong danh sách chọn", () => {
-    renderPanel({ candidates: [AN_DOI_SOAT, AN_NGHI] });
+    renderPanel({ owners: owners({ candidates: [AN_DOI_SOAT, AN_NGHI] }) });
     expect(screen.queryByRole("radio", { name: /An Đã Nghỉ/ })).toBeNull();
   });
 });
@@ -146,57 +182,92 @@ describe("teachOwners — gợi ý theo bộ phận", () => {
 /**
  * Gợi ý tên quy trình tới SAU khi mount (bản nháp nạp bất đồng bộ).
  *
- * Test đỏ khi gỡ đoạn đồng bộ `suggestedName` trong `TeachActivatePanel`: khi đó
- * `useState(defaultName)` chỉ dùng giá trị khởi tạo (`""`) nên ô tên mãi rỗng và
- * người dùng phải tự nghĩ tên dù hệ thống đã có sẵn một cái. E2E
- * `e2e/teach.spec.ts` ("kích hoạt BẮT BUỘC chọn nhân viên số chủ") bắt đúng lỗi
- * này trên cụm thật; test này chốt lại cho nhanh và không cần cụm.
+ * Trước TD-0583 bảng giữ `useState(defaultName)` + một đoạn đồng bộ tay; nay tên là
+ * `state.form.name` và gợi ý tới qua `HYDRATE` (`hydratedForm`), field người dùng đã
+ * sửa thì giữ (`formEdits.name`). E2E `e2e/teach.spec.ts` ("kích hoạt BẮT BUỘC chọn
+ * nhân viên số chủ") bắt lỗi "ô tên mãi rỗng" trên cụm thật; test này chốt nhanh.
  */
 describe("TeachActivatePanel — tên gợi ý đến sau khi mount", () => {
-  it("bản nháp nạp xong ⇒ ô tên nhận gợi ý", () => {
-    const { rerender } = render(
-      <TeachActivatePanel
-        defaultName=""
-        candidates={[AN_DOI_SOAT]}
-        viewerGroups={undefined}
-        loadingCandidates={false}
-        candidatesError={null}
-        blockedReason=""
-        activating={false}
-        activateError={null}
-        onActivate={vi.fn()}
-      />,
-    );
-    const field = () => screen.getByLabelText("Tên quy trình") as HTMLInputElement;
-    expect(field().value).toBe("");
+  const field = () => screen.getByLabelText("Tên quy trình") as HTMLInputElement;
 
-    rerender(
-      <TeachActivatePanel
-        defaultName="Đối soát sổ phụ MB hằng ngày"
-        candidates={[AN_DOI_SOAT]}
-        viewerGroups={undefined}
-        loadingCandidates={false}
-        candidatesError={null}
-        blockedReason=""
-        activating={false}
-        activateError={null}
-        onActivate={vi.fn()}
-      />,
-    );
+  it("bản nháp nạp xong ⇒ ô tên nhận gợi ý", () => {
+    const { rerender } = render(<Harness />);
+    expect(field().value).toBe("");
+    rerender(<Harness draft={{ session_id: "tsess_1", name: "Đối soát sổ phụ MB hằng ngày" }} />);
     expect(field().value).toBe("Đối soát sổ phụ MB hằng ngày");
   });
 
   it("người dùng đã tự đặt tên ⇒ gợi ý đến sau KHÔNG ghi đè", async () => {
-    const props = {
-      candidates: [AN_DOI_SOAT], viewerGroups: undefined, loadingCandidates: false,
-      candidatesError: null, blockedReason: "", activating: false,
-      activateError: null, onActivate: vi.fn(),
-    };
-    const { rerender } = render(<TeachActivatePanel defaultName="" {...props} />);
-    const field = () => screen.getByLabelText("Tên quy trình") as HTMLInputElement;
+    const { rerender } = render(<Harness />);
     await userEvent.type(field(), "Tên tôi tự đặt");
-
-    rerender(<TeachActivatePanel defaultName="Gợi ý của hệ thống" {...props} />);
+    rerender(<Harness draft={{ session_id: "tsess_1", name: "Gợi ý của hệ thống" }} />);
     expect(field().value).toBe("Tên tôi tự đặt");
+  });
+});
+
+/**
+ * TD-0583 — MỘT nguồn sự thật cho biểu mẫu kích hoạt (rules §3.4 INV-1).
+ * Đỏ khi bảng quay lại giữ `useState` riêng: lựa chọn đã làm ở bước 4 của biểu mẫu
+ * dự phòng (cùng `state.form`) không hiện ở đây, và chọn ở đây không về reducer.
+ */
+describe("TeachActivatePanel — đọc/ghi state.form của teachReducer", () => {
+  it("nhân viên số đã chọn ở biểu mẫu dự phòng ⇒ bảng kích hoạt thấy ngay", () => {
+    renderPanel({ initialForm: { workerId: "wk_2", scheduleMode: "auto", scheduleTime: "09:30" } });
+    expect((screen.getByRole("radio", { name: /An Kho/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("radio", { name: "Tự chạy theo lịch" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Giờ chạy") as HTMLInputElement).value).toBe("09:30");
+    expect(screen.getByRole("button", { name: /Kích hoạt quy trình/ })).toHaveProperty("disabled", false);
+  });
+
+  it("chọn ở bảng kích hoạt ⇒ ghi về reducer (FORM_CHANGED), không giữ bản sao", async () => {
+    const user = userEvent.setup();
+    let latest: TeachState | null = null;
+    renderPanel({ onState: (state) => { latest = state; } });
+    await user.click(screen.getByRole("radio", { name: /An Đối Soát/ }));
+    await user.click(screen.getByRole("radio", { name: "Tự chạy theo lịch" }));
+    expect(latest!.form.workerId).toBe("wk_1");
+    expect(latest!.form.scheduleMode).toBe("auto");
+    expect(latest!.formEdits.schedule).toBe(true);
+  });
+});
+
+/** TD-0566 — nút khoá phải đọc kèm LÝ DO (trình đọc màn hình). */
+describe("TeachActivatePanel — aria-describedby", () => {
+  it("nút khoá trỏ tới dòng lý do; đủ điều kiện thì bỏ", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    const button = () => screen.getByRole("button", { name: /Kích hoạt quy trình/ });
+    const describedBy = button().getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? "")?.textContent).toContain("Hãy chọn nhân viên số phụ trách");
+
+    await user.click(screen.getByRole("radio", { name: /An Đối Soát/ }));
+    expect(button().getAttribute("aria-describedby")).toBeNull();
+  });
+});
+
+/**
+ * TD-0533 — danh sách ứng viên KHÔNG được cắt im lặng. Đỏ khi gỡ nhánh `truncated`
+ * khỏi `TeachOwnerPicker`: server báo còn nữa mà bộ chọn vẫn trông như đầy đủ.
+ */
+describe("TeachOwnerPicker — danh sách chưa đủ", () => {
+  it("server báo has_more ⇒ nói rõ chưa hiện hết + mở ô tìm, gõ thì gửi lên hook", async () => {
+    const setQuery = vi.fn();
+    renderPanel({ owners: owners({ truncated: true, setQuery }) });
+    expect(screen.getByTestId("teach-owner-truncated").textContent).toContain("chưa hiện hết");
+    await userEvent.type(screen.getByLabelText("Tìm nhân viên số theo tên"), "A");
+    expect(setQuery).toHaveBeenCalledWith("A");
+  });
+
+  it("danh sách đủ và không tìm ⇒ không có ô tìm, không có ghi chú", () => {
+    renderPanel();
+    expect(screen.queryByLabelText("Tìm nhân viên số theo tên")).toBeNull();
+    expect(screen.queryByTestId("teach-owner-truncated")).toBeNull();
+  });
+
+  it("tìm không ra ai ⇒ nói không khớp, KHÔNG bảo đi tạo nhân viên số mới", () => {
+    renderPanel({ owners: owners({ candidates: [], query: "zzz" }) });
+    expect(screen.getByText(/Không tìm thấy nhân viên số nào khớp/)).toBeTruthy();
+    expect(screen.queryByText(/Chưa có nhân viên số nào để giao/)).toBeNull();
   });
 });

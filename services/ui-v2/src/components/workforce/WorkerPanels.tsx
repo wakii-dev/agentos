@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import { AlertCircle, Layers3, Sparkles } from "lucide-react";
 import { Badge, Card } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
+import { navLabel, TEACH_PATH } from "@/lib/nav";
 import {
   delegationLabel, okRateLabel, type SkillType, type Worker, visibilityLabel, workplaceLabel,
 } from "@/lib/workforceApi";
@@ -66,7 +67,7 @@ export function WorkerWorkflows({ worker }: { worker: Worker }) {
       <h2 className="text-base font-semibold text-ink">Quy trình phụ trách</h2>
       {worker.workflows.length === 0 ? (
         <p className="mt-3 text-sm leading-6 text-muted">
-          Nhân viên số này chưa phụ trách quy trình nào. Sang tab “Tạo quy trình” để giao việc.
+          Nhân viên số này chưa phụ trách quy trình nào. Sang tab “{navLabel(TEACH_PATH)}” để giao việc.
         </p>
       ) : (
         <ul className="mt-4 flex flex-col gap-2">

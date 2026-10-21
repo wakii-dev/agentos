@@ -40,7 +40,7 @@ import type {
   TeachTrialVerdict,
 } from "@/lib/teachApi";
 import {
-  appendDelta, hydratedBuild, hydratedForm, hydratedSamples, hydratedTurns,
+  appendDelta, hydratedBuild, hydratedForm, hydratedSamples, hydratedTrial, hydratedTurns,
   settleAssistantTurn,
 } from "@/components/teach/teachReducerHydrate";
 import {
@@ -75,6 +75,13 @@ export interface TeachFormState {
    */
   workerId: string;
 }
+
+/**
+ * Một lần sửa biểu mẫu — dùng CHUNG bởi biểu mẫu dự phòng (wizard bước 4) và bảng
+ * "Kích hoạt" của trang Dạy việc (TD-0583): cả hai ghi qua `FORM_CHANGED`, nên tên,
+ * lịch và nhân viên số phụ trách chọn ở bề mặt này thì bề mặt kia thấy.
+ */
+export type TeachFormPatch = Partial<Omit<TeachFormState, "step">>;
 
 /**
  * Field mà NGƯỜI DÙNG (hoặc một hành động của chính biểu mẫu) đang giữ bản địa
@@ -235,7 +242,7 @@ export type TeachAction =
   | { type: "ERROR_CLEARED" }
   // ── Biểu mẫu dự phòng (wizard) — cùng một writer, không state song song ──
   /** Người dùng sửa một field biểu mẫu (tên / lịch / nhân viên số phụ trách). */
-  | { type: "FORM_CHANGED"; patch: Partial<Omit<TeachFormState, "step">> }
+  | { type: "FORM_CHANGED"; patch: TeachFormPatch }
   | { type: "STEP_CHANGED"; step: WizardStep }
   /** Người dùng sửa cách tính các cột ở bước 3. */
   | { type: "COLUMNS_CHANGED"; columns: DescribeColumn[] }
@@ -275,9 +282,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         : serverTurns.length > 0 || state.turns.length === 0
           ? serverTurns
           : state.turns;
-      const trial = draft.trial_results?.length
-        ? state.trial ?? { results: draft.trial_results }
-        : state.trial;
+      const trial = hydratedTrial(draft, state.trial);
       return {
         ...state,
         sessionId: draft.session_id ?? state.sessionId,

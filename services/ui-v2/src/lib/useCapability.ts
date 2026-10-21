@@ -28,6 +28,8 @@ export interface CapabilitySet {
   /** Đã có `capabilities` chắc chắn từ server chưa. */
   resolved: boolean;
   loading: boolean;
+  /** `username` từ CÙNG `/auth/me` (so với `owner_sub`/`manager_sub`); `null` khi chưa biết. */
+  username?: string | null;
 }
 
 /**
@@ -49,6 +51,7 @@ export function useCapabilitySet(): CapabilitySet {
     can: (permission: string) => (known ? caps!.includes(permission) : true),
     resolved: known,
     loading: q.isLoading,
+    username: q.data?.username || null,
   };
 }
 
