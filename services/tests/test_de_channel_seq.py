@@ -287,7 +287,9 @@ def test_the_hard_denials_are_the_hosts_spelling():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2] / "apps" / "cowork" / "src-tauri" / "src"
-    source = (root / "enforcer.rs").read_text() + (root / "policy.rs").read_text()
+    # write_confirm.rs spells the R-13 write-confirmation refusals (spec mcp-enablement).
+    source = "".join((root / name).read_text()
+                     for name in ("enforcer.rs", "policy.rs", "write_confirm.rs"))
     for reason in dispatch.HOST_HARD_DENIALS:
         assert f'"{reason}"' in source, reason
 

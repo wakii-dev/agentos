@@ -27,6 +27,11 @@ JOB_ID_RE = re.compile(r"^ej_[0-9a-f]{8,32}$")
 #: one reader can recognise all four.
 PAIRING_ID_RE = re.compile(r"^pair_[0-9a-f]{8,32}$")
 CREDENTIAL_KID_RE = re.compile(r"^dck_[0-9a-f]{8,32}$")
+#: A form-submit confirmation (`edge_write_confirmations`) and a standing approval
+#: (`edge_standing_approvals`) — spec mcp-enablement R-13. Both are `pattern`s in
+#: `contracts/schemas/edge-frame.schema.json` (EdgeWriteApprovalRef) and the OpenAPI.
+CONFIRMATION_ID_RE = re.compile(r"^dwc_[0-9a-f]{8,32}$")
+STANDING_ID_RE = re.compile(r"^dsa_[0-9a-f]{8,32}$")
 
 #: Width used when minting. Inside the schema's 8..32 range, matching the DDL.
 _MINT_HEX = 16
@@ -63,6 +68,16 @@ def mint_credential_kid() -> str:
     credential the same key ever signed.
     """
     return f"dck_{secrets.token_hex(_MINT_HEX // 2)}"
+
+
+def mint_confirmation_id() -> str:
+    """A fresh `dwc_…` id for one "may this machine submit this form?" ask."""
+    return f"dwc_{secrets.token_hex(_MINT_HEX // 2)}"
+
+
+def mint_standing_id() -> str:
+    """A fresh `dsa_…` id for one standing approval."""
+    return f"dsa_{secrets.token_hex(_MINT_HEX // 2)}"
 
 
 def mint_pairing_token() -> str:
@@ -103,18 +118,22 @@ def pubkey_fingerprint(pubkey_b64url: str) -> str:
 
 
 __all__ = [
+    "CONFIRMATION_ID_RE",
     "CREDENTIAL_KID_RE",
     "DEVICE_ID_RE",
     "JOB_ID_RE",
     "PAIRING_ID_RE",
+    "STANDING_ID_RE",
     "is_credential_kid",
     "is_device_id",
     "is_job_id",
+    "mint_confirmation_id",
     "mint_credential_kid",
     "mint_device_id",
     "mint_job_id",
     "mint_pairing_id",
     "mint_pairing_token",
+    "mint_standing_id",
     "pubkey_fingerprint",
     "token_fingerprint",
 ]

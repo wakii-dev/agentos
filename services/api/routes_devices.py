@@ -52,6 +52,7 @@ from ._devices_shapes import (
 )
 from .routes_device_grants import router as _grants_router
 from .routes_device_recordings import router as _recordings_router
+from .routes_device_write_confirmations import router as _write_confirmations_router
 from .auth import Principal, current_principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_devices")
@@ -351,5 +352,9 @@ router.include_router(_internal_router)
 # the ingest for a recording made on the machine (O-2, cowork handoff IR-1).
 router.include_router(_grants_router)
 router.include_router(_recordings_router)
+# R-13 (spec mcp-enablement): form-submit confirmations + standing approvals.
+# `/devices/standing-approvals` vs `/devices/{device_id}` is settled by
+# `_app_bootstrap.sort_routes_static_first`, not by the order here.
+router.include_router(_write_confirmations_router)
 
 __all__ = ["router"]

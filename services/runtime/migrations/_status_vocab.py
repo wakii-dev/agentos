@@ -159,6 +159,17 @@ VOCAB: dict[str, dict[str, Enum]] = {
         "status": Enum(("draft", "active", "retired"), name="chk_edge_packs_status"),
     },
     # ── Tables owned by other migration modules, vocabulary shared here ─────
+    # spec mcp-enablement R-13 (migrations/edge_write_approvals.py): one row per form
+    # submit on a machine (kept, never deleted) + the standing "Tự duyệt" approvals.
+    "edge_write_confirmations": {
+        "status": Enum(("pending", "confirmed", "cancelled", "expired",
+                        "auto_approved", "refused"), name="chk_edge_write_conf_status"),
+        "mode": Enum(("manual", "standing"), name="chk_edge_write_conf_mode"),
+    },
+    "edge_standing_approvals": {
+        "status": Enum(("active", "revoked", "invalidated"),
+                       name="chk_edge_standing_status"),
+    },
     "approvals": {
         "status": Enum(("pending", "approved", "rejected")),
     },
