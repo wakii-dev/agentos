@@ -279,6 +279,20 @@ def _run_samples(client: Client, report: Report, tools: list[Any],
         report.add("call.sample", PASS, "structuredContent matches outputSchema", name)
 
 
+def _gateway_scope(report: Report, server_key: str, tools: list[Any]) -> list[Any]:
+    """Behind agentgateway (``prefixMode: always``) one URL lists EVERY target's tools as
+    ``<target>_<tool>``. When any tool carries this server's prefix, check only those —
+    other targets are not this server — and judge the name without the prefix. Calls
+    still use the prefixed name (the gateway routes by it)."""
+    prefix = f"{server_key}_"
+    mine = [t for t in tools if isinstance(t, dict) and str(t.get("name", "")).startswith(prefix)]
+    if not mine:
+        return tools
+    report.add("protocol.gateway", PASS,
+               f"gateway URL: {len(mine)} of {len(tools)} tools belong to {server_key!r}")
+    return mine
+
+
 def run(url: str, *, server_key: str, token: str | None, strict: bool, probe_writes: bool,
         samples: dict[str, dict[str, Any]], descriptor_schema: dict[str, Any] | None,
         check_auth: bool = True, timeout_s: float = 15.0) -> Report:
@@ -293,8 +307,11 @@ def run(url: str, *, server_key: str, token: str | None, strict: bool, probe_wri
         report.add("auth.bearer_required", WARN, "skipped (--no-auth-check)")
     if descriptor_schema is None:
         report.add("tool.descriptor", WARN, "mcp_schema.json not found: projection not checked")
-    tools = _list_tools(client, report)
+    tools = _gateway_scope(report, server_key, _list_tools(client, report))
     for tool in tools:
+        name = tool.get("name") if isinstance(tool, dict) else None
+        if isinstance(name, str) and name.startswith(f"{server_key}_"):
+            tool = {**tool, "name": name[len(server_key) + 1:]}  # the server's own name
         check_tool(report, server_key, tool, descriptor_schema)
     _check_protocol_errors(client, report)
     _probe_invalid_arguments(client, report, tools, probe_writes)

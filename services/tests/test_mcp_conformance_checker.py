@@ -212,3 +212,24 @@ def test_sse_and_json_bodies_parse_alike():
     assert checker.parse_messages(sse, "text/event-stream") == [msg]
     assert checker.parse_messages(json.dumps(msg).encode(), "application/json") == [msg]
     assert checker.find_response([msg], 3) == msg
+
+
+def test_behind_the_gateway_only_this_targets_tools_are_checked(monkeypatch):
+    """R-10 acceptance runs the checker at the agentgateway URL, which lists EVERY
+    target as ``<target>_<tool>``. Unscoped, the prefixed name failed ``tool.name`` and
+    other targets' tools were judged as this server's (S3 kind, 2026-10-21). Red when
+    ``_gateway_scope`` / the prefix strip is removed."""
+    prefixed = [{**t, "name": f"{key}_{t['name']}"}
+                for key in ("inside", "ssc") for t in _wire_tools(key)]
+    for name in ("_check_auth", "_check_protocol_errors", "_probe_invalid_arguments",
+                 "_run_samples"):
+        monkeypatch.setattr(checker, name, lambda *a, **k: None)
+    monkeypatch.setattr(checker, "_list_tools", lambda client, report: prefixed)
+
+    report = checker.run("http://gw/mcp", server_key="ssc", token="t", strict=False,
+                         probe_writes=False, samples={}, descriptor_schema=DESCRIPTOR_SCHEMA)
+
+    checked = {c.tool for c in report.checks if c.id == "tool.name"}
+    assert checked == {t["name"] for t in _wire_tools("ssc")}  # unprefixed, ssc only
+    assert [c for c in report.checks if c.level == checker.FAIL] == []
+    assert _levels(report)["protocol.gateway"] == checker.PASS
