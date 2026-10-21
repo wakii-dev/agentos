@@ -40,6 +40,12 @@ RECORDED_STEP_SCHEMA: dict = {
         # is read back after a form submit and reported as this result field. Required on
         # a ``read_text`` step; the replay of a recorded action returns ``{field: text}``.
         "result_field": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        # R-13 / AD-R13-1: the recorder's explicit "this step submits the form" marker (a
+        # click on a submit-type control, or the default button an Enter in a form field
+        # activates). The machine pauses for a signed confirmation BEFORE the first marked
+        # step; a recording without one takes the conservative rule
+        # (``devices/write_approvals.commit_point``).
+        "submits": {"type": "boolean", "default": False},
     },
     "allOf": [{"if": {"properties": {"action": {"const": "read_text"}}, "required": ["action"]},
                "then": {"required": ["result_field", "selectors"]}}],

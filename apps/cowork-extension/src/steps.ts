@@ -72,6 +72,8 @@ export type Step = {
   page_index?: number;
   /** `read_text` only: the name the element's text is returned under (R-8). */
   result_field?: string;
+  /** R-13: the recorder saw this step submit a form (AD-R13-1). */
+  submits?: boolean;
 };
 
 /** `RECORDED_STEP_SCHEMA.properties.result_field.pattern`. */
@@ -175,7 +177,7 @@ function parseStep(raw: unknown, index: number): Step {
   if (typeof source.timeout_seconds === "number" && source.timeout_seconds > 0) {
     step.timeout_seconds = Math.min(Math.trunc(source.timeout_seconds), MAX_STEP_TIMEOUT_SECONDS);
   }
-  for (const flag of ["dynamic", "sensitive"] as const) {
+  for (const flag of ["dynamic", "sensitive", "submits"] as const) {
     if (typeof source[flag] === "boolean") {
       step[flag] = source[flag] as boolean;
     }

@@ -68,6 +68,9 @@ export function readReportedStep(payload: string): Omit<Step, "seq"> | null {
   if (typeof source.description_auto === "string") {
     step.description_auto = source.description_auto.slice(0, 200);
   }
+  if (source.submits === true && step.action === "click") {
+    step.submits = true; // R-13: only a click can carry the submit marker
+  }
   return step;
 }
 

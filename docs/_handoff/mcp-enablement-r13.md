@@ -53,6 +53,13 @@ Kind state: api/worker/ui-v2/edge-gateway run this branch; migration applied (`e
 Scenario evidence (lane run of stage 2): C-1 confirm in a real browser on /approvals → submit; X-1 Huỷ → `write_not_confirmed`, no upload, `onboarding_update` not called; S-1 confirm + standing; S-2 auto-approved immediately, row `auto_approved` with summary, tampered ref refused by the sim; I-1 recording edited via `PUT /v2/setup/skills/{key}/recordings/{id}` → asked again, standing `invalidated`; V-1 revoked in the browser on /devices → asked again.
 
 ## 6. Debt / open
-- TD-0664 (P2, needs B): commit point = first click after the last input/select — a submit before a later input would run unconfirmed.
+- TD-0664 **Done** — AD-R13-1 (§7).
 - TD-0665…0673 (P3): delivery not ack-based (core + host), lease-holder check on `/approval-results`, standing race 500, login-marker first/last, audit/permission helper duplication + REQUIRED_TABLES, sim scope/allow-list + no headed-extension lane, Portal badge, unused import.
 - Pre-existing: G-1 `notify_0` noop (TD-0662), device1 stale-run sweep (TD-0663). TD-0480 (generic `Ask`) still open: only R-13 L3 confirms are forwarded; any other `approval_request` is still rejected (core `approval_mirroring_unsupported`).
+
+## 7. AD-R13-1 (orchestrator, safest option) — explicit submit point, closes TD-0664
+- `RECORDED_STEP_SCHEMA.submits` (+ `steps.ts`, drift-pinned). The Cowork recorder (`record.ts`) marks a click on a submit-type control and records an Enter in a form field as the field + a marked click on the form's default button (HTML implicit submission); `record-report.ts` keeps the marker on clicks only.
+- `write_approvals.commit_point`: first marked step; no marker ⇒ first click/navigate/download/new_page/close_page after the FIRST input/select; none ⇒ `recording_invalid`. Host/extension unchanged (they pause at `payload.confirm.before_seq`, once).
+- Tests red with the old rule: `test_an_input_after_the_submit_button_never_lets_the_submit_run_first` (a), `test_an_unmarked_recording_pauses_at_the_first_state_changing_step` (b); (c) `test_the_normal_case_pauses_exactly_once_before_its_submit`; marker precedence; extension `tests/record-submit.test.ts` (4) + steps drift pin. pytest R-13 66 passed; extension 186 passed, typecheck + lint clean.
+- Lane fixture recording marks its PPX click `submits`; kind `mcp_onboarding` **49/50** (only TD-0662); latest jobs carry `before_seq=3` with one marked step.
+- Not covered: the server-side recorder (worker-browser) does not mark — its recordings take the conservative rule. An Enter-only submit in a form with no button stays unmarked (conservative rule).

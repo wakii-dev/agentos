@@ -58,6 +58,11 @@ describe("the recorded-step format is the server's, not a second copy", () => {
     expect(DEFAULT_STEP_TIMEOUT_SECONDS).toBe(30);
   });
 
+  it("knows the submit marker the schema declares (R-13, AD-R13-1)", () => {
+    expect(source).toContain(`"submits": {"type": "boolean", "default": False}`);
+    expect(parseSteps([{ seq: 0, action: "click", submits: true }])[0].submits).toBe(true);
+  });
+
   it("knows read_text and the result_field pattern the schema declares (R-8)", () => {
     expect(RECORDED_ACTIONS).toContain("read_text");
     expect(source).toContain(`"result_field": {"type": "string", "pattern": "${RESULT_FIELD_PATTERN.source}"}`);

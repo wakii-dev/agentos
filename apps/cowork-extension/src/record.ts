@@ -119,7 +119,17 @@ export const RECORDER_SOURCE = `(() => {
   };
 
 ${PAGE_FIELD_SOURCE}
-  const report = (action, node, value) => {
+  // R-13 (AD-R13-1): the control that submits its form when clicked — a <button>
+  // whose type is submit (the default inside a form) or an <input type=submit|image>.
+  const submitControl = (node) => {
+    const control = node.closest && node.closest("button, input");
+    if (!control || !control.form) { return null; }
+    const type = (control.getAttribute("type") || (control.tagName === "BUTTON" ? "submit" : ""))
+      .toLowerCase();
+    return type === "submit" || type === "image" ? control : null;
+  };
+
+  const report = (action, node, value, submits) => {
     try {
       const secret = node ? sensitive(node) : false;
       if (secret) { watch(node); }
@@ -132,6 +142,7 @@ ${PAGE_FIELD_SOURCE}
           ? (action + " " + (text(node) || node.tagName.toLowerCase()))
           : action,
         url: location.href,
+        submits: submits === true ? true : undefined,
       }));
     } catch (error) {
       // A page that breaks our listener must not break the page.
@@ -157,13 +168,34 @@ ${PAGE_FIELD_SOURCE}
       }
       return;
     }
-    report("click", node);
+    const control = submitControl(node);
+    report("click", control || node, undefined, control !== null);
+  }, true);
+
+  // An Enter in a form field submits by activating the form's default button
+  // (HTML implicit submission) — recorded as exactly that click, marked, so the
+  // replay does what the page did and the machine pauses before it.
+  document.addEventListener("keydown", (event) => {
+    const node = event.target;
+    if (event.key !== "Enter" || !node || node.nodeType !== 1 || !node.form) { return; }
+    if (node.tagName.toLowerCase() === "textarea") { return; }
+    const button = node.form.querySelector("button:not([type]), button[type=submit], input[type=submit], input[type=image]");
+    if (!button) { return; }
+    if (node.tagName.toLowerCase() === "input") {
+      report("input", node, node.value);
+      node.__raiEnterValue = node.value; // the change event that follows is this same step
+    }
+    report("click", button, undefined, true);
   }, true);
 
   document.addEventListener("change", (event) => {
     const node = event.target;
     if (!node || node.nodeType !== 1) { return; }
     const tag = node.tagName.toLowerCase();
+    if (node.__raiEnterValue !== undefined && node.__raiEnterValue === node.value) {
+      delete node.__raiEnterValue;
+      return;
+    }
     if (tag === "select") { report("select", node, node.value); return; }
     if (tag === "input" || tag === "textarea") { report("input", node, node.value); }
   }, true);

@@ -65,12 +65,54 @@ def _flag(pg_store, on: bool) -> None:
 # ── the commit point, the summary, the hash (pure) ──────────────────────────
 
 
-def test_commit_point_is_the_first_click_after_the_last_field():
-    assert wa.commit_point(FORM_STEPS) == 3
+def test_an_input_after_the_submit_button_never_lets_the_submit_run_first():
+    """(a) AD-R13-1 / TD-0664: a form whose result page has a field AFTER the submit
+    (a search box used to read the result back). The old rule — first click after
+    the LAST field — paused at the search click and let the submit (seq 3) run
+    unconfirmed. Marked or not, the pause is now before seq 3."""
+    form = [{"seq": 0, "action": "navigate", "url": "https://ppx.example.test/new"},
+            {"seq": 1, "action": "input", "value": "A"},
+            {"seq": 2, "action": "input", "value": "B"},
+            {"seq": 3, "action": "click", "submits": True},
+            {"seq": 4, "action": "input", "value": "tìm"},
+            {"seq": 5, "action": "click"},
+            {"seq": 6, "action": "read_text", "result_field": "account_id"}]
+    assert wa.commit_point(form) == 3
+    unmarked = [{k: v for k, v in s.items() if k != "submits"} for s in form]
+    assert wa.commit_point(unmarked) == 3
+
+
+def test_the_marker_wins_over_an_earlier_state_changing_step():
+    """The recorder's explicit marker is the submit: a multi-page form's "Tiếp" (seq 3)
+    runs, the pause is before the marked "Gửi" (seq 5)."""
+    steps = [{"seq": 1, "action": "input"}, {"seq": 2, "action": "select"},
+             {"seq": 3, "action": "click"}, {"seq": 4, "action": "input"},
+             {"seq": 5, "action": "click", "submits": True}, {"seq": 6, "action": "click"}]
+    assert wa.commit_point(steps) == 5
+
+
+def test_an_unmarked_recording_pauses_at_the_first_state_changing_step():
+    """(b) No marker (an older recording): the first click / navigation / download
+    after filling BEGINS — not after the last field — so a "Tiếp" between two pages
+    of fields already asks."""
     steps = [{"seq": 0, "action": "click"}, {"seq": 1, "action": "input"},
-             {"seq": 2, "action": "select"}, {"seq": 3, "action": "hover"},
-             {"seq": 4, "action": "click"}, {"seq": 5, "action": "click"}]
-    assert wa.commit_point(steps) == 4
+             {"seq": 2, "action": "hover"}, {"seq": 3, "action": "click"},
+             {"seq": 4, "action": "input"}, {"seq": 5, "action": "click"}]
+    assert wa.commit_point(steps) == 3
+    navigates = [{"seq": 1, "action": "input"}, {"seq": 2, "action": "wait"},
+                 {"seq": 3, "action": "navigate", "url": "https://p.test/next"},
+                 {"seq": 4, "action": "click"}]
+    assert wa.commit_point(navigates) == 3
+
+
+def test_the_normal_case_pauses_exactly_once_before_its_submit():
+    """(c) The ordinary form (fill, fill, submit, read back): one commit point, the
+    submit; every field before it is in the summary, nothing after it is."""
+    assert wa.commit_point(FORM_STEPS) == 3
+    marked = [{**s, "submits": True} if s["seq"] == 3 else s for s in FORM_STEPS]
+    assert wa.commit_point(marked) == 3
+    before = [s for s in FORM_STEPS if s["seq"] < 3 and s["action"] in wa.FIELD_ACTIONS]
+    assert len(before) == 2
 
 
 def test_the_sign_in_phase_is_neither_summarised_nor_a_commit_point():

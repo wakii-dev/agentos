@@ -51,9 +51,16 @@ REF_VERSION = 1
 MODE_MANUAL = "manual"
 MODE_STANDING = "standing"
 
-#: Recorded actions that put a value into the form, and the one that submits it.
+#: Recorded actions that put a value into the form.
 FIELD_ACTIONS: frozenset[str] = frozenset({"input", "select"})
-COMMIT_ACTION = "click"
+#: The recorder's explicit marker on the step that submits (AD-R13-1,
+#: ``RECORDED_STEP_SCHEMA.submits``; set by ``record.ts`` on a submit-type control).
+SUBMIT_MARKER = "submits"
+#: Steps that can change state on the portal — the conservative rule pauses before
+#: the first of these once filling has begun (a click, an Enter recorded as the
+#: default button's click, a navigation, a download, a page opened/closed).
+STATE_CHANGING_ACTIONS: frozenset[str] = frozenset(
+    {"click", "navigate", "download", "new_page", "close_page"})
 #: The sign-in boundary the recorder inserts (``record.ts::withLoginPhaseMarker``).
 #: The extension never replays a step up to and including the FIRST marker
 #: (``steps.ts::replayStartIndex``), so those steps are neither filled nor submitted
@@ -105,22 +112,34 @@ def replayed_steps(steps: list[dict]) -> list[dict]:
 
 
 def commit_point(steps: list[dict], *, recording_id: str = "") -> int:
-    """``seq`` of the first ``click`` after the last ``input``/``select`` — the step
-    that submits the form. Nothing from it on runs before a signed reference.
+    """``seq`` of the step the machine must NOT run before a signed reference
+    (AD-R13-1 — never inferred from "the last field", fail closed):
+
+    1. the FIRST step the recorder marked ``submits`` (a click on a submit-type
+       control, or the default button an Enter activated) — explicit, so a form with
+       a field AFTER its submit button (a search box used to read the result back)
+       still pauses before the submit;
+    2. no marker (an older recording, the server recorder): the FIRST step after
+       filling begins (the first ``input``/``select``) that can change state
+       (:data:`STATE_CHANGING_ACTIONS`). A step after a submit can therefore never
+       run unconfirmed; a multi-page form simply asks at its first "Tiếp".
 
     Raises ``ReplayPayloadError("recording_invalid")`` when the recording fills no
-    field or never clicks after filling: a submit we cannot locate is refused at
-    dispatch, never guessed at on the machine."""
+    field or nothing can change state after filling: a submit we cannot locate is
+    refused at dispatch, never guessed at on the machine."""
     hint = f" {recording_id!r}" if recording_id else ""
-    last_field = max((i for i, s in enumerate(steps) if s.get("action") in FIELD_ACTIONS),
-                     default=None)
-    commit = None if last_field is None else next(
-        (s for s in steps[last_field + 1:] if s.get("action") == COMMIT_ACTION), None)
+    first_field = next((i for i, s in enumerate(steps) if s.get("action") in FIELD_ACTIONS),
+                       None)
+    marked = next((s for s in steps if s.get(SUBMIT_MARKER) is True), None)
+    commit = marked if first_field is not None and marked is not None else (
+        None if first_field is None else next(
+            (s for s in steps[first_field + 1:] if s.get("action") in STATE_CHANGING_ACTIONS),
+            None))
     if commit is None:
         raise ReplayPayloadError(
             "recording_invalid",
-            f"Bản ghi thao tác{hint} không có bước bấm gửi sau ô nhập cuối cùng — không "
-            "xác định được lúc gửi biểu mẫu để hỏi xác nhận. Hãy ghi lại bước bấm "
+            f"Bản ghi thao tác{hint} không có bước gửi sau khi điền biểu mẫu — không "
+            "xác định được lúc gửi để hỏi xác nhận. Hãy ghi lại bước bấm "
             "\"Gửi\"/\"Tạo\".")
     return _seq_of(commit, hint)
 
@@ -423,12 +442,13 @@ def verify_ref(
 
 
 __all__ = [
-    "COMMIT_ACTION",
     "CONFIRMABLE_LEVEL",
     "LIST_LIMIT",
     "LOGIN_PHASE_END",
     "CONFIRM_TIMEOUT_S",
     "FIELD_ACTIONS",
+    "STATE_CHANGING_ACTIONS",
+    "SUBMIT_MARKER",
     "MODE_MANUAL",
     "MODE_STANDING",
     "REF_TTL_S",
