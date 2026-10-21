@@ -12,7 +12,7 @@ import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/http";
-import { LoginPage, loginErrorMessage, NO_TENANT_MESSAGE, ssoErrorMessage } from "@/pages/Login";
+import { LoginPage, LOGIN_MISCONFIGURED_MESSAGE, loginErrorMessage, NO_TENANT_MESSAGE, ssoErrorMessage } from "@/pages/Login";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -171,6 +171,16 @@ describe("loginErrorMessage", () => {
     const messages = [400, 401, 403, 502, 503, 500].map((s) => loginErrorMessage(new ApiError(s, "x", "")));
     expect(new Set(messages).size).toBe(5); // 502 và 503 cùng một câu
     expect(messages.every((m) => m.length > 0)).toBe(true);
+  });
+
+  it("503 login_misconfigured ⇒ 'liên hệ quản trị', KHÔNG phải 'sai mật khẩu' (sự cố CI ain-dev)", () => {
+    const msg = loginErrorMessage(new ApiError(503, "x", JSON.stringify({ error: "login_misconfigured" })));
+    expect(msg).toBe(LOGIN_MISCONFIGURED_MESSAGE);
+    expect(msg).not.toMatch(/sai/i);
+  });
+
+  it("403 no_tenant (đăng nhập mật khẩu) ⇒ câu 'chưa được gán đơn vị'", () => {
+    expect(loginErrorMessage(new ApiError(403, "x", JSON.stringify({ error: "no_tenant" })))).toBe(NO_TENANT_MESSAGE);
   });
 
   it("lỗi không phải ApiError (mạng chết) ⇒ chỉ dẫn về mạng, không nói sai mật khẩu", () => {
