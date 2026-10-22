@@ -141,9 +141,14 @@ def test_a_derive_with_neither_input_column_nor_expression_is_held():
 
 
 def test_a_type_only_rule_follows_its_kinds_requirement():
-    # a whole-table aggregate / clean-up: nothing to ground beyond the quote
-    for item in ({"type": "aggregate"}, {"type": "normalize"}, {"type": "dedupe"}):
-        assert _gate(_rule_op("cộng tổng Thành tiền theo Cửa hàng", item))["grounded"] is True
+    # a whole-row dedupe is deterministic with no column (the tool schema's contract) …
+    assert _gate(_rule_op("cộng tổng Thành tiền theo Cửa hàng",
+                          {"type": "dedupe"}))["grounded"] is True
+    # … an aggregate / normalize naming no column is not (golden round 5): asked, never built
+    for item in ({"type": "aggregate"}, {"type": "normalize"}):
+        held = _gate(_rule_op("cộng tổng Thành tiền theo Cửa hàng", item))
+        assert held["grounded"] is False
+        assert held["grounding_issues"] == [{"code": "column_missing"}]
     # a bare comparison is vague: asked, never built (R-9)
     held = _gate(_rule_op("giữ các đơn có Ngày giao trước Ngày hẹn", {"type": "filter"},
                           where="rule"))
@@ -154,7 +159,10 @@ def test_a_type_only_rule_follows_its_kinds_requirement():
 
 def test_an_aggregate_op_kind_names_its_rule_type_a_transform_does_not():
     bare = {"description": "Tổng", "quote": "cộng tổng Thành tiền theo Cửa hàng"}
-    assert _gate({**bare, "kind": "aggregate"})["grounded"] is True
+    # the kind names an aggregate, which must name its column (golden round 5) …
+    agg = _gate({**bare, "kind": "aggregate"})
+    assert agg["grounded"] is False and agg["grounding_issues"] == [{"code": "column_missing"}]
+    # … a transform with nothing says no rule at all
     held = _gate({**bare, "kind": "transform"})
     assert held["grounded"] is False and held["grounding_issues"] == [{"code": "rule_missing"}]
 

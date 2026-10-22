@@ -10,14 +10,24 @@ never a silent placement on the joined data).
 The decision, per single-input rule (``transform`` / ``aggregate`` / ``detect``) when the
 team has ≥ 2 input streams:
 
-1. **Columns.** The columns the rule names (structured ``params_sketch`` names, and known
-   column names written in its words) are looked up in the ownership map:
+0. **Key rules.** A ``transform`` whose every rule item is a ``normalize`` naming only
+   columns of the KEY a later ``reconcile`` compares is that reconcile's key normalisation
+   (R-9 ``_key_normalize``; ``reconcile.key_normalize`` canonicalises BOTH sides) — it is
+   folded into the reconcile (its wording joins the reconcile's), never a stream step.
+
+1. **Columns.** The columns the rule names are looked up in the ownership map. STRUCTURED
+   evidence first: the names under a column key of ``params_sketch`` / ``rule``, and every
+   structured value / expression operand that IS a known column (exact — a derive's
+   ``A + B - C``, a column compared with another). Known column names written in the rule's
+   WORDS count only when the structure names no column:
 
    * all owned by exactly ONE stream ⇒ that stream, BEFORE the first multi-input op;
    * spread over several streams (no single stream has them all), or created after the
      fan-in ⇒ after it (the rule needs the combined data);
    * several streams own them all ⇒ a tie the model's ``applies_to`` may break among
      those streams, else a question;
+   * a stream whose header is UNKNOWN may hold any column: when ``applies_to`` names such a
+     stream it wins over a known owner (an unknown header is no evidence of absence);
    * a column no stream has (every stream's header known) ⇒ a question.
 
 2. **No column evidence** (nothing named, or no header known): the ``applies_to`` hint
@@ -44,6 +54,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
+from ._op_grounding import rule_evidence
 from .sample_source_binding import UploadedSample, best_overlap
 
 #: Single-input kinds placed on a stream or after the fan-in.
@@ -56,6 +67,13 @@ _READ_KEYS = frozenset({
     "sort_by", "field", "dedupe_key", "partition_by"})
 #: ``params_sketch`` keys whose values NAME columns the rule creates.
 _CREATE_KEYS = frozenset({"new_name", "as", "output_column", "target_column"})
+#: ``params_sketch`` / ``rule`` keys whose values are OPERANDS (a literal, another column,
+#: an expression): an operand that is exactly a known column is a column the rule reads.
+_OPERAND_KEYS = frozenset({"values", "value", "expression", "formula"})
+#: ``reconcile`` sketch keys naming the key it compares (a composite is ``A + B``).
+_KEY_KEYS = frozenset({"key", "keys", "on", "join_key", "match_key"})
+#: Operator / separator characters between the operands of a structured expression.
+_OPERAND_SPLIT_RE = re.compile(r"[+\-*/×÷=<>()^,;&|%]")
 #: A column name found only in the rule's WORDS counts when it cannot be an ordinary word:
 #: two words or more, or one long word.
 _TEXT_MIN_WORDS, _TEXT_MIN_CHARS = 2, 6
@@ -87,6 +105,8 @@ class Placement:
     on_stream: dict[str, list[tuple[int, dict]]] = field(default_factory=dict)
     main_ops: list[Any] = field(default_factory=list)   # the analysis ops for the main chain
     questions: list[dict[str, Any]] = field(default_factory=list)
+    # reconcile op index → the key-normalisation rules folded into it (step 0)
+    key_rules: dict[int, list[tuple[int, dict]]] = field(default_factory=dict)
 
 
 def stream_aliases(ds: dict[str, Any]) -> list[str]:
@@ -185,21 +205,30 @@ def _walk(value: Any, keys: frozenset[str], out: list[str]) -> None:
             _walk(v, keys, out)
 
 
+def _pieces(strings: Iterable[str]) -> set[str]:
+    """Every normalised string and every operand of it (split at operator characters)."""
+    return {n for s in strings for n in map(norm, [s, *_OPERAND_SPLIT_RE.split(s)]) if n}
+
+
 def named_columns(op: dict[str, Any], vocabulary: set[str]) -> tuple[set[str], set[str]]:
-    """``(columns the op reads, columns it creates)`` — normalised. Read = the names under
-    a column key of ``params_sketch`` / the ``rule`` evidence object, plus every known column (``vocabulary``) written in
-    the op's words that cannot be an ordinary word (multi-word or long)."""
+    """``(columns the op reads, columns it creates)`` — normalised. STRUCTURED evidence wins:
+    the names under a column key of ``params_sketch`` / the ``rule`` object, plus every
+    operand of a structured value / expression that is exactly a known column
+    (``vocabulary`` — no word-length floor inside a structure). Only when the structure names
+    no column are known columns written in the op's WORDS read (multi-word or long ones)."""
     reads: list[str] = []
     creates: list[str] = []
+    operands: list[str] = []
     for evidence in (op.get("params_sketch"), op.get("rule")):   # rule = structured evidence
         _walk(evidence, _READ_KEYS, reads)
         _walk(evidence, _CREATE_KEYS, creates)
-    read = {norm(c) for c in reads if norm(c)}
-    text = f" {norm(op.get('description'))} {norm(json.dumps(op.get('params_sketch'), ensure_ascii=False))} "
-    for col in vocabulary:
-        if (len(col.split()) >= _TEXT_MIN_WORDS or len(col) >= _TEXT_MIN_CHARS) \
-                and f" {col} " in text:
-            read.add(col)
+        _walk(evidence, _OPERAND_KEYS, operands)
+    read = {norm(c) for c in reads if norm(c)} | (_pieces(reads + operands) & vocabulary)
+    if not read:
+        text = f" {norm(op.get('description'))} {norm(json.dumps(op.get('params_sketch'), ensure_ascii=False))} "
+        read = {col for col in vocabulary
+                if (len(col.split()) >= _TEXT_MIN_WORDS or len(col) >= _TEXT_MIN_CHARS)
+                and f" {col} " in text}
     return read, {norm(c) for c in creates if norm(c)}
 
 
@@ -253,6 +282,43 @@ def _by_columns(reads: set[str], streams: list[Stream], created: set[str]
     return "tie", common
 
 
+def _reconcile_keys(ops: list[Any]) -> dict[int, set[str]]:
+    """``{reconcile op index: the key columns it compares}`` (normalised; a composite key
+    ``A + B`` is its parts) — from the reconcile's sketched key only."""
+    out: dict[int, set[str]] = {}
+    for idx, op in enumerate(ops):
+        if _kind(op) == "reconcile":
+            names: list[str] = []
+            _walk(op.get("params_sketch"), _KEY_KEYS, names)
+            if names:
+                out[idx] = _pieces(names)
+    return out
+
+
+def _key_rule_of(idx: int, op: dict[str, Any], keys: dict[int, set[str]]) -> int | None:
+    """The reconcile a key-normalisation rule belongs to (module docstring step 0): a
+    ``transform`` whose every rule item is a ``normalize`` naming only columns of the key of
+    the first reconcile after it that compares them. ``None`` = not a key rule."""
+    evidence = rule_evidence(op) if _kind(op) == "transform" else []
+    if not evidence or any(ev["type"] != "normalize" or not ev["columns"] for ev in evidence):
+        return None
+    cols = {norm(c) for ev in evidence for c in ev["columns"]} - {""}
+    return next((j for j in sorted(keys) if j > idx and cols and cols <= keys[j]), None)
+
+
+def _with_key_rules(op: dict[str, Any], rules: list[tuple[int, dict]]) -> dict[str, Any]:
+    """The reconcile op carrying the key rules folded into it: their wording joins its
+    description (the step the person reviews), each once; the reconcile's own
+    ``key_normalize`` applies them to BOTH sides at run time."""
+    said = list(dict.fromkeys(" ".join(str(r.get("description") or "").split())
+                              for _, r in rules))
+    said = [s for s in said if s]
+    desc = " ".join(str(op.get("description") or "").split())
+    if not said:
+        return {**op}
+    return {**op, "description": f"{desc} (Chuẩn hoá khoá khi so: {'; '.join(said)})".strip()}
+
+
 def place_ops(analysis: dict[str, Any], streams: list[Stream]) -> Placement:
     """Place every ``detailed_operations`` entry (see module docstring). With fewer than two
     streams every op stays on the main chain (one stream IS the main chain)."""
@@ -268,6 +334,8 @@ def place_ops(analysis: dict[str, Any], streams: list[Stream]) -> Placement:
     # A reconcile IS the fan-in: the chain drops every merge beside it
     # (``work_chain._normalize_analysis_kinds``), so such a merge combines nothing.
     reconciles = any(_kind(op) == "reconcile" for op in ops)
+    keys = _reconcile_keys(ops)
+    unknown_header = {s.name for s in streams if not s.complete}
     for idx, op in enumerate(ops):
         kind = _kind(op)
         if kind in FAN_IN_KINDS:
@@ -278,6 +346,10 @@ def place_ops(analysis: dict[str, Any], streams: list[Stream]) -> Placement:
             continue
         if kind not in PREP_KINDS:
             out.main_ops.append(op)
+            continue
+        owner = _key_rule_of(idx, op, keys)
+        if owner is not None:
+            out.key_rules.setdefault(owner, []).append((idx, op))
             continue
         reads, creates = named_columns(op, vocabulary)
         verdict = _by_columns(reads, streams, created_after)
@@ -290,9 +362,9 @@ def place_ops(analysis: dict[str, Any], streams: list[Stream]) -> Placement:
                 out.questions.append(_question(idx, op, "no_evidence", [s.name for s in streams]))
                 continue
         elif verdict[0] == "stream":
-            target = next(iter(verdict[1]))
+            target = hint if hint in unknown_header else next(iter(verdict[1]))
         elif verdict[0] == "tie":
-            if hint in verdict[1]:
+            if hint in verdict[1] | unknown_header:
                 target = hint
             else:
                 out.questions.append(_question(idx, op, "ambiguous", sorted(verdict[1])))
@@ -315,6 +387,10 @@ def place_ops(analysis: dict[str, Any], streams: list[Stream]) -> Placement:
         stream.columns |= creates
         vocabulary |= creates
         out.on_stream.setdefault(target, []).append((idx, op))
+    if out.key_rules:
+        folded = {id(ops[j]): rules for j, rules in out.key_rules.items()}
+        out.main_ops = [_with_key_rules(op, folded[id(op)]) if id(op) in folded else op
+                        for op in out.main_ops]
     return out
 
 

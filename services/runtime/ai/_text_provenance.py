@@ -1,0 +1,110 @@
+"""Text provenance — the person's INSTRUCTION lines vs the DATA they pasted (spec
+``teach-recorded-workflow-e2e`` R-2 / R-9; golden round 4, moved out of ``_op_grounding``
+in round 5 with no behaviour change).
+
+Harness mapping (rules §0): **Context / Security** — a step, a message, an approval or a
+recipient is evidenced ONLY by the person's own instruction lines; words inside pasted data
+(header lines, table / sheet / CSV rows, fenced or quoted blocks) are data, never a request.
+The same header-line parser feeds the written-header reading of the grounding layer
+(``_analysis_grounding.written_headers``) — one parser for headers AND provenance.
+
+Structural only (no word lists). Pure + deterministic.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+#: A header line as people paste it: ``<file>: a | b | c`` (an optional list marker in
+#: front). ``|`` / tab separate cells for any label; ``;`` / ``,`` only when the label is a
+#: file name (has an extension) — so a prose line "Bước 1: tải, lọc" is never a header.
+_HEADER_LINE_RE = re.compile(r"^\s*(?:[-*•+]|\d{1,2}[.)])?\s*(?P<file>[^:\n]{1,120}?)\s*:\s*(?P<cells>.+)$")
+_FILE_NAME_RE = re.compile(r"\.[A-Za-z0-9]{2,5}$")
+_HEADER_CELL_MAX_WORDS = 8
+_HEADER_CELL_MAX_CHARS = 80
+#: Block markers of pasted content: a fence (``` / ~~~ / """), a quoted line (``>``), a
+#: markdown table rule (``|---|---|``).
+_FENCE_RE = re.compile(r'^\s*(```|~~~|""")')
+_QUOTED_LINE_RE = re.compile(r"^\s*>")
+_TABLE_RULE_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$")
+#: A comma / semicolon separated row: ≥ this many cells, ≥ 2 of them single tokens.
+_CSV_MIN_CELLS = 3
+
+
+def header_cells(raw: str, *, file_like: bool) -> list[str]:
+    """The cells of a header line's right-hand side (``[]`` = not a header)."""
+    for sep in ("|", "\t") + ((";", ",") if file_like else ()):
+        if sep in raw:
+            cells = [" ".join(c.strip().strip("`\"'“”").split()) for c in raw.split(sep)]
+            cells = [c for c in cells if c]
+            if len(cells) >= 2 and all(len(c) <= _HEADER_CELL_MAX_CHARS
+                                       and len(c.split()) <= _HEADER_CELL_MAX_WORDS
+                                       for c in cells):
+                return cells
+            return []
+    return []
+
+
+def header_line(line: str) -> tuple[str, list[str]] | None:
+    """``(file, columns)`` when ``line`` is a pasted header line, else ``None``."""
+    m = _HEADER_LINE_RE.match(line)
+    if not m:
+        return None
+    name = m.group("file").strip().strip("`\"'“”*")
+    cells = header_cells(m.group("cells"), file_like=bool(_FILE_NAME_RE.search(name)))
+    return (name, cells) if name and cells else None
+
+
+def _table_row(line: str) -> bool:
+    """A ``|`` / tab separated row of ≥ 2 cells (a pasted table / sheet row)."""
+    for sep in ("|", "\t"):
+        if sep in line:
+            cells = [c for c in line.strip().strip("|").split(sep) if c.strip()]
+            if len(cells) >= 2 or _TABLE_RULE_RE.match(line):
+                return True
+    return False
+
+
+def _csv_row(line: str) -> bool:
+    """A comma / semicolon separated row: ≥ :data:`_CSV_MIN_CELLS` cells, ≥ 2 of them a
+    single token (an id, a number, a date, an address) — prose clauses are phrases."""
+    sep = ";" if ";" in line else ","
+    cells = [c.strip() for c in line.split(sep)]
+    atoms = sum(1 for c in cells if c and len(c.split()) == 1)
+    return len(cells) >= _CSV_MIN_CELLS and atoms >= 2
+
+
+def text_provenance(text: Any) -> dict[str, Any]:
+    """Split ``text`` into the person's INSTRUCTION lines and pasted DATA lines.
+
+    Structural only: a DATA line is inside a fence, a quoted (``>``) line, a header line
+    (:func:`header_line`), a table / sheet row (``|`` or tab cells, a ``|---|`` rule), or a
+    comma / semicolon row (:func:`_csv_row`) in a block of ≥ 2 such rows or right after
+    another data line. Everything else is instruction. A step, a message, an approval or a
+    recipient is evidenced ONLY by instruction lines — words planted in pasted rows are
+    data, never a request. Returns ``{"instruction", "data", "data_lines"}``."""
+    lines = str(text or "").splitlines()
+    data = [False] * len(lines)
+    in_fence = False
+    for i, line in enumerate(lines):
+        if _FENCE_RE.match(line):
+            data[i], in_fence = True, not in_fence
+        elif in_fence or _QUOTED_LINE_RE.match(line) or header_line(line) or _table_row(line):
+            data[i] = True
+    csv = [not data[i] and _csv_row(line) for i, line in enumerate(lines)]
+    for i in range(len(lines)):
+        if csv[i] and ((i > 0 and (data[i - 1] or csv[i - 1]))
+                       or (i + 1 < len(lines) and csv[i + 1])):
+            data[i] = True
+    return {"instruction": "\n".join(ln for ln, d in zip(lines, data) if not d),
+            "data": "\n".join(ln for ln, d in zip(lines, data) if d),
+            "data_lines": sum(data)}
+
+
+def instruction_text(text: Any) -> str:
+    """The person's own instruction lines of ``text`` (:func:`text_provenance`)."""
+    return text_provenance(text)["instruction"]
+
+
+
+__all__ = ["header_cells", "header_line", "instruction_text", "text_provenance"]

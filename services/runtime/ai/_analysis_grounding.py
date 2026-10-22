@@ -12,7 +12,7 @@ The analyzer (an LLM) proposes; this module decides deterministically:
   (``notify.requested``) AND the person's text bears it out (the ``quote`` is in it, an
   address they wrote, or the message channel named). Extra recipients are kept only
   when their address is written in the text. "The text" is always the person's own
-  INSTRUCTION lines (``_op_grounding.text_provenance``): an address or a request planted
+  INSTRUCTION lines (``_text_provenance.text_provenance``): an address or a request planted
   in pasted data (header lines, table / CSV rows, fenced / quoted blocks) is never
   evidence — such a recipient is dropped and counted (``grounding.provenance``).
   A system "write" that is really "send the result over FPT Chat / a message" is the
@@ -37,7 +37,8 @@ import re
 import unicodedata
 from typing import Any, Iterable, Mapping
 
-from ._op_grounding import ground_operations, header_line, quote_in_text, text_provenance
+from ._op_grounding import ground_operations, quote_in_text
+from ._text_provenance import header_line, text_provenance
 
 #: Email addresses as written in a text (no user value is ever invented from it).
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
