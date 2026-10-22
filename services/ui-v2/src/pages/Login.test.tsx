@@ -12,7 +12,7 @@ import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/http";
-import { LoginPage, LOGIN_MISCONFIGURED_MESSAGE, loginErrorMessage, NO_TENANT_MESSAGE, RATE_LIMITED_MESSAGE, ssoErrorMessage } from "@/pages/Login";
+import { LoginPage, LOGIN_MISCONFIGURED_MESSAGE, loginErrorMessage, NO_TENANT_MESSAGE, RATE_LIMITED_MESSAGE, SSO_IDENTITY_MISMATCH_MESSAGE, ssoErrorMessage } from "@/pages/Login";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -265,6 +265,16 @@ describe("lỗi SSO từ ?error=", () => {
 
     expect(await screen.findByText(NO_TENANT_MESSAGE)).toBeTruthy();
     expect(NO_TENANT_MESSAGE).toMatch(/chưa được gán đơn vị/);
+  });
+
+  it("sso_identity_mismatch ⇒ báo phiên tài khoản khác đã đóng, bảo bấm lại", async () => {
+    routeFetch(PROVIDERS);
+    renderLogin("/login?error=sso_identity_mismatch");
+
+    expect(await screen.findByText(SSO_IDENTITY_MISMATCH_MESSAGE)).toBeTruthy();
+    expect(SSO_IDENTITY_MISMATCH_MESSAGE).toMatch(/tài khoản khác/);
+    expect(ssoErrorMessage("sso_identity_mismatch")).not.toBe(ssoErrorMessage("x"));
+    expect(document.body.textContent).not.toContain("sso_identity_mismatch");
   });
 
   it("mã khác ⇒ câu chung, không in mã thô", async () => {
