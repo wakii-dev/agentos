@@ -21,7 +21,7 @@ from .job_analyzer_mock import mock_analyze as _mock_analyze
 from .llm_service import LLMService, LLMUnavailableError
 from .redactor import PolicyRegistry, RedactionPolicy, Redactor
 from ..notify_recipient_policy import for_tenant_or_closed
-from ._job_analyzer_repair import gate_problems, output_problems, repair_prompt
+from ._job_analyzer_repair import gate_problems, mark_repaired, output_problems, repair_prompt
 from ._analysis_consensus import CURRENT_SAMPLE, consensus, sample_concurrently, samples_for
 
 logger = logging.getLogger(__name__)
@@ -343,7 +343,7 @@ def analyze_requirement(
                 # A schema-valid first answer is never traded for a schema-invalid repair
                 # (a gate-only repair must not turn held questions into a refused analysis).
                 if candidate is not None and (schema_problems or not _schema_problems(candidate)):
-                    analysis = candidate
+                    analysis = mark_repaired(analysis, candidate, gate_view, text, events)
                 elif candidate is not None:
                     events.append("analysis_repair: repaired output invalid — kept first")
             if _token_map is not None and isinstance(analysis, dict):

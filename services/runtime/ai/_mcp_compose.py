@@ -71,6 +71,9 @@ class McpPart:
     write_specs: list[dict[str, Any]] = field(default_factory=list)
     write_nodes: list[dict[str, Any]] = field(default_factory=list)
     issues: list[str] = field(default_factory=list)
+    # Writes that name NO tool and no recorded form: asked back (R-9 card vocabulary),
+    # never composed and never rewritten into another step (review CMP-1).
+    questions: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def present(self) -> bool:
@@ -136,7 +139,20 @@ def compose_mcp_part(
     if not has_mcp_refs(analysis):
         return part
     sources = [ds for ds in (analysis.get("data_sources") or []) if is_mcp_source(ds)]
-    actions = _actions(analysis)
+    actions = []
+    for action in _actions(analysis):
+        if is_device_action(action) or str(action.get("tool") or "").strip():
+            actions.append(action)
+            continue
+        # A write naming no tool and no form cannot be built, and what it writes is the
+        # person's to say — a question, the rest of the team still composes.
+        what = " ".join(str(action.get("description") or action.get("name") or "").split())
+        part.questions.append({
+            "op_index": None, "kind": "write_target", "reason": "tool_missing",
+            "rule": what[:300],
+            "question": (f"Bước ghi “{what[:120]}” ghi vào hệ thống nào (công cụ hoặc trang "
+                         "web nào)? Nếu chỉ là gửi kết quả qua tin nhắn, anh chị nói giúp "
+                         "em.")[:300]})
     # R-8: a form submitted through a recording needs no catalog — only tools do.
     if allowed is None and not (sources or any(not is_device_action(a) for a in actions)):
         allowed = {}

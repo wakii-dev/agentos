@@ -78,11 +78,22 @@ async def get_workflow_param_set(
         p: Principal = Depends(require_lifecycle_permission("workflow.edit"))) -> dict:
     store = _store()
     found = _map_step(store, p, wf_id, step_id, write=False)
-    current = param_sets.get_active(
-        store, tenant_id=found["row"]["tenant_id"], workflow_id=wf_id, step_id=step_id)
+    tenant_id = found["row"]["tenant_id"]
+    current = param_sets.get_active(store, tenant_id=tenant_id, workflow_id=wf_id,
+                                    step_id=step_id)
     if current is None:
         raise HTTPException(404, detail=f"Bước lặp {step_id!r} chưa có danh sách tham số")
-    return current
+    return {**current, "iterate_params": _iterate_params(store, tenant_id, found["step"])}
+
+
+def _iterate_params(store, tenant_id: str, step: dict) -> list[dict]:
+    """The body recording's ``iterate`` parameters — the typed columns of the list
+    (review UI-3). A recording that can no longer be read gives none: the rows still
+    show, and a save is refused by the validator by name (never accepted unchecked)."""
+    try:
+        return list(param_sets.iterate_schema(store, tenant_id=tenant_id, step=step)["params"])
+    except param_sets.ParamSetInvalid:
+        return []
 
 
 @router.put("/workflows/{wf_id}/param-sets/{step_id}")
@@ -109,7 +120,7 @@ async def put_workflow_param_set(
                          "rows": len(param_set["rows"]), "login_policy": body.login_policy,
                          "added_row_keys": saved["added"],
                          "removed_row_keys": saved["removed"]})
-    return param_set
+    return {**param_set, "iterate_params": list(schema["params"])}
 
 
 __all__ = ["router"]

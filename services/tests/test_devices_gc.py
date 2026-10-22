@@ -33,8 +33,17 @@ def calls(monkeypatch):
 
     # spec teach-recorded-workflow-e2e R-13: the pre-firing machine login check rides
     # the same loop (its own behaviour is pinned in test_teach_rec_probe*.py).
+    # The reaper's tenant scope reaches the sweep (review DEV-6 / PE R-1; None = all).
     monkeypatch.setattr(session_scheduled_gate, "probe_upcoming_firings",
-                        lambda store: seen.append(("session_probes",)) or 0)
+                        lambda store, tenant_ids=None: seen.append(
+                            ("session_probes", tenant_ids)) or 0)
+    from services.runtime import run_stream_events, teach_events
+
+    # review NE-3: the 30-day retention of both live-stream logs rides the same loop.
+    monkeypatch.setattr(teach_events, "purge_expired",
+                        lambda c: seen.append(("teach_events",)) or 0)
+    monkeypatch.setattr(run_stream_events, "purge_expired",
+                        lambda c: seen.append(("run_stream",)) or 0)
     return seen
 
 
@@ -46,8 +55,9 @@ def test_one_pass_runs_every_sweep_for_every_tenant(calls):
     assert out == {"ok": True, "failed": []}
     assert calls == [("pairings", "fptshop"), ("jobs", "fptshop"),
                      ("pairings", "long_chau"), ("jobs", "long_chau"), ("denylist",),
-                     ("session_probes",)]
-    assert store.opened == 6  # one transaction per sweep
+                     ("session_probes", ["fptshop", "long_chau"]), ("teach_events",),
+                     ("run_stream",)]
+    assert store.opened == 8  # one transaction per sweep
 
 
 def test_a_failing_sweep_does_not_stop_the_others(calls, monkeypatch):

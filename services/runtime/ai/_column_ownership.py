@@ -11,9 +11,14 @@ The decision, per single-input rule (``transform`` / ``aggregate`` / ``detect``)
 team has ≥ 2 input streams:
 
 0. **Key rules.** A ``transform`` whose every rule item is a ``normalize`` naming only
-   columns of the KEY a later ``reconcile`` compares is that reconcile's key normalisation
-   (R-9 ``_key_normalize``; ``reconcile.key_normalize`` canonicalises BOTH sides) — it is
-   folded into the reconcile (its wording joins the reconcile's), never a stream step.
+   columns of the KEY a later ``reconcile`` compares, AND whose values are all names of
+   the executor's key normalizers (``operations._key_normalize.KEY_NORMALIZERS``), is that
+   reconcile's key normalisation: folded into the reconcile — its normalizers are written
+   into the reconcile's ``params_sketch.key_normalize`` (the composer applies them at run
+   time, BOTH sides) and its wording joins the reconcile's. A key normalisation the
+   executor cannot run as stated is NOT folded (review CMP-2) and not made a step that does
+   something else: it is ASKED (``key_rule_unmapped``), naming what the comparison already
+   normalises — never kept as wording the person reads as applied.
 
 1. **Columns.** The columns the rule names are looked up in the ownership map. STRUCTURED
    evidence first: the names under a column key of ``params_sketch`` / ``rule``, and every
@@ -54,7 +59,9 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from ._op_grounding import rule_evidence
+from services.runtime.operations._key_normalize import KEY_NORMALIZERS
+
+from ._op_grounding import CREATE_KEYS, rule_evidence
 from .sample_source_binding import UploadedSample, best_overlap
 
 #: Single-input kinds placed on a stream or after the fan-in.
@@ -65,8 +72,9 @@ FAN_IN_KINDS: frozenset[str] = frozenset({"merge", "reconcile"})
 _READ_KEYS = frozenset({
     "column", "columns", "group_by", "key", "keys", "old_name", "source_column", "by",
     "sort_by", "field", "dedupe_key", "partition_by"})
-#: ``params_sketch`` keys whose values NAME columns the rule creates.
-_CREATE_KEYS = frozenset({"new_name", "as", "output_column", "target_column"})
+#: ``params_sketch`` keys whose values NAME columns the rule creates (one list, shared
+#: with the op gate's compose-time re-check).
+_CREATE_KEYS = CREATE_KEYS
 #: ``params_sketch`` / ``rule`` keys whose values are OPERANDS (a literal, another column,
 #: an expression): an operand that is exactly a known column is a column the rule reads.
 _OPERAND_KEYS = frozenset({"values", "value", "expression", "formula"})
@@ -113,6 +121,7 @@ def stream_aliases(ds: dict[str, Any]) -> list[str]:
     """Every name the analysis may use for this source / map (see module docstring)."""
     out = [str(ds.get("name") or "")]
     out += [str(n) for n in ds.get("folded_names") or []]
+    out += [str(n) for n in ds.get("sample_names") or []]   # ``_sample_sources``
     out.append(str(ds.get("recording_group") or ""))
     it = ds.get("iterate") if isinstance(ds.get("iterate"), dict) else {}
     out += [str(it.get("key") or ""), str(it.get("label") or "")]
@@ -306,17 +315,62 @@ def _key_rule_of(idx: int, op: dict[str, Any], keys: dict[int, set[str]]) -> int
     return next((j for j in sorted(keys) if j > idx and cols and cols <= keys[j]), None)
 
 
+#: Display words of the key normalizers (the question names what the comparison does).
+_KN_LABELS = {"trim": "bỏ khoảng trắng hai đầu", "strip": "bỏ khoảng trắng hai đầu",
+              "upper": "viết hoa", "lower": "viết thường",
+              "strip_leading_zeros": "bỏ số 0 ở đầu", "lstrip_zeros": "bỏ số 0 ở đầu",
+              "digits_only": "chỉ giữ chữ số", "strip_apostrophe": "bỏ dấu nháy đầu",
+              "alnum": "chỉ giữ chữ và số"}
+
+
+def _executable(op: dict[str, Any]) -> bool:
+    """A key rule the executor runs as stated: every value is a key normalizer name."""
+    return all(ev["values"] and set(key_normalizers(ev)) == set(map(_kn, ev["values"]))
+               for ev in rule_evidence(op))
+
+
+def _key_question(idx: int, op: dict[str, Any]) -> dict[str, Any]:
+    """R-9: a key normalisation the executor cannot run as stated is asked — naming what
+    the comparison already does (``_synth_params`` reconcile defaults), never a step that
+    does something else and never wording the person reads as applied (CMP-2)."""
+    from ._synth_params import _RECONCILE_KEY_NORMALIZE   # the comparison's own defaults
+
+    rule = " ".join(str(op.get("description") or "").split())[:300]
+    done = ", ".join(_KN_LABELS.get(n, n) for n in _RECONCILE_KEY_NORMALIZE)
+    return {"op_index": idx, "kind": _kind(op), "rule": rule, "reason": "key_rule_unmapped",
+            "candidates": [], "question": (
+                f"Quy tắc “{rule or 'chuẩn hoá khoá'}”: khi so khớp em đã tự {done} — anh chị "
+                "cần chuẩn hoá khoá thêm gì khác không?")[:300]}
+
+
+def _kn(value: Any) -> str:
+    return str(value or "").strip().lower()
+
+
+def key_normalizers(evidence: dict[str, Any]) -> list[str]:
+    """The executor's key normalizers a ``normalize`` evidence item names (its values that
+    ARE ``KEY_NORMALIZERS`` names), in order."""
+    return [_kn(v) for v in evidence.get("values") or [] if _kn(v) in KEY_NORMALIZERS]
+
+
 def _with_key_rules(op: dict[str, Any], rules: list[tuple[int, dict]]) -> dict[str, Any]:
-    """The reconcile op carrying the key rules folded into it: their wording joins its
-    description (the step the person reviews), each once; the reconcile's own
-    ``key_normalize`` applies them to BOTH sides at run time."""
+    """The reconcile op carrying the key rules folded into it: their normalizers join its
+    ``params_sketch.key_normalize`` (applied to BOTH sides at run time — the composer
+    reads it, ``team_compose``) and their wording joins its description, each once."""
+    names = list(dict.fromkeys(n for _, r in rules for ev in rule_evidence(r)
+                               for n in key_normalizers(ev)))
+    sketch = dict(op.get("params_sketch")) if isinstance(op.get("params_sketch"), dict) else {}
+    sketch["key_normalize"] = list(dict.fromkeys(
+        [_kn(v) for v in sketch.get("key_normalize") or [] if _kn(v) in KEY_NORMALIZERS]
+        + names))
     said = list(dict.fromkeys(" ".join(str(r.get("description") or "").split())
                               for _, r in rules))
     said = [s for s in said if s]
     desc = " ".join(str(op.get("description") or "").split())
-    if not said:
-        return {**op}
-    return {**op, "description": f"{desc} (Chuẩn hoá khoá khi so: {'; '.join(said)})".strip()}
+    out = {**op, "params_sketch": sketch}
+    if said:
+        out["description"] = f"{desc} (Chuẩn hoá khoá khi so: {'; '.join(said)})".strip()
+    return out
 
 
 def place_ops(analysis: dict[str, Any], streams: list[Stream]) -> Placement:
@@ -348,8 +402,11 @@ def place_ops(analysis: dict[str, Any], streams: list[Stream]) -> Placement:
             out.main_ops.append(op)
             continue
         owner = _key_rule_of(idx, op, keys)
-        if owner is not None:
+        if owner is not None and _executable(op):
             out.key_rules.setdefault(owner, []).append((idx, op))
+            continue
+        if owner is not None:                        # the executor cannot run it as stated
+            out.questions.append(_key_question(idx, op))
             continue
         reads, creates = named_columns(op, vocabulary)
         verdict = _by_columns(reads, streams, created_after)
@@ -395,5 +452,5 @@ def place_ops(analysis: dict[str, Any], streams: list[Stream]) -> Placement:
 
 
 __all__ = ["FAN_IN_KINDS", "PREP_KINDS", "Placement", "Stream", "bind_headers",
-           "declared_columns", "named_columns", "norm", "place_ops", "resolve",
-           "stream_aliases"]
+           "declared_columns", "key_normalizers", "named_columns", "norm", "place_ops",
+           "resolve", "stream_aliases"]

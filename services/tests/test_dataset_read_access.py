@@ -169,6 +169,9 @@ class _WorkflowStore:
     def _fetchone(self, _connection, _sql, _params):
         return self.workflow
 
+    def audit(self, **_event):
+        """Schedule edits are audited (review MAP-5); not the subject here."""
+
     @staticmethod
     def _row(value, json_cols=None):
         result = dict(value)

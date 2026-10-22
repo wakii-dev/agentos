@@ -6,6 +6,11 @@ notice reads committed rows and must never roll a report back).
 
 A shift's job (``replay_web`` …) is untouched here: its waiter is the
 ``edge_dispatch`` activity, which polls the row.
+
+The two rows stay in step for the job's whole life: ``jobs_transitions.requeue`` refuses
+a run-less job (a retry is a NEW test replay / check, so a later outcome can never land
+on an already-settled row), and a run-less job that expires settles here too, in the
+expiry's own transaction (``jobs_transitions._degrade_overdue``).
 """
 from __future__ import annotations
 

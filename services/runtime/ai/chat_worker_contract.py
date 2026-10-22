@@ -89,6 +89,7 @@ class TurnState:
     user_message: str = ""
     phase: str = ""
     actor: str = ""
+    actor_email: str = ""   # the person's address — recipient policy of a refine (CMP-17)
     analysis_changed: bool = False
     analysis: dict[str, Any] | None = None
     analysis_snapshot: dict[str, Any] | None = None

@@ -14,9 +14,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Download, FileCheck2 } from "lucide-react";
 import { Button, ErrorNote, Spinner } from "@/components/ui";
-import {
-  countLabel, teachRunResultApi, verifiedNarrative, type RunSummary,
-} from "@/lib/teachRunResultApi";
+import { teachRunResultApi, type RunSummary, type RunSummaryArtifact } from "@/lib/teachRunResultApi";
+import { RunSummaryNumbers } from "@/components/runs/RunSummaryNumbers";
 import { teachErrorMessage } from "@/lib/teachApi";
 
 /** Thẻ đi kèm sự kiện có đúng hình `run_result` không (chỉ dùng làm bản xem trước). */
@@ -42,13 +41,27 @@ export function TeachRunResultCard({
     queryFn: () => teachRunResultApi.summary(runId),
     placeholderData: previewFromCard(card, runId),
   });
+  // Link ký sẵn của kho file (bên ngoài app) — tab mới, không phải điều hướng trong app (§3.7).
+  // Tab mở NGAY trong cú bấm (còn "user activation"), link gán khi có: mở sau hai lần chờ API
+  // thì trình chặn popup chặn im lặng (review UI-10). Lỗi ⇒ đóng tab, hiện lỗi.
   const download = useMutation({
-    mutationFn: (artifact: { name: string; object_key: string }) => teachRunResultApi.downloadUrl(runId, artifact),
-    // Link ký sẵn của kho file (bên ngoài app) — mở tab mới, không phải điều hướng trong app (§3.7).
-    onSuccess: (url) => { window.open(url, "_blank", "noopener"); },
+    mutationFn: async ({ artifact, tab }: { artifact: RunSummaryArtifact; tab: Window | null }) => {
+      try {
+        const url = await teachRunResultApi.downloadUrl(artifact);
+        if (tab) tab.location.href = url;
+        else if (!window.open(url, "_blank", "noopener")) throw new Error("popup_blocked");
+      } catch (error) {
+        tab?.close();
+        throw error;
+      }
+    },
   });
+  const startDownload = (artifact: RunSummaryArtifact) => {
+    const tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
+    download.mutate({ artifact, tab });
+  };
   const summary = query.data;
-  const narrative = summary ? verifiedNarrative(summary) : null;
 
   return (
     <section className="w-full max-w-[85%] rounded-2xl border border-accent/30 bg-card px-4 py-3" aria-label="Kết quả lượt chạy" data-testid="teach-run-result">
@@ -61,33 +74,12 @@ export function TeachRunResultCard({
       {!summary && query.isError && <ErrorNote message="Chưa đọc được tóm tắt lượt chạy." />}
       {summary && (
         <div className="mt-2 flex flex-col gap-2">
-          <table className="text-sm">
-            <caption className="sr-only">Số liệu tính tất định từ kết quả lượt chạy</caption>
-            <tbody>
-              {Object.entries(summary.numbers.counts).map(([key, value]) => (
-                <tr key={key} className="border-t border-line-soft first:border-t-0">
-                  <th scope="row" className="py-1 pr-4 text-left font-normal text-muted">{countLabel(key)}</th>
-                  <td className="py-1 text-right font-mono text-ink">{value.toLocaleString("vi-VN")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {(summary.numbers.rules ?? []).length > 0 && (
-            <ul className="text-xs text-muted" aria-label="Tác động từng quy tắc">
-              {(summary.numbers.rules ?? []).map((rule) => (
-                <li key={rule.rule_id}>{rule.label}: {rule.rows_before.toLocaleString("vi-VN")} → {rule.rows_after.toLocaleString("vi-VN")} dòng</li>
-              ))}
-            </ul>
-          )}
-          {narrative && <p className="whitespace-pre-wrap text-sm leading-6 text-ink">{narrative}</p>}
-          {summary.narrative_status === "held" && (
-            <p className="text-xs text-muted">Phần tóm tắt bằng lời đã bị giữ lại vì chưa khớp số đã tính — chỉ hiện bảng số.</p>
-          )}
+          <RunSummaryNumbers summary={summary} />
           {(summary.artifacts ?? []).length > 0 && (
             <div className="flex flex-wrap gap-2">
               {(summary.artifacts ?? []).map((artifact) => (
-                <Button key={artifact.object_key} variant="ghost" disabled={download.isPending}
-                  onClick={() => download.mutate(artifact)}>
+                <Button key={artifact.artifact_id} variant="ghost" disabled={download.isPending}
+                  onClick={() => startDownload(artifact)}>
                   <Download className="h-4 w-4" aria-hidden="true" /> Tải {artifact.name}
                 </Button>
               ))}

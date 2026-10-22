@@ -13,6 +13,9 @@ import { checkParamValue } from "@/components/recording/paramRules";
 import type { LoginPolicy, ParamScalar, RecordingParam } from "@/lib/teachParamSetApi";
 
 export interface TeachParamSetRowDraft {
+  /** Mã dòng server đã cấp (`wpr_…`) — giữ khi sửa sau kích hoạt để hồ sơ trình duyệt của
+   *  dòng (khoá băm theo `row_key`) không đổi. Dòng mới / lúc dạy: không có. */
+  rowKey?: string;
   label: string;
   /** Giá trị đang gõ theo khoá tham số `iterate`. */
   values: Record<string, string>;

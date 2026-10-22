@@ -376,8 +376,8 @@ class Artifact(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
+    artifact_id: Annotated[int, Field(ge=1)]
     name: str
-    object_key: str
 
 
 class ChatCard10(BaseModel):
@@ -1453,7 +1453,7 @@ class EdgeJob(BaseModel):
     """
     probe_id: Annotated[str | None, Field(pattern='^dsp_[0-9a-f]{8,32}$')] = None
     """
-    The `device_session_probes` row (spec D-11): always set on `session_probe`; set on `open_login` when it was raised from a probe (an `open_login` raised by a shift parked in `awaiting_login` carries that shift's `run_id` instead). When set, `run_id` on the wire carries this id.
+    The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id.
     """
     payload: dict[str, Any]
     """

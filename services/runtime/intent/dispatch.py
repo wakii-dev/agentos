@@ -29,6 +29,8 @@ import secrets
 from dataclasses import dataclass
 from typing import Any
 
+from ..recording_params import ParamInvalid
+from ..run_param_check import PARAM_CLOCK_KEY
 from .labels import ref_of
 from .plan import GATE_ASK, GATE_DENY, JobPlan
 
@@ -89,9 +91,12 @@ async def _dispatch_frame(plan, principal, gate, conn, store, client):
 async def _dispatch_workflow(plan, principal, gate, conn, store, client):
     if gate == GATE_ASK:
         return _preview(plan, principal, conn)
-    run_id = await start_run(plan, principal=principal, store=store,
-                             client=client, workflow_id=ref_of(plan.target),
-                             conn=conn)
+    try:
+        run_id = await start_run(plan, principal=principal, store=store,
+                                 client=client, workflow_id=ref_of(plan.target),
+                                 conn=conn)
+    except ParamInvalid as exc:     # R-5: asked back, exactly like a missing param
+        return _param_clarify(plan, exc)
     return DispatchResult("run_started", {"run_id": run_id,
                                           "workflow_id": ref_of(plan.target),
                                           "plan_hash": plan.plan_hash})
@@ -101,8 +106,11 @@ async def _dispatch_skill(plan, principal, gate, conn, store, client):
     if gate == GATE_ASK:
         return _preview(plan, principal, conn)
     workflow_id = compile_ephemeral(plan, principal=principal, conn=conn)
-    run_id = await start_run(plan, principal=principal, store=store,
-                             client=client, workflow_id=workflow_id, conn=conn)
+    try:
+        run_id = await start_run(plan, principal=principal, store=store,
+                                 client=client, workflow_id=workflow_id, conn=conn)
+    except ParamInvalid as exc:
+        return _param_clarify(plan, exc)
     return DispatchResult("run_started", {"run_id": run_id,
                                           "workflow_id": workflow_id,
                                           "ephemeral": True,
@@ -134,6 +142,12 @@ _HANDLERS = {
 }
 
 
+def _param_clarify(plan: JobPlan, exc: Any) -> DispatchResult:
+    """A typed recording parameter refused at run start ⇒ the person is asked for it."""
+    return DispatchResult("clarify", {"reason": exc.code, "fields": [exc.key],
+                                      "detail": str(exc), "plan": plan.to_dict()})
+
+
 def _preview(plan: JobPlan, principal: Any, conn: Any) -> DispatchResult:
     """Return the "here is what I would do" frame for a gated plan.
 
@@ -153,7 +167,7 @@ def _preview(plan: JobPlan, principal: Any, conn: Any) -> DispatchResult:
 
 
 def _assert_assigned(store: Any, principal: Any, workflow_id: str,
-                     tenant_id: str, conn: Any = None) -> None:
+                     tenant_id: str, conn: Any = None) -> dict:
     """Chat-confirm door for the worker-assignment rule (spec O-3).
 
     Chat is a SECOND door onto the same effect as ``POST /runs``, so it must apply
@@ -184,7 +198,7 @@ def _assert_assigned(store: Any, principal: Any, workflow_id: str,
 
     target = conn if conn is not None else store
     row = fetch_one(
-        target, "SELECT id, tenant_id, worker_id, visibility FROM workflows "
+        target, "SELECT id, tenant_id, worker_id, visibility, definition_json FROM workflows "
                 "WHERE id = %(id)s AND tenant_id = %(tenant)s",
         {"id": workflow_id, "tenant": tenant_id})
     if not row:
@@ -197,6 +211,30 @@ def _assert_assigned(store: Any, principal: Any, workflow_id: str,
             f"{getattr(principal, 'username', '')!r} is not assigned to worker "
             f"{decision.worker_id!r} which owns workflow {workflow_id} "
             f"({decision.via})")
+    return row
+
+
+def _stamp_param_clock(store: Any, row: Any, inputs: dict, *, tenant_id: str,
+                       workflow_id: str) -> None:
+    """The chat / MCP confirm is a person's door like ``POST /runs`` (review MAP-1 / R-5):
+    a workflow that replays recordings gets the SAME typed-parameter check and the SAME
+    frozen parameter clock (``run_param_check.run_start_clock``) before any run row. A bad
+    or missing value raises ``ParamInvalid`` (the caller asks for it); an unreadable stored
+    schedule zone is a :class:`DispatchError` — never guessed."""
+    import json
+
+    from ..ai.spec_inputs import recording_fetch_ops
+    from ..run_param_check import ScheduleZoneError, run_start_clock
+
+    raw = (row or {}).get("definition_json") if isinstance(row, dict) else None
+    definition = json.loads(raw) if isinstance(raw, str) else raw
+    if not isinstance(definition, dict) or not recording_fetch_ops(definition):
+        return
+    try:
+        inputs[PARAM_CLOCK_KEY] = run_start_clock(
+            store, definition, inputs, tenant_id=tenant_id, workflow_id=workflow_id)
+    except ScheduleZoneError as exc:
+        raise DispatchError(str(exc)) from exc
 
 
 async def start_run(
@@ -229,9 +267,11 @@ async def start_run(
     if not tenant_id:
         raise DispatchError(
             "refusing to start a run without a tenant: the caller has no chain")
-    _assert_assigned(store, principal, workflow_id, tenant_id, conn)
+    row = _assert_assigned(store, principal, workflow_id, tenant_id, conn)
     inputs = {**dict(plan.params), "chain": tenant_id, "initiator": initiator,
               "plan_hash": plan.plan_hash}
+    inputs.pop(PARAM_CLOCK_KEY, None)               # server-owned, never from a client
+    _stamp_param_clock(store, row, inputs, tenant_id=tenant_id, workflow_id=workflow_id)
     # The digital worker that owns the process: plain attribution data (never a
     # secret) which the tool activity needs as its IDENTITY — the vault only
     # lets a BOUND worker read the credential stored below.

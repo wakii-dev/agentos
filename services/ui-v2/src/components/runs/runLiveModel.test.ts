@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_LIVE, applyRunFrame, mapRows, type RunLiveState } from "@/components/runs/runLiveModel";
+import { EMPTY_LIVE, applyRunFrame, mapRows, startRunEpoch, type RunLiveState } from "@/components/runs/runLiveModel";
 import type { SseEvent } from "@/lib/sse";
 
 /** Frame như `sse_drain` phát: `data` = envelope ADR-0005 `{event, data, ts}`, `id` = seq. */
@@ -54,5 +54,25 @@ describe("applyRunFrame", () => {
     ]);
     expect(s.result).toEqual({ run_id: "r1", narrative_status: "held" });
     expect(s.lastSeq).toBe(3);
+  });
+
+  it("UI-1: kết nối mới (pod khác / API khởi động lại) phát id NHỎ hơn ⇒ frame vẫn được áp", () => {
+    let s = apply([frame(57, "map_item", { step_id: "m", index: 0, total: 2, status: "running" })]);
+    s = startRunEpoch(s);
+    s = applyRunFrame(s, frame(3, "awaiting_login", { step_id: "c", origin: "https://p.example", profile_mode: "default", job_id: "j" }));
+    s = applyRunFrame(s, frame(4, "map_item", { step_id: "m", index: 1, total: 2, status: "ok" }));
+    expect(s.waits.map((w) => w.step_id)).toEqual(["c"]);
+    expect(s.maps.m.items[1].status).toBe("ok");
+    expect(s.maps.m.items[0].status).toBe("running"); // trạng thái đã dựng được giữ qua kỳ
+    // Trong cùng kỳ vẫn bỏ frame phát lại.
+    s = applyRunFrame(s, frame(4, "map_item", { step_id: "m", index: 1, total: 2, status: "failed" }));
+    expect(s.maps.m.items[1].status).toBe("ok");
+  });
+
+  it("UI-8: run.login_resolved có step_id ⇒ chỉ đóng ô của bước đó", () => {
+    const w = (step_id: string) => frame(1, "awaiting_login", { step_id, origin: "https://p.example", profile_mode: "isolated" });
+    let s = applyRunFrame(apply([w("a")]), { ...w("b"), id: "2" });
+    s = applyRunFrame(s, frame(3, "run.login_resolved", { task_id: "t", step_id: "a" }));
+    expect(s.waits.map((x) => x.step_id)).toEqual(["b"]);
   });
 });

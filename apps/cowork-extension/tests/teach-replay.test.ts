@@ -289,6 +289,15 @@ describe("probe.start (R-13 session probe)", () => {
     expect(chrome.removed).toEqual([]);
   });
 
+  it("closes the tab it opened when the probe itself fails (review CW-6)", async () => {
+    // RED when the failure path keeps the tab: a background tab nobody looks at leaks.
+    chrome.attachError = "Cannot access a chrome:// URL";
+    const id = await host("probe.start", { url: "https://portal.test/report" });
+    expect(answer(id, "probe.done")).toMatchObject({ status: "failed" });
+    expect(chrome.created).toHaveLength(1);
+    expect(chrome.removed).toHaveLength(1);
+  });
+
   it("refuses a URL that is not http(s), opening nothing", async () => {
     const id = await host("probe.start", { url: "javascript:alert(1)" });
     expect(answer(id, "probe.done")).toEqual({ status: "failed", reason: "invalid_probe_url" });

@@ -343,6 +343,9 @@ async def list_waiting_jobs(
             "SELECT job_id, run_id, step_id, kind, status, degrade_reason, "
             "device_id, timeout_at, created_at FROM edge_jobs "
             "WHERE tenant_id = ? AND user_scope = ? AND status = 'degraded' "
+            # A run-less job (test replay / login check) is not parked work: its
+            # outcome is already its evidence and `requeue` refuses it.
+            "  AND run_id IS NOT NULL "
             # TD-0601: only work a person can still act on — its run is live
             # and its deadline ahead (the lifecycle rule, `jobs_transitions`).
             f"  AND timeout_at > NOW() AND {jobs_module.live_run_sql()} "

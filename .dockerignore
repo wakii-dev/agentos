@@ -49,6 +49,9 @@ services/tmp
 tmp
 qa-lab
 perf
+# E2E lanes run from the host against the ingress; their mock sites carry fixture
+# accounts + captcha codes that must never ship in a service image (review CW-3).
+scripts/e2e
 
 # ── Repo-level dev artifacts ───────────────────────────────────────────────
 .git

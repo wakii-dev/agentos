@@ -53,10 +53,14 @@ function Cell({ idBase, row, param, value, onChange }: {
   );
 }
 
+const TEACH_NOTE = "Mỗi dòng là một lượt chạy bước này. Danh sách được lưu vào bản nháp ngay khi bạn gõ và thành danh sách của quy trình lúc kích hoạt.";
+
 export function TeachParamSetTable({
-  idBase, params, value, onChange,
+  idBase, params, value, onChange, note = TEACH_NOTE,
 }: {
   idBase: string;
+  /** Dòng giải thích dưới tiêu đề (mặc định: lúc dạy). */
+  note?: string;
   /** Tham số `iterate` của bản ghi thân bước — mỗi cái một cột. */
   params: RecordingParam[];
   value: TeachParamSetDraft;
@@ -66,10 +70,7 @@ export function TeachParamSetTable({
   return (
     <section className="mt-3 flex flex-col gap-2" aria-label="Danh sách tham số của bước lặp">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted">Chạy lặp theo danh sách</p>
-      <p className="text-xs leading-5 text-muted">
-        Mỗi dòng là một lượt chạy bước này. Danh sách được lưu vào bản nháp ngay khi bạn gõ và thành danh sách của
-        quy trình lúc kích hoạt.
-      </p>
+      <p className="text-xs leading-5 text-muted">{note}</p>
       {params.length === 0 && (
         <p className="text-xs text-status-warn">Bản ghi chưa có tham số nào đánh dấu “lặp theo dòng” — đánh dấu trong danh sách bước.</p>
       )}

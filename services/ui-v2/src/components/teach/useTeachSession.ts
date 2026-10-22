@@ -158,10 +158,14 @@ export function useTeachSession(options: {
   const activeSessionId = sessionId ?? state.sessionId;
 
   const draftVersion = state.draft?.draft_version;
+  // Version this door last WROTE (I/O handle, not display state): the activate door checks
+  // the version the person saw, and a flush just before it moves the version on (UI-5).
+  const writtenVersion = useRef<number | null>(null);
   const patchDraft = useCallback(async (body: Record<string, unknown>): Promise<boolean> => {
     if (!activeSessionId) return false;
     try {
-      await teachApi.patchDraft(activeSessionId, body, draftVersion);
+      const version = await teachApi.patchDraft(activeSessionId, body, draftVersion);
+      if (typeof version === "number") writtenVersion.current = version;
       refreshDraft();
       return true;
     } catch (error) {
@@ -313,10 +317,23 @@ export function useTeachSession(options: {
       try {
         // 422 của cửa kích hoạt nêu đúng phần sai (`paramSets.<bước>` / `notifyExtras`) và
         // quy trình được trả về bản nháp — không có quy trình xuất bản thiếu danh sách.
-        const activation = await teachApi.activate(activeSessionId, input);
+        // UI-5: the version this person last saw/wrote — a write from the other door in
+        // between ⇒ 409 `draft_version_stale` ⇒ reload, nothing is activated.
+        const seen = Math.max(writtenVersion.current ?? -1, state.draft?.draft_version ?? -1);
+        const activation = await teachApi.activate(activeSessionId, {
+          ...input, ...(seen >= 0 ? { draft_version: seen } : {}),
+        });
         refreshDraft();
         onActivated(String(activation.workflow_id));
       } catch (error) {
+        if (isDraftVersionStale(error)) {
+          dispatch({ type: "LIVE_DRAFT_STALE" });
+          dispatch({
+            type: "ACTIVATE_FAILED",
+            message: "Bản nháp vừa được sửa ở nơi khác — đã nạp lại, xem lại rồi bấm kích hoạt lần nữa.",
+          });
+          return;
+        }
         dispatch({
           type: "ACTIVATE_FAILED",
           message: teachErrorMessage(error, "Không kích hoạt được. Kiểm tra thông tin rồi thử lại."),

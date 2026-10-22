@@ -11,7 +11,8 @@ Red when removed (each verified by reverting the named fix):
 * … "default chain only when nothing was sketched" → transform + detect are invented;
 * ``_analysis_grounding.notify_request`` / ``requested_gates`` → an unrequested notify /
   approval appears on a grounded read-only analysis;
-* ``fold_notify_actions`` → "send over FPT Chat" becomes an action node behind an approval;
+* ``fold_notify_actions`` → an action restating the requested notify becomes an action node
+  behind an approval (a recorded form submit always stays a write — review CMP-1);
 * ``_compose_sources.hold_open_questions`` → a vague rule becomes a transform op;
 * ``_device_map`` period proposals → no relative date proposal for "tháng trước";
 * ``fold_iterate_groups`` → three grouped iterate sources compose three maps;
@@ -182,14 +183,20 @@ def test_legacy_analysis_keeps_the_historic_owner_notify():
 
 
 def test_a_message_action_is_the_notify_step_not_a_write():
-    analysis = _read_only(grounding=GROUNDED, system_actions=[
-        {"access_method": "device_recording", "name": "Gửi FPT Chat",
-         "description": "Gửi kết quả qua FPT Chat cho kho.lead@example.test"}])
+    """Review CMP-1 (updated): only an action that RESTATES the requested notify folds —
+    a recorded form submit is a write and keeps its approval whatever its words say."""
+    say = "Gửi kết quả qua FPT Chat cho kho.lead@example.test"
+    analysis = _read_only(grounding=GROUNDED, notify={"requested": True, "quote": say},
+                          system_actions=[{"description": say}])
     data = _compose(analysis)
     types = _types(data)
     assert "action" not in types and "approval" not in types and "notify" in types
     card = next(c for c in data["skills"] if c["skill_type"] == "notify")
     assert card["config_draft"]["extra_recipients_proposed"] == ["kho.lead@example.test"]
+    device = _read_only(grounding=GROUNDED, notify={"requested": True, "quote": say},
+                        system_actions=[{"access_method": "device_recording",
+                                         "name": "Gửi FPT Chat", "description": say}])
+    assert {"action", "approval", "notify"} <= set(_types(_compose(device)))
 
 
 # ── Context / Validation: the analyzer boundary ─────────────────────────────
@@ -216,9 +223,10 @@ def test_ground_analysis_keeps_only_what_the_text_says():
     hallucinated, _ = ground_analysis(
         _read_only(notify={"requested": True, "quote": "gửi email cho sếp"}), plain)
     assert hallucinated["notify"]["requested"] is False
-    # No quote, but the person named the message channel → the request stands.
+    # Review CMP-7 (updated): no quote and no address — naming the channel somewhere in
+    # the text is no evidence of THIS request; it is dropped like an unquoted op.
     unquoted, _ = ground_analysis(_read_only(notify={"requested": True}), TEXT)
-    assert unquoted["notify"]["requested"] is True
+    assert unquoted["notify"]["requested"] is False
     assert quote_in_text("Nhắn  kết quả cho EM", TEXT)
 
 
@@ -232,22 +240,34 @@ def test_a_model_one_source_per_item_group_becomes_one_map():
                for d in sources)
     data = _compose(grounded)
     assert _types(data).count("map") == 1
+    # review-patch PA (CMP-3): the same iterated field is ONE download only on the same
+    # written address — with no address the two maps stay two.
     same_key = [_dev(f"Kho {i}", iterate={"key": "kho", "values": [{"value": i}]}) for i in "AB"]
-    assert len(fold_iterate_groups(same_key)) == 1
+    assert len(fold_iterate_groups(same_key)) == 2
+    at_site = [{**d, "target_url": "https://kho.example.test/ton"} for d in same_key]
+    assert len(fold_iterate_groups(at_site)) == 1
 
 
 def test_consecutive_rules_on_one_stream_are_one_cleaning_step():
     analysis = _analysis([_dev("Tồn kho", iterate=ITER)],
                          [{"kind": "fetch", "description": "tải"},
-                          {"kind": "transform", "applies_to": "Tồn kho", "description": "bỏ ngừng bán"},
-                          {"kind": "transform", "description": "chuẩn hoá mã"},
+                          {"kind": "transform", "applies_to": "Tồn kho", "description": "bỏ ngừng bán",
+                           "rule": {"type": "filter", "columns": ["Trạng thái"],
+                                    "operator": "ne", "values": ["ngừng bán"]}},
+                          {"kind": "transform", "description": "bỏ dòng trùng",
+                           "rule": {"type": "dedupe"}},
+                          {"kind": "transform", "description": "đổi tên Tồn thành Số lượng",
+                           "rule": {"type": "rename", "columns": ["Tồn"],
+                                    "values": ["Số lượng"]}},
                           {"kind": "aggregate", "description": "cộng theo mã"},
                           {"kind": "report", "description": "xuất"}])
     data = _compose(analysis)
     cleans = [s for s in data["skill_specs"] if s["skill_id"].startswith("op_")]
     assert len(cleans) == 1
     ops = cleans[0]["operations"]
-    assert [o["kind"] for o in ops][:1] == ["transform"] and len(ops) == 3
+    assert [o["kind"] for o in ops] == ["transform"] * 3
+    # review PA P1: "cộng theo mã" names no function ⇒ asked, never a scaffold step
+    assert [q["reason"] for q in data["rule_questions"]] == ["rule_not_executable"]
     assert ops[1]["input_ref"] == ops[0]["id"] and ops[2]["input_ref"] == ops[1]["id"]
 
 

@@ -42,7 +42,7 @@ _LINKAGE_CHECK = (
     "AND probe_id IS NULL "
     "WHEN 'session_probe' THEN probe_id IS NOT NULL AND run_id IS NULL "
     "AND test_replay_id IS NULL "
-    "WHEN 'open_login' THEN (probe_id IS NOT NULL) <> (run_id IS NOT NULL) "
+    "WHEN 'open_login' THEN probe_id IS NOT NULL AND run_id IS NULL "
     "AND test_replay_id IS NULL "
     "ELSE run_id IS NOT NULL AND test_replay_id IS NULL AND probe_id IS NULL END)"
 )

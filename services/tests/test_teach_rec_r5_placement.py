@@ -123,7 +123,10 @@ def test_a_hint_at_a_stream_with_unknown_header_wins_over_the_known_owner():
 def _key_rule(stream: str) -> dict:
     return {"kind": "transform", "applies_to": stream, "quote": "bỏ khoảng trắng khi so",
             "description": "Làm sạch Mã NV trước khi so.",
-            "rule": {"type": "normalize", "columns": ["Mã NV"], "operator": "normalize"}}
+            # review-patch PA (CMP-2): a key rule folds only when its values are the
+            # executor's own normalizers — "bỏ khoảng trắng" = ``trim``.
+            "rule": {"type": "normalize", "columns": ["Mã NV"], "operator": "normalize",
+                     "values": ["trim"]}}
 
 
 def _key_case() -> dict:
@@ -144,7 +147,7 @@ def test_a_normalise_rule_on_the_reconcile_key_is_folded_into_the_reconcile():
     assert "transform" not in types, types                    # no stream step, either side
     assert not data["rule_questions"]
     rec = next(s for s in data["skill_specs"] if s["skill_type"] == "reconcile")
-    assert rec["operations"][0]["params"]["key_normalize"]    # both sides, at run time
+    assert "trim" in rec["operations"][0]["params"]["key_normalize"]  # both sides, run time
     mission = rec["mission"]
     assert mission.count("Làm sạch Mã NV trước khi so.") == 1, mission   # said once
 
@@ -159,13 +162,15 @@ def test_key_rules_are_recorded_and_only_pure_key_normalisations_fold():
              "params_sketch": {"rules": [
                  {"type": "normalize", "columns": ["Mã NV"]},
                  {"type": "filter", "columns": ["Họ tên"], "operator": "not_empty"}]}}
-    key = {**_key_rule("A"), "rule": {"type": "normalize", "columns": ["Mã NV", "Họ tên"]}}
+    key = {**_key_rule("A"), "rule": {"type": "normalize", "columns": ["Mã NV", "Họ tên"],
+                                      "values": ["upper"]}}
     placed = place_ops({"detailed_operations": [off_key, mixed, key, reconcile]}, streams)
     assert placed.key_rules == {3: [(2, key)]}                 # composite key ⊇ its columns
     assert {s: [i for i, _ in ops] for s, ops in placed.on_stream.items()} == {"B": [0],
                                                                                 "A": [1]}
     assert "(Chuẩn hoá khoá khi so: Làm sạch Mã NV trước khi so.)" in \
         placed.main_ops[-1]["description"]
+    assert placed.main_ops[-1]["params_sketch"]["key_normalize"] == ["upper"]
 
 
 def test_a_key_normalisation_with_no_reconcile_after_it_stays_a_stream_step():

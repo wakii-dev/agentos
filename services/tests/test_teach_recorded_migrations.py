@@ -206,7 +206,6 @@ def test_run_less_kinds_need_their_own_link_and_no_run(seeded):
     _job(seeded, "ej_00000000000000c1", "replay_test", test_replay_id="etr_1")
     _job(seeded, "ej_00000000000000c2", "session_probe", probe_id="dsp_1")
     _job(seeded, "ej_00000000000000c3", "open_login", probe_id="dsp_1")
-    _job(seeded, "ej_00000000000000c4", "open_login", run_id="run_m")
     _job(seeded, "ej_00000000000000c5", "replay_web", run_id="run_m")
     seeded.commit()
 
@@ -218,6 +217,7 @@ def test_run_less_kinds_need_their_own_link_and_no_run(seeded):
         ("session_probe", {}),
         ("open_login", {}),                                       # no owner at all
         ("open_login", {"probe_id": "dsp_1", "run_id": "run_m"}),  # both owners
+        ("open_login", {"run_id": "run_m"}),     # raised from a probe only (review DEV-14)
         ("file_read", {"run_id": "run_m", "probe_id": "dsp_1"}),
     ]
     for n, (kind, links) in enumerate(bad):

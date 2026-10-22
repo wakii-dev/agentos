@@ -15,7 +15,8 @@ logger = logging.getLogger(__name__)
 
 #: One increment per send attempt that reached this service (rules §6.7, spec D-17).
 #: ``outcome`` ∈ ``sent`` · ``failed`` · ``disabled`` · ``no_recipients`` ·
-#: ``empty_template`` · ``error`` · ``duplicate`` (an idempotent re-send refused by
+#: ``empty_template`` · ``error`` · ``ambiguous`` (delivery unknown: a timeout or a
+#: broken connection after the request left — never retried) · ``duplicate`` (an idempotent re-send refused by
 #: the caller's ledger — counted through :func:`count_send`).
 NOTIFY_SEND_TOTAL = Counter(
     "agentos_notify_send_total",
@@ -157,7 +158,8 @@ def send_text(
     the caller composes the message (deterministic summary + Portal link), so no
     template is rendered here — a ``{`` in a summary can never be read as a template
     field. ``outcome`` tells the caller what happened (``sent`` · ``failed`` ·
-    ``disabled`` · ``no_recipients`` · ``empty_template`` · ``error``) so it can
+    ``disabled`` · ``no_recipients`` · ``empty_template`` · ``error`` ·
+    ``ambiguous``) so it can
     persist it and decide on a retry; ``error`` carries the reason, never the token.
     Only the ``fptchat`` channel is implemented; any other is ``error``.
     """
@@ -193,10 +195,13 @@ def send_text(
             error="" if response.success else f"http_{response.status_code}",
             message_id=None if response.message_id is None else str(response.message_id))
     except Exception as exc:  # noqa: BLE001 - the contract is "never raises"
-        logger.warning("notification_text_error",
+        # The request may have been delivered (timeout / broken connection after it
+        # left) ⇒ ``ambiguous``: a caller must not retry it (review NE-4).
+        outcome = "ambiguous" if getattr(exc, "ambiguous", False) else "error"
+        logger.warning("notification_text_%s", outcome,
                        extra={"trace_id": trace_id, "error": type(exc).__name__})
-        count_send(channel, "error")
-        return NotificationResult(sent=False, trace_id=trace_id, outcome="error",
+        count_send(channel, outcome)
+        return NotificationResult(sent=False, trace_id=trace_id, outcome=outcome,
                                   error=type(exc).__name__)
 
 

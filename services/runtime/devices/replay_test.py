@@ -121,24 +121,35 @@ def _pick_device(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
     return device_id
 
 
-def _param_set_row(store: Any, connection: Any, *, tenant_id: str,
+def _param_set_row(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
                    row_key: str) -> tuple[dict, dict]:
-    """``(values, profile)`` of one param-set row (its values + its isolated profile)."""
+    """``(values, profile)`` of one param-set row (its values + its isolated profile).
+
+    Only a row of a workflow the caller owns (``owner_sub``, else the legacy
+    ``created_by`` — ``_workflows_lifecycle_state.owner_of``): row values are business
+    data and the profile key is that owner's sign-in, so another person's ``wpr_…`` key
+    answers exactly like an unknown one (review DEV-3)."""
     row = store._fetchone(  # noqa: SLF001
         connection,
-        "SELECT workflow_id, step_id, rows, login_policy FROM workflow_param_sets "
-        "WHERE tenant_id = ? AND status = 'active' AND rows @> ?::jsonb LIMIT 1",
-        (tenant_id, json.dumps([{"row_key": row_key}])))
+        "SELECT ps.workflow_id, ps.step_id, ps.rows, ps.login_policy "
+        "FROM workflow_param_sets ps JOIN workflows w "
+        "ON w.id = ps.workflow_id AND w.tenant_id = ps.tenant_id "
+        "WHERE ps.tenant_id = ? AND ps.status = 'active' AND ps.rows @> ?::jsonb "
+        "AND COALESCE(NULLIF(w.owner_sub, ''), w.created_by) = ? "
+        "ORDER BY ps.updated_at DESC LIMIT 1",
+        (tenant_id, json.dumps([{"row_key": row_key}]), user_sub))
     if row is None:
         raise TestReplayError("param_invalid", f"Không tìm thấy dòng tham số {row_key!r}.",
                               key="param_set_row_key", detail="bind")
     from ..map_step import LOGIN_FRESH, default_profile, isolated_profile, profile_key
+    from ..workflow_param_sets_store import profile_scope
 
     data = dict(row)
     item = next(r for r in _json(data["rows"], []) if r.get("row_key") == row_key)
     label = item.get("label") or row_key
-    raw = (isolated_profile(profile_key(tenant_id, data["workflow_id"], data["step_id"],
-                                        row_key), label)
+    scope = profile_scope(store, connection, tenant_id=tenant_id,
+                          workflow_id=data["workflow_id"])  # the lineage the run uses
+    raw = (isolated_profile(profile_key(tenant_id, scope, data["step_id"], row_key), label)
            if (data.get("login_policy") or LOGIN_FRESH) == LOGIN_FRESH
            else default_profile(label))
     return dict(item.get("values") or {}), normalise_profile(raw)
@@ -178,7 +189,7 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
     values, profile = {}, normalise_profile(None)
     if param_set_row_key:
         values, profile = _param_set_row(store, connection, tenant_id=tenant_id,
-                                         row_key=param_set_row_key)
+                                         user_sub=user_sub, row_key=param_set_row_key)
     values = _text_values({**values, **(sample or {})})
     try:
         material = replay_payload.replay_web_material(
@@ -193,6 +204,16 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
     except replay_payload.ReplayPayloadError as exc:
         reason = exc.reason if exc.reason.startswith("param_") else "recording_invalid"
         raise TestReplayError(reason, str(exc), key=exc.key, detail=exc.detail) from exc
+    # Review CW-4 (server half; the host refuses too): an account check at or after the
+    # commit point would never run in a test that stops there — refused, never skipped.
+    late = [c for c in material.get("account_checks") or []
+            if stop_before is not None and c["step_seq"] >= stop_before]
+    if late:
+        raise TestReplayError(
+            "recording_invalid", f"Bước kiểm tài khoản (bước {late[0]['step_seq']}) nằm sau "
+            f"điểm dừng của lần chạy thử (bước {stop_before}) nên không kiểm được — gắn "
+            "kiểm tài khoản vào một bước trước đó.", key=late[0]["key"],
+            detail="check")
     material.pop("result_fields", None)  # a test replay never runs the read-back
     params = dict(material.get("dynamic_params") or {})
     test_replay_id = f"etr_{secrets.token_hex(8)}"
@@ -221,6 +242,17 @@ def create(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
     return get(store, connection, tenant_id=tenant_id, test_replay_id=test_replay_id)
 
 
+def session_of(store: Any, connection: Any, *, tenant_id: str, test_replay_id: str) -> str:
+    """The teach session a replay belongs to — a plain read (no settle), so the route
+    checks ownership before :func:`get` writes anything."""
+    row = store._fetchone(  # noqa: SLF001
+        connection, "SELECT teach_session_id FROM edge_test_replays "
+        "WHERE test_replay_id = ? AND tenant_id = ?", (test_replay_id, tenant_id))
+    if row is None:
+        raise TestReplayError("not_found", "Không tìm thấy lần chạy thử.", status=404)
+    return str(dict(row)["teach_session_id"])
+
+
 def get(store: Any, connection: Any, *, tenant_id: str, test_replay_id: str) -> dict:
     """The row view. Settles a pending replay whose job ended without a report (the
     deadline passed) — evidence is never left ``pending`` forever."""
@@ -231,6 +263,9 @@ def get(store: Any, connection: Any, *, tenant_id: str, test_replay_id: str) -> 
         raise TestReplayError("not_found", "Không tìm thấy lần chạy thử.", status=404)
     data = dict(row)
     if data["verdict"] == "pending" and data.get("job_id"):
+        # `job_lifecycle` settles a job past its deadline itself (the expiry settles
+        # its evidence row — `jobs_transitions._settle_runless`); `ingest` covers a job
+        # that ended any other way without a report. Either way: read the row again.
         job, _end = jobs_module.job_lifecycle(store, connection, job_id=data["job_id"],
                                               tenant_id=tenant_id)
         settled = ingest(store, connection, job)
@@ -238,9 +273,9 @@ def get(store: Any, connection: Any, *, tenant_id: str, test_replay_id: str) -> 
             from ..teach_events import publish
 
             publish(settled or None)  # the row is durable either way (readers poll)
-            data = dict(store._fetchone(  # noqa: SLF001
-                connection, f"SELECT {_COLUMNS} FROM edge_test_replays "
-                "WHERE test_replay_id = ?", (test_replay_id,)))
+        data = dict(store._fetchone(  # noqa: SLF001
+            connection, f"SELECT {_COLUMNS} FROM edge_test_replays "
+            "WHERE test_replay_id = ?", (test_replay_id,)))
     facts = recording_facts(store, connection, tenant_id=tenant_id,
                             recording_id=data["recording_id"])
     return row_view(data, facts=facts, current_hash=param_schema_hash(facts["config"])
@@ -286,4 +321,4 @@ def read_screenshot(key: str) -> bytes | None:
 
 __all__ = ["KIND", "TEST_JOB_TIMEOUT_SECONDS", "TestReplayError", "create", "get", "ingest",
            "list_latest", "param_schema_hash", "read_screenshot", "recording_facts",
-           "record_test_replay", "row_view", "screenshot_key"]
+           "record_test_replay", "row_view", "screenshot_key", "session_of"]

@@ -30,8 +30,9 @@ with ≥ ``need`` answers; its detail is the majority detail. No majority (a tie
 guessed: a rule operation is kept for the PERSON to answer (``open_question`` ⇒ the op gate
 holds it ⇒ ``rule_questions``, R-9); any other split fact is dropped and a clarification
 asked. The output is the answer that agrees most with the majority (content hash on a tie),
-minority facts removed, majority facts it lacks taken from the first answer that has them —
-so a unanimous run returns a real answer verbatim. Pure + deterministic except
+minority facts removed, majority facts it lacks taken from the holder with the smallest
+content digest (never the submission order) — so a unanimous run returns a real answer
+verbatim and any order of the same answers gives the same analysis. Pure + deterministic except
 :func:`sample_concurrently` (threads); nothing here names a business process.
 """
 from __future__ import annotations
@@ -67,6 +68,9 @@ CONSENSUS_FACTS_TOTAL = Counter(
     "Analysis facts by consensus verdict (kept · dropped · replaced · added · asked)",
     ["verdict"],
 )
+
+#: Key carrying the vote counts on a consensus answer until grounding files them.
+VOTES_KEY = "consensus_votes"
 
 _SENTENCE_RE = re.compile(r"[.!?;\n]+")
 _SECTIONS = ("data_sources", "detailed_operations", "human_gates", "system_actions")
@@ -255,8 +259,10 @@ def consensus(answers: Iterable[Any], text: str) -> tuple[dict | None, dict[str,
         else:
             found, detail = agreed[key]
             match = [h for h in holders if found and _canon(h[0]) == _canon(detail)]
+            # A fact the representative lacks comes from the holder chosen by CONTENT
+            # (digest), never by submission order (review CMP-14).
             donor = mine[0] if mine and (not found or match and mine[0] in match) else \
-                (match or holders)[0]
+                min(match or holders, key=lambda h: _digest(h[2]))
             item = donor[2]
             verdict = "kept" if mine and donor is mine[0] else ("replaced" if mine else "added")
             if not found and rule_op:
@@ -284,6 +290,10 @@ def consensus(answers: Iterable[Any], text: str) -> tuple[dict | None, dict[str,
     for verdict in ("kept", "dropped", "replaced", "added", "asked"):
         if stats[verdict]:
             CONSENSUS_FACTS_TOTAL.labels(verdict).inc(stats[verdict])
+    # The votes travel with the answer; the grounding layer files them under
+    # ``grounding.consensus`` (``_analysis_grounding.ground_analysis``) — observable per run.
+    # (``representative`` is an index into the submission order — not a fact of the run.)
+    out[VOTES_KEY] = {k: v for k, v in stats.items() if k != "representative"}
     return out, stats
 
 
@@ -296,7 +306,7 @@ def _anchor(key: tuple, facts: list[dict], rep: int) -> tuple[float, int]:
     after the nearest earlier fact of its donor answer that the representative has."""
     if key in facts[rep]:
         return float(facts[rep][key][0][1]), 0
-    donor = next(f for f in facts if key in f)
+    donor = min((f for f in facts if key in f), key=lambda f: _digest(f[key][0][2]))
     pos = donor[key][0][1]
     before = [facts[rep][k][0][1] for k, v in donor.items()
               if k[0] == key[0] and v[0][1] < pos and k in facts[rep]]
@@ -330,7 +340,7 @@ def _vote_notify(out: dict, valid: list[dict], need: int, stats: dict, asks: lis
         out["notify"] = {"requested": False, "recipients": []}
         return
     donor = notes[rep] if notes[rep].get("requested") is True else \
-        next(n for n in notes if n.get("requested") is True)
+        min((n for n in notes if n.get("requested") is True), key=_digest)
     emails = [str(e).strip().lower() for n in notes for e in n.get("recipients") or []]
     kept = [e for e in dict.fromkeys(emails) if sum(
         e in {str(x).strip().lower() for x in n.get("recipients") or []} for n in notes) >= need]
@@ -339,4 +349,4 @@ def _vote_notify(out: dict, valid: list[dict], need: int, stats: dict, asks: lis
 
 
 __all__ = ["CONSENSUS_FACTS_TOTAL", "CURRENT_SAMPLE", "DEFAULT_SAMPLES", "MAX_SAMPLES",
-           "TENANT_KEY", "consensus", "sample_concurrently", "samples_for"]
+           "TENANT_KEY", "VOTES_KEY", "consensus", "sample_concurrently", "samples_for"]

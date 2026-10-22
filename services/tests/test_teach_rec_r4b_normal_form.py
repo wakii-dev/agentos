@@ -206,16 +206,20 @@ def test_branch_cleaning_and_the_reconcile_alignment_are_one_step():
 def test_rules_after_the_fan_in_are_one_step_but_a_detect_splits_them():
     data, specs, edges = _composed(_two_files([
         {"kind": "merge", "description": "Gộp hai file", "params_sketch": {"mode": "append"}},
-        {"kind": "transform", "description": "Bỏ dòng trống.", "params_sketch": {}},
-        {"kind": "aggregate", "description": "Cộng tiền theo nhóm.", "params_sketch": {}},
+        {"kind": "transform", "description": "Bỏ dòng trùng.",
+         "params_sketch": {"rules": [{"type": "dedupe"}]}},
+        {"kind": "transform", "description": "Đổi tên hai cột tiền.",
+         "rule": {"type": "rename", "columns": ["Thành tiền", "Số tiền thu"],
+                  "values": ["Tiền bán", "Tiền thu"]}},
         {"kind": "detect", "description": "Đánh dấu dòng bất thường.", "params_sketch": {}},
-        {"kind": "transform", "description": "Sắp xếp kết quả.", "params_sketch": {}},
+        {"kind": "transform", "description": "Bỏ dòng trùng theo ngày bán và trạng thái.",
+         "rule": {"type": "dedupe", "columns": ["Ngày bán", "Trạng thái phiếu"]}},
         {"kind": "report", "description": "Xuất kết quả", "params_sketch": {"format": "xlsx"}},
     ]))
     assert data["rule_questions"] == []
     chain = [s for s in data["skill_specs"] if s["skill_type"] in ("transform", "detect")]
     assert [[op["kind"] for op in s["operations"]] for s in chain] == [
-        ["merge"], ["transform", "aggregate"], ["detect"], ["transform"]]
+        ["merge"], ["transform", "transform"], ["detect"], ["transform"]]
     # wired as one line: merge → cleaning → detect → cleaning (the detect is never crossed)
     ids = [s["skill_id"] for s in chain]
     assert all((a, b) in edges for a, b in zip(ids, ids[1:]))

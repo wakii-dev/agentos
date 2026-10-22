@@ -818,8 +818,13 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     from services.runtime.relative_date import is_relative_descriptor, resolve_run_inputs
     from services.runtime.recording_params import ParamInvalid
     from services.runtime.run_param_check import (
-        check_run_params, recording_steps_loader, schedule_now)
-    now_local = schedule_now(store, workflow_def_id)  # the SCHEDULE's zone (R-5 check too)
+        PARAM_CLOCK_KEY, ScheduleZoneError, check_run_params, param_clock,
+        recording_steps_loader, schedule_now)
+    try:  # the SCHEDULE's zone (R-5 check too); a bad stored zone is never guessed
+        now_local = schedule_now(store, workflow_def_id, tenant_id)
+    except ScheduleZoneError as exc:
+        raise ApplicationError(str(exc), type="InvalidScheduleTimezone",
+                               non_retryable=True) from exc
     if any(is_relative_descriptor(v) for v in run_inputs.values()):
         try:
             run_inputs = resolve_run_inputs(run_inputs, now_local)
@@ -830,9 +835,11 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             raise ApplicationError(
                 f"invalid relative-date descriptor in schedule for {workflow_def_id}: {exc}",
                 type="InvalidRelativeDate", non_retryable=True)
+    # MAP-1: freeze THIS firing's clock — every device job resolves relative params on it
+    run_inputs[PARAM_CLOCK_KEY] = param_clock(now_local)
     try:  # R-5: the same typed-param check as POST /runs, before the run row exists
         check_run_params(definition, run_inputs, recording_steps_loader(store, tenant_id),
-                         now=now_local)
+                         now=now_local, tz=now_local.tzinfo.key)
     except ParamInvalid as exc:
         raise ApplicationError(f"param_invalid: {exc.key}: {exc.reason}",
                                type="ParamInvalid", non_retryable=True) from exc

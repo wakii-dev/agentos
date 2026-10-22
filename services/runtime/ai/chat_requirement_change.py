@@ -29,7 +29,7 @@ SEMANTIC_ANALYSIS_KEYS = (
 
 def prepare_analysis(
     tool_input: dict[str, Any], sess: dict[str, Any], tenant_id: str,
-    user_message: str, required_keys: tuple[str, ...],
+    user_message: str, required_keys: tuple[str, ...], *, owner_email: str = "",
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Validate and ground the full analysis shared by both chat write doors."""
     raw = tool_input.get("analysis")
@@ -57,11 +57,13 @@ def prepare_analysis(
         turns = [str(t.get("content") or "") for t in sess.get("chat_history") or []
                  if isinstance(t, dict) and t.get("role") == "user"]
         text = "\n".join([str(sess.get("typed_description") or ""), *turns, user_message or ""])
-        # An operation already verified in the snapshot keeps its verdict when unchanged
-        # (its quote may come from an uploaded requirement document this text lacks).
+        # What the snapshot already grounded (ops, a notify, approval quotes, recipients,
+        # source addresses, the period, written headers) keeps its verdict when re-emitted
+        # unchanged: its evidence may be an uploaded document this text lacks (CMP-4).
         # A recipient must also be inside the tenant's recipient policy (data; closed
-        # when unreadable — no extra recipient proposed, the owner notify unaffected).
-        policy = for_tenant_or_closed(tenant_id)
+        # when unreadable — no extra recipient proposed, the owner notify unaffected); the
+        # person's own address counts as the tenant's, as on the analyze door (CMP-17).
+        policy = for_tenant_or_closed(tenant_id, owner_emails=[owner_email] * bool(owner_email))
         analysis, events = ground_analysis(analysis, text, prior=snapshot,
                                            recipient_policy=policy)
         for event in events:

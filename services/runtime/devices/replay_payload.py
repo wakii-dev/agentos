@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from .recording_effect import effect_of
 
@@ -111,17 +113,33 @@ def _run_scalars(run_inputs: Any, keys: list[str]) -> dict[str, str]:
     return out
 
 
-def _typed_params(config: dict, supplied: dict[str, str]) -> dict[str, str]:
+def _run_clock(run_inputs: Any) -> tuple[Any, str]:
+    """The run's frozen parameter clock (``run_param_check.clock_of``, review MAP-1):
+    relative values resolve in the schedule's zone at the run's instant, identically
+    for every map child and retry. A malformed clock fails the send, named."""
+    from ..run_param_check import ParamClockInvalid, clock_of
+
+    try:
+        return clock_of(run_inputs)
+    except ParamClockInvalid as exc:
+        raise ReplayPayloadError("param_invalid", f"Mốc thời gian của lượt chạy hỏng: {exc}",
+                                 detail="relative") from exc
+
+
+def _typed_params(config: dict, supplied: dict[str, str], run_inputs: Any = None
+                  ) -> dict[str, str]:
     """Spec teach-recorded-workflow-e2e R-5: a ``schema_version`` 2 parameter schema is
     checked by THE one validator (``recording_params.validate_params``) at send time —
     a bad or missing value fails here, named, before anything reaches a laptop — and
-    rendered by the one formatter (``render_values``: ``format`` applied)."""
+    rendered by the one formatter (``render_values``: ``format`` applied). Relative
+    values resolve against the run's frozen clock (:func:`_run_clock`)."""
     from ..recording_params import (
         ParamInvalid, RecordingParamError, render_values, validate_params,
     )
 
+    at, zone = _run_clock(run_inputs)
     try:
-        typed = validate_params(config, dict(supplied))
+        typed = validate_params(config, dict(supplied), now=at, tz=zone)
     except ParamInvalid as exc:
         raise ReplayPayloadError(
             exc.code if exc.code in ("param_invalid", "param_missing") else "param_invalid",
@@ -141,7 +159,7 @@ def _resolve_params(config: Any, steps: list[dict], fixed: dict[str, str],
     referenced = _referenced_keys(steps)
     supplied = {**_run_scalars(run_inputs, referenced), **fixed}
     if isinstance(config, dict):  # schema_version 2 (typed, D-5)
-        resolved = _typed_params(config, supplied)
+        resolved = _typed_params(config, supplied, run_inputs)
         missing = [key for key in referenced if not str(resolved.get(key, "")).strip()]
         if missing:
             raise ReplayPayloadError(
@@ -149,8 +167,10 @@ def _resolve_params(config: Any, steps: list[dict], fixed: dict[str, str],
                 key=missing[0], detail="required")
         return resolved, referenced
     try:
+        at, zone = _run_clock(run_inputs)
         resolved = (resolve_param_config(
-            config, supplied, formats=extract_recording_param_formats(steps))
+            config, supplied, formats=extract_recording_param_formats(steps),
+            now=(at or datetime.now(timezone.utc)).astimezone(ZoneInfo(zone)))
             if config else dict(supplied))
     except RecordingParamError as exc:
         raise ReplayPayloadError("param_missing", f"Tham số bản ghi chưa đủ: {exc}") from exc
@@ -294,9 +314,15 @@ def account_checks(config: Any, values: dict[str, Any]) -> list[dict]:
     for p in normalize_schema(config)["params"]:
         check = p.get("check")
         if isinstance(check, dict) and isinstance(check.get("step_seq"), int):
+            value = values.get(p["key"])
+            expected = "" if value is None else str(value).strip()
+            if not expected:  # an account check with nothing to compare against fails
+                # HERE, named — not later on the laptop (D-5, review DEV-10)
+                raise ReplayPayloadError(
+                    "param_missing", f"Tham số {p['key']!r} dùng để kiểm tài khoản đăng "
+                    "nhập nhưng chưa có giá trị.", key=p["key"], detail="required")
             out.append({"key": p["key"], "step_seq": check["step_seq"],
-                        "op": check.get("op") or "equals",
-                        "expected": str(values.get(p["key"]) or "")})
+                        "op": check.get("op") or "equals", "expected": expected})
     return out
 
 

@@ -191,6 +191,40 @@ def normalize_schema(raw: Any, *, steps: list[dict] | None = None) -> dict:
             "params": [_legacy_param(r, steps, formats) for r in ordered]}
 
 
+def merge_v1_params(stored: Any, items: Any, *, steps: list[dict] | None) -> dict:
+    """A legacy v1 write applied ADDITIVELY onto the stored schema (review MAP-4) — the
+    only way the v1 door may change a recording, so it can never downgrade a typed
+    schema. Per v1 item: ``fixed`` / ``relative`` set that mode + value (a relative
+    turns a non-date param into a ``date``); ``runtime`` turns a fixed/relative param
+    back into a person-supplied one and leaves anything else as is (v1 cannot express
+    ``iterate``, a type or a default — the v1 view shows iterate as runtime, so a
+    GET→POST round trip changes nothing). A key the schema lacks is added the way a
+    legacy list is read; params the v1 list omits are kept. The result goes through
+    :func:`validate_schema` (``ParamSchemaError`` on any failure, never repaired)."""
+    from .ai.spec_inputs import extract_recording_param_formats
+
+    schema = normalize_schema(stored, steps=steps)
+    by_key = {p["key"]: dict(p) for p in schema["params"]}
+    order = list(by_key)
+    formats = extract_recording_param_formats(steps)
+    for item in validate_param_config(items):
+        key, mode, param = item["key"], item["mode"], by_key.get(item["key"])
+        if param is None:
+            by_key[key] = _legacy_param(item, steps, formats)
+            order.append(key)
+        elif mode == "fixed":
+            param.update(mode="fixed", default=item["value"])
+        elif mode == "relative":
+            param.update(mode="relative", default={"relative": item["relative"].upper()})
+            if param["type"] not in ("date", "datetime"):
+                param.update(type="date", format=formats.get(key))
+        elif param["mode"] in ("fixed", "relative"):
+            param.update(mode="runtime", default=None)
+    return validate_schema({"schema_version": SCHEMA_VERSION, "expectations":
+                            schema["expectations"], "params": [by_key[k] for k in order]},
+                           steps=steps)
+
+
 def param_schema_hash(schema: Any) -> str:
     """``sha256(canonical_json(normalized schema))`` — what test-replay evidence pins."""
     return definition_hash(normalize_schema(schema))
@@ -307,7 +341,7 @@ def workflow_inputs(schema: Any) -> list[dict]:
 __all__ = [
     "LAST_MONTH_END", "LAST_MONTH_START", "PARAM_MODES", "PARAM_TYPES", "SCHEMA_VERSION",
     "ParamInvalid", "ParamSchemaError", "RecordingParamError",
-    "apply_binds", "normalize_schema", "param_schema_hash", "render_values",
+    "apply_binds", "merge_v1_params", "normalize_schema", "param_schema_hash", "render_values",
     "resolve_param_config", "validate_param_config", "validate_params", "validate_schema",
     "workflow_inputs",
 ]

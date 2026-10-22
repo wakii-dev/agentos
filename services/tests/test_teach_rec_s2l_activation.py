@@ -59,10 +59,15 @@ def _store():
     return get_store()
 
 
-def _definition() -> dict:
+def _definition(*, approval: bool = True) -> dict:
+    """The map + notify definition; by default a guarded approval gates the notify (an
+    extra recipient is an L3 write, R-15 — review NE-7 refuses it at activation without)."""
     defn = copy.deepcopy(_build())
+    if approval:
+        defn["steps"].append({"id": "gate_0", "type": "approval", "title": "Duyệt",
+                              "guard": "True", "depends_on": [MAP_ID]})
     defn["steps"].append({"id": NOTIFY, "type": "activity", "activity": "notify_send",
-                          "depends_on": [MAP_ID]})
+                          "depends_on": ["gate_0" if approval else MAP_ID]})
     return defn
 
 
@@ -88,14 +93,14 @@ def activation(monkeypatch):
         seen["calls"] += 1
         seen["body"] = body
         wf_id = f"wf_s2l_{seen['calls']}"
-        defn = {**_definition(), "id": wf_id}
+        defn = {**_definition(approval=seen.get("approval", True)), "id": wf_id}
         now = store._now()
         with store._conn() as c:
             store._exec(c, "INSERT INTO workflows (id, name, domain, status, tenant_id, "
-                           "owner_sub, created_by, definition_json, created_at, updated_at) "
-                           "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           "owner_sub, created_by, definition_json, created_at, updated_at, "
+                           "activated_by_session) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                         (wf_id, "Tồn kho", "ops", "published", TENANT, OWNER, OWNER,
-                         store._json(defn), now, now))
+                         store._json(defn), now, now, session_id))
         data = {"workflow_id": wf_id, "status": "published", "schedule_mode": "manual"}
         sessions().update(session_id, activation=data, status="activated")
         return {"ok": True, "data": data}

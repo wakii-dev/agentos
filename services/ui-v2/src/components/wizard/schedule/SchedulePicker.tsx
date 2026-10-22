@@ -9,6 +9,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useDebouncedValue } from "@/lib/kbDebounce";
 import { formatApiError } from "@/lib/teachErrors";
 import {
   KIND_LABELS, TIMEZONES, WEEKDAY_LABELS, cronFromFields, describeSchedule, fieldsFromCron, firingsFromPreview,
@@ -38,15 +39,17 @@ export function SchedulePicker({ value, onChange, workflowId, defaultInputs, idP
     const next = { ...fields, ...patch };
     if (next.kind !== "custom") onChange({ ...value, cron: cronFromFields(next) });
   };
+  // Gõ ô cron tay ⇒ một request khi NGỪNG gõ, không một request mỗi phím (review UI-14).
+  const cron = useDebouncedValue(value.cron);
   const preview = useQuery({
-    queryKey: ["schedule-preview", workflowId ?? null, value.cron, value.timezone, defaultInputs ?? {}],
+    queryKey: ["schedule-preview", workflowId ?? null, cron, value.timezone, defaultInputs ?? {}],
     queryFn: () => {
       const body = {
-        cron_expression: value.cron.trim(), timezone: value.timezone, default_inputs: defaultInputs ?? {}, count: PREVIEW_COUNT,
+        cron_expression: cron.trim(), timezone: value.timezone, default_inputs: defaultInputs ?? {}, count: PREVIEW_COUNT,
       };
       return workflowId ? api.previewScheduleDates(workflowId, body) : api.previewScheduleDatesDraft(body);
     },
-    enabled: valid,
+    enabled: valid && isValidCron(cron),
     retry: false,
   });
   const firings = preview.data ? firingsFromPreview(preview.data) : [];

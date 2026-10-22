@@ -203,4 +203,5 @@ def test_activate_flow_explicit_zone_wins_over_tenant_zone(monkeypatch):
     assert r["data"]["next_run"].endswith(("-04:00", "-05:00")), r["data"]["next_run"]
     sched = [c for c in store.calls if "INTO workflow_schedules" in c[0]]
     assert sched[0][1][3] == "America/New_York"
+    assert sched[0][1][-1] == "t1"   # the schedule row carries its tenant (review PB debt)
     assert seen["time_zone_name"] == "America/New_York"

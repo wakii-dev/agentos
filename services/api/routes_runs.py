@@ -139,7 +139,8 @@ async def start_run(
     start_service.assert_workflow_runnable(_defn, req.workflow_id)
 
     start_service.assert_input_date_ranges(req.inputs or {}, req.workflow_id)
-    start_service.assert_recording_params(store, _defn, req.inputs, _tid)
+    _clock = start_service.assert_recording_params(store, _defn, req.inputs, _tid,
+                                                   workflow_id=req.workflow_id)
     start_service.assert_input_object_keys_in_tenant(req.inputs or {}, _tid)
 
     from ..runtime.session_vault import SessionVault
@@ -185,7 +186,7 @@ async def start_run(
         req.inputs,
         _tid,
         _skill_map,
-        execution_options=req.execution_options.model_dump(mode="json"),
+        execution_options=req.execution_options.model_dump(mode="json"), param_clock=_clock,
     )
 
     # R-21/T-26: pin BEFORE dispatch — an unknown explicit version ⇒ 404 with NO run row;

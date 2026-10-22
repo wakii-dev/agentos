@@ -15,8 +15,10 @@ else's address needs ``workflow.edit``, checked before anything is created).
 * :func:`persist_activation_extras` — after the workflow exists and its owner is bound:
   every map step gets its list (``workflow_param_sets_store``, the ONE validator), every
   notify step the extra recipients (``routes_notify_recipients.replace_extra_recipients``,
-  the ONE writer). Everything is validated before anything is written; a failure is
-  :class:`ActivationExtrasInvalid` naming the part, and the door reverts the workflow.
+  the ONE writer), all in ONE transaction closed by the version-pin gate
+  (``_assert_mcp_gate``, review NE-7). Everything is validated before anything is
+  written; a failure is :class:`ActivationExtrasInvalid` naming the part, nothing of it
+  is kept, and the door reverts the workflow.
 """
 from __future__ import annotations
 
@@ -166,6 +168,14 @@ def _validated_param_sets(store: Any, *, tenant_id: str, definition: Any,
     for step_id, step in map_steps.items():
         part = f"{PARAM_SETS_KEY}.{step_id}"
         draft = drafts.get(step_id) or {}
+        if not isinstance(draft, dict) or draft.get("rows"):  # MAP-10: PUT body shape again
+            try:
+                draft = _clean_param_sets({step_id: draft})[step_id]
+            except FormDraftInvalid:
+                raise ActivationExtrasInvalid(part, [{
+                    "loc": ["form_draft", PARAM_SETS_KEY, step_id], "type": "param_invalid",
+                    "msg": f"danh sách của bước lặp {step_id!r} sai dạng (nhãn 1–120 ký tự, "
+                           "tối đa 50 dòng)", "key": step_id, "reason": "format"}]) from None
         rows = list(draft.get("rows") or [])
         if not rows:
             raise ActivationExtrasInvalid(part, [{
@@ -181,61 +191,84 @@ def _validated_param_sets(store: Any, *, tenant_id: str, definition: Any,
     return ready
 
 
+def _refused(exc: Any) -> ActivationExtrasInvalid:
+    """The version-pin gate (``_assert_mcp_gate``) refusing the extras just written:
+    nobody outside the owner may be told without a guarded approval upstream (R-15,
+    review NE-7 — refused HERE, not by every later run's snapshot pin)."""
+    return ActivationExtrasInvalid(NOTIFY_EXTRAS_KEY, [{
+        "loc": ["form_draft", NOTIFY_EXTRAS_KEY], "type": str(exc.reason),
+        "msg": "báo cho người ngoài chủ quy trình cần một bước duyệt (có điều kiện) đứng "
+               f"trước bước báo — bỏ người nhận thêm hoặc thêm bước duyệt ({exc})",
+        "key": NOTIFY_EXTRAS_KEY, "reason": "forbidden"}])
+
+
 def persist_activation_extras(store: Any, *, workflow_id: str, tenant_id: str,
                               form_draft: dict, p: Principal) -> dict:
-    """Apply ``paramSets`` + ``notifyExtras`` to the workflow just activated. Returns
+    """Apply ``paramSets`` + ``notifyExtras`` to the workflow just activated, in ONE
+    transaction that also runs the version-pin gate on what it wrote (review NE-7):
+    any refusal rolls back every list and recipient. A re-activation of the same teach
+    session inherits each row's ``row_key`` (AD-PI-1). Returns
     ``{param_sets: {step_id: param_set_id}, notify_extras: <count>}``."""
+    from services.runtime.workflow_versions.publish import PublishRefused, _assert_mcp_gate
+
     from ._workflows_lifecycle_state import _load
     from . import routes_notify_recipients as recipients
 
     row = _load(store, tenant_id, workflow_id)
-    ready = _validated_param_sets(store, tenant_id=tenant_id, definition=row.get("definition"),
+    definition = row.get("definition")
+    ready = _validated_param_sets(store, tenant_id=tenant_id, definition=definition,
                                   drafts=form_draft.get(PARAM_SETS_KEY) or {})
-    saved: dict[str, str] = {}
-    for step_id, draft in ready.items():
-        try:
-            result = param_sets.replace_rows(
-                store, tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id,
-                rows=draft["rows"], login_policy=draft["login_policy"], actor=p.username)
-        except param_sets.ParamSetInvalid as exc:
-            raise ActivationExtrasInvalid(f"{PARAM_SETS_KEY}.{step_id}", exc.errors) from None
+    extras = list(form_draft.get(NOTIFY_EXTRAS_KEY) or [])
+    steps = recipients.notify_step_ids(definition)
+    # R-15: the owner is the default recipient of every notify step — record their claim
+    # address now, extras or not (the worker has no other reliable way to address them).
+    owner, mine = recipients.owner_of(row), (p.email or "").strip().lower()
+    written: dict[str, dict] = {}
+    changes: list[tuple[str, list[str], list[str]]] = []
+    try:
+        with store._conn() as c:
+            cur = c.cursor()
+            for step_id, draft in ready.items():
+                prior = param_sets.lineage_rows(store, c, tenant_id=tenant_id,
+                                                workflow_id=workflow_id, step_id=step_id)
+                try:
+                    written[step_id] = param_sets.replace_rows(
+                        store, tenant_id=tenant_id, workflow_id=workflow_id,
+                        step_id=step_id, rows=param_sets.adopt_row_keys(draft["rows"], prior),
+                        login_policy=draft["login_policy"], actor=p.username, conn=c,
+                        adopt_keys={r["row_key"] for r in prior if r.get("row_key")})
+                except param_sets.ParamSetInvalid as exc:
+                    raise ActivationExtrasInvalid(f"{PARAM_SETS_KEY}.{step_id}",
+                                                  exc.errors) from None
+            if steps and mine and owner and p.username == owner:
+                recipients.store_owner_rows(cur, tenant_id, workflow_id, steps, owner, mine)
+            for step_id in steps if extras else []:
+                added, removed = recipients.replace_extra_recipients(
+                    cur, row=row, step_id=step_id, emails=extras, p=p)
+                changes.append((step_id, added, removed))
+            _assert_mcp_gate(cur, definition, tenant_id, workflow_id)
+    except PublishRefused as exc:
+        raise _refused(exc) from None
+    except recipients.RecipientDomainNotAllowed as exc:
+        raise domain_refused(exc) from None
+    except recipients.RecipientsPermissionDenied as exc:
+        raise ActivationExtrasInvalid(NOTIFY_EXTRAS_KEY, [{
+            "loc": ["form_draft", NOTIFY_EXTRAS_KEY], "type": "permission_denied",
+            "msg": str(exc), "key": NOTIFY_EXTRAS_KEY, "reason": "forbidden"}]) from None
+    for step_id, result in written.items():  # audits after commit (same as the PUT doors)
         param_set = result["param_set"]
-        saved[step_id] = param_set["param_set_id"]
         store.audit(event_type="param_set.updated", actor=p.username, tenant_id=tenant_id,
                     payload={"workflow_id": workflow_id, "step_id": step_id,
                              "param_set_id": param_set["param_set_id"],
                              "previous_param_set_id": result["previous_id"],
                              "rows": len(param_set["rows"]),
-                             "login_policy": draft["login_policy"],
+                             "login_policy": param_set["login_policy"],
                              "added_row_keys": result["added"],
                              "removed_row_keys": result["removed"], "door": "activate"})
-    extras = list(form_draft.get(NOTIFY_EXTRAS_KEY) or [])
-    steps = recipients.notify_step_ids(row.get("definition_json"))
-    changes: list[tuple[str, list[str], list[str]]] = []
-    # R-15: the owner is the default recipient of every notify step — record their claim
-    # address now, extras or not (the worker has no other reliable way to address them).
-    owner, mine = recipients.owner_of(row), (p.email or "").strip().lower()
-    if steps and mine and owner and p.username == owner:
-        with store._conn() as c:
-            recipients.store_owner_rows(c.cursor(), tenant_id, workflow_id, steps, owner, mine)
-    if extras and steps:
-        try:
-            with store._conn() as c:
-                cur = c.cursor()
-                for step_id in steps:
-                    added, removed = recipients.replace_extra_recipients(
-                        cur, row=row, step_id=step_id, emails=extras, p=p)
-                    changes.append((step_id, added, removed))
-        except recipients.RecipientDomainNotAllowed as exc:
-            raise domain_refused(exc) from None
-        except recipients.RecipientsPermissionDenied as exc:
-            raise ActivationExtrasInvalid(NOTIFY_EXTRAS_KEY, [{
-                "loc": ["form_draft", NOTIFY_EXTRAS_KEY], "type": "permission_denied",
-                "msg": str(exc), "key": NOTIFY_EXTRAS_KEY, "reason": "forbidden"}]) from None
     for step_id, added, removed in changes:
         recipients.audit_recipient_changes(store, p=p, tenant=tenant_id, wf_id=workflow_id,
                                            step_id=step_id, added=added, removed=removed)
-    return {"param_sets": saved,
+    return {"param_sets": {k: v["param_set"]["param_set_id"] for k, v in written.items()},
             "notify_extras": len({e for _s, added, _r in changes for e in added})}
 
 

@@ -9,7 +9,8 @@
  * * `{status: "ok"}` — signed in; the tab is closed again, nothing was clicked;
  * * `{status: "login_required", system}` — the tab is left open on the sign-in
  *   page, in front of nobody, for the person who is about to be told;
- * * `{status: "failed", reason}` — the probe itself could not run.
+ * * `{status: "failed", reason}` — the probe itself could not run (a tab it opened
+ *   is closed again).
  *
  * Nothing about the page leaves the extension except the site's display name.
  */
@@ -56,7 +57,13 @@ export async function runProbe(message: HostMessage): Promise<ProbeOutcome> {
     await chrome.tabs.remove(tabId);
     return { status: "ok" };
   } catch (error) {
-    await session?.detach();
+    // Clean-up on the failure path only, best effort: the probe already answers
+    // `failed` with the real reason, so a second error here must not replace it — and
+    // a background tab nobody will look at is never left behind (review CW-6).
+    await session?.detach().catch(() => undefined);
+    if (tabId !== undefined) {
+      await chrome.tabs.remove(tabId).catch(() => undefined);
+    }
     return { status: "failed", reason: describe(error) };
   }
 }

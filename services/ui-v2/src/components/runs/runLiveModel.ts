@@ -4,8 +4,13 @@
  * pha, cùng lượt map i/N, cùng nút "Tôi đã đăng nhập".
  *
  * Luật (test `runLiveModel.test.ts` đỏ khi gỡ):
- *   1. Thứ tự theo `seq` (trường `id` của frame): frame có seq ≤ seq cuối đã áp bị BỎ
- *      (nối lại bằng `Last-Event-ID` có thể phát lại phần đuôi — không áp hai lần).
+ *   1. Thứ tự theo `seq` (trường `id` của frame) TRONG MỘT kết nối: frame có seq ≤ seq cuối
+ *      của kết nối đó bị BỎ (phát lại phần đuôi không áp hai lần). Mỗi lần (nối) lại là một
+ *      "kỳ" mới (`startRunEpoch`): seq của kỳ trước KHÔNG dùng để bỏ frame của kỳ sau — id
+ *      có thể đến từ pod khác / sau khi API khởi động lại (review UI-1), bỏ theo id cũ sẽ
+ *      đóng băng màn hình. Mọi phép áp đều là "đặt trạng thái" (idempotent) nên phát lại an toàn.
+ *   0. Mở trang / F5: kết nối đầu đọc stream TỪ ĐẦU (`RUN_STREAM_FROM_START`) ⇒ ô chờ đăng nhập
+ *      đã phát trước khi mở trang vẫn hiện (review UI-2).
  *   2. `map_item` thay trạng thái của đúng lượt `(step_id, index)`; tổng `N` = `total`.
  *   3. `awaiting_login` mở một ô chờ theo (bước, hồ sơ); ô đóng khi server báo bước đó
  *      chạy tiếp (`map_item` khác `awaiting_login` của bước con đó, `step.*`/`edge.job.*`
@@ -49,6 +54,14 @@ export interface RunLiveState {
 
 export const EMPTY_LIVE: RunLiveState = { lastSeq: 0, maps: {}, waits: [], result: null };
 
+/** `Last-Event-ID` của kết nối ĐẦU: phát lại toàn bộ sự kiện của lượt (server: id > 0). */
+export const RUN_STREAM_FROM_START = "0";
+
+/** Một kết nối mới bắt đầu: quên seq của kết nối trước, giữ trạng thái đã dựng. */
+export function startRunEpoch(state: RunLiveState): RunLiveState {
+  return state.lastSeq === 0 ? state : { ...state, lastSeq: 0 };
+}
+
 function payloadOf(frame: SseEvent): { kind: string; data: Record<string, unknown> } | null {
   const env = frame.data;
   if (!env || typeof env !== "object") return null;
@@ -89,7 +102,10 @@ export function applyRunFrame(state: RunLiveState, frame: SseEvent): RunLiveStat
   if (kind === "run_result" && typeof data.run_id === "string") {
     return { ...next, result: data as unknown as RunResultEvent };
   }
-  if (kind === "run.login_resolved") return { ...next, waits: [] };
+  if (kind === "run.login_resolved") {
+    // Đóng đúng ô của bước được báo; payload không nói bước nào ⇒ mọi ô (hành vi cũ).
+    return { ...next, waits: typeof data.step_id === "string" ? clearWaitsFor(next.waits, [data.step_id]) : [] };
+  }
   if ((kind.startsWith("step.") || kind.startsWith("edge.job.")) && typeof data.step_id === "string") {
     return { ...next, waits: clearWaitsFor(next.waits, [data.step_id]) };
   }

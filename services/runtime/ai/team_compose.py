@@ -30,15 +30,20 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from services.runtime.operations._key_normalize import KEY_NORMALIZERS
+
 from ._analysis_grounding import fold_notify_actions, notify_request, requested_gates
 from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
+from ._sample_sources import fold_sample_sources
 from ._chain_normal_form import canonical_op_graph
 from ._compose_sources import compose_source_branches
 from ._device_source import device_card_config, order_for_fan_in
 from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source, mcp_card_config
 from ._source_adapter import recording_id_of
+from ._rule_params import (
+    index_of, is_uncompiled, nth_of_kind, rule_params, unbuilt_question)
 from ._synth_params import (
     ordered_union,
     columns_after_op,
@@ -86,6 +91,7 @@ def _build_op_chain(
     chain: CanonicalOpChain,
     source_outputs: list[tuple[str, str]],
     headers_by_ref: dict[str, list[str]] | None = None,
+    questions: list[dict] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict], str | None, str | None]:
     """Build the op-derived transform skills from the canonical op-chain (op→skill + wiring).
 
@@ -123,6 +129,7 @@ def _build_op_chain(
     # be stated, which makes a generated predicate fall back to the scaffold + the activate
     # gate instead of naming a column that may be gone.
     avail: list[str] = ordered_union(src_headers)
+    kind_seen: dict[str, int] = {}
 
     for pos, canonical_op in enumerate(chain.ops):
         kind = canonical_op.kind or "transform"
@@ -141,14 +148,30 @@ def _build_op_chain(
             if align_map:
                 op_headers = [src_headers[0],
                               [align_map.get(c, c) for c in src_headers[1]]]
+        # The analysis op this chain op stands for (same-kind ops keep analysis order).
+        dop_index, dop = nth_of_kind(analysis.get("detailed_operations"), kind,
+                                     kind_seen.get(kind, 0))
+        kind_seen[kind] = kind_seen.get(kind, 0) + 1
         op: dict[str, Any] = {
             "id": f"op_{kind}_{idx}",
             "kind": kind,
-            "params": synthesize_op_params(
+            "params": rule_params(kind, dop, avail) or synthesize_op_params(
                 kind, mission=mission_blob, business_rules=business_rules,
                 source_headers=op_headers, available_columns=avail,
             ),
         }
+        if is_uncompiled(kind, op["params"]):  # review PA P1: asked, never composed
+            if questions is not None and (dop.get("description") or canonical_op.description):
+                questions.append(unbuilt_question(
+                    kind, dop.get("description") or canonical_op.description, dop_index))
+            continue
+        # A key rule folded into this reconcile (``_column_ownership._with_key_rules``)
+        # runs as the executor's own normalizers, on both sides (review CMP-2).
+        folded_kn = [n for n in (canonical_op.params or {}).get("key_normalize") or []
+                     if kind == "reconcile" and n in KEY_NORMALIZERS]
+        if folded_kn:
+            op["params"]["key_normalize"] = list(dict.fromkeys(
+                [*(op["params"].get("key_normalize") or []), *folded_kn]))
         # BR trace from the SAME sketch work_chain read the description from (kept coupled).
         op_brs = [str(b) for b in (detailed_op_for_kind(analysis, kind).get("source_br") or []) if b]
         if op_brs:
@@ -332,6 +355,8 @@ def compose_team_from_analysis(
     mcp = compose_mcp_part(analysis, tenant_id=tenant_id)
     if mcp.issues:
         return {"ok": False, "issues": mcp.issues}
+    # A pasted sample header grounds a declared source's columns; it is not a source.
+    analysis, sample_questions = fold_sample_sources(analysis)
     sources = [ds for ds in order_for_fan_in(_input_sources(analysis)) if not is_mcp_source(ds)]
     # ── 1. SOURCE branches: a source skill (or a device download per item: body + map +
     #    merge), then that source's own preparation ops (``applies_to``) — R-2 / R-9. ──
@@ -349,11 +374,14 @@ def compose_team_from_analysis(
     #    — so BOTH lanes literally build + consume the ONE canonical model (P6b). The
     #    chain-coherence/fan-in normalization lives in work_chain; here we just iterate
     #    ``chain.ops`` → ``op_to_skill``. ──
+    unbuilt: list[dict] = []
     chain_specs, chain_nodes, chain_edges, terminal_output, terminal_node = _build_op_chain(
         chain_analysis,
         analysis_to_chain(chain_analysis, n_sources=len(source_outputs), sketched=sketched),
-        source_outputs, br.headers,
+        source_outputs, br.headers, questions=unbuilt,
     ) if source_outputs else ([], [], [], None, None)
+    br.questions += [{**q, "op_index": index_of(  # one numbering base (review CMP-18)
+        analysis.get("detailed_operations"), q["kind"], q["rule"])} for q in unbuilt]
     terminal_type = chain_specs[-1]["outputs"][0].get("type", "table") if chain_specs else "table"
     if terminal_output is None and len(source_outputs) == 1:
         # An empty chain (every rule sits on the source branch or was asked back): the
@@ -382,8 +410,9 @@ def compose_team_from_analysis(
     # ── 4. GOVERNANCE cards (approval per gate + notify) — NON_OP, after the report. ──
     #    Only what the analysis asks for (``_analysis_grounding``): a read-only flow gets
     #    no approval it did not name, and no message nobody asked for (D-2 / D-3, R-15).
+    # A write held as a question is still a write: the approvals it carries stay.
     gate_cards, gate_nodes, gate_edges = compose_tail(
-        requested_gates(analysis, has_writes=bool(mcp.write_nodes)),
+        requested_gates(analysis, has_writes=bool(mcp.write_nodes or mcp.questions)),
         [report_terminal] + [n["id"] for n in mcp.read_nodes],
         mcp.write_nodes, notify=notify_request(analysis),
     )
@@ -463,7 +492,7 @@ def compose_team_from_analysis(
         "current_graph": current_graph,
         "new_types_needed": [],
         # R-9: rules too vague to run — asked back to the person, never composed.
-        "rule_questions": br.questions,
+        "rule_questions": br.questions + mcp.questions + sample_questions,
     }}
 
 

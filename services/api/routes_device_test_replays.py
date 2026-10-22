@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 from ..runtime import teach_events
 from ..runtime.devices import replay_test
 from ._device_permissions import DEVICES_LINK
+from ._device_recording_access import require_recording
 from ._devices_shapes import audit
 from .auth import Principal, require_permission, tenant_of
 from .routes_device_recordings import _require_session
@@ -72,6 +73,16 @@ def _http(exc: replay_test.TestReplayError) -> HTTPException:
     return HTTPException(exc.status, str(exc))
 
 
+def _require_replay_owner(store: Any, connection: Any, *, tenant_id: str,
+                          test_replay_id: str, actor: str) -> None:
+    """404 unless the caller owns the replay's teach session — checked BEFORE
+    ``replay_test.get``, whose settle-on-read writes (review DEV-12)."""
+    session_id = replay_test.session_of(store, connection, tenant_id=tenant_id,
+                                        test_replay_id=test_replay_id)
+    _require_session(store, connection, tenant_id=tenant_id, teach_session_id=session_id,
+                     actor=actor)
+
+
 @router.post("/devices/test-replays", status_code=202)
 async def create_device_test_replay(
     body: DeviceTestReplayCreateBody,
@@ -84,6 +95,8 @@ async def create_device_test_replay(
         with store._conn() as connection:
             _require_session(store, connection, tenant_id=tenant_id,
                              teach_session_id=body.teach_session_id, actor=actor)
+            require_recording(store, connection, tenant_id=tenant_id,
+                              recording_id=body.recording_id, actor=actor)
             view = replay_test.create(
                 store, connection, tenant_id=tenant_id, user_sub=actor,
                 teach_session_id=body.teach_session_id, step_key=body.step_key,
@@ -119,10 +132,10 @@ async def get_device_test_replay(
     store = _get_store()
     try:
         with store._conn() as connection:
+            _require_replay_owner(store, connection, tenant_id=tenant_id,
+                                  test_replay_id=test_replay_id, actor=p.username)
             view = replay_test.get(store, connection, tenant_id=tenant_id,
                                    test_replay_id=test_replay_id)
-            _require_session(store, connection, tenant_id=tenant_id,
-                             teach_session_id=view["teach_session_id"], actor=p.username)
     except replay_test.TestReplayError as exc:
         raise _http(exc) from exc
     return view
@@ -159,10 +172,10 @@ async def get_device_test_replay_screenshot(
     store = _get_store()
     try:
         with store._conn() as connection:
+            _require_replay_owner(store, connection, tenant_id=tenant_id,
+                                  test_replay_id=test_replay_id, actor=p.username)
             view = replay_test.get(store, connection, tenant_id=tenant_id,
                                    test_replay_id=test_replay_id)
-            _require_session(store, connection, tenant_id=tenant_id,
-                             teach_session_id=view["teach_session_id"], actor=p.username)
     except replay_test.TestReplayError as exc:
         raise _http(exc) from exc
     key = replay_test.screenshot_key(view, tenant_id=tenant_id, seq=seq)

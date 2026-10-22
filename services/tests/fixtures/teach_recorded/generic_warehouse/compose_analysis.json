@@ -26,12 +26,15 @@
   "detailed_operations": [
     {"kind": "transform", "applies_to": "Tồn kho từng kho",
      "description": "Bỏ hàng ngừng kinh doanh, chuẩn hoá mã hàng", "source_br": ["BR-01"],
-     "quote": "bỏ hàng ngừng kinh doanh"},
+     "quote": "bỏ hàng ngừng kinh doanh",
+     "rule": {"type": "filter", "columns": ["Trạng thái"], "operator": "not_contains",
+              "values": ["ngừng"]}},
     {"kind": "transform", "applies_to": "Tồn kho từng kho",
      "description": "Cộng số lượng tồn theo kho và mã hàng",
      "quote": "cộng theo kho và mã hàng"},
     {"kind": "transform", "applies_to": "Sổ kho", "description": "Đổi tên cột cho khớp tồn kho",
-     "quote": "đổi tên cột cho khớp"},
+     "quote": "đổi tên cột cho khớp",
+     "rule": {"type": "rename", "columns": ["Tồn sổ sách"], "values": ["Số lượng"]}},
     {"kind": "reconcile", "description": "Đối chiếu tồn thực tế với sổ kho theo kho + mã hàng",
      "quote": "đối chiếu tồn thực tế với sổ"},
     {"kind": "report", "description": "Xuất file chênh lệch", "quote": "xuất file chênh lệch"}

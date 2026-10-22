@@ -32,10 +32,14 @@ class StepRecordingError(ValueError):
 
 def recording_in_tenant(store: Any, connection: Any, *, tenant_id: str,
                         recording_id: str) -> dict | None:
+    """``{id, status, skill_id, team_session_id, recorded_by}`` of a recording in the
+    tenant, else None.
+    ``skill_id`` NULL + a ``team_session_id`` = a provisional teach recording, which
+    belongs to that session's owner (the caller applies the owner rule)."""
     row = store._fetchone(  # noqa: SLF001
         connection,
-        "SELECT id, status FROM skill_recordings WHERE id = ? AND tenant_id = ?",
-        (recording_id, tenant_id))
+        "SELECT id, status, skill_id, team_session_id, recorded_by FROM skill_recordings "
+        "WHERE id = ? AND tenant_id = ?", (recording_id, tenant_id))
     return dict(row) if row else None
 
 
@@ -176,6 +180,26 @@ def _remap_refs(config: Any, old_steps: list[dict], seq_map: dict[int, int]) -> 
     return schema
 
 
+#: What the step-list editor may change on a kept step (R-3): its read/write class and
+#: the "this step sends the form" mark. Everything else is what was RECORDED.
+EDITABLE_STEP_FIELDS: frozenset[str] = frozenset({"effect", "submits"})
+
+
+def _kept_step(recorded: dict, edited: dict, seq: int) -> dict:
+    """A kept step rebuilt from the STORED version (review DEV-8): the client contributes
+    only :data:`EDITABLE_STEP_FIELDS`; a recorded field it sends with another value
+    (action, selectors, url, value, …) is refused by name — a save never replays
+    something that was not recorded. A field it leaves out keeps its recorded value."""
+    changed = sorted(k for k, v in edited.items()
+                     if k not in EDITABLE_STEP_FIELDS and k != "seq" and recorded.get(k) != v)
+    if changed:
+        raise _invalid(f"Bước {recorded['seq']}: chỉ sửa được hiệu ứng và bước gửi; "
+                       f"{', '.join(changed)} là dữ liệu đã ghi — ghi lại nếu cần đổi.",
+                       reason="format")
+    return {**recorded, **{k: edited[k] for k in EDITABLE_STEP_FIELDS if k in edited},
+            "seq": seq}
+
+
 def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
                       recording_id: str = "", old_effect: str | None = None) -> dict:
     """Validate an edited step list (delete / reorder / per-step ``effect`` + ``submits``)
@@ -208,6 +232,8 @@ def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
     if len(set(kept)) != len(kept) or not set(kept) <= set(old_seqs):
         raise _invalid("Danh sách bước chỉ được xoá / sắp lại bước của bản ghi này "
                        "(seq lạ hoặc trùng).", reason="duplicate")
+    old_by_seq = {s["seq"]: s for s in old_steps
+                  if isinstance(s, dict) and isinstance(s.get("seq"), int)}
     bad = [s["seq"] for s in new_steps if s.get("effect") not in (None, *EFFECTS)]
     if bad:
         raise _invalid(f"Bước {bad[0]}: hiệu ứng phải là read hoặc write.", reason="enum")
@@ -218,7 +244,8 @@ def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
                        "được — ghi lại bản ghi nếu quy trình đã đổi.", reason="check")
     start = min(old_seqs) if old_seqs else 0
     seq_map = {old: start + i for i, old in enumerate(kept)}
-    steps = [{**step, "seq": seq_map[step["seq"]]} for step in new_steps]
+    steps = [_kept_step(old_by_seq[step["seq"]], step, seq_map[step["seq"]])
+             for step in new_steps]
     effect = derive_effect(steps)
     submit_seq = submit_point(steps, recording_id) if effect != "read" else None
     if effect == "write" and submit_seq is None:
@@ -230,6 +257,7 @@ def prepare_step_list(old_steps: list[dict], new_steps: Any, *, config: Any,
 
 
 __all__ = [
+    "EDITABLE_STEP_FIELDS",
     "EFFECTS",
     "StepRecordingError",
     "bind",

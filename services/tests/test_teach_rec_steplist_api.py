@@ -44,6 +44,9 @@ def client(pg_store, monkeypatch):
     device_env(monkeypatch)
     monkeypatch.setattr("services.api.routes_device_recordings.get_teams_session_store",
                         lambda: _Sessions())
+    # The edit door reads the ONE owner rule (``_device_recording_access``, review PE R-4).
+    monkeypatch.setattr("services.api.teams_session_store.get_teams_session_store",
+                        lambda: _Sessions())
     with pg_store._conn() as c:
         # effect NULL: a recording that submits is unclassified ⇒ write (TD-0674).
         seed_recording(pg_store, c, recording_id="rec_sl_mine", steps=STEPS, session="ts_mine",

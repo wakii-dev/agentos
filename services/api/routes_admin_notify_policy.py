@@ -80,5 +80,6 @@ async def set_notify_recipient_domains(
     store = _get_store()
     rp.set_domains(store, norm, clean)
     store.audit(event_type="admin.notify_recipient_domains.set", actor=p.username,
+                tenant_id=norm,  # tenant-scoped audit view lists it (review NE-10)
                 payload={"tenant_id": norm, "domains": clean})
     return _view(store, norm)

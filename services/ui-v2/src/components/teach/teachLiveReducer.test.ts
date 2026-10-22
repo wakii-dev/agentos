@@ -35,12 +35,15 @@ describe("teachLiveReducer — chat_turn", () => {
     expect(hydrated().sync.lastSeq).toBe(10);
   });
 
-  it("lượt chat của cửa kia được thêm, gửi lại cùng sự kiện không nhân đôi", () => {
-    const once = live(hydrated(), event(11, "chat_turn", { turn_id: "t2", role: "user", content: "gõ ở Cowork" }));
-    expect(once.turns.map((t) => t.content)).toEqual(["xin chào", "gõ ở Cowork"]);
+  it("lượt chat mới của cửa kia ⇒ nạp lại hội thoại, KHÔNG vẽ payload đã che (review UI-4)", () => {
+    const base = hydrated();
+    const once = live(base, event(11, "chat_turn", { turn_id: "t2", role: "user", content: "gõ ở Cowork [EMAIL]" }));
+    expect(once.turns.map((t) => t.content)).toEqual(["xin chào"]);
+    expect(once.sync.reloadNonce).toBe(base.sync.reloadNonce + 1);
     expect(once.sync.lastSeq).toBe(11);
-    const twice = live(once, event(12, "chat_turn", { turn_id: "t2", role: "user", content: "gõ ở Cowork" }));
-    expect(twice.turns).toHaveLength(2);
+    // Lượt đã có (sau HYDRATE) ⇒ không nạp lại lần nữa.
+    const known = live(base, event(12, "chat_turn", { turn_id: "t1", role: "user", content: "xin chào" }));
+    expect(known.sync.reloadNonce).toBe(base.sync.reloadNonce);
   });
 
   it("sự kiện cũ (seq ≤ seq đã áp) không đụng hội thoại", () => {
@@ -58,11 +61,11 @@ describe("teachLiveReducer — chat_turn", () => {
     ]);
   });
 
-  it("thẻ đi kèm lượt (run_result) được giữ trên lượt", () => {
+  it("thẻ đi kèm lượt (run_result) mới ⇒ nạp lại để đọc thẻ chưa che", () => {
     const card = { card: "run_result", run_id: "run_1" };
-    const state = live(hydrated(), event(11, "chat_turn", { turn_id: "run_result:run_1:verified", role: "assistant", content: "Xong", phase: "run_result", card }));
-    expect(state.turns[1].card).toEqual(card);
-    expect(state.turns[1].phase).toBe("run_result");
+    const base = hydrated();
+    const state = live(base, event(11, "chat_turn", { turn_id: "run_result:run_1:verified", role: "assistant", content: "Xong", phase: "run_result", card }));
+    expect(state.sync.reloadNonce).toBe(base.sync.reloadNonce + 1);
   });
 });
 
@@ -109,5 +112,12 @@ describe("teachLiveReducer — test_replay.*", () => {
     let state = live(hydrated(), event(12, "test_replay.started", { test_replay_id: "etr_new", step_key: "s1", verdict: "pending" }));
     state = live(state, event(3, "test_replay.done", { test_replay_id: "etr_old", step_key: "s1", verdict: "fail" }));
     expect(state.device.tests.s1.testReplayId).toBe("etr_new");
+  });
+});
+
+describe("teachLiveReducer — ngắt đồng bộ (review UI-7)", () => {
+  it("LIVE_CLOSED ghi lý do vào sync ⇒ trang nói ra thay vì im lặng", () => {
+    const state = teachReducer(hydrated(), { type: "LIVE_CLOSED", reason: "http_401" });
+    expect(state.sync.closed).toBe("http_401");
   });
 });

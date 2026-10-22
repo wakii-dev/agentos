@@ -62,8 +62,10 @@ def test_written_headers_reads_pasted_header_lines_verbatim():
 def test_ground_analysis_stamps_the_written_headers():
     text = "Em lọc tồn kho.\n- ton_kho.xlsx: Mã hàng | Số lượng tồn"
     grounded, _ = ground_analysis(_analysis([_upload("Tồn kho")], []), text)
+    # review-patch PA: ``instructed`` = the file is also named on an instruction line
+    # (here only the pasted header line carries it — ``_sample_sources``).
     assert grounded["grounding"]["headers"] == [
-        {"file": "ton_kho.xlsx", "columns": ["Mã hàng", "Số lượng tồn"]}]
+        {"file": "ton_kho.xlsx", "columns": ["Mã hàng", "Số lượng tồn"], "instructed": False}]
     plain, _ = ground_analysis(_analysis([_upload("Tồn kho")], []), "Em lọc tồn kho.")
     assert "headers" not in plain["grounding"]
 

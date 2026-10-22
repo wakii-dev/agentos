@@ -690,3 +690,66 @@ fn the_account_check_op_travels_and_an_unknown_one_is_refused() {
     assert_eq!(with(None).unwrap()["checks"][0]["op"], "equals");
     assert_eq!(with(Some("fuzzy")).unwrap_err(), "payload:account_checks");
 }
+
+fn report_upload(port: u16) -> serde_json::Value {
+    serde_json::json!({
+        "url": format!("http://127.0.0.1:{port}/b/replay-report.json?X-Amz-Signature=abc"),
+        "object_key": "edge/t/etr/fetch_0/replay-report.json",
+        "headers": { "Content-Type": "application/json" },
+    })
+}
+
+#[tokio::test]
+async fn an_account_check_past_the_stop_is_refused_not_skipped() {
+    // RED when the check is left to the extension (review CW-4): it stops before
+    // seq 2, never checks the account, and the test passes.
+    let (runtime, _) = machine("check-past-stop");
+    let (port, store) = fake_object_store().await;
+    let seen = extension(
+        &runtime,
+        isolated(),
+        |_| serde_json::json!({ "status": "success", "stopped_before_seq": 2 }),
+    );
+    let payload = test_payload(serde_json::json!({
+        "account_checks": [{ "key": "mst", "step_seq": 2, "expected": "0101234567" }],
+        "report_upload": report_upload(port),
+    }));
+    let report = crate::runtime::execute(
+        &runtime,
+        &core(),
+        &job("replay_test", payload, row_profile()),
+    )
+    .await;
+    assert_eq!(report.job.status, EdgeJobStatus::Failed);
+    assert_eq!(
+        report.job.error.as_deref(),
+        Some("account_check_unreachable:2")
+    );
+    assert!(types(&seen).is_empty(), "the browser is never told");
+    let (_, bytes) = store.await.unwrap().expect("the report was PUT");
+    let uploaded: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(uploaded["fail_reason"], "account_check_unreachable:2");
+}
+
+#[tokio::test]
+async fn a_test_the_host_refuses_for_its_level_still_leaves_its_report() {
+    // RED when `kind_refusal` returns before the report (review CW-7).
+    let (runtime, _) = machine("refused-level");
+    let (port, store) = fake_object_store().await;
+    let payload =
+        test_payload(serde_json::json!({ "level": 3, "report_upload": report_upload(port) }));
+    // Past the enforcer (its own ceiling is tested elsewhere): the host's per-kind one.
+    let report = run_allowed(
+        &runtime,
+        &core(),
+        &job("replay_test", payload, row_profile()),
+        crate::enforcer::Decision::Allow,
+        None,
+        None,
+    )
+    .await;
+    assert_ne!(report.job.status, EdgeJobStatus::Succeeded);
+    let (_, bytes) = store.await.unwrap().expect("the report was PUT");
+    let uploaded: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(uploaded["fail_reason"].is_string(), "{uploaded}");
+}

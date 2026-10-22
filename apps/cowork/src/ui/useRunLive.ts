@@ -16,6 +16,7 @@ import {
   type AwaitingLoginEvent,
   type RunLiveEvent,
   type RunLiveState,
+  RUN_STREAM_FROM_START,
   applyRunEvent,
   emptyRun,
   markResumeSent,
@@ -61,7 +62,10 @@ export function useRunLive(runId: string): RunLive {
         const event = readRunEvent(sse);
         if (event) dispatch({ type: "event", event });
       },
-      { onError: (e: unknown) => setError(`Mất kết nối lượt chạy, đang nối lại… (${String(e)})`) },
+      {
+        lastEventId: RUN_STREAM_FROM_START,
+        onError: (e: unknown) => setError(`Mất kết nối lượt chạy, đang nối lại… (${String(e)})`),
+      },
     );
     return () => sub.stop();
   }, [runId]);

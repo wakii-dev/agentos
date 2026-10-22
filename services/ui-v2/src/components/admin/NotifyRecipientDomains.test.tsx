@@ -74,4 +74,15 @@ describe("NotifyRecipientDomainsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lưu danh sách miền" }));
     expect(await screen.findByText(/Miền email không hợp lệ/)).toBeTruthy();
   });
+
+  it("không lưu được khi danh sách của chuỗi chưa tải xong hoặc tải lỗi (review UI-6)", async () => {
+    vi.mocked(adminApi.getNotifyRecipientDomains).mockRejectedValue(new ApiError(500, "Server Error", ""));
+    renderPanel();
+    await waitFor(() => expect(adminApi.getNotifyRecipientDomains).toHaveBeenCalled());
+    const save = await screen.findByRole("button", { name: "Lưu danh sách miền" });
+    await waitFor(() => expect(screen.getByText(/Không tải được danh sách miền/)).toBeTruthy());
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.click(save);
+    expect(adminApi.setNotifyRecipientDomains).not.toHaveBeenCalled();
+  });
 });

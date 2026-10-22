@@ -9,6 +9,10 @@
  * contract shapes, the rest (`run.<status>`, `step.<status>`,
  * `run.login_resolved`) are the store's audit events.
  *
+ * The first connection reads the run's stream FROM THE START (`RUN_STREAM_FROM_START`):
+ * a run already waiting for a sign-in when Cowork opens it still shows its box
+ * (review UI-2). Every fold below sets state, so a replayed event is harmless.
+ *
  * A sign-in box closes on the SERVER's word (the row moved on, the run was
  * resumed, or it ended) — so pressing "Tôi đã đăng nhập" in the Portal closes it
  * here too, and vice versa (R-16 lane).
@@ -45,6 +49,9 @@ export type RunLiveState = {
   readonly result: RunResultEvent | null;
 };
 
+/** `Last-Event-ID` of the first connection: the server replays every event id > 0. */
+export const RUN_STREAM_FROM_START = "0";
+
 export function emptyRun(runId: string): RunLiveState {
   return { runId, phase: null, maps: {}, logins: [], result: null };
 }
@@ -54,7 +61,7 @@ export type RunLiveEvent =
   | { readonly kind: "awaiting_login"; readonly data: AwaitingLoginEvent }
   | { readonly kind: "run_result"; readonly data: RunResultEvent }
   | { readonly kind: "phase"; readonly phase: RunPhase }
-  | { readonly kind: "login_resolved" }
+  | { readonly kind: "login_resolved"; readonly stepId: string | null }
   | { readonly kind: "step"; readonly stepId: string };
 
 const MAP_STATUSES = new Set(["pending", "running", "ok", "failed", "awaiting_login", "account_mismatch"]);
@@ -82,7 +89,9 @@ export function readRunEvent(sse: SseEvent): RunLiveEvent | null {
       ["verified", "held", "none"].includes(String(data.narrative_status));
     return ok ? { kind: "run_result", data: data as unknown as RunResultEvent } : null;
   }
-  if (name === "run.login_resolved") return { kind: "login_resolved" };
+  if (name === "run.login_resolved") {
+    return { kind: "login_resolved", stepId: typeof data.step_id === "string" ? data.step_id : null };
+  }
   if (name.startsWith("run.")) {
     const phase = name.slice(4);
     return (RUN_PHASES as readonly string[]).includes(phase) ? { kind: "phase", phase: phase as RunPhase } : null;
@@ -115,7 +124,8 @@ export function applyRunEvent(state: RunLiveState, event: RunLiveEvent): RunLive
     case "run_result":
       return { ...state, result: event.data };
     case "login_resolved":
-      return { ...state, logins: [] };
+      // The step the server names closes; no step named ⇒ every box (older payload).
+      return { ...state, logins: event.stepId === null ? [] : state.logins.filter((w) => w.step_id !== event.stepId) };
     case "step":
       // A plain (non-map) machine step that moved on no longer waits.
       return { ...state, logins: state.logins.filter((w) => w.row_label != null || w.step_id !== event.stepId) };

@@ -99,7 +99,10 @@ def test_a_minority_variant_never_reaches_the_analysis():
 
 def test_a_unanimous_run_returns_a_real_answer_verbatim():
     out, stats = cons.consensus([GOOD, GOOD, GOOD], TEXT)
+    # review-patch PA: the vote counts ride along (``VOTES_KEY``) until grounding files them.
+    votes = out.pop(cons.VOTES_KEY)
     assert out == GOOD and stats["dropped"] == stats["asked"] == 0
+    assert votes["valid"] == 3 and "representative" not in votes
 
 
 def test_an_op_only_one_answer_has_is_dropped_and_order_is_kept():

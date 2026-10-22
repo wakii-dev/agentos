@@ -8,8 +8,14 @@
 //!   failed{failed_step_seq}     ─▶ screenshot uploaded          ─▶ failed  step_failed:<seq>:<reason>
 //!   account_mismatch{seq, key}  ─▶ nothing downloaded           ─▶ failed  account_mismatch:<seq>:<key>
 //!   login_required              ─▶                              ─▶ degraded login_required
+//!   check at/after the stop      ─▶ refused before the browser ─▶ failed  account_check_unreachable:<seq>
 //!   every ending                ─▶ replay-report.json → report_upload (before the report frame)
 //! ```
+//!
+//! "Every ending" is every ending once the enforcer let the job run (this module,
+//! `job_kinds::run_allowed`'s own refusals). An enforcer refusal (`Deny` / `Ask`)
+//! touches nothing — the report upload included; the server reads a missing
+//! report as such (`replay_test_ingest`, `missing_ok`).
 //!
 //! Three rules:
 //!
@@ -23,6 +29,11 @@
 //!   the R-13 confirmation path.
 //! * **A test that ran past its stop is a failure**, never a pass:
 //!   `stopped_before_seq` must equal `stop_before_seq`.
+//! * **A check the test cannot reach is refused, not skipped** (review CW-4): an
+//!   account check bound at or after `stop_before_seq` would never run (the
+//!   extension stops first), and "Chạy thử" would pass without checking the
+//!   account. The job fails `account_check_unreachable:<seq>` before the browser
+//!   is told anything.
 
 use base64::Engine as _;
 
@@ -37,6 +48,8 @@ use crate::runtime::{DeviceRuntime, JobReport};
 pub const STOP_BEFORE_SEQ: &str = "stop_before_seq";
 /// Payload key: presigned PUT for the failure screenshot.
 pub const SCREENSHOT_UPLOAD: &str = "screenshot_upload";
+/// `error` of a test whose account check lies at/after its stop: `…:<seq>`.
+pub const ACCOUNT_CHECK_UNREACHABLE: &str = "account_check_unreachable";
 /// Payload key: presigned PUT for `replay-report.json`.
 pub const REPORT_UPLOAD: &str = "report_upload";
 /// The code when the page shows another account than the row's (R-8).
@@ -55,6 +68,17 @@ pub fn stop_before_seq(job: &EdgeJob) -> Result<Option<u64>, &'static str> {
         Some(value) => value.as_u64().map(Some).ok_or("payload:stop_before_seq"),
         None => Err("payload:stop_before_seq_missing"),
     }
+}
+
+/// The first account check a test stopping before `stop` can never reach.
+pub fn unreachable_check(body: &Body, stop: Option<u64>) -> Option<u64> {
+    let stop = stop?;
+    body.get("checks")?
+        .as_array()?
+        .iter()
+        .filter_map(|c| c.get("step_seq").and_then(serde_json::Value::as_u64))
+        .filter(|seq| *seq >= stop)
+        .min()
 }
 
 /// Runs a test replay in `slot`'s profile.
@@ -80,6 +104,11 @@ pub async fn run(
             return report(EdgeJobStatus::Failed, Outcome::failed(reason));
         }
     };
+    if let Some(seq) = unreachable_check(&body, stop) {
+        let reason = format!("{ACCOUNT_CHECK_UNREACHABLE}:{seq}");
+        upload_report(core, job, &refused_report(job, Some(&reason))).await;
+        return report(EdgeJobStatus::Failed, Outcome::failed(reason));
+    }
     body.insert("test_mode".into(), serde_json::json!(true));
     if let Some(seq) = stop {
         body.insert(STOP_BEFORE_SEQ.into(), serde_json::json!(seq));

@@ -25,11 +25,11 @@ describe("scheduleModel", () => {
     expect(describeSchedule({ cron: "bad", timezone: "UTC" })).toMatch(/chưa hợp lệ/);
   });
 
-  it("preview: dùng firings[] nếu server trả, không thì một lần bắn next_fire", () => {
-    expect(firingsFromPreview({ next_fire: "2026-11-03T08:00:00+07:00", resolved: { date_from: "01/10/2026" } }))
-      .toEqual([{ at: "2026-11-03T08:00:00+07:00", resolved: { date_from: "01/10/2026" } }]);
-    expect(firingsFromPreview({ firings: [{ at: "a" }, { at: "b", resolved: { x: 1 } }, { nope: 1 }] }))
-      .toEqual([{ at: "a", resolved: {} }, { at: "b", resolved: { x: 1 } }]);
+  it("preview: đọc firings[] của hợp đồng SchedulePreview (review MAP-11)", () => {
+    const at = "2026-11-03T08:00:00+07:00";
+    expect(firingsFromPreview({ next_fire: at, resolved: { date_from: "01/10/2026" }, timezone: "Asia/Ho_Chi_Minh",
+      firings: [{ at, resolved: { date_from: "01/10/2026" } }, { at: "b", resolved: { x: 1 } }] }))
+      .toEqual([{ at, resolved: { date_from: "01/10/2026" } }, { at: "b", resolved: { x: 1 } }]);
     expect(formatFiring("2026-11-03T08:00:00+07:00")).toBe("Thứ Ba, 03/11/2026 08:00");
   });
 });

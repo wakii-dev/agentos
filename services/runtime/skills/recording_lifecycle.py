@@ -51,6 +51,18 @@ def _as_steps(value: Any) -> list:
     return value if isinstance(value, list) else []
 
 
+def _as_param_config(value: Any) -> Any:
+    """``dynamic_param_config`` as stored — a typed v2 schema (dict) or a legacy v1
+    list — decoded from text when needed; never silently reduced to ``[]`` (a fork
+    that dropped a v2 schema would lose every type, bind and iterate key)."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return []
+    return value if isinstance(value, (dict, list)) else []
+
+
 def promote_tested(store, *, recording_id: str, tenant_id: str, result: dict,
                    actor: str = "") -> bool:
     """Promote a recording to ``tested`` when ``result`` says the test-run passed.
@@ -116,7 +128,8 @@ def next_version(store, *, skill_id: str, tenant_id: str) -> int:
 def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
                   steps: list | None = None,
                   session_phase_end: int | None = None,
-                  effect: str | None = None) -> dict:
+                  effect: str | None = None,
+                  param_config: dict | list | None = None) -> dict:
     """Fork an edit of a FROZEN recording into a new draft version.
 
     Returns ``{"copy_on_write": False, ...}`` when the recording is editable in
@@ -128,7 +141,9 @@ def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
     row) carrying the edited steps, and the new id is returned. The active recording
     is left byte-for-byte untouched, so a pinned run keeps replaying what it was
     proven against. The fork's read/write ``effect`` (TD-0674) is the caller's value,
-    else NULL (treated as write) — never inherited from the frozen parent.
+    else NULL (treated as write) — never inherited from the frozen parent. Its
+    parameter schema is ``param_config`` when given (an edit of the schema itself,
+    review MAP-3), else the parent's, carried as stored (v2 dict or v1 list).
     """
     with store._conn() as c:
         row = store._fetchone(
@@ -160,7 +175,8 @@ def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
              store._json(new_steps), actor, actor, recording_id, phase_end,
              current.get("session_ref"), current.get("team_session_id"),
              current.get("source_key"), current.get("target_url"),
-             store._json(_as_steps(current.get("dynamic_param_config"))), effect),
+             store._json(_as_param_config(current.get("dynamic_param_config"))
+                         if param_config is None else param_config), effect),
         )
     store.audit(event_type="recording.copy_on_write", actor=actor, tenant_id=tenant_id,
                 payload={"recording_id": new_id, "parent_recording_id": recording_id,

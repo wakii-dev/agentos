@@ -17,19 +17,20 @@ The analysis expresses "the same download for each of N items" with ``iterate`` 
     {"iterate": {"key": "account_code", "label": "Chi nhánh",
                  "values": [{"label": "Chi nhánh A", "value": "A-01"}, …]}}
 
-N sources replaying one recording fold into ONE map, by DATA only (never name similarity):
-the recording the person bound them to (``bound_recording_id``, accepted from a
-``_bound_recording_fold`` proposal — always), and for a grounded model analysis
-(:func:`fold_iterate_groups` ``plain``) one ``recording_group``, one address with the same
-declared param keys (values differ), or one item-numbered name template; an unstamped
-analysis (the ``device_recon`` lane double) keeps the legacy N device steps
-(``_device_source.order_for_fan_in``; debt ledgered in the stage handoff).
+N sources replaying one recording fold into ONE map, by DATA only — never the shape of
+their names (review CMP-3): the recording the person bound them to
+(``bound_recording_id``, accepted from a ``_bound_recording_fold`` proposal — always); the
+same iterated field on the same WRITTEN address; and for a grounded model analysis
+(:func:`fold_iterate_groups` ``plain``) one ``recording_group``, or one written address with
+the same declared param keys (values differ). Sources that only LOOK alike (an item-numbered
+name, no address) stay separate steps: once the person records them, binding them to one
+recording raises the ``map_fold`` proposal card. An unstamped analysis (the ``device_recon``
+lane double) keeps the legacy N device steps (``_device_source.order_for_fan_in``).
 
 Pure + deterministic, no I/O. Nothing here is specific to any business process.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -124,27 +125,6 @@ def iterate_of(ds: Any) -> dict[str, Any] | None:
     return out
 
 
-def _name_tokens(name: Any) -> list[str]:
-    return [t for t in re.split(r"[\s_\-]+", _text(name, 200)) if t]
-
-
-def _varying_token(names: list[str]) -> tuple[list[str], str] | None:
-    """``(the token that differs per item, the word before it)`` when the names are one
-    template differing in exactly ONE word position (``users_tenant_1`` / ``…_2``)."""
-    toks = [_name_tokens(n) for n in names]
-    if len(toks) < 2 or len({len(t) for t in toks}) != 1:
-        return None
-    diff = [i for i in range(len(toks[0])) if len({t[i].casefold() for t in toks}) > 1]
-    if len(diff) != 1:
-        return None
-    at = diff[0]
-    return [t[at] for t in toks], (toks[0][at - 1] if at else "")
-
-
-def _is_ordinal(token: str) -> bool:
-    return token.isdigit() or (len(token) == 1 and token.isalpha())
-
-
 def site_of(raw: Any) -> str:
     """The declared address of a source, normalised structurally (scheme + host lower-case,
     default port and trailing ``/`` dropped, fragment ignored) — ``""`` when it is not an
@@ -173,18 +153,11 @@ def _declared_keys(ds: dict[str, Any]) -> str:
 
 def _plain_group_key(ds: dict[str, Any]) -> str:
     """The recording a plain (no ``iterate``, no group) device source replays, by
-    STRUCTURAL equality of what it declares: the same address AND the same declared
-    run-param and fixed-param keys (only the values may differ); else — for an
-    item-numbered name (``… 1`` / ``… A``) — the name template. Never name similarity."""
+    STRUCTURAL equality of what it declares: the same written address AND the same
+    declared run-param and fixed-param keys (only the values may differ). No address ⇒ no
+    evidence (``""``) — never the shape of the name."""
     url = site_of(ds.get("target_url") or ds.get("url"))
-    if url:
-        return f"u:{url}|{_declared_keys(ds)}"
-    toks = _name_tokens(ds.get("name"))
-    if toks and _is_ordinal(toks[-1]):
-        keys = sorted(_key((p or {}).get("key")) for p in ds.get("params") or []
-                      if isinstance(p, dict))
-        return "t:" + " ".join(t.casefold() for t in toks[:-1]) + "|" + ",".join(keys)
-    return ""
+    return f"u:{url}|{_declared_keys(ds)}" if url else ""
 
 
 def rows_from_fixed(names: list[str], fixed: list[dict[str, str]]) -> dict[str, Any] | None:
@@ -203,9 +176,10 @@ def rows_from_fixed(names: list[str], fixed: list[dict[str, str]]) -> dict[str, 
 
 def _plain_iterate(members: list[dict[str, Any]]) -> dict[str, Any]:
     """The ``iterate`` of N per-item sources replaying one recording: the fixed fields
-    whose values differ per item (:func:`rows_from_fixed`), else the ONE word their names
-    differ by (the per-item run parameter, else the word naming the item, is the key).
-    Nothing that tells the items apart ⇒ an empty list the person fills (never N copies)."""
+    whose values differ per item (:func:`rows_from_fixed`). Nothing in the DATA that tells
+    the items apart ⇒ the one shared run parameter (else ``item``) is the key and the list
+    is empty — the person fills it (``_compose_sources._items_question``); item values are
+    never read out of the names (review CMP-3)."""
     names = [_text(m.get("name"), 120) for m in members]
     fixed = [fixed_params_of(m.get("fixed_params")) for m in members]
     from_fixed = rows_from_fixed(names, fixed)
@@ -215,12 +189,9 @@ def _plain_iterate(members: list[dict[str, Any]]) -> dict[str, Any]:
     shared = params[0] if params and all(
         sorted(_key(p.get("key")) for p in ps) == sorted(_key(p.get("key")) for p in params[0])
         for ps in params) else []
-    vary = _varying_token(names)
-    word = vary[1] if vary and vary[1][:1].isalpha() else ""
-    key = (_key(shared[0].get("key")) if len(shared) == 1 else "") or _key(word) or "item"
-    label = (_text(shared[0].get("label"), 120) if len(shared) == 1 else "") or word or key
-    values = [{"label": n, "value": v} for n, v in zip(names, vary[0])] if vary else []
-    return {"key": key, "label": label, "values": values}
+    key = (_key(shared[0].get("key")) if len(shared) == 1 else "") or "item"
+    label = (_text(shared[0].get("label"), 120) if len(shared) == 1 else "") or key
+    return {"key": key, "label": label, "values": []}
 
 
 def _group_of(ds: dict[str, Any], plain: bool) -> str:
@@ -236,9 +207,10 @@ def _group_of(ds: dict[str, Any], plain: bool) -> str:
     if group:
         return f"g:{group}"
     if isinstance(it, dict) and it.get("key"):
-        # No group named, but the SAME form field iterated on the same address is the
-        # same download: one map, not one map per source.
-        return f"\x00iterate:{_key(it.get('key'))}|{_text(ds.get('target_url'), 500)}"
+        # No group named, but the SAME form field iterated on the same WRITTEN address is
+        # the same download: one map. No address ⇒ no evidence they are one (CMP-3).
+        site = site_of(ds.get("target_url") or ds.get("url"))
+        return f"\x00iterate:{_key(it.get('key'))}|{site}" if site else ""
     if not isinstance(it, dict) and plain:
         return _plain_group_key(ds)
     return ""
@@ -257,8 +229,8 @@ def fold_iterate_groups(sources: list[Any], *, plain: bool = False) -> list[Any]
     * Members the person bound to one recording (``bound_recording_id``) always fold — the
       binding is the evidence; the rows are what differs between their fixed params.
     * ``plain`` (a grounded model analysis): N plain device sources of one recording (one
-      group, one address with the same declared keys, or one item-numbered name template)
-      fold too — :func:`_plain_iterate` reads the items from what differs between them.
+      group, or one written address with the same declared keys) fold too —
+      :func:`_plain_iterate` reads the items from what differs in their fixed values.
       Without it a plain group keeps the legacy N-step shape (``device_recon`` lane double)."""
     groups: dict[str, list[int]] = {}
     names = [_text(ds.get("name")) if isinstance(ds, dict) else "" for ds in sources]
@@ -314,7 +286,13 @@ def _checked(param: dict[str, Any]) -> dict[str, Any] | None:
     return param
 
 
-def _proposal(raw: Any, period: dict[str, str] | None = None) -> dict[str, Any] | None:
+def _side(raw: dict[str, Any]) -> str:
+    """``start`` / ``end`` of a date param: its ``range`` marker, else a documented key."""
+    return str(raw.get("range") or "").strip().lower() or _RANGE_KEYS.get(_key(raw.get("key")), "")
+
+
+def _proposal(raw: Any, period: dict[str, str] | None = None,
+              single_date: bool = True, side: str = "") -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
     key = _key(raw.get("key"))
@@ -325,14 +303,17 @@ def _proposal(raw: Any, period: dict[str, str] | None = None) -> dict[str, Any] 
         "key": key, "label": _text(raw.get("label"), 120) or key, "type": ptype,
         "format": _text(raw.get("format"), 32) or None, "enum_values": None,
         "required": True, "mode": "runtime", "default": None, "min": None, "max": None}
-    side = str(raw.get("range") or "").strip().lower() or _RANGE_KEYS.get(key, "")
+    side = side or _side(raw)
     if ptype in ("date", "datetime"):
         # The run period the person named ("tháng trước", "hôm qua", …) wins; a range
-        # end without one keeps the Q2 default (last month). A single date with a named
-        # period is the period's start (a month / day picker).
+        # end without one keeps the Q2 default (last month). The ONLY date of a step with
+        # a named period is the period's start (a month / day picker); an unmarked PAIR is
+        # a from–to range in its declared order (``param_proposals``); three or more
+        # unmarked dates get no default — never "every date = the start" (a silent wrong
+        # "Đến ngày").
         bounds = ({"start": period["start"], "end": period["end"]} if period
                   else _RANGE_DEFAULTS)
-        token = bounds.get(side) or (period["start"] if period else None)
+        token = bounds.get(side) or (period["start"] if period and single_date else None)
         if token:
             param.update(mode="relative", default={"relative": token})
     return _checked(param) or _checked({**param, "format": None})
@@ -381,8 +362,15 @@ def param_proposals(ds: Any, iterate: dict[str, Any] | None = None,
             if param and extra not in keys:
                 out.append(param)
                 keys.add(extra)
-    for raw in (ds.get("params") if isinstance(ds, dict) else None) or []:
-        param = _proposal(raw, period)
+    raws = [r for r in (ds.get("params") if isinstance(ds, dict) else None) or []
+            if isinstance(r, dict)]
+    dates = [r for r in raws if str(r.get("type") or "").strip().lower() in ("date", "datetime")]
+    single = len(dates) <= 1 or all(_side(r) for r in dates)
+    # An unmarked pair of dates is a from–to range in the order the step declares it.
+    pair = {id(r): s for r, s in zip(dates, ("start", "end"))} \
+        if len(dates) == 2 and not any(_side(r) for r in dates) else {}
+    for raw in raws:
+        param = _proposal(raw, period, single, pair.get(id(raw), ""))
         if param and param["key"] not in keys:
             out.append(param)
             keys.add(param["key"])

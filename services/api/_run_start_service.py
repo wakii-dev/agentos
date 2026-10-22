@@ -222,17 +222,24 @@ def assert_input_date_ranges(inputs: dict | None, workflow_id: str) -> None:
 
 
 def assert_recording_params(store: Any, definition: dict, inputs: dict | None,
-                            tenant_id: str) -> None:
+                            tenant_id: str, *, workflow_id: str) -> dict:
     """R-5: typed recording parameters are checked HERE, before any run row, by the one
     validator (``run_param_check``) ⇒ 422 ``CodedError`` (``param_invalid`` /
-    ``param_missing``, ``loc = ["body", "inputs", key]``)."""
+    ``param_missing``, ``loc = ["body", "inputs", key]``). Returns the run's parameter
+    clock (MAP-1: now, in the workflow's schedule zone) — the SAME instant the check
+    used; :func:`build_run_inputs` freezes it into the run."""
     from fastapi import HTTPException
 
     from ..runtime.recording_params import ParamInvalid
-    from ..runtime.run_param_check import check_run_params, recording_steps_loader
+    from ..runtime.run_param_check import ScheduleZoneError, run_start_clock
 
     try:
-        check_run_params(definition, inputs, recording_steps_loader(store, tenant_id))
+        return run_start_clock(store, definition, inputs, tenant_id=tenant_id,
+                               workflow_id=workflow_id)
+    except ScheduleZoneError as exc:
+        raise HTTPException(422, [{"loc": ["body", "workflow_id"], "msg": str(exc),
+                                   "type": "param_invalid", "key": None,
+                                   "reason": "relative"}]) from exc
     except ParamInvalid as exc:
         raise HTTPException(422, [exc.field_error()]) from exc
 
@@ -439,6 +446,7 @@ def build_run_inputs(
     worker_map: dict[str, str],
     *,
     execution_options: dict[str, bool],
+    param_clock: dict | None = None,
 ) -> tuple[dict, dict]:
     """Return ``(run_inputs, record_inputs)``.
 
@@ -456,8 +464,17 @@ def build_run_inputs(
     ``_execution_options`` is reserved server-owned state: callers cannot smuggle
     it through ``inputs``. The already validated option model is copied into both
     snapshots so persistence, Temporal retries and in-process execution observe
-    the same decision."""
+    the same decision.
+
+    ``_param_clock`` (MAP-1) is server-owned too: any client value is dropped and
+    the run-start clock (:func:`assert_recording_params`) is frozen into BOTH, so a
+    retry or a re-run of this shift resolves "last month" exactly as it first did."""
+    from ..runtime.run_param_check import PARAM_CLOCK_KEY
+
     run_inputs = dict(inputs)
+    run_inputs.pop(PARAM_CLOCK_KEY, None)
+    if param_clock:
+        run_inputs[PARAM_CLOCK_KEY] = dict(param_clock)
     run_inputs["chain"] = tenant_id
     run_inputs["_execution_options"] = dict(execution_options)
     record_inputs = dict(run_inputs)

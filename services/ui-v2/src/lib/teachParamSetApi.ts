@@ -35,6 +35,8 @@ export interface WorkflowParamSet {
   login_policy: LoginPolicy;
   rows: WorkflowParamSetRow[];
   status: "active" | "archived";
+  /** Tham số `iterate` của bản ghi thân bước lặp = cột có kiểu của bảng (review UI-3). */
+  iterate_params?: RecordingParam[];
 }
 
 export const teachParamSetApi = {

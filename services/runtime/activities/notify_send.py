@@ -9,31 +9,48 @@ anyone but the run owner is an L3 external write) and **Observability**
 Rules, in the order they are applied
 ------------------------------------
 1. **A trial never sends** (R-6): ``initiator == 'trial'`` → a ``dry_run`` receipt.
-2. **Idempotent per (run, step)** (R-15): a ``notify_sends`` row is claimed before the
-   FPT Chat call. ``sent`` → nothing is sent again; ``sending`` (a worker died
-   mid-call) → nothing is sent again either (at-most-once beats a duplicate);
-   ``failed`` / ``skipped`` → a retry may send.
-3. **Recipients are data** (``notify_recipients``): the run owner — the person who
-   started the run, or the workflow owner for a scheduled run — plus the active
+2. **Idempotent per (run, step)** (R-15): a ``notify_sends`` row is claimed right
+   before the FPT Chat call. ``sent`` → nothing is sent again; ``sending`` (the call
+   was in flight when the worker died, or it timed out — delivery unknown) → nothing
+   is sent again either (at-most-once beats a duplicate); ``failed`` / ``skipped`` →
+   a retry may send.
+3. **Everything that can fail before the send runs BEFORE the claim** (review NE-1):
+   recipients, policy, the approval proof and the message text (a frame read from
+   object storage) are prepared first, retried in-activity with a bounded, jittered
+   exponential backoff (``PREPARE_ATTEMPTS``), then the step fails LOUD
+   (``NOTIFY_RETRY_EXHAUSTED``) — so a transient fault can never leave a ``sending``
+   row behind that a retry would read as "already sent".
+4. **Only a definite refusal is retried** (review NE-4): an HTTP error answer, an open
+   circuit or the rate limit → ``failed`` (the retry may send); a timeout or a broken
+   connection after the request went out → ``ambiguous`` (the row stays ``sending``,
+   audited, never re-sent).
+5. **Recipients are data** (``notify_recipients``): the run owner
+   (``services.runtime.run_owner`` — the person who started the run, or the workflow
+   owner for a scheduled run; the same rule the run access gate uses) plus the active
    ``extra`` rows of this step. The owner's address comes from the ``owner`` row the
-   Portal stored from their Keycloak claim, else from Keycloak by username.
-4. **Extras must pass the tenant's recipient policy** (``notify_recipient_policy`` —
+   Portal stored from their Keycloak claim, else from Keycloak by username (looked up
+   with no database transaction open — review NE-9).
+6. **Extras must pass the tenant's recipient policy** (``notify_recipient_policy`` —
    allowed domains as tenant data; defence in depth behind the compose / store doors):
    an extra outside it is never sent to, the refusal audited with a count (no address).
-5. **Extras need an enforced approval upstream** (L3 external write, MCP R-5): the
+7. **Extras need an enforced approval upstream** (L3 external write, MCP R-5): the
    pinned definition must have an ``approval`` step with a guard that is an ancestor
    of this step; otherwise the extras are NOT sent to (owner only) and the refusal is
    audited — fail-closed for the write, the owner is still told.
-6. **Content** = the deterministic run summary + the Portal link
-   (``run_summary.summary_text``). Never a data file.
-7. FPT Chat switched off for the tenant → ``skipped`` (config decision, audited), checked
+8. **Content** = the deterministic run numbers + the Portal link
+   (``run_summary.summary_text``). Never a data file. The step runs INSIDE the run, so
+   the end-of-run summary (and its verified narrative) does not exist yet: the message
+   carries the deterministic numbers only (review NE-5, autonomous decision — the
+   narrative stays on the run page / chat card).
+9. FPT Chat switched off for the tenant → ``skipped`` (config decision, audited), checked
    before the recipients so a local stack without the bot still runs.
-8. Nobody to send to → the step fails (``NOTIFY_NO_RECIPIENT``), never a silent skip.
+10. Nobody to send to → the step fails (``NOTIFY_NO_RECIPIENT``), never a silent skip.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import Any
+from typing import Any, Callable
 
 from . import register
 
@@ -42,8 +59,14 @@ logger = logging.getLogger("agentos.runtime.activities.notify_send")
 ACTIVITY = "notify_send"
 OUTPUT = "notify_receipt"
 CHANNEL_DEFAULT = "fptchat"
-#: Initiators that are not a person: the run owner is then the workflow owner.
-NON_PERSON_INITIATORS = frozenset({"", "scheduler", "system"})
+#: Pre-send preparation attempts (rule 3) and the first backoff; each next wait doubles,
+#: plus the repo's jitter (``store_boot.jittered_delay``).
+PREPARE_ATTEMPTS = 3
+PREPARE_BASE_DELAY_S = 0.5
+#: Faults no retry can fix (bad config / data): raised at once.
+_PERMANENT_ERRORS: tuple[type[BaseException], ...] = (ValueError, PermissionError)
+#: ``send_text`` outcome → the step status (anything else is a definite refusal).
+_STATUS_BY_OUTCOME = {"sent": "sent", "disabled": "skipped", "ambiguous": "ambiguous"}
 
 
 def _config(ctx: dict, step_config: dict | None) -> dict:
@@ -55,14 +78,30 @@ def _receipt(status: str, **extra: Any) -> dict[str, Any]:
     return {OUTPUT: {"status": status, **extra}}
 
 
+async def _with_retry(what: str, fn: Callable[[], Any], *, run_id: str, step_id: str) -> Any:
+    """``fn()`` with a bounded, jittered exponential backoff; a permanent error is
+    raised at once, the last transient one as ``NOTIFY_RETRY_EXHAUSTED`` (fail loud —
+    the Temporal retry policy then applies)."""
+    from services.runtime.store_boot import jittered_delay
+
+    for attempt in range(1, PREPARE_ATTEMPTS + 1):
+        try:
+            return fn()
+        except _PERMANENT_ERRORS:
+            raise
+        except Exception as exc:  # noqa: BLE001 — transient infra fault: retried, then raised
+            if attempt == PREPARE_ATTEMPTS:
+                raise RuntimeError(f"NOTIFY_RETRY_EXHAUSTED: {what} for step {step_id!r} of "
+                                   f"run {run_id!r} ({type(exc).__name__})") from exc
+            delay = jittered_delay(PREPARE_BASE_DELAY_S * 2 ** (attempt - 1))
+            logger.warning("notify_send: %s failed (attempt %d/%d, run=%s step=%s): %s; "
+                           "retrying in %.2fs", what, attempt, PREPARE_ATTEMPTS, run_id,
+                           step_id, type(exc).__name__, delay)
+            await asyncio.sleep(delay)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 # ── recipients ───────────────────────────────────────────────────────────────
-
-def _owner_username(run: dict, workflow: dict) -> str:
-    initiator = str(run.get("initiator") or "").strip()
-    if initiator not in NON_PERSON_INITIATORS and initiator != "trial":
-        return initiator
-    return str(workflow.get("owner_sub") or workflow.get("created_by") or "").strip()
-
 
 def _keycloak_email(username: str) -> str | None:
     """The address Keycloak holds for ``username`` (exact, enabled) — the same lookup
@@ -81,7 +120,9 @@ def _keycloak_email(username: str) -> str | None:
 
 def resolve_recipients(cur: Any, *, tenant_id: str, workflow_id: str, step_id: str,
                        owner_username: str) -> tuple[str | None, list[str]]:
-    """``(owner_email, extra_emails)`` for one notify step (both lower-cased)."""
+    """``(owner_email, extra_emails)`` from the step's ``notify_recipients`` rows (both
+    lower-cased). ``owner_email`` is ``None`` when no stored owner row names
+    ``owner_username`` — the caller then asks Keycloak, OUTSIDE this transaction."""
     cur.execute(
         "SELECT email, role, added_by FROM notify_recipients WHERE tenant_id=%s "
         "AND workflow_id=%s AND step_id=%s AND status='active' ORDER BY id",
@@ -89,10 +130,8 @@ def resolve_recipients(cur: Any, *, tenant_id: str, workflow_id: str, step_id: s
     rows = [dict(r) for r in cur.fetchall()]
     owner = next((r["email"].lower() for r in rows
                   if r["role"] == "owner" and r.get("added_by") == owner_username), None)
-    if owner is None and owner_username:
-        owner = _keycloak_email(owner_username)
     extras = [r["email"].lower() for r in rows if r["role"] == "extra"]
-    return owner, [e for e in dict.fromkeys(extras) if e != owner]
+    return owner, list(dict.fromkeys(extras))
 
 
 def extras_approved(definition: dict | None, step_id: str) -> bool:
@@ -125,25 +164,89 @@ def _policy_extras(store: Any, *, tenant_id: str, run_id: str, step_id: str,
     return allowed
 
 
+def _prepare(store: Any, run: dict, *, run_id: str, step_id: str) -> dict[str, Any]:
+    """Everything the send needs, computed before the claim (rule 3) → the plan:
+    ``{"disabled": True}`` · ``{"emails": [], ...}`` (nobody to address) ·
+    ``{"emails": [...], "extras_count": n, "text": str}``. Raises on any fault."""
+    from services.notifications.service import channel_enabled
+    from services.runtime import run_summary
+    from services.runtime.run_owner import run_owner
+    from services.runtime.workflow_versions.runtime_load import definition_for_activity
+
+    tenant_id = str(run.get("tenant_id") or "")
+    workflow_id = str(run.get("workflow_id") or "")
+    if not channel_enabled(tenant_id):
+        return {"disabled": True}
+    with store._conn() as c:
+        cur = c.cursor()
+        cur.execute("SELECT name, owner_sub, created_by FROM workflows WHERE id=%s",
+                    (workflow_id,))
+        wf_row = cur.fetchone()
+        workflow = dict(wf_row) if wf_row else {}
+        owner_username = run_owner(run, workflow)
+        owner, extras = resolve_recipients(
+            cur, tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id,
+            owner_username=owner_username)
+    if owner is None and owner_username:
+        owner = _keycloak_email(owner_username)  # no transaction open (NE-9)
+    extras = [e for e in extras if e != owner]
+    if extras:
+        extras = _policy_extras(store, tenant_id=tenant_id, run_id=run_id, step_id=step_id,
+                                owner=owner, extras=extras)
+    definition = None
+    if extras:
+        definition = definition_for_activity(store, workflow_id, run_id=run_id)[0]
+        if not extras_approved(definition, step_id):
+            store.audit(event_type="notify.send.extras_blocked", run_id=run_id,
+                        tenant_id=tenant_id,
+                        payload={"step_id": step_id, "extras_count": len(extras),
+                                 "reason": "no_enforced_approval_upstream"})
+            extras = []
+    emails = ([owner] if owner else []) + extras
+    if not emails:
+        return {"emails": []}
+    summary = run_summary.load(run_id, store=store)
+    if summary is None:
+        if definition is None:
+            definition = definition_for_activity(store, workflow_id, run_id=run_id)[0]
+        summary = {"numbers": run_summary.compute_numbers(store.list_steps(run_id),
+                                                          definition)}
+    text = run_summary.summary_text(
+        summary, workflow_name=str(workflow.get("name") or workflow_id), run_id=run_id,
+        link=run_summary.portal_run_link(run_id, tenant_id))
+    return {"emails": emails, "extras_count": len(extras), "text": text}
+
+
 # ── idempotency ledger (notify_sends) ────────────────────────────────────────
 
-def _claim(cur: Any, *, run_id: str, step_id: str, tenant_id: str, channel: str) -> str | None:
-    """Claim ``(run_id, step_id)``. Returns the PREVIOUS status when a row already
-    existed (and bumps ``attempts``), else ``None`` (this call owns the first send)."""
-    cur.execute(
-        "INSERT INTO notify_sends (run_id, step_id, tenant_id, channel) "
-        "VALUES (%s,%s,%s,%s) ON CONFLICT (run_id, step_id) DO NOTHING RETURNING run_id",
-        (run_id, step_id, tenant_id, channel))
-    if cur.fetchone() is not None:
-        return None
-    cur.execute("SELECT status FROM notify_sends WHERE run_id=%s AND step_id=%s FOR UPDATE",
-                (run_id, step_id))
-    previous = str(dict(cur.fetchone())["status"])
-    if previous in ("failed", "skipped"):
-        cur.execute("UPDATE notify_sends SET status='sending', attempts=attempts+1, "
-                    "error=NULL, updated_at=NOW() WHERE run_id=%s AND step_id=%s",
-                    (run_id, step_id))
-    return previous
+def _ledger_status(store: Any, *, run_id: str, step_id: str) -> str | None:
+    with store._conn() as c:
+        row = store._fetchone(c, "SELECT status FROM notify_sends WHERE run_id=%s "
+                                 "AND step_id=%s", (run_id, step_id))
+    return str(dict(row)["status"]) if row else None
+
+
+def _claim(store: Any, *, run_id: str, step_id: str, tenant_id: str,
+           channel: str) -> str | None:
+    """Claim ``(run_id, step_id)`` (own transaction, committed before the send).
+    Returns the PREVIOUS status when a row already existed (and bumps ``attempts`` of a
+    ``failed``/``skipped`` row back to ``sending``), else ``None`` (first send)."""
+    with store._conn() as c:
+        cur = c.cursor()
+        cur.execute(
+            "INSERT INTO notify_sends (run_id, step_id, tenant_id, channel) "
+            "VALUES (%s,%s,%s,%s) ON CONFLICT (run_id, step_id) DO NOTHING RETURNING run_id",
+            (run_id, step_id, tenant_id, channel))
+        if cur.fetchone() is not None:
+            return None
+        cur.execute("SELECT status FROM notify_sends WHERE run_id=%s AND step_id=%s "
+                    "FOR UPDATE", (run_id, step_id))
+        previous = str(dict(cur.fetchone())["status"])
+        if previous in ("failed", "skipped"):
+            cur.execute("UPDATE notify_sends SET status='sending', attempts=attempts+1, "
+                        "error=NULL, updated_at=NOW() WHERE run_id=%s AND step_id=%s",
+                        (run_id, step_id))
+        return previous
 
 
 def _settle(store: Any, *, run_id: str, step_id: str, status: str, count: int,
@@ -155,13 +258,22 @@ def _settle(store: Any, *, run_id: str, step_id: str, status: str, count: int,
                     (status, count, message_id, error, run_id, step_id))
 
 
+def _duplicate(store: Any, *, run_id: str, step_id: str, tenant_id: str, channel: str,
+               previous: str) -> dict[str, Any]:
+    from services.notifications.service import count_send
+
+    count_send(channel, "duplicate")
+    store.audit(event_type="notify.send.duplicate", run_id=run_id, tenant_id=tenant_id,
+                payload={"step_id": step_id, "previous": previous})
+    return _receipt("already_sent" if previous == "sent" else "ambiguous", channel=channel)
+
+
 # ── the activity ─────────────────────────────────────────────────────────────
 
 @register(ACTIVITY)
 async def notify_send(ctx: dict, *, _step_config: dict | None = None, **_: Any) -> dict:
     """Send the run summary of this run to the step's recipients, once."""
-    from services.notifications.service import send_text
-    from services.runtime import run_summary
+    from services.notifications.service import count_send, send_text
 
     run_id = str(ctx.get("run_id") or "")
     step_id = str(ctx.get("task_id") or ACTIVITY)
@@ -176,80 +288,53 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **_: Any) 
     if store is None:
         from services.runtime.store import Store
         store = Store()
-    run = store.get_run(run_id) if run_id else None
+    keys = {"run_id": run_id, "step_id": step_id}
+    run = await _with_retry("run lookup", lambda: store.get_run(run_id) if run_id else None,
+                            **keys)
     if not run:
         raise ValueError(f"NOTIFY_RUN_NOT_FOUND: no run {run_id!r} for step {step_id!r}")
     tenant_id = str(run.get("tenant_id") or "")
-    workflow_id = str(run.get("workflow_id") or "")
+    ledger = {**keys, "tenant_id": tenant_id, "channel": channel}
 
-    with store._conn() as c:
-        cur = c.cursor()
-        previous = _claim(cur, run_id=run_id, step_id=step_id, tenant_id=tenant_id,
-                          channel=channel)
-        cur.execute("SELECT name, owner_sub, created_by FROM workflows WHERE id=%s",
-                    (workflow_id,))
-        wf_row = cur.fetchone()
-        workflow = dict(wf_row) if wf_row else {}
-        owner, extras = resolve_recipients(
-            cur, tenant_id=tenant_id, workflow_id=workflow_id, step_id=step_id,
-            owner_username=_owner_username(run, workflow))
+    previous = await _with_retry("ledger read", lambda: _ledger_status(store, **keys), **keys)
     if previous in ("sent", "sending"):
-        from services.notifications.service import count_send as _count_send
-        _count_send(channel, "duplicate")
-        store.audit(event_type="notify.send.duplicate", run_id=run_id, tenant_id=tenant_id,
-                    payload={"step_id": step_id, "previous": previous})
-        return _receipt("already_sent" if previous == "sent" else "ambiguous",
-                        channel=channel)
+        return _duplicate(store, **ledger, previous=previous)
+    plan = await _with_retry("prepare", lambda: _prepare(store, run, **keys), **keys)
+    previous = await _with_retry("claim", lambda: _claim(store, **ledger), **keys)
+    if previous in ("sent", "sending"):  # another attempt claimed it meanwhile
+        return _duplicate(store, **ledger, previous=previous)
 
-    from services.notifications.service import channel_enabled, count_send
-
-    if not channel_enabled(tenant_id):
+    if plan.get("disabled"):
         # A config decision (the tenant/env has FPT Chat off), not a failure: the step
         # succeeds as ``skipped``, visible in the receipt, the metric and the audit.
         count_send(channel, "disabled")
-        _settle(store, run_id=run_id, step_id=step_id, status="skipped", count=0,
-                message_id=None, error="channel_disabled")
+        await _with_retry("settle", lambda: _settle(
+            store, **keys, status="skipped", count=0, message_id=None,
+            error="channel_disabled"), **keys)
         store.audit(event_type="notify.send.skipped", run_id=run_id, tenant_id=tenant_id,
                     payload={"step_id": step_id, "channel": channel, "outcome": "disabled"})
         return _receipt("skipped", channel=channel, recipients_count=0, message_id=None)
-
-    from services.runtime.workflow_versions.runtime_load import definition_for_activity
-
-    if extras:
-        extras = _policy_extras(store, tenant_id=tenant_id, run_id=run_id, step_id=step_id,
-                                owner=owner, extras=extras)
-    if extras:
-        definition, _src = definition_for_activity(store, workflow_id, run_id=run_id)
-        if not extras_approved(definition, step_id):
-            store.audit(event_type="notify.send.extras_blocked", run_id=run_id,
-                        tenant_id=tenant_id,
-                        payload={"step_id": step_id, "extras_count": len(extras),
-                                 "reason": "no_enforced_approval_upstream"})
-            extras = []
-    emails = ([owner] if owner else []) + extras
+    emails = plan["emails"]
     if not emails:
-        _settle(store, run_id=run_id, step_id=step_id, status="failed", count=0,
-                message_id=None, error="no_recipient")
+        await _with_retry("settle", lambda: _settle(
+            store, **keys, status="failed", count=0, message_id=None,
+            error="no_recipient"), **keys)
         store.audit(event_type="notify.send.failed", run_id=run_id, tenant_id=tenant_id,
                     payload={"step_id": step_id, "channel": channel, "outcome": "no_recipient"})
         raise ValueError(f"NOTIFY_NO_RECIPIENT: step {step_id!r} of run {run_id!r} has no "
                          f"recipient (owner address unknown, no extra recipient)")
 
-    summary = run_summary.load(run_id, store=store) or {
-        "numbers": run_summary.compute_numbers(
-            store.list_steps(run_id),
-            definition_for_activity(store, workflow_id, run_id=run_id)[0])}
-    text = run_summary.summary_text(
-        summary, workflow_name=str(workflow.get("name") or workflow_id), run_id=run_id,
-        link=run_summary.portal_run_link(run_id, tenant_id))
-    result = send_text(emails, text, tenant_id=tenant_id, channel=channel,
+    result = send_text(emails, plan["text"], tenant_id=tenant_id, channel=channel,
                        trace_id=f"{run_id}:{step_id}")
-    status = {"sent": "sent", "disabled": "skipped"}.get(result.outcome, "failed")
-    _settle(store, run_id=run_id, step_id=step_id, status=status, count=len(emails),
-            message_id=result.message_id, error=None if status == "sent" else result.error)
+    status = _STATUS_BY_OUTCOME.get(result.outcome, "failed")
+    # ``ambiguous`` keeps the row ``sending``: delivery unknown ⇒ never re-sent (rule 4).
+    await _with_retry("settle", lambda: _settle(
+        store, **keys, status="sending" if status == "ambiguous" else status,
+        count=len(emails), message_id=result.message_id,
+        error=None if status == "sent" else (result.error or result.outcome)), **keys)
     store.audit(event_type=f"notify.send.{status}", run_id=run_id, tenant_id=tenant_id,
                 payload={"step_id": step_id, "channel": channel, "outcome": result.outcome,
-                         "recipients_count": len(emails), "extras_count": len(extras),
+                         "recipients_count": len(emails), "extras_count": plan["extras_count"],
                          "trace_id": result.trace_id})
     if status == "failed":
         # Retryable: the row is ``failed``, so the Temporal retry may send.
@@ -258,4 +343,5 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **_: Any) 
                     message_id=result.message_id)
 
 
-__all__ = ["ACTIVITY", "OUTPUT", "extras_approved", "notify_send", "resolve_recipients"]
+__all__ = ["ACTIVITY", "OUTPUT", "PREPARE_ATTEMPTS", "extras_approved", "notify_send",
+           "resolve_recipients"]

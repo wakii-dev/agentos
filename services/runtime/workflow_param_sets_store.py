@@ -157,56 +157,122 @@ def active_for_steps(store: Any, conn: Any, *, tenant_id: str, workflow_id: str,
     return {r["step_id"]: r for r in (_shape(x) for x in rows) if r}
 
 
+def lock_key(tenant_id: str, workflow_id: str, step_id: str) -> str:
+    """The advisory-lock key of one map step's list (writers of it are serialised)."""
+    return f"workflow_param_sets|{tenant_id}|{workflow_id}|{step_id}"
+
+
+def profile_scope(store: Any, conn: Any, *, tenant_id: str, workflow_id: str) -> str:
+    """The workflow LINEAGE an isolated profile is keyed on (review MAP-10, AD-PI-1):
+    every workflow activated from one teach session (``activated_by_session``) is one
+    lineage, so a re-activation keeps each row's sign-in; a workflow without a session
+    is its own lineage (``workflow_id``)."""
+    row = store._fetchone(conn, "SELECT activated_by_session FROM workflows WHERE id = %s "
+                                "AND tenant_id = %s", (workflow_id, tenant_id))
+    session = str((dict(row) if row else {}).get("activated_by_session") or "")
+    return f"teach-session:{session}" if session and "|" not in session else workflow_id
+
+
+def lineage_rows(store: Any, conn: Any, *, tenant_id: str, workflow_id: str,
+                 step_id: str) -> list[dict]:
+    """The rows of the newest ACTIVE list of ``step_id`` on ANOTHER workflow of the
+    same lineage (same teach session) — what a re-activation inherits row keys from."""
+    row = store._fetchone(
+        conn, "SELECT ps.rows FROM workflow_param_sets ps JOIN workflows w "
+              "ON w.id = ps.workflow_id AND w.tenant_id = ps.tenant_id "
+              "WHERE ps.tenant_id = %s AND ps.step_id = %s AND ps.status = 'active' "
+              "AND ps.workflow_id <> %s AND w.activated_by_session = ("
+              "SELECT activated_by_session FROM workflows WHERE id = %s AND tenant_id = %s) "
+              "ORDER BY ps.updated_at DESC, ps.param_set_id LIMIT 1",
+        (tenant_id, step_id, workflow_id, workflow_id, tenant_id))
+    return [r for r in (dict(row)["rows"] if row else None) or [] if isinstance(r, dict)]
+
+
+def adopt_row_keys(rows: list[dict], prior: list[dict]) -> list[dict]:
+    """``rows`` (no ``row_key``, e.g. a teach form draft) with the key of the prior row
+    they ARE: same values first, then same label; each prior key used once. A row
+    that matches nothing gets no key (minted on write)."""
+    import json
+
+    def ident(r: dict) -> str:
+        return json.dumps(r.get("values") or {}, sort_keys=True, default=str)
+
+    free = [p for p in prior if isinstance(p.get("row_key"), str) and p["row_key"]]
+    out = [dict(r) for r in rows]
+    for same in (ident, lambda r: r.get("label")):
+        for row in out:
+            if row.get("row_key"):
+                continue
+            hit = next((p for p in free if same(p) == same(row)), None)
+            if hit is not None:
+                row["row_key"] = hit["row_key"]
+                free.remove(hit)
+    return out
+
+
 def replace_rows(store: Any, *, tenant_id: str, workflow_id: str, step_id: str,
-                 rows: list[dict], login_policy: str, actor: str) -> dict:
+                 rows: list[dict], login_policy: str, actor: str, conn: Any = None,
+                 adopt_keys: frozenset[str] | set[str] = frozenset()) -> dict:
     """Archive the active list and store ``rows`` as the new one, in ONE
-    transaction (the old row is locked first). Returns ``{param_set, previous_id,
-    added, removed}`` — ``removed`` row keys are rows whose isolated profile the
-    machine should delete. Raises :class:`ParamSetInvalid` for a ``row_key`` that is
-    not in the current list, or repeated."""
+    transaction (the old row is locked first; ``conn`` = the caller's transaction).
+    Returns ``{param_set, previous_id, added, removed}`` — ``removed`` row keys are
+    rows whose isolated profile the machine should delete. Raises
+    :class:`ParamSetInvalid` for a ``row_key`` that is neither in the current list nor
+    in ``adopt_keys`` (keys inherited from the lineage, :func:`lineage_rows`), or
+    repeated."""
+    if conn is None:
+        with store._conn() as c:
+            return replace_rows(store, tenant_id=tenant_id, workflow_id=workflow_id,
+                                step_id=step_id, rows=rows, login_policy=login_policy,
+                                actor=actor, conn=c, adopt_keys=adopt_keys)
     if login_policy not in map_step.LOGIN_POLICIES:
         raise ParamSetInvalid([_error(["body", "login_policy"],
                                       f"login_policy {login_policy!r} không hợp lệ")])
     new_id = mint_param_set_id()
-    with store._conn() as c:
-        prev = _shape(store._fetchone(
-            c, f"SELECT {_COLUMNS} FROM workflow_param_sets WHERE tenant_id = %s "
-               "AND workflow_id = %s AND step_id = %s AND status = 'active' FOR UPDATE",
-            (tenant_id, workflow_id, step_id)))
-        prev_keys = {r.get("row_key") for r in (prev or {}).get("rows") or []}
-        stored: list[dict] = []
-        errors: list[dict] = []
-        seen: set[str] = set()
-        for i, row in enumerate(rows):
-            key = row.get("row_key")
-            if key and key not in prev_keys:
-                errors.append(_error(["body", "rows", i, "row_key"],
-                                     f"row_key {key!r} không thuộc danh sách hiện tại",
-                                     key="row_key", reason="unknown"))
-            elif key and key in seen:
-                errors.append(_error(["body", "rows", i, "row_key"],
-                                     f"row_key {key!r} lặp lại", key="row_key",
-                                     reason="duplicate"))
-            key = key or mint_row_key()
-            seen.add(key)
-            stored.append({"row_key": key, "label": row["label"],
-                           "values": dict(row.get("values") or {})})
-        if errors:
-            raise ParamSetInvalid(errors)
-        if prev:
-            store._exec(
-                c, "UPDATE workflow_param_sets SET status = 'archived', updated_by = %s, "
-                   "updated_at = NOW() WHERE param_set_id = %s AND tenant_id = %s",
-                (actor, prev["param_set_id"], tenant_id))
+    c = conn
+    # Serialise writers of one list (review MAP-9): two first PUTs would both see
+    # no active row and the second INSERT would hit the partial unique index (500).
+    # Held to the end of this transaction; the second writer then archives the first.
+    store._exec(c, "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (lock_key(tenant_id, workflow_id, step_id),))
+    prev = _shape(store._fetchone(
+        c, f"SELECT {_COLUMNS} FROM workflow_param_sets WHERE tenant_id = %s "
+           "AND workflow_id = %s AND step_id = %s AND status = 'active' FOR UPDATE",
+        (tenant_id, workflow_id, step_id)))
+    prev_keys = {r.get("row_key") for r in (prev or {}).get("rows") or []}
+    stored: list[dict] = []
+    errors: list[dict] = []
+    seen: set[str] = set()
+    for i, row in enumerate(rows):
+        key = row.get("row_key")
+        if key and key not in prev_keys and key not in adopt_keys:
+            errors.append(_error(["body", "rows", i, "row_key"],
+                                 f"row_key {key!r} không thuộc danh sách hiện tại",
+                                 key="row_key", reason="unknown"))
+        elif key and key in seen:
+            errors.append(_error(["body", "rows", i, "row_key"],
+                                 f"row_key {key!r} lặp lại", key="row_key",
+                                 reason="duplicate"))
+        key = key or mint_row_key()
+        seen.add(key)
+        stored.append({"row_key": key, "label": row["label"],
+                       "values": dict(row.get("values") or {})})
+    if errors:
+        raise ParamSetInvalid(errors)
+    if prev:
         store._exec(
-            c, "INSERT INTO workflow_param_sets (param_set_id, tenant_id, workflow_id, "
-               "step_id, rows, login_policy, status, created_by, updated_by) "
-               "VALUES (%s, %s, %s, %s, %s, %s, 'active', %s, %s)",
-            (new_id, tenant_id, workflow_id, step_id, store._json(stored), login_policy,
-             actor, actor))
-        param_set = _shape(store._fetchone(
-            c, f"SELECT {_COLUMNS} FROM workflow_param_sets WHERE param_set_id = %s",
-            (new_id,)))
+            c, "UPDATE workflow_param_sets SET status = 'archived', updated_by = %s, "
+               "updated_at = NOW() WHERE param_set_id = %s AND tenant_id = %s",
+            (actor, prev["param_set_id"], tenant_id))
+    store._exec(
+        c, "INSERT INTO workflow_param_sets (param_set_id, tenant_id, workflow_id, "
+           "step_id, rows, login_policy, status, created_by, updated_by) "
+           "VALUES (%s, %s, %s, %s, %s, %s, 'active', %s, %s)",
+        (new_id, tenant_id, workflow_id, step_id, store._json(stored), login_policy,
+         actor, actor))
+    param_set = _shape(store._fetchone(
+        c, f"SELECT {_COLUMNS} FROM workflow_param_sets WHERE param_set_id = %s "
+           "AND tenant_id = %s", (new_id, tenant_id)))
     return {"param_set": param_set, "previous_id": (prev or {}).get("param_set_id"),
             "added": sorted(seen - prev_keys), "removed": sorted(prev_keys - seen)}
 
@@ -240,11 +306,19 @@ def expand_maps_for_run(store: Any, defn: dict, *, run_id: str | None = None) ->
             sets = active_for_steps(
                 store, c, tenant_id=tenant_id, workflow_id=workflow_id,
                 step_ids=[s["id"] for s in steps if map_step.is_map_step(s)])
+            scope = profile_scope(store, c, tenant_id=tenant_id, workflow_id=workflow_id)
+        for step in steps:  # MAP-7: rows against the body recording's CURRENT schema
+            if map_step.is_map_step(step) and sets.get(step["id"]):
+                validate_rows(iterate_schema(store, tenant_id=tenant_id, step=step),
+                              sets[step["id"]]["rows"])
         expanded, items = map_step.expand_steps(
-            steps, sets, tenant_id=tenant_id, workflow_id=workflow_id)
+            steps, sets, tenant_id=tenant_id, workflow_id=workflow_id, profile_scope=scope)
     except MapStepError as exc:
         raise ApplicationError(f"MAP_EXPANSION_FAILED: {exc}", type="MAP_EXPANSION_FAILED",
                                non_retryable=True) from exc
+    except ParamSetInvalid as exc:  # a stale row fails BEFORE any child reaches a laptop
+        raise ApplicationError(f"MAP_EXPANSION_FAILED: param_invalid: {exc}",
+                               type="MAP_EXPANSION_FAILED", non_retryable=True) from exc
     for item in items:
         map_step.publish_map_item(run_id=run_id, item=item, status="pending",
                                   tenant_id=tenant_id)
@@ -253,6 +327,8 @@ def expand_maps_for_run(store: Any, defn: dict, *, run_id: str | None = None) ->
 
 __all__ = [
     "ITERATE_MODE", "NotAMapStep", "PARAM_SET_PREFIX", "ParamSetInvalid", "ROW_KEY_PREFIX",
-    "active_for_steps", "expand_maps_for_run", "get_active", "iterate_schema", "map_step_of",
+    "active_for_steps", "adopt_row_keys", "expand_maps_for_run", "lineage_rows",
+    "profile_scope", "get_active", "iterate_schema", "lock_key",
+    "map_step_of",
     "mint_param_set_id", "mint_row_key", "replace_rows", "validate_rows",
 ]

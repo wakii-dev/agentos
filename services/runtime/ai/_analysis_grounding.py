@@ -17,17 +17,28 @@ The analyzer (an LLM) proposes; this module decides deterministically:
   evidence — such a recipient is dropped and counted (``grounding.provenance``).
   An address written as PROSE on an instruction line is structurally a request, so the
   tenant's RECIPIENT POLICY (governance data, ``notify_recipient_policy``) decides: an
-  address outside the allowed domains is never proposed, and an instruction line that
-  names one is no evidence of a message at all — a request whose only evidence is such a
-  line composes no notify step (counted ``grounding.recipient_policy``, no address text).
-  A system "write" that is really "send the result over FPT Chat / a message" is the
-  notify step, not a write into a company system (:func:`fold_notify_actions`).
+  address outside the allowed domains is never proposed (dropped + counted
+  ``grounding.recipient_policy``, no address text). The policy filters RECIPIENTS only —
+  the request itself stands on its evidence (the quote found in the instruction lines,
+  or an allowed address the person wrote), so the run owner is still told; an outside
+  address alone is no evidence (review N / CMP-7: no channel-word shortcut).
+  A ``system_actions`` item is folded into the notify step only when it is the SAME
+  request the notify already carries (:func:`fold_notify_actions` — structural, no word
+  list): a recorded form submit or a tool write is never turned into a message, so its
+  approval stays (review CMP-1).
 * ``human_gates`` — an approval the person asked for carries a ``quote`` found in the
   text; an ungrounded quote is removed, so a read-only flow gets no approval it never
   asked for (writes keep theirs — ``_mcp_compose.compose_tail``).
-* ``period`` — a recognised calendar phrase ("tháng trước", "tuần trước", "hôm qua", …)
-  in the text becomes a relative date range the device steps' date fields default to
-  (R-5, Q2). A fixed phrase table, no model.
+* ``period`` — the ONE calendar period the instruction lines name ("tháng trước", "tuần
+  trước nữa", "hôm qua", …) becomes a relative date range the device steps' date fields
+  default to (R-5, Q2) — read by a small grammar (``_period_grammar``); a counted / plural
+  or conflicting phrase is no default (``grounding.period_ambiguous``, review CMP-6).
+* addresses — a source's / a recorded write's address (``target_url`` / ``url``) stays only
+  when its host is written, exactly, on an instruction line (review CMP-8).
+* ``prior`` (a chat refine) — a notify request, an approval quote, a recipient, a source
+  address, the period and the written headers the PRIOR grounded analysis kept stay kept
+  when re-emitted unchanged: their evidence may be an uploaded document this turn's text
+  does not carry (review CMP-4).
 * web pages the person signs into run on the person's machine — ``portal`` (server-side
   replay with a stored session) becomes ``device_recording`` (R-8: no stored password).
 * ``detailed_operations`` — every operation carries the person's words (``quote``); a rule
@@ -44,34 +55,19 @@ from typing import Any, Iterable, Mapping
 from urllib.parse import urlsplit
 
 from ..notify_recipient_policy import RecipientPolicy, count_refused
+from ._analysis_consensus import VOTES_KEY
 from ._op_grounding import ground_operations, quote_in_text
+from ._period_grammar import read_period
 from ._text_provenance import header_line, text_provenance
 
 #: Email addresses as written in a text (no user value is ever invented from it).
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
-#: Words that name the platform's message channel (FPT Chat) in a step description.
-NOTIFY_CHANNEL_MARKERS: tuple[str, ...] = (
-    "fpt chat", "fptchat", "tin nhắn", "nhắn", "thông báo", "chat", "gửi cho", "báo cho",
-)
-
-#: Recognised relative periods → (start token, end token) of ``relative_date``'s grammar.
-#: Longest phrase first so "tuần trước nữa" never reads as "tuần trước".
-PERIOD_PHRASES: tuple[tuple[str, tuple[str, str]], ...] = (
-    ("tháng trước", ("M-1:SOM", "M-1:EOM")),
-    ("tháng vừa rồi", ("M-1:SOM", "M-1:EOM")),
-    ("tháng vừa qua", ("M-1:SOM", "M-1:EOM")),
-    ("last month", ("M-1:SOM", "M-1:EOM")),
-    ("tuần trước", ("W-1:SOW", "W-1:EOW")),
-    ("tuần vừa rồi", ("W-1:SOW", "W-1:EOW")),
-    ("last week", ("W-1:SOW", "W-1:EOW")),
-    ("hôm qua", ("D-1", "D-1")),
-    ("ngày hôm trước", ("D-1", "D-1")),
-    ("yesterday", ("D-1", "D-1")),
-    ("năm trước", ("Y-1:SOY", "Y-1:EOY")),
-    ("năm ngoái", ("Y-1:SOY", "Y-1:EOY")),
-    ("last year", ("Y-1:SOY", "Y-1:EOY")),
-)
+#: A host name as written in a text (``admin.shop.vn``) — not the domain of an address.
+_HOST_RE = re.compile(r"(?<![\w.@-])([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*"
+                      r"[a-z0-9])?)+)")
+#: ``access_method`` values of a write that is executed as such (a tool / a recorded form).
+_WRITE_METHODS = frozenset({"device_recording"})
 
 _PORTAL_METHODS = frozenset({"portal", "web_ui", "browser", "browser_recording"})
 
@@ -82,49 +78,71 @@ def _fold(text: Any) -> str:
 
 
 def _host_written(url: Any, text: str) -> bool:
-    """True when the host of ``url`` (an http(s) address) appears in the person's words."""
+    """True when the host of ``url`` (an http(s) address) is written in ``text`` as a whole
+    host name — exact equality, never a substring (``a.vn`` is not ``data.vn``)."""
     try:
-        host = (urlsplit(str(url or "").strip()).hostname or "").rstrip(".")
+        host = (urlsplit(str(url or "").strip()).hostname or "").rstrip(".").lower()
     except ValueError:
         return False
-    return bool(host) and host in _fold(text)
+    written = {h.rstrip(".") for h in _HOST_RE.findall(_fold(text))}
+    return bool(host) and host in written
+
+
+def _ground_address(item: dict[str, Any], said: str, events: list[str], what: str,
+                    prior: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """``item`` without the address keys (``target_url`` / ``url``) whose host the person
+    did not write on an instruction line — unless ``prior`` (the same item, grounded
+    earlier) already kept that very address."""
+    out = item
+    for key in ("target_url", "url"):
+        url = item.get(key)
+        if not url or _host_written(url, said) or (prior and prior.get(key) == url):
+            continue
+        out = {k: v for k, v in out.items() if k != key}
+        events.append(f"grounding: {what} address not written by the person — dropped")
+    return out
 
 
 def emails_in(text: Any) -> list[str]:
     return list(dict.fromkeys(m.lower() for m in _EMAIL_RE.findall(str(text or ""))))
 
 
-def _action_text(action: Mapping[str, Any]) -> str:
-    return _fold(" ".join(str(action.get(k) or "") for k in ("name", "description")))
-
-
-def is_notify_action(action: Any) -> bool:
-    """A ``system_actions`` item that only sends the result as a message: no catalog tool,
-    no form address, and its words name the message channel."""
-    if not isinstance(action, Mapping) or action.get("tool") or action.get("target_url"):
+def is_notify_action(action: Any, notify: Any = None) -> bool:
+    """A ``system_actions`` item that is the notify request emitted a second time: it
+    cannot be executed as a write (no catalog tool, no form address, not a recorded form
+    submit) AND its words and the requested notify's quote are the same request (one
+    contains the other — ``quote_in_text``). Structural only: no channel-word list, so a
+    real write is never rewritten into a message (review CMP-1)."""
+    if not isinstance(action, Mapping) or action.get("tool") or action.get("target_url") \
+            or action.get("url"):
         return False
-    if str(action.get("access_method") or "").strip().lower() == "mcp":
+    if str(action.get("access_method") or "").strip().lower() in _WRITE_METHODS:
         return False
-    text = _action_text(action)
-    return any(m in text for m in NOTIFY_CHANNEL_MARKERS)
+    if not isinstance(notify, Mapping) or notify.get("requested") is not True:
+        return False
+    quote = str(notify.get("quote") or "")
+    words = str(action.get("description") or action.get("name") or "")
+    return bool(quote.strip() and words.strip()) and (
+        quote_in_text(quote, words) or quote_in_text(words, quote))
 
 
 def fold_notify_actions(analysis: dict[str, Any]) -> dict[str, Any]:
-    """Move message-only "writes" into ``notify`` (requested, their addresses as recipients).
-    Idempotent; returns ``analysis`` unchanged when there is none."""
+    """Drop the ``system_actions`` items that restate the requested notify
+    (:func:`is_notify_action`); their addresses join the notify's recipients (still grounded
+    and policy-checked like any recipient). Idempotent; ``analysis`` unchanged when none."""
     actions = analysis.get("system_actions")
-    if not isinstance(actions, list) or not any(is_notify_action(a) for a in actions):
+    notify = analysis.get("notify")
+    if not isinstance(actions, list) or not any(is_notify_action(a, notify) for a in actions):
         return analysis
-    folded = [a for a in actions if is_notify_action(a)]
-    notify = dict(analysis.get("notify") or {}) if isinstance(analysis.get("notify"), dict) else {}
+    notify = dict(notify)
     recipients = [r for r in (notify.get("recipients") or []) if isinstance(r, str)]
-    for action in folded:
-        recipients += emails_in(" ".join(str(action.get(k) or "") for k in ("name", "description")))
-        notify.setdefault("quote", str(action.get("description") or action.get("name") or ""))
-    notify["requested"] = True
+    for action in actions:
+        if is_notify_action(action, analysis.get("notify")):
+            recipients += emails_in(" ".join(str(action.get(k) or "")
+                                             for k in ("name", "description")))
     notify["recipients"] = list(dict.fromkeys(recipients))
-    return {**analysis, "notify": notify,
-            "system_actions": [a for a in actions if not is_notify_action(a)]}
+    return {**analysis, "notify": notify, "system_actions": [
+        a for a in actions if not is_notify_action(a, analysis.get("notify"))]}
 
 
 #: Version of the grounding contract stamped on an analysis (``analysis["grounding"]``).
@@ -164,15 +182,9 @@ def requested_gates(analysis: Mapping[str, Any], *, has_writes: bool) -> list[di
 
 
 def period_in(texts: Iterable[Any]) -> dict[str, str] | None:
-    """The first recognised period phrase in ``texts`` → ``{phrase, start, end}``."""
-    for text in texts:
-        folded = _fold(text)
-        if not folded:
-            continue
-        for phrase, (start, end) in PERIOD_PHRASES:
-            if phrase in folded:
-                return {"phrase": phrase, "start": start, "end": end}
-    return None
+    """The ONE period ``texts`` name → ``{phrase, start, end}``; ``None`` when none is
+    named or the phrases do not read as exactly one period (``_period_grammar``)."""
+    return read_period(texts)[0]
 
 
 def analysis_period(analysis: Mapping[str, Any]) -> dict[str, str] | None:
@@ -233,13 +245,62 @@ def written_headers(text: Any) -> list[dict[str, Any]]:
     return [{"file": name, "columns": cells} for name, cells in filter(None, lines)]
 
 
-def _outside_policy_lines(said: str, policy: RecipientPolicy) -> tuple[str, list[str]]:
-    """``(evidence text, outside addresses)``: the instruction lines that name NO address
-    outside ``policy`` (a line asking to message an outside address evidences nothing),
-    and the outside addresses written in ``said``."""
-    outside = [e for e in emails_in(said) if not policy.allows(e)]
-    lines = [ln for ln in said.splitlines() if not any(e in emails_in(ln) for e in outside)]
-    return "\n".join(lines), outside
+def _same_request(item: Any, prior_item: Any, keys: tuple[str, ...]) -> bool:
+    """``item`` re-emits ``prior_item`` (the same values under ``keys``)."""
+    return isinstance(item, Mapping) and isinstance(prior_item, Mapping) and all(
+        item.get(k) == prior_item.get(k) for k in keys)
+
+
+def _prior_of(prior: Mapping[str, Any] | None) -> dict[str, Any]:
+    """What a grounded ``prior`` analysis kept: its notify, approval quotes, source
+    addresses (by name), period and written headers — ``{}`` for none / ungrounded."""
+    if not isinstance(prior, Mapping) or not is_grounded(prior):
+        return {}
+    notify = prior.get("notify") if isinstance(prior.get("notify"), Mapping) else {}
+    grounding = prior.get("grounding") if isinstance(prior.get("grounding"), Mapping) else {}
+    return {
+        "notify": notify if notify.get("requested") is True else None,
+        "recipients": {e for r in notify.get("recipients") or [] for e in emails_in(r)},
+        "gate_quotes": {str(g.get("quote")) for g in prior.get("human_gates") or []
+                        if isinstance(g, Mapping) and g.get("quote")},
+        "sources": {str(d.get("name") or ""): d for d in prior.get("data_sources") or []
+                    if isinstance(d, Mapping)},
+        "actions": [a for a in prior.get("system_actions") or [] if isinstance(a, Mapping)],
+        "period": grounding.get("period"), "headers": grounding.get("headers")}
+
+
+def _ground_notify(notify: dict[str, Any], said: str, data: str, policy: RecipientPolicy,
+                   before: Mapping[str, Any], events: list[str]) -> tuple[dict, int, int]:
+    """``(notify, recipients written only in pasted data, recipients refused)``.
+
+    A recipient stays when the person wrote it on an instruction line (or the prior
+    grounded analysis kept it) AND the tenant's policy allows its domain. The REQUEST
+    stands on its own evidence — its quote on an instruction line, an allowed address the
+    person wrote, or the prior grounded request re-emitted — so a refused address never
+    takes the run owner's message with it (review N)."""
+    named = [e for r in notify.get("recipients") or [] for e in emails_in(r)]
+    said_emails = set(emails_in(said)) | set(before.get("recipients") or ())
+    written = [e for e in named if e in said_emails]
+    kept = [e for e in written if policy.allows(e)]
+    refused = len(written) - len(kept)
+    data_only = sum(1 for e in named if e not in written and e in emails_in(data))
+    if data_only:
+        events.append(f"grounding: {data_only} notify recipient(s) found only in pasted "
+                      "data — dropped")
+    if refused:
+        events.append(f"grounding: {refused} notify recipient(s) outside the tenant's "
+                      "recipient policy — dropped (the run owner is still notified)")
+        count_refused("compose", refused)
+    if len(written) + data_only != len([r for r in notify.get("recipients") or [] if r]):
+        events.append("grounding: notify recipient not written in the text — dropped")
+    carried = before.get("notify") is not None and _same_request(
+        notify, before["notify"], ("requested", "quote"))
+    evidence = quote_in_text(notify.get("quote"), said) or bool(kept) or carried
+    out = {**notify, "recipients": kept}
+    if out.get("requested") is True and not evidence:
+        out["requested"] = False
+        events.append("grounding: notify request not found in the person's words — dropped")
+    return out, data_only, refused
 
 
 def ground_analysis(analysis: dict[str, Any], text: str, *,
@@ -253,67 +314,57 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
     text in it). Never raises. The result carries ``grounding`` (:func:`is_grounded`):
     from then on the composer adds only the steps the person asked for. ``text`` is
     every word the person wrote (requirement + chat turns); ``prior`` the grounded analysis
-    a chat turn refines (verified ops keep their verdict); ``headers`` the sample columns
-    when known (``_op_grounding.ground_operations``); ``recipient_policy`` the tenant's
-    allowed recipient domains (``notify_recipient_policy.for_tenant``) — ``None`` is the
-    closed policy: no extra recipient is proposed (fail-closed, the owner is still told)."""
+    a chat turn refines (what it kept stays kept when re-emitted unchanged — module
+    docstring); ``headers`` the sample columns when known
+    (``_op_grounding.ground_operations``); ``recipient_policy`` the tenant's allowed
+    recipient domains (``notify_recipient_policy.for_tenant``) — ``None`` is the closed
+    policy: no extra recipient is proposed (fail-closed, the owner is still told)."""
     events: list[str] = []
     # PROVENANCE: only the person's own instruction lines evidence a message, a recipient,
-    # an approval, a period or an operation — words inside pasted data (header lines,
-    # table / sheet / CSV rows, fenced or quoted blocks) are data, never a request.
+    # an approval, a period, an address or an operation — words inside pasted data (header
+    # lines, table / sheet / CSV rows, fenced or quoted blocks) are data, never a request.
     prov = text_provenance(text)
     said = prov["instruction"]
-    # GOVERNANCE: an address outside the tenant's recipient policy is never proposed, and
-    # the line naming it is no evidence that a message was asked for (prose injection is
-    # structurally indistinguishable from a request — the policy is the deterministic gate).
+    # GOVERNANCE: an address outside the tenant's recipient policy is never proposed (the
+    # policy is the deterministic gate — prose injection looks like a request).
     policy = recipient_policy or RecipientPolicy.closed()
-    evidence_text, outside = _outside_policy_lines(said, policy)
-    data_only = 0                                  # recipients written only in pasted data
-    refused = 0                                    # recipients outside the recipient policy
+    before = _prior_of(prior)
+    data_only = refused = 0
     out = fold_notify_actions(dict(analysis))
-    notify = out.get("notify")
-    if isinstance(notify, dict):
-        notify = dict(notify)
-        named = [e for r in notify.get("recipients") or [] for e in emails_in(r)]
-        written = [e for e in named if e in emails_in(said)]
-        kept = [e for e in written if policy.allows(e)]
-        refused = len(written) - len(kept)
-        data_only = sum(1 for e in named if e not in written and e in emails_in(prov["data"]))
-        if data_only:
-            events.append(f"grounding: {data_only} notify recipient(s) found only in pasted "
-                          "data — dropped")
-        if refused:
-            events.append(f"grounding: {refused} notify recipient(s) outside the tenant's "
-                          "recipient policy — dropped")
-            count_refused("compose", refused)
-        if len(written) + data_only != len([r for r in notify.get("recipients") or [] if r]):
-            events.append("grounding: notify recipient not written in the text — dropped")
-        notify["recipients"] = kept
-        # Evidence the person asked for a message: the quoted words, an address they
-        # wrote, or the message channel named in their text — read on the instruction
-        # lines that name no address outside the policy. None of these ⇒ dropped.
-        folded_said = _fold(evidence_text)
-        evidence = (quote_in_text(notify.get("quote"), evidence_text) or bool(kept)
-                    or any(m in folded_said for m in NOTIFY_CHANNEL_MARKERS))
-        if notify.get("requested") is True and not evidence:
-            notify["requested"] = False
-            events.append("grounding: notify request not found in the person's words — dropped")
-        out["notify"] = notify
+    votes = out.pop(VOTES_KEY, None)               # k-sample consensus counts, if any
+    if isinstance(out.get("notify"), dict):
+        out["notify"], data_only, refused = _ground_notify(
+            dict(out["notify"]), said, prov["data"], policy, before, events)
     gates = []
     for gate in out.get("human_gates") or []:
-        if isinstance(gate, dict) and gate.get("quote") and not quote_in_text(gate["quote"], said):
+        if isinstance(gate, dict) and gate.get("quote") and not quote_in_text(
+                gate["quote"], said) and str(gate["quote"]) not in before.get("gate_quotes", ()):
             gate = {k: v for k, v in gate.items() if k != "quote"}
             events.append("grounding: approval without a quote in the person's words — "
                           "not requested")
         gates.append(gate)
     if "human_gates" in out:
         out["human_gates"] = gates
-    out["grounding"] = {"version": GROUNDING_VERSION, "period": period_in([said]),
+    period, ambiguous = read_period([said])
+    if period is None and not ambiguous and isinstance(before.get("period"), dict):
+        period = dict(before["period"])
+    out["grounding"] = {"version": GROUNDING_VERSION, "period": period,
                         "provenance": {"data_lines": prov["data_lines"],
                                        "recipients_data_only": data_only},
                         "recipient_policy": {"source": policy.source, "refused": refused,
-                                             "outside_addresses": len(outside)}}
-    written = written_headers(text)
+                                             "outside_addresses": len([
+                                                 e for e in emails_in(said)
+                                                 if not policy.allows(e)])}}
+    if isinstance(votes, dict):
+        out["grounding"]["consensus"] = votes
+    if ambiguous:
+        out["grounding"]["period_ambiguous"] = True
+        events.append("grounding: the period named is not one period — no date default")
+    # ``instructed``: the person also named the file on an instruction line (a header
+    # that only the pasted line carries is a sample — ``_sample_sources``).
+    written = [{**h, "instructed": quote_in_text(h["file"], said)}
+               for h in written_headers(text)] or [h for h in before.get("headers") or []
+                                                   if isinstance(h, dict)]
     if written:
         out["grounding"]["headers"] = written
     sources = []
@@ -322,20 +373,23 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
                 str(ds.get("access_method") or "").strip().lower() in _PORTAL_METHODS:
             ds = {**ds, "access_method": "device_recording"}
             events.append("grounding: web page signed in by the person → device step (R-8)")
-        if isinstance(ds, dict) and ds.get("target_url") and not _host_written(
-                ds["target_url"], text):
-            ds = {k: v for k, v in ds.items() if k != "target_url"}
-            events.append("grounding: source address not written by the person — dropped")
+        if isinstance(ds, dict):
+            ds = _ground_address(ds, said, events, "source",
+                                 before.get("sources", {}).get(str(ds.get("name") or "")))
         sources.append(ds)
     if "data_sources" in out:
         out["data_sources"] = iterate_from_groups(sources)
+    if isinstance(out.get("system_actions"), list):
+        out["system_actions"] = [_ground_address(a, said, events, "write", next(
+            (p for p in before.get("actions") or [] if p.get("description") ==
+             a.get("description")), None)) if isinstance(a, dict) else a
+            for a in out["system_actions"]]
     out, op_events = ground_operations(out, text, prior=prior, headers=headers)
     return out, events + op_events
 
 
 __all__ = [
-    "GROUNDING_VERSION", "NOTIFY_CHANNEL_MARKERS", "PERIOD_PHRASES", "analysis_period",
-    "emails_in", "fold_notify_actions", "ground_analysis", "is_grounded", "is_notify_action",
-    "iterate_from_groups",
+    "GROUNDING_VERSION", "analysis_period", "emails_in", "fold_notify_actions",
+    "ground_analysis", "is_grounded", "is_notify_action", "iterate_from_groups",
     "notify_request", "period_in", "quote_in_text", "requested_gates", "written_headers",
 ]

@@ -47,6 +47,8 @@ export interface TeachActivatePanelProps {
   formSaveError?: string | null;
   activating: boolean;
   activateError: string | null;
+  /** Mặc định ngày tương đối của bản nháp (`draftRelativeDefaults`) — xem trước lịch giải chúng. */
+  previewInputs?: Record<string, unknown>;
   onActivate: (input: {
     worker_id: string;
     workflow_name: string;
@@ -61,6 +63,7 @@ const BLOCKED_REASON_ID = "teach-activate-blocked-reason";
 
 export function TeachActivatePanel({
   form, onFormChange, owners, hasNotifyStep, blockedReason, formSaveError, activating, activateError, onActivate,
+  previewInputs,
 }: TeachActivatePanelProps) {
   const { name, scheduleMode: mode, workerId } = form;
   const schedule = form.schedule ?? DEFAULT_SCHEDULE;
@@ -107,7 +110,7 @@ export function TeachActivatePanel({
           ))}
           {/* Lịch là dữ liệu (R-12): MỘT bộ chọn cron + múi giờ dùng chung (components/wizard/schedule). */}
           {mode === "auto" && (
-            <SchedulePicker idPrefix="teach-schedule" value={schedule}
+            <SchedulePicker idPrefix="teach-schedule" value={schedule} defaultInputs={previewInputs}
               onChange={(next) => onFormChange({ schedule: next })} />
           )}
         </fieldset>

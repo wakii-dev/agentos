@@ -425,8 +425,8 @@ impl ::std::convert::From<f64> for ChatCardAdvancedItemValue {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ChatCardArtifactsItem {
+    pub artifact_id: ::std::num::NonZeroU64,
     pub name: ::std::string::String,
-    pub object_key: ::std::string::String,
 }
 #[doc = "`ChatCardDelegationLevel`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -2534,7 +2534,7 @@ pub struct EdgeJob {
     #[doc = "Version of the policy pack the machine enforced for this job. Pinned into evidence so a decision can be replayed against the rules that were actually in force."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_version: ::std::option::Option<::std::num::NonZeroU64>,
-    #[doc = "The `device_session_probes` row (spec D-11): always set on `session_probe`; set on `open_login` when it was raised from a probe (an `open_login` raised by a shift parked in `awaiting_login` carries that shift's `run_id` instead). When set, `run_id` on the wire carries this id."]
+    #[doc = "The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub probe_id: ::std::option::Option<EdgeJobProbeId>,
     #[doc = "Which Chrome profile the machine runs this job in (spec teach-recorded-workflow-e2e R-20). The server always sets it on `replay_web`, `replay_test`, `session_probe` and `open_login`; a host that knows R-20 refuses such a job without it with `profile_missing` (fail-loud, never a guess). Optional on the wire so jobs from an older server and file/desktop kinds stay valid."]
@@ -2908,7 +2908,7 @@ impl ::std::convert::TryFrom<String> for EdgeJobLevel {
         value.parse()
     }
 }
-#[doc = "The `device_session_probes` row (spec D-11): always set on `session_probe`; set on `open_login` when it was raised from a probe (an `open_login` raised by a shift parked in `awaiting_login` carries that shift's `run_id` instead). When set, `run_id` on the wire carries this id."]
+#[doc = "The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
 pub struct EdgeJobProbeId(::std::string::String);

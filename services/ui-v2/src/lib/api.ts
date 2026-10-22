@@ -20,7 +20,7 @@ import type {
   RecordingColumnsResponse, RecordingDetail, RecordingDetectResult, RecordingParam,
   RecordingParamsResponse, RecordingStartResponse, RecordingStep, RecordingStreamTicket,
   FullValidateResult,
-  RunBrief, RunDetail, SampleColumnsResponse, SessionItem, SessionRemediation,
+  RunBrief, RunDetail, SampleColumnsResponse, SchedulePreview, SessionItem, SessionRemediation,
   StartSessionResponse, TestRunStart, TestRunStatus, User, WorkflowDetail, WorkflowListItem,
 } from "@/lib/types";
 
@@ -381,11 +381,11 @@ export const api = {
   updateSchedule(wfId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
     return call(`/v2/setup/workflows/${encodeURIComponent(wfId)}/schedule`, { method: "PUT", body });
   },
-  previewScheduleDates(wfId: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  previewScheduleDates(wfId: string, body: Record<string, unknown>): Promise<SchedulePreview> {
     return call(`/v2/setup/workflows/${encodeURIComponent(wfId)}/schedule/preview-dates`, { method: "POST", body });
   },
   /** Xem trước lịch KHI CHƯA có quy trình (bảng kích hoạt của Dạy việc) — cùng thân, cùng kết quả (B-2). */
-  previewScheduleDatesDraft(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  previewScheduleDatesDraft(body: Record<string, unknown>): Promise<SchedulePreview> {
     return call(`/v2/setup/schedule/preview-dates`, { method: "POST", body });
   },
 

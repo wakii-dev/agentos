@@ -24,8 +24,17 @@ export interface RunSummary {
   numbers: { counts: Record<string, number>; rules?: RunSummaryRule[] };
   narrative?: string | null;
   narrative_status: "verified" | "held" | "none";
-  artifacts?: { name: string; object_key: string }[];
+  artifacts?: RunSummaryArtifact[];
   created_at?: string;
+}
+
+/**
+ * Một file kết quả trong tóm tắt (hợp đồng `RunSummary.artifacts`): mã artifact để xin link
+ * qua route có kiểm quyền — khoá lưu trữ không bao giờ tới trình duyệt (review UI-9).
+ */
+export interface RunSummaryArtifact {
+  artifact_id: number;
+  name: string;
 }
 
 /** Nhãn tiếng Việt của các số đếm đã biết; khoá lạ hiện nguyên tên (không bịa nghĩa). */
@@ -55,30 +64,19 @@ export function runIdFromTurnId(turnId: string | null | undefined): string | nul
   return match ? match[1] : null;
 }
 
-interface ArtifactRow {
-  id: number | string;
-  name: string;
-  path?: string | null;
-}
-
 export const teachRunResultApi = {
   summary(runId: string): Promise<RunSummary> {
     return call(`/runs/${encodeURIComponent(runId)}/summary`);
   },
 
   /**
-   * Link tải ký sẵn (ngắn hạn) cho một file kết quả: tìm artifact của lượt chạy theo
-   * `object_key` (rồi theo tên), xin link qua `/artifacts/{id}/download-url` (kiểm chủ +
-   * audit `artifact.downloaded`). Không tìm thấy ⇒ ném lỗi (không đoán file khác).
+   * Link tải ký sẵn (ngắn hạn) cho một file kết quả: xin qua `/artifacts/{id}/download-url`
+   * bằng ĐÚNG mã artifact của tóm tắt (kiểm chủ lượt chạy + audit `artifact.downloaded`) —
+   * không tìm theo tên hay đường dẫn (review UI-9).
    */
-  async downloadUrl(runId: string, artifact: { name: string; object_key: string }): Promise<string> {
-    const rows = await call<ArtifactRow[]>(`/runs/${encodeURIComponent(runId)}/artifacts`);
-    const list = Array.isArray(rows) ? rows : [];
-    const row = list.find((item) => item.path === artifact.object_key)
-      ?? list.find((item) => item.name === artifact.name);
-    if (!row) throw new Error("artifact_not_found");
+  async downloadUrl(artifact: RunSummaryArtifact): Promise<string> {
     const response = await call<{ url?: string }>(
-      `/artifacts/${encodeURIComponent(String(row.id))}/download-url`,
+      `/artifacts/${encodeURIComponent(String(artifact.artifact_id))}/download-url`,
     );
     if (!response.url) throw new Error("download_url_missing");
     return response.url;

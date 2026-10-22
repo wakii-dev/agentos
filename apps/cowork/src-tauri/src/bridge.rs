@@ -115,12 +115,12 @@ impl ExtensionBridge {
         *self.profiles.lock().expect("bridge poisoned") = Some(store);
     }
 
-    /// The slot a relay registered for (`bridge.hello {user_data_dir}`).
-    pub fn slot_for(&self, user_data_dir: Option<&std::path::Path>) -> ProfileSlot {
-        match self.profiles.lock().expect("bridge poisoned").as_ref() {
-            Some(store) => store.slot_of(user_data_dir),
-            None => ProfileSlot::Default,
-        }
+    /// The slot a relay registered for (`bridge.hello`, [`crate::profiles::hello_slot`]).
+    pub fn slot_for(&self, hello: &serde_json::Value) -> ProfileSlot {
+        crate::profiles::hello_slot(
+            self.profiles.lock().expect("bridge poisoned").as_ref(),
+            hello,
+        )
     }
 
     /// Registers the default profile's connection (see [`Self::attach_in`]).
@@ -344,16 +344,15 @@ pub const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Serves one connection after its `bridge.hello`: that names the profile.
 ///
-/// No hello within [`HELLO_TIMEOUT`] ⇒ the default profile (what every
-/// connection was before R-20; an isolated job is never served by it).
+/// No hello within [`HELLO_TIMEOUT`] ⇒ refused, never guessed to be the
+/// person's default profile (review CW-2).
 pub async fn serve_registered<S>(bridge: &ExtensionBridge, mut stream: S) -> Result<(), NativeError>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let slot = match tokio::time::timeout(HELLO_TIMEOUT, read_frame(&mut stream)).await {
         Ok(Ok(Some(raw))) if raw.get("type").and_then(|v| v.as_str()) == Some(BRIDGE_HELLO) => {
-            let dir = raw.get("user_data_dir").and_then(|v| v.as_str());
-            bridge.slot_for(dir.map(std::path::Path::new))
+            bridge.slot_for(&raw)
         }
         Ok(Ok(Some(_))) => {
             // A frame before the hello: not a relay of this build. Refused rather
@@ -362,7 +361,7 @@ where
         }
         Ok(Ok(None)) => return Ok(()),
         Ok(Err(err)) => return Err(err),
-        Err(_) => ProfileSlot::Default,
+        Err(_) => return Err(NativeError::Invalid("hello_timeout".into())),
     };
     serve_connection_in(bridge, slot, stream).await
 }
@@ -425,12 +424,13 @@ pub async fn run_bridge(origin: &str) -> Result<(), NativeError> {
         .map_err(|_| NativeError::AppNotRunning)?;
     let (mut app_reader, mut app_writer) = tokio::io::split(stream);
     // Register first: which profile this browser runs (R-20).
-    let user_data_dir = crate::profiles::launcher_user_data_dir();
+    let launcher = crate::profiles::launcher_user_data_dir();
     let hello = serde_json::json!({
         "v": crate::native::ENVELOPE_VERSION,
         "id": "hello",
         "type": BRIDGE_HELLO,
-        "user_data_dir": user_data_dir.as_deref().and_then(std::path::Path::to_str),
+        "launcher_read": launcher.is_ok(),
+        "user_data_dir": launcher.ok().flatten().as_deref().and_then(std::path::Path::to_str),
     });
     write_frame(&mut app_writer, &hello).await?;
     let mut stdin = tokio::io::stdin();
@@ -773,7 +773,7 @@ mod tests {
         // What `run_bridge` sends first: the person's own Chrome (no flag).
         write_frame(
             &mut stream,
-            &serde_json::json!({ "v": 1, "id": "hello", "type": BRIDGE_HELLO, "user_data_dir": null }),
+            &serde_json::json!({ "v": 1, "id": "hello", "type": BRIDGE_HELLO, "launcher_read": true, "user_data_dir": null }),
         )
         .await
         .expect("hello");
@@ -821,6 +821,95 @@ mod tests {
         (bridge, root)
     }
 
+    /// Registers one relay connection with `hello`; returns its far end.
+    async fn register(
+        bridge: &Arc<ExtensionBridge>,
+        hello: serde_json::Value,
+    ) -> tokio::io::DuplexStream {
+        let (app, mut ext) = tokio::io::duplex(64 * 1024);
+        let bridge = bridge.clone();
+        tokio::spawn(async move { serve_registered(&bridge, app).await });
+        write_frame(&mut ext, &hello).await.unwrap();
+        ext
+    }
+
+    #[tokio::test]
+    async fn a_connection_the_host_cannot_place_never_takes_the_default_slot() {
+        // RED when an unreadable command line or an unknown --user-data-dir maps to
+        // Default (review CW-2): it would evict the person's live connection and a
+        // default job would run in some other profile's account.
+        let (bridge, _root) = bridge_with_profiles("unplaced");
+        let hello = |extra: serde_json::Value| {
+            let mut h = serde_json::json!({ "v": 1, "id": "hello", "type": BRIDGE_HELLO });
+            h.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            h
+        };
+        let mut own = register(
+            &bridge,
+            hello(serde_json::json!({ "launcher_read": true, "user_data_dir": null })),
+        )
+        .await;
+        while !bridge.is_connected() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let _unread = register(
+            &bridge,
+            hello(serde_json::json!({ "launcher_read": false, "user_data_dir": null })),
+        )
+        .await;
+        let _other = register(
+            &bridge,
+            hello(
+                serde_json::json!({ "launcher_read": true, "user_data_dir": "/tmp/some-chrome" }),
+            ),
+        )
+        .await;
+        let _old_build =
+            register(&bridge, hello(serde_json::json!({ "user_data_dir": null }))).await;
+        // Bounded: RED (not a hang) when the unplaced connections land elsewhere.
+        for _ in 0..200 {
+            if bridge.is_connected_in(&ProfileSlot::Unidentified) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(
+            bridge.is_connected_in(&ProfileSlot::Unidentified),
+            "held in the unserved slot"
+        );
+        // The person's own connection still answers the default job.
+        let request = {
+            let bridge = bridge.clone();
+            tokio::spawn(async move { bridge.request("replay.start", body(&[])).await })
+        };
+        let raw = tokio::time::timeout(Duration::from_secs(2), read_frame(&mut own))
+            .await
+            .expect("the default job reached the person's Chrome")
+            .expect("read")
+            .expect("one frame");
+        write_frame(&mut own, &serde_json::json!({ "v": 1, "id": raw["id"], "type": "replay.done", "status": "success" }))
+            .await
+            .expect("reply");
+        assert!(request.await.expect("task").is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_never_says_hello_is_refused_not_served_as_default() {
+        let bridge = Arc::new(ExtensionBridge::new());
+        let (app, _ext) = tokio::io::duplex(1024);
+        // RED (times out here) when a silent connection is served as Default (CW-2).
+        let served = tokio::time::timeout(
+            HELLO_TIMEOUT + Duration::from_secs(2),
+            serve_registered(&bridge, app),
+        );
+        let err = served.await.expect("refused, not served").unwrap_err();
+        assert_eq!(err.code(), "native_frame_invalid");
+        assert!(!bridge.is_connected());
+    }
+
     #[tokio::test]
     async fn a_registered_isolated_profile_is_served_only_by_its_own_connection() {
         // RED when `serve_registered` ignores the hello: the isolated profile's
@@ -833,7 +922,7 @@ mod tests {
             tokio::spawn(async move { serve_registered(&bridge, app).await })
         };
         let hello = serde_json::json!({
-            "v": 1, "id": "hello", "type": BRIDGE_HELLO,
+            "v": 1, "id": "hello", "type": BRIDGE_HELLO, "launcher_read": true,
             "user_data_dir": root.join(KEY).to_str().unwrap(),
         });
         write_frame(&mut ext, &hello).await.unwrap();

@@ -104,7 +104,7 @@ export const SAMPLES: Record<(typeof CHAT_CARD_KINDS)[number], ChatCard> = {
     numbers: { counts: { matched: 1204, mismatched: 7 }, rules: [] },
     narrative: null,
     narrative_status: "held",
-    artifacts: [{ name: "ket-qua.xlsx", object_key: "runs/run_5d0e7a21/ket-qua.xlsx" }],
+    artifacts: [{ artifact_id: 41, name: "ket-qua.xlsx" }],
   },
 };
 

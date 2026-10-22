@@ -1208,7 +1208,8 @@ paths:
         one `workflow_param_sets` row (`wps_…`); its rows are DATA, edited here,
         in the activation form or through the chat form card — never code, never
         N copied steps. Requires `workflow.edit` (or ownership of the draft).
-        `404` when the step is not a map step of this process.
+        `404` when the step is not a map step of this process. Carries the body
+        recording's typed `iterate_params` (the columns of the list).
       tags: [workflows]
       responses:
         '200':
@@ -1230,9 +1231,12 @@ paths:
         (`loc = ["body","rows",<i>,"values",<key>]`) per bad value. A row without
         `row_key` is new: the server mints one (`wpr_…`) and keeps it stable
         across later edits — the isolated browser profile of that row is keyed on
-        it, so re-ordering or re-labelling rows never moves a sign-in to another
-        row. A row that disappears is removed softly and its isolated profile is
-        scheduled for deletion on the machine. Values are business data; a
+        it (and on the workflow's lineage: every workflow activated from one teach
+        session shares it, and a re-activation keeps each row's key — review
+        MAP-10), so re-ordering or re-labelling rows never moves a sign-in to another
+        row. A row that disappears is removed softly; its removed row key is in the
+        `param_set.updated` audit. Deleting its isolated profile on the machine is
+        not automatic yet (review MAP-8). Values are business data; a
         password-like value is never accepted here (sign-in is done by the person,
         R-8). Audit `param_set.updated`.
       tags: [workflows]
@@ -1254,6 +1258,63 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/CodedUnprocessable' }
 
+  /workflows/{wf_id}/schedule/preview-dates:
+    parameters:
+      - $ref: '#/components/parameters/WorkflowId'
+    post:
+      operationId: preview_workflow_schedule_dates
+      summary: What the next firings of a schedule will resolve its relative dates to.
+      description: |
+        relative-date-inputs RD-5 + teach-recorded-workflow-e2e R-12 (review MAP-11).
+        Each firing is resolved by the SAME resolver the scheduled run uses, against
+        that firing's instant in the schedule's zone — never "now". For an owned
+        workflow the relative defaults of every recording it replays (map bodies
+        included) are listed too; the body's `default_inputs` win. A malformed zone /
+        cron / relative token is a `422` problem, never a wrong date.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchedulePreviewRequest'
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulePreview'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /v2/setup/schedule/preview-dates:
+    post:
+      operationId: preview_schedule_dates
+      summary: Schedule preview before a workflow exists (the teach activation panel).
+      description: |
+        Same computation as `POST /workflows/{wf_id}/schedule/preview-dates` with no
+        workflow to read: the client passes the draft's relative defaults (its typed
+        parameter proposals) as `default_inputs`.
+      tags: [workflows]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchedulePreviewRequest'
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulePreview'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
   /workflows/{wf_id}/notify-recipients:
     parameters:
       - $ref: '#/components/parameters/WorkflowId'
@@ -1264,7 +1325,10 @@ paths:
         Spec teach-recorded-workflow-e2e R-15 / D-12. Default recipient of every
         notify step is the shift's owner (`role = owner`, implicit, cannot be
         removed). Extra recipients are DATA in `notify_recipients` (soft-removed,
-        audited). Readable by the process owner and by `workflow.edit`.
+        audited). Readable by the process owner (or an admin); anyone else gets
+        `404`. Side effect (idempotent): when the OWNER reads it, their verified
+        e-mail claim is stored as the `owner` row of every notify step, so the
+        worker can address them without a directory lookup.
       tags: [workflows]
       responses:
         '200':
@@ -1661,8 +1725,10 @@ paths:
             data: <TeachSessionEvent as JSON>
 
         plus `: ping` comments as heartbeat (same cadence as
-        `/runs/{run_id}/events`). Payloads are redacted before they are stored;
-        a frame never carries a sample-file row, a password or a token.
+        `/runs/{run_id}/events`). Free text in payloads (`content`, the text
+        fields of a `card`) is identity-masked before it is stored (e-mail,
+        phone, ID numbers); ids and enums are left as is. A frame never carries
+        a sample-file row.
       tags: [teach]
       parameters:
         - $ref: '#/components/parameters/AgentOSDoor'
@@ -1719,9 +1785,12 @@ paths:
         parameter (unknown type, enum without values, default outside min/max or
         enum, malformed relative descriptor, duplicate key), or
         `type = recording_invalid` when a `bind` / `check` points at a `seq`
-        the recording does not have. Writes `skill_recordings.dynamic_param_config`
-        of THIS version (no new version is minted: parameters describe the steps,
-        they do not change them) and audits `recording.params.updated`.
+        the recording does not have. A draft / provisional recording is written in
+        place (`skill_recordings.dynamic_param_config` of THIS version). An ACTIVE
+        recording bound to a skill is never edited in place (review MAP-3): a new
+        draft version is forked with the schema and the response names the NEW
+        `recording_id` / `version` — a client follows it. Audits
+        `recording.params.updated` (`copy_on_write`, `parent_recording_id`).
       tags: [recordings]
       requestBody:
         required: true
@@ -8805,6 +8874,46 @@ components:
         status: { type: string, enum: [active, archived] }
         updated_by: { type: [string, 'null'] }
         updated_at: { type: [string, 'null'], format: date-time }
+        iterate_params:
+          type: array
+          description: |
+            The body recording's `mode = iterate` parameters — the typed columns of the
+            list (review UI-3). Empty when the recording can no longer be read (a save is
+            then refused by the validator, by name).
+          items: { $ref: '#/components/schemas/RecordingParam' }
+      additionalProperties: false
+
+    # ── schedule preview (R-12, review MAP-11) ──────────────────────────────
+    SchedulePreviewRequest:
+      type: object
+      properties:
+        default_inputs:
+          type: object
+          additionalProperties: true
+          description: 'Run inputs of the schedule; relative-date descriptors (`{relative, format}`) are resolved per firing.'
+        cron_expression: { type: [string, 'null'], description: '5-field cron; absent ⇒ one firing now.' }
+        timezone: { type: string, default: Asia/Ho_Chi_Minh, description: IANA zone of the schedule. }
+        count: { type: integer, minimum: 1, maximum: 5, default: 1, description: How many upcoming firings to list. }
+      additionalProperties: false
+    SchedulePreview:
+      type: object
+      required: [resolved, next_fire, timezone, firings]
+      properties:
+        resolved:
+          type: object
+          additionalProperties: true
+          description: The relative inputs resolved at the FIRST firing (back-compat).
+        next_fire: { type: string, format: date-time }
+        timezone: { type: string }
+        firings:
+          type: array
+          items:
+            type: object
+            required: [at, resolved]
+            properties:
+              at: { type: string, format: date-time }
+              resolved: { type: object, additionalProperties: true }
+            additionalProperties: false
       additionalProperties: false
 
     # ── notify recipients (R-15) ──────────────────────────────────────────
@@ -8883,13 +8992,16 @@ components:
         narrative_status: { type: string, enum: [verified, held, none] }
         artifacts:
           type: array
-          description: Result files of the shift; download through the existing run artifact route (owner/permission checked, short-lived presign).
+          description: |
+            Result files of the shift, by artifact id — download through
+            `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
+            short-lived presign). The storage key is never given to a client (review UI-9).
           items:
             type: object
-            required: [name, object_key]
+            required: [artifact_id, name]
             properties:
+              artifact_id: { type: integer, minimum: 1 }
               name: { type: string }
-              object_key: { type: string }
             additionalProperties: false
         created_at: { type: string, format: date-time }
       additionalProperties: false

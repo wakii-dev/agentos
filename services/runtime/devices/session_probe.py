@@ -47,6 +47,8 @@ TENANT_KEY_LOGIN_WAIT = "devices.login_wait_minutes"
 OPEN_LOGIN_TIMEOUT_SECONDS = 4 * 3600
 _PROBE_STEP_ID, _OPEN_LOGIN_STEP_ID = "session_probe", "open_login"
 _JOB_RESULT = {"succeeded": "ok", "failed": "error", "cancelled": "error"}
+_DEGRADED_RESULT = {jobs_module.DEGRADE_LOGIN_REQUIRED: "login_required",
+                    jobs_module.DEGRADE_TIMEOUT: "offline"}
 _COLUMNS = ("probe_id, tenant_id, device_id, origin, url, profile_key, profile_mode, "
             "workflow_id, step_id, row_label, firing_at, result, job_id, notified_at, "
             "created_at, finished_at")
@@ -119,16 +121,26 @@ def _definition(store: Any, connection: Any, *, tenant_id: str, workflow_id: str
     return _json(dict(wf)["definition_json"], {})
 
 
-def workflow_runner(store: Any, connection: Any, *, tenant_id: str,
+#: Whose machine a firing runs on (O-5, the ``_on_behalf_of`` a firing is stamped
+#: with): the schedule's creator, else the workflow's owner, else its creator. The ONE
+#: spelling for the manual check and the scheduled sweep (review DEV-13); ``s`` is a
+#: ``workflow_schedules`` row, ``w`` its ``workflows`` row. Constants only.
+RUNNER_SQL = "COALESCE(NULLIF(s.created_by, ''), NULLIF(w.owner_sub, ''), w.created_by)"
+
+
+def workflow_runner(store: Any, connection: Any, *, tenant_id: str | None,
                     workflow_id: str) -> str | None:
-    """Whose machine a firing of this workflow runs on: the schedule's creator (O-5,
-    the `_on_behalf_of` a firing is stamped with), else the workflow owner."""
+    """Whose machine a firing of this workflow runs on (:data:`RUNNER_SQL`), reading the
+    workflow's live schedule first (an enabled, active one), like the sweep does. ALSO the
+    identity a scheduled run acts for (``session_runner_gate.schedule_run_actor``, review
+    PE R-2), which knows only the workflow id (a primary key): ``tenant_id=None``."""
+    scoped = "" if tenant_id is None else " AND w.tenant_id = ?"
     row = store._fetchone(  # noqa: SLF001
         connection,
-        "SELECT COALESCE(NULLIF((SELECT s.created_by FROM workflow_schedules s "
-        " WHERE s.workflow_id = w.id ORDER BY s.enabled DESC, s.id LIMIT 1), ''), "
-        " w.owner_sub) AS runner FROM workflows w WHERE w.id = ? AND w.tenant_id = ?",
-        (workflow_id, tenant_id))
+        f"SELECT {RUNNER_SQL} AS runner FROM workflows w LEFT JOIN workflow_schedules s "
+        f"ON s.workflow_id = w.id WHERE w.id = ?{scoped} "
+        "ORDER BY (s.enabled AND s.status = 'active') DESC NULLS LAST, s.id LIMIT 1",
+        (workflow_id,) + (() if tenant_id is None else (tenant_id,)))
     return (dict(row).get("runner") or None) if row else None
 
 
@@ -165,12 +177,14 @@ def _map_rows(store: Any, connection: Any, *, tenant_id: str, workflow_id: str,
     if row is None:
         return []
     from ..map_step import LOGIN_FRESH, default_profile, isolated_profile, profile_key
+    from ..workflow_param_sets_store import profile_scope
 
     data = dict(row)
+    scope = profile_scope(store, connection, tenant_id=tenant_id, workflow_id=workflow_id)
     out = []
     for item in _json(data["rows"], []):
         key, label = str(item.get("row_key") or ""), item.get("label") or item.get("row_key")
-        raw = (isolated_profile(profile_key(tenant_id, workflow_id, step_id, key), label)
+        raw = (isolated_profile(profile_key(tenant_id, scope, step_id, key), label)
                if (data.get("login_policy") or LOGIN_FRESH) == LOGIN_FRESH
                else default_profile(label))
         out.append((key, label, normalise_profile(raw)))
@@ -325,15 +339,17 @@ def open_login(store: Any, connection: Any, *, tenant_id: str, probe_id: str,
 
 
 def ingest(store: Any, connection: Any, job: dict) -> list[str]:
-    """Settle the probe of a reported ``session_probe`` job. ``login_required`` also
-    opens the sign-in page in the same profile. Returns the probe ids to notify (the
-    caller sends the notice after commit — :func:`login_notice.notify_probe`)."""
+    """Settle the probe of a reported (or expired) ``session_probe`` job.
+    ``login_required`` also opens the sign-in page in the same profile; a job past its
+    deadline settles ``offline``. Returns the probe ids to notify (the caller sends the
+    notice after commit — :func:`login_notice.notify_probe`)."""
     if job.get("kind") != "session_probe" or not job.get("probe_id"):
         return []
     status = job.get("status")
     if status == "degraded":
-        result = ("login_required" if job.get("degrade_reason") == "login_required"
-                  else "error")
+        # A check nobody answered before its deadline is a machine that was not there
+        # to answer (off, asleep, Cowork closed): `offline`, which the person is told.
+        result = _DEGRADED_RESULT.get(str(job.get("degrade_reason") or ""), "error")
     else:
         result = _JOB_RESULT.get(str(status))
     if result is None:
@@ -346,6 +362,8 @@ def ingest(store: Any, connection: Any, job: dict) -> list[str]:
         return []
     probe = dict(row)
     record_probe(result, probe["profile_mode"])
+    if result == "offline":
+        return [probe["probe_id"]]
     if result != "login_required":
         return []
     open_login(store, connection, tenant_id=probe["tenant_id"], probe_id=probe["probe_id"],
@@ -369,7 +387,7 @@ def view(row: dict) -> dict:
 
 
 __all__ = ["LOGIN_WAIT_MINUTES_DEFAULT", "OPEN_LOGIN_TIMEOUT_SECONDS",
-           "PROBE_LEAD_MINUTES_DEFAULT", "ProbeError", "TENANT_KEY_LOGIN_WAIT",
+           "PROBE_LEAD_MINUTES_DEFAULT", "ProbeError", "RUNNER_SQL", "TENANT_KEY_LOGIN_WAIT",
            "TENANT_KEY_PROBE_LEAD", "Target", "create_probes", "get_row", "ingest",
            "lead_minutes", "login_wait_minutes", "open_login", "targets_for_workflow", "view",
            "workflow_runner"]

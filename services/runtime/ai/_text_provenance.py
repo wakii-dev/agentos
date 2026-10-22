@@ -29,6 +29,9 @@ _QUOTED_LINE_RE = re.compile(r"^\s*>")
 _TABLE_RULE_RE = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$")
 #: A comma / semicolon separated row: ≥ this many cells, ≥ 2 of them single tokens.
 _CSV_MIN_CELLS = 3
+#: A TYPED cell — a number / date / code with a digit, or an e-mail address: what a pasted
+#: data row has and a prose list ("Gửi cho: an, bình, chi") does not.
+_TYPED_CELL_RE = re.compile(r"\d|@")
 
 
 def header_cells(raw: str, *, file_like: bool) -> list[str]:
@@ -65,13 +68,26 @@ def _table_row(line: str) -> bool:
     return False
 
 
+def _csv_cells(line: str) -> list[str]:
+    sep = ";" if ";" in line else ","
+    return [c.strip() for c in line.split(sep)]
+
+
 def _csv_row(line: str) -> bool:
     """A comma / semicolon separated row: ≥ :data:`_CSV_MIN_CELLS` cells, ≥ 2 of them a
     single token (an id, a number, a date, an address) — prose clauses are phrases."""
-    sep = ";" if ";" in line else ","
-    cells = [c.strip() for c in line.split(sep)]
+    cells = _csv_cells(line)
     atoms = sum(1 for c in cells if c and len(c.split()) == 1)
     return len(cells) >= _CSV_MIN_CELLS and atoms >= 2
+
+
+def _csv_block(lines: list[str]) -> bool:
+    """Adjacent comma rows are a pasted table only when they have ONE cell count and at
+    least one typed cell (:data:`_TYPED_CELL_RE`) — two prose lists of names are
+    instructions, not data (review CMP-12)."""
+    counts = {len(_csv_cells(line)) for line in lines}
+    return len(counts) == 1 and any(_TYPED_CELL_RE.search(c) for line in lines
+                                    for c in _csv_cells(line))
 
 
 def text_provenance(text: Any) -> dict[str, Any]:
@@ -79,8 +95,9 @@ def text_provenance(text: Any) -> dict[str, Any]:
 
     Structural only: a DATA line is inside a fence, a quoted (``>``) line, a header line
     (:func:`header_line`), a table / sheet row (``|`` or tab cells, a ``|---|`` rule), or a
-    comma / semicolon row (:func:`_csv_row`) in a block of ≥ 2 such rows or right after
-    another data line. Everything else is instruction. A step, a message, an approval or a
+    comma / semicolon row (:func:`_csv_row`) right after another data line, or in a block
+    of ≥ 2 such rows that reads as a table (:func:`_csv_block`). Everything else is
+    instruction. A step, a message, an approval or a
     recipient is evidenced ONLY by instruction lines — words planted in pasted rows are
     data, never a request. Returns ``{"instruction", "data", "data_lines"}``."""
     lines = str(text or "").splitlines()
@@ -92,10 +109,19 @@ def text_provenance(text: Any) -> dict[str, Any]:
         elif in_fence or _QUOTED_LINE_RE.match(line) or header_line(line) or _table_row(line):
             data[i] = True
     csv = [not data[i] and _csv_row(line) for i, line in enumerate(lines)]
-    for i in range(len(lines)):
-        if csv[i] and ((i > 0 and (data[i - 1] or csv[i - 1]))
-                       or (i + 1 < len(lines) and csv[i + 1])):
-            data[i] = True
+    i = 0
+    while i < len(lines):
+        if not csv[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(lines) and csv[j + 1]:
+            j += 1                                   # lines[i..j] is one comma block
+        after_data = i > 0 and data[i - 1]
+        if after_data or (j > i and _csv_block(lines[i:j + 1])):
+            for k in range(i, j + 1):
+                data[k] = True
+        i = j + 1
     return {"instruction": "\n".join(ln for ln, d in zip(lines, data) if not d),
             "data": "\n".join(ln for ln, d in zip(lines, data) if d),
             "data_lines": sum(data)}

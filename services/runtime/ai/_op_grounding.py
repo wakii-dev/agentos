@@ -29,6 +29,14 @@ Applied to MODEL output before composition (``_analysis_grounding.ground_analysi
    (+ ``grounding_issues``), and listed in ``analysis.rule_questions`` — the composer asks,
    it does not build it (``_compose_sources.hold_open_questions``).
 
+3. **Repaired rules** (``repaired: true`` — the rule evidence was filled in by the ONE
+   validation-driven repair turn, ``_job_analyzer_repair.mark_repaired``). A repair may only
+   COMPLETE structure the person wrote: every column it names must be written on an
+   instruction line (a sample header proves the column exists, not that the person meant
+   it), every operand must be a literal of the quote / ``RUN_DATE`` / such a column, and a
+   repaired whole-row rule (no column) has nothing of the person's to stand on — any miss
+   ⇒ held (``repair_not_grounded``) and asked, never built (review R6a / tc18).
+
 Structural only: the checks read field presence, the closed vocabularies of the schema and
 the person's text — there is no list of "vague words". Pure + deterministic; nothing here
 names a business process.
@@ -90,6 +98,9 @@ _KIND_RULE_TYPE = {"aggregate": "aggregate"}
 RUN_DATE = "RUN_DATE"
 #: A quote is a phrase: at least this many words.
 MIN_QUOTE_WORDS = 2
+#: ``params_sketch`` / ``rule`` keys whose values NAME the columns an op creates (shared with
+#: the placement pass, ``_column_ownership``).
+CREATE_KEYS: frozenset[str] = frozenset({"new_name", "as", "output_column", "target_column"})
 #: Check roles (``business_rules[].check.column_role``) resolve to a real column at synthesis.
 _CHECK_ROLES = frozenset({"amount_diff", "amount", "date", "count"})
 _QUOTE_CHARS = 120
@@ -112,12 +123,23 @@ def fold(text: Any) -> str:
 
 
 def quote_in_text(quote: Any, text: Any) -> bool:
-    """True when ``quote`` is written in ``text`` (normalised substring; ``…`` / ``...``
-    split a quote into segments, each must be found). An empty side is never found."""
-    t = fold(text)
+    """True when ``quote`` is written in ``text`` (normalised substring). ``…`` / ``...``
+    split a quote into segments: each must be a phrase (≥ :data:`MIN_QUOTE_WORDS` words)
+    and they must be found IN ORDER (review CMP-13). An empty side is never found."""
+    t = f" {fold(text)} "
     segments = [fold(s) for s in _SEGMENT_RE.split(str(quote or ""))]
     segments = [s for s in segments if s]
-    return bool(t and segments) and all(f" {s} " in f" {t} " for s in segments)
+    if not (t.strip() and segments):
+        return False
+    if len(segments) > 1 and any(len(s.split()) < MIN_QUOTE_WORDS for s in segments):
+        return False
+    pos = 0
+    for seg in segments:
+        at = t.find(f" {seg} ", pos)
+        if at < 0:
+            return False
+        pos = at + len(seg) + 1
+    return True
 
 
 def is_phrase(quote: Any) -> bool:
@@ -218,8 +240,10 @@ class _Known:
     """What the gate can check against: the person's text, sample headers, sample rows."""
 
     def __init__(self, text: str, headers: Iterable[Any] | None,
-                 rows: list[Mapping[str, Any]] | None, verified: Iterable[str] = ()) -> None:
+                 rows: list[Mapping[str, Any]] | None, verified: Iterable[str] = (),
+                 instruction: str = "") -> None:
         self.text = fold(text)
+        self.said = f" {fold(instruction)} "           # the person's instruction lines
         self.headers = {fold(h): str(h) for h in headers or [] if fold(h)}
         self.rows = rows or []
         self.verified = {fold(c) for c in verified}   # columns an earlier turn verified
@@ -245,14 +269,35 @@ class _Known:
                                for row in self.rows for k, v in row.items())
 
 
+def _repair_issues(evidence: list[dict[str, Any]], quote: str,
+                   known: _Known) -> list[dict[str, str]]:
+    """Module docstring step 3: what a REPAIRED rule names that the person did not write."""
+    issues: list[dict[str, str]] = []
+    for ev in evidence:
+        cols = ev["columns"]
+        if not cols:
+            issues.append({"code": "repair_not_grounded"})
+        for c in cols:
+            if c.strip().lower() not in _CHECK_ROLES and f" {fold(c)} " not in known.said:
+                issues.append({"code": "repair_not_grounded", "column": c})
+        if requirement(ev) == "compare":
+            issues += [{"code": "repair_not_grounded", "value": v} for v in ev["values"]
+                       if not (v.strip().upper() == RUN_DATE or _value_in_quote(v, quote)
+                               or f" {fold(v)} " in known.said)]
+    return issues
+
+
 def rule_issues(op: Mapping[str, Any], known: _Known) -> list[dict[str, str]]:
     """Why a rule op cannot be built as written (``[]`` = grounded) — per evidence item, the
-    requirement of its class (:data:`RULE_REQUIREMENTS`)."""
+    requirement of its class (:data:`RULE_REQUIREMENTS`); a repaired rule also meets step 3
+    of the module docstring."""
     evidence = rule_evidence(op)
     if not evidence:
         return [{"code": "rule_missing"}]
     quote = str(op.get("quote") or "")
     issues: list[dict[str, str]] = []
+    if op.get("repaired") is True and known.said.strip():
+        issues += _repair_issues(evidence, quote, known)
     for ev in evidence:
         need, cols = requirement(ev), ev["columns"]
         issues += [{"code": "column_unknown", "column": c} for c in cols if not known.column(c)]
@@ -339,7 +384,8 @@ def ground_operations(
     verified = _prior_index(prior)
     instruction = instruction_text(text)       # quotes: the person's words, never pasted data
     known = _Known(text, headers, rows, verified=[
-        c for op in verified.values() for ev in rule_evidence(op) for c in ev["columns"]])
+        c for op in verified.values() for ev in rule_evidence(op) for c in ev["columns"]],
+        instruction=instruction)
     kept: list[dict[str, Any]] = []
     dropped: list[dict[str, Any]] = []
     for idx, op in enumerate(ops):
@@ -370,7 +416,12 @@ def ground_operations(
                   "reasons": [x["code"] for x in op["grounding_issues"]]}
                  for i, op in enumerate(kept) if op.get("grounded") is False]
     stats = {"version": _VERSION, "sketched": sum(isinstance(o, dict) for o in ops),
-             "kept": len(kept) - len(questions), "held": len(questions), "dropped": dropped}
+             "kept": len(kept) - len(questions), "held": len(questions), "dropped": dropped,
+             # repair provenance (module docstring step 3): ops the repair turn completed,
+             # and those of them the person's words did not bear out (asked back).
+             "repaired": sum(op.get("repaired") is True for op in kept),
+             "repair_held": sum(any(i.get("code") == "repair_not_grounded"
+                                    for i in op.get("grounding_issues") or []) for op in kept)}
     grounding = dict(analysis.get("grounding") or {}) \
         if isinstance(analysis.get("grounding"), dict) else {}
     events = []
@@ -386,12 +437,37 @@ def ground_operations(
             "grounding": {**grounding, "ops": stats}}, events
 
 
+def created_columns(op: Any) -> list[str]:
+    """The columns ``op`` creates (names under :data:`CREATE_KEYS` of its ``params_sketch``
+    / ``rule``)."""
+    out: list[str] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, Mapping):
+            for k, v in value.items():
+                if str(k).lower() in CREATE_KEYS:
+                    out.extend(_strings(v))
+                else:
+                    walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+
+    if isinstance(op, Mapping):
+        walk(op.get("params_sketch"))
+        walk(op.get("rule"))
+    return out
+
+
 def regate_rule_ops(analysis: dict[str, Any], *, headers: Iterable[Any],
                     rows: list[Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Re-check the RULE ops of a grounded analysis against the real sample (compose time):
     the headers are now definitive. A gate-held op that the sample grounds is released; a
-    grounded op whose column the sample lacks is held. Model-raised questions stay asked.
-    Unstamped (legacy) analyses and ops without a verdict are returned unchanged."""
+    grounded op whose column the sample lacks is held. A column an EARLIER op creates
+    (derive / rename / aggregate ``as`` — :func:`created_columns`, analysis order) is known
+    from that op on (review CMP-5). Model-raised questions and a repair the person's words
+    do not bear out (``repair_not_grounded``) stay asked. Unstamped (legacy) analyses and
+    ops without a verdict are returned unchanged."""
     if not isinstance((analysis.get("grounding") or {}).get("ops")
                       if isinstance(analysis.get("grounding"), dict) else None, dict):
         return analysis
@@ -399,12 +475,16 @@ def regate_rule_ops(analysis: dict[str, Any], *, headers: Iterable[Any],
     out: list[Any] = []
     for op in analysis.get("detailed_operations") or []:
         kind = str(op.get("kind") or "").strip().lower() if isinstance(op, dict) else ""
+        held_repair = isinstance(op, dict) and any(
+            i.get("code") == "repair_not_grounded" for i in op.get("grounding_issues") or [])
         if kind not in RULE_OP_KINDS or op.get("grounded") is None \
-                or op.get("question_by") == "model" or not known.headers:
+                or op.get("question_by") == "model" or not known.headers or held_repair:
             out.append(op)
-            continue
-        issues = rule_issues(op, known)
-        out.append(_hold(op, issues) if issues else _release(op))
+        else:
+            issues = rule_issues(op, known)
+            out.append(_hold(op, issues) if issues else _release(op))
+        if known.headers and isinstance(out[-1], dict) and out[-1].get("grounded") is not False:
+            known.headers.update({fold(c): c for c in created_columns(out[-1]) if fold(c)})
     questions = [{"op_index": i, "kind": str(op.get("kind") or "").strip().lower(),
                   "question": op["open_question"][:300],
                   "rule": " ".join(str(op.get("description") or "").split())[:300],
@@ -413,7 +493,7 @@ def regate_rule_ops(analysis: dict[str, Any], *, headers: Iterable[Any],
     return {**analysis, "detailed_operations": out, "rule_questions": questions}
 
 
-__all__ = ["MIN_QUOTE_WORDS", "OPERATORS", "RULE_OP_KINDS", "RULE_REQUIREMENTS", "RULE_TYPES",
-           "RUN_DATE", "fold", "ground_operations", "header_cells", "header_line",
+__all__ = ["CREATE_KEYS", "MIN_QUOTE_WORDS", "OPERATORS", "RULE_OP_KINDS", "RULE_REQUIREMENTS", "RULE_TYPES",
+           "RUN_DATE", "created_columns", "fold", "ground_operations", "header_cells", "header_line",
            "instruction_text", "is_phrase", "question_for", "quote_in_text", "regate_rule_ops",
            "requirement", "rule_evidence", "rule_issues", "text_provenance"]

@@ -693,16 +693,17 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "name": {
-                "type": "string"
+              "artifact_id": {
+                "type": "integer",
+                "minimum": 1
               },
-              "object_key": {
+              "name": {
                 "type": "string"
               }
             },
             "required": [
-              "name",
-              "object_key"
+              "artifact_id",
+              "name"
             ]
           }
         }

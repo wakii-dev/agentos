@@ -31,7 +31,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
 from ._kb_db import kb_connection
@@ -62,6 +62,10 @@ class TeachActivateBody(ActivateBody):
     """
 
     worker_id: str = Field(..., min_length=1, max_length=64)
+    # Review UI-5 (spec D-13): the draft version the person activates from. A write from
+    # the other door in between ⇒ 409 ``draft_version_stale``, nothing activated. Optional
+    # on the wire for older clients (then unchecked, as the PATCH door).
+    draft_version: int | None = Field(None, ge=0)
 
 
 def _get_store():
@@ -103,8 +107,12 @@ async def activate_taught_workflow(
 
     # B-4 (INV-1): những gì người dùng gõ TRƯỚC khi có quy trình nằm ở form_draft của
     # phiên. Quyền thêm người nhận khác được kiểm TRƯỚC khi tạo bất cứ thứ gì.
-    form_draft = dict(_require_session(session_id, tenant_id, _teams_store(),
+    sessions = _teams_store()
+    form_draft = dict(_require_session(session_id, tenant_id, sessions,
                                        actor=p.username).get("form_draft") or {})
+    if body.draft_version is not None and body.draft_version != sessions.draft_version(
+            session_id):
+        raise HTTPException(409, "draft_version_stale")
     try:
         extras.precheck_extras_permission(form_draft, p, tenant_id=tenant_id)
     except RecipientDomainNotAllowed as exc:
@@ -115,7 +123,7 @@ async def activate_taught_workflow(
     # Gọi lại ĐÚNG hiện thực dùng chung ``routes_teams_activate.activate`` (mọi
     # gate + audit + lịch chạy giữ nguyên; nó không còn route riêng sau T-12).
     # ``model_dump`` lọc ``worker_id`` ra vì ActivateBody không có field đó.
-    team_body = ActivateBody(**body.model_dump(exclude={"worker_id"}))
+    team_body = ActivateBody(**body.model_dump(exclude={"worker_id", "draft_version"}))
     team_body.timezone = extras.activation_timezone(team_body.timezone, form_draft)
     result = await _activate_team(session_id, team_body, p)
 

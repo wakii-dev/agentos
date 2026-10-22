@@ -269,7 +269,7 @@ def _run_result(**over) -> dict:
                         "rules": [{"rule_id": "E2", "label": "bỏ huỷ", "rows_before": 105,
                                    "rows_after": 99}]},
             "narrative": "Khớp 88 dòng.", "narrative_status": "verified",
-            "artifacts": [{"name": "ket-qua.xlsx", "object_key": "runs/run_1/out.xlsx"}]}
+            "artifacts": [{"artifact_id": 7, "name": "ket-qua.xlsx"}]}
     return {**card, **over}
 
 

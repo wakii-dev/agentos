@@ -420,9 +420,11 @@ class PgStore:
         if tenant_id is not None:
             clauses.append("(r.tenant_id = ? OR r.tenant_id IS NULL OR r.tenant_id = '')")
             params.append(tenant_id)
-        if initiator is not None:
-            clauses.append("r.initiator = ?")
-            params.append(initiator)
+        if initiator is not None:  # + unattended runs of their workflows (``run_owner``)
+            from .run_owner import NON_PERSON_INITIATORS as idle
+            clauses.append("(r.initiator = ? OR (COALESCE(TRIM(r.initiator), '') = ANY(?) AND "
+                           "COALESCE(NULLIF(w.owner_sub, ''), w.created_by) = ?))")
+            params += [initiator, sorted(idle), initiator]
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         # LEFT JOIN workflows so the list carries the human-readable workflow NAME
         # (single source of truth — the same name shown on the Workflows catalog +

@@ -24,7 +24,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import time
 from typing import Any, AsyncIterator
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -34,8 +33,10 @@ from sse_starlette import EventSourceResponse, ServerSentEvent
 from services.runtime import teach_events
 
 from .auth import Principal, current_principal, tenant_of
-from .sse_bus import sse_bus
-from .sse_drain import SSE_HEARTBEAT_SECONDS
+from .sse_drain import (  # poll cadence re-exported: tests tune it on this module
+    CHASE_POLL_SECONDS, CHASE_WINDOW_SECONDS, SAFETY_POLL_SECONDS, SSE_HEARTBEAT_SECONDS,
+    drain_durable, resume_point,
+)
 
 logger = logging.getLogger("agentos.api.routes_teach_events")
 
@@ -43,12 +44,6 @@ router = APIRouter(tags=["teach"])
 
 #: Header a client sets to say which door it is (Portal via the BFF, or Cowork).
 DOOR_HEADER = "X-AgentOS-Door"
-#: Safety re-read of Postgres when no wake-up arrived (covers a lost publish).
-SAFETY_POLL_SECONDS = 5.0
-#: After a wake-up whose row is not visible yet (publisher not committed), re-read
-#: this often, for at most ``CHASE_WINDOW_SECONDS``.
-CHASE_POLL_SECONDS = 0.25
-CHASE_WINDOW_SECONDS = 3.0
 
 TEACH_EVENTS_SUBSCRIBERS = Gauge(
     "agentos_teach_events_subscribers",
@@ -88,14 +83,6 @@ def _owned_session(session_id: str, p: Principal) -> dict[str, Any]:
     return sess
 
 
-def _last_event_id(request: Request) -> int:
-    raw = (request.headers.get("Last-Event-ID") or "").strip()
-    try:
-        return max(int(raw), 0) if raw else 0
-    except ValueError:
-        return 0  # unreadable resume point ⇒ replay the retained window (never skip)
-
-
 def _frame(event: dict[str, Any]) -> ServerSentEvent:
     body = {k: event[k] for k in ("seq", "kind", "at", "door", "payload")}
     return ServerSentEvent(data=json.dumps(body, ensure_ascii=False, default=str),
@@ -105,39 +92,19 @@ def _frame(event: dict[str, Any]) -> ServerSentEvent:
 async def stream_session_events(
     request: Any, *, session_id: str, tenant_id: str, last_seq: int, dsn: str,
 ) -> AsyncIterator[ServerSentEvent]:
-    """Replay-then-tail generator (module-level so tests drive it without a server)."""
-    async with sse_bus.subscribe(teach_events.topic(session_id)) as queue:
-        want = last_seq
-        next_poll = 0.0  # read Postgres immediately (the replay)
-        chase_until = 0.0
-        while True:
-            if await request.is_disconnected():
-                return
-            now = time.monotonic()
-            if now >= next_poll:
-                rows = await asyncio.to_thread(
-                    teach_events.list_since, dsn, session_id=session_id,
-                    tenant_id=tenant_id, after_seq=last_seq)
-                for row in rows:
-                    last_seq = row["seq"]
-                    yield _frame(row)
-                if len(rows) == teach_events.REPLAY_PAGE:
-                    continue  # more retained rows than one page — keep replaying
-                if want > last_seq and now < chase_until:
-                    next_poll = now + CHASE_POLL_SECONDS  # publisher not committed yet
-                else:
-                    want = last_seq
-                    next_poll = now + SAFETY_POLL_SECONDS
-            timeout = max(min(next_poll - time.monotonic(), 1.0), 0.0)
-            try:
-                _eid, envelope = await asyncio.wait_for(queue.get(), timeout=timeout)
-            except asyncio.TimeoutError:
-                continue
-            seq = (envelope.get("data") or {}).get("seq")
-            if isinstance(seq, int) and seq > want:
-                want = seq
-                chase_until = time.monotonic() + CHASE_WINDOW_SECONDS
-                next_poll = 0.0
+    """Replay-then-tail generator (module-level so tests drive it without a server) —
+    the shared durable drain (``sse_drain.drain_durable``, also behind the run stream)."""
+    def read_since(after_seq: int) -> list[dict[str, Any]]:
+        return teach_events.list_since(dsn, session_id=session_id, tenant_id=tenant_id,
+                                       after_seq=after_seq)
+
+    async for frame in drain_durable(
+            request, topic=teach_events.topic(session_id), read_since=read_since,
+            to_frame=_frame, last_seq=last_seq, page=teach_events.REPLAY_PAGE,
+            wake_seq=lambda envelope: (envelope.get("data") or {}).get("seq"),
+            safety_poll=SAFETY_POLL_SECONDS, chase_poll=CHASE_POLL_SECONDS,
+            chase_window=CHASE_WINDOW_SECONDS):
+        yield frame
 
 
 async def _counted(stream: AsyncIterator[ServerSentEvent], door: str):
@@ -158,7 +125,7 @@ async def stream_teach_session_events(
     sess = await asyncio.to_thread(_owned_session, session_id, p)
     stream = stream_session_events(
         request, session_id=session_id, tenant_id=sess["tenant_id"],
-        last_seq=_last_event_id(request), dsn=_db_url())
+        last_seq=resume_point(request), dsn=_db_url())
     return EventSourceResponse(
         _counted(stream, door_of(request) or "unknown"),
         ping=SSE_HEARTBEAT_SECONDS, ping_message_factory=lambda: ServerSentEvent(comment="ping"),

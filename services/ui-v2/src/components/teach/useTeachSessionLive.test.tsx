@@ -51,15 +51,27 @@ describe("useTeachSession — đồng bộ sống", () => {
     });
   });
 
-  it("mở stream sau khi nạp bản nháp; lượt chat của cửa kia vào reducer", async () => {
+  it("mở stream sau khi nạp bản nháp; lượt chat của cửa kia ⇒ đọc lại bản chưa che vào reducer", async () => {
     const { result } = mount();
     await waitFor(() => expect(subscribeTeachEvents).toHaveBeenCalledWith("ts_live", expect.objectContaining({ fromSeq: 7 })));
     expect(result.current.state.sync.lastSeq).toBe(7);
+    // Server đọc lại = bản CHƯA che; payload sự kiện = bản đã che (review UI-4).
+    vi.mocked(teachApi.getDraft).mockResolvedValue({
+      session_id: "ts_live", draft_version: 3, last_event_seq: 8,
+      chat_history: [{ role: "user", content: "gõ từ Cowork cho an@congty.vn", turn_id: "t1" }],
+    });
     act(() => subscription().onEvent({
       seq: 8, kind: "chat_turn", at: null, door: "cowork",
-      payload: { turn_id: "t1", role: "user", content: "gõ từ Cowork" },
+      payload: { turn_id: "t1", role: "user", content: "gõ từ Cowork cho [EMAIL]" },
     }));
-    expect(result.current.state.turns.map((t) => t.content)).toEqual(["gõ từ Cowork"]);
+    await waitFor(() => expect(result.current.state.turns.map((t) => t.content)).toEqual(["gõ từ Cowork cho an@congty.vn"]));
+  });
+
+  it("stream dừng hẳn (401/403/404) ⇒ state báo ngắt đồng bộ (review UI-7)", async () => {
+    const { result } = mount();
+    await waitFor(() => expect(subscribeTeachEvents).toHaveBeenCalled());
+    act(() => subscription().onClosed?.("http_401"));
+    expect(result.current.state.sync.closed).toBe("http_401");
   });
 
   it("draft_patch mới hơn ⇒ nạp lại bản nháp", async () => {
@@ -132,7 +144,22 @@ describe("useTeachSession — đồng bộ sống", () => {
     } }, 3);
     const patchOrder = vi.mocked(teachApi.patchDraft).mock.invocationCallOrder[0];
     expect(patchOrder).toBeLessThan(vi.mocked(teachApi.activate).mock.invocationCallOrder[0]);
-    expect(teachApi.activate).toHaveBeenCalledWith("ts_live", expect.objectContaining({ timezone: "Asia/Bangkok" }));
+    // UI-5: the version the flush just wrote is the one activation is checked against.
+    expect(teachApi.activate).toHaveBeenCalledWith("ts_live", expect.objectContaining({
+      timezone: "Asia/Bangkok", draft_version: 4 }));
+  });
+
+  it("kích hoạt bị từ chối vì bản nháp cũ (409, UI-5) ⇒ nạp lại, không coi là đã kích hoạt", async () => {
+    vi.mocked(teachApi.activate).mockRejectedValue(new ApiError(409, "Conflict", JSON.stringify({ detail: "draft_version_stale" })));
+    const onActivated = vi.fn();
+    const { result } = mount(onActivated);
+    await waitFor(() => expect(result.current.state.draft).not.toBeNull());
+    const reads = vi.mocked(teachApi.getDraft).mock.calls.length;
+    act(() => result.current.activate({ worker_id: "wk", workflow_name: "Q", schedule_mode: "manual" }));
+    await waitFor(() => expect(result.current.state.activateError).toContain("vừa được sửa ở nơi khác"));
+    expect(teachApi.activate).toHaveBeenCalledWith("ts_live", expect.objectContaining({ draft_version: 3 }));
+    await waitFor(() => expect(vi.mocked(teachApi.getDraft).mock.calls.length).toBeGreaterThan(reads));
+    expect(onActivated).not.toHaveBeenCalled();
   });
 
   it("cửa kích hoạt từ chối (422 nêu phần) ⇒ ở lại trang, câu của server", async () => {

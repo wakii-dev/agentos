@@ -36,7 +36,7 @@ describe("readRunEvent", () => {
     const [sse] = parseSseEvents(wire).events;
     expect(sse && readRunEvent(sse)).toMatchObject({ kind: "map_item", data: { index: 1, total: 3 } });
     expect(readRunEvent(frame(4, "run.awaiting_login", {}))).toEqual({ kind: "phase", phase: "awaiting_login" });
-    expect(readRunEvent(frame(5, "run.login_resolved", { task_id: "t" }))).toEqual({ kind: "login_resolved" });
+    expect(readRunEvent(frame(5, "run.login_resolved", { task_id: "t" }))).toEqual({ kind: "login_resolved", stepId: null });
     expect(readRunEvent(frame(6, "step.succeeded", { step_id: "fetch_0" }))).toEqual({ kind: "step", stepId: "fetch_0" });
   });
 
@@ -73,6 +73,15 @@ describe("the per-row sign-in box", () => {
   it("closes when the Portal resumed it (run.login_resolved arrives here too)", () => {
     const state = fold(frame(1, "awaiting_login", DN_WAIT), frame(2, "run.login_resolved", {}));
     expect(state.logins).toEqual([]);
+  });
+
+  it("run.login_resolved naming a step closes only that step's box (review UI-8)", () => {
+    const state = fold(
+      frame(1, "awaiting_login", DN_WAIT),
+      frame(2, "awaiting_login", { ...DN_WAIT, step_id: "bi_1", row_label: null }),
+      frame(3, "run.login_resolved", { step_id: "bi_1" }),
+    );
+    expect(state.logins.map((w) => w.step_id)).toEqual([DN_WAIT.step_id]);
   });
 
   it("closes when its row moves on, and only that row", () => {

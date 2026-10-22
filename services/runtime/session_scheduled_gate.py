@@ -146,23 +146,30 @@ def _alert_label(definition: Any, workflow_def_id: str) -> str:
 _DEVICE_PHASE = "scheduled_device_probe"
 
 
-def _schedule_rows(store: Any, *, workflow_id: str | None = None) -> list[dict]:
-    # The runner whose machine is checked (AD-S1D-2): the schedule's creator, else the
-    # workflow's owner; the tenant: the schedule's, else the workflow's. The schedule
-    # writers (teach activation, schedule editor) record neither (T-11 lane), so a
-    # taught schedule was never checked before its firing.
-    sql = ("SELECT s.id, COALESCE(NULLIF(s.tenant_id, ''), w.tenant_id) AS tenant_id, "
+def _schedule_rows(store: Any, *, workflow_id: str | None = None,
+                   tenant_ids: list[str] | None = None) -> list[dict]:
+    # The runner whose machine is checked (AD-S1D-2): ONE definition shared with the
+    # manual check (``session_probe.RUNNER_SQL``, review DEV-13); the tenant: the
+    # schedule's, else the workflow's. The schedule writers (teach activation, schedule
+    # editor) record neither (T-11 lane), so a taught schedule was never checked.
+    from .devices.session_probe import RUNNER_SQL
+
+    tenant_sql = "COALESCE(NULLIF(s.tenant_id, ''), w.tenant_id)"
+    sql = (f"SELECT s.id, {tenant_sql} AS tenant_id, "
            "s.workflow_id, COALESCE(NULLIF(s.cron, ''), s.cron_expression) AS cron, "
-           "s.timezone, "
-           "COALESCE(NULLIF(s.created_by, ''), NULLIF(w.owner_sub, ''), w.created_by) "
-           "AS created_by FROM workflow_schedules s LEFT JOIN workflows w "
-           "ON w.id = s.workflow_id WHERE s.enabled AND s.status = 'active'")
+           f"s.timezone, {RUNNER_SQL} AS created_by FROM workflow_schedules s "
+           "LEFT JOIN workflows w ON w.id = s.workflow_id "
+           "WHERE s.enabled AND s.status = 'active'")
     params: tuple = ()
     if workflow_id:
-        sql += " AND s.workflow_id = ? ORDER BY s.id LIMIT 1"
-        params = (workflow_id,)
+        sql += " AND s.workflow_id = ?"
+        params = (*params, workflow_id)
+    if tenant_ids is not None:
+        sql += f" AND {tenant_sql} = ANY(?)"
+        params = (*params, list(tenant_ids))
     with store._conn() as connection:  # noqa: SLF001
-        return [dict(r) for r in store._fetchall(connection, sql, params)]  # noqa: SLF001
+        return [dict(r) for r in store._fetchall(  # noqa: SLF001
+            connection, sql + " ORDER BY s.id", params)]
 
 
 def _firing(row: dict, now: datetime, *, upcoming: bool) -> datetime | None:
@@ -198,27 +205,67 @@ def _probe_firing(store: Any, row: dict, firing_at: datetime) -> list[str]:
     return [i["probe_id"] for i in items if i["result"] == "offline" and not i["notified_at"]]
 
 
-def probe_upcoming_firings(store: Any, *, now: datetime | None = None) -> int:
-    """Check machine logins of every firing now within its tenant's lead time. SYNC
-    (call it from a worker thread); returns how many probe rows this pass touched."""
-    from .devices import login_notice, session_probe
+def _firing_checked(store: Any, row: dict, firing_at: datetime) -> bool:
+    """A probe row of this (workflow, firing) exists: an earlier pass checked it, so a
+    re-sent tick does not re-read the definition, recordings and param sets (DEV-16)."""
+    with store._conn() as connection:  # noqa: SLF001
+        return store._fetchone(  # noqa: SLF001
+            connection, "SELECT 1 FROM device_session_probes WHERE tenant_id = ? "
+            "AND workflow_id = ? AND firing_at = ? LIMIT 1",
+            (row["tenant_id"], row["workflow_id"], firing_at)) is not None
+
+
+def _sweep_row(store: Any, row: dict, now: datetime) -> bool:
+    """Probe one schedule's upcoming firing if it is inside the lead time. True when
+    this pass queued (or re-read) its probes."""
+    from .devices import session_probe
+
+    if not row.get("created_by"):
+        return False
+    firing_at = _firing(row, now, upcoming=True)
+    lead = timedelta(minutes=session_probe.lead_minutes(store, row["tenant_id"]))
+    if firing_at is None or firing_at - now > lead or _firing_checked(store, row, firing_at):
+        return False
+    _probe_firing(store, row, firing_at)
+    return True
+
+
+def probe_upcoming_firings(store: Any, *, now: datetime | None = None,
+                           tenant_ids: list[str] | None = None) -> int:
+    """Check machine logins of every firing now within its tenant's lead time, then
+    send every probe notice still owed (``login_notice.owed_probe_notices`` — offline
+    machines found now, checks that expired unanswered). SYNC (call it from a worker
+    thread); returns how many firings this pass checked.
+
+    One schedule is one unit of work: a schedule that cannot be read (bad zone, bad
+    param-set row, a DB fault on its rows) is logged + counted and the sweep goes on —
+    one poison row must not stop every other tenant's early warning (review DEV-6)."""
+    from .devices import login_notice
 
     now = now or datetime.now(timezone.utc)
-    notify: list[str] = []
     touched = 0
-    for row in _schedule_rows(store):
-        if not row.get("created_by"):
-            continue
-        firing_at = _firing(row, now, upcoming=True)
-        lead = timedelta(minutes=session_probe.lead_minutes(store, row["tenant_id"]))
-        if firing_at is None or firing_at - now > lead:
-            continue
-        offline = _probe_firing(store, row, firing_at)
-        notify.extend(offline)
-        touched += 1
-    for probe_id in notify:
-        asyncio.run(login_notice.notify_probe(store, probe_id))
+    for row in _schedule_rows(store, tenant_ids=tenant_ids):
+        try:
+            touched += int(_sweep_row(store, row, now))
+        except Exception as exc:  # noqa: BLE001 — isolate the row, never the sweep
+            logger.warning("device probe sweep: schedule %s skipped: %s", row.get("id"), exc)
+            record_error(_DEVICE_PHASE, type(exc).__name__)
+    for probe_id in login_notice.owed_probe_notices(store, tenant_ids=tenant_ids):
+        try:
+            asyncio.run(login_notice.notify_probe(store, probe_id))
+        except Exception as exc:  # noqa: BLE001 — one notice must not stop the others
+            logger.warning("device probe notice %s failed: %s", probe_id, exc)
+            record_error(_DEVICE_PHASE, "notice_failed")
     return touched
+
+
+def _fired_schedule(rows: list[dict], now: datetime) -> tuple[dict, datetime] | None:
+    """The schedule that fired now — of every active schedule of the workflow, the one
+    whose just-due firing is the latest (DEV-13: ``LIMIT 1 ORDER BY id`` could pick a
+    schedule that did not fire, and the wrong ``firing_at`` broke the de-dup)."""
+    due = [(row, f) for row in rows if row.get("created_by")
+           for f in [_firing(row, now, upcoming=False)] if f is not None]
+    return max(due, key=lambda pair: pair[1]) if due else None
 
 
 async def assert_device_sessions_checked(store: Any, *, workflow_def_id: str) -> None:
@@ -228,11 +275,10 @@ async def assert_device_sessions_checked(store: Any, *, workflow_def_id: str) ->
 
     try:
         rows = await asyncio.to_thread(_schedule_rows, store, workflow_id=workflow_def_id)
-        row = rows[0] if rows else None
-        firing_at = _firing(row, datetime.now(timezone.utc), upcoming=False) if row else None
-        if row is None or firing_at is None or not row.get("created_by"):
+        fired = _fired_schedule(rows, datetime.now(timezone.utc))
+        if fired is None:
             return
-        offline = await asyncio.to_thread(_probe_firing, store, row, firing_at)
+        offline = await asyncio.to_thread(_probe_firing, store, *fired)
         for probe_id in offline:
             await login_notice.notify_probe(store, probe_id)
     except Exception as exc:  # noqa: BLE001 — an early warning must never block the firing

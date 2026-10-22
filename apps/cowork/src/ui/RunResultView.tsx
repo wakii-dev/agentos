@@ -67,7 +67,7 @@ export function RunResultView({ card }: { card: RunResultCard }) {
         {card.artifacts.length > 0 && (
           <ul className="flex flex-col gap-1" data-testid="run-result-artifacts">
             {card.artifacts.map((file) => (
-              <li key={file.object_key} className="flex items-center gap-1.5 text-sm text-ink">
+              <li key={file.artifact_id} className="flex items-center gap-1.5 text-sm text-ink">
                 <FileSpreadsheet className="h-4 w-4 text-muted" aria-hidden="true" />{file.name}
               </li>
             ))}

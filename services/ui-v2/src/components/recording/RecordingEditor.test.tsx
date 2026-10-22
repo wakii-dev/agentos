@@ -86,6 +86,15 @@ describe("RecordingEditor (host teach) — R-3 / R-4", () => {
     });
   });
 
+  it("lưu tham số của bản đang chạy ⇒ server tách phiên bản mới, editor đi theo id mới (review MAP-3)", async () => {
+    vi.mocked(recordingStepsApi.putParams).mockImplementation(async (_id, schema) => ({ ...PARAMS, recording_id: "rec_fork", version: 2, param_schema: schema }));
+    renderEditor();
+    await screen.findByText("Nhập từ ngày");
+    fireEvent.click(screen.getByRole("button", { name: "Đánh dấu giá trị bước 4 là tham số" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu tham số" }));
+    await waitFor(() => expect(recordingStepsApi.getSteps).toHaveBeenCalledWith("rec_fork"));
+  });
+
   it("lỗi server param_invalid{key, reason} hiện đúng dòng tham số", async () => {
     vi.mocked(recordingStepsApi.getParams).mockResolvedValue({
       ...PARAMS,

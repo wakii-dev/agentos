@@ -2828,9 +2828,12 @@ export interface paths {
          *     parameter (unknown type, enum without values, default outside min/max or
          *     enum, malformed relative descriptor, duplicate key), or
          *     `type = recording_invalid` when a `bind` / `check` points at a `seq`
-         *     the recording does not have. Writes `skill_recordings.dynamic_param_config`
-         *     of THIS version (no new version is minted: parameters describe the steps,
-         *     they do not change them) and audits `recording.params.updated`.
+         *     the recording does not have. A draft / provisional recording is written in
+         *     place (`skill_recordings.dynamic_param_config` of THIS version). An ACTIVE
+         *     recording bound to a skill is never edited in place (review MAP-3): a new
+         *     draft version is forked with the schema and the response names the NEW
+         *     `recording_id` / `version` — a client follows it. Audits
+         *     `recording.params.updated` (`copy_on_write`, `parent_recording_id`).
          */
         put: operations["put_recording_params"];
         post?: never;
@@ -3384,8 +3387,10 @@ export interface paths {
          *         data: <TeachSessionEvent as JSON>
          *
          *     plus `: ping` comments as heartbeat (same cadence as
-         *     `/runs/{run_id}/events`). Payloads are redacted before they are stored;
-         *     a frame never carries a sample-file row, a password or a token.
+         *     `/runs/{run_id}/events`). Free text in payloads (`content`, the text
+         *     fields of a `card`) is identity-masked before it is stored (e-mail,
+         *     phone, ID numbers); ids and enums are left as is. A frame never carries
+         *     a sample-file row.
          */
         get: operations["stream_teach_session_events"];
         put?: never;
@@ -3425,6 +3430,28 @@ export interface paths {
          *     body keeps the old behaviour.
          */
         post: operations["propose_teach_team"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/setup/schedule/preview-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Schedule preview before a workflow exists (the teach activation panel).
+         * @description Same computation as `POST /workflows/{wf_id}/schedule/preview-dates` with no
+         *     workflow to read: the client passes the draft's relative defaults (its typed
+         *     parameter proposals) as `default_inputs`.
+         */
+        post: operations["preview_schedule_dates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3686,7 +3713,10 @@ export interface paths {
          * @description Spec teach-recorded-workflow-e2e R-15 / D-12. Default recipient of every
          *     notify step is the shift's owner (`role = owner`, implicit, cannot be
          *     removed). Extra recipients are DATA in `notify_recipients` (soft-removed,
-         *     audited). Readable by the process owner and by `workflow.edit`.
+         *     audited). Readable by the process owner (or an admin); anyone else gets
+         *     `404`. Side effect (idempotent): when the OWNER reads it, their verified
+         *     e-mail claim is stored as the `owner` row of every notify step, so the
+         *     worker can address them without a directory lookup.
          */
         get: operations["list_workflow_notify_recipients"];
         /**
@@ -3733,7 +3763,8 @@ export interface paths {
          *     one `workflow_param_sets` row (`wps_…`); its rows are DATA, edited here,
          *     in the activation form or through the chat form card — never code, never
          *     N copied steps. Requires `workflow.edit` (or ownership of the draft).
-         *     `404` when the step is not a map step of this process.
+         *     `404` when the step is not a map step of this process. Carries the body
+         *     recording's typed `iterate_params` (the columns of the list).
          */
         get: operations["get_workflow_param_set"];
         /**
@@ -3744,9 +3775,12 @@ export interface paths {
          *     (`loc = ["body","rows",<i>,"values",<key>]`) per bad value. A row without
          *     `row_key` is new: the server mints one (`wpr_…`) and keeps it stable
          *     across later edits — the isolated browser profile of that row is keyed on
-         *     it, so re-ordering or re-labelling rows never moves a sign-in to another
-         *     row. A row that disappears is removed softly and its isolated profile is
-         *     scheduled for deletion on the machine. Values are business data; a
+         *     it (and on the workflow's lineage: every workflow activated from one teach
+         *     session shares it, and a re-activation keeps each row's key — review
+         *     MAP-10), so re-ordering or re-labelling rows never moves a sign-in to another
+         *     row. A row that disappears is removed softly; its removed row key is in the
+         *     `param_set.updated` audit. Deleting its isolated profile on the machine is
+         *     not automatic yet (review MAP-8). Values are business data; a
          *     password-like value is never accepted here (sign-in is done by the person,
          *     R-8). Audit `param_set.updated`.
          */
@@ -3783,6 +3817,38 @@ export interface paths {
          *     identifies exactly one definition.
          */
         post: operations["publish_workflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{wf_id}/schedule/preview-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What the next firings of a schedule will resolve its relative dates to.
+         * @description relative-date-inputs RD-5 + teach-recorded-workflow-e2e R-12 (review MAP-11).
+         *     Each firing is resolved by the SAME resolver the scheduled run uses, against
+         *     that firing's instant in the schedule's zone — never "now". For an owned
+         *     workflow the relative defaults of every recording it replays (map bodies
+         *     included) are listed too; the body's `default_inputs` win. A malformed zone /
+         *     cron / relative token is a `422` problem, never a wrong date.
+         */
+        post: operations["preview_workflow_schedule_dates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7232,10 +7298,14 @@ export interface components {
         /** @enum {string} */
         RunStepStatus: "running" | "succeeded" | "failed" | "skipped" | "degraded";
         RunSummary: {
-            /** @description Result files of the shift; download through the existing run artifact route (owner/permission checked, short-lived presign). */
+            /**
+             * @description Result files of the shift, by artifact id — download through
+             *     `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
+             *     short-lived presign). The storage key is never given to a client (review UI-9).
+             */
             artifacts?: {
+                artifact_id: number;
                 name: string;
-                object_key: string;
             }[];
             /** Format: date-time */
             created_at: string;
@@ -7262,6 +7332,40 @@ export interface components {
                 rows_before: number;
                 rule_id: string;
             }[];
+        };
+        SchedulePreview: {
+            firings: {
+                /** Format: date-time */
+                at: string;
+                resolved: {
+                    [key: string]: unknown;
+                };
+            }[];
+            /** Format: date-time */
+            next_fire: string;
+            /** @description The relative inputs resolved at the FIRST firing (back-compat). */
+            resolved: {
+                [key: string]: unknown;
+            };
+            timezone: string;
+        };
+        SchedulePreviewRequest: {
+            /**
+             * @description How many upcoming firings to list.
+             * @default 1
+             */
+            count: number;
+            /** @description 5-field cron; absent ⇒ one firing now. */
+            cron_expression?: string | null;
+            /** @description Run inputs of the schedule; relative-date descriptors (`{relative, format}`) are resolved per firing. */
+            default_inputs?: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description IANA zone of the schedule.
+             * @default Asia/Ho_Chi_Minh
+             */
+            timezone: string;
         };
         /** @description Lower-case hex SHA-256. */
         Sha256Hex: string;
@@ -7844,6 +7948,12 @@ export interface components {
             total: number;
         };
         WorkflowParamSet: {
+            /**
+             * @description The body recording's `mode = iterate` parameters — the typed columns of the
+             *     list (review UI-3). Empty when the recording can no longer be read (a save is
+             *     then refused by the validator, by name).
+             */
+            iterate_params?: components["schemas"]["RecordingParam"][];
             /** @enum {string} */
             login_policy: "fresh" | "shared";
             param_set_id: string;
@@ -8478,6 +8588,8 @@ export type SchemaRunStep = components['schemas']['RunStep'];
 export type SchemaRunStepStatus = components['schemas']['RunStepStatus'];
 export type SchemaRunSummary = components['schemas']['RunSummary'];
 export type SchemaRunSummaryNumbers = components['schemas']['RunSummaryNumbers'];
+export type SchemaSchedulePreview = components['schemas']['SchedulePreview'];
+export type SchemaSchedulePreviewRequest = components['schemas']['SchedulePreviewRequest'];
 export type SchemaSha256Hex = components['schemas']['Sha256Hex'];
 export type SchemaSkill = components['schemas']['Skill'];
 export type SchemaSkillArchive = components['schemas']['SkillArchive'];
@@ -12807,6 +12919,32 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
+    preview_schedule_dates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     list_workers: {
         parameters: {
             query?: {
@@ -13423,6 +13561,41 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    preview_workflow_schedule_dates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The process id. A human-readable slug (`finance.recon`), not an opaque id:
+                 *     processes are named by the people who own them and the name appears in
+                 *     links, so it is part of the contract.
+                 */
+                wf_id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     transfer_workflow: {

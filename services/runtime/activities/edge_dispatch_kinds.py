@@ -17,6 +17,7 @@ outcome means for the shift:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Any
@@ -210,7 +211,9 @@ async def on_awaiting_login(ctx: dict, store: Any, job: dict, *, run_id: str, st
     and a NON-retryable error ends the step. Otherwise the first sighting parks the run
     (inbox task + ``awaiting_login`` status, ``session_resume.park_login_wait`` —
     idempotent per (run, step)), emits run event ``awaiting_login`` and sends FPT Chat;
-    later polls change nothing (→ ``False``; the first sighting → ``True``). The caller
+    later polls change nothing (→ ``False``; the first sighting → ``True``). When the
+    pre-firing check of this firing already told the person, no second message is sent
+    and that check's inbox task gives way to the run's (review DEV-5). The caller
     then raises the usual retryable wait."""
     from ..devices import login_notice, session_probe
     from ..devices.jobs_transitions import fail_degraded
@@ -246,6 +249,12 @@ async def on_awaiting_login(ctx: dict, store: Any, job: dict, *, run_id: str, st
                 payload={"step_id": step_id, "job_id": job["job_id"], "origin": origin or "",
                          "row_label": label, "profile_mode": profile.get("mode"),
                          "profile_key": profile.get("key")})
+    probe_id = await asyncio.to_thread(
+        login_notice.probe_notice_for_firing, store, tenant_id=tenant_id,
+        workflow_id=workflow_id, origin=origin or "", profile_key=profile.get("key"))
+    if probe_id:  # the pre-firing check already told them (≤ 1 notice per firing, D-11)
+        await login_notice.supersede_probe_task(store, probe_id=probe_id, run_id=run_id)
+        return True
     await login_notice.notify(store, reason=login_notice.REASON_LOGIN_REQUIRED,
                               tenant_id=tenant_id, user_sub=user_sub, origin=origin or "",
                               row_label=label, run_id=run_id, step_id=step_id,

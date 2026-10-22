@@ -75,25 +75,13 @@ export function describeSchedule(value: ScheduleValue): string {
   return `${head} (${value.timezone})`;
 }
 
-/** Một lần bắn đã xem trước: thời điểm + giá trị ngày tương đối đã giải tại lần đó. */
-export interface ScheduleFiring {
-  at: string;
-  resolved: Record<string, unknown>;
-}
+import type { ScheduleFiring, SchedulePreview } from "@/lib/types";
 
-/**
- * Đọc kết quả `POST …/schedule/preview-dates`. Hợp đồng hiện tại trả MỘT lần bắn
- * (`next_fire` + `resolved`); nếu server trả `firings[]` (đã đề nghị thêm `count`) thì
- * dùng danh sách đó. Không tự suy các lần sau ở FE (không resolver thứ hai).
- */
-export function firingsFromPreview(raw: Record<string, unknown>): ScheduleFiring[] {
-  const list = raw.firings;
-  if (Array.isArray(list)) {
-    return list.filter((f): f is { at: string; resolved?: Record<string, unknown> } => !!f && typeof (f as { at?: unknown }).at === "string")
-      .map((f) => ({ at: f.at, resolved: f.resolved ?? {} }));
-  }
-  return typeof raw.next_fire === "string"
-    ? [{ at: raw.next_fire, resolved: (raw.resolved as Record<string, unknown>) ?? {} }] : [];
+export type { ScheduleFiring, SchedulePreview };
+
+/** Các lần bắn server đã giải. Không tự suy các lần sau ở FE (không resolver thứ hai). */
+export function firingsFromPreview(preview: SchedulePreview): ScheduleFiring[] {
+  return preview.firings.map((f) => ({ at: f.at, resolved: f.resolved ?? {} }));
 }
 
 /** "Thứ Sáu, 03/11/2026 08:00" từ ISO có offset — hiển thị đúng giờ địa phương của lịch. */

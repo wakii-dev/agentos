@@ -100,6 +100,8 @@ export interface TeachSkillCard {
     /** Thân bước lặp: id node map bọc nó + danh sách tham số đề xuất (`WorkflowParamSetPut` + `map_step_id`). */
     map_step_id?: string;
     param_set_proposal?: { map_step_id?: string; login_policy?: string; rows?: unknown[] };
+    /** Tham số có kiểu đề xuất cho bước máy (R-5) — `relative` mang mặc định "tháng trước"… */
+    param_proposals?: { key: string; type?: string; format?: string | null; mode?: string; default?: unknown }[];
   };
   /** Đặc tả nhúng — chỉ ĐỌC (bước máy, câu quy tắc); sửa đi qua cổng có kiểm. */
   skill_spec?: { skill_id?: string; operations?: TeachSpecOperation[] };
@@ -463,6 +465,8 @@ export const teachApi = {
       schedule?: string;
       /** Múi giờ IANA của lịch (B-2); vắng ⇒ server lấy `form_draft.timezone`. */
       timezone?: string;
+      /** Version bản nháp người dùng đang thấy (UI-5); cũ ⇒ 409 `draft_version_stale`. */
+      draft_version?: number;
     },
   ): Promise<TeachActivation> {
     const response = await call<Record<string, unknown>>(

@@ -4,12 +4,18 @@
  * (reconnecting from the last seq seen), and send turns through the existing
  * `POST /teach/{id}/chat` (`teachSend`). Every change goes through
  * `teachLiveReducer` — the one writer of what this panel shows.
+ *
+ * This door's own turn runs through `liveStream.followOnce`: listeners attached
+ * BEFORE `teachSend`, chunks that beat the handle queued, text buffered across
+ * chunks. The host spawns the relay before it returns the handle, so a fast
+ * reply (or its end frame) can arrive first — dropping those lost the start of
+ * Tím's answer or left Send disabled (review CW-1).
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
-import { onStreamChunk, onStreamEnd, teachEventsSubscribe, teachSend, teachSessionGet } from "../ipc";
-import { follow } from "../liveStream";
-import { readTeachFrame } from "../teach";
+import { teachEventsSubscribe, teachSend, teachSessionGet } from "../ipc";
+import { follow, followOnce } from "../liveStream";
+import { teachFrameOf } from "../teach";
 import {
   EMPTY_TEACH,
   type TeachLiveState,
@@ -32,7 +38,13 @@ export function useTeachLive(sessionId: string | null): TeachLive {
   const [state, dispatch] = useReducer(teachLiveReducer, EMPTY_TEACH);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const stream = useRef("");
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const load = useCallback(
     (id: string) =>
@@ -80,28 +92,6 @@ export function useTeachLive(sessionId: string | null): TeachLive {
     if (sessionId && tick > 0) void load(sessionId).catch((e: unknown) => setError(String(e)));
   }, [sessionId, tick, load]);
 
-  // One subscription for this door's own turn: Tím's answer streams back here.
-  useEffect(() => {
-    const chunk = onStreamChunk((piece) => {
-      if (!stream.current || piece.stream_id !== stream.current) return;
-      const frame = readTeachFrame(piece.text);
-      if (!frame) return;
-      if (frame.kind === "error" && frame.text) setError(frame.text);
-      else if (frame.text && VISIBLE.has(frame.kind)) dispatch({ type: "delta", text: frame.text });
-    });
-    const end = onStreamEnd((done) => {
-      if (!stream.current || done.stream_id !== stream.current) return;
-      stream.current = "";
-      setBusy(false);
-      dispatch({ type: "stream_end" });
-      if (done.error) setError(done.error);
-    });
-    return () => {
-      void chunk.then((off) => off());
-      void end.then((off) => off());
-    };
-  }, []);
-
   const send = useCallback(
     (text: string) => {
       const message = text.trim();
@@ -109,14 +99,32 @@ export function useTeachLive(sessionId: string | null): TeachLive {
       setBusy(true);
       setError("");
       dispatch({ type: "sent", text: message });
-      void teachSend(sessionId, message)
-        .then((handle) => {
-          stream.current = handle.stream_id;
+      let opened = false;
+      void followOnce(
+        () =>
+          teachSend(sessionId, message).then((handle) => {
+            opened = true;
+            return handle;
+          }),
+        (sse) => {
+          if (!mounted.current) return;
+          const frame = teachFrameOf(sse.event, sse.data);
+          if (!frame) return;
+          if (frame.kind === "error" && frame.text) setError(frame.text);
+          else if (frame.text && VISIBLE.has(frame.kind)) dispatch({ type: "delta", text: frame.text });
+        },
+      )
+        .then(() => {
+          if (mounted.current) dispatch({ type: "stream_end" });
         })
         .catch((e: unknown) => {
-          setBusy(false);
-          dispatch({ type: "send_failed" });
+          if (!mounted.current) return;
+          // Never opened ⇒ the turn did not go out; opened ⇒ the answer broke off.
+          dispatch({ type: opened ? "stream_end" : "send_failed" });
           setError(String(e));
+        })
+        .finally(() => {
+          if (mounted.current) setBusy(false);
         });
     },
     [sessionId, busy],

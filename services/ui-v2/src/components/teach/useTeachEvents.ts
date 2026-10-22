@@ -37,6 +37,7 @@ export function useTeachEvents(input: {
     return subscribeTeachEvents(sessionId, {
       fromSeq: appliedSeq.current,
       onEvent: (event) => dispatch({ type: "LIVE_EVENT", event }),
+      onClosed: (reason) => dispatch({ type: "LIVE_CLOSED", reason }),
     });
   }, [sessionId, hydrated, dispatch]);
 

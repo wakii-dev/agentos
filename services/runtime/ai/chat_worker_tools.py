@@ -209,7 +209,7 @@ def _exec_submit_refined_analysis(
                  "message_vi": "Không tìm thấy phiên tạo đội."}, True)
     analysis, error = prepare_analysis(
         tool_input, sess, tenant_id, state.user_message, REQUIRED_ANALYSIS_KEYS,
-    )
+        owner_email=state.actor_email)
     if error is not None or analysis is None:
         return (error or {"error": "ANALYSIS_INVALID"}, True)
 
@@ -261,7 +261,7 @@ def _exec_apply_requirement_change(
                  "message_vi": "Không tìm thấy phiên tạo đội."}, True)
     analysis, error = prepare_analysis(
         tool_input, sess, tenant_id, state.user_message, REQUIRED_ANALYSIS_KEYS,
-    )
+        owner_email=state.actor_email)
     if error is not None or analysis is None:
         return (error or {"error": "ANALYSIS_INVALID"}, True)
     intake_edits = tool_input.get("intake_transform_edits") or []

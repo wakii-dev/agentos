@@ -89,7 +89,8 @@ def test_a_rule_naming_one_streams_columns_runs_before_the_reconcile():
     analysis = _analysis([_upload("Tồn kho thực tế"), _upload("Sổ cái kho")], [
         {"kind": "reconcile", "description": "đối chiếu theo mã hàng"},
         {"kind": "transform", "description": "bỏ hàng có Trạng thái hàng ngừng bán",
-         "params_sketch": {"rules": [{"type": "filter", "column": "Trạng thái hàng"}]}}])
+         "params_sketch": {"rules": [{"type": "filter", "column": "Trạng thái hàng",
+                                      "operator": "ne", "values": ["ngừng bán"]}]}}])
     data = _compose(analysis, samples=[STOCK, LEDGER])
     types = _type_of(data)
     into_reconcile = _feeds(data, "reconcile")
@@ -161,7 +162,8 @@ def test_written_headers_bind_to_a_map_stream_by_its_item_words():
     analysis = _analysis([branches, _dev("Báo cáo BI chi tiết bán hàng")], [
         {"kind": "reconcile", "description": "đối chiếu"},
         {"kind": "transform", "description": "bỏ hoá đơn có Trạng thái hoá đơn đã huỷ",
-         "params_sketch": {"rules": [{"column": "Trạng thái hoá đơn"}]}}],
+         "params_sketch": {"rules": [{"type": "filter", "column": "Trạng thái hoá đơn",
+                                      "operator": "not_contains", "values": ["huỷ"]}]}}],
         grounding={**GROUNDED, "headers": [
             {"file": "hoadon_chi_nhanh_a.xlsx",
              "columns": ["Số hoá đơn", "Tổng tiền", "Trạng thái hoá đơn"]},
@@ -189,7 +191,7 @@ def test_a_rule_named_after_a_folded_item_stays_on_the_map_once():
     grp = {"recording_group": "kho_export"}
     items = [_dev(f"Kho {r}", iterate={"key": "kho", "values": [{"value": r}]}, **grp)
              for r in ("Bắc", "Trung", "Nam")]
-    rule = {"kind": "transform", "params_sketch": {"rules": [{"type": "replace"}]}}
+    rule = {"kind": "transform", "params_sketch": {"rules": [{"type": "dedupe"}]}}
     analysis = _analysis([*items, _dev("Sổ kho ERP")], [
         *({**rule, "applies_to": f"Kho {r}", "description": f"chuẩn hoá {r}"}
           for r in ("Bắc", "Trung", "Nam")),
@@ -207,13 +209,16 @@ def test_a_rule_named_after_a_folded_item_stays_on_the_map_once():
         {"file": "kho_bac.xlsx", "columns": ["Mã hàng", "Số lượng tồn"]},
         {"file": "so_kho_erp.csv", "columns": ["Mã hàng", "Tồn sổ sách"]}]}
     data = _compose(analysis)
-    assert not data["rule_questions"]
+    # placed now, but an aggregate whose function nobody wrote has no executable params ⇒
+    # asked, never a "sum amount by id" scaffold (review PA P1)
+    assert [(q["op_index"], q["reason"]) for q in data["rule_questions"]] == [
+        (4, "rule_not_executable")]
     types = _type_of(data)
     assert list(types.values()).count("map") == 1
     preps = [i for i, t in types.items() if t == "transform" and "_prep_" in i]
     assert len(preps) == 1
     spec = next(s for s in data["skill_specs"] if s["skill_id"] == preps[0])
-    assert [op["kind"] for op in spec["operations"]] == ["transform", "aggregate"]  # once
+    assert [op["kind"] for op in spec["operations"]] == ["transform"]  # once
     assert set(preps) <= _feeds(data, "reconcile")
     assert sum(1 for i in types if i.endswith("_merge")) == 1  # only the map's collector
 
@@ -233,18 +238,15 @@ def _tenants(n: int = 3) -> list[dict]:
 
 
 def test_item_numbered_sources_fold_into_one_map_with_their_tokens():
+    """review-patch PA (CMP-3): reversed — an item-numbered NAME is no evidence of one
+    recording (no address, no group, no binding): the sources stay N steps; binding them
+    to one recording later raises the ``map_fold`` proposal card."""
     folded = fold_iterate_groups(_tenants(), plain=True)
-    assert len(folded) == 1
-    it = folded[0]["iterate"]
-    assert it["key"] == "tenant_id" and [v["value"] for v in it["values"]] == ["1", "2", "3"]
-    assert folded[0]["params"] == []               # the per-item field is the map's key
-    assert folded[0]["folded_names"] == ["users_tenant_1", "users_tenant_2", "users_tenant_3"]
+    assert len(folded) == 3 and not any(ds.get("iterate") for ds in folded)
     data = _compose(_analysis(_tenants(), [{"kind": "transform", "description": "lọc"}],
                               grounding=GROUNDED))
     types = list(_type_of(data).values())
-    assert types.count("map") == 1 and types.count("fetch") == 1
-    card = next(c for c in data["skills"] if c["config_draft"].get("param_set_proposal"))
-    assert len(card["config_draft"]["param_set_proposal"]["rows"]) == 3
+    assert types.count("map") == 0 and types.count("fetch") == 3
 
 
 def test_an_ungrounded_legacy_group_keeps_its_n_steps():

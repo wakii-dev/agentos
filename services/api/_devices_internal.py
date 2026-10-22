@@ -22,6 +22,7 @@ from the stored row — because "it is internal" is not an access control.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -352,6 +353,31 @@ async def approval_results(
     return out
 
 
+def _apply_report(store: Any, job_id: str, body: ReportBody) -> tuple[dict, dict]:
+    """One transaction: the report, its audit row, and the run-less evidence settle."""
+    with store._conn() as connection:
+        job = jobs_module.report(
+            store, connection, job_id=job_id, device_id=body.device_id,
+            status=body.status, seq=body.seq, result_ref=body.result_ref,
+            error=body.error, degrade_reason=body.degrade_reason,
+            policy_version=body.policy_version,
+            decision_hash=body.decision_hash)
+        # The ONE audit writer for this surface (`_devices_shapes.audit`), in the
+        # caller's transaction: a row that committed separately from the report it
+        # describes would be a record of something that may have rolled back.
+        audit(store, connection, actor=f"device:{body.device_id}",
+              event_type=f"edge.job.{body.status}",
+              tenant_id=job["tenant_id"], run_id=job["run_id"],
+              payload={"job_id": job_id, "step_id": job["step_id"],
+                       "kind": job["kind"],
+                       "degrade_reason": body.degrade_reason,
+                       "policy_version": body.policy_version,
+                       "decision_hash": body.decision_hash})
+        # A run-less job (test replay, login check) settles its evidence row in THIS
+        # transaction; its notices go out after commit (the caller).
+        return job, runless_results.settle(store, connection, job)
+
+
 @router.post("/internal/edge/jobs/{job_id}/report")
 async def report_job(
     job_id: str, body: ReportBody,
@@ -368,28 +394,10 @@ async def report_job(
     """
     store = _store()
     try:
-        with store._conn() as connection:
-            job = jobs_module.report(
-                store, connection, job_id=job_id, device_id=body.device_id,
-                status=body.status, seq=body.seq, result_ref=body.result_ref,
-                error=body.error, degrade_reason=body.degrade_reason,
-                policy_version=body.policy_version,
-                decision_hash=body.decision_hash)
-            # The ONE audit writer for this surface (`_devices_shapes.audit`), in
-            # the caller's transaction: a row that committed separately from the
-            # report it describes would be a record of something that may have
-            # rolled back.
-            audit(store, connection, actor=f"device:{body.device_id}",
-                  event_type=f"edge.job.{body.status}",
-                  tenant_id=job["tenant_id"], run_id=job["run_id"],
-                  payload={"job_id": job_id, "step_id": job["step_id"],
-                           "kind": job["kind"],
-                           "degrade_reason": body.degrade_reason,
-                           "policy_version": body.policy_version,
-                           "decision_hash": body.decision_hash})
-            # A run-less job (test replay, login check) settles its evidence row in
-            # THIS transaction; its notices go out after commit (below).
-            followups = runless_results.settle(store, connection, job)
+        # The report + its run-less settle (a test replay reads the host's report and
+        # parses the downloaded table) run in a worker thread: blocking DB / object-store
+        # work must not stall the API event loop while the row locks are held (DEV-7).
+        job, followups = await asyncio.to_thread(_apply_report, store, job_id, body)
     except jobs_module.DuplicateReport:
         # M5: already applied. Not an error — the gateway still acks the host.
         return {"accepted": False, "duplicate": True}

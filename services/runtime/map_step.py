@@ -64,10 +64,6 @@ PROFILE_ISOLATED = "isolated"
 #: Machine job kinds that open a browser and therefore always carry a profile.
 PROFILED_JOB_KINDS = frozenset({"replay_web"})
 DEVICE_SUFFIX = "__device"
-#: ``RunMapItemEvent.status``; the metric counts the outcomes only.
-MAP_ITEM_STATUSES = frozenset(
-    {"pending", "running", "ok", "failed", "awaiting_login", "account_mismatch"})
-METRIC_STATUSES = frozenset({"ok", "failed", "awaiting_login", "account_mismatch"})
 #: Keys of the collect output; a body output may not shadow them.
 _COLLECT_RESERVED = frozenset({"param_set_id", "total", "expected_parts", "parts"})
 _PARAM_SET_ID = re.compile(r"^wps_[0-9a-f]{8,32}$")
@@ -103,6 +99,22 @@ def profile_key(tenant_id: str, workflow_id: str, step_id: str, row_key: str) ->
         if not isinstance(part, str) or not part or "|" in part:
             raise MapStepError(f"profile key part {name} must be a non-empty id without '|'")
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
+def skill_steps(steps: Any) -> list[dict]:
+    """Every skill template of a stored definition: each step and, for a compiled
+    ``kind: map`` step, its body's skill (``map.body.skill``). THE walker for
+    "which recordings does this workflow replay" (run-start check, run form), so a
+    map body is never skipped (review MAP-2)."""
+    out: list[dict] = []
+    for step in steps or []:
+        if not isinstance(step, dict):
+            continue
+        out.append(step)
+        body = (step.get("map") or {}).get("body") if is_map_step(step) else None
+        if isinstance(body, dict) and isinstance(body.get("skill"), dict):
+            out.append(body["skill"])
+    return out
 
 
 def default_profile(label: str | None = None) -> dict:
@@ -225,6 +237,9 @@ def _map_config(map_id: str, data: dict, device: dict, skill: dict) -> dict:
     if clash:
         raise MapStepError(f"map {map_id!r}: body output name(s) {clash} are reserved")
     strip = ("depends_on",)
+    # ``over.param_set_id`` is INFORMATIONAL (which list was active at activation):
+    # expansion always reads the ACTIVE list of (tenant, workflow, step) so an edit
+    # of the rows applies to the next run without re-activating (review MAP-14).
     return {
         "over": {"param_set_id": param_set_id},
         "body": {"device": {k: v for k, v in device.items() if k not in strip},
@@ -300,7 +315,9 @@ def compile_map_steps(steps: list[dict], nodes: list[dict],
         stray = sorted(set(step.get("depends_on") or []) & folded)
         if stray:
             raise MapStepError(f"step {sid!r} depends on {stray}, which run inside a map")
-        for mid in set(step.get("depends_on") or []) & set(compiled):
+        # Every step's refs to a body output (also a 2-hop consumer's): the body
+        # no longer exists as a step, so ``${out}`` can only mean the map's list.
+        for mid in compiled:
             body = compiled[mid]["map"]
             outputs = set(body["outputs"])
             step["inputs"] = _rewrite_value(step.get("inputs") or {}, mid,
@@ -314,7 +331,8 @@ def compile_map_steps(steps: list[dict], nodes: list[dict],
 # ── 2. expand (run start) ────────────────────────────────────────────────────
 
 def _expand_one(step: dict, param_set: dict, *, tenant_id: str,
-                workflow_id: str) -> tuple[list[dict], list[dict]]:
+                workflow_id: str, profile_scope: str | None = None
+                ) -> tuple[list[dict], list[dict]]:
     from services.runtime.ai.device_step import DEVICE_OBJECT_KEY_INPUT
 
     mid = step["id"]
@@ -349,8 +367,8 @@ def _expand_one(step: dict, param_set: dict, *, tenant_id: str,
             **(inputs.get("dynamic_params") or {}),
             **{str(k): _wire_value(v) for k, v in (row.get("values") or {}).items()}}
         inputs["profile"] = (
-            isolated_profile(profile_key(tenant_id, workflow_id, mid, row_key), label)
-            if login == LOGIN_FRESH else default_profile(label))
+            isolated_profile(profile_key(tenant_id, profile_scope or workflow_id, mid, row_key),
+                             label) if login == LOGIN_FRESH else default_profile(label))
         inputs["map_item"] = {"step_id": mid, "index": i, "total": total,
                               "row_label": label, "row_key": row_key}
         device.update(id=dev_id, title=f"{device.get('title') or dev_id} — {label}",
@@ -391,22 +409,27 @@ def _set_expected_parts(steps: list[dict], totals: dict[str, int]) -> None:
             continue
         spec = copy.deepcopy(spec)
         for op in spec.get("operations") or []:
-            ref = op.get("input_ref") if isinstance(op, dict) else None
-            if op.get("kind") == "merge" and isinstance(ref, str) and ref in fed:
+            if not isinstance(op, dict) or op.get("kind") != "merge":
+                continue
+            ref = op.get("input_ref")
+            refs = [r for r in (ref if isinstance(ref, list) else [ref]) if r in fed]
+            if refs:  # a merge fed by the map directly (one ref or one of a list)
                 params = op.setdefault("params", {})
-                params["expected_parts"] = fed[ref]
+                params["expected_parts"] = sum(fed[r] for r in refs)
                 params["on_missing_part"] = "fail"
         step["config"] = {**step["config"], "skill_spec": spec}
 
 
 def expand_steps(steps: list[dict], param_sets: dict[str, dict], *, tenant_id: str,
-                 workflow_id: str) -> tuple[list[dict], list[dict]]:
+                 workflow_id: str, profile_scope: str | None = None
+                 ) -> tuple[list[dict], list[dict]]:
     """``(steps with every map expanded, [map item for the pending event])``.
 
     ``param_sets`` maps a map step id to its ACTIVE ``workflow_param_sets`` row
     (``param_set_id``, ``rows``, ``login_policy``). A map without one fails loud —
     a run never silently skips a fan-out. Pure and deterministic: the same param
-    set always yields the same ids, profiles and order."""
+    set always yields the same ids, profiles and order. ``profile_scope`` is the
+    workflow lineage an isolated profile is keyed on (default ``workflow_id``)."""
     out: list[dict] = []
     events: list[dict] = []
     totals: dict[str, int] = {}
@@ -419,7 +442,7 @@ def expand_steps(steps: list[dict], param_sets: dict[str, dict], *, tenant_id: s
             raise MapStepError(
                 f"map {step['id']!r} has no active parameter list — fill it in before running")
         expanded, items = _expand_one(step, param_set, tenant_id=tenant_id,
-                                      workflow_id=workflow_id)
+                                      workflow_id=workflow_id, profile_scope=profile_scope)
         out += expanded
         totals[step["id"]] = len(items)
         events += [{"step_id": step["id"], "child_step_id": it["device_step_id"],
@@ -429,6 +452,15 @@ def expand_steps(steps: list[dict], param_sets: dict[str, dict], *, tenant_id: s
         _set_expected_parts(out, totals)
     stamp_default_profiles(out)
     return out, events
+
+
+def publish_map_item(*, run_id: str, item: dict, status: str,
+                     tenant_id: str | None = None) -> None:
+    """``map_events.publish_map_item`` (moved for the size budget, MAP-13); imported
+    lazily so this module stays stdlib-only at import (sandbox)."""
+    from .map_events import publish_map_item as _publish
+
+    _publish(run_id=run_id, item=item, status=status, tenant_id=tenant_id)
 
 
 # ── 3. collect (workflow body) ───────────────────────────────────────────────
@@ -453,48 +485,8 @@ def collect(step: dict, vars_: dict) -> dict:
             "expected_parts": total, "parts": parts, **lists}
 
 
-# ── run events + metric ──────────────────────────────────────────────────────
-
-_ITEMS_TOTAL: Any = None
-
-
-def _items_counter() -> Any:
-    global _ITEMS_TOTAL
-    if _ITEMS_TOTAL is None:
-        from prometheus_client import Counter
-
-        _ITEMS_TOTAL = Counter(
-            "agentos_map_items_total",
-            "Map (fan-out) items by outcome (spec teach-recorded-workflow-e2e R-7)",
-            ["status"])
-    return _ITEMS_TOTAL
-
-
-def publish_map_item(*, run_id: str, item: dict, status: str,
-                     tenant_id: str | None = None) -> None:
-    """One ``map_item`` run event (``RunMapItemEvent``: ``step_id`` = the map, ``index``,
-    ``total``, ``row_label``, ``child_step_id``) + an outcome in
-    ``agentos_map_items_total{status}``. Publishing is best-effort (the durable state
-    is the step/job row); an unknown status raises."""
-    if status not in MAP_ITEM_STATUSES:
-        raise ValueError(f"unknown map item status {status!r}")
-    if status in METRIC_STATUSES:
-        _items_counter().labels(status=status).inc()
-    data = {"step_id": item["step_id"], "child_step_id": item.get("child_step_id"),
-            "index": int(item["index"]), "total": int(item["total"]),
-            "row_label": item.get("row_label"), "status": status}
-    from services.api.run_frames import RunFrameInvalid, publish_run_frame
-    try:  # the ONE validated run-frame publisher (contract RunMapItemEvent)
-        publish_run_frame(run_id, "map_item", data, tenant=tenant_id)
-    except RunFrameInvalid:
-        raise  # an emitter bug, never a bus hiccup: fail loud
-    except Exception as exc:  # noqa: BLE001 — notification only, state is durable
-        logger.warning("map_item publish failed (run=%s step=%s): %s",
-                       run_id, item.get("step_id"), exc)
-
-
 __all__ = [
     "LOGIN_POLICIES", "MAP_COLLECT_KIND", "MAP_KIND", "MapStepError", "collect",
     "compile_map_steps", "default_profile", "expand_steps", "is_map_step", "profile_key",
-    "publish_map_item", "repoint_body_edges", "stamp_default_profiles",
+    "publish_map_item", "repoint_body_edges", "skill_steps", "stamp_default_profiles",
 ]

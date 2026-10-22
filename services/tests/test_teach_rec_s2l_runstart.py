@@ -10,7 +10,7 @@ S2-L B-3): ``POST /runs`` and a scheduled firing run the ONE check
 | POST /runs ⇒ 422 CodedError, no run row | the run door stops calling the check |
 | a valid run is not blocked | the check false-blocks |
 | scheduled firing ⇒ non-retryable ParamInvalid, no run row | the schedule door stops checking |
-| schedule_now uses the schedule's zone, falls back on a bad one | the moved tz lookup regresses |
+| schedule_now uses the schedule's zone, refuses a bad one (MAP-12) | the tz lookup falls back silently or reads another tenant |
 """
 from __future__ import annotations
 
@@ -205,14 +205,22 @@ def test_a_scheduled_firing_with_valid_params_mints_its_run():
     assert _runs(store, "wf_s2l_sched_ok") == 1
 
 
-def test_schedule_now_uses_the_schedule_zone_and_falls_back_on_a_bad_one():
-    from services.runtime.run_param_check import DEFAULT_SCHEDULE_TZ, schedule_now
+def test_schedule_now_uses_the_schedule_zone_and_refuses_a_bad_one():
+    """Review MAP-12: the zone comes from the workflow's own (tenant-scoped) schedule;
+    a stored zone that is not IANA is refused by name (it used to fall back to ICT
+    silently), and a workflow without a schedule uses the documented default."""
+    from services.runtime.run_param_check import (
+        DEFAULT_SCHEDULE_TZ, ScheduleZoneError, schedule_now,
+    )
     from services.runtime.store import Store
 
     store = Store()
     _seed(store, "wf_s2l_tz")
     _seed_schedule(store, "wf_s2l_tz", "Europe/Paris", {})
-    assert str(schedule_now(store, "wf_s2l_tz").tzinfo) == "Europe/Paris"
+    assert str(schedule_now(store, "wf_s2l_tz", TENANT).tzinfo) == "Europe/Paris"
+    # another tenant never reads this workflow's schedule
+    assert str(schedule_now(store, "wf_s2l_tz", "tenant_other").tzinfo) == DEFAULT_SCHEDULE_TZ
     _seed_schedule(store, "wf_s2l_tz", "Not/AZone", {})
-    assert str(schedule_now(store, "wf_s2l_tz").tzinfo) == DEFAULT_SCHEDULE_TZ
-    assert str(schedule_now(store, "wf_s2l_no_schedule").tzinfo) == DEFAULT_SCHEDULE_TZ
+    with pytest.raises(ScheduleZoneError):
+        schedule_now(store, "wf_s2l_tz", TENANT)
+    assert str(schedule_now(store, "wf_s2l_no_schedule", TENANT).tzinfo) == DEFAULT_SCHEDULE_TZ

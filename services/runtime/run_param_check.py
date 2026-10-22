@@ -10,25 +10,37 @@ row and ``fixed`` ones are constant. A pending / unloadable recording or a legac
 list config is skipped — the replay still fails closed at send time
 (``devices/replay_payload.py``), so nothing is silently accepted.
 
-Also home of the two lookups both doors share: the tenant-scoped recording loader
-(the run form's ``enrich_inputs_with_recording_params`` uses the same one) and the
-schedule's "now" in its own time zone.
+Also home of what both doors share: the tenant-scoped recording loader (the run
+form's ``enrich_inputs_with_recording_params`` uses the same one), the schedule's
+"now" in its own time zone, and the run's **parameter clock** (review MAP-1): the
+instant + zone a run's ``relative`` parameters resolve against, taken ONCE when the
+run is created and frozen into its inputs (``_param_clock``). Every device job of the
+run (each map child, each retry) resolves against that clock at send time, so a
+firing at 05:00 ICT on the 1st downloads last month in the schedule's zone and the
+rows of one run can never straddle a month boundary.
 """
 from __future__ import annotations
 
 import json
-import logging
 from datetime import date, datetime
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from .recording_params import ParamInvalid, RecordingParamError, normalize_schema, validate_params
 
-logger = logging.getLogger("agentos.runtime.run_param_check")
-
 #: Modes whose values reach a run from a person or a schedule (see ``workflow_inputs``).
 CHECKED_MODES = ("runtime", "relative")
 DEFAULT_SCHEDULE_TZ = "Asia/Ho_Chi_Minh"
+#: Server-owned run input: ``{"at": <ISO 8601 with offset>, "tz": <IANA zone>}``.
+PARAM_CLOCK_KEY = "_param_clock"
+
+
+class ScheduleZoneError(ValueError):
+    """The workflow's stored schedule zone is not an IANA zone — never guessed."""
+
+
+class ParamClockInvalid(ValueError):
+    """A run's ``_param_clock`` is present but malformed (server-owned: a bug)."""
 
 RecordingLoader = Callable[[Any, Any], "dict | list | None"]
 
@@ -80,7 +92,8 @@ def check_run_params(definition: dict, inputs: dict | None, load: RecordingLoade
 
     Raises :class:`ParamInvalid` (``param_invalid`` / ``param_missing``) with
     ``loc = ["body", "inputs", key]`` on the first bad or missing value. Nothing is
-    rewritten: the replay resolves the values again at send time."""
+    rewritten: the replay resolves the values again at send time against the run's
+    frozen clock (pass the same ``now``/``tz`` here)."""
     from .ai.spec_inputs import recording_fetch_ops
 
     for op in recording_fetch_ops(definition if isinstance(definition, dict) else {}):
@@ -95,27 +108,75 @@ def check_run_params(definition: dict, inputs: dict | None, load: RecordingLoade
                                loc=["body", "inputs", exc.key]) from exc
 
 
-def schedule_now(store, workflow_id: str) -> datetime:
-    """The firing time in the workflow's schedule zone (latest schedule row); the
-    default zone when the lookup fails or the stored zone is unknown (logged)."""
-    tz_name = DEFAULT_SCHEDULE_TZ
+def schedule_zone(store, workflow_id: str, tenant_id: str) -> str:
+    """The IANA zone of the workflow's schedule — the enabled row first (one per
+    workflow), else the newest; :data:`DEFAULT_SCHEDULE_TZ` when the workflow has
+    none. Tenant-scoped through the workflow row. A DB error propagates (the caller
+    retries or fails loud); an unknown zone raises :class:`ScheduleZoneError`."""
+    with store._conn() as c:
+        row = store._fetchone(
+            c, "SELECT s.timezone FROM workflow_schedules s JOIN workflows w "
+               "ON w.id = s.workflow_id WHERE s.workflow_id = %s "
+               "AND COALESCE(w.tenant_id, '') = %s "
+               "ORDER BY s.enabled DESC, s.created_at DESC LIMIT 1",
+            (workflow_id, tenant_id or ""))
+    value = dict(row).get("timezone") if row else None
+    name = value.strip() if isinstance(value, str) and value.strip() else DEFAULT_SCHEDULE_TZ
     try:
-        with store._conn() as c:
-            row = store._fetchone(
-                c, "SELECT timezone FROM workflow_schedules WHERE workflow_id=%s "
-                "ORDER BY created_at DESC LIMIT 1", (workflow_id,))
-        value = dict(row).get("timezone") if row else None
-        if isinstance(value, str) and value.strip():
-            tz_name = value.strip()
-    except Exception as exc:  # noqa: BLE001 - tz lookup best-effort; default ICT
-        logger.warning("schedule tz lookup failed (wf=%s): %s — using %s",
-                       workflow_id, exc, tz_name)
-    try:
-        return datetime.now(ZoneInfo(tz_name))
-    except Exception as exc:  # noqa: BLE001 - unknown tz string → default ICT
-        logger.warning("bad schedule tz %r (wf=%s): %s — using %s",
-                       tz_name, workflow_id, exc, DEFAULT_SCHEDULE_TZ)
-        return datetime.now(ZoneInfo(DEFAULT_SCHEDULE_TZ))
+        ZoneInfo(name)
+    except Exception as exc:  # ZoneInfoNotFoundError / ValueError: a bad stored key
+        raise ScheduleZoneError(f"schedule time zone {name!r} of {workflow_id} is "
+                                f"not a valid IANA zone") from exc
+    return name
 
 
-__all__ = ["CHECKED_MODES", "check_run_params", "recording_steps_loader", "schedule_now"]
+def schedule_now(store, workflow_id: str, tenant_id: str = "") -> datetime:
+    """Now in the workflow's schedule zone (:func:`schedule_zone`)."""
+    return datetime.now(ZoneInfo(schedule_zone(store, workflow_id, tenant_id)))
+
+
+def param_clock(at: datetime) -> dict:
+    """The frozen clock stamped into a run's inputs (``at`` must be tz-aware)."""
+    zone = getattr(at.tzinfo, "key", None)
+    if at.tzinfo is None or not zone:
+        raise ParamClockInvalid("a run's parameter clock needs an IANA-zoned instant")
+    return {"at": at.isoformat(), "tz": zone}
+
+
+def clock_of(run_inputs: Any) -> tuple[datetime | None, str]:
+    """``(instant, zone)`` a run's relative parameters resolve against: the frozen
+    ``_param_clock`` when the run has one, else ``(None, DEFAULT_SCHEDULE_TZ)`` — now,
+    in the default zone (a test replay, a run created before the clock existed). A
+    malformed clock raises :class:`ParamClockInvalid` (never silently "now")."""
+    stamp = run_inputs.get(PARAM_CLOCK_KEY) if isinstance(run_inputs, dict) else None
+    if stamp is None:
+        return None, DEFAULT_SCHEDULE_TZ
+    try:
+        at = datetime.fromisoformat(stamp["at"])
+        zone = str(stamp["tz"])
+        ZoneInfo(zone)
+    except Exception as exc:  # KeyError/TypeError/ValueError/ZoneInfoNotFoundError
+        raise ParamClockInvalid(f"malformed {PARAM_CLOCK_KEY}: {exc}") from exc
+    if at.tzinfo is None:
+        raise ParamClockInvalid(f"{PARAM_CLOCK_KEY}.at has no UTC offset")
+    return at, zone
+
+
+def run_start_clock(store, definition: dict, inputs: dict | None, *, tenant_id: str,
+                    workflow_id: str) -> dict:
+    """The run-start step a person's door shares (``POST /runs`` and the chat / MCP
+    confirm, ``intent/dispatch.start_run``): now in the workflow's schedule zone, the
+    typed check of ``inputs`` against that instant, and the frozen clock to stamp
+    (:data:`PARAM_CLOCK_KEY`). Raises :class:`ScheduleZoneError` / ``ParamInvalid``;
+    each door maps them to its own refusal."""
+    now = schedule_now(store, workflow_id, tenant_id)
+    check_run_params(definition, inputs, recording_steps_loader(store, tenant_id),
+                     now=now, tz=now.tzinfo.key)
+    return param_clock(now)
+
+
+__all__ = [
+    "CHECKED_MODES", "PARAM_CLOCK_KEY", "ParamClockInvalid", "ScheduleZoneError",
+    "check_run_params", "clock_of", "param_clock", "recording_steps_loader", "run_start_clock",
+    "schedule_now", "schedule_zone",
+]

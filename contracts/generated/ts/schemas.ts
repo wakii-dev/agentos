@@ -172,8 +172,8 @@ export type ChatCard =
       narrative: string | null;
       narrative_status: "verified" | "held" | "none";
       artifacts: {
+        artifact_id: number;
         name: string;
-        object_key: string;
       }[];
     };
 /**
@@ -578,7 +578,7 @@ export interface EdgeJob {
    */
   test_replay_id?: string | null;
   /**
-   * The `device_session_probes` row (spec D-11): always set on `session_probe`; set on `open_login` when it was raised from a probe (an `open_login` raised by a shift parked in `awaiting_login` carries that shift's `run_id` instead). When set, `run_id` on the wire carries this id.
+   * The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id.
    */
   probe_id?: string | null;
   /**

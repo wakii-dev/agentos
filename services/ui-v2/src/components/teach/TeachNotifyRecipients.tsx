@@ -15,9 +15,18 @@ import { MessageSquare, X } from "lucide-react";
 import { Button, Field, TextInput } from "@/components/ui";
 import { isEmail, normaliseEmails } from "@/lib/notifyRecipientsApi";
 
+const TEACH_SAVE_NOTE = "Người nhận thêm được lưu vào bản nháp và ghi vào quy trình lúc kích hoạt (có ghi nhật ký).";
+
 export function TeachNotifyRecipients({
-  extras, onChange,
-}: { extras: string[]; onChange: (next: string[]) => void }) {
+  extras, onChange, idBase = "teach-notify", saveNote = TEACH_SAVE_NOTE,
+}: {
+  extras: string[];
+  onChange: (next: string[]) => void;
+  /** Tiền tố id ô nhập (nhiều bước notify trên một trang ⇒ id khác nhau). */
+  idBase?: string;
+  /** Câu cuối của lời nhắc L3: lưu ở đâu (mặc định: lúc dạy). */
+  saveNote?: string;
+}) {
   const add = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -49,15 +58,15 @@ export function TeachNotifyRecipients({
         </ul>
       )}
       <form className="flex items-end gap-2" onSubmit={add}>
-        <Field label="Thêm người nhận (email công ty)" id="teach-notify-email">
-          <TextInput id="teach-notify-email" name="email" type="email" placeholder="ten.nguoi@congty.vn" />
+        <Field label="Thêm người nhận (email công ty)" id={`${idBase}-email`}>
+          <TextInput id={`${idBase}-email`} name="email" type="email" placeholder="ten.nguoi@congty.vn" />
         </Field>
         <Button type="submit" variant="ghost">Thêm</Button>
       </form>
       {extras.length > 0 && (
         <p className="rounded-xl border border-status-warn/30 bg-status-warn-bg px-3 py-2 text-xs leading-5 text-ink" role="note" data-testid="teach-notify-l3">
           Gửi cho người khác bạn là thao tác ghi ra ngoài (mức L3): quy trình cần một bước duyệt trước bước gửi tin,
-          nếu không lần chạy sẽ dừng chờ duyệt. Người nhận thêm được lưu vào bản nháp và ghi vào quy trình lúc kích hoạt (có ghi nhật ký).
+          nếu không lần chạy sẽ dừng chờ duyệt. {saveNote}
         </p>
       )}
     </fieldset>

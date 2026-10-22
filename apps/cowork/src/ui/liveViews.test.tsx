@@ -91,6 +91,26 @@ describe("Dạy việc opened by id (R-1)", () => {
     );
   });
 
+  it("keeps Tím's whole answer when the reply streams back before the send handle (review CW-1)", async () => {
+    // The host spawns the relay BEFORE it returns the handle: chunks (split
+    // mid-frame) and the end frame can reach the webview first.
+    ipc.teachSend.mockImplementation(async () => {
+      const deliver = (text: string) => bus.chunk.forEach((h) => h({ stream_id: "turn_1", text }));
+      deliver('event: delta\ndata: {"text":"Em đã "}\n\nevent: del');
+      deliver('ta\ndata: {"text":"thêm cột."}\n\n');
+      bus.end.forEach((h) => h({ stream_id: "turn_1", error: null }));
+      return { stream_id: "turn_1" };
+    });
+    render(<TeachPanel openRequest={{ sessionId: "ts_7f3a", nonce: 1 }} />);
+    await waitFor(() => expect(ipc.teachEventsSubscribe).toHaveBeenCalled());
+    fireEvent.change(screen.getByTestId("teach-message"), { target: { value: "thêm cột mã CN" } });
+    fireEvent.click(screen.getByTestId("teach-send"));
+    await waitFor(() => expect(screen.getAllByTestId("teach-line-tim").map((n) => n.textContent)).toContain("Em đã thêm cột."));
+    // The end frame was not lost: Send is usable again.
+    fireEvent.change(screen.getByTestId("teach-message"), { target: { value: "tiếp" } });
+    await waitFor(() => expect(screen.getByTestId("teach-send")).toHaveProperty("disabled", false));
+  });
+
   it("lists my sessions and opens one by id", async () => {
     ipc.teachSessionsMine.mockResolvedValue({
       ok: true, page: 1, page_size: 20, total: 1,
@@ -156,7 +176,7 @@ describe("a shift watched live (R-16, R-8)", () => {
   it("shows map items i/N and a per-row sign-in box resumed through the Portal's route", async () => {
     ipc.deviceJobRetry.mockResolvedValue({ ok: true });
     render(<RunLivePanel runId="run_1" onClose={() => {}} />);
-    await waitFor(() => expect(ipc.runsSubscribe).toHaveBeenCalledWith("run_1", undefined));
+    await waitFor(() => expect(ipc.runsSubscribe).toHaveBeenCalledWith("run_1", "0")); // UI-2: from the start
     push("run_s1", envelope(1, "map_item", { step_id: "fetch_0", index: 0, total: 3, status: "ok", row_label: "Hà Nội" }));
     push("run_s1", envelope(2, "awaiting_login", WAIT));
 
@@ -207,7 +227,7 @@ describe("a shift watched live (R-16, R-8)", () => {
   it("draws the result card from the summary when the shift ends", async () => {
     ipc.runSummaryGet.mockResolvedValue({
       run_id: "run_1", created_at: "x", narrative: null, narrative_status: "held",
-      numbers: { counts: { matched: 1204, mismatched: 7 } }, artifacts: [{ name: "ket-qua.xlsx", object_key: "k" }],
+      numbers: { counts: { matched: 1204, mismatched: 7 } }, artifacts: [{ artifact_id: 7, name: "ket-qua.xlsx" }],
     });
     render(<RunLivePanel runId="run_1" onClose={() => {}} />);
     await waitFor(() => expect(ipc.runsSubscribe).toHaveBeenCalled());

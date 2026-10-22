@@ -10,7 +10,7 @@
 //! | `open_login` | 0 | open the sign-in page in the job's profile, tell the person which row | needs the extension |
 //!
 //! The profile comes first ([`crate::profiles::job_profile`]): a job that names
-//! none is `profile_missing` (failed, a server defect), an isolated profile
+//! none is `profile_missing` (degraded with that code, S1-D §1 — a server defect), an isolated profile
 //! whose extension does not connect is `profile_unavailable` (degraded, a
 //! person can install it) — and a job NEVER runs in a profile it did not name.
 
@@ -190,6 +190,8 @@ pub async fn run_allowed(
         return done(Outcome::degraded(enforcer::WRITE_DENIED), None);
     }
     if let Some(reason) = kind_refusal(job) {
+        // The host's own refusal of an allowed job: a test still leaves its report.
+        leave_refusal_report(core, job, reason).await;
         return done(Outcome::degraded(reason), None);
     }
     let profile = match profiles::job_profile(job) {
@@ -334,6 +336,10 @@ async fn open_login(
     let host = runtime.profile_host();
     let user_data_dir = match &profile.slot {
         ProfileSlot::Default => None,
+        // `job_profile` never yields it; a job naming no placeable profile is refused.
+        ProfileSlot::Unidentified => {
+            return (Outcome::degraded(profiles::PROFILE_MISSING), None);
+        }
         ProfileSlot::Isolated(key) => {
             let Some(store) = host.store() else {
                 return (Outcome::degraded(profiles::PROFILE_UNAVAILABLE), None);

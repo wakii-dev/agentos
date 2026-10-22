@@ -22,9 +22,13 @@
 //! ([`crate::chrome::launch`]). So the relay process ([`crate::bridge::run_bridge`])
 //! reads its parent's command line ([`launcher_user_data_dir`]) and registers
 //! with the app (`bridge.hello {user_data_dir}`) before relaying anything. The
-//! app maps that directory to a [`ProfileSlot`] ([`ProfileStore::slot_of`]):
-//! inside the profiles root with a valid key ⇒ that isolated slot; anything else
-//! (no flag — the person's own Chrome — or another directory) ⇒ the default slot.
+//! app maps that directory to a [`ProfileSlot`] ([`hello_slot`]): inside the
+//! profiles root with a valid key ⇒ that isolated slot; no flag (the person's own
+//! Chrome) ⇒ the default slot; anything the host cannot place — another
+//! directory, a command line the relay could not read — ⇒
+//! [`ProfileSlot::Unidentified`], which is never served and never takes over the
+//! person's default connection (fail closed, review CW-2: a default job must not
+//! run in a row's isolated account).
 //! An extension frame can never forge the hello: the relay only forwards frames
 //! that parse as extension frames, and `bridge.hello` is not one.
 //!
@@ -42,7 +46,8 @@ use crate::contracts::schemas::EdgeJobProfileMode;
 use crate::contracts::{EdgeJob, EdgeJobKind};
 
 /// The job names no usable profile (absent, isolated without a key, a key that
-/// is not a hash, or a default profile with a key). A server defect: `failed`.
+/// is not a hash, or a default profile with a key). A server defect, reported
+/// `degraded` with this code (S1-D §1, [`crate::job_kinds`]) so the person sees it.
 pub const PROFILE_MISSING: &str = "profile_missing";
 /// The isolated profile has no Cowork extension (or no profiles root is known).
 /// A person can resolve it (install the extension there): `degraded`.
@@ -58,6 +63,9 @@ pub enum ProfileSlot {
     Default,
     /// A Cowork-managed profile; the key is the directory name.
     Isolated(String),
+    /// A connection the host cannot place (unknown directory, unreadable command
+    /// line). Held so its frames are accounted for, but no job ever names it.
+    Unidentified,
 }
 
 /// What a job asked for, validated.
@@ -141,11 +149,20 @@ impl ProfileStore {
     }
 
     /// Creates the profile directory (and the root) owner-only, idempotently.
+    ///
+    /// Created 0700 from the start (no umask window), and a symlink in place of
+    /// the root or the profile is refused rather than followed (review CW-8).
     pub fn ensure(&self, key: &str) -> Result<PathBuf, String> {
         let dir = self.dir_for(key).map_err(str::to_string)?;
-        std::fs::create_dir_all(&dir).map_err(|e| format!("profile_dir:{}", e.kind()))?;
-        owner_only(&self.root)?;
-        owner_only(&dir)?;
+        create_owner_only(&dir).map_err(|e| format!("profile_dir:{}", e.kind()))?;
+        for path in [&self.root, &dir] {
+            let meta =
+                std::fs::symlink_metadata(path).map_err(|e| format!("profile_dir:{}", e.kind()))?;
+            if !meta.is_dir() {
+                return Err("profile_dir:not_a_directory".into());
+            }
+            owner_only(path)?;
+        }
         Ok(dir)
     }
 
@@ -184,7 +201,7 @@ impl ProfileStore {
         let dir = canonical(dir);
         let (Some(parent), Some(name)) = (dir.parent(), dir.file_name().and_then(|n| n.to_str()))
         else {
-            return ProfileSlot::Default;
+            return ProfileSlot::Unidentified;
         };
         let root = canonical(&self.root);
         // Directly under the root (component-wise equality, both ways).
@@ -193,7 +210,30 @@ impl ProfileStore {
         if under_root && is_profile_key(name) {
             return ProfileSlot::Isolated(name.to_string());
         }
-        ProfileSlot::Default
+        ProfileSlot::Unidentified
+    }
+}
+
+/// The slot a relay's `bridge.hello` registers (module docs). The relay says
+/// whether it could read its browser's command line (`launcher_read`); a relay
+/// that could not — or one that does not say (another build) — is
+/// [`ProfileSlot::Unidentified`], never the person's default profile.
+pub fn hello_slot(store: Option<&ProfileStore>, hello: &serde_json::Value) -> ProfileSlot {
+    if hello
+        .get("launcher_read")
+        .and_then(serde_json::Value::as_bool)
+        != Some(true)
+    {
+        return ProfileSlot::Unidentified;
+    }
+    let dir = hello
+        .get("user_data_dir")
+        .and_then(|v| v.as_str())
+        .map(Path::new);
+    match (store, dir) {
+        (_, None) => ProfileSlot::Default,
+        (Some(store), dir) => store.slot_of(dir),
+        (None, Some(_)) => ProfileSlot::Unidentified,
     }
 }
 
@@ -257,6 +297,25 @@ impl ProfileHost {
     }
 }
 
+/// Why the relay could not say which browser launched it.
+#[cfg(unix)]
+const UNREADABLE: &str = "command_line_unreadable";
+
+/// `create_dir_all` with mode 0700 on every directory it creates.
+#[cfg(unix)]
+fn create_owner_only(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt as _;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+}
+
+#[cfg(not(unix))]
+fn create_owner_only(path: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(path)
+}
+
 #[cfg(unix)]
 fn owner_only(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt as _;
@@ -273,33 +332,33 @@ fn owner_only(_path: &Path) -> Result<(), String> {
 /// `--user-data-dir` of the browser that launched THIS process, if it had one.
 ///
 /// Called by the relay Chrome spawned (bridge mode): the parent is the browser
-/// process. `None` when it ran with its default directory — the person's own
-/// Chrome — or when the command line cannot be read (then the connection is the
-/// default slot, which is what it was before R-20; an isolated job still needs
-/// a connection registered for ITS key, so it is never served by this one).
+/// process. `Ok(None)` when it ran with its default directory — the person's own
+/// Chrome. `Err` when the command line cannot be read: the relay says so in
+/// its hello and the host does NOT guess the default profile ([`hello_slot`]).
 #[cfg(unix)]
-pub fn launcher_user_data_dir() -> Option<PathBuf> {
+pub fn launcher_user_data_dir() -> Result<Option<PathBuf>, &'static str> {
     let parent = std::os::unix::process::parent_id();
     user_data_dir_of(parent)
 }
 
+/// No isolated profiles are launched off unix: every relay is the person's Chrome.
 #[cfg(not(unix))]
-pub fn launcher_user_data_dir() -> Option<PathBuf> {
-    None
+pub fn launcher_user_data_dir() -> Result<Option<PathBuf>, &'static str> {
+    Ok(None)
 }
 
 #[cfg(target_os = "linux")]
-fn user_data_dir_of(pid: u32) -> Option<PathBuf> {
-    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+fn user_data_dir_of(pid: u32) -> Result<Option<PathBuf>, &'static str> {
+    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).map_err(|_| UNREADABLE)?;
     let argv: Vec<String> = raw
         .split(|b| *b == 0)
         .map(|a| String::from_utf8_lossy(a).into_owned())
         .collect();
-    user_data_dir_from_argv(&argv)
+    Ok(user_data_dir_from_argv(&argv))
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
-fn user_data_dir_of(pid: u32) -> Option<PathBuf> {
+fn user_data_dir_of(pid: u32) -> Result<Option<PathBuf>, &'static str> {
     // `ps -ww -o args=` prints the full command line (no truncation), space
     // joined; [`user_data_dir_from_command_line`] reads the flag back out.
     let out = std::process::Command::new("ps")
@@ -307,11 +366,12 @@ fn user_data_dir_of(pid: u32) -> Option<PathBuf> {
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
+        .map_err(|_| UNREADABLE)?;
+    let line = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() || line.trim().is_empty() {
+        return Err(UNREADABLE);
     }
-    user_data_dir_from_command_line(&String::from_utf8_lossy(&out.stdout))
+    Ok(user_data_dir_from_command_line(&line))
 }
 
 /// The flag, from an exact argv (Linux `/proc/<pid>/cmdline`).

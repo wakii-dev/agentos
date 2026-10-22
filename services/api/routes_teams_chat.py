@@ -300,7 +300,7 @@ async def chat(
         history=history,
         current_analysis=analysis if isinstance(analysis, dict) else None,
         phase=phase, locale=locale,
-        actor=p.username, turn_id=turn_id, mock=mock,
+        actor=p.username, actor_email=p.email or "", turn_id=turn_id, mock=mock,
     )
     return StreamingResponse(
         _chat_event_stream(

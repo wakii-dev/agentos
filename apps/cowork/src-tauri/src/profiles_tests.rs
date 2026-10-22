@@ -104,7 +104,7 @@ fn a_key_that_is_not_a_hash_never_becomes_a_path() {
 }
 
 #[test]
-fn a_registering_browser_maps_to_its_profile_or_to_the_default() {
+fn a_registering_browser_maps_to_its_profile_the_default_or_nowhere() {
     let store = ProfileStore::new(temp_root("slot"));
     store.ensure(KEY).expect("created");
     let isolated = store.root().join(KEY);
@@ -112,17 +112,70 @@ fn a_registering_browser_maps_to_its_profile_or_to_the_default() {
         store.slot_of(Some(&isolated)),
         ProfileSlot::Isolated(KEY.into())
     );
-    // The person's own Chrome (no flag), another directory, a nested one.
+    // The person's own Chrome (no flag) is the default profile.
     assert_eq!(store.slot_of(None), ProfileSlot::Default);
+    // RED when a directory the host cannot place falls back to Default (review
+    // CW-2): another directory, a nested one, a key outside the root.
     assert_eq!(
         store.slot_of(Some(Path::new("/tmp/some-chrome"))),
-        ProfileSlot::Default
+        ProfileSlot::Unidentified
     );
     let nested = isolated.join(KEY);
-    assert_eq!(store.slot_of(Some(&nested)), ProfileSlot::Default);
+    assert_eq!(store.slot_of(Some(&nested)), ProfileSlot::Unidentified);
     let elsewhere = std::env::temp_dir().join(KEY);
-    assert_eq!(store.slot_of(Some(&elsewhere)), ProfileSlot::Default);
+    assert_eq!(store.slot_of(Some(&elsewhere)), ProfileSlot::Unidentified);
     let _ = std::fs::remove_dir_all(store.root());
+}
+
+#[test]
+fn a_hello_that_could_not_read_its_browser_is_never_the_default_profile() {
+    let store = ProfileStore::new(temp_root("hello"));
+    store.ensure(KEY).expect("created");
+    let hello = |v: serde_json::Value| hello_slot(Some(&store), &v);
+    assert_eq!(
+        hello(serde_json::json!({"launcher_read": true, "user_data_dir": null})),
+        ProfileSlot::Default
+    );
+    let dir = store.root().join(KEY);
+    assert_eq!(
+        hello(serde_json::json!({"launcher_read": true, "user_data_dir": dir.to_str().unwrap()})),
+        ProfileSlot::Isolated(KEY.into())
+    );
+    // RED when `launcher_read: false` (or a hello that does not say) maps to Default.
+    assert_eq!(
+        hello(serde_json::json!({"launcher_read": false, "user_data_dir": null})),
+        ProfileSlot::Unidentified
+    );
+    assert_eq!(
+        hello(serde_json::json!({"user_data_dir": null})),
+        ProfileSlot::Unidentified
+    );
+    // No profiles root known: a named directory cannot be placed either.
+    assert_eq!(
+        hello_slot(
+            None,
+            &serde_json::json!({"launcher_read": true, "user_data_dir": "/x"})
+        ),
+        ProfileSlot::Unidentified
+    );
+    let _ = std::fs::remove_dir_all(store.root());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_in_place_of_a_profile_is_refused_not_followed() {
+    // RED when `ensure` chmods through a planted symlink (review CW-8).
+    let store = ProfileStore::new(temp_root("symlink"));
+    std::fs::create_dir_all(store.root()).unwrap();
+    let target = temp_root("symlink-target");
+    std::fs::create_dir_all(&target).unwrap();
+    std::os::unix::fs::symlink(&target, store.root().join(KEY)).unwrap();
+    assert_eq!(
+        store.ensure(KEY),
+        Err("profile_dir:not_a_directory".to_string())
+    );
+    let _ = std::fs::remove_dir_all(store.root());
+    let _ = std::fs::remove_dir_all(&target);
 }
 
 #[test]

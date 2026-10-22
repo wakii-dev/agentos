@@ -111,21 +111,21 @@ export function WorkflowRunPage() {
             {data.inputs.map((input: WorkflowInput) => isFileInput(input) ? (
               <Field key={input.name} id={`run-${input.name}`} label={input.label || input.name} hint={input.type}>
                 <div className="space-y-1">
-                    <input
-                      id={`run-${input.name}`}
-                      type="file"
-                      multiple={isMultiFileInput(input)}
-                      accept={acceptedFileTypes(input)}
-                      required={input.required && !uploads[input.name]}
-                      disabled={uploading !== null || run.isPending}
-                      onChange={(event) => {
-                        void uploadFiles(input, event.target.files);
-                        event.target.value = "";
-                      }}
-                      className="block w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
-                    />
-                    {uploading === input.name && <p className="text-xs text-muted">Đang tải tệp lên…</p>}
-                    {uploads[input.name] && <p className="text-xs text-status-ok">Đã tải lên {Array.isArray(uploads[input.name]) ? uploads[input.name].length : 1} tệp.</p>}
+                  <input
+                    id={`run-${input.name}`}
+                    type="file"
+                    multiple={isMultiFileInput(input)}
+                    accept={acceptedFileTypes(input)}
+                    required={input.required && !uploads[input.name]}
+                    disabled={uploading !== null || run.isPending}
+                    onChange={(event) => {
+                      void uploadFiles(input, event.target.files);
+                      event.target.value = "";
+                    }}
+                    className="block w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
+                  />
+                  {uploading === input.name && <p className="text-xs text-muted">Đang tải tệp lên…</p>}
+                  {uploads[input.name] && <p className="text-xs text-status-ok">Đã tải lên {Array.isArray(uploads[input.name]) ? uploads[input.name].length : 1} tệp.</p>}
                 </div>
               </Field>
             ) : (

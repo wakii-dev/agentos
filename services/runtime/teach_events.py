@@ -18,12 +18,13 @@ its number back. The ``(teach_session_id, seq)`` primary key backstops it (fail 
 Contract (``contracts/openapi/agentos-core.yaml`` ``TeachSessionEvent``):
 ``{seq, kind, at, door, payload}``; ``kind`` ∈ :data:`KINDS`; ``door`` ∈ :data:`DOORS`
 or ``None``. Payloads are redacted HERE before they are stored (identity masking on
-the free-text fields — ids and enums are left alone).
+the free-text fields — ids and enums, including those inside a ``card``, are left
+alone: :func:`_is_identifier_key`).
 
 Writers call :func:`append_in_tx` on their own connection, then :func:`publish` the
-returned event AFTER commit. Retention: :func:`purge_expired` (30 days) — run it as
-``python -m services.runtime.teach_events`` (cron / k8s CronJob, same pattern as
-``services.runtime.memory.maintenance``).
+returned event AFTER commit. Retention: :func:`purge_expired` (30 days), run every
+pass of the API's housekeeping reaper (``services/api/devices_gc.py``, sweep
+``teach_events_purged``); ``python -m services.runtime.teach_events`` runs it once by hand.
 """
 from __future__ import annotations
 
@@ -87,12 +88,32 @@ def _redact(payload: dict[str, Any], tenant_id: str) -> dict[str, Any]:
                                             mask_identity=True, use_presidio_ner=False),
                             tenant_id)
         for key in keys:
-            out[key] = red.redact_obj(out[key])
+            out[key] = _redact_value(red, out[key])
     except Exception:  # noqa: BLE001 — never persist raw text on a redaction fault
         logger.warning("teach_events: redaction failed; dropping free text", exc_info=True)
         for key in keys:
             out[key] = "" if isinstance(out[key], str) else None
     return out
+
+
+def _is_identifier_key(key: Any) -> bool:
+    """A code-owned id / enum field of a card (``card``, ``*_id``, ``*_key``,
+    ``*status``): never free text, and a masked id breaks the reader that looks it up
+    (e.g. the run-result download by ``object_key`` — review NE-6)."""
+    name = str(key)
+    return name == "card" or name.endswith(("_id", "_key", "status"))
+
+
+def _redact_value(red: Any, value: Any) -> Any:
+    """Mask the free text inside ``value``; identifier fields of nested objects stay."""
+    if isinstance(value, str):
+        return red.redact_text(value)
+    if isinstance(value, dict):
+        return {k: v if _is_identifier_key(k) else _redact_value(red, v)
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact_value(red, v) for v in value]
+    return value
 
 
 def append_in_tx(conn: Any, *, session_id: str, kind: str, payload: dict[str, Any],

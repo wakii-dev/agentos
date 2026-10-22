@@ -12,10 +12,17 @@ Callers:
   ``routes_v2_setup``)
 
 A malformed zone / cron / relative token is a 422 problem (never a wrong date).
+
+For an owned workflow the preview also lists the ``relative`` defaults of every
+recording the workflow replays (:func:`schema_relative_defaults`, review MAP-11) — the
+dates a firing resolves at send time against the run's frozen clock — so "tháng trước"
+is visible before the first firing. A schedule's own ``default_inputs`` win.
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
@@ -103,3 +110,37 @@ def preview_schedule(body: SchedulePreviewBody, *, resource_id: str | None = Non
         firings.append({"at": at.isoformat(), "resolved": {k: resolved_all[k] for k in relative_keys}})
     return {"resolved": firings[0]["resolved"], "next_fire": firings[0]["at"],
             "timezone": tz, "firings": firings}
+
+
+def schema_relative_defaults(store: Any, workflow_id: str, tenant_id: str) -> dict:
+    """``{param key: {relative, format}}`` — the ``relative`` defaults of the typed
+    schema of every recording the workflow's fetch ops (map bodies included) replay,
+    read through the same loader and walker as the run-start check. First key wins."""
+    from services.runtime.ai.spec_inputs import recording_fetch_ops
+    from services.runtime.recording_params import RecordingParamError, workflow_inputs
+    from services.runtime.run_param_check import recording_steps_loader
+
+    with store._conn() as c:
+        row = store._fetchone(
+            c, "SELECT definition_json FROM workflows WHERE id = %s "
+               "AND COALESCE(tenant_id, '') = %s", (workflow_id, tenant_id or ""))
+    raw = dict(row).get("definition_json") if row else None
+    definition = json.loads(raw) if isinstance(raw, str) and raw else raw
+    if not isinstance(definition, dict):
+        return {}
+    load = recording_steps_loader(store, tenant_id)
+    out: dict[str, dict] = {}
+    for op in recording_fetch_ops(definition):
+        rec = load(op.get("recording_id"), op.get("skill_id"))
+        config = rec.get("dynamic_param_config") if isinstance(rec, dict) else None
+        if not isinstance(config, dict):
+            continue  # v1 list / pending: no typed default to preview
+        try:
+            items = workflow_inputs(config)
+        except RecordingParamError:
+            continue  # unreadable schema: the run itself fails loud at start/send
+        for item in items:
+            default = item.get("default")
+            if isinstance(default, dict) and default.get("relative"):
+                out.setdefault(item["name"], default)
+    return out

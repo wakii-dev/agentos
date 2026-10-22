@@ -151,6 +151,20 @@ def _truncate(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Delivery certainty (review NE-4)
+# ---------------------------------------------------------------------------
+
+#: Transport faults raised BEFORE the request left this process — the message was
+#: certainly not delivered, so a retry cannot duplicate it. Every other transport
+#: fault (read/write timeout, broken connection, protocol error from the server) may
+#: follow a delivered POST and is reported as ``ambiguous``.
+_NOT_SENT_ERRORS: tuple[type[BaseException], ...] = (
+    httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ConnectError, httpx.ProxyError,
+    httpx.UnsupportedProtocol, httpx.LocalProtocolError,
+)
+
+
+# ---------------------------------------------------------------------------
 # FPTChatClient / Client FPT Chat
 # ---------------------------------------------------------------------------
 
@@ -310,17 +324,17 @@ class FPTChatClient:
             EXTERNAL_CALLS.labels("fptchat", "post", "error").inc()
             _count_error(f"http_{resp.status_code}")
             return FPTChatResponse(success=False, status_code=resp.status_code)
-        except httpx.TimeoutException:
+        except httpx.TimeoutException as exc:
             _cb_record_failure()
             EXTERNAL_LATENCY.labels("fptchat", "post").observe(_time.perf_counter() - t0)
             EXTERNAL_CALLS.labels("fptchat", "post", "error").inc()
             _observe(endpoint_label, _time.perf_counter() - t0)
             _count_error("timeout")
-            raise FPTChatTimeoutError()
+            raise FPTChatTimeoutError(ambiguous=not isinstance(exc, _NOT_SENT_ERRORS))
         except Exception as exc:
             _cb_record_failure()
             EXTERNAL_CALLS.labels("fptchat", "post", "error").inc()
             _count_error("transport")
             # Sanitize: never include bot token in error messages
             err_msg = str(exc).replace(self._bot_token, "***") if self._bot_token else str(exc)
-            raise FPTChatError(0, err_msg)
+            raise FPTChatError(0, err_msg, ambiguous=not isinstance(exc, _NOT_SENT_ERRORS))

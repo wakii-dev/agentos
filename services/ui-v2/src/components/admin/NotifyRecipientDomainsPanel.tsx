@@ -45,7 +45,10 @@ export function NotifyRecipientDomainsPanel() {
     if (!tenantId && tenantRows && tenantRows.length > 0) setTenantId(tenantRows[0].slug);
   }, [tenantRows, tenantId]);
   const stored = policyQ.data?.domains;
-  useEffect(() => { setText((stored ?? []).join("\n")); }, [stored]);
+  // Chỉ nạp ô chữ khi đã có dữ liệu CỦA chuỗi đang chọn; đang tải / lỗi ⇒ không lưu được
+  // (review UI-6: lưu lúc đó sẽ PUT `domains: []` và xoá cấu hình của chuỗi).
+  const loaded = policyQ.isSuccess;
+  useEffect(() => { if (stored !== undefined) setText(stored.join("\n")); }, [stored]);
 
   const save = useMutation({
     mutationFn: () => adminApi.setNotifyRecipientDomains(tenantId, parseLines(text)),
@@ -93,14 +96,15 @@ export function NotifyRecipientDomainsPanel() {
           id="admin-notify-domains-list"
           className={TEXTAREA_CLASS}
           spellCheck={false}
-          value={text}
+          value={loaded ? text : ""}
+          disabled={!loaded}
           onChange={(e) => setText(e.target.value)}
         />
       </Field>
       <SavedNote message={saved} />
       {error && <ErrorNote message={error} />}
       <div>
-        <Button type="button" disabled={!tenantId || save.isPending} onClick={() => save.mutate()}>
+        <Button type="button" disabled={!tenantId || !loaded || save.isPending} onClick={() => save.mutate()}>
           {save.isPending ? "Đang lưu…" : "Lưu danh sách miền"}
         </Button>
       </div>

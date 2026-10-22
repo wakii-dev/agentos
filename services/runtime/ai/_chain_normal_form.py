@@ -60,15 +60,33 @@ def is_preparation_skill(spec: dict[str, Any]) -> bool:
         and op.get("id") for op in ops)
 
 
-def _replace_ref(value: Any, old: str, new: str) -> Any:
-    """``value`` with every string exactly equal to ``old`` replaced by ``new``."""
-    if isinstance(value, str):
-        return new if value == old else value
-    if isinstance(value, list):
-        return [_replace_ref(v, old, new) for v in value]
-    if isinstance(value, dict):
-        return {k: _replace_ref(v, old, new) for k, v in value.items()}
-    return value
+def _replace_ref(spec: Any, old: str, new: str) -> Any:
+    """``spec`` reading ``new`` where it read ``old`` — only in the places that NAME an
+    input: ``inputs[].name``, each op's ``input_ref`` (a string or a list) and a two-input
+    op's ``params.left_ref`` / ``right_ref``. Any other param, a mission or any text that
+    happens to equal the name is left as written (review CMP-15)."""
+    if not isinstance(spec, dict):
+        return spec
+    out = dict(spec)
+    if isinstance(spec.get("inputs"), list):
+        out["inputs"] = [{**d, "name": new} if isinstance(d, dict) and d.get("name") == old
+                         else d for d in spec["inputs"]]
+    if isinstance(spec.get("operations"), list):
+        ops = []
+        for op in spec["operations"]:
+            ref = op.get("input_ref") if isinstance(op, dict) else None
+            if ref == old:
+                op = {**op, "input_ref": new}
+            elif isinstance(ref, list) and old in ref:
+                op = {**op, "input_ref": [new if r == old else r for r in ref]}
+            params = op.get("params") if isinstance(op, dict) else None
+            if isinstance(params, dict) and old in (params.get("left_ref"),
+                                                    params.get("right_ref")):
+                op = {**op, "params": {**params, **{k: new for k in ("left_ref", "right_ref")
+                                                     if params.get(k) == old}}}
+            ops.append(op)
+        out["operations"] = ops
+    return out
 
 
 def _join(first: str, second: str, limit: int) -> str:

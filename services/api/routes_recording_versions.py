@@ -278,20 +278,21 @@ def load_caller_recording(store, p: Principal, recording_id: str) -> dict:
 
     ``recording.manage`` (route dependency) + the caller's tenant; a provisional teach
     recording (``skill_id`` NULL) additionally belongs to its teach session's owner — the
-    owner rule of ``routes_device_recordings._require_session``."""
-    from .routes_device_recordings import _require_session
+    ONE owner rule with attaching and test-replaying it
+    (``_device_recording_access.require_recording``, review PE R-4): an orphaned
+    provisional recording stays its recorder's."""
+    from ._device_recording_access import require_recording
 
     tid = effective_recording_tenant(store, p, recording_id)
     with store._conn() as c:
+        require_recording(store, c, tenant_id=tid, recording_id=recording_id,
+                          actor=p.username)
         row = store._fetchone(
             c, "SELECT * FROM skill_recordings WHERE id=%s AND tenant_id=%s",
             (recording_id, tid))
         if not row:
             raise HTTPException(404, "recording not found")
         current = dict(row)
-        if not current.get("skill_id") and current.get("team_session_id"):
-            _require_session(store, c, tenant_id=tid,
-                             teach_session_id=current["team_session_id"], actor=p.username)
     for col in ("recorded_steps", "dynamic_param_config"):
         if isinstance(current.get(col), str):
             current[col] = json.loads(current[col])

@@ -13,13 +13,20 @@ missing required field — the model's to fill, exactly like a schema ``required
 issues join the SAME problem list of the SAME one repair turn (:func:`gate_problems`); the
 gate re-judges the repaired output. What the person must answer (a column or value they
 never wrote, a question the model raised) is never sent back to the model.
+
+A repair may only COMPLETE what the person wrote (review R6a / tc18 — a vague "bỏ mấy dòng
+lạ" came back as a concrete rule on sample columns): every rule op of the repaired answer
+whose quote is the quote of an op the gate listed is marked ``repaired: true``
+(:func:`mark_repaired`); the gate then requires its columns and operands to be in the
+person's instruction lines (``_op_grounding`` step 3), and ``grounding.ops.repaired`` /
+``repair_held`` make the repair observable on the stored analysis.
 """
 
 from __future__ import annotations
 
 from typing import Any, Callable
 
-from ._op_grounding import ground_operations
+from ._op_grounding import RULE_OP_KINDS, fold, ground_operations
 
 #: Arrays the analyzer normalizes to ``[]`` when omitted (kept in lock-step with the caller).
 _OPTIONAL_ARRAYS = ("human_gates", "decision_points", "data_sources", "business_rules",
@@ -73,16 +80,10 @@ def output_problems(
     return located + [str(v) for v in violations if not str(v).startswith("schema_violation")]
 
 
-def gate_problems(analysis: Any, text: str) -> list[str]:
-    """The op grounding gate's MISSING-field issues of quoted rule ops, located like schema
-    problems (``/detailed_operations/2/rule: missing required 'columns'``) — schema words
-    only, never the model's value. ``[]`` = nothing the model can complete.
-
-    The gate is called as is (:func:`ground_operations`, per op — without a prior turn the
-    gate judges each op on its own): an op it drops (no quote in the person's words) or
-    grounds is not listed, nor one where the model itself asked the person a question."""
+def _gate_issues(analysis: Any, text: str) -> list[tuple[int, str]]:
+    """``(op index, located problem)`` of every missing field the model can complete."""
     ops = analysis.get("detailed_operations") if isinstance(analysis, dict) else None
-    out: list[str] = []
+    out: list[tuple[int, str]] = []
     for i, op in enumerate(ops if isinstance(ops, list) else []):
         if not isinstance(op, dict) or str(op.get("open_question") or "").strip():
             continue
@@ -92,9 +93,44 @@ def gate_problems(analysis: Any, text: str) -> list[str]:
         for issue in gated[0].get("grounding_issues") or []:
             field = _GATE_MISSING.get(str(issue.get("code")))
             if field is not None:
-                out.append(f"/detailed_operations/{i}: missing required 'rule'" if not field
-                           else f"/detailed_operations/{i}/rule: missing required '{field}'")
-    return list(dict.fromkeys(out))
+                out.append((i, f"/detailed_operations/{i}: missing required 'rule'" if not field
+                            else f"/detailed_operations/{i}/rule: missing required '{field}'"))
+    return out
+
+
+def mark_repaired(first: Any, repaired: Any, first_view: Any, text: str,
+                  events: list[str] | None = None) -> Any:
+    """``repaired`` with ``repaired: true`` on each rule op whose quote is the quote of an op
+    of ``first`` the gate listed (judged on ``first_view`` — ``first`` with the person's
+    original words). Index-aligned ``first`` / ``first_view``; ``repaired`` returned as is
+    when nothing was listed."""
+    listed = {i for i, _ in _gate_issues(first_view, text)}
+    first_ops = first.get("detailed_operations") if isinstance(first, dict) else None
+    quotes = {fold(op.get("quote")) for i, op in enumerate(first_ops or [])
+              if i in listed and isinstance(op, dict) and fold(op.get("quote"))}
+    if not quotes or not isinstance(repaired, dict):
+        return repaired
+    ops = []
+    for op in repaired.get("detailed_operations") or []:
+        if isinstance(op, dict) and fold(op.get("quote")) in quotes and \
+                str(op.get("kind") or "").strip().lower() in RULE_OP_KINDS:
+            op = {**op, "repaired": True}
+        ops.append(op)
+    if events is not None:
+        n = sum(isinstance(o, dict) and o.get("repaired") is True for o in ops)
+        events.append(f"analysis_repair: {n} rule op(s) completed by the repair")
+    return {**repaired, "detailed_operations": ops}
+
+
+def gate_problems(analysis: Any, text: str) -> list[str]:
+    """The op grounding gate's MISSING-field issues of quoted rule ops, located like schema
+    problems (``/detailed_operations/2/rule: missing required 'columns'``) — schema words
+    only, never the model's value. ``[]`` = nothing the model can complete.
+
+    The gate is called as is (:func:`ground_operations`, per op — without a prior turn the
+    gate judges each op on its own): an op it drops (no quote in the person's words) or
+    grounds is not listed, nor one where the model itself asked the person a question."""
+    return list(dict.fromkeys(p for _, p in _gate_issues(analysis, text)))
 
 
 def repair_prompt(user_prompt: str, problems: list[str]) -> str:
@@ -106,4 +142,4 @@ def repair_prompt(user_prompt: str, problems: list[str]) -> str:
     )
 
 
-__all__ = ["gate_problems", "output_problems", "repair_prompt"]
+__all__ = ["gate_problems", "mark_repaired", "output_problems", "repair_prompt"]

@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from ._dataset_read_access import authorize_stored_workflow_schedule
-from ._schedule_preview import SchedulePreviewBody, preview_schedule
+from ._schedule_preview import SchedulePreviewBody, preview_schedule, schema_relative_defaults
 from .auth import Principal, current_principal, require_permission, tenant_of
 from .config import get_require_temporal
 from .errors import canonical_errors
@@ -47,6 +47,13 @@ def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
     """Delegate to the shared tenant-ownership 404 guard in ``routes_workflows``."""
     from . import routes_workflows
     return routes_workflows._assert_owned(store, wf_id, tenant_id)
+def _audit_schedule(store, p: Principal, event: str, wf_id: str, schedule_id: str,
+                    **payload) -> None:
+    """R-12 "sửa lịch có audit" (review MAP-5): one row per create/update/delete."""
+    store.audit(event_type=event, actor=p.username, tenant_id=tenant_of(p),
+                payload={"workflow_id": wf_id, "schedule_id": schedule_id, **payload})
+
+
 # ── Models ─────────────────────────────────────────────────────
 
 class ScheduleCreateBody(BaseModel):
@@ -235,10 +242,13 @@ async def create_schedule(wf_id: str, body: ScheduleCreateBody,
 
     with store._conn() as c:
         store._exec(c,
-            "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, enabled, default_inputs, temporal_schedule_id, created_by) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (schedule_id, wf_id, body.cron_expression, body.timezone, body.enabled,
-             json.dumps(body.default_inputs), temporal_schedule_id, p.username))
+            "INSERT INTO workflow_schedules (id, tenant_id, workflow_id, cron_expression, timezone, enabled, default_inputs, temporal_schedule_id, created_by) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (schedule_id, tenant_of(p), wf_id, body.cron_expression, body.timezone,
+             body.enabled, json.dumps(body.default_inputs), temporal_schedule_id, p.username))
+    _audit_schedule(store, p, "schedule.created", wf_id, schedule_id,
+                    cron=body.cron_expression, timezone=body.timezone, enabled=body.enabled,
+                    default_input_keys=sorted(body.default_inputs))
 
     return {"id": schedule_id, "workflow_id": wf_id, "cron_expression": body.cron_expression,
             "timezone": body.timezone, "enabled": body.enabled, "temporal_schedule_id": temporal_schedule_id}
@@ -255,7 +265,11 @@ async def preview_schedule_dates(wf_id: str, body: SchedulePreviewBody,
     firing day's D-1, not today's. Falls back to ``now`` when no cron is supplied
     (e.g. previewing before a schedule exists). Returns only the resolved values +
     the next-fire instant; a malformed token surfaces a 422 (never a wrong date)."""
-    _assert_owned(_get_store(), wf_id, tenant_of(p))
+    store, tenant_id = _get_store(), tenant_of(p)
+    _assert_owned(store, wf_id, tenant_id)
+    defaults = schema_relative_defaults(store, wf_id, tenant_id)  # MAP-11
+    if defaults:
+        body = body.model_copy(update={"default_inputs": {**defaults, **body.default_inputs}})
     return preview_schedule(body, resource_id=wf_id)
 
 
@@ -488,6 +502,10 @@ async def update_schedule(wf_id: str, body: ScheduleUpdateBody,
         params.append(sched["id"])
         with store._conn() as c:
             store._exec(c, f"UPDATE workflow_schedules SET {', '.join(sets)} WHERE id=%s", tuple(params))
+        changed = dict(zip((x.split("=")[0] for x in sets), params))
+        if "default_inputs" in changed:  # business values stay out of the audit row
+            changed["default_inputs"] = sorted(body.default_inputs or {})
+        _audit_schedule(store, p, "schedule.updated", wf_id, sched["id"], changed=changed)
 
     # Return the updated summary including the (possibly changed) run mode so the FE
     # can re-render the completion screen without a second GET.
@@ -575,5 +593,7 @@ async def delete_schedule(wf_id: str,
 
     with store._conn() as c:
         store._exec(c, "DELETE FROM workflow_schedules WHERE id=%s", (sched["id"],))
+    _audit_schedule(store, p, "schedule.deleted", wf_id, sched["id"],
+                    cron=sched.get("cron_expression"), timezone=sched.get("timezone"))
 
     return {"deleted": True, "id": sched["id"]}

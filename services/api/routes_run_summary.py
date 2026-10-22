@@ -2,14 +2,15 @@
 teach-recorded-workflow-e2e R-14 / D-12 / D-15, contract ``get_run_summary``).
 
 Same visibility rule as ``GET /runs/{run_id}`` (``routes_runs_views._run_visible_to``:
-admin, the run's initiator, or an oversight role in the run's tenant) — but a run the
+admin, the run's owner — its initiator, or the workflow owner for a scheduled run —
+or an oversight role in the run's tenant) — but a run the
 caller may not read is a ``404``, as the contract says, so the route never confirms
 that a foreign run exists. ``404`` also while the run has no summary yet.
 
 The row is written by the end-of-run hook (``worker._with_run_summary`` →
 ``run_summary.finalize``). A finished run whose hook never fired (worker crash between
 the status write and the summary) is summarised here on first read — the same
-idempotent ``finalize``, so the result is identical to the hook's.
+idempotent ``finalize``, numbers only (no narrative is attempted in the request).
 """
 from __future__ import annotations
 
@@ -37,7 +38,10 @@ async def get_run_summary(run_id: str, p: Principal = Depends(current_principal)
     summary = run_summary.load(run_id, store=store)
     if summary is None and run.get("status") in run_summary.SUMMARY_STATUSES:
         # May read a spilled frame from object storage → off the event loop.
-        summary = await asyncio.to_thread(run_summary.finalize, run_id, store=store)
+        # Numbers only: the optional narrative (a model call + two guard calls) is the
+        # worker's job, never a request thread's (review NE-12).
+        summary = await asyncio.to_thread(run_summary.finalize, run_id, store=store,
+                                          narrate=False)
     if summary is None:
         raise HTTPException(404, "run has no summary yet")
     return summary

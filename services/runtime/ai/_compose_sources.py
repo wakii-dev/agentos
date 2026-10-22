@@ -42,6 +42,7 @@ from ._skill_factory import op_to_skill
 from .sample_source_binding import UploadedSample, bind_upload_inputs
 from ._source_adapter import build_source_skill, source_descriptor
 from ._synth_params import columns_after_op, synthesize_op_params
+from ._rule_params import is_uncompiled, rule_params, unbuilt_question
 from .work_chain import ENTRY_MODE_ANALYSIS
 
 _PREP_SKILL_TYPE = {"transform": "transform", "aggregate": "transform", "detect": "detect"}
@@ -143,10 +144,13 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
         kind = str(dop.get("kind")).strip().lower()
         op: dict[str, Any] = {
             "id": f"op_{kind}_{src_id}_{pos}", "kind": kind, "input_ref": ref,
-            "params": synthesize_op_params(
+            "params": rule_params(kind, dop, header) or synthesize_op_params(
                 kind, mission=str(analysis.get("summary") or ""),
                 business_rules=analysis.get("business_rules") or [],
                 source_headers=[header], available_columns=header)}
+        if is_uncompiled(kind, op["params"]):  # review PA P1: asked, never composed
+            br.questions.append(unbuilt_question(kind, str(dop.get("description") or ""), idx))
+            continue
         if dop.get("source_br"):
             op["source_br"] = [str(b) for b in dop["source_br"] if b]
         desc = " ".join(str(dop.get("description") or "").split())
@@ -247,12 +251,20 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
     known = [c for sample in uploaded for c in getattr(sample, "columns", ()) or ()]
     if known:
         analysis = regate_rule_ops(analysis, headers=known)
-    br.questions[:0], analysis = hold_open_questions(analysis)
+    held, analysis = hold_open_questions(analysis)
+    br.questions[:0] = held
+    # ``op_index`` of every question = the op's index in the analysis (one numbering base
+    # for every card — review CMP-18): placement numbers the ops left after the hold.
+    asked = {q["op_index"] for q in held}
+    original = [i for i in range(len(analysis.get("detailed_operations") or []) + len(asked))
+                if i not in asked]
     for (ds, _src, ref, _node), stream in zip(pending, streams):
         if stream.header and not br.headers.get(ref):
             br.headers[ref] = list(stream.header)   # synthesis reads the real header too
     placement = place_ops(analysis, streams)
-    br.questions += placement.questions
+    br.questions += [{**q, "op_index": original[q["op_index"]]}
+                     if isinstance(q.get("op_index"), int) and q["op_index"] < len(original)
+                     else q for q in placement.questions]
     for ds, src_id, ref, node in pending:
         ops = placement.on_stream.get(str(ds.get("name") or ""))
         if ops:

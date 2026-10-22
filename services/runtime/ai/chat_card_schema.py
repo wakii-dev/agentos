@@ -140,9 +140,11 @@ _RULE_IMPACT = _obj({"rule_id": _STR, "label": _STR, "rows_before": _NON_NEG,
                      "rows_after": _NON_NEG}, ("rule_id", "label", "rows_before", "rows_after"))
 _RUN_NUMBERS = _obj({"counts": {"type": "object", "additionalProperties": _NON_NEG},
                      "rules": {"type": "array", "items": _RULE_IMPACT}}, ("counts",))
-#: A result file: ``object_key`` is opened through the permission-checked download route
-#: (never a public URL — spec D-12), as in ``RunSummary.artifacts``.
-_RUN_ARTIFACT = _obj({"name": _STR, "object_key": _STR}, ("name", "object_key"))
+#: A result file: ``artifact_id`` is opened through the permission-checked download route
+#: ``GET /artifacts/{artifact_id}/download-url`` (never a public URL — spec D-12; the
+#: storage key never reaches a client, review UI-9), as in ``RunSummary.artifacts``.
+_RUN_ARTIFACT = _obj({"artifact_id": {"type": "integer", "minimum": 1}, "name": _STR},
+                     ("artifact_id", "name"))
 
 #: card kind → JSON Schema of that card. The ONE table everything derives from.
 _CARDS: dict[str, dict[str, Any]] = {

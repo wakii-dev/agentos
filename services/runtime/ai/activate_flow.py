@@ -512,8 +512,8 @@ def activate_workflow(
         store._exec(
             conn,
             "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, enabled, "
-            "schedule_mode, default_inputs, created_by, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "schedule_mode, default_inputs, created_by, created_at, tenant_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 sched_id,
                 workflow_id,
@@ -522,8 +522,7 @@ def activate_workflow(
                 schedule_mode == "auto",
                 schedule_mode,
                 store._json({"department_scope": department_scope, "notify_on": notify_on}),
-                supervisor,
-                ts,
+                supervisor, ts, tenant_id or "",   # the workflow's tenant (never '')
             ),
         )
 

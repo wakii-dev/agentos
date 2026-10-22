@@ -1,0 +1,212 @@
+# teach-recorded-workflow-e2e — Senior review (rules §8)
+
+Spec: `docs/specs/teach-recorded-workflow-e2e.html` · Branch `feat/v3-teach-recorded-workflow` @ `d339ccd` ·
+Diff `git diff $(git merge-base origin/ci HEAD)..HEAD` (MB `b69feb8`, 477 files, +54.6k/−2.0k; MCP is already in `ci`).
+Reviewer: teach_rev1 (senior architect role) + 6 read-only area sub-reviewers (devices, map, notify/events, composer, ui, cowork).
+
+## Pass 1 — 2026-10-22
+
+**Mode: READ-ONLY.** No repo file was edited, because a measurement agent was running lanes in parallel. Findings only; a later pass patches them.
+Each finding cites a file:line that a reviewer read. The top P1s were re-checked directly (MAP-1, MAP-3, NE-2, NE-3, CMP-1, CMP-2, CMP-3, UI-1).
+
+**Commands run (no PG, no kind):**
+| Area | Command | Result |
+|---|---|---|
+| ui-v2 | `tsc --noEmit` | exit 0 |
+| ui-v2 | vitest | 1157 passed / 132 files |
+| ui-v2 | eslint `--quiet` on changed src | 0 |
+| BFF | `proxy.test.ts` | 25/25 |
+| Cowork host | `cargo test --lib` | 383/383 |
+| extension | vitest | 221/221 |
+| Cowork | vitest | 177/177 |
+| edge-gateway | `contracts_edge_job` | 9/9 |
+
+The PG pytest suites were **not run** in this pass. Some behaviour claims were reproduced with DB-free probe scripts against the branch modules; each finding says when.
+
+**Counts: P0 0 · P1 16 · P2 34 · P3 37.** PLAUSIBLE marks a finding whose runtime path was not executed.
+
+### Findings — P1 (fix before merge)
+
+| ID | Sev | file:line | description | proposed fix |
+|---|---|---|---|---|
+| MAP-1 | P1 | services/runtime/devices/replay_payload.py:124 (+ recording_params.py:201-206) | Relative dates are resolved when each device job is **sent**, in **UTC** (`validate_params(config, supplied)` gets no `now`/`tz`). They are not resolved per firing in the schedule's zone. Probe: a firing at 2026-11-01 05:00 ICT downloads **September**, not October. Map children resolve one by one, so the rows of one run can straddle a month boundary. Breaks R-12 / D-5. | Resolve relative params **once per run** in the schedule zone (`create_scheduled_run`/`start_run` writes the resolved values or stamps `_resolved_at`+tz into `run_inputs`). `_typed_params` then passes that `now`/`tz`. Test: 1st-of-month 05:00 ICT gives the previous month, and every map child agrees. |
+| MAP-2 | P1 | services/runtime/ai/spec_inputs.py:566-583 | `recording_fetch_ops` does not descend into a compiled `kind: map` step. Probe on the test fixture: it misses `rec_wh_stock`. So the R-5 run-start check (`run_param_check`, `POST /runs`, schedule) never validates map-body params. A bad or missing value is accepted, a run row is created, and the failure only shows at child 0. | Use one walker that yields map-body skill templates too, shared by both callers. Test: map body with a required runtime param ⇒ `POST /runs` 422 `param_missing`. |
+| MAP-3 | P1 | services/api/routes_recording_params.py:69-99 | `PUT /recordings/{id}/params` rewrites `dynamic_param_config` of an **active (frozen)** recording in place. The docstring says this is intended ("no new version"). But enum lists, defaults, relative values and `required` change what pinned workflow versions and old runs download, which breaks R-11 ("lượt chạy cũ trỏ phiên bản cũ"). The step edit path forks through `copy_on_write`; this path does not. | For `IMMUTABLE_STATUSES`, fork through `recording_lifecycle.copy_on_write` (carry the schema) and return the new version, or answer 409. Test: PUT on an active recording leaves its row byte-identical. |
+| MAP-4 | P1 | services/api/routes_recording_params.py:116-129,157-191; callers ui-v2 `wizard/steps/PortalSourceCard.tsx:86`, `wizard/RecordingDatePrompt.tsx:67` | **Second write path.** The legacy v1 POST `/v2/setup/teach/{sid}/recordings/{rid}/params` (2 live UI callers) writes a v1 list over a typed v2 schema. It drops type/format/enum/bind/check/expectations and turns `iterate` params into `runtime`. Every later param-set PUT is then refused. Violates D-5 "one validator, one source". | When the stored config is v2, refuse with 409 or translate through `validate_schema`. Move both UI callers to `PUT /recordings/{id}/params`. Test: a v1 POST on a v2 row keeps its iterate params. |
+| NE-1 | P1 | services/runtime/activities/notify_send.py:185-202, 216-244 | The `(run, step)` claim row is committed as `sending` **before** several calls that can raise: MinIO frame read in `run_summary.compute_numbers`, `definition_for_activity`, policy read, `portal_run_link`. On the Temporal retry the step sees `sending` and returns an "ambiguous" **success**. Nothing was sent; the only trace is an audit `notify.send.duplicate`. | Do all pre-send work before claiming. Or catch between claim and `send_text` ⇒ `_settle('failed')` + re-raise; keep `sending` only around the HTTP call. Test: `compute_numbers` raises once ⇒ the retry sends. |
+| NE-2 | P1 | services/api/routes_runs_views.py:118-133 (`_run_owner_access`); workflow.py:913 (`initiator="scheduler"`) | The workflow owner of a **scheduled** run has no oversight role, so they get 404 on `GET /runs/{id}/summary` and 403 on the artifact download. Yet the `run_result` card and the FPT Chat link point them there. This breaks the R-14/R-19 scheduled lane. `notify_send._owner_username` already treats the workflow owner as the run owner, so the read and send sides disagree. | Use one "run owner" rule in `_run_owner_access`: the initiator, or the workflow `owner_sub`/`created_by` when the initiator is `scheduler`/`system`. Add a scheduled-run case to the owner test. |
+| NE-3 | P1 | services/runtime/teach_events.py:180-209 | The 30-day retention of `teach_session_events` (D-14) is a function only. Grep shows no caller outside tests: no CronJob, no worker or `devices_gc` sweep. The table holds chat content and grows without bound. | Add `purge_expired` to the existing `devices_gc` sweep list (it has a metric), or add a worker CronJob. Note it in §Tasks. |
+| CMP-1 | P1 | services/runtime/ai/_analysis_grounding.py:54-56, 101-127 | `is_notify_action`/`fold_notify_actions` move any `system_actions` item with no tool/target_url and a substring match on `NOTIFY_CHANNEL_MARKERS` ("thông báo", "chat", "gửi cho", …) into `notify`. This applies to `device_recording` form submits too, and emits no event. VERIFIED: "Nộp thông báo phát hành hoá đơn trên cổng" ⇒ `system_actions: []`. The write step and its R-13/R-5 approval disappear (silent-wrong; golden-fitted keyword list, S3M 2b). | Fold only the shape that cannot be a write: `access_method` absent or `message`, never `device_recording`/`portal`/`api`. Emit and count an event. Remove the substring list; when it is ambiguous, ask. |
+| CMP-2 | P1 | services/runtime/ai/_column_ownership.py:298-319 (+ `_synth_params.py:92,462`) | A key-normalisation `transform` on the reconcile key is removed as a step, and only its **wording** is appended to the reconcile description. `reconcile.params.key_normalize` stays the constant `["trim","upper","strip_leading_zeros"]`, so the person's rule (strip a prefix, map a code, …) never runs, while the card says it does. Golden-driven (R3 group E). | Fold only when the rule maps onto a `KEY_NORMALIZERS` value, and write that value into `params.key_normalize`. Otherwise keep the step or ask. Add a test where an unmappable rule is NOT folded. |
+| CMP-3 | P1 | services/runtime/ai/_device_map.py:175-185 (name template), :218-221, :239-241 | Device sources whose names differ only in a trailing ordinal or letter ("… ngân hàng A/B"), or that share an empty `target_url` and the same iterate key, are folded into ONE map that replays ONE recording. This happens at compose time with no proposal card, which contradicts the docstring ("Never name similarity") and `_bound_recording_fold` ("never applied silently"). VERIFIED: two bank sources fold into `iterate{key:"hang"}`. | Route every fold not proven by data through the `map_fold` proposal card (`fold_proposals`); apply it only on acceptance. Never fold on name shape alone. |
+| CMP-4 | P1 | services/runtime/ai/chat_requirement_change.py:53-68 | On a session started from an uploaded document, a refine turn re-grounds against `typed_description + turns`, not the document text the analysis was grounded on. `prior=` protects ops only. VERIFIED: an unrelated turn sets notify `requested True→False` and removes the approval gate. | Persist the grounding text (or its instruction lines) on the session and re-ground against it plus the turns. Or carry notify, gates and addresses through `prior`. Add a regression test. |
+| CMP-5 | P1 | services/runtime/ai/_compose_sources.py:247-249 → _op_grounding.py:225-235, 383-393 | `regate_rule_ops(headers=<uploaded headers>)` only knows header names. A valid rule on a column created by an earlier derive or rename is re-held as `column_unknown` and turned into a question. VERIFIED. The code comment at :243-245 names this limitation. | Thread the ops' created columns (`columns_after_op`) into `_Known` in analysis order, as the placement code already does. Test: derive → filter with an uploaded sample. |
+| CMP-6 | P1 | services/runtime/ai/_analysis_grounding.py:58-74, 166-175 | `PERIOD_PHRASES` is matched by substring in table order. VERIFIED: "3 tháng trước" → M-1, "các tháng trước" → M-1, "tuần trước nữa" → W-1. The comment claiming longest-first is false. Device steps then get a wrong default date range (R-5). | Parse into `relative_date`'s grammar (count + unit + direction). When the phrase has a count or plural marker, ask instead of matching. |
+| UI-1 | P1 | services/ui-v2/src/components/runs/runLiveModel.ts:84-85, useRunLive.ts:20-24 ↔ services/api/sse_bus.py:101-102; infra/helm/agentos-api/values.yaml:13 (`replicaCount: 2`) | The run-stream `id` is a **per-pod in-memory counter** that resets on restart. The UI dedupes on `seq <= lastSeq` and resends it as `Last-Event-ID`. After a reconnect to the other pod or a restart, every new `map_item`/`awaiting_login`/`run_result` frame is silently dropped, so the live view freezes (R-16, "nối lại không mất"). | Give run frames a durable per-run seq (DB-backed like `teach_session_events`) and dedupe on it. Or reset `lastSeq` per connection and dedupe by frame identity. Test: lastSeq=57, new connection emits id 3 ⇒ frame applied. |
+| UI-2 | P1 | services/ui-v2/src/components/runs/useRunLive.ts:20-24, RunLiveView.tsx:17 ↔ services/api/routes_streams.py:61-68 | Live state is built only from frames after subscribe. The first connect sends no `Last-Event-ID`, the server replays nothing, and no REST call hydrates the waits. A run already in `awaiting_login`, opened from the FPT Chat or inbox link or after F5, shows **no** "Tôi đã đăng nhập" card on Portal (R-16). | Hydrate pending login waits and map progress from REST into the same reducer (or replay from a durable per-run log, as in UI-1). Test: page mounts after the frame ⇒ LoginWaitCard is shown. |
+| CW-1 | P1 PLAUSIBLE | apps/cowork/src/ui/useTeachLive.ts:84-98, 105-120 | `stream.current` is set only after `teachSend` resolves, but the host spawns the relay **before** it returns the handle (`ipc_teach.rs:189-193`). Early chunks and `stream_end` are dropped, so Tím's answer is truncated or `busy` sticks until reload. This is a second path beside `api.ts::relayStream` / `liveStream.ts`, which already solve this race. | Use `relayStream` (export it) or the queue-before-handle pattern. Test: end frame arrives before the handle. |
+
+### Findings — P2 (fix this cycle or ledger)
+
+| ID | Sev | file:line | description | proposed fix |
+|---|---|---|---|---|
+| DEV-1 | P2 | services/runtime/devices/jobs_transitions.py:150-184; routes_devices.py:293; replay_test_ingest.py:142-145; session_probe.py:334-344 | A run-less job (`replay_test`/`session_probe`) that is settled `fail`/`login_required` stays requeue-able. "Tôi đã đăng nhập" re-queues it without its device pin, and a later success is ignored by `ingest` (`WHERE verdict='pending'`), so the evidence contradicts the job. | Refuse `requeue` for `RUNLESS_KINDS` (409), or make the job terminal in `runless_results.settle`. |
+| DEV-2 | P2 | services/runtime/devices/session_probe.py:327-344; jobs_transitions.py:114-117 | An expired probe job never settles its probe row, which stays `pending` forever. No notice is sent, and the at-firing re-assert is a no-op (ON CONFLICT). The R-13 early warning is lost silently. | Settle the linked row (`error`/`offline` + notice) when a run-less job expires. |
+| DEV-3 | P2 | services/runtime/devices/replay_test.py:124-131 | `_param_set_row` is looked up by `row_key` within the tenant only, not scoped to the session's workflow or step, and has no owner check. | Resolve the row through the session's own workflow/map step, else 404. |
+| DEV-4 | P2 | services/runtime/devices/replay_test.py:172-188 vs routes_recording_versions.py:276-294 | A test replay can use a coworker's provisional recording (`skill_id IS NULL`) by id. Nothing checks that the recording is the one bound to `(teach_session_id, step_key)`. | Reuse the `load_caller_recording` owner rule, or require the binding. |
+| DEV-5 | P2 PLAUSIBLE | services/runtime/devices/login_notice.py:84-121; activities/edge_dispatch_kinds.py:238-253 | The pre-firing probe notice and the park notice are de-duplicated separately, so up to 2 FPT Chat messages go out per (firing, origin, profile). | On park, reuse a notified probe for (workflow, firing, origin, profile_key). |
+| DEV-6 | P2 PLAUSIBLE | services/runtime/session_scheduled_gate.py:203-221 | Only `ProbeError` is caught per schedule. Any other error (bad tz, bad param-set row, DB) aborts the probe sweep for **all** tenants on every pass. `tenant_ids` is also ignored. | try/except per row + `record_error` + continue; pass `tenant_ids` through; poison-row test. |
+| DEV-7 | P2 | services/api/_devices_internal.py:390-401; replay_test_ingest.py:92-118 | `async report_job` runs S3 reads and a pandas parse inline while holding `FOR UPDATE` locks. This blocks the event loop, and the S3 reads have no metric (§6.7). | `asyncio.to_thread`, or settle in the background; meter the S3 reads. |
+| DEV-8 | P2 | services/runtime/devices/step_recordings.py:179-225; routes_recording_versions.py:349 | Saving the step list keeps the client's step content. Only `seq` membership is checked, so action/selectors/url/value/submits can be rewritten without re-recording. | Rebuild each kept step from the stored version; accept only the editable fields (effect, submits, order). |
+| DEV-9 | P2 PLAUSIBLE | services/runtime/devices/session_probe.py:222-234 | The probe is pinned to the owner's freshest device, but the firing's `replay_web` is unpinned. With 2 laptops the probe can say ok on A while the run hits a sign-in page on B. | Probe every capable device, or pin the firing to the probed device; at least record an AD. |
+| MAP-5 | P2 | services/api/routes_workflows_schedule.py:351-540 | Schedule create/update/delete write no audit row. R-12 requires "sửa lịch có audit". | `store.audit("schedule.*")` + test. |
+| MAP-6 | P2 | services/runtime/map_step.py:378-399 | `expected_parts` / `parts_missing` is only stamped on a merge whose `input_ref` is the map output name as a string. A list `input_ref`, or a non-merge first consumer, gets no fail-closed check. A non-dict op crashes with `AttributeError` (probe). | Fail closed at the collect/interpreter seam on `None` holes; guard the op type. |
+| MAP-7 | P2 | services/runtime/workflow_param_sets_store.py:214-251 | `expand_maps_for_run` does not re-validate rows against the body recording's **current** schema. A stale row fails at child *i* after children 0..i-1 already ran. | Run `iterate_schema` + `validate_rows` before any child is scheduled. |
+| MAP-8 | P2 | routes_workflow_param_sets.py:105-111; agentos-core.yaml:1234-1235 | The contract says a removed row's isolated profile "is scheduled for deletion". Nothing dispatches that (R-20 / D-7; host-side TD-0907 is Open). | Enqueue the deletion, or correct the contract and ledger it. |
+| MAP-9 | P2 | services/runtime/workflow_param_sets_store.py:171-206 | Two concurrent first PUTs: the unique violation surfaces as a 500. | Map it to 409, or `ON CONFLICT` / advisory lock. |
+| MAP-10 | P2 | services/api/_teach_activation_extras.py:169-180 | Activation passes form-draft rows to `replace_rows` without `ParamSetRowBody` validation (KeyError/AttributeError ⇒ 500; >50 rows accepted). PLAUSIBLE: rows without `row_key` mint new keys, so the isolated sign-ins are lost. | Validate with the same pydantic models; carry `row_key` back into the form draft. |
+| MAP-11 | P2 | contracts/openapi/agentos-core.yaml (no preview path); services/api/_schedule_preview.py:39,104-105; ui-v2 `TeachActivatePanel.tsx:110` | The preview `count` / `firings[]` fields are not in the contract. The teach panel passes no `defaultInputs`, so the preview shows no "tháng trước" dates. | Add the paths to OpenAPI + regenerate; feed `recording_params.workflow_inputs` defaults into the preview. |
+| MAP-12 | P2 | services/runtime/run_param_check.py:98-118 | `schedule_now` silently falls back to ICT on error or an unknown zone. It reads the newest `workflow_schedules` row with no tenant or status filter. | Take the zone from the firing's schedule args; fail loud on an unknown zone. |
+| NE-4 | P2 | notify_send.py:245-256; fptchat/client.py:312-317; notifications/service.py:195-200 | A FPT Chat **timeout** becomes `failed`, so the step retries and may send a duplicate. This contradicts the module's own at-most-once rule and R-15. | Treat timeout/transport errors as `ambiguous` (no retry); retry only on a definite refusal. |
+| NE-5 | P2 | notify_send.py:238-241 vs run_summary.py:233-266 | `run_summaries` is written after the run succeeds, so the mid-DAG notify never sees the verified narrative and recomputes the numbers. Drift from D-12 ("tóm tắt đã qua guard"). | Record it as an AD (numbers only in FPT Chat), or send from the end-of-run hook. |
+| NE-6 | P2 PLAUSIBLE | services/runtime/teach_events.py:73-95; ui-v2 teachLiveReducer.ts:76-79,106-107 (= UI-4) | `chat_turn`/`card` payloads are identity-masked when stored and published. The other door shows the masked (or empty) text live and the raw text after reload. The card's `object_key`/`name` may be masked. The contract claims tokens and passwords are scrubbed, but only identity masking is applied. | Treat a live `chat_turn` as a reload signal; leave code-built cards unredacted; align the contract wording. |
+| NE-7 | P2 PLAUSIBLE | routes_teach.py:157-166; _teach_activation_extras.py:184-239; workflow_versions/publish.py:83-101 | Extras are not gated at activation (AD-S1I-4). With no guarded approval upstream of notify, every run-start pin then fails `approval_required`: activation succeeds and every run is refused. Param sets and recipients are written in separate transactions. | Refuse extras at activation (or compose the approval) when `extras_approved` is false; write both in one transaction. |
+| CMP-7 | P2 | _analysis_grounding.py:296-297 | Notify evidence is a bare substring ("chat", "thông báo", "nhắn") anywhere in the instruction lines, so "thông báo lỗi nếu thiếu file" or "chatbot" counts. A golden-fitted keyword list. | Evidence = the quote or an address the person wrote. |
+| CMP-8 | P2 | _analysis_grounding.py:325-328; _source_adapter.py:70-71; _device_source.py:143-145 | Address provenance is uneven. `target_url` is checked against the whole text (pasted data included). The `url` alias and `system_actions[].target_url` (device **writes**) are not grounded. The host match is a substring test (`a.vn` in `data.vn`). | Check `said` only, ground every address through one function, compare hostnames exactly. |
+| CMP-9 | P2 | _job_analyzer_schema_parts.py (0cf9f65, 896a3c3) | Rounds 2 and 6 added instructive prose to tool-schema descriptions, which the model reads. This is not recorded as an exception to B's "no prompt-text tuning" directive. | Record an AD or get B's sign-off; keep descriptions definitional. |
+| CMP-10 | P2 | process: _handoff R2X:44-48; test_teach_rec_r2x_placement.py:166,231,260 | The golden is no longer held out (§7.3): six rounds were measured on the same 23 cases, and fixer tests reproduce golden shapes. strict went 0.04 → 0.78 with ±0.1 variance. | Have an independent agent write a NEW held-out set (≥ 20, synthetic) and report strict on it separately before claiming R-2. |
+| CMP-11 | P2 | _analysis_consensus.py:55-59,75-94; job_analyzer.py:356 | Consensus k=3 by default: 3–12 LLM calls per analysis. The knob `analyzer.consensus_samples` has no Portal admin UI (memory: admin UI for config). One shared `LLMService` is used from 3 threads; thread safety is unverified. | Add the key to the admin config UI with audit; measure the cost delta; check thread safety. |
+| CMP-12 | P2 PLAUSIBLE | _text_provenance.py:68-74,94-98 | The CSV-row heuristic can classify prose list lines ("Gửi cho: an, bình, chi") as data, which drops their requests (`quote_in_data`). | Require consistent cell counts or typed cells; add negative tests. |
+| UI-3 | P2 | ui-v2 lib/notifyRecipientsApi.ts:48-64, lib/teachParamSetApi.ts:31-55; docs/guide/*.html | There is no post-activation editor for per-workflow recipients or param sets. The clients have no production caller (TD-0957, P3). Both guides tell users to "edit later on the workflow page", which does not exist. Scope gap of a Must R (R-15 / R-7). | Build the workflow-page editor, or mark ❌ in §Tasks, fix the guides and raise TD-0957 to P2. |
+| UI-4 | P2 | (see NE-6) | Cross-door chat text differs live vs after reload. | (see NE-6) |
+| UI-5 | P2 PLAUSIBLE | ui-v2 useTeachSession.ts:295-318; teachApi.ts:457-470 | Activate is sent without `draft_version`, so the other door's last edit can be activated unseen (D-13 covers PATCH only). | Send `draft_version` on activate ⇒ 409 `draft_version_stale`; update the contract. |
+| UI-6 | P2 | ui-v2 components/admin/NotifyRecipientDomainsPanel.tsx:45-47,98-101 | Save is enabled while loading or errored and the text resets on tenant switch, so it can PUT `domains: []` and wipe a tenant override. | Disable Save unless `isSuccess`; keep the text until data arrives. |
+| CW-2 | P2 PLAUSIBLE | apps/cowork/src-tauri/src/profiles.rs:179-197; bridge.rs:349-367,127-139 | A connection the host cannot identify (no or unknown `--user-data-dir`, `ps` failure, hello timeout) maps to the **Default** slot and evicts the live default connection. A one-shot default job (R-20a) can then run inside a row's isolated profile. This fails open, not closed. | Unknown dir ⇒ an unserved slot; hello timeout ⇒ refused; never evict a live Default. |
+| CW-3 | P2 | infra/docker/api.Dockerfile:53 (`COPY scripts`); `.dockerignore` | `scripts/e2e/mock_sites` (fixture passwords and captcha codes, FPT Chat stub) ships in the production API image. Inert but should be excluded. The COPY predates this branch. | Add `scripts/e2e/` to `.dockerignore`. |
+| CW-4 | P2 | apps/cowork-extension/src/replay.ts:222-232 vs 257-262 | In test mode the `isTestStop` return comes before `runAccountChecks`. An account check bound at or after `stop_before_seq` is skipped, and the test still reports PASS (R-6 "kiểm tài khoản"). | Refuse unreachable checks up front (`account_check_unreachable:<seq>`), host or server. |
+
+### Findings — P3 (fix if convenient)
+
+| ID | file:line | description · fix |
+|---|---|---|
+| DEV-10 | devices/replay_payload.py:282-298 | `account_checks` emits `expected:""` for an empty check param, so it fails late on the machine. Raise `param_missing` at send. |
+| DEV-11 | devices/login_notice.py:43-58 | An offline notice claims `notified_at`, so the later `login_required` message is never sent. Claim per reason. |
+| DEV-12 | routes_device_test_replays.py:121-125,161-165 | Settle-on-read runs before the owner check. Check ownership first. |
+| DEV-13 | session_probe.py:122-132 vs session_scheduled_gate.py:156-159 | Two "runner" definitions; `LIMIT 1 ORDER BY s.id` may pick the wrong schedule. Use one helper and pass the firing schedule id. |
+| DEV-14 | edge-job.schema.json `probe_id`; migrations/edge_jobs_teach_kinds.py:45 | `open_login`+`run_id` linkage has no producer. Implement it or narrow the CHECK and the description. |
+| DEV-15 | devices/jobs.py 498/500, ai/trial_runner.py 500/500 | At budget. Split before the next edit. |
+| DEV-16 | session_scheduled_gate.py:209 | `create_probes` recomputes targets up to 6× per firing. Skip when a probe row exists. |
+| MAP-13 | map_step.py 500/500; spec_workflow.py 1051 = ceiling | At budget/ceiling. Move `publish_map_item` out. |
+| MAP-14 | map_step.py:208-213 | `over.param_set_id` is compiled but unused by expansion. Drop it or document it. |
+| MAP-15 | workflow_param_sets_store.py:207-209; routes_recording_params.py:90-91 | Read-back SELECTs have no `tenant_id` predicate. Add it. |
+| MAP-16 | map_step.py:303-308 | Only direct dependents get `${map.out}` rewritten (PLAUSIBLE unresolved ref for 2-hop consumers). |
+| MAP-17 | temporal_schedule.py | Overlap SKIP relies on the Temporal default and sends no notice. Set it explicitly + notice (ledgered as D-3). |
+| NE-8 | routes_notify_recipients.py:123-130 | GET writes owner rows. Move it or document it. |
+| NE-9 | notify_send.py:185-195,67-79 | Keycloak admin HTTP call while the claim transaction holds a row lock. Resolve first. |
+| NE-10 | routes_admin_notify_policy.py:82-83 | Audit without `tenant_id=`. Pass it. |
+| NE-11 | _teach_activation_extras.py:191 vs 213 | `definition` vs `definition_json` for one field. Unify. |
+| NE-12 | routes_run_summary.py:38-40 | The GET backstop runs the LLM narrative in the API request thread. Backstop the numbers only. |
+| CMP-13 | _op_grounding.py:104-111 | `…` quote segments match unordered and can be 1 word. Require ≥ 2 words, in order. |
+| CMP-14 | _analysis_consensus.py:33-35,258-259 | The order-independence claim is false for the "added" donor. Pick by digest. |
+| CMP-15 | _chain_normal_form.py:111-117 | Fusion builds skills after `op_to_skill` (second path); `_replace_ref` rewrites any equal string. |
+| CMP-16 | ai/llm_service.py:359,378 | At 500 LOC; a parameter was packed onto one line to fit. Split. |
+| CMP-17 | chat_requirement_change.py:64 vs job_analyzer.py:409 | Recipient policy without `owner_emails` on refine. Pass the owner email. |
+| CMP-18 | _column_ownership.py:249; _compose_sources.py:82 | `op_index` mixes two numbering bases in `rule_questions` (`reasons` list vs `reason` str under one key). |
+| UI-7 | ui-v2 teachEventsApi.ts:76-83; useTeachEvents.ts:38-42 | `onClosed` (401/403/404) is not wired, so sync silently stops. |
+| UI-8 | runLiveModel.ts:96 | `login_resolved` clears all waits; clear by `step_id`. |
+| UI-9 | teachRunResultApi.ts:77-78 | Name fallback can download the wrong artifact; MinIO `object_key` is exposed to the browser. |
+| UI-10 | TeachRunResultCard.tsx:44-49 | `window.open` after awaits can be popup-blocked silently. |
+| UI-11 | RunSummaryCard.tsx vs TeachRunResultCard.tsx | Two renderers of `RunSummary` (DRY). Extract one component. |
+| UI-12 | docs/guide/agentops-user-guide.html | EN guide cites a non-existent route `/builder/agents/:agentId/recording-studio`. |
+| UI-13 | pages/WorkflowRun.tsx:110-131 | Indentation. |
+| UI-14 | wizard/schedule/SchedulePicker.tsx:44-52 | Preview POST on every keystroke. Debounce. |
+| CW-5 | cowork src-tauri profiles.rs:44-46; job_kinds.rs:12-13 | Doc says `profile_missing` is *failed*; the code reports *degraded*. Fix the comments. |
+| CW-6 | cowork-extension/src/probe.ts:56-61 | A failed probe leaks a background tab. Remove it in `catch`. |
+| CW-7 | job_kinds.rs:192-194; runtime.rs:462-472 | Refused `replay_test` uploads no report, contrary to the doc. |
+| CW-8 | profiles.rs:144-150 | `create_dir_all` then chmod 0700 (window + symlink follow). Use `DirBuilder.mode(0o700)` + symlink check. |
+| CW-9 | apps/cowork/src/ui/CoworkApp.tsx:156 | `.catch(() => {})` swallows the deep-link error. Surface it. |
+| CW-10 | cowork-extension replay.ts:101-106 | Design note: no-submit in test relies only on the server `stop_before_seq`. Optionally refuse a `submits:true` step in test mode when it is absent. |
+| REV-1 | scratchpad `spec.txt` (common.md) | Process: the shared plain-text spec copy named in common.md is now a different spec (v3-identity-access-layer). Sub-agents must read the HTML spec. |
+
+### Scope ✅/❌ per requirement
+
+| R | Status | Evidence / gap |
+|---|---|---|
+| R-1 two doors, one session | 🟡 | ✅ `routes_teach_events.py` seq + Last-Event-ID + owner 404 (`test_seq_is_gapless…`, `test_events_route_is_owner_only`); Portal `useTeachEvents` → `teachReducer` (INV-1 pinned by `teachInv1.test.ts`); Cowork deep link `ipc_links.rs:198-224`; draft 409 (`test_patch_with_a_stale_draft_version_is_409`). Gaps: CW-1, UI-4/NE-6, UI-5. Lane 2 s criterion not re-run in this pass. |
+| R-2 composer ⇒ full DAG, golden ≥ 0.9 | ❌ | Last strict 0.61/0.78 (R6I §4/§7) < 0.9; golden no longer held out (CMP-10); silent-wrong folds CMP-1/2/3/4. Guard surface registered (`guard/__init__.py`, `test_guard_surfaces.py`). |
+| R-3 step list | ✅ | One `StepEditorTable` with two hosts; noise suggestions `devices/step_noise.py`; `recording_invalid` on submit removal; INV-2 grep clean. Gap: DEV-8. |
+| R-4 read/write + submit point | ✅ | `StepTeachCells.tsx`, `write_commit_point`, `mcp_gate.py` diff. Fingerprint invalidation was not re-traced in this pass. |
+| R-5 typed params | ❌ partial | ✅ `recording_param_checks.py`, `validate_params`, typed run form (`WorkflowRun.typed.test.tsx`, name-guess removed). ❌ MAP-1 (UTC at send), MAP-2 (map bodies unchecked), MAP-4 (second write path), CMP-6. |
+| R-6 test replay | ✅ (unit) | Run-less `edge_test_replays`, no `runs` row (`test_a_test_replay_queues_a_replay_test_job_and_creates_no_run`), diff, screenshot, host `test_replay.rs`. Real host + extension not E2E (lane uses a simulated host, TD-0973). Gaps: CW-4, DEV-1. |
+| R-7 map fan-out | ✅ with gaps | `map_step.py` compile/expand, stable `__device[i]` ids, `PartsMissing`, generic warehouse fixture. Gaps: MAP-6, MAP-7, MAP-9. |
+| R-8 human login, no password | ✅ | `account_checks` → `account_mismatch`, values never reported; mock log silenced; lane Z-scan. Gaps: CW-4, DEV-10. |
+| R-9 rules by chat | 🟡 | `teach_rule_check.py`/`teach_rule_tool.py`, op gate holds vague rules. Gaps: CMP-5 (valid rules held), residual tc18/tc21. |
+| R-10 dry-run gate | ✅ | `trial_device_evidence.py` pass/missing/stale wired in `trial_runner.py:436-441`; FE `deviceEvidenceProblem` (`teachDeviceGate.test.ts`). |
+| R-11 skill + workflow versions | ❌ partial | Step save = new version (`recording_lifecycle`), publish gate. ❌ MAP-3 (params mutate an active recording). |
+| R-12 schedule as data | ❌ partial | One preview `_schedule_preview.py` + `SchedulePicker`. ❌ MAP-1, MAP-5 (no audit), MAP-11, MAP-17. |
+| R-13 pre-firing probe | ✅ with gaps | `session_probe.create_probes` + unique index, `devices_gc` sweep, `login_notice` de-dup, `login_timeout` (`test_teach_rec_probe.py`). Gaps: DEV-2, DEV-5, DEV-6, DEV-9. |
+| R-14 run result | ❌ (scheduled) | Deterministic numbers, verifier + `check_output` fail-closed (`chk_run_summaries_narrative_held`), card push. ❌ NE-2 (scheduled-run owner locked out). |
+| R-15 FPT Chat send | 🟡 | `notify` no longer noop (`test_specless_notify_compiles_to_the_send_activity_not_noop`), owner default, L3 extras, domain policy, audit, metrics. Gaps: NE-1, NE-4, NE-7, UI-3. |
+| R-16 live run in both doors | ❌ | Frames `map_item`/`awaiting_login`/`run_result` validated (`run_frames.py`). ❌ UI-1 (pod-local ids), UI-2 (no hydration on open/F5). |
+| R-17 no per-case | ✅ (names) | No `tax|hoadon|reconciliation` in new production names (grep, all areas); generic lane 53/53. Note: CMP-1/3/6/7 are golden-fitted heuristics (handled as P1/P2 above). |
+| R-18 observability | ✅ | D-17 metrics present (`agentos_notify_send_total`, `agentos_fptchat_*`, `agentos_run_summary_total`, `agentos_teach_events_subscribers`, probe/test-replay/map counters); audit per send. Gap: DEV-7 S3 reads unmetered. |
+| R-19 outcome (T-real) | ⬜ | Not started (T-15). |
+| R-20 browser profiles | ✅ with gaps | `profile_key` = sha256 of ids (`map_step.py:97-105`), `profile_missing` before queue, 0700 dirs, no fallback (`profile_unavailable`). Gaps: CW-2 (fail-open default slot), MAP-8 / TD-0907 (no automatic delete). |
+
+### Boundary table
+
+| Contract | Side A | Side B | Match |
+|---|---|---|---|
+| EdgeJob wire (+ kinds, profile, test_replay_id, probe_id) | `devices/jobs.to_wire`, `profiles.normalise_profile` | `edge-job.schema.json` → gateway `EdgeJob` (deny unknown) → host `profiles::job_profile` | ✅ (round-trip tests 9/9; host refuses default+key) |
+| host ↔ extension `replay.start/done`, `probe.start/done` | `job_kinds.rs`, `test_replay.rs` | `host-input.ts`, `replay.ts`, `probe.ts` | ✅ (semantics: CW-4) |
+| bridge.hello slot routing | relay `bridge.rs::run_bridge` | `serve_registered` | ⚠ CW-2 |
+| DeviceTestReplay / Create | `replay_test_ingest.row_view`, route pydantic | OpenAPI + `deviceTestReplayApi.ts` | ✅ (minor length/nullable deltas, P3) |
+| Teach session events SSE | `routes_teach_events._frame` | OpenAPI `TeachSessionEvent`; ui-v2 `teachEventsApi`; Cowork `teachLive.ts` | ✅ shape · ⚠ redacted content (NE-6) |
+| Run SSE frames | `run_frames.py`, `sse_bus` ids | OpenAPI Run*Event; `runLiveModel.ts`; Cowork `runLive.ts` | ✅ shape · ❌ id semantics (UI-1) |
+| PATCH draft `draft_version` 409 | `routes_teams_drafts.py:394` | `teachApi.isDraftVersionStale` | ✅ (activate not covered: UI-5) |
+| Typed param schema | `recording-param-schema.schema.json`, `recording_param_checks` | `recordingStepsApi.ts`, `paramRules.ts`, `runFormModel.ts` | ✅ · ❌ legacy v1 POST (MAP-4) |
+| Map DSL ↔ run-start param walker | `map.body.skill.config` | `spec_inputs.recording_fetch_ops` | ❌ MAP-2 |
+| Schedule tz ↔ replay send | `workflow.py:822 now_local` | `replay_payload._typed_params` (UTC) | ❌ MAP-1 |
+| Schedule preview | `_schedule_preview.py` `count`/`firings` | `scheduleModel.ts` | ⚠ not in OpenAPI (MAP-11) |
+| WorkflowParamSet / NotifyRecipientList | store `_shape`, routes | OpenAPI + ui-v2 clients | ✅ (clients unused: UI-3) |
+| RunSummary / download | `run_summary._public`, `routes_runs_views` | `teachRunResultApi.ts` | ✅ shape · ❌ scheduled-run access (NE-2) |
+| reconcile key rule → executor | `_with_key_rules` (description only) | `operations/reconcile.py` `params.key_normalize` | ❌ CMP-2 |
+| device source address | `ground_analysis` checks `target_url` | `_source_adapter` reads `target_url` or `url` | ❌ CMP-8 |
+| notify text → FPT Chat | `run_summary.summary_text` | `FPTChatClient.send_message(user_emails)` | ✅ |
+
+### Technology freshness
+
+No new third-party dependency was added in any area: no `package.json`/lockfile/`Cargo.toml`/requirements change. All six reviewers checked this. Existing pins (temporalio 1.30, fastapi 0.115, vite 7, @playwright/test 1.60) are as recorded in spec D-18; their upgrades are ledgered (T-13). Not re-resolved in this pass.
+
+### Must-answer (§8.2.5)
+
+- **(a) Symptom patches / special-case lists: YES (P1).** Golden rounds 1–6 left keyword and shape lists that rewrite the analysis silently: CMP-1 (channel words turn a write into notify), CMP-2 (key rule kept as wording only), CMP-3 (name-template fold), CMP-6 (period phrase table), CMP-7. The rest of the composer work (provenance, the op gate as data, column-ownership placement, normal form, consensus) is a generic harness tier.
+- **(b) Drift: minor.** These items do not trace cleanly to the spec:
+  - Schema-description prose added without an exception to B's directive (CMP-9).
+  - The L3 gate moved from activation to version pin (AD-S1I-4, not in D-12; NE-7).
+  - The narrative is absent from FPT Chat (NE-5).
+  - `open_login`+`run_id` contract surface has no producer (DEV-14).
+  - The guides promise a workflow-page editor that does not exist (UI-3).
+  - `over.param_set_id` is compiled but never used (MAP-14).
+- **(c) Unconfirmed symbols: none invented.** Every cross-module symbol the reviewers checked exists. Docstrings claim behaviour the code does not have: CMP-2 (`key_normalize` applies the rule), `runless_results.py:3` ("cannot disagree", DEV-1), CW-5.
+- **(d) Canonical path / template: mostly followed.** One validator, one send path, one profile normaliser, one RLS helper, the notifications service, the `LLMService` gateway, `op_to_skill`, `teachReducer`, `lib/http` + `lib/sse`. Exceptions where a second path sits beside the canonical one: MAP-4 (v1 params write), MAP-3 (bypasses `copy_on_write`), CW-1 (stream relay), CMP-15 (post-hoc fusion), UI-11 (two summary renderers), NE-2 (two "run owner" rules).
+
+### Verdict — Pass 1
+
+**NOT READY (CHƯA SẴN SÀNG).**
+- **No P0.**
+- **16 P1 are open.** The two worst groups:
+  - Silent-wrong composer folds: CMP-1/2/3/4.
+  - Scheduled-run correctness: MAP-1 (wrong month), NE-2 (owner locked out), UI-1/UI-2 (live view and login button lost).
+- **Scope gaps:**
+  - R-2 golden < 0.9 and no longer held out.
+  - R-5, R-11, R-12, R-14 and R-16 are partial.
+  - R-15 has no post-activation editor.
+  - R-19 has not started.
+
+Next pass:
+1. Patch the P1s at their generic tier, each with a test that goes red when the fix is reverted.
+2. Ledger the P2/P3 items not fixed (the orchestrator writes TD rows from TD-0900+).
+3. Run PG tests for the touched areas.
+4. Re-run `teach_recorded` + the generic lane.
+5. Re-review (Pass 2).

@@ -24,7 +24,7 @@ import { TeachDraftPanel } from "@/components/teach/TeachDraftPanel";
 import { TeachFileDrop } from "@/components/teach/TeachFileDrop";
 import { TeachRulesPanel } from "@/components/teach/TeachRulesPanel";
 import { activationReadiness } from "@/components/teach/teachDraftModel";
-import { draftNotifyStepIds } from "@/components/teach/teachActivationFollowUp";
+import { draftNotifyStepIds, draftRelativeDefaults } from "@/components/teach/teachActivationFollowUp";
 import { useTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
 import { useTeachSession } from "@/components/teach/useTeachSession";
 import { coworkTeachLink } from "@/lib/deviceStepApi";
@@ -92,6 +92,9 @@ export function TeachWorkflowPage() {
       />
 
       {teach.draftError && <div className="mb-4"><ErrorNote message={teach.draftError} /></div>}
+      {teach.state.sync.closed && (
+        <div className="mb-4"><ErrorNote message="Đã ngắt đồng bộ với Cowork (phiên không còn đọc được hoặc phiên đăng nhập hết hạn) — tải lại trang để tiếp tục." /></div>
+      )}
       {teach.loadingDraft && <div className="mb-4"><Spinner label="Đang mở phiên dạy việc…" /></div>}
 
       <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-2 lg:overflow-hidden">
@@ -140,6 +143,7 @@ export function TeachWorkflowPage() {
             activating={state.activating}
             activateError={state.activateError}
             onActivate={teach.activate}
+            previewInputs={draftRelativeDefaults(state.draft)}
           />
         </div>
       </div>

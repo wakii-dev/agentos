@@ -134,15 +134,35 @@ describe("TeachRunResultCard", () => {
   it("câu kể đã kiểm thì hiện; tải file xin link qua API", async () => {
     vi.mocked(teachRunResultApi.summary).mockResolvedValue({
       run_id: "run_1", numbers: { counts: { matched: 3 } }, narrative: "3 dòng khớp.", narrative_status: "verified",
-      artifacts: [{ name: "ket-qua.xlsx", object_key: "runs/run_1/ket-qua.xlsx" }],
+      artifacts: [{ artifact_id: 9, name: "ket-qua.xlsx" }],
     });
     vi.mocked(teachRunResultApi.downloadUrl).mockResolvedValue("https://minio.example/signed");
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    // Review UI-10: tab mở NGAY trong cú bấm (trước khi API trả lời), link gán sau.
+    const tab = { location: { href: "" }, opener: {} as unknown, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockImplementation(() => tab as unknown as Window);
     render(<TeachRunResultCard runId="run_1" />, { wrapper: Wrap });
     expect(await screen.findByText("3 dòng khớp.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /Tải ket-qua.xlsx/ }));
-    await waitFor(() => expect(open).toHaveBeenCalledWith("https://minio.example/signed", "_blank", "noopener"));
-    expect(teachRunResultApi.downloadUrl).toHaveBeenCalledWith("run_1", { name: "ket-qua.xlsx", object_key: "runs/run_1/ket-qua.xlsx" });
+    expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+    expect(tab.opener).toBeNull();
+    await waitFor(() => expect(tab.location.href).toBe("https://minio.example/signed"));
+    expect(tab.close).not.toHaveBeenCalled();
+    expect(teachRunResultApi.downloadUrl).toHaveBeenCalledWith({ artifact_id: 9, name: "ket-qua.xlsx" });
+    open.mockRestore();
+  });
+
+  it("không lấy được link ⇒ đóng tab đã mở và nói lỗi (không im lặng)", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      run_id: "run_1", numbers: { counts: { matched: 3 } }, narrative_status: "none",
+      artifacts: [{ artifact_id: 9, name: "ket-qua.xlsx" }],
+    });
+    vi.mocked(teachRunResultApi.downloadUrl).mockRejectedValue(new Error("artifact_not_found"));
+    const tab = { location: { href: "" }, opener: null, close: vi.fn() };
+    const open = vi.spyOn(window, "open").mockImplementation(() => tab as unknown as Window);
+    render(<TeachRunResultCard runId="run_1" />, { wrapper: Wrap });
+    await userEvent.click(await screen.findByRole("button", { name: /Tải ket-qua.xlsx/ }));
+    await waitFor(() => expect(tab.close).toHaveBeenCalled());
+    expect(await screen.findByText(/link tải file|artifact_not_found/)).toBeTruthy();
     open.mockRestore();
   });
 });

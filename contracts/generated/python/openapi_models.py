@@ -3296,18 +3296,47 @@ class Status11(StrEnum):
     archived = 'archived'
 
 
-class WorkflowParamSet(BaseModel):
+class SchedulePreviewRequest(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
-    param_set_id: Annotated[str, Field(pattern='^wps_[0-9a-f]{8,32}$')]
-    workflow_id: str
-    step_id: str
-    rows: list[WorkflowParamSetRow]
-    login_policy: LoginPolicy1
-    status: Status11
-    updated_by: str | None = None
-    updated_at: AwareDatetime | None = None
+    default_inputs: dict[str, Any] | None = None
+    """
+    Run inputs of the schedule; relative-date descriptors (`{relative, format}`) are resolved per firing.
+    """
+    cron_expression: str | None = None
+    """
+    5-field cron; absent ⇒ one firing now.
+    """
+    timezone: str | None = 'Asia/Ho_Chi_Minh'
+    """
+    IANA zone of the schedule.
+    """
+    count: Annotated[int | None, Field(ge=1, le=5)] = 1
+    """
+    How many upcoming firings to list.
+    """
+
+
+class Firing(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    at: AwareDatetime
+    resolved: dict[str, Any]
+
+
+class SchedulePreview(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    resolved: dict[str, Any]
+    """
+    The relative inputs resolved at the FIRST firing (back-compat).
+    """
+    next_fire: AwareDatetime
+    timezone: str
+    firings: list[Firing]
 
 
 class Role1(StrEnum):
@@ -3406,8 +3435,8 @@ class Artifact(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
+    artifact_id: Annotated[int, Field(ge=1)]
     name: str
-    object_key: str
 
 
 class Rule(BaseModel):
@@ -6347,6 +6376,27 @@ class TeachTestReplayPayload(BaseModel):
     verdict: DeviceTestReplayVerdict
 
 
+class WorkflowParamSet(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    param_set_id: Annotated[str, Field(pattern='^wps_[0-9a-f]{8,32}$')]
+    workflow_id: str
+    step_id: str
+    rows: list[WorkflowParamSetRow]
+    login_policy: LoginPolicy1
+    status: Status11
+    updated_by: str | None = None
+    updated_at: AwareDatetime | None = None
+    iterate_params: list[RecordingParam] | None = None
+    """
+    The body recording's `mode = iterate` parameters — the typed columns of the
+    list (review UI-3). Empty when the recording can no longer be read (a save is
+    then refused by the validator, by name).
+
+    """
+
+
 class RunSummary(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -6360,7 +6410,10 @@ class RunSummary(BaseModel):
     narrative_status: NarrativeStatus
     artifacts: list[Artifact] | None = None
     """
-    Result files of the shift; download through the existing run artifact route (owner/permission checked, short-lived presign).
+    Result files of the shift, by artifact id — download through
+    `GET /artifacts/{artifact_id}/download-url` (owner/permission checked,
+    short-lived presign). The storage key is never given to a client (review UI-9).
+
     """
     created_at: AwareDatetime
 

@@ -560,12 +560,12 @@ def extract_recording_param_formats(steps: list[dict] | None) -> dict[str, str]:
 def recording_fetch_ops(definition: dict) -> list[dict]:
     """Every recording fetch op (server ``browser_recording`` or machine
     ``device_recording`` — spec teach-recorded-workflow-e2e R-5) in a built definition's
-    ``steps[].config.skill_spec.operations`` that carries a ``recording_id``. The caller
-    loads each recording to enumerate the run params to surface."""
+    ``steps[].config.skill_spec.operations`` — a map step's body skill included
+    (``map_step.skill_steps``) — that carries a ``recording_id``."""
+    from ..map_step import skill_steps
+
     ops: list[dict] = []
-    for step in (definition.get("steps") or []):
-        if not isinstance(step, dict):
-            continue
+    for step in skill_steps(definition.get("steps")):
         spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue

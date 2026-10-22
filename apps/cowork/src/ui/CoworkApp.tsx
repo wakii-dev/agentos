@@ -153,7 +153,9 @@ export function CoworkApp() {
       }
     };
     const pending = onTeachOpen(take);
-    void teachOpenTake().then(take).catch(() => {});
+    // A host error on the cold-start link is said, not swallowed (review CW-9).
+    void teachOpenTake().then(take).catch((e: unknown) =>
+      setLinkError(`Không đọc được liên kết mở phiên dạy việc từ Portal (${String(e)}). Mở lại phiên trên Portal rồi bấm “Mở trên Cowork”.`));
     return () => {
       void pending.then((off) => off());
     };

@@ -82,7 +82,12 @@ export function RecordingEditor({ recordingId, host = "teach", onVersionChange, 
   });
   const saveParams = useMutation({
     mutationFn: () => recordingStepsApi.putParams(currentId, toSchemaPayload(params ?? [], expectations)),
-    onSuccess: (view) => qc.setQueryData(["recording-params", view.recording_id], view),
+    // An ACTIVE recording is never edited in place: the server forks a new version and
+    // answers ITS id (review MAP-3) — the editor follows it, like a step-list save.
+    onSuccess: (view) => {
+      qc.setQueryData(["recording-params", view.recording_id], view);
+      if (view.recording_id !== currentId) setCurrentId(view.recording_id);
+    },
   });
 
   const stepsDirty = !!(steps && stepsQ.data && isDirty(steps, stepsQ.data));

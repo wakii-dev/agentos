@@ -25,9 +25,9 @@ describe("RunSummaryCard (R-14)", () => {
     renderCard();
     expect(await screen.findByText("120")).toBeTruthy();
     expect(screen.getByText("Khớp")).toBeTruthy();
-    expect(screen.getByText("480 → 468 dòng")).toBeTruthy();
+    expect(screen.getByText("Bỏ hoá đơn huỷ: 480 → 468 dòng")).toBeTruthy();
     expect(screen.queryByText("Có 99 dòng lệch")).toBeNull();
-    expect(screen.getByText(/được giữ lại/)).toBeTruthy();
+    expect(screen.getByText(/đã bị giữ lại/)).toBeTruthy();
   });
 
   it("lượt chưa kết thúc ⇒ chưa gọi tóm tắt", async () => {

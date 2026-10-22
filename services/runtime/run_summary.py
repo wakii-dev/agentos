@@ -223,16 +223,46 @@ def _public(row: dict) -> dict[str, Any]:
             "created_at": _iso(row.get("created_at"))}
 
 
+def _artifact_refs(st: Any, run_id: str, stored: list[Any]) -> list[dict[str, Any]]:
+    """``[{artifact_id, name}]`` — what a client may hold of a result file (review UI-9:
+    an id it opens through the permission-checked download route, never the storage
+    key). A summary stored before carries ``object_key``: resolved to its run artifact
+    by that exact key (never by name), an unresolvable one dropped."""
+    known: dict[str, dict] | None = None
+    out = []
+    for a in stored:
+        if not isinstance(a, dict):
+            continue
+        ident = a.get("artifact_id")
+        if not ident:
+            if known is None:
+                known = {str(x["path"]): x for x in st.list_artifacts(run_id) if x.get("path")}
+            hit = known.get(str(a.get("object_key") or ""))
+            if hit is None:
+                continue
+            ident = hit["id"]
+        out.append({"artifact_id": int(ident), "name": str(a.get("name") or "")})
+    return out
+
+
 def load(run_id: str, *, store: Any | None = None) -> dict[str, Any] | None:
     st = _store(store)
     with st._conn() as c:
         row = st._fetchone(c, "SELECT * FROM run_summaries WHERE run_id=%s", (run_id,))
-    return _public(dict(row)) if row else None
+    if not row:
+        return None
+    summary = _public(dict(row))
+    summary["artifacts"] = _artifact_refs(st, run_id, summary["artifacts"])
+    return summary
 
 
-def finalize(run_id: str, *, store: Any | None = None) -> dict[str, Any] | None:
+def finalize(run_id: str, *, store: Any | None = None,
+             narrate: bool = True) -> dict[str, Any] | None:
     """Compute + store the summary of a finished run (idempotent) → the summary, or
-    ``None`` when the run is unknown or did not finish with a result."""
+    ``None`` when the run is unknown or did not finish with a result.
+
+    ``narrate=False`` (the API read backstop, review NE-12) stores and publishes the
+    deterministic numbers only — no model call inside a request thread."""
     st = _store(store)
     run = st.get_run(run_id)
     if not run or run.get("status") not in SUMMARY_STATUSES:
@@ -245,8 +275,8 @@ def finalize(run_id: str, *, store: Any | None = None) -> dict[str, Any] | None:
     definition, _source = definition_for_activity(st, str(run.get("workflow_id") or ""),
                                                   run_id=run_id)
     numbers = compute_numbers(st.list_steps(run_id), definition)
-    artifacts = [{"name": str(a.get("name") or ""), "object_key": str(a.get("path") or "")}
-                 for a in st.list_artifacts(run_id) if a.get("path")]
+    artifacts = [{"artifact_id": int(a["id"]), "name": str(a.get("name") or "")}
+                 for a in st.list_artifacts(run_id) if a.get("path") and a.get("id")]
     with st._conn() as c:
         cur = st._exec(
             c, "INSERT INTO run_summaries (run_id, tenant_id, numbers, narrative_status, "
@@ -258,6 +288,8 @@ def finalize(run_id: str, *, store: Any | None = None) -> dict[str, Any] | None:
     if inserted and summary is not None:
         _count_metric("none")
         publish(summary, run=run, store=st)
+        if not narrate:
+            return summary
         # T-8 hook: the optional narrative AFTER the numbers are out (verifier + guard;
         # off unless the tenant turned it on). Never raises.
         from .ai.run_summary_narrative import narrate
@@ -334,7 +366,7 @@ def run_result_card(summary: dict[str, Any]) -> dict[str, Any]:
         "card": RUN_RESULT, "run_id": summary["run_id"], "numbers": card_numbers,
         "narrative": summary.get("narrative"),
         "narrative_status": summary.get("narrative_status") or "none",
-        "artifacts": [{"name": a["name"], "object_key": a["object_key"]}
+        "artifacts": [{"artifact_id": a["artifact_id"], "name": a["name"]}
                       for a in summary.get("artifacts") or []],
     })
 
