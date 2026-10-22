@@ -107,3 +107,7 @@ Test-NetConnection $MacIp -Port 8443 | Select-Object TcpTestSucceeded
 Gỡ sau khi xong (L10, nếu B muốn): `Get-ChildItem Cert:\CurrentUser\Root | Where-Object Subject -like '*agentos*' | Remove-Item`; khôi phục `hosts.bak-cowork`.
 
 Sau đó: L0 + L9 = `COWORK_WIN_SSH=… scripts/cowork/win-verify.sh --channel local --sandbox-ingress 172.30.39.2:8443 …` (đăng nhập PKCE trong Chrome/Edge là HUMAN).
+
+## Cổng pre-commit đầy đủ trên `origin/ci..HEAD` (sau sự cố bypass hook khi rebase)
+
+Worktree tạm tại `origin/ci` 77d9319, `git diff --binary origin/ci..0ea945a | git apply --index` (95 file), chạy `.githooks/pre-commit` (không commit, worktree đã xoá): **rc=0** — [A] secret/PII BLOCK=0 WARN=0 · [B] eslint ui-v2/bff/extension sạch · [B2] jargon sạch · [B3] palette không tăng · [C] guardrails 10/10 PASS · [D] cargo fmt + clippy `apps/cowork/src-tauri` sạch · [E] bỏ qua (không prototype) · [F] error contract không rủi ro mới · [G] bỏ qua (không contracts/) · [H] status board đồng bộ.
