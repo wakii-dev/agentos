@@ -34,4 +34,30 @@ FEATURE_TIER: dict[str, str] = {
     "kb_derive": "light",
 }
 
-__all__ = ["FEATURE_TIER"]
+#: Per-tenant OPT-IN to a DEDICATED routing tier (ADR-0084), as data:
+#: ``feature → (tier, KB setting key listing the opted-in tenants)``. A tenant listed in
+#: the setting has that feature routed to ``tier`` (whose provider/model come only from
+#: ``LLM_*_<TIER>`` env, :mod:`services.api.config_llm`); every other tenant and every
+#: other feature keep their normal tier. The setting is DB-backed, audited and edited in
+#: the admin "Kho văn bản" panel (``kb_settings_store``) — no redeploy to switch back.
+#: Only ``kb_derive`` (FAQ generation) may leave the self-hosted tiers, per B 2026-10-22.
+FEATURE_OPT_IN_TIER: dict[str, tuple[str, str]] = {
+    "kb_derive": ("faq", "kb.faq.faq_tier_tenants"),
+}
+
+
+def opt_in_tier(feature: str, tenant_id: str | None) -> str | None:
+    """The dedicated tier ``tenant_id`` opted ``feature`` into, else ``None``.
+
+    Not wrapped in a fail-safe: when the opt-in cannot be read the call must fail
+    loud rather than silently run on a model the tenant did not choose."""
+    entry = FEATURE_OPT_IN_TIER.get(feature)
+    if entry is None or not tenant_id:
+        return None
+    tier, setting_key = entry
+    from services.runtime.kb_settings_store import effective, tenant_list
+
+    return tier if tenant_id in tenant_list(effective(setting_key)) else None
+
+
+__all__ = ["FEATURE_OPT_IN_TIER", "FEATURE_TIER", "opt_in_tier"]

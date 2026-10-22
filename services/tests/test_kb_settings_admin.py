@@ -34,7 +34,7 @@ _EDITABLE = {
     "kb.answer.evidence_gate_decision",
     # kb-faq-admin-restore R-2/R-3/R-5 (admin/DB-only, no env seed)
     "kb.faq.prompt_variant", "kb.faq.reasoning_effort", "kb.faq.max_tokens",
-    "kb.faq.context", "kb.faq.answer_min_words",
+    "kb.faq.context", "kb.faq.answer_min_words", "kb.faq.faq_tier_tenants",
 }
 _READ_ONLY = {"kb.rerank.base_url", "kb.embedding.backend"}
 

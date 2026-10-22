@@ -323,6 +323,7 @@ Chỗ đặt generic/shared chưa rõ → **HỎI human** (rẻ hơn một lần
 - **Routing thuần config, không sửa code.** 6 tier: `light`, `standard`, `vision`, `guard`, `decision`, `heavy`. Mỗi tier resolve qua `LLM_{PROVIDER,BASE_URL,MODEL,API_KEY,IMAGE_MODE}_<TIER>` → `get_llm_tier_config(tier)` (`services/api/config_llm.py`). Đổi model = đổi env, không đổi cơ chế đảm bảo.
 - Model tự host (đặt qua overlay/`env.ci` theo ADR-0057): text tier `light/standard/vision` = **Gemma 4 26B-A4B**; tier `guard` = **Gemma 4 E4B** (`gemma4:e4b`, vLLM `google/gemma-4-E4B-it`). *(Default CODE của openai_compat text là `qwen3:30b-a3b-instruct-2507-q4_K_M`, vision `qwen2.5vl:7b` — overlay CHỌN Gemma, code chỉ là fallback an toàn.)*
 - **Anthropic (Claude) chỉ dùng khi config tường minh** `LLM_PROVIDER_<TIER>=anthropic` — giữ cho tier `heavy` + làm fallback **có chủ đích**. Default CODE của text tier là `anthropic` (prod-safe: chạy được trên mọi deploy có `ANTHROPIC_API_KEY`, không cần ollama trong cluster).
+- **Ngoại lệ có phạm vi — ADR-0084 (B duyệt 2026-10-22):** CHỈ sinh FAQ (feature `kb_derive`) được chạy tier `faq` (Anthropic Sonnet, sau redact PII), bật theo tenant qua cấu hình `kb.faq.faq_tier_tenants`; mặc định H100, mọi feature khác giữ nguyên luật trên.
 
 **Anti-pattern (BLOCK):**
 - ❌ **Auto-failover ra nhà cung cấp ngoài** khi GPU/endpoint tự host lỗi — âm thầm gửi dữ liệu nhạy cảm ra ngoài. Fallback phải là quyết định config.

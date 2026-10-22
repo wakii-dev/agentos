@@ -35,6 +35,7 @@ const COPY: Record<string, KbSettingCopy> = {
   "kb.faq.max_tokens": { label: "Giới hạn token đầu ra khi sinh FAQ", hint: "Khi bật suy luận, token suy luận dùng chung giới hạn này." },
   "kb.faq.context": { label: "Gửi ngữ cảnh mục khi sinh FAQ", hint: "Tên văn bản, chuỗi tiêu đề và câu dẫn. Tắt chỉ để đo so sánh." },
   "kb.faq.answer_min_words": { label: "Số từ tối thiểu của đáp án FAQ", hint: "Đáp án ngắn hơn bị coi là chỉ có tiêu đề và không được xuất bản." },
+  "kb.faq.faq_tier_tenants": { label: "Tenant sinh FAQ bằng model riêng (Sonnet)", hint: "Mã tenant, cách nhau dấu phẩy. Để trống = mọi tenant dùng H100. Văn bản gửi ra ngoài sau khi che PII (ADR-0084)." },
   "kb.ocr.enabled": { label: "Đọc PDF scan bằng OCR", hint: "Tắt thì PDF scan bị từ chối khi nạp." },
   "kb.ocr.dpi": { label: "Độ phân giải ảnh trang", hint: "Áp dụng cho lần nạp kế tiếp." },
   "kb.ocr.max_pages": { label: "Số trang OCR tối đa", hint: "Tài liệu dài hơn bị từ chối, không OCR một phần." },

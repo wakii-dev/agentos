@@ -85,6 +85,10 @@ FAQ_MAX_TOKENS_DEFAULT = 4096
 #: An answer with fewer words than this is "heading only" (R-3). 2 = only a single bare
 #: token is refused — the conservative end, so v2-Sonnet answers are never false-blocked.
 FAQ_ANSWER_MIN_WORDS_DEFAULT = 2
+#: Tenants whose FAQ generation (feature ``kb_derive``) runs on the dedicated ``faq`` LLM
+#: tier (ADR-0084; mapping in ``ai.llm_feature_tier.FEATURE_OPT_IN_TIER``). Comma-separated
+#: tenant ids; empty (default) = every tenant stays on the self-hosted tiers.
+FAQ_TIER_TENANTS_PATTERN = r"([A-Za-z0-9_.-]+(\s*,\s*[A-Za-z0-9_.-]+)*)?"
 
 
 def _embedding_backend() -> object:
@@ -117,6 +121,10 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
     _def("kb.faq.context", "", "bool", "ingest", _const(True)),
     _def("kb.faq.answer_min_words", "", "int", "ingest", _const(FAQ_ANSWER_MIN_WORDS_DEFAULT),
          minimum=1, maximum=20, unit="words"),
+    # ADR-0084: per-tenant opt-in of FAQ generation to the ``faq`` tier (external model,
+    # after PII redaction). Save refused while that tier is not configured on the deploy.
+    _def("kb.faq.faq_tier_tenants", "", "str", "ingest", _const(""),
+         pattern=FAQ_TIER_TENANTS_PATTERN, max_len=500),
     # ── OCR for scanned PDFs (bounds = config_tunables KB_OCR_* ceilings) ──
     _def("kb.ocr.enabled", "AGENTOS_KB_OCR_ENABLED", "bool", "ocr", _tun("kb_ocr_enabled")),
     _def("kb.ocr.dpi", "AGENTOS_KB_OCR_DPI", "int", "ocr", _tun("kb_ocr_dpi"),
@@ -233,11 +241,22 @@ def _check_cross_field(store: Any, defn: SettingDef, value: object) -> None:
 
     Turning rerank ON without an endpoint would make every retrieval turn hit a
     loud adapter error, so the save is refused while the base URL is unset."""
+    if defn.key == "kb.faq.faq_tier_tenants" and tenant_list(value):
+        from services.api.config_llm import LLMTierNotConfiguredError, get_llm_tier_config
+        try:
+            get_llm_tier_config("faq")
+        except LLMTierNotConfiguredError as exc:
+            raise SettingValueError(f"the faq LLM tier is not configured on this deploy: {exc}")
     if defn.key == "kb.rerank.backend" and value != "off":
         base_url = effective("kb.rerank.base_url", store)
         if not str(base_url or "").strip():
             raise SettingValueError(
                 "rerank base URL (AGENTOS_RERANK_BASE_URL) is not configured on this deploy")
+
+
+def tenant_list(value: object) -> frozenset[str]:
+    """Parse a comma-separated tenant-id setting (``kb.faq.faq_tier_tenants``)."""
+    return frozenset(t.strip() for t in str(value or "").split(",") if t.strip())
 
 
 def effective(key: str, store: Any = None) -> object:
