@@ -110,16 +110,17 @@ Sau khi pipeline phát hành bản đầu, lệnh (1) phải ra `200 application
 
 ## 2. Pipeline phát hành (D-2)
 
-Bên dev đang viết `scripts/cowork/build-windows.ps1` và mở rộng `scripts/cowork-release.sh` (tham số `--channel`, `--windows-artifact`, feed theo nền tảng). DevOps chuẩn bị trước:
+Chi tiết từng bước của pipeline nằm ở `docs/devops-deployment/cowork-release-pipeline.md`. Mục này chỉ tóm tắt những gì DevOps cần chuẩn bị.
 
 | Thứ cần | Ghi chú |
 |---|---|
-| **Runner Windows** (GitLab runner trên Windows 11 hoặc Windows Server 2022) | Cài sẵn: Git, Node 24 LTS, Rust stable-msvc (≥ 1.90), VS 2022 Build Tools (workload C++ "VCTools"), WebView2 runtime. Đây đúng là bộ công cụ đã dựng tay thành công trên máy thử ngày 2026-10-22. |
+| **Runner Windows** (GitLab runner trên Windows 11 hoặc Windows Server 2022) | Cài sẵn: Git, Node 24 LTS, Rust stable bản **`-msvc`** (đã build thành công với 1.99; script build chỉ kiểm toolchain là `-msvc`, không kiểm version), VS 2022 Build Tools (workload C++ "VCTools"), WebView2 runtime. Đây đúng là bộ công cụ đã dựng tay thành công trên máy thử ngày 2026-10-22. |
 | **Runner macOS** | Cho bản macOS; hiện bên dev đang build tay trên Mac. Có thể làm sau. |
 | Quyền đọc Vault từ runner | Đọc: khoá ký updater của kênh đang build, credential S3 ghi (mục 1.1), và sau này chứng chỉ ký code. |
-| Job theo kênh | `ci` chạy khi merge vào `ci`; `uat`/`prod` chạy tay, có người duyệt. Kênh `uat`/`prod` **từ chối bản chưa ký Authenticode/Apple**: phần chữ ký sẽ tính tuần sau, nên trước mắt chỉ dựng job `ci`. |
-| Cách gọi script | `scripts/cowork-release.sh --channel ci\|uat\|prod` (mặc định `local`). Với kênh khác `local`, script cần biến môi trường `TAURI_SIGNING_PRIVATE_KEY` chứa **nội dung** khoá ký của kênh, do pipeline đọc từ Vault. Script không tự ghi feed; nó dừng ở `--dry-run`, còn pipeline upload object vào bucket. Kênh nào chưa có pubkey trong `apps/cowork/release-channels/<kênh>.json` thì script từ chối build. |
-| Đường dẫn object | `updates/<target>-<arch>/latest.json` cùng file cài nằm ngay cạnh. Upload **file cài trước, `latest.json` sau**, để app không bao giờ thấy manifest trỏ tới file chưa có. File `updates/latest.json` ở gốc chỉ dùng cho kênh `local` (bản macOS cũ). |
+| Job theo kênh | `ci` chạy khi merge vào `ci`; `uat`/`prod` chạy tay, có người duyệt. Kênh `uat`/`prod` **từ chối bản Windows chưa ký Authenticode**. Chữ ký Apple cho macOS chưa có bước kiểm (OQ-39). Phần chữ ký tính tuần sau, nên trước mắt chỉ dựng job `ci`. |
+| Build Windows | `scripts/cowork/build-windows.ps1 -Channel ci` (thêm `-Unsigned` khi chưa có chứng chỉ; chỉ `local`/`ci` chấp nhận). Kết quả: file `…-setup.exe` và `<setup.exe>.manifest.json` ghi `artifact, version, channel, target, sha256, authenticode{status, signer}`. Khi có chứng chỉ, đặt biến `COWORK_WINDOWS_SIGN_COMMAND` (lệnh ký, phải chứa `%1` là đường dẫn file); không đặt thì bản build không ký. |
+| Phát hành | `scripts/cowork-release.sh --channel ci --windows-artifact <setup.exe> --out-dir <dir>`. Biến môi trường `TAURI_SIGNING_PRIVATE_KEY` chứa **nội dung** khoá ký updater của kênh (đọc từ Vault). Script ký, kiểm key id của chữ ký khớp pubkey của kênh (lệch thì báo `updater_key_mismatch`), rồi ghi các object vào `<dir>`; pipeline upload từ đó. Kênh chưa có pubkey trong `apps/cowork/release-channels/<kênh>.json` thì bị từ chối **ở bước phát hành** (kênh `ci` hiện báo `updater_not_configured`, chờ D-3), còn build vẫn chạy được. |
+| Đường dẫn object | Windows: `updates/windows-x86_64/latest.json` và file cài `updates/windows-x86_64/rai-cowork-<version>-x64-setup.exe` (Content-Type `application/octet-stream`). macOS: `updates/darwin-aarch64/latest.json`, còn file `rai-cowork-<version>-aarch64.app.tar.gz` nằm ở gốc `updates/`. Upload **file cài trước, `latest.json` sau**, để app không bao giờ thấy manifest trỏ tới file chưa có. File `updates/latest.json` ở gốc chỉ dùng cho kênh `local` (bản macOS cũ). |
 
 ## 3. Khoá ký (D-3) — B sinh, DevOps cất vào Vault
 

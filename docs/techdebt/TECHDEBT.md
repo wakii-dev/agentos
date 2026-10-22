@@ -800,5 +800,7 @@ Status: `Open` · `Deferred` · `In-progress` · `Done (<evidence>)`.
 | TD-1117 | 2026-10-22 | P2 | apps/cowork (proxy) | feat/v3-cowork-windows S2 | Tra PAC WinHTTP là lời gọi chặn trong đường connect async của reqwest (giảm hại nhờ cache 5 phút + timeout 10 s) | Chuyển sang `spawn_blocking`/thread riêng | Open |
 | TD-1118 | 2026-10-22 | P3 | apps/cowork (proxy) | feat/v3-cowork-windows S2 | hyper-util 0.1.21 đọc `ProxyServer` dạng theo scheme (`http=a;https=b`) như một URI ⇒ proxy tĩnh theo scheme có thể không parse | Báo upstream / tự parse trong `proxy_windows.rs` | Open |
 | TD-1119 | 2026-10-22 | P3 | apps/cowork (macOS) | feat/v3-cowork-windows S2 | macOS: PAC, perMachine (thư mục hệ thống) và external-extension per-user chưa kiểm (OQ-11) | Đo khi có máy Mac pilot | Open |
+| TD-1120 | 2026-10-22 | P3 | apps/cowork (build Windows) | feat/v3-cowork-windows S3 | Build NSIS Windows không tái lập theo byte (2 lần build cùng cây: cùng tên/version/danh sách file, SHA khác — nghi timestamp PE + thời gian file NSIS, chưa chứng minh) | Nếu cần byte-identical: `/Brepro` + cố định thời gian file NSIS | Open |
+| TD-1121 | 2026-10-22 | P3 | release | feat/v3-cowork-windows S3 | Máy phát hành tin trạng thái Authenticode từ manifest build + chỉ kiểm có bảng chứng chỉ PE (Mac không có `osslsigncode`) | Chạy `osslsigncode verify` trên runner phát hành khi có D-2 | Open |
 
 <!-- Thêm dòng mới ở cuối bảng, ID tăng dần TD-NNNN. Khi xử xong: đổi Status = Done (<MR/commit>). -->
