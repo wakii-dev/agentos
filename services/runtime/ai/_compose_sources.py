@@ -25,17 +25,40 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ._device_map import build_map_group, iterate_of, param_proposals, param_set_proposal
+from ._analysis_grounding import analysis_period
+from ._device_map import (
+    build_map_group, fold_iterate_groups, iterate_of, param_proposals, param_set_proposal,
+)
 from ._device_source import is_device_source
 from ._intake_build_parts import slugify
 from ._reground_ops import synth_provenance
 from ._skill_factory import op_to_skill
+from .sample_source_binding import best_overlap
 from ._source_adapter import build_source_skill, source_descriptor
 from ._synth_params import columns_after_op, synthesize_op_params
 from .work_chain import ENTRY_MODE_ANALYSIS
 
 #: Single-input kinds a source branch can carry (fan-in kinds stay on the main chain).
 PREP_KINDS: frozenset[str] = frozenset({"transform", "aggregate", "detect"})
+#: Kinds that START a combined stream — after one, an op works on the combined data.
+_FAN_IN = frozenset({"merge", "reconcile"})
+#: Rule kinds that make up ONE cleaning stage of a stream (spec D-2: filters,
+#: normalisation, dedupe, derived columns and aggregation of the same stream are one
+#: step — one skill whose ``operations[]`` run in order). ``detect`` stays its own step.
+CLEAN_KINDS: frozenset[str] = frozenset({"transform", "aggregate"})
+
+
+def fuse_into(spec: dict[str, Any], node: dict[str, Any], op: dict[str, Any],
+              desc: str) -> None:
+    """Append ``op`` to the cleaning stage ``spec`` (in place): it reads the stage's last
+    op (the interpreter chains ops by ``input_ref`` = op id; the stage's output is its
+    last op's result), and its wording joins the stage's mission / node line."""
+    ops = spec["operations"]
+    ops.append({**op, "input_ref": ops[-1]["id"]})
+    if desc:
+        spec["mission"] = f"{spec.get('mission') or ''}; {desc}".strip("; ")[:500]
+        data = node.setdefault("data", {})
+        data["desc"] = f"{data.get('desc') or ''}; {desc}".strip("; ")[:120]
 _PREP_SKILL_TYPE = {"transform": "transform", "aggregate": "transform", "detect": "detect"}
 
 
@@ -53,6 +76,7 @@ class Branches:
     binding: dict[str, str] = field(default_factory=dict)            # source node → ds name
     card_extra: dict[str, dict[str, Any]] = field(default_factory=dict)
     headers: dict[str, list[str]] = field(default_factory=dict)      # branch ref → header
+    questions: list[dict[str, Any]] = field(default_factory=list)    # rules held as asks
 
 
 def _norm(text: Any) -> str:
@@ -66,11 +90,29 @@ def split_prep_ops(analysis: dict[str, Any], source_names: list[str]
     is single-input (:data:`PREP_KINDS`); any other ``applies_to`` is ignored — the op
     stays on the main chain (never dropped)."""
     names = {_norm(n): n for n in source_names if n}
+    if len(names) < 2:
+        # One stream: a source's own preparation and the main chain are the SAME stream
+        # — keep every rule on the main chain so it forms one cleaning stage.
+        return {}, analysis
     prep: dict[str, list[tuple[int, dict]]] = {}
     rest: list[Any] = []
+    # Position is context too: with ≥2 sources, a single-input op listed after the fetch
+    # of a source and BEFORE any fan-in can only work on that source (nothing is combined
+    # yet) — it inherits that source. Anything after a fan-in works on the combined data.
+    current: str | None = None
     for idx, op in enumerate(analysis.get("detailed_operations") or []):
-        target = names.get(_norm(op.get("applies_to"))) if isinstance(op, dict) else None
+        applies = op.get("applies_to") if isinstance(op, dict) else None
+        # The exact source name, else the source the words name by evidence (the model
+        # may write the sample file's name: "so_kho_erp.csv" ↔ "Sổ kho từ ERP").
+        target = (names.get(_norm(applies)) or best_overlap(applies, list(names.values()))
+                  ) if applies else None
         kind = str(op.get("kind") or "").strip().lower() if isinstance(op, dict) else ""
+        if kind == "fetch":
+            current = target
+        elif kind in _FAN_IN:
+            current = None
+        elif not target and kind in PREP_KINDS and len(names) >= 2:
+            target = current
         if target and kind in PREP_KINDS:
             prep.setdefault(target, []).append((idx, op))
         else:
@@ -78,6 +120,25 @@ def split_prep_ops(analysis: dict[str, Any], source_names: list[str]
     if not prep:
         return {}, analysis
     return prep, {**analysis, "detailed_operations": rest}
+
+
+def hold_open_questions(analysis: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """R-9: a rule the person stated too vaguely to run (the analysis marks it with an
+    ``open_question``) is ASKED, never composed into an op. Returns ``(questions, analysis
+    without those rules)``; each question keeps the rule's wording and its position."""
+    questions: list[dict[str, Any]] = []
+    kept: list[Any] = []
+    for idx, op in enumerate(analysis.get("detailed_operations") or []):
+        kind = str(op.get("kind") or "").strip().lower() if isinstance(op, dict) else ""
+        ask = " ".join(str(op.get("open_question") or "").split()) if isinstance(op, dict) else ""
+        if kind in PREP_KINDS and ask:
+            questions.append({"op_index": idx, "kind": kind, "question": ask[:300],
+                              "rule": " ".join(str(op.get("description") or "").split())[:300]})
+        else:
+            kept.append(op)
+    if not questions:
+        return [], analysis
+    return questions, {**analysis, "detailed_operations": kept}
 
 
 def headers_by_output_ref(source_specs: list[dict[str, Any]], samples: list[Any] | None,
@@ -113,6 +174,7 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
                 analysis: dict[str, Any]) -> tuple[str, str]:
     """Chain the source's preparation ops after ``(ref, node)`` → the branch output."""
     header = list(br.headers.get(ref, []))
+    stage: tuple[dict, dict] | None = None   # the open cleaning stage (spec, node)
     for pos, (idx, dop) in enumerate(ops):
         kind = str(dop.get("kind")).strip().lower()
         op: dict[str, Any] = {
@@ -124,6 +186,13 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
         if dop.get("source_br"):
             op["source_br"] = [str(b) for b in dop["source_br"] if b]
         desc = " ".join(str(dop.get("description") or "").split())
+        if stage is not None and kind in CLEAN_KINDS:
+            op["provenance"] = synth_provenance(
+                {"intake_idx": idx, "entry_mode": ENTRY_MODE_ANALYSIS}, op["params"])
+            fuse_into(*stage, op, desc)
+            header = columns_after_op(op, [header]) or []
+            br.headers[ref] = header
+            continue
         skill_id = f"{src_id}_prep_{pos}_{kind}"
         spec, prep_node = op_to_skill(
             skill_id, op, skill_type=_PREP_SKILL_TYPE[kind], op_label=kind,
@@ -136,6 +205,7 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
         br.extra_nodes.append(prep_node)
         br.edges.append({"source": node, "target": skill_id})
         ref, node = spec["outputs"][0]["name"], skill_id
+        stage = (spec, prep_node) if kind in CLEAN_KINDS else None
         header = columns_after_op(op, [header]) or []
         br.headers[ref] = header
     return ref, node
@@ -145,7 +215,9 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
                             samples: list[Any] | None) -> tuple[Branches, dict[str, Any]]:
     """Build every input branch → ``(Branches, the analysis the main chain composes)``."""
     br = Branches()
-    named = [ds for ds in sources if isinstance(ds, dict)]
+    named = fold_iterate_groups([ds for ds in sources if isinstance(ds, dict)])
+    period = analysis_period(analysis)
+    br.questions, analysis = hold_open_questions(analysis)
     prep, main_analysis = split_prep_ops(
         analysis, [str(ds.get("name") or "") for ds in named])
     pending: list[tuple[dict, str, str, str]] = []   # (ds, src_id, ref, node)
@@ -162,14 +234,14 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
             br.card_extra[group.body_id] = {
                 "map_step_id": group.map_id,
                 "param_set_proposal": param_set_proposal(group.map_id, iterate),
-                "param_proposals": param_proposals(ds, iterate)}
+                "param_proposals": param_proposals(ds, iterate, period)}
             src_id, ref, node = group.body_id, group.output_ref, group.output_node
         else:
             spec, node_obj = build_source_skill(i, descriptor)
             br.source_specs.append(spec)
             br.source_nodes.append(node_obj)
             src_id, ref, node = spec["skill_id"], spec["outputs"][0]["name"], node_obj["id"]
-            proposals = param_proposals(ds) if is_device_source(ds) else []
+            proposals = param_proposals(ds, None, period) if is_device_source(ds) else []
             if proposals:
                 br.card_extra[src_id] = {"param_proposals": proposals}
         br.binding[src_id] = str(ds.get("name") or "")
@@ -185,5 +257,5 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
     return br, main_analysis
 
 
-__all__ = ["Branches", "PREP_KINDS", "compose_source_branches", "headers_by_output_ref",
-           "split_prep_ops"]
+__all__ = ["Branches", "CLEAN_KINDS", "PREP_KINDS", "compose_source_branches", "fuse_into",
+           "headers_by_output_ref", "hold_open_questions", "split_prep_ops"]

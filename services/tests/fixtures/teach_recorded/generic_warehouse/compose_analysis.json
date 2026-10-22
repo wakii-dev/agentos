@@ -22,6 +22,7 @@
   ],
   "decision_points": [],
   "human_gates": [],
+  "notify": {"requested": true, "quote": "nhắn tôi kết quả", "recipients": []},
   "detailed_operations": [
     {"kind": "transform", "applies_to": "Tồn kho từng kho",
      "description": "Bỏ hàng ngừng kinh doanh, chuẩn hoá mã hàng", "source_br": ["BR-01"]},

@@ -106,6 +106,50 @@ def iterate_of(ds: Any) -> dict[str, Any] | None:
     return {"key": key, "label": _text(raw.get("label"), 120) or key, "rows": rows}
 
 
+def fold_iterate_groups(sources: list[Any]) -> list[Any]:
+    """Sources replaying the SAME recording (one ``recording_group``, or the same
+    ``iterate`` key on the same address) when any of them already says "for each item"
+    (``iterate``) are ONE map source: the first keeps its place, its ``iterate.values``
+    become the union of the group's items (each member's own ``iterate`` values, else its
+    ``fixed_params`` value for the iterate key). A group without ``iterate`` is left
+    alone — the legacy N-step shape (``device_recon``)."""
+    groups: dict[str, list[int]] = {}
+    for i, ds in enumerate(sources):
+        if not is_device_source(ds):
+            continue
+        group = str(ds.get("recording_group") or "").strip()
+        it = ds.get("iterate")
+        if not group and isinstance(it, dict) and it.get("key"):
+            # No group named, but the SAME form field iterated on the same address is
+            # the same download: one map, not one map per source.
+            group = f"\x00iterate:{_key(it.get('key'))}|{_text(ds.get('target_url'), 500)}"
+        if group:
+            groups.setdefault(group, []).append(i)
+    drop: set[int] = set()
+    out = list(sources)
+    for members in groups.values():
+        if len(members) < 2:
+            continue
+        lead = next((i for i in members if isinstance(sources[i].get("iterate"), dict)), None)
+        if lead is None:
+            continue
+        raw = dict(sources[lead]["iterate"])
+        key = raw.get("key")
+        values: list[Any] = []
+        for i in members:
+            it = sources[i].get("iterate")
+            if isinstance(it, dict) and it.get("key") == key:
+                values += list(it.get("values") or [])
+            fixed = (sources[i].get("fixed_params") or {}).get(key) \
+                if isinstance(sources[i].get("fixed_params"), dict) else None
+            if fixed:
+                values.append({"value": fixed})
+        first = members[0]
+        out[first] = {**sources[lead], "iterate": {**raw, "values": values}}
+        drop |= set(members) - {first}
+    return [ds for i, ds in enumerate(out) if i not in drop]
+
+
 def _checked(param: dict[str, Any]) -> dict[str, Any] | None:
     """``param`` when the ONE validator accepts it (with a placeholder bind)."""
     try:
@@ -116,7 +160,7 @@ def _checked(param: dict[str, Any]) -> dict[str, Any] | None:
     return param
 
 
-def _proposal(raw: Any) -> dict[str, Any] | None:
+def _proposal(raw: Any, period: dict[str, str] | None = None) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
     key = _key(raw.get("key"))
@@ -128,16 +172,41 @@ def _proposal(raw: Any) -> dict[str, Any] | None:
         "format": _text(raw.get("format"), 32) or None, "enum_values": None,
         "required": True, "mode": "runtime", "default": None, "min": None, "max": None}
     side = str(raw.get("range") or "").strip().lower() or _RANGE_KEYS.get(key, "")
-    if ptype in ("date", "datetime") and side in _RANGE_DEFAULTS:
-        param.update(mode="relative", default={"relative": _RANGE_DEFAULTS[side]})
+    if ptype in ("date", "datetime"):
+        # The run period the person named ("tháng trước", "hôm qua", …) wins; a range
+        # end without one keeps the Q2 default (last month). A single date with a named
+        # period is the period's start (a month / day picker).
+        bounds = ({"start": period["start"], "end": period["end"]} if period
+                  else _RANGE_DEFAULTS)
+        token = bounds.get(side) or (period["start"] if period else None)
+        if token:
+            param.update(mode="relative", default={"relative": token})
     return _checked(param) or _checked({**param, "format": None})
 
 
-def param_proposals(ds: Any, iterate: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def _period_range(period: dict[str, str]) -> list[dict[str, Any]]:
+    """``date_from`` / ``date_to`` proposals for a step that names no date field but
+    runs over a named period (the person binds them to the recorded fields)."""
+    out = []
+    for key, label, side in (("date_from", "Từ ngày", "start"), ("date_to", "Đến ngày", "end")):
+        param = _checked({
+            "key": key, "label": label, "type": "date", "format": None, "enum_values": None,
+            "required": True, "mode": "relative", "default": {"relative": period[side]},
+            "min": None, "max": None})
+        if param:
+            out.append(param)
+    return out
+
+
+def param_proposals(ds: Any, iterate: dict[str, Any] | None = None,
+                    period: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """Typed parameter proposals for a device step (R-5): the source's ``params`` (a date
     range ⇒ ``date`` + ``relative`` "last month", Q2) and, for a map, the iterate key as
-    an ``enum`` in ``iterate`` mode. Each passed the ONE validator; ``bind`` is left for
-    the person to set on the recorded step (the step does not exist yet)."""
+    an ``enum`` in ``iterate`` mode. ``period`` — the run period the analysis grounded
+    (``_analysis_grounding.analysis_period``) — sets the relative defaults of the dates,
+    and proposes a from–to pair when the step names no date at all. Each passed the ONE
+    validator; ``bind`` is left for the person to set on the recorded step (the step does
+    not exist yet)."""
     out: list[dict[str, Any]] = []
     keys: set[str] = set()
     if iterate and iterate["rows"]:
@@ -149,10 +218,12 @@ def param_proposals(ds: Any, iterate: dict[str, Any] | None = None) -> list[dict
             out.append(param)
             keys.add(param["key"])
     for raw in (ds.get("params") if isinstance(ds, dict) else None) or []:
-        param = _proposal(raw)
+        param = _proposal(raw, period)
         if param and param["key"] not in keys:
             out.append(param)
             keys.add(param["key"])
+    if period and not any(p["type"] in ("date", "datetime") for p in out):
+        out += [p for p in _period_range(period) if p["key"] not in keys]
     return out
 
 
@@ -197,5 +268,5 @@ def build_map_group(index: int, descriptor: dict[str, Any], iterate: dict[str, A
 
 __all__ = [
     "LOGIN_POLICY", "MAP_CONCURRENCY", "MAX_ITEMS", "MapGroup", "build_map_group",
-    "iterate_of", "param_proposals", "param_set_proposal",
+    "fold_iterate_groups", "iterate_of", "param_proposals", "param_set_proposal",
 ]

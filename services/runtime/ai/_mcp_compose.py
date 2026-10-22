@@ -179,13 +179,18 @@ def compose_mcp_part(
 
 def compose_tail(
     human_gates: list, after_nodes: list[str], write_nodes: list[dict[str, Any]] = (),
+    notify: Mapping[str, Any] | None = None,
 ) -> tuple[list[dict], list[dict], list[dict]]:
-    """Governance tail: approval per gate → each write → ONE notify, in control-flow order.
+    """Governance tail: approval per gate → each write → the notify, in control-flow order.
 
     Returns ``(cards, nodes, edges)`` for the NON-op cards (approval, notify — no
-    skill_spec, compiled to approval/noop). Write skills carry their own spec, so only
-    their EDGES are produced here. Every node in ``after_nodes`` feeds the first tail
-    step. With no writes this is exactly the historic ``_gate_cards`` shape.
+    skill_spec). Write skills carry their own spec, so only their EDGES are produced
+    here. Every node in ``after_nodes`` feeds the first tail step. Only steps the
+    analysis asks for are composed (``_analysis_grounding``): ``human_gates`` is already
+    the requested set, and the notify exists only when ``notify`` is given — its
+    ``extras`` (addresses the person wrote) are a PROPOSAL on the card, saved as
+    recipients only when the person confirms them, and sent only behind an enforced
+    approval (``activities/notify_send.extras_approved``, R-15 L3).
     """
     gates = list(human_gates or [])
     if write_nodes and not gates:
@@ -214,11 +219,17 @@ def compose_tail(
         link(node["id"])
         prev = [node["id"]]
 
+    if notify is None:
+        return cards, nodes, edges
     notify_id = "notify_0"
     notify_name = resolve_persona("notify")
+    config_draft: dict[str, Any] = dict(NOTIFY_CONFIG)
+    extras = [str(e) for e in (notify.get("extras") or []) if e]
+    if extras:
+        config_draft["extra_recipients_proposed"] = extras
     cards.append({"id": notify_id, "name": notify_name, "skill_type": "notify",
                   "mission": "Gửi tóm tắt kết quả qua FPT Chat cho người chạy quy trình.",
-                  "config_draft": dict(NOTIFY_CONFIG), "is_new_type": False})
+                  "config_draft": config_draft, "is_new_type": False})
     nodes.append({"id": notify_id, "type": "notify",
                   "data": {"label": notify_name, "desc": "Thông báo qua FPT Chat",
                            "config": dict(NOTIFY_CONFIG)}})

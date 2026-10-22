@@ -9,10 +9,13 @@ import logging
 from typing import Any
 
 from .analysis_confidence import apply_grounded_confidence
+from ._analysis_grounding import ground_analysis
 from ._job_analyzer_schema_parts import (
-    BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA, SYSTEM_ACTIONS_PROPERTY,
+    BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA, HUMAN_GATE_ITEM_SCHEMA,
+    NOTIFY_PROPERTY, OPEN_QUESTION_PROPERTY, OPERATION_KIND_DESCRIPTION,
+    SYSTEM_ACTIONS_PROPERTY,
 )
-from ._job_analyzer_output import normalize_analysis_output
+from ._job_analyzer_output import normalize_analysis_output, repair_shape
 from ._job_analyzer_prompt import SYSTEM_PROMPT as _SYSTEM_PROMPT
 from .injection_defense import defended_prompt, validate_output
 from .job_analyzer_mock import mock_analyze as _mock_analyze
@@ -91,18 +94,8 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
                     },
                 },
             },
-            "human_gates": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "required": ["role", "trigger", "required_action"],
-                    "properties": {
-                        "role": {"type": "string"},
-                        "trigger": {"type": "string"},
-                        "required_action": {"type": "string"},
-                    },
-                },
-            },
+            "human_gates": {"type": "array", "items": HUMAN_GATE_ITEM_SCHEMA},
+            "notify": NOTIFY_PROPERTY,
             "summary": {"type": "string"},
             "clarification_needed": {
                 "type": "array",
@@ -121,7 +114,9 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
                         "kind": {
                             "type": "string",
                             "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "extract"],
+                            "description": OPERATION_KIND_DESCRIPTION,
                         },
+                        "open_question": OPEN_QUESTION_PROPERTY,
                         "description": {"type": "string"},
                         "params_sketch": {
                             "type": "object",
@@ -337,13 +332,16 @@ def analyze_requirement(
         if llm is None:
             llm = LLMService()
         try:
-            analysis = _call_llm(llm, final_system, wrapped_user, tenant_id)
-            problems = output_problems(analysis, lambda a: validate_output(a, _OUTPUT_SCHEMA))
+            analysis, shape_fixes = repair_shape(_call_llm(llm, final_system, wrapped_user,
+                                                           tenant_id))
+            security_events.extend(f"analysis_shape: {f}" for f in shape_fixes)
+            problems = output_problems(analysis, lambda a: validate_output(a, _OUTPUT_SCHEMA),
+                                       schema=_OUTPUT_SCHEMA)
             if problems:  # ONE validation-driven repair: tell the model what was rejected
                 logger.warning("analyze_requirement: repairing invalid output: %s", problems[:5])
                 security_events.append(f"analysis_repair: {len(problems)} violation(s)")
                 repaired = _call_llm(llm, final_system, repair_prompt(wrapped_user, problems), tenant_id)
-                analysis = repaired if repaired is not None else analysis
+                analysis = repair_shape(repaired)[0] if repaired is not None else analysis
         except LLMUnavailableError as exc:
             # T-3.4 / F-10: the LLM is missing a key, the circuit breaker is open,
             # or the API is unreachable after retries. Degrade FRIENDLY + EXPLICIT:
@@ -377,6 +375,12 @@ def analyze_requirement(
 
     # Step 4: Output validation (Layer 4)
     analysis, dropped_channels = normalize_analysis_output(analysis)
+    # Steps the MODEL adds (a message, an approval, a period) must be grounded in the
+    # person's ORIGINAL words — an ungrounded one is dropped and named, never kept. The
+    # rule heuristic (mock) is itself a deterministic reading of the text: left as is.
+    if not use_mock:
+        analysis, grounding_events = ground_analysis(analysis, text)
+        security_events.extend(grounding_events)
     if dropped_channels:
         logger.info("Normalized output-only channel from %d input source(s)", dropped_channels)
     valid, violations = validate_output(analysis, _OUTPUT_SCHEMA)

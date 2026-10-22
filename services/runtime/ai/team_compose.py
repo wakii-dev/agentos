@@ -30,10 +30,11 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ._analysis_grounding import fold_notify_actions, notify_request, requested_gates
 from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
-from ._compose_sources import compose_source_branches
+from ._compose_sources import CLEAN_KINDS, compose_source_branches, fuse_into
 from ._device_source import device_card_config, order_for_fan_in
 from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source, mcp_card_config
 from ._source_adapter import recording_id_of
@@ -121,6 +122,9 @@ def _build_op_chain(
     # be stated, which makes a generated predicate fall back to the scaffold + the activate
     # gate instead of naming a column that may be gone.
     avail: list[str] = ordered_union(src_headers)
+    # The open cleaning stage (spec D-2): consecutive transform / aggregate rules on the
+    # same stream are ONE step — later rules join it instead of becoming new nodes.
+    stage: tuple[dict, dict] | None = None
 
     for pos, canonical_op in enumerate(chain.ops):
         kind = canonical_op.kind or "transform"
@@ -210,6 +214,11 @@ def _build_op_chain(
             input_refs, wire_from = list(src_refs), list(src_nodes)
             in_headers = list(src_headers)
         elif prev_output is not None:
+            if stage is not None and kind in CLEAN_KINDS:
+                op["provenance"] = synth_provenance(canonical_op.provenance, op["params"])
+                fuse_into(*stage, op, desc)
+                avail = columns_after_op(op, [list(avail)]) or []
+                continue
             op["input_ref"] = prev_output
             input_refs, wire_from = [prev_output], ([prev_node] if prev_node else [])
             in_headers = [list(avail)]
@@ -236,6 +245,7 @@ def _build_op_chain(
             edges.append({"source": pid, "target": skill_id})
         prev_output = spec["outputs"][0]["name"]
         prev_node = skill_id
+        stage = (spec, node) if kind in CLEAN_KINDS else None
         avail = columns_after_op(op, in_headers) or []
 
     return specs, nodes, edges, prev_output, prev_node
@@ -315,6 +325,10 @@ def compose_team_from_analysis(
     """
     if not isinstance(analysis, dict):
         return {"ok": False, "issues": ["analysis must be an object"]}
+    # "Send the result over FPT Chat" is the notify step, never a write into a company
+    # system (an action node behind an approval) — folded before anything is composed.
+    analysis = fold_notify_actions(analysis)
+    sketched = any(isinstance(d, dict) for d in analysis.get("detailed_operations") or [])
 
     # mcp-enablement R-4: tool reads/writes are checked against the tenant's allowed tools
     # (refused, never dropped) and kept out of the tabular chain (a tool returns an object).
@@ -339,16 +353,24 @@ def compose_team_from_analysis(
     #    chain-coherence/fan-in normalization lives in work_chain; here we just iterate
     #    ``chain.ops`` → ``op_to_skill``. ──
     chain_specs, chain_nodes, chain_edges, terminal_output, terminal_node = _build_op_chain(
-        chain_analysis, analysis_to_chain(chain_analysis, n_sources=len(source_outputs)),
+        chain_analysis,
+        analysis_to_chain(chain_analysis, n_sources=len(source_outputs), sketched=sketched),
         source_outputs, br.headers,
     ) if source_outputs else ([], [], [], None, None)
+    terminal_type = chain_specs[-1]["outputs"][0].get("type", "table") if chain_specs else "table"
+    if terminal_output is None and len(source_outputs) == 1:
+        # An empty chain (every rule sits on the source branch or was asked back): the
+        # deliverable reads the branch output as it is — nothing is invented in between.
+        terminal_output, terminal_node = source_outputs[0]
+        terminal_type = next((o.get("type", "table") for spec in source_specs + br.extra_specs
+                              for o in (spec.get("outputs") or [])[:1]
+                              if o.get("name") == terminal_output), "table")
 
     report_specs: list[dict] = []
     report_nodes: list[dict] = []
     report_edges: list[dict] = []
     report_terminal = terminal_node
     if terminal_output:
-        terminal_type = chain_specs[-1]["outputs"][0].get("type", "table") if chain_specs else "table"
         # Analysis deliverables read the terminal output.
         for rep_spec, rep_node, src_node in build_report_skills(
             _deliverables(analysis, extraction=terminal_type == "structured_data"),
@@ -361,9 +383,12 @@ def compose_team_from_analysis(
             report_terminal = rep_node["id"]
 
     # ── 4. GOVERNANCE cards (approval per gate + notify) — NON_OP, after the report. ──
+    #    Only what the analysis asks for (``_analysis_grounding``): a read-only flow gets
+    #    no approval it did not name, and no message nobody asked for (D-2 / D-3, R-15).
     gate_cards, gate_nodes, gate_edges = compose_tail(
-        analysis.get("human_gates") or [], [report_terminal] + [n["id"] for n in mcp.read_nodes],
-        mcp.write_nodes,
+        requested_gates(analysis, has_writes=bool(mcp.write_nodes)),
+        [report_terminal] + [n["id"] for n in mcp.read_nodes],
+        mcp.write_nodes, notify=notify_request(analysis),
     )
 
     # ── 5. Assemble graph + specs, then GATE on runnability (build_workflow_definition). ──
@@ -422,10 +447,10 @@ def compose_team_from_analysis(
         skill_cards.append(_card_from_spec(spec, sources=srcs or None))
     for spec in report_specs:
         skill_cards.append(_card_from_spec(spec))
-    # Graph order: approvals → writes (each behind its approval) → the one notify (last).
-    skill_cards.extend(gate_cards[:-1])
+    # Graph order: approvals → writes (each behind its approval) → the notify (last).
+    skill_cards.extend(c for c in gate_cards if c["skill_type"] != "notify")
     skill_cards.extend(_card_from_spec(spec) for spec in mcp.write_specs)
-    skill_cards.append(gate_cards[-1])
+    skill_cards.extend(c for c in gate_cards if c["skill_type"] == "notify")
 
     current_graph = {"nodes": nodes, "edges": edges, "parallel_groups": []}
     return {"ok": True, "data": {
@@ -433,6 +458,8 @@ def compose_team_from_analysis(
         "skill_specs": skill_specs,
         "current_graph": current_graph,
         "new_types_needed": [],
+        # R-9: rules too vague to run — asked back to the person, never composed.
+        "rule_questions": br.questions,
     }}
 
 

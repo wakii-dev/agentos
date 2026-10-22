@@ -246,7 +246,10 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
         # The runnable-definition builder + contract gate REFUSED — surface the friendly
         # issues (never ship a broken/empty team). Include per-issue detail where the
         # composer provides it so the FE can show what/where/fix per contract violation.
-        raw_issues = result.get("issues") or []
+        # The composer reports a refusal as plain sentences or as {code, message, where}
+        # dicts — both shapes reach the person (a sentence is its own message).
+        raw_issues = [i if isinstance(i, dict) else {"message": str(i)}
+                      for i in (result.get("issues") or [])]
         errors = [
             ValidationIssue(
                 code=safe_issue_code(issue.get("code"), "WORKFLOW_ISSUE"),
@@ -283,6 +286,8 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
         "skills": data["skills"],
         "new_types_needed": data["new_types_needed"],
         "orchestration": orchestration,
+        # R-9: rules the composer held back as questions (asked, never made into an op).
+        "rule_questions": data.get("rule_questions") or [],
     }
     from ._teams_trial_binding import bind_recordings_into_proposal
     bind_recordings_into_proposal(team_proposal, team_session_id=session_id,
@@ -297,9 +302,12 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
     )
     expected_analysis_hash = _analysis_input_hash(sess.get("analysis"))
 
+    class _AnalysisChanged(DraftInvariantError):
+        """The analysis moved under the composer (a concurrent chat turn)."""
+
     def build_patch(fresh: dict) -> tuple[dict, list[str]]:
         if _analysis_input_hash(fresh.get("analysis")) != expected_analysis_hash:
-            raise DraftInvariantError("analysis changed while the team was being proposed")
+            raise _AnalysisChanged("analysis changed while the team was being proposed")
         assert_membership_coherent(current_graph, data["skill_specs"], team_proposal)
         return {
             "team_proposal": team_proposal,
@@ -313,7 +321,7 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
             store, session_id, tenant_id, action="propose_team", target="team",
             build_patch=build_patch, invalidate_trial=True,
         )
-    except DraftInvariantError as exc:
+    except _AnalysisChanged as exc:
         raise workflow_problem(
             "WORKFLOW_CONTRACT_INVALID", detail="Phân tích đã đổi trong lúc dựng đội.",
             detail_en="The analysis changed while the team was being proposed.",
@@ -321,6 +329,23 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
             resolution_en="Propose the team again from the latest analysis.",
             scope="team_creation", phase="propose", phase_label="Đề xuất đội",
             phase_label_en="Propose team", resource_id=session_id,
+        ) from exc
+    except DraftInvariantError as exc:
+        # Any OTHER invariant is a composer defect, not a race: say which one (the
+        # invariant's own reason — node/spec ids only, no user text) instead of telling
+        # the person to retry something retrying cannot fix.
+        logger.warning("propose: draft invariant refused for %s: %s", session_id, exc)
+        raise workflow_problem(
+            "WORKFLOW_CONTRACT_INVALID",
+            detail="Đội đề xuất chưa nhất quán nên chưa lưu được.",
+            detail_en="The proposed team is not internally consistent and was not saved.",
+            resolution="Báo lỗi này cho quản trị kèm mã tra cứu; đề xuất lại sẽ cho cùng kết quả.",
+            resolution_en="Report this with the trace id; proposing again gives the same result.",
+            scope="team_creation", phase="propose", phase_label="Đề xuất đội",
+            phase_label_en="Propose team", resource_id=session_id,
+            errors=[ValidationIssue(code=safe_issue_code(getattr(exc, "code", None),
+                                                         "DRAFT_INVARIANT_INVALID"),
+                                    detail=str(exc)[:500])],
         ) from exc
     _emit_sse(session_id, "draft_updated", {
         "fields": list(receipt.changed_fields), "version": receipt.after_version,

@@ -17,6 +17,7 @@ from services.api.teams_draft_mutations import (
     MutationReceipt,
     mutate_draft,
 )
+from services.runtime.ai._analysis_grounding import ground_analysis, is_grounded
 from services.runtime.ai.analysis_confidence import apply_grounded_confidence
 
 logger = logging.getLogger("agentos.runtime.ai.chat_worker")
@@ -48,6 +49,16 @@ def prepare_analysis(
         logger.warning("portal detection unavailable for chat refine: %s", exc)
         if isinstance(snapshot, dict) and "required_sessions" in snapshot:
             analysis["required_sessions"] = snapshot["required_sessions"]
+    if isinstance(snapshot, dict) and is_grounded(snapshot):
+        # Keep the analysis on the grounding contract across chat turns: a message, an
+        # approval or a period the model adds must be in the person's own words — the
+        # requirement they typed plus every chat turn they sent (this one included).
+        turns = [str(t.get("content") or "") for t in sess.get("chat_history") or []
+                 if isinstance(t, dict) and t.get("role") == "user"]
+        text = "\n".join([str(sess.get("typed_description") or ""), *turns, user_message or ""])
+        analysis, events = ground_analysis(analysis, text)
+        for event in events:
+            logger.info("chat refine %s", event)
     apply_grounded_confidence(analysis)
     return analysis, None
 

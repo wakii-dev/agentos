@@ -171,14 +171,16 @@ def test_second_domain_has_the_same_structure():
     assert len(s["maps"]) == 1 and len(s["device"]) == 1
     kinds = [_kind(s["specs"][n]) for n in s["server"] if n in s["specs"]]
     assert kinds.count("merge") == 1 and kinds.count("reconcile") == 1
-    assert kinds.count("report") == 1 and kinds.count("transform") == 3
+    # one cleaning step per stream (spec D-2; S3-M): the map branch's two rules are ONE
+    # step whose operations run in analysis order, then the reconcile
+    assert kinds.count("report") == 1 and kinds.count("transform") == 2
     (map_id, _), = s["maps"].items()
     merge = next(t for (src, t) in s["edges"] if src == map_id and t not in s["bodies"])
-    # two preparation steps on the map branch, in analysis order, then the reconcile
-    first = next(t for (src, t) in s["edges"] if src == merge)
-    second = next(t for (src, t) in s["edges"] if src == first)
-    assert _kind(s["specs"][second]) == "transform"
-    assert _kind(s["specs"][next(t for (src, t) in s["edges"] if src == second)]) == "reconcile"
+    clean = next(t for (src, t) in s["edges"] if src == merge)
+    ops = s["specs"][clean]["operations"]
+    assert [o["kind"] for o in ops] == ["transform", "transform"]
+    assert ops[1]["input_ref"] == ops[0]["id"]
+    assert _kind(s["specs"][next(t for (src, t) in s["edges"] if src == clean)]) == "reconcile"
 
 
 def test_typed_param_proposals_pass_the_one_validator():

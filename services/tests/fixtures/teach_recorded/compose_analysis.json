@@ -31,6 +31,7 @@
   ],
   "decision_points": [],
   "human_gates": [],
+  "notify": {"requested": true, "quote": "Gửi tóm tắt cho em qua FPT Chat", "recipients": []},
   "detailed_operations": [
     {"kind": "merge", "description": "Gộp file hoá đơn của các chi nhánh"},
     {"kind": "transform", "applies_to": "Hoá đơn điện tử theo chi nhánh",

@@ -78,7 +78,8 @@ DATA_SOURCE_ITEM_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": (
                 "device_recording only: sources that replay the SAME recording (same "
-                "website, different fixed_params) share one recording_group."
+                "website, different fixed_params) share one recording_group. When the "
+                "same download is repeated once per item, use ONE source with `iterate`."
             ),
         },
         # device_recording only (spec teach-recorded-workflow-e2e R-2 / R-7): the SAME
@@ -244,4 +245,63 @@ BUSINESS_RULE_ITEM_SCHEMA: dict[str, Any] = {
         # every consumer reads it defensively.
         "check": BUSINESS_RULE_CHECK_SCHEMA,
     },
+}
+
+
+#: Whether the result is SENT to people as a message (spec teach-recorded-workflow-e2e
+#: R-2 / R-15, D-3 row 7). A step exists only when the person asked for it: the composer
+#: adds the notify step only for ``requested: true``, and the analyzer keeps that only when
+#: ``quote`` is found in the person's text (``_analysis_grounding.ground_analysis``).
+NOTIFY_PROPERTY: dict[str, Any] = {
+    "type": "object",
+    "required": ["requested"],
+    "properties": {
+        "requested": {
+            "type": "boolean",
+            "description": (
+                "true ONLY when the user asks for the result to be sent / announced to "
+                "people as a message (FPT Chat, chat, tin nhắn). Producing a report file "
+                "is NOT a message. A message is never a system_actions item."
+            ),
+        },
+        "quote": {"type": "string",
+                  "description": "The user's exact words asking for the message."},
+        "recipients": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Email addresses of OTHER people to message, exactly as written.",
+        },
+    },
+}
+
+#: ONE schema for a ``human_gates[]`` item: an approval the user ASKED for carries the
+#: words asking for it — a read-only process gets no approval the user did not name.
+HUMAN_GATE_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["role", "trigger", "required_action"],
+    "properties": {
+        "role": {"type": "string"},
+        "trigger": {"type": "string"},
+        "required_action": {"type": "string"},
+        "quote": {"type": "string",
+                  "description": "The user's exact words asking for this approval."},
+    },
+}
+
+#: What each ``detailed_operations[].kind`` means (a schema description, not an example).
+OPERATION_KIND_DESCRIPTION = (
+    "merge = put several tables together (append rows, or add columns from one table to "
+    "another by a key); reconcile = compare TWO lists to find what matches, differs or "
+    "exists on one side only; transform = filter / clean / derive columns of ONE table; "
+    "detect = flag rows of ONE table that break a check; fetch = read a source; report = "
+    "the deliverable."
+)
+
+#: R-9: a rule the user stated too vaguely to run is asked back, never guessed.
+OPEN_QUESTION_PROPERTY: dict[str, Any] = {
+    "type": "string",
+    "description": (
+        "Only when this rule cannot be applied without asking the user (a vague term "
+        "with no column, value or threshold): the question to ask. The rule is then NOT "
+        "built until the user answers. Omit when the rule is concrete."
+    ),
 }
