@@ -338,6 +338,10 @@ RULE_EVIDENCE_SCHEMA: dict[str, Any] = {
                            "them (or another column's name; RUN_DATE = the day of the run). "
                            "Never a value the user did not state.",
         },
+        "keep": {
+            "type": "boolean",
+            "description": "filter only: true = keep the rows that match, false = remove them.",
+        },
     },
 }
 

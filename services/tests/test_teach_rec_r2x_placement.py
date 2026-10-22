@@ -89,7 +89,7 @@ def test_a_rule_naming_one_streams_columns_runs_before_the_reconcile():
     analysis = _analysis([_upload("Tồn kho thực tế"), _upload("Sổ cái kho")], [
         {"kind": "reconcile", "description": "đối chiếu theo mã hàng"},
         {"kind": "transform", "description": "bỏ hàng có Trạng thái hàng ngừng bán",
-         "params_sketch": {"rules": [{"type": "filter", "column": "Trạng thái hàng",
+         "params_sketch": {"rules": [{"type": "filter", "keep": True, "column": "Trạng thái hàng",
                                       "operator": "ne", "values": ["ngừng bán"]}]}}])
     data = _compose(analysis, samples=[STOCK, LEDGER])
     types = _type_of(data)
@@ -162,7 +162,7 @@ def test_written_headers_bind_to_a_map_stream_by_its_item_words():
     analysis = _analysis([branches, _dev("Báo cáo BI chi tiết bán hàng")], [
         {"kind": "reconcile", "description": "đối chiếu"},
         {"kind": "transform", "description": "bỏ hoá đơn có Trạng thái hoá đơn đã huỷ",
-         "params_sketch": {"rules": [{"type": "filter", "column": "Trạng thái hoá đơn",
+         "params_sketch": {"rules": [{"type": "filter", "keep": True, "column": "Trạng thái hoá đơn",
                                       "operator": "not_contains", "values": ["huỷ"]}]}}],
         grounding={**GROUNDED, "headers": [
             {"file": "hoadon_chi_nhanh_a.xlsx",
@@ -288,7 +288,7 @@ def test_the_real_header_regates_the_analyzers_rule_verdict():
     """Compose time: the uploaded header is definitive — a rule the analyzer kept for a
     column the file does not have is asked; the same rule on a file that has it is built."""
     op = {"kind": "transform", "quote": "bỏ hàng ngừng bán", "description": "bỏ hàng ngừng bán",
-          "grounded": True, "rule": {"type": "filter", "columns": ["Trạng thái hàng"],
+          "grounded": True, "rule": {"type": "filter", "keep": True, "columns": ["Trạng thái hàng"],
                                      "operator": "ne", "values": ["ngừng bán"]}}
     analysis = _analysis([_upload("Tồn kho thực tế")], [op],
                          grounding={**GROUNDED, "ops": {}})

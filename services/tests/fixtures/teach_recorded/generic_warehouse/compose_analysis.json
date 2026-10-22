@@ -27,7 +27,7 @@
     {"kind": "transform", "applies_to": "Tồn kho từng kho",
      "description": "Bỏ hàng ngừng kinh doanh, chuẩn hoá mã hàng", "source_br": ["BR-01"],
      "quote": "bỏ hàng ngừng kinh doanh",
-     "rule": {"type": "filter", "columns": ["Trạng thái"], "operator": "not_contains",
+     "rule": {"type": "filter", "keep": true, "columns": ["Trạng thái"], "operator": "not_contains",
               "values": ["ngừng"]}},
     {"kind": "transform", "applies_to": "Tồn kho từng kho",
      "description": "Cộng số lượng tồn theo kho và mã hàng",

@@ -172,7 +172,8 @@ def _op_key(op: dict, sentences: list[str]) -> tuple[Any, Any]:
     detail = None
     if kind in RULE_OP_KINDS:
         detail = tuple(sorted(_canon([e["type"], sorted(fold(c) for c in e["columns"]),
-                                      e["operator"], sorted(fold(_canon(v)) for v in e["values"])])
+                                      e["operator"], sorted(fold(_canon(v)) for v in e["values"]),
+                                      e.get("keep")])
                               for e in rule_evidence(op)))
     return (kind, _where(op.get("quote"), sentences)), detail
 

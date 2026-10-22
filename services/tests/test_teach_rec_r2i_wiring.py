@@ -85,7 +85,7 @@ def test_a_pasted_header_places_a_rule_before_the_reconcile():
          "description": "đối chiếu theo Mã hàng"},
         {"kind": "transform", "quote": "bỏ hàng có Trạng thái hàng là ngừng bán",
          "description": "bỏ hàng ngừng bán",
-         "rule": {"type": "filter", "columns": ["Trạng thái hàng"], "operator": "ne",
+         "rule": {"type": "filter", "keep": True, "columns": ["Trạng thái hàng"], "operator": "ne",
                   "values": ["ngừng bán"]}}])
     analysis, _ = ground_analysis(raw, TEXT)
     assert analysis["detailed_operations"][1]["grounded"] is True
@@ -108,7 +108,7 @@ def test_a_rule_on_a_written_column_outside_the_pasted_header_is_still_built():
     raw = _analysis([_upload("Tồn kho")], [
         {"kind": "transform", "quote": "bỏ hàng có Trạng thái hàng là ngừng bán",
          "description": "bỏ hàng ngừng bán",
-         "rule": {"type": "filter", "columns": ["Trạng thái hàng"], "operator": "ne",
+         "rule": {"type": "filter", "keep": True, "columns": ["Trạng thái hàng"], "operator": "ne",
                   "values": ["ngừng bán"]}}])
     analysis, _ = ground_analysis(raw, text)
     data = _compose(analysis)

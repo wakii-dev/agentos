@@ -151,7 +151,7 @@ def _read_only(**extra) -> dict:
     return _analysis([_dev("Báo cáo đơn")],
                      [{"kind": "fetch", "description": "tải"},
                       {"kind": "transform", "description": "lọc đơn quá hạn",
-                       "params_sketch": {"rules": [{"type": "filter", "column": "Ngày"}]}},
+                       "params_sketch": {"rules": [{"type": "filter", "keep": True, "column": "Ngày"}]}},
                       {"kind": "report", "description": "xuất"}], **extra)
 
 
@@ -252,7 +252,7 @@ def test_consecutive_rules_on_one_stream_are_one_cleaning_step():
     analysis = _analysis([_dev("Tồn kho", iterate=ITER)],
                          [{"kind": "fetch", "description": "tải"},
                           {"kind": "transform", "applies_to": "Tồn kho", "description": "bỏ ngừng bán",
-                           "rule": {"type": "filter", "columns": ["Trạng thái"],
+                           "rule": {"type": "filter", "keep": True, "columns": ["Trạng thái"],
                                     "operator": "ne", "values": ["ngừng bán"]}},
                           {"kind": "transform", "description": "bỏ dòng trùng",
                            "rule": {"type": "dedupe"}},

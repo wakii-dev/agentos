@@ -183,7 +183,7 @@ def test_branch_cleaning_and_the_reconcile_alignment_are_one_step():
     different loop) is ONE preparation skill — the reconcile reads its output."""
     data, specs, edges = _composed(_two_files([
         {"kind": "transform", "applies_to": "Bảng thu tiền", "description": "Chỉ giữ phiếu đã duyệt.",
-         "params_sketch": {"rules": [{"type": "filter", "columns": ["Trạng thái phiếu"],
+         "params_sketch": {"rules": [{"type": "filter", "keep": True, "columns": ["Trạng thái phiếu"],
                                       "operator": "eq", "values": ["đã duyệt"]}]}},
         {"kind": "reconcile", "description": "Khớp theo mã đơn.", "params_sketch": {"key": "Mã đơn"}},
         {"kind": "report", "description": "Xuất kết quả", "params_sketch": {"format": "xlsx"}},
@@ -229,7 +229,7 @@ def test_composed_team_is_already_in_normal_form():
     """Idempotence end-to-end: the composer's output is a fixed point of the pass."""
     data, _, _ = _composed(_two_files([
         {"kind": "transform", "applies_to": "Bảng thu tiền", "description": "Chỉ giữ phiếu đã duyệt.",
-         "params_sketch": {"rules": [{"type": "filter", "columns": ["Trạng thái phiếu"],
+         "params_sketch": {"rules": [{"type": "filter", "keep": True, "columns": ["Trạng thái phiếu"],
                                       "operator": "eq", "values": ["đã duyệt"]}]}},
         {"kind": "reconcile", "description": "Khớp theo mã đơn.", "params_sketch": {"key": "Mã đơn"}},
         {"kind": "transform", "description": "Bỏ dòng khớp.", "params_sketch": {}},

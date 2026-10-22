@@ -204,7 +204,8 @@ def _from_mapping(item: Mapping[str, Any], default_type: str = "") -> dict[str, 
     return {"type": rtype or default_type,
             "columns": cols,
             "operator": word if word in OPERATORS else "",
-            "values": _strings(item.get("values")) + _strings(item.get("value"))}
+            "values": _strings(item.get("values")) + _strings(item.get("value")),
+            "keep": item.get("keep") if isinstance(item.get("keep"), bool) else None}
 
 
 def requirement(ev: Mapping[str, Any]) -> str:

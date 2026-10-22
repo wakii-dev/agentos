@@ -24,11 +24,11 @@ def _op(rule: dict, kind: str = "transform") -> dict:
 
 
 def test_a_filter_compiles_to_structured_keep_rows_in_the_header_spelling():
-    params = rule_params("transform", _op({"type": "filter", "columns": ["trang thai hang"],
+    params = rule_params("transform", _op({"type": "filter", "keep": True, "columns": ["trang thai hang"],
                                            "operator": "ne", "values": ["Ngừng bán"]}), HEADER)
     assert params == {"rules": [{"type": "keep_rows", "match": "all", "conditions": [
         {"column": "Trạng thái hàng", "op": "!=", "value": "Ngừng bán"}]}]}
-    between = rule_params("transform", _op({"type": "filter", "columns": ["Số lượng tồn"],
+    between = rule_params("transform", _op({"type": "filter", "keep": True, "columns": ["Số lượng tồn"],
                                             "operator": "between", "values": ["1", "9"]}), HEADER)
     conds = between["rules"][0]["conditions"]
     assert [(c["op"], c["value"]) for c in conds] == [(">=", "1"), ("<=", "9")]
@@ -37,12 +37,12 @@ def test_a_filter_compiles_to_structured_keep_rows_in_the_header_spelling():
 
 def test_operands_the_executor_cannot_compare_as_literals_are_not_compiled():
     for rule in (
-        {"type": "filter", "columns": ["Số lượng tồn"], "operator": "lt",
+        {"type": "filter", "keep": True, "columns": ["Số lượng tồn"], "operator": "lt",
          "values": ["Tồn sổ sách"]},                                   # column vs column
-        {"type": "filter", "columns": ["Mã hàng"], "operator": "lt", "values": ["RUN_DATE"]},
-        {"type": "filter", "columns": ["Mã hàng"], "operator": "not_in", "values": ["A"]},
-        {"type": "filter", "columns": ["Mã hàng"], "operator": "eq", "values": ["A", "B"]},
-        {"type": "filter", "columns": ["Mã hàng"], "operator": "is_empty", "values": []},
+        {"type": "filter", "keep": True, "columns": ["Mã hàng"], "operator": "lt", "values": ["RUN_DATE"]},
+        {"type": "filter", "keep": True, "columns": ["Mã hàng"], "operator": "not_in", "values": ["A"]},
+        {"type": "filter", "keep": True, "columns": ["Mã hàng"], "operator": "eq", "values": ["A", "B"]},
+        {"type": "filter", "keep": True, "columns": ["Mã hàng"], "operator": "is_empty", "values": []},
         {"type": "normalize", "columns": ["Mã hàng"], "values": ["upper"]},
         {"type": "sort", "columns": ["Mã hàng"]},
     ):
@@ -93,7 +93,7 @@ def test_a_rule_the_executor_cannot_run_is_asked_not_composed():
 def test_a_written_rule_is_built_with_its_compiled_params():
     data = compose_team_from_analysis(_analysis([
         {"kind": "transform", "description": "bỏ hàng ngừng bán",
-         "rule": {"type": "filter", "columns": ["Trạng thái hàng"], "operator": "ne",
+         "rule": {"type": "filter", "keep": True, "columns": ["Trạng thái hàng"], "operator": "ne",
                   "values": ["ngừng bán"]}}]), name="t")["data"]
     [op] = _transforms(data)
     assert op["params"]["rules"][0]["type"] == "keep_rows"

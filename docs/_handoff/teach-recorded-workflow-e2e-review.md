@@ -210,3 +210,105 @@ Next pass:
 3. Run PG tests for the touched areas.
 4. Re-run `teach_recorded` + the generic lane.
 5. Re-review (Pass 2).
+
+## Pass 2 — 2026-10-22
+
+Reviewer: teach_rev2 (senior architect role, patch authority, only agent editing). Branch HEAD `4edb98c`
+(patch commit on top of `d339ccd`); delta reviewed = `git diff d339ccd..HEAD` (193 files, +8.0k/−1.3k) plus the
+patch handoffs `…-review-patch-{done,teach_pa,pb,pc,pd,pe}.md`. No kind, no commit. PG tests on :5434, `-n 0`,
+worker `teach_rev2`.
+
+### 1. Pass-1 findings — re-verified (code read + test run)
+
+All 16 P1 are **fixed** at a generic tier; none reopened. Re-checked by reading the fix and running its test:
+
+| ID | Fix verified at | Test (run in this pass) |
+|---|---|---|
+| MAP-1 | `run_param_check.param_clock/clock_of/run_start_clock`; frozen `_param_clock` at both doors (`workflow.create_scheduled_run`, `_run_start_service.build_run_inputs`, `intent/dispatch._stamp_param_clock`); client value dropped | `test_teach_rec_pb_clock.py`, `…pi_dispatch.py` ✅ |
+| MAP-2 | `map_step.skill_steps` used by `spec_inputs.recording_fetch_ops` | `test_teach_rec_pb_*` ✅ |
+| MAP-3 / MAP-4 | `PUT /recordings/{id}/params` forks via `copy_on_write(param_config=…)`; v1 POST merges (`merge_v1_params`), frozen ⇒ 409 | `test_teach_rec_pb_routes.py` ✅ |
+| NE-1 / NE-4 | `notify_send`: prepare (bounded jittered retry) → claim → send → settle; timeout ⇒ `ambiguous`, never re-sent | `test_teach_rec_pc_notify.py` ✅ |
+| NE-2 | one `run_owner` rule (sender + `_run_owner_access` + `store.list_runs`) | `…pc_streams`, `…pi_dispatch` ✅ |
+| NE-3 | `devices_gc.reap_once` sweeps `teach_events` + `run_stream_events` (metered) | `test_devices_gc.py` ✅ |
+| CMP-1…6 | keyword list removed; key rule → `key_normalize` or asked; name-shape fold removed (AD-PA-3 keeps same written address + declared keys); `prior=` carries grounded facts; created columns in regate; `_period_grammar` | `test_teach_rec_pa_{grounding,compose}.py` ✅ |
+| UI-1 / UI-2 | durable `run_stream_events` (seq per run, commit-ordered via counter-row lock) + `drain_durable`; clients read from `0`, dedupe per connection | `…pc_streams.py` ✅ (FE suites: PI numbers, FE not touched here) |
+| CW-1 | `useTeachLive` on `liveStream.followOnce` | Cowork vitest (PI: 180/180) |
+
+P2 status: fixed — DEV-1…8, DEV-10…13, DEV-16, MAP-5…7, MAP-9…12, MAP-14…16, NE-5 (AD-PC-1), NE-6, NE-7, NE-8…12,
+CMP-7, CMP-8, CMP-12…14, CMP-17, CMP-18, UI-3 (+ typed columns), UI-4…14, CW-2…9, DEV-14 (narrowed).
+**Still open (ledger, unchanged reasoning):** MAP-8 (no server→machine profile delete; contract text corrected),
+MAP-17 (overlap skip ineffective by construction), CMP-10 (golden not held out), CMP-11 (consensus knob: no admin UI,
+cost unmeasured), CMP-15/16, DEV-9 (AD-PE-1, B decision), DEV-15. CMP-9 = AD-PA-1 (B sign-off pending).
+
+### 2. New findings in the delta
+
+| ID | Sev | file:line | description | action |
+|---|---|---|---|---|
+| REV2-1 | **P1 (security)** CONFIRMED | `services/runtime/ai/activate_flow.py:524` (schedule INSERT) ↔ `devices/session_probe.py:128` `RUNNER_SQL` ↔ `session_runner_gate.schedule_run_actor` | The ledger P2 is confirmed and raised. Activation stored `workflow_schedules.created_by = supervisor` — free text from the activate body (`routes_teams_activate.py:247`, `body.supervisor`). `RUNNER_SQL` reads `s.created_by` FIRST, and since PI R-2 that is also the identity a scheduled run acts for (BYOT vault `on_behalf_of`, edge job user scope) and the machine probed before a firing. A person activating could type another user's username as "người giám sát": the scheduled run would act with THAT user's bound sessions / machine. | **Fixed:** the schedule row stores `created_by or supervisor` (the caller's JWT username; supervisor only for legacy callers without it), the same rule as `workflows.created_by`. Test `test_teach_rec_rev2.py::test_a_schedule_acts_for_the_activating_caller_not_the_supervisor_text` (RED when reverted — checked). |
+| REV2-2 | **P1 (silent-wrong)** CONFIRMED | `services/runtime/ai/_rule_params.py:_filter` (AD-PI-2) ↔ `_job_analyzer_schema_parts.RULE_EVIDENCE_SCHEMA` | The PI compile-or-ask compiled every `filter` rule as `keep_rows`, but the analyzer contract never told the model a filter's direction. "bỏ hoá đơn huỷ" is as validly `eq hủy` (rows to remove) as `not_contains hủy` (rows to keep); the lane fixtures happen to use the second. A model answer in the first form would KEEP only the cancelled rows and drop everything else, which inverts the result with no question asked. | **Fixed at the contract (Context + Validation):** `RULE_EVIDENCE_SCHEMA.keep` (boolean, one-line definitional: "filter only: true = keep the rows that match, false = remove them"); `_op_grounding._from_mapping` carries `keep`; `_filter` compiles `keep_rows`/`drop_rows` by it and **asks** (`rule_not_executable`) when it is absent or not a boolean. The consensus key includes `keep`, so two samples with opposite directions never merge. Fixtures/tests whose filters mean "keep" now say so. Tests `test_teach_rec_rev2.py::{test_a_filter_rule_compiles_only_in_its_stated_direction, test_a_filter_without_a_direction_is_asked_not_composed, test_the_rule_contract_offers_the_filter_direction}` (2 RED when reverted — checked). AD-REV2-1 below; affects R-2 (see §4). |
+| REV2-3 | P3 | `services/runtime/workflow.py:824` | The frozen run clock is the activity's wall clock (`schedule_now`), not the Temporal firing's scheduled time. A firing delayed across midnight on a month boundary (worker down at 23:59 on the 31st) resolves the next month. | Ledger: take the `TemporalScheduledStartTime` search attribute when present. |
+| REV2-4 | P3 | `services/runtime/activities/notify_send.py` (`_with_retry` → `_prepare`, `send_text`) | Blocking DB, Keycloak and HTTP work runs on the async activity's event loop (pattern predates this branch). | Ledger: `asyncio.to_thread` the prepare and send phases. |
+| REV2-5 | P3 | `services/api/routes_runs_views.py:_workflow_owner_of_unattended_run` | Reads `workflows` by id with no tenant predicate. The chain check above gates it when the run has a chain; a legacy chain-less run relies on username uniqueness. | Ledger: add `AND COALESCE(tenant_id,'') = <run tenant>`. |
+| REV2-6 | P3 | `services/runtime/run_summary.py:finalize` | The parameter `narrate` is rebound by `from .ai.run_summary_narrative import narrate` inside the function. Correct today (the check runs first), fragile. | Ledger: rename the parameter. |
+| REV2-7 | P3 | `activate_flow.py` (`workflow_versions.published_by`, `snapshot_bindings_on_activate(bound_by=)`) + stored rows | Two audit-attribution fields still record the supervisor text. Schedule rows written before REV2-1 still carry the supervisor (pre-go-live; no backfill, AD-REV2-2). | Ledger: attribute both to the caller. |
+
+No other P0/P1 found. Checked with nothing to report:
+* **Security and tenancy:** run stream reads are gated by `_assert_run_tenant` before `list_since`; artifacts are opened by id through the permission-checked `/artifacts/{id}/download-url`; `replay_test._param_set_row` is owner-scoped; `require_recording` applies one owner rule; `list_runs` keeps the tenant clause; `owed_probe_notices` / `_schedule_rows` are tenant-threaded.
+* **Boundary shapes:**
+  * `RunSummary.artifacts{artifact_id,name}`: `run_summary` ↔ chat-card schema ↔ `teachRunResultApi.ts` ↔ Cowork `RunResultView`.
+  * Run SSE `id` = durable seq: `routes_streams._run_frame` ↔ `runLiveModel.startRunEpoch` / Cowork `RUN_STREAM_FROM_START`.
+  * `run.login_resolved.step_id`: `session_resume` ↔ both reducers.
+  * `_param_clock`: server-owned at all three doors.
+* **§3:** no new keyword or name heuristics. `_period_grammar` is a closed grammar that refuses ambiguity; `_sample_sources` reads structure only.
+* **§6 budgets:** `_op_grounding.py` 500/500, `activate_flow.py` 675/675 (ceiling), `_rule_params.py` 146, `_job_analyzer_schema_parts.py` 395, `_analysis_consensus.py` 353. No env reads added. `ruff check` on the changed files is clean.
+
+### 3. Tests (real numbers, this pass)
+
+* PG :5434 `-n 0`: `test_teach_rec*.py` + `test_teach_recorded*.py` + `test_guard_surfaces.py` + `test_devices_gc.py` + `test_activate_flow.py` (before REV2-2): **739 passed**. After REV2-2: `test_teach_rec*` + `test_teach_recorded*` + `test_coherence_p6b`: **699 passed, 0 failed**. The first run after the change had 9 red: tests whose `filter` rules carried no direction (now `keep: True`, the meaning they encode).
+* Every other test file importing `_op_grounding|_rule_params|_analysis_consensus|_job_analyzer_schema_parts|job_analyzer|team_compose|activate_flow` (50 files): **1062 passed, 0 failed**.
+* Mutation: REV2-1 1/1 RED, REV2-2 2/2 RED; files restored.
+* FE / Cowork / cargo / extension / contracts were not touched in this pass, so they were not re-run. The numbers stand as PI's post-patch run: ui-v2 1176, bff 231, cowork 180, cargo 416, extension 222, contracts-check OK.
+
+### 4. Autonomous decisions (orchestrator → spec §Design)
+
+* **AD-REV2-1 (REV2-2):** a `filter` rule must state its direction (`keep`). A filter without a stated direction is asked, never guessed. The schema field text is one definitional line, under the AD-PA-1 class (B sign-off requested with AD-PA-1 and AD-PI-2, which this supersedes in part). Expected effect on R-2: until the model fills `keep`, some filter steps become `rule_not_executable` questions. **The live golden must be re-run before any R-2 claim.**
+* **AD-REV2-2 (REV2-1):** no backfill of existing `workflow_schedules.created_by`. The project is pre-go-live, and a backfill could not tell a supervisor-typed row from a legitimate one. Re-activating or re-saving a schedule writes the caller.
+
+### 5. Scope ✅/❌ per requirement (Pass 2)
+
+| R | Status | Note |
+|---|---|---|
+| R-1 two doors, one session | ✅ | CW-1, UI-4/NE-6, UI-5 fixed (`draft_version` on activate). |
+| R-2 composer ⇒ full DAG, golden ≥ 0.9 | ❌ | Last live measure (final-measure): strict mean **0.674**, lenient 0.902. PA offline re-compose: strict 0.739/0.739. Not held out (CMP-10). PA/PI/REV2-2 change composed teams, so a live re-measure is required. |
+| R-3 step list | ✅ | DEV-8 fixed. |
+| R-4 read/write + submit point | ✅ | |
+| R-5 typed params | ✅ | MAP-1/2/4, CMP-6 fixed; MCP door stamped. |
+| R-6 test replay | ✅ (unit) | CW-4 refused at server + host, DEV-1. Real host E2E is still the simulated host (TD-0973). |
+| R-7 map fan-out | ✅ | MAP-6/7/9/10/16. |
+| R-8 human login, no password | ✅ | |
+| R-9 rules by chat | ✅ | CMP-5 fixed; unexecutable / undirected rules asked (PI, REV2-2). |
+| R-10 dry-run gate | ✅ | |
+| R-11 skill + workflow versions | ✅ | MAP-3 fork. |
+| R-12 schedule as data | ✅ with gap | MAP-1/5/11/12 fixed. MAP-17 overlap skip open (ledger). REV2-3 P3. |
+| R-13 pre-firing probe | ✅ | DEV-2/5/6/13/16. DEV-9 = AD-PE-1. |
+| R-14 run result | ✅ | NE-2 fixed (scheduled owner opens summary and downloads by id). |
+| R-15 FPT Chat send | ✅ | NE-1/4/7; post-activation editors (UI-3). |
+| R-16 live run in both doors | ✅ | Durable per-run log + replay from 0. A lane re-run is pending for the orchestrator. |
+| R-17 no per-case | ✅ | No new production names; golden-fitted keyword lists removed. |
+| R-18 observability | ✅ | + `agentos_run_stream_persist_errors_total`, gc sweep labels. |
+| R-19 outcome (T-real) | ❌ | Pending B (T-15). |
+| R-20 browser profiles | ✅ with gap | CW-2 fail-closed; MAP-8 / TD-0907 open. |
+
+### 6. Verdict — Pass 2
+
+**Code review: 0 P0, 0 P1 open.** Two new P1 (REV2-1 security, REV2-2 silent-wrong) were found and fixed in this pass with RED-when-reverted tests. 5 new P3 are listed for the ledger.
+
+**NOT READY TO SHIP (CHƯA SẴN SÀNG) on scope:**
+* R-2: golden < 0.9, the set is not held out, and it must be re-measured live after PA/PI/REV2-2.
+* R-19: T-real with B.
+* Open ledger P2: MAP-8, MAP-17, CMP-10, CMP-11.
+
+Files changed in this pass (uncommitted):
+* `services/runtime/ai/{activate_flow,_rule_params,_op_grounding,_analysis_consensus,_job_analyzer_schema_parts}.py`
+* new `services/tests/test_teach_rec_rev2.py`
+* filter direction in `services/tests/fixtures/teach_recorded/{,generic_warehouse/}compose_analysis.json` and `services/tests/test_teach_rec_{pi_compose,r2i_wiring,r2x_placement,r4b_normal_form,s3m_compose}.py`

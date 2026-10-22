@@ -13,8 +13,8 @@ rule, used by both places that turn an analysis op into a skill (the main chain
 ``team_compose`` and a stream's preparation chain ``_compose_sources``):
 
 1. :func:`rule_params` compiles the rule kinds the executor runs exactly — a ``filter``
-   (keep rows whose column compares to literal values, ``keep_rows`` structured
-   ``conditions``), a ``dedupe`` (on the named columns, or whole rows) and a ``rename``
+   whose direction is stated (``keep``: keep / remove the rows whose column compares to
+   literal values, ``keep_rows`` / ``drop_rows`` structured ``conditions``), a ``dedupe`` (on the named columns, or whole rows) and a ``rename``
    (each named column → the new name written for it);
 2. otherwise the shared synthesizer runs, and :func:`is_uncompiled` (params == the kind's
    scaffold) leaves the step out and :func:`unbuilt_question` asks for what is missing.
@@ -47,8 +47,14 @@ def _resolve(columns: list[str], header: list[str]) -> list[str]:
 
 
 def _filter(ev: Mapping[str, Any], header: list[str]) -> dict | None:
-    """``keep_rows`` for "column <op> literal(s)". A value that is a column name or the run
-    date (a column-vs-column / date comparison) is not compiled here — it is asked."""
+    """``keep_rows`` / ``drop_rows`` for "column <op> literal(s)", by the rule's stated
+    direction (``keep``: true = keep the matching rows, false = remove them). A rule with no
+    stated direction is not compiled — "bỏ dòng huỷ" can be written as a condition on the
+    rows to keep OR to remove, and guessing would invert the result silently (review Pass 2
+    REV2-2). A value that is a column name or the run date (a column-vs-column / date
+    comparison) is not compiled here either — both are asked."""
+    if not isinstance(ev.get("keep"), bool):
+        return None
     columns = _resolve(list(ev["columns"]), header)
     values = [str(v).strip() for v in ev["values"]]
     if not columns or len(columns) != 1 or not values or any(
@@ -62,7 +68,8 @@ def _filter(ev: Mapping[str, Any], header: list[str]) -> dict | None:
         conds = [{"column": columns[0], "op": _COMPARATORS[op], "value": values[0]}]
     else:
         return None
-    return {"type": "keep_rows", "conditions": conds, "match": "all"}
+    return {"type": "keep_rows" if ev["keep"] else "drop_rows", "conditions": conds,
+            "match": "all"}
 
 
 def _dedupe(ev: Mapping[str, Any], header: list[str]) -> dict | None:

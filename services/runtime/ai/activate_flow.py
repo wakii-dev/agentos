@@ -522,7 +522,8 @@ def activate_workflow(
                 schedule_mode == "auto",
                 schedule_mode,
                 store._json({"department_scope": department_scope, "notify_on": notify_on}),
-                supervisor, ts, tenant_id or "",   # the workflow's tenant (never '')
+                # creator = who a firing ACTS FOR (RUNNER_SQL): the caller, not the supervisor text
+                created_by or supervisor, ts, tenant_id or "",   # the workflow's tenant
             ),
         )
 
