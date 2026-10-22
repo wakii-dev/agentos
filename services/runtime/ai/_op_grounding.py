@@ -1,0 +1,343 @@
+"""Op grounding gate — every analysis operation is backed by the person's own words
+(spec ``teach-recorded-workflow-e2e`` R-2 / R-9, D-2; golden round 2, cause groups G4 +
+"extra steps nobody asked for").
+
+Harness mapping (rules §0): **Context** (an operation exists because the person asked for
+it — the model points at the words, the harness checks they are really there) +
+**Validation** (a rule becomes an operation only when its parameters are concrete and
+grounded; otherwise the person is asked — R-9 "Tím hỏi lại", never a guessed op).
+
+Applied to MODEL output before composition (``_analysis_grounding.ground_analysis``):
+
+1. **Evidence.** Each ``detailed_operations[]`` item carries ``quote`` — the person's words
+   asking for it. The quote must be a phrase (≥ :data:`MIN_QUOTE_WORDS` words) found in the
+   person's text after normalisation (case, diacritics, punctuation, spacing; ``…`` splits
+   it into segments, each must be found). No quote / not found ⇒ the op is DROPPED and
+   counted (``analysis.grounding.ops``) — never composed.
+2. **Rule parameters** (kinds in :data:`RULE_OP_KINDS`). The rule's evidence — the
+   structured ``rule`` object, else the structured items of ``params_sketch`` — must name:
+   the columns it reads (each written in the person's text, or in the known sample
+   headers, or a check ``column_role``), and for a comparing operator the values it
+   compares with, each a literal of the quote (numbers compared as numbers), a value of
+   that column in the sample rows, a known column, or :data:`RUN_DATE`. A missing /
+   unknown column, a missing operator or value, a value nobody wrote, or an
+   ``open_question`` ⇒ the op is HELD: kept with ``grounded: false`` + ``open_question``
+   (+ ``grounding_issues``), and listed in ``analysis.rule_questions`` — the composer asks,
+   it does not build it (``_compose_sources.hold_open_questions``).
+
+Structural only: the checks read field presence, the closed vocabularies of the schema and
+the person's text — there is no list of "vague words". Pure + deterministic; nothing here
+names a business process.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any, Iterable, Mapping
+
+#: Analysis op kinds that are RULES on one table (the ones the composer may hold).
+RULE_OP_KINDS: frozenset[str] = frozenset({"transform", "detect", "aggregate"})
+#: Rule types of the ``rule`` evidence object (schema vocabulary).
+RULE_TYPES: tuple[str, ...] = ("filter", "flag", "dedupe", "drop_empty", "rename", "derive",
+                               "normalize", "aggregate", "sort")
+#: Rule types that may name no column (a whole-row rule).
+_COLUMN_OPTIONAL = frozenset({"dedupe", "drop_empty"})
+#: Rule types that compare (need an operator).
+_COMPARING = frozenset({"filter", "flag"})
+OPERATORS: tuple[str, ...] = ("eq", "ne", "gt", "gte", "lt", "lte", "contains", "not_contains",
+                              "in", "not_in", "between", "is_empty", "not_empty")
+_UNARY = frozenset({"is_empty", "not_empty"})
+#: The value meaning "the day the run happens" (a system literal, e.g. overdue = before it).
+RUN_DATE = "RUN_DATE"
+#: A quote is a phrase: at least this many words.
+MIN_QUOTE_WORDS = 2
+#: Check roles (``business_rules[].check.column_role``) resolve to a real column at synthesis.
+_CHECK_ROLES = frozenset({"amount_diff", "amount", "date", "count"})
+_QUOTE_CHARS = 120
+_VERSION = 1
+
+_SEGMENT_RE = re.compile(r"\.\.\.|…")
+_NUMBER_RE = re.compile(
+    r"(\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?)\s*(%|k\b|tr\b|triệu|trieu|nghìn|nghin|ngàn|ngan|tỷ|ty\b)?",
+    re.IGNORECASE)
+_SCALE = {"k": 1e3, "nghìn": 1e3, "nghin": 1e3, "ngàn": 1e3, "ngan": 1e3, "tr": 1e6,
+          "triệu": 1e6, "trieu": 1e6, "tỷ": 1e9, "ty": 1e9}
+
+
+def fold(text: Any) -> str:
+    """Comparable form: NFD without combining marks (``đ`` → ``d``), casefolded,
+    punctuation → space, single spaces. "Hoá đơn  HUỶ!" == "hoa don huy"."""
+    s = unicodedata.normalize("NFD", str(text or "").casefold().replace("đ", "d"))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^\w]+", " ", s).split())
+
+
+def quote_in_text(quote: Any, text: Any) -> bool:
+    """True when ``quote`` is written in ``text`` (normalised substring; ``…`` / ``...``
+    split a quote into segments, each must be found). An empty side is never found."""
+    t = fold(text)
+    segments = [fold(s) for s in _SEGMENT_RE.split(str(quote or ""))]
+    segments = [s for s in segments if s]
+    return bool(t and segments) and all(f" {s} " in f" {t} " for s in segments)
+
+
+def is_phrase(quote: Any) -> bool:
+    return len(fold(quote).split()) >= MIN_QUOTE_WORDS
+
+
+def _numbers(raw: str) -> set[float]:
+    """Every number written in ``raw`` (VN/EN separators, ``%``, k/nghìn/triệu/tỷ)."""
+    out: set[float] = set()
+    for digits, unit in _NUMBER_RE.findall(raw):
+        compact = re.sub(r"\s", "", digits)
+        cands = {re.sub(r"[.,]", "", compact)}
+        if re.search(r"[.,]\d{1,2}$", compact):           # a decimal part: 1,5 / 2.25
+            head, tail = re.split(r"[.,](?=\d{1,2}$)", compact)
+            cands.add(re.sub(r"[.,]", "", head) + "." + tail)
+        for c in cands:
+            try:
+                n = float(c)
+            except ValueError:
+                continue
+            out.add(n)
+            key = unit.casefold() if unit else ""
+            if key == "%":
+                out.add(n / 100)
+            elif key in _SCALE:
+                out.add(n * _SCALE[key])
+    return out
+
+
+def _value_in_quote(value: str, quote: str) -> bool:
+    if quote_in_text(value, quote):
+        return True
+    nums = _numbers(value)
+    return bool(nums) and bool(nums & _numbers(quote))
+
+
+def _strings(v: Any) -> list[str]:
+    if isinstance(v, (list, tuple)):
+        return [str(x) for x in v if isinstance(x, (str, int, float)) and str(x).strip()]
+    return [str(v)] if isinstance(v, (str, int, float)) and str(v).strip() else []
+
+
+_COLUMN_KEYS = ("column", "columns", "column_role", "group_by", "old_name", "field", "by")
+
+
+def _from_mapping(item: Mapping[str, Any]) -> dict[str, Any]:
+    cols: list[str] = []
+    for key in _COLUMN_KEYS:
+        cols += _strings(item.get(key))
+    return {"type": str(item.get("type") or "").strip().lower(),
+            "columns": cols,
+            "operator": str(item.get("operator") or item.get("op") or "").strip().lower(),
+            "values": _strings(item.get("values")) + _strings(item.get("value"))}
+
+
+def rule_evidence(op: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The rule's structured evidence: the ``rule`` object, else the structured items of
+    ``params_sketch`` (``rules[]`` / ``checks[]`` / the sketch itself). ``[]`` = none."""
+    rule = op.get("rule")
+    if isinstance(rule, Mapping):
+        return [_from_mapping(rule)]
+    sketch = op.get("params_sketch")
+    if not isinstance(sketch, Mapping):
+        return []
+    items = [x for k in ("rules", "checks") for x in (sketch.get(k) or [])
+             if isinstance(x, Mapping)] or [sketch]
+    found = [_from_mapping(x) for x in items]
+    return [e for e in found if e["columns"] or e["operator"] or e["values"]]
+
+
+class _Known:
+    """What the gate can check against: the person's text, sample headers, sample rows."""
+
+    def __init__(self, text: str, headers: Iterable[Any] | None,
+                 rows: list[Mapping[str, Any]] | None, verified: Iterable[str] = ()) -> None:
+        self.text = fold(text)
+        self.headers = {fold(h): str(h) for h in headers or [] if fold(h)}
+        self.rows = rows or []
+        self.verified = {fold(c) for c in verified}   # columns an earlier turn verified
+
+    def column(self, col: str) -> bool:
+        f = fold(col)
+        if not f:
+            return False
+        if col.strip().lower() in _CHECK_ROLES or f in self.headers:
+            return True
+        if f in self.verified and not self.headers:
+            return True
+        return not self.headers and f" {f} " in f" {self.text} "
+
+    def value(self, value: str, columns: list[str], quote: str) -> bool:
+        if value.strip().upper() == RUN_DATE or _value_in_quote(value, quote):
+            return True
+        if fold(value) in self.headers:
+            return True                                   # compared with another column
+        f = fold(value)
+        heads = {fold(c) for c in columns}
+        return bool(f) and any(fold(k) in heads and f in fold(v)
+                               for row in self.rows for k, v in row.items())
+
+
+def rule_issues(op: Mapping[str, Any], known: _Known) -> list[dict[str, str]]:
+    """Why a rule op cannot be built as written (``[]`` = grounded)."""
+    evidence = rule_evidence(op)
+    if not evidence:
+        return [{"code": "rule_missing"}]
+    quote = str(op.get("quote") or "")
+    issues: list[dict[str, str]] = []
+    for ev in evidence:
+        if not ev["columns"] and ev["type"] not in _COLUMN_OPTIONAL:
+            issues.append({"code": "column_missing"})
+        issues += [{"code": "column_unknown", "column": c} for c in ev["columns"]
+                   if not known.column(c)]
+        op_name = ev["operator"]
+        if not op_name and ev["type"] in _COMPARING:
+            issues.append({"code": "operator_missing"})
+        if op_name and op_name not in _UNARY:
+            if not ev["values"]:
+                issues.append({"code": "value_missing"})
+            issues += [{"code": "value_not_literal", "value": v} for v in ev["values"]
+                       if not known.value(v, ev["columns"], quote)]
+    return issues
+
+
+def question_for(op: Mapping[str, Any], issue: Mapping[str, str]) -> str:
+    """ONE question for the person (persona copy: em / anh chị), keyed by the issue."""
+    q = " ".join(str(op.get("quote") or op.get("description") or "").split())[:_QUOTE_CHARS]
+    code = issue.get("code")
+    if code == "column_unknown":
+        return (f"Quy tắc “{q}”: em chưa thấy cột “{issue.get('column')}” trong dữ liệu — "
+                "anh chị muốn áp lên cột nào?")
+    if code == "column_missing":
+        return f"Quy tắc “{q}” áp lên cột nào của dữ liệu?"
+    if code == "value_not_literal":
+        return (f"Quy tắc “{q}”: giá trị “{issue.get('value')}” em không thấy trong lời anh "
+                "chị dặn — cụ thể là giá trị hay ngưỡng nào?")
+    if code in ("operator_missing", "value_missing"):
+        return (f"Quy tắc “{q}”: cụ thể giữ hay bỏ những dòng nào — cột nào, bằng hoặc "
+                "lớn hơn giá trị nào?")
+    return f"Quy tắc “{q}” cụ thể là lọc / đổi cột nào, theo giá trị nào?"
+
+
+_VOLATILE = ("grounded", "grounding_issues", "open_question", "question_by")
+
+
+def _release(op: Mapping[str, Any]) -> dict[str, Any]:
+    """The op as grounded: verdict fields cleared (a gate-made question goes with them;
+    a model's question on a non-rule op is kept — the composer does not hold those)."""
+    drop = {"grounded", "grounding_issues", "question_by"}
+    if op.get("question_by") == "gate":
+        drop.add("open_question")
+    return {**{k: v for k, v in op.items() if k not in drop}, "grounded": True}
+
+
+def _same(op: Mapping[str, Any], before: Mapping[str, Any]) -> bool:
+    """``op`` is ``before`` re-emitted: equal but for the verdict fields."""
+    return {k: v for k, v in op.items() if k not in _VOLATILE} == \
+        {k: v for k, v in before.items() if k not in _VOLATILE}
+
+
+def _prior_index(prior: Mapping[str, Any] | None) -> dict[tuple[str, str], dict[str, Any]]:
+    """Verified ops of an earlier analysis, keyed by (kind, description)."""
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for op in (prior or {}).get("detailed_operations") or []:
+        if isinstance(op, dict) and op.get("grounded") is True:
+            out.setdefault((str(op.get("kind") or ""), fold(op.get("description"))), op)
+    return out
+
+
+def _hold(op: dict[str, Any], issues: list[dict[str, str]]) -> dict[str, Any]:
+    model_q = " ".join(str(op.get("open_question") or "").split())
+    return {**op, "grounded": False, "grounding_issues": issues,
+            "open_question": model_q or question_for(op, issues[0]),
+            "question_by": "model" if model_q else "gate"}
+
+
+def ground_operations(
+    analysis: dict[str, Any], text: str, *, prior: Mapping[str, Any] | None = None,
+    headers: Iterable[Any] | None = None, rows: list[Mapping[str, Any]] | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Apply the gate to ``analysis.detailed_operations`` (see the module docstring).
+
+    ``prior`` — the analysis this one refines (a chat turn): an op the gate already
+    verified there keeps its verdict when unchanged, and lends its quote when the model
+    dropped it. Returns ``(analysis, events)``; events carry counts, never user text."""
+    ops = analysis.get("detailed_operations")
+    if not isinstance(ops, list):
+        return analysis, []
+    verified = _prior_index(prior)
+    known = _Known(text, headers, rows, verified=[
+        c for op in verified.values() for ev in rule_evidence(op) for c in ev["columns"]])
+    kept: list[dict[str, Any]] = []
+    dropped: list[dict[str, Any]] = []
+    for idx, op in enumerate(ops):
+        if not isinstance(op, dict):
+            continue
+        kind = str(op.get("kind") or "").strip().lower()
+        before = verified.get((str(op.get("kind") or ""), fold(op.get("description"))))
+        if before is not None and _same(op, before):
+            kept.append(dict(before))
+            continue
+        lent = before is not None and not str(op.get("quote") or "").strip()
+        if lent:
+            op = {**op, "quote": before.get("quote") or ""}
+        quote = op.get("quote")
+        if not (lent or (is_phrase(quote) and quote_in_text(quote, text))):
+            dropped.append({"index": idx, "kind": kind,
+                            "reason": "quote_missing" if not str(quote or "").strip()
+                            else "quote_not_in_text"})
+            continue
+        issues = rule_issues(op, known) if kind in RULE_OP_KINDS else []
+        if kind in RULE_OP_KINDS and str(op.get("open_question") or "").strip():
+            issues = issues or [{"code": "open_question"}]
+        kept.append(_hold(op, issues) if issues else _release(op))
+    questions = [{"op_index": i, "kind": str(op.get("kind") or "").strip().lower(),
+                  "question": op["open_question"][:300],
+                  "rule": " ".join(str(op.get("description") or "").split())[:300],
+                  "reasons": [x["code"] for x in op["grounding_issues"]]}
+                 for i, op in enumerate(kept) if op.get("grounded") is False]
+    stats = {"version": _VERSION, "sketched": sum(isinstance(o, dict) for o in ops),
+             "kept": len(kept) - len(questions), "held": len(questions), "dropped": dropped}
+    grounding = dict(analysis.get("grounding") or {}) \
+        if isinstance(analysis.get("grounding"), dict) else {}
+    events = []
+    if dropped:
+        events.append(f"grounding: {len(dropped)} op(s) without a quote in the text — dropped")
+    if questions:
+        events.append(f"grounding: {len(questions)} rule op(s) not grounded — asked back")
+    return {**analysis, "detailed_operations": kept, "rule_questions": questions,
+            "grounding": {**grounding, "ops": stats}}, events
+
+
+def regate_rule_ops(analysis: dict[str, Any], *, headers: Iterable[Any],
+                    rows: list[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+    """Re-check the RULE ops of a grounded analysis against the real sample (compose time):
+    the headers are now definitive. A gate-held op that the sample grounds is released; a
+    grounded op whose column the sample lacks is held. Model-raised questions stay asked.
+    Unstamped (legacy) analyses and ops without a verdict are returned unchanged."""
+    if not isinstance((analysis.get("grounding") or {}).get("ops")
+                      if isinstance(analysis.get("grounding"), dict) else None, dict):
+        return analysis
+    known = _Known("", headers, rows)
+    out: list[Any] = []
+    for op in analysis.get("detailed_operations") or []:
+        kind = str(op.get("kind") or "").strip().lower() if isinstance(op, dict) else ""
+        if kind not in RULE_OP_KINDS or op.get("grounded") is None \
+                or op.get("question_by") == "model" or not known.headers:
+            out.append(op)
+            continue
+        issues = rule_issues(op, known)
+        out.append(_hold(op, issues) if issues else _release(op))
+    questions = [{"op_index": i, "kind": str(op.get("kind") or "").strip().lower(),
+                  "question": op["open_question"][:300],
+                  "rule": " ".join(str(op.get("description") or "").split())[:300],
+                  "reasons": [x["code"] for x in op.get("grounding_issues") or []]}
+                 for i, op in enumerate(out) if isinstance(op, dict) and op.get("grounded") is False]
+    return {**analysis, "detailed_operations": out, "rule_questions": questions}
+
+
+__all__ = ["MIN_QUOTE_WORDS", "OPERATORS", "RULE_OP_KINDS", "RULE_TYPES", "RUN_DATE", "fold",
+           "ground_operations", "is_phrase", "question_for", "quote_in_text", "regate_rule_ops",
+           "rule_evidence", "rule_issues"]

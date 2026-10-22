@@ -143,3 +143,32 @@ def load_rules(path) -> dict[str, dict]:
         out[m.group(1)] = {"kind": m.group(2), "params": json.loads(m.group(3)),
                            "sentence": sentences.get(m.group(1), m.group(1))}
     return out
+
+
+def expected_draft(analysis: dict, structure: dict, rule_groups: dict) -> dict:
+    """The draft shape the composer must build from ``analysis`` (the variant's analysis
+    double), by the rules documented in ``sites_config.json`` ``draft_structure``:
+    ``{"maps", "single", "streams": {"map"|"single": [op kinds in analysis order]},
+    "server", "top"}``. Fails loud when the lane's rule groups do not fit the shape
+    (one group per cleaning step of a stream)."""
+    inputs = [s for s in analysis.get("data_sources") or [] if s.get("role") == "input"]
+    mapped = [s for s in inputs if s.get("iterate")]
+    single = [s for s in inputs if not s.get("iterate")]
+    if len(mapped) != 1 or len(single) != 1:
+        raise ValueError(f"lane needs 1 mapped + 1 single source, got {len(mapped)}+{len(single)}")
+    ops = analysis.get("detailed_operations") or []
+    clean = set(structure["clean_kinds"])
+    streams = {name: [o["kind"] for o in ops if o.get("kind") in clean
+                      and o.get("applies_to") == src["name"]]
+               for name, src in (("map", mapped[0]), ("single", single[0]))}
+    main = [o["kind"] for o in ops if not o.get("applies_to")
+            and o.get("kind") in set(structure["main_chain_kinds"])]
+    notify = 1 if (analysis.get("notify") or {}).get("requested") else 0
+    server = len(mapped) + sum(1 for kinds in streams.values() if kinds) + len(main) + notify
+    for name, key in (("map", "portal"), ("single", "report")):
+        want = 1 if streams[name] else 0
+        if len(rule_groups[key]) != want:
+            raise ValueError(f"rules.{key} has {len(rule_groups[key])} group(s); the {name} "
+                             f"stream composes {want} cleaning step(s) (ops {streams[name]})")
+    return {"maps": len(mapped), "single": len(single), "streams": streams,
+            "server": server, "top": len(mapped) + len(single) + server}

@@ -328,7 +328,12 @@ def compose_team_from_analysis(
     # "Send the result over FPT Chat" is the notify step, never a write into a company
     # system (an action node behind an approval) — folded before anything is composed.
     analysis = fold_notify_actions(analysis)
-    sketched = any(isinstance(d, dict) for d in analysis.get("detailed_operations") or [])
+    # The analysis sketched its own steps — also when the grounding gate dropped every
+    # one of them (``_op_grounding``): then the chain is empty, never the invented default.
+    grounding = analysis.get("grounding") if isinstance(analysis.get("grounding"), dict) else {}
+    op_stats = grounding.get("ops") if isinstance(grounding.get("ops"), dict) else {}
+    sketched = any(isinstance(d, dict) for d in analysis.get("detailed_operations") or []) \
+        or int(op_stats.get("sketched") or 0) > 0
 
     # mcp-enablement R-4: tool reads/writes are checked against the tenant's allowed tools
     # (refused, never dropped) and kept out of the tabular chain (a tool returns an object).

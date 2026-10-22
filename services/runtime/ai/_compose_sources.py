@@ -2,9 +2,10 @@
 preparation ops, ending in ONE output the fan-in chain consumes (spec
 ``teach-recorded-workflow-e2e`` R-2 / R-9, D-2).
 
-Harness mapping (rules §0): **Context** (an analysis op names the source it prepares —
-``detailed_operations[].applies_to`` — so a rule taught on one file stays on that file's
-branch instead of being guessed onto the joined data) + **Orchestration** (the branch
+Harness mapping (rules §0): **Context** (a rule runs on the stream that owns the columns
+it names — ``_column_ownership.place_ops``, grounded in the real headers — so a rule
+taught on one file stays on that file's branch; a rule nothing places is asked back,
+never guessed onto the joined data) + **Orchestration** (the branch
 wiring the classic composer hands to its fan-in chain) — through the ONE op→skill path
 (``_skill_factory.op_to_skill``) and the shared param synthesizer
 (``_synth_params.synthesize_op_params``), exactly like the main chain.
@@ -17,31 +18,30 @@ A branch is:
 * followed by the source's own preparation ops (``transform`` / ``aggregate`` /
   ``detect``), in analysis order, each reading the previous output.
 
-Pure + deterministic, no I/O. Nothing here is specific to any business process; an
-analysis without ``iterate`` / ``applies_to`` composes exactly as before.
+Pure + deterministic, no I/O. Nothing here is specific to any business process.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
 
-from ._analysis_grounding import analysis_period
+from ._analysis_grounding import analysis_period, is_grounded
+from ._column_ownership import (
+    PREP_KINDS, Stream, bind_headers, declared_columns, place_ops, stream_aliases,
+)
 from ._device_map import (
     build_map_group, fold_iterate_groups, iterate_of, param_proposals, param_set_proposal,
 )
 from ._device_source import is_device_source
 from ._intake_build_parts import slugify
+from ._op_grounding import regate_rule_ops
 from ._reground_ops import synth_provenance
 from ._skill_factory import op_to_skill
-from .sample_source_binding import best_overlap
+from .sample_source_binding import UploadedSample, bind_upload_inputs
 from ._source_adapter import build_source_skill, source_descriptor
 from ._synth_params import columns_after_op, synthesize_op_params
 from .work_chain import ENTRY_MODE_ANALYSIS
 
-#: Single-input kinds a source branch can carry (fan-in kinds stay on the main chain).
-PREP_KINDS: frozenset[str] = frozenset({"transform", "aggregate", "detect"})
-#: Kinds that START a combined stream — after one, an op works on the combined data.
-_FAN_IN = frozenset({"merge", "reconcile"})
 #: Rule kinds that make up ONE cleaning stage of a stream (spec D-2: filters,
 #: normalisation, dedupe, derived columns and aggregation of the same stream are one
 #: step — one skill whose ``operations[]`` run in order). ``detect`` stays its own step.
@@ -79,66 +79,46 @@ class Branches:
     questions: list[dict[str, Any]] = field(default_factory=list)    # rules held as asks
 
 
-def _norm(text: Any) -> str:
-    return " ".join(str(text or "").split()).casefold()
-
-
-def split_prep_ops(analysis: dict[str, Any], source_names: list[str]
-                   ) -> tuple[dict[str, list[tuple[int, dict]]], dict[str, Any]]:
-    """``({source name → [(index, op)]}, analysis without those ops)``. An op is a
-    preparation op when its ``applies_to`` names exactly one input source and its kind
-    is single-input (:data:`PREP_KINDS`); any other ``applies_to`` is ignored — the op
-    stays on the main chain (never dropped)."""
-    names = {_norm(n): n for n in source_names if n}
-    if len(names) < 2:
-        # One stream: a source's own preparation and the main chain are the SAME stream
-        # — keep every rule on the main chain so it forms one cleaning stage.
-        return {}, analysis
-    prep: dict[str, list[tuple[int, dict]]] = {}
-    rest: list[Any] = []
-    # Position is context too: with ≥2 sources, a single-input op listed after the fetch
-    # of a source and BEFORE any fan-in can only work on that source (nothing is combined
-    # yet) — it inherits that source. Anything after a fan-in works on the combined data.
-    current: str | None = None
-    for idx, op in enumerate(analysis.get("detailed_operations") or []):
-        applies = op.get("applies_to") if isinstance(op, dict) else None
-        # The exact source name, else the source the words name by evidence (the model
-        # may write the sample file's name: "so_kho_erp.csv" ↔ "Sổ kho từ ERP").
-        target = (names.get(_norm(applies)) or best_overlap(applies, list(names.values()))
-                  ) if applies else None
-        kind = str(op.get("kind") or "").strip().lower() if isinstance(op, dict) else ""
-        if kind == "fetch":
-            current = target
-        elif kind in _FAN_IN:
-            current = None
-        elif not target and kind in PREP_KINDS and len(names) >= 2:
-            target = current
-        if target and kind in PREP_KINDS:
-            prep.setdefault(target, []).append((idx, op))
-        else:
-            rest.append(op)
-    if not prep:
-        return {}, analysis
-    return prep, {**analysis, "detailed_operations": rest}
-
-
 def hold_open_questions(analysis: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """R-9: a rule the person stated too vaguely to run (the analysis marks it with an
-    ``open_question``) is ASKED, never composed into an op. Returns ``(questions, analysis
-    without those rules)``; each question keeps the rule's wording and its position."""
+    """R-9: a rule that cannot be run as stated is ASKED, never composed into an op —
+    one the analysis marks with an ``open_question`` (too vague to apply), or one the
+    analyzer could not find in the person's words (``grounded: false``). Returns
+    ``(questions, analysis without those rules)``; each keeps the rule's wording and its
+    position."""
     questions: list[dict[str, Any]] = []
     kept: list[Any] = []
     for idx, op in enumerate(analysis.get("detailed_operations") or []):
         kind = str(op.get("kind") or "").strip().lower() if isinstance(op, dict) else ""
         ask = " ".join(str(op.get("open_question") or "").split()) if isinstance(op, dict) else ""
-        if kind in PREP_KINDS and ask:
-            questions.append({"op_index": idx, "kind": kind, "question": ask[:300],
-                              "rule": " ".join(str(op.get("description") or "").split())[:300]})
+        rule = " ".join(str(op.get("description") or "").split())[:300] \
+            if isinstance(op, dict) else ""
+        ungrounded = isinstance(op, dict) and op.get("grounded") is False
+        if kind in PREP_KINDS and (ask or ungrounded):
+            questions.append({
+                "op_index": idx, "kind": kind, "rule": rule,
+                "reason": "open_question" if ask else "ungrounded",
+                "question": (ask or f"Mô tả chưa nêu quy tắc '{rule or kind}' — "
+                             "anh/chị có cần bước này không?")[:300]})
         else:
             kept.append(op)
     if not questions:
         return [], analysis
     return questions, {**analysis, "detailed_operations": kept}
+
+
+def text_header_samples(analysis: dict[str, Any]) -> list[UploadedSample]:
+    """The headers the person WROTE in their description, as samples (the analyzer
+    stamps them as ``grounding.headers = [{file, columns}]``, each read from the text) —
+    the same evidence an uploaded file gives, for a person who pasted the header line."""
+    grounding = analysis.get("grounding") if isinstance(analysis.get("grounding"), dict) else {}
+    out: list[UploadedSample] = []
+    for i, item in enumerate(grounding.get("headers") or []):
+        if not isinstance(item, dict):
+            continue
+        cols = tuple(str(c) for c in item.get("columns") or [] if isinstance(c, str) and c)
+        if cols:
+            out.append(UploadedSample(f"text:{i}", str(item.get("file") or ""), cols))
+    return out
 
 
 def headers_by_output_ref(source_specs: list[dict[str, Any]], samples: list[Any] | None,
@@ -211,15 +191,39 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
     return ref, node
 
 
+def _bound_by_stream(br: Branches, samples: list[UploadedSample]) -> dict[str, UploadedSample]:
+    """``{stream name: sample}`` for the samples the ONE upload binder paired."""
+    bound = bind_upload_inputs(br.source_specs, samples)
+    out: dict[str, UploadedSample] = {}
+    for spec in br.source_specs:
+        for decl in spec.get("inputs") or []:
+            sample = bound.get(str((decl or {}).get("name") or "")) if isinstance(decl, dict) else None
+            name = br.binding.get(spec.get("skill_id") or "")
+            if sample is not None and name:
+                out[name] = sample
+    return out
+
+
+def _items_question(name: str, map_id: str, label: str) -> dict[str, Any]:
+    """R-9: the map is the structure; its list is data the person gives — asked, never
+    invented as N copies."""
+    return {"op_index": None, "kind": "map_items", "reason": "items_missing", "rule": name,
+            "map_step_id": map_id,
+            "question": f"'{name}' cần chạy cho những {label} nào? Anh/chị nhập danh sách "
+                        f"{label} (mỗi dòng một mục)."[:300]}
+
+
 def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
                             samples: list[Any] | None) -> tuple[Branches, dict[str, Any]]:
-    """Build every input branch → ``(Branches, the analysis the main chain composes)``."""
+    """Build every input branch → ``(Branches, the analysis the main chain composes)``.
+
+    Rules are placed by data flow (``_column_ownership.place_ops``): the stream that owns
+    the columns a rule names, else the stream its ``applies_to`` names by evidence, else
+    after the fan-in when sketched there — anything else is asked back."""
     br = Branches()
-    named = fold_iterate_groups([ds for ds in sources if isinstance(ds, dict)])
+    named = fold_iterate_groups([ds for ds in sources if isinstance(ds, dict)],
+                                plain=is_grounded(analysis))
     period = analysis_period(analysis)
-    br.questions, analysis = hold_open_questions(analysis)
-    prep, main_analysis = split_prep_ops(
-        analysis, [str(ds.get("name") or "") for ds in named])
     pending: list[tuple[dict, str, str, str]] = []   # (ds, src_id, ref, node)
     for i, ds in enumerate(named):
         descriptor = source_descriptor(ds)
@@ -235,6 +239,9 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
                 "map_step_id": group.map_id,
                 "param_set_proposal": param_set_proposal(group.map_id, iterate),
                 "param_proposals": param_proposals(ds, iterate, period)}
+            if not iterate["rows"]:
+                br.questions.append(_items_question(
+                    str(ds.get("name") or group.body_id), group.map_id, iterate["label"]))
             src_id, ref, node = group.body_id, group.output_ref, group.output_node
         else:
             spec, node_obj = build_source_skill(i, descriptor)
@@ -246,16 +253,39 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
                 br.card_extra[src_id] = {"param_proposals": proposals}
         br.binding[src_id] = str(ds.get("name") or "")
         pending.append((ds, src_id, ref, node))
-    br.headers.update(headers_by_output_ref(br.source_specs, samples))
+    uploaded = list(samples or [])
+    br.headers.update(headers_by_output_ref(br.source_specs, uploaded))
+    streams = [Stream(str(ds.get("name") or ""), aliases=stream_aliases(ds),
+                      members=[str(n) for n in ds.get("folded_names") or []])
+               for ds in named]
+    # Uploaded files pair through the ONE upload binder; the rest (a device download's
+    # sample, a header the person wrote) by the words of their file name.
+    bind_headers(streams, uploaded + text_header_samples(analysis),
+                 _bound_by_stream(br, uploaded))
+    declared_columns(streams, named, list(analysis.get("detailed_operations") or []))
+    # The real sample headers are definitive now: a rule the analyzer held for a column
+    # it could not see is released when the file has it, and held when it has not. A
+    # header the person WROTE is not re-applied here — the analysis-time gate already
+    # read it from the text, and it cannot show the columns a later step creates.
+    # (``UploadedSample`` carries the header only, so there are no rows to pass.)
+    known = [c for sample in uploaded for c in getattr(sample, "columns", ()) or ()]
+    if known:
+        analysis = regate_rule_ops(analysis, headers=known)
+    br.questions[:0], analysis = hold_open_questions(analysis)
+    for (ds, _src, ref, _node), stream in zip(pending, streams):
+        if stream.header and not br.headers.get(ref):
+            br.headers[ref] = list(stream.header)   # synthesis reads the real header too
+    placement = place_ops(analysis, streams)
+    br.questions += placement.questions
     for ds, src_id, ref, node in pending:
-        ops = prep.get(str(ds.get("name") or ""))
+        ops = placement.on_stream.get(str(ds.get("name") or ""))
         if ops:
             ref, node = _prep_chain(br, slugify(src_id, fallback=src_id), ops, ref, node,
                                     analysis)
         br.outputs.append((ref, node))
         br.output_names.append(str(ds.get("name") or ""))
-    return br, main_analysis
+    return br, {**analysis, "detailed_operations": placement.main_ops}
 
 
 __all__ = ["Branches", "CLEAN_KINDS", "PREP_KINDS", "compose_source_branches", "fuse_into",
-           "headers_by_output_ref", "hold_open_questions", "split_prep_ops"]
+           "headers_by_output_ref", "hold_open_questions", "text_header_samples"]

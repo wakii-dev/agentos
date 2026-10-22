@@ -305,3 +305,81 @@ OPEN_QUESTION_PROPERTY: dict[str, Any] = {
         "built until the user answers. Omit when the rule is concrete."
     ),
 }
+
+
+#: The structured evidence of a RULE op (transform / detect): what the rule reads and
+#: compares with, in the person's or the data's own words. The op grounding gate
+#: (``_op_grounding``) builds the rule only when every column and value here is found;
+#: otherwise the person is asked (R-9). Vocabularies shared with the gate.
+RULE_EVIDENCE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["type"],
+    "properties": {
+        "type": {"type": "string", "enum": [
+            "filter", "flag", "dedupe", "drop_empty", "rename", "derive", "normalize",
+            "aggregate", "sort"]},
+        "columns": {
+            "type": "array", "items": {"type": "string"},
+            "description": "The columns the rule reads, exactly as written in the data or by "
+                           "the user. Empty only for a whole-row dedupe / drop_empty.",
+        },
+        "operator": {"type": "string", "enum": [
+            "eq", "ne", "gt", "gte", "lt", "lte", "contains", "not_contains", "in", "not_in",
+            "between", "is_empty", "not_empty"]},
+        "values": {
+            "type": "array", "items": {"type": "string"},
+            "description": "The values / thresholds compared with, exactly as the user wrote "
+                           "them (or another column's name; RUN_DATE = the day of the run). "
+                           "Never a value the user did not state.",
+        },
+    },
+}
+
+#: ONE schema for a ``detailed_operations[]`` item, shared by every writer of an analysis.
+OPERATION_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["kind", "description", "quote"],
+    "properties": {
+        "kind": {
+            "type": "string",
+            "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "extract"],
+            "description": OPERATION_KIND_DESCRIPTION,
+        },
+        "quote": {
+            "type": "string",
+            "description": "The user's exact words asking for this operation (a phrase copied "
+                           "from their text). An operation the user did not ask for has none "
+                           "and is not built.",
+        },
+        "rule": {**RULE_EVIDENCE_SCHEMA,
+                 "description": "transform / detect only: what the rule reads and compares."},
+        "open_question": OPEN_QUESTION_PROPERTY,
+        "description": {"type": "string"},
+        "params_sketch": {
+            "type": "object",
+            "description": (
+                "Concrete params for the kind: merge{mode,expected_parts,dedupe_key}, "
+                "transform{rules:[{type,...}]}, reconcile{left_ref,right_ref,key}, "
+                "detect{checks}, report{format,columns}, fetch{source}, "
+                "extract{fields:[{name,type,instruction}]}. "
+                "Predicates are 'expr: <expression>'."
+            ),
+        },
+        "source_br": {"type": "array", "items": {"type": "string"}},
+        "applies_to": {
+            "type": "string",
+            "description": (
+                "Optional: the exact name of the ONE data source this operation prepares "
+                "before the sources are combined (a filter / clean-up on that file only). "
+                "Omit when it works on the combined data."
+            ),
+        },
+        "produces": {
+            "type": "array", "items": {"type": "string"},
+            "description": (
+                "Exact column names this operation creates, removes rows on, or keys on "
+                "(as written in the data). Optional."
+            ),
+        },
+    },
+}

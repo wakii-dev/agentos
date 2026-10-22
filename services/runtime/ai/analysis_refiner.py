@@ -6,7 +6,7 @@ from typing import Any
 
 from ._job_analyzer_schema_parts import (
     BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA, HUMAN_GATE_ITEM_SCHEMA,
-    NOTIFY_PROPERTY, SYSTEM_ACTIONS_PROPERTY,
+    NOTIFY_PROPERTY, OPERATION_ITEM_SCHEMA, SYSTEM_ACTIONS_PROPERTY,
 )
 from .analysis_confidence import apply_grounded_confidence
 from .gateway import call_tool, capture_spec_policy
@@ -58,6 +58,10 @@ _REFINE_TOOL = {
                     "notify": NOTIFY_PROPERTY,
                     "summary": {"type": "string"},
                     "clarification_needed": {"type": "array", "items": {"type": "string"}},
+                    # Same item schema as submit_analysis: an operation carries the user's
+                    # words (``quote``) and a rule its ``rule`` evidence — the op grounding
+                    # gate keeps only what they bear out (``_op_grounding``).
+                    "detailed_operations": {"type": "array", "items": OPERATION_ITEM_SCHEMA},
                 },
             },
             "reply": {

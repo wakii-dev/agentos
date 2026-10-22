@@ -12,8 +12,8 @@ generic. Pure tests — no Postgres.
 Red when removed:
 * ``_device_map.build_map_group`` / ``_compose_sources`` iterate branch → the R-2 test sees
   no map (one plain device step) and the node count changes;
-* ``applies_to`` preparation (``split_prep_ops``) → the per-source transforms move after
-  the reconcile and the wiring assertions fail;
+* data-flow placement (``_column_ownership.place_ops``) → the per-source transforms move
+  after the reconcile and the wiring assertions fail;
 * ``_mcp_compose.NOTIFY_CONFIG`` → notify node / card lose ``channel: fptchat``;
 * ``param_proposals`` relative defaults → the date proposals lose ``M-1:SOM/EOM``.
 """
@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 from services.runtime import map_step
-from services.runtime.ai._compose_sources import split_prep_ops
+from services.runtime.ai._column_ownership import Stream, place_ops
 from services.runtime.ai._device_map import iterate_of, param_proposals
 from services.runtime.ai.device_step import device_fetch_ops
 from services.runtime.ai.spec_workflow import build_workflow_definition
@@ -221,12 +221,17 @@ def test_iterate_is_repaired_never_guessed():
     assert [p["key"] for p in proposals] == ["d"] and proposals[0]["format"] is None
 
 
-def test_applies_to_an_unknown_source_stays_on_the_main_chain():
+def test_applies_to_an_unknown_source_is_asked_not_placed():
+    """R-9: a rule nothing places (no column evidence, a hint naming no stream, sketched
+    before the fan-in) is asked back — never silently run on the joined data."""
     analysis = {"detailed_operations": [
-        {"kind": "transform", "applies_to": "Nguồn không có"},
+        {"kind": "transform", "applies_to": "Nguồn không có", "description": "lọc"},
         {"kind": "transform", "applies_to": "Nguồn A"},
         {"kind": "reconcile", "applies_to": "Nguồn A"}]}
-    prep, rest = split_prep_ops(analysis, ["Nguồn A", "Nguồn B"])
-    assert [i for i, _ in prep["Nguồn A"]] == [1]
-    assert [op["kind"] for op in rest["detailed_operations"]] == ["transform", "reconcile"]
-    assert split_prep_ops({"detailed_operations": []}, ["A"]) == ({}, {"detailed_operations": []})
+    placed = place_ops(analysis, [Stream("Nguồn A", aliases=["Nguồn A"]),
+                                  Stream("Nguồn B", aliases=["Nguồn B"])])
+    assert [i for i, _ in placed.on_stream["Nguồn A"]] == [1]
+    assert [op["kind"] for op in placed.main_ops] == ["reconcile"]
+    assert [(q["op_index"], q["reason"]) for q in placed.questions] == [(0, "no_evidence")]
+    one = place_ops({"detailed_operations": [{"kind": "transform"}]}, [Stream("A")])
+    assert [op["kind"] for op in one.main_ops] == ["transform"] and not one.questions

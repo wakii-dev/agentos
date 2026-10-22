@@ -51,12 +51,14 @@ def prepare_analysis(
             analysis["required_sessions"] = snapshot["required_sessions"]
     if isinstance(snapshot, dict) and is_grounded(snapshot):
         # Keep the analysis on the grounding contract across chat turns: a message, an
-        # approval or a period the model adds must be in the person's own words — the
+        # approval, a period or an operation the model adds must be in the person's own words — the
         # requirement they typed plus every chat turn they sent (this one included).
         turns = [str(t.get("content") or "") for t in sess.get("chat_history") or []
                  if isinstance(t, dict) and t.get("role") == "user"]
         text = "\n".join([str(sess.get("typed_description") or ""), *turns, user_message or ""])
-        analysis, events = ground_analysis(analysis, text)
+        # An operation already verified in the snapshot keeps its verdict when unchanged
+        # (its quote may come from an uploaded requirement document this text lacks).
+        analysis, events = ground_analysis(analysis, text, prior=snapshot)
         for event in events:
             logger.info("chat refine %s", event)
     apply_grounded_confidence(analysis)

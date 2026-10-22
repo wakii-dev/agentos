@@ -150,6 +150,17 @@ def golden_rows(ctx: dict) -> dict[str, int]:
     return counts
 
 
+def output_rows(run_id: str, step_id: str, out: str) -> str:
+    """Rows of a persisted step output in any of its wire forms (``run_summary._frame_shape``):
+    inline records (array), a frame envelope ``{columns, records}`` or a TableRef ``{rows}``."""
+    x = f"outputs_json->'{out}'"
+    return L.sql(
+        f"SELECT coalesce(CASE jsonb_typeof({x}) WHEN 'array' THEN jsonb_array_length({x})::text "
+        f"WHEN 'object' THEN coalesce((CASE jsonb_typeof({x}->'records') WHEN 'array' THEN "
+        f"jsonb_array_length({x}->'records') END)::text, {x}->>'rows') END, '') "
+        f"FROM run_steps WHERE run_id='{run_id}' AND step_id='{step_id}'")
+
+
 async def run_to_result(ctx: dict, report: L.Report) -> None:
     """R-2…R-9: fix the wrong sign-in, run again — every row in its own profile, the
     report step never asks, both doors see the same run, result + one FPT Chat message."""
@@ -240,13 +251,22 @@ async def run_to_result(ctx: dict, report: L.Report) -> None:
     merge = next(e for e in json.loads(L.sql(
         f"SELECT data->'current_graph'->'edges' FROM team_sessions WHERE id='{ctx['sid']}'"))
         if e["source"] == ctx["ids"]["map"] and e["target"] != ctx["ids"]["body"])["target"]
-    merged = L.sql(f"SELECT coalesce(jsonb_array_length(outputs_json->'{merge}_out')::text,'') "
-                   f"FROM run_steps WHERE run_id='{run_id}' AND step_id='{merge}'")
+    merged = output_rows(run_id, merge, f"{merge}_out")
     summary_doc = json.loads((ctx["repo"] / ctx["variant"]["expected"] / "summary.json").read_text())
     parts = next(v["parts"] for v in summary_doc.values() if "parts" in v)
     report.record("R-8 gộp đủ 3 phần (expected_parts = độ dài danh sách): số dòng = tổng 3 tệp",
                   merged == str(sum(parts)) and len(parts) == 3,
                   f"merged_rows={merged!r} parts={parts}")
+    # Each stream's ONE cleaning step (D-2) returns the rows the golden gives after the
+    # LAST rule of its group (the group's rules chain inside that step).
+    prepared, want_rows = {}, {}
+    for step_id, prep in (ctx.get("prep_rules") or {}).items():
+        prepared[step_id] = output_rows(run_id, step_id, prep["out"])
+        want_rows[step_id] = str(summary_doc[prep["rules"][-1]]["rows_out"])
+    report.record("R-8 mỗi bước làm sạch: số dòng ra = golden sau quy tắc cuối của nhóm",
+                  bool(want_rows) and prepared == want_rows,
+                  f"got={prepared} want={want_rows} groups="
+                  f"{ {k: p['rules'] for k, p in (ctx.get('prep_rules') or {}).items()} }")
     summary = R.must(http.get(f"/runs/{run_id}/summary", headers=s.headers), "summary")
     counts = (summary.get("numbers") or {}).get("counts") or {}
     want = golden_counts(ctx)

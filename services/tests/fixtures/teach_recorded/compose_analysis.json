@@ -33,13 +33,14 @@
   "human_gates": [],
   "notify": {"requested": true, "quote": "Gửi tóm tắt cho em qua FPT Chat", "recipients": []},
   "detailed_operations": [
-    {"kind": "merge", "description": "Gộp file hoá đơn của các chi nhánh"},
+    {"kind": "merge", "description": "Gộp file hoá đơn của các chi nhánh", "quote": "Gộp 3 file lại"},
     {"kind": "transform", "applies_to": "Hoá đơn điện tử theo chi nhánh",
-     "description": "Bỏ hoá đơn huỷ, chuẩn hoá ký hiệu, bỏ trùng", "source_br": ["BR-01"]},
+     "description": "Bỏ hoá đơn huỷ, chuẩn hoá ký hiệu, bỏ trùng", "source_br": ["BR-01"],
+     "quote": "bỏ hoá đơn huỷ, chuẩn hoá ký hiệu"},
     {"kind": "transform", "applies_to": "Báo cáo bán hàng BI",
-     "description": "Chỉ giữ đơn bán lẻ, chuẩn hoá số hoá đơn"},
+     "description": "Chỉ giữ đơn bán lẻ, chuẩn hoá số hoá đơn", "quote": "chỉ giữ đơn bán lẻ"},
     {"kind": "reconcile", "description": "Đối soát theo ký hiệu + số hoá đơn, lệch tiền quá 1.000 đ là lệch",
-     "source_br": ["BR-02"]},
-    {"kind": "report", "description": "Xuất file kết quả đối soát"}
+     "source_br": ["BR-02"], "quote": "Đối soát theo ký hiệu + số hoá đơn, lệch tiền quá 1.000 đ là lệch"},
+    {"kind": "report", "description": "Xuất file kết quả đối soát", "quote": "Xuất file kết quả"}
   ]
 }

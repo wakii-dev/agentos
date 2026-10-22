@@ -1,5 +1,10 @@
 {
   "_comment": "Lane fixture (synthetic). Two variants of the SAME generic shape (rules §3.2, spec R-17): a portal with one sign-in per row of a list + a report site signed in once. Passwords and captcha codes are made-up test values typed by the lane acting as the person; the post-lane scan proves none of them reaches the DB, a pod log or a stored payload. Files are the T-0 synthetic fixtures (services/tests/fixtures/teach_recorded).",
+  "draft_structure": {
+    "_rule": "Shape of the composed draft (spec D-2, R-2), applied by teach_recorded_steps.expected_draft to each variant's analysis double — never a hand-typed node count. Top-level nodes = one map per input source with `iterate` (its device body runs INSIDE the map, not a node of its own) + one device step per other input source + server nodes. Server nodes = one collector per map (`merge`; a merge the analysis sketches IS that collector) + ONE cleaning step per stream that has cleaning ops (`applies_to` = that source, kind in clean_kinds), its ops fused in analysis order and chained op→op by input_ref + one node per analysis op of a main_chain_kinds kind + one notify when analysis.notify.requested. `rules.portal` / `rules.report` hold one rule group per cleaning step of that stream (so exactly one group when the stream has cleaning ops); a group's rules chain inside that one step.",
+    "clean_kinds": ["transform", "aggregate"],
+    "main_chain_kinds": ["reconcile", "report"]
+  },
   "einvoice": {
     "portal": {
       "title": "Cổng hoá đơn (giả lập)",
@@ -19,7 +24,7 @@
     "analysis": "services/tests/fixtures/teach_recorded/compose_analysis.json",
     "expected": "services/tests/fixtures/teach_recorded/expected",
     "iterate_key": "ma_chi_nhanh",
-    "expect": {"top_nodes": 8, "proposed_types": ["date", "enum"]},
+    "expect": {"proposed_types": ["date", "enum"]},
     "portal_columns": ["Ký hiệu hóa đơn", "Số hóa đơn", "Tổng tiền thanh toán"],
     "report_columns": ["Số Hóa Đơn Đỏ", "Thành Tiền"],
     "portal_filename": "hoa-don.xlsx",
@@ -44,10 +49,10 @@
     "analysis": "services/tests/fixtures/teach_recorded/generic_warehouse/compose_analysis.json",
     "expected": "services/tests/fixtures/teach_recorded/generic_warehouse/expected",
     "iterate_key": "Mã kho",
-    "expect": {"top_nodes": 9, "proposed_types": ["enum"]},
+    "expect": {"proposed_types": ["enum"]},
     "portal_columns": ["Mã kho", "Mã hàng", "Số lượng tồn"],
     "report_columns": ["Mã kho", "Mã hàng", "Tồn sổ sách"],
     "portal_filename": "ton-kho.xlsx",
-    "rules": {"file": "services/tests/fixtures/teach_recorded/generic_warehouse/rules.md", "portal": [["W2", "W3"], ["W4"]], "report": [["L1"]], "reconcile": "W5"}
+    "rules": {"file": "services/tests/fixtures/teach_recorded/generic_warehouse/rules.md", "portal": [["W2", "W3", "W4"]], "report": [["L1"]], "reconcile": "W5"}
   }
 }

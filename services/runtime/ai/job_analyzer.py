@@ -12,8 +12,7 @@ from .analysis_confidence import apply_grounded_confidence
 from ._analysis_grounding import ground_analysis
 from ._job_analyzer_schema_parts import (
     BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA, HUMAN_GATE_ITEM_SCHEMA,
-    NOTIFY_PROPERTY, OPEN_QUESTION_PROPERTY, OPERATION_KIND_DESCRIPTION,
-    SYSTEM_ACTIONS_PROPERTY,
+    NOTIFY_PROPERTY, OPERATION_ITEM_SCHEMA, SYSTEM_ACTIONS_PROPERTY,
 )
 from ._job_analyzer_output import normalize_analysis_output, repair_shape
 from ._job_analyzer_prompt import SYSTEM_PROMPT as _SYSTEM_PROMPT
@@ -107,53 +106,30 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
                     "Ordered data operations the work requires, each as a registry kind + "
                     "explicit params (NOT a vague label). This feeds spec generation."
                 ),
-                "items": {
-                    "type": "object",
-                    "required": ["kind", "description"],
-                    "properties": {
-                        "kind": {
-                            "type": "string",
-                            "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "extract"],
-                            "description": OPERATION_KIND_DESCRIPTION,
-                        },
-                        "open_question": OPEN_QUESTION_PROPERTY,
-                        "description": {"type": "string"},
-                        "params_sketch": {
-                            "type": "object",
-                            "description": (
-                                "Concrete params for the kind: merge{mode,expected_parts,dedupe_key}, "
-                                "transform{rules:[{type,...}]}, reconcile{left_ref,right_ref,key}, "
-                                "detect{checks}, report{format,columns}, fetch{source}, "
-                                "extract{fields:[{name,type,instruction}]}. "
-                                "Predicates are 'expr: <expression>'."
-                            ),
-                        },
-                        "source_br": {"type": "array", "items": {"type": "string"}},
-                        "applies_to": {
-                            "type": "string",
-                            "description": (
-                                "Optional: the exact name of the ONE data source this "
-                                "operation prepares before the sources are combined (a "
-                                "filter / clean-up on that file only). Omit when it works "
-                                "on the combined data."
-                            ),
-                        },
-                        "produces": {
-                            "type": "array", "items": {"type": "string"},
-                            "description": (
-                                "Exact column names this operation creates, removes rows "
-                                "on, or keys on (as written in the data). Optional."
-                            ),
-                        },
-                    },
-                },
+                "items": OPERATION_ITEM_SCHEMA,
             },
         },
     },
 }
 
-# JSON Schema for output validation (Layer 4)
-_OUTPUT_SCHEMA: dict[str, Any] = ANALYSIS_TOOL_SCHEMA["input_schema"]
+# JSON Schema for output validation (Layer 4). Same as the tool schema, except that an op
+# without ``quote`` (or with a non-object ``rule``, which ``repair_shape`` drops) is NOT a
+# shape error: it is an op the person did not ask for, which the
+# op grounding gate drops (``_op_grounding``) — never a 503 for the whole analysis.
+_OUTPUT_SCHEMA: dict[str, Any] = {
+    **ANALYSIS_TOOL_SCHEMA["input_schema"],
+    "properties": {
+        **ANALYSIS_TOOL_SCHEMA["input_schema"]["properties"],
+        "detailed_operations": {
+            **ANALYSIS_TOOL_SCHEMA["input_schema"]["properties"]["detailed_operations"],
+            # ``rule`` is read structurally by the gate (an unknown word asks back), so a
+            # slip in its vocabulary is never a reason to refuse the analysis either.
+            "items": {**OPERATION_ITEM_SCHEMA, "required": ["kind", "description"],
+                      "properties": {**OPERATION_ITEM_SCHEMA["properties"],
+                                     "rule": {"type": "object"}}},
+        },
+    },
+}
 
 # ── Mock heuristic lives in job_analyzer_mock.py (split for the <500 LOC guardrail) ──
 

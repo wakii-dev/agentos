@@ -17,14 +17,16 @@ The analysis expresses "the same download for each of N items" with ``iterate`` 
     {"iterate": {"key": "account_code", "label": "Chi nhánh",
                  "values": [{"label": "Chi nhánh A", "value": "A-01"}, …]}}
 
-The legacy shape (N sources sharing a ``recording_group``) still composes N device steps
-(``_device_source.order_for_fan_in``) — the ``device_recon`` lane depends on it (debt
-ledgered in the stage handoff).
+N sources replaying one recording (one ``recording_group`` / address / item-numbered name)
+fold into ONE map for a grounded model analysis (:func:`fold_iterate_groups` ``plain``);
+an unstamped analysis (the ``device_recon`` lane double) keeps the legacy N device steps
+(``_device_source.order_for_fan_in``; debt ledgered in the stage handoff).
 
 Pure + deterministic, no I/O. Nothing here is specific to any business process.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -106,23 +108,95 @@ def iterate_of(ds: Any) -> dict[str, Any] | None:
     return {"key": key, "label": _text(raw.get("label"), 120) or key, "rows": rows}
 
 
-def fold_iterate_groups(sources: list[Any]) -> list[Any]:
-    """Sources replaying the SAME recording (one ``recording_group``, or the same
-    ``iterate`` key on the same address) when any of them already says "for each item"
-    (``iterate``) are ONE map source: the first keeps its place, its ``iterate.values``
-    become the union of the group's items (each member's own ``iterate`` values, else its
-    ``fixed_params`` value for the iterate key). A group without ``iterate`` is left
-    alone — the legacy N-step shape (``device_recon``)."""
+def _name_tokens(name: Any) -> list[str]:
+    return [t for t in re.split(r"[\s_\-]+", _text(name, 200)) if t]
+
+
+def _varying_token(names: list[str]) -> tuple[list[str], str] | None:
+    """``(the token that differs per item, the word before it)`` when the names are one
+    template differing in exactly ONE word position (``users_tenant_1`` / ``…_2``)."""
+    toks = [_name_tokens(n) for n in names]
+    if len(toks) < 2 or len({len(t) for t in toks}) != 1:
+        return None
+    diff = [i for i in range(len(toks[0])) if len({t[i].casefold() for t in toks}) > 1]
+    if len(diff) != 1:
+        return None
+    at = diff[0]
+    return [t[at] for t in toks], (toks[0][at - 1] if at else "")
+
+
+def _is_ordinal(token: str) -> bool:
+    return token.isdigit() or (len(token) == 1 and token.isalpha())
+
+
+def _plain_group_key(ds: dict[str, Any]) -> str:
+    """The recording a plain (no ``iterate``, no group) device source replays: its address,
+    else — for an item-numbered name (``… 1`` / ``… A``) — the name template."""
+    url = _text(ds.get("target_url"), 500)
+    if url:
+        return f"u:{url}"
+    toks = _name_tokens(ds.get("name"))
+    if toks and _is_ordinal(toks[-1]):
+        keys = sorted(_key((p or {}).get("key")) for p in ds.get("params") or []
+                      if isinstance(p, dict))
+        return "t:" + " ".join(t.casefold() for t in toks[:-1]) + "|" + ",".join(keys)
+    return ""
+
+
+def _plain_iterate(members: list[dict[str, Any]]) -> dict[str, Any]:
+    """The ``iterate`` of N per-item sources replaying one recording: the ONE fixed field
+    whose value differs per item (its values), else the ONE word their names differ by
+    (the per-item run parameter, else the word naming the item, is the key). Nothing that
+    tells the items apart ⇒ an empty list the person fills (never N copies)."""
+    names = [_text(m.get("name"), 120) for m in members]
+    fixed = [m.get("fixed_params") if isinstance(m.get("fixed_params"), dict) else {}
+             for m in members]
+    differing = sorted({k for f in fixed for k in f
+                        if len({_text(g.get(k)) for g in fixed}) > 1})
+    if len(differing) == 1:
+        key = differing[0]
+        return {"key": key, "label": key,
+                "values": [{"label": n, "value": f.get(key)} for n, f in zip(names, fixed)]}
+    params = [[p for p in m.get("params") or [] if isinstance(p, dict)] for m in members]
+    shared = params[0] if params and all(
+        sorted(_key(p.get("key")) for p in ps) == sorted(_key(p.get("key")) for p in params[0])
+        for ps in params) else []
+    vary = _varying_token(names)
+    word = vary[1] if vary and vary[1][:1].isalpha() else ""
+    key = (_key(shared[0].get("key")) if len(shared) == 1 else "") or _key(word) or "item"
+    label = (_text(shared[0].get("label"), 120) if len(shared) == 1 else "") or word or key
+    values = [{"label": n, "value": v} for n, v in zip(names, vary[0])] if vary else []
+    return {"key": key, "label": label, "values": values}
+
+
+def fold_iterate_groups(sources: list[Any], *, plain: bool = False) -> list[Any]:
+    """Sources replaying the SAME recording are ONE map source: the first keeps its place
+    and records the folded members' names (``folded_names`` — the names an analysis rule
+    may still use for the map).
+
+    * When any member already says "for each item" (``iterate``; one ``recording_group``,
+      or the same ``iterate`` key on the same address) its ``iterate.values`` become the
+      union of the group's items (each member's own values, else its ``fixed_params``
+      value for the iterate key).
+    * ``plain`` (a grounded model analysis): N plain device sources of one recording (one
+      group, one address, or one item-numbered name template) fold too —
+      :func:`_plain_iterate` reads the items from what differs between them. Without it a
+      plain group keeps the legacy N-step shape (``device_recon`` lane double)."""
     groups: dict[str, list[int]] = {}
+    names = [_text(ds.get("name")) if isinstance(ds, dict) else "" for ds in sources]
     for i, ds in enumerate(sources):
         if not is_device_source(ds):
             continue
         group = str(ds.get("recording_group") or "").strip()
         it = ds.get("iterate")
-        if not group and isinstance(it, dict) and it.get("key"):
+        if group:
+            group = f"g:{group}"
+        elif isinstance(it, dict) and it.get("key"):
             # No group named, but the SAME form field iterated on the same address is
             # the same download: one map, not one map per source.
             group = f"\x00iterate:{_key(it.get('key'))}|{_text(ds.get('target_url'), 500)}"
+        elif not isinstance(it, dict) and plain:
+            group = _plain_group_key(ds)
         if group:
             groups.setdefault(group, []).append(i)
     drop: set[int] = set()
@@ -131,21 +205,31 @@ def fold_iterate_groups(sources: list[Any]) -> list[Any]:
         if len(members) < 2:
             continue
         lead = next((i for i in members if isinstance(sources[i].get("iterate"), dict)), None)
-        if lead is None:
-            continue
-        raw = dict(sources[lead]["iterate"])
-        key = raw.get("key")
-        values: list[Any] = []
-        for i in members:
-            it = sources[i].get("iterate")
-            if isinstance(it, dict) and it.get("key") == key:
-                values += list(it.get("values") or [])
-            fixed = (sources[i].get("fixed_params") or {}).get(key) \
-                if isinstance(sources[i].get("fixed_params"), dict) else None
-            if fixed:
-                values.append({"value": fixed})
         first = members[0]
-        out[first] = {**sources[lead], "iterate": {**raw, "values": values}}
+        folded = [names[i] for i in members if names[i]]
+        if lead is None:
+            if not plain:
+                continue
+            raw = _plain_iterate([sources[i] for i in members])
+            drop_key = raw["key"]
+            params = [p for p in sources[first].get("params") or []
+                      if not (isinstance(p, dict) and _key(p.get("key")) == drop_key)]
+            out[first] = {**sources[first], "iterate": raw, "params": params,
+                          "folded_names": folded}
+        else:
+            raw = dict(sources[lead]["iterate"])
+            key = raw.get("key")
+            values: list[Any] = []
+            for i in members:
+                it = sources[i].get("iterate")
+                if isinstance(it, dict) and it.get("key") == key:
+                    values += list(it.get("values") or [])
+                fixed = (sources[i].get("fixed_params") or {}).get(key) \
+                    if isinstance(sources[i].get("fixed_params"), dict) else None
+                if fixed:
+                    values.append({"value": fixed})
+            out[first] = {**sources[lead], "iterate": {**raw, "values": values},
+                          "folded_names": folded}
         drop |= set(members) - {first}
     return [ds for i, ds in enumerate(out) if i not in drop]
 

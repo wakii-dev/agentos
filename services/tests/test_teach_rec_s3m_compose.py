@@ -15,8 +15,9 @@ Red when removed (each verified by reverting the named fix):
 * ``_compose_sources.hold_open_questions`` → a vague rule becomes a transform op;
 * ``_device_map`` period proposals → no relative date proposal for "tháng trước";
 * ``fold_iterate_groups`` → three grouped iterate sources compose three maps;
-* positional prep in ``split_prep_ops`` → the transform listed after source A's fetch
-  runs after the reconcile.
+* (round 2) the positional prep rule was REPLACED by data-flow placement
+  (``_column_ownership``, tests in ``test_teach_rec_r2x_placement.py``): a rule with no
+  column evidence and no hint before the fan-in is asked, not inherited from a fetch.
 """
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ from services.runtime.ai._analysis_grounding import (
     is_grounded,
     quote_in_text,
 )
-from services.runtime.ai._compose_sources import split_prep_ops
+from services.runtime.ai._column_ownership import Stream, place_ops
 from services.runtime.ai._device_map import fold_iterate_groups, iterate_of, param_proposals
 from services.runtime.ai.team_compose import compose_team_from_analysis
 from services.runtime.ai.work_chain import analysis_to_chain
@@ -116,28 +117,30 @@ def test_sketched_ops_without_a_rule_compose_no_invented_chain():
 
 
 def test_applies_to_naming_the_sample_file_resolves_to_its_source():
-    names = ["Xuất tồn kho từ phần mềm kho", "Sổ kho từ ERP"]
+    streams = [Stream(n, aliases=[n]) for n in ("Xuất tồn kho từ phần mềm kho", "Sổ kho từ ERP")]
     analysis = {"detailed_operations": [
         {"kind": "transform", "applies_to": "so_kho_erp.csv", "description": "đổi tên cột"},
         {"kind": "transform", "applies_to": "kho.csv", "description": "mơ hồ"},
         {"kind": "reconcile", "description": "đối chiếu"}]}
-    prep, rest = split_prep_ops(analysis, names)
-    assert list(prep) == ["Sổ kho từ ERP"]  # 3 shared words; "kho.csv" names nothing
-    assert [d["kind"] for d in rest["detailed_operations"]] == ["transform", "reconcile"]
+    placed = place_ops(analysis, streams)
+    assert list(placed.on_stream) == ["Sổ kho từ ERP"]  # 3 shared words
+    # "kho.csv" names nothing and no column says where it runs: asked, not placed.
+    assert [q["op_index"] for q in placed.questions] == [1]
+    assert [d["kind"] for d in placed.main_ops] == ["reconcile"]
 
 
-def test_positional_prep_keeps_a_rule_on_the_source_it_follows():
-    names = ["Tồn kho", "Sổ kho"]
+def test_a_rule_after_a_fetch_is_not_inherited_from_its_position():
+    streams = [Stream(n, aliases=[n]) for n in ("Tồn kho", "Sổ kho")]
     analysis = {"detailed_operations": [
         {"kind": "fetch", "applies_to": "Tồn kho"},
         {"kind": "transform", "description": "bỏ dòng trống"},
         {"kind": "fetch", "applies_to": "Sổ kho"},
         {"kind": "reconcile", "description": "đối chiếu"},
         {"kind": "transform", "description": "sau khi đối chiếu"}]}
-    prep, rest = split_prep_ops(analysis, names)
-    assert [op["description"] for _, op in prep["Tồn kho"]] == ["bỏ dòng trống"]
-    assert [d["kind"] for d in rest["detailed_operations"]] == ["fetch", "fetch", "reconcile",
-                                                                 "transform"]
+    placed = place_ops(analysis, streams)
+    assert not placed.on_stream
+    assert [q["op_index"] for q in placed.questions] == [1]
+    assert [d["kind"] for d in placed.main_ops] == ["fetch", "fetch", "reconcile", "transform"]
 
 
 # ── Governance: only requested steps ────────────────────────────────────────

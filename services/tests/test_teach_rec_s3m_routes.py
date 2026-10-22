@@ -101,7 +101,7 @@ def test_both_analyzer_turns_get_the_shape_repair(monkeypatch):
     monkeypatch.setenv("LLM_MOCK", "0")
     base = {"domain_detected": "ops", "confidence": 0.8, "summary": "Tải sổ kho.",
             "detailed_operations": [{"kind": "fetch", "description": "tải",
-                                     "params_sketch": "x"}]}
+                                     "quote": "Tải sổ kho", "params_sketch": "x"}]}
     turns = iter([{"confidence": 0.8}, base])  # 1st: unusable → repair turn
     monkeypatch.setattr(ja, "_call_llm", lambda *a, **k: next(turns))
     result = ja.analyze_requirement("Tải sổ kho mỗi sáng.", llm=object(), mock=False)

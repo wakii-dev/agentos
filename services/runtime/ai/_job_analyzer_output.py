@@ -24,7 +24,9 @@ def repair_shape(analysis: Any) -> tuple[Any, list[str]]:
     own — never a value the person must decide. Returns ``(analysis, what was repaired)``.
 
     * an optional ``params_sketch`` that is not an object is dropped (the composer derives
-      params from the rules and the samples anyway);
+      params from the rules and the samples anyway); so is a ``rule`` that is not an object or
+      a ``quote`` that is not a string — the op then has no evidence, and the op grounding
+      gate drops or asks about it (``_op_grounding``), never a 503 for the analysis;
     * a ``detailed_operations`` entry that is not an object cannot be read as an op — it
       is dropped and named;
     * a source without ``name`` is named from its own ``description``; a source whose
@@ -42,9 +44,10 @@ def repair_shape(analysis: Any) -> tuple[Any, list[str]]:
             if not isinstance(op, dict):
                 fixed.append(f"detailed_operations/{i}: not an object — dropped")
                 continue
-            if "params_sketch" in op and not isinstance(op["params_sketch"], dict):
-                op = {k: v for k, v in op.items() if k != "params_sketch"}
-                fixed.append(f"detailed_operations/{i}/params_sketch: not an object — dropped")
+            for key, ok in (("params_sketch", dict), ("rule", dict), ("quote", str)):
+                if key in op and not isinstance(op[key], ok):
+                    op = {k: v for k, v in op.items() if k != key}
+                    fixed.append(f"detailed_operations/{i}/{key}: wrong type — dropped")
             kept.append(op)
         out["detailed_operations"] = kept
     sources = out.get("data_sources")

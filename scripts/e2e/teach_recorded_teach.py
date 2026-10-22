@@ -124,11 +124,12 @@ async def compose(ctx: dict, report: L.Report) -> str:
     body = [c for c in device if (c.get("config_draft") or {}).get("map_step_id")]
     single = [c for c in device if not (c.get("config_draft") or {}).get("map_step_id")]
     notify = [c for c in cards if c.get("skill_type") == "notify"]
-    want_top = ctx["variant"]["expect"]["top_nodes"]
-    report.record(f"T-1 đề xuất {want_top} node: 1 map(bọc bước máy) + 1 bước máy đơn + "
-                  f"{want_top - 2} node server (gộp, chuẩn bị, đối soát, báo cáo, báo)",
-                  len(top) == want_top and len(maps) == 1 and len(body) == 1 and len(single) == 1
-                  and len(notify) == 1,
+    want = ctx["variant"]["expect"]["draft"]   # derived: sites_config.json draft_structure
+    report.record(f"T-1 đề xuất {want['top']} node: {want['maps']} map(bọc bước máy) + "
+                  f"{want['single']} bước máy đơn + {want['server']} node server (gộp, mỗi luồng "
+                  "1 bước làm sạch, đối soát, báo cáo, báo)",
+                  len(top) == want["top"] and len(maps) == want["maps"] and len(body) == 1
+                  and len(single) == want["single"] and len(notify) == 1,
                   f"top={[n.get('id') for n in top]} maps={maps}")
     if not (body and single and notify):
         raise RuntimeError("proposal shape wrong — nothing downstream can be graded")
@@ -136,6 +137,7 @@ async def compose(ctx: dict, report: L.Report) -> str:
     ctx["ids"] = {"map": b["map_step_id"], "body": body[0]["id"], "body_key": b["step_key"],
                   "single": single[0]["id"], "single_key": o["step_key"],
                   "notify": notify[0]["id"]}
+    clean_steps(ctx, report, graph, want["streams"])
     proposal = b.get("param_set_proposal") or {}
     ctx["proposal"] = proposal
     ctx["param_proposals"] = b.get("param_proposals") or []
@@ -150,6 +152,34 @@ async def compose(ctx: dict, report: L.Report) -> str:
                   notify[0].get("config_draft") == {"channel": "fptchat", "recipients": ["owner"]},
                   json.dumps(notify[0].get("config_draft")))
     return sid
+
+
+def stream_starts(ctx: dict, graph: dict) -> dict[str, str]:
+    """Where each stream's preparation starts: the map's collector (merge) / the one-shot
+    device step."""
+    mid, body = ctx["ids"]["map"], ctx["ids"]["body"]
+    merge = next(e["target"] for e in graph["edges"] if e["source"] == mid and e["target"] != body)
+    return {"map": merge, "single": ctx["ids"]["single"]}
+
+
+def clean_steps(ctx: dict, report: L.Report, graph: dict, streams: dict) -> None:
+    """D-2: ONE cleaning step per stream, between its start and the reconcile; that step's
+    operations are the stream's analysis ops in order, chained op → op by ``input_ref``."""
+    got, ok = {}, True
+    for name, start in stream_starts(ctx, graph).items():
+        steps = []
+        for skill_id in chain(graph, start):
+            data = must(ctx["http"].get(f"/teach/{ctx['sid']}/skills/{skill_id}/spec",
+                                        headers=ctx["token"].headers), f"spec {skill_id}")["data"]
+            ops = (data.get("spec", data).get("operations") or [])
+            ok = ok and all(op.get("input_ref") == prev.get("id")
+                            for prev, op in zip(ops, ops[1:]))
+            steps.append([op.get("kind") for op in ops])
+        got[name] = steps
+        ok = ok and steps == ([streams[name]] if streams[name] else [])
+    report.record("T-1 mỗi luồng 1 bước làm sạch (D-2): bước đó mang đủ op của luồng theo "
+                  "thứ tự phân tích, nối op → op bằng input_ref", ok,
+                  f"got={got} want={streams}")
 
 
 def iterate_param(ctx: dict) -> dict:
@@ -411,15 +441,17 @@ async def apply_rules(ctx: dict, report: L.Report) -> None:
     http, s, sid, v = ctx["http"], ctx["token"], ctx["sid"], ctx["variant"]
     rules = STEPS.load_rules(ctx["repo"] / v["rules"]["file"])
     graph = session(ctx, sid).get("current_graph") or {}
-    mid, body = ctx["ids"]["map"], ctx["ids"]["body"]
-    merge = next(e["target"] for e in graph["edges"] if e["source"] == mid and e["target"] != body)
+    starts = stream_starts(ctx, graph)
     reconcile = next(n["id"] for n in graph["nodes"] if n.get("type") == "reconcile")
     plan: dict[str, list[str]] = {}
-    for start, groups in ((merge, v["rules"]["portal"]), (ctx["ids"]["single"], v["rules"]["report"])):
+    for start, groups in ((starts["map"], v["rules"]["portal"]),
+                          (starts["single"], v["rules"]["report"])):
         preps = chain(graph, start)
         if len(preps) != len(groups):
             raise RuntimeError(f"prep chain after {start} = {preps}, rule groups = {groups}")
         plan.update(dict(zip(preps, groups)))
+    preps = set(plan)               # the cleaning steps (reconcile added below)
+    ctx["prep_rules"] = {}
     plan[reconcile] = [v["rules"]["reconcile"]]
     codes = []
     for skill_id, ids in plan.items():
@@ -427,6 +459,9 @@ async def apply_rules(ctx: dict, report: L.Report) -> None:
                     f"spec {skill_id}")["data"]
         spec = body.get("spec", body)
         first = (spec.get("operations") or [{}])[0]
+        if skill_id in preps:       # R-9 rows of this step are checked against the golden
+            ctx["prep_rules"][skill_id] = {"rules": ids, "out": (spec.get("outputs") or [{}])[0]
+                                           .get("name")}
         # Wiring the composer chose stays (input_ref / left_ref / right_ref); the rule's own
         # params replace the guessed ones; several rules chain op → op by ``input_ref``.
         wiring = {k: v for k, v in (first.get("params") or {}).items() if k.endswith("_ref")}

@@ -22,6 +22,9 @@ The analyzer (an LLM) proposes; this module decides deterministically:
   (R-5, Q2). A fixed phrase table, no model.
 * web pages the person signs into run on the person's machine — ``portal`` (server-side
   replay with a stored session) becomes ``device_recording`` (R-8: no stored password).
+* ``detailed_operations`` — every operation carries the person's words (``quote``); a rule
+  is built only with grounded parameters, else it is asked back (``_op_grounding`` — the
+  same quote check as notify / approvals, one mechanism).
 
 Pure + deterministic. Nothing here names a business process.
 """
@@ -30,6 +33,8 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import Any, Iterable, Mapping
+
+from ._op_grounding import ground_operations, quote_in_text
 
 #: Email addresses as written in a text (no user value is ever invented from it).
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -63,19 +68,6 @@ _PORTAL_METHODS = frozenset({"portal", "web_ui", "browser", "browser_recording"}
 def _fold(text: Any) -> str:
     """Case- and space-insensitive form (NFC, so a decomposed accent still matches)."""
     return " ".join(unicodedata.normalize("NFC", str(text or "")).casefold().split())
-
-
-def quote_in_text(quote: Any, text: str) -> bool:
-    """True when ``quote`` is written in ``text`` — verbatim, or every one of its words
-    present (the model may drop punctuation or reorder a clause, never invent words)."""
-    q, t = _fold(quote), _fold(text)
-    if not q or not t:
-        return False
-    if q in t:
-        return True
-    words = set(re.findall(r"\w+", t))
-    q_words = re.findall(r"\w+", q)
-    return bool(q_words) and all(w in words for w in q_words)
 
 
 def emails_in(text: Any) -> list[str]:
@@ -213,13 +205,55 @@ def iterate_from_groups(sources: list[Any]) -> list[Any]:
     return out
 
 
-def ground_analysis(analysis: dict[str, Any], text: str) -> tuple[dict[str, Any], list[str]]:
+#: A header line as people paste it: ``<file>: a | b | c`` (an optional list marker in
+#: front). ``|`` / tab separate cells for any label; ``;`` / ``,`` only when the label is a
+#: file name (has an extension) — so a prose line "Bước 1: tải, lọc" is never a header.
+_HEADER_LINE_RE = re.compile(r"^\s*(?:[-*•+]|\d{1,2}[.)])?\s*(?P<file>[^:\n]{1,120}?)\s*:\s*(?P<cells>.+)$")
+_FILE_NAME_RE = re.compile(r"\.[A-Za-z0-9]{2,5}$")
+_HEADER_CELL_MAX_WORDS = 8
+_HEADER_CELL_MAX_CHARS = 80
+
+
+def _header_cells(raw: str, *, file_like: bool) -> list[str]:
+    for sep in ("|", "\t") + ((";", ",") if file_like else ()):
+        if sep in raw:
+            cells = [" ".join(c.strip().strip("`\"'“”").split()) for c in raw.split(sep)]
+            cells = [c for c in cells if c]
+            if len(cells) >= 2 and all(len(c) <= _HEADER_CELL_MAX_CHARS
+                                       and len(c.split()) <= _HEADER_CELL_MAX_WORDS
+                                       for c in cells):
+                return cells
+            return []
+    return []
+
+
+def written_headers(text: Any) -> list[dict[str, Any]]:
+    """The header lines the person WROTE (``[{file, columns}]``), read structurally from
+    each line of ``text`` — every cell is a verbatim piece of that line, nothing inferred.
+    The composer binds each to a stream by its file name (``_column_ownership``)."""
+    out: list[dict[str, Any]] = []
+    for line in str(text or "").splitlines():
+        m = _HEADER_LINE_RE.match(line)
+        if not m:
+            continue
+        name = m.group("file").strip().strip("`\"'“”*")
+        cells = _header_cells(m.group("cells"), file_like=bool(_FILE_NAME_RE.search(name)))
+        if name and cells:
+            out.append({"file": name, "columns": cells})
+    return out
+
+
+def ground_analysis(analysis: dict[str, Any], text: str, *,
+                    prior: Mapping[str, Any] | None = None,
+                    headers: Iterable[Any] | None = None) -> tuple[dict[str, Any], list[str]]:
     """Check the step-adding fields of a fresh analysis against the person's ``text``.
 
     Returns ``(analysis, events)``; each event names what was dropped and why (no user
     text in it). Never raises. The result carries ``grounding`` (:func:`is_grounded`):
     from then on the composer adds only the steps the person asked for. ``text`` is
-    every word the person wrote (requirement + chat turns)."""
+    every word the person wrote (requirement + chat turns); ``prior`` the grounded analysis
+    a chat turn refines (verified ops keep their verdict); ``headers`` the sample columns
+    when known (``_op_grounding.ground_operations``)."""
     events: list[str] = []
     out = fold_notify_actions(dict(analysis))
     notify = out.get("notify")
@@ -248,6 +282,9 @@ def ground_analysis(analysis: dict[str, Any], text: str) -> tuple[dict[str, Any]
     if "human_gates" in out:
         out["human_gates"] = gates
     out["grounding"] = {"version": GROUNDING_VERSION, "period": period_in([text])}
+    written = written_headers(text)
+    if written:
+        out["grounding"]["headers"] = written
     sources = []
     for ds in out.get("data_sources") or []:
         if isinstance(ds, dict) and ds.get("role") != "output" and \
@@ -257,12 +294,13 @@ def ground_analysis(analysis: dict[str, Any], text: str) -> tuple[dict[str, Any]
         sources.append(ds)
     if "data_sources" in out:
         out["data_sources"] = iterate_from_groups(sources)
-    return out, events
+    out, op_events = ground_operations(out, text, prior=prior, headers=headers)
+    return out, events + op_events
 
 
 __all__ = [
     "GROUNDING_VERSION", "NOTIFY_CHANNEL_MARKERS", "PERIOD_PHRASES", "analysis_period",
     "emails_in", "fold_notify_actions", "ground_analysis", "is_grounded", "is_notify_action",
     "iterate_from_groups",
-    "notify_request", "period_in", "quote_in_text", "requested_gates",
+    "notify_request", "period_in", "quote_in_text", "requested_gates", "written_headers",
 ]

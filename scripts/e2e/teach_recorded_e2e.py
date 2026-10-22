@@ -69,6 +69,10 @@ def load_variant(name: str) -> dict:
     analysis = json.loads((REPO / variant["analysis"]).read_text(encoding="utf-8"))
     for key in [k for k in analysis if k.startswith("_")]:
         analysis.pop(key)
+    # The expected draft shape is DERIVED from the analysis double by the documented
+    # structure rules (fails loud when the lane's rule groups do not fit it).
+    variant["expect"]["draft"] = STEPS.expected_draft(analysis, data["draft_structure"],
+                                                      variant["rules"])
     portal_port, report_port = PORTS[name]
     variant.update(name=name, analysis_doc=analysis,
                    portal_base=f"http://{STEPS.PORTAL_HOST}:{portal_port}",
