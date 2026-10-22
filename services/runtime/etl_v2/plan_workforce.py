@@ -39,6 +39,16 @@ IDENTITY: tuple[EntitySpec, ...] = (
         # reconciliation counts DISTINCT TRANSLATED keys, so the fold is expected
         # arithmetic rather than a "missing row".
         value_maps={"slug": TENANT_MERGE},
+        # v2 gained the column with its own ADR-0074 port; v3 seeds the same read-side
+        # hierarchy once (migrations/tenants.py) and owns it from then on (/admin/tenants).
+        # Carrying it would re-parent fptshop/long_chau to 'ho' through TENANT_MERGE
+        # while the v3 frt→ho fold is held (TD-0455 #5) — a KB read-scope change the ETL
+        # must not make on its own.
+        dropped_columns={
+            "parent_slug": "v3 owns the read-side tenant hierarchy (ADR-0074 seed + "
+            "/admin/tenants); carrying it through TENANT_MERGE would re-parent "
+            "children to 'ho' while the frt→ho fold is held (TD-0455 #5)",
+        },
         watermark_column="updated_at",
         notes="ADR-0062 §1 / spec T-23: frt → ho. T-23 also creates the 'ho' tenant; "
         "both paths are upserts on slug, so whichever runs second updates in place.",

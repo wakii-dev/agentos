@@ -133,6 +133,24 @@ def test_unplanned_kb_table_aborts_before_writing(env):
         job.run(groups=("knowledge",))
 
 
+def test_v2_tenant_parent_column_is_explained_and_never_reparents_v3(env):
+    """v2 CI gained ``tenants.parent_slug`` (its own ADR-0074 port). R-25 must not stop
+    the identity pass on it, and the pass must not re-parent v3's own hierarchy (v3
+    seeds and owns it; TENANT_MERGE would turn 'frt' into 'ho')."""
+    table = spec_by_entity("tenants").src_table
+    with _src(env) as conn:
+        conn.execute(f'ALTER TABLE "{table}" ADD COLUMN parent_slug TEXT')
+        conn.execute(f"UPDATE \"{table}\" SET parent_slug = 'frt' WHERE slug = 'fptshop'")
+        conn.commit()
+    with _dst(env) as conn:
+        before = _one(conn, "SELECT parent_slug FROM tenants WHERE slug = 'fptshop'")
+    body = job.run(groups=("identity", "recordings")).body  # one v2 table feeds both groups
+    assert "TD-0455" in body["coverage"]["dropped_columns"][f"{table}.parent_slug"]
+    with _dst(env) as conn:
+        after = _one(conn, "SELECT parent_slug FROM tenants WHERE slug = 'fptshop'")
+    assert after == before, "the ETL re-parented a v3 tenant"
+
+
 def test_report_lists_what_is_dropped_and_not_migrated(env):
     body = job.run().body
     cov = body["coverage"]
