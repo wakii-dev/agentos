@@ -204,5 +204,25 @@
       "co",
       "duoc"
     ]
+  },
+  "question_number_words": {
+    "_doc": "R-4 v2: spelled-out numbers and ordinals select a case exactly like a digit ('trường hợp thứ hai' vs 'thứ nhất', kind doc#31) and count as a distinct subject even when the document writes the number as a digit or a list index.",
+    "words": [
+      "một",
+      "hai",
+      "ba",
+      "bốn",
+      "tư",
+      "năm",
+      "sáu",
+      "bảy",
+      "tám",
+      "chín",
+      "mười",
+      "nhất",
+      "nhì",
+      "đầu",
+      "cuối"
+    ]
   }
 }

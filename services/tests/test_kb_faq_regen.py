@@ -313,3 +313,32 @@ def test_a_section_that_cannot_be_reverified_is_reported_not_silently_skipped(co
     assert {corpus["ids"]["bad_qualifier"], corpus["ids"]["bad_heading"]} <= skipped
     assert {s["reason"] for s in report["skipped"]} == {faq_regen.SKIP_SECTION_UNVERIFIABLE}
     assert report["skipped_by_document"] == {f"{TENANT}/doc#{corpus['doc']}": len(skipped)}
+
+
+def test_a_machine_faq_with_no_section_binding_is_reported_with_its_own_reason(corpus):
+    with kb_connection() as conn:
+        faq_id = faq_store.insert_faq(
+            conn, TENANT, question=Q_NO_LEVEL, answer=SPAN_L2, answer_spans=[SPAN_L2],
+            document_id=corpus["doc"], status="published", published_by="gate:test",
+            embedding=_vec(16))
+        conn.commit()
+    report = _run(tenant_id=TENANT, dry_run=True)
+    assert {"faq_id": faq_id, "tenant_id": TENANT, "document_id": corpus["doc"],
+            "reason": faq_regen.SKIP_NO_SECTION} in report["skipped"]
+    assert report["skipped_by_reason"] == {faq_regen.SKIP_NO_SECTION: 1}
+
+
+def test_apply_refuses_before_archiving_when_the_tenant_derive_route_is_unconfigured(
+        corpus, monkeypatch):
+    """ADR-0084: a tenant opted into the ``faq`` tier whose env is missing would re-derive
+    nothing — --apply must fail loud BEFORE archiving the FAQ it was going to replace."""
+    from services.api.config_llm import LLMTierNotConfiguredError
+
+    monkeypatch.setattr("services.runtime.ai.llm_feature_tier.opt_in_tier",
+                        lambda feature, tenant: "faq" if tenant == TENANT else None)
+    for name in ("PROVIDER", "MODEL", "BASE_URL"):
+        monkeypatch.delenv(f"LLM_{name}_FAQ", raising=False)
+    before = _all_rows(TENANT)
+    with pytest.raises(LLMTierNotConfiguredError):
+        _run(tenant_id=TENANT, dry_run=False, dispatch=lambda *a: pytest.fail("no derive"))
+    assert _all_rows(TENANT) == before, "nothing archived, held or flagged"

@@ -29,12 +29,11 @@ _TIER_MAP: dict[str, str] = {
 
 _VALID_TIERS = ("light", "standard", "heavy", "vision", "guard", "faq")  # faq: ADR-0084 opt-in
 
-# Provider id the gateway dispatches on (mirrors config_infra). anthropic is the
-# default heavy tier; openai_compat serves ollama (local) + vLLM (deploy).
+# Provider id the gateway dispatches on (mirrors config_infra): openai_compat = ollama/vLLM.
 _LLM_PROVIDER_OPENAI_COMPAT = "openai_compat"
-
-# Per-feature tier data lives in llm_feature_tier (500-LOC budget); _FEATURE_TIER kept for tests.
-from .llm_feature_tier import FEATURE_TIER as _FEATURE_TIER, opt_in_tier as _opt_in_tier  # noqa: E402
+from .llm_feature_tier import (  # noqa: E402  (tier data; _FEATURE_TIER kept for tests)
+    FEATURE_TIER as _FEATURE_TIER, check_opt_in_route as _check_opt_in_route,
+    opt_in_tier as _opt_in_tier)
 
 def _resolve_tier(feature: str, model_tier: str, tenant_id: str | None = None) -> str:
     """Resolve the routing TIER name ('light'|'standard'|'heavy') for a call.
@@ -270,6 +269,7 @@ class LLMService:
         # dispatch (anthropic vs openai_compat) is driven purely by config so a
         # deploy swaps ollama ↔ vLLM ↔ Anthropic with no code change.
         _tier, tier_cfg = _resolve_tier_config(feature, model_tier, tenant_id)
+        _check_opt_in_route(_tier, model_tier, metadata)  # ADR-0084: before anything is sent
         model, provider = tier_cfg["model"], tier_cfg["provider"]
         tier_cfg = {**tier_cfg, "timeout": timeout} if timeout else tier_cfg  # openai_compat only
         _check_breaker(tenant_id)

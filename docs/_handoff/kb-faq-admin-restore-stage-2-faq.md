@@ -215,3 +215,49 @@ Proposed TD (P2 worker): "documents whose stored sections predate the current sp
 **Exit gate (PG 5434, `-n 0`).** `test_kb_faq*.py` (golden tests included) in 2 chunks: 262 passed · 214 passed. `ruff` clean · `secret-scan` CLEAN.
 - LOC: `faq_derived` 491, `faq_gate_text` 260, `faq_regen` 322, `faq_regen_cli` 128 (all under the 500 budget).
 - Test files: `gate_quality` 561, `regen` 315 (under the 800 test budget).
+
+### R-4 v2-d — real dry-run on kind (6c150a3, 2026-10-23; read-only, NO --apply per OQ-6)
+
+Command run: `kubectl --context kind-agentos -n agentos exec deploy/agentos-api -c api -- python -m services.runtime.knowledge.faq_regen_cli --dry-run --json` (rc 0).
+
+**Totals.** Selected 43 (was 366).
+
+| Breakdown | Values |
+|---|---|
+| By reason | `answer_heading_only` 11 · `question_missing_qualifier` 16 · `duplicate` 16 (was 339) |
+| By tenant | fptshop 22 · long_chau 21 |
+| By action | `regenerate` 25 · `flag` 2 · `hold_duplicate` 16 |
+
+**Skipped (reported, not silent): 97 machine FAQ.**
+
+| Document | FAQ skipped |
+|---|---|
+| fptshop doc#108 | 65 |
+| fptshop doc#12 | 16 |
+| fptshop doc#4 | 5 |
+| fptshop doc#107 | 3 |
+| fptshop doc#5 | 1 |
+| long_chau doc#6 | 6 |
+| long_chau doc#73 | 1 |
+
+Section-hash warnings appear only for docs 108 (57 sections), 12 (3) and 107 (1). The other skips (docs 4/5/6/73, and part of 12/108) have no hash warning, so their cause is a row with no `section_ord` or a section not among the stored rows. The deployed image labelled them all `section_unverifiable`. **Follow-up (uncommitted, not yet deployed):** the reasons are now split into `no_section_binding` (no `section_ord`) and `section_unverifiable` (hash mismatch), with `skipped_by_reason` in the report and in the CLI line.
+
+**The 16 still-held pairs (all of them; fewer than 20 exist).** 15 are genuine rewordings or byte-identical:
+
+| Doc | Held → kept | Score | Pair |
+|---|---|---|---|
+| fptshop doc#4 | 34→33 | 0.984 | "…cấp phát tài khoản email phải được ai phê duyệt?" / "Ai phê duyệt … cấp phát tài khoản email?" |
+| fptshop doc#12 | 376→374 | 0.977 | "Định nghĩa công tác ngắn hạn" / "Công tác ngắn hạn là gì?" |
+| fptshop doc#108 | 2238/2239/2240 → 2226/2227/2228 | 1.000 | "CBNV Cấp 2/3/4 được trả chi phí y tế tối đa bao nhiêu?" — identical question per level |
+| long_chau doc#22 | 551→542 | 0.998 | word order of "Hệ số thưởng … trên 100% đến dưới 130%" |
+| long_chau doc#22 | 571→541 | 1.000 | identical |
+| long_chau doc#30 | 929→928 | 0.938 | "Khoảng từ 80% đến 90% có hệ số…" / "Hệ số tương ứng với mức từ 80% đến 90%…" |
+| long_chau doc#31 | 846→845 | 0.983 | "Mức hưởng CSKH dòng 29" / "CSKH dòng 29 mức hưởng" |
+| long_chau doc#52 | 1099→1098 | 0.984 | "cột 4 … dòng 15" word order |
+| long_chau doc#54 | 1249→1241 | 0.999 | word order |
+| long_chau doc#101 | 2034→2025, 2048→2024, 2072→2024 | 1.000 | identical |
+| long_chau doc#110 | 2183→2182 | 0.987 | "Mức thưởng cho Bao ve dòng 13" / "Bao ve dòng 13 được thưởng bao nhiêu tiền?" |
+
+One wrong hold: long_chau doc#31 804→803 (0.977), "Trường hợp **thứ hai** để sử dụng tăng ca là gì?" vs "Trường hợp **thứ nhất** …". The ordinal words "hai"/"nhất" are not in the document text (it numbers the cases "1." / "2."). **Fixed (uncommitted):** spelled-out numbers and ordinals are selectors like digits. They are data in fixture `question_number_words`: một, hai, ba, bốn, tư, năm, sáu, bảy, tám, chín, mười, nhất, nhì, đầu, cuối. An offline replay of the 16 pairs releases exactly 804 and keeps 15. A test was added (`_DISTINCT` doc#31 pair).
+
+**Exit gate after the follow-up (PG 5434, `-n 0`).** `test_kb_faq*.py` in 2 chunks: 263 passed · 215 passed. `secret-scan` CLEAN. `ruff` on my files clean; the only repo finding is the pre-existing unused import in `fact_normalize.py`.

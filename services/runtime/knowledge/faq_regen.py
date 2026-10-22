@@ -54,6 +54,9 @@ ACTOR = "faq-regen"
 #: longer matches the document content split by today's splitter) — it is REPORTED, never
 #: guessed at, so an operator sees which documents need ``kb_reingest --apply`` first.
 SKIP_SECTION_UNVERIFIABLE = "section_unverifiable"
+#: A machine FAQ with no ``section_ord`` at all (rows imported before section binding):
+#: nothing to verify against; ``kb_reingest --apply`` rebinds it.
+SKIP_NO_SECTION = "no_section_binding"
 RETRACT_PREFIX = "regen:"
 
 #: A human decision on a FAQ: an act journalled with a chain role (``actor_role``), a
@@ -150,7 +153,9 @@ def _quality_selections(conn: Any, tenant_id: str, doc: dict[str, Any],
         if ord_ is None or int(ord_) not in sections:
             # Cannot be re-verified against its section: never guessed at, but REPORTED.
             skipped.append({"tenant_id": tenant_id, "document_id": int(doc["id"]),
-                            "faq_id": int(row["id"]), "reason": SKIP_SECTION_UNVERIFIABLE})
+                            "faq_id": int(row["id"]),
+                            "reason": SKIP_NO_SECTION if ord_ is None
+                            else SKIP_SECTION_UNVERIFIABLE})
             continue
         proposal = FaqProposal(section_ord=int(ord_), question=str(row["question"]),
                                answer_spans=tuple(row.get("answer_spans") or ()),
@@ -266,6 +271,22 @@ def _hold(conn: Any, sel: Selection, version: str) -> None:
 Dispatcher = Callable[[str, int], dict[str, Any]]
 
 
+def _preflight_derive_route(selections: Sequence[Selection]) -> None:
+    """Resolve the derive route of every tenant about to be regenerated BEFORE any row is
+    archived: a tenant opted into a dedicated tier (ADR-0084) whose config is missing on
+    this deploy raises here (:class:`LLMTierNotConfiguredError`), so --apply never archives
+    FAQ that a re-derive could not replace. The same resolution the derive itself makes."""
+    from services.api.config_llm import get_llm_tier_config
+    from services.runtime.ai.llm_feature_tier import opt_in_tier
+
+    from .faq_gen import FEATURE
+
+    for tenant in sorted({s.tenant_id for s in selections if s.action == ACTION_REGENERATE}):
+        tier = opt_in_tier(FEATURE, tenant)
+        if tier:
+            get_llm_tier_config(tier)
+
+
 def summarize(selections: Sequence[Selection]) -> dict[str, Any]:
     by_reason: dict[str, int] = {}
     by_tenant: dict[str, int] = {}
@@ -288,18 +309,22 @@ def run(conn: Any, *, tenant_id: str | None = None, document_ids: Sequence[int] 
     selections, skipped = select_with_skips(conn, tenant_id=tenant_id,
                                             document_ids=document_ids)
     skipped_docs: dict[str, int] = {}
+    skipped_reasons: dict[str, int] = {}
     for item in skipped:
         key = f"{item['tenant_id']}/doc#{item['document_id']}"
         skipped_docs[key] = skipped_docs.get(key, 0) + 1
+        skipped_reasons[item["reason"]] = skipped_reasons.get(item["reason"], 0) + 1
     report = {**summarize(selections), "dry_run": dry_run,
               "items": [asdict(s) for s in selections], "dispatched": [],
-              "skipped": skipped, "skipped_by_document": dict(sorted(skipped_docs.items()))}
+              "skipped": skipped, "skipped_by_document": dict(sorted(skipped_docs.items())),
+              "skipped_by_reason": dict(sorted(skipped_reasons.items()))}
     if skipped:
-        logger.warning("faq_regen: %d machine FAQ not re-checked (%s) — documents %s need "
-                       "kb_reingest --apply first", len(skipped), SKIP_SECTION_UNVERIFIABLE,
+        logger.warning("faq_regen: %d machine FAQ not re-checked %s — documents %s need "
+                       "kb_reingest --apply first", len(skipped), skipped_reasons,
                        sorted(skipped_docs))
     if dry_run or not selections:
         return report
+    _preflight_derive_route(selections)
     version = kb_gate_version()
     writer = {ACTION_REGENERATE: _supersede, ACTION_FLAG: _flag,
               ACTION_HOLD_DUPLICATE: _hold}
@@ -319,4 +344,5 @@ def run(conn: Any, *, tenant_id: str | None = None, document_ids: Sequence[int] 
 
 __all__ = ["ACTION_FLAG", "ACTION_HOLD_DUPLICATE", "ACTION_REGENERATE", "HUMAN_DECISIONS",
            "LIVE_STATUSES", "REGEN_REASONS", "Selection", "is_human_touched", "is_protected",
-           "SKIP_SECTION_UNVERIFIABLE", "run", "select", "select_with_skips", "summarize"]
+           "SKIP_NO_SECTION", "SKIP_SECTION_UNVERIFIABLE", "run", "select",
+           "select_with_skips", "summarize"]

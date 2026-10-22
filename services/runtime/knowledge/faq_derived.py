@@ -388,10 +388,12 @@ def hold_batch_duplicates(conn: Any, tenant_id: str, doc: dict[str, Any], report
             return []
         cur.execute(_BATCH_PAIRS_SQL, {**params, "ids": ids + [int(a["id"]) for a in anchors]})
         pairs = [dict(r) for r in cur.fetchall()]
-        cur.execute("SELECT content FROM kb_document WHERE id = %s", (int(doc["id"]),))
-        source = cur.fetchone()
+    # The source the spans are located in: the caller's loaded document, else the
+    # tenant-scoped canonical read (never an unscoped kb_document lookup).
+    source = doc if "content" in doc else (gate.load_document(conn, tenant_id, int(doc["id"]))
+                                           or {})
     holds = select_batch_holds(rows, pairs, float(effective("kb.faq.near_dup_tau")), anchors,
-                               document_text=str((source or {}).get("content") or ""))
+                               document_text=str(source.get("content") or ""))
     for faq_id, (keeper, score) in sorted(holds.items()):
         faq_store.add_revision(conn, tenant_id, faq_id, note="giữ lại: trùng gần cùng văn bản",
                                edited_by=actor)

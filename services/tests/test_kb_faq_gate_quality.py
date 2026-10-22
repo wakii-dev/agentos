@@ -525,6 +525,8 @@ _DISTINCT = [
     ("Chính sách hủy phiếu khám sau 3 ngày như thế nào?",
      "Chính sách hủy phiếu khám trong 3 ngày như thế nào?"),
     ("CS INC ECOM dòng 17 cột 2 là gì?", "CS INC ECOM dòng 13 cột 2 là gì?"),  # row no. not in text
+    ("Trường hợp thứ hai để sử dụng tăng ca là gì?",                           # kind doc#31
+     "Trường hợp thứ nhất để sử dụng tăng ca là gì?"),
 ]
 _TWINS = [
     ("Hệ số thưởng khi đạt trên 100% đến dưới 130% là bao nhiêu?",
@@ -559,3 +561,17 @@ def test_diacritics_keep_medicine_and_belonging_apart():
     """"thuốc" (medicine) and "thuộc" (belongs) fold to the same letters; words are compared
     with their diacritics so a fold cannot merge two subjects."""
     assert faq_gate_text.subject_terms("Thuốc này thuộc nhóm nào?") >= {"thuốc", "thuộc"}
+
+
+def test_gate_and_golden_share_one_span_overlap_floor():
+    """The gate's R-4 floor and the golden's (thresholds.yaml) are one number: a change to
+    either alone would measure "same answer" one way and enforce it another."""
+    import yaml
+
+    from services.runtime.knowledge import faq_span_overlap
+
+    path = faq_span_overlap.__file__.replace("knowledge/faq_span_overlap.py",
+                                             "ai/eval/thresholds.yaml")
+    with open(path, encoding="utf-8") as fh:
+        matching = yaml.safe_load(fh)["kb_faq_golden"]["matching"]
+    assert float(matching["span_token_overlap_min"]) == faq_span_overlap.SPAN_TOKEN_OVERLAP_MIN

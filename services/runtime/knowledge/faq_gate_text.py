@@ -206,6 +206,18 @@ _WORDS = re.compile(r"\w+", re.UNICODE)
 
 
 @functools.lru_cache(maxsize=1)
+def _number_words() -> frozenset[str]:
+    data = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    words = (data.get("question_number_words") or {}).get("words") or []
+    return frozenset(_word_set(" ".join(map(str, words))))
+
+
+def _is_selector(word: str) -> bool:
+    """A number — digits or a spelled-out number/ordinal (fixture data)."""
+    return any(c.isdigit() for c in word) or word in _number_words()
+
+
+@functools.lru_cache(maxsize=1)
 def _template_words() -> frozenset[str]:
     data = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
     words = (data.get("question_template_words") or {}).get("words")
@@ -249,9 +261,9 @@ def distinct_subjects(question_a: str, question_b: str,
     a, b = subject_terms(question_a), subject_terms(question_b)
     only = (a - b) | (b - a)
     if document is not None:
-        # A number is a selector on its own ("dòng 17" vs "dòng 13", "cấp 2" vs "cấp 3"):
+        # A number is a selector on its own ("dòng 17" vs "dòng 13", "thứ hai" vs "thứ nhất"):
         # a table row or level is often referenced by a position the text never spells.
-        only = {w for w in only if w in document or any(c.isdigit() for c in w)}
+        only = {w for w in only if w in document or _is_selector(w)}
     return sorted(only)
 
 

@@ -238,3 +238,37 @@ def test_route_redacts_drops_extra_body_and_audits(monkeypatch, pg_store):
     assert (row["input_tokens"], row["output_tokens"]) == (1000, 200)
     assert float(row["cost_usd"]) == pytest.approx((1000 * 3.0 + 200 * 15.0) / 1e6)
     assert row["redaction_applied"] in (True, 1)
+
+
+# ── the route itself: only the opt-in, only through the redacting gateway ──────
+
+def test_naming_the_faq_tier_never_reaches_a_model(monkeypatch):
+    """A workflow ``llm_generate`` op takes ``model_tier`` from user params: naming the
+    tier must not bypass the per-tenant opt-in (any tenant, any feature)."""
+    from services.runtime.ai.llm_feature_tier import OptInRouteError
+
+    _faq_env(monkeypatch)
+    calls: list[str] = []
+    monkeypatch.setattr(LLMService, "_invoke_anthropic", lambda self, **kw: calls.append("a"))
+    for tenant in (TENANT, OTHER):
+        with pytest.raises(OptInRouteError):
+            LLMService(api_key="k").complete(
+                feature="narrative", system_prompt="s", user_prompt="u", model_tier="faq",
+                metadata={"tenant_id": tenant, "dataset_kind": "synthetic"})
+    assert calls == []
+
+
+def test_the_opt_in_route_needs_the_redacting_gateway(monkeypatch):
+    """``feature='kb_derive'`` named by a caller that skips ``call_tool`` (no redaction
+    stamp) is refused for an opted-in tenant — raw text never leaves H100."""
+    from services.runtime.ai.llm_feature_tier import OptInRouteError
+
+    _faq_env(monkeypatch)
+    _opt_in(TENANT)
+    calls: list[str] = []
+    monkeypatch.setattr(LLMService, "_invoke_anthropic", lambda self, **kw: calls.append("a"))
+    with pytest.raises(OptInRouteError):
+        LLMService(api_key="k").complete(
+            feature="kb_derive", system_prompt="s", user_prompt="CCCD 079012345678",
+            metadata={"tenant_id": TENANT, "dataset_kind": "synthetic"})
+    assert calls == []
