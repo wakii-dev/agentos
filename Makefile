@@ -8,7 +8,7 @@ PY ?= python3
 PIP ?= pip
 
 .PHONY: help infra-up infra-down api-up worker-up ui-install ui-up bff-up sample-data demo \
-        test test-services test-pg e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat e2e-sso e2e-kb-admin \
+        test test-services test-pg e2e-local e2e-local-quick e2e-device-recon e2e-intent-chat e2e-sso e2e-kb-admin e2e-kb-uat \
         e2e-mcp-admin e2e-mcp-onboarding \
         ci contracts-gen contracts-check \
         bootstrap deploy deploy-api \
@@ -37,6 +37,7 @@ help:
 	@echo "  e2e-local-quick  Same, minus the long real-model Playwright lanes"
 	@echo "  e2e-sso       Company SSO via the BFF against the simulated IdP (idp-sim)"
 	@echo "  e2e-kb-admin  KbAdmin 11 tabs + KB quality wave 2 (Playwright kb-admin, REAL MODEL)"
+	@echo "  e2e-kb-uat    KB UAT pack, automatable rows (Playwright kb-uat, REAL MODEL)"
 	@echo "  contracts-gen   Regenerate TS/Python/Rust clients from contracts/"
 	@echo "  contracts-check Regenerate, then fail if contracts/generated drifted"
 
@@ -103,9 +104,9 @@ test-services:
 # the known kindnet 504 stall (TD-0575) instead of reporting it as a product
 # failure, logs each lane under tmp/e2e-local/<ts>/ and prints one summary
 # table. Exits non-zero if any lane fails.
-#   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · kb_admin · intent_chat
+#   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · kb_admin · kb_uat · intent_chat
 #                    · mcp_admin · mcp_onboarding
-#   e2e-local-quick  the same minus `teach` + `kb` + `kb_admin` + `intent_chat` (the long real-model lanes)
+#   e2e-local-quick  the same minus `teach` + `kb` + `kb_admin` + `kb_uat` + `intent_chat` (the long real-model lanes)
 # Pick lanes by hand: bash scripts/e2e-local.sh --only golden2,parity | --list
 e2e-local:
 	bash scripts/e2e-local.sh
@@ -130,6 +131,12 @@ e2e-sso:
 # Needs realm users hr.operator / hr.lead / hr.approver (infra/keycloak/seed-local-users.py).
 e2e-kb-admin:
 	bash scripts/e2e-local.sh --only kb_admin
+
+# KB UAT pack, automatable rows (spec kb-faq-admin-restore T-13; docs/guides/kb-uat-pack.html):
+# menu position, upload, a document's FAQs, 3-step chain by the 3 HR roles, unpublish, QMS link,
+# OCR review. Same realm users as e2e-kb-admin.
+e2e-kb-uat:
+	bash scripts/e2e-local.sh --only kb_uat
 
 # Spec mcp-enablement: the R-12 admin screen (Playwright) and T-8 "Onboarding nhân sự mới"
 # taught by chat, run on the MCP mocks through the gateway, graded against a golden.

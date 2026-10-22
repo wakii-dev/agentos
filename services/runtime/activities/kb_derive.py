@@ -23,14 +23,6 @@ import asyncio
 import logging
 from typing import Any
 
-# Imported at module level ON PURPOSE (kb-faq-admin-restore R-7): the activities
-# package loads this module at worker start, so the derive series
-# (``agentos_kb_derive_max_tokens_hit_total``) is registered on the worker /metrics
-# from boot and scrapes as 0, not only after the first derivation. Import-light
-# (``prometheus_client`` only). The count itself is recorded where the call's usage
-# is visible — ``knowledge.faq_gen._llm_section`` via ``record_derive_max_tokens_hit``.
-from services.runtime.knowledge import metrics_extra as _kb_metrics  # noqa: F401
-
 from . import register
 
 logger = logging.getLogger(__name__)

@@ -189,6 +189,11 @@ def _start_metrics_endpoint() -> None:
         from prometheus_client import start_http_server
 
         start_http_server(port)
+        # Register the KB derive series at boot so it scrapes as 0 before the first
+        # derivation (kb-faq-admin-restore R-7). Imported HERE, outside the Temporal
+        # workflow sandbox: a module-level import in an activity module is re-imported
+        # during workflow validation, where prometheus_client's urllib use is restricted.
+        from services.runtime.knowledge import metrics_extra  # noqa: F401
     except ImportError:
         logger.warning("prometheus_client is unavailable — worker metrics not exposed")
     except OSError as exc:

@@ -25,7 +25,8 @@ import logging
 import re
 from typing import Any, Sequence
 
-from . import faq_approval, fact_store, faq_derived, faq_gate as gate, faq_revise, faq_store
+from . import (faq_approval, fact_store, faq_derived, faq_gate as gate, faq_regen,
+               faq_revise, faq_store)
 from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
@@ -299,8 +300,8 @@ def _gate_one_faq(
     existing = faq_store.find_existing(conn, tenant_id, question=proposal.question,
                                        section_id=int(section["id"]),
                                        document_id=int(doc["id"]))
-    # A manual edit is authoritative: regeneration must not touch it (R-28).
-    if existing is not None and existing["origin"] == "manual":
+    # A manual edit, or a live row a human released/decided, is authoritative (R-28, R-6).
+    if existing is not None and faq_regen.is_protected(conn, tenant_id, existing):
         report.duplicate_faq_ids.append(int(existing["id"]))
         faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
                            decision=gate.DECISION_REJECTED,
