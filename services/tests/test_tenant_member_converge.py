@@ -104,3 +104,31 @@ def test_full_migration_converges_and_is_idempotent(pg_store, pg_conn):
     with psycopg.connect(pg_store.dsn) as conn:
         migrations.apply(conn)
     assert {k: _history(pg_conn, k) for k in BASELINE} == hist
+
+
+def test_kb_converge_never_removes_a_role_from_a_seeded_row(pg_conn):
+    """TD-1211: the R-20 KB converge used to SET roles to exactly the code default, so
+    an older pod image (older default) stripped ``tenant.member`` from ``kb.read`` on
+    v3 CI. Both converges are additive now: a role the target does not name stays."""
+    from services.runtime.migrations._kb_rbac_converge import _converge_kb_permissions
+
+    from services.api.auth import VALID_ROLES
+    from services.runtime.migrations._kb_rbac_converge import _hr_target_roles
+
+    # a kb.* key whose code default does NOT grant some valid role
+    key, extra = next((k, r) for k in sorted(PERMISSIONS) if k.startswith("kb.")
+                      for r in sorted(VALID_ROLES) if r not in _hr_target_roles(k))
+    roles = sorted(_hr_target_roles(key)) + [extra]
+    _set_row(pg_conn, key, roles, "seed")
+    _converge_kb_permissions(pg_conn)
+    after = _row(pg_conn, key)["roles"]
+    assert set(roles) <= set(after), f"converge removed {set(roles) - set(after)}"
+
+
+def test_kb_converge_still_adds_missing_default_roles(pg_conn):
+    from services.runtime.migrations._kb_rbac_converge import _converge_kb_permissions
+
+    _set_row(pg_conn, "kb.read", _old_snapshot("kb.read"), "seed")
+    assert _converge_kb_permissions(pg_conn) >= 1
+    assert MEMBER in _row(pg_conn, "kb.read")["roles"]
+    assert _converge_kb_permissions(pg_conn) == 0  # idempotent

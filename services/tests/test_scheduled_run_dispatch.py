@@ -235,8 +235,8 @@ def _seed_schedule(store, wf_id: str, tz: str, default_inputs: dict) -> None:
         store._exec(
             c,
             "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, "
-            "enabled, default_inputs, temporal_schedule_id, created_by) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "enabled, default_inputs, temporal_schedule_id, created_by, tenant_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'frt')",
             (f"sched_{wf_id}", wf_id, "0 7 * * *", tz, True,
              json.dumps(default_inputs), f"agentos-sched_{wf_id}", "seed"),
         )

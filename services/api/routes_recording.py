@@ -189,11 +189,11 @@ async def recording_start(
                     """
                     -- No skill-type column in v3 (OQ-22 / ADR-0058 §6); the v2 value
                     -- 'fetch' is now derived from the worker's capability links.
-                    INSERT INTO workers (worker_id, display_name, config_json, status)
-                    VALUES (%s, %s, '{}', 'active')
+                    INSERT INTO workers (worker_id, display_name, config_json, status, tenant_id)
+                    VALUES (%s, %s, '{}', 'active', %s)
                     ON CONFLICT (worker_id) DO NOTHING
                 """,
-                    (skill_id, skill_id.replace("_", " ").title()),
+                    (skill_id, skill_id.replace("_", " ").title(), tid),  # TD-1207: tenant
                 )
             _ensure_skill_row(store, c, skill_id=skill_id, tenant_id=tid)
             c.connection.commit()

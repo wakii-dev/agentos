@@ -74,7 +74,7 @@ def _seed_worker(store, worker_id: str, skill_type: str = "transform") -> None:
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO workers (worker_id, display_name, status) VALUES (?, ?, ?) ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, display_name, status, tenant_id) VALUES (?, ?, ?, 'frt') ON CONFLICT (worker_id) DO NOTHING",
             (worker_id, worker_id, "active"),
         )
 

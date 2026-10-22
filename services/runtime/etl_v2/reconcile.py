@@ -32,6 +32,7 @@ import hashlib
 from dataclasses import dataclass, field
 
 from services.runtime.etl_v2 import schema as sch
+from services.runtime.etl_v2 import workflow_scope
 from services.runtime.etl_v2.engine import preflight, quote, source_select_sql
 from services.runtime.etl_v2.idmap import IdMaps, resolve_rows
 from services.runtime.etl_v2.ref_resolve import live_rows
@@ -155,7 +156,7 @@ def expected_side(
 
     with src_conn.cursor(name=f"etl_recon_{spec.entity}") as cur:
         cur.itersize = 500
-        cur.execute(sql, {"cutoff": cutoff, "watermark": None})
+        cur.execute(sql, {"cutoff": cutoff, "watermark": None, **workflow_scope.params_for(spec)})
         names = [d.name for d in cur.description or []]
         while True:
             chunk = cur.fetchmany(500)

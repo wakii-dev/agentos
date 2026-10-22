@@ -49,8 +49,8 @@ def _seed_run(store, *, run_id, tenant, workflow="wf.a", started, finished=None,
 def _seed_step(store, *, run_id, step_id, step_type, status):
     with store._conn() as c:
         store._exec(c,
-            "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at) "
-            "VALUES (?,?,?,?,?)", (run_id, step_id, step_type, status, _iso(_BASE)))
+            "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at, tenant_id) "
+            "VALUES (?,?,?,?,?, 'frt')", (run_id, step_id, step_type, status, _iso(_BASE)))
 
 
 def _seed_approval(store, *, run_id, step_id, status, created, decided=None):
@@ -67,7 +67,7 @@ def _seed_invocation(store, *, run_id, task_id, invocation_id):
     with store._conn() as c:
         # worker_invocations.worker_id → workers(worker_id) FK is enforced on a fresh PG DB.
         store._exec(c,
-            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING", ("worker.x",))
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING", ("worker.x",))
         store._exec(c,
             "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, task_id, "
             "status, started_at) VALUES (?,?,?,?,?,?)",

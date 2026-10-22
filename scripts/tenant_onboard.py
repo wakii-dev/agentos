@@ -61,10 +61,10 @@ def onboard_tenant(
                         )
                     # Audit event
                     cur.execute(
-                        "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at) "
-                        "VALUES (%s, %s, %s, %s, %s)",
+                        "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at, "
+                        "tenant_id) VALUES (%s, %s, %s, %s, %s, %s)",
                         (None, "system", "tenant.onboarded",
-                         json.dumps({"tenant_id": tenant_id, "domain": domain}), now),
+                         json.dumps({"tenant_id": tenant_id, "domain": domain}), now, tenant_id),
                     )
                 conn.commit()
             actions.append(f"Inserted {len(config_rows)} config rows")

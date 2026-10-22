@@ -37,6 +37,8 @@ from services.runtime.etl_v2 import (
     report,
     retire,
     tenant_gate,
+    tenant_home,
+    workflow_scope,
 )
 from services.runtime.etl_v2.errors import EtlError
 from services.runtime.etl_v2.ownership import IdCollisionError
@@ -78,7 +80,7 @@ def _src_key(spec, raw_row, primary_key: tuple[str, ...]) -> str:
     return "\x1f".join(canonical_value(raw_row.get(c)) for c in columns)
 
 
-def run(
+def _run(
     *,
     groups: tuple[str, ...] = GROUPS,
     dry_run: bool = False,
@@ -119,6 +121,8 @@ def run(
         covered = coverage.check_source_coverage(src_conn, specs)
         idmap.check_plan(specs, dst_conn)
         gate = tenant_gate.check(src_conn, dst_conn, specs, chain_exists=chain_exists)
+        workflow_scope.activate(src_conn, dst_conn, specs)  # TD-1206: one converter decides
+        homes = tenant_home.summarize(src_conn, specs)  # TD-1202: ambiguous rows named
         if not dry_run:
             bookkeeping.ensure_tables(dst_conn)
             dst_conn.commit()
@@ -179,7 +183,9 @@ def run(
             started_at=started, finished_at=sch.utc_now(), groups=groups,
             window_days=days, cutoff=cutoff, dry_run=dry_run, incremental=incremental,
             role=role, results=results, reconciliations=reconciliations,
-            objects=artifacts, coverage=covered, tenant_gate=gate,
+            objects=artifacts, coverage=covered, tenant_gate=gate, tenant_homes=homes,
+            workflow_scope=(workflow_scope.current().as_dict()
+                            if workflow_scope.needed(specs) else None),
             retire_missing=retire_missing, aborted=aborted,
             collisions=id_maps.collected or (),
         )
@@ -269,6 +275,14 @@ def _certify(dst_conn, spec, result, recon, *, now) -> None:
         status="ok" if recon.ok else "mismatch",
     )
     dst_conn.commit()
+
+
+def run(*, groups: tuple[str, ...] = GROUPS, **kwargs) -> JobOutcome:
+    """One ETL pass (see :func:`_run`). Binds the v2 workflow scope (TD-1206) for the
+    pass when a selected entity reads it, so the writer, the reconciliation and the
+    report all see the SAME converted population."""
+    with workflow_scope.isolated():
+        return _run(groups=groups, **kwargs)
 
 
 __all__ = ["EtlFailure", "JobOutcome", "run"]

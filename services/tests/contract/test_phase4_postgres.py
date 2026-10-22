@@ -130,7 +130,7 @@ class TestACR1SchemaBootstrap:
     def test_check_constraint(self, conn):
         with pytest.raises(psycopg.errors.CheckViolation):
             conn.execute(
-                "INSERT INTO workers (worker_id, status) VALUES (%s, %s)",
+                "INSERT INTO workers (worker_id, status, tenant_id) VALUES (%s, %s, 'frt')",
                 ("_chk_test", "invalid_status"),
             )
         conn.rollback()
@@ -160,7 +160,7 @@ class TestACR2WorkerPersistence:
         aid = f"test_{uuid.uuid4().hex[:8]}"
         # Insert
         conn.execute(
-            "INSERT INTO workers (worker_id, display_name, status) VALUES (%s, %s, %s)",
+            "INSERT INTO workers (worker_id, display_name, status, tenant_id) VALUES (%s, %s, %s, 'frt')",
             (aid, f"An Test{uuid.uuid4().hex[:4].title()}", "active"),
         )
         conn.commit()
@@ -201,13 +201,13 @@ class TestACR3DisplayNameUniqueness:
     def test_duplicate_display_name_fails(self, conn):
         name = f"An Unique{uuid.uuid4().hex[:4].title()}"
         conn.execute(
-            "INSERT INTO workers (worker_id, display_name) VALUES (%s, %s)",
+            "INSERT INTO workers (worker_id, display_name, tenant_id) VALUES (%s, %s, 'frt')",
             (f"a1_{uuid.uuid4().hex[:6]}", name),
         )
         conn.commit()
         with pytest.raises(psycopg.errors.UniqueViolation):
             conn.execute(
-                "INSERT INTO workers (worker_id, display_name) VALUES (%s, %s)",
+                "INSERT INTO workers (worker_id, display_name, tenant_id) VALUES (%s, %s, 'frt')",
                 (f"a2_{uuid.uuid4().hex[:6]}", name.lower()),
             )
         conn.rollback()
@@ -215,7 +215,7 @@ class TestACR3DisplayNameUniqueness:
     def test_empty_display_name_allowed_multiple(self, conn):
         for i in range(3):
             conn.execute(
-                "INSERT INTO workers (worker_id, display_name) VALUES (%s, %s)",
+                "INSERT INTO workers (worker_id, display_name, tenant_id) VALUES (%s, %s, 'frt')",
                 (f"empty_{uuid.uuid4().hex[:6]}", ""),
             )
         conn.commit()  # Should not raise
@@ -232,7 +232,7 @@ class TestACR4ContributionsOrdering:
         aid = f"acr4_{uuid.uuid4().hex[:6]}"
         run_id = f"run_{uuid.uuid4().hex[:8]}"
         conn.execute(
-            "INSERT INTO workers (worker_id) VALUES (%s)", (aid,)
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt')", (aid,)
         )
         conn.commit()
 
@@ -425,8 +425,8 @@ class TestACR8FKIntegrity:
         conn.commit()
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
             conn.execute(
-                "INSERT INTO worker_capabilities (worker_id, capability, priority) "
-                "VALUES (%s, %s, %s)",
+                "INSERT INTO worker_capabilities (worker_id, capability, priority, tenant_id) "
+                "VALUES (%s, %s, %s, 'frt')",
                 ("nonexistent_worker", "test_cap", 0),
             )
         conn.rollback()
@@ -435,15 +435,15 @@ class TestACR8FKIntegrity:
         """Deleting a worker that has capabilities is blocked by FK."""
         aid = f"fk_{uuid.uuid4().hex[:6]}"
         conn.execute(
-            "INSERT INTO workers (worker_id) VALUES (%s)", (aid,)
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt')", (aid,)
         )
         conn.execute(
             "INSERT INTO capabilities (name) VALUES (%s) ON CONFLICT DO NOTHING",
             ("cap_fk_test",),
         )
         conn.execute(
-            "INSERT INTO worker_capabilities (worker_id, capability, priority) "
-            "VALUES (%s, %s, %s)",
+            "INSERT INTO worker_capabilities (worker_id, capability, priority, tenant_id) "
+            "VALUES (%s, %s, %s, 'frt')",
             (aid, "cap_fk_test", 0),
         )
         conn.commit()

@@ -25,7 +25,7 @@ def _seed_run_and_worker(store, *, run_id="run_001", worker_id="test_worker"):
                        "ON CONFLICT (run_id) DO NOTHING",
                     (run_id, "wf_ma0", "1.0.0", "running", store._now(),
                      store._json({}), "/tmp/test"))
-        store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
 
 
 def _seed_invocation(store, inv_id, *, run_id="run_001", worker_id="test_worker",
@@ -503,8 +503,8 @@ def test_risky_missing_policy_decision(pg_store):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
-            "VALUES (?, 'worker.pre_action', '{}', ?)",
+            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at, tenant_id) "
+            "VALUES (?, 'worker.pre_action', '{}', ?, 'frt')",
             (ctx.run_id, store._now()),
         )
 
@@ -539,8 +539,8 @@ def test_risky_missing_idempotency_key(pg_store):
         )
         store._exec(
             c,
-            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
-            "VALUES (?, 'worker.pre_action', '{}', ?)",
+            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at, tenant_id) "
+            "VALUES (?, 'worker.pre_action', '{}', ?, 'frt')",
             (ctx.run_id, store._now()),
         )
 

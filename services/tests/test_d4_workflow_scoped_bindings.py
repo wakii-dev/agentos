@@ -69,7 +69,7 @@ def _seed_binding(
 def _seed_worker(store, worker_id: str, tenant: str = _TENANT) -> None:
     """Roster row + v3 skill row: one id, two FK parents (workers, skills)."""
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id, status) VALUES (?, ?) "
+        store._exec(c, "INSERT INTO workers (worker_id, status, tenant_id) VALUES (?, ?, 'frt') "
                        "ON CONFLICT (worker_id) DO NOTHING", (worker_id, "active"))
         store._exec(c, "INSERT INTO skills (id, tenant_id, skill_type, name) VALUES "
                        "(?, ?, 'fetch', ?) ON CONFLICT (id) DO NOTHING",

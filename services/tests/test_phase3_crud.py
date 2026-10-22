@@ -168,8 +168,8 @@ class TestWorkflowsCRUD:
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, enabled, schedule_mode) "
-                "VALUES (%s, %s, %s, TRUE, 'auto')",
+                "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, enabled, schedule_mode, tenant_id) "
+                "VALUES (%s, %s, %s, TRUE, 'auto', 'frt')",
                 (f"sch_{a}", a, "0 17 * * *"),
             )
         items = {w["id"]: w for w in client.get("/workflows").json()["items"]}
@@ -312,8 +312,8 @@ class TestWorkflowListFilters:
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, enabled, schedule_mode) "
-                "VALUES (%s, %s, %s, TRUE, 'auto')",
+                "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, enabled, schedule_mode, tenant_id) "
+                "VALUES (%s, %s, %s, TRUE, 'auto', 'frt')",
                 (f"sch_{a}", a, "0 17 * * *"),
             )
         sc = client.get(f"/workflows?domains={tag}t&trigger=scheduled").json()

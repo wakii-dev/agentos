@@ -63,6 +63,7 @@ def seed_workflows(conn) -> int:
 
 def seed_workers(conn) -> int:
     """Update workers with config_json. Returns count."""
+    from services.runtime.tenant_stamp import HO_TENANT
     from services.runtime.workers.bootstrap_finance import _FINANCE_WORKERS, _HUMAN_WORKER
 
     count = 0
@@ -82,14 +83,15 @@ def seed_workers(conn) -> int:
                 # No skill-type column in v3 — same writer shape as
                 # ``migrations_run._WORKER_UPSERT_PG``; the skill type is derived
                 # from the capability links seeded below.
+                # Bootstrap roster → head office on INSERT (TD-1207: never tenant '').
                 "INSERT INTO workers (worker_id, display_name, owner_role, version, "
-                "status, risk_level) "
-                "VALUES (%s, %s, %s, '1.0.0', 'active', %s) "
+                "status, risk_level, tenant_id) "
+                "VALUES (%s, %s, %s, '1.0.0', 'active', %s, %s) "
                 "ON CONFLICT (worker_id) DO UPDATE SET "
                 "display_name=EXCLUDED.display_name, "
                 "owner_role=EXCLUDED.owner_role, risk_level=EXCLUDED.risk_level, "
                 "updated_at=NOW()",
-                (worker_id, display_name, owner_role, risk_level),
+                (worker_id, display_name, owner_role, risk_level, HO_TENANT),
             )
         count += 1
     conn.commit()

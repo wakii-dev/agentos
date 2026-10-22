@@ -91,7 +91,7 @@ class TestInboxTenantIsolation:
         # Seed a worker so a *same-tenant* claim/complete would otherwise succeed.
         store = app_mod._store
         with store._conn() as c:
-            store._exec(c, "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING", ("worker_b",))
+            store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING", ("worker_b",))
 
         # Every mutation 404s cross-tenant BEFORE any write lands.
         assert b.patch(f"/inbox/tasks/{a_id}", json={"priority": 9}).status_code == 404

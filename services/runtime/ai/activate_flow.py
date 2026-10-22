@@ -11,6 +11,7 @@ import logging
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+from ..tenant_stamp import inherited_tenant_params, inherited_tenant_sql
 from .schedule_parser import parse_schedule
 
 logger = logging.getLogger("agentos.ai.activate_flow")
@@ -499,11 +500,10 @@ def activate_workflow(
                 session_id or None,
             ),
         )
-        store._exec(
-            conn,
-            "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, published_by, published_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (ver_id, workflow_id, "1.0.0", store._json(definition), supervisor, ts),
+        store._exec(conn,  # TD-1207: version + schedule inherit the workflow's tenant (never '')
+            "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, published_by, published_at, "
+            f"tenant_id) VALUES (?, ?, ?, ?, ?, ?, {inherited_tenant_sql('workflows', 'id')})",
+            (ver_id, workflow_id, "1.0.0", store._json(definition), supervisor, ts, *inherited_tenant_params(tenant_id, workflow_id)),
         )
         # enabled is a real Python bool (True only for auto) — never bind an int
         # into the BOOLEAN column (psycopg has no implicit int→bool cast).
@@ -512,8 +512,8 @@ def activate_workflow(
         store._exec(
             conn,
             "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, enabled, "
-            "schedule_mode, default_inputs, created_by, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "schedule_mode, default_inputs, created_by, created_at, tenant_id) "
+            f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {inherited_tenant_sql('workflows', 'id')})",
             (
                 sched_id,
                 workflow_id,
@@ -523,7 +523,7 @@ def activate_workflow(
                 schedule_mode,
                 store._json({"department_scope": department_scope, "notify_on": notify_on}),
                 supervisor,
-                ts,
+                ts, *inherited_tenant_params(tenant_id, workflow_id),
             ),
         )
 

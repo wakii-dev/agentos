@@ -40,7 +40,7 @@ def _seed_workflow(store, wf_id: str, definition: dict, *, tenant_id: str) -> No
 
 def _seed_invocation(store, run_id, *, worker_id, task_id, status, display_name=""):
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
         store._exec(
             c,
             "INSERT INTO worker_invocations "

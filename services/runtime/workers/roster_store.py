@@ -21,10 +21,12 @@ row when the roster is written concurrently. ``PageMeta`` (``next_cursor`` +
 
 Tenant isolation: every read is scoped by ``tenant_id`` IN the caller's allowed
 set — the caller's own tenant plus, for a Head-Office reader, the tenants the
-explicit cross-tenant policy grants (``ho_access``, T-23). A worker row with the
-untagged ``tenant_id = ''`` (the carried v2 rows, before the ETL stamps them) is
-visible to any authenticated reader of any tenant, which is the established repo
-convention for untagged rows — it is NOT a cross-tenant leak of real data.
+explicit cross-tenant policy grants (``ho_access``, T-23). NOTHING else: there is no
+"untagged" tenant. A blank ``tenant_id`` used to be read as "visible to every tenant"
+— a fail-OPEN hole (TD-1207). Writers now always stamp a tenant (``tenant_stamp``;
+platform-owned rows belong to the head office) and the column carries
+``CHECK (tenant_id <> '')`` (migration ``tenant_id_not_blank``), so a row is visible
+only inside its own tenant's scope.
 """
 from __future__ import annotations
 
@@ -160,7 +162,7 @@ def _scope_sql(tenants: Sequence[str], viewer_sub: str, is_admin: bool
     """
     placeholders = ",".join(["%s"] * len(tenants))
     params: list[Any] = [*tenants]
-    sql = f"(w.tenant_id IN ({placeholders}) OR w.tenant_id = '')"
+    sql = f"w.tenant_id IN ({placeholders})"
     if is_admin:
         return sql, params
     sql += " AND (w.visibility IN ('department','tenant','ho')"
@@ -290,7 +292,16 @@ def create_worker(store: Any, *, tenant_id: str, owner_sub: str, display_name: s
                   job_role_id: str | None = None, org_unit_id: str | None = None,
                   visibility: str = "personal", workplace: str = "cluster",
                   manager_sub: str | None = None) -> str:
-    """Insert a worker, returning its id. Raises on validation / duplicate name."""
+    """Insert a worker, returning its id. Raises on validation / duplicate name.
+
+    ``tenant_id`` is the caller's tenant and is REQUIRED — a blank one raises
+    :class:`RosterValidationError` instead of minting an untagged row (TD-1207)."""
+    from ..tenant_stamp import TenantRequiredError, require_tenant
+
+    try:
+        tenant_id = require_tenant(tenant_id, what="create_worker")
+    except TenantRequiredError as exc:
+        raise RosterValidationError(str(exc)) from exc
     name = _check_display_name(display_name)
     _check_enum(visibility, VISIBILITIES, "visibility")
     _check_enum(workplace, WORKPLACES, "workplace")

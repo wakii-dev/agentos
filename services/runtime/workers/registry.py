@@ -21,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from services.runtime.tenant_stamp import HO_TENANT, inherited_tenant_params, inherited_tenant_sql
 from services.runtime.workers.db import as_dict
 
 logger = logging.getLogger(__name__)
@@ -261,10 +262,12 @@ class WorkerRegistry:
                     # SDD 2.3): a worker's skill types come from its job role, and the
                     # per-worker value is re-derived from the capability list on load
                     # (``Worker._derive_skill_type``). Same column list as the canonical
-                    # writer ``migrations_run._WORKER_UPSERT_PG``.
+                    # writer ``migrations_run._WORKER_UPSERT_PG`` — incl. the head-office
+                    # tenant on INSERT only (TD-1207; a re-homed worker keeps its home).
                     "INSERT INTO workers "
-                    "(worker_id, display_name, owner_role, version, status, risk_level) "
-                    "VALUES (?, ?, ?, ?, ?, ?) "
+                    "(worker_id, display_name, owner_role, version, status, risk_level, "
+                    " tenant_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT (worker_id) DO UPDATE SET "
                     "display_name=?, owner_role=?, version=?, status=?, risk_level=?",
                     (
@@ -274,6 +277,7 @@ class WorkerRegistry:
                         spec.version,
                         spec.status,
                         spec.risk_level,
+                        HO_TENANT,
                         spec.display_name,
                         spec.owner_role,
                         spec.version,
@@ -297,9 +301,11 @@ class WorkerRegistry:
                     )
                     self._store._exec(
                         c,
-                        "INSERT INTO worker_capabilities (worker_id, capability, priority) "
-                        "VALUES (?, ?, ?)",
-                        (spec.worker_id, cap.name, i),
+                        "INSERT INTO worker_capabilities "
+                        "(worker_id, capability, priority, tenant_id) VALUES (?, ?, ?, "
+                        + inherited_tenant_sql("workers", "worker_id") + ")",
+                        (spec.worker_id, cap.name, i,
+                         *inherited_tenant_params(None, spec.worker_id)),
                     )
 
     def load_from_db(self) -> None:
