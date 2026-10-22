@@ -4,14 +4,20 @@
 
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt as _, OsStringExt as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, HANDLE,
+    CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, HANDLE, LocalFree,
+};
+use windows_sys::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1, SE_FILE_OBJECT,
+    SetNamedSecurityInfoW,
 };
 use windows_sys::Win32::Security::{
-    GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
+    ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetSecurityDescriptorOwner,
+    GetTokenInformation, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, PSID, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
 };
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Registry::{
@@ -237,6 +243,89 @@ impl Registry for WinRegistry {
         let (root, key) = self.locate(hive, key);
         delete_tree(root, &key)
     }
+
+    /// The real machine scope is locked down; a test root stands in for
+    /// both hives in HKCU and its "ProgramData" is a temp dir, left alone.
+    fn secure_machine_dir(&self, dir: &Path) -> Result<(), InstallError> {
+        match self.test_root {
+            Some(_) => Ok(()),
+            None => secure_machine_dir(dir),
+        }
+    }
+}
+
+/// `%ProgramData%\RAI Cowork[\native-messaging]` (R-10): owned by
+/// Administrators, a protected DACL — SYSTEM and Administrators full control,
+/// Users read — so nothing ProgramData grants Users (create files/folders in
+/// every subfolder) is inherited. The browser launches whatever the HKLM
+/// manifest names, for every user of the machine; a manifest a standard user
+/// could replace would run that user's program in everyone else's session.
+const MACHINE_DIR_SDDL: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
+
+/// Creates `dir` if needed and applies [`MACHINE_DIR_SDDL`], taking the owner
+/// back from whoever created it first. Needs an elevated process. A reparse
+/// point (junction/symlink) is refused: re-securing its target would rewrite
+/// the permissions of some other folder.
+pub fn secure_machine_dir(dir: &Path) -> Result<(), InstallError> {
+    let failed = |code: u32| InstallError::MachineDir {
+        path: dir.to_path_buf(),
+        code,
+    };
+    std::fs::create_dir_all(dir).map_err(|source| InstallError::Io {
+        op: "mkdir",
+        path: dir.to_path_buf(),
+        source,
+    })?;
+    let meta = std::fs::symlink_metadata(dir).map_err(|source| InstallError::Io {
+        op: "stat",
+        path: dir.to_path_buf(),
+        source,
+    })?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(InstallError::MachineDirNotADirectory(dir.to_path_buf()));
+    }
+    let sddl: Vec<u16> = MACHINE_DIR_SDDL.encode_utf16().chain(Some(0)).collect();
+    let wdir: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+    // SAFETY: `sddl` / `wdir` are NUL-terminated and outlive the calls; the
+    // owner SID and DACL point INTO `descriptor`, which is freed with
+    // LocalFree only after SetNamedSecurityInfoW has copied them.
+    unsafe {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            null_mut(),
+        ) == 0
+        {
+            return Err(failed(windows_sys::Win32::Foundation::GetLastError()));
+        }
+        let (mut owner, mut dacl): (PSID, *mut ACL) = (null_mut(), null_mut());
+        let (mut defaulted, mut present) = (0, 0);
+        let parts_ok = GetSecurityDescriptorOwner(descriptor, &mut owner, &mut defaulted) != 0
+            && GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl, &mut defaulted) != 0
+            && present != 0;
+        let code = if parts_ok {
+            SetNamedSecurityInfoW(
+                wdir.as_ptr(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION
+                    | DACL_SECURITY_INFORMATION
+                    | PROTECTED_DACL_SECURITY_INFORMATION,
+                owner,
+                null_mut(),
+                dacl,
+                null(),
+            )
+        } else {
+            windows_sys::Win32::Foundation::GetLastError()
+        };
+        LocalFree(descriptor);
+        if code != ERROR_SUCCESS {
+            return Err(failed(code));
+        }
+    }
+    Ok(())
 }
 
 fn known_folder(id: &GUID, name: &'static str) -> Result<PathBuf, InstallError> {
@@ -292,4 +381,129 @@ pub fn is_elevated() -> bool {
     // SAFETY: closes the token opened above.
     unsafe { CloseHandle(token) };
     ok != 0 && elevation.TokenIsElevated != 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSidToStringSidW, GetNamedSecurityInfoW,
+    };
+    use windows_sys::Win32::Security::{
+        ACCESS_ALLOWED_ACE, ACL_SIZE_INFORMATION, AclSizeInformation, GetAce, GetAclInformation,
+        GetSecurityDescriptorControl, INHERITED_ACE, SE_DACL_PROTECTED,
+    };
+
+    unsafe fn sid_text(sid: PSID) -> String {
+        let mut text: *mut u16 = null_mut();
+        // SAFETY: test-only; `sid` is a valid SID inside a live descriptor.
+        unsafe {
+            assert_ne!(ConvertSidToStringSidW(sid, &mut text), 0);
+            let len = (0..).take_while(|&i| *text.add(i) != 0).count();
+            let out = String::from_utf16(std::slice::from_raw_parts(text, len)).unwrap();
+            LocalFree(text.cast());
+            out
+        }
+    }
+
+    /// (owner SID, DACL protected?, [(ACE SID, inherited?)]) of `dir`.
+    fn security_of(dir: &Path) -> (String, bool, Vec<(String, bool)>) {
+        let wdir: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+        // SAFETY: test-only reads of the descriptor GetNamedSecurityInfoW
+        // returns, freed with LocalFree.
+        unsafe {
+            let (mut owner, mut dacl): (PSID, *mut ACL) = (null_mut(), null_mut());
+            let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+            let status = GetNamedSecurityInfoW(
+                wdir.as_ptr(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                &mut owner,
+                null_mut(),
+                &mut dacl,
+                null_mut(),
+                &mut descriptor,
+            );
+            assert_eq!(status, 0, "GetNamedSecurityInfoW");
+            let (mut control, mut revision) = (0u16, 0u32);
+            assert_ne!(
+                GetSecurityDescriptorControl(descriptor, &mut control, &mut revision),
+                0
+            );
+            let mut info = ACL_SIZE_INFORMATION::default();
+            assert_ne!(
+                GetAclInformation(
+                    dacl,
+                    (&mut info as *mut ACL_SIZE_INFORMATION).cast(),
+                    std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+                    AclSizeInformation,
+                ),
+                0
+            );
+            let mut aces = Vec::new();
+            for index in 0..info.AceCount {
+                let mut ace: *mut std::ffi::c_void = null_mut();
+                assert_ne!(GetAce(dacl, index, &mut ace), 0);
+                let ace = &*(ace as *const ACCESS_ALLOWED_ACE);
+                let sid = (&ace.SidStart as *const u32).cast_mut().cast();
+                aces.push((
+                    sid_text(sid),
+                    ace.Header.AceFlags & INHERITED_ACE as u8 != 0,
+                ));
+            }
+            let out = (sid_text(owner), control & SE_DACL_PROTECTED != 0, aces);
+            LocalFree(descriptor);
+            out
+        }
+    }
+
+    #[test]
+    fn a_machine_dir_is_owned_by_administrators_and_closed_to_users() {
+        // RED when secure_machine_dir stops taking the owner back or stops
+        // replacing the inherited DACL: a folder a standard user created
+        // first (ProgramData lets Users create subfolders) would stay theirs.
+        let base = std::env::temp_dir().join(format!("cowork-machine-dir-{}", std::process::id()));
+        let dir = base.join("RAI Cowork").join("native-messaging");
+        let result = secure_machine_dir(&dir);
+        if !is_elevated() {
+            // Taking ownership for Administrators needs the elevated token.
+            assert!(
+                matches!(result, Err(InstallError::MachineDir { .. })),
+                "{result:?}"
+            );
+            let _ = std::fs::remove_dir_all(&base);
+            return;
+        }
+        result.expect("elevated: secured");
+        let (owner, protected, aces) = security_of(&dir);
+        assert_eq!(owner, "S-1-5-32-544", "owner = Administrators");
+        assert!(protected, "nothing inherited from the parent");
+        let mut sids: Vec<_> = aces.iter().map(|(sid, _)| sid.as_str()).collect();
+        sids.sort_unstable();
+        assert_eq!(sids, ["S-1-5-18", "S-1-5-32-544", "S-1-5-32-545"]);
+        assert!(aces.iter().all(|(_, inherited)| !inherited), "{aces:?}");
+        // Idempotent on an existing, already secured folder.
+        secure_machine_dir(&dir).expect("again");
+        std::fs::remove_dir_all(&base).expect("Administrators keep full control");
+    }
+
+    #[test]
+    fn a_junction_in_place_of_the_machine_dir_is_refused() {
+        // Re-securing a junction would rewrite the target folder's DACL.
+        let base = std::env::temp_dir().join(format!("cowork-machine-jn-{}", std::process::id()));
+        let target = base.join("elsewhere");
+        std::fs::create_dir_all(&target).unwrap();
+        let link = base.join("RAI Cowork");
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&target)
+            .output()
+            .expect("cmd");
+        assert!(made.status.success(), "mklink /J: {made:?}");
+        let err = secure_machine_dir(&link).unwrap_err();
+        assert_eq!(err.code(), "machine_dir_not_a_directory");
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

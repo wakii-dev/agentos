@@ -92,6 +92,9 @@ O = AgentOS local (NOT FOR PRODUCTION)
 basicConstraints = critical, CA:TRUE, pathlen:0
 keyUsage = critical, keyCertSign, cRLSign
 subjectKeyIdentifier = hash
+# A root in a test machine's CurrentUser\Root must not be able to vouch for any
+# real site: names under the RFC 6761 suffixes only (covers SAN_DNS).
+nameConstraints = critical, permitted;DNS:test, permitted;DNS:localhost
 EOF
   (umask 077; openssl genrsa -out "$ca_key" 3072 2>/dev/null)
   chmod 600 "$ca_key"

@@ -37,6 +37,12 @@ pub trait Registry {
     ) -> Result<(), InstallError>;
     /// Deletes the key with its values and subkeys; a missing key is `Ok`.
     fn delete_key(&self, hive: Hive, key: &str) -> Result<(), InstallError>;
+    /// Creates a per-machine manifest folder writable by administrators
+    /// only (R-10) — part of the machine scope this backend writes into.
+    /// Default: nothing to secure (no machine scope, or a test backend).
+    fn secure_machine_dir(&self, _dir: &Path) -> Result<(), InstallError> {
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,8 +136,27 @@ fn io(op: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> InstallEr
     move |source| InstallError::Io { op, path, source }
 }
 
+/// Writes one manifest. A machine-scope one (under `%ProgramData%`) goes into
+/// folders the backend has first locked to administrators (R-10): the HKLM key
+/// makes every user's browser launch what that manifest names.
+pub(super) fn write_manifest<R: Registry>(
+    registry: &R,
+    roots: &Roots,
+    path: &Path,
+    contents: &str,
+) -> Result<(), InstallError> {
+    if let Roots::Windows { program_data, .. } = roots
+        && path.starts_with(program_data)
+    {
+        let product = program_data.join(PRODUCT_DIR);
+        registry.secure_machine_dir(&product)?;
+        registry.secure_machine_dir(&product.join(super::MANIFEST_DIR))?;
+    }
+    write_file(path, contents)
+}
+
 /// Write-then-rename: a browser never reads a half-written manifest.
-pub(super) fn write_file(path: &Path, contents: &str) -> Result<(), InstallError> {
+fn write_file(path: &Path, contents: &str) -> Result<(), InstallError> {
     let dir = path.parent().ok_or_else(|| InstallError::Io {
         op: "write",
         path: path.to_path_buf(),
@@ -139,7 +164,17 @@ pub(super) fn write_file(path: &Path, contents: &str) -> Result<(), InstallError
     })?;
     std::fs::create_dir_all(dir).map_err(io("mkdir", dir))?;
     let staged = path.with_extension("json.tmp");
-    std::fs::write(&staged, contents.as_bytes()).map_err(io("write", &staged))?;
+    // Never write THROUGH a staged name someone left behind: a planted file
+    // keeps its owner (and a planted link its target) across the rename, so
+    // the manifest would end up theirs. Remove it, then create a new file.
+    remove_file(&staged)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&staged)
+        .map_err(io("write", &staged))?;
+    std::io::Write::write_all(&mut file, contents.as_bytes()).map_err(io("write", &staged))?;
+    drop(file);
     std::fs::rename(&staged, path).map_err(io("rename", path))
 }
 
@@ -148,6 +183,15 @@ pub(super) fn remove_file(path: &Path) -> Result<(), InstallError> {
         Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(io("remove", path)(err)),
         _ => Ok(()),
     }
+}
+
+/// Every manifest path registration may ever have written in `dir`.
+pub(super) fn windows_manifests(dir: &Path) -> Vec<PathBuf> {
+    let mut paths = vec![dir.join(format!("{NATIVE_HOST_NAME}.json"))];
+    for browser in super::BROWSERS {
+        paths.push(dir.join(format!("{NATIVE_HOST_NAME}.{}.json", browser.as_str())));
+    }
+    paths
 }
 
 /// Best effort: a folder that still holds something else stays.

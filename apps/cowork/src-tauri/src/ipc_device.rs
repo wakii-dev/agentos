@@ -565,7 +565,9 @@ pub async fn record_start(
     // `cowork-recording-reliability` R-1/R-4).
     crate::recording::ensure_extension_connected(
         || bridge.is_connected(),
-        || crate::recording::launch_browser(bridge.connected_browser()),
+        // Not connected here, so the browser to open is the one whose
+        // extension connected last (R-12), else the channel's order.
+        || crate::recording::launch_browser(bridge.last_browser()),
         crate::recording::EXTENSION_WAIT,
         crate::recording::EXTENSION_POLL,
     )

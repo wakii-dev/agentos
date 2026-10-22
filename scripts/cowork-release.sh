@@ -481,7 +481,7 @@ build_app() {
   # The channel's public key goes in through --config (tauri.conf.json carries
   # none): the CLI then refuses a signing key that does not match the channel.
   local overlay rc=0
-  overlay="$(mktemp -t cowork-channel)"
+  overlay="$(mktemp "${TMPDIR:-/tmp}/cowork-channel.XXXXXX")"
   python3 -c 'import json,sys; json.dump({"plugins":{"updater":{"pubkey":sys.argv[1]}}}, open(sys.argv[2],"w"))' \
     "$CHANNEL_PUBKEY" "$overlay"
   (cd "$APP_DIR" && COWORK_RELEASE_CHANNEL="$CHANNEL" npx tauri build --config "$overlay") || rc=$?
@@ -628,7 +628,7 @@ stage_feed() {
 
 publish() {
   local version="$1"
-  local manifest; manifest="$(mktemp -t cowork-latest)"
+  local manifest; manifest="$(mktemp "${TMPDIR:-/tmp}/cowork-latest.XXXXXX")"
   # shellcheck disable=SC2064  # expand now: $manifest must be captured at trap time
   trap "rm -f '$manifest'" EXIT
   build_manifest "$version" "$SIG_PATH" "$ARTIFACT_KEY" "$NOTES" "$manifest"
@@ -669,7 +669,7 @@ publish() {
 # The release is not done until the feed actually serves it through the ingress.
 verify_feed() {
   local want="$1" path="$2" tmp meta code ctype got
-  tmp="$(mktemp -t cowork-feed)"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/cowork-feed.XXXXXX")"
   # One request for both status and content-type: two requests could straddle a
   # concurrent change and "verify" a state that never existed.
   meta="$(curl -sk --resolve "$FEED_RESOLVE" -o "$tmp" -w '%{http_code} %{content_type}' "$FEED_BASE/$path")"

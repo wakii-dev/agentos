@@ -44,7 +44,10 @@ pub use store::{
     Hive, MemoryRegistry, Registry, allowed_origins, is_installed_copy, macos_dir, manifest_json,
     store_id_in, this_machine, update_url,
 };
-use store::{external_key, host_key, policy_key, remove_empty_dir, remove_file, write_file};
+use store::{
+    external_key, host_key, policy_key, remove_empty_dir, remove_file, windows_manifests,
+    write_manifest,
+};
 
 #[cfg(windows)]
 #[path = "native_install_windows.rs"]
@@ -97,6 +100,10 @@ pub enum InstallError {
     ExePath(PathBuf),
     #[error("known_folder_failed: {0}")]
     KnownFolder(&'static str),
+    #[error("machine_dir_security_failed: {} (win32 error {code})", path.display())]
+    MachineDir { path: PathBuf, code: u32 },
+    #[error("machine_dir_not_a_directory: {}", .0.display())]
+    MachineDirNotADirectory(PathBuf),
     #[error("unsupported_platform")]
     Unsupported,
 }
@@ -109,6 +116,8 @@ impl InstallError {
             Self::Io { .. } => "manifest_io_failed",
             Self::ExePath(_) => "exe_path_not_utf8",
             Self::KnownFolder(_) => "known_folder_failed",
+            Self::MachineDir { .. } => "machine_dir_security_failed",
+            Self::MachineDirNotADirectory(_) => "machine_dir_not_a_directory",
             Self::Unsupported => "unsupported_platform",
         }
     }
@@ -217,15 +226,6 @@ impl<R: Registry> Installer<R> {
         }
     }
 
-    /// Every manifest path this installer may ever have written in `dir`.
-    fn windows_manifests(dir: &Path) -> Vec<PathBuf> {
-        let mut paths = vec![dir.join(format!("{NATIVE_HOST_NAME}.json"))];
-        for browser in BROWSERS {
-            paths.push(dir.join(format!("{NATIVE_HOST_NAME}.{}.json", browser.as_str())));
-        }
-        paths
-    }
-
     /// What registration writes, reading the policy now.
     pub fn plan(&self) -> Result<Plan, InstallError> {
         let exe = self.exe_str()?;
@@ -297,7 +297,9 @@ impl<R: Registry> Installer<R> {
 
     fn apply(&self, action: &Action) -> Result<(), InstallError> {
         match action {
-            Action::File { path, contents } => write_file(path, contents),
+            Action::File { path, contents } => {
+                write_manifest(&self.registry, &self.roots, path, contents)
+            }
             Action::Value {
                 hive,
                 key,
@@ -399,11 +401,11 @@ impl<R: Registry> Installer<R> {
                         left_behind.push(format!(r"HKLM\{}", host_key(browser)));
                     }
                 }
-                for path in Self::windows_manifests(&user_dir) {
+                for path in windows_manifests(&user_dir) {
                     remove_file(&path)?;
                 }
                 remove_empty_dir(&user_dir);
-                for path in Self::windows_manifests(&machine_dir) {
+                for path in windows_manifests(&machine_dir) {
                     if self.elevated {
                         remove_file(&path)?;
                     } else if path.exists() {

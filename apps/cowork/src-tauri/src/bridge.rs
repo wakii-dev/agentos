@@ -54,7 +54,8 @@ pub struct ExtensionBridge {
     pending: Mutex<HashMap<String, oneshot::Sender<ExtensionFrame>>>,
     progress: Mutex<Option<ProgressSink>>,
     connection: Mutex<Option<ConnectionSink>>,
-    /// The browser the live connection's `bridge.hello` named (R-12).
+    /// The browser the latest connection's `bridge.hello` named (R-12). Kept
+    /// after that connection ends: it is the browser to reopen.
     browser: Mutex<Option<Browser>>,
     next_id: AtomicU64,
     /// Replies nobody was waiting for. Surfaced in the status card: a non-zero
@@ -98,6 +99,17 @@ impl ExtensionBridge {
         if !self.is_connected() {
             return None;
         }
+        self.last_browser()
+    }
+
+    /// The browser whose extension connected most recently, connected or not
+    /// (`None` before any connection, or when its bridge reported `unknown`).
+    ///
+    /// This is what "Bắt đầu ghi" reopens when the extension is NOT connected
+    /// (R-12): a person who records in Edge closes Edge, and the next recording
+    /// must open Edge again — not the channel's first browser, where the
+    /// extension may not even be installed.
+    pub fn last_browser(&self) -> Option<Browser> {
         *self.browser.lock().expect("bridge poisoned")
     }
 
@@ -163,7 +175,6 @@ impl ExtensionBridge {
                 return;
             }
             *outbound = None;
-            *self.browser.lock().expect("bridge poisoned") = None;
         }
         self.pending.lock().expect("bridge poisoned").clear();
         self.connection_changed(false);
@@ -645,8 +656,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_hello_names_the_browser_of_the_live_connection() {
-        // R-12. RED when serve_connection stops reading the hello, or when a
-        // detach leaves the old browser behind.
+        // R-12. RED when serve_connection stops reading the hello, or when
+        // connected_browser() still names a browser after its detach.
         let bridge = Arc::new(ExtensionBridge::new());
         assert_eq!(bridge.connected_browser(), None);
         let (app, mut ext) = tokio::io::duplex(1024);
@@ -662,6 +673,8 @@ mod tests {
         drop(ext);
         assert_eq!(serving.await.expect("task"), Ok(()));
         assert_eq!(bridge.connected_browser(), None, "gone with its connection");
+        // RED when a detach forgets the browser: "Bắt đầu ghi" must reopen Edge.
+        assert_eq!(bridge.last_browser(), Some(Browser::Edge));
     }
 
     #[tokio::test]

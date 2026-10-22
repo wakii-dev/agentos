@@ -219,6 +219,108 @@ fn policy_zero_moves_that_browser_to_hklm_and_not_hkcu() {
         .expect("machine scope already right ⇒ success");
 }
 
+/// A [`MemoryRegistry`] that also records which folders it was asked to lock
+/// down for the machine scope, and whether the manifest already existed then.
+#[derive(Default)]
+struct Securing {
+    inner: MemoryRegistry,
+    secured: std::sync::Mutex<Vec<(PathBuf, bool)>>,
+}
+
+impl Registry for Securing {
+    fn get_dword(&self, hive: Hive, key: &str, name: &str) -> Result<Option<u32>, InstallError> {
+        self.inner.get_dword(hive, key, name)
+    }
+    fn get_string(
+        &self,
+        hive: Hive,
+        key: &str,
+        name: Option<&str>,
+    ) -> Result<Option<String>, InstallError> {
+        self.inner.get_string(hive, key, name)
+    }
+    fn set_string(
+        &self,
+        hive: Hive,
+        key: &str,
+        name: Option<&str>,
+        value: &str,
+    ) -> Result<(), InstallError> {
+        self.inner.set_string(hive, key, name, value)
+    }
+    fn delete_key(&self, hive: Hive, key: &str) -> Result<(), InstallError> {
+        self.inner.delete_key(hive, key)
+    }
+    fn secure_machine_dir(&self, dir: &Path) -> Result<(), InstallError> {
+        let manifest_there = dir.join("vn.frt.raicowork.host.json").exists();
+        self.secured
+            .lock()
+            .unwrap()
+            .push((dir.to_path_buf(), manifest_there));
+        Ok(())
+    }
+}
+
+#[test]
+fn the_machine_manifest_folder_is_secured_before_the_manifest_is_written() {
+    // RED when `apply` writes the %ProgramData% manifest without asking the
+    // backend to lock the folder to administrators first (R-10): ProgramData
+    // lets every user create subfolders, so a folder a standard user made
+    // first would let them replace what the HKLM key points the browser at.
+    let dir = scratch("secure");
+    let registry = Securing::default();
+    registry
+        .inner
+        .set_dword(Hive::LocalMachine, CHROME_POLICY, POLICY, 0);
+    let installer = Installer {
+        registry,
+        roots: Roots::Windows {
+            local_app_data: dir.join("Local"),
+            program_data: dir.join("ProgramData"),
+        },
+        exe: PathBuf::from(r"C:\Users\a\AppData\Local\RAI Cowork\cowork.exe"),
+        elevated: true,
+        extension_ids: &UNPACKED_ONLY,
+    };
+    installer.register(true).expect("elevated registration");
+    let product = dir.join("ProgramData").join("RAI Cowork");
+    assert_eq!(
+        *installer.registry.secured.lock().unwrap(),
+        vec![
+            (product.clone(), false),
+            (product.join("native-messaging"), false)
+        ],
+        "both folders, before the write, and nothing for the per-user scope"
+    );
+}
+
+/// A staged name planted as a link must be replaced, not written through.
+#[cfg(unix)]
+#[test]
+fn a_planted_staged_file_is_replaced_not_written_through() {
+    // RED when write_file goes back to `fs::write(staged)`: the write follows
+    // the planted link into someone else's file and the manifest becomes
+    // that link after the rename.
+    let dir = scratch("staged");
+    let installer = windows(&dir, MemoryRegistry::default(), false, &UNPACKED_ONLY);
+    let folder = dir
+        .join("Local")
+        .join("RAI Cowork")
+        .join("native-messaging");
+    std::fs::create_dir_all(&folder).unwrap();
+    let victim = dir.join("victim.txt");
+    std::fs::write(&victim, b"untouched").unwrap();
+    std::os::unix::fs::symlink(&victim, folder.join("vn.frt.raicowork.host.json.tmp")).unwrap();
+    installer.register(false).expect("per-user registration");
+    assert_eq!(std::fs::read(&victim).unwrap(), b"untouched");
+    let manifest = folder.join("vn.frt.raicowork.host.json");
+    let meta = std::fs::symlink_metadata(&manifest).unwrap();
+    assert!(
+        meta.file_type().is_file(),
+        "a real file, not the planted link"
+    );
+}
+
 #[test]
 fn policy_zero_without_elevation_exits_3_and_still_registers_the_other_browser() {
     let dir = scratch("needs-machine");
