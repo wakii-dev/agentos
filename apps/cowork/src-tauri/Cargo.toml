@@ -25,6 +25,13 @@ path = "src/main.rs"
 # Validates tauri.conf.json at compile time and emits the build-time command
 # allowlist (ADR-0059 §5: limit the IPC surface at build time, not at runtime).
 tauri-build = { version = "2.7.3", features = [] }
+# The release channel (`src/release_channel.rs`) is generated at build time from
+# `apps/cowork/release-channels/<channel>.json`: parsed with serde_json, and the
+# extension ids are derived from the manifest `key` (SHA-256 of the DER public
+# key, base64-decoded). Same versions as [dependencies].
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+base64 = "0.23.1"
 
 [dependencies]
 tauri = { version = "2.12.4", features = [] }
@@ -54,8 +61,11 @@ serde_json = "1.0.154"
 thiserror = "2.0.21"
 # The host's only HTTP client. `rustls` (not the system stack) so the TLS posture
 # is the same on every OS; `stream` for the SSE relay; `multipart` for the teach
-# uploads (`POST /uploads`, `POST /teams/from-requirement`).
-reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "multipart", "query", "stream", "rustls"] }
+# uploads (`POST /uploads`, `POST /teams/from-requirement`); `system-proxy` so a
+# company machine behind the OS proxy settings reaches the core at all (spec
+# cowork-windows §Design 7 — it is a default feature, lost to
+# `default-features = false`).
+reqwest = { version = "0.13.5", default-features = false, features = ["form", "json", "multipart", "query", "stream", "rustls", "system-proxy"] }
 # The device channel (ADR-0066). Deliberately NOT tokio-tungstenite + a second
 # rustls config: this crate upgrades the host's EXISTING `reqwest::Client`, so the
 # WSS connection inherits `apply_host_policy` — one TLS posture and one DNS pin
@@ -93,6 +103,41 @@ base64 = "0.23.1"
 rand = "0.10.3"
 url = "2.5.8"
 
+# One app process per user: a `rai-cowork://` link opened while the app runs is
+# handed to the running instance instead of starting a second one (Windows and
+# Linux deliver deep links by launching a new process). `deep-link` must be on
+# for that hand-off. Latest stable on crates.io 2026-10-22 (`max_stable_version`).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = { version = "2.5.4", features = ["deep-link"] }
+
+# Win32 for the named-pipe bridge (per-user SID, security descriptor, peer
+# process check — `src/transport_windows.rs`), browser detection
+# (`src/browser_detect.rs`) and the Windows work of later tasks (registry,
+# Known Folders, WinHTTP proxy). Already in the tree through tokio/mio at this
+# exact version; declared directly so the features are explicit.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_System_Registry",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_UI_Shell",
+    "Win32_System_Com",
+    "Win32_Networking_WinHttp",
+] }
+
+# `proc_pidpath` / `proc_pidinfo` for browser detection on macOS. Already in the
+# tree at this version.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.190"
+
+[lints.rust]
+# `cowork_sandbox` is emitted by build.rs for the `local` release channel only.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(cowork_sandbox)'] }
+
 [features]
 # `tauri build` turns this on; it switches the webview from the dev server to the
 # embedded assets. Keep the default list empty so debug builds need no frontend
@@ -103,3 +148,6 @@ custom-protocol = ["tauri/custom-protocol"]
 # `#[tokio::test]` for the async parts of the session keeper. Test-only, so the
 # proc-macro does not enter the shipped build.
 tokio = { version = "1.53.3", features = ["rt", "macros"] }
+# Verifies, in a test, that a signature made with another channel's key is refused by
+# this channel's pubkey (R-5). Same crate/version tauri-plugin-updater already locks.
+minisign-verify = "0.3.0"

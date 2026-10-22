@@ -51,8 +51,7 @@
       }
     },
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg1RTMzMzcwRkZBMUY0RkUKUldUKzlLSC9jRFBqaGR3QnBFQ0RNWGY4OHBEMHhUWVluTjdnME9hbnpIT3BFQWpDOEhlL0ZZdncK",
-      "endpoints": ["https://agentos.test:8443/cowork/updates/latest.json"]
+      "pubkey": ""
     }
   },
   "bundle": {

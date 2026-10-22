@@ -1,0 +1,19 @@
+{
+  "name": "ci",
+  "core_base_url": "https://ci-agentos.frt.vn/api",
+  "oidc_issuer": "https://ci-keycloak.frt.vn/realms/ain-dev",
+  "updater_endpoint": "https://ci-agentos.frt.vn/cowork/updates/{{target}}-{{arch}}/latest.json",
+  "updater_pubkey": null,
+  "updater_pending": "D-3",
+  "extension_ids": [
+    {
+      "id": "ljgmklfooocbibfinifilbonbheiopkh",
+      "browser": "any",
+      "source": "unpacked"
+    }
+  ],
+  "browser_order": [
+    "chrome",
+    "edge"
+  ]
+}

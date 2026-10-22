@@ -249,8 +249,8 @@ function tokensFrom(response: client.TokenEndpointResponse): OidcTokens {
  * `fetch` cho kênh server→Keycloak: URL nằm dưới `publicIssuer` ⇒ gửi tới
  * `internalIssuer` (cùng path phía sau). Mọi URL khác đi nguyên. Chỉ đổi đích,
  * không đổi kiểm tra: `openid-client` vẫn so `iss`/metadata với issuer công khai.
- * Cần ở kind: issuer là `https://agentos.localhost:8443/auth/...` (trình duyệt),
- * pod không phân giải được host đó (handoff v3-sso-login-s3-done.md).
+ * Cần ở kind: issuer là `https://agentos.test:8443/auth/...` (trình duyệt; hostPort
+ * của máy dev), pod không gọi tới được host đó (handoff v3-sso-login-s3-done.md).
  */
 export function backchannelFetch(publicIssuer: string, internalIssuer: string): client.CustomFetch {
   const base = publicIssuer.replace(/\/+$/, '');

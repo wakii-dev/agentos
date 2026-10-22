@@ -1,0 +1,19 @@
+{
+  "name": "prod",
+  "core_base_url": "https://<prod-host>/api",
+  "oidc_issuer": "https://<prod-keycloak-host>/realms/<prod-realm>",
+  "updater_endpoint": "https://<prod-host>/cowork/updates/{{target}}-{{arch}}/latest.json",
+  "updater_pubkey": null,
+  "updater_pending": "D-3",
+  "extension_ids": [
+    {
+      "id": "ljgmklfooocbibfinifilbonbheiopkh",
+      "browser": "any",
+      "source": "unpacked"
+    }
+  ],
+  "browser_order": [
+    "chrome",
+    "edge"
+  ]
+}

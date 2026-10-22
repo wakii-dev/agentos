@@ -899,6 +899,8 @@ mod tests {
         }
     }
 
+    // The sandbox pin exists only in the `local` channel build (release_channel, cowork_sandbox).
+    #[cfg(cowork_sandbox)]
     #[test]
     fn the_sandbox_presigned_host_is_reachable_because_it_is_the_loopback() {
         // RED when the scheme check goes back to loopback LITERALS. The kind

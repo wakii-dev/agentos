@@ -2,20 +2,21 @@
 //! [`CHECK_INTERVAL`]; download, install, and then ASK before restarting.
 //!
 //! Why the host drives this and not the webview: `tauri-plugin-updater` verifies
-//! every package against the minisign/Ed25519 public key pinned in
-//! `tauri.conf.json` (ADR-0059 §1 — "updater ký minisign, không tắt được"), and
+//! every package against the minisign/Ed25519 public key of this build's release
+//! channel (ADR-0059 §1 — "updater ký minisign, không tắt được"; ADR-0083: one
+//! key per channel, so a package signed for another channel is refused), and
 //! the decision of *when* to replace the application on disk belongs to the
 //! process that owns the bundle, not to the view that renders knowledge-base
 //! text (B-P0-5). The webview gets three narrow commands and an event; it cannot
 //! choose an endpoint, a version, or a package.
 //!
 //! **One network policy, not two.** The update check talks to the same kind
-//! ingress as every other call, which serves a self-signed certificate and is
-//! absent from DNS on a machine bootstrapped without `sudo`. Rather than give
+//! core as every other call — on the sandbox build, an ingress with a
+//! self-signed certificate that is absent from DNS. Rather than give
 //! the updater its own `reqwest` configuration, [`check`] routes the plugin's
 //! client through [`crate::http::apply_host_policy`] — the single function that
-//! holds both sandbox exceptions, scoped to one hostname. A staging or
-//! production feed therefore gets a fully verified chain with no flag to forget.
+//! holds both sandbox exceptions and compiles them into the `local` channel
+//! only. A ci/uat/prod feed therefore gets a fully verified chain, always.
 //!
 //! What makes that safe even on the sandbox: the feed JSON is **not** trusted.
 //! Tampering with it can at most point the updater at a different URL; the bytes
@@ -31,6 +32,7 @@ use tauri::{Emitter as _, Manager as _};
 use tauri_plugin_updater::UpdaterExt as _;
 
 use crate::MAIN_WINDOW;
+use crate::release_channel;
 
 /// How often the app looks for a new build while it is running (B: "kiểm khi mở
 /// app + mỗi 15 phút").
@@ -55,7 +57,8 @@ pub const STAGE_ERROR: &str = "error";
 /// response body, which a hostile feed controls.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UpdateError {
-    /// No `plugins.updater.endpoints` in the shipped configuration.
+    /// This build's release channel has no updater key yet (AD-1: `ci` until
+    /// D-3). Reported like any other failure — never a silent no-op.
     #[error("updater_not_configured")]
     NotConfigured,
     /// The feed could not be read, or it was not a valid manifest.
@@ -213,35 +216,6 @@ impl UpdateState {
     }
 }
 
-/// Endpoints the shipped configuration points at.
-///
-/// Read from `tauri.conf.json` rather than duplicated as a Rust constant: the
-/// plugin already treats that file as the source of truth, and two copies would
-/// be the pair that drifts.
-pub fn configured_endpoints(config: &tauri::Config) -> Vec<String> {
-    config
-        .plugins
-        .0
-        .get("updater")
-        .and_then(|updater| updater.get("endpoints"))
-        .and_then(|endpoints| endpoints.as_array())
-        .map(|entries| {
-            entries
-                .iter()
-                .filter_map(|entry| entry.as_str().map(|s| s.to_string()))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Host of the first configured endpoint — the one whose network policy applies.
-pub fn primary_host(endpoints: &[String]) -> Option<String> {
-    endpoints
-        .first()
-        .and_then(|raw| url::Url::parse(raw).ok())
-        .and_then(|url| url.host_str().map(|host| host.to_string()))
-}
-
 /// One line per update event: stage, versions, outcome. A desktop host has no
 /// `/metrics` endpoint to scrape, so observability is a line support can grep
 /// (rules §6.7) — the same shape `http::observe` uses.
@@ -261,17 +235,26 @@ fn publish(app: &tauri::AppHandle, stage: &str, status: UpdateStatus) {
     let _ = app.emit_to(MAIN_WINDOW, UPDATE_EVENT, status);
 }
 
-/// Builds the plugin's updater with this host's network policy applied.
+/// The release channel's feed and key, or [`UpdateError::NotConfigured`].
+///
+/// Both come from [`crate::release_channel`], never from `tauri.conf.json`: the
+/// feed and the key a build trusts are part of its channel (R-4), so a binary
+/// cannot be re-pointed or re-keyed without a new signed build.
+pub fn channel_feed() -> Result<(url::Url, &'static str), UpdateError> {
+    let pubkey = release_channel::UPDATER_PUBKEY.ok_or(UpdateError::NotConfigured)?;
+    let endpoint = url::Url::parse(release_channel::UPDATER_ENDPOINT)
+        .map_err(|e| UpdateError::Check(format!("endpoint:{e}")))?;
+    Ok((endpoint, pubkey))
+}
+
+/// Builds the plugin's updater for this channel, with the host's network policy.
 fn updater(app: &tauri::AppHandle) -> Result<tauri_plugin_updater::Updater, UpdateError> {
-    let endpoints = configured_endpoints(app.config());
-    if endpoints.is_empty() {
-        return Err(UpdateError::NotConfigured);
-    }
-    // Empty host (an endpoint with no authority) would be a mis-configuration;
-    // passing it through means apply_host_policy grants no exception, which is
-    // the safe direction.
-    let host = primary_host(&endpoints).unwrap_or_default();
+    let (endpoint, pubkey) = channel_feed()?;
+    let host = endpoint.host_str().unwrap_or_default().to_string();
     app.updater_builder()
+        .endpoints(vec![endpoint])
+        .map_err(|e| UpdateError::Check(describe(&e)))?
+        .pubkey(pubkey)
         .timeout(REQUEST_TIMEOUT)
         .configure_client(move |builder| crate::http::apply_host_policy(builder, &host))
         .build()
@@ -338,8 +321,8 @@ pub async fn install(app: &tauri::AppHandle) -> Result<String, UpdateError> {
         );
     }
 
-    // download_and_install verifies the minisign signature against the pinned
-    // public key before it touches the installed bundle; an unsigned or
+    // download_and_install verifies the minisign signature against the
+    // channel's public key before it touches the installed bundle; an unsigned or
     // tampered package fails here.
     let outcome = update
         .download_and_install(|_chunk, _total| {}, || {})
@@ -390,54 +373,85 @@ mod tests {
     }
 
     #[test]
-    fn endpoints_are_read_from_the_shipped_configuration() {
-        // The real file is asserted by tests/ipc_surface.rs; here the parsing is
-        // pinned against the shapes a hand-edited config can take.
-        let mut plugins = std::collections::HashMap::new();
-        plugins.insert(
-            "updater".to_string(),
-            serde_json::json!({
-                "pubkey": "ignored-here",
-                "endpoints": ["https://agentos.test:8443/cowork/updates/latest.json"],
-            }),
-        );
-        let config = tauri::Config {
-            plugins: tauri::utils::config::PluginConfig(plugins),
-            ..Default::default()
-        };
-        let endpoints = configured_endpoints(&config);
+    fn the_feed_and_key_are_the_release_channel_s() {
+        match channel_feed() {
+            Ok((endpoint, pubkey)) => {
+                assert_eq!(endpoint.scheme(), "https");
+                assert_eq!(Some(pubkey), release_channel::UPDATER_PUBKEY);
+                // The per-platform path survives parsing; the plugin substitutes
+                // both the raw and the percent-encoded spelling of the variables.
+                assert!(
+                    endpoint.path().ends_with("latest.json")
+                        && endpoint.path().contains("7Btarget"),
+                    "{endpoint}"
+                );
+            }
+            // AD-1: a channel without a key yet fails with the NAMED error.
+            Err(err) => {
+                assert_eq!(release_channel::UPDATER_PUBKEY, None);
+                assert_eq!(err.code(), "updater_not_configured");
+            }
+        }
+    }
+
+    #[test]
+    fn the_feed_host_decides_the_network_policy() {
+        // The join between the updater and the single network policy: the
+        // sandbox feed gets the exception only in a sandbox build, a real feed
+        // never does.
+        let host = url::Url::parse(release_channel::UPDATER_ENDPOINT)
+            .unwrap()
+            .host_str()
+            .unwrap()
+            .to_string();
         assert_eq!(
-            endpoints,
-            vec!["https://agentos.test:8443/cowork/updates/latest.json"]
+            crate::http::accepts_self_signed(&host),
+            cfg!(cowork_sandbox),
+            "{host}"
         );
-        assert_eq!(primary_host(&endpoints).as_deref(), Some("agentos.test"));
-    }
-
-    #[test]
-    fn a_config_without_an_updater_block_yields_no_endpoint() {
-        let config = tauri::Config::default();
-        assert!(configured_endpoints(&config).is_empty());
-        assert_eq!(primary_host(&[]), None);
-        // And that is reported as a named mis-configuration, not as a check that
-        // silently never finds anything.
-        assert_eq!(UpdateError::NotConfigured.code(), "updater_not_configured");
-    }
-
-    #[test]
-    fn the_endpoint_host_decides_the_policy_and_only_the_sandbox_gets_one() {
-        // This is the join between the updater and the single network policy:
-        // the sandbox feed gets the exception, a real feed does not.
-        let sandbox = vec!["https://agentos.test:8443/cowork/updates/latest.json".to_string()];
-        let real = vec!["https://releases.fptshop.com.vn/cowork/latest.json".to_string()];
-        assert!(crate::http::accepts_self_signed(
-            &primary_host(&sandbox).unwrap()
-        ));
-        assert!(!crate::http::accepts_self_signed(
-            &primary_host(&real).unwrap()
-        ));
-        // A malformed endpoint must not accidentally resolve to the sandbox.
-        assert_eq!(primary_host(&["not a url".to_string()]), None);
+        assert!(!crate::http::accepts_self_signed("releases.fptshop.com.vn"));
         assert!(!crate::http::accepts_self_signed(""));
+    }
+
+    /// minisign-verify's own published `test` vector (a throwaway, test-only key
+    /// pair from that crate's test suite — NOT any channel key): a signature of
+    /// the bytes `test`.
+    const OTHER_KEY_PUBLIC: &str = "untrusted comment: minisign public key E7620F1842B4E81F\nRWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+    const OTHER_KEY_SIGNATURE: &str = "untrusted comment: signature from minisign secret key\nRUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\ntrusted comment: timestamp:1633700835\tfile:test\tprehashed\nwLMDjy9FLAuxZ3q4NlEvkgtyhrr0gtTu6KC4KBJdITbbOeAi1zBIYo0v4iTgt8jJpIidRJnp94ABQkJAgAooBQ==";
+
+    /// The verification tauri-plugin-updater 2.14 performs (`verify_signature`:
+    /// base64 → minisign text → `PublicKey::decode` → `verify`), with the same
+    /// verifier crate, so the test pins the property, not a re-implementation.
+    fn plugin_verify(pubkey_b64: &str, signature_text: &str, bytes: &[u8]) -> bool {
+        use base64::Engine as _;
+        let Ok(raw) = base64::engine::general_purpose::STANDARD.decode(pubkey_b64) else {
+            return false;
+        };
+        let Ok(text) = String::from_utf8(raw) else {
+            return false;
+        };
+        let (Ok(key), Ok(sig)) = (
+            minisign_verify::PublicKey::decode(&text),
+            minisign_verify::Signature::decode(signature_text),
+        ) else {
+            return false;
+        };
+        key.verify(bytes, &sig, true).is_ok()
+    }
+
+    #[test]
+    fn a_package_signed_with_another_channel_s_key_is_rejected() {
+        use base64::Engine as _;
+        let other = base64::engine::general_purpose::STANDARD.encode(OTHER_KEY_PUBLIC);
+        // Positive control: the signature IS valid under the key that made it,
+        // so a rejection below is about the key, not a broken fixture.
+        assert!(plugin_verify(&other, OTHER_KEY_SIGNATURE, b"test"));
+        assert!(!plugin_verify(&other, OTHER_KEY_SIGNATURE, b"tampered"));
+        // This build's channel key refuses it (R-5: "bản ký bằng khoá kênh A bị
+        // app kênh B từ chối").
+        if let Some(channel_key) = release_channel::UPDATER_PUBKEY {
+            assert!(!plugin_verify(channel_key, OTHER_KEY_SIGNATURE, b"test"));
+        }
     }
 
     #[test]

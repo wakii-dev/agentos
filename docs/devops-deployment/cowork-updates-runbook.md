@@ -118,6 +118,8 @@ Bên dev đang viết `scripts/cowork/build-windows.ps1` và mở rộng `script
 | **Runner macOS** | Cho bản macOS; hiện bên dev đang build tay trên Mac. Có thể làm sau. |
 | Quyền đọc Vault từ runner | Đọc: khoá ký updater của kênh đang build, credential S3 ghi (mục 1.1), và sau này chứng chỉ ký code. |
 | Job theo kênh | `ci` chạy khi merge vào `ci`; `uat`/`prod` chạy tay, có người duyệt. Kênh `uat`/`prod` **từ chối bản chưa ký Authenticode/Apple**: phần chữ ký sẽ tính tuần sau, nên trước mắt chỉ dựng job `ci`. |
+| Cách gọi script | `scripts/cowork-release.sh --channel ci\|uat\|prod` (mặc định `local`). Với kênh khác `local`, script cần biến môi trường `TAURI_SIGNING_PRIVATE_KEY` chứa **nội dung** khoá ký của kênh, do pipeline đọc từ Vault. Script không tự ghi feed; nó dừng ở `--dry-run`, còn pipeline upload object vào bucket. Kênh nào chưa có pubkey trong `apps/cowork/release-channels/<kênh>.json` thì script từ chối build. |
+| Đường dẫn object | `updates/<target>-<arch>/latest.json` cùng file cài nằm ngay cạnh. Upload **file cài trước, `latest.json` sau**, để app không bao giờ thấy manifest trỏ tới file chưa có. File `updates/latest.json` ở gốc chỉ dùng cho kênh `local` (bản macOS cũ). |
 
 ## 3. Khoá ký (D-3) — B sinh, DevOps cất vào Vault
 

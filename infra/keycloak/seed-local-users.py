@@ -51,7 +51,7 @@ DEFAULT_PASSWORD = "demo"           # LOCAL dev credential, same roster as v2
 BANNED_TOKEN = "agentops"           # v2 — never touch it from here
 #: Hosts an explicit --url may use. Loopback is deliberately absent: a tunnel we did
 #: not open ourselves is unverifiable, so it is refused.
-ALLOWED_URL_HOSTS = ("agentos.test", "agentos.localhost")
+ALLOWED_URL_HOSTS = ("agentos.test",)
 ALLOWED_URL_SUFFIX = "." + INFRA_NS + ".svc.cluster.local"
 #: Attribute keys a HUMAN seed user may never carry (service-principal identity).
 FORBIDDEN_USER_ATTRS = ("worker_id", "worker-id")

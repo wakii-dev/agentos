@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Build, sign, and publish a RAI Cowork release to the local update feed.
 #
-# The feed is the Tauri v2 updater "static JSON file" contract, hosted on the
-# AgentOS v3 kind cluster:
-#   https://agentos.test:8443/cowork/updates/latest.json   ← the manifest
+# The release CHANNEL (apps/cowork/release-channels/<channel>.json, spec
+# cowork-windows R-4) decides the feed URL and the updater public key; neither
+# lives in tauri.conf.json any more. The feed is the Tauri v2 updater "static
+# JSON file" contract, per platform, hosted for `local` on the kind cluster:
+#   https://agentos.test:8443/cowork/updates/darwin-aarch64/latest.json ← manifest
+#   https://agentos.test:8443/cowork/updates/latest.json   ← legacy manifest for
+#                                   clients <= 0.1.17 (endpoint compiled in)
 #   https://agentos.test:8443/cowork/updates/<artifact>     ← the .app.tar.gz
 # Both objects live in MinIO (bucket `cowork-releases`, prefix `updates/`) and
 # are served read-only by infra/k8s/local/cowork-updates.yaml. Artifacts belong
@@ -11,12 +15,19 @@
 #
 # USAGE
 #   ./scripts/cowork-release.sh                       # build current version, publish
+#   ./scripts/cowork-release.sh --channel local       # the default; ci/uat/prod: see below
 #   ./scripts/cowork-release.sh --bump patch          # 0.1.0 → 0.1.1, then publish
 #   ./scripts/cowork-release.sh --version 0.3.0       # set an exact version
 #   ./scripts/cowork-release.sh --notes "fix leave UC"
 #   ./scripts/cowork-release.sh --install             # also install into /Applications
 #   ./scripts/cowork-release.sh --no-build            # re-publish the bundle already built
 #   ./scripts/cowork-release.sh --dry-run             # build + show, upload nothing
+#
+# CHANNELS: only `local` publishes from this machine (kind MinIO). ci/uat/prod
+# feeds are written by the release pipeline only (spec OQ-3, D-1); for them the
+# script refuses a channel whose updater key is null (AD-1, D-3) or whose hosts
+# are placeholders (OQ-9), needs the key CONTENT in TAURI_SIGNING_PRIVATE_KEY
+# (handed over by the pipeline), and stops before uploading unless --dry-run.
 #
 # CONTRACT (verified on tauri.app via Context7 2026-10-17 — see
 # docs/_handoff/v3-cowork-install-feed-done.md §Context7):
@@ -59,7 +70,11 @@ KCTX="${KUBE_CONTEXT:-kind-agentos}"
 INFRA_NS="${INFRA_NAMESPACE:-agentos-infra}"
 BUCKET="${COWORK_RELEASE_BUCKET:-cowork-releases}"
 PREFIX="updates"
-FEED_BASE="${COWORK_FEED_BASE:-https://agentos.test:8443/cowork/updates}"
+CHANNEL="local"
+CHANNELS_DIR="$APP_DIR/release-channels"
+PLATFORM_KEY="darwin-aarch64"   # the {{target}}-{{arch}} this script builds
+FEED_BASE=""                    # derived from the channel's updater_endpoint
+CHANNEL_PUBKEY=""
 # This machine has no `agentos.test` line in /etc/hosts and no sudo to add one,
 # so verification resolves the name explicitly.
 FEED_RESOLVE="${COWORK_FEED_RESOLVE:-agentos.test:8443:127.0.0.1}"
@@ -181,32 +196,62 @@ PY
   ok "version set to $v in tauri.conf.json, package.json, Cargo.toml"
 }
 
-# ─── prerequisites that live in files this script does not own ────────────────
+# ─── release channel + updater prerequisites ─────────────────────────────────
 #
-# Updater artifacts + signatures only appear when the app is configured for
-# them. Those fields belong to apps/cowork/src-tauri/**, which another agent
-# owns, so this script REFUSES rather than silently producing a feed with no
-# signature. See §INTEGRATION REQUESTS in
-# docs/_handoff/v3-cowork-install-feed-done.md.
+# The channel file is the single source of the feed URL and the updater key
+# (R-4). build.rs refuses the same defects at compile time; checking here as
+# well stops a `--bump` from mutating the tree for a release that cannot build.
+load_channel() {
+  local out
+  out="$(python3 - "$CHANNELS_DIR/$CHANNEL.json" "$CHANNEL" <<'PY'
+import json, sys
+path, name = sys.argv[1], sys.argv[2]
+suffix = "/{{target}}-{{arch}}/latest.json"
+try:
+    ch = json.load(open(path))
+except (OSError, ValueError) as e:
+    sys.exit(f"release_channel_unreadable: {path}: {e}")
+if ch.get("name") != name:
+    sys.exit(f"release_channel_invalid: {name}: name field is {ch.get('name')!r}")
+for field in ("core_base_url", "oidc_issuer", "updater_endpoint"):
+    value = str(ch.get(field) or "")
+    if any(m in value.lower() for m in ("<", ">", "placeholder", "example", "todo", "change-me")):
+        sys.exit(f"release_channel_placeholder: {name}: {field} = {value} has no real host yet (OQ-9)")
+key = ch.get("updater_pubkey")
+if not key:
+    sys.exit(f"updater_not_configured: channel {name} has no updater key yet "
+             f"(pending: {ch.get('updater_pending') or '?'}) - nothing could verify this release")
+endpoint = ch.get("updater_endpoint") or ""
+if not (endpoint.startswith("https://") and endpoint.endswith(suffix)):
+    sys.exit(f"release_channel_invalid: {name}: updater_endpoint must be https://...{suffix}")
+print(endpoint[: -len(suffix)])
+print(key)
+PY
+)" || die "release channel '$CHANNEL' refused (see above)"
+  FEED_BASE="$(sed -n 1p <<<"$out")"
+  CHANNEL_PUBKEY="$(sed -n 2p <<<"$out")"
+  ok "channel: $CHANNEL → $FEED_BASE/$PLATFORM_KEY/latest.json"
+}
+
 check_updater_prereqs() {
   local problems
-  problems="$(python3 - "$CONF_FILE" "$CARGO_FILE" "$FEED_BASE" <<'PY'
+  problems="$(python3 - "$CONF_FILE" "$CARGO_FILE" <<'PY'
 import json, sys
-conf_path, cargo_path, feed_base = sys.argv[1], sys.argv[2], sys.argv[3]
+conf_path, cargo_path = sys.argv[1], sys.argv[2]
 conf = json.load(open(conf_path))
 bundle = conf.get("bundle") or {}
-plugins = conf.get("plugins") or {}
-updater = plugins.get("updater") or {}
+updater = (conf.get("plugins") or {}).get("updater") or {}
 bad = []
 if not bundle.get("active"):
     bad.append('bundle.active is not true — `tauri build` will not bundle anything')
 if bundle.get("createUpdaterArtifacts") not in (True, "v1Compatible"):
     bad.append('bundle.createUpdaterArtifacts is not set — no .app.tar.gz and no .sig')
-if not updater.get("pubkey"):
-    bad.append('plugins.updater.pubkey is missing — the app cannot verify an update')
-endpoints = updater.get("endpoints") or []
-if not any(feed_base in e for e in endpoints):
-    bad.append(f'plugins.updater.endpoints does not point at {feed_base}/latest.json')
+# R-4: feed and key belong to the release channel; a second copy here is the
+# pair that drifts (and would sign for a key the app does not trust).
+if updater.get("endpoints"):
+    bad.append('plugins.updater.endpoints is set — the feed comes from the release channel')
+if updater.get("pubkey"):
+    bad.append('plugins.updater.pubkey is set — the key comes from the release channel')
 if "tauri-plugin-updater" not in open(cargo_path).read():
     bad.append('tauri-plugin-updater is not a dependency in src-tauri/Cargo.toml')
 print("\n".join(bad))
@@ -214,35 +259,31 @@ PY
 )"
   [ -z "$problems" ] && { ok "updater prerequisites present"; return 0; }
 
-  err "the app is not configured to produce/consume updates yet:"
+  err "the app is not configured to produce/consume updates:"
   while IFS= read -r line; do [ -n "$line" ] && printf '     • %s\n' "$line" >&2; done <<<"$problems"
-  cat >&2 <<EOF
-
-   These fields live in apps/cowork/src-tauri/**, which this agent does not own.
-   Required (tauri.conf.json):
-       "bundle":  { "active": true, "targets": "all", "createUpdaterArtifacts": true },
-       "plugins": { "updater": { "pubkey": "<content of rai-cowork-updater.key.pub>",
-                                 "endpoints": ["$FEED_BASE/latest.json"] } }
-   Required (src-tauri/Cargo.toml):  tauri-plugin-updater = "2"
-   Required (src-tauri/src/lib.rs):  .plugin(tauri_plugin_updater::Builder::new().build())
-
-   Tracked as an INTEGRATION REQUEST in
-   docs/_handoff/v3-cowork-install-feed-done.md — the feed itself is already live.
-EOF
   exit 1
 }
 
-# The private key never reaches stdout, a log, or a process argument: Tauri
-# accepts a PATH in TAURI_SIGNING_PRIVATE_KEY (tauri.app, "Signing updates"), so
-# only the path is exported.
+# The private key never reaches stdout, a log, or a process argument.
+#   local: Tauri accepts a PATH in TAURI_SIGNING_PRIVATE_KEY, so only the path of
+#          this machine's local-channel key is exported.
+#   other: the release pipeline hands the key CONTENT over in
+#          TAURI_SIGNING_PRIVATE_KEY (from Vault, D-3); no file is looked up.
+# Either way `tauri build --config` gets the channel's public key, and the CLI
+# refuses a private key that does not match it.
 load_signing_key() {
+  if [ "$CHANNEL" != "local" ]; then
+    [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] \
+      || die "channel $CHANNEL: TAURI_SIGNING_PRIVATE_KEY must be provided by the release pipeline"
+    export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}"
+    ok "signing key: provided by the pipeline (content never printed)"
+    return 0
+  fi
   if [ ! -f "$SIGN_KEY_FILE" ]; then
     err "updater signing key not found: $SIGN_KEY_FILE"
     cat >&2 <<EOF
-   Generate it once (keep the private half OUT of the repo):
-       mkdir -p "\$(dirname "$SIGN_KEY_FILE")"
-       cd "$APP_DIR" && npx tauri signer generate -w "$SIGN_KEY_FILE"
-   Then put the matching .pub content into tauri.conf.json plugins.updater.pubkey.
+   The local channel's public key is in $CHANNELS_DIR/local.json; its private
+   half must be at $SIGN_KEY_FILE (outside the repo).
 EOF
     exit 1
   fi
@@ -266,7 +307,15 @@ build_app() {
   export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"
   say "Building RAI Cowork (release, signed with: $APPLE_SIGNING_IDENTITY)"
   [ -d "$APP_DIR/node_modules" ] || (cd "$APP_DIR" && npm install --no-audit --no-fund)
-  (cd "$APP_DIR" && npx tauri build)
+  # The channel's public key goes in through --config (tauri.conf.json carries
+  # none): the CLI then refuses a signing key that does not match the channel.
+  local overlay rc=0
+  overlay="$(mktemp -t cowork-channel)"
+  python3 -c 'import json,sys; json.dump({"plugins":{"updater":{"pubkey":sys.argv[1]}}}, open(sys.argv[2],"w"))' \
+    "$CHANNEL_PUBKEY" "$overlay"
+  (cd "$APP_DIR" && COWORK_RELEASE_CHANNEL="$CHANNEL" npx tauri build --config "$overlay") || rc=$?
+  rm -f "$overlay"
+  [ "$rc" = 0 ] || die "tauri build failed (exit $rc) for channel $CHANNEL"
 }
 
 # Locates exactly one updater bundle + its signature, or fails loudly. A stale
@@ -362,7 +411,7 @@ manifest = {
                   .replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     # Only the platform we actually built: Tauri validates every entry in this
     # object before it even looks at `version`.
-    "platforms": {"darwin-aarch64": {"signature": signature, "url": url}},
+    "platforms": {"darwin-aarch64": {"signature": signature, "url": url}},  # = PLATFORM_KEY
 }
 with open(out, "w") as f:
     json.dump(manifest, f, indent=2)
@@ -383,25 +432,31 @@ publish() {
   build_manifest "$version" "$SIG_PATH" "$ARTIFACT_KEY" "$NOTES" "$manifest"
 
   if [ "$DRY_RUN" = 1 ]; then
-    warn "--dry-run: nothing uploaded. latest.json would be:"
+    warn "--dry-run: nothing uploaded. $PLATFORM_KEY/latest.json would be:"
     sed 's/^/     /' "$manifest"
     return 0
   fi
+  [ "$CHANNEL" = "local" ] \
+    || die "channel $CHANNEL: only the release pipeline writes that feed (OQ-3, D-1); use --dry-run here"
 
-  # ORDER MATTERS: bundle first, manifest last (see the header).
-  say "Uploading artifact, then the manifest"
+  # ORDER MATTERS: bundle first, manifests last (see the header). The legacy
+  # manifest is written last of all and only for local: clients <= 0.1.17 poll
+  # it with the endpoint compiled into them.
+  say "Uploading artifact, then the manifests"
   upload_object "$pod" "$ARTIFACT_PATH" "$ARTIFACT_KEY" "application/gzip"
+  upload_object "$pod" "$manifest" "$PLATFORM_KEY/latest.json" "application/json"
   upload_object "$pod" "$manifest" "latest.json" "application/json"
-  verify_feed "$version"
+  verify_feed "$version" "$PLATFORM_KEY/latest.json"
+  verify_feed "$version" "latest.json"
 }
 
 # The release is not done until the feed actually serves it through the ingress.
 verify_feed() {
-  local want="$1" tmp meta code ctype got
+  local want="$1" path="$2" tmp meta code ctype got
   tmp="$(mktemp -t cowork-feed)"
   # One request for both status and content-type: two requests could straddle a
   # concurrent change and "verify" a state that never existed.
-  meta="$(curl -sk --resolve "$FEED_RESOLVE" -o "$tmp" -w '%{http_code} %{content_type}' "$FEED_BASE/latest.json")"
+  meta="$(curl -sk --resolve "$FEED_RESOLVE" -o "$tmp" -w '%{http_code} %{content_type}' "$FEED_BASE/$path")"
   code="${meta%% *}"; ctype="${meta#* }"
   [ "$code" = "200" ] || { rm -f "$tmp"; die "feed returned HTTP $code"; }
   case "$ctype" in
@@ -411,14 +466,14 @@ verify_feed() {
   got="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$tmp")"
   rm -f "$tmp"
   [ "$got" = "$want" ] || die "feed advertises $got but we published $want"
-  ok "feed serves $got ($ctype) at $FEED_BASE/latest.json"
+  ok "feed serves $got ($ctype) at $FEED_BASE/$path"
 
   code="$(curl -sk --resolve "$FEED_RESOLVE" -o /dev/null -w '%{http_code}' "$FEED_BASE/$ARTIFACT_KEY")"
   [ "$code" = "200" ] || die "artifact not reachable: HTTP $code at $FEED_BASE/$ARTIFACT_KEY"
   ok "artifact reachable (HTTP 200)"
 
   # The feed must stay read-only; a regression here is a security regression.
-  code="$(curl -sk --resolve "$FEED_RESOLVE" -X PUT --data-binary 'x' -o /dev/null -w '%{http_code}' "$FEED_BASE/latest.json")"
+  code="$(curl -sk --resolve "$FEED_RESOLVE" -X PUT --data-binary 'x' -o /dev/null -w '%{http_code}' "$FEED_BASE/$path")"
   [ "$code" = "403" ] || die "PUT through the feed returned $code, expected 403 (read-only guarantee broken)"
   ok "writes refused through the feed (PUT → 403)"
 }
@@ -443,17 +498,22 @@ install_app() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --channel) CHANNEL="${2:-}"; shift 2 ;;
     --version) NEW_VERSION="${2:-}"; shift 2 ;;
     --bump)    BUMP_PART="${2:-}"; shift 2 ;;
     --notes)   NOTES="${2:-}"; shift 2 ;;
     --install) DO_INSTALL=1; shift ;;
     --no-build) DO_BUILD=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
-    -h|--help) sed -n '1,45p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '1,57p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1 (try --help)" ;;
   esac
 done
 [ -n "$NEW_VERSION" ] && [ -n "$BUMP_PART" ] && die "use either --version or --bump, not both"
+case "$CHANNEL" in
+  local|ci|uat|prod) : ;;
+  *) die "unknown channel '$CHANNEL' (expected local|ci|uat|prod)" ;;
+esac
 
 assert_repo
 assert_v3_target
@@ -465,6 +525,7 @@ say "current version: $CURRENT"
 # Gate BEFORE mutating anything. If the app is not update-capable yet, or the
 # signing key is missing, a `--bump` must not leave the tree carrying a version
 # number for a release that was never built.
+load_channel
 check_updater_prereqs
 load_signing_key
 
@@ -493,5 +554,5 @@ if [ "$DO_INSTALL" = 1 ]; then
 fi
 
 say "Done — version $NEW_VERSION"
-printf '     feed:     %s/latest.json\n' "$FEED_BASE"
+printf '     feed:     %s/%s/latest.json\n' "$FEED_BASE" "$PLATFORM_KEY"
 printf '     artifact: %s/%s\n' "$FEED_BASE" "$ARTIFACT_KEY"

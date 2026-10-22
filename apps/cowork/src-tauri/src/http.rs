@@ -10,12 +10,12 @@
 //!   injected into the webview cannot aim a bearer-carrying client at its own
 //!   host. Same reason [`safe_header_value`] exists: `Idempotency-Key` comes
 //!   from the webview and a CR/LF in it would be header injection.
-//! * **A self-signed certificate is accepted only by a client built for the kind
-//!   sandbox** — `agentos.test` and the two other names that one ingress answers
-//!   to. `reqwest` applies that flag per *client*, not per host, so the guard is
-//!   the closed list in [`SELF_SIGNED_HOSTS`]: every name on it is under `.test`
-//!   / `.localhost`, which RFC 6761 reserves and no real deployment can use. A
-//!   staging/prod build therefore cannot inherit the sandbox's laxity.
+//! * **A self-signed certificate is accepted only by a sandbox build.** The
+//!   exception, the DNS pin and the env override exist only under
+//!   `cfg(cowork_sandbox)`, which `build.rs` sets for the `local` release
+//!   channel alone; a ci/uat/prod binary does not contain them at all. Even
+//!   there the list is closed ([`crate::release_channel::SANDBOX_HOSTS`], names
+//!   under `.test` / `.localhost` only — RFC 6761, validated at build time).
 //!
 //! There is deliberately no `get(url)`-style escape hatch: adding one would make
 //! the two guards above advisory.
@@ -25,39 +25,18 @@
 //! policy of its own.
 
 use std::fmt;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+#[cfg(cowork_sandbox)]
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use url::Url;
 
-/// Core ingress of the kind sandbox (README: `https://agentos.test:8443`). The
-/// ingress strips `/api`, so paths passed here are relative to that prefix.
-pub const DEFAULT_CORE_BASE_URL: &str = "https://agentos.test:8443/api";
+use crate::release_channel;
 
-/// Env var that points the host at another core (staging, prod).
+/// Env var that points a SANDBOX build at another core. Absent from every
+/// other build: there, the release channel is the only source of the core URL.
+#[cfg(cowork_sandbox)]
 pub const CORE_BASE_URL_ENV: &str = "AGENTOS_COWORK_CORE_BASE_URL";
-
-/// Hostnames whose self-signed certificate the host accepts. Exactly three: the
-/// kind ingress, under the three names that ingress answers to. Keep this list
-/// closed — it is the only TLS exception.
-// `agentos.localhost` is where the realm is published to the SYSTEM BROWSER
-// (`*.localhost` needs no /etc/hosts line, RFC 6761); the host's own token
-// exchange goes there too, so it shares the sandbox exceptions.
-// `s3.agentos.test` is the SAME ingress in front of the sandbox object store: a
-// machine step uploads its result to a presigned URL the server mints from
-// `AGENTOS_S3_EXTERNAL_URL`, so without this name the sandbox's own upload hop
-// cannot be exercised at all (no DNS entry, self-signed chain). `.test` is
-// reserved by RFC 6761 and can never be a real deployment, and the match is
-// exact, so this widens nothing outside the sandbox.
-const SELF_SIGNED_HOSTS: &[&str] = &["agentos.test", "agentos.localhost", "s3.agentos.test"];
-
-/// Where the kind ingress actually listens (README: the v3 cluster maps
-/// 8080/8443 on the loopback so it can coexist with v2 on 80/443).
-///
-/// The port is carried by the URL, not by this address — `reqwest`'s `resolve`
-/// ignores the port of the override because DNS has no notion of one — but it is
-/// written here so the constant documents the full coordinate.
-const SANDBOX_INGRESS: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 8443);
 
 /// Bodies larger than this are refused instead of buffered.
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
@@ -127,78 +106,84 @@ impl HttpError {
     }
 }
 
+/// Where the sandbox ingress listens (`COWORK_SANDBOX_INGRESS` at build time,
+/// default the loopback). `reqwest`'s `resolve` ignores the port — the URL
+/// carries it — but the constant documents the full coordinate.
+#[cfg(cowork_sandbox)]
+fn sandbox_ingress() -> SocketAddr {
+    release_channel::SANDBOX_INGRESS
+        .parse()
+        .expect("build.rs validated SANDBOX_INGRESS as IPv4:port")
+}
+
 /// `true` when the host accepts a self-signed certificate for `host`.
 ///
 /// Exact match only: `evil-agentos.test` and `agentos.test.attacker.tld` are not
-/// the sandbox, and a suffix check would have accepted both.
+/// the sandbox, and a suffix check would have accepted both. Always `false`
+/// outside a sandbox build.
 pub fn accepts_self_signed(host: &str) -> bool {
-    SELF_SIGNED_HOSTS.contains(&host)
+    sandbox_pins(host).contains(&host)
 }
 
-/// `true` when a connection to `host` provably terminates on this machine.
-///
-/// Either a loopback literal, or a name this host itself pins to the loopback
-/// ([`sandbox_address`]) — which is the same thing by construction, since the
-/// pin is what resolves it. The one definition behind the "plain http is only
-/// allowed to this machine" rule, used by [`CoreClient::put_bytes`] and by
-/// `jobs::upload_target`; two copies of it drifted once already (the sandbox
-/// mints `http://s3.agentos.test:8080` as the presigned host, which the literal
-/// check refused while the DNS pin was saying the opposite).
+/// `true` when a connection to `host` provably terminates on this machine (or,
+/// for a sandbox build with a LAN ingress, on the sandbox the build was made
+/// for): a loopback literal, or a name this host pins itself
+/// ([`sandbox_address`]). The one definition behind "plain http only to this
+/// machine", used by [`CoreClient::put_bytes`] and `jobs::upload_target`.
 pub fn is_loopback_target(host: &str) -> bool {
     matches!(host, "127.0.0.1" | "localhost" | "[::1]" | "::1") || sandbox_address(host).is_some()
 }
 
-/// The loopback address `host` must be dialled at, or `None` for a real host.
+/// The ingress address `host` must be dialled at, or `None` for a real host.
 ///
-/// Why pin DNS at all: the kind bootstrap deliberately needs no `sudo`, so
-/// `/etc/hosts` has no `agentos.test` entry (README says to add one by hand only
-/// if you want a *browser* to reach it) — verified on this machine: the name
-/// does not resolve. Without a pin every call from an installed `.app` would
-/// fail with a DNS error that looks like the core being down. This is exactly
-/// what the repo's own `curl --resolve agentos.test:8443:127.0.0.1` does, and
-/// what `vite.config.ts` does for the browser bundle.
-pub fn sandbox_address(host: &str) -> Option<SocketAddr> {
-    accepts_self_signed(host).then_some(SANDBOX_INGRESS)
+/// Why pin DNS at all: the kind bootstrap needs no `sudo`, so the sandbox names
+/// are usually not in `/etc/hosts` (TD-0469); without the pin every call from an
+/// installed app would fail with a DNS error that looks like the core being
+/// down — the repo's own `curl --resolve` does the same.
+#[cfg(cowork_sandbox)]
+pub fn sandbox_address(host: &str) -> Option<std::net::SocketAddr> {
+    accepts_self_signed(host).then(sandbox_ingress)
 }
 
-/// Names a client built for `host` must resolve itself, all pointing at
-/// [`SANDBOX_INGRESS`].
+#[cfg(not(cowork_sandbox))]
+pub fn sandbox_address(_host: &str) -> Option<std::net::SocketAddr> {
+    None
+}
+
+/// Names a client built for `host` must resolve itself, all at the ingress.
 ///
 /// Every sandbox name, not just the requested one — the core ingress and the
 /// object store are the same ingress under two names, and a presigned PUT goes
-/// to the second one on the client built for the first. Empty for a real host:
-/// a pin there would send production traffic to whatever listens on a
-/// developer's loopback.
+/// to the second one on the client built for the first. Empty for a real host
+/// (a pin there would send production traffic to a developer's loopback) and
+/// always empty outside a sandbox build.
+#[cfg(cowork_sandbox)]
 pub fn sandbox_pins(host: &str) -> &'static [&'static str] {
-    if accepts_self_signed(host) {
-        SELF_SIGNED_HOSTS
+    if release_channel::SANDBOX_HOSTS.contains(&host) {
+        release_channel::SANDBOX_HOSTS
     } else {
         &[]
     }
 }
 
+#[cfg(not(cowork_sandbox))]
+pub fn sandbox_pins(_host: &str) -> &'static [&'static str] {
+    &[]
+}
+
 /// Applies the sandbox exceptions — and nothing else — to a client builder.
 ///
-/// What the scope actually is, stated precisely because it is a security claim:
+/// * **The TLS exception is client-wide, not per-host**
+///   (`danger_accept_invalid_certs` is a property of the `reqwest::Client`). What
+///   keeps that safe is that it only exists in a sandbox build, and there only
+///   for a client built for a sandbox name — every one of them reserved by
+///   RFC 6761 (`build.rs` refuses anything else).
+/// * **The DNS pin is per-host**, registered for every name in [`sandbox_pins`]
+///   when the host this client is for is itself a sandbox name.
 ///
-/// * **The TLS exception is client-wide, not per-host.**
-///   `danger_accept_invalid_certs` is a property of the `reqwest::Client`, so a
-///   client built for a sandbox host accepts an unverified chain for *every*
-///   host it later dials (which is why [`CoreClient::put_bytes`] can reach the
-///   sandbox object store at all). What keeps that safe is the list, not the
-///   call: every name in [`SELF_SIGNED_HOSTS`] is under `.test` / `.localhost`,
-///   reserved by RFC 6761 and therefore never a real deployment — pinned by
-///   `the_self_signed_list_can_only_ever_name_the_sandbox`. A client built for
-///   a real host gets a fully verified chain, which is the case that matters.
-/// * **The DNS pin is per-host**, so it is registered for every name in
-///   [`sandbox_pins`] — but only when the host this client is for is itself a
-///   sandbox name. The core ingress and the object store are the same ingress
-///   under two names, and a presigned PUT goes to the second one on a client
-///   built for the first; registering only the requested name left
-///   `s3.agentos.test` unresolvable (there is no `/etc/hosts` entry) and the
-///   upload hop could not be exercised at all. A real host gets no pin
-///   whatsoever: a pin there would send production traffic to whatever listens
-///   on a developer's loopback.
+/// Outside a sandbox build this is the identity: a ci/uat/prod binary cannot
+/// turn certificate verification off, because the call is not compiled in.
+#[cfg(cowork_sandbox)]
 pub fn apply_host_policy(builder: reqwest::ClientBuilder, host: &str) -> reqwest::ClientBuilder {
     let pins = sandbox_pins(host);
     if pins.is_empty() {
@@ -206,8 +191,13 @@ pub fn apply_host_policy(builder: reqwest::ClientBuilder, host: &str) -> reqwest
     }
     let mut builder = builder.danger_accept_invalid_certs(true);
     for name in pins {
-        builder = builder.resolve(name, SANDBOX_INGRESS);
+        builder = builder.resolve(name, sandbox_ingress());
     }
+    builder
+}
+
+#[cfg(not(cowork_sandbox))]
+pub fn apply_host_policy(builder: reqwest::ClientBuilder, _host: &str) -> reqwest::ClientBuilder {
     builder
 }
 
@@ -284,11 +274,14 @@ impl HostConfig {
         Ok(Self { base })
     }
 
-    /// Reads [`CORE_BASE_URL_ENV`], falling back to the kind ingress.
+    /// The core of this build's release channel. A sandbox build alone may be
+    /// pointed elsewhere with `CORE_BASE_URL_ENV`; no other build reads the env.
     pub fn from_env() -> Result<Self, HttpError> {
-        // Host process config, read once at startup; the webview never reaches it.
-        let raw = std::env::var(CORE_BASE_URL_ENV).unwrap_or_else(|_| DEFAULT_CORE_BASE_URL.into());
-        Self::new(&raw)
+        #[cfg(cowork_sandbox)]
+        if let Ok(raw) = std::env::var(CORE_BASE_URL_ENV) {
+            return Self::new(&raw);
+        }
+        Self::new(release_channel::CORE_BASE_URL)
     }
 
     pub fn host(&self) -> &str {
@@ -346,8 +339,8 @@ pub fn build_client(host: &str) -> Result<reqwest::Client, HttpError> {
     let builder = reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .user_agent(concat!("rai-cowork/", env!("CARGO_PKG_VERSION")));
-    // The sandbox ingress serves a self-signed certificate and is not in DNS.
-    // Both exceptions live in apply_host_policy, scoped to SELF_SIGNED_HOSTS.
+    // Sandbox-only exceptions (self-signed ingress, DNS pin) live in
+    // apply_host_policy and are not compiled into a non-local build.
     apply_host_policy(builder, host)
         .build()
         .map_err(|e| HttpError::Transport(e.to_string()))
@@ -553,6 +546,7 @@ fn observe(label: &str, status: u16, elapsed_ms: u128) {
 mod tests {
     use super::*;
 
+    #[cfg(cowork_sandbox)]
     #[test]
     fn self_signed_is_accepted_for_the_sandbox_host_only() {
         assert!(accepts_self_signed("agentos.test"));
@@ -569,6 +563,7 @@ mod tests {
         assert!(!accepts_self_signed("localhost"));
     }
 
+    #[cfg(cowork_sandbox)]
     #[test]
     fn the_self_signed_list_can_only_ever_name_the_sandbox() {
         // The TLS exception is a property of the CLIENT, not of one host: a
@@ -577,7 +572,7 @@ mod tests {
         // makes it safe is that every name on it is under a suffix RFC 6761
         // reserves for local use and no public CA or deployment can hold.
         // RED the moment a routable name (`staging.frt.vn`) is added.
-        for host in SELF_SIGNED_HOSTS {
+        for host in release_channel::SANDBOX_HOSTS {
             assert!(
                 host.ends_with(".test") || host.ends_with(".localhost"),
                 "{host} is routable — a client built for it would accept any \
@@ -590,6 +585,7 @@ mod tests {
         }
     }
 
+    #[cfg(cowork_sandbox)]
     #[test]
     fn plain_http_is_allowed_only_where_the_connection_ends_on_this_machine() {
         for local in ["127.0.0.1", "localhost", "[::1]", "::1"] {
@@ -612,6 +608,7 @@ mod tests {
         }
     }
 
+    #[cfg(cowork_sandbox)]
     #[test]
     fn a_sandbox_client_resolves_every_sandbox_name_not_just_its_own() {
         // A presigned PUT goes to `s3.agentos.test` on the client built for the
@@ -619,9 +616,12 @@ mod tests {
         // only the requested name registered, that upload failed with a DNS
         // error (there is no /etc/hosts entry; the bootstrap takes no sudo).
         // RED when `sandbox_pins` narrows back to the host it was asked about.
-        assert_eq!(sandbox_pins("agentos.test"), SELF_SIGNED_HOSTS);
+        assert_eq!(sandbox_pins("agentos.test"), release_channel::SANDBOX_HOSTS);
         assert!(sandbox_pins("agentos.test").contains(&"s3.agentos.test"));
-        assert_eq!(sandbox_pins("s3.agentos.test"), SELF_SIGNED_HOSTS);
+        assert_eq!(
+            sandbox_pins("s3.agentos.test"),
+            release_channel::SANDBOX_HOSTS
+        );
         // A real deployment keeps ordinary DNS, which is the case that matters.
         for real in ["cowork.fptshop.com.vn", "evil-agentos.test", "localhost"] {
             assert!(sandbox_pins(real).is_empty(), "{real} must not be pinned");
@@ -631,14 +631,15 @@ mod tests {
             .expect("a sandbox client must build with every sandbox name pinned");
     }
 
+    #[cfg(cowork_sandbox)]
     #[test]
     fn dns_is_pinned_to_the_loopback_for_the_sandbox_host_only() {
         // /etc/hosts has no agentos.test entry on a machine bootstrapped without
         // sudo, so without this pin an installed .app cannot reach the core at
         // all. Scoped by the same list as the TLS exception.
         let pinned = sandbox_address("agentos.test").expect("the sandbox host must be pinned");
-        assert_eq!(pinned.ip().to_string(), "127.0.0.1");
-        assert_eq!(pinned.port(), 8443);
+        // The build-time ingress (COWORK_SANDBOX_INGRESS, default 127.0.0.1:8443).
+        assert_eq!(pinned.to_string(), release_channel::SANDBOX_INGRESS);
 
         // A real deployment must keep real DNS: a pin here would send production
         // traffic to whatever listens on the developer's loopback.
@@ -668,6 +669,29 @@ mod tests {
                 .build()
                 .unwrap_or_else(|e| panic!("{host}: policy must produce a usable client: {e}"));
         }
+    }
+
+    #[cfg(not(cowork_sandbox))]
+    #[test]
+    fn a_non_sandbox_build_has_no_tls_or_dns_exception_at_all() {
+        // R-4: a ci/uat/prod binary cannot be talked into trusting the sandbox,
+        // whatever name it is handed.
+        for host in ["agentos.test", "agentos.localhost", "s3.agentos.test"] {
+            assert!(!accepts_self_signed(host), "{host}");
+            assert_eq!(sandbox_address(host), None, "{host}");
+            assert!(sandbox_pins(host).is_empty(), "{host}");
+            assert!(!is_loopback_target(host), "{host}");
+        }
+    }
+
+    #[test]
+    fn the_default_core_is_the_release_channel_core() {
+        assert_eq!(
+            HostConfig::new(release_channel::CORE_BASE_URL)
+                .expect("the channel core must be a valid base")
+                .base_url(),
+            release_channel::CORE_BASE_URL
+        );
     }
 
     #[test]

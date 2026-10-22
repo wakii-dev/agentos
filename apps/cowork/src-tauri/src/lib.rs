@@ -25,7 +25,7 @@
 //!   outbound WSS channel ([`edge`], [`supervisor`]), the signed policy pack
 //!   ([`policy`]) and the local enforcer ([`enforcer`]) that decides every job
 //!   before anything is touched; the browser extension reaches the app through
-//!   the native-messaging bridge ([`native`], [`bridge`]).
+//!   the native-messaging bridge ([`native`], [`bridge`], [`transport`]).
 //! * **Not losing a shift when the app dies** — a job is written down and
 //!   `fsync`ed ([`journal`]) *before* this host acknowledges it, so reopening
 //!   the app finishes the story with a report instead of letting the run wait
@@ -38,6 +38,7 @@
 
 pub mod auth;
 pub mod bridge;
+pub mod browser_detect;
 pub mod browser_job;
 pub mod channel;
 pub mod chat;
@@ -60,9 +61,11 @@ pub mod keychain;
 pub mod native;
 pub mod policy;
 pub mod recording;
+pub mod release_channel;
 pub mod runtime;
 pub mod supervisor;
 pub mod teach;
+pub mod transport;
 pub mod updater;
 pub mod write_confirm;
 pub mod write_confirm_run;
