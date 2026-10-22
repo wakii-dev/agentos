@@ -116,7 +116,7 @@ def corpus():
                          "Quyết định có hiệu lực từ ngày nào?", SPAN_EFF, vec=_vec(4)),
             # machine near-duplicate of "good" (R-4) — no qualifier difference
             "dup": _faq(conn, TENANT, document_id, sec[SPAN_EFF],
-                        "Quyết định bắt đầu có hiệu lực khi nào?", SPAN_EFF, vec=_vec(4, 0.97)),
+                        "Quyết định này có hiệu lực từ ngày nào vậy?", SPAN_EFF, vec=_vec(4, 0.97)),
             # human-owned, with the SAME flaws — never selected, never written
             "human_released": _faq(conn, TENANT, document_id, sec[SPAN_L4], Q_HUMAN, SPAN_L4,
                                    vec=_vec(6), published_by="approval:hr.lead"),
@@ -297,3 +297,19 @@ def test_rederivation_never_rewrites_a_live_human_approved_generated_faq(corpus,
     ])
     _inline_derive([])(TENANT, corpus["doc"])
     assert _snapshot(watched) == before
+
+
+def test_a_section_that_cannot_be_reverified_is_reported_not_silently_skipped(corpus):
+    """A stored section whose hash no longer matches today's split (kind docs 12/107/108)
+    cannot be re-checked: its machine FAQ are listed under ``skipped`` with the reason, and
+    the CLI prints them — fail-loud, never a silent zero."""
+    sec = corpus["sections"][SPAN_L2]
+    with kb_connection() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE kb_section SET content_hash = 'stale' WHERE id = %s",
+                    (int(sec["id"]),))
+        conn.commit()
+    report = _run(tenant_id=TENANT, dry_run=True)
+    skipped = {s["faq_id"] for s in report["skipped"]}
+    assert {corpus["ids"]["bad_qualifier"], corpus["ids"]["bad_heading"]} <= skipped
+    assert {s["reason"] for s in report["skipped"]} == {faq_regen.SKIP_SECTION_UNVERIFIABLE}
+    assert report["skipped_by_document"] == {f"{TENANT}/doc#{corpus['doc']}": len(skipped)}

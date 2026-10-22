@@ -316,12 +316,19 @@ def select_batch_holds(rows: Sequence[dict[str, Any]], pairs: Sequence[dict[str,
     And the two must ANSWER the same thing (R-4 fix): their spans overlap on the source
     (:func:`faq_span_overlap.spans_overlap` on ``document_text``; rows carry
     ``answer_spans`` or just ``answer``). Cosine alone holds different template questions
-    ("… có hiệu lực từ ngày nào?" vs "… áp dụng cho đối tượng nào?", golden T-11)."""
-    from .faq_gate_text import missing_qualifiers
+    ("… có hiệu lực từ ngày nào?" vs "… áp dụng cho đối tượng nào?", golden T-11).
+
+    And they must ask about the SAME thing (R-4 v2): neither question names a subject word
+    the document contains and the other question lacks
+    (:func:`faq_gate_text.distinct_subjects`). Cosine and span overlap both measure "same
+    topic / same passage": one return-policy clause answers "Thuốc nhỏ mắt …?" and
+    "Siro kháng sinh …?", which are two questions (kind dry-run 2026-10-23)."""
+    from .faq_gate_text import distinct_subjects, document_words, missing_qualifiers
     from .faq_span_overlap import (
         SPAN_TOKEN_OVERLAP_MIN, answer_spans, norm_text, spans_overlap)
 
     doc_norm = norm_text(document_text)
+    doc_words = document_words(document_text) if document_text else None
     overlap_min = SPAN_TOKEN_OVERLAP_MIN if token_overlap_min is None else token_overlap_min
 
     by_id = {int(r["id"]): r for r in (*anchors, *rows)}
@@ -342,6 +349,7 @@ def select_batch_holds(rows: Sequence[dict[str, Any]], pairs: Sequence[dict[str,
                   if frozenset((faq_id, k)) in sim
                   and not missing_qualifiers(q, str(by_id[k].get("question") or ""))
                   and not missing_qualifiers(str(by_id[k].get("question") or ""), q)
+                  and not distinct_subjects(q, str(by_id[k].get("question") or ""), doc_words)
                   and spans_overlap(answer_spans(by_id[faq_id]), answer_spans(by_id[k]),
                                     doc_norm, overlap_min)]
         if rivals:

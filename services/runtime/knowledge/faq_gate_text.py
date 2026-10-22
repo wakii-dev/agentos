@@ -200,5 +200,61 @@ def missing_qualifiers(question: str, context: str, *, scopes: Sequence[Any] = (
     return sorted(set(missing))
 
 
-__all__ = ["FIXTURE_PATH", "SCOPE_CATEGORY", "is_heading_only", "load_vocabulary",
-           "missing_qualifiers", "qualifiers_of"]
+# ── R-4 v2: do two questions ask about the same thing? ─────────────────────────
+
+_WORDS = re.compile(r"\w+", re.UNICODE)
+
+
+@functools.lru_cache(maxsize=1)
+def _template_words() -> frozenset[str]:
+    data = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    words = (data.get("question_template_words") or {}).get("words")
+    if not isinstance(words, list) or not words:
+        raise ValueError(f"qualifier fixture {FIXTURE_PATH} needs question_template_words.words")
+    return frozenset(_word_set(" ".join(map(str, words))))
+
+
+def _word_set(text: str) -> set[str]:
+    """Lower-cased NFC words WITH diacritics: folding would merge "thuốc" (medicine) and
+    "thuộc" (belongs to), which a subject comparison must keep apart."""
+    import unicodedata
+
+    return set(_WORDS.findall(unicodedata.normalize("NFC", str(text or "")).casefold()))
+
+
+def document_words(document_text: str) -> frozenset[str]:
+    """The words of the source document — compute once per document, pass to
+    :func:`distinct_subjects`."""
+    return frozenset(_word_set(document_text))
+
+
+def subject_terms(question: str) -> set[str]:
+    """The words of ``question`` that can name its subject (template words removed)."""
+    return _word_set(question) - _template_words()
+
+
+def distinct_subjects(question_a: str, question_b: str,
+                      document: frozenset[str] | None = None) -> list[str]:
+    """Words that make the two questions ask about DIFFERENT things (R-4 v2) — ``[]`` when
+    they ask the same thing.
+
+    A word counts when it names part of the subject (not a template word), occurs in the
+    source document (``document``; ``None`` ⇒ no source to check against — a number always
+    counts) and is missing
+    from the OTHER question. One such word on EITHER side is enough: "Thuốc nhỏ mắt …"
+    vs "Siro kháng sinh …" (two products the policy lists), "Phó giám đốc …" vs
+    "Giám đốc …", "… khi đơn chưa thanh toán" vs "… đã thanh toán". The asymmetry is on
+    purpose: wrongly holding a distinct FAQ withdraws an answer from chat, wrongly keeping
+    a reworded twin only serves one FAQ twice (the v2 behaviour). Sorted, deterministic."""
+    a, b = subject_terms(question_a), subject_terms(question_b)
+    only = (a - b) | (b - a)
+    if document is not None:
+        # A number is a selector on its own ("dòng 17" vs "dòng 13", "cấp 2" vs "cấp 3"):
+        # a table row or level is often referenced by a position the text never spells.
+        only = {w for w in only if w in document or any(c.isdigit() for c in w)}
+    return sorted(only)
+
+
+__all__ = ["FIXTURE_PATH", "SCOPE_CATEGORY", "distinct_subjects", "document_words",
+           "is_heading_only", "load_vocabulary", "missing_qualifiers", "qualifiers_of",
+           "subject_terms"]

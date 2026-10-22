@@ -50,6 +50,10 @@ ACTION_REGENERATE = "regenerate"
 ACTION_FLAG = "flag"
 ACTION_HOLD_DUPLICATE = "hold_duplicate"
 ACTOR = "faq-regen"
+#: A machine FAQ whose section could not be re-verified (the stored ``kb_section`` hash no
+#: longer matches the document content split by today's splitter) — it is REPORTED, never
+#: guessed at, so an operator sees which documents need ``kb_reingest --apply`` first.
+SKIP_SECTION_UNVERIFIABLE = "section_unverifiable"
 RETRACT_PREFIX = "regen:"
 
 #: A human decision on a FAQ: an act journalled with a chain role (``actor_role``), a
@@ -133,7 +137,8 @@ def _parked(row: dict[str, Any]) -> bool:
 
 
 def _quality_selections(conn: Any, tenant_id: str, doc: dict[str, Any],
-                        rows: Sequence[dict[str, Any]]) -> list[Selection]:
+                        rows: Sequence[dict[str, Any]],
+                        skipped: list[dict[str, Any]]) -> list[Selection]:
     from .faq_gen import PROPOSER_LLM, FaqProposal
 
     sections = gate.load_sections(conn, tenant_id, int(doc["id"]), doc.get("content") or "")
@@ -143,7 +148,10 @@ def _quality_selections(conn: Any, tenant_id: str, doc: dict[str, Any],
     for row in rows:
         ord_ = row.get("section_ord")
         if ord_ is None or int(ord_) not in sections:
-            continue  # cannot be re-verified against its section: never guessed at
+            # Cannot be re-verified against its section: never guessed at, but REPORTED.
+            skipped.append({"tenant_id": tenant_id, "document_id": int(doc["id"]),
+                            "faq_id": int(row["id"]), "reason": SKIP_SECTION_UNVERIFIABLE})
+            continue
         proposal = FaqProposal(section_ord=int(ord_), question=str(row["question"]),
                                answer_spans=tuple(row.get("answer_spans") or ()),
                                proposer=PROPOSER_LLM)
@@ -185,6 +193,14 @@ def _duplicate_selections(conn: Any, tenant_id: str, doc: dict[str, Any],
 def select(conn: Any, *, tenant_id: str | None = None,
            document_ids: Sequence[int] | None = None) -> list[Selection]:
     """Every untouched machine FAQ the new gate refuses — read-only."""
+    return select_with_skips(conn, tenant_id=tenant_id, document_ids=document_ids)[0]
+
+
+def select_with_skips(conn: Any, *, tenant_id: str | None = None,
+                      document_ids: Sequence[int] | None = None,
+                      ) -> tuple[list[Selection], list[dict[str, Any]]]:
+    """:func:`select` plus the machine FAQs that could not be checked, with the reason."""
+    skipped: list[dict[str, Any]] = []
     with conn.cursor() as cur:
         cur.execute(_DOCS_SQL, {"live": list(LIVE_STATUSES), "tenant": tenant_id,
                                 "docs": [int(d) for d in document_ids] if document_ids else None})
@@ -200,11 +216,11 @@ def select(conn: Any, *, tenant_id: str | None = None,
         protected = [r for r in rows if _touched_by_row(r) or int(r["id"]) in decided]
         protected_ids = {int(r["id"]) for r in protected}
         machine = [r for r in rows if int(r["id"]) not in protected_ids and not _parked(r)]
-        quality = _quality_selections(conn, tenant, doc, machine)
+        quality = _quality_selections(conn, tenant, doc, machine, skipped)
         out.extend(quality)
         out.extend(_duplicate_selections(conn, tenant, doc, machine, protected,
                                          {s.faq_id for s in quality}))
-    return out
+    return out, skipped
 
 
 def _supersede(conn: Any, sel: Selection, version: str) -> None:
@@ -269,9 +285,19 @@ def run(conn: Any, *, tenant_id: str | None = None, document_ids: Sequence[int] 
     is dispatched, so a workflow that starts immediately sees the superseded rows gone."""
     from services.api.config_flags_extra import kb_gate_version
 
-    selections = select(conn, tenant_id=tenant_id, document_ids=document_ids)
+    selections, skipped = select_with_skips(conn, tenant_id=tenant_id,
+                                            document_ids=document_ids)
+    skipped_docs: dict[str, int] = {}
+    for item in skipped:
+        key = f"{item['tenant_id']}/doc#{item['document_id']}"
+        skipped_docs[key] = skipped_docs.get(key, 0) + 1
     report = {**summarize(selections), "dry_run": dry_run,
-              "items": [asdict(s) for s in selections], "dispatched": []}
+              "items": [asdict(s) for s in selections], "dispatched": [],
+              "skipped": skipped, "skipped_by_document": dict(sorted(skipped_docs.items()))}
+    if skipped:
+        logger.warning("faq_regen: %d machine FAQ not re-checked (%s) — documents %s need "
+                       "kb_reingest --apply first", len(skipped), SKIP_SECTION_UNVERIFIABLE,
+                       sorted(skipped_docs))
     if dry_run or not selections:
         return report
     version = kb_gate_version()
@@ -293,4 +319,4 @@ def run(conn: Any, *, tenant_id: str | None = None, document_ids: Sequence[int] 
 
 __all__ = ["ACTION_FLAG", "ACTION_HOLD_DUPLICATE", "ACTION_REGENERATE", "HUMAN_DECISIONS",
            "LIVE_STATUSES", "REGEN_REASONS", "Selection", "is_human_touched", "is_protected",
-           "run", "select", "summarize"]
+           "SKIP_SECTION_UNVERIFIABLE", "run", "select", "select_with_skips", "summarize"]

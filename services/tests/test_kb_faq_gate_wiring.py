@@ -81,7 +81,9 @@ def test_publish_derived_rejects_heading_only_and_missing_qualifier(monkeypatch)
 
 def test_publish_derived_holds_same_document_near_duplicates(monkeypatch):
     span = "Quyết định có hiệu lực kể từ ngày 01/06/2023."
-    questions = [f"Quyết định có hiệu lực từ khi nào (cách {i})?" for i in range(3)]
+    # Reworded TWINS: only template words differ (R-4 v2 — same subject, same span).
+    questions = ["Quyết định có hiệu lực từ khi nào?", "Quyết định có hiệu lực từ khi nào vậy?",
+                 "Quyết định này có hiệu lực từ khi nào?"]
     vectors = {q: _vec(0, c) for q, c in zip(questions, (1.0, 0.97, 0.95))}
     document_id, report = _publish([_p(q, span) for q in questions], monkeypatch, vectors)
     assert len(report.published_faq_ids) == 1 and len(report.needs_review_ids) == 2
@@ -97,7 +99,9 @@ def test_a_re_derive_never_releases_a_held_near_duplicate(monkeypatch):
     against the live partner it duplicates, not released because its partner is absent.
     Red when ``hold_batch_duplicates`` compares only the rows written in this run."""
     span = "Quyết định có hiệu lực kể từ ngày 01/06/2023."
-    questions = [f"Quyết định có hiệu lực từ khi nào (cách {i})?" for i in range(3)]
+    # Reworded TWINS: only template words differ (R-4 v2 — same subject, same span).
+    questions = ["Quyết định có hiệu lực từ khi nào?", "Quyết định có hiệu lực từ khi nào vậy?",
+                 "Quyết định này có hiệu lực từ khi nào?"]
     vectors = {q: _vec(0, c) for q, c in zip(questions, (1.0, 0.97, 0.95))}
     proposals = DerivedProposals(faqs=tuple(_p(q, span) for q in questions),
                                  proposer=PROPOSER_LLM)

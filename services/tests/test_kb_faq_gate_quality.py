@@ -347,10 +347,12 @@ def test_doc_308_batch_releases_only_the_distinct_faqs(document):
     """9 FAQs, 7 of them near-duplicates (0.92–0.975) ⇒ 1 of the 7 + the 2 distinct ones."""
     long_answer = "Chế độ FPT Care áp dụng cho CBNV có thâm niên từ 5 năm trở lên, kể cả CTV."
     with kb_connection() as conn:
-        dups = [_insert(conn, document["id"], document["section_id"],
-                        f"Chế độ FPT Care áp dụng cho ai (cách hỏi {i})?",
+        twins = ("Chế độ FPT Care áp dụng cho ai?", "Chế độ FPT Care áp dụng cho ai vậy?",
+                 "Chế độ FPT Care này áp dụng cho ai?", "Chế độ FPT Care áp dụng cho ai ạ?",
+                 "Chế độ FPT Care thì áp dụng cho ai?", "Chế độ FPT Care là áp dụng cho ai?")
+        dups = [_insert(conn, document["id"], document["section_id"], q,
                         "Chế độ FPT Care áp dụng cho CBNV.", _vec(0, c))
-                for i, c in enumerate((1.0, 0.99, 0.985, 0.98, 0.975, 0.97))]
+                for q, c in zip(twins, (1.0, 0.99, 0.985, 0.98, 0.975, 0.97))]
         best = _insert(conn, document["id"], document["section_id"],
                        "Chế độ FPT Care áp dụng cho những ai?", long_answer, _vec(0, 0.995))
         distinct = [
@@ -479,7 +481,7 @@ def test_a_reworded_twin_with_the_same_answer_span_is_held():
 def test_overlapping_spans_on_the_source_count_as_the_same_answer():
     rows = [_row_of(1, "Công tác ngắn hạn là gì?",
                     "Công tác ngắn hạn là chuyến đi dưới 30 ngày."),
-            _row_of(2, "Chuyến đi bao lâu thì là công tác ngắn hạn?", "dưới 30 ngày")]
+            _row_of(2, "Định nghĩa công tác ngắn hạn?", "dưới 30 ngày")]
     assert faq_derived.select_batch_holds(rows, [{"a": 1, "b": 2, "sim": 0.93}], 0.9,
                                           document_text=TRAVEL) == {2: (1, 0.93)}
 
@@ -496,3 +498,64 @@ def test_gate_and_golden_share_one_overlap_definition():
     from services.runtime.knowledge import faq_span_overlap
 
     assert gm.spans_overlap is faq_span_overlap.spans_overlap
+
+
+# ── R-4 v2: a duplicate must ask about the SAME thing (kind dry-run 2026-10-23) ──
+# Synthetic text modelled on Long Châu doc#253 (return policy listing products), doc#118
+# (payroll Q&A), fptshop doc#12 (allowance per role) and doc#266/#275 (conditions).
+
+RETURNS = """Điều 2. Sản phẩm không áp dụng đổi trả
+Thuốc nhỏ mắt, thuốc phun xịt, thuốc bôi răng miệng, siro kháng sinh, siro trị ho cảm,
+dầu gội trị gàu và dung dịch súc miệng không được đổi trả sau khi đã mở niêm phong.
+Điều 3. Lương
+Lương được chuyển khoản qua ngân hàng do công ty chỉ định; đổi số tài khoản ngân hàng khác
+gửi về phòng nhân sự. Giám đốc và phó giám đốc cửa hàng được phụ cấp chuyển vùng.
+Phiếu khám được hủy khi đơn chưa thanh toán hoặc đã thanh toán trong 3 ngày hoặc sau 3 ngày.
+"""
+_DISTINCT = [
+    ("Thuốc nhỏ mắt có thuộc diện không được đổi trả không?",
+     "Siro kháng sinh có thuộc diện không được đổi trả không?"),
+    ("Dầu gội trị gàu có thuộc chính sách đổi trả không?",
+     "Dung dịch súc miệng có được đổi trả không?"),
+    ("Em muốn nhận lương qua ngân hàng khác", "Em muốn đổi số tài khoản nhận lương"),
+    ("Phụ cấp chuyển vùng của Phó giám đốc cửa hàng là bao nhiêu?",
+     "Phụ cấp chuyển vùng của Giám đốc cửa hàng là bao nhiêu?"),
+    ("Làm thế nào để hủy phiếu khám khi đơn chưa thanh toán?",
+     "Làm thế nào để hủy phiếu khám khi đơn đã thanh toán?"),
+    ("Chính sách hủy phiếu khám sau 3 ngày như thế nào?",
+     "Chính sách hủy phiếu khám trong 3 ngày như thế nào?"),
+    ("CS INC ECOM dòng 17 cột 2 là gì?", "CS INC ECOM dòng 13 cột 2 là gì?"),  # row no. not in text
+]
+_TWINS = [
+    ("Hệ số thưởng khi đạt trên 100% đến dưới 130% là bao nhiêu?",
+     "Hệ số thưởng là bao nhiêu khi đạt trên 100% đến dưới 130%?"),
+    ("Định nghĩa công tác ngắn hạn", "Công tác ngắn hạn là gì?"),
+    ("Trường hợp ngoại lệ phải được ai phê duyệt?", "Ai phê duyệt các trường hợp ngoại lệ?"),
+    ("Thuốc nhỏ mắt có được đổi trả không?", "thuốc nhỏ mắt có được đổi trả không ạ?"),
+]
+
+
+@pytest.mark.parametrize("qa,qb", _DISTINCT)
+def test_questions_naming_different_things_are_not_duplicates(qa, qb):
+    words = faq_gate_text.document_words(RETURNS)
+    assert faq_gate_text.distinct_subjects(qa, qb, words), (qa, qb)
+    # same answer passage, cosine ≥ τ: still two questions (the doc#253 regression)
+    span = "dung dịch súc miệng không được đổi trả sau khi đã mở niêm phong."
+    rows = [_row_of(1, qa, span), _row_of(2, qb, span)]
+    assert faq_derived.select_batch_holds(rows, [{"a": 1, "b": 2, "sim": 0.95}], 0.9,
+                                          document_text=RETURNS) == {}
+
+
+@pytest.mark.parametrize("qa,qb", _TWINS)
+def test_reworded_twins_are_still_held(qa, qb):
+    assert faq_gate_text.distinct_subjects(qa, qb, faq_gate_text.document_words(RETURNS)) == []
+    span = "Lương được chuyển khoản qua ngân hàng do công ty chỉ định"
+    rows = [_row_of(1, qa, span), _row_of(2, qb, span)]
+    assert faq_derived.select_batch_holds(rows, [{"a": 1, "b": 2, "sim": 0.99}], 0.9,
+                                          document_text=RETURNS) == {2: (1, 0.99)}
+
+
+def test_diacritics_keep_medicine_and_belonging_apart():
+    """"thuốc" (medicine) and "thuộc" (belongs) fold to the same letters; words are compared
+    with their diacritics so a fold cannot merge two subjects."""
+    assert faq_gate_text.subject_terms("Thuốc này thuộc nhóm nào?") >= {"thuốc", "thuộc"}

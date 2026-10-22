@@ -138,3 +138,80 @@ One pair still held is "Thủ tục đặt vé máy bay…" vs "Thời hạn t�
 Golden's `test_scorer_and_r4_gate_agree_on_which_pairs_are_duplicates` passes unchanged.
 
 **Exit gate (PG 5434, `-n 0`).** `test_kb_faq*.py` in 2 chunks: 248 passed · 213 passed (`gate_quality`, `golden_score`, `regen`, `gate_wiring` included). `ruff` clean · `secret-scan` CLEAN.
+
+---
+
+## R-4 v2 (§13.3 step 6: second fix in the same region, so the analysis is rewritten; HEAD e58fcf0)
+
+**Failure (kind dry-run 2026-10-23, `/private/tmp/claude-501/regen-dry.txt`).** 339 of 366 selections were `hold_duplicate` (fptshop 108, long_chau 258). I exported the 339 pairs read-only from kind (questions, spans, document contents; scratchpad only, not committed). Most held pairs ask about DIFFERENT things that one passage answers:
+- doc#253: one return-policy clause lists "thuốc nhỏ mắt", "siro kháng sinh", "dầu gội trị gàu", "dung dịch súc miệng" — every product question was held against one kept FAQ;
+- doc#118: "nhận lương qua ngân hàng khác" vs "đổi số tài khoản nhận lương";
+- doc#12: "Phó giám đốc" vs "Giám đốc" allowance.
+
+Correction on the cited "true twins": doc#275 3197/3196 (0.991) is "…khi đơn **chưa** thanh toán" vs "…khi đơn **đã** thanh toán", and doc#266 (0.998) is "**sau** 3 ngày" vs "**trong** 3 ngày". These are opposite conditions, i.e. DIFFERENT questions. They should NOT be held, and the new rule releases them.
+
+**Analysis rewritten — what each signal measures.**
+- e5 question cosine measures *same topic*.
+- Answer-span overlap measures *same passage*.
+- Neither measures *same question*: a list clause answers one question per list item. The missing signal is the **subject** of the question.
+- Why v1 did not catch it: the golden fixtures and my stage-1 tests had one passage per question, so "same passage ⇒ same question" was never contradicted.
+
+**Fix (generic, data only for the template words).** `faq_gate_text.distinct_subjects(q_a, q_b, document_words)` returns the words that make two questions different. A word counts when ALL hold:
+1. it is not a question-template word (fixture `faq_qualifier.fixture.json → question_template_words`: interrogatives, particles, address pronouns, connectives, "định nghĩa / được hiểu là" scaffolding);
+2. it occurs in the source document, or it contains a digit (a row or level number is a selector even when the text never spells it: "dòng 17" vs "dòng 13");
+3. it is missing from the other question.
+
+Words are lower-cased NFC **with** diacritics: folding would merge "thuốc" (medicine) and "thuộc" (belongs to).
+
+`select_batch_holds` now holds a pair only when ALL hold:
+- cosine ≥ τ;
+- no qualifier difference;
+- `distinct_subjects == []`;
+- the answer spans overlap.
+
+**Deviation from the proposal (EACH side → EITHER side):** one distinct subject word on either side is enough to release the pair.
+- With "each side", "Phó giám đốc … bao nhiêu?" vs "Giám đốc … bao nhiêu?" (0.990) stays held, because only one side has an extra word.
+- The asymmetry follows the costs. A wrong hold withdraws a correct, specific FAQ from chat (the regression B fears). A wrong release serves one FAQ twice, which is v2 behaviour and is still flagged by the cross-row `needs_dup_review`.
+
+**Qualifier rule:** kept as an independent rule, not subsumed. Every value it separates ("level 2"/"level 4", "nhân viên shop"/"nhà thuốc") is also separated by the word rule when the qualifier words appear in the document. It still matters in two cases:
+- a business-unit needle (from `kb_scope`) not spelled in the document text;
+- one-sided qualifiers whose word is absent from the document.
+
+**Re-measure (offline replay of the 339 kind pairs against their recorded kept partner):** 339 held → **15 still held**, all genuine rewordings:
+- 2 × "Hệ số thưởng … trên 100% đến dưới 130%" (word order);
+- "Định nghĩa công tác ngắn hạn" / "Công tác ngắn hạn là gì?";
+- "Ai phê duyệt các trường hợp ngoại lệ…" (order);
+- "Mức hưởng CSKH dòng 29" / "CSKH dòng 29 mức hưởng";
+- "CS INC ECOM dòng 15 cột 4" (order);
+- "Bao ve dòng 13" (wording);
+- "Khoảng từ 80% đến 90% có hệ số…" / "Hệ số tương ứng với mức từ 80% đến 90%…";
+- 7 byte-identical questions (doc 108 Cấp 2/3/4, doc 22, doc 101 ×3).
+
+The real `--dry-run` on kind after the redeploy is pending (§R-4 v2-d below).
+
+**Section-hash skips (docs 12, 107, 108).** Not TD-1316. Comparing stored `kb_section` hashes with today's split of the stored content:
+- doc 12: 3 of 23 stored sections mismatch (ords 20–22: today's splitter opens "Phụ lục 01/02" where the stored rows say "Điều 5 › Khoản 1/2");
+- doc 107: 1 of 25 mismatches;
+- doc 108 (xlsx): 57 of 57 mismatch, from the extra "Phụ lục 1" section, which shifts every later ord.
+
+These documents' sections were stored by an older splitter (before the "Phụ lục" annex rule; ETL'd v2 data). The remedy already exists: `python -m services.runtime.knowledge.kb_reingest --apply --document-id N` (re-split + FAQ rebind).
+
+Regen **did** skip those FAQs silently (a `continue`). Now fixed fail-loud:
+- `faq_regen.select_with_skips` returns them;
+- the report carries `skipped` (`reason='section_unverifiable'`) and `skipped_by_document`, plus a WARNING log;
+- the CLI prints "KHÔNG kiểm được … chạy kb_reingest --apply trước".
+
+Proposed TD (P2 worker): "documents whose stored sections predate the current splitter (Phụ lục rule) — kind docs 12/107/108; run `kb_reingest --apply` for every document where `load_sections` reports a hash mismatch, then re-run `faq_regen`."
+
+**Tests (red when reverted: all 7 `_DISTINCT` pairs are held once `distinct_subjects` is forced to `[]`).**
+- `test_kb_faq_gate_quality.py`:
+  - 7 distinct pairs are not held even with the same answer span: products, bank vs account, Phó/Giám đốc, chưa/đã, sau/trong, row 17/13;
+  - 4 reworded twins are held;
+  - diacritics keep "thuốc"/"thuộc" apart.
+- `test_kb_faq_regen.py`: the unverifiable section is reported, not silently skipped.
+- Fixtures that used "(cách {i})" numbering for twins now use template-only rewordings (a differing number is now correctly a distinct subject).
+- Golden's `test_scorer_and_r4_gate_agree…` passes unchanged. The scorer already passes `doc_norm` (`kb_faq_golden_score.py:112`), so golden and gate use one definition.
+
+**Exit gate (PG 5434, `-n 0`).** `test_kb_faq*.py` (golden tests included) in 2 chunks: 262 passed · 214 passed. `ruff` clean · `secret-scan` CLEAN.
+- LOC: `faq_derived` 491, `faq_gate_text` 260, `faq_regen` 322, `faq_regen_cli` 128 (all under the 500 budget).
+- Test files: `gate_quality` 561, `regen` 315 (under the 800 test budget).

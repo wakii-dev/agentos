@@ -269,7 +269,7 @@ class _FakeEval:
                                   for n in range(gates)]}
 
 
-def _settle(states, **kw):
+def _settle(states, hits=None, **kw):
     import asyncio
 
     from services.runtime.ai.eval import kb_faq_golden_run as run
@@ -279,18 +279,25 @@ def _settle(states, **kw):
     async def sleep(s):
         t["now"] += s
 
+    counter = None
+    if hits is not None:
+        seq = iter(hits)
+
+        async def counter():
+            return next(seq, hits[-1])
+
     args = {"deadline": 10_000.0, "poll_s": 10.0, "settle_s": 30.0, "zero_wait_s": 300.0,
             **kw}
     return asyncio.run(run._settle(_FakeEval(states), 7, args["deadline"], args["poll_s"],
                                    args["settle_s"], args["zero_wait_s"],
-                                   clock=lambda: t["now"], sleep=sleep))
+                                   clock=lambda: t["now"], sleep=sleep, hits=counter))
 
 
 def test_settle_waits_through_a_long_silent_derive():
     """kb_derive publishes at the END: 0 FAQ for minutes must NOT read as done."""
     states = [(0, 0, "ready")] * 20 + [(5, 6, "ready")]
     out = _settle(states)
-    assert out == {"settle": "yielded", "derive_s": 200.0}
+    assert out == {"settle": "yielded", "derive_s": 200.0, "truncations": None}
 
 
 def test_never_yielding_document_is_recorded_as_zero_yield_not_a_pass():
@@ -325,3 +332,16 @@ def test_scorer_and_r4_gate_agree_on_which_pairs_are_duplicates():
     assert len(out["near_dup_ids"]) == 1 and out["near_dup_ids"][0] in {"3", "4"}
     sim_levels = gm.cosine(vecs[faqs[0]["question"]], vecs[faqs[1]["question"]])
     assert sim_levels >= 0.9  # alike enough to be held — kept only by the qualifier rule
+
+
+def test_truncation_ends_the_zero_yield_wait_early_and_is_recorded():
+    """The worker's max_tokens-hit counter rose while the document produced nothing:
+    recorded as ``truncated`` after ``settle_s`` — detection, never a passing 0."""
+    out = _settle([(0, 0, "ready")], hits=[3.0, 3.0, 4.0, 5.0])
+    assert out["settle"] == "truncated" and out["truncations"] == 2
+
+
+def test_a_truncated_section_does_not_cut_a_document_that_still_yields():
+    states = [(0, 0, "ready")] * 3 + [(4, 5, "ready")]
+    out = _settle(states, hits=[0.0, 1.0])
+    assert out["settle"] == "yielded" and out["truncations"] == 1

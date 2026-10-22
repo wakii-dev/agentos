@@ -76,6 +76,9 @@ def _print(report: dict[str, Any]) -> None:
         kept = f" (giữ #{item['kept_faq_id']}, {item['score']:.3f})" if item["kept_faq_id"] else ""
         print(f"  {item['tenant_id']} doc#{item['document_id']} faq#{item['faq_id']} "
               f"{item['action']} · {item['reason']}{kept} · {item['question'][:80]}")
+    if report.get("skipped"):
+        print(f"  KHÔNG kiểm được (mục nguồn lệch hash — chạy kb_reingest --apply trước): "
+              f"{len(report['skipped'])} FAQ · {report['skipped_by_document']}")
     for d in report["dispatched"]:
         print(f"  sinh lại {d['tenant_id']} doc#{d['document_id']}: {d['reason']}")
     if report["dry_run"]:

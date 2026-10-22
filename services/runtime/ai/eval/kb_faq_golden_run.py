@@ -152,13 +152,13 @@ async def _gate_entries(client: EvalClient, document_id: int) -> list[dict[str, 
 
 
 #: How a document's derive ended, as recorded in ``results.jsonl`` (``settle``).
-SETTLE_YIELDED, SETTLE_ZERO, SETTLE_TIMEOUT, SETTLE_NOT_READY = (
-    "yielded", "zero_yield", "timeout", "document_not_ready")
+SETTLE_YIELDED, SETTLE_ZERO, SETTLE_TIMEOUT, SETTLE_NOT_READY, SETTLE_TRUNCATED = (
+    "yielded", "zero_yield", "timeout", "document_not_ready", "truncated")
 
 
 async def _settle(client: EvalClient, document_id: int, deadline: float, poll_s: float,
                   settle_s: float, zero_wait_s: float, *, clock=time.monotonic,
-                  sleep=asyncio.sleep) -> dict[str, Any]:
+                  sleep=asyncio.sleep, hits=None) -> dict[str, Any]:
     """Wait for kb_derive to finish; return ``{settle, derive_s}``.
 
     kb_derive has no completion signal on the API, and it writes every FAQ in ONE
@@ -169,9 +169,17 @@ async def _settle(client: EvalClient, document_id: int, deadline: float, poll_s:
     ``timeout`` at the deadline, ``document_not_ready`` when ingest did not end
     ``ready`` (kb_derive skips it) — never as a silent passing 0.
     ``derive_s`` = start of the wait → last observed change (the latency measured).
+
+    ``hits`` (async → the worker's ``agentos_kb_derive_max_tokens_hit_total``, or
+    ``None``) is DETECTION of truncation, not a skipped check: every increase while this
+    document is waited on is counted into ``truncations``; once it rose and the document
+    still has yielded nothing for ``settle_s`` since the last increase, the wait ends early
+    as ``truncated`` (the ``max_tokens_hits`` gate still FAILs on the run total).
     """
     started = clock()
     last, last_change = None, started
+    base = await hits() if hits else None
+    seen, last_hit = base, None
     while True:
         doc = await client.json("GET", f"/kb/documents/{document_id}")
         faqs = int((doc.get("processing") or {}).get("faq_total") or 0)
@@ -183,10 +191,17 @@ async def _settle(client: EvalClient, document_id: int, deadline: float, poll_s:
         if state != last:
             last, last_change = state, now
         yielded = faqs > 0 or gates > 0
+        current = await hits() if hits else None
+        if current is not None and seen is not None and current > seen:
+            seen, last_hit = current, now
+        truncations = int(seen - base) if seen is not None and base is not None else None
+        if not yielded and last_hit is not None and now - last_hit >= settle_s:
+            return {"settle": SETTLE_TRUNCATED, "derive_s": None, "truncations": truncations}
         if not yielded and doc.get("status") not in (None, "ready"):
             return {"settle": SETTLE_NOT_READY, "derive_s": 0.0}
         if yielded and now - last_change >= settle_s:
-            return {"settle": SETTLE_YIELDED, "derive_s": round(last_change - started, 1)}
+            return {"settle": SETTLE_YIELDED, "derive_s": round(last_change - started, 1),
+                    "truncations": truncations}
         if not yielded and now - started >= zero_wait_s:
             return {"settle": SETTLE_ZERO, "derive_s": None}
         if now >= deadline:
@@ -197,7 +212,7 @@ async def _settle(client: EvalClient, document_id: int, deadline: float, poll_s:
 async def run_document(client: EvalClient, doc: Mapping[str, Any], meta: Mapping[str, Any],
                        data_dir: Path, iso: Mapping[str, Any], run_id: str, *,
                        timeout_s: float, poll_s: float, settle_s: float,
-                       zero_wait_s: float,
+                       zero_wait_s: float, hits=None,
                        keep: bool) -> dict[str, Any]:
     started = time.monotonic()
     deadline = started + timeout_s
@@ -221,7 +236,7 @@ async def run_document(client: EvalClient, doc: Mapping[str, Any], meta: Mapping
         await client.call("PATCH", f"/kb/documents/{document_id}",
                           json={"category_id": iso["category_id"]})
         record.update(await _settle(client, document_id, deadline, poll_s, settle_s,
-                                    zero_wait_s))
+                                    zero_wait_s, hits=hits))
         doc_row = await client.json("GET", f"/kb/documents/{document_id}")
         faqs = (await client.json("GET", "/kb/faq", params={
             "document_id": document_id, "limit": 500})).get("faq") or []
@@ -263,13 +278,19 @@ async def execute(args: argparse.Namespace, password: str) -> dict[str, Any]:
             gd.write_json(variant_path, {**await read_variant(client),
                                          "base_url": args.base_url, "user": args.user})
         before = await scrape(http, args.worker_metrics_url)
+
+        async def hits() -> float | None:  # truncation detection while a document waits
+            try:
+                return await scrape(http, args.worker_metrics_url)
+            except httpx.HTTPError:
+                return None  # dropped port-forward: no early stop (run total stays authoritative)
         iso = await ensure_isolation(client, [d["key"] for d in pending])
         for doc in pending:
             print(f"[faq-golden] {doc['key']} …", file=sys.stderr)
             record = await run_document(
                 client, doc, meta.get(doc["key"]) or {}, data_dir, iso, run_id,
                 timeout_s=args.doc_timeout_s, poll_s=args.poll_s, settle_s=args.settle_s,
-                zero_wait_s=args.zero_wait_s,
+                zero_wait_s=args.zero_wait_s, hits=hits,
                 keep=args.keep)
             with results_path.open("a", encoding="utf-8") as sink:
                 sink.write(json.dumps(record, ensure_ascii=False) + "\n")

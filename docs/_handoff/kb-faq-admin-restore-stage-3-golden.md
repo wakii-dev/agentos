@@ -1,0 +1,176 @@
+# kb-faq-admin-restore — Stage 3 · agent `golden` (T-11 → R-5)
+
+> 2026-10-23 · Owner KhoiPD@fpt.com · kind `kind-agentos` via ingress, H100 tiers (Gemma 4 26B-A4B).
+> Kind lock held by the orchestrator throughout. Nothing was redeployed by this agent.
+> **Verdict: no measured variant passes every gated threshold of R-1.** Per §13.3 I stopped here, did not
+> tune code and did not lower a gate. The code defaults are unchanged; `kb_settings_store.py` is untouched.
+
+## 1. Variant matrix (spec §Design-6 shape)
+
+All runs cover 20 documents through the ingress with live settings switched via `PUT /admin/kb-settings/*`.
+`variant.json` in every run dir records the live values. Each run was scored by `kb_faq_golden_score` with
+embedding `intfloat/multilingual-e5-base` and τ from the live `kb.faq.near_dup_tau` (0.9).
+
+Column key:
+- "derive s/sec": the mean derive time per section, measured from job ready to the last FAQ or gate change
+  (5 s poll granularity), over the documents that yielded.
+- "max_tok hits": the worker counter `agentos_kb_derive_max_tokens_hit_total`, scraped as a delta via the
+  :9100 port-forward.
+
+| run | image | prompt | context R-2 | thinking | max_tokens | cov v2 (≥0.90) | heading (≤0.02) | self-cont (≥0.95) | intra-doc dup (≤0.05) | grounded (=1) | max_tok hits (=0) | negative | held-out aspects | section cov | FAQ/section | derive s/sec | docs | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **V0** `v0b` | pre-fix | A | off | none | 4096 | 0.377 | 0.0 | 1.0 | 0.0 | 1.0 | 0 | ✓ | 0.929 | 0.571 | 0.98 | 2.2 | 20/20 | FAIL |
+| **V1** `v1b` | pre-fix | A | on | none | 4096 | 0.370 | 0.0 | 1.0 | 0.0 | 1.0 | 0 | ✓ | 0.915 | 0.536 | 0.91 | 2.05 | 20/20 | FAIL |
+| **V2** `v2b` | pre-fix | B | on | none | 4096 | 0.360 | 0.0 | 1.0 | 0.0 | 1.0 | 0 | ✓ | 0.906 | 0.593 | 0.80 | 1.19 | 20/20 | FAIL |
+| **V3** `v3b` | pre-fix | A | on | low | 4096 | 0.223 | 0.0 | 1.0 | 0.0 | 1.0 | NOT_CHECKABLE¹ | — | 0.615 | 0.338 | 0.44 | 9.84 | **partial: 10/20 run, truncation-dominated (max_tokens 4096 with thinking low)** | FAIL |
+| **V4** original (B, on, low, 4096) | — | | | | | | | | | | | | | | | | **replaced** — it would only repeat V3's truncation | — |
+| **V4f** `v4f` | 6a0937e (+R-4) | A | on | low | **12000** | **0.644** | 0.0 | 1.0 | 0.0 | 1.0 | **2** (doc-092, doc-193; both still yielded) | ✓ | 0.943 | 0.821 | 1.61 | 10.92 | 20/20 | FAIL |
+| **V1-R4** `v1r4` | 6a0937e (+R-4) | A | on | none | 4096 | 0.575 | 0.0 | 1.0 | 0.0 | 1.0 | **1** (doc-012, still 34 FAQ) | ✓ | 0.934 | 0.814 | 1.38 | 2.35 | 20/20 | FAIL |
+| **V5** Sonnet (faq tier) | — | | | | | | | | | | | | | | | | **BLOCKED — empty ANTHROPIC_API_KEY; post-merge measurement** | — |
+| **V6** Muse Glimmer 30B (llama-server, faq tier) | 6a0937e + faq env | A | on | none (model reasons itself) | 12000 | | | | | | | | | | | | **BLOCKED at smoke** (doc-013): llama-server too slow for the gateway read timeout; see §1b | — |
+
+¹ V3 was stopped by the coordinator (option B) before `run.json` was written, so the counter delta is not
+recorded and I did not fabricate it. Evidence of truncation instead: the worker log has **40 `kb_derive`
+calls with `tokens_out=4096`** during V3, and 5 documents (092/158/084/157/099) were `zero_yield` after 900 s.
+
+**v2-Sonnet reference (same golden, 13 documents that own a Sonnet set):**
+- FAQ/section 2.126, section coverage 0.806, held-out aspects 0.92.
+- Floors, which are report-only:
+  - FAQ/section ≥ 1.914;
+  - section coverage ≥ 0.786;
+  - held-out aspects ≥ 0.90.
+
+Floors measured on that 13-document subset:
+
+| run | FAQ/section (floor 1.914) | section coverage (floor 0.786) | held-out (floor 0.90) |
+|---|---|---|---|
+| V1-R4 | 1.340 FAIL | 0.816 PASS | 0.907 PASS |
+| V4f | 1.602 FAIL | 0.854 PASS | 0.933 PASS |
+
+Run dirs are under `/Users/koi/Documents/workspaces/agentos/tmp/kb-faq-golden-runs/`. Each holds
+`results.jsonl`, `variant.json`, `run.json`, `scores.json` and `report.html`. `compare.html` (Δ vs V0 and vs
+v2-Sonnet) exists in `v1r4/` and `v4f/`. `v0-1022` is a superseded, aborted run (see §4).
+
+### 1b. V6 smoke (stopped per instruction: "if it returns empty, stop and report")
+
+- **Settings:** `kb.faq.faq_tier_tenants=long_chau`. The eval tenant is confirmed from the worker log line `kb_derive tenant=long_chau` of every golden run.
+- **Routing confirmed:** the worker log shows `llm.call feature=kb_derive tenant=long_chau model=muse-glimmer-30b-q4km`.
+- **The one call that completed:** `latency_ms=103151 tokens_in=1500 tokens_out=1480`, about 14 tok/s on the Mac.
+  `tokens_out` includes `reasoning_content`. Usage does not split reasoning from answer, so reasoning tokens cannot be reported separately.
+- **The next sections failed:** `httpx.ReadTimeout` → `LLMUnavailableError: LLM unavailable after 3 attempts`. The `kb_derive_knowledge` activity failed (attempt 2), so the document yielded **0 FAQ**. Quality is not measurable on this host.
+- **Cleanup:**
+  - `kb.faq.faq_tier_tenants` is reset to `""` and `kb.faq.max_tokens` to 4096.
+  - The smoke upload (`v6-smoke/doc-013`) is left unarchived in the eval scope.
+  - The faq-tier env revert is owned by the coordinator.
+
+## 2. --compare (vs V0 and vs v2-Sonnet)
+
+| metric | V0 | V1-R4 | Δ vs V0 | V4f | Δ vs V0 | v2-Sonnet |
+|---|---|---|---|---|---|---|
+| v2_coverage | 0.377 | 0.575 | +0.199 | 0.644 | +0.267 | (1.0 by definition) |
+| section_coverage | 0.571 | 0.814 | +0.243 | 0.821 | +0.250 | 0.806 |
+| faq_per_section | 0.98 | 1.38 | +0.40 | 1.61 | +0.63 | 2.13 |
+| heldout_aspect_coverage | 0.929 | 0.934 | +0.005 | 0.943 | +0.014 | 0.92 |
+| max_tokens_hits | 0 | 1 | worse | 2 | worse | 7 (v2 Gemma era, RCA) |
+| derive s/section | 2.2 | 2.35 | — | 10.9 | ×5 | — |
+
+## 3. Failure-group analysis (rules §13.3)
+
+The only gate that fails in every complete run is `v2_coverage`. `max_tokens_hits` also fails in the
+post-fix runs.
+
+**G1 — R-4 held distinct FAQs (fixed; Validation, `faq_derived.select_batch_holds`).**
+- Failure: in V0, 73 FAQs were held as duplicates. 42/73 of them matched a v2 reference that their kept
+  partner did not, and 67 v2 references were covered only by held FAQs.
+- Root: R-4 held a pair on question↔question e5 cosine ≥ τ alone. Vietnamese template questions
+  ("…hiệu lực từ ngày nào?" / "…áp dụng cho đối tượng nào?") sit above 0.9.
+- Why not caught before: there was no golden.
+- Fix (faq agent, commit 2ca75be): hold only when the answer spans also overlap.
+- Effect: V1 0.370 → V1-R4 0.575; duplicate holds 71 → 8.
+
+**G2 — model volume (open; model effect, not a cap).**
+- Rows reaching the gate per section on the own-Sonnet subset: Sonnet 2.35 vs V1-R4 1.53 vs V4f 2.07.
+- The caps are identical in v2 (6cf1bc79) and v3: 5/section, 6000 chars, 40 sections. The kind config has no
+  override, and the largest document has 33 sections, so no cap is reached.
+- Context R-2 (V0 → V1) and prompt B (V1 → V2) did NOT raise volume or coverage: 0.377 / 0.370 / 0.360.
+- Thinking `low` with enough budget raises volume (V4f) at about 4.6× the derive time.
+
+**G3 — `answer_not_verbatim` rejects under thinking (open; proposer + revise).** V4f has 31 rejects vs 13 in
+V1-R4: more proposals, but more of them paraphrase the span.
+
+**G4 — `max_tokens` truncation (open).**
+- With thinking low at 4096: 40 truncated calls in V3, and 5 single-section documents yield nothing.
+- At 12000: 2 hits in V4f.
+- With thinking OFF at 4096: 1 hit in V1-R4 (doc-012).
+- The gate is `= 0`, so any variant at these budgets fails it. A budget or tier decision is needed; no gate
+  was changed.
+
+**Gate realism (question for B, not a change).**
+- `v2_coverage ≥ 0.90` asks that 90% of v2-Sonnet's specific questions be re-asked.
+- The Gemma-era v2 output scored 0.683 against Sonnet on the pair documents; the best H100 variant here
+  scores 0.644.
+- How close a *second Sonnet run* gets to the first is unmeasured, and that is the natural calibration
+  point. V5 measures it once a key exists.
+
+## 4. Harness changes made during T-11 (my files; tests green)
+
+1. **`kb_faq_golden_run._settle`** (coordinator-approved).
+   - kb_derive publishes at the END, so a silent "0 FAQ" is no longer read as done. Settle requires a yield
+     (an FAQ row, or a gate entry by kb_derive — the runner's own `recategorized` PATCH entry is excluded),
+     then 60 s with no change.
+   - Explicit `zero_yield`, `timeout`, `document_not_ready` and `truncated` (the worker max_tokens counter
+     rose and nothing was yielded for settle_s after the last increase), plus `derive_s` and
+     `truncations` per document.
+   - A resumed run whose earlier documents' hits are unknown reports `max_tokens_hits=null`, not 0.
+   - The first matrix (`v0-1022`) was aborted because of the recategorize false-yield and rerun as `v0b`.
+2. **`kb_faq_golden_metrics.near_duplicates`** now calls `faq_derived.select_batch_holds` itself (DRY with
+   R-4; qualifier rule + span overlap via `faq_span_overlap`). `kb_faq_golden_data.norm_text` delegates to
+   `faq_span_overlap.norm_text`.
+3. Tests: `test_kb_faq_golden_score.py` gained settle/zero-yield/truncation tests (each red when its fix is
+   reverted) and a test that the scorer and R-4 agree on the same pairs.
+
+```
+$ AGENTOPS_TEST_PG_URL=postgresql://agentos:agentos@127.0.0.1:5434/agentos_test .venv/bin/python -m pytest \
+    services/tests/test_kb_faq_golden_score.py services/tests/test_kb_faq_golden_build.py \
+    services/tests/test_kb_release_check_faq.py -n 0 -q
+52 passed
+ruff: All checks passed!
+```
+
+## 5. Recommendation
+
+1. **Do not change the code defaults.** Keep prompt A, context on, `reasoning_effort=none`, `max_tokens=4096`.
+   - No variant passes R-1, and the gates were not lowered.
+   - The only variant that is clearly better, V4f (thinking `low` + 12000), still fails `max_tokens_hits`, and its derive time is about 5× per section.
+2. **Merge the R-4 span-overlap fix (2ca75be).** It is the measured, generic-tier improvement: coverage +0.20 at
+   unchanged latency, and section coverage and held-out aspects now meet the v2-Sonnet floors.
+3. **Decisions for B, all with numbers above:**
+   - (a) **Calibrate `v2_coverage ≥ 0.90`.** Measure Sonnet run-to-run first (V5, once a key exists, post-merge).
+     The Gemma-era v2 output scores 0.683 against it, and the best H100 variant 0.644.
+   - (b) **Decide on thinking for `kb_derive`.**
+     - Low + a ≥ 12000 budget: +7 points of coverage, but 5× latency, and it still hits the cap twice.
+     - Off: one hit at 4096.
+   - (c) **The `max_tokens = 0` gate vs. occasional truncation on the largest sections.** Options: a budget
+     raise, section splitting, or accept and track. This is a design decision, so I did not change it here.
+4. **V5 Sonnet and V6 Glimmer are post-merge measurements.** V5 needs an Anthropic key. V6 needs a faster
+   endpoint, or a gateway timeout raise for that tier.
+
+## 6. Settings left on kind
+
+After the V6 smoke reset, the live KB settings are:
+- `kb.faq.prompt_variant=A`
+- `kb.faq.context=true`
+- `kb.faq.reasoning_effort=none`
+- `kb.faq.max_tokens=4096`
+
+These equal the code defaults, so nothing needs to be reset. `kb.faq.faq_tier_tenants=""`.
+
+## 7. Notes
+
+- Isolation: one collection per run and document, one eval scope per document key, and category
+  `eval-faq-golden`. Documents are archived after reading, except one in-flight V3 document (doc-192 of
+  `v3b`) left unarchived when V3 was stopped.
+- The `max_tokens` counter is worker-wide. The UAT lane ran in parallel, but its flows do not call kb_derive
+  (assumed; not checked). The per-document `truncations` attribute hits to the golden documents.
+- Proposed TD: P2 — the `v2_coverage` gate needs calibration against Sonnet run-to-run variance (V5,
+  post-merge). P2 — the derive max_tokens budget/tier decision (G4).
