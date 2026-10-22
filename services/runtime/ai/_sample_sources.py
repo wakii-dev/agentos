@@ -98,8 +98,10 @@ def fold_sample_sources(analysis: dict[str, Any]) -> tuple[dict[str, Any], list[
             sources[target] = owner
         of = f" của nguồn “{sources[target].get('name')}”" if target is not None else ""
         questions.append({
+            # A note, not a question: the team IS built (the file read as the source's
+            # sample); like ``write_target_cards`` it says how it was read (REV3-7).
             "op_index": None, "kind": "sample_source", "reason": "sample_not_source",
-            "rule": name[:300],
+            "blocking": False, "rule": name[:300],
             "question": (f"File “{name[:80]}” em hiểu là file mẫu{of} (để biết các cột), "
                          "không phải một nguồn riêng. Nếu anh chị tải file này lên mỗi lần "
                          "chạy như một nguồn khác, anh chị nói giúp em.")[:300]})

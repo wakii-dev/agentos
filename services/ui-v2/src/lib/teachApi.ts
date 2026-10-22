@@ -135,6 +135,8 @@ export interface TeachRuleQuestion {
   rule?: string;
   op_index?: number | null;
   blocking?: boolean;
+  /** Câu hỏi danh sách của bước lặp: mã node map — danh sách nhập ở form kích hoạt. */
+  map_step_id?: string;
 }
 
 /** Một thao tác trong đặc tả (`operation_kinds.schema.json`) — dạng đọc. */

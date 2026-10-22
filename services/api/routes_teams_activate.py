@@ -33,6 +33,7 @@ from .errors import canonical_errors, safe_issue_code, workflow_problem
 from ._teams_contract import (
     _contract_issues_for_session,
     _summarize_contract_issues,
+    open_rule_questions,
 )
 from ._teams_gates import (
     _publish_gate_enabled,
@@ -234,6 +235,30 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
             scope="team_graph", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
             step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
             step_task_en="Configure and activate the workflow.", resource_id=session_id, errors=issues,
+        )
+
+    # R-10 / REV3-7: a rule the composer held back as a question is a step NOT built — a
+    # missing node. Always on (like the contract gate): activation waits until the person
+    # answers it; notes and a map's list question never block (``open_rule_questions``).
+    held = open_rule_questions(sess.get("team_proposal"))
+    if held:
+        raise workflow_problem(
+            "WORKFLOW_CONTRACT_INVALID",
+            detail=f"Còn {len(held)} câu hỏi về quy tắc chưa trả lời — bước đó chưa được dựng.",
+            detail_en=f"{len(held)} rule question(s) are still open — those steps are not built.",
+            resolution="Trả lời các câu hỏi trong phần “Hệ thống đã hiểu” rồi kích hoạt lại.",
+            resolution_en="Answer the open questions, then activate again.",
+            scope="team_creation", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
+            step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
+            step_task_en="Configure and activate the workflow.", resource_id=session_id,
+            errors=[ValidationIssue(
+                code="OPEN_RULE_QUESTION",
+                detail=str(card.get("question") or "Câu hỏi về quy tắc chưa trả lời."),
+                pointer="/team_proposal/rule_questions",
+            ) for card in held],
+            extensions={"reason": "open_questions", "open_questions": [
+                {"op_index": card.get("op_index"), "kind": card.get("kind"),
+                 "question": card.get("question")} for card in held]},
         )
 
     _emit_sse(session_id, "phase_start", {"phase": "activate", "session_id": session_id})

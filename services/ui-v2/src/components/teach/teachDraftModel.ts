@@ -13,7 +13,7 @@
  *
  * Nhãn hiển thị tiếng Việt, định danh tiếng Anh (rules §13.1).
  */
-import type { TeachDraft, TeachSkillCard, TeachTrialVerdict } from "@/lib/teachApi";
+import type { TeachDraft, TeachRuleQuestion, TeachSkillCard, TeachTrialVerdict } from "@/lib/teachApi";
 import { isDeviceOp } from "@/components/teach/teachDeviceModel";
 
 /** Một bước của quy trình, đã sẵn sàng để render. */
@@ -172,6 +172,17 @@ function proposalQuestions(draft: TeachDraft | null, blocking: boolean): string[
     .filter((item) => (item?.blocking === false) !== blocking)
     .map((item) => (item?.question ?? "").trim())
     .filter((text) => text !== "");
+}
+
+/**
+ * Câu hỏi quy tắc còn CHỜ người dạy (R-10, review REV3-7): quy tắc bị giữ lại để hỏi là một
+ * bước CHƯA dựng, nên chưa được kích hoạt. Không tính: ghi chú (`blocking: false` — bước đã
+ * dựng) và câu hỏi danh sách của bước lặp (`map_step_id` — danh sách nhập ở form kích hoạt).
+ * Cùng luật với cổng server `_teams_contract.open_rule_questions`.
+ */
+export function openRuleQuestions(draft: TeachDraft | null): TeachRuleQuestion[] {
+  return (draft?.team_proposal?.rule_questions ?? [])
+    .filter((item) => item && item.blocking !== false && !item.map_step_id);
 }
 
 export function draftUnderstanding(draft: TeachDraft | null): TeachUnderstandingView {
@@ -344,6 +355,8 @@ export function activationReadiness(input: {
   if (draftSteps(draft).length === 0) {
     return { ready: false, reason: "Chưa có bước nào — hãy mô tả thêm để hệ thống dựng các bước." };
   }
+  const held = openRuleQuestions(draft).length;
+  if (held > 0) return { ready: false, reason: `Còn ${held} câu hỏi về quy tắc chưa trả lời.` };
   if (!trial) return { ready: false, reason: "Hãy chạy thử một lần trước khi kích hoạt." };
   if (trialStale) return { ready: false, reason: "Bản nháp vừa thay đổi — hãy chạy thử lại." };
   const status = trialStatus(trial);
