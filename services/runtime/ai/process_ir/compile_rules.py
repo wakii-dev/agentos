@@ -42,7 +42,12 @@ from services.runtime.operations._conditions import col_ref
 from services.runtime.operations.aggregate import _AGG_FUNCS  # the executor's own table
 
 from . import metrics as ir_metrics
-from .enums import KEY_NORMALIZERS, TRANSFORM_NORMALIZERS, PendingReason, RuleCompileResult
+from .enums import (
+    KEY_NORMALIZERS,
+    PendingReason,
+    RuleCompileResult,
+    transform_normalizer,
+)
 
 #: Column value types tracked through the rule steps.
 NUMBER, TEXT, BOOL, DATE, DATECAP, UNKNOWN, LIST = (
@@ -53,11 +58,6 @@ NUMBER, TEXT, BOOL, DATE, DATECAP, UNKNOWN, LIST = (
 #: month-first reading is never tried, so a value is never re-interpreted.
 DATE_FORMATS: tuple[str, ...] = (
     "yyyy-MM-dd", "dd/MM/yyyy", "yyyy-MM-dd HH:mm:ss", "dd/MM/yyyy HH:mm:ss")
-
-#: A key-normalizer name accepted by a Rule IR ``normalize`` step because the executor runs
-#: it as the SAME operation under a transform token (``_key_normalize``: ``lstrip_zeros`` is
-#: the alias of ``strip_leading_zeros``). Any other non-transform name is refused, named.
-_KEY_NORMALIZER_AS_TRANSFORM: dict[str, str] = {"strip_leading_zeros": "lstrip_zeros"}
 
 _CMP_PY = {"eq": "==", "ne": "!=", "gt": ">", "ge": ">=", "lt": "<", "le": "<="}
 _CMP_DT = {"gt": "dt_gt", "ge": "dt_ge", "lt": "dt_lt", "le": "dt_le"}
@@ -417,7 +417,7 @@ def _lower_step(step: Mapping[str, Any], schema: Schema) -> tuple[str, list[dict
     if kind == "normalize":
         column, name = str(body["column"]), str(body["normalizer"])
         _need(schema, [column])
-        token = name if name in TRANSFORM_NORMALIZERS else _KEY_NORMALIZER_AS_TRANSFORM.get(name)
+        token = transform_normalizer(name)  # any other non-transform name is refused, named
         if token is None:
             why = ("chỉ dùng cho khoá đối soát/ghép bảng" if name in KEY_NORMALIZERS
                    else "không có trong bộ chuẩn hoá")

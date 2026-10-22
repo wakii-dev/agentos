@@ -297,6 +297,9 @@ def test_v2_runner_uploads_answers_and_reproposes_then_scores_executable():
 
     rec = asyncio.run(go())
     assert rec["status"] == "ok", rec["error"]
+    # R-16 inputs: the turn-1 propose call alone + the case window (tokens join key)
+    assert isinstance(rec["timings"]["propose_call_s"], float)
+    assert rec["window"]["started_at"] <= rec["window"]["ended_at"]
     assert ("POST", "/v2/setup/teach/s1/intake/sample-columns") in calls
     assert [m for m, p in calls if p.endswith("/propose")] == ["POST", "POST"]
     assert rec["questions"]["unmatched"] == [] and len(rec["rounds"]) == 1

@@ -403,3 +403,113 @@ def test_compilers_never_reach_a_model(monkeypatch):
     pattern = re.compile(r"llm|gateway")
     for name in ("compile_rules.py", "compile_dag.py"):
         assert not pattern.search((_PROCESS_IR / name).read_text(encoding="utf-8")), name
+
+
+# ── R2-4: Approval.before_step places the gate ───────────────────────────────────────────
+def _apr(aid: str, before: str, approver: str = "Trưởng nhóm") -> dict:
+    return {"id": aid, "intent": "approve", "before_step": before, "approver": approver,
+            "evidence": _EV}
+
+
+def _parents(dag) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for s, t in _pairs(dag):
+        out.setdefault(t, set()).add(s)
+    return out
+
+
+def _ancestors_of(dag, node: str) -> set[str]:
+    parents, seen, todo = _parents(dag), set(), [node]
+    while todo:
+        for p in parents.get(todo.pop(), ()):
+            if p not in seen:
+                seen.add(p)
+                todo.append(p)
+    return seen
+
+
+def test_approval_is_wired_immediately_before_its_step_not_at_the_tail():
+    from services.runtime.ai.spec_workflow import build_workflow_definition
+
+    plain = compile_ir(_ir(), _SAMPLES)
+    ir = _ir()
+    ir["approvals"] = [_apr("apr_lead", "stp_rec")]
+    dag = compile_ir(ir, _SAMPLES)
+    gate = next(n for n in dag.nodes if n["type"] == "approval")
+    assert gate["data"]["ir_element"] == "apr_lead"
+    rec_feeds = _parents(plain)["stp_rec"]                 # stp_clean + the bank source
+    assert _parents(dag)["stp_rec"] == {gate["id"]}        # every path into stp_rec waits
+    assert _parents(dag)[gate["id"]] == rec_feeds
+    assert ("report_output", gate["id"]) not in _pairs(dag)
+    assert ("report_output", "notify_0") in _pairs(dag)    # notify still after the report
+    assert gate["id"] in _ancestors_of(dag, "notify_0")
+    assert [c["skill_type"] for c in dag.governance_cards] == ["approval", "notify"]
+    build_workflow_definition({"nodes": dag.nodes, "edges": dag.edges}, dag.skill_specs,
+                              workflow_id="t6_gate", name="t6")
+
+
+def test_approval_before_a_mapped_source_gates_the_group_entry():
+    ir = _ir()
+    ir["approvals"] = [_apr("apr_dl", "src_sales")]
+    dag = compile_ir(ir, _SAMPLES)
+    gate = next(n["id"] for n in dag.nodes if n["type"] == "approval")
+    own = {n["id"] for n in dag.nodes if (n.get("data") or {}).get("ir_element") == "src_sales"}
+    entries = {t for s, t in _pairs(dag) if s == gate}
+    assert entries and entries <= own
+    assert not _parents(dag).get(gate)                     # nothing runs before the approval
+    assert entries == {n["id"] for n in dag.nodes if n["type"] == "map"}  # the group head
+    assert all(gate in _ancestors_of(dag, n) for n in own - entries)  # body + merge behind it
+
+
+def test_two_approvals_before_one_step_chain_in_ir_order():
+    ir = _ir()
+    ir["approvals"] = [_apr("apr_a", "out_diff", "Kế toán"), _apr("apr_b", "out_diff", "Giám đốc")]
+    dag = compile_ir(ir, _SAMPLES)
+    a, b = (next(n["id"] for n in dag.nodes if (n.get("data") or {}).get("ir_element") == x)
+            for x in ("apr_a", "apr_b"))
+    assert _parents(dag)["report_output"] == {b} and _parents(dag)[b] == {a}
+    assert _parents(dag)[a] == {"stp_rec"}
+
+
+def test_unknown_before_step_or_asked_approval_is_pending_with_a_typed_reason():
+    from services.api._teams_contract import open_rule_questions
+
+    ir = _ir()
+    ir["approvals"] = [_apr("apr_ghost", "stp_missing"), _apr("apr_q", "stp_rec")]
+    ir["questions"] = [{"id": "q_apr", "element_id": "apr_q", "reason": "evidence_missing",
+                        "text": "Ai duyệt?"}]
+    dag = compile_ir(ir, _SAMPLES)
+    by_id = {n["id"]: n for n in dag.nodes}
+    assert by_id["apr_ghost"]["type"] == PENDING
+    assert by_id["apr_ghost"]["reason"] == PendingReason.SCHEMA_INVALID.value
+    assert by_id["apr_ghost"]["expected_kind"] == "approval"
+    assert by_id["apr_q"]["reason"] == PendingReason.EVIDENCE_MISSING.value
+    assert not any(n.get("type") == "approval" for n in dag.nodes)
+    assert _parents(dag)["notify_0"] == {"apr_ghost", "apr_q"}
+    assert {q["element_id"] for q in open_rule_questions({"rule_questions": dag.rule_questions})} \
+        == {"apr_ghost", "apr_q"}
+
+
+def test_gate_placement_is_proven_fail_loud(monkeypatch):
+    monkeypatch.setattr(compile_dag_mod._Compiler, "_gate_before", lambda *_a: None)
+    ir = _ir()
+    ir["approvals"] = [_apr("apr_lead", "stp_rec")]
+    with pytest.raises(ValueError, match="approval"):
+        compile_ir(ir, _SAMPLES)
+
+
+# ── contract: compiled ops are valid skill-spec operations (fix-fx2, rp33) ───────────────
+_SPEC_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
+
+
+@pytest.mark.parametrize("case", _PHRASINGS["phrasings"], ids=lambda c: c["id"])
+def test_compiled_rule_ops_pass_the_skill_spec_contract(case):
+    """Every lowered op validates against operation_kinds.schema.json (the contract the
+    trial runs) — not only via ``op_base`` — so e.g. ``select`` is never a pending
+    ``schema_invalid`` at propose time."""
+    from services.runtime.specs.validator import _structural_errors
+    spec = json.loads(_SPEC_FIXTURE.read_text(encoding="utf-8"))
+    input_ref = spec["operations"][0]["input_ref"]
+    spec["operations"] = [{"id": f"op{n}", "kind": kind, "input_ref": input_ref, "params": params}
+                          for n, (kind, params) in enumerate(_ops_for(case["id"]))]
+    assert _structural_errors(spec) == []

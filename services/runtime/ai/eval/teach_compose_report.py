@@ -16,6 +16,10 @@ prints per group draft-strict / executable-strict / lenient per run with mean, m
 sample standard deviation, the case × run matrix with the flipped cases, and the composer ×
 protocol matrix. Gate (exit 1 when missed): every (composer ``--gate-composer``, protocol
 v2) group has mean executable-strict ≥ 0.9 AND min ≥ 0.87; no such group ⇒ exit 2.
+
+R-16 (``teach_compose_outcome``): ``--run`` and ``--mean`` print propose latency p50/p95,
+rule compile coverage and — with ``--invocations <ai_invocations export>`` — tokens per
+session beside strict; ``--mean`` adds the p50 latency ratio composer v2 / v1 (≤ 2).
 """
 from __future__ import annotations
 
@@ -25,8 +29,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .teach_compose_outcome import load_invocations, outcome, render_outcome
 from .teach_compose_report_mean import mean_report
-from .teach_compose_score import DEFAULT_GOLDEN, score_dir
+from .teach_compose_score import DEFAULT_GOLDEN, load_results, score_dir
 
 
 def load_scores(run_dir: Path, golden: Path) -> dict[str, Any]:
@@ -36,13 +41,15 @@ def load_scores(run_dir: Path, golden: Path) -> dict[str, Any]:
     return score_dir(run_dir, golden)
 
 
-def render(scores: dict[str, Any], title: str) -> str:
+def render(scores: dict[str, Any], title: str, r16: dict[str, Any] | None = None) -> str:
     head = (f"draft-strict {scores['draft_strict']:.4f} · executable-strict "
             f"{scores['executable_strict']:.4f} · lenient {scores['lenient']:.4f}"
             if scores.get("protocol") == "v2" else
             f"strict {scores['strict']:.4f} · lenient {scores['lenient']:.4f}")
-    lines = [f"# {title}", "", f"{head} · cases {scores['cases']}", "",
-             "| category | n | strict |", "|---|---|---|"]
+    lines = [f"# {title}", "", f"{head} · cases {scores['cases']}", ""]
+    if r16 is not None:  # spec R-16: the outcome numbers printed beside strict
+        lines += [render_outcome(r16), ""]
+    lines += ["| category | n | strict |", "|---|---|---|"]
     for cat, row in scores["by_category"].items():
         lines.append(f"| {cat} | {row['n']} | {row['strict']:.4f} |")
     lines += ["", "| case | pass | partial | failed checks |", "|---|---|---|---|"]
@@ -95,16 +102,22 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--mean", nargs="+", metavar="DIR")
     parser.add_argument("--gate-composer", default="v2")
     parser.add_argument("--out", help="--mean: also write the report here (markdown)")
+    parser.add_argument("--invocations", help="R-16 tokens/session: ai_invocations export "
+                                              "(CSV with header, or .jsonl) of the run window")
     args = parser.parse_args(argv)
     golden = Path(args.golden)
+    calls = load_invocations(Path(args.invocations)) if args.invocations else None
     if args.mean:
-        text, code = mean_report([Path(p) for p in args.mean], golden, args.gate_composer)
+        text, code = mean_report([Path(p) for p in args.mean], golden, args.gate_composer,
+                                 invocations=calls)
         if args.out:
             Path(args.out).write_text(text + "\n", encoding="utf-8")
         print(text)
         return code
     if args.run:
-        text = render(load_scores(Path(args.run), golden), f"teach-compose · {args.run}")
+        run = Path(args.run)
+        r16 = outcome(list(load_results(run).values()), calls)
+        text = render(load_scores(run, golden), f"teach-compose · {args.run}", r16)
         (Path(args.run) / "report.md").write_text(text + "\n", encoding="utf-8")
     else:
         ra, rb = (Path(p) for p in args.compare)

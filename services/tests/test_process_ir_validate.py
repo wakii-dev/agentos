@@ -338,10 +338,19 @@ def test_join_many_to_many_on_the_sample_and_unknown_key_normalizer():
 def test_rule_normalizer_outside_the_executor_table_is_named():
     ir = _base_ir()
     ir["steps"][0]["rule"]["steps"] = [
-        {"normalize": {"column": "Mã đơn", "normalizer": "strip_leading_zeros"}}]
+        {"normalize": {"column": "Mã đơn", "normalizer": "remove_accents"}}]
     issues = business_checks.business_issues(ir, turns=[TURN])
     assert [(i.code, i.reason, i.detail["normalizers"]) for i in issues] == [
-        ("normalizer_unknown", PendingReason.RULE_NOT_EXPRESSIBLE, ["strip_leading_zeros"])]
+        ("normalizer_unknown", PendingReason.RULE_NOT_EXPRESSIBLE, ["remove_accents"])]
+
+
+def test_rule_normalizer_executor_alias_resolves_through_the_one_table():
+    # ``strip_leading_zeros`` runs as transform ``lstrip_zeros`` (enums.transform_normalizer,
+    # the table compile_rules also uses) ⇒ D-8 must not call it unknown (fix-fx2, rp38).
+    ir = _base_ir()
+    ir["steps"][0]["rule"]["steps"] = [
+        {"normalize": {"column": "Mã đơn", "normalizer": "strip_leading_zeros"}}]
+    assert "normalizer_unknown" not in _codes(business_checks.business_issues(ir, turns=[TURN]))
 
 
 def test_attach_questions_is_deterministic_and_schema_valid():

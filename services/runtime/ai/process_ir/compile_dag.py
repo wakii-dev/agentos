@@ -11,7 +11,8 @@ the same skill graph the v1 composer produces, through the SAME factories:
   one step chain inside that skill by ``input_ref`` = previous op id (the interpreter
   contract ``_chain_normal_form`` also uses);
 * outputs → ``_intake_build_parts.build_report_skill_for``; approvals + notification →
-  ``_mcp_compose.compose_tail``.
+  ``_mcp_compose.compose_tail``; each approval is wired immediately upstream of its
+  ``before_step`` element and proven there by ``mcp_policy.assert_approval_ancestor``.
 
 Anything that cannot be compiled — an IR question on the element, a rule the executor
 vocabulary cannot run, a wrong arity, an unknown input — becomes a ``pending`` node (D-6)
@@ -32,6 +33,7 @@ from .._intake_build_parts import build_report_skill_for
 from .._mcp_compose import compose_tail
 from .._op_columns import columns_after_op
 from .._skill_factory import op_to_skill
+from ...tools.mcp_policy import ACTION_FLOOR_LEVEL, assert_approval_ancestor
 from .._source_adapter import build_source_skill, source_descriptor
 from . import metrics as ir_metrics
 from .compile_rules import UNKNOWN, RuleNotCompilable, Schema, compile_rule_ir, schema_from_sample
@@ -379,23 +381,82 @@ class _Compiler:
         return report_nodes
 
     def governance(self, after: list[str]) -> None:
+        """Approvals sit where the teacher put them (R-8, D-9): ``Approval.before_step`` names
+        the element the person approves BEFORE — the gate is wired between that element's
+        entry node(s) and every node feeding them, so every path into it waits. An approval
+        whose ``before_step`` compiles to no node (or that carries a question) is a pending
+        node (D-6) ahead of the notify. ``compose_tail`` stays the one card/node factory;
+        the notify follows the reports (or the pending approvals) as before."""
         approvals = [a for a in self.ir.get("approvals") or [] if isinstance(a, Mapping)]
         notes = [n for n in self.ir.get("notifications") or [] if isinstance(n, Mapping)]
+        placed: list[tuple[Mapping[str, Any], list[str]]] = []
+        tail: list[str] = []
+        for apr in approvals:
+            aid, target = str(apr["id"]), str(apr.get("before_step") or "")
+            reason = self._asked_reason(aid)
+            entries = self._entries(target) if reason is None else []
+            if reason is None and entries:
+                placed.append((apr, entries))
+                continue
+            tail.append(self._pending(apr, reason or PendingReason.SCHEMA_INVALID,
+                                      f"duyệt trước '{target}'", expected_kind="approval",
+                                      wire_from=after))
         gates = [{"role": str(a.get("approver") or "quản lý"), "required_action": "phê duyệt"}
-                 for a in approvals]
-        notify = None
+                 for a, _ in placed]
+        cards, nodes, _chain = compose_tail(gates, [], [])  # wiring is per before_step below
+        for (apr, entries), node in zip(placed, nodes):
+            self.out.nodes.append(self._tag(node, str(apr["id"])))
+            self._gate_before(node["id"], entries)
+        self.out.governance_cards.extend(cards)
         if notes:
             extras = [e for n in notes for r in n.get("recipients") or [] for e in emails_in(r)]
-            notify = {"extras": list(dict.fromkeys(extras))}
-        cards, nodes, edges = compose_tail(gates, after, [], notify=notify)
-        owners = [str(a["id"]) for a in approvals] + ([str(notes[0]["id"])] if notes else [])
-        for node, owner in zip(nodes, owners):
-            self._tag(node, owner)
-        self.out.governance_cards.extend(cards)
-        self.out.nodes.extend(nodes)
-        for e in edges:
-            self._edge(e["source"], e["target"])
+            n_cards, n_nodes, n_edges = compose_tail(
+                [], tail or after, [], notify={"extras": list(dict.fromkeys(extras))})
+            self.out.governance_cards.extend(n_cards)
+            self.out.nodes.extend(self._tag(n, str(notes[0]["id"])) for n in n_nodes)
+            for e in n_edges:
+                self._edge(e["source"], e["target"])
+        self._prove_gates([(node["id"], entries) for (_, entries), node in zip(placed, nodes)])
 
+    def _entries(self, element_id: str) -> list[str]:
+        """Entry node(s) of an IR element: its nodes no other node of the same element feeds
+        (a mapped source = its map/body head; a step / output / pending = its one node)."""
+        own = [str(n["id"]) for n in self.out.nodes
+               if str(n.get("ir_element") or (n.get("data") or {}).get("ir_element")) == element_id]
+        inner = {e["target"] for e in self.out.edges if e["source"] in own and e["target"] in own}
+        return [n for n in own if n not in inner]
+
+    def _gate_before(self, gate: str, entries: list[str]) -> None:
+        """Re-route every edge into ``entries`` (from outside them) through ``gate``."""
+        incoming = [e for e in self.out.edges if e["target"] in entries and e["source"] not in entries]
+        self.out.edges = [e for e in self.out.edges if e not in incoming]
+        for src in dict.fromkeys(e["source"] for e in incoming):
+            self._edge(src, gate)
+        for entry in entries:
+            self._edge(gate, entry)
+
+    def _prove_gates(self, placed: list[tuple[str, list[str]]]) -> None:
+        """Fail loud unless each gate is an approval ancestor of its entries (the ONE
+        approval-ancestor proof, ``mcp_policy.assert_approval_ancestor``, at the action floor)
+        AND dominates them: no root reaches an entry once the gate is removed."""
+        parents: dict[str, list[str]] = {str(n["id"]): [] for n in self.out.nodes}
+        for e in self.out.edges:
+            parents.setdefault(e["target"], []).append(e["source"])
+        kinds = {str(n["id"]): str(n.get("type")) for n in self.out.nodes}
+        assert_approval_ancestor(
+            {"steps": [{"id": i, "type": kinds.get(i), "depends_on": p} for i, p in parents.items()]},
+            levels={e: ACTION_FLOOR_LEVEL for _, entries in placed for e in entries})
+        for gate, entries in placed:
+            seen = {i for i, p in parents.items() if not p and i != gate}
+            frontier = list(seen)
+            while frontier:
+                cur = frontier.pop()
+                for e in self.out.edges:
+                    if e["source"] == cur and e["target"] != gate and e["target"] not in seen:
+                        seen.add(e["target"])
+                        frontier.append(e["target"])
+            if seen & set(entries):
+                raise ValueError(f"approval {gate!r} does not gate every path into {entries}")
 
 def compile_ir(ir: Mapping[str, Any],
                samples: Mapping[str, Mapping[str, Any]] | None = None) -> CompiledDag:
@@ -404,8 +465,9 @@ def compile_ir(ir: Mapping[str, Any],
     (the sample rows type the columns; absent ⇒ ``Source.columns`` with unknown types).
 
     Elements compile in IR order: sources, steps (each step may read only earlier sources /
-    steps), outputs, then the governance tail after the reports (or after the terminal steps
-    when the teacher named no output — R-8b: no invented report)."""
+    steps), outputs, then governance: each approval before its ``before_step`` element, the
+    notify after the reports (or after the terminal steps when the teacher named no output —
+    R-8b: no invented report)."""
     c = _Compiler(ir, samples or {})
     for i, src in enumerate(s for s in ir.get("sources") or [] if isinstance(s, Mapping)):
         c.source(i, src)

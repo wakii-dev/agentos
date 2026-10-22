@@ -27,7 +27,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize"]
+          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select"]
         }
       },
       "allOf": [
@@ -67,6 +67,30 @@
         {
           "if": { "properties": { "type": { "const": "fill" } } },
           "then": { "required": ["field"], "properties": { "field": { "$ref": "#/$defs/fieldName" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "select" } } },
+          "then": {
+            "description": "Keep ONLY the listed columns, in the listed order (operations/transform.py::_select); an entry is a column name or {field, as} to rename it. Absent column / duplicate output name fail closed at run time.",
+            "required": ["columns"],
+            "properties": {
+              "columns": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/fieldName" },
+                    {
+                      "type": "object",
+                      "required": ["field"],
+                      "properties": { "field": { "$ref": "#/$defs/fieldName" }, "as": { "$ref": "#/$defs/fieldName" } },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
         },
         {
           "if": { "properties": { "type": { "const": "normalize" } } },

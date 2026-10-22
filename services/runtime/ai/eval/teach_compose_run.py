@@ -28,6 +28,11 @@ through the Portal upload path and scripted answers are sent through the chat ro
 the draft is proposed again — see :mod:`teach_compose_run_v2`. ``--repeat N`` makes N
 independent runs (fresh sessions each) under ``<out>/run-1 … run-N``. ``--run-date``
 pins the date the ``run_date``-tagged cases were authored against. v1 is unchanged.
+
+R-16 (both protocols): ``timings.propose_call_s`` = the turn-1 propose call alone, and
+``window`` = the case's wall-clock ``started_at`` / ``ended_at`` (UTC) — the join key of
+the tokens-per-session report (``teach_compose_outcome``; run ``--concurrency 1`` so no
+two windows overlap).
 """
 from __future__ import annotations
 
@@ -36,7 +41,7 @@ import asyncio
 import json
 import sys
 import time
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlunparse
@@ -180,6 +185,7 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
                    poll: float, protocol: str = "v1", max_rounds: int = 3,
                    run_date: date | None = None) -> dict[str, Any]:
     started = time.perf_counter()
+    wall = datetime.now(UTC)  # R-16: the case's window joins its ai_invocations rows
     rec: dict[str, Any] = {"id": case["id"], "category": case.get("category"),
                            "status": "error", "error": None, "session_id": None,
                            "propose_status": None, "propose": None, "session": None,
@@ -218,7 +224,9 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
                 rec, "propose", "POST", f"/teach/{session_id}/propose",
                 lambda r: _stale_analysis(r) or _dependency_blip(r))
 
+        t_propose = time.perf_counter()
         resp = await propose(sid)
+        rec["timings"]["propose_call_s"] = round(time.perf_counter() - t_propose, 2)
         rec.update(await v2.snapshot(client, sid, resp, _json))
         rec["timings"]["propose_s"] = round(time.perf_counter() - started, 1)
         if resp.status_code >= 400:
@@ -238,6 +246,7 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
         rec["status"] = "error"
         rec["error"] = f"{type(exc).__name__}: {exc}"
     rec["timings"]["total_s"] = round(time.perf_counter() - started, 1)
+    rec["window"] = {"started_at": wall.isoformat(), "ended_at": datetime.now(UTC).isoformat()}
     return rec
 
 

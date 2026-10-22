@@ -17,7 +17,7 @@ golden could not score are each one rule here, generic over any process:
 * **(c) join vs concat** — a ``merge_concat`` whose sentence says "theo <column>" and that
   column exists in every input is a join the person asked for.
 * **(d) normalizers** — a quoted normalizer must be in the executor tables
-  (``enums.TRANSFORM_NORMALIZERS`` for the Rule IR, ``enums.KEY_NORMALIZERS`` for keys);
+  (``enums.transform_normalizer`` for the Rule IR, ``enums.KEY_NORMALIZERS`` for keys);
   a join on the sample must not be many-to-many.
 
 Text matching is structural (the "theo" preposition, the amount grammar) over the folded
@@ -30,7 +30,7 @@ from collections import Counter
 from typing import Any, Iterable, Mapping, Sequence
 
 from .._op_grounding import fold
-from .enums import KEY_NORMALIZERS, TRANSFORM_NORMALIZERS, PendingReason
+from .enums import KEY_NORMALIZERS, PendingReason, transform_normalizer
 from .validate import IrIssue, evidence_sentences, nfc, question, stream_columns
 
 #: "theo <columns>" / "by <columns>" up to the end of the clause (a digit-free comma, a
@@ -217,7 +217,7 @@ def _rule_normalizer_issues(step: Mapping[str, Any]) -> list[IrIssue]:
     names = [s["normalize"].get("normalizer") for s in (rule or {}).get("steps") or []
              if isinstance(s, Mapping) and isinstance(s.get("normalize"), Mapping)] \
         if isinstance(rule, Mapping) else []
-    unknown = [n for n in names if n not in TRANSFORM_NORMALIZERS]
+    unknown = [n for n in names if transform_normalizer(str(n)) is None]
     return [question("normalizer_unknown", step.get("id", ""),
                      PendingReason.RULE_NOT_EXPRESSIBLE, normalizers=unknown)] if unknown else []
 

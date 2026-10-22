@@ -58,6 +58,19 @@ TRANSFORM_NORMALIZERS: tuple[str, ...] = tuple(
     dict.fromkeys(v for v in _NORMALIZE_OP_ALIASES.values() if v != _CAST_OP)
 )
 
+#: A key-normalizer name a Rule IR ``normalize`` step may carry because the executor runs it
+#: as the SAME operation under a transform token (``_key_normalize``: ``lstrip_zeros`` is the
+#: alias of ``strip_leading_zeros``). The ONE alias table the compiler (D-6) and the D-8
+#: normalizer check both resolve through.
+KEY_NORMALIZER_AS_TRANSFORM: dict[str, str] = {"strip_leading_zeros": "lstrip_zeros"}
+
+
+def transform_normalizer(name: str) -> str | None:
+    """The transform ``normalize`` token ``name`` runs as, or ``None`` when it has none."""
+    if name in TRANSFORM_NORMALIZERS:
+        return name
+    return KEY_NORMALIZER_AS_TRANSFORM.get(name)
+
 
 class IrElement(StrEnum):
     """IR element kinds extracted one call each (R-3) — the ``element`` metric label and
@@ -136,6 +149,7 @@ __all__ = [
     "COMPILE_NODE_KINDS",
     "KEPT_APPROVAL_INTENTS",
     "KEY_NORMALIZERS",
+    "KEY_NORMALIZER_AS_TRANSFORM",
     "PENDING",
     "TRANSFORM_NORMALIZERS",
     "ApprovalIntent",
@@ -147,4 +161,5 @@ __all__ = [
     "RuleCompileResult",
     "RuleStepKind",
     "StepKind",
+    "transform_normalizer",
 ]
