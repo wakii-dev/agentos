@@ -40,6 +40,22 @@ DEFAULT_TENANT = "ho"
 UNKNOWN_TIMESTAMP = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
 
 
+def translate_object_key(key: object, tenant_segment: int | None) -> object:
+    """Object-store key with its tenant path segment put through ``TENANT_MERGE``.
+
+    ONE function for both sides of R-27: the plan writes the translated key into the
+    row, and ``objects`` copies the bytes to that same translated key, so the row can
+    never point at a path the copy did not use. Non-string / short keys pass through.
+    """
+    if tenant_segment is None or not isinstance(key, str):
+        return key
+    parts = key.split("/")
+    if len(parts) <= tenant_segment + 1:
+        return key
+    parts[tenant_segment] = TENANT_MERGE.get(parts[tenant_segment], parts[tenant_segment])
+    return "/".join(parts)
+
+
 @dataclass(frozen=True)
 class DerivedId:
     """A destination PK that v2 does not have, derived deterministically.
@@ -92,10 +108,25 @@ class EntitySpec:
     #: the substitution is visible in review, never invented at runtime.
     null_fill: Mapping[str, object] = field(default_factory=dict)
     derived_id: DerivedId | None = None
-    #: Destination PK that is ``BIGSERIAL`` while ids are carried verbatim — the
-    #: engine then advances the sequence so later application inserts cannot collide
-    #: with a migrated id.
+    #: Destination ``BIGSERIAL`` PK assigned through ``etl_id_map`` (T-9b): on first
+    #: sight a v2 row is adopted by ``unique_keys`` or gets a NEW id from the v3
+    #: sequence; later passes look it up. v2 ids are never carried verbatim, so a v3 KB
+    #: that already has rows cannot collide (``idmap``).
     serial_pk: str | None = None
+    #: Destination TEXT PK holding a random application id (``kbc_…``): kept on first
+    #: sight unless v3 already uses it, then a fresh one is minted; mapped like above.
+    minted_pk: str | None = None
+    #: dst column → entity whose id map rewrites it (a reference to a remapped row).
+    id_refs: Mapping[str, str] = field(default_factory=dict)
+    #: dst column → (kind column, {kind value: entity}) for ``(subject_kind, subject_id)``.
+    poly_refs: Mapping[str, tuple[str, Mapping[str, str]]] = field(default_factory=dict)
+    #: dst column → {prefix: entity} for ``"<prefix>:<id>"`` subject tokens.
+    token_refs: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: dst column → {json key: entity} for ids inside a JSON list of objects.
+    json_refs: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: Two columns the application stores in sorted order (``kb_conflict`` subjects);
+    #: re-sorted after their ids are rewritten so v3 lookups still find the row.
+    sorted_pair: tuple[str, str] | None = None
     #: Restrict the source rows, e.g. the 90-day shift window. ``%(cutoff)s`` is
     #: bound as a query parameter, never interpolated.
     where: str = ""
@@ -112,7 +143,44 @@ class EntitySpec:
     #: contract models column renames, not table projections. Empty ⇒ the table
     #: mapping is gated like everything else.
     contract_table_override: str = ""
+    #: src column → why it is deliberately NOT carried (R-25). Together with the two
+    #: maps this must cover every column the source table has: an unlisted column
+    #: aborts the run before anything is written (``coverage.check_source_coverage``)
+    #: instead of being dropped without a report line.
+    dropped_columns: Mapping[str, str] = field(default_factory=dict)
+    #: v3 UNIQUE constraints other than ``key`` (columns; NULLs compare equal, as the
+    #: ``COALESCE`` expression indexes do). Used by ``ownership`` to adopt a v3 seed
+    #: row that IS the same thing, and to fail loud on a same-name/different-id clash.
+    unique_keys: tuple[tuple[str, ...], ...] = ()
+    #: key column → (dst column, SQL template over ``{v}``) when v3's UNIQUE is on a
+    #: GENERATED column computed from it (``kb_entity.name_folded``).
+    unique_match: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    #: ``ON CONFLICT`` target SQL when the natural key is only unique through an
+    #: expression index (``COALESCE(tenant_id, '')``). Empty ⇒ the ``key`` columns.
+    conflict_target: str = ""
+    #: dst column holding an object-store key → index of its tenant path segment
+    #: (``kb/<tenant>/…`` ⇒ 1), or ``None`` when the key carries no tenant. The
+    #: segment is translated by ``TENANT_MERGE`` in the row AND in the copied object.
+    object_keys: Mapping[str, int | None] = field(default_factory=dict)
+    #: ``(column, value)`` written by ``--retire-missing`` (OQ-10) to a migrated row
+    #: whose v2 source row no longer exists. Soft-delete only; never ``DELETE``.
+    retire: tuple[str, str] | None = None
+    #: Why a vanished v2 row cannot happen for this entity (AD-S4-5): an entity without
+    #: ``retire`` MUST declare this reason, so a future entity cannot silently leave
+    #: stale rows live (``test_etl_v2_plan`` enforces it for the KB group).
+    append_only: str = ""
     notes: str = ""
+
+    @property
+    def remap_column(self) -> str | None:
+        """The PK column assigned through ``etl_id_map``, if any."""
+        return self.serial_pk or self.minted_pk
+
+    @property
+    def ref_columns(self) -> tuple[str, ...]:
+        """Every destination column rewritten through another row's id map."""
+        cols = [*self.id_refs, *self.poly_refs, *self.token_refs, *self.json_refs]
+        return tuple(dict.fromkeys(cols))
 
     @property
     def dst_columns(self) -> tuple[str, ...]:
@@ -151,6 +219,23 @@ class EntitySpec:
                 f"{self.entity}: destination column(s) written from more than one "
                 f"source, which makes the value order-dependent: {clashes}"
             )
+        mapped_src = set(self.column_map) | set(self.optional_column_map)
+        both = sorted(set(self.dropped_columns) & mapped_src)
+        if both:
+            raise ValueError(f"{self.entity}: source column(s) {both} are both mapped and dropped")
+        if self.serial_pk and self.minted_pk:
+            raise ValueError(f"{self.entity}: serial_pk and minted_pk are exclusive")
+        if self.retire and self.append_only:
+            raise ValueError(f"{self.entity}: retire and append_only are exclusive")
+        named = [*self.object_keys, *([self.retire[0]] if self.retire else []),
+                 *self.ref_columns, *(self.sorted_pair or ()),
+                 *([self.remap_column] if self.remap_column else [])]
+        unwritten = [c for c in named if c not in written]
+        if unwritten:
+            raise ValueError(
+                f"{self.entity}: object_keys/retire/refs name column(s) {unwritten} that the "
+                f"plan never writes"
+            )
         missing_key = [k for k in self.key if k not in written]
         if missing_key:
             raise ValueError(
@@ -165,4 +250,5 @@ __all__ = [
     "UNKNOWN_TIMESTAMP",
     "DerivedId",
     "EntitySpec",
+    "translate_object_key",
 ]

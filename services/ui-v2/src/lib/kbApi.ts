@@ -11,12 +11,61 @@
  */
 import { call, qs } from "@/lib/http";
 import { streamSse, type SseEvent } from "@/lib/sse";
-import type {
-  KbConfirmRequest, KbConfirmResult,
-  KbConversationDetail, KbConversationPage, KbDocument, KbDocumentSource,
-  KbIngestJob, KbMyScopesResponse, KbScope, KbUnanswered, KbUploadAccepted,
-  KbUploadInput,
-} from "@/lib/kbTypes";
+import type { KbConfirmRequest, KbConfirmResult, KbConversationDetail, KbConversationPage, KbDocument, KbDocumentSource, KbFeedbackReason, KbIngestJob, KbMyScopesResponse, KbOcrReviewDecision, KbOcrReviewResult, KbScope, KbUploadAccepted, KbUploadInput } from "@/lib/kbTypes";
+import type { KbCategory, KbCategoryListResponse, KbDocumentContentPage, KbDocumentDependents, KbDocumentFilters, KbDocumentLinkInput, KbDocumentLinkResult, KbDocumentPage, KbDocumentPatch, KbDocumentPatchResult } from "@/lib/kbDocTypes";
+
+/**
+ * Hai trường **đầu mối bàn giao** mà một danh mục SỞ HỮU (R-30, đóng TD-0560):
+ * nhánh `ai/kb_contact` giải trên basis `category` đọc đúng chúng. Cột DB + cửa
+ * ghi đã có từ R-14; wave-4 chỉ mở đường HTTP/UI, nên trước đó mọi câu rơi
+ * `tenant_default` và case feedback `refusal_contact_comes_from_the_consulted_scope`
+ * đỏ vì thiếu dữ liệu (ADR-0073 Decision 5).
+ *
+ * Ngữ nghĩa (khớp `CategoryBody`/`CategoryPatch` của backend):
+ *  - **bỏ / `undefined`** ⇒ không gửi ⇒ backend giữ nguyên giá trị đang lưu;
+ *  - **`""`** ⇒ XOÁ (backend gấp về NULL) — nên đổi nhãn không vô tình rơi đầu mối.
+ * `owner_department_slug` phải là ASCII kebab-case (CHECK của R-14) ⇒ sai = 422;
+ * `owner_contact` tối đa 200 ký tự ⇒ dài hơn = 422.
+ */
+export interface KbCategoryOwnerFields {
+  owner_contact?: string;
+  owner_department_slug?: string;
+}
+
+/**
+ * Dòng danh mục kèm đầu mối (R-30). Response của GET/POST/PATCH `/kb/categories`
+ * đã mang `owner_contact`/`owner_department_slug` trong `_COLS` (T-11 handoff),
+ * nhưng `KbCategory` ở `kbDocTypes.ts` (bề mặt wave trước) chưa khai — widen ở
+ * đây, nơi bề mặt R-30 dùng, thay vì sửa hợp đồng của bề mặt khác.
+ */
+export interface KbCategoryWithOwner extends KbCategory {
+  owner_contact: string | null;
+  owner_department_slug: string | null;
+}
+
+/**
+ * Đề xuất danh mục do LLM sinh (R-30, ADR-0073) — là **dữ liệu để người quyết**,
+ * KHÔNG phải một lần ghi. `slug` luôn là một danh mục ĐANG HOẠT ĐỘNG của tenant
+ * (backend chốt); `reason` là câu giải thích tiếng Việt, `model` để hiện xuất xứ.
+ * `null` cho mọi kết cục không-đề-xuất (không có ứng viên, model lỗi, slug ngoài
+ * tập) — fail-closed, luồng nạp không bị chặn.
+ */
+export interface KbCategorySuggestion {
+  slug: string;
+  reason: string;
+  model: string;
+}
+
+export interface KbCategorySuggestResponse {
+  suggestion: KbCategorySuggestion | null;
+}
+
+/** Ngữ cảnh gửi cho bộ phân loại — chính chữ của văn bản (chưa có `document_id`). */
+export interface KbCategorySuggestInput {
+  title?: string;
+  text?: string;
+  document_id?: number;
+}
 
 /**
  * Số hội thoại mỗi trang ở cột lịch sử. Nhỏ hơn mặc định 50 của server vì cột
@@ -77,12 +126,18 @@ export const kbApi = {
    * Một TRANG lịch sử hội thoại (api-contract §3). Không truyền `cursor` ⇒ trang
    * đầu; trang sau truyền `next_cursor` của trang trước. Trả nguyên envelope để
    * `useInfiniteQuery` có `next_cursor`/`has_more` mà quyết định còn trang không.
+   *
+   * `q` (R-28) lọc theo tiêu đề hội thoại HOẶC chữ trong câu hỏi của chính người
+   * dùng, KHÔNG phân biệt dấu và chữ hoa/thường (`kb_unaccent` ở backend — FE
+   * KHÔNG tự bỏ dấu). Đây là điều kiện WHERE nên envelope không đổi, nhưng `q`
+   * **không nằm trong cursor** ⇒ phải gửi LẠI cùng mọi trang (handoff 2-I §3.3);
+   * chuỗi rỗng bị `qs` bỏ khỏi URL ⇒ không lọc.
    */
   listConversations(
-    params: { cursor?: string | null; limit?: number } = {},
+    params: { cursor?: string | null; limit?: number; q?: string | null } = {},
   ): Promise<KbConversationPage> {
-    const { cursor = null, limit = CONVERSATION_PAGE_SIZE } = params;
-    return call<KbConversationPage>(`/kb/conversations${qs({ limit, cursor })}`);
+    const { cursor = null, limit = CONVERSATION_PAGE_SIZE, q = null } = params;
+    return call<KbConversationPage>(`/kb/conversations${qs({ limit, cursor, q })}`);
   },
 
   /**
@@ -97,10 +152,23 @@ export const kbApi = {
     return call(`/kb/conversations/${encodeURIComponent(id)}${qs({ limit, before })}`);
   },
 
-  /** 👍 = 1, 👎 = -1 (+ lý do) trên một câu trả lời của chính mình. */
-  sendFeedback(messageId: string, value: 1 | -1, note?: string): Promise<{ ok: boolean; message_id: string; value: number }> {
+  /**
+   * 👍 = 1, 👎 = -1 trên một câu trả lời của chính mình (R-9).
+   *
+   * `reason` BẮT BUỘC khi `value === -1`: backend trả **422** (`fields.reason` +
+   * `message_vi`) nếu thiếu — "không hữu ích" mà không nói vì sao thì màn quản trị
+   * không làm được gì với nó. Với 👍 thì `reason` là tuỳ chọn (thường không gửi).
+   */
+  sendFeedback(
+    messageId: string, value: 1 | -1,
+    opts: { reason?: KbFeedbackReason | null; note?: string } = {},
+  ): Promise<{
+    ok: boolean; message_id: string; value: number;
+    reason: KbFeedbackReason | null; faq_retracted: boolean;
+  }> {
     return call(`/kb/messages/${encodeURIComponent(messageId)}/feedback`, {
-      method: "POST", body: { value, note: note || null },
+      method: "POST",
+      body: { value, reason: opts.reason || null, note: opts.note || null },
     });
   },
 
@@ -115,9 +183,40 @@ export const kbApi = {
 
   // ── Quản trị kho văn bản (kb.admin) ────────────────────────────────────────
 
-  async listDocuments(params: { status?: string; limit?: number } = {}): Promise<KbDocument[]> {
-    const r = await call<{ documents?: KbDocument[] }>(`/kb/documents${qs({ ...params })}`);
-    return r.documents ?? [];
+  /**
+   * MỘT TRANG kho văn bản + tìm/lọc (R-7 · R-10).
+   *
+   * Trả nguyên envelope (`documents`/`count`/`total`/`limit`/`offset`) chứ không
+   * bóc mảng: `total` là số dòng theo ĐÚNG bộ lọc đang áp, không có nó thì thanh
+   * phân trang phải đoán. Cũng là đường DUY NHẤT cho ô "tìm văn bản thay thế"
+   * (R-7) — `{ q, limit }` thay cho ô nhập ID.
+   */
+  listDocuments(filters: KbDocumentFilters = {}): Promise<KbDocumentPage> {
+    return call<KbDocumentPage>(`/kb/documents${qs({ ...filters })}`);
+  },
+
+  /** Chi tiết một văn bản — khác danh sách ở chỗ có `processing` (R-10). */
+  getDocument(documentId: number): Promise<KbDocument> {
+    return call(`/kb/documents/${encodeURIComponent(String(documentId))}`);
+  },
+
+  /**
+   * Nội dung đã TRÍCH XUẤT theo mục, phân trang (R-10 #6/#7) — chữ mà retrieval
+   * thật sự trích dẫn được (sau parse + redaction).
+   */
+  documentContent(
+    documentId: number, params: { limit?: number; offset?: number } = {},
+  ): Promise<KbDocumentContentPage> {
+    return call(`/kb/documents/${encodeURIComponent(String(documentId))}/content${qs({ ...params })}`);
+  },
+
+  /**
+   * Sẽ rút bao nhiêu FAQ/fact nếu gỡ hoặc ngừng hiệu lực văn bản này (R-2 #14).
+   * Read-only, gọi TRƯỚC khi hiện hộp xác nhận — `faq_published` khớp đúng số mà
+   * PATCH sẽ rút, nên câu "sẽ rút N câu hỏi đáp" không phải lời hứa suông.
+   */
+  documentDependents(documentId: number): Promise<KbDocumentDependents> {
+    return call(`/kb/documents/${encodeURIComponent(String(documentId))}/dependents`);
   },
 
   /**
@@ -135,23 +234,109 @@ export const kbApi = {
     form.append("audience", JSON.stringify(input.audience));
     form.append("owner_contact", input.owner_contact);
     form.append("supersedes_id", input.supersedes_id);
+    // Kiểm ngay lúc upload (422 nếu khác tenant/đã lưu trữ), nhưng GHI thật phải
+    // qua PATCH sau khi job xong — xem `KbUploadInput.category_id`.
+    form.append("category_id", input.category_id ?? "");
     return call(`/kb/documents`, { method: "POST", body: form });
   },
 
-  patchDocument(
-    documentId: number,
-    body: {
-      title?: string; effective_from?: string; effective_to?: string;
-      clear_effective_to?: boolean; status?: string;
-      audience?: { kind: string; value?: string | null }[]; scope_ids?: number[];
-    },
-  ): Promise<KbDocument> {
+  /**
+   * Tạo văn bản bằng **liên kết QMS** thay vì tệp (R-17) — `POST /kb/documents/link`.
+   *
+   * Trả về nhánh nào đã đi (xem `KbDocumentLinkResult`): `ingest` ⇒ poll
+   * `getJob(job_id)` y như upload; `link_only` ⇒ dòng văn bản có ngay, kèm
+   * `reason_text` tiếng Việt để hiện cạnh nó. KHÔNG có nhánh thứ ba: địa chỉ nội bộ
+   * bị chặn là **422 `LINK_ADDRESS_BLOCKED`** (không tạo dòng) — muốn giữ link thì
+   * gọi lại với `mode:"link_only"`.
+   */
+  createDocumentFromLink(input: KbDocumentLinkInput): Promise<KbDocumentLinkResult> {
+    return call(`/kb/documents/link`, { method: "POST", body: input });
+  },
+
+  /**
+   * Sửa metadata văn bản (R-2 · R-5 · R-12 · AD-2).
+   *
+   * Kết quả kèm `retracted_faq_ids` — các FAQ bị RÚT do chính lần sửa này (gỡ /
+   * cho hết hiệu lực). Màn quản trị hiện đúng số đó, không tự đếm lại.
+   */
+  patchDocument(documentId: number, body: KbDocumentPatch): Promise<KbDocumentPatchResult> {
     return call(`/kb/documents/${encodeURIComponent(String(documentId))}`, { method: "PATCH", body });
   },
 
   /** Gỡ văn bản = soft-delete (R-02): vẫn xem được trong màn quản trị. */
-  archiveDocument(documentId: number): Promise<KbDocument> {
+  archiveDocument(documentId: number): Promise<KbDocumentPatchResult> {
     return kbApi.patchDocument(documentId, { status: "archived" });
+  },
+
+  // ── Danh mục nghiệp vụ (R-12) ──────────────────────────────────────────────
+
+  /**
+   * Danh mục nghiệp vụ. Đọc là **kb.read** (nhãn danh mục hiện cả trên văn bản mà
+   * người dùng thường thấy), ghi vẫn kb.admin. Trả nguyên envelope để màn quản trị
+   * đọc `statuses` từ backend thay vì tự đánh lại từ vựng.
+   */
+  listCategories(includeArchived = false): Promise<KbCategoryListResponse> {
+    return call(`/kb/categories${qs({ include_archived: includeArchived })}`);
+  },
+
+  /**
+   * Thêm — hoặc đổi nhãn — danh mục của TENANT mình. POST lại cùng `slug` của một
+   * hàng dùng chung = tạo bản riêng (đây là cách duy nhất đổi nhãn hàng dùng chung
+   * cho riêng chuỗi mình, vì PATCH hàng đó trả 409).
+   *
+   * `owner_contact`/`owner_department_slug` (R-30) tuỳ chọn — xem `KbCategoryOwnerFields`.
+   */
+  createCategory(
+    body: { slug: string; label: string; ord?: number; status?: string } & KbCategoryOwnerFields,
+  ): Promise<KbCategoryWithOwner> {
+    return call(`/kb/categories`, { method: "POST", body });
+  },
+
+  /**
+   * Đổi nhãn / thứ tự / lưu trữ / đầu mối danh mục của tenant mình.
+   * Hàng dùng chung ⇒ **409 `CATEGORY_IS_SHARED`** kèm câu hướng dẫn (hiện nguyên
+   * văn). `slug` KHÔNG sửa được — nó đi trên filter đã lưu.
+   * Không có DELETE: `status:"archived"` là soft-delete.
+   *
+   * `owner_contact`/`owner_department_slug` (R-30): `""` XOÁ, bỏ qua = giữ nguyên.
+   */
+  patchCategory(
+    categoryId: number,
+    body: { label?: string; ord?: number; status?: string } & KbCategoryOwnerFields,
+  ): Promise<KbCategoryWithOwner> {
+    return call(`/kb/categories/${encodeURIComponent(String(categoryId))}`, { method: "PATCH", body });
+  },
+
+  /**
+   * R-30 — XIN đề xuất danh mục cho một văn bản (ADR-0073). Endpoint này **không
+   * ghi gì**: nó trả một đề xuất để người xem / sửa / bỏ, rồi mới áp qua đường
+   * PATCH danh mục / `category_id` lúc upload do CHÍNH người lái (HITL, 0 auto-apply).
+   *
+   * Gọi lúc upload nên truyền `title`+`text` (chưa có `document_id`); fail-closed:
+   * mọi kết cục không chắc trả `{ suggestion: null }`, không ném, không chặn nạp.
+   */
+  suggestCategory(input: KbCategorySuggestInput): Promise<KbCategorySuggestResponse> {
+    return call(`/kb/categories/suggest`, { method: "POST", body: input });
+  },
+
+  /**
+   * Duyệt văn bản đang `ocr_review` (spec kb-ocr-scanned-pdf R-8 · T-7):
+   * `decision="ready"` ⇒ chữ OCR được dùng để trả lời, `"archived"` ⇒ bỏ.
+   *
+   * KHÔNG dùng `patchDocument({status})` cho chuyển trạng thái này: cổng duyệt là
+   * endpoint riêng vì nó còn ghi `kb_gate_log` (vết ai duyệt, lúc nào) — đi đường
+   * PATCH là mở đường thứ hai, bỏ qua cổng và mất vết. Backend fail-loud: 409
+   * `DOCUMENT_NOT_IN_OCR_REVIEW` khi văn bản không còn ở hàng chờ (chống double-click
+   * ghi hai dòng nhật ký), 422 khi `decision` ngoài từ vựng.
+   *
+   * `note` (tuỳ chọn, backend default `""`) KHÔNG được gửi: màn hiện chưa thu lý do.
+   */
+  reviewOcrDocument(
+    documentId: number, decision: KbOcrReviewDecision,
+  ): Promise<KbOcrReviewResult> {
+    return call(`/kb/documents/${encodeURIComponent(String(documentId))}/ocr-review`, {
+      method: "POST", body: { decision },
+    });
   },
 
   getJob(jobId: string): Promise<KbIngestJob> {
@@ -175,10 +360,5 @@ export const kbApi = {
     body: { label?: string; aliases?: string[]; source_department_codes?: string[]; status?: string },
   ): Promise<KbScope> {
     return call(`/kb/scopes/${encodeURIComponent(String(scopeId))}`, { method: "PATCH", body });
-  },
-
-  async listUnanswered(params: { limit?: number; include_resolved?: boolean } = {}): Promise<KbUnanswered[]> {
-    const r = await call<{ unanswered?: KbUnanswered[] }>(`/kb/unanswered${qs({ ...params })}`);
-    return r.unanswered ?? [];
   },
 };

@@ -29,6 +29,8 @@
 #   teach       playwright --project=teach                Dạy việc — REAL MODEL, ~8 min
 #   kb          playwright --project=kb                   KB chat — REAL MODEL (if the
 #                                                         project exists in the config)
+#   kb_admin    playwright --project=kb-admin             KbAdmin 11 tabs + KB quality w2 —
+#                                                         REAL MODEL (needs hr.* realm users)
 #   intent_chat scripts/e2e/intent_chat_e2e.py            intent golden, Portal + Cowork — REAL MODEL
 #   mcp_admin   playwright --project=mcp-admin            "Kết nối hệ thống" admin (R-12)
 #   mcp_onboarding scripts/e2e/mcp_onboarding_e2e.py      "Onboarding nhân sự mới" taught by chat,
@@ -39,7 +41,7 @@
 #                                                         Chat stub (spec teach-recorded-workflow-e2e)
 #   teach_recorded_generic  same driver, --variant warehouse — a second domain (R-17)
 #
-# `--quick` drops `teach`, `kb`, `intent_chat` (the real-model lanes) and the two
+# `--quick` drops `teach`, `kb`, `kb_admin`, `intent_chat` (the real-model lanes) and the two
 # `teach_recorded*` lanes (each waits for a scheduled firing); everything else runs.
 #
 # What this script adds over running the seven commands by hand:
@@ -121,7 +123,7 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding"
@@ -142,9 +144,11 @@ lane_parity()     { pw_run parity; }
 # The simulated company IdP is dev infra the lane needs; the provisioner is
 # idempotent and refuses any non-local Keycloak, so (re)applying it first makes a
 # fresh cluster pass without a manual step.
-lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply && pw_run sso; }
+lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply &&
+                    "$PY" "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply && pw_run sso; }
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
+lane_kb_admin()   { pw_run kb-admin; }
 lane_mcp_admin()  { pw_run mcp-admin; }
 # The driver runs everything (mock sites + a real Chromium per browser profile beside it) and
 # invokes its own Playwright project (`teach-recorded`) once a run has finished, because the
@@ -192,6 +196,7 @@ lane_desc() {
     sso)        echo "Playwright · SSO công ty qua BFF (IdP giả lập idp-sim)" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
     kb)         echo "Playwright · KB chat (REAL MODEL)" ;;
+    kb_admin)   echo "Playwright · KbAdmin 11 tabs + KB quality w2 (REAL MODEL)" ;;
     *)          echo "?" ;;
   esac
 }
@@ -252,7 +257,7 @@ fi
 # declares its project, so a config change degrades to "skipped", not a red lane.
 # (mcp_onboarding is NOT here: its driver half always runs; the lane itself skips
 # a missing UI project with a warning.)
-for pair in kb:kb mcp_admin:mcp-admin; do
+for pair in kb:kb kb_admin:kb-admin mcp_admin:mcp-admin; do
   lane="${pair%%:*}"; project="${pair#*:}"
   if in_list "$lane" "$SELECTED" && ! has_pw_project "$project"; then
     warn "playwright project '$project' not found in services/ui-v2/playwright.config.ts — skipping lane $lane"
@@ -352,7 +357,7 @@ heal_cluster() {
 need_pg_forward() { in_list teach_byot "$SELECTED"; }
 need_playwright() {
   in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
-    || in_list mcp_admin "$SELECTED" || in_list mcp_onboarding "$SELECTED" \
+    || in_list kb_admin "$SELECTED" || in_list mcp_admin "$SELECTED" || in_list mcp_onboarding "$SELECTED" \
     || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED"
 }
 

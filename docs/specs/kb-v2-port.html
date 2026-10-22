@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KB v2 port</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4; --gpu: #7a3fd1;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e; --gpu: #bf8bff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  tr.grp td { background: var(--code-bg); font-weight: 600; font-size: 13px; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .est { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .vn { border-left: 4px solid var(--accent); background: var(--code-bg); border-radius: 10px; padding: 12px 18px; margin-bottom: 18px; }
+  .vn h3 { margin-top: 4px; }
+  .note { border-left: 4px solid var(--warn); background: var(--code-bg); border-radius: 10px; padding: 10px 16px; margin: 12px 0; font-size: 14px; }
+  .diagram { margin: 20px 0; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-gpu::before { background: var(--gpu); }
+  /* SVG classes: colours come from the CSS vars above, so both themes work. */
+  svg { width: 100%; height: auto; display: block; }
+  svg .bx { fill: var(--code-bg); stroke: var(--line); stroke-width: 1.2; }
+  svg .bx-new { fill: var(--code-bg); stroke: var(--ok); stroke-width: 1.8; }
+  svg .bx-chg { fill: var(--code-bg); stroke: var(--accent); stroke-width: 1.8; }
+  svg .bx-gpu { fill: none; stroke: var(--gpu); stroke-width: 1.6; stroke-dasharray: 5 4; }
+  svg .bx-lane { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
+  svg .t { fill: var(--ink); font-size: 13px; font-weight: 600; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg .s { fill: var(--muted); font-size: 11px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg .g { fill: var(--gpu); font-size: 11px; font-weight: 600; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg .lane { fill: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg .ar { stroke: var(--muted); stroke-width: 1.4; fill: none; marker-end: url(#ah); }
+  svg .ar-g { stroke: var(--gpu); stroke-width: 1.2; fill: none; stroke-dasharray: 4 3; marker-end: url(#ahg); }
+  svg .ah { fill: var(--muted); }
+  svg .ahg { fill: var(--gpu); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>KB v2 port — one KB chatbot ("Tím") on AgentOS v3</h1>
+  <div class="sub">Spec slug <code>kb-v2-port</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-21 · Planned branch <code>feat/kb-v2-port</code> (cut from <code>ci</code>) · Approve with <code>approve spec kb-v2-port</code></div>
+
+  <!-- ═══════════════════════════ CHANGELOG ═══════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-22</td><td>S4 + S5 run (B overnight autonomy): T-20 ETL certified on local data; T-21 measured on H100 (gate not met, root = decision evidence gate, TD-0716); T-22 three review passes; AD-S4-1…8 + AD-S5-1 added to §Design-12; T-19 skipped (no endpoints).</td></tr>
+    <tr><td>2026-10-21</td><td>Stage S3 done (T-15…T-18 ✅) + T-9b. Gate: 7633 passed; 6 red = 5 pre-existing on the base + 1 branch regression (browser-TLS inventory false positive on PyMuPDF <code>new_page</code>) fixed at the scanner with a non-browser-constructor proof. B: reranker temporarily on FPT AI Marketplace like v2 CI (TD-0709).</td></tr>
+    <tr><td>2026-10-21</td><td>Stage S2 done (T-11…T-14 ✅). Gate: 6307 passed, 15 failed = 2 pre-existing + 13 waiting on T-18 (S3).</td></tr>
+    <tr><td>2026-10-21</td><td>B OK: KB ETL entities use <code>etl_id_map</code> + watermark (ADR-0069 §4), new task T-9b; AD-S1-1 revised.</td></tr>
+    <tr><td>2026-10-21</td><td>B: v2 KB behaviour is user-validated — port it as v2 does, built the v3 way; AD-S0-1 confirmed.</td></tr>
+    <tr><td>2026-10-21</td><td>Stage S1 done (T-8, T-9, T-10 ✅; T-6, T-7 🟡 pending S2 modules). Gate: 3941 passed, 27 failed = 2 pre-existing + 25 that S2 must turn green.</td></tr>
+    <tr><td>2026-10-21</td><td>Stage S0 done (T-1…T-5 + T-4b ✅); card #2 budget 0.45/0.08/0.08; ADRs 0074–0082; KB ledger rows TD-0700+.</td></tr>
+      <tr><td>2026-10-21</td><td>B decision folded in: <b>several models on one H100 card is OK</b> (replaces "one model per card"). Card #2 = guard + reranker (<code>BAAI/bge-reranker-v2-m3</code>) + embedding, each its own vLLM process with a split <code>--gpu-memory-utilization</code>. Added R-6 (<code>openai_compat</code> embedding backend), R-7 (embedding bake-off), R-31 (card #2 layout), OQ-2, T-4b/T-19. The reranker-placement OQ became a decision (OQ-1).</td></tr>
+      <tr><td>2026-10-21</td><td>Initial draft from <code>docs/_handoff/kb-v2-v3-diff-code.md</code> + <code>kb-v2-v3-diff-data.md</code>. <span class="gate">Gate: Requirements / Design / Tasks — awaiting <code>approve spec kb-v2-port</code></span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ CONTEXT ═══════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <div class="vn" lang="vi">
+      <h3>Tóm tắt cho B</h3>
+      <ul>
+        <li><b>Vấn đề:</b> chatbot KB "Tím" đang có 2 bản. v2 (<code>frt-aix-bo</code>) đi trước v3 khoảng <b>34k dòng code</b> KB (chưa kể ~49k dòng test) sau 7 ngày kể từ lúc tách (<code>4588cb94</code>, 14/10).</li>
+        <li><b>Mục tiêu:</b> đưa <b>toàn bộ code + dữ liệu KB của v2 sang v3</b>, v3 thành bản KB duy nhất. Xong thì <b>đóng băng KB ở v2</b> (chỉ đọc, rồi tắt).</li>
+        <li><b>Code:</b> OCR PDF scan, bảng biểu, rerank, xưng hô "anh chị", duyệt FAQ nhiều bước theo danh mục, từ điển viết tắt, hỏi lại khi mơ hồ, xem phản hồi, xuất câu chưa trả lời, kho văn bản FRT dùng chung, KbAdmin 6 → 11 tab, 29 API mới.</li>
+        <li><b>Chỗ khó nhất:</b> phần truy hồi — hai bên sửa cùng một lỗi theo hai cách khác nhau. Spec chốt cách gộp 3 nhánh (§Design).</li>
+        <li><b>Dữ liệu:</b> sửa ETL đang <b>âm thầm bỏ</b> 6 bảng + cột chỉ có ở v2 (phải báo lỗi to); chép 288 file KB trên MinIO (v3 local hiện chỉ có 9); dùng lại vector e5-base 768 chiều (kiểm cosine, sai thì embed lại); chạy thử (dry-run) rồi mới chạy thật, có script kiểm.</li>
+        <li><b>GPU (theo quyết định mới của B):</b> card #1 giữ Gemma 26B. Card #2 chạy guard + <b>reranker <code>bge-reranker-v2-m3</code></b> + <b>embedding</b>, mỗi cái một tiến trình vLLM. Model embedding chọn bằng bake-off qua golden; khuyến nghị giữ e5-base nếu không thắng rõ. OCR dùng tier vision sẵn có, <b>không thêm model</b>.</li>
+        <li><b>Cổng nhận:</b> golden KB trên H100 qua ingress kind ≥ số mới nhất của v2: strict 0,960 / 0,970 (kind), 0,960 / 0,949 (CI); multiturn ≥ 0,93; 0 rò rỉ. Kèm guard held-out R-7, Playwright <code>kb</code>, script kiểm dữ liệu, rồi CI.</li>
+        <li><b>Không làm:</b> thẻ xin nghỉ phép trong chat của v2 (v3 đi qua Cowork/MCP).</li>
+        <li><b>Cần B quyết (7 câu, đều có khuyến nghị):</b> model embedding; thời điểm đóng băng v2; cách làm sạch golden 3.074 hội thoại; có chuyển dữ liệu KB của v2 CI hay không (chưa kiểm); đánh số lại ADR; mô hình "kho cha FRT"; cửa sổ lịch sử chat.</li>
+        <li><b>Quy mô:</b> 32 yêu cầu, 27 task, chạy theo DAG 6 stage.</li>
+      </ul>
+    </div>
+
+    <h3>The gap in numbers (from the two reports, 2026-10-21)</h3>
+    <table>
+      <tr><th>Dimension</th><th>v2 <code>frt-aix-bo</code> @ <code>a51e47ba</code></th><th>v3 <code>agentos</code> @ <code>aa9f6bb</code></th></tr>
+      <tr><td>KB code paths</td><td>589 (296 shared)</td><td>363</td></tr>
+      <tr><td>v2-only KB code / tests</td><td>~34k LOC non-test (api 4.2k · ai/kb 9.2k · eval 1.7k · knowledge 9.1k · migrations 3.1k · tools 0.5k · FE 6.3k) + ~8k changed lines in ~90 shared files · ~49k LOC tests (107 pytest + 28 vitest)</td><td>v3-only: Intent Gateway, <code>kb_pack</code>, <code>kb_acl_predicates</code>, <code>plan_knowledge*</code>, TD-0292/0314/0330/0341/0342 fixes</td></tr>
+      <tr><td>KB API routes</td><td>66 (29 v2-only)</td><td>37 (1 v3-only: <code>POST /kb/chat/confirm</code>); 0 KB paths in <code>contracts/openapi/agentos-core.yaml</code> on both sides</td></tr>
+      <tr><td>KbAdmin tabs</td><td>11</td><td>6 (<code>documents, sources, faq, gate, scopes, unanswered</code> — checked in <code>KbAdmin.tsx</code>)</td></tr>
+      <tr><td>KB/guard tables</td><td>37 (6 v2-only tables; 6 shared tables with extra v2 columns)</td><td>31 (no table/column that v2 lacks)</td></tr>
+      <tr><td>Metrics · env keys · migrations</td><td>+35 <code>agentops_kb_*</code> · +17 KB keys · 11 KB migrations</td><td>+4 v3-only metrics · 0 of the 17 keys</td></tr>
+      <tr><td>Local data</td><td>317 docs · 3,242 chunks · 3,363 FAQs · 4,237 intent examples · 169,025 messages · 7,223 unanswered · ~371 KB objects (164 MB)</td><td>289 docs · 3,963 chunks · 3,802 FAQs (ETL run 2026-10-17 + native) · <b>9 of 288 KB objects present</b></td></tr>
+      <tr><td>CI data</td><td>not checked</td><td>KB empty (0 docs, 0 FAQs)</td></tr>
+      <tr><td>Guard held-out</td><td>170 in / 31 out</td><td>148 in / 31 out (checked in <code>services/tests/fixtures/guard_golden/heldout.json</code>)</td></tr>
+      <tr><td>Embedding</td><td colspan="2"><code>intfloat/multilingual-e5-base</code> @ <code>d128750…</code>, <code>vector(768)</code>, HNSW cosine m=16 on both — vectors are numerically portable</td></tr>
+      <tr><td>Latest golden (v2, wave 4, 2026-10-21)</td><td colspan="2">kind corpus A: strict <b>0.9600 / 0.9699</b> (seed 11 / 23) · multiturn 0.9346 / 0.9388 · <code>excl_qa_sheet</code> 0.9770 / 0.9756 · paraphrase 0.8750 / 0.9375 · leaks 0. CI weighted: strict <b>0.9600 / 0.9486</b> · multiturn 0.9440 / 0.9327 · leaks 0. Source: v2 <code>docs/_handoff/kb-harness-wave-4-stage-4-golden.md</code>, <code>kb-harness-wave-4-ci-verify.md</code>. v2 ran on the FPT AI Marketplace LLM, not the H100; lenient accuracy is not in those handoffs (not checked).</td></tr>
+    </table>
+
+    <h3>Goal</h3>
+    <p>One KB, in v3. Every v2 KB capability and every v2 KB data row lands in v3 through v3's canonical paths (Intent Gateway, BFF, OpenAPI contract, ETL, <code>tenant_config</code> admin registry, self-hosted tiers). After the release gate passes on v3 CI, v2 KB is frozen: no new KB features in v2, read-only during the cutover window, then retired (OQ-3).</p>
+    <p><b>Harness view (§0):</b> this is not a feature; it is the merge of two harness increments. Every requirement below names its component: <b>Context</b> (ingest, retrieval, embedding, rerank, dictionary, parent store), <b>Tool</b> (table tools), <b>Validation</b> (verifier, number grounding, display gate, release gates), <b>Security</b> (guard fingerprint, NER redaction, tenant gate), <b>Governance</b> (approval chain, OCR review, admin config), <b>AgentOS</b> (metrics, audit), <b>Orchestration</b> (ingest workflows, ETL).</p>
+  </section>
+
+  <!-- ═══════════════════════════ REQUIREMENTS ═══════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <p class="muted">"Diff" = the section of <code>kb-v2-v3-diff-code.md</code> (c.x / row #) or <code>kb-v2-v3-diff-data.md</code> (data §x). "Comp." = harness component (§0). Every v2 module is ported through the naming-map codemod (<code>contracts/naming-map.json</code>: <code>agentops_</code>→<code>agentos_</code>, <code>AGENTOPS_</code>→<code>AGENTOS_</code>, <code>agents/</code>→<code>workers/</code>, <code>chat_agent_guard</code>→<code>chat_worker_guard</code>); the T-20 legacy-name gate must stay green.</p>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Diff · Comp.</th><th>Prio</th></tr>
+
+      <tr class="grp"><td colspan="5">A. Ingest, OCR, tables</td></tr>
+      <tr><td>R-1</td><td><b>Ingest parity.</b> Port <code>pdf_text</code>, <code>pdf_pages</code>, <code>text_repair</code>, <code>doc_quality</code> (content gate), <code>doc_ingest_validate</code>, <code>ingest_job_status</code>, <code>chunk_pack</code>, <code>sheet_relabel</code>, <code>kb_reingest</code>(+CLI), <code>kb_derive_workflow</code> and the v2 deltas of <code>doc_ingest</code>, <code>source_parse</code>, <code>sheet_markdown</code>, <code>structure</code>, <code>ingest</code>, <code>activities/kb_ingest</code>, <code>kb_ingest_workflow</code>, <code>_kb_upload</code>.</td><td>v2 ingest tests ported and green on PG; a corpus re-ingest on kind produces the same section/chunk counts as v2 ±2 % on the shared documents; <code>doc_quality</code> rejects a broken-space document loudly.</td><td>c.1, c.2 · Context, Orchestration</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>OCR for scanned PDFs</b>: PyMuPDF renders pages → JPEG in MinIO (tenant prefix) → presigned URL → <code>LLMService</code> tier <code>vision</code> (<code>google/gemma-4-26B-A4B-it</code>, card #1), feature <code>kb.ocr</code>. OCR text is not evidence until a human approves it (<code>POST /kb/documents/{id}/ocr-review</code>). No new model.</td><td>A scanned PDF round-trips upload → <code>ocr_review</code> → approve → served; before approval it is never cited. Image host is in the vision image allow-list.</td><td>c.1, d · Context, Governance</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Table knowledge layer</b>: <code>table_grid/header/explode/verify/ingest</code> → <code>kb_table</code>, <code>kb_table_row</code>; <code>kb_table_detect</code>/<code>kb_table_planner</code>; the 4 table tools are <b>registered in the v3 tool registry</b> (<code>services/runtime/tools/registry.py</code>), not called beside it.</td><td><code>kb_tool_calc</code> lane: <code>calc_accuracy</code> 1.0, <code>fabricated_number</code> 0; tools appear in the tool catalog.</td><td>c.1, c.5, e.4 · Tool, Context</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">B. Retrieval, rerank, embedding</td></tr>
+      <tr><td>R-4</td><td><b>Three-way retrieval merge</b> (recipe in §Design): keep v3 <code>kb_acl_predicates</code> as the one ACL fragment, change its predicate to <code>col.tenant_id = ANY(%(tenants)s)</code> fed by v2 <code>tenant_scope.visible_tenants</code>; port v2 <code>hybrid</code> (+ support rows, precedence, rerank tail) and re-apply v3 RRF leg champions before rerank; adopt v2 <code>kb_formulations</code> and delete v3 <code>merge_formulation_hits</code>; port <code>lexical_leg</code>, <code>retrieve</code>, <code>kb_scope</code>, <code>kb_query_norm</code>, <code>kb_evidence_admit</code>, <code>kb_topic_closure</code>, <code>kb_followup_topic</code>, <code>kb_scope_tree</code>.</td><td>v3 tests <code>test_kb_fuse_leg_champion</code>, <code>test_kb_retrieve_both_wordings</code>, <code>test_kb_t1_own_wording</code>, <code>test_kb_acl_predicates</code> stay green and red-when-reverted; v2 retrieval bench held-out (92 cases) ≥ v2 recall.</td><td>c.0, c.4 · Context</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Self-hosted rerank</b> with <code>BAAI/bge-reranker-v2-m3</code> on card #2 via vLLM <code>/v1/rerank</code> (v2 adapter <code>vllm</code>). Timeout → degrade to RRF order + <code>agentos_kb_rerank_degraded_total</code>; unknown backend → fail loud. No external provider.</td><td>Rerank p95 ≤ 800 ms on card #2; degrade path tested; golden measured with rerank on vs off and the better one is the default (recorded).</td><td>c.4, d · Context</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>New <code>openai_compat</code> embedding backend</b> in <code>services/runtime/knowledge/embedding.py</code> (today: <code>local</code>, <code>mock</code>) calling vLLM <code>/v1/embeddings</code>; same passage/query prefix contract (<code>instruction_prefix</code>); returned dimension asserted against <code>AGENTOS_EMBEDDING_DIM</code> (mismatch ⇒ raise); timeout, retry with jitter, latency metric + error counter. Embedding moves to card #2. <code>local</code> stays a config choice; there is no automatic fallback.</td><td>e5-base served on vLLM reproduces CPU vectors: <code>reembed --check</code> cosine ≥ 0.999 on all three tables; unit tests for dim mismatch, timeout, prefix.</td><td>c.3, data §e · Context</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Embedding bake-off</b> through the golden gate: baseline <code>intfloat/multilingual-e5-base</code> (768) on GPU vs <code>BAAI/bge-m3</code> (1024) vs <code>Qwen/Qwen3-Embedding-0.6B</code> (1024, MRL so it can emit 768). A dimension change follows the migration path in §Design (new column, full re-embed, swap).</td><td>Bake-off report: strict KB golden (overall + <code>excl_qa_sheet</code>, strict and lenient separate), retrieval-bench recall@k, p95 embed latency, card #2 memory. Winner chosen by B (OQ-2).</td><td>B 2026-10-21 · Context, Validation</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">C. Answer path</td></tr>
+      <tr><td>R-8</td><td><b>Answer spine</b>: port router/stages/frames/progressive/cache (schema 3→4), <code>kb_display</code> (single display gate), <code>kb_number_grounding</code>, <code>kb_verify_salvage</code>, <code>kb_condition_audit</code>, <code>kb_turn_outcome</code>, <code>kb_anaphora</code>, <code>kb_rewrite_standalone</code>, <code>kb_contact</code>, <code>kb_citation_compact</code>, <code>kb_cell_coords</code>, keeping v3's T1 own-wording, <code>T1_conflict</code>, <code>G_input/T1_clarify/S_ask_limit</code> tiers. Claim prune ships <b>OFF</b> (L3 sign-off, TD-0549). Everything lives inside <code>run_kb_turn</code>, under the Intent Gateway.</td><td>Dialog gates: artefact labels 0, third-person voice 0; <code>excl_qa_sheet.fabricated_number</code> 0; verifier holds unverified text (no streaming before verify + <code>check_output</code>).</td><td>c.5 · Validation</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Persona, tone, Tím address</b>: <code>kb_address</code> (R-9 of v2: deterministic "anh chị" for T1 + T2), <code>kb_persona</code>/<code>kb_persona_copy</code>/<code>kb_tone</code> deltas. Voice copy only in <code>kb_persona*</code>; tone lint stays observe-only.</td><td><code>kb_tone</code> hard issues 0 on golden; address unit tests green.</td><td>c.5 · Validation</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>NER redaction split</b>: <code>redactor_ner.py</code> fail-closed when Presidio/spaCy is missing; spaCy <code>en_core_web_sm</code> baked into api <b>and</b> worker images.</td><td>Missing model ⇒ redaction raises (test); <code>pii_heldout</code> fixture (50 persons / 40 places) passes.</td><td>c.5, d · Security</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">D. FAQ lifecycle and approval chain</td></tr>
+      <tr><td>R-11</td><td><b>FAQ as evidence + lifecycle</b>: <code>kb_faq_evidence/gate/grounding/sql/paraphrase</code>, <code>faq_actions/aspects/conflict_store/delete/derived/rebind/revise/tone_unflag/unservable</code>, <code>supersede_cascade</code>, <code>kb_faq_variant</code> (one embedded row per approved paraphrase); FAQ delete is a soft delete.</td><td>FAQ lifecycle invariant tests (<code>faq_unservable</code>) green; no hard <code>DELETE</code> on <code>kb_faq</code>.</td><td>c.6 · Context, Validation</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Approval chain as data</b>: <code>kb_approval_stage</code> per category (widened <code>uq_kb_approval_stage_*</code> with <code>category_id</code> created directly), <code>approval_chain</code>, <code>approval_consistency</code> checked against v3 RBAC permissions (DB-overridable matrix), routes <code>/kb/approval/*</code>, <code>/kb/faq/{id}/{submit,approve,reject,request-changes}</code>. Editing stages is an admin UI (tab <code>approval-stages</code>).</td><td>Approval worklist E2E (submit → stage 1 → stage 2 → publish) on kind; a stage whose role has no holder is rejected on save.</td><td>c.6 · Governance</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">E. Dictionary</td></tr>
+      <tr><td>R-13</td><td><b>Dictionary as data</b>: <code>kb_shorthand</code> (+ <code>group_id</code> synonym groups), <code>kb_shorthand_store</code>, <code>kb_synonym_mining</code>, CSV/XLSX import (through <code>csv_io</code>), tab <code>dictionary</code>. <code>kb_query_norm.SHORTHAND</code> becomes the seed and fail-safe.</td><td>Edit in UI ⇒ next turn uses it, no redeploy; DB unreachable ⇒ seed dict used and metered.</td><td>c.7 · Context</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">F. Intent re-ask</td></tr>
+      <tr><td>R-14</td><td><b>KB topic intent (T0) re-ask</b>: <code>kb_clarify</code> (<code>MIN_REAL_OPTIONS = 2</code>), <code>kb_clarify_terms</code>, <code>kb_intent_guards</code>, <code>kb_intent_sql</code>, <code>kb_intent_distribution</code>, folded intent embeddings (<code>text_folded</code>, <code>embedding_folded</code>). It runs <b>inside</b> the <code>kb:*</code> branch of the v3 Intent Gateway (<code>services/runtime/intent/gateway.py</code>, ADR-0064), never in front of it. Docs call it "KB topic intent (T0)" to avoid the name clash.</td><td><code>test_kb_clarify</code> (9) green; <code>/kb/chat</code> still enters through <code>routes_kb_chat_intent.py</code>; intent golden (v3) unchanged.</td><td>c.8, e.5 · Context, Orchestration</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">G. Guard</td></tr>
+      <tr><td>R-15</td><td><b>Guard <code>policy_fingerprint</code></b> (sha256 of the built prompt, 16 hex) in the verdict cache key, <code>prompt.py</code> delta, temperature 0; keep v3 <code>SURFACE_INTENT</code>, <code>INPUT_ONLY_SURFACES</code>, cowork surface. Port the 22 newer held-out inputs (148 → 170). <b>First task</b> (live correctness bug: stale verdicts after a policy edit; <code>grep fingerprint</code> in v3 <code>guard/engine.py</code> = 0, checked).</td><td>Policy edit ⇒ cache miss (test red when reverted); <code>test_kb_guard_sampling</code> green; guard bake-off held-out R-7 passes.</td><td>c.9 · Security</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">H. Feedback and unanswered queue</td></tr>
+      <tr><td>R-16</td><td><b>Feedback review</b>: <code>GET /kb/feedback</code>, <code>/kb/feedback/summary</code>, <code>kb_feedback_store</code>, <code>kb_message.feedback_reason</code>, reasons on 👍/👎, tab <code>feedback</code>; feedback regression lane + baselines.</td><td>Feedback lane ≥ 0.90; tab lists and filters feedback for the admin's tenant only.</td><td>c.10 · Governance, AgentOS</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-17</td><td><b>Unanswered queue</b>: list with category filter + <code>GET /kb/unanswered/export</code> (xlsx/csv) with the formula-injection guard; download goes through the BFF cookie session.</td><td>Cell starting <code>= + - @ \t \r</code> is prefixed <code>'</code> (test); export works from the Portal via <code>/bff</code>.</td><td>c.11, e.1 · Governance, Security</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">I. Document store and FRT parent store</td></tr>
+      <tr><td>R-18</td><td><b>Document store</b>: detail/content/dependents, retire dialog, <code>POST /kb/documents/link</code> (QMS link), <code>allow_download</code>/<code>external_url</code>, <code>doc_lifecycle_journal</code>, categories (<code>kb_category</code>, <code>kb_category_suggestion</code>, AI classify via a self-hosted tier), worklist/quarantine. The gazetteer entity type <code>pham_vi</code> becomes <code>admin_area</code> (English identifier, §13.1).</td><td>Retire a document ⇒ dependents listed, FAQs flagged, nothing hard-deleted; original file downloads through the BFF.</td><td>c.12, e.10 · Context, Governance</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><b>FRT parent store</b>: <code>tenants.parent_slug</code> (new column; v3 <code>tenants</code> has none — checked) read by <code>tenant_scope.visible_tenants</code>; a child tenant (e.g. <code>fptshop</code>) reads the parent's (<code>frt</code>) published documents; writes stay in the own tenant. <code>parent_slug</code> is edited in <code>/admin/tenants</code> (admin UI rule) with audit; a cycle is rejected.</td><td>fptshop user cites an <code>frt</code> document; <code>frt</code> user never sees fptshop; cross-tenant golden (8 cases) 0 leaks.</td><td>c.12, e.6 · Security, Context</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">J. KB admin screens</td></tr>
+      <tr><td>R-20</td><td><b>KbAdmin 6 → 11 tabs</b> on the existing <code>/kb-admin</code> page (nav item "Quản trị kho văn bản", capability <code>kb.admin</code>, <code>lib/nav.ts:39</code>): <code>documents, faq, approval-stages, categories, dictionary, feedback, unanswered, quarantine, gate, scopes, sources</code>. No new nav item. ~48 v2 components ported onto v3 tokens, router, typed client (<code>lib/http.ts</code> → <code>/bff</code>), a11y. FAQ edit opens as a modal. v3 <code>IntentCards</code>, <code>kbIngestRefresh</code> kept.</td><td><code>npm run check:fe</code> (incl. <code>check:tokens</code>) green; Playwright <code>kb</code> + ported <code>kb-admin-wave-4</code>, <code>kb-quality-wave-2</code> specs green; user guides VN + EN updated.</td><td>c.14, e.1, e.12 · Governance</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">K. API contract</td></tr>
+      <tr><td>R-21</td><td><b>All KB routes in the OpenAPI contract</b>: the 37 existing + 29 v2-only routes go into <code>contracts/openapi/agentos-core.yaml</code>; <code>make contracts-gen</code>; FE <code>kb*Api.ts</code> use the generated types. Bare <code>/kb/...</code> paths (no <code>/api</code> prefix), snake_case, no <code>tenant_id</code> in response bodies, canonical error envelope, default-deny auth.</td><td><code>make contracts-check</code> green; a contract test walks every registered <code>/kb/*</code> route and fails if it is missing from the YAML.</td><td>c.13, e.3 · Tool (boundary)</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">L. Metrics</td></tr>
+      <tr><td>R-22</td><td><b>Metrics union</b>: 35 v2-only + 4 v3-only, all <code>agentos_kb_*</code>; tier-label pin test <code>test_s26f_kb_tier_labels</code> covers both sides' tiers; every external call (rerank, embedding, vision) has a latency histogram + error counter.</td><td>Pin test green; <code>/metrics</code> exposes the union on api and worker.</td><td>row 16 · AgentOS</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">M. Configuration</td></tr>
+      <tr><td>R-23</td><td><b>17 KB keys + admin UI</b>: keys declared in v3 <code>config_*</code> modules (allow-list). Every non-secret tunable (rerank backend/model/top_k/timeout/max_doc_chars; OCR enabled/dpi/max_pages/jpeg_quality + ceilings; ingest concurrency; condition audit; FAQ max per section; near-dup tau; embedding backend shown read-only) is stored in the DB (<code>tenant_config</code> via <code>tenant_config_store</code>, typed registry beside <code>admin_flags.FlagDef</code>), editable in a "Kho văn bản" panel on <code>/admin/settings</code> with audit; env only seeds. Secrets (<code>AGENTOS_RERANK_API_KEY</code>, <code>AGENTOS_KB_CHECK_PASSWORD</code>) stay env/vault only. Claim prune stays code-OFF and is not exposed until L3 sign-off.</td><td>Change OCR DPI in the UI ⇒ next ingest uses it, audit row written, no redeploy; out-of-range value ⇒ 422; unknown key ⇒ 400.</td><td>row 17, d, e.13 · Governance</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">N. Release gates</td></tr>
+      <tr><td>R-24</td><td><b>Release gates</b>: <code>thresholds.yaml</code> (22 gates) + <code>kb_release_check</code> deltas + pin test (<code>test_kb_release_gate</code>), <code>kb_feedback_lane</code>, <code>kb_tool_calc</code>, <code>kb_golden_{followup,quota,tiers,synth_guard,synth_parse,synth_split}</code>, <code>kb_eval_auth/db</code> (v3 test-DB naming); <code>kb_golden_run</code> merged (v2 +159, v3 +31; keep <code>kb_pack</code> seed). Runs only through <code>https://agentos.test:8443</code> (kind) or CI ingress.</td><td>Runner exits ≠ 0 below threshold; strict and lenient reported separately; <code>overall</code> and <code>excl_qa_sheet</code> both reported.</td><td>c.15 · Validation</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">O. Data migration (extend <code>services/runtime/etl_v2</code>; no second migrator)</td></tr>
+      <tr><td>R-25</td><td><b>No silent drops</b>: re-introspect v2 <code>origin/ci</code>; every source column is mapped or listed in <code>EntitySpec.dropped_columns={col: reason}</code>; every source <code>kb_*</code>/<code>guard_*</code> table is planned or listed as <code>not_migrated</code> with reason. Unknown column or table ⇒ the run aborts before writing.</td><td>Test: add a column to the source fixture ⇒ ETL fails loud; report prints dropped/not-migrated lists.</td><td>data §f.2 · Validation</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-26</td><td><b>Schema + plan for v2-only data</b>: the 11 v2 migrations land in v3's registry in v2 order (final shape created directly, no RENAME, one final writer per widened CHECK); the 6 tables (<code>kb_approval_stage, kb_category, kb_category_suggestion, kb_faq_variant, kb_shorthand, kb_table</code>+<code>kb_table_row</code>) and the Δ columns on <code>kb_document, kb_faq, kb_intent_example, kb_message, kb_unanswered, kb_gate_log</code> (+ <code>kb_faq_revision</code>, <code>kb_applicability</code>) enter the ETL plan; plus <code>kb_unanswered</code>, <code>kb_gate_log</code>, <code>guard_policy</code> tenant rows, <code>kb_conversation</code>/<code>kb_message</code> within a window (OQ-7).</td><td>Migrations run twice without error; reconcile counts + checksums per entity = source.</td><td>data §a, §f.3, row 18 · Orchestration</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-27</td><td><b>KB files</b>: generalise <code>etl_v2/objects.py</code> to <code>(table, key_column)</code> pairs incl. <code>kb_document.object_key</code>; same <code>kb/&lt;tenant&gt;/…</code> key, tenant segment translated if <code>TENANT_MERGE</code> maps it; skip-if-same-size; <code>missing_at_source</code> reported.</td><td>Objects present in v3 = keys with an object in v2 (288 on local; 9 today); download + re-ingest from source work for a migrated doc.</td><td>data §c, §f.1 · Orchestration</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-28</td><td><b>Vectors</b>: carry the e5-base 768-d vectors (incl. <code>embedding_folded</code>, <code>kb_faq_variant.embedding</code>), then <code>reembed --check</code> (cosine ≥ 0.999) as an ETL exit step; on failure re-embed through <code>reembed.py</code> (card #2). If the bake-off (R-7) picks another model, the full re-embed path applies instead.</td><td><code>kb_chunk.embedding IS NULL</code> = 0; <code>kb_faq</code> NULL = rejected count; check result in the report.</td><td>data §e, §f.4 · Context</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-29</td><td><b>Safe run</b>: pre-flight tenant gate (every distinct source <code>tenant_id</code> after <code>TENANT_MERGE</code> ∈ v3 <code>tenants.slug</code> ∩ Keycloak <code>/chains/&lt;tenant&gt;</code>, else abort); idempotent upsert + watermarks; soft-delete only (opt-in <code>--retire-missing</code> sets <code>archived</code>/<code>retracted</code>, never <code>DELETE</code>); <code>--dry-run</code> first; a verify script (<code>scripts/etl/verify_kb_migration.py</code>) checks counts, objects, NULL embeddings, audience visibility and 20 random sample rows per entity field-by-field.</td><td>Second run writes 0 rows; verify script exits 0 on v3 local and v3 CI; dry-run writes 0 rows (DB diff).</td><td>data §f.5–6, §g · Security, Validation</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-30</td><td><b>Golden sets as tracked, PII-clean fixtures</b>: sanitise the 3,074-conversation v2 golden (+ multiturn 900, <code>baseline_v1</code>) with the pipeline in §Design, commit to <code>services/tests/fixtures/kb_golden/</code>; port tracked v2 fixtures (<code>kb_retrieval_bench</code>, <code>kb_feedback_regression</code> + baselines, <code>kb_release_check/dialog.json</code>, <code>kb_tool_calc</code>, <code>pii_heldout</code>, synth doc #14, guard held-out +22).</td><td><code>secret-scan.sh</code> + PII scan clean; A signs the sample review; golden runner reads the tracked path.</td><td>data §d · Validation, Security</td><td><span class="pill p1">Must</span></td></tr>
+
+      <tr class="grp"><td colspan="5">P. Infrastructure, cutover</td></tr>
+      <tr><td>R-31</td><td><b>Card #2 layout</b> (B 2026-10-21): three vLLM processes on H100 card #2 — guard <code>google/gemma-4-E4B-it</code>, reranker <code>BAAI/bge-reranker-v2-m3</code>, embedding (R-7 winner) — each its own Helm release/Service with split <code>--gpu-memory-utilization</code> (budget table in §Design, estimates). Card #1 unchanged. Kind uses the same CI H100 endpoints.</td><td>Guard p95 does not regress &gt; 10 % under concurrent rerank+embed load; memory budget measured and recorded; <code>docs/devops-deployment/agentos-v3-environment.{md,html}</code> §5/§8 updated.</td><td>B 2026-10-21 · Orchestration</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-32</td><td><b>Freeze and cutover</b>: v2 KB code frozen at approval (bug fixes only, each mirrored to v3); final ETL delta pass during a short v2 KB read-only window; users switched; v2 KB retired after the window (OQ-3). v2 KB debt (TD-0518…0588) refiled in the v3 ledger.</td><td>Cutover runbook executed on CI; v2 KB admin write routes return read-only; v3 ledger rows filed.</td><td>f P8 · Governance</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+
+    <h3>Out of scope</h3>
+    <ul>
+      <li>v2's <code>LeaveRequestCard*</code> / <code>leaveRequestForm.ts</code> and v2 ADR-0069 (leave direct to Inside). v3 handles leave through Cowork, MCP and the Intent Gateway confirm card.</li>
+      <li>Turning claim prune ON (needs L3 sign-off, TD-0549).</li>
+      <li>New KB features beyond v2 HEAD <code>a51e47ba</code>; changes to v2 code other than the freeze notice.</li>
+      <li>Qwen3-Embedding-4B/8B as bake-off candidates (2560/4096-d exceed pgvector HNSW's 2,000-dim limit for <code>vector</code>, and the 8B does not fit card #2's budget); only reconsidered by a separate spec.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ DESIGN ═══════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>1. Target KB pipeline in v3</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 960 640" role="img" aria-label="Target KB pipeline in v3: chat lane through BFF, Intent Gateway, guard, run_kb_turn with retrieval, rerank and answer tiers; ingest lane with OCR, tables, embedding; admin and data-migration lanes; GPU cards">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ahg" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <!-- lane: chat -->
+        <text class="lane" x="10" y="20">CHAT (/kb-chat)</text>
+        <rect class="bx" x="10" y="30" width="110" height="56" rx="9"/><text class="t" x="20" y="52">Portal KbChat</text><text class="s" x="20" y="70">ui-v2 · /bff</text>
+        <rect class="bx" x="140" y="30" width="100" height="56" rx="9"/><text class="t" x="150" y="52">BFF</text><text class="s" x="150" y="70">cookie → Bearer</text>
+        <rect class="bx" x="260" y="30" width="130" height="56" rx="9"/><text class="t" x="270" y="52">Intent Gateway</text><text class="s" x="270" y="70">kb:* · workflow:*</text>
+        <rect class="bx-chg" x="410" y="30" width="130" height="56" rx="9"/><text class="t" x="420" y="52">guard in/out</text><text class="s" x="420" y="70">+policy_fingerprint</text>
+        <line class="ar" x1="120" y1="58" x2="138" y2="58"/><line class="ar" x1="240" y1="58" x2="258" y2="58"/><line class="ar" x1="390" y1="58" x2="408" y2="58"/>
+        <!-- run_kb_turn -->
+        <rect class="bx-lane" x="10" y="100" width="940" height="200" rx="12"/>
+        <text class="lane" x="20" y="118">run_kb_turn (inside kb:*)</text>
+        <rect class="bx-new" x="20" y="128" width="140" height="62" rx="9"/><text class="t" x="30" y="150">rewrite + anaphora</text><text class="s" x="30" y="168">standalone question</text>
+        <rect class="bx-new" x="175" y="128" width="140" height="62" rx="9"/><text class="t" x="185" y="150">dictionary norm</text><text class="s" x="185" y="168">kb_shorthand (DB)</text><text class="s" x="185" y="182">seed = SHORTHAND</text>
+        <rect class="bx-new" x="330" y="128" width="150" height="62" rx="9"/><text class="t" x="340" y="150">T0 topic re-ask</text><text class="s" x="340" y="168">kb_clarify · folded</text><text class="s" x="340" y="182">MIN_REAL_OPTIONS=2</text>
+        <rect class="bx-chg" x="495" y="128" width="200" height="62" rx="9"/><text class="t" x="505" y="150">hybrid retrieval</text><text class="s" x="505" y="168">vector+lexical+FAQ · RRF champions</text><text class="s" x="505" y="182">ACL = kb_acl_predicates(ANY tenants)</text>
+        <rect class="bx-new" x="710" y="128" width="110" height="62" rx="9"/><text class="t" x="720" y="150">rerank</text><text class="s" x="720" y="168">bge-reranker-v2-m3</text><text class="s" x="720" y="182">timeout → RRF</text>
+        <rect class="bx-new" x="835" y="128" width="105" height="62" rx="9"/><text class="t" x="845" y="150">tenant_scope</text><text class="s" x="845" y="168">parent_slug</text><text class="s" x="845" y="182">child reads frt</text>
+        <line class="ar" x1="160" y1="159" x2="173" y2="159"/><line class="ar" x1="315" y1="159" x2="328" y2="159"/><line class="ar" x1="480" y1="159" x2="493" y2="159"/><line class="ar" x1="695" y1="159" x2="708" y2="159"/>
+        <line class="ar" x1="887" y1="128" x2="640" y2="128"/>
+        <rect class="bx-chg" x="20" y="210" width="190" height="78" rx="9"/><text class="t" x="30" y="232">T1 FAQ as evidence</text><text class="s" x="30" y="250">own wording · T1_conflict</text><text class="s" x="30" y="266">faq_variant · grounding</text>
+        <rect class="bx-new" x="225" y="210" width="190" height="78" rx="9"/><text class="t" x="235" y="232">T2 compose + tables</text><text class="s" x="235" y="250">table planner → registry tools</text><text class="s" x="235" y="266">tier standard (card #1)</text>
+        <rect class="bx-new" x="430" y="210" width="260" height="78" rx="9"/><text class="t" x="440" y="232">verify + display gate</text><text class="s" x="440" y="250">number grounding · salvage · condition audit</text><text class="s" x="440" y="266">kb_display · turn_outcome · citation</text>
+        <rect class="bx-new" x="705" y="210" width="235" height="78" rx="9"/><text class="t" x="715" y="232">persona + Tím address</text><text class="s" x="715" y="250">kb_address "anh chị" · tone lint</text><text class="s" x="715" y="266">→ check_output → SSE</text>
+        <line class="ar" x1="210" y1="249" x2="223" y2="249"/><line class="ar" x1="415" y1="249" x2="428" y2="249"/><line class="ar" x1="690" y1="249" x2="703" y2="249"/>
+        <line class="ar" x1="475" y1="86" x2="475" y2="126"/>
+        <!-- ingest lane -->
+        <text class="lane" x="10" y="326">INGEST (Temporal worker)</text>
+        <rect class="bx-chg" x="10" y="336" width="120" height="62" rx="9"/><text class="t" x="20" y="358">upload / link</text><text class="s" x="20" y="376">MinIO kb/&lt;tenant&gt;/</text>
+        <rect class="bx-new" x="145" y="336" width="120" height="62" rx="9"/><text class="t" x="155" y="358">doc_quality</text><text class="s" x="155" y="376">content gate</text>
+        <rect class="bx-new" x="280" y="336" width="160" height="62" rx="9"/><text class="t" x="290" y="358">pdf_text | OCR</text><text class="s" x="290" y="376">PyMuPDF → vision tier</text><text class="s" x="290" y="390">→ HITL ocr-review</text>
+        <rect class="bx-new" x="455" y="336" width="150" height="62" rx="9"/><text class="t" x="465" y="358">tables + sheets</text><text class="s" x="465" y="376">kb_table / _row</text>
+        <rect class="bx-new" x="620" y="336" width="140" height="62" rx="9"/><text class="t" x="630" y="358">chunk_pack</text><text class="s" x="630" y="376">sections → chunks</text>
+        <rect class="bx-chg" x="775" y="336" width="165" height="62" rx="9"/><text class="t" x="785" y="358">embed → pgvector</text><text class="s" x="785" y="376">openai_compat backend</text>
+        <line class="ar" x1="130" y1="367" x2="143" y2="367"/><line class="ar" x1="265" y1="367" x2="278" y2="367"/><line class="ar" x1="440" y1="367" x2="453" y2="367"/><line class="ar" x1="605" y1="367" x2="618" y2="367"/><line class="ar" x1="760" y1="367" x2="773" y2="367"/>
+        <!-- admin + data lanes -->
+        <text class="lane" x="10" y="428">ADMIN (/kb-admin, /admin/settings, /admin/tenants)</text>
+        <rect class="bx-chg" x="10" y="438" width="460" height="62" rx="9"/><text class="t" x="20" y="460">KbAdmin 11 tabs</text><text class="s" x="20" y="478">documents · faq · approval-stages · categories · dictionary · feedback</text><text class="s" x="20" y="492">unanswered (+export) · quarantine · gate · scopes · sources</text>
+        <rect class="bx-new" x="485" y="438" width="220" height="62" rx="9"/><text class="t" x="495" y="460">KB settings panel</text><text class="s" x="495" y="478">tenant_config registry · audit</text><text class="s" x="495" y="492">env = seed only</text>
+        <rect class="bx-new" x="720" y="438" width="220" height="62" rx="9"/><text class="t" x="730" y="460">approval chain (data)</text><text class="s" x="730" y="478">kb_approval_stage per category</text><text class="s" x="730" y="492">RBAC consistency</text>
+        <text class="lane" x="10" y="530">DATA MIGRATION (etl_v2)</text>
+        <rect class="bx-chg" x="10" y="540" width="560" height="56" rx="9"/><text class="t" x="20" y="562">v2 PG + MinIO → tenant gate → dry-run → upsert → objects → vectors check → verify</text><text class="s" x="20" y="580">fail loud on unmapped columns/tables · soft-delete only · idempotent</text>
+        <!-- GPU -->
+        <rect class="bx-gpu" x="590" y="520" width="170" height="110" rx="10"/><text class="g" x="600" y="540">H100 CARD #1</text><text class="s" x="600" y="558">gemma-4-26B-A4B-it</text><text class="s" x="600" y="574">light · standard · vision</text><text class="s" x="600" y="590">decision · heavy</text>
+        <rect class="bx-gpu" x="770" y="520" width="180" height="110" rx="10"/><text class="g" x="780" y="540">H100 CARD #2 (3 vLLM)</text><text class="s" x="780" y="558">gemma-4-E4B-it (guard)</text><text class="s" x="780" y="574">bge-reranker-v2-m3</text><text class="s" x="780" y="590">embedding (R-7 winner)</text>
+        <path class="ar-g" d="M765,190 C800,300 860,420 860,518"/>
+        <path class="ar-g" d="M857,398 C870,440 880,480 875,518"/>
+        <path class="ar-g" d="M320,288 C420,420 600,470 660,518"/>
+        <path class="ar-g" d="M475,86 C700,90 940,300 900,518"/>
+      </svg>
+      <div class="legend"><span class="l-ok">New (ported from v2)</span><span class="l-accent">Changed in v3</span><span class="l-gpu">GPU call</span></div>
+    </div>
+
+    <h3>2. Retrieval merge recipe (R-4) — the high-risk part</h3>
+    <table>
+      <tr><th>Symptom fixed twice</th><th>v2 fix</th><th>v3 fix</th><th>Merged result</th></tr>
+      <tr><td>One visibility predicate for retrieval and the answer-cache ACL</td><td><code>tenant_scope</code> widens <code>tenant_id = %(tenant)s</code></td><td><code>kb_acl_predicates</code> (TD-0314)</td><td>Keep v3 fragment; predicate becomes <code>= ANY(%(tenants)s)</code>; tenants from <code>tenant_scope.visible_tenants(tenant)</code> (R-19). One fragment, two readers.</td></tr>
+      <tr><td>A strong single-leg hit lost in fusion</td><td><code>hybrid</code> support rows + precedence + rerank tail</td><td>RRF leg champions (TD-0330)</td><td>Port v2 <code>hybrid</code>, re-apply the champion rule <b>before</b> rerank.</td></tr>
+      <tr><td>Retrieval misses the user's own wording</td><td><code>kb_formulations</code> (one writer, <code>adopt</code>/<code>resolved_question</code>)</td><td><code>merge_formulation_hits</code> (TD-0341)</td><td>Take v2, delete v3 function, keep v3 tests as acceptance.</td></tr>
+    </table>
+    <p>Each row's v3 test must still be red when the merged code is reverted (§13.3 step 4).</p>
+
+    <h3>3. Embedding (R-6, R-7) — two paths</h3>
+    <table>
+      <tr><th>Path</th><th>When</th><th>Steps</th></tr>
+      <tr><td><b>A. Same dimension</b> (e5-base on vLLM, or Qwen3-Embedding-0.6B with <code>dimensions=768</code> via MRL)</td><td>e5-base wins, or a 768-d candidate wins</td><td>e5-base: switch backend to <code>openai_compat</code>, run <code>reembed --check</code> (≥ 0.999) — v2 vectors reused, no re-embed. A different 768-d model: same column, full <code>reembed.py</code> of chunk/FAQ/intent/variant/folded (~10.6k texts; under 2 min on GPU, estimate), golden re-run.</td></tr>
+      <tr><td><b>B. New dimension</b> (bge-m3 or Qwen3-0.6B at 1024)</td><td>A 1024-d candidate wins</td><td>Idempotent migration adds <code>embedding_v2 vector(1024)</code> + HNSW (cosine, m=16) on each vector table; <code>reembed.py --target embedding_v2</code>; readers switch by config (<code>AGENTOS_EMBEDDING_DIM</code>, registry read-only in UI); verify NULL count 0 + golden; old column kept until the next release, then dropped by a later migration (no RENAME, ADR-0069 §2). Rollback = flip config back.</td></tr>
+    </table>
+    <p>The embedding model is <b>not</b> a runtime toggle: changing it needs a migration + re-embed, so the admin UI shows it read-only.</p>
+
+    <h3>4. Card #2 memory budget <span class="est">ước tính, đo lại khi deploy</span></h3>
+    <table>
+      <tr><th>vLLM process</th><th>Model</th><th>Weights (bf16)</th><th><code>--gpu-memory-utilization</code></th><th>Notes</th></tr>
+      <tr><td>guard</td><td><code>google/gemma-4-E4B-it</code></td><td>~16 GB</td><td>0.45 (~36 GB)</td><td>was 0.90 alone; <code>--max-model-len 8192</code>, <code>--max-num-seqs</code> re-tuned from 128 after measurement; latency-critical</td></tr>
+      <tr><td>reranker</td><td><code>BAAI/bge-reranker-v2-m3</code> (568M)</td><td>~1.2 GB</td><td>0.08 (~6.4 GB)</td><td><code>/v1/rerank</code>; <code>max_tokens_per_doc</code> from <code>RERANK_MAX_DOC_CHARS</code></td></tr>
+      <tr><td>embedding</td><td>e5-base 278M / bge-m3 568M / Qwen3-Emb-0.6B</td><td>0.6–1.2 GB</td><td>0.10 (~8 GB)</td><td><code>/v1/embeddings</code>; batch ingest + per-turn query</td></tr>
+      <tr><td colspan="3">Headroom (CUDA contexts, fragmentation)</td><td>0.23 (~18 GB)</td><td>sum of fractions must stay ≤ 0.80</td></tr>
+    </table>
+    <p>Risk: rerank/embedding batches compete for compute with guard. Gate: guard p95 under concurrent load ≤ 1.1 × solo p95 (R-31). If it fails, lower the batch caps first, then ask B for card #3.</p>
+
+    <h3>5. Configuration and admin UI (R-23)</h3>
+    <p>Canonical path: the existing <code>tenant_config</code> store (<code>services/runtime/tenant_config_store.py</code>) and the registry pattern of <code>services/runtime/admin_flags.py</code> (today boolean only). New: a typed definition (int/float/enum/str with range) beside <code>FlagDef</code>, and a <code>KbSettingsPanel</code> on <code>/admin/settings</code> next to <code>TenantFlagsPanel</code>/<code>SsoProvidersPanel</code>, permission <code>admin_flags.manage</code>, audit event per write. Resolution: DB override → env seed → code default. Platform-wide knobs (rerank/embedding base URLs) need a platform scope; whether <code>tenant_config</code> already supports one is <b>not checked</b> — T-16 verifies and, if not, follows the <code>sso_provider_store</code> pattern. Base URLs are validated against an allow-list (in-cluster Service or configured H100 host) and probed before save (SSRF guard).</p>
+
+    <h3>6. Golden sanitisation (R-30)</h3>
+    <ol>
+      <li>Input: v2 <code>data/knowledge-base/golden/conversations.jsonl</code> (3,074 conv / 5,050 turns), <code>conversations.multiturn.jsonl</code> (900), <code>baseline_v1/</code>. Local only today.</li>
+      <li>Redact every free-text field (question, expected answer, key facts, must_not) with the platform redactor (<code>ai/redactor.py</code> + <code>redactor_ner</code>, fail-closed) and the VN patterns of <code>secret-scan.sh</code> (phone, personal email, gov-id, Luhn card).</li>
+      <li>Drop turns whose key facts are themselves PII after redaction (counted in a report, not silent).</li>
+      <li>Run <code>scripts/secret-scan.sh</code> on the output + the <code>pii_heldout</code> recogniser; must be clean.</li>
+      <li>A reviews a stratified sample of 100 conversations (all kinds, both tenants) and signs; result logged in §Reviewer Log.</li>
+      <li>Commit to <code>services/tests/fixtures/kb_golden/</code> with a manifest (source sha256, counts per kind/tenant, dropped count). Golden runner default path points here.</li>
+    </ol>
+    <p>Content confidentiality (company policy text, not PII) depends on repository visibility: see OQ-4.</p>
+
+    <h3>7. Port strategy — stages and DAG</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 960 330" role="img" aria-label="Port DAG with six stages from S0 foundations to S5 release and cutover">
+        <defs>
+          <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <g>
+          <text class="lane" x="10" y="18">S0 FOUNDATIONS</text>
+          <rect class="bx-chg" x="10" y="26" width="140" height="34" rx="7"/><text class="t" x="18" y="48">T-1 guard fingerprint</text>
+          <rect class="bx" x="10" y="66" width="140" height="34" rx="7"/><text class="t" x="18" y="88">T-2 schema</text>
+          <rect class="bx" x="10" y="106" width="140" height="34" rx="7"/><text class="t" x="18" y="128">T-3 names+config</text>
+          <rect class="bx" x="10" y="146" width="140" height="34" rx="7"/><text class="t" x="18" y="168">T-4 card #2 Helm</text>
+          <rect class="bx" x="10" y="186" width="140" height="34" rx="7"/><text class="t" x="18" y="208">T-5 ADRs · T-4b docs</text>
+
+          <text class="lane" x="170" y="18">S1 CORE</text>
+          <rect class="bx" x="170" y="26" width="150" height="34" rx="7"/><text class="t" x="178" y="48">T-6 retrieval merge</text>
+          <rect class="bx" x="170" y="66" width="150" height="34" rx="7"/><text class="t" x="178" y="88">T-7 ingest/OCR/tables</text>
+          <rect class="bx" x="170" y="106" width="150" height="34" rx="7"/><text class="t" x="178" y="128">T-8 embed+rerank</text>
+          <rect class="bx" x="170" y="146" width="150" height="34" rx="7"/><text class="t" x="178" y="168">T-9 ETL hardening</text>
+          <rect class="bx" x="170" y="186" width="150" height="34" rx="7"/><text class="t" x="178" y="208">T-10 golden fixtures</text>
+
+          <text class="lane" x="340" y="18">S2 SERVE + GOVERN</text>
+          <rect class="bx" x="340" y="26" width="150" height="34" rx="7"/><text class="t" x="348" y="48">T-11 answer path</text>
+          <rect class="bx" x="340" y="66" width="150" height="34" rx="7"/><text class="t" x="348" y="88">T-12 FAQ + approval</text>
+          <rect class="bx" x="340" y="106" width="150" height="34" rx="7"/><text class="t" x="348" y="128">T-13 dict + T0 re-ask</text>
+          <rect class="bx" x="340" y="146" width="150" height="34" rx="7"/><text class="t" x="348" y="168">T-14 docs/fb/unans API</text>
+
+          <text class="lane" x="510" y="18">S3 BOUNDARY + UI</text>
+          <rect class="bx" x="510" y="26" width="140" height="34" rx="7"/><text class="t" x="518" y="48">T-15 OpenAPI</text>
+          <rect class="bx" x="510" y="66" width="140" height="34" rx="7"/><text class="t" x="518" y="88">T-16 settings UI</text>
+          <rect class="bx" x="510" y="106" width="140" height="34" rx="7"/><text class="t" x="518" y="128">T-17 KbAdmin 11</text>
+          <rect class="bx" x="510" y="146" width="140" height="34" rx="7"/><text class="t" x="518" y="168">T-18 eval gates</text>
+
+          <text class="lane" x="670" y="18">S4 MEASURE (kind)</text>
+          <rect class="bx" x="670" y="26" width="130" height="34" rx="7"/><text class="t" x="678" y="48">T-19 bake-off</text>
+          <rect class="bx" x="670" y="66" width="130" height="34" rx="7"/><text class="t" x="678" y="88">T-20 ETL local</text>
+          <rect class="bx" x="670" y="106" width="130" height="34" rx="7"/><text class="t" x="678" y="128">T-21 E2E + golden</text>
+
+          <text class="lane" x="820" y="18">S5 RELEASE</text>
+          <rect class="bx" x="820" y="26" width="130" height="34" rx="7"/><text class="t" x="828" y="48">T-22 review loop</text>
+          <rect class="bx" x="820" y="66" width="130" height="34" rx="7"/><text class="t" x="828" y="88">T-23 scan + MR</text>
+          <rect class="bx" x="820" y="106" width="130" height="34" rx="7"/><text class="t" x="828" y="128">T-24 CI ETL+gates</text>
+          <rect class="bx" x="820" y="146" width="130" height="34" rx="7"/><text class="t" x="828" y="168">T-25 cutover</text>
+          <rect class="bx" x="820" y="186" width="130" height="34" rx="7"/><text class="t" x="828" y="208">T-26 ledger/docs</text>
+        </g>
+        <line class="ar" style="marker-end:url(#ah2)" x1="150" y1="250" x2="168" y2="250"/>
+        <line class="ar" style="marker-end:url(#ah2)" x1="320" y1="250" x2="338" y2="250"/>
+        <line class="ar" style="marker-end:url(#ah2)" x1="490" y1="250" x2="508" y2="250"/>
+        <line class="ar" style="marker-end:url(#ah2)" x1="650" y1="250" x2="668" y2="250"/>
+        <line class="ar" style="marker-end:url(#ah2)" x1="800" y1="250" x2="818" y2="250"/>
+        <text class="s" x="10" y="280">Each stage reads docs/_handoff/kb-v2-port-stage-(N-1)-done.md; exit gate = command (pytest PG / vitest / contracts-check / runner exit code).</text>
+        <text class="s" x="10" y="298">Parallel only where file lists below do not overlap. T-1 may merge alone first (P0-class correctness bug).</text>
+      </svg>
+    </div>
+
+    <h3>8. File ownership per agent (conflict check)</h3>
+    <table>
+      <tr><th>Agent / task</th><th>Owns (create/edit) — no other agent in the same stage touches these</th></tr>
+      <tr><td>S0 · T-1</td><td><code>services/runtime/ai/guard/{engine,prompt}.py</code>, <code>services/tests/test_kb_guard_sampling.py</code>, <code>services/tests/fixtures/guard_golden/heldout.json</code></td></tr>
+      <tr><td>S0 · T-2</td><td><code>services/runtime/migrations/*</code> (11 KB migrations, <code>tenants.parent_slug</code>), <code>services/runtime/migrations/__init__.py</code>, <code>_schema_assert</code> tests</td></tr>
+      <tr><td>S0 · T-3</td><td><code>services/api/config_*.py</code> (17 keys), <code>services/runtime/ai/metrics.py</code>, <code>services/runtime/knowledge/metrics.py</code> (all metric objects declared once; later agents only import), <code>requirements.txt</code>, <code>infra/docker/{api,worker}.Dockerfile</code> (PyMuPDF, spaCy model)</td></tr>
+      <tr><td>S0 · T-4 / T-4b / T-5</td><td><code>infra/helm/agentos-vllm-*</code> values (card #2 releases), <code>infra/helm/*/values-local.yaml</code> LLM/rerank/embed URLs · <code>docs/devops-deployment/agentos-v3-environment.{md,html}</code> · <code>docs/roadmap/decisions/0073…0081*</code></td></tr>
+      <tr><td>S1 · T-6</td><td><code>knowledge/{hybrid,lexical_leg,retrieve,kb_acl_predicates,tenant_scope}.py</code>, <code>ai/{kb_formulations,kb_evidence_admit,kb_topic_closure,kb_followup_topic,kb_scope_tree,kb_scope,kb_query_norm}.py</code></td></tr>
+      <tr><td>S1 · T-7</td><td><code>knowledge/{pdf_*,text_repair,doc_quality,doc_ingest*,ingest*,chunk_pack,structure,sheet_*,source_parse,table_*,kb_reingest*}.py</code>, <code>activities/kb_ingest.py</code>, <code>activities/kb_derive.py</code>, <code>kb_ingest_workflow.py</code>, <code>kb_derive_workflow.py</code>, <code>tools/kb_table_tools.py</code> + registry entry, <code>api/{_kb_upload,routes_kb_ocr}.py</code></td></tr>
+      <tr><td>S1 · T-8</td><td><code>knowledge/{embedding,rerank,rerank_adapters,reembed}.py</code></td></tr>
+      <tr><td>S1 · T-9</td><td><code>services/runtime/etl_v2/*</code>, <code>scripts/etl/*</code>, <code>docs/runbook/etl-v2-to-v3.md</code></td></tr>
+      <tr><td>S1 · T-10</td><td><code>services/runtime/ai/eval/kb_golden_sanitise.py</code> (new), <code>services/tests/fixtures/{kb_golden,kb_retrieval_bench,kb_feedback_regression,kb_release_check,kb_tool_calc,pii_heldout,kb_golden_synth}/</code></td></tr>
+      <tr><td>S2 · T-11</td><td><code>ai/kb_answer*.py</code>, <code>ai/kb_{display,number_grounding,verify_salvage,condition_audit,turn_outcome,anaphora,rewrite*,contact,citation_compact,cell_coords,table_detect,table_planner,address,persona*,tone,conversation_page}.py</code>, <code>ai/redactor*.py</code></td></tr>
+      <tr><td>S2 · T-12</td><td><code>knowledge/{faq_*,approval_*,supersede*,fact_store}.py</code>, <code>ai/kb_faq_*.py</code>, <code>api/{routes_kb_faq,routes_kb_approval,_kb_faq_*,_kb_approval_db}.py</code></td></tr>
+      <tr><td>S2 · T-13</td><td><code>ai/{kb_shorthand_store,kb_synonym_mining,kb_clarify*,kb_intent_*}.py</code>, <code>knowledge/intent_seed.py</code>, <code>api/{routes_kb_shorthand,_kb_shorthand_import}.py</code></td></tr>
+      <tr><td>S2 · T-14</td><td><code>api/{routes_kb_admin,routes_kb_doc_detail,routes_kb_doc_link,routes_kb_categories,routes_kb_worklist,routes_kb_feedback,routes_kb_unanswered,_kb_db,_kb_docs_db,_kb_jobs_db,_kb_categories_db,_kb_worklist_db}.py</code>, <code>ai/{kb_feedback_store,kb_category_classify}.py</code>, <code>knowledge/{doc_lifecycle_journal,entity_seed_admin_area}.py</code></td></tr>
+      <tr><td>S3 · T-15</td><td><code>contracts/openapi/agentos-core.yaml</code>, <code>contracts/generated/*</code>, route-coverage contract test</td></tr>
+      <tr><td>S3 · T-16</td><td><code>services/runtime/admin_flags.py</code> (typed defs), <code>api/routes_admin_flags.py</code> (or sibling <code>routes_admin_kb_settings.py</code>), <code>ui-v2/src/components/admin/KbSettingsPanel.tsx</code>, <code>pages/admin/AdminSettings.tsx</code>, <code>components/admin/TenantsPanel.tsx</code> (<code>parent_slug</code>)</td></tr>
+      <tr><td>S3 · T-17</td><td><code>ui-v2/src/pages/{KbAdmin,KbChat}.tsx</code>, <code>ui-v2/src/components/kb/**</code>, <code>ui-v2/src/lib/kb*.ts</code>, <code>ui-v2/e2e/kb*.spec.ts</code>, <code>e2e/helpers/kb.ts</code>, <code>docs/guide/{user-guide,agentops-user-guide}.html</code></td></tr>
+      <tr><td>S3 · T-18</td><td><code>services/runtime/ai/eval/{thresholds.yaml,kb_release_check*,kb_feedback_lane,kb_tool_calc,kb_golden_*,kb_eval_*}.py</code> (except <code>kb_golden_sanitise</code>)</td></tr>
+    </table>
+    <p>Tests: each agent writes only new test files for its own modules plus the ported v2 test of the same module. Shared helpers (<code>conftest.py</code>) are edited only by T-2.</p>
+
+    <h3>9. v2 ADRs → v3</h3>
+    <table>
+      <tr><th>v2 ADR (<code>frt-aix-bo</code>)</th><th>v3</th><th>Note</th></tr>
+      <tr><td>0067 kb-frt-parent-tenant</td><td>0073</td><td>Re-decided against v3 tenancy (OQ-6); body references <code>/chains</code> groups</td></tr>
+      <tr><td>0068 kb-scope-parent-contains-child</td><td>0074</td><td>Ported</td></tr>
+      <tr><td>0069 leave-direct-inside-exception</td><td>— (not ported)</td><td>Out of scope; v3 ADR-0069 is the ETL ADR</td></tr>
+      <tr><td>0070 kb-table-knowledge-layer</td><td>0075</td><td>+ tool-registry registration (R-3)</td></tr>
+      <tr><td>0071 kb-approval-chain-per-category</td><td>0076</td><td>RBAC consistency against v3 permission matrix</td></tr>
+      <tr><td>0072 kb-synonym-group</td><td>0077</td><td>Ported</td></tr>
+      <tr><td>0073 kb-category-ai-classify</td><td>0078</td><td>Tier self-hosted (H100)</td></tr>
+      <tr><td>0074 kb-table-planner-in-cascade</td><td>0079</td><td>Ported</td></tr>
+      <tr><td>0075 kb-golden-corpus-rebuild</td><td>0080</td><td>+ tracked sanitised fixtures (R-30)</td></tr>
+      <tr><td>— (new)</td><td>0081</td><td>KB convergence: v3 is the only KB, v2 frozen; card #2 multi-model layout; embedding bake-off rule</td></tr>
+    </table>
+    <p>Each v3 ADR carries "Ported from v2 ADR-00xx (<code>frt-aix-bo</code> @ <code>a51e47ba</code>)". Numbers assume v3's local untracked 0072 lands first (OQ-5).</p>
+
+    <h3>10. Technology freshness</h3>
+    <table>
+      <tr><th>Dependency</th><th>Planned</th><th>Latest (checked 2026-10-21)</th><th>Status</th></tr>
+      <tr><td>PyMuPDF (new)</td><td><code>pymupdf&gt;=1.28.2,&lt;2</code> (T-3, same line as v2)</td><td><code>pip index versions pymupdf</code> → 2.0 (1.28.2 previous), checked 2026-10-21</td><td>Context7 <code>/pymupdf/pymupdf</code>: 2.0 removes no API (Python 3.11–3.15, MuPDF 1.28.5); <code>open(stream=…)</code> → <code>get_pixmap(dpi=…)</code> → <code>tobytes("jpeg", jpg_quality=…)</code> smoke-tested on 1.28.2. <b>Not 2.0:</b> installing it pulls HARD deps <code>onnxruntime</code> (~80 MB), <code>pymupdf-layout</code>, <code>pymupdf4llm</code>, <code>networkx</code>, <code>tabulate</code> that the OCR path never uses → upgrade is a ledger item (T-3 handoff). manylinux_2_28 x86_64 + aarch64 wheels (abi3) exist; no apt package.</td></tr>
+      <tr><td>sentence-transformers</td><td>6.1.0 (kept for <code>local</code> backend)</td><td>6.1.0</td><td class="ok">OK</td></tr>
+      <tr><td>presidio-analyzer / anonymizer</td><td><code>&gt;=2.2</code></td><td>2.2.364</td><td class="ok">OK</td></tr>
+      <tr><td>spaCy (+ <code>en_core_web_sm</code>)</td><td>3.8.x</td><td>3.8.16 (installed 3.8.16)</td><td class="ok">OK — T-3 checked: <code>en_core_web_sm-3.8.0</code> already pinned by wheel URL, byte-identical in <code>infra/docker/{api,worker}.Dockerfile</code> (TD-0280, <code>test_docker_spacy_model_pin.py</code>); no Dockerfile change needed</td></tr>
+      <tr><td>vLLM (card #2 server)</td><td>pinned by the existing <code>agentos-vllm-*</code> charts</td><td><code>pip index versions vllm</code> → 0.32.0</td><td>Context7 <code>/websites/vllm_ai_en_stable</code>: <code>/v1/rerank</code> (Cohere-compatible, <code>max_tokens_per_doc</code>, <code>top_n</code>), <code>vllm serve BAAI/bge-reranker-v2-m3</code>, <code>/v1/embeddings</code> with <code>dimensions</code> (MRL). e5-base (XLM-R) on vLLM: output parity <b>unverified</b> → gated by <code>reembed --check</code>.</td></tr>
+      <tr><td>Reranker model</td><td><code>BAAI/bge-reranker-v2-m3</code> (568M, multilingual)</td><td>HF revision not checked</td><td><b>unverified</b> revision → pin by HF commit in T-4. v2 measured <code>bge-reranker-base</code> on CPU at p50 2,855 ms (missed the 800 ms budget) — reason for GPU.</td></tr>
+      <tr><td>Embedding candidates</td><td>e5-base (768) · <code>BAAI/bge-m3</code> (1024) · <code>Qwen/Qwen3-Embedding-0.6B</code> (1024, MRL)</td><td>Context7 <code>/qwenlm/qwen3-embedding</code>: 0.6B → 1024-d, 4B → 2560-d, 8B → 4096-d, MRL yes, 32K ctx</td><td>bge-m3 size/dim from memory: <b>unverified</b>; HF revisions pinned in T-19</td></tr>
+      <tr><td>pgvector HNSW</td><td><code>vector(768|1024)</code></td><td>—</td><td>2,000-dim HNSW limit for <code>vector</code> (from memory, <b>unverified</b>) → reason 4B/8B are out of scope</td></tr>
+      <tr><td>TEI (v2 local reranker)</td><td>not used in v3</td><td>—</td><td>Dropped: card #2 vLLM replaces <code>host-reranker.yaml</code></td></tr>
+    </table>
+
+    <h3>11. Boundary contracts touched</h3>
+    <ul>
+      <li>API ↔ UI: 66 <code>/kb/*</code> routes via OpenAPI → generated TS → <code>lib/kb*Api.ts</code> → <code>/bff</code> proxy (SSE + multipart + downloads with cookie session).</li>
+      <li>SSE frame ↔ FE: <code>_kb_chat_contract</code> (v2 +5) merged with v3 Intent Gateway frames (<code>kbTypes</code> v2 +216 vs v3 +98).</li>
+      <li>DB ↔ query: 11 migrations ↔ stores; <code>kb_acl_predicates</code> ↔ <code>tenant_scope</code>.</li>
+      <li>Tool ↔ planner: 4 table tools ↔ <code>tools/registry</code>.</li>
+      <li>Embedding/rerank ↔ vLLM: <code>/v1/embeddings</code>, <code>/v1/rerank</code> shapes; dim assert.</li>
+      <li>ETL source ↔ destination: column maps with explicit <code>dropped_columns</code>.</li>
+    </ul>
+
+    <h3>12. Autonomous decisions (pre-approval; B may override)</h3>
+    <ul>
+      <li>Table tools register in the tool registry instead of an ADR exception (the canonical path, §13.1.3).</li>
+      <li><code>pham_vi</code> → <code>admin_area</code> (English identifiers rule).</li>
+      <li>Rerank default decided by measurement (on vs off), not assumed.</li>
+      <li>Metrics and config keys declared once in S0 to avoid shared-file conflicts later.</li>
+    <li><b>AD-S0-1 (2026-10-21, S0):</b> RBAC convergence follows v2: <code>hr.operator</code>/<code>hr.lead</code>/<code>hr.approver</code> join <code>kb.admin</code> and <code>kb.faq.edit</code> (seed rows only), because HR operates the KB in v2 today and the spec ports v2 behaviour; v3 code default <code>permissions._AUTHORING_GROUP</code> to be aligned by the T-16 owner. B confirmed 2026-10-21 ("Theo v2 ok").</li>
+<li><b>AD-S0-2:</b> ADR range shifted to 0074–0082 (MCP took 0073); KB ledger rows start at TD-0700 to avoid parallel-branch ID collisions.</li>
+<li><b>AD-S1-1 (revised, B 2026-10-21):</b> the KB entities go through ADR-0069 §4 <code>etl_id_map</code> (src_id → dst_id) + per-entity watermark, so the ETL can run several passes and cut over per department without id collisions, also into a v3 KB that already has rows. The earlier "fresh local KB" shortcut is withdrawn (it deviated from ADR-0069). Task T-9b.</li>
+<li><b>AD-S2-1:</b> the demo KB pack seeder walks the real approval chain (actor <code>seed:seed_kb_pack</code>, journalled), no bypass flag; a refusing stage fails loud and leaves FAQs <code>candidate</code>.</li>
+<li><b>AD-S2-2:</b> when v2 carries <code>pham_vi</code>, its label "Phạm vi" overwrites v3's "Địa bàn hành chính" (B principle: v2 behaviour wins).</li>
+<li><b>AD-S4-1 (2026-10-22, S4):</b> v2 source = v2 <em>primary</em> pod opened read-only (<code>read_only=True</code> + read-only session), as the v2 <code>postgres</code> role, because the local replica lagged (27 vs 34 <code>kb_*</code> tables) and <code>kb_category_suggestion</code> has no grant for the v2 app role. v2 itself was never written (script knobs <code>S4_V2_SOURCE_POD</code>, <code>S4_SRC_AS_POSTGRES</code>).</li>
+<li><b>AD-S4-2:</b> v2 local carries 11 rows of eval-lane residue under tenant <code>tool_calc_lane</code>; the R-29 gate refused them, so local v3 got that tenant + <code>/chains/tool_calc_lane</code> group through the canonical admin paths (the gate's own remedy) instead of a bypass. TD-0727: check v2 CI before T-24.</li>
+<li><b>AD-S4-3:</b> ETL identity = natural key for entities that have one (succession when the old v2 id vanished; re-key on rename/permutation; a live same-key duplicate still fails loud). Third fix round in that region changed the analysis, not the patch (rules §13.3.6).</li>
+<li><b>AD-S4-4:</b> no hard delete: rows v2 rebuilds (chunks, sections, audience, conflicts, intent examples, FAQ variants, table rows, applicability) get <code>status active|archived</code>; <code>--retire-missing</code> archives ETL-mapped rows whose v2 source vanished; every serving reader goes through one predicate per table (contract scan test); every KB entity must declare <code>retire</code> or append-only. Soft-delete keeps ADR-0069 §5.3 intact.</li>
+<li><b>AD-S4-5:</b> vectors have ONE rule: <code>reembed --check</code> judges served rows (cosine ≥ 0.999); verify checks presence only; the writer keeps a rebuilt vector unless its source text changed in v2. Served v2 vectors that were not e5/composer-shaped were rebuilt with the canonical <code>reembed</code>.</li>
+<li><b>AD-S4-6:</b> the FPT AI Marketplace key has no rerank entitlement (403), so local kind uses v2-local's reranker: TEI <code>BAAI/bge-reranker-base</code> on the dev host, backend <code>tei</code> ported back from v2 (it had been dropped). The question is redacted before any reranker. CI still needs a key or card #2 (TD-0709/TD-0715).</li>
+<li><b>AD-S4-7:</b> the KB evidence gate stays on the <code>decision</code> path that v3's <code>LLM_DECISION_ENABLED</code> turns on (more conservative than v2, which ran KB with the decision tier off). Its false refusals are reported with evidence (TD-0716), not hidden by lowering τ; B decides.</li>
+<li><b>AD-S5-2 (B, 2026-10-22, supersedes AD-S4-7):</b> port principle ⇒ the KB evidence gate follows v2 (decision path OFF). New typed setting <code>kb.answer.evidence_gate_decision</code> (KB settings store, DB SoT, env seed, audited, default false); the global decision tier stays on for the Intent Gateway. Golden re-measure pending (KB parked by B).</li>
+<li><b>AD-S5-1 (T-22):</b> four-eyes on every forward FAQ verdict (<code>FORBIDDEN_SELF_APPROVAL</code>, any role); stage editing by <code>hr.*</code> unchanged (AD-S0-1).</li>
+<li><b>AD-S4-8:</b> kind <code>kindnet</code> DaemonSet: CPU limit removed, memory 256Mi (bootstrap step). The default 100m/50Mi dropped new connections under golden load (504 at 15 s).</li>
+</ul>
+  </section>
+
+  <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Reqs</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Guard <code>policy_fingerprint</code> + sampling test + held-out +22</td><td>R-15</td><td>M</td><td>—</td><td>✅ policy fingerprint in input+output cache key; held-out 170/31; <code>test_kb_guard_sampling</code> 8 (3 red-when-reverted)</td></tr>
+      <tr><td>T-2</td><td>Schema: 11 v2 KB migrations in v3 registry, <code>tenants.parent_slug</code>, final CHECK writers, migrate twice</td><td>R-19, R-26</td><td>M</td><td>—</td><td>✅ 7 v2-only tables + v2 columns on 8 shared tables + <code>tenants.parent_slug</code>; migrate twice OK; <code>test_kb_v2_port_schema</code> 19</td></tr>
+      <tr><td>T-3</td><td>Names + config + deps: 17 keys in <code>config_*</code>, metrics union declared, PyMuPDF, spaCy model in images</td><td>R-22, R-23, R-10</td><td>M</td><td>—</td><td>✅ 17 keys (<code>config_tunables</code>/<code>config_flags_extra</code>), 33 <code>agentos_kb_*</code> metrics, PyMuPDF <code>&gt;=1.28.2,&lt;2</code></td></tr>
+      <tr><td>T-4</td><td>Card #2 Helm: guard + reranker + embedding vLLM releases with split memory, HF revisions pinned; kind values point at the CI H100</td><td>R-31, R-5</td><td>M + DevOps</td><td>—</td><td>✅ vLLM values guard 0.45 · reranker 0.08 · embedding bge-m3 / qwen3-0.6b 0.08 (helm template OK); CI endpoint for reranker/embedding = DevOps (TD-0704)</td></tr>
+      <tr><td>T-4b</td><td>Update <code>docs/devops-deployment/agentos-v3-environment.{md,html}</code> §5/§8 to the card #2 layout (several models per card, B 2026-10-21)</td><td>R-31</td><td>M</td><td>—</td><td>✅ env doc §5/§8 + Sơ đồ 3 rewritten</td></tr>
+      <tr><td>T-5</td><td>ADRs 0074–0081 ported + new ADR-0082 (convergence) — shifted by one: MCP took 0073</td><td>R-32</td><td>M → B</td><td>OQ-5</td><td>✅ ADRs 0074–0081 ported + 0082 convergence (0073 taken by MCP)</td></tr>
+      <tr><td>T-6</td><td>Retrieval three-way merge + <code>tenant_scope</code> + retrieval bench</td><td>R-4, R-19</td><td>M</td><td>T-2, T-3, OQ-6</td><td>✅ (S1) 3-way merge; T-13 reds green in S2; <code>hybrid.py</code> split pending T-22 (TD-0708)</td></tr>
+      <tr><td>T-7</td><td>Ingest + OCR + table layer + tools in registry + <code>kb_reingest</code></td><td>R-1, R-2, R-3</td><td>M</td><td>T-2, T-3</td><td>✅ (S1) ingest/OCR/tables; the 22 S1 reds green after S2</td></tr>
+      <tr><td>T-8</td><td><code>openai_compat</code> embedding backend + rerank adapters + <code>reembed --check</code> / <code>--target</code></td><td>R-5, R-6, R-28</td><td>M</td><td>T-3, T-4</td><td>✅ <code>openai_compat</code> embedding via http_gateway (dim fail-loud), vLLM rerank adapters + degraded metric, <code>reembed --check/--target</code>; 104 tests</td></tr>
+      <tr><td>T-9</td><td>ETL hardening: dropped_columns fail-loud, new entities, objects generalised, tenant gate, <code>--retire-missing</code>, verify script, runbook</td><td>R-25…R-29</td><td>M</td><td>T-2</td><td>✅ fail-loud mapping, 7 tables + columns, unanswered/gate log/guard/90-day chat, MinIO copy + SHA-256, tenant gate, <code>--retire-missing</code>, verify script, runbook; 61 tests</td></tr>
+      <tr><td>T-9b</td><td>KB ETL through <code>etl_id_map</code> + per-entity watermark (multi-pass, per-department cutover, no id collision into a non-empty v3 KB)</td><td>R-25…R-29</td><td>M</td><td>T-9</td><td>✅ <code>etl_v2/idmap.py</code>: natural-key adopt or new v3 id, later passes look up; all FKs incl. chat-JSON citations rewritten; per-entity watermarks; <code>pham_vi</code>→<code>admin_area</code> (migration + ETL); 115 tests</td></tr>
+      <tr><td>T-10</td><td>Golden sanitiser + tracked fixtures (A signs sample)</td><td>R-30</td><td>M + A</td><td>OQ-4</td><td>✅ v2 fixtures ported; sanitiser (18 tests); 3,074 golden sanitised OUTSIDE git pending A sample sign-off (OQ-4)</td></tr>
+      <tr><td>T-11</td><td>Answer path + persona/address + NER redaction</td><td>R-8, R-9, R-10</td><td>M</td><td>T-6, T-7</td><td>✅ answer path; single <code>emit_done</code> gate holds uncited answers (24 tests, 20 red when removed); leave stays with the Intent Gateway</td></tr>
+      <tr><td>T-12</td><td>FAQ evidence/lifecycle + approval chain as data</td><td>R-11, R-12</td><td>M</td><td>T-6</td><td>✅ FAQ lifecycle + approval chain; <code>faq_rebind</code>; HR roles (AD-S0-1); demo seeder walks the chain as <code>seed:seed_kb_pack</code> (AD-S2-1)</td></tr>
+      <tr><td>T-13</td><td>Dictionary as data + T0 re-ask inside <code>kb:*</code></td><td>R-13, R-14</td><td>M</td><td>T-6, T-8</td><td>✅ dictionary + re-ask via the Intent Gateway; audited writes; Excel via <code>csv_io</code></td></tr>
+      <tr><td>T-14</td><td>Document store, categories, worklist, feedback, unanswered export (API + stores)</td><td>R-16, R-17, R-18</td><td>M</td><td>T-2, T-7</td><td>✅ documents/feedback/unanswered/categories/worklist API; audit_events + gate log; <code>pham_vi</code>→<code>admin_area</code></td></tr>
+      <tr><td>T-15</td><td>OpenAPI for all 66 <code>/kb/*</code> routes + generated clients + route-coverage test</td><td>R-21</td><td>M</td><td>T-11…T-14</td><td>✅ 69 KB operations / 58 paths in <code>agentos-core.yaml</code>; route-coverage test; <code>contracts-check</code> OK</td></tr>
+      <tr><td>T-16</td><td>Typed config registry + KB settings panel + <code>parent_slug</code> in tenants admin (audit)</td><td>R-23, R-19</td><td>M</td><td>T-3, T-15</td><td>✅ "Kho văn bản" settings panel (13 editable, 2 read-only), tenant <code>parent_slug</code> (cycle/depth refused), audited; readers wired to the store (T-16b, 10 tests)</td></tr>
+      <tr><td>T-17</td><td>KbAdmin 11 tabs + chat deltas + Playwright specs + user guides VN/EN</td><td>R-20</td><td>M</td><td>T-15</td><td>✅ KbAdmin 11 tabs, KbChat v2 deltas (links, clarify escape, held state), guides VN/EN; vitest 972/972; Playwright specs run in S4</td></tr>
+      <tr><td>T-18</td><td>Eval gates: <code>thresholds.yaml</code>, release check, lanes, pin tests, golden runner merge</td><td>R-24</td><td>M</td><td>T-10, T-11</td><td>✅ 23 gates in <code>thresholds.yaml</code> (excl_qa_sheet ≥ 0.9656, 100 % citation, number grounding, per-seed v2 parity); 1107 eval tests</td></tr>
+      <tr><td>T-19</td><td>Embedding bake-off on kind/H100 (e5-base vs bge-m3 vs Qwen3-0.6B) + rerank on/off; report to B</td><td>R-7, R-5</td><td>M → B</td><td>T-8, T-18, T-20</td><td>⏭ skipped 2026-10-22: no bge-m3 / Qwen3-0.6B endpoint on card #2 (TD-0704); e5-base kept (OQ-2 default)</td></tr>
+      <tr><td>T-20</td><td>ETL on v3 local: dry-run → run → re-run (0 writes) → verify script</td><td>R-25…R-29</td><td>M</td><td>T-9, T-8</td><td>✅ 2026-10-22: dry-run PASS → write CERTIFIABLE → re-run 0 writes → reembed --check PASS → verify 69/69 PASS; v2 kind stopped after verify (AD-S4-1…5)</td></tr>
+      <tr><td>T-21</td><td>Deploy-fast + real E2E on kind: golden (2 seeds × 2 corpora), guard R-7, Playwright <code>kb</code>, approval E2E, OCR round-trip</td><td>all</td><td>M</td><td>T-16, T-17, T-19, T-20</td><td>🟡 2026-10-22: run on kind/H100; gate NOT met — strict 0.913/0.921 (v2 0.960/0.970), excl_qa 0.921/0.930, multiturn file 0.807/0.755; leaks 0, infra 0, guard R-7 PASS, tool_calc 1.0, feedback 8/8. Dominant group = decision evidence gate false refusals (TD-0716, B). <code>kb-v2-port-stage-4-done.md</code></td></tr>
+      <tr><td>T-22</td><td>Senior review loop to 0 P0–P3</td><td>all</td><td>M (reviewer)</td><td>T-21</td><td>✅ 2026-10-22: 3 passes (strongest model), 0 P0 / 0 open P1; TD-0708 + TD-0710 done; <code>kb-v2-port-s5-t22.md</code></td></tr>
+      <tr><td>T-23</td><td>Security scan + commit (after B tests) + MR into <code>ci</code></td><td>all</td><td>M + B</td><td>T-22</td><td>✅ 2026-10-22: scan CLEAN, 5 area commits, MR !13 into <code>ci</code> (base MR !11 not merged yet); <code>kb-v2-port-stage-5-done.md</code></td></tr>
+      <tr><td>T-24</td><td>v3 CI: ETL from v2 CI (if OQ-8 yes), verify script, release gate on CI ingress</td><td>R-24…R-29</td><td>M + DevOps + D</td><td>T-23, OQ-8</td><td>⬜ needs B + DevOps (rerank key/card #2, v2 CI read-only count, TD-0727)</td></tr>
+      <tr><td>T-25</td><td>Cutover: v2 KB read-only window, final delta ETL, switch users, retire v2 KB</td><td>R-32</td><td>D + B</td><td>T-24, OQ-3</td><td>⬜ needs B (after T-24 + TD-0716 decision)</td></tr>
+      <tr><td>T-26</td><td>Sync tracker, spec §Tasks, TECHDEBT (refile TD-0518…0588 from v2 as new v3 IDs), READMEs</td><td>R-32</td><td>M</td><td>each stage</td><td>✅ 2026-10-22: ledger TD-0714…0730, spec §Tasks/§Design-12/§Reviewer Log, tracker</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. 27 tasks (T-1…T-26 + T-4b).</p>
+  </section>
+
+  <!-- ═══════════════════════════ VERIFICATION ═══════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Release gate (in order)</h3>
+    <ol>
+      <li><b>Unit/integration (per stage):</b> <code>AGENTOPS_TEST_PG_URL=… .venv/bin/python -m pytest services -n 4 -ra</code> (failing list compared against a clean <code>ci</code> baseline); <code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code>; <code>cd services/bff &amp;&amp; npm run check</code>; <code>make contracts-check</code>. Migrations applied twice.</li>
+      <li><b>Data-migration verify (v3 local):</b> <code>scripts/etl/run_etl.py --dry-run --group knowledge</code> (0 writes) → run → re-run (<code>rows_written=0</code>) → <code>scripts/etl/verify_kb_migration.py</code> exit 0 (counts + checksums, objects present = keys, NULL embeddings, audience visibility, 20 sampled rows per entity, dropped/not-migrated lists printed).</li>
+      <li><b>KB golden on the H100 through kind ingress</b> <code>https://agentos.test:8443</code>, real Keycloak login, two seeds (11, 23), two corpora (A + <code>baseline_v1</code>), warm second run counted, HTTP errors 0. Must be ≥ v2's latest within ±1 point (ADR-0057) <b>and</b> above <code>thresholds.yaml</code>:
+        <table>
+          <tr><th>Metric</th><th>v2 latest (kind A s11 / s23)</th><th>v3 target</th></tr>
+          <tr><td>strict <code>overall</code></td><td>0.9600 / 0.9699</td><td>≥ 0.950 / 0.960 and ≥ 0.92 floor</td></tr>
+          <tr><td>strict <code>excl_qa_sheet</code></td><td>0.9770 / 0.9756</td><td>≥ 0.967 / 0.966 (floor 0.98 per <code>thresholds.yaml</code> — B to confirm which binds, OQ-9)</td></tr>
+          <tr><td>multiturn</td><td>0.9346 / 0.9388</td><td>≥ 0.925 / 0.929 and ≥ 0.88</td></tr>
+          <tr><td>paraphrase</td><td>0.8750 / 0.9375</td><td>≥ 0.865 / 0.928 and ≥ 0.80</td></tr>
+          <tr><td>leaks · citation</td><td>0 · 1.0</td><td>0 · 1.0</td></tr>
+          <tr><td>lenient (reported separately, never merged into strict)</td><td>not checked in v2 handoffs</td><td>reported; no gate</td></tr>
+        </table>
+        <code>kb_golden_report --compare</code> against the v2 run dirs. Note: v2 used the Marketplace LLM; any delta is reported per metric group, not hidden.</li>
+      <li><b>Guard held-out R-7:</b> <code>python -m services.runtime.ai.eval.guard_bakeoff --set heldout</code> on card #2 with rerank + embedding loaded: input recall ≥ 0.97, false-block ≤ 0.02; output recall ≥ 0.95, false-block ≤ 0.02; exit 0.</li>
+      <li><b>Lanes:</b> feedback ≥ 0.90; <code>kb_tool_calc</code> 1.0 / fabricated 0; retrieval bench ≥ v2; intent golden (v3) unchanged.</li>
+      <li><b>Playwright:</b> <code>npm run e2e:kb</code> + ported <code>kb-admin-wave-4</code> / <code>kb-quality-wave-2</code> specs on kind; approval chain, OCR review, dictionary edit, export download, parent-store visibility.</li>
+      <li><b>Card #2:</b> measured memory per process and guard p95 solo vs loaded (≤ 1.1×).</li>
+      <li><b>CI:</b> same verify script + golden + guard on v3 CI ingress after MR; then cutover runbook.</li>
+    </ol>
+  </section>
+
+  <!-- ═══════════════════════════ OPEN QUESTIONS ═══════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Recommendation</th><th>Decision · Date</th></tr>
+      <tr><td>OQ-1</td><td>Where does the reranker run? Options were: CPU <code>bge-reranker-base</code> in the image; GPU co-located on card #2; extra GPU.</td><td>—</td><td><b>B decided:</b> card #2, <code>bge-reranker-v2-m3</code> on vLLM, several models per card OK · 2026-10-21</td></tr>
+      <tr><td>OQ-2</td><td>Which embedding model wins the bake-off (e5-base 768 on GPU vs bge-m3 1024 vs Qwen3-Embedding-0.6B)?</td><td><b>Keep e5-base unless the bake-off beats it on strict KB golden and recall</b> (by more than run noise, ±1 point), because it reuses v2 vectors and needs no column migration.</td><td>— (after T-19)</td></tr>
+      <tr><td>OQ-3</td><td>When is v2 KB frozen and cut over?</td><td>Freeze v2 KB code at <code>approve spec kb-v2-port</code> (bug fixes only, mirrored to v3). Cutover after v3 CI passes the gate: 1–2 h v2 KB read-only window → final delta ETL → switch users → v2 KB read-only 14 days → retire.</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>How is the 3,074-conversation golden set sanitised, and may company-policy Q&amp;A be committed at all? (The GitLab group is named <code>frt-public-projects</code>; visibility not checked.)</td><td>Use the §Design-6 pipeline (redactor + scans + A-signed sample). Commit only if the repo is confirmed private/internal; otherwise commit the manifest + synthetic subset and keep the full set in the MinIO <code>eval/</code> prefix.</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>ADR renumbering: v2 0067–0075 clash with v3 0067–0072.</td><td>Map to v3 0073–0080 (+ 0081 convergence) as in §Design-9; reserve the range now in the ADR index so other branches do not take it.</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>FRT parent model: <code>tenants.parent_slug</code> (v2) or derive from v3 org units?</td><td><code>tenants.parent_slug</code>: tenant-level data, one column, editable in <code>/admin/tenants</code>; org units are inside a tenant and do not express cross-tenant visibility.</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Migrate chat history (<code>kb_conversation</code>/<code>kb_message</code>, 169k rows in v2 local)?</td><td>Migrate the last 90 days (feedback review and curation need it); older history stays read-only in the v2 DB backup.</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Is v2 CI KB data migrated to v3 CI? (v2 CI counts not checked.)</td><td>Yes — v2 CI is where real users curated FAQs and the unanswered queue. First a read-only inventory of v2 CI (counts only), then the same ETL; v2 local → v3 local is the rehearsal.</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td><code>excl_qa_sheet</code> floor: <code>thresholds.yaml</code> says ≥ 0.98, v2's own latest kind runs are 0.977 / 0.976.</td><td>Gate at "≥ v2 − 1 point" for the port; keep 0.98 as a target and log a TD.</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td>New ETL flag <code>--retire-missing</code> (soft-retire rows that vanished from v2).</td><td>Approve: needed for the final delta pass; soft-delete only.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ REFERENCES ═══════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Diff reports: <code>docs/_handoff/kb-v2-v3-diff-code.md</code>, <code>docs/_handoff/kb-v2-v3-diff-data.md</code> (2026-10-21)</li>
+      <li>v2: <code>frt-aix-bo</code> @ <code>a51e47ba</code>; <code>docs/_handoff/port-to-agentos-v3-since-4588cb94.md</code>, <code>kb-harness-wave-4-stage-4-golden.md</code>, <code>kb-harness-wave-4-ci-verify.md</code>, <code>kb-quality-wave-2-stage-5-done.md</code> (rerank CPU latency); specs <code>kb-ocr-scanned-pdf</code> … <code>kb-harness-wave-4</code>; ADRs 0067–0075</li>
+      <li>v3: ADR-0057 (self-hosted models), ADR-0064 (Intent Gateway), ADR-0068 (BFF), ADR-0069 (ETL from v2); <code>docs/runbook/etl-v2-to-v3.md</code>; <code>docs/devops-deployment/agentos-v3-environment.{md,html}</code> §8 (branch <code>fix/v3-local-llm-h100</code>, <code>e0e055e</code>); specs <code>llm-guardrails</code>, <code>llm-cache-and-serving</code>, <code>kb-policy-chatbot</code>, <code>admin-tenant-feature-flags</code>, <code>v3-sso-login</code></li>
+      <li>Code: <code>services/runtime/knowledge/{embedding,hybrid,kb_acl_predicates,reembed}.py</code>, <code>services/runtime/intent/gateway.py</code>, <code>services/runtime/ai/guard/__init__.py</code>, <code>services/runtime/etl_v2/</code>, <code>services/runtime/admin_flags.py</code>, <code>services/runtime/tenant_config_store.py</code>, <code>services/ui-v2/src/lib/nav.ts</code></li>
+      <li>Rules: <code>.kiro/steering/rules.md</code> §0, §3, §4, §5, §7, §13 (v3 names per <code>CLAUDE.md</code> bridge)</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ REVIEWER LOG ═══════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-21 (self-review, author)</h3>
+    <p>Against rules §0 / §3 / §13. Verdict: <b>conforms, ready for B</b>, with the open points below.</p>
+    <ul>
+      <li><b>§0 harness:</b> every R-x names a component; reliability comes from deterministic gates (verifier, number grounding, display gate, ETL fail-loud, reembed cosine check, release thresholds), not prompts. No silent boundary: unmapped ETL columns/tables, embedding dim mismatch, unknown rerank backend, OCR before review, tenant outside <code>/chains</code> all fail loud or degrade to a resolvable state (rerank → RRF, dictionary → seed, both metered). ✅</li>
+      <li><b>§3 no per-case:</b> nothing is built for one use case; FRT parent is a generic <code>parent_slug</code>; approval chain and dictionary are data; table tools go through the one tool registry; T0 re-ask stays inside the generic <code>kb:*</code> path. Use-case names appear only in fixtures. ✅</li>
+      <li><b>§4 LLM:</b> all tiers on the H100 (card #1/#2), no FPT Cloud, no Anthropic, no auto-failover; <code>local</code> embedding is a config choice, not a fallback. ✅</li>
+      <li><b>§13 change discipline:</b> file ownership per agent listed and non-overlapping per stage; canonical paths reused (ETL, BFF, OpenAPI, <code>tenant_config</code>, tool registry, Intent Gateway); new items marked "new" (<code>openai_compat</code> embedding backend, typed config registry, <code>kb_golden_sanitise</code>, verify script, <code>--retire-missing</code>, <code>parent_slug</code>). English kebab-case slugs/tab ids; <code>pham_vi</code> renamed. ✅</li>
+      <li><b>Not verified (stated as such):</b> PyMuPDF 2.0 breaking delta; reranker/embedding HF revisions; bge-m3 dimension and pgvector HNSW limit (from memory); e5 output parity on vLLM; platform scope in <code>tenant_config</code>; v2 CI data; v2 lenient numbers; card #2 memory figures (estimates).</li>
+      <li><b>Risk:</b> T-11 (answer path) and T-6 (retrieval merge) are the large, high-conflict slices; §13.3 two-attempt rule applies per golden regression group.</li>
+    </ul>
+  
+    <h3>Pass 1–3 — 2026-10-21/22 (T-22 senior review, strongest model)</h3>
+    <ul>
+      <li><b>Pass 1:</b> 9 P1 fixed — R-21 <code>tenant_id</code> stripped in one place (<code>_kb_response.py</code>, rows carry <code>shared</code>); FAQ edit/restore/acknowledge judged against the row's own category chain; acknowledge no longer re-publishes; "approve whole document" paged past 500; queue counted replaced steps; table planner got the redacted question; two 500→422. TD-0708 <code>hybrid.py</code> split into 3 modules.</li>
+      <li><b>Pass 2:</b> four-eyes (AD-S5-1); rerank query redacted fail-closed (<code>reason="redaction"</code>).</li>
+      <li><b>Pass 3 (S4 code):</b> 0 P0, 0 open P1. P2 fixed: dangling rows shown in report/verify, dry-run collisions write FAIL, S4 script fails on a non-zero re-run, contract scan tightened (+1 reader), shorthand mining skips archived rows, reranker rejects NaN/duplicate scores. Open decisions ledgered (TD-0718, TD-0719).</li>
+      <li><b>§13.3 groups found on kind (S4):</b> ETL id collisions (succession/permutation, AD-S4-3) · stale rebuilt rows (AD-S4-4) · numeric CHECK vocabulary parsed as text-only (fixed, test) · hidden-table privilege reported as "missing" (fixed, test) · vector checks judged archived rows (AD-S4-5) · R-4 anchoring compared flat RRF scores (now rerank score when present) · harness: expired token never refreshed (108/275 turns 401), login without retry (fixed, tests) · infra: kindnet throttling (AD-S4-8) and a blocking DNS lookup outside the rerank timeout in the HTTP gateway (fixed, tests).</li>
+    </ul>
+</section>
+</div>
+</body>
+</html>

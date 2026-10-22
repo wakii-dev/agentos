@@ -9,15 +9,55 @@
  * (`services/api/routes_kb_faq.py` + `services/runtime/knowledge/faq_store.py`);
  * FE không tự đổi sang camelCase.
  */
+import type { KbUnanswered } from "@/lib/kbTypes";
 
-/** `kb_faq.status` — từ vựng đóng của migration (`DERIVED_STATUSES`). */
-export type KbFaqStatus = "candidate" | "published" | "rejected" | "retracted" | "archived";
+/**
+ * `kb_faq.status` — từ vựng đóng của migration
+ * (`migrations/kb_feedback_wave.FAQ_STATUSES` = `DERIVED_STATUSES` + `changes_requested`).
+ *
+ * `changes_requested` (R-6) = **Yêu cầu chỉnh sửa**: người duyệt gửi lại kèm ghi chú.
+ * Nó rời T1 **do cấu trúc** (router chỉ phục vụ `published`), không nhờ một cờ phụ.
+ */
+export type KbFaqStatus =
+  | "candidate" | "published" | "rejected" | "retracted" | "archived"
+  | "changes_requested"
+  /**
+   * R-32 (wave-4 T-13) — xoá mềm: trạng thái CUỐI, FAQ-only, không nằm trong bất kỳ
+   * truy vấn khôi phục nào (quyết định của con người không bị hồi sinh). Backend chỉ
+   * thêm vào CHECK, FE đọc được khi nó xuất hiện. Optional về mặt từ vựng: `statuses`
+   * do backend gửi kèm mới là nguồn danh sách lọc.
+   */
+  | "deleted";
 
 /** `kb_faq.origin` — `generated` = cổng tự xuất bản, `manual` = người sửa/thêm. */
 export type KbFaqOrigin = "generated" | "manual";
 
-/** `kb_gate_log.decision`. */
-export type KbGateDecision = "published" | "rejected" | "retracted" | "restored" | "superseded";
+/**
+ * Một thao tác trên MỘT hàng FAQ mà server cho phép CHÍNH người đang xem thực hiện
+ * (R-25 / R-12). FE **render tập này**, không suy ra từ `status`: quyền của một nút
+ * thuộc về Governance, không thuộc client. `delete` (R-32) chỉ xuất hiện khi server
+ * đưa vào `allowed_actions`/`actions` — FE không tự bịa ra nó.
+ *
+ * Kiểu để mở (`| string`) vì `actions` của response là nguồn từ vựng: backend thêm
+ * thao tác mới thì FE có ngay mà không phải sửa union này (một bản copy là cách chúng
+ * lệch nhau — rules.md §13.1.5).
+ */
+export type KbFaqAction =
+  | "edit" | "approve" | "request_changes" | "retract" | "restore"
+  | "acknowledge" | "delete"
+  | (string & {});
+
+/**
+ * `kb_gate_log.decision` — `FAQ_GATE_DECISIONS` = `GATE_DECISIONS` + `changes_requested`
+ * (R-6: mọi chuyển trạng thái đều ghi journal, nên journal phải gọi được tên mới).
+ * `deleted` (R-32 / wave-4 T-13) là verdict xoá mềm — cũng ghi journal như mọi chuyển.
+ * `created` / `reingested` / `recategorized` (wave-4 T-4) là verdict vòng đời VĂN BẢN
+ * (`subject_kind='document'`), cùng một journal.
+ */
+export type KbGateDecision =
+  | "published" | "rejected" | "retracted" | "restored" | "superseded"
+  | "changes_requested" | "deleted"
+  | "created" | "reingested" | "recategorized";
 
 /** `kb_conflict.kind`: `value` = khác giá trị cùng phạm vi · `doc_date` = không xếp được thứ tự hai bản. */
 export type KbConflictKind = "value" | "doc_date";
@@ -32,6 +72,18 @@ export interface KbFaq {
   /** Cách hỏi khác — CHỈ dùng làm khoá tìm kiếm, không hiển thị như khẳng định (R-24). */
   paraphrases: string[];
   section_path: string;
+  /**
+   * Lá ĐỌC ĐƯỢC của `section_path`, đã sạch toạ độ ô ("Bảng phụ cấp" thay cho
+   * "Bảng phụ cấp › Bảng phụ cấp · dòng 154") — R-5. Backend dựng bằng ĐÚNG luật
+   * của chip trích dẫn trong chat (`services/runtime/ai/kb_citation_compact.py ::
+   * section_label`, row adapter `with_section_label`), nên màn quản trị và màn chat
+   * không bao giờ gọi một mục bằng hai tên.
+   *
+   * `""` là một CÂU TRẢ LỜI ("cả thang mục chỉ là địa chỉ ô, không có lá đọc
+   * được"), không phải thiếu dữ liệu ⇒ chỗ hiển thị dùng `??` chứ không `||`
+   * (`faqSectionLabel`). Optional vì bản backend trước đợt này không trả khoá này.
+   */
+  section_label?: string | null;
   source_document_id: number | null;
   section_id: number | null;
   origin: KbFaqOrigin;
@@ -46,6 +98,48 @@ export interface KbFaq {
   published_at: string | null;
   reject_reason: string | null;
   retract_reason: string | null;
+  /**
+   * R-6 — ghi chú của người duyệt khi bấm "Yêu cầu chỉnh sửa" (BẮT BUỘC khi gửi
+   * lại). Còn nguyên sau khi người sửa lưu lại (row về `candidate`) để người duyệt
+   * vẫn thấy mình đã yêu cầu gì; chỉ bị xoá khi FAQ được duyệt (`published`).
+   */
+  review_note?: string | null;
+  /**
+   * R-12 — danh mục KẾ THỪA từ văn bản nguồn
+   * (`kb_faq.source_document_id → kb_document.category_id`, AD-10: không có
+   * `kb_faq.category_id` để lệch với văn bản). `?category_id=` lọc đúng cột đó.
+   */
+  category_id?: number | null;
+  category_slug?: string | null;
+  category_label?: string | null;
+  /**
+   * R-19 — bước duyệt mà FAQ ĐANG CHỜ (`kb_faq.approval_stage_id`). `null` = ngoài
+   * chuỗi (đã phát hành, đã từ chối, hoặc tenant chưa cấu hình chuỗi). Dùng để đối
+   * chiếu với `stage.id` của hàng chờ, KHÔNG để đoán tên/thứ tự bước — tên bước chỉ
+   * có ở `GET /kb/approval/chain`.
+   */
+  approval_stage_id?: number | null;
+  /** R-23 — nửa BỀN của khoá FAQ↔mục (`(source_document_id, section_ord)`). */
+  section_ord?: number | null;
+  /** R-26b — câu chưa trả lời mà FAQ này sinh ra để trả lời. */
+  source_unanswered_id?: number | null;
+  /**
+   * kb-harness-hardening **R-11** — nghi TRÙNG với một FAQ khác cùng tenant (độ
+   * giống embedding ≥ ngưỡng cấu hình, mặc định 0,90).
+   *
+   * Chỉ là **cờ nhờ người xem lại**: FAQ bị gắn cờ VẪN được dùng để trả lời (router
+   * cố tình không lọc cột này), và hệ thống KHÔNG tự xoá/gộp — hai FAQ đọc giống
+   * nhau có thể đang cho hai quyền lợi khác nhau, nên người quyết định là HR.
+   *
+   * `near_dup_of` là FAQ đối ứng (có thể về `null` nếu FAQ đó bị xoá —
+   * `ON DELETE SET NULL`), `near_dup_question` là câu hỏi của chính nó do BACKEND
+   * resolve (FE không tra lại), `near_dup_score` là cosine similarity trong `[-1, 1]`.
+   * Optional vì bản backend trước đợt này không trả các khoá này.
+   */
+  needs_dup_review?: boolean;
+  near_dup_of?: number | null;
+  near_dup_score?: number | null;
+  near_dup_question?: string | null;
   revision: number;
   edited_by: string | null;
   edited_at: string | null;
@@ -59,6 +153,16 @@ export interface KbFaq {
   scope_ids: number[] | null;
   /** Tổng số 👎 mọi thời điểm (cửa sổ 30 ngày nằm ở `KbFaqDetail`). */
   unhelpful_total: number;
+  /**
+   * R-25 / R-12 — các thao tác mà CHÍNH người đang xem được phép làm trên HÀNG này,
+   * do SERVER quyết (từ trạng thái vòng đời + chuỗi duyệt Governance). FE **render
+   * đúng tập này** và **không suy ra gì từ `status`**: một nút chỉ hiện khi chuỗi
+   * thao tác của nó nằm trong tập này — nên không còn cảnh "bấm xong mới 422".
+   *
+   * Optional vì bản backend trước wave-4 không gửi khoá này; thiếu khoá ⇒ coi như
+   * tập rỗng (fail-closed: không hiện nút nào thay vì đoán quyền).
+   */
+  allowed_actions?: KbFaqAction[];
 }
 
 export interface KbFaqRevision {
@@ -76,6 +180,13 @@ export interface KbFaqRevision {
 export interface KbFaqDetail extends KbFaq {
   revisions: KbFaqRevision[];
   source_section_path: string;
+  /**
+   * Nhãn sạch toạ độ của mục nguồn ĐÃ RESOLVE — khác `section_label` của chính
+   * dòng FAQ khi mục được gắn lại hoặc khi xác thực rơi về cả văn bản
+   * (`services/api/_kb_faq_db.py :: detail`), nên nhãn của dòng KHÔNG thay nó được.
+   * Optional vì bản backend trước đợt này không trả khoá này.
+   */
+  source_section_label?: string | null;
   /** Nguyên văn mục nguồn — dùng để người sửa đối chiếu số/ngày trước khi lưu. */
   source_section_text: string;
   unhelpful_in_window: number;
@@ -87,7 +198,36 @@ export interface KbFaqListResponse {
   faq: KbFaq[];
   retract_threshold: number;
   retract_window_days: number;
+  /**
+   * Từ vựng trạng thái do backend gửi kèm dữ liệu (R-6) ⇒ FE **không hardcode**
+   * danh sách trạng thái. Optional vì bản backend trước R-6 không trả khoá này.
+   */
+  statuses?: string[];
+  /**
+   * R-25 — TOÀN BỘ từ vựng thao tác server có thể gán cho một hàng
+   * (`faq_store.FAQ_ACTIONS`). FE **không tự đánh vần** tên thao tác: nó chỉ ánh xạ
+   * những chuỗi có trong `allowed_actions` của từng hàng sang nút/nhãn. Optional vì
+   * bản backend trước wave-4 không trả khoá này.
+   */
+  actions?: KbFaqAction[];
 }
+
+/**
+ * `POST /kb/faq/{id}/paraphrase-suggestions` (R-11) — gợi ý cách hỏi tương đương.
+ *
+ * **KHÔNG LƯU GÌ** (HITL): người sửa chọn/sửa rồi mới `PATCH paraphrases` (≤10).
+ * Model không dùng được ⇒ backend trả **503 `PARAPHRASE_UNAVAILABLE`** chứ không
+ * trả mảng rỗng — mảng rỗng sẽ bị đọc thành "FAQ này không cần cách hỏi nào".
+ */
+export interface KbParaphraseSuggestions {
+  faq_id: number;
+  /** Model đã sinh gợi ý — hiện để người duyệt biết nguồn. */
+  model: string;
+  suggestions: string[];
+}
+
+/** Trần số cách hỏi khác lưu được trên một FAQ (backend `PATCH` chốt ≤ 10). */
+export const MAX_PARAPHRASES = 10;
 
 export interface KbFact {
   id: number;
@@ -110,7 +250,12 @@ export interface KbFact {
 
 export interface KbGateLogEntry {
   id: number;
-  subject_kind: "faq" | "fact";
+  /**
+   * Loại chủ thể của dòng nhật ký. `document` (wave-4 T-4) = nhật ký VÒNG ĐỜI văn
+   * bản (nạp / nạp lại / đổi danh mục) do writer duy nhất `faq_store.log_gate` ghi
+   * với `subject_kind='document'`.
+   */
+  subject_kind: "faq" | "fact" | "document";
   subject_id: number | null;
   document_id: number | null;
   section_path: string;
@@ -145,6 +290,12 @@ export interface KbFaqCreateInput {
   source_document_id: number;
   section_id?: number | null;
   paraphrases?: string[];
+  /**
+   * R-26b — id câu chưa trả lời mà FAQ này được tạo để trả lời. Câu chưa trả lời
+   * CHỈ chuyển "đã xử lý" khi FAQ qua bước duyệt cuối, không phải lúc tạo. Id
+   * không tồn tại trong tenant ⇒ 422 `VALIDATION_ERROR` ngay khi tạo.
+   */
+  source_unanswered_id?: number | null;
 }
 
 export interface KbFaqPatchInput {
@@ -153,4 +304,68 @@ export interface KbFaqPatchInput {
   paraphrases?: string[];
   effective_from?: string;
   effective_to?: string;
+}
+
+// ── Chuỗi phê duyệt FAQ (R-19 · D-2 · R-13) ──────────────────────────────────
+// Tách sang `lib/kbApprovalTypes.ts` (rules.md §6.2 budget). Re-export để mọi
+// caller/test import `@/lib/kbFaqTypes` vẫn thấy đúng các kiểu này — không đổi
+// bề mặt công khai của module.
+export type {
+  KbApprovalGranularity, KbApprovalSodMode, KbApprovalStage, KbApprovalChain,
+  KbApprovalAmbiguity, KbApprovalWarning, KbApprovalStageRow, KbApprovalStageList,
+  KbApprovalStageInput, KbApprovalStagePatch, KbApprovalQueue, KbDocumentRelease,
+} from "@/lib/kbApprovalTypes";
+
+// ── Câu chưa trả lời được (R-26a) ────────────────────────────────────────────
+
+/**
+ * Một dòng backlog `GET /kb/unanswered`.
+ *
+ * Mở rộng `KbUnanswered` (7 trường gốc, `lib/kbTypes.ts`) bằng 2 trường R-26a thay
+ * vì khai lại từ đầu — một mô tả cho một bảng. `category_label` do BACKEND resolve
+ * (`kb_category.label`): FE **không** tra lại từ `GET /kb/categories`.
+ */
+export interface KbUnansweredRow extends KbUnanswered {
+  category_id?: number | null;
+  category_label?: string | null;
+}
+
+/**
+ * Phong bì `GET /kb/unanswered` (R-26a — các khoá ngoài `unanswered` là bổ sung).
+ *
+ * `total` đếm theo **đúng bộ lọc đang áp** (không phải tổng kho) nên nó là con số
+ * cảnh báo trước khi xuất; `reasons` là TỪ VỰNG của ô lọc lý do — `kb_unanswered.reason`
+ * không có CHECK và mã lý do rải trong các tầng của cascade, nên một bản copy trong
+ * FE sẽ lệch ngày một tầng thêm mã mới.
+ */
+export interface KbUnansweredPage {
+  unanswered: KbUnansweredRow[];
+  /** Số dòng của TRANG này. */
+  count: number;
+  /** Số dòng KHỚP BỘ LỌC (có thể > `count`). */
+  total: number;
+  /** `limit` backend thực sự dùng sau khi kẹp (≤ 500). */
+  limit: number;
+  reasons: string[];
+}
+
+/** Bộ lọc backlog — dùng CHUNG cho danh sách và cho lần xuất (một bộ vị từ). */
+export interface KbUnansweredFilters {
+  limit?: number;
+  include_resolved?: boolean;
+  /** `YYYY-MM-DD`, **bao gồm** cả ngày này (ngày làm việc `Asia/Ho_Chi_Minh`). */
+  date_from?: string;
+  date_to?: string;
+  /** Khớp CHÍNH XÁC một mã trong `KbUnansweredPage.reasons`. */
+  reason?: string;
+  category_id?: number;
+}
+
+/** Định dạng tệp xuất backlog (`?format=`); giá trị khác ⇒ 422. */
+export type KbExportFormat = "xlsx" | "csv";
+
+/** Tệp nhị phân đã tải về + tên tệp để lưu. */
+export interface KbExportFile {
+  blob: Blob;
+  filename: string;
 }

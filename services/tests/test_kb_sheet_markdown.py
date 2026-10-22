@@ -34,7 +34,14 @@ def test_header_table_becomes_one_block_per_row():
     md = xlsx_to_markdown(data, "pc.xlsx")
     assert "## Phụ cấp" in md
     assert "Ban hành kèm theo Quyết định số 40/QĐ" in md
-    assert "### Phụ cấp · dòng 1" in md and "- Mức (VNĐ): 1500000" in md
+    # R-3 (kb-feedback-wave): the row is named by its key value, not by "dòng N"
+    # and not by the STT cell either — "### Phụ cấp · 1" is the same coordinate in
+    # a value's clothes. The full contract (ranking, tie-break, ordinal fallback)
+    # is pinned in test_kb_sheet_labels.py.
+    assert "### Phụ cấp · Thuê nhà" in md and "- Mức (VNĐ): 1500000" in md
+    assert "### Phụ cấp · Xăng xe" in md
+    assert not [h for h in md.splitlines()
+                if h.startswith("### ") and h.split(" · ")[-1].isdigit()], md
     assert "- Mức (VNĐ): 500000" in md  # integral float is not rendered as 500000.0
     assert md.count("### ") == 2  # the empty row produced no block
 

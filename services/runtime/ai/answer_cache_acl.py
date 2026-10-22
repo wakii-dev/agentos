@@ -9,6 +9,12 @@ cited chunk ids.
 The predicate is the ONE :mod:`services.runtime.knowledge.kb_acl_predicates`
 fragment retrieval's ``hybrid._FILTERS`` also composes (TD-0314), so a filter
 tightened for retrieval is tightened here in the same edit.
+
+ADR-0067 (kb-v2-port R-4/R-19) keeps the mirror honest on the tenant axis: the
+fragment binds the reader's VISIBLE TENANT SET, resolved here exactly as retrieval
+resolves it (:func:`knowledge.tenant_scope.visible_tenants`). A single-tenant bind
+would make every cached answer citing a holding-company chunk miss the re-check —
+safe, but a permanent cache miss on the documents the parent tenant exists to share.
 """
 from __future__ import annotations
 
@@ -39,9 +45,11 @@ def acl_visible_chunk_ids(
     ids = sorted({int(c) for c in chunk_ids if c is not None})
     if not ids:
         return set()
+    from services.runtime.knowledge import tenant_scope
+
     params = {
         "ids": ids,
-        "tenant": tenant_id,
+        "tenants": tenant_scope.visible_tenants(conn, tenant_id),
         "groups": [str(g) for g in groups or []],
         "roles": [str(r) for r in roles or []],
         "scope_ids": [int(scope_id)] if scope_id is not None else None,

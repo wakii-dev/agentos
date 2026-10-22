@@ -56,6 +56,15 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      // KbAdmin 11 tabs + KB quality wave 2, ported from v2 (spec kb-v2-port
+      // T-17 / T-21). REAL MODEL for the quality lane; the HR roles
+      // (hr.operator / hr.lead / hr.approver) log in themselves in beforeEach.
+      name: "kb-admin",
+      testMatch: /kb-(admin-wave-4|quality-wave-2)\.spec\.ts/,
+      dependencies: ["kb-auth"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       // v2 parity screens (spec v3-v2-parity R-7) — same login states as kb.
       name: "parity",
       testMatch: /parity\.spec\.ts/,

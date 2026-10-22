@@ -179,9 +179,16 @@ class TestChunking:
         assert [c.ord for c in chunks] == list(range(len(chunks)))
         assert {c.section_ord for c in chunks} == {0}
 
-    def test_split_document_covers_every_section(self):
+    def test_split_document_loses_no_section_text(self):
+        """R-8 packs an Điều with its Khoản, so there is no longer one chunk per
+        section — but every section's text must still sit inside some chunk, and every
+        chunk must still anchor to a real section ord (its citation address, and the
+        FAQ binding key ``(document_id, ord)``)."""
         sections, chunks = st.split_document(LEGAL_DOC)
-        assert {c.section_ord for c in chunks} == {s.ord for s in sections}
+        assert {c.section_ord for c in chunks} <= {s.ord for s in sections}
+        joined = "\n".join(c.text for c in chunks)
+        for section in sections:
+            assert section.text in joined
 
     def test_empty_input(self):
         assert st.split_sections("") == []

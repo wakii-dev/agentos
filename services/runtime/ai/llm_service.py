@@ -417,6 +417,7 @@ class LLMService:
         metadata: dict | None = None,
         history: list[dict[str, Any]] | None = None,
         max_tokens: int = 4096,
+        temperature: float | None = None,
         mock: bool | None = None,
         mock_text: str | None = None,
     ):
@@ -449,7 +450,7 @@ class LLMService:
             idempotency_key=idempotency_key,
             metadata=metadata,
             history=history,
-            max_tokens=max_tokens,
+            max_tokens=max_tokens, temperature=temperature,
         )
 
     def _audit(

@@ -1,23 +1,23 @@
 """Run the publish gate over proposals and persist the decisions (spec T-17; ADR-0055).
 
-:mod:`services.runtime.knowledge.faq_gate` holds the *rules*; this module applies
-them to one document's proposals and writes the result — published / rejected /
-retracted rows, applicability inheritance, revision history, conflicts and the gate
-journal. Keeping the two apart lets the rules be unit-tested with no database and
-keeps each file inside the size budget.
+:mod:`services.runtime.knowledge.faq_gate` holds the *rules*; this module applies them
+to one document's proposals and writes the result — admitted / rejected / retracted rows,
+applicability inheritance, revision history, conflicts and the gate journal. Apart, the
+rules stay unit-testable with no database.
 
-Order of operations matters and is deliberate:
+Order of operations matters and is deliberate. (1) **Reconcile first** — derived rows are
+reconciled against the CURRENT section hashes before anything new is written, so a changed
+article never leaves a stale answer live next to its replacement; ``origin='manual'`` rows are
+never overwritten but flagged ``needs_review`` (thereby pulled from T1) to wait for a human.
+(2) **Then the document-level conditions** (5 = source live, 3 = scope) — if either fails
+NOTHING is written, and the reason is journalled once per document, not per proposal.
+(3) **Then per-proposal conditions** (1 = verbatim answer, 2 = grounded fact, 4 = no
+contradiction); a span refused for a ``faq_gate.REVISABLE_REASONS`` reason is re-asked of its
+proposer first (:mod:`faq_revise`, R-12) and still has to pass condition 1 to be written.
 
-1. **reconcile first.** Existing derived rows are reconciled against the CURRENT
-   section hashes before anything new is published, so a changed article never leaves
-   a stale answer live next to its replacement. ``origin='manual'`` rows are never
-   overwritten — they are flagged ``needs_review`` (and thereby pulled from T1) and
-   wait for a human (R-28 / ADR-0055 §6b).
-2. **then the document-level conditions** (5 = source live, 3 = scope). If either
-   fails, NOTHING is published; the reason is journalled once for the document rather
-   than once per proposal.
-3. **then per-proposal conditions** (1 = verbatim answer, 2 = grounded fact value,
-   4 = no contradiction).
+Since R-19 the FAQ half of this gate no longer PUBLISHES: a passing proposal enters the
+approval chain's first stage (:mod:`faq_approval`) and serves only after the final stage.
+Facts are unchanged — they are not served verbatim to employees.
 """
 from __future__ import annotations
 
@@ -25,7 +25,8 @@ import logging
 import re
 from typing import Any, Sequence
 
-from . import fact_store, faq_gate as gate, faq_store
+from . import faq_approval, fact_store, faq_gate as gate, faq_revise, faq_store
+from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
 
@@ -89,10 +90,7 @@ def record_value_conflict(
     a, b = sorted((subject_a, subject_b))
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO kb_conflict (tenant_id, scope_id, attribute, subject_a, "
-            "    subject_b, kind, detail) VALUES (%s, %s, %s, %s, %s, %s, %s) "
-            "ON CONFLICT (tenant_id, attribute, subject_a, subject_b) DO UPDATE "
-            "    SET detail = EXCLUDED.detail, kind = EXCLUDED.kind RETURNING id",
+            UPSERT_CONFLICT,
             (tenant_id, scope_id, attribute[:200], a, b, CONFLICT_KIND_VALUE,
              detail[:500]))
         conflict_id = int(cur.fetchone()["id"])
@@ -126,13 +124,10 @@ def _reconcile_existing(
     conn: Any, tenant_id: str, doc: dict[str, Any], sections: dict[int, dict[str, Any]],
     report: gate.GateReport, *, actor: str, version: str,
 ) -> None:
-    """Align already-derived rows with the document's CURRENT sections.
-
-    * generated row whose source section is gone or whose hash changed ⇒ ``retracted``
-      (it will be re-proposed and re-gated in the same run);
-    * manual row in the same situation ⇒ ``needs_review`` + pulled from T1, never
-      overwritten (R-28).
-    """
+    """Align already-derived rows with the document's CURRENT sections: a generated row
+    whose source section is gone or whose hash changed ⇒ ``retracted`` (re-proposed and
+    re-gated in the same run); a manual row in the same situation ⇒ ``needs_review`` +
+    pulled from T1, never overwritten (R-28)."""
     live_hashes = {int(s["id"]): s["content_hash"] for s in sections.values()}
     document_id = int(doc["id"])
     rows = faq_store.list_faq(conn, tenant_id, document_id=document_id, limit=500)
@@ -190,41 +185,49 @@ def _publish_faq(
     proposal: Any, scope_ids: Sequence[int], existing: dict[str, Any] | None,
     *, actor: str, version: str,
 ) -> int:
-    """Insert or refresh a published FAQ row (+ applicability, revision, journal).
+    """Write a gate-approved FAQ row INTO THE APPROVAL CHAIN (+ applicability, journal).
 
-    A row whose (already cleaned) answer still addresses the reader as "bạn"/"tôi" is
-    published but flagged ``needs_review``: ``kb_answer_router._FAQ_SQL`` filters
-    ``NOT f.needs_review``, so it leaves T1 and the question is answered by the T2
-    composer in Tím's voice from the same source (G3). The wording is NEVER rewritten
-    here — that would break the verbatim guarantee the gate just proved.
-    """
+    R-19 #15: a generated FAQ never lands on ``published`` — it enters the chain's first stage
+    (:func:`faq_approval.entry_state`) and only the FINAL stage's yes crosses the serving
+    boundary. A tenant with no chain keeps the historical direct publish, so the gate's
+    contract ("what it admits is what it writes") is unchanged; the chain adds WHO must agree
+    before employees see it.
+
+    A row whose (already cleaned) answer still addresses the reader as "bạn"/"tôi" keeps
+    its tone finding in the JOURNAL only (``reason_code``, :func:`faq_clean.observe_tone`
+    + metric) — R-2: it is never written to ``needs_review``, because that column means
+    "do not serve this" and a stiff voice is not a reason to withdraw an answer the gate
+    just proved verbatim (rules.md §4.7; same posture as ``needs_dup_review``, R-11)."""
     from . import faq_clean
 
     answer = faq_store.answer_from_spans(proposal.answer_spans)
     published_by = f"gate:{version}"
-    demote = faq_clean.needs_t1_demotion(answer)
-    review_reason = faq_clean.REASON_TONE_PRONOUN if demote else None
-    detail = "còn đại từ sai trong thân đáp án — không trả nguyên văn ở T1" if demote else ""
+    tone = faq_clean.observe_tone(answer)
+    review_reason = faq_clean.REASON_TONE_PRONOUN if tone else None
+    detail = "còn đại từ sai trong thân đáp án — ghi nhận cho HR, vẫn phục vụ ở T1" if tone else ""
+    status, stage_id = faq_approval.entry_state(conn, tenant_id)
     if existing is None:
         faq_id = faq_store.insert_faq(
             conn, tenant_id, question=proposal.question, answer=answer,
             answer_spans=proposal.answer_spans, paraphrases=proposal.paraphrases,
             document_id=int(doc["id"]), section_id=int(section["id"]),
             section_path=str(section.get("section_path") or ""), origin="generated",
-            status="published", effective_from=doc.get("effective_from"),
+            status=status, approval_stage_id=stage_id, section_ord=int(section["ord"]),
+            effective_from=doc.get("effective_from"),
             effective_to=doc.get("effective_to"), published_by=published_by,
             source_content_hash=section.get("content_hash"),
-            needs_review=demote, needs_review_reason=review_reason,
             embedding=faq_store.embed_question(proposal.question))
     else:
         faq_id = int(existing["id"])
+        # ``needs_review`` is deliberately absent: tone no longer sets it (R-2) and a flag
+        # another check owns (``faq_rebind``'s unproven binding) is not ours to clear.
         faq_store.add_revision(conn, tenant_id, faq_id, note="regenerate", edited_by=actor)
         faq_store.update_faq(
             conn, tenant_id, faq_id, question=proposal.question, answer=answer,
             answer_spans=list(proposal.answer_spans),
-            paraphrases=list(proposal.paraphrases), status="published",
+            paraphrases=list(proposal.paraphrases), status=status,
+            approval_stage_id=stage_id, section_ord=int(section["ord"]),
             published_by=published_by, reject_reason=None, retract_reason=None,
-            needs_review=demote, needs_review_reason=review_reason,
             effective_from=doc.get("effective_from"), effective_to=doc.get("effective_to"),
             section_id=int(section["id"]),
             section_path=str(section.get("section_path") or ""),
@@ -232,11 +235,12 @@ def _publish_faq(
             embedding=faq_store.embed_question(proposal.question), bump_revision=True)
     faq_store.write_applicability(conn, tenant_id, faq_id, scope_ids)
     faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
-                       decision=gate.DECISION_PUBLISHED, subject_id=faq_id,
-                       document_id=int(doc["id"]),
+                       decision=(gate.DECISION_PUBLISHED if stage_id is None
+                                 else faq_approval.DECISION_SUBMITTED),
+                       subject_id=faq_id, document_id=int(doc["id"]),
                        section_path=str(section.get("section_path") or ""),
                        reason_code=review_reason or gate.REASON_OK, detail=detail,
-                       gate_version=version, actor=actor)
+                       gate_version=version, actor=actor, approval_stage_id=stage_id)
     return faq_id
 
 
@@ -247,9 +251,8 @@ def _reject_faq(
 ) -> int:
     """Quarantine a failed proposal as ``rejected`` (visible to KB admins, R-24).
 
-    Written WITHOUT an embedding so it can never be served even if its status were
-    flipped by mistake — ``find_faq`` requires ``embedding IS NOT NULL``.
-    """
+    Written WITHOUT an embedding so it can never be served even if its status were flipped
+    by mistake — ``find_faq`` requires ``embedding IS NOT NULL``."""
     answer = faq_store.answer_from_spans(proposal.answer_spans)
     if existing is not None and existing["origin"] == "generated":
         faq_id = int(existing["id"])
@@ -279,11 +282,10 @@ def _gate_one_faq(
 ) -> None:
     from . import faq_clean
 
-    # G3: strip sheet scaffolding ONCE, before any condition runs, so verbatim
-    # verification, dedupe, conflict detection and the written row all see the SAME
-    # text. Cleaning at write time only would make dedupe compare an uncleaned
-    # candidate against a cleaned row and republish on every run. Cleaning cuts a
-    # prefix/suffix only, so condition 1 (R-24) still holds.
+    # G3: strip sheet scaffolding ONCE, before any condition runs, so verbatim verification,
+    # dedupe, conflict detection and the written row all see the SAME text. Cleaning at write
+    # time only would make dedupe compare an uncleaned candidate against a cleaned row and
+    # republish on every run. Cleaning cuts a prefix/suffix only, so condition 1 (R-24) holds.
     proposal = faq_clean.clean_proposal(proposal)
     section = sections.get(int(proposal.section_ord))
     if section is None:
@@ -309,6 +311,13 @@ def _gate_one_faq(
         return
 
     outcome = gate.verify_spans(section["text"], proposal.answer_spans)
+    if not outcome.ok:
+        # R-12: a refused SPAN is fixable — re-ask the proposer (≤2 rounds, metered) with the
+        # gate's reason before quarantining. The retry is NOT trusted: the same gate re-runs
+        # below, and an unfixable proposal comes back unchanged, so the reject below is the
+        # pre-R-12 one.
+        proposal = faq_revise.revise_proposal(proposal, outcome, section["text"], tenant_id)
+        outcome = gate.verify_spans(section["text"], proposal.answer_spans)
     if not outcome.ok:
         report.rejected_faq_ids.append(_reject_faq(
             conn, tenant_id, doc, proposal, outcome, existing, section_path,
@@ -341,9 +350,12 @@ def _gate_one_faq(
             actor=actor, version=version))
         return
 
-    if (existing is not None and existing["status"] == "published"
-            and _norm(existing.get("answer")) == _norm(answer)
-            and existing.get("has_embedding")):
+    # An unchanged answer leaves the row ALONE. "Unchanged" now also covers a row still
+    # inside the approval chain (R-19): rewriting it would reset it to stage 1 on every
+    # ingest and silently discard the approvals already given.
+    if (existing is not None and _norm(existing.get("answer")) == _norm(answer)
+            and existing.get("has_embedding")
+            and (existing["status"] == "published" or faq_approval.is_pending(existing))):
         report.duplicate_faq_ids.append(int(existing["id"]))
         return
     report.published_faq_ids.append(_publish_faq(
@@ -446,10 +458,9 @@ def publish_derived(
 ) -> gate.GateReport:
     """Gate + persist every proposal for one document. Caller commits.
 
-    Raises ``ValueError`` only when the document does not belong to ``tenant_id`` —
-    every other failure is a *decision* (rejected / retracted / conflict) recorded in
-    the journal, because "the gate refused" is normal operation, not an error.
-    """
+    Raises ``ValueError`` only when the document does not belong to ``tenant_id`` — every
+    other failure is a *decision* (rejected / retracted / conflict) recorded in the journal,
+    because "the gate refused" is normal operation, not an error."""
     version = _gate_version()
     doc = gate.load_document(conn, tenant_id, document_id)
     if doc is None:
@@ -461,8 +472,7 @@ def publish_derived(
     _reconcile_existing(conn, tenant_id, doc, sections, report, actor=actor,
                         version=version)
 
-    for check in (gate.verify_source_live(doc), gate.verify_scope(scope_ids,
-                                                                 extracted_scope_ids)):
+    for check in (gate.verify_source_live(doc), gate.verify_scope(scope_ids, extracted_scope_ids)):
         if not check.ok:
             report.skipped_reason = check.reason
             faq_store.log_gate(conn, tenant_id, subject_kind=gate.SUBJECT_FAQ,
@@ -483,9 +493,6 @@ def publish_derived(
     return report
 
 
-# ── R-7: promote a frequently cache-answered question to a FAQ CANDIDATE lives in
-# ``faq_promote.py`` (kept out of this file for the 500-LOC code-health budget). It
-# reuses this module's gate (``faq_gate.verify_spans``) + ``faq_store`` writers.
-
-
+# ── R-7: promoting a frequently cache-answered question to a FAQ candidate lives in
+# ``faq_promote.py`` (500-LOC budget); it reuses this gate + the same ``faq_store`` writers.
 __all__ = ["CONFLICT_KIND_VALUE", "publish_derived", "record_value_conflict"]

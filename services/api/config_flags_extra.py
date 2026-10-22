@@ -200,6 +200,22 @@ def get_db_statement_timeout_ms() -> int:
     )
 
 
+# ── KB missing-condition audit (v2 spec kb-harness-hardening R-10 / T-10) ───
+
+
+def kb_condition_audit_enabled() -> bool:
+    """Whether a VERIFIED answer is re-read for conditions it left out
+    (``AGENTOS_KB_CONDITION_AUDIT``; owner ``services.runtime.ai.kb_condition_audit``).
+
+    DEFAULT ON: the pass cannot make an answer worse — a quote that is not verbatim
+    is dropped by code, and any failure keeps the certified answer as it was. This is
+    the KILL-SWITCH: ``false`` ⇒ not one extra model call, not one appended word."""
+    env = os.environ.get("AGENTOS_KB_CONDITION_AUDIT")
+    if env is not None:
+        return env.strip().lower() in ("1", "true")
+    return True
+
+
 # ── KB derived knowledge (spec kb-policy-chatbot T-17/T-21, ADR-0055) ────────
 # Every knob of the automatic FAQ pipeline lives HERE, never as a scattered
 # os.environ read in runtime code (code-health §4.1 "No scattered config").
@@ -291,21 +307,50 @@ def kb_faq_max_sections() -> int:
 KB_EVIDENCE_GATE_TAU_DEFAULT = 0.5
 
 
-def kb_evidence_gate_threshold() -> float:
-    """τ for the decision-model evidence gate
-    (``AGENTOS_KB_EVIDENCE_GATE_TAU``, default 0.5).
+#: v2 kb-harness-hardening R-11: cosine sim at which a new FAQ is flagged
+#: ``needs_dup_review`` vs its nearest same-tenant neighbour (B approved 0.90) — a FLAG
+#: for HR, not a block. Re-measured on the v2 CI corpus (median 0.9372) and KEPT at
+#: 0.90 (v2 OQ-25 / TD-0580); τ must not enter ``thresholds.yaml``.
+KB_FAQ_NEAR_DUP_TAU_DEFAULT = 0.90
 
-    Fail-safe parse: unset/blank/junk or outside ``0.0 < τ <= 1.0`` → the
-    default. A τ of 0 would disable the gate silently and a τ > 1 would refuse
-    everything, so neither is accepted from the environment."""
-    raw = os.environ.get("AGENTOS_KB_EVIDENCE_GATE_TAU")
+
+def _unit_float(name: str, default: float) -> float:
+    """Read a similarity/probability threshold (``0 < value <= 1``) from env.
+
+    Unset / blank / junk / out-of-range → ``default``. A 0 would silently disable
+    the gate it configures and a value > 1 would make it fire on everything, so
+    neither is accepted (fail-safe config, §6.5). ONE parse for every τ here."""
+    raw = os.environ.get(name)
     if raw is None or not raw.strip():
-        return KB_EVIDENCE_GATE_TAU_DEFAULT
+        return default
     try:
         value = float(raw.strip())
     except ValueError:
-        return KB_EVIDENCE_GATE_TAU_DEFAULT
-    return value if 0.0 < value <= 1.0 else KB_EVIDENCE_GATE_TAU_DEFAULT
+        return default
+    return value if 0.0 < value <= 1.0 else default
+
+
+def kb_evidence_gate_threshold() -> float:
+    """τ for the decision-model evidence gate
+    (``AGENTOS_KB_EVIDENCE_GATE_TAU``, default 0.5)."""
+    return _unit_float("AGENTOS_KB_EVIDENCE_GATE_TAU", KB_EVIDENCE_GATE_TAU_DEFAULT)
+
+
+def kb_evidence_gate_decision_enabled() -> bool:
+    """Whether the KB evidence gate may use the decision tier
+    (``AGENTOS_KB_EVIDENCE_GATE_DECISION``; owner ``services.runtime.ai.kb_evidence_gate``).
+
+    DEFAULT OFF = v2 behaviour (kb-v2-port TD-0716): v2's KB never ran the decision
+    tier, so the gate stayed on the deterministic RRF-rank heuristic. This is a KB
+    switch ON TOP of the global ``LLM_DECISION_ENABLED`` (which the Intent Gateway
+    also uses) — both must be on for the decision path. Only ``1``/``true`` enable."""
+    env = os.environ.get("AGENTOS_KB_EVIDENCE_GATE_DECISION")
+    return env is not None and env.strip().lower() in ("1", "true")
+
+
+def kb_faq_near_dup_threshold() -> float:
+    """τ for the near-dup FAQ flag (``AGENTOS_KB_FAQ_NEAR_DUP_TAU``, default 0.90)."""
+    return _unit_float("AGENTOS_KB_FAQ_NEAR_DUP_TAU", KB_FAQ_NEAR_DUP_TAU_DEFAULT)
 
 
 # ── Temporal worker shutdown + activity heartbeat (TD-0278) ─────────────────

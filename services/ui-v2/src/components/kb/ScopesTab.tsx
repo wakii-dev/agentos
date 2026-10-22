@@ -123,7 +123,7 @@ export function ScopesTab() {
                     <p className="text-xs text-muted">
                       #{s.id}
                       {s.business_unit ? ` · ${s.business_unit}` : " · toàn tenant"}
-                      {s.tenant_id ? "" : " · toàn FRT"}
+                      {s.shared ? " · toàn FRT" : ""}
                     </p>
                   </td>
                   <td className="px-4 py-3 text-xs text-muted">{s.aliases?.join(", ") || "—"}</td>
@@ -134,7 +134,7 @@ export function ScopesTab() {
                     </Badge>
                   </td>
                   <td className="px-4 py-3">
-                    {s.tenant_id ? (
+                    {!s.shared ? (
                       <button
                         type="button"
                         onClick={() => patch.mutate({ id: s.id, status: s.status === "active" ? "archived" : "active" })}

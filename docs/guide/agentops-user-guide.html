@@ -121,6 +121,8 @@
     <li><a href="#s6">Agents</a></li>
     <li><a href="#s6b">Digital workers &amp; devices (v3)</a>
       <ul><li><a href="#s6b-workforce">Digital workers</a></li><li><a href="#s6b-devices">Devices</a></li></ul></li>
+    <li><a href="#s6c">Policy Q&amp;A &amp; knowledge base</a>
+      <ul><li><a href="#s6c-chat">Policy Q&amp;A</a></li><li><a href="#s6c-admin">Knowledge base admin</a></li></ul></li>
     <li><a href="#s7">Quản trị (Admin)</a>
       <ul><li><a href="#s7-tenants">Tenants</a></li><li><a href="#s7-domains">Domains &amp; governance</a></li><li><a href="#s7-depts">Departments</a></li><li><a href="#s7-rbac">RBAC matrix</a></li><li><a href="#s7-flags">Feature flags</a></li><li><a href="#s7-mcp">System connections (MCP)</a></li><li><a href="#s7-agents">Agents</a></li><li><a href="#s7-users">Users / Runners / Policies</a></li></ul></li>
     <li><a href="#s8">RBAC &amp; multi-tenant</a>
@@ -183,6 +185,8 @@
   <li>Click your company's button: the browser goes to the company sign-in page (no Keycloak form) and comes back to the page you were opening.</li>
   <li>The username/password form stays available.</li>
   <li>If you see <b>“Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống”</b>, your company account is not assigned to a chain yet. Ask an administrator, then sign in again.</li>
+  <li>Password sign-in shows the same “not assigned” message. If you see <b>“Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống”</b>, the sign-in configuration is wrong (not your password): do not retry, report it to an administrator.</li>
+  <li>If you see <b>“Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.”</b>, that account has had too many sign-in attempts within a minute (password-guessing protection): wait about a minute, then sign in again.</li>
   <li>Signing out of an SSO session also signs you out of the company account, so the next visit asks for SSO again.</li>
 </ul>
 <blockquote class="note">Phiên đăng nhập hết hạn theo TTL token của Keycloak (mặc định ~8 giờ). Khi token hết hạn, các thao tác trả về 401 và bạn được đưa về trang đăng nhập — chỉ cần đăng nhập lại.</blockquote>
@@ -358,6 +362,35 @@
   <li><b>Unlink from Cowork</b> — <b>Huỷ liên kết</b> in the Cowork app now also revokes the machine on the platform, closes its connection and clears unfinished local work. If the platform returns an error, nothing changes locally and the error is shown.</li>
 </ul>
 
+<h2 id="s6c">Policy Q&amp;A &amp; knowledge base</h2>
+<p>Menu items <b>Hỏi đáp quy định</b> (Policy Q&amp;A, <code>/kb-chat</code>) and <b>Quản trị kho văn bản</b> (Knowledge base admin, <code>/kb-admin</code>). Labels are the on-screen Vietnamese labels with an English gloss.</p>
+
+<h3 id="s6c-chat">Policy Q&amp;A (<code>/kb-chat</code>)</h3>
+<div class="who"><b>Who can use it</b> · every signed-in user (<code>kb.read</code>); Tím answers only from documents you may see.</div>
+<ul class="steps">
+  <li><b>Ask</b> — pick <b>Phạm vi áp dụng</b> (scope) if asked, type in <b>Câu hỏi của anh chị</b>, press <b>Gửi</b>. Every answer lists its sources (<b>Căn cứ</b>); URLs in the answer and in source snippets are clickable and open in a new tab.</li>
+  <li><b>Sources</b> — <b>Xem văn bản</b> opens the original; <b>Tải về</b> (download) shows only when the document allows it.</li>
+  <li><b>Clarify</b> — when a question matches several sections, Tím lists them. The last option, "Không phải mấy trường hợp trên…" (none of these), makes Tím answer from the closest section instead of asking again.</li>
+  <li><b>Held answer</b> — an answer that cannot be verified against the source is not shown; the bubble says <b>Không xác minh được</b> (could not verify) with a contact. A question about your own records (e.g. leave balance) is labelled <b>Việc cần thao tác</b> (action needed); the knowledge base does not answer for the HR system.</li>
+  <li><b>Feedback</b> — <b>Hữu ích</b> / <b>Chưa hữu ích</b>; a thumbs-down asks for a reason (e.g. <b>Sai thông tin</b>, wrong information).</li>
+</ul>
+
+<h3 id="s6c-admin">Knowledge base admin (<code>/kb-admin</code>)</h3>
+<div class="who"><b>Who can use it</b> · <code>kb.admin</code>; editing and approving FAQs also needs <code>kb.faq.edit</code> and the role of the approval step.</div>
+<p>One page, 11 tabs. The number on a tab is its work queue (FAQs awaiting approval, unanswered questions, new feedback, documents to check, held tables).</p>
+<ul class="steps">
+  <li><b>Văn bản</b> (documents) — add by file or by link (a link with no readable content is stored as a link only, with the reason); at least one scope and a category. <b>Gợi ý danh mục</b> is an AI suggestion applied only when you pick it. A document that points to an annex with no content is held with a reason. Scanned PDFs go through OCR and need <b>Duyệt bản OCR</b> before they count as evidence. Filter by status, category, scope, validity; open a document to see its parts, citable passages and FAQs, and toggle <b>Cho tải về</b> (allow download). <b>Ngừng hiệu lực</b> (end validity) and <b>Gỡ văn bản</b> (withdraw) list the live FAQs affected before you confirm. Nothing is hard-deleted; every write is audited.</li>
+  <li><b>FAQ</b> — search by text or id; row actions come from the server. <b>Hàng chờ phê duyệt</b> (approval queue) shows each step of the category's chain: per-question steps decide one FAQ; per-document steps release a document's FAQs together (<b>Duyệt cả văn bản</b>). Only FAQs past the last step answer questions. <b>Từ chối</b> (reject) needs a reason; <b>Yêu cầu chỉnh sửa</b> returns the FAQ to its author; editing opens a dialog; <b>Gợi ý cách hỏi</b> suggests paraphrases without saving.</li>
+  <li><b>Chuỗi duyệt</b> (approval chain) — steps per category: key, Vietnamese label, deciding role, level (per question / per document), order, and "different person" (approver ≠ author). Shared steps are read-only; a change that leaves a step with nobody able to act is flagged at once.</li>
+  <li><b>Four eyes:</b> the author or last content editor of an FAQ can never approve that FAQ at any step, whatever their role (platform admins included); the screen reports "self-approval is not allowed" and another holder of the step's role must act.</li>
+  <li><b>Đánh giá</b> (feedback) — rated turns, filtered by 👍/👎, reason and dates; open a row to read question, answer and sources.</li>
+  <li><b>Từ điển</b> (dictionary) — abbreviations and synonyms. Search by term or meaning; synonym groups show as one card. <b>Nhập từ điển từ tệp</b> (CSV/Excel import) always previews every line first, with a keep/overwrite choice for duplicates; bad lines are reported and skipped. <b>Gợi ý đồng nghĩa từ kho</b> only proposes; a person approves or rejects.</li>
+  <li><b>Danh mục</b> (categories) — with <b>Đầu mối liên hệ</b> (contact) and <b>Mã phòng ban</b> (department code, lowercase kebab-case). Shared categories are read-only; archive, never delete.</li>
+  <li><b>Bảng bị giữ</b> (held tables) — tables the ingest gate could not read with confidence, with the reason; not used for answers.</li>
+  <li><b>Câu chưa trả lời được</b> (unanswered) — PII-masked questions Tím could not answer; filter by date, reason, category; <b>Xuất Excel</b> / <b>Xuất CSV</b> export the filtered list; <b>Tạo câu hỏi đáp</b> opens a FAQ form pre-filled with the question.</li>
+  <li><b>Nguồn đồng bộ</b> (sync sources), <b>Nhật ký cổng</b> (publish gate log, now including document lifecycle rows) and <b>Phạm vi</b> (scopes) — unchanged.</li>
+</ul>
+
 <!-- ════════════════════ 7. QUẢN TRỊ ════════════════════ -->
 <h2 id="s7">Quản trị (Admin) <span class="pill admin">platform.admin</span></h2>
 <p>Toàn bộ trang dưới <code>/admin/*</code> chỉ truy cập được với vai trò <code>platform.admin</code> (gác bởi <em>AdminGuard</em> ở FE và <code>require_permission(...)</code> ở API). Mỗi trang sửa một phần của "single source of truth" trong Postgres; <strong>chỉnh sửa có hiệu lực ngay</strong> (cache được làm mới tức thì, không cần redeploy).</p>
@@ -419,6 +452,10 @@
 </table>
 <p><b>How to use:</b> pick the tenant → <b>Refresh catalog</b> → review each tool's label (a tool without MCP annotations defaults to <em>write</em> at L3 and is flagged "safe default" until an admin confirms it; a write tool can never go below L3) → optionally narrow the tools the tenant may use and save with a reason. <b>Disable server</b> is the kill-switch: every call to that server for that tenant is refused until it is re-enabled.</p>
 <p>A refresh never relabels a <em>write</em> tool as read-only just because the upstream now says so: it stays write (approval still required) and is listed in the refresh summary as label drift until an admin overrides the label with a reason. A server's endpoint can only be edited while AgentOS calls MCP through the gateway.</p>
+
+<h3 id="s7-kb-settings">Document store settings (<code>/admin/settings</code>)</h3>
+<p><b>What it does:</b> the <b>Kho văn bản</b> panel tunes ingest, OCR, rerank and answer settings; a save is live without a redeploy and audited. Permission <code>admin_flags.manage</code>. API <code>GET /admin/kb-settings</code>, <code>PUT /admin/kb-settings/{key}</code>.</p>
+<ul><li><b>Dùng model quyết định ở cổng bằng chứng</b> (<code>kb.answer.evidence_gate_decision</code>) — <b>off</b> by default (as in v2): the evidence gate uses the retrieval-score threshold. Turning it on only takes effect when the decision tier is enabled; it does not change other users of that tier.</li></ul>
 
 <h3 id="s7-agents">Agents (<code>/admin/...</code> — quản trị roster)</h3>
 <p><b>Làm gì:</b> quản trị roster agent ở cấp nền tảng (tạo/sửa agent, gán archetype, owner_role…). Permission <code>agents.admin</code>. API <code>GET/POST/PUT /admin/agents</code>.</p>

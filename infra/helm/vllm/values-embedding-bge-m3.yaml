@@ -1,0 +1,67 @@
+# Embedding release — BAAI/bge-m3 on H100 card #2 (phase 2: bake-off candidate, spec kb-v2-port
+# R-6 / R-7 / R-31, ADR-0082). Serves OpenAI-compatible POST /v1/embeddings for the new
+# openai_compat embedding backend (knowledge/embedding.py, T-8). Baseline
+# intfloat/multilingual-e5-base (768) stays in-process on CPU and is NOT deployed here.
+# After the bake-off B keeps ONE embedding release or none (OQ-2); uninstall the loser.
+# Dense vectors, 1024-d (from memory — unverified): a win needs the new-dimension
+# migration path (embedding_v2 vector(1024) + full re-embed, spec §Design 3B).
+# Install only after the guard and reranker are Ready (sequential boot):
+#   helm install agentos-vllm-embedding-bge-m3 infra/helm/vllm -n agentos-infra --wait \
+#     -f infra/helm/vllm/values-embedding-bge-m3.yaml --set persistence.storageClass=<gpu-sc>
+# Bulk re-embed (reembed.py / ingest backfill) runs off-peak: it shares card #2 compute
+# with the latency-critical guard.
+
+model:
+  id: "BAAI/bge-m3"
+  servedName: "BAAI/bge-m3"
+  trustRemoteCode: false
+
+serving:
+  quantization: ""
+  kvCacheDtype: "auto"
+  # KB chunks and queries are short; 2048 bounds activation memory. Estimate.
+  maxModelLen: 2048
+  # Batch cap — keeps ingest bursts from starving the guard (R-31 p95 gate ≤ 1.1×).
+  maxNumSeqs: 32
+  # 0.08 of card #2 ≈ 6.4 GB: ~1.1–1.2 GB bf16 weights + activations (estimate).
+  gpuMemoryUtilization: "0.08"
+  tensorParallelSize: 1
+  enablePrefixCaching: false
+  speculativeConfig: ""
+  reasoningParser: ""
+  # Pooling runner (Context7 /vllm-project/vllm 2026-10-21) + HF commit pin (HF API).
+  extraArgs:
+    - "--runner"
+    - "pooling"
+    - "--revision"
+    - "5617a9f61b028005a4858fdac845db406aefb181"
+
+hfToken:
+  enabled: false
+
+persistence:
+  size: 10Gi
+
+gpu:
+  count: 1     # card #2 shared via the device plugin (time-slicing/MPS) — see ADR-0082
+
+resources:
+  requests:
+    cpu: "1"
+    memory: 4Gi
+  limits:
+    cpu: "2"
+    memory: 8Gi
+
+shm:
+  enabled: false
+  size: 1Gi
+
+probes:
+  startup:
+    failureThreshold: 60
+    periodSeconds: 10
+
+# Pin to the card #2 node (same selector as values-guard.yaml):
+# nodeSelector: { nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3, agentos.fpt/gpu-card: "2" }
+# tolerations: [{ key: nvidia.com/gpu, operator: Exists, effect: NoSchedule }]

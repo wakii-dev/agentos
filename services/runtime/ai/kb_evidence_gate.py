@@ -9,7 +9,10 @@ Two implementations behind ONE interface, chosen by config — this is the
 number, never a model's free-text opinion:
 
 ``decision``
-    The decision tier (``LLM_DECISION_ENABLED=1``) answers a closed YES/NO
+    Used only when BOTH the global decision tier (``LLM_DECISION_ENABLED=1``) AND
+    the KB switch ``kb.answer.evidence_gate_decision`` (admin setting, env seed
+    ``AGENTOS_KB_EVIDENCE_GATE_DECISION``, default OFF = v2, TD-0716) are on.
+    The decision tier answers a closed YES/NO
     answerability question and :func:`p_sufficient` returns ``P(YES)`` read from
     logprobs (:mod:`llm_decision`). The turn refuses when it is below τ
     (``AGENTOS_KB_EVIDENCE_GATE_TAU``).
@@ -100,9 +103,19 @@ def threshold() -> float:
     return kb_evidence_gate_threshold()
 
 
+def kb_decision_enabled() -> bool:
+    """The KB switch (``kb.answer.evidence_gate_decision``): DB override → env seed
+    → default OFF. Independent of the global tier so turning the tier on for the
+    Intent Gateway does not silently move the KB gate off the v2 heuristic."""
+    from services.runtime.kb_settings_store import effective
+
+    return effective("kb.answer.evidence_gate_decision") is True
+
+
 def available() -> bool:
-    """Whether the decision-model implementation is deployed."""
-    return llm_decision.enabled()
+    """Whether the gate will use the decision path: the decision tier is deployed
+    AND the KB switch is on."""
+    return llm_decision.enabled() and kb_decision_enabled()
 
 
 def build_prompt(question: str, passages: Sequence[dict[str, Any]]) -> tuple[str, str]:
@@ -183,7 +196,10 @@ def decide(
     golden gate pin.
     """
     tau = threshold()
-    p = p_sufficient(question, passages, red=red, transport=transport)
+    # KB switch OFF (default = v2) ⇒ never consult the decision model, even when
+    # the global tier is on for another consumer (Intent Gateway).
+    p = (p_sufficient(question, passages, red=red, transport=transport)
+         if kb_decision_enabled() else None)
     if p is None:
         return GateDecision(weak=heuristic_weak, p=None, path=PATH_DEGRADE,
                             threshold=tau)
@@ -192,6 +208,6 @@ def decide(
 
 __all__ = [
     "FEATURE", "MAX_PASSAGES", "PATH_DECISION", "PATH_DEGRADE", "SYSTEM_PROMPT",
-    "GateDecision", "available", "build_prompt", "decide", "p_sufficient",
-    "threshold",
+    "GateDecision", "available", "build_prompt", "decide", "kb_decision_enabled",
+    "p_sufficient", "threshold",
 ]

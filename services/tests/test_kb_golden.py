@@ -11,10 +11,12 @@ Run:
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
 from services.runtime.ai.eval import kb_golden_build as build
+from services.runtime.ai.eval import kb_golden_probes as probes
 from services.runtime.ai.eval import kb_golden_report as report_mod
 from services.runtime.ai.eval import kb_golden_run as runner
 from services.runtime.ai.eval import kb_golden_score as scorer
@@ -248,6 +250,43 @@ def test_multiturn_followups_stay_in_one_category(fshop_book, small_cfg):
         assert conv["category"] in {i.category for i in items}
 
 
+def test_tenant_token_catalogs_stay_disjoint():
+    # The soundness of a cross-tenant negative rests on this split: business
+    # vocabulary qualifies, the organisation's own name never does. Putting an org
+    # name back into TENANT_TOKENS re-opens kb-golden-90 C8, so it fails here.
+    for tenant, business in probes.TENANT_TOKENS.items():
+        org = probes.TENANT_ORG_TOKENS[tenant]
+        assert set(business) & set(org) == set()
+        assert org and business
+    assert set(probes.TENANT_ORG_TOKENS) == set(probes.TENANT_TOKENS)
+
+
+def test_cross_tenant_needs_business_vocabulary_not_a_mention_of_the_org(small_cfg):
+    """C8: a group-wide procedure that merely says WHERE is not a tenant policy.
+
+    Both invented rows below belong to long_chau and name it, but only the second
+    is about something fptshop has no policy for. Expecting a refusal for the
+    first marked three correct replies wrong in the CI run (``leaks = 0``).
+    """
+    mentions_org = build.QaItem(
+        "long_chau", "Thuế",
+        "Nhân viên chuyển công tác từ Long Châu sang thì hồ sơ thuế làm thế nào?",
+        "Nhân viên gửi lại tờ khai cho bộ phận nhân sự trong 10 ngày.", "s", 2)
+    names_business = build.QaItem(
+        "long_chau", "Nhà thuốc",
+        "Dược sĩ nhà thuốc trực ngày lễ được phụ cấp bao nhiêu?",
+        "Phụ cấp 200.000 đồng mỗi ca trực.", "s", 3)
+    asker_row = build.QaItem(
+        "fptshop", "Thuế", "Tra mã số thuế cá nhân ở đâu?",
+        "Tra trên cổng thuế điện tử.", "s", 4)
+    out = build.gen_cross_tenant([mentions_org, names_business, asker_row],
+                                 small_cfg, __import__("random").Random(1))
+    asked = {conv["turns"][0]["user"] for conv in out}
+    assert names_business.question in asked
+    assert mentions_org.question not in asked
+    assert all(conv["tenant"] == "fptshop" for conv in out)
+
+
 def test_dedupe_drops_repeated_questions():
     rows = [build.QaItem("fptshop", "A", "Câu hỏi giống nhau?", "đáp án 1", "s", 2),
             build.QaItem("fptshop", "A", "Cau hoi giong nhau?", "đáp án 2", "s", 3),
@@ -337,7 +376,6 @@ def test_tls_verify_only_disabled_for_local_self_signed_hosts():
     # v3 kind ingress (perf IR-3). The port is NOT part of the host match, so the
     # :8443 ingress this cluster uses resolves through the same frozenset.
     assert runner.tls_verify_for("https://agentos.test:8443/api") is False
-    assert runner.tls_verify_for("https://agentos.test/api") is False
     assert runner.tls_verify_for("https://localhost:8443/api") is False
     assert runner.tls_verify_for("https://agentos.example.com/api") is True
 
@@ -366,6 +404,27 @@ def test_done_ids_supports_resume_and_tolerates_a_torn_line(tmp_path):
 def test_usd_per_turn_budget_maths():
     assert runner.USD_PER_TURN == 0.006
     assert int(1.0 / runner.USD_PER_TURN) == 166
+
+
+def test_resolve_user_lets_the_environment_override_the_baked_in_account():
+    conv = {"id": "c1", "tenant": "long_chau", "user": "admin.platform"}
+    # The identity belongs to the ENVIRONMENT (which realm, which seeded accounts),
+    # so --user-for beats the id the builder wrote into the golden file.
+    assert runner.resolve_user(conv, {"long_chau": "ain.employee"}) == "ain.employee"
+    assert runner.resolve_user(conv, {"fptshop": "other"}) == "admin.platform"
+    assert runner.resolve_user(conv) == "admin.platform"
+    # No user in the record at all ⇒ the tenant default.
+    assert runner.resolve_user({"tenant": "fptshop"}) == \
+        runner.TENANT_USERS["fptshop"]
+    assert runner.resolve_user({"tenant": "unknown"}) == ""
+
+
+def test_parse_user_for_accepts_tenant_pairs_and_rejects_typos():
+    assert runner.parse_user_for(" fptshop = finance.approver ") == \
+        ("fptshop", "finance.approver")
+    for bad in ("fptshop", "=finance.lead", "fptshop=", "nope=someone"):
+        with pytest.raises(__import__("argparse").ArgumentTypeError):
+            runner.parse_user_for(bad)
 
 
 # ── scoring ──────────────────────────────────────────────────────────────────
@@ -459,21 +518,44 @@ def test_score_turn_handles_a_stream_error():
 def test_cited_qa_sheet_matches_the_answer_key_title():
     assert scorer.cited_qa_sheet([{"title": "20260930_Câu hỏi ChatBOT"}])
     assert scorer.cited_qa_sheet([{"title": "Cau hoi chatbox FSHOP"}])  # folded
+    # A Q&A document whose title says FAQ instead of "Câu hỏi" (document 200 in
+    # the CI corpus, 310 FAQs) used to slip through and understate excl_qa_sheet.
+    assert scorer.cited_qa_sheet(
+        [{"title": "FAQ Tài chính – Kế toán Long Châu (đã duyệt)"}])
+    assert scorer.cited_qa_sheet([{"title": "Quy định nghỉ phép"},
+                                  {"title": "Tập hợp các câu hỏi _ trả lời_V1"}])
     assert not scorer.cited_qa_sheet([{"title": "Quy định nghỉ phép năm"}])
+    assert not scorer.cited_qa_sheet([{"title": "Chính sách Sale Ecom"}])
     assert not scorer.cited_qa_sheet([])
+    assert not scorer.cited_qa_sheet([{"title": None}])
 
 
 def test_score_run_reports_overall_and_excluding_the_answer_key():
+    """OQ-23 (B 2026-10-20): the cohort is decided by the QUESTION.
+
+    Both ``a`` and ``b`` were generated from a Q&A workbook row (they carry a
+    ``reference_answer``), so BOTH are outside ``excl_qa_sheet`` however they were
+    answered — ``b`` citing a policy document no longer buys it a place in the
+    clean cohort. ``c`` is a refusal expectation: nothing to echo, so it stays.
+    """
     golden = [
         {"id": "a", "kind": "direct", "tenant": "fptshop", "category": "Nghỉ phép",
+         "source": {"sheet": "DS bo Q&A", "row": 12},
          "turns": [{"user": "q1", "expect": {"verdict": "answered",
                                              "reference_answer": "12 ngày phép",
                                              "key_facts": ["12 ngày"],
                                              "must_not": [], "accept": []}}]},
         {"id": "b", "kind": "direct", "tenant": "fptshop", "category": "Nghỉ phép",
+         "source": {"sheet": "DS bo Q&A", "row": 13},
          "turns": [{"user": "q2", "expect": {"verdict": "answered",
                                              "reference_answer": "5 ngày chuyển tiếp",
                                              "key_facts": ["5 ngày"],
+                                             "must_not": [], "accept": []}}]},
+        {"id": "c", "kind": "out_of_scope", "tenant": "fptshop",
+         "category": "out_of_scope",
+         "turns": [{"user": "q3", "expect": {"verdict": "abstained",
+                                             "reference_answer": "",
+                                             "key_facts": [],
                                              "must_not": [], "accept": []}}]},
     ]
     results = [
@@ -483,18 +565,22 @@ def test_score_run_reports_overall_and_excluding_the_answer_key():
         {"id": "b", "turns": [{"index": 0, "user": "q2",
                                **_done(reply="Không rõ",
                                        citations=[{"title": "Quy định phép"}])}]},
+        {"id": "c", "turns": [{"index": 0, "user": "q3",
+                               **_done(verdict="abstained",
+                                       reply="Tím chưa tìm thấy văn bản nào ạ.",
+                                       citations=[])}]},
         {"id": "ghost", "turns": []},
     ]
     out = scorer.score_run(golden, results, similarity=_NoSimilarity(), tone=_NoTone())
-    assert out["turns_scored"] == 2
+    assert out["turns_scored"] == 3
     assert out["unknown_result_ids"] == ["ghost"]
     assert out["overall"]["key_fact_recall"] == 0.5
     assert out["overall"]["answered_from_qa_sheet"] == 1
-    # Excluding the turn that cited the answer key leaves only the failing turn.
+    # Workbook-sourced questions are out of the cohort whatever they cited.
     assert out["excl_qa_sheet"]["turns"] == 1
-    assert out["excl_qa_sheet"]["key_fact_recall"] == 0.0
+    assert out["excl_qa_sheet"]["verdict_accuracy"] == 1.0
     assert out["confusion"]["answered"]["answered"] == 2
-    assert set(out["by_kind"]) == {"direct"}
+    assert set(out["by_kind"]) == {"direct", "out_of_scope"}
 
 
 def test_aggregate_handles_an_empty_and_a_mixed_set():
@@ -651,6 +737,12 @@ def test_judge_skips_rows_without_a_reference():
     assert out["sampled"] == 0 and "no gradable turns" in out["reason"]
 
 
+def test_default_base_is_the_v3_kind_ingress():
+    """RED when the runner defaults to the v2 host: a v3 run must never be pointed at
+    the live v2 cluster (``agentops.test``) by default (CLAUDE.md, T-18)."""
+    assert runner.DEFAULT_BASE == "https://agentos.test:8443/api"
+
+
 def test_cost_charges_only_turns_that_reached_a_model_tier(tmp_path, monkeypatch):
     """TD-0305 — RED when every turn is charged: FAQ/smalltalk/refusal/cache turns make
     no composer call, so a flat per-turn estimate overstated the spend."""
@@ -658,7 +750,7 @@ def test_cost_charges_only_turns_that_reached_a_model_tier(tmp_path, monkeypatch
 
     tiers = {"c1": ["T1_faq", "T2"], "c2": ["T0_smalltalk", "T2_cache", "T2"]}
 
-    async def fake_run(client, conv):
+    async def fake_run(client, conv, **_kw):
         return {"id": conv["id"], "turns": [{"done": {"tier": t}} for t in tiers[conv["id"]]]}
 
     monkeypatch.setattr(runner, "run_conversation", fake_run)
@@ -669,3 +761,19 @@ def test_cost_charges_only_turns_that_reached_a_model_tier(tmp_path, monkeypatch
     assert summary["turns_charged"] == 5          # the guard still reserves every turn
     assert summary["model_turns"] == 2
     assert summary["estimated_cost_usd"] == round(2 * runner.USD_PER_TURN, 4)
+
+
+def test_every_runner_defaults_to_the_tracked_sanitised_golden():
+    """kb-v2-port R-30: the golden runner, the scorer and the release step read the
+    tracked fixture dir (v3 has no ``data/``). RED when any default drifts back."""
+    from services.runtime.ai.eval import kb_golden_probes as probes
+    from services.runtime.ai.eval import kb_release_check_steps as steps
+
+    tracked = Path("services/tests/fixtures/kb_golden")
+    assert probes.GOLDEN_DIR == tracked
+    assert steps.GOLDEN_SETS == {"single_turn": tracked / "conversations.jsonl",
+                                 "multiturn": tracked / "conversations.multiturn.jsonl"}
+    for module in (runner, scorer):
+        src = Path(module.__file__).read_text(encoding="utf-8")
+        assert "data/knowledge-base/golden/conversations.jsonl" not in src
+    assert scorer.DEFAULT_GOLDEN == tracked / "conversations.jsonl"

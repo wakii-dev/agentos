@@ -46,6 +46,7 @@ from prometheus_client import Counter
 
 from services.runtime import cache as _cache
 from services.runtime import redis_keys as rk
+from services.runtime.knowledge.kb_acl_predicates import chunk_servable
 
 logger = logging.getLogger("agentos.runtime.ai.answer_cache")
 
@@ -250,7 +251,7 @@ def fetch_chunk_versions(conn: Any, tenant_id: str,
             "FROM kb_chunk c JOIN kb_document d ON d.id = c.document_id "
             "JOIN kb_collection col ON col.id = d.collection_id "
             "WHERE c.id = ANY(%(ids)s::bigint[]) AND col.tenant_id = %(t)s "
-            "  AND d.status = 'ready'",
+            "  AND d.status = 'ready' AND " + chunk_servable("c"),
             {"ids": ids, "t": tenant_id},
         )
         return [CitedChunk(int(r["chunk_id"]), int(r["document_id"]),
@@ -271,7 +272,9 @@ def _versions_current(conn: Any, tenant_id: str,
             "       md5(coalesce(c.text, '')) AS chunk_hash, d.status AS status "
             "FROM kb_chunk c JOIN kb_document d ON d.id = c.document_id "
             "JOIN kb_collection col ON col.id = d.collection_id "
-            "WHERE c.id = ANY(%(ids)s::bigint[]) AND col.tenant_id = %(t)s",
+            "WHERE c.id = ANY(%(ids)s::bigint[]) AND col.tenant_id = %(t)s "
+            # an ETL-retired chunk counts as gone ⇒ the entry is stale (AD-S4-3)
+            "  AND " + chunk_servable("c"),
             {"ids": ids, "t": tenant_id},
         )
         cur_map = {int(r["chunk_id"]): (int(r["doc_version"]),

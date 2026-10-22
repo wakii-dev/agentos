@@ -127,6 +127,14 @@ python-docx>=1.2,<2
 python-pptx>=1.0.2,<2
 reportlab>=5.0,<6
 pypdf>=6.4.1,<7
+# kb-v2-port T-3 (v2 kb-ocr-scanned-pdf R-3): render a SCANNED pdf page → JPEG so the
+# vision tier can read it (pypdf extracts text only). Pure wheel, no apt package.
+# `pip index versions pymupdf` 2026-10-21 → 2.0 latest, but 2.0 adds HARD deps on
+# onnxruntime (~80 MB), pymupdf-layout, pymupdf4llm, networkx, tabulate (verified by
+# install) for an API we do not use; render API unchanged (Context7 /pymupdf/pymupdf).
+# Kept on the v2-tested 1.28.2 line (smoke-tested: open(stream=…) → get_pixmap(dpi=…)
+# → tobytes("jpeg", jpg_quality=…)); the 2.0 move is a ledger item, not a silent bump.
+pymupdf>=1.28.2,<2
 trafilatura>=2.2,<3
 # Agent-fidelity (agent-fidelity-capture-execute-verify spec, R-04):
 # hardened sandboxed expression engine for operation/guard/derive expressions.

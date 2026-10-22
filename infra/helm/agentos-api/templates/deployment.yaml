@@ -215,6 +215,16 @@ spec:
                   name: agentos-edge-gateway-secret
                   key: AGENTOS_EDGE_INTERNAL_TOKEN
                   optional: true
+            # TD-0801: the BFF's /internal/bff/login/* door (verify_bff_token). Read from
+            # the Secret the agentos-bff chart renders (it generates + keeps the key), so
+            # the two sides cannot drift. optional: without the BFF the API still starts
+            # and the door fails CLOSED (401) ⇒ the BFF refuses password logins (503).
+            - name: AGENTOS_BFF_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: agentos-bff-secret
+                  key: AGENTOS_BFF_INTERNAL_TOKEN
+                  optional: true
             {{- if .Values.externalSecrets.useExternalSecrets }}
             # MinIO credentials sourced from ExternalSecret (Vault kv/agentos/api/minio).
             # These override any AGENTOS_S3_* values from envFrom secretRef.

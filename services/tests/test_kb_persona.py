@@ -20,6 +20,7 @@ import re
 import pytest
 
 from services.runtime.ai import kb_answer_prompt as copy
+from services.runtime.ai import kb_display
 from services.runtime.ai import kb_persona as persona
 from services.runtime.ai import kb_tone
 
@@ -109,7 +110,14 @@ def test_prompt_module_reexports_the_persona_string_itself(name: str) -> None:
 def test_prompt_module_reexports_contact_and_faq_wrapper() -> None:
     assert copy.CONTACT_PREFIX is persona.CONTACT_PREFIX
     assert copy.UNDERSTOOD_AS_PREFIX is persona.UNDERSTOOD_AS_PREFIX
-    assert copy.faq_reply is persona.faq_reply
+    # TD-0522 (closed by T-13): ``kb_answer_prompt`` must NOT re-export the FAQ
+    # wrapper. The alias let a call site write ``copy.faq_reply(...)`` and wrap the
+    # persona around an answer while bypassing the ONE display door — no
+    # ``frame_strip``, so the thread got a second opener. The voice has one owner
+    # (``kb_persona``) and one door (``kb_display.display_reply``).
+    assert not hasattr(copy, "faq_reply")
+    assert "faq_reply" not in copy.__all__
+    assert callable(persona.faq_reply) and callable(kb_display.display_reply)
 
 
 def test_the_copy_split_kept_every_public_name() -> None:

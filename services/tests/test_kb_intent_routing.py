@@ -418,6 +418,9 @@ def test_every_intent_is_scored_whatever_the_class_balance(pg_conn):
         cur.execute(router._INTENT_SQL, {
             "tenant": tenant,
             "qvec": router._vector_literal(_unit_vector(dim, 0)),
+            # R-15: the probe is driven by the closed LABEL SET, one lateral ANN
+            # query per label, so no label can be crowded out by a bigger one.
+            "intents": list(router.INTENTS),
         })
         rows = [dict(r) for r in cur.fetchall()]
 
@@ -441,6 +444,33 @@ def test_a_missing_policy_score_would_make_the_margin_fail_unsafe():
     # With the real policy neighbour present, the same turn goes to retrieval.
     with_policy = {"out_of_scope": 0.90, "policy_question": 0.89}
     assert router.decide_intent(with_policy).intent == router.INTENT_POLICY
+
+
+# ── R-15: the folded lane, pure half (the pg half is test_kb_intent_folded_schema) ──
+
+
+def test_the_folded_lane_restores_the_t0_tier_for_a_retrievable_label():
+    """TD-0468's real cost: an unaccented question was scored across surfaces, so no
+    label reached ``TAU_INTENT`` and the turn left T0 by DEFAULT. On the folded lane
+    the score is a real one and ``policy_question`` is a ``knn`` decision."""
+    unaccented = "muc ho tro xang xe luan chuyen la bao nhieu"
+    cross_surface = {"policy_question": 0.74, "smalltalk": 0.71}   # noise
+    assert router.decide_intent(cross_surface, question=unaccented).path == "default"
+    same_surface = {"policy_question": 0.93, "smalltalk": 0.70}
+    decision = router.decide_intent(same_surface, question=unaccented, folded=True)
+    assert decision.intent == router.INTENT_POLICY and decision.path == "knn"
+
+
+def test_the_folded_lane_still_withholds_every_short_circuit_tier():
+    """Kept deliberately (spec T-6): folding makes the ranking meaningful, not
+    CALIBRATED, and these tiers have no verifier behind them. The same numbers on an
+    ACCENTED question do short-circuit — the withhold is about the SURFACE, not about
+    distrusting the folded lane wholesale."""
+    scores = {"smalltalk": 0.95, "policy_question": 0.80}
+    withheld = router.decide_intent(scores, question="toi met qua em oi", folded=True)
+    assert withheld.intent == router.INTENT_POLICY and withheld.path == "unaccented"
+    assert router.decide_intent(scores, question="tôi mệt quá em ơi").intent == \
+        router.INTENT_SMALLTALK
 
 
 # ── case 5: a self-contained question must carry NO topic over ──────────────
@@ -582,11 +612,24 @@ def _faq_row(faq, *, answer=""):
 
 class _FaqConn:
     """Stands in for the pooled connection: returns the rows the real ``_FAQ_SQL``
-    returned in the pod, keyed by the question vector the caller passes."""
+    returned in the pod, keyed by the question vector the caller passes.
+
+    Since ADR-0067 a read ALSO resolves the reader's visible tenant set
+    (``tenant_scope.visible_tenants``), so the double answers that connection's two
+    other statements too — the ``pg_attribute`` catalog probe ("has this cluster the
+    ``parent_slug`` column?") and the ancestor walk. These cases are single-tenant,
+    so the walk returns no ancestors, i.e. ``visible == [tenant]`` — exactly the
+    pre-ADR-0067 tenant set, which is why the measured rows below still apply.
+    ``tenant_lookups`` records the resolution so a test can assert the router really
+    asked instead of hardcoding a tenant.
+    """
 
     def __init__(self, rows_by_question):
         self.rows_by_question = rows_by_question
         self.asked: list[str] = []
+        self.tenant_lookups: list[str] = []
+        self._rows: list = []
+        self._one = None
 
     def cursor(self):
         return self
@@ -598,12 +641,23 @@ class _FaqConn:
         return False
 
     def execute(self, _sql, params):
+        if "column" in params:                      # catalog probe: column present?
+            self._rows, self._one = [], {"present": 1}
+            return
+        if "max_depth" in params:                   # ancestor walk: none in these cases
+            self.tenant_lookups.append(str(params.get("tenant") or ""))
+            self._rows, self._one = [], None
+            return
         question = params["qvec"]          # the fake embedder returns the text
         self.asked.append(question)
         self._rows = self.rows_by_question.get(question, [])
+        self._one = self._rows[0] if self._rows else None
 
     def fetchall(self):
         return self._rows
+
+    def fetchone(self):
+        return self._one
 
 
 @pytest.fixture()
@@ -689,6 +743,22 @@ def test_a_turn_without_a_rewrite_runs_exactly_one_query(monkeypatch, text_as_ve
     assert hit is not None and hit.id == 11
     assert conn.asked == ["VECTOR"], "a non-follow-up must cost ONE FAQ query"
     assert embedded == [], "the caller's vector must be reused"
+
+
+def test_the_faq_leg_resolves_the_visible_tenant_set(text_as_vector):
+    """ADR-0067 boundary: the serving predicate is bound from
+    ``tenant_scope.visible_tenants(conn, tenant)``, not from a hardcoded slug — so
+    a holding-company FAQ can reach a subsidiary. RED if ``find_faq`` goes back to
+    binding a single tenant (nothing asks the connection about ancestry).
+
+    The cross-tenant OUTCOMES are proven on real PG in
+    ``test_kb_faq_evidence.py``; this only pins that the resolution happens.
+    """
+    question = "Nhân viên gửi đơn xin nghỉ phép cho ai?"
+    conn = _FaqConn({question: [_faq_row((11, question, 0.97))]})
+    assert router.find_faq(conn, TENANT, question, groups=[], roles=[],
+                           question_text=question) is not None
+    assert conn.tenant_lookups == [TENANT]
 
 
 def test_every_formulation_faces_the_same_unchanged_gate(text_as_vector):

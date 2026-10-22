@@ -23,7 +23,7 @@ vi.mock("@/lib/kbApi", async (importOriginal) => {
 });
 
 const RUN: KbSyncRun = {
-  id: 11, source_id: 3, tenant_id: "fptshop", status: "partial", trigger: "manual",
+  id: 11, source_id: 3, shared: false, status: "partial", trigger: "manual",
   workflow_id: "kb-sync-3-11", since_cursor: null, next_cursor: null,
   counts: { new: 2, updated: 1, unchanged: 7, archived: 1, failed: 1, pending_remaining: 4 },
   errors: [{ external_id: "QMS-9", reason: "http", message: "Nguồn trả 500." }],
@@ -32,7 +32,7 @@ const RUN: KbSyncRun = {
 };
 
 const SOURCE: KbSource = {
-  id: 3, tenant_id: "fptshop", name: "QMS", kind: "connector",
+  id: 3, shared: false, name: "QMS", kind: "connector",
   config: { base_url: "https://qms.example.com/api" },
   credential_ref: "api_cred:fptshop:kb_source.3:token", schedule: "0 2 * * *",
   status: "active", collection_name: "policy", created_by: "finance.lead",
@@ -58,7 +58,7 @@ describe("Tab Nguồn đồng bộ", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(kbApi.listScopes).mockResolvedValue([
-      { id: 2, tenant_id: "fptshop", business_unit: null, label: "FPTShop", aliases: [], source_department_codes: [], status: "active" },
+      { id: 2, shared: false, business_unit: null, label: "FPTShop", aliases: [], source_department_codes: [], status: "active" },
     ] as never);
     vi.mocked(kbSourceApi.listSources).mockResolvedValue(listResponse());
     vi.mocked(kbSourceApi.listRuns).mockResolvedValue([RUN]);
@@ -144,7 +144,7 @@ describe("Thêm nguồn — cấu hình JSON", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(kbApi.listScopes).mockResolvedValue([
-      { id: 2, tenant_id: "fptshop", business_unit: null, label: "FPTShop", aliases: [], source_department_codes: [], status: "active" },
+      { id: 2, shared: false, business_unit: null, label: "FPTShop", aliases: [], source_department_codes: [], status: "active" },
     ] as never);
     vi.mocked(kbSourceApi.listSources).mockResolvedValue(listResponse({ sources: [] }));
   });
@@ -165,7 +165,7 @@ describe("Thêm nguồn — cấu hình JSON", () => {
     const editor = await screen.findByLabelText("Cấu hình connector (JSON)");
     fireEvent.change(editor, { target: { value: '{"base_url":"https://mine.example.com"}' } });
 
-    resolveScopes([{ id: 2, tenant_id: "fptshop", business_unit: null, label: "FPTShop", aliases: [], source_department_codes: [], status: "active" }]);
+    resolveScopes([{ id: 2, shared: false, business_unit: null, label: "FPTShop", aliases: [], source_department_codes: [], status: "active" }]);
 
     await waitFor(() => expect(kbApi.listScopes).toHaveBeenCalled());
     expect((editor as HTMLTextAreaElement).value).toContain("mine.example.com");

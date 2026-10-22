@@ -95,6 +95,10 @@ _ENV_ALLOWLIST_SUBSTRINGS = (
     "/services/sdk/",
     "/services/runtime/perf/benchmark_harness.py",
     "/services/runtime/ai/eval/kb_release_check.py",
+    # kb-v2-port T-18 (v2 a51e47ba delta): the golden runner is the SAME class and the
+    # same ONE rule (R-11) — KB_CHECK_PASSWORD read once in main() and injected into the
+    # pure ``kb_eval_auth.resolve_password(..., env)``; otherwise the password goes on argv.
+    "/services/runtime/ai/eval/kb_golden_run.py",
     # ETL v2→v3 (T-33): this file IS the ETL's config home and owns every read of
     # the SOURCE side — the v2 database DSN and the v2 object-store credentials.
     # Those belong to a one-off migration job, not to the serving platform, so

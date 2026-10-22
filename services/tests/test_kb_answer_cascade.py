@@ -380,8 +380,8 @@ def test_valid_answer_is_accepted_markers_stripped(pg_conn, monkeypatch):
     data = _done(events)
     assert data["tier"] == kb_answer.TIER_COMPOSER
     assert data["verdict"] == kb_answer.VERDICT_ANSWERED
-    # Body verbatim; Tím's opener/closer are added by code around it (R-6/R-32).
-    assert "Bạn được nghỉ 12 ngày phép mỗi năm." in data["reply"]
+    # R-9: facts verbatim, reader-ADDRESS normalised to Tím's (kb_address) first.
+    assert "Anh chị được nghỉ 12 ngày phép mỗi năm." in data["reply"]
     assert data["reply"] == kb_persona.wrap_reply(
         "Bạn được nghỉ 12 ngày phép mỗi năm.", turn_id=data["turn_id"],
         question="nghỉ phép hằng năm bao nhiêu ngày")
@@ -755,3 +755,46 @@ def test_no_lexical_support_refuses_before_scope_and_llm(pg_conn, monkeypatch):
     assert data["verdict"] == kb_answer.VERDICT_ABSTAINED
     assert data["tier"] == kb_answer.TIER_GATE
     assert data["scope_options"] == []
+
+
+def test_never_asks_back_without_options(pg_conn, monkeypatch):
+    """R-7 (N9 / E-14): 9 of 23 real ``clarify_asked`` turns offered NOTHING. One
+    option plus the escape way out is the same dead end — so do not ask at all."""
+    from services.runtime.ai import kb_clarify
+
+    _scope_id, _doc, fact_chunk = _t2_fixture(pg_conn)
+    cid = _conversation(pg_conn)
+    ScriptedLLM(
+        [f"Bạn được nghỉ 12 ngày phép mỗi năm [c:{fact_chunk}]."]).install(monkeypatch)
+    monkeypatch.setattr(kb_clarify, "detect", lambda hits, question: (
+        kb_clarify.ClarifyOption(1, "chỉ một lựa chọn", ""), kb_clarify.escape_option()))
+
+    assert not kb_clarify.may_ask(()) and not kb_clarify.may_ask(
+        (kb_clarify.escape_option(),))
+    data = _done(_turn(pg_conn, "nghỉ phép hằng năm bao nhiêu ngày", conversation_id=cid))
+    assert data["verdict"] != kb_answer.VERDICT_NEEDS_CLARIFY
+    assert data["clarify_options"] == []
+
+
+def test_same_question_same_outcome(pg_conn, monkeypatch):
+    """R-9 (N7 / E-16): 13 groups / 24 turns gave a DIFFERENT outcome per ask — the
+    thread grows, so a fresh rewrite retrieves a different pool. Replay the first."""
+    _scope_id, _doc, fact_chunk = _t2_fixture(pg_conn)
+    cid = _conversation(pg_conn)
+    ScriptedLLM([f"Nghỉ 12 ngày phép mỗi năm [c:{fact_chunk}]."] * 4).install(monkeypatch)
+    asked: list[str] = []
+
+    def drifting(turn, **kwargs):  # a rewrite that answers differently every call
+        asked.append(turn.clean_question)
+        wanted = ["nghỉ phép hằng năm bao nhiêu ngày", "mua sắm tài sản cố định"][
+            min(len(asked) - 1, 1)]
+        turn.standalone_question = turn.search_question = wanted
+        return kb_rewrite.Rewrite(question=wanted, standalone_question=wanted,
+                                  outcome=kb_rewrite.OUTCOME_APPLIED)
+
+    monkeypatch.setattr(kb_answer_stages, "rewrite_phase", drifting)
+    seen = [_done(_turn(pg_conn, "vậy còn nghỉ phép", conversation_id=cid)) for _ in "123"]
+
+    assert len({d["verdict"] for d in seen}) == 1
+    assert len({tuple(sorted(c["chunk_id"] for c in d["citations"])) for d in seen}) == 1
+    assert asked == ["vậy còn nghỉ phép"]  # turns 2-3 replayed the pin

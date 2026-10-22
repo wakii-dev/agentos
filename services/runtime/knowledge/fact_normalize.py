@@ -216,7 +216,7 @@ def _detect_real_conflicts(conn: Any, tenant_id: str) -> int:
         cur.execute(
             "SELECT f.id, f.attribute, f.value, s.document_id, "
             "  (SELECT array_agg(ap.scope_id) FROM kb_applicability ap "
-            "     WHERE ap.subject_kind = 'fact' AND ap.subject_id = f.id) AS scope_ids "
+            "     WHERE ap.status = 'active' AND ap.subject_kind = 'fact' AND ap.subject_id = f.id) AS scope_ids "
             "FROM kb_fact f JOIN kb_section s ON s.id = f.section_id "
             "WHERE f.tenant_id = %s AND f.status = 'published'",
             (tenant_id,))

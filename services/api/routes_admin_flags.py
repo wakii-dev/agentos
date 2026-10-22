@@ -40,6 +40,11 @@ from .routes_admin_notify_policy import router as _notify_policy_router  # noqa:
 
 router.include_router(_notify_policy_router)
 
+# KB settings ("Kho văn bản" panel, spec kb-v2-port T-16) — same family + permission.
+from .routes_admin_kb_settings import router as _kb_settings_router  # noqa: E402
+
+router.include_router(_kb_settings_router)
+
 # config-sot P4 (§3D): the admin gate moved into the DB-overridable RBAC matrix as
 # the admin-class permission ``admin_flags.manage`` (default = platform.admin, with
 # platform.admin as an un-removable floor — an admin can never orphan admin access).

@@ -56,6 +56,13 @@ _AUTHORING_GROUP = (
     "builder.finance", "builder.tax", "finance.tax_lead",
     "finance.operator", "platform.admin",
 )
+# KB content roles (v2 port, spec kb-v2-port R-12 / AD-S0-1): HR owns the KB, so the
+# three HR role identities (already in ``auth.VALID_ROLES``) hold ``kb.admin`` and
+# ``kb.faq.edit`` by CODE default, not only through the ``kb_quality_wave2`` converge
+# row. Who may decide at a given approval stage is the stage's ``role`` column (data,
+# ``knowledge.faq_approval``); this key only opens the FAQ surface.
+_KB_HR_GROUP = ("hr.operator", "hr.lead", "hr.approver")
+_KB_AUTHORING_GROUP = _AUTHORING_GROUP + _KB_HR_GROUP
 # Reviewer group (approver + admin) — worker-type review / domain-pack review.
 _REVIEWER_GROUP = ("finance.approver", "platform.admin")
 # Inbox write (tax lead + operator + approver + admin — NOT auditor).
@@ -257,12 +264,12 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # scopes, unanswered backlog). Deliberately NOT admin_floor: KB curation is a
     # business-owner job, so a tenant may hand it to builders/tax-lead without
     # granting platform admin.
-    Permission("kb.admin", _AUTHORING_GROUP, "Quản trị kho văn bản KB (tài liệu, phạm vi, backlog)"),
+    Permission("kb.admin", _KB_AUTHORING_GROUP, "Quản trị kho văn bản KB (tài liệu, phạm vi, backlog)"),
     # kb.faq.edit = sửa/thêm/gỡ FAQ đã sinh tự động (R-28, ADR-0055 §6b). Mặc định
     # BẰNG kb.admin (cùng _AUTHORING_GROUP) theo B 2026-10-08, nhưng là key RIÊNG để
     # một tenant mở thêm cho đầu mối phòng ban qua ma trận RBAC mà KHÔNG phải trao
     # luôn quyền nạp/gỡ văn bản. Cũng không admin_floor: đây là việc nghiệp vụ.
-    Permission("kb.faq.edit", _AUTHORING_GROUP, "Sửa/thêm/gỡ FAQ của kho văn bản KB"),
+    Permission("kb.faq.edit", _KB_AUTHORING_GROUP, "Sửa/thêm/gỡ FAQ của kho văn bản KB"),
     # ── Content-safety guard (spec llm-guardrails T-9, R-2/R-10) ──────────────
     # guard.admin = platform.admin only (admin-floor): the content-safety POLICY
     # (which topics are blocked) + the decision audit are platform governance, in

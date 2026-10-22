@@ -60,9 +60,10 @@ class TestPublicList:
         resp = client.get("/tenants", headers=_hdr(_NON_ADMIN))
         row = resp.json()["tenants"][0]
         # config-sot P3 / B5 added the per-tenant reporting ``timezone`` (additive).
+        # kb-v2-port R-19 added the read-side ``parent_slug`` (additive, null = none).
         assert set(row.keys()) == {
             "slug", "display_name", "sub_label", "logo", "brand_color",
-            "timezone", "status"}
+            "timezone", "status", "parent_slug"}
 
     def test_get_tenants_hides_inactive(self, client):
         client.put("/admin/tenants/fptshop", json={"status": "inactive"},

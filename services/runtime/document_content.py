@@ -14,6 +14,20 @@ from services.runtime.metrics.document_metrics import DOCUMENT_BYTES, DOCUMENT_F
 DOCUMENT_KIND = "document"
 
 
+class DocumentHasNoText(OperationError):
+    """The document parsed fine but carries NO extractable text.
+
+    A distinct TYPE (the message is unchanged) because one caller must tell this
+    apart from "the file is broken": a PDF with an empty text layer is a scan, and
+    KB ingest sends it to OCR instead of refusing it as ``parse_failed`` — which is
+    what held back exactly the documents OCR exists for (spec
+    ``kb-harness-hardening`` R-3, TD-0450). It stays an :class:`OperationError`, so
+    every existing ``except OperationError`` site (``activities/document_fetch``,
+    ``specs/upload_data``, ``knowledge/source_parse``'s generic arm) behaves as
+    before — the distinction is opt-in, never imposed.
+    """
+
+
 def materialize_document(content: bytes, *, format_id: str, filename: str = "", store: Any = None,
                          run_id: str = "unscoped", step_id: str = "fetch") -> dict[str, Any]:
     started = time.perf_counter()
@@ -58,7 +72,7 @@ def materialize_document(content: bytes, *, format_id: str, filename: str = "", 
         text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
         if not text:
             DOCUMENT_FETCH_ERRORS.labels("parse", format_id, "no_text").inc()
-            raise OperationError("document contains no extractable text", kind="fetch")
+            raise DocumentHasNoText("document contains no extractable text", kind="fetch")
         metadata = {
             "format": format_id, "filename": filename, "size_bytes": len(content),
             "pages": pages, "sha256": hashlib.sha256(content).hexdigest(),

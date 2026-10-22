@@ -153,6 +153,10 @@ WORKFLOWS: tuple[EntitySpec, ...] = (
             **TS,
         },
         value_maps={"status": ACTIVE_TO_PUBLISHED, "tenant_id": TENANT_MERGE},
+        dropped_columns={
+            "input_count": "GENERATED in v3 (from definition_json)",
+            "step_count": "GENERATED in v3 (from definition_json)",
+        },
         watermark_column="updated_at",
         notes="input_count / step_count are GENERATED in v3 — never written.",
     ),
@@ -271,6 +275,7 @@ RECORDINGS: tuple[EntitySpec, ...] = (
             "dynamic_param_config": "dynamic_param_config",
         },
         value_maps={"tenant_id": TENANT_MERGE},
+        object_keys={"source_key": None},  # artifact copied by objects.py, key verbatim
         watermark_column="recorded_at",
         notes="Artifacts on the object store are copied by source_key — objects.py.",
     ),

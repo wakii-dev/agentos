@@ -34,10 +34,24 @@ def build(
     results,
     reconciliations,
     objects,
+    coverage=None,
+    tenant_gate=None,
+    retire_missing: bool = False,
+    aborted: dict | None = None,
+    collisions=(),
 ) -> dict[str, object]:
-    """Assemble the report body. Pure — no I/O, so it is trivially assertable."""
+    """Assemble the report body. Pure — no I/O, so it is trivially assertable.
+
+    ``collisions``: the natural-key collisions a dry run collected. They fail the
+    verdict here too, so the written report can never say PASS for a pass the job
+    then refuses (T-22 pass 3).
+    """
     recon = [r.as_dict() for r in reconciliations]
     failed = [r for r in recon if not r["ok"]]
+    failed_entities = [r["entity"] for r in failed] + ([aborted["entity"]] if aborted else [])
+    collisions = list(collisions)
+    if collisions:
+        failed_entities.append("natural-key collisions")
     return {
         "report": "etl-v2-to-v3",
         "adr": "ADR-0069 §4.2",
@@ -50,7 +64,11 @@ def build(
             "groups": list(groups),
             "run_window_days": window_days,
             "shift_cutoff": cutoff.isoformat(),
+            "retire_missing": retire_missing,
         },
+        # R-25: what the plan deliberately does NOT move, for the approver to sign.
+        "coverage": coverage.as_dict() if coverage else None,
+        "tenant_gate": tenant_gate.as_dict() if tenant_gate else None,
         "destination_connection": role,
         "entities": [
             {
@@ -63,20 +81,29 @@ def build(
                 "inserted": r.inserted,
                 "updated": r.updated,
                 "unchanged": r.unchanged,
+                "adopted_v3_rows": r.adopted,
+                "succeeded_vanished_v2_ids": r.succeeded,
+                "rekeyed_by_natural_key": r.rekeyed,
+                "dangling_in_source_skipped": r.dangling_in_source,
+                "retired": r.retired,
                 "source_columns_absent": list(r.skipped_columns),
                 "status_distribution": r.status_audit,
-                "sequence_set_to": r.sequence_set_to,
+                "new_ids": r.new_ids,
+                "unresolved_refs_set_null": r.unresolved_refs,
                 "seconds": round(r.seconds, 3),
             }
             for r in results
         ],
         "reconciliation": recon,
-        "recording_artifacts": objects.as_dict() if objects else None,
+        "objects": objects.as_dict() if objects else None,
+        # The pass stopped mid-way: which entity, which error (ids/counts only).
+        "aborted": aborted,
+        "natural_key_collisions": collisions,
         "verdict": {
-            "ok": not failed,
-            "failed_entities": [r["entity"] for r in failed],
+            "ok": not failed_entities,
+            "failed_entities": failed_entities,
             # Named so the runbook and the CLI agree on one phrase.
-            "certifiable": (not failed) and not dry_run,
+            "certifiable": (not failed_entities) and not dry_run,
         },
     }
 
@@ -98,23 +125,31 @@ def render_markdown(body: dict[str, object]) -> str:
         f"(bypasses RLS: {body['destination_connection'].get('bypasses_rls')})",
         f"- **Verdict: {'PASS' if verdict['ok'] else 'FAIL'}**"
         + ("" if verdict["ok"] else f" — failed: {', '.join(verdict['failed_entities'])}"),
+        *([f"- **ABORTED at `{body['aborted']['entity']}`**: "
+           f"{body['aborted']['error']} {body['aborted']['detail']}".rstrip()]
+          if body.get("aborted") else []),
         "",
         "## Rows moved",
         "",
-        "| entity | group | read | inserted | updated | unchanged | s |",
-        "|---|---|---:|---:|---:|---:|---:|",
+        "| entity | group | read | inserted | updated | unchanged | "
+        "skipped: parent gone from v2 | s |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for e in body["entities"]:
+        dangling = e.get("dangling_in_source_skipped") or {}
         lines.append(
             f"| {e['entity']} | {e['group']} | {e['read']} | {e['inserted']} | "
-            f"{e['updated']} | {e['unchanged']} | {e['seconds']} |"
+            f"{e['updated']} | {e['unchanged']} | "
+            f"{sum(dangling.values())}{f' {dangling}' if dangling else ''} | "
+            f"{e['seconds']} |"
         )
     lines += [
         "",
         "## Reconciliation (row count + checksum)",
         "",
-        "| entity | source rows | expected keys | destination rows | checksum | ok |",
-        "|---|---:|---:|---:|---|---|",
+        "| entity | source rows | expected keys | destination rows | checksum | "
+        "left window | retired | missing in v2 | parent gone from v2 | ok |",
+        "|---|---:|---:|---:|---|---:|---:|---:|---:|---|",
     ]
     for r in body["reconciliation"]:
         if not r["compared"]:
@@ -128,17 +163,23 @@ def render_markdown(body: dict[str, object]) -> str:
             )
         lines.append(
             f"| {r['entity']} | {r['source_rows']} | {r['expected_keys']} | "
-            f"{r['destination_rows']} | {checksum} | {'✅' if r['ok'] else '❌'} |"
+            f"{r['destination_rows']} | {checksum} | {r['out_of_window']} | "
+            f"{r['retired']} | {r['missing_at_source']} | {r.get('dangling_in_source', 0)} | "
+            f"{'✅' if r['ok'] else '❌'} |"
         )
+    if body.get("natural_key_collisions"):
+        lines += ["", "## Natural-key collisions (dry run — the write pass would stop)", ""]
+        lines += [f"- {c}" for c in body["natural_key_collisions"]]
     problems = [(r["entity"], p) for r in body["reconciliation"] for p in r["problems"]]
     if problems:
         lines += ["", "## Mismatches (cutover blockers)", ""]
         lines += [f"- **{entity}**: {problem}" for entity, problem in problems]
-    artifacts = body.get("recording_artifacts")
+    lines += _coverage_lines(body)
+    artifacts = body.get("objects")
     if artifacts:
         lines += [
             "",
-            "## Recording artifacts",
+            "## Object-store copies (recordings, KB files)",
             "",
             f"- status: **{artifacts['status']}** · keys: {artifacts['keys']} · "
             f"copied: {artifacts['copied']} · already present: "
@@ -148,6 +189,24 @@ def render_markdown(body: dict[str, object]) -> str:
         if artifacts["reason"]:
             lines.append(f"- note: {artifacts['reason']}")
     return "\n".join(lines) + "\n"
+
+
+def _coverage_lines(body: dict[str, object]) -> list[str]:
+    cov = body.get("coverage") or {}
+    gate = body.get("tenant_gate") or {}
+    lines: list[str] = []
+    if gate.get("checked"):
+        lines += ["", f"- Tenant gate (R-29): passed for `{', '.join(gate['tenants'])}`"]
+    dropped = cov.get("dropped_columns") or {}
+    skipped = cov.get("not_migrated") or {}
+    if dropped or skipped:
+        lines += ["", "## Not moved, by decision (R-25)", ""]
+        lines += [f"- column `{c}` — {why}" for c, why in dropped.items()]
+        lines += [
+            f"- table `{t}` ({v['source_rows']} source rows) — {v['reason']}"
+            for t, v in skipped.items()
+        ]
+    return lines
 
 
 def write(body: dict[str, object], directory: str) -> tuple[str, str]:

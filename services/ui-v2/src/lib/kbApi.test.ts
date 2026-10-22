@@ -4,6 +4,8 @@ import { CONVERSATION_PAGE_SIZE, MESSAGE_PAGE_SIZE, kbApi } from "@/lib/kbApi";
 // Lấy từ http.ts thay vì hardcode để test nói về ĐƯỜNG DẪN của kbApi,
 // không về base của tầng dưới.
 import { BASE } from "@/lib/http";
+import { FEEDBACK_PAGE_SIZE, kbFeedbackApi } from "@/lib/kbFeedbackApi";
+import { kbShorthandApi } from "@/lib/kbShorthandApi";
 
 /** Response giả cho `http.call` (chỉ đọc ok/status/headers/json/text). */
 function jsonResponse(body: unknown): Response {
@@ -71,20 +73,37 @@ describe("kbApi — đường dẫn & method khớp backend", () => {
     expect(lastCall()[0]).not.toMatch(/[?&](page|offset|per_page)=/);
 
     fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
-    await kbApi.sendFeedback("kbm_9", -1, "trích sai điều");
+    // R-9: 👎 PHẢI kèm lý do (backend trả 422 nếu thiếu) ⇒ `reason` đi trong body.
+    await kbApi.sendFeedback("kbm_9", -1, { reason: "wrong_info", note: "trích sai điều" });
     expect(lastCall()[0]).toBe(`${BASE}/kb/messages/kbm_9/feedback`);
     expect(lastCall()[1].method).toBe("POST");
-    expect(lastCall()[1].body).toBe(JSON.stringify({ value: -1, note: "trích sai điều" }));
+    expect(lastCall()[1].body).toBe(
+      JSON.stringify({ value: -1, reason: "wrong_info", note: "trích sai điều" }));
+
+    // 👍 không cần lý do — gửi null tường minh (không bỏ khoá) để backend đọc một shape.
+    await kbApi.sendFeedback("kbm_9", 1);
+    expect(lastCall()[1].body).toBe(JSON.stringify({ value: 1, reason: null, note: null }));
 
     fetchMock.mockResolvedValue(jsonResponse({ scopes: [], departments: [] }));
     await kbApi.myScopes();
     expect(lastCall()[0]).toBe(`${BASE}/kb/scopes/mine`);
   });
 
-  it("văn bản: list / upload multipart / archive / presigned / job", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ documents: [{ id: 1 }] }));
-    await expect(kbApi.listDocuments()).resolves.toEqual([{ id: 1 }]);
+  it("văn bản: list (envelope + lọc) / upload multipart / archive / presigned / job", async () => {
+    const page = { documents: [{ id: 1 }], count: 1, total: 37, limit: 100, offset: 0 };
+    fetchMock.mockResolvedValue(jsonResponse(page));
+    // Trả NGUYÊN envelope: `total` là số dòng theo đúng bộ lọc, thiếu nó thì thanh
+    // phân trang phải đoán (handoff stage-1-E §2.1).
+    await expect(kbApi.listDocuments()).resolves.toEqual(page);
     expect(lastCall()[0]).toBe(`${BASE}/kb/documents`);
+
+    // R-10: tìm + lọc trạng thái/phạm vi/danh mục/hiệu lực + phân trang offset.
+    await kbApi.listDocuments({
+      q: "quyet dinh", status: "ready", scope_id: 3, category_id: 7,
+      effective: "current", limit: 20, offset: 20,
+    });
+    expect(lastCall()[0]).toBe(
+      `${BASE}/kb/documents?q=quyet+dinh&status=ready&scope_id=3&category_id=7&effective=current&limit=20&offset=20`);
 
     fetchMock.mockResolvedValue(jsonResponse({ document_id: null, job_id: "job_1", status: "processing" }));
     await kbApi.uploadDocument({
@@ -92,7 +111,7 @@ describe("kbApi — đường dẫn & method khớp backend", () => {
       title: "Quy định nghỉ phép", doc_code: "QĐ-2026-015",
       effective_from: "2026-01-01", effective_to: "",
       scope_ids: [12, 13], audience: [{ kind: "all" }],
-      owner_contact: "nhansu@example.com", supersedes_id: "",
+      owner_contact: "nhansu@example.com", supersedes_id: "", category_id: "7",
     });
     const [url, init] = lastCall();
     expect(url).toBe(`${BASE}/kb/documents`);
@@ -105,12 +124,35 @@ describe("kbApi — đường dẫn & method khớp backend", () => {
     expect(form.get("audience")).toBe('[{"kind":"all"}]');
     expect(form.get("doc_code")).toBe("QĐ-2026-015");
     expect(form.get("supersedes_id")).toBe("");
+    // R-12: danh mục được KIỂM ngay ở bước upload (ghi thật vẫn phải PATCH sau job).
+    expect(form.get("category_id")).toBe("7");
 
     fetchMock.mockResolvedValue(jsonResponse({ id: 41, status: "archived" }));
     await kbApi.archiveDocument(41);
     expect(lastCall()[0]).toBe(`${BASE}/kb/documents/41`);
     expect(lastCall()[1].method).toBe("PATCH");
     expect(lastCall()[1].body).toBe(JSON.stringify({ status: "archived" }));
+
+    // Cổng duyệt OCR (spec kb-ocr-scanned-pdf R-8 · T-7) — POST riêng, KHÔNG phải
+    // PATCH status: backend còn ghi kb_gate_log cho quyết định này. `decision` là
+    // STATUS ĐÍCH, đúng từ vựng doc_ingest.OCR_REVIEW_DECISIONS = ("ready","archived").
+    fetchMock.mockResolvedValue(jsonResponse({
+      document: { id: 66, status: "ready" }, decision: "ready", gate_log_id: 9,
+      superseded_ids: [65], self_superseded: false,
+    }));
+    await expect(kbApi.reviewOcrDocument(66, "ready")).resolves.toEqual({
+      document: { id: 66, status: "ready" }, decision: "ready", gate_log_id: 9,
+      superseded_ids: [65], self_superseded: false,
+    });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/documents/66/ocr-review`);
+    expect(lastCall()[1].method).toBe("POST");
+    expect(lastCall()[1].body).toBe(JSON.stringify({ decision: "ready" }));
+
+    fetchMock.mockResolvedValue(jsonResponse({
+      document: { id: 66, status: "archived" }, decision: "archived", gate_log_id: 10,
+    }));
+    await kbApi.reviewOcrDocument(66, "archived");
+    expect(lastCall()[1].body).toBe(JSON.stringify({ decision: "archived" }));
 
     fetchMock.mockResolvedValue(jsonResponse({ document_id: 41, url: "https://minio/x", expires_in: 300 }));
     await kbApi.documentSource(41);
@@ -121,7 +163,7 @@ describe("kbApi — đường dẫn & method khớp backend", () => {
     expect(lastCall()[0]).toBe(`${BASE}/kb/jobs/job_1`);
   });
 
-  it("phạm vi + backlog: list / create / patch / unanswered", async () => {
+  it("phạm vi: list / create / patch", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ scopes: [{ id: 12 }] }));
     await expect(kbApi.listScopes(true)).resolves.toEqual([{ id: 12 }]);
     expect(lastCall()[0]).toBe(`${BASE}/kb/scopes?include_archived=true`);
@@ -135,10 +177,169 @@ describe("kbApi — đường dẫn & method khớp backend", () => {
     await kbApi.patchScope(14, { status: "archived" });
     expect(lastCall()[0]).toBe(`${BASE}/kb/scopes/14`);
     expect(lastCall()[1].method).toBe("PATCH");
+  });
 
-    fetchMock.mockResolvedValue(jsonResponse({ unanswered: [{ id: 3 }] }));
-    await expect(kbApi.listUnanswered()).resolves.toEqual([{ id: 3 }]);
-    expect(lastCall()[0]).toBe(`${BASE}/kb/unanswered`);
+  it("chi tiết văn bản: detail / nội dung đã trích / phụ thuộc (R-2 · R-10)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ id: 41, processing: { chunk_count: 7 } }));
+    await kbApi.getDocument(41);
+    expect(lastCall()[0]).toBe(`${BASE}/kb/documents/41`);
+
+    fetchMock.mockResolvedValue(jsonResponse({ document_id: 41, sections: [], total: 2 }));
+    await kbApi.documentContent(41, { limit: 50, offset: 50 });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/documents/41/content?limit=50&offset=50`);
+
+    // R-2: đọc TRƯỚC khi hiện hộp xác nhận gỡ — read-only, không đổi gì.
+    fetchMock.mockResolvedValue(jsonResponse({ document_id: 41, faq_published: 2, faq_total: 5, facts: 1 }));
+    await expect(kbApi.documentDependents(41)).resolves.toEqual({
+      document_id: 41, faq_published: 2, faq_total: 5, facts: 1,
+    });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/documents/41/dependents`);
+    expect(lastCall()[1]?.method).toBeUndefined();
+  });
+
+  it("danh mục nghiệp vụ: list / create / patch — không có DELETE (R-12)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ categories: [], count: 0, statuses: ["active", "archived"] }));
+    await kbApi.listCategories();
+    // `include_archived` gửi tường minh (kể cả `false`) — cùng cách `listScopes` làm.
+    expect(lastCall()[0]).toBe(`${BASE}/kb/categories?include_archived=false`);
+    await kbApi.listCategories(true);
+    expect(lastCall()[0]).toBe(`${BASE}/kb/categories?include_archived=true`);
+
+    fetchMock.mockResolvedValue(jsonResponse({ id: 11, slug: "payroll-ops", label: "Vận hành lương" }));
+    await kbApi.createCategory({ slug: "payroll-ops", label: "Vận hành lương", ord: 20 });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/categories`);
+    expect(lastCall()[1].method).toBe("POST");
+
+    fetchMock.mockResolvedValue(jsonResponse({ id: 11, status: "archived" }));
+    // Xoá = lưu trữ (soft-delete): KHÔNG có DELETE trong API này.
+    await kbApi.patchCategory(11, { status: "archived" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/categories/11`);
+    expect(lastCall()[1].method).toBe("PATCH");
+  });
+
+  it("danh mục: tạo/patch kèm đầu mối owner_* (R-30, TD-0560)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ id: 12, slug: "tax-ops" }));
+    await kbApi.createCategory({
+      slug: "tax-ops", label: "Thuế", owner_contact: "tax@fpt.com", owner_department_slug: "tax-ops",
+    });
+    expect(JSON.parse(String(lastCall()[1].body))).toMatchObject({
+      slug: "tax-ops", owner_contact: "tax@fpt.com", owner_department_slug: "tax-ops",
+    });
+
+    fetchMock.mockResolvedValue(jsonResponse({ id: 12 }));
+    // "" XOÁ đầu mối (backend gấp về NULL) — phải GỬI, không bỏ qua.
+    await kbApi.patchCategory(12, { owner_contact: "" });
+    expect(JSON.parse(String(lastCall()[1].body))).toEqual({ owner_contact: "" });
+  });
+
+  it("đề xuất danh mục: POST /kb/categories/suggest, body là chữ văn bản (R-30)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      suggestion: { slug: "human-resources", reason: "lý do", model: "m" },
+    }));
+    await kbApi.suggestCategory({ title: "Chế độ phép năm" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/categories/suggest`);
+    expect(lastCall()[1].method).toBe("POST");
+    expect(JSON.parse(String(lastCall()[1].body))).toEqual({ title: "Chế độ phép năm" });
+  });
+});
+
+describe("kbShorthandApi + kbFeedbackApi — đường dẫn khớp backend", () => {
+  it("từ điển: list theo kind / thêm / duyệt / tìm từ mới (R-8)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      shorthand: [], count: 0, statuses: ["active", "proposed", "rejected"],
+      kinds: ["abbreviation", "synonym"],
+    }));
+    await kbShorthandApi.listShorthand({ kind: "synonym", status: "proposed" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand?kind=synonym&status=proposed`);
+
+    fetchMock.mockResolvedValue(jsonResponse({ id: 5, term: "ksk", kind: "abbreviation" }));
+    await kbShorthandApi.createShorthand({ term: "ksk", expansion: "khám sức khoẻ", kind: "abbreviation" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand`);
+    expect(lastCall()[1].method).toBe("POST");
+
+    fetchMock.mockResolvedValue(jsonResponse({ id: 5, status: "active" }));
+    await kbShorthandApi.patchShorthand(5, { status: "active", expansion: "khám sức khoẻ" });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/5`);
+    expect(lastCall()[1].method).toBe("PATCH");
+
+    fetchMock.mockResolvedValue(jsonResponse({ scanned: 12, candidates: 3, proposed: [] }));
+    await kbShorthandApi.mineShorthand();
+    expect(lastCall()[0]).toBe(`${BASE}/kb/shorthand/mine`);
+    expect(lastCall()[1].method).toBe("POST");
+  });
+
+  it("đánh giá: list phân trang CURSOR + summary cùng bộ lọc (R-9)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ feedback: [], next_cursor: null, has_more: false, reasons: [] }));
+    await kbFeedbackApi.listFeedback();
+    expect(lastCall()[0]).toBe(`${BASE}/kb/feedback?limit=${FEEDBACK_PAGE_SIZE}`);
+
+    await kbFeedbackApi.listFeedback({
+      value: -1, reason: "missing_info", from: "2026-10-01", to: "2026-10-15", cursor: "eyJ",
+    });
+    expect(lastCall()[0]).toBe(
+      `${BASE}/kb/feedback?value=-1&reason=missing_info&from=2026-10-01&to=2026-10-15&limit=${FEEDBACK_PAGE_SIZE}&cursor=eyJ`);
+    // api-contract §3: phân trang cursor-only — backend trả 400 cho offset/page.
+    expect(lastCall()[0]).not.toMatch(/[?&](page|offset|per_page)=/);
+
+    fetchMock.mockResolvedValue(jsonResponse({ total: 3, up: 1, down: 2, no_reason: 1, by_reason: {}, reasons: [] }));
+    await kbFeedbackApi.feedbackSummary({ value: -1 });
+    expect(lastCall()[0]).toBe(`${BASE}/kb/feedback/summary?value=-1`);
+  });
+});
+
+/**
+ * R-28 (`kb-quality-wave-2`, triage #18) — ô tìm hội thoại.
+ *
+ * Hợp đồng từ handoff 2-I §3.3: `q` là điều kiện WHERE trên CHÍNH
+ * `GET /kb/conversations` đã có (không endpoint mới, envelope không đổi), và nó
+ * **không được mã hoá trong cursor** ⇒ client phải gửi lại `q` cùng MỌI trang.
+ * Khối này chốt đúng chuỗi URL — phía backend chốt predicate
+ * (`kb_conversation_page._SEARCH_SQL`, 9 test trong `test_kb_conversation_paging.py`).
+ */
+describe("kbApi.listConversations — tìm hội thoại (R-28)", () => {
+  it("gửi `q` lên CHÍNH endpoint đang dùng, không mint endpoint mới", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ conversations: [], next_cursor: null, has_more: false }));
+
+    await kbApi.listConversations({ q: "cong tac phi" });
+
+    expect(lastCall()[0]).toBe(
+      `${BASE}/kb/conversations?limit=${CONVERSATION_PAGE_SIZE}&q=cong+tac+phi`);
+    expect(lastCall()[1]?.method ?? "GET").toBe("GET");
+  });
+
+  it("trang SAU vẫn mang `q` cùng `cursor` (q không nằm trong con trỏ)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ conversations: [], next_cursor: null, has_more: false }));
+
+    await kbApi.listConversations({ cursor: "cur2", q: "cong tac phi" });
+
+    const url = lastCall()[0];
+    expect(url).toContain("&cursor=cur2");
+    expect(url).toContain("&q=cong+tac+phi");
+    expect(url).not.toMatch(/[?&](page|offset|per_page)=/);
+  });
+
+  it("từ khoá rỗng / null ⇒ KHÔNG có `q` trên URL (không lọc)", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ conversations: [], next_cursor: null, has_more: false }));
+
+    await kbApi.listConversations({ q: "" });
+    expect(lastCall()[0]).not.toContain("q=");
+
+    await kbApi.listConversations({ q: null });
+    expect(lastCall()[0]).not.toContain("q=");
+
+    await kbApi.listConversations();
+    expect(lastCall()[0]).toBe(`${BASE}/kb/conversations?limit=${CONVERSATION_PAGE_SIZE}`);
+  });
+
+  it("dấu tiếng Việt và `%` được encode, KHÔNG bị FE bỏ dấu hay cắt", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ conversations: [], next_cursor: null, has_more: false }));
+
+    await kbApi.listConversations({ q: "tăng lương 100%" });
+
+    const url = lastCall()[0];
+    // `URLSearchParams` encode đúng; backend dùng `strpos` nên `%` là chữ.
+    expect(url).toContain(`q=${encodeURIComponent("tăng lương 100%").replace(/%20/g, "+")}`);
+    expect(new URL(url, "https://x.invalid").searchParams.get("q")).toBe("tăng lương 100%");
   });
 
   it("xác nhận chạy (R-1): POST /kb/chat/confirm + Idempotency-Key, trả `data`", async () => {

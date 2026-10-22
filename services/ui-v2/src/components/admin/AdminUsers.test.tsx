@@ -52,8 +52,8 @@ beforeEach(() => {
   vi.mocked(adminApi.listUsers).mockResolvedValue(USERS);
   vi.mocked(adminApi.listRoles).mockResolvedValue(ROLES);
   vi.mocked(adminApi.listTenants).mockResolvedValue([
-    { slug: "frt", display_name: "AgentOS", sub_label: "FRT · Hội sở", logo: "F", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "active" },
-    { slug: "fptshop", display_name: "AgentOS", sub_label: "FRT · FPT Shop", logo: "FS", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "active" },
+    { slug: "frt", display_name: "AgentOS", sub_label: "FRT · Hội sở", logo: "F", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "active", parent_slug: null },
+    { slug: "fptshop", display_name: "AgentOS", sub_label: "FRT · FPT Shop", logo: "FS", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "active", parent_slug: null },
   ]);
   vi.mocked(adminApi.setUserRoles).mockResolvedValue({ ok: true });
   vi.mocked(adminApi.setUserEnabled).mockResolvedValue({ ok: true });

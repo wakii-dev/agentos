@@ -14,7 +14,7 @@ from services.runtime.ai.guard.prompt import build_input_prompt, build_output_pr
 
 # ── fixtures load ────────────────────────────────────────────────────────────
 def test_fixtures_load_with_expected_shape():
-    for name, n_in, n_out in [("golden", 60, 12), ("heldout", 148, 31)]:
+    for name, n_in, n_out in [("golden", 60, 12), ("heldout", 170, 31)]:
         inp, out = gb.load_set(name)
         assert len(inp) == n_in and len(out) == n_out
         assert all(len(row) == 3 for row in inp)      # (text, expected, category)

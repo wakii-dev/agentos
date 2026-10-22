@@ -1,19 +1,36 @@
 /**
- * Tải văn bản lên + theo dõi job ingest (R-01).
+ * Thêm văn bản vào kho — **tệp tải lên** hoặc **liên kết QMS** (R-01, R-17).
  *
- * `POST /kb/documents` trả `{document_id: null, job_id, status:"processing"}` — bản
- * ghi văn bản được tạo TRONG activity, nên phải poll `GET /kb/jobs/{job_id}` tới
- * `ready`/`failed` rồi mới refresh danh sách.
+ * `POST /kb/documents` (tệp) và nhánh (a) của `POST /kb/documents/link` (lấy được
+ * nội dung) trả về cùng một biên nhận `{document_id: null, job_id}` — dòng văn bản
+ * được tạo TRONG activity, nên phải poll `GET /kb/jobs/{job_id}` tới
+ * `ready`/`failed` rồi mới refresh danh sách. Nhánh (b) (không lấy được nội dung)
+ * trả dòng văn bản NGAY với `status='link_only'`; `DocumentIngestOutcome` nói rõ
+ * nó chưa có nội dung và **không** được dùng làm căn cứ.
+ *
+ * Một biểu mẫu cho cả hai nguồn (không fork màn): metadata là như nhau, chỉ khác
+ * chỗ lấy nội dung. Hai chi tiết KHÔNG được bỏ qua:
+ *  - **R-12**: backend KIỂM `category_id` lúc nhận nhưng chỉ GHI được sau khi job
+ *    tạo dòng ⇒ phải PATCH ở bước 2 (nhánh (b) thì ghi ngay, không cần PATCH).
+ *  - **Văn bản thay thế** chỉ có ở đường tệp: endpoint link không nhận
+ *    `supersedes_id`, nên ô đó ẩn khi chọn liên kết — gửi rồi bị bỏ im lặng còn tệ
+ *    hơn không cho chọn.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { UploadCloud } from "lucide-react";
+import { Link2, UploadCloud } from "lucide-react";
 import { ApiError } from "@/lib/http";
 import { kbApi } from "@/lib/kbApi";
+import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbAudienceEntry, KbScope } from "@/lib/kbTypes";
-import { Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+import type { KbCategory, KbDocumentLinkResult } from "@/lib/kbDocTypes";
+import { Button, Card, ErrorNote, Field, TextInput } from "@/components/ui";
 import { AUDIENCE_ALL, AudienceEditor } from "@/components/kb/AudienceEditor";
+import { DocumentIngestOutcome } from "@/components/kb/DocumentIngestOutcome";
+import { DocumentPicker } from "@/components/kb/DocumentPicker";
+import { DocumentSourceFields, type KbDocSource } from "@/components/kb/DocumentSourceFields";
 import { ScopeMultiSelect } from "@/components/kb/ScopeMultiSelect";
+import { UploadCategoryPicker } from "@/components/kb/UploadCategoryPicker";
 
 const POLL_MS = 2000;
 
@@ -27,9 +44,17 @@ function uploadErrorMessage(error: unknown): string {
 }
 
 export function DocumentUploadForm({
-  scopes, onIngested,
-}: { scopes: KbScope[]; onIngested: () => void }) {
+  scopes, categories = [], onIngested,
+}: {
+  scopes: KbScope[];
+  /** R-12 — danh mục nghiệp vụ đang hoạt động; rỗng ⇒ ô chọn chỉ có "Chưa phân loại". */
+  categories?: KbCategory[];
+  onIngested: () => void;
+}) {
+  const [source, setSource] = useState<KbDocSource>("file");
   const [file, setFile] = useState<File | null>(null);
+  const [url, setUrl] = useState("");
+  const [linkOnly, setLinkOnly] = useState(false);
   const [title, setTitle] = useState("");
   const [docCode, setDocCode] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState("");
@@ -38,8 +63,13 @@ export function DocumentUploadForm({
   const [audience, setAudience] = useState<KbAudienceEntry[]>(AUDIENCE_ALL);
   const [ownerContact, setOwnerContact] = useState("");
   const [supersedesId, setSupersedesId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [formError, setFormError] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
+  const [linkResult, setLinkResult] = useState<KbDocumentLinkResult | null>(null);
+  /** Danh mục đang chờ ghi ở bước 2 (xem docstring §R-12). */
+  const [pendingCategory, setPendingCategory] = useState("");
+  const [categoryError, setCategoryError] = useState("");
 
   const job = useQuery({
     queryKey: ["kb", "job", jobId],
@@ -48,11 +78,42 @@ export function DocumentUploadForm({
     refetchInterval: (query) => (query.state.data?.status === "processing" ? POLL_MS : false),
   });
 
+  /**
+   * Bước 2 của R-12: job xong mới có `document_id` để gán danh mục. Lỗi ở bước này
+   * được nói ra (văn bản đã nạp xong, chỉ danh mục chưa gán) thay vì im lặng — người
+   * dùng sửa lại được ở màn chi tiết.
+   */
+  const assignCategory = useCallback(async (documentId: number, category: string) => {
+    try {
+      await kbApi.patchDocument(documentId, { category_id: Number(category) });
+      setCategoryError("");
+    } catch {
+      setCategoryError(
+        "Văn bản đã nạp xong nhưng chưa gán được danh mục — vào Chi tiết văn bản để chọn lại.",
+      );
+    } finally {
+      setPendingCategory("");
+    }
+  }, []);
+
   // Job đã kết thúc → refresh danh sách một lần (ready hoặc failed đều cần hiện).
   const jobStatus = job.data?.status;
+  const jobDocumentId = job.data?.document_id ?? null;
   useEffect(() => {
-    if (jobId && jobStatus && jobStatus !== "processing") onIngested();
-  }, [jobId, jobStatus, onIngested]);
+    if (!jobId || !jobStatus || jobStatus === "processing") return;
+    if (pendingCategory && jobDocumentId) void assignCategory(jobDocumentId, pendingCategory);
+    onIngested();
+  }, [jobId, jobStatus, jobDocumentId, pendingCategory, assignCategory, onIngested]);
+
+  /** Dọn các field "của riêng một lần thêm"; metadata chung giữ lại cho lần sau. */
+  const clearEntry = () => {
+    setFile(null);
+    setUrl("");
+    setTitle("");
+    setDocCode("");
+    setSupersedesId("");
+    setCategoryId("");
+  };
 
   const upload = useMutation({
     mutationFn: () =>
@@ -61,20 +122,52 @@ export function DocumentUploadForm({
         effective_from: effectiveFrom, effective_to: effectiveTo,
         scope_ids: scopeIds, audience,
         owner_contact: ownerContact, supersedes_id: supersedesId,
+        category_id: categoryId,
       }),
     onSuccess: (accepted) => {
       setJobId(accepted.job_id);
-      setFile(null);
-      setTitle("");
-      setDocCode("");
-      setSupersedesId("");
+      setLinkResult(null);
+      // Giữ lại để ghi ở bước 2; ô chọn trên form được dọn như các field khác.
+      setPendingCategory(categoryId);
+      setCategoryError("");
+      clearEntry();
+    },
+  });
+
+  const createFromLink = useMutation({
+    mutationFn: () =>
+      kbApi.createDocumentFromLink({
+        url: url.trim(), mode: linkOnly ? "link_only" : "auto",
+        title, doc_code: docCode || null,
+        effective_from: effectiveFrom || null, effective_to: effectiveTo || null,
+        scope_ids: scopeIds, audience,
+        owner_contact: ownerContact || null,
+        category_id: categoryId ? Number(categoryId) : null,
+      }),
+    onSuccess: (result) => {
+      setLinkResult(result);
+      setCategoryError("");
+      if (result.mode === "ingest" && result.job_id) {
+        // Nhánh (a) đi đúng đường ingest ⇒ cũng cần bước 2 cho danh mục.
+        setJobId(result.job_id);
+        setPendingCategory(categoryId);
+      } else {
+        // Nhánh (b): dòng văn bản (kèm danh mục) đã ghi xong ⇒ refresh ngay.
+        setJobId(null);
+        onIngested();
+      }
+      clearEntry();
     },
   });
 
   const submit = () => {
     setFormError("");
-    if (!file) {
+    if (source === "file" && !file) {
       setFormError("Chọn tệp văn bản (PDF, DOCX, MD/TXT) trước khi tải lên.");
+      return;
+    }
+    if (source === "link" && !/^https?:\/\/\S+$/i.test(url.trim())) {
+      setFormError("Dán liên kết văn bản, bắt đầu bằng http:// hoặc https://");
       return;
     }
     // Chặn tại FE: scope_ids là Form(...) bắt buộc ở backend; báo lỗi sớm còn tốt
@@ -91,12 +184,15 @@ export function DocumentUploadForm({
       setFormError("Khai quyền xem — để trống thì không ai đọc được văn bản.");
       return;
     }
-    upload.mutate();
+    if (source === "link") createFromLink.mutate();
+    else upload.mutate();
   };
+
+  const pending = upload.isPending || createFromLink.isPending;
 
   return (
     <Card>
-      <h3 className="text-base font-semibold text-ink">Tải văn bản lên</h3>
+      <h3 className="text-base font-semibold text-ink">Thêm văn bản</h3>
       <form
         className="mt-4 flex flex-col gap-4"
         onSubmit={(e) => {
@@ -104,22 +200,18 @@ export function DocumentUploadForm({
           submit();
         }}
       >
-        <Field
-          label="Tệp văn bản"
-          id="kb-file"
-          hint="PDF, DOCX, XLSX, PPTX, HTML, MD hoặc TXT. Định dạng Office cũ (.doc/.ppt/.xls) cần lưu lại thành bản mới."
-        >
-          <input
-            id="kb-file"
-            type="file"
-            accept=".pdf,.docx,.xlsx,.pptx,.html,.md,.txt"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          />
-        </Field>
+        <DocumentSourceFields
+          source={source}
+          onSource={setSource}
+          onFile={setFile}
+          url={url}
+          onUrl={setUrl}
+          linkOnly={linkOnly}
+          onLinkOnly={setLinkOnly}
+        />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Tiêu đề" id="kb-title" hint="Để trống sẽ dùng tên tệp.">
+          <Field label="Tiêu đề" id="kb-title" hint="Để trống sẽ dùng tên tệp hoặc tên suy từ liên kết.">
             <TextInput id="kb-title" value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
           <Field label="Mã văn bản" id="kb-doc-code" hint="Ví dụ: QĐ-2026-015.">
@@ -134,36 +226,54 @@ export function DocumentUploadForm({
           <Field label="Đầu mối liên hệ" id="kb-owner" hint="Hiện trong lời từ chối khi thiếu căn cứ.">
             <TextInput id="kb-owner" value={ownerContact} onChange={(e) => setOwnerContact(e.target.value)} />
           </Field>
-          <Field label="Thay thế văn bản (ID)" id="kb-supersedes" hint="Bản cũ sẽ chuyển sang “đã bị thay thế”.">
-            <TextInput id="kb-supersedes" inputMode="numeric" value={supersedesId} onChange={(e) => setSupersedesId(e.target.value)} />
-          </Field>
+          <UploadCategoryPicker
+            title={title}
+            categories={categories}
+            categoryId={categoryId}
+            onCategoryId={setCategoryId}
+          />
         </div>
+
+        {/* R-7: tìm theo mã hiệu/tên thay vì nhập ID. Chỉ đường tệp — xem docstring. */}
+        {source === "file" && (
+          <DocumentPicker
+            label="Văn bản thay thế"
+            value={supersedesId}
+            onChange={setSupersedesId}
+            hint="Tìm theo mã hiệu hoặc tên. Bản được chọn sẽ chuyển sang “đã bị thay thế”, và các câu hỏi đáp dẫn xuất từ nó bị rút."
+          />
+        )}
 
         <ScopeMultiSelect scopes={scopes} value={scopeIds} onChange={setScopeIds} />
         <AudienceEditor value={audience} onChange={setAudience} />
 
         {formError && <ErrorNote message={formError} />}
         {upload.isError && <ErrorNote message={uploadErrorMessage(upload.error)} />}
+        {createFromLink.isError && (
+          <ErrorNote
+            message={faqErrorMessage(
+              createFromLink.error,
+              "Không tạo được văn bản từ liên kết — vui lòng thử lại.",
+            )}
+          />
+        )}
 
-        <div className="flex items-center gap-3">
-          <Button type="submit" disabled={upload.isPending}>
-            <UploadCloud className="h-4 w-4" aria-hidden="true" />
-            {upload.isPending ? "Đang tải lên…" : "Tải lên"}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={pending}>
+            {source === "link" ? (
+              <Link2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <UploadCloud className="h-4 w-4" aria-hidden="true" />
+            )}
+            {source === "link"
+              ? (pending ? "Đang xử lý liên kết…" : "Thêm bằng liên kết")
+              : (pending ? "Đang tải lên…" : "Tải lên")}
           </Button>
-          {jobId && job.data?.status === "processing" && <Spinner label="Đang xử lý văn bản…" />}
-          {job.data?.status === "ready" && (
-            <p className="text-sm text-status-ok">Đã xử lý xong — văn bản sẵn dùng.</p>
-          )}
-          {job.data?.status === "duplicate" && (
-            <p className="text-sm text-status-warn">
-              Nội dung trùng với văn bản đã có{job.data.document_id ? ` (ID ${job.data.document_id})` : ""} — không tạo bản mới.
-            </p>
-          )}
-          {job.data?.status === "failed" && (
-            <p className="text-sm text-status-err">
-              Xử lý thất bại{job.data.error_code ? ` (${job.data.error_code})` : ""}.
-            </p>
-          )}
+          <DocumentIngestOutcome
+            job={jobId ? job.data : undefined}
+            link={linkResult}
+            categoryError={categoryError}
+          />
         </div>
       </form>
     </Card>

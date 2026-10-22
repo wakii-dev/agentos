@@ -27,14 +27,15 @@
  *      nhịp lỗi hạ tầng không được làm cả nhà đăng nhập lại; call-site trả
  *      503 nếu token đã chết, hoặc đi tiếp bằng token còn sống.
  *
- * Bất biến giữ nguyên: refresh token **chỉ** đi BFF → core (server-to-server,
- * trong cụm) và **không bao giờ** ra response — module này không trả token cho
+ * Bất biến giữ nguyên: refresh token **chỉ** đi BFF → Keycloak (client OIDC
+ * của BFF, khi đã cấu hình) hoặc BFF → core (dev auth) — server-to-server và **không bao giờ** ra response — module này không trả token cho
  * ai ngoài bản ghi phiên (ADR-0068 §1). Pino `redact` của `server.ts` đã che
  * `refresh_token`/`access_token`; ở đây ta cũng không log chính giá trị đó.
  */
 
 import type { CoreClient } from './coreClient.js';
 import type { BffMetrics } from './metrics.js';
+import { TokenGrantError, type OidcService } from './oidc.js';
 import { sessionUserFrom, type BffSession, type SessionStore } from './session.js';
 
 /**
@@ -54,6 +55,14 @@ export interface RefreshDeps {
   readonly store: SessionStore;
   readonly metrics: BffMetrics;
   readonly core: CoreClient;
+  /**
+   * Có ⇒ refresh grant đi THẲNG Keycloak bằng client OIDC của BFF — cùng client
+   * đã phát token ở `/auth/login` (mật khẩu) và `/auth/callback` (SSO). Keycloak
+   * gắn refresh token với client phát nó, nên refresh qua một client khác (core
+   * `/auth/refresh`, `agentos-web`) = `invalid_grant` ở lượt gia hạn đầu tiên.
+   * Không có (chưa cấu hình OIDC — dev auth) ⇒ core `/auth/refresh` như trước.
+   */
+  readonly oidc?: OidcService | undefined;
 }
 
 export type RefreshOutcome =
@@ -110,6 +119,8 @@ interface RefreshedTokens {
   readonly refreshToken: string | undefined;
   readonly expiresAt: number | undefined;
   readonly user: ReturnType<typeof sessionUserFrom>;
+  /** ID token mới (Keycloak trả khi scope có `openid`) — `id_token_hint` lúc đăng xuất. */
+  readonly idToken?: string | undefined;
 }
 
 function tokensFromCorePayload(raw: unknown, nowMs: number): RefreshedTokens | null {
@@ -165,12 +176,74 @@ export interface RefreshLog {
   error(object: unknown, message?: string): void;
 }
 
+/** Lưu phiên đã làm mới — chung cho hai nguồn token (Keycloak trực tiếp / core). */
+async function commitRefreshed(
+  session: BffSession,
+  tokens: RefreshedTokens,
+  deps: RefreshDeps,
+  nowMs: number,
+  log: RefreshLog,
+): Promise<RefreshOutcome> {
+  const next: BffSession = {
+    ...session,
+    accessToken: tokens.accessToken,
+    // Luân chuyển: giữ token mới nếu AS trả, còn không thì token cũ vẫn dùng
+    // được (Keycloak chỉ luân chuyển khi bật *Revoke Refresh Token*).
+    refreshToken: tokens.refreshToken ?? session.refreshToken,
+    idToken: tokens.idToken ?? session.idToken,
+    accessTokenExpiresAt: tokens.expiresAt,
+    // Hồ sơ theo token mới (vai có thể vừa đổi); không có thì giữ cái cũ.
+    user: tokens.user ?? session.user,
+    lastSeenAt: nowMs,
+  };
+  try {
+    await deps.store.put(next);
+  } catch (error) {
+    // Ghi store lỗi: request NÀY vẫn dùng được token mới (không có lý do để
+    // làm nó thất bại), request sau sẽ thử lại. Nói to để không im lặng.
+    log.error({ err: error }, 'làm mới token xong nhưng ghi phiên thất bại');
+  }
+  deps.metrics.sessionTotal.inc({ event: 'refreshed' });
+  return { kind: 'session', session: next };
+}
+
+/** Refresh grant thẳng Keycloak bằng client OIDC của BFF. */
+async function runOidcRefresh(
+  session: BffSession,
+  refreshToken: string,
+  oidc: OidcService,
+  deps: RefreshDeps,
+  nowMs: number,
+  log: RefreshLog,
+): Promise<RefreshOutcome> {
+  try {
+    const tokens = await oidc.refresh(refreshToken);
+    // Hồ sơ giữ nguyên: nó đến từ core `/auth/me` lúc đăng nhập (một nguồn).
+    return commitRefreshed(session, { ...tokens, user: null }, deps, nowMs, log);
+  } catch (error) {
+    if (error instanceof TokenGrantError && error.failure === 'rejected') {
+      return handleRejected(session, deps);
+    }
+    if (error instanceof TokenGrantError && error.failure === 'misconfigured') {
+      // Lỗi cấu hình của TA (client/secret/grant), không phải phiên chết: giữ
+      // phiên (503) và nói to — đăng xuất người dùng ở đây là silent-wrong.
+      log.error({ oauthError: error.oauthError }, 'cấu hình client OIDC sai khi làm mới token');
+      return { kind: 'unavailable' };
+    }
+    log.warn({ err: error }, 'không gọi được Keycloak để làm mới token');
+    return { kind: 'unavailable' };
+  }
+}
+
 async function runRefresh(
   session: BffSession,
   deps: RefreshDeps,
   nowMs: number,
   log: RefreshLog,
 ): Promise<RefreshOutcome> {
+  if (deps.oidc !== undefined && session.refreshToken !== undefined) {
+    return runOidcRefresh(session, session.refreshToken, deps.oidc, deps, nowMs, log);
+  }
   let response: Response;
   try {
     response = await deps.core.send({
@@ -197,27 +270,7 @@ async function runRefresh(
     log.error('core trả 200 nhưng không có access_token dùng được');
     return { kind: 'unavailable' };
   }
-
-  const next: BffSession = {
-    ...session,
-    accessToken: tokens.accessToken,
-    // Luân chuyển: giữ token mới nếu AS trả, còn không thì token cũ vẫn dùng
-    // được (Keycloak chỉ luân chuyển khi bật *Revoke Refresh Token*).
-    refreshToken: tokens.refreshToken ?? session.refreshToken,
-    accessTokenExpiresAt: tokens.expiresAt,
-    // Hồ sơ theo token mới (vai có thể vừa đổi); không có thì giữ cái cũ.
-    user: tokens.user ?? session.user,
-    lastSeenAt: nowMs,
-  };
-  try {
-    await deps.store.put(next);
-  } catch (error) {
-    // Ghi store lỗi: request NÀY vẫn dùng được token mới (không có lý do để
-    // làm nó thất bại), request sau sẽ thử lại. Nói to để không im lặng.
-    log.error({ err: error }, 'làm mới token xong nhưng ghi phiên thất bại');
-  }
-  deps.metrics.sessionTotal.inc({ event: 'refreshed' });
-  return { kind: 'session', session: next };
+  return commitRefreshed(session, tokens, deps, nowMs, log);
 }
 
 /**

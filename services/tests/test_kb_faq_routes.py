@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
+from services.runtime.ai import kb_citation_compact as compact
 from services.api.app import app
 from services.api.auth import make_dev_token
 from services.runtime.knowledge import faq_gen, faq_publish, faq_store
@@ -92,9 +93,36 @@ def _seed_derived() -> tuple[int, int, list[int]]:
         report = faq_publish.publish_derived(conn, TENANT, doc_id, proposals,
                                              actor="test")
         conn.commit()
-    assert report.published_faq_ids, "fixture must publish at least one FAQ"
+    assert report.published_faq_ids, "the gate must admit at least one FAQ"
+    with kb_connection() as conn:
+        _release(conn, report.published_faq_ids)
     return scope, doc_id, list(report.published_faq_ids)
 
+
+def _release(conn, faq_ids) -> None:
+    """R-19: the gate now ADMITS into the approval chain; walk it to ``published``.
+
+    Each step is taken by the role its ``kb_approval_stage`` row names and the loop
+    length comes from the chain, so a 2-level chain works unchanged (the chain is data).
+    The chain itself is covered by ``test_kb_faq_approval.py``.
+    """
+    from services.runtime.knowledge import faq_approval
+
+    chain = faq_approval.load_chain(conn, TENANT)
+    for faq_id in list(faq_ids or ()):
+        for _ in range(len(chain) + 1):
+            row = faq_store.get_faq(conn, TENANT, faq_id)
+            stage = faq_approval.pending_stage(chain, row)
+            if stage is None:
+                break
+            if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
+                faq_approval.approve_document(
+                    conn, TENANT, int(row["source_document_id"]), actor="test",
+                    roles=(stage.role,), stage_key=stage.stage_key)
+            else:
+                faq_approval.approve(conn, TENANT, faq_id, actor="test",
+                                     roles=(stage.role,))
+    conn.commit()
 
 # ── auth: deny by default ───────────────────────────────────────────────────
 
@@ -159,6 +187,86 @@ def test_detail_returns_source_text_and_history(client):
 
 def test_detail_404_for_unknown_id(client):
     assert client.get("/kb/faq/999999", headers=_hdr(EDITOR)).status_code == 404
+
+
+# ── R-5 on the ADMIN read path (handoff 2-D §7.1 / 3-B §1, TD-0407) ──────────
+
+#: A spreadsheet-derived ladder whose LEAF is only a cell address — the shape that
+#: used to put "dòng 154" in the FAQ source column after the chat path was cleaned.
+COORD_PATH = "Bảng phụ cấp › Bảng phụ cấp · dòng 154"
+
+
+def _force_section_path(faq_id: int, path: str) -> None:
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE kb_faq SET section_path=%s WHERE id=%s AND tenant_id=%s",
+                        (path, faq_id, TENANT))
+        conn.commit()
+
+
+def test_the_faq_list_labels_the_section_without_its_cell_coordinate(client):
+    """Every admin FAQ row carries the coordinate-free label, next to the raw path.
+
+    Red when ``faq_store.list_faq`` stops going through
+    ``kb_citation_compact.with_section_label``: the label disappears, and the only
+    thing the screen can show is the ladder with "dòng 154" in it.
+    """
+    _scope, _doc, faq_ids = _seed_derived()
+    _force_section_path(faq_ids[0], COORD_PATH)
+
+    rows = client.get("/kb/faq", headers=_hdr(EDITOR)).json()["faq"]
+    row = next(r for r in rows if r["id"] == faq_ids[0])
+    assert row["section_path"] == COORD_PATH, "the raw ladder stays available"
+    assert row["section_label"] == "Bảng phụ cấp"
+    assert "dòng" not in row["section_label"]
+    # One rule, not a second implementation: identical to the chat citation chip.
+    assert row["section_label"] == compact.section_label(COORD_PATH)
+
+
+def test_faq_detail_labels_both_the_row_and_the_resolved_source_path(client):
+    """``source_section_*`` is the RESOLVED path, so it needs its own clean twin."""
+    _scope, _doc, faq_ids = _seed_derived()
+    faq_id = faq_ids[0]
+    _force_section_path(faq_id, COORD_PATH)
+
+    body = client.get(f"/kb/faq/{faq_id}", headers=_hdr(EDITOR)).json()
+    assert body["section_label"] == "Bảng phụ cấp"
+    assert body["source_section_label"] == compact.section_label(
+        str(body["source_section_path"]))
+    assert "dòng 154" not in body["source_section_label"]
+
+
+def test_the_approval_queue_rows_carry_the_same_label(client):
+    """The queue reads through ``list_faq`` — one label source for three screens.
+
+    If the queue ever grows its own query (the thing ``pending_for_stage``'s comment
+    forbids), this is what notices: the rows would arrive without the label.
+    """
+    from services.runtime.knowledge import faq_approval, faq_store
+
+    _scope, _doc, faq_ids = _seed_derived()
+    _force_section_path(faq_ids[0], COORD_PATH)
+    with kb_connection() as conn:
+        # Put the row back in front of the FIRST stage, i.e. into the queue.
+        chain = faq_approval.load_chain(conn, TENANT)
+        # NOT a skip: R-19's three stages are seeded SHARED (``tenant_id IS NULL``) by
+        # ``migrations/kb_quality_wave2``, so EVERY tenant resolves a chain once the
+        # migration has run. Skipping on an empty chain would turn a regression in that
+        # seed — the thing V-13/V-14 rest on — into a green run (rules.md §13.3: never
+        # go green by skipping).
+        assert chain, (
+            "kb_approval_stage has no active shared chain: the R-19 seed in "
+            "migrations/kb_quality_wave2 did not land")
+        # A published row cannot be re-submitted (ALREADY_PUBLISHED), so take the
+        # real "gỡ rồi gửi duyệt lại" path; the acting role comes from the CHAIN.
+        faq_store.update_faq(conn, TENANT, faq_ids[0], status="retracted")
+        faq_approval.submit(conn, TENANT, faq_ids[0], actor="test",
+                            roles=[chain[0].role])
+        conn.commit()
+        rows = faq_approval.pending_for_stage(conn, TENANT, chain[0])
+    queued = next(r for r in rows if r["id"] == faq_ids[0])
+    assert queued["section_label"] == "Bảng phụ cấp"
+    assert queued["section_path"] == COORD_PATH
 
 
 def test_gate_log_and_conflicts_are_readable(client):
@@ -230,7 +338,10 @@ def test_manual_create_grounds_its_figures(client):
     })
     assert ok.status_code == 200, ok.text
     row = ok.json()
-    assert row["origin"] == "manual" and row["status"] == "published"
+    # R-19: a hand-written FAQ enters the approval chain like every other one — it is
+    # published by the final stage, not by the POST (see test_kb_faq_approval.py).
+    assert row["origin"] == "manual" and row["status"] == "candidate"
+    assert row["approval_stage_id"] is not None
     assert row["has_embedding"] is True
     assert row["answer_spans"] == [], "a manual answer is not a set of verified spans"
 

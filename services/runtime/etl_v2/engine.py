@@ -28,7 +28,11 @@ from dataclasses import dataclass, field
 from psycopg.types.json import Jsonb
 
 from services.runtime.etl_v2 import schema as sch
+from services.runtime.etl_v2.idmap import IdMapError, IdMaps, ResolveStats, resolve_rows
+from services.runtime.etl_v2.ref_resolve import drop_dangling
+from services.runtime.etl_v2.vectors import upsert_assignments
 from services.runtime.etl_v2.metrics import ETL_ERRORS, ETL_ROWS, ETL_SECONDS
+from services.runtime.etl_v2.ownership import IdCollisionError, guard_batch
 from services.runtime.etl_v2.translate import (
     EXPR_ALIAS,
     MissingParentError,
@@ -55,9 +59,19 @@ class EntityResult:
     inserted: int = 0
     updated: int = 0
     unchanged: int = 0
+    adopted: int = 0
+    #: S4: succession (vanished v2 id) · natural-key re-key · rows whose parent is gone
+    #: from v2 (skipped, per column) — ``succession`` / ``ref_resolve``.
+    succeeded: int = 0
+    rekeyed: int = 0
+    dangling_in_source: dict[str, int] = field(default_factory=dict)
+    retired: int = 0
+    #: v2 ids that got a NEW v3 id this pass (T-9b, ``etl_id_map``).
+    new_ids: int = 0
+    #: soft references whose target was never migrated, set NULL — column → count.
+    unresolved_refs: dict[str, int] = field(default_factory=dict)
     skipped_columns: tuple[str, ...] = ()
     status_audit: dict[str, dict[str, int]] = field(default_factory=dict)
-    sequence_set_to: int | None = None
     seconds: float = 0.0
     dry_run: bool = False
 
@@ -211,7 +225,7 @@ def _upsert_sql(spec, columns: tuple[str, ...]) -> str:
     """``INSERT … ON CONFLICT`` with the unchanged-row no-op guard."""
     col_list = ", ".join(quote(c) for c in columns)
     placeholders = ", ".join(["%s"] * len(columns))
-    conflict = ", ".join(quote(c) for c in spec.key)
+    conflict = spec.conflict_target or ", ".join(quote(c) for c in spec.key)
     updatable = [c for c in columns if c not in spec.key]
     head = (
         f"INSERT INTO {quote(spec.dst_table)} AS t ({col_list}) VALUES ({placeholders}) "
@@ -221,14 +235,10 @@ def _upsert_sql(spec, columns: tuple[str, ...]) -> str:
         # Every written column is part of the key: there is nothing to update, and
         # DO NOTHING is then the honest statement of that.
         return head + "DO NOTHING RETURNING (xmax = 0) AS inserted"
-    assignments = ", ".join(f"{quote(c)} = EXCLUDED.{quote(c)}" for c in updatable)
-    left = ", ".join(f"t.{quote(c)}" for c in updatable)
-    right = ", ".join(f"EXCLUDED.{quote(c)}" for c in updatable)
-    return (
-        head
-        + f"DO UPDATE SET {assignments} WHERE ({left}) IS DISTINCT FROM ({right}) "
-        + "RETURNING (xmax = 0) AS inserted"
-    )
+    assignments, guard = upsert_assignments(spec, updatable)  # vectors: etl_v2.vectors
+    left, right = (", ".join(f"{p}{quote(c)}" for c in guard) for p in ("t.", "EXCLUDED."))
+    return (head + f"DO UPDATE SET {assignments} WHERE ROW({left}) IS DISTINCT FROM "
+            f"ROW({right}) RETURNING (xmax = 0) AS inserted")
 
 
 def _bind(row: dict[str, object], columns: tuple[str, ...], dst_cols) -> list[object]:
@@ -366,12 +376,14 @@ def migrate_entity(
     dry_run: bool = False,
     skip_parents=frozenset(),
     on_rows=None,
+    id_maps: IdMaps | None = None,
 ) -> EntityResult:
     """Move one entity. ``dry_run`` reads and validates but writes nothing.
 
     ``on_rows(spec, raw_rows, translated_rows)`` receives every batch — the job uses
     it to record ``etl_id_map`` provenance, which needs the SOURCE identity (raw) and
-    the DESTINATION key (translated) side by side.
+    the DESTINATION key (translated, ids already remapped) side by side.
+    ``id_maps`` is the pass's shared id map (T-9b); a standalone call builds its own.
     """
     started = time.perf_counter()
     result = EntityResult(
@@ -393,6 +405,12 @@ def migrate_entity(
     upsert = _upsert_sql(spec, columns)
     seen_self: set = set()
     deferred: list = []
+    if id_maps is None:
+        from services.runtime.etl_v2.plan import PLAN
+
+        id_maps = IdMaps(dst_conn, mode="dry" if dry_run else "write", specs=PLAN,
+                         pass_entities={s.entity for s in PLAN}, src_conn=src_conn)
+    stats = ResolveStats()
 
     try:
         # Server-side cursor: a 90-day shift history must not be materialised in the
@@ -418,6 +436,9 @@ def migrate_entity(
                 ]
                 result.read += len(translated)
                 ETL_ROWS.labels(spec.entity, "read").inc(len(translated))
+                resolve_rows(spec, translated, id_maps, dst_cols=dst_cols,
+                             references=references, stats=stats)
+                raw, translated = drop_dangling(raw, translated)  # parent gone from v2
                 check_references(
                     spec, dst_conn, references, translated, skip_parents=skip_parents
                 )
@@ -429,6 +450,10 @@ def migrate_entity(
                 if on_rows is not None:
                     on_rows(spec, raw, translated)
                 translated = _dedupe_by_key(spec, translated, result)
+                try:
+                    guard_batch(spec, dst_conn, dst_cols, translated)
+                except IdCollisionError as exc:
+                    id_maps.collision(exc)  # re-raised unless a collecting dry run
                 if dry_run:
                     continue
                 _defer_forward_self_refs(spec, dst_conn, references, translated, seen_self, deferred)
@@ -438,7 +463,7 @@ def migrate_entity(
                     [_bind(row, columns, dst_cols) for row in translated],
                     result,
                 )
-    except (TranslateError, MissingParentError):
+    except (TranslateError, MissingParentError, IdCollisionError, IdMapError):
         ETL_ERRORS.labels(spec.entity, "translate").inc()
         raise
     except sch.SchemaError:
@@ -450,8 +475,10 @@ def migrate_entity(
 
     if deferred:
         _apply_deferred(spec, dst_conn, deferred)
-    if not dry_run and spec.serial_pk:
-        result.sequence_set_to = sch.advance_serial(dst_conn, spec.dst_table, spec.serial_pk)
+    result.new_ids, result.adopted = stats.new_ids, stats.adopted
+    result.succeeded, result.rekeyed = stats.succeeded, stats.rekeyed
+    result.dangling_in_source = dict(stats.dangling)
+    result.unresolved_refs = dict(stats.unresolved_refs)
     for action in ("inserted", "updated", "unchanged"):
         ETL_ROWS.labels(spec.entity, action).inc(getattr(result, action))
     result.seconds = time.perf_counter() - started

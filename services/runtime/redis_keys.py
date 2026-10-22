@@ -41,14 +41,26 @@ import hashlib
 #: not the persona-wrapped reply. Every v2 entry carries the opener/closer of
 #: whatever conversation first composed it, so replaying one repeats a greeting in
 #: a thread that already had its own — those entries must never be read again.
-ANSWER_SCHEMA_VERSION = 3        # verified-answer cache (+ reverse index); was v2 (v1 pre-25k)
+#: v4 (kb-harness-wave-3 Stage 5 final): the stored body is now also free of a
+#: model-written ANNOUNCEMENT of the answer (:func:`kb_display.meta_lead_in`,
+#: removed at compose time where a verifier can re-prove what is left). A replay
+#: goes through the display door with NO verifier, so it may not guess — it can
+#: only serve what was stored, and 2 of the 79 live v3 entries open with exactly
+#: such a line. Without the rotation the fix would hold for a fresh compose and be
+#: silently undone on every cache hit for the whole TTL.
+ANSWER_SCHEMA_VERSION = 4        # verified-answer cache (+ reverse index); was v3
 GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no schema tag)
-REWRITE_SCHEMA_VERSION = 2       # follow-up rewrite cache; was unversioned "kbrw:"
+#: v3 (kb-harness-wave-3 Stage 5 fix round 2): a stored rewrite is now the
+#: frame-REPAIRED resolved question (:mod:`kb_rewrite_standalone`) produced by a
+#: greedy call. Every v2 entry was written by the old contract — serving one would
+#: hand the grounding chain back the conversational frame the repair removes, for
+#: the whole TTL, so those entries must never be read again.
+REWRITE_SCHEMA_VERSION = 3       # follow-up rewrite cache; was v2 (unversioned "kbrw:" pre-25k)
 #: Bumped WITH the answer version: the semantic index does not store a reply, it
-#: stores POINTERS (lookup keys) to answer entries. A v2 pointer would survive its
-#: retired v2 entry and could still win the cosine race, shadowing a fresh v3
-#: entry (a miss, never a wrong answer — but a pointless one).
-SEMANTIC_SCHEMA_VERSION = 3      # answer-cache semantic index; was v2 (unversioned pre-25k)
+#: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
+#: retired entry and could still win the cosine race, shadowing a fresh one (a
+#: miss, never a wrong answer — but a pointless one).
+SEMANTIC_SCHEMA_VERSION = 4      # answer-cache semantic index; was v3
 SINGLEFLIGHT_SCHEMA_VERSION = 1  # singleflight lock / result; was unversioned "sf:"
 
 # ── per-feature TTL defaults (seconds) ───────────────────────────────────────
@@ -154,18 +166,30 @@ def answer_embedding_key(lookup_key: str) -> str:
 
 # ── guard verdict — purpose: CACHE (spec llm-guardrails R-3/R-4) ──────────────
 def guard_verdict_key(direction: str, surface: str, tenant_id: str | None,
-                      policy_version: int, *free_parts: str) -> str:
+                      policy_version: int, *free_parts: str,
+                      policy_fingerprint: str | None = None) -> str:
     """Guard verdict cache key:
-    ``guard:v<ver>:<tenant>:<direction>:<surface>:pv<policy_version>:<sha256(parts)>``.
+    ``guard:v<ver>:<tenant>:<direction>:<surface>:pv<policy_version>[:pf<fp>]:<sha256(parts)>``.
 
     ``free_parts`` are the normalised message (and, for a follow-up, the preceding
     context) — joined + hashed so a different context yields a different key (a
     verdict is never replayed under another situation), while no context reproduces
     the single-part key (backward-compatible hit). ``pv`` folds the live policy
-    version in so a policy edit rotates the verdict keyspace."""
+    version in so a policy edit rotates the verdict keyspace.
+
+    ``policy_fingerprint`` (R-38, TD-0577) folds in a hash of the EXACT behaviour the
+    verdict was computed under (the built policy system prompt — see
+    :func:`services.runtime.ai.guard.prompt.policy_fingerprint`). ``policy_version``
+    alone misses the two content changes that leave the version untouched: a fixture
+    edit (always ``version = 0``) and a prompt-BUILDER edit. Without this segment a
+    verdict cached under an older policy/prompt — e.g. the ``block/illegal`` for "số
+    CCCD của người phụ thuộc" decided BEFORE the dependents allow-example was added —
+    is replayed for the whole TTL. It is OPTIONAL and appended only when present, so
+    an unset fingerprint reproduces the pre-R-38 key (backward compatible)."""
     digest = sha("\x1f".join(free_parts))
+    pf = f":pf{_seg(policy_fingerprint)}" if policy_fingerprint else ""
     return _cap(f"guard:v{GUARD_SCHEMA_VERSION}:{_tenant(tenant_id)}:"
-                f"{_seg(direction)}:{_seg(surface)}:pv{int(policy_version)}:{digest}")
+                f"{_seg(direction)}:{_seg(surface)}:pv{int(policy_version)}{pf}:{digest}")
 
 
 # ── follow-up rewrite cache — purpose: CACHE (spec R-6) ───────────────────────

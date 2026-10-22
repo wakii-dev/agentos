@@ -25,6 +25,6 @@ def test_every_retrieval_leg_is_gated_by_the_shared_fragment():
 
 
 def test_the_fragment_names_every_visibility_rule():
-    for rule in ("col.tenant_id = %(tenant)s", "d.status = 'ready'", "d.effective_from",
+    for rule in ("col.tenant_id = ANY(%(tenants)s::text[])", "d.status = 'ready'", "d.effective_from",
                  "d.effective_to", "kb_document_audience", "kb_applicability"):
         assert rule in KB_ACL_PREDICATES

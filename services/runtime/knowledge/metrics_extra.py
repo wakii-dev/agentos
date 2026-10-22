@@ -1,0 +1,136 @@
+"""KB knowledge-layer metrics ported from v2 (spec kb-v2-port T-3 / R-22).
+
+v2 (``frt-aix-bo`` @ ``a51e47ba``) declared these series INLINE in the module that
+emits them (``pdf_ocr``, ``pdf_pages``, ``table_verify``, ``approval_consistency``,
+``faq_unservable``, ``faq_revise``, ``rerank``, ``tools/kb_table_tools``) and the
+infra-error series in ``knowledge/metrics.py``. In v3 every series is declared ONCE,
+here, and the ported modules only import it — a second ``Counter("agentos_kb_…")``
+would raise ``Duplicated timeseries`` at import. Sibling of :mod:`.metrics` (which
+is at its size budget); same rules: import-light (``prometheus_client`` only), label
+values bounded by construction, never query or document text as a label (``tenant``
+on the governance gauges is the tenant slug, as in v2).
+"""
+from __future__ import annotations
+
+from prometheus_client import Counter, Gauge, Histogram
+
+# ── Turn infrastructure failures (v2 kb-harness-hardening R-1) ──────────────
+# A failed harness LEG inside a turn (retrieval / embedding / rerank / DB / LLM out
+# of retries). Without it an outage reads as a hole in the corpus. Mirror of
+# ``ai.kb_turn_outcome.INFRA_STAGES`` (a test pins the two together); an unknown
+# value folds to ``other``.
+INFRA_STAGES = ("retrieval", "embedding", "rerank", "db", "llm")
+INFRA_ERROR_TOTAL = Counter(
+    "agentos_kb_infra_error_total",
+    "KB turns ended by an infrastructure failure, by the harness leg that failed",
+    ["stage"],
+)
+
+
+def record_infra_error(stage: str) -> None:
+    """Count one turn lost to an infrastructure failure (bounded ``stage``)."""
+    INFRA_ERROR_TOTAL.labels(stage=stage if stage in INFRA_STAGES else "other").inc()
+
+
+# ── Scanned-PDF OCR via the vision tier (v2 kb-ocr-scanned-pdf; ``pdf_ocr``) ─
+OCR_PAGES = Counter(
+    "agentos_kb_ocr_pages_total",
+    "Scanned PDF pages sent to the vision tier, by outcome",
+    ["outcome"],  # ok | empty
+)
+OCR_STAGE_SECONDS = Histogram(
+    "agentos_kb_ocr_stage_seconds",
+    "Latency of one OCR stage for a single page",
+    ["stage"],  # render | store | model
+    buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120],
+)
+OCR_DOCUMENT_SECONDS = Histogram(
+    "agentos_kb_ocr_document_seconds",
+    "End-to-end latency of OCR-ing one scanned document",
+    buckets=[1, 5, 10, 30, 60, 120, 300, 600],
+)
+OCR_TOKENS = Counter(
+    "agentos_kb_ocr_tokens_total",
+    "Tokens billed to the OCR feature, by direction",
+    ["direction"],  # input | output
+)
+OCR_SANITIZED = Counter(
+    "agentos_kb_ocr_sanitized_total",
+    "Model-produced artefacts removed from OCR pages by the deterministic sanitiser",
+    ["kind"],  # fabricated_image | token_cap_hit
+)
+OCR_FAILURES = Counter(
+    "agentos_kb_ocr_failures_total",
+    "Scanned documents whose OCR could not complete, by reason",
+    # pymupdf_missing | open_failed | page_cap | store_failed | model_failed |
+    # image_undelivered | no_text
+    ["reason"],
+)
+
+# ── Text-layer PDFs with unread image pages (v2 ``pdf_pages``) ───────────────
+IMAGE_PAGES_UNREAD = Counter(
+    "agentos_kb_pdf_image_pages_unread_total",
+    "PDF pages that draw an image but carry no readable text, in documents kept on "
+    "the text-layer path (recorded as a quality flag, deliberately not OCR'd)",
+)
+DOCS_WITH_IMAGE_PAGES_UNREAD = Counter(
+    "agentos_kb_pdf_docs_image_pages_unread_total",
+    "Documents kept on the text-layer path with at least one unread image page",
+)
+
+# ── Table knowledge layer gate (v2 ADR-0070; ``table_verify``) ──────────────
+TABLE_QUARANTINED = Counter(
+    "agentos_kb_table_quarantined_total",
+    "Tables held out of service by the deterministic ingest table gate",
+    ["reason"],
+)
+TABLE_FINDINGS = Counter(
+    "agentos_kb_table_verify_findings_total",
+    "Findings raised by the deterministic table gate, by rule and grid provenance",
+    ["reason", "grid_source"],
+)
+
+# ── Table tools + planner (v2 R-6; ``tools/kb_table_tools``) ────────────────
+KB_TOOL_CALLS = Counter(
+    "agentos_kb_tool_calls_total",
+    "KB table tool executions, by tool and outcome (R-6)",
+    ["tool", "outcome"],
+)
+KB_TOOL_PLANNER = Counter(
+    "agentos_kb_tool_planner_total",
+    "KB table planner turns, by terminal reason (R-6)",
+    ["reason"],
+)
+
+# ── Rerank payload script (v2 ``rerank``) ───────────────────────────────────
+RERANK_QUERY_FOLD = Counter(
+    "agentos_kb_rerank_query_fold_total",
+    "Rerank payloads by script: folded (unaccented question, both sides folded) "
+    "vs as_typed",
+    ["mode"],
+)
+
+# ── FAQ governance (v2 kb-governance waves; ``faq_*`` / ``approval_*``) ─────
+FAQ_PUBLISHED_UNSERVABLE = Gauge(
+    "agentos_kb_faq_published_unservable",
+    "Published FAQ whose source document is not live (ready + inside its effective "
+    "window) and which therefore cannot be served by T1",
+    ["tenant"],
+)
+FAQ_REVISE_TOTAL = Counter(
+    "agentos_kb_faq_revise_total",
+    "Gate-refused FAQ proposals re-asked of the model, by what the retry produced",
+    ["result"],
+)
+APPROVAL_STAGE_UNACTIONABLE = Gauge(
+    "agentos_kb_approval_stage_unactionable",
+    "Active kb_approval_stage rows whose role is not granted kb.faq.edit, so no "
+    "holder of that role can give the stage's verdict",
+    ["tenant"],
+)
+APPROVAL_STAGE_PENDING_BLOCKED = Gauge(
+    "agentos_kb_approval_stage_pending_blocked",
+    "FAQ waiting in the approval chain at a stage whose role cannot act "
+    "(frozen content, not merely a misconfiguration)",
+    ["tenant"],
+)

@@ -30,7 +30,7 @@ vi.mock("@/lib/mcpAdminApi", async (importOriginal) => {
 });
 
 const TENANTS: TenantMeta[] = [
-  { slug: "fptshop", display_name: "AgentOS", sub_label: "FRT · FPT Shop", logo: "FS", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "active" },
+  { slug: "fptshop", display_name: "AgentOS", sub_label: "FRT · FPT Shop", logo: "FS", brand_color: "", timezone: "Asia/Ho_Chi_Minh", status: "active", parent_slug: "" },
 ];
 
 function tool(name: string, over: Partial<McpTool> = {}): McpTool {

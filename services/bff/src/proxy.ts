@@ -42,6 +42,7 @@ import {
   coreAuthHeaders,
   type CoreClient,
 } from './coreClient.js';
+import { LOGIN_AUDIT_PATH, LOGIN_CHECK_PATH } from './loginGuard.js';
 import { isSafeMethod, verifyCsrf } from './csrf.js';
 
 /**
@@ -68,6 +69,10 @@ export const DENIED_CORE_PATHS: ReadonlySet<string> = new Set([
   '/auth/login',
   '/auth/refresh',
   '/metrics',
+  // TD-0801: cổng throttle + audit đăng nhập — chỉ BFF gọi, server-to-server
+  // (`loginGuard.ts`). Proxy được thì một phiên web tự ghi audit giả/đốt quota người khác.
+  LOGIN_CHECK_PATH,
+  LOGIN_AUDIT_PATH,
 ]);
 
 /** Header hop-by-hop + header do BFF tự quyết — không chuyển tiếp từ client. */

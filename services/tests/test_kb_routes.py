@@ -23,6 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from services.api import routes_kb_admin
+from services.api import _kb_jobs_db as kbjobs
 from services.api._kb_db import kb_connection
 from services.api.app import app
 from services.api.auth import make_dev_token
@@ -225,11 +226,14 @@ def test_chat_stream_event_order_and_done_shape(client, monkeypatch):
     assert data["standalone_question"] is None  # first turn ⇒ no rewrite (R-29)
     assert data["clarify_options"] == []
     citation = data["citations"][0]
+    # R-4 (kb-feedback-wave): ``section_label`` ADDED; every pre-R-4 field stays,
+    # because the FE reads one shape and the answer cache replays stored rows.
     assert set(citation) == {
         "chunk_id", "document_id", "doc_code", "title", "section_path",
-        "page_from", "effective_from", "snippet",
+        "section_label", "page_from", "effective_from", "snippet",
     }
     assert citation["chunk_id"] == chunk_id
+    assert len(citation["snippet"]) <= 220  # compact excerpt, not the whole chunk
 
 
 def test_chat_done_ids_match_the_persisted_rows(client, monkeypatch):
@@ -404,15 +408,22 @@ def test_feedback_is_owner_only_and_assistant_only(client, monkeypatch):
         messages = kbstore.list_messages(conn, TENANT, conversation_id)
     user_msg, assistant_msg = messages[0]["id"], messages[1]["id"]
 
+    # R-9: a 👎 carries a quick reason (the review screen groups by it), so the
+    # bodies below include one. Body validation runs BEFORE the ownership lookup,
+    # which is why the non-owner probe also sends a well-formed body — otherwise it
+    # would be refused as invalid and prove nothing about ownership.
     assert client.post(f"/kb/messages/{assistant_msg}/feedback", headers=_hdr(OTHER_READER),
-                       json={"value": -1}).status_code == 404
+                       json={"value": -1, "reason": "wrong_info"}).status_code == 404
     assert client.post(f"/kb/messages/{user_msg}/feedback", headers=_hdr(READER),
                        json={"value": 1}).status_code == 422
     assert client.post(f"/kb/messages/{assistant_msg}/feedback", headers=_hdr(READER),
                        json={"value": 0}).status_code == 422
+    # A 👎 with no reason is refused (R-9) — see test_kb_feedback_admin.py.
+    assert client.post(f"/kb/messages/{assistant_msg}/feedback", headers=_hdr(READER),
+                       json={"value": -1}).status_code == 422
 
     ok = client.post(f"/kb/messages/{assistant_msg}/feedback", headers=_hdr(READER),
-                     json={"value": -1, "note": "sai số ngày"})
+                     json={"value": -1, "reason": "wrong_info", "note": "sai số ngày"})
     assert ok.status_code == 200 and ok.json()["value"] == -1
     with kb_connection() as conn:
         rows = kbstore.list_messages(conn, TENANT, conversation_id)
@@ -521,6 +532,98 @@ def test_upload_dispatches_the_ingest_job(client, upload_env):
     assert job.json()["status"] == "processing"
     assert job.json()["document_id"] is None
     assert client.get("/kb/jobs/kb-ingest-nope", headers=_hdr(ADMIN)).status_code == 404
+
+
+def _job_row(job_id: str, object_key: str, status: str = "processing") -> None:
+    with kb_connection() as conn:
+        kbjobs.create_ingest_job(
+            conn, TENANT, job_id, object_key=object_key, filename="q.pdf",
+            title="Quy định", collection_name="policy", created_by=ADMIN)
+        if status != "processing":
+            with conn.cursor() as cur:
+                cur.execute("UPDATE kb_ingest_job SET status=%s WHERE id=%s",
+                            (status, job_id))
+            conn.commit()
+
+
+def _set_document_status(document_id: int, status: str, error_code=None) -> None:
+    # ``link_only`` carries a paired CHECK (``kb_document_link_only_url_chk``): a
+    # link-only row without a link is impossible by construction, so the fixture
+    # supplies one rather than working around the constraint.
+    url = "https://qms.example.invalid/doc.pdf" if status == "link_only" else None
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE kb_document SET status=%s, error_code=%s, "
+                "external_url=COALESCE(%s, external_url) WHERE id=%s",
+                (status, error_code, url, document_id))
+        conn.commit()
+
+
+@pytest.mark.parametrize("doc_status,error_code", [
+    ("incomplete", "incomplete_broken_text"),
+    ("incomplete", "incomplete_attachment_missing"),
+    ("link_only", "link_fetch_auth_required"),
+])
+def test_a_held_document_never_reports_a_finished_upload(client, doc_status, error_code):
+    """TD-0402: a HELD document used to report ``ready`` ⇒ the screen said "nạp xong".
+
+    The job vocabulary has no word for "held", so the response carries the
+    document's OWN status/error verbatim and the job status reports the only
+    terminal value that is not "finished". Held is TERMINAL: ``processing`` would
+    spin the upload screen forever on a document nothing will move.
+    """
+    scope_id = _seed_scope()
+    key = kb_object_key(TENANT, "u-held", "held.pdf")
+    doc = _seed_document(scope_id, object_key=key)
+    _set_document_status(int(doc["document_id"]), doc_status, error_code)
+    _job_row("kb-ingest-held", key)
+
+    body = client.get("/kb/jobs/kb-ingest-held", headers=_hdr(ADMIN)).json()
+    assert body["status"] != "ready", "a held document must not report nạp xong"
+    assert body["status"] == "failed"          # terminal, not processing
+    assert body["document_status"] == doc_status
+    assert body["document_error_code"] == error_code
+    assert body["document_id"] == int(doc["document_id"])
+
+
+def test_a_ready_document_still_reports_ready_with_its_document_status(client):
+    """The healthy path is unchanged — and now says WHICH document it finished."""
+    scope_id = _seed_scope()
+    key = kb_object_key(TENANT, "u-ok", "ok.pdf")
+    doc = _seed_document(scope_id, object_key=key)
+    _job_row("kb-ingest-ok", key)
+
+    body = client.get("/kb/jobs/kb-ingest-ok", headers=_hdr(ADMIN)).json()
+    assert body["status"] == "ready"
+    assert body["document_status"] == "ready"
+    assert body["document_error_code"] is None
+
+
+def test_a_stale_ready_job_is_healed_when_its_document_turns_out_held(client):
+    """Rows written BEFORE the fix must stop reporting a finished upload.
+
+    The activity used to write ``status='ready'`` for a held document, and the read
+    path trusted a terminal job row without looking. Those rows exist; the document
+    is the authoritative lifecycle, so the reconcile corrects them.
+    """
+    scope_id = _seed_scope()
+    key = kb_object_key(TENANT, "u-stale", "stale.pdf")
+    doc = _seed_document(scope_id, object_key=key)
+    _set_document_status(int(doc["document_id"]), "incomplete", "incomplete_broken_text")
+    _job_row("kb-ingest-stale", key, status="ready")
+
+    body = client.get("/kb/jobs/kb-ingest-stale", headers=_hdr(ADMIN)).json()
+    assert body["status"] == "failed"
+    assert body["document_status"] == "incomplete"
+
+
+def test_a_duplicate_job_keeps_its_own_outcome(client):
+    """``duplicate`` exists ONLY on the job row (the ingest created no document)."""
+    _job_row("kb-ingest-dup", kb_object_key(TENANT, "u-dup", "dup.pdf"), status="duplicate")
+    body = client.get("/kb/jobs/kb-ingest-dup", headers=_hdr(ADMIN)).json()
+    assert body["status"] == "duplicate"
+    assert body["document_status"] is None and body["document_error_code"] is None
 
 
 def test_upload_rejects_an_unsupported_extension(client, upload_env):
