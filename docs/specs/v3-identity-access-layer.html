@@ -83,6 +83,7 @@
   <h2>Changelog</h2>
   <section class="card"><table>
     <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-22</td><td><b>B duyệt qua chat:</b> "1 OK, 2 đóng v2 luôn thôi, 3 có file account-login-ci … dùng để test ci, ok em, làm thôi". OQ-1: baseline = <code>kb.read</code>, <code>intent.route</code>, <code>intent.confirm</code>. OQ-2: v2 đóng luôn ⇒ chuyển role <b>một lần</b> (không chạy lặp lại). OQ-3: dùng tài khoản test trong <code>.env.ci/account-login-ci</code> để kiểm CI (không có tài khoản admin chỉ đọc). OQ-4: <code>platform.admin</code> gán từng người.</td></tr>
     <tr><td>2026-10-22</td><td>Bản nháp đầu, viết từ các fact đã kiểm trên CI ngày 2026-10-22 (SSO chạy được, nhưng người dùng mới không có quyền nào). Đối chiếu code ở <code>origin/ci b69feb8</code>. Chỉ có spec, chưa có code. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ <code>approve spec v3-identity-access-layer</code></span></td></tr>
   </table></section>
 
