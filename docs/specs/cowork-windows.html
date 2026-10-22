@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>cowork-windows</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--err); font-weight: 600; }
+  .deg { color: var(--warn); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .diagram svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RAI Cowork + tiện ích trình duyệt chạy được trên Windows</h1>
+  <div class="sub">Spec slug <code>cowork-windows</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-22 · Gate <b>T-42</b> (<code>v3-digital-workforce</code>) / <b>O-7</b> + <b>DE-1</b> (<code>v3-device-execution</code>) · ADR đề xuất <b>ADR-0083</b></div>
+
+  <!-- ═══════════════════════ CHANGELOG ═══════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-22</td><td>Bản đầu. B cho viết spec sau khi dựng tay được bản cài NSIS trên máy Windows 11 thử nghiệm và thấy cầu nối tiện ích ↔ app thoát ngay với <code>native_unsupported_platform</code>. Chờ <code>approve spec cowork-windows</code>.</td></tr>
+      <tr><td>2026-10-22</td><td>Review Pass 1 (reviewer độc lập, cùng ngày): 16 finding (0 P0 · 6 P1 · 7 P2 · 3 P3), 15 vá vào bản này, 1 chuyển thành OQ — xem §Reviewer Log.</td></tr>
+      <tr><td>2026-10-22</td><td><b>B chốt OQ-1…OQ-8 + OQ-39.</b> Thay đổi theo đó:
+        <ul>
+          <li>Thêm R-9 (proxy hệ thống/PAC + kho tin cậy hệ thống), R-10 (tự rơi về đăng ký perMachine khi policy tắt host cấp user), R-11 (phân phối tiện ích ít thao tác nhất: store + force-install, fallback khoá external-extension), R-12 (Edge ngang Chrome khi ghi).</li>
+          <li>R-8 (Windows → kind trên Mac) từ Could lên Must: issuer <code>agentos.test</code> toàn realm local, pin sandbox đổi được sang IP LAN, CA local trong <i>CurrentUser\Root</i>.</li>
+          <li>Kênh phát hành thành <code>local</code>/<code>ci</code>/<code>uat</code>/<code>prod</code>, mỗi kênh một khoá ký updater (pubkey lấy từ kênh lúc build), feed do service <code>cowork-updates</code> của từng môi trường phục vụ, chỉ pipeline phát hành được ghi. <code>uat</code>/<code>prod</code> từ chối bản chưa ký Authenticode.</li>
+          <li>Khoá tiện ích: tự sinh một lần ngay, giữ ở Vault.</li>
+          <li>DAG thêm S1-E (môi trường local) và S2-C (mạng). Đánh số lại task thành T-1…T-14.</li>
+          <li>OQ-39: ký Authenticode và Apple hoãn sang tuần sau (B quay lại cho cả Mac lẫn Windows), chưa có pilot; giữ wiring <code>signCommand</code>, <code>local</code>/<code>ci</code> build chưa ký bằng cờ tường minh.</li>
+          <li>Review Pass 2.</li>
+          <li><b>B approved 2026-10-22</b> (qua orchestrator).</li>
+        </ul>
+      </td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ CONTEXT ═══════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Vấn đề.</b> ADR-0059 chốt "Windows + macOS cùng lúc" và T-42 (spike đóng gói) là <b>cổng vào chặng 2</b>. Hiện Cowork chỉ chạy trọn vẹn trên macOS. Ngày 2026-10-22 dựng tay trên máy Windows 11 (build <code>10.0.26300</code>, Chrome <code>155.0.8059.85</code>, Edge <code>155.0.4283.62</code>, WebView2 <code>155.0.4283.62</code>, user <code>m7\dangk</code>, truy cập qua SSH) và thấy:</p>
+    <ol>
+      <li><b>Cầu nối tiện ích ↔ app chỉ có Unix socket.</b> <code>bridge.rs</code> (<code>listen</code>/<code>listen_at</code>/<code>run_bridge</code>) và <code>native.rs</code> (<code>bridge_socket_path</code>, <code>prepare_socket_dir</code>) có nhánh <code>cfg(not(unix))</code> trả <code>Unsupported</code>. Chạy <code>cowork.exe chrome-extension://&lt;id&gt;/</code> ⇒ exit 1, in <code>agentos_cowork_bridge host=vn.frt.raicowork.host exit=native_unsupported_platform</code>. Fail-loud đúng thiết kế, nhưng nghĩa là trên Windows <b>không bước máy nào chạy được</b>.</li>
+      <li><b>Bộ cài không đăng ký native host.</b> <code>tauri.conf.json</code> có <code>bundle.targets = ["app","dmg"]</code>; trên Windows bundler ra NSIS <code>RAI Cowork_0.1.17_x64-setup.exe</code> (cài per-user vào <code>%LOCALAPPDATA%\RAI Cowork\</code>, đã kiểm). Manifest host + khoá <code>HKCU\Software\Google\Chrome\NativeMessagingHosts\vn.frt.raicowork.host</code> phải tạo tay (manifest phải là UTF-8 <b>không BOM</b>). Khoá Edge không có (Edge rơi về khoá Chrome — đúng tài liệu Edge, nhưng là phụ thuộc ngầm). macOS chỉ có script tay <code>scripts/cowork/install-native-host.sh</code>.</li>
+      <li><b>ID tiện ích không cố định, tiện ích phải nạp tay.</b> <code>apps/cowork-extension/manifest.json</code> không có <code>key</code> ⇒ mỗi máy "Load unpacked" ra một ID khác ⇒ <code>allowed_origins</code> và <code>AGENTOS_COWORK_EXTENSION_ID</code> (<code>native.rs::check_origin</code>) sửa tay theo máy. Chưa có đường phân phối cho người dùng thường.</li>
+      <li><b>Toạ độ môi trường bị code cứng.</b> Updater <code>https://agentos.test:8443/cowork/updates/latest.json</code> (<code>tauri.conf.json</code>), <code>http.rs::DEFAULT_CORE_BASE_URL</code>, <code>auth.rs::DEFAULT_ISSUER = "https://agentos.localhost:8443/auth/realms/agentos"</code>; chỉ đổi được bằng env của process. Không có kênh build cho CI/UAT/prod; một khoá updater chung.</li>
+      <li><b>Build Windows không tái lập được.</b> Dựng tay bằng Node 24, Rust stable-msvc, VS 2022 BuildTools, <code>npm ci</code> trong <code>services/ui-v2</code>. Không có khoá updater trên máy đó. Không có job CI Windows (TD-0423). <code>scripts/cowork-release.sh</code> chỉ biết <code>darwin-aarch64</code>.</li>
+      <li><b>Mạng máy công ty.</b> <code>reqwest</code> được khai <code>default-features = false</code> mà không bật <code>system-proxy</code> ⇒ app bỏ qua proxy hệ thống; PAC/WPAD không có đường nào (đã đọc mã nguồn crate, §Design 7).</li>
+      <li><b>Môi trường local từ Windows.</b> Trình duyệt Windows ép <code>*.localhost</code> về loopback ⇒ issuer <code>agentos.localhost</code> trỏ sai máy khi cụm kind chạy trên Mac; host process ghim <code>agentos.test</code> về <code>127.0.0.1:8443</code> (<code>http.rs::SANDBOX_INGRESS</code>); ingress local dùng chứng chỉ tự ký nên trình duyệt Windows không tin.</li>
+    </ol>
+    <p><b>Thành phần Harness.</b> <b>Security</b> (kênh tiện ích ↔ host chỉ cho đúng user và đúng tiện ích; khoá ký không vào repo; TLS theo kho tin cậy hệ thống), <b>Governance</b> (gói phát hành ký số theo kênh; kênh là trust anchor; chỉ pipeline ghi feed) và <b>Orchestration</b> (bước <code>placement=device</code> trên máy Windows tới được runtime cục bộ). Outcome đo được: tỉ lệ bước máy chạy được trên Windows từ 0 % lên 100 % lane (R-7); số thao tác người dùng khi cài từ 4 (manifest, registry, ID, env) xuống 0 khi có force-install, 1 cú bấm "Bật" khi không có IT (R-11).</p>
+    <p><b>Ngoài phạm vi.</b> Client Keycloak <code>rai-cowork</code> trên realm CI <code>ain-dev</code> (spec <code>v3-identity-access-layer</code>, nhánh khác — phụ thuộc của L6); chứng chỉ Authenticode + Apple Developer ID (hoãn sang tuần sau, OQ-39; chưa có pilot); dựng job pipeline phát hành / runner Windows và triển khai <code>cowork-updates</code> lên ci/uat/prod (DevOps — phụ thuộc D-1, D-2); desktop automation UIA (T-22); Linux; báo cáo cohort AV/EDR/GPO 3 laptop (phần còn lại của T-42).</p>
+  </section>
+
+  <!-- ═══════════════════════ REQUIREMENTS ═══════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Cầu nối Windows = named pipe chỉ cho đúng user.</b> Security descriptor chỉ cho SID của user đang đăng nhập (tương đương thư mục <code>0700</code> + kiểm owner trên Unix), từ chối client từ máy khác, là instance đầu tiên của tên pipe. Bridge kiểm ngược danh tính server. <b>Không</b> TCP loopback. Một hợp đồng <code>ExtensionBridge</code>/<code>serve_connection</code> cho mọi OS; phần khác nhau nằm ở một module transport. Bridge báo app biết <b>trình duyệt nào</b> đang nối (frame nội bộ <code>bridge.hello</code>, phục vụ R-12).</td><td>(a) Windows: app chạy ⇒ bridge relay frame hai chiều, exit 0 khi stdin đóng; app không chạy ⇒ exit 1 <code>native_app_not_running</code>. (b) Test đỏ-khi-gỡ: instance thứ hai cùng tên ⇒ <code>PermissionDenied</code> ⇒ lỗi có tên; DACL đọc lại có đúng 1 ACE cho SID hiện tại sau N kết nối; server khác SID hoặc không mở được ⇒ bridge từ chối. (c) Test relay chạy qua transport của nền tảng trên macOS và Windows. (d) Không còn <code>Unsupported("bridge_*")</code>. (e) <code>bridge.hello</code> mang <code>chrome</code>/<code>edge</code>/<code>unknown</code> đúng với tiến trình cha, test cả hai OS.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Bộ cài đăng ký/gỡ native host cho Chrome VÀ Edge.</b> Windows: manifest UTF-8 không BOM + khoá <code>HKCU\Software\Google\Chrome\NativeMessagingHosts\…</code> và <code>HKCU\Software\Microsoft\Edge\NativeMessagingHosts\…</code>, ghi qua NSIS hook gọi chính binary; gỡ cài ⇒ gỡ sạch. macOS: file manifest trong thư mục <code>NativeMessagingHosts</code> per-user của Chrome và Edge (gỡ bằng <code>cowork --unregister-native-host</code>, README). App release đã cài tự sửa khi khởi động nếu lệch.</td><td>Cài <code>/S</code> ⇒ 2 khoá tồn tại, giá trị mặc định trỏ manifest, manifest parse được, 3 byte đầu ≠ <code>EF BB BF</code>, <code>path</code> = exe đã cài, <code>allowed_origins</code> = ID của kênh. Gỡ <code>/S</code> ⇒ 0 khoá, 0 manifest. Lỗi đăng ký ⇒ installer exit ≠ 0.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>ID tiện ích cố định, khoá do mình giữ.</b> Sinh cặp khoá RSA một lần <b>ngay</b> (B/DevOps), private key chỉ ở Vault; <code>key</code> (public) trong <code>manifest.json</code>. ID dẫn xuất là nguồn duy nhất cho <code>allowed_origins</code> + pin của host. Lần upload store đầu phải giữ được ID này (cách làm §Design 4, có phần <code>unverified</code>).</td><td>Test đỏ-khi-gỡ: ID tính từ <code>key</code> ∈ <code>extension_ids</code> của mọi kênh (kiểm ở <code>build.rs</code>). "Load unpacked" trên 2 máy ra cùng ID. <code>scripts/secret-scan.sh --all</code> sạch; <code>*.pem</code> vẫn trong <code>.gitignore</code>; Vault path ghi trong ADR-0083 (không ghi giá trị).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Kênh phát hành <code>local</code> / <code>ci</code> / <code>uat</code> / <code>prod</code></b> quyết định lúc build: core URL, OIDC issuer, updater endpoint, <b>updater pubkey</b>, ID tiện ích (gắn trình duyệt), thứ tự trình duyệt dự phòng, ngoại lệ sandbox. Không host nào code cứng ngoài file kênh. Ngoại lệ sandbox (+ địa chỉ ingress đổi được) và env override chỉ có ở <code>local</code>.</td><td>Build release thiếu kênh ⇒ fail có tên. Build <code>ci</code> bằng <code>tauri build</code>: exe + <code>apps/cowork/dist</code> không chứa <code>agentos.test</code>/<code>agentos.localhost</code>; không bật được <code>danger_accept_invalid_certs</code>; env không đổi được đích. <code>tauri.conf.json</code> không còn <code>plugins.updater.endpoints</code>/<code>pubkey</code>. Kênh có placeholder ⇒ build từ chối.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Build Windows tái lập + ký số + phát hành qua pipeline.</b> Script PowerShell 5 dựng từ cây sạch tới <code>-setup.exe</code>; Authenticode qua <code>bundle.windows.signCommand</code>; ký updater bằng khoá <b>của kênh</b> (<code>tauri signer sign --app-version</code>), khoá <code>ci</code>/<code>uat</code>/<code>prod</code> chỉ pipeline phát hành lấy từ Vault; feed theo nền tảng do <code>cowork-updates</code> của từng môi trường phục vụ, chỉ pipeline ghi.</td><td>2 lần build cùng commit ⇒ cùng version + danh sách file; thiếu toolchain ⇒ fail có tên. <code>uat</code>/<code>prod</code> chưa ký Authenticode ⇒ script từ chối; <code>local</code>/<code>ci</code> chỉ build chưa ký khi có cờ tường minh <code>-Unsigned</code> (thiếu cờ mà không có chứng chỉ ⇒ fail có tên). Ký Authenticode/Apple hoãn (OQ-39). Bản ký bằng khoá kênh A bị app kênh B từ chối (test). Feed <code>windows-x86_64</code> verify được; app Windows N tự lên N+1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Tương đương nền tảng cho mọi điểm <code>cfg(unix)</code>/<code>target_os</code></b> (bảng audit §Design 8): đúng, được sửa, hoặc có lý do + test. Gồm một instance app duy nhất (deep link), Downloads theo Known Folder, journal ở LocalAppData, mở trình duyệt không nháy console, giới hạn Credential Manager.</td><td>Bảng audit toàn ✅ sau khi làm; mỗi dòng "sửa" có test chạy được trên Windows (đỏ-khi-gỡ). Mở <code>rai-cowork://record?…</code> khi app đang chạy ⇒ vẫn 1 process app.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-7</td><td><b>Lane xác minh Windows</b> chạy từ Mac qua SSH, có bằng chứng (L0–L10, §Design 9).</td><td>Script lane exit 0 chỉ khi mọi bước tự động PASS; bước cần người được đánh dấu và có bằng chứng trong handoff; hash tệp tải về khớp hash server (đúng chữ T-42).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Thử từ Windows vào cụm kind trên Mac.</b> Issuer local đổi sang <code>https://agentos.test:8443/auth/realms/agentos</code> cho <b>toàn realm local</b> (Cowork, BFF, API, worker, mcp-gateway); kênh <code>local</code> nhận địa chỉ ingress sandbox lúc build (mặc định <code>127.0.0.1:8443</code>, đặt được IP LAN của Mac); CA local ký chứng chỉ ingress cho <code>agentos.test</code>/<code>s3.agentos.test</code>, CA cài vào <i>CurrentUser\Root</i> của máy thử.</td><td>Từ Windows: <code>Invoke-WebRequest https://agentos.test:8443/api/healthz</code> = 200 <b>không</b> tắt kiểm chứng chỉ; Cowork kênh <code>local</code> (ingress = IP Mac) đăng nhập PKCE trong Chrome/Edge và liên kết máy. Trên Mac: <code>make e2e-local-quick</code> xanh sau đổi issuer; discovery trả <code>issuer</code> = giá trị mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Mạng máy công ty:</b> mọi lời gọi của host (API, WSS, presigned PUT, updater, token endpoint) đi theo proxy hệ thống — cả proxy tĩnh lẫn PAC/WPAD trên Windows; TLS kiểm theo kho tin cậy của hệ thống (CA công ty do GPO đẩy được tin). Host sandbox không đi proxy.</td><td>Test: cấu hình proxy tĩnh/PAC giả lập (đọc qua seam tiêm được) ⇒ đúng proxy theo URL; sandbox host ⇒ <code>DIRECT</code>. Test TLS: chứng chỉ ký bởi CA chỉ có trong kho hệ thống được chấp nhận. Đo trên máy thật ở L6 (proxy thật nếu mạng công ty có, ghi kết quả dù đạt hay không).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Policy tắt host cấp user ⇒ tự rơi về perMachine.</b> Installer/binary phát hiện <code>NativeMessagingUserLevelHosts=0</code> (Chrome hoặc Edge) và đăng ký host vào HKLM (cần quyền admin): cài tương tác ⇒ hỏi UAC một lần; cài im lặng không có quyền ⇒ exit code riêng để IT chạy lại lệnh có quyền.</td><td>Test (registry + policy tiêm được): policy=0 ⇒ ghi nhánh HKLM, không ghi HKCU cho trình duyệt đó; policy vắng/1 ⇒ HKCU. Cài <code>/S</code> không quyền + policy=0 ⇒ exit <code>3</code> + thông điệp <code>needs_machine_registration</code>. Gỡ ⇒ xoá cả HKLM nếu có quyền.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Phân phối tiện ích ít thao tác nhất.</b> Chính: Chrome Web Store <i>unlisted</i> + Edge Add-ons, IT force-install theo ID (<code>ExtensionInstallForcelist</code> qua GPO/Intune) ⇒ người dùng không làm gì. Dự phòng khi không có IT: bộ cài ghi khoá external-extension (Chrome + Edge, <code>update_url</code> = store) ⇒ người dùng bấm "Bật" một lần. Dev/lane: Load unpacked. Policy tắt Developer mode là một phần mô hình đe doạ.</td><td>Có tài liệu policy cho IT (giá trị <code>ExtensionInstallForcelist</code> theo ID store của từng trình duyệt). Cài <code>/S</code> ⇒ khoá external-extension đúng ID + <code>update_url</code>; mở Chrome/Edge ⇒ tiện ích hiện chờ "Bật" (L2c). Gỡ ⇒ khoá bị xoá. Kênh chưa có ID store ⇒ không ghi khoá (không trỏ tới item không tồn tại).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Edge ngang Chrome khi ghi.</b> "Bắt đầu ghi" mở <b>trình duyệt có tiện ích đang nối bridge</b>; không trình duyệt nào nối ⇒ mở theo thứ tự dự phòng của kênh (<code>browser_order</code>).</td><td>Test: bridge báo <code>edge</code> ⇒ lệnh mở Edge; không ai nối ⇒ thứ tự kênh; trình duyệt đầu không cài ⇒ thử cái sau, hết ⇒ lỗi có tên. L5 ghi + replay trên cả Chrome và Edge.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ DESIGN ═══════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>1. Kiến trúc cầu nối sau thay đổi</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 840 330" role="img" aria-label="Chrome hoặc Edge khởi chạy cowork.exe ở chế độ bridge qua stdio; bridge gửi bridge.hello rồi nối tới app qua named pipe per-user trên Windows hoặc Unix socket trên macOS; cả hai đi qua module transport chung tới ExtensionBridge">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/>
+          </marker>
+        </defs>
+        <rect x="10" y="20" width="190" height="120" rx="12" style="fill:var(--code-bg);stroke:var(--line)"/>
+        <text x="105" y="48" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--ink)">Chrome / Edge</text>
+        <text x="105" y="70" text-anchor="middle" font-size="12" style="fill:var(--muted)">tiện ích MV3 (store hoặc</text>
+        <text x="105" y="86" text-anchor="middle" font-size="12" style="fill:var(--muted)">unpacked, ID cố định)</text>
+        <text x="105" y="112" text-anchor="middle" font-size="12" style="fill:var(--muted)">connectNative(</text>
+        <text x="105" y="127" text-anchor="middle" font-size="12" style="fill:var(--muted)">"vn.frt.raicowork.host")</text>
+        <rect x="10" y="190" width="190" height="120" rx="12" style="fill:var(--card);stroke:var(--ok);stroke-width:2"/>
+        <text x="105" y="214" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--ink)">Đăng ký (R-2/10/11)</text>
+        <text x="105" y="236" text-anchor="middle" font-size="11" style="fill:var(--muted)">NativeMessagingHosts</text>
+        <text x="105" y="252" text-anchor="middle" font-size="11" style="fill:var(--muted)">HKCU, hoặc HKLM khi policy</text>
+        <text x="105" y="270" text-anchor="middle" font-size="11" style="fill:var(--muted)">+ khoá external-extension</text>
+        <text x="105" y="290" text-anchor="middle" font-size="11" style="fill:var(--muted)">ghi bởi cowork.exe</text>
+        <line x1="105" y1="190" x2="105" y2="144" style="stroke:var(--muted)" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+        <rect x="260" y="20" width="200" height="120" rx="12" style="fill:var(--card);stroke:var(--accent);stroke-width:2"/>
+        <text x="360" y="46" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--ink)">cowork.exe (bridge)</text>
+        <text x="360" y="68" text-anchor="middle" font-size="12" style="fill:var(--muted)">check_origin (ID từ kênh)</text>
+        <text x="360" y="86" text-anchor="middle" font-size="12" style="fill:var(--muted)">kiểm SID server pipe</text>
+        <text x="360" y="104" text-anchor="middle" font-size="12" style="fill:var(--muted)">bridge.hello {browser}</text>
+        <text x="360" y="122" text-anchor="middle" font-size="12" style="fill:var(--muted)">relay, không token/mạng</text>
+        <line x1="200" y1="80" x2="256" y2="80" style="stroke:var(--muted)" marker-end="url(#ar)"/>
+        <text x="228" y="72" text-anchor="middle" font-size="11" style="fill:var(--muted)">stdio</text>
+        <rect x="520" y="20" width="310" height="120" rx="12" style="fill:var(--card);stroke:var(--ok);stroke-width:2"/>
+        <text x="675" y="44" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--ink)">transport.rs (mới, R-1)</text>
+        <text x="675" y="68" text-anchor="middle" font-size="12" style="fill:var(--ink)">Windows: \\.\pipe\vn.frt.raicowork.native.&lt;SID&gt;</text>
+        <text x="675" y="86" text-anchor="middle" font-size="11" style="fill:var(--muted)">DACL chỉ SID user · reject_remote_clients · first_pipe_instance</text>
+        <text x="675" y="110" text-anchor="middle" font-size="12" style="fill:var(--ink)">macOS/Linux: Unix socket trong thư mục 0700</text>
+        <text x="675" y="128" text-anchor="middle" font-size="11" style="fill:var(--muted)">(logic hiện có, chỉ dời chỗ)</text>
+        <line x1="460" y1="80" x2="516" y2="80" style="stroke:var(--muted)" marker-end="url(#ar)"/>
+        <rect x="520" y="190" width="310" height="120" rx="12" style="fill:var(--card);stroke:var(--accent);stroke-width:2"/>
+        <text x="675" y="214" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--ink)">cowork.exe (app, 1 instance)</text>
+        <text x="675" y="236" text-anchor="middle" font-size="12" style="fill:var(--muted)">ExtensionBridge · serve_connection&lt;S&gt;</text>
+        <text x="675" y="254" text-anchor="middle" font-size="12" style="fill:var(--muted)">trình duyệt đang nối → "Bắt đầu ghi" (R-12)</text>
+        <text x="675" y="272" text-anchor="middle" font-size="12" style="fill:var(--muted)">http.rs + proxy.rs (R-9) · single-instance</text>
+        <text x="675" y="292" text-anchor="middle" font-size="12" style="fill:var(--muted)">device channel · policy · bearer (không đổi)</text>
+        <line x1="675" y1="140" x2="675" y2="186" style="stroke:var(--muted)" marker-end="url(#ar)"/>
+        <rect x="260" y="190" width="200" height="120" rx="12" style="fill:var(--card);stroke:var(--ok);stroke-width:2"/>
+        <text x="360" y="214" text-anchor="middle" font-size="13" font-weight="600" style="fill:var(--ink)">Kênh phát hành (R-4)</text>
+        <text x="360" y="236" text-anchor="middle" font-size="11" style="fill:var(--muted)">local · ci · uat · prod</text>
+        <text x="360" y="254" text-anchor="middle" font-size="11" style="fill:var(--muted)">→ build.rs → hằng số</text>
+        <text x="360" y="272" text-anchor="middle" font-size="11" style="fill:var(--muted)">URL · issuer · updater+pubkey</text>
+        <text x="360" y="290" text-anchor="middle" font-size="11" style="fill:var(--muted)">ID tiện ích · browser_order</text>
+        <line x1="460" y1="250" x2="516" y2="250" style="stroke:var(--muted)" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+        <line x1="360" y1="190" x2="360" y2="144" style="stroke:var(--muted)" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+      </svg>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span><span>nét đứt = cấu hình/dữ liệu, nét liền = luồng frame</span></div>
+    </div>
+
+    <h3>2. R-1 — named pipe per-user</h3>
+    <ul>
+      <li><b>Vị trí (Security):</b> module mới <code>apps/cowork/src-tauri/src/transport.rs</code> (+ <code>transport_windows.rs</code> cho phần <code>unsafe</code> Win32, mỗi file &lt; 500 LOC). Cung cấp đúng 3 thứ: <code>bridge_endpoint()</code>, <code>listen(endpoint, on_conn)</code> (mỗi kết nối là <code>impl AsyncRead + AsyncWrite + Unpin</code>), <code>connect(endpoint)</code>. Phần Unix (<code>socket_base</code>, <code>socket_path_in</code>, <code>prepare_socket_dir</code>) <b>dời nguyên văn</b> từ <code>native.rs</code>; <code>bridge.rs::listen/listen_at/run_bridge</code> gọi transport, mất hai nhánh <code>cfg(not(unix))</code>. <code>serve_connection</code> đã generic nên giữ nguyên.</li>
+      <li><b>Tên pipe:</b> <code>\\.\pipe\vn.frt.raicowork.native.&lt;SID của user&gt;</code>. Namespace pipe là toàn máy nên SID trong tên tránh hai user đụng nhau; quyền nằm ở DACL.</li>
+      <li><b>Security descriptor:</b> SID từ token (<code>GetTokenInformation(TokenUser)</code>), SDDL <code>D:P(A;;GA;;;&lt;SID&gt;)</code> (protected, đúng 1 ACE) qua <code>ConvertStringSecurityDescriptorToSecurityDescriptorW</code>, truyền bằng <code>ServerOptions::create_with_security_attributes_raw</code> cho <b>mọi</b> instance trong vòng accept; giải phóng bằng <code>LocalFree</code>. Không dùng <code>OW</code> vì owner mặc định của user admin có thể là nhóm Administrators.</li>
+      <li><b>Cờ server:</b> <code>first_pipe_instance(true)</code> ở instance đầu (đã có người tạo ⇒ <code>PermissionDenied</code> ⇒ <code>native_transport:pipe_taken</code> ghi vào <code>DeviceStatus.last_error</code> — trường có sẵn thẻ "Máy này" đã hiện, không thêm IPC/UI); <code>reject_remote_clients(true)</code>; vòng accept "tạo instance kế trước khi giao kết nối hiện tại".</li>
+      <li><b>Kiểm ngược:</b> bridge gọi <code>GetNamedPipeServerProcessId</code> → token → so SID; khác hoặc không mở được ⇒ <code>native_transport:pipe_foreign_owner</code>, exit 1 (fail-closed). App làm tương tự với <code>GetNamedPipeClientProcessId</code>.</li>
+      <li><b><code>bridge.hello</code> (R-12):</b> frame <b>nội bộ</b> giữa bridge và app (không đi tới tiện ích, không đổi envelope Chrome ↔ tiện ích): ngay sau khi nối, bridge gửi <code>{type:"bridge.hello", browser, extension_id}</code>. <code>browser</code> do bridge tự xác định từ chuỗi tiến trình cha: Windows dùng <code>CreateToolhelp32Snapshot</code> đi lên tối đa 3 bậc (Chrome có thể khởi chạy host qua <code>cmd.exe</code> — <b>unverified</b>, nên không giả định cha trực tiếp) tới <code>chrome.exe</code>/<code>msedge.exe</code>; macOS dùng <code>getppid</code> + <code>proc_pidpath</code>. Không nhận ra ⇒ <code>unknown</code> (không đoán). App lưu trình duyệt của kết nối đang sống; <code>ExtensionBridge</code> thêm <code>connected_browser()</code>. Frame đầu không phải <code>bridge.hello</code> ⇒ đóng kết nối (fail-loud).</li>
+      <li><b>Test không đụng pipe của app đang chạy (D-8):</b> hậu tố tên pipe từ env <code>AGENTOS_COWORK_BRIDGE_PIPE_SUFFIX</code>, chỉ đọc dưới <code>cfg(cowork_sandbox)</code> — tương đương cách <code>tests/native_bridge.rs:388</code> đổi <code>TMPDIR</code>/<code>USER</code>.</li>
+      <li><b>Binary GUI-subsystem làm native host:</b> <code>main.rs</code> có <code>windows_subsystem = "windows"</code> ở release; Chrome truyền stdio bằng pipe kế thừa — <b>chưa kiểm</b>, L3 là bằng chứng. Fail ⇒ §13.3.</li>
+    </ul>
+
+    <h3>3. R-2 + R-10 — đăng ký native host bằng chính binary</h3>
+    <ul>
+      <li><b>Một đường code:</b> module mới <code>src/native_install.rs</code>, gọi qua <code>cowork --register-native-host [--machine]</code> / <code>--unregister-native-host</code> (xử lý trong <code>main.rs</code> trước khi khởi động Tauri). Rust viết manifest bằng <code>serde_json</code> ⇒ UTF-8 không BOM, đường dẫn tiếng Việt + <code>\</code> escape đúng (NSIS <code>FileWrite</code> ghi theo codepage ANSI nên không dùng).</li>
+      <li><b>Windows per-user:</b> manifest <code>%LOCALAPPDATA%\RAI Cowork\native-messaging\vn.frt.raicowork.host.json</code>; khoá <code>HKCU\Software\Google\Chrome\NativeMessagingHosts\vn.frt.raicowork.host</code> và <code>HKCU\Software\Microsoft\Edge\NativeMessagingHosts\vn.frt.raicowork.host</code> (giá trị mặc định = đường dẫn manifest).</li>
+      <li><b>R-10 perMachine:</b> trước khi ghi, đọc <code>HKLM\SOFTWARE\Policies\Google\Chrome\NativeMessagingUserLevelHosts</code> và <code>HKLM\SOFTWARE\Policies\Microsoft\Edge\NativeMessagingUserLevelHosts</code>. Bằng 0 cho trình duyệt nào ⇒ trình duyệt đó cần <code>HKLM\SOFTWARE\{Google\Chrome,Microsoft\Edge}\NativeMessagingHosts\…</code> + manifest ở <code>%ProgramData%\RAI Cowork\native-messaging\</code> (thư mục chỉ admin ghi; manifest trỏ tới exe per-user của người cài — máy một người dùng là trường hợp chính, ghi trong ADR). Process không có quyền admin ⇒ NSIS hook chạy lại chính lệnh với <code>--machine</code> qua <code>ExecShellWait</code> verb <code>runas</code> (UAC một lần, cài tương tác); cài <code>/S</code> không có quyền ⇒ exit <code>3</code> + <code>needs_machine_registration</code> để IT chạy <code>cowork.exe --register-native-host --machine</code> trong ngữ cảnh admin. Đường đọc policy + ghi registry nhận khoá gốc tiêm được để test không đụng registry thật. macOS: chưa có policy tương đương được kiểm — <b>unverified</b>, ghi OQ-11.</li>
+      <li><b>NSIS:</b> <code>src-tauri/windows/hooks.nsh</code> + <code>tauri.windows.conf.json</code> → <code>bundle.windows.nsis.installerHooks</code>. POSTINSTALL: <code>ExecWait '"$INSTDIR\cowork.exe" --register-native-host' $0</code>; <code>$0 = 3</code> + cài tương tác ⇒ chạy lại với <code>--machine</code> qua <code>runas</code>; mã khác 0 ⇒ <code>SetErrorLevel</code> ≠ 0. PREINSTALL (cũng chạy khi cập nhật): dừng các process bridge (<code>cowork.exe</code> có đối số <code>chrome-extension://</code>) vì chúng khoá exe; bridge không giữ trạng thái, tiện ích tự nối lại (G-2). Template NSIS có tự đóng app chính không — <b>chưa kiểm</b>, L7 đo. PREUNINSTALL: <code>--unregister-native-host</code> (xoá HKLM nếu có quyền). <code>tauri.windows.conf.json</code> cũng đặt <code>bundle.targets=["nsis"]</code>, <code>bundle.createUpdaterArtifacts=false</code> (ký updater làm sau, §6), <code>plugins.updater.windows.installMode="passive"</code>.</li>
+      <li><b>macOS:</b> app tự đăng ký lúc khởi động vào <code>~/Library/Application Support/Google/Chrome/NativeMessagingHosts/</code> và <code>~/Library/Application Support/Microsoft Edge/NativeMessagingHosts/</code>. <code>scripts/cowork/install-native-host.sh</code> chỉ còn gọi binary.</li>
+      <li><b>Self-heal:</b> chỉ bản release và chỉ khi <code>current_exe()</code> nằm trong thư mục cài (Windows <code>%LOCALAPPDATA%\RAI Cowork\</code>; macOS <code>/Applications</code> hoặc <code>~/Applications</code>) — bản <code>cargo run</code>/debug không chiếm host đã cài. Lệch ⇒ ghi lại + log <code>agentos_cowork_native host_repaired</code>. Không tự leo quyền: nhánh HKLM chỉ báo lỗi vào <code>last_error</code>.</li>
+    </ul>
+
+    <h3>4. R-3 + R-11 — khoá, ID và phân phối tiện ích</h3>
+    <ul>
+      <li><b>Sinh khoá ngay (B, 2026-10-22):</b> B/DevOps chạy một lần <code>openssl genrsa 2048</code> trên máy tin cậy, đẩy private key vào Vault (đề xuất <code>kv/agentos/cowork/extension-key</code>), xoá bản cục bộ. Public key (base64 DER một dòng) vào <code>manifest.json</code> <code>"key"</code>; ID = 32 ký tự đầu SHA-256(DER) đổi <code>0–f</code> → <code>a–p</code>. Agent không sinh, không đọc khoá này.</li>
+      <li><b>Giữ ID khi lên store lần đầu:</b>
+        <ul>
+          <li>Chrome Web Store: cách tài liệu hiện hành mô tả là đi ngược — upload trước, store cấp khoá, lấy public key ở tab Package rồi đưa vào <code>key</code> (đã kiểm Context7). Muốn store dùng <b>khoá của mình</b> thì cách cũ là đặt <code>key.pem</code> (private key) ở gốc file zip trong lần upload đầu — <b>unverified</b>; T-5 thử trên một item nháp trước khi upload thật. Không được ⇒ dùng ID do store cấp, cập nhật <code>extension_ids</code> của kênh, chấp nhận ID unpacked (dev) khác ID store.</li>
+          <li>Có chấp nhận <code>key</code> trong manifest khi upload không — <b>unverified</b> ⇒ script đóng gói tạo hai biến thể: <code>dev.zip</code> (có <code>key</code>) và <code>store.zip</code> (bỏ <code>key</code>, có <code>key.pem</code> nếu cách trên dùng được — lấy từ Vault chỉ trong pipeline, không ghi ra đĩa ngoài thư mục tạm).</li>
+          <li>Edge Add-ons: store tự cấp ID, không điều khiển được bằng khoá của mình (<b>unverified</b>) ⇒ <code>extension_ids</code> gắn từng ID với trình duyệt: <code>[{id, browser:"chrome", source:"store"}, {id, browser:"edge", source:"store"}, {id, browser:"any", source:"unpacked"}]</code>.</li>
+        </ul>
+      </li>
+      <li><b>Force-install (đường chính, R-11):</b> IT đặt <code>ExtensionInstallForcelist</code> = <code>&lt;id_chrome&gt;;https://clients2.google.com/service/update2/crx</code> (Chrome) và <code>&lt;id_edge&gt;;https://edge.microsoft.com/extensionwebstorebase/v1/crx</code> (Edge) qua GPO/Intune. Spec giao tài liệu cho IT (<code>apps/cowork-extension/README.md</code> mục "Triển khai cho IT"); việc áp policy là của IT.</li>
+      <li><b>Dự phòng không có IT (R-11):</b> <code>native_install.rs</code> ghi thêm khoá external-extension: <code>HKCU\Software\Google\Chrome\Extensions\&lt;id_chrome&gt;</code> và <code>HKCU\Software\Microsoft\Edge\Extensions\&lt;id_edge&gt;</code>, giá trị <code>update_url</code> = URL store tương ứng. Tài liệu Chrome/Edge (Context7) chỉ mô tả nhánh <b>HKLM</b> (<code>…\Wow6432Node\Google\Chrome\Extensions</code>, <code>…\Wow6432Node\Microsoft\Edge\Extensions</code>), và xác nhận Windows/macOS sẽ hỏi người dùng "Bật". Nhánh <b>HKCU</b> — <b>unverified</b>; L2c đo. Nếu HKCU không được đọc ⇒ dùng nhánh HKLM qua cùng đường leo quyền của R-10. macOS: file preferences JSON <code>External Extensions/&lt;id&gt;.json</code> — đường dẫn per-user <b>unverified</b>, làm sau khi L2c Windows đạt. Kênh chưa có ID store ⇒ không ghi.</li>
+      <li><b>Mô hình đe doạ:</b> <code>key</code> là public ⇒ máy bật Developer mode nạp được tiện ích unpacked cùng ID và qua được <code>allowed_origins</code>. ID là <b>định danh, không phải xác thực</b>. Tầng chặn thật: bridge chỉ relay frame đã validate, host không cấp token/URL cho tiện ích, job do server ký + policy pack kiểm. Pilot kèm policy tắt Developer mode (<code>ExtensionDeveloperModeSettings</code>) trong tài liệu cho IT. Ghi vào ADR-0083.</li>
+      <li><b>Chrome 137+:</b> được cho là đã bỏ <code>--load-extension</code> ở bản chính thức (<b>chưa kiểm</b> trên Chrome 155 — T-13 kiểm). Lane coi Load unpacked lần đầu là bước người.</li>
+    </ul>
+
+    <h3>5. R-4 — kênh phát hành</h3>
+    <ul>
+      <li><b>SoT:</b> <code>apps/cowork/release-channels/{local,ci,uat,prod}.json</code>. Khoá: <code>name</code>, <code>core_base_url</code>, <code>oidc_issuer</code>, <code>updater_endpoint</code> (dạng <code>https://&lt;host&gt;/cowork/updates/{{target}}-{{arch}}/latest.json</code>), <code>updater_pubkey</code>, <code>extension_ids[]</code> (§4), <code>browser_order</code> (mặc định <code>["chrome","edge"]</code>), <code>sandbox</code> (chỉ <code>local</code>: <code>{hosts:[…], ingress:"127.0.0.1:8443"}</code>).</li>
+      <li><b>Giá trị:</b> <code>local</code> = <code>https://agentos.test:8443/api</code>, issuer <code>https://agentos.test:8443/auth/realms/agentos</code> (R-8), pubkey hiện có trong <code>tauri.conf.json</code>; <code>ci</code> = <code>https://ci-agentos.frt.vn/api</code>, <code>https://ci-keycloak.frt.vn/realms/ain-dev</code>; <code>uat</code>, <code>prod</code> = placeholder tới khi có host thật (OQ-9) ⇒ build từ chối.</li>
+      <li><b>Cơ chế:</b> <code>build.rs</code> đọc <code>COWORK_RELEASE_CHANNEL</code> (debug mặc định <code>local</code>; release thiếu ⇒ <code>panic!</code> có tên), validate (https, không placeholder, <code>sandbox</code> chỉ cho host <code>.test</code>/<code>.localhost</code>, pubkey parse được), phát <code>cargo:rustc-env=COWORK_RC_*</code> + <code>cargo:rustc-cfg=cowork_sandbox</code> + <code>cargo::rustc-check-cfg=cfg(cowork_sandbox)</code> + <code>rerun-if-changed=../release-channels</code> + <code>rerun-if-env-changed=COWORK_RELEASE_CHANNEL</code> + <code>rerun-if-env-changed=COWORK_SANDBOX_INGRESS</code>. <code>COWORK_SANDBOX_INGRESS</code> (R-8) chỉ được nhận với kênh <code>local</code>, phải là <code>IPv4:port</code> riêng tư hoặc loopback. Module mới <code>src/release_channel.rs</code> đọc bằng <code>env!()</code>; <code>http.rs</code>, <code>auth.rs</code>, <code>native.rs</code>, <code>updater.rs</code> đọc từ đó; khối sandbox + env override dưới <code>#[cfg(cowork_sandbox)]</code>. <code>http.rs</code> (551) và <code>auth.rs</code> (535) đang ở trần baseline kích thước ⇒ phải nhỏ đi.</li>
+      <li><b>Updater:</b> xoá <code>plugins.updater.endpoints</code> và <code>pubkey</code> khỏi <code>tauri.conf.json</code>; <code>updater.rs::check</code> dùng <code>app.updater_builder().endpoints(…).pubkey(release_channel::UPDATER_PUBKEY)</code> (API runtime của plugin, đã kiểm Context7). <code>scripts/cowork-release.sh</code> (đang kiểm <code>endpoints</code>/<code>pubkey</code> trong <code>tauri.conf.json</code>, ~dòng 205–209) sửa <b>cùng task</b> để luồng macOS không gãy; vẫn ghi <code>latest.json</code> cũ của local cho client ≤ 0.1.17 (endpoint cũ code cứng).</li>
+      <li><b>Vì sao build-time, không DB/Admin UI:</b> luật "giá trị cấu hình có SoT ở DB + Admin UI" áp cho cấu hình <i>phía server</i>. Toạ độ kênh là <b>trust anchor của client</b> — đăng nhập ở đâu, tin feed nào và khoá nào, ngoại lệ TLS nào — phải biết <i>trước</i> khi nói chuyện được với server; lấy từ server thì cần một trust anchor khác. Gắn vào binary và bọc bằng chữ ký updater của chính kênh ⇒ đổi kênh = bản ký mới, audit theo bản phát hành. Sau đăng nhập, mọi thứ vẫn do server cấp (<code>gateway_url</code>, policy pack có chữ ký). Ghi vào ADR-0083.</li>
+    </ul>
+
+    <h3>6. R-5 — build, ký, phát hành</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 840 250" role="img" aria-label="Luồng phát hành: máy build Windows build và ký Authenticode; pipeline phát hành lấy khoá updater của kênh từ Vault, ký minisign, ghi feed theo nền tảng vào object store của môi trường; cowork-updates phục vụ chỉ đọc; client Windows cập nhật">
+        <defs>
+          <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/>
+          </marker>
+        </defs>
+        <text x="110" y="20" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--muted)">MÁY BUILD WINDOWS</text>
+        <text x="420" y="20" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--muted)">PIPELINE PHÁT HÀNH</text>
+        <text x="730" y="20" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--muted)">MÔI TRƯỜNG (local·ci·uat·prod)</text>
+        <rect x="10" y="34" width="200" height="56" rx="10" style="fill:var(--card);stroke:var(--ok);stroke-width:2"/>
+        <text x="110" y="56" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--ink)">build-windows.ps1</text>
+        <text x="110" y="74" text-anchor="middle" font-size="11" style="fill:var(--muted)">kiểm toolchain · npm ci ×3</text>
+        <rect x="10" y="104" width="200" height="56" rx="10" style="fill:var(--code-bg);stroke:var(--line)"/>
+        <text x="110" y="126" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--ink)">tauri build --bundles nsis</text>
+        <text x="110" y="144" text-anchor="middle" font-size="11" style="fill:var(--muted)">COWORK_RELEASE_CHANNEL=&lt;kênh&gt;</text>
+        <rect x="10" y="174" width="200" height="56" rx="10" style="fill:var(--card);stroke:var(--warn)" stroke-dasharray="5 3"/>
+        <text x="110" y="196" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--ink)">Authenticode (signCommand)</text>
+        <text x="110" y="214" text-anchor="middle" font-size="11" style="fill:var(--muted)">bắt buộc cho uat · prod</text>
+        <line x1="110" y1="90" x2="110" y2="100" style="stroke:var(--muted)" marker-end="url(#ar2)"/>
+        <line x1="110" y1="160" x2="110" y2="170" style="stroke:var(--muted)" marker-end="url(#ar2)"/>
+        <rect x="320" y="60" width="200" height="56" rx="10" style="fill:var(--card);stroke:var(--accent);stroke-width:2"/>
+        <text x="420" y="82" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--ink)">tauri signer sign</text>
+        <text x="420" y="100" text-anchor="middle" font-size="11" style="fill:var(--muted)">khoá của kênh, từ Vault</text>
+        <rect x="320" y="150" width="200" height="56" rx="10" style="fill:var(--card);stroke:var(--accent);stroke-width:2"/>
+        <text x="420" y="172" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--ink)">cowork-release.sh --channel</text>
+        <text x="420" y="190" text-anchor="middle" font-size="11" style="fill:var(--muted)">artifact trước, latest.json sau</text>
+        <line x1="210" y1="200" x2="316" y2="96" style="stroke:var(--muted)" marker-end="url(#ar2)"/>
+        <line x1="420" y1="116" x2="420" y2="146" style="stroke:var(--muted)" marker-end="url(#ar2)"/>
+        <rect x="630" y="60" width="200" height="56" rx="10" style="fill:var(--code-bg);stroke:var(--line)"/>
+        <text x="730" y="82" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--ink)">bucket cowork-releases</text>
+        <text x="730" y="100" text-anchor="middle" font-size="11" style="fill:var(--muted)">updates/&lt;target&gt;-&lt;arch&gt;/</text>
+        <rect x="630" y="150" width="200" height="56" rx="10" style="fill:var(--code-bg);stroke:var(--line)"/>
+        <text x="730" y="172" text-anchor="middle" font-size="12" font-weight="600" style="fill:var(--ink)">cowork-updates (GET only)</text>
+        <text x="730" y="190" text-anchor="middle" font-size="11" style="fill:var(--muted)">→ Cowork N verify → N+1</text>
+        <line x1="520" y1="178" x2="626" y2="96" style="stroke:var(--muted)" marker-end="url(#ar2)"/>
+        <line x1="730" y1="116" x2="730" y2="146" style="stroke:var(--muted)" marker-end="url(#ar2)"/>
+      </svg>
+    </div>
+    <ul>
+      <li><b>Thứ tự ký bắt buộc:</b> Authenticode sửa byte của <code>.exe</code> ⇒ ký trước; minisign phủ byte cuối. Bản Windows build với <code>createUpdaterArtifacts=false</code>; <code>-setup.exe</code> chính là gói cập nhật được ký sau.</li>
+      <li><b>Khoá updater theo kênh (OQ-5):</b> <code>local</code> giữ khoá hiện tại (<code>~/.tauri/rai-cowork-updater.key</code> trên Mac của B); <code>ci</code>, <code>uat</code>, <code>prod</code> mỗi kênh một khoá mới (B/DevOps sinh bằng <code>tauri signer generate</code>), private key ở Vault (đề xuất <code>kv/agentos/cowork/updater-&lt;kênh&gt;</code>), pubkey vào file kênh. Chỉ pipeline phát hành đọc khoá; <code>cowork-release.sh</code> nhận khoá qua <code>TAURI_SIGNING_PRIVATE_KEY</code> (nội dung, như <code>tauri signer sign</code> yêu cầu) do pipeline cấp, không tự tìm file ngoài kênh <code>local</code>.</li>
+      <li><b>Feed (OQ-3):</b> canonical path là service <code>cowork-updates</code> — hợp đồng hiện có ở <code>infra/k8s/local/cowork-updates.yaml</code>: nginx chỉ <code>GET/HEAD</code> trước bucket <code>cowork-releases</code> prefix <code>updates/</code>, PUT/DELETE ⇒ 403, policy bucket ẩn danh chỉ <code>s3:GetObject</code> (hai lớp). Trong repo <b>chưa có Helm chart</b> cho service này (<code>docs/devops-deployment/agentos-v3-environment.md</code> dòng 102), và ngày 2026-10-22 <code>GET https://ci-agentos.frt.vn/cowork/updates/latest.json</code> trả <b>200 <code>text/html</code></b> (trang Portal, không phải feed) ⇒ trên CI route này chưa trỏ tới <code>cowork-updates</code>. Ghi thành phụ thuộc D-1 cho DevOps (đưa service vào GitOps ci/uat/prod theo đúng manifest local); spec không tạo chart mới. Pipeline ghi qua credential S3 của môi trường; người không ghi tay.</li>
+      <li><code>scripts/cowork/build-windows.ps1</code> (PowerShell 5): kiểm <code>node -v</code> (24.x), <code>rustup show active-toolchain</code> (<code>*-msvc</code>), <code>vswhere</code>, WebView2; <code>npm ci</code> ở <code>services/ui-v2</code>, <code>apps/cowork</code>, <code>apps/cowork-extension</code>; <code>npx tauri build --bundles nsis</code>; in SHA-256. Không đọc khoá updater. <code>-Unsigned</code> chỉ hợp lệ với <code>local</code>/<code>ci</code>.</li>
+      <li><code>scripts/cowork/win-remote.sh</code> (Mac, Stage 1): đẩy <b>cây làm việc</b> (<code>git ls-files -co --exclude-standard</code> | <code>tar</code> qua SSH — file bị <code>.gitignore</code> không đi theo), chạy lệnh truyền vào, kéo đầu ra về. Đường dẫn script SSH qua env <code>COWORK_WIN_SSH</code>; không lưu mật khẩu.</li>
+      <li><code>scripts/cowork-release.sh</code>: <code>--channel</code>, <code>--windows-artifact</code>, ký bằng <code>tauri signer sign --app-version</code>, ghi feed theo nền tảng; từ chối <code>uat</code>/<code>prod</code> nếu artifact Windows không có chữ ký Authenticode hợp lệ (<code>osslsigncode verify</code> trên Mac — có sẵn hay không: <b>unverified</b>, nếu không thì kiểm trên máy build bằng <code>Get-AuthenticodeSignature</code> và chuyển kết quả kèm artifact).</li>
+      <li><b>Lấy chứng chỉ Authenticode (OQ-39, B lo) — ba hướng, chi phí/chi tiết đều <code>unverified</code>:</b>
+        <ol>
+          <li><b>CA nội bộ của IT</b>: rẻ, nhanh; chỉ được tin trên máy domain-joined nhận root qua GPO; SmartScreen không cộng uy tín; máy ngoài domain vẫn cảnh báo.</li>
+          <li><b>OV công khai</b> (DigiCert/Sectigo/GlobalSign…): từ 2023 khoá riêng phải nằm trong HSM/token ⇒ ký qua HSM đám mây (Azure Key Vault + <code>relic</code>, có hướng dẫn trên tauri.app) hoặc dịch vụ ký đám mây của CA; mất thời gian xác minh tổ chức; phí theo năm.</li>
+          <li><b>Azure Trusted Signing</b> (tauri.app gọi là "Azure Artifact Signing", <code>artifact-signing-cli</code>): chứng chỉ ngắn hạn do Microsoft quản, không cần HSM riêng; cần tenant Azure + xác minh danh tính tổ chức; giới hạn vùng/đối tượng đủ điều kiện.</li>
+        </ol>
+        Cả ba đều cắm qua <code>bundle.windows.signCommand</code> (<code>%1</code> = file) — wiring không đổi khi chọn hướng nào.</li>
+      <li><b>CI Windows:</b> ngoài phạm vi (TD-0423, D-2). Pipeline sẽ gọi nguyên văn hai script trên.</li>
+    </ul>
+
+    <h3>7. R-9 — proxy và TLS trên máy công ty</h3>
+    <ul>
+      <li><b>TLS (đã kiểm mã nguồn crate):</b> <code>reqwest 0.13.5</code> feature <code>rustls</code> kéo <code>rustls-platform-verifier</code> (<code>Cargo.toml</code> của crate: <code>rustls = ["__rustls-aws-lc-rs", "dep:rustls-platform-verifier", "__rustls"]</code>; <code>Cargo.lock</code> có <code>rustls-platform-verifier 0.7.1</code>) ⇒ host đã kiểm chứng chỉ theo kho hệ thống của Windows/macOS, nên CA công ty đẩy qua GPO được tin. Việc còn lại: test ghim điều này (đỏ khi ai đó đổi sang <code>webpki-roots</code>) và đo ở L6.</li>
+      <li><b>Proxy tĩnh:</b> <code>reqwest</code> có feature mặc định <code>system-proxy</code> (đọc proxy hệ thống Windows/macOS), nhưng <code>apps/cowork/src-tauri/Cargo.toml</code> khai <code>default-features = false</code> mà không liệt kê nó ⇒ <b>đang tắt</b>. Bật feature <code>system-proxy</code>. Đọc mã <code>hyper-util 0.1.21</code> (<code>client/proxy/matcher.rs</code>): nhánh Windows đọc <code>ProxyEnable</code>/<code>ProxyServer</code>/<code>ProxyOverride</code> — <b>không</b> có PAC (<code>AutoConfigURL</code>) hay WPAD.</li>
+      <li><b>PAC/WPAD trên Windows:</b> module mới <code>src/proxy.rs</code> + <code>src/proxy_windows.rs</code>: <code>WinHttpGetIEProxyConfigForCurrentUser</code> → có PAC/auto-detect ⇒ <code>WinHttpGetProxyForUrl</code> theo URL đích (cache theo host, TTL ngắn), cắm vào <code>reqwest::Proxy::custom</code> trong <code>http.rs::apply_host_policy</code> — chỗ duy nhất dựng client (API, WSS qua <code>reqwest-websocket</code>, presigned, updater đều đi qua). Lỗi PAC ⇒ rơi về cấu hình tĩnh/<code>DIRECT</code> và ghi <code>last_error</code> một lần (không im lặng). Host sandbox ⇒ luôn <code>DIRECT</code>. Seam: nguồn cấu hình proxy là trait tiêm được để test.</li>
+      <li><b>macOS PAC:</b> <code>system-proxy</code> của macOS dùng SystemConfiguration; PAC trên macOS <b>unverified</b> — OQ-11.</li>
+      <li><b>Trình duyệt hệ thống</b> (trang đăng nhập Keycloak) tự theo proxy/kho tin cậy của OS — không cần làm gì.</li>
+    </ul>
+
+    <h3>8. R-6 — audit nền tảng (mọi <code>cfg(unix)</code> / <code>cfg(not(unix))</code> / <code>target_os</code>, grep 2026-10-22)</h3>
+    <table>
+      <tr><th>Chỗ</th><th>Hành vi Windows hiện tại</th><th>Đánh giá</th><th>Việc</th></tr>
+      <tr><td><code>bridge.rs:253,264,301</code> · <code>:289,336</code> nhánh <code>not(unix)</code></td><td><code>Unsupported("bridge_listen" / "bridge_relay")</code></td><td><span class="bad">Thiếu</span></td><td>T-1</td></tr>
+      <tr><td><code>bridge.rs:620</code> test relay</td><td>không chạy</td><td><span class="bad">Thiếu</span></td><td>T-2</td></tr>
+      <tr><td><code>tests/native_bridge.rs:388</code> <code>the_relay_exits_when_the_app_socket_closes</code></td><td>không chạy (đổi socket qua <code>TMPDIR</code>/<code>USER</code>)</td><td><span class="bad">Thiếu</span></td><td>T-2 (hậu tố pipe, chỉ <code>cowork_sandbox</code>)</td></tr>
+      <tr><td><code>native.rs:326,342,352,378</code> · <code>:362,406</code> nhánh <code>not(unix)</code></td><td>tên pipe chỉ để chẩn đoán; <code>prepare_socket_dir</code> = <code>Unsupported</code></td><td><span class="bad">Thiếu</span></td><td>T-1</td></tr>
+      <tr><td><code>native.rs:621,640,662</code> test đường dẫn socket</td><td>không chạy</td><td><span class="ok">Đúng</span> (chỉ Unix)</td><td>dời cùng code; test pipe/SDDL ở T-2</td></tr>
+      <tr><td><code>downloads.rs:195</code> test symlink</td><td>logic đa nền tảng; test chỉ Unix</td><td><span class="deg">Thiếu test</span></td><td>T-10: junction</td></tr>
+      <tr><td><code>downloads.rs::downloads_root</code></td><td><code>HOME</code> trước <code>USERPROFILE</code>; bỏ qua Downloads đã dời</td><td><span class="deg">Suy giảm</span> (sai theo hướng hẹp)</td><td>T-10: <code>SHGetKnownFolderPath(FOLDERID_Downloads)</code></td></tr>
+      <tr><td><code>enforcer.rs:416</code></td><td>so không phân biệt hoa thường</td><td><span class="ok">Đúng</span></td><td>—</td></tr>
+      <tr><td><code>enforcer.rs:617,686,902</code> test symlink</td><td>không chạy</td><td><span class="deg">Thiếu test</span></td><td>T-10: junction</td></tr>
+      <tr><td><code>enforcer.rs::resolve_for_comparison</code> + <code>is_within</code></td><td><code>canonicalize</code> trả <code>\\?\C:\…</code>; hai phía cùng qua một hàm</td><td><span class="ok">Đúng</span> (theo đọc code)</td><td>T-10: test ghim</td></tr>
+      <tr><td><code>journal.rs:409</code> <code>chmod 0700</code></td><td>bỏ qua; kế thừa ACL profile</td><td><span class="ok">Chấp nhận được</span></td><td>T-10: comment + test ACL</td></tr>
+      <tr><td><code>journal.rs:469</code> fsync thư mục · <code>:822</code> test mode</td><td>bỏ qua</td><td><span class="ok">Đúng</span></td><td>thay test mode bằng test ACL</td></tr>
+      <tr><td><code>supervisor.rs::open_journal</code> <code>app_data_dir()</code></td><td>Roaming</td><td><span class="deg">Suy giảm</span></td><td>T-10: <code>app_local_data_dir()</code> + chuyển một lần</td></tr>
+      <tr><td><code>recording.rs:89–102</code> mở trình duyệt</td><td><code>cmd /C start "" chrome</code>: nháy console, chỉ Chrome</td><td><span class="deg">Suy giảm</span></td><td>T-10: <code>CREATE_NO_WINDOW</code>, mở trình duyệt đang nối / theo <code>browser_order</code> (R-12)</td></tr>
+      <tr><td><code>main.rs:3</code> <code>windows_subsystem</code></td><td>chế độ bridge cần stdio kế thừa</td><td><span class="deg">Chưa kiểm</span></td><td>L3</td></tr>
+      <tr><td><code>native.rs::native_host_invocation</code></td><td>Chrome thêm <code>--parent-window=</code>; hàm tìm origin ở mọi vị trí</td><td><span class="ok">Đúng</span></td><td>T-2: test argv Windows</td></tr>
+      <tr><td><code>lib.rs</code> deep link</td><td>deep link mở process mới; không có single-instance</td><td><span class="bad">Thiếu</span></td><td>T-9</td></tr>
+      <tr><td><code>keychain.rs</code> (<code>keyring</code> 4.2)</td><td>Credential Manager; blob tối đa 2 560 byte (<b>chưa kiểm</b> với token thật)</td><td><span class="deg">Chưa kiểm</span></td><td>T-10: lỗi có tên khi vượt + test; L6</td></tr>
+      <tr><td><code>http.rs</code> <code>SANDBOX_INGRESS</code> + <code>SELF_SIGNED_HOSTS</code>; <code>Cargo.toml</code> reqwest không <code>system-proxy</code></td><td>ghim loopback; không theo proxy hệ thống</td><td><span class="deg">Theo kênh / thiếu</span></td><td>T-3 (kênh), T-11 (proxy), R-8</td></tr>
+    </table>
+
+    <h3>9. R-7 — lane xác minh</h3>
+    <p><code>scripts/cowork/win-verify.sh</code> (Mac, qua <code>COWORK_WIN_SSH</code>) gọi <code>scripts/cowork/win-verify.ps1</code> trên máy Windows. Mỗi bước in <code>PASS</code>/<code>FAIL</code>/<code>HUMAN</code>; exit 0 chỉ khi không có <code>FAIL</code>.</p>
+    <p><b>Phiên SSH không phải desktop người dùng.</b> Process từ OpenSSH không nằm trên màn hình Chrome đang dùng; đăng nhập SSH bằng khoá không mở được DPAPI. Vì vậy app được khởi chạy qua <b>scheduled task kiểu Interactive</b> (<code>New-ScheduledTaskPrincipal -LogonType Interactive</code>, <code>Start-ScheduledTask</code>) trong phiên desktop của user đang đăng nhập, xoá task sau lane; trạng thái kiểm qua dấu vết ngoài (process, registry, server API). Mọi thay đổi trên máy thử ngoài cài/gỡ Cowork (CA, hosts, proxy) là bước <code>HUMAN</code> có B đồng ý.</p>
+    <table>
+      <tr><th>Bước</th><th>Kiểm gì</th><th>Lệnh / bằng chứng</th></tr>
+      <tr><td>L0</td><td>Chuẩn bị R-8 (kênh <code>local</code>)</td><td><span class="tag">HUMAN</span> B nhập CA local vào <i>CurrentUser\Root</i> (<code>Import-Certificate -CertStoreLocation Cert:\CurrentUser\Root</code> — Windows hiện hộp xác nhận) và thêm <code>agentos.test</code>, <code>s3.agentos.test</code> → IP LAN của Mac vào file hosts (cần admin). Tự động: <code>Invoke-WebRequest https://agentos.test:8443/api/healthz</code> = 200 không tắt kiểm chứng chỉ</td></tr>
+      <tr><td>L1</td><td>Cài im lặng</td><td><code>Start-Process "RAI Cowork_&lt;v&gt;_x64-setup.exe" -ArgumentList /S -Wait -PassThru</code> → ExitCode 0; <code>Get-AuthenticodeSignature</code> ghi lại (<code>NotSigned</code> chỉ chấp nhận ở <code>local</code>/<code>ci</code>)</td></tr>
+      <tr><td>L2</td><td>Registry + manifest + policy</td><td>2 khoá (Chrome, Edge) → manifest; không BOM; <code>ConvertFrom-Json</code> OK; <code>path</code> = exe; <code>allowed_origins</code> = ID kênh; đọc policy <code>NativeMessagingUserLevelHosts</code> và kiểm nhánh đúng (HKCU hoặc HKLM)</td></tr>
+      <tr><td>L2b</td><td>Fallback perMachine (R-10)</td><td>Cổng chính là test đơn vị T-8. Trên máy: <span class="tag">HUMAN</span> chỉ khi B cho phép đặt tạm policy HKLM, cài lại tương tác ⇒ UAC ⇒ khoá HKLM; gỡ policy sau đó</td></tr>
+      <tr><td>L2c</td><td>External-extension (R-11)</td><td>Khi kênh có ID store: khoá <code>…\Google\Chrome\Extensions\&lt;id&gt;</code> + <code>…\Microsoft\Edge\Extensions\&lt;id&gt;</code> có <code>update_url</code> đúng; <span class="tag">HUMAN</span> mở Chrome/Edge thấy tiện ích chờ "Bật", bấm một lần ⇒ L3 đạt. Ghi rõ HKCU có được đọc không (điểm <code>unverified</code>)</td></tr>
+      <tr><td>L3</td><td>Handshake Chrome + Edge</td><td>(a) app tắt ⇒ host exit 1 <code>native_app_not_running</code>; (b) origin lạ ⇒ <code>native_origin_rejected</code>; (c) app chạy: process <code>cowork.exe</code> có đối số <code>chrome-extension://&lt;id&gt;/</code> còn sống sau 10 s, lặp với Edge; trình duyệt app ghi nhận (<code>bridge.hello</code>) khớp trình duyệt thật</td></tr>
+      <tr><td>L4</td><td>ACL pipe</td><td>tên pipe có trong <code>\\.\pipe\</code>; DACL đọc bằng .NET (<code>NamedPipeClientStream.GetAccessControl()</code>): 1 ACE, SID user</td></tr>
+      <tr><td>L5</td><td>Smoke record/replay</td><td>Replay 1 recording có sẵn qua job <code>placement=device</code>; tệp tải về ⇒ PUT presigned; SHA-256 trên máy = server. "Bắt đầu ghi" khi chỉ Edge nối ⇒ mở Edge; ghi 1 thao tác ngắn ⇒ recording trong Recording studio. Làm cho cả Chrome và Edge</td></tr>
+      <tr><td>L6</td><td>Đăng nhập CI + mạng</td><td><span class="tag">HUMAN</span> B đăng nhập trong trình duyệt hệ thống. Kiểm: phiên còn sau khởi động lại app (Credential Manager), máy online trên Portal CI, TLS tới <code>ci-agentos.frt.vn</code> qua kho hệ thống. Nếu mạng có proxy/PAC: app đi đúng proxy (ghi cấu hình + kết quả); không có proxy thật ⇒ ghi "không đo được trên máy này", test đơn vị T-11 là cổng</td></tr>
+      <tr><td>L7</td><td>Cập nhật</td><td>Cài N (kênh <code>ci</code>), pipeline phát hành N+1 ⇒ cài passive trong lúc Chrome giữ một bridge ⇒ version mới; registry vẫn đúng; tiện ích nối lại. Bản ký bằng khoá kênh khác ⇒ app từ chối</td></tr>
+      <tr><td>L8</td><td>Gỡ sạch</td><td><code>uninstall.exe /S</code> ⇒ 0 khoá NativeMessagingHosts, 0 khoá external-extension, 0 manifest</td></tr>
+      <tr><td>L9</td><td>Kind trên Mac (R-8)</td><td>Bản kênh <code>local</code> build với <code>COWORK_SANDBOX_INGRESS=&lt;IP Mac&gt;:8443</code>: đăng nhập PKCE (issuer <code>agentos.test</code>) trong Chrome và Edge, liên kết máy, chạy L5 trên cụm kind</td></tr>
+      <tr><td>L10</td><td>Dọn</td><td>Xoá scheduled task; ghi lại trạng thái CA/hosts (B quyết giữ hay gỡ)</td></tr>
+    </table>
+
+    <h3>10. R-8 — môi trường local cho Windows</h3>
+    <ul>
+      <li><b>Issuer toàn realm local:</b> <code>KC_PUBLIC_BASE</code> trong <code>infra/helm/bootstrap/install-all.sh</code> đổi mặc định sang <code>https://agentos.test:8443/auth</code>; <code>infra/k8s/local/keycloak-ingress.yaml</code> phục vụ <code>/auth</code> trên <code>agentos.test</code> (giữ host <code>agentos.localhost</code> một thời gian không cần — trước go-live đổi thẳng, §13.1); <code>AGENTOS_KEYCLOAK_ISSUER</code>/<code>AGENTOS_BFF_OIDC_ISSUER</code>/issuer mcp-gateway trong 4 <code>values-local.yaml</code>; mặc định trong <code>infra/keycloak/*.py</code>; test BFF. Một issuer duy nhất vì API kiểm một <code>iss</code> (TD-0426: lệch là 401 toàn bộ).</li>
+      <li><b>Hệ quả trên Mac:</b> trình duyệt hệ thống phải phân giải <code>agentos.test</code> (đã cần cho Portal ở <code>https://agentos.test:8443</code>); máy không có dòng hosts (TD-0469) sẽ không mở được trang đăng nhập — <b>chưa kiểm</b> trên các máy dev hiện có, ghi rõ trong <code>docs/devops-deployment/agentos-v3-environment.md</code>.</li>
+      <li><b>CA local:</b> script mới <code>scripts/local-ca.sh</code>: tạo CA (khoá ở <code>~/.agentos/local-ca/</code>, ngoài repo, quyền 0600), cấp leaf cho <code>agentos.test</code>, <code>s3.agentos.test</code>, <code>agentos.localhost</code>; nạp làm <code>default-ssl-certificate</code> của ingress-nginx (secret trong <code>agentos-infra</code>); xuất <code>local-ca.cer</code> (public) để cài lên máy thử. Mac có thể tin CA này hoặc không — host process vẫn giữ ngoại lệ sandbox của kênh <code>local</code>.</li>
+      <li><b>Pin sandbox:</b> <code>COWORK_SANDBOX_INGRESS</code> lúc build (§5); Mac phải cho phép cổng 8443 từ LAN (kind <code>extraPortMappings</code> không đặt <code>listenAddress</code> nên mặc định nghe <code>0.0.0.0</code> — theo mặc định của kind, <b>chưa kiểm</b> trên máy; firewall macOS có thể chặn).</li>
+    </ul>
+
+    <h3>11. Canonical path, khuôn, hợp đồng biên</h3>
+    <ul>
+      <li><b>Canonical path:</b> kết nối app ↔ bridge qua <code>transport.rs</code>; HTTP/WSS/updater qua <code>http.rs::apply_host_policy</code> (proxy cắm ở đây); toạ độ môi trường qua <code>release_channel.rs</code>; registry/manifest/external-extension qua <code>native_install.rs</code>; feed qua <code>cowork-updates</code>. Không mở đường thứ hai (không TCP, không client HTTP riêng, không PowerShell tự ghi registry trong bộ cài, không chart feed thứ hai).</li>
+      <li><b>Khuôn:</b> transport theo <code>native.rs::prepare_socket_dir</code>; test theo test của <code>bridge.rs</code> (endpoint riêng của test, D-8); script theo <code>scripts/cowork-release.sh</code> + <code>install-native-host.sh</code>.</li>
+      <li><b>Hợp đồng biên:</b> (1) frame Chrome ↔ bridge ↔ app (envelope không đổi; thêm <code>bridge.hello</code> chỉ ở chặng bridge → app, test hai phía trong cùng crate); (2) manifest host ↔ trình duyệt (<code>NATIVE_HOST_NAME</code> = <code>native.ts</code> = template); (3) <code>release-channels/*.json</code> ↔ <code>build.rs</code> ↔ <code>manifest.json key</code>; (4) <code>latest.json</code> ↔ plugin updater (<code>windows-x86_64</code>, chữ ký = nội dung <code>.sig</code>, pubkey của kênh); (5) issuer Keycloak ↔ API/BFF/mcp-gateway/Cowork (một giá trị).</li>
+    </ul>
+
+    <h3>12. Technology verification (Context7 + crates.io/npm + mã nguồn crate, 2026-10-22)</h3>
+    <table>
+      <tr><th>Library / tài liệu</th><th>Đang dùng</th><th>Latest stable</th><th>Pattern đã kiểm</th></tr>
+      <tr><td><code>tokio</code></td><td>1.53.3</td><td>1.54.1</td><td><code>net::windows::named_pipe::ServerOptions</code>: <code>first_pipe_instance</code>, <code>reject_remote_clients</code>, <code>unsafe create_with_security_attributes_raw</code>; vòng accept "tạo instance kế trước". Feature <code>net</code> đã bật</td></tr>
+      <tr><td><code>windows-sys</code></td><td>0.61.2 (gián tiếp)</td><td>0.61.2</td><td>Thêm trực tiếp (target Windows), feature: <code>Win32_Foundation</code>, <code>Win32_Security</code>, <code>Win32_Security_Authorization</code>, <code>Win32_System_Pipes</code>, <code>Win32_System_Threading</code>, <code>Win32_System_Registry</code>, <code>Win32_System_Diagnostics_ToolHelp</code>, <code>Win32_UI_Shell</code>, <code>Win32_System_Com</code>, <code>Win32_Networking_WinHttp</code>. Tên hàm cụ thể <b>unverified</b> qua Context7 ⇒ xác nhận bằng <code>cargo doc</code> khi code</td></tr>
+      <tr><td><code>reqwest</code></td><td>0.13.5</td><td>—</td><td>Mã nguồn crate: feature <code>rustls</code> ⇒ <code>rustls-platform-verifier</code> (kho hệ thống); <code>system-proxy</code> là feature mặc định, đang tắt vì <code>default-features = false</code>. <code>hyper-util 0.1.21</code>: Windows đọc <code>ProxyEnable/ProxyServer/ProxyOverride</code>, không PAC</td></tr>
+      <tr><td><code>tauri</code> / <code>@tauri-apps/cli</code></td><td>2.12.4 / 2.12.3</td><td>2.12.5 / 2.12.4</td><td><code>tauri.windows.conf.json</code> merge RFC 7396 (mảng thay nguyên); <code>--config</code></td></tr>
+      <tr><td>Tauri NSIS (tauri-bundler)</td><td>—</td><td>2.10.4</td><td><code>installerHooks</code> 4 macro; <code>installMode</code> mặc định <code>currentUser</code>; <code>/S</code>. <code>ExecShellWait</code> có trong NSIS bản Tauri dùng — <b>unverified</b></td></tr>
+      <tr><td>Ký Windows</td><td>—</td><td>—</td><td><code>bundle.windows.signCommand</code> (<code>%1</code>); Azure Artifact Signing qua <code>artifact-signing-cli</code>; Azure Key Vault qua <code>relic</code>; hoặc <code>certificateThumbprint</code> + <code>timestampUrl</code></td></tr>
+      <tr><td><code>tauri-plugin-updater</code></td><td>2.14.0</td><td>2.14.0</td><td><code>updater_builder().endpoints(…)</code> + <code>.pubkey(…)</code> lúc chạy; biến <code>{{target}}</code>/<code>{{arch}}</code>; <code>windows.installMode=passive</code>; static JSON validate cả file; <code>tauri signer sign -f/-k --app-version</code> (<code>TAURI_SIGNING_PRIVATE_KEY</code> phải là nội dung khoá với <code>signer sign</code>)</td></tr>
+      <tr><td><code>tauri-plugin-single-instance</code></td><td>—</td><td>2.5.4</td><td>feature <code>deep-link</code>, đăng ký đầu tiên</td></tr>
+      <tr><td><code>tauri-plugin-deep-link</code></td><td>2.6.2</td><td>2.6.2</td><td>Windows/Linux giao link bằng process mới</td></tr>
+      <tr><td>Chrome native messaging / external extensions</td><td>—</td><td>Chrome 155 (máy thử)</td><td>Host: khoá <code>HKCU|HKLM\Software\Google\Chrome\NativeMessagingHosts\&lt;name&gt;</code>, <code>--parent-window</code>, <code>allowed_origins</code> không wildcard. External extension: tài liệu chỉ nêu <code>HKLM\Software\Wow6432Node\Google\Chrome\Extensions\&lt;id&gt;</code> + <code>update_url=https://clients2.google.com/service/update2/crx</code>, người dùng phải "Bật"; HKCU <b>unverified</b></td></tr>
+      <tr><td>Edge native messaging / external extensions</td><td>—</td><td>Edge 155</td><td>Host: HKCU Edge → Chromium → Chrome, rồi HKLM. External: <code>HKLM\Software\Wow6432Node\Microsoft\Edge\Extensions\&lt;id&gt;</code>, <code>update_url=https://edge.microsoft.com/extensionwebstorebase/v1/crx</code>; Edge quét registry mỗi lần khởi động</td></tr>
+      <tr><td>Manifest <code>key</code> / store</td><td>—</td><td>MV3</td><td><code>key</code> = public key một dòng ⇒ ID cố định khi unpacked. Lấy khoá từ Dashboard (tab Package) là cách tài liệu nêu; upload kèm <code>key.pem</code> để giữ ID của mình <b>unverified</b></td></tr>
+    </table>
+
+    <h3>13. ADR</h3>
+    <p><b>ADR-0083</b> (số trống kế tiếp — đã kiểm 2026-10-22: <code>docs/roadmap/decisions/</code> trên <code>origin/ci</code> và mọi nhánh dùng tới 0082; 0072 là ADR local của B; teach dùng 0090/0091; <code>docs/adr/</code> không đánh số). <code>0083-cowork-release-channel-and-windows-bridge.md</code>:</p>
+    <ol>
+      <li>Kênh phát hành build-time là trust anchor của client; mỗi kênh một khoá updater; vì sao không DB/Admin UI.</li>
+      <li>Named pipe + DACL SID thay TCP.</li>
+      <li>Binary tự đăng ký host + external-extension, NSIS chỉ gọi; fallback perMachine.</li>
+      <li>Khoá tiện ích và khoá updater ở Vault, chỉ pipeline dùng; Authenticode trước minisign.</li>
+      <li>Mô hình đe doạ của <code>key</code> công khai.</li>
+      <li>Issuer local một giá trị <code>agentos.test</code>.</li>
+    </ol>
+    <p>Status <i>Proposed</i>, B ký.</p>
+
+    <h3>14. Autonomous Decisions</h3>
+    <p class="muted">Điền khi implement (§1 bước 5).</p>
+  </section>
+
+  <!-- ═══════════════════════ TASKS ═══════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>DAG 5 stage. Trong một stage, file của các agent <b>không trùng</b>. <code>Cargo.toml</code>/<code>Cargo.lock</code> chỉ S1-A (khai mọi dependency/feature spec cần). <code>lib.rs</code>: S1-A ở Stage 1, S2-A ở Stage 2. <code>build.rs</code>: S1-B rồi S2-A. <code>http.rs</code>: S1-B rồi S2-C. <code>cowork-release.sh</code>: S1-B rồi S3-A.</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td colspan="5"><b>Stage 1 — nền (song song, 5 agent)</b></td></tr>
+      <tr><td>T-1</td><td><b>[S1-A]</b> <code>transport.rs</code> + <code>transport_windows.rs</code> (pipe, SDDL mọi instance, cờ server, kiểm SID hai chiều fail-closed, hậu tố test); <code>browser_detect.rs</code> + frame nội bộ <code>bridge.hello</code> + <code>ExtensionBridge::connected_browser()</code>; dời code socket từ <code>native.rs</code>; lỗi listen ⇒ <code>DeviceStatus.last_error</code>; pin origin trong <code>native.rs</code> đọc <code>release_channel::EXTENSION_IDS</code> (hằng số do S1-B công bố); <code>lib.rs</code> khai <code>transport</code>, <code>browser_detect</code>, <code>release_channel</code>; <code>Cargo.toml</code>/<code>.lock</code>: <code>windows-sys</code> (feature §Design 12), <code>tauri-plugin-single-instance</code> (<code>deep-link</code>), reqwest thêm <code>system-proxy</code>, <code>[build-dependencies]</code> <code>serde_json</code> + <code>sha2</code> + <code>base64</code></td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td><b>[S1-A]</b> Test: relay qua transport nền tảng (cả <code>bridge.rs:620</code> và <code>tests/native_bridge.rs:388</code>), <code>pipe_taken</code>, DACL sau N kết nối, SID lạ/không mở được ⇒ từ chối, argv Windows, <code>bridge.hello</code> đúng/thiếu/sai thứ tự</td><td>M</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td><b>[S1-B]</b> <code>release-channels/{local,ci,uat,prod}.json</code> + <code>build.rs</code> + <code>src/release_channel.rs</code>; <code>http.rs</code>/<code>auth.rs</code> đọc từ kênh, sandbox + <code>COWORK_SANDBOX_INGRESS</code> + env override chỉ dưới <code>cowork_sandbox</code>; issuer local <code>agentos.test</code>; <code>apps/cowork/src/session.ts</code> bỏ tên host. <i>Pin ở <code>native.rs</code> do S1-A sửa theo hằng số S1-B công bố trong handoff</i></td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td><b>[S1-B]</b> Updater: bỏ <code>endpoints</code>/<code>pubkey</code> khỏi <code>tauri.conf.json</code>; <code>updater.rs</code> dùng endpoint + pubkey của kênh; <code>cowork-release.sh</code> đổi kiểm tương ứng, <code>--channel</code>, feed theo nền tảng, giữ <code>latest.json</code> cũ của local; test chữ ký khác kênh bị từ chối</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td><b>[S1-C]</b> Tiện ích: <code>key</code> (public key do B sinh, private ở Vault); <code>tests/extension-id.test.ts</code>; <code>scripts/package.mjs</code> (<code>dev.zip</code> có <code>key</code>, <code>store.zip</code> theo §Design 4); thử giữ ID trên item store nháp và ghi kết quả; README: ID cố định, gỡ host macOS, "Triển khai cho IT" (<code>ExtensionInstallForcelist</code>, tắt Developer mode)</td><td>M + B</td><td>B sinh khoá</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td><b>[S1-D]</b> ADR-0083 (§Design 13); <code>scripts/cowork/win-remote.sh</code></td><td>M → B ký ADR</td><td>—</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td><b>[S1-E]</b> R-8 hạ tầng local: <code>install-all.sh</code> (<code>KC_PUBLIC_BASE</code>), <code>keycloak-ingress.yaml</code>, 4 <code>values-local.yaml</code>, <code>infra/keycloak/*.py</code>, test BFF + comment <code>oidc.ts</code>, <code>tests/golden2_host_e2e.rs</code>; <code>scripts/local-ca.sh</code> (CA + leaf + secret ingress + xuất <code>.cer</code>); mục local của <code>docs/devops-deployment/agentos-v3-environment.md</code></td><td>M</td><td>—</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>Stage 2 — cài đặt + tương đương nền tảng + mạng (song song, 3 agent)</b> · đọc <code>cowork-windows-stage-1-done.md</code></td></tr>
+      <tr><td>T-8</td><td><b>[S2-A]</b> <code>native_install.rs</code>: host HKCU/HKLM (R-2, R-10: đọc policy, <code>--machine</code>, exit 3), khoá external-extension (R-11, chỉ khi kênh có ID store), macOS per-user, gỡ, self-heal (release + exe trong thư mục cài); cờ trong <code>main.rs</code>; self-heal + khai module <code>native_install</code>, <code>proxy</code>, <code>proxy_windows</code> trong <code>lib.rs</code>; <code>build.rs</code> đối chiếu ID từ <code>key</code> ∈ <code>extension_ids</code>; <code>install-native-host.sh</code> gọi binary; <code>tests/native_install.rs</code> (registry + policy tiêm được, không BOM, đường dẫn tiếng Việt, policy=0 ⇒ HKLM)</td><td>M</td><td>T-3, T-5</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td><b>[S2-A]</b> <code>windows/hooks.nsh</code> (POSTINSTALL đăng ký + leo quyền khi exit 3, PREINSTALL dừng bridge, PREUNINSTALL gỡ) + <code>tauri.windows.conf.json</code> (<code>targets ["nsis"]</code>, <code>createUpdaterArtifacts false</code>, <code>installerHooks</code>, <code>updater.windows.installMode</code>); single-instance đăng ký đầu tiên trong <code>lib.rs</code></td><td>M</td><td>T-1, T-8</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td><b>[S2-B]</b> Audit R-6 + R-12: <code>downloads.rs</code>, <code>supervisor.rs</code>, <code>journal.rs</code>, <code>enforcer.rs</code>, <code>keychain.rs</code> (như bảng §Design 8); <code>recording.rs</code> mở trình duyệt đang nối (<code>connected_browser()</code>), không ai nối ⇒ <code>browser_order</code>, Edge trên Windows/macOS, <code>CREATE_NO_WINDOW</code></td><td>M</td><td>T-1, T-3</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td><b>[S2-C]</b> R-9: <code>proxy.rs</code> + <code>proxy_windows.rs</code> (WinHTTP PAC/WPAD, cache, fallback có tên), cắm vào <code>http.rs::apply_host_policy</code>, sandbox ⇒ DIRECT; test proxy (nguồn tiêm được) + test TLS kho hệ thống (ghim <code>rustls-platform-verifier</code>)</td><td>M</td><td>T-1, T-3</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>Stage 3 — build + ký + phát hành (1 agent)</b></td></tr>
+      <tr><td>T-12</td><td><b>[S3-A]</b> <code>scripts/cowork/build-windows.ps1</code>; <code>scripts/cowork-release.sh</code> (<code>--windows-artifact</code>, khoá kênh qua env do pipeline cấp, từ chối <code>uat</code>/<code>prod</code> chưa Authenticode); <code>bundle.windows.signCommand</code> trong <code>tauri.windows.conf.json</code> (wiring sẵn, để tắt tới khi B quay lại với chứng chỉ — OQ-39 hoãn); tài liệu cho pipeline (biến cần, Vault path)</td><td>M</td><td>T-4, T-6, T-9</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>Stage 4 — lane trên máy thật (1 agent + B)</b></td></tr>
+      <tr><td>T-13</td><td><b>[S4-A]</b> <code>scripts/cowork/win-verify.sh</code> + <code>.ps1</code> (L0–L10, scheduled task Interactive); kiểm <code>--load-extension</code> trên Chrome 155; chạy kênh <code>ci</code> (L1–L8) và <code>local</code> (L0, L9); B làm bước <code>HUMAN</code></td><td>M + B</td><td>T-7, T-10, T-11, T-12; D-1 (L7); client <code>rai-cowork</code> trên <code>ain-dev</code> (L6); ID store (L2c)</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>Stage 5 — đóng</b></td></tr>
+      <tr><td>T-14</td><td>Senior review (§8) toàn diff → vá → lặp tới 0 P0–P1; scan §9; đồng bộ <code>docs/project/tracker.md</code> (T-42 phần Windows), <code>v3-device-execution.html</code> DE-1, README Cowork + tiện ích, ledger (orchestrator ghi); handoff</td><td>M</td><td>T-1…T-13</td><td>⬜</td></tr>
+    </table>
+    <p><b>Phụ thuộc ngoài (không phải task của M):</b> D-1 DevOps đưa <code>cowork-updates</code> vào GitOps ci/uat/prod (cổng: <code>curl -s -o /dev/null -w '%{content_type}' https://ci-agentos.frt.vn/cowork/updates/windows-x86_64/latest.json</code> = <code>application/json</code>); D-2 job pipeline phát hành + runner Windows có quyền đọc Vault; D-3 B sinh khoá tiện ích + 3 khoá updater vào Vault; D-4 chứng chỉ Authenticode + Apple (OQ-39, hoãn; không chặn <code>local</code>/<code>ci</code>); D-5 client <code>rai-cowork</code> trên <code>ain-dev</code>.</p>
+    <h3>File theo agent (kiểm conflict)</h3>
+    <table>
+      <tr><th>Agent</th><th>Tạo / sửa (từ <code>apps/cowork/src-tauri/</code> trừ khi ghi khác)</th></tr>
+      <tr><td>S1-A</td><td><code>src/transport.rs</code>, <code>src/transport_windows.rs</code>, <code>src/browser_detect.rs</code> (mới), <code>src/bridge.rs</code>, <code>src/native.rs</code>, <code>src/lib.rs</code>, <code>tests/native_bridge.rs</code>, <code>Cargo.toml</code>, <code>Cargo.lock</code></td></tr>
+      <tr><td>S1-B</td><td><code>build.rs</code>, <code>src/release_channel.rs</code> (mới), <code>src/http.rs</code>, <code>src/auth.rs</code>, <code>src/updater.rs</code>, <code>tauri.conf.json</code>, <code>apps/cowork/release-channels/*.json</code> (mới), <code>apps/cowork/src/session.ts</code>, <code>scripts/cowork-release.sh</code></td></tr>
+      <tr><td>S1-C</td><td><code>apps/cowork-extension/manifest.json</code>, <code>apps/cowork-extension/tests/extension-id.test.ts</code> (mới), <code>apps/cowork-extension/scripts/package.mjs</code> (mới), <code>apps/cowork-extension/package.json</code>, <code>apps/cowork-extension/README.md</code></td></tr>
+      <tr><td>S1-D</td><td><code>docs/roadmap/decisions/0083-cowork-release-channel-and-windows-bridge.md</code> (mới), <code>scripts/cowork/win-remote.sh</code> (mới)</td></tr>
+      <tr><td>S1-E</td><td><code>infra/helm/bootstrap/install-all.sh</code>, <code>infra/k8s/local/keycloak-ingress.yaml</code>, <code>infra/helm/{agentos-api,agentos-worker,agentos-bff,agentos-mcp-gateway}/values-local.yaml</code>, <code>infra/keycloak/{provision-realm-settings,verify-pkce-login,seed-local-users,provision-rai-cowork,provision-idp-sim}.py</code>, <code>services/bff/src/oidc.ts</code>, <code>services/bff/test/{config,sso}.test.ts</code>, <code>apps/cowork/src-tauri/tests/golden2_host_e2e.rs</code>, <code>scripts/local-ca.sh</code> (mới), <code>docs/devops-deployment/agentos-v3-environment.md</code> (mục local: issuer + CA)</td></tr>
+      <tr><td>S2-A</td><td><code>src/native_install.rs</code> (mới), <code>src/main.rs</code>, <code>src/lib.rs</code>, <code>build.rs</code>, <code>tests/native_install.rs</code> (mới), <code>windows/hooks.nsh</code> (mới), <code>tauri.windows.conf.json</code> (mới), <code>scripts/cowork/install-native-host.sh</code>, <code>apps/cowork-extension/native-messaging/vn.frt.raicowork.host.json</code></td></tr>
+      <tr><td>S2-B</td><td><code>src/downloads.rs</code>, <code>src/supervisor.rs</code>, <code>src/journal.rs</code>, <code>src/recording.rs</code>, <code>src/enforcer.rs</code>, <code>src/keychain.rs</code></td></tr>
+      <tr><td>S2-C</td><td><code>src/proxy.rs</code> (mới), <code>src/proxy_windows.rs</code> (mới), <code>src/http.rs</code> — module mới được S2-A khai trong <code>lib.rs</code> theo handoff (S2-C không sửa <code>lib.rs</code>)</td></tr>
+      <tr><td>S3-A</td><td><code>scripts/cowork/build-windows.ps1</code> (mới), <code>scripts/cowork-release.sh</code>, <code>tauri.windows.conf.json</code> (chỉ <code>signCommand</code>), <code>docs/devops-deployment/cowork-release-pipeline.md</code> (mới)</td></tr>
+      <tr><td>S4-A</td><td><code>scripts/cowork/win-verify.sh</code> (mới), <code>scripts/cowork/win-verify.ps1</code> (mới), <code>docs/_handoff/cowork-windows-stage-4-done.md</code></td></tr>
+    </table>
+    <p class="muted">Ghép trong stage: S1-B dùng <code>[build-dependencies]</code> do S1-A khai; S1-A khai module <code>release_channel</code> do S1-B tạo; S2-A khai <code>proxy</code>/<code>proxy_windows</code> do S2-C tạo. Orchestrator chạy cổng sau khi mọi agent của stage xong (sửa nhỏ để ghép, §2). Mỗi stage ghi <code>docs/_handoff/cowork-windows-stage-N-done.md</code>.</p>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════════ VERIFICATION ═══════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>Cổng</th><th>Lệnh (exit 0 = qua)</th><th>Phủ</th></tr>
+      <tr><td>Stage 1 (Mac)</td><td><code>cd apps/cowork/src-tauri &amp;&amp; cargo fmt --check &amp;&amp; cargo clippy --all-targets -- -D warnings &amp;&amp; cargo test</code> · cho mỗi kênh <code>ci</code>/<code>uat</code>/<code>prod</code>: <code>COWORK_RELEASE_CHANNEL=&lt;k&gt; cargo check --release</code> (placeholder ⇒ phải <b>fail</b> có tên) · <code>cd apps/cowork &amp;&amp; COWORK_RELEASE_CHANNEL=ci npx tauri build --debug --no-bundle</code> rồi <code>! grep -r -a -E 'agentos\.(test|localhost)' src-tauri/target/debug/cowork dist</code> · <code>cd apps/cowork-extension &amp;&amp; npm run typecheck &amp;&amp; npm run lint &amp;&amp; npx vitest run</code> · <code>grep -rn 'Unsupported("bridge_' apps/cowork/src-tauri/src</code> rỗng</td><td>R-1, R-3, R-4</td></tr>
+      <tr><td>Stage 1 (Windows)</td><td><code>scripts/cowork/win-remote.sh -- cargo test</code> (trong <code>apps/cowork/src-tauri</code>) — gồm test pipe T-2</td><td>R-1</td></tr>
+      <tr><td>Stage 1 (S1-E, kind Mac)</td><td><code>bash infra/helm/bootstrap/install-all.sh</code> · <code>./scripts/deploy-fast.sh --helm api worker bff</code> · <code>curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/auth/realms/agentos/.well-known/openid-configuration | python3 -c 'import sys,json;assert json.load(sys.stdin)["issuer"]=="https://agentos.test:8443/auth/realms/agentos"'</code> · <code>curl --cacert ~/.agentos/local-ca/ca.crt --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz</code> (không <code>-k</code>) · <code>make e2e-local-quick</code> · <code>cd services/bff &amp;&amp; npm run check</code></td><td>R-8 (phía Mac, không thoái lui)</td></tr>
+      <tr><td>Stage 2</td><td>như Stage 1 trên cả hai OS + <code>cargo test --test native_install</code>; <code>win-remote.sh -- npx tauri build --bundles nsis --debug</code> không lỗi hook</td><td>R-2, R-6, R-9, R-10, R-11, R-12</td></tr>
+      <tr><td>Stage 3</td><td><code>win-remote.sh -- powershell -File scripts/cowork/build-windows.ps1 -Channel ci -Unsigned</code> ra <code>-setup.exe</code> + SHA-256; lần 2 cùng commit ⇒ cùng tên/version; <code>-Channel uat -Unsigned</code> ⇒ exit ≠ 0; <code>scripts/cowork-release.sh --channel local --windows-artifact … --dry-run</code> in feed <code>windows-x86_64</code> có chữ ký verify được</td><td>R-5</td></tr>
+      <tr><td>Stage 4</td><td><code>scripts/cowork/win-verify.sh --channel ci</code> và <code>--channel local</code> exit 0; bước <code>HUMAN</code> có bằng chứng trong handoff</td><td>R-7, R-8, R-9 (đo), R-10/11/12 trên máy</td></tr>
+      <tr><td>Không thoái lui</td><td><code>make e2e-local-quick</code> (lane <code>device1</code>, <code>device2</code>) xanh như trước</td><td>Unix bridge, updater local, đăng nhập local</td></tr>
+    </table>
+    <p class="muted">E2E thật của spec này là máy Windows thật + môi trường CI qua ingress thật, và máy Windows → kind trên Mac qua ingress thật (§1 bước 7); unit test là cần, không đủ.</p>
+  </section>
+
+  <!-- ═══════════════════════ OPEN QUESTIONS ═══════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Phân phối tiện ích cho pilot</td><td><b>B:</b> chính = Chrome Web Store unlisted + Edge Add-ons, IT force-install theo ID (<code>ExtensionInstallForcelist</code>) ⇒ người dùng không làm gì; dự phòng = bộ cài ghi khoá external-extension (<code>update_url</code> = store) ⇒ bấm "Bật" một lần; dev/lane = Load unpacked; policy tắt Developer mode trong mô hình đe doạ. → R-11, §Design 4</td><td>2026-10-22</td></tr>
+      <tr><td>OQ-2</td><td>Ai sinh và giữ private key tiện ích</td><td><b>B:</b> tự sinh một lần ngay, giữ ở Vault/DevOps, không vào repo; giữ ID khi upload store lần đầu (cách làm có phần <code>unverified</code>, T-5 thử). → R-3, D-3</td><td>2026-10-22</td></tr>
+      <tr><td>OQ-3</td><td>Feed cập nhật theo môi trường</td><td><b>B:</b> có sẵn dịch vụ cập nhật cho mỗi môi trường; kênh <code>local</code>/<code>ci</code>/<code>uat</code>/<code>prod</code>; feed do <code>cowork-updates</code> phục vụ; chỉ pipeline ghi. <b>Lệch thực tế (đã kiểm 2026-10-22):</b> trong repo chỉ có manifest local, chưa có chart; <code>GET https://ci-agentos.frt.vn/cowork/updates/latest.json</code> trả trang Portal (<code>text/html</code>) ⇒ ghi D-1 cho DevOps. → R-4, R-5</td><td>2026-10-22</td></tr>
+      <tr><td>OQ-4</td><td>Windows → kind trên Mac</td><td><b>B: CÓ.</b> R-8 lên Must: issuer <code>agentos.test</code>, pin sandbox đặt được IP LAN, CA local trong <i>CurrentUser\Root</i>. → R-8, T-7, L0/L9</td><td>2026-10-22</td></tr>
+      <tr><td>OQ-5</td><td>Khoá updater theo kênh</td><td><b>B: CÓ.</b> Mỗi kênh một khoá; pubkey lấy từ kênh lúc build. → R-4, R-5, §Design 6</td><td>2026-10-22</td></tr>
+      <tr><td>OQ-6</td><td>Edge khi ghi</td><td><b>B: CÓ.</b> "Bắt đầu ghi" mở trình duyệt có tiện ích đang nối; dự phòng theo thứ tự của kênh; host đăng ký cho cả hai. → R-12, <code>bridge.hello</code></td><td>2026-10-22</td></tr>
+      <tr><td>OQ-7</td><td>Proxy hệ thống/PAC + kho tin cậy</td><td><b>B: làm.</b> Đưa vào phạm vi, đo ở L6. Kho tin cậy hệ thống đã có sẵn qua <code>rustls-platform-verifier</code> (đã đọc mã crate); proxy tĩnh cần bật <code>system-proxy</code>; PAC/WPAD qua WinHTTP. → R-9</td><td>2026-10-22</td></tr>
+      <tr><td>OQ-8</td><td>Policy tắt host cấp user</td><td><b>B:</b> cách nào cũng được miễn chạy cho người dùng ⇒ tự phát hiện và rơi về perMachine (HKLM, có quyền). → R-10</td><td>2026-10-22</td></tr>
+      <tr><td>OQ-39</td><td>Chứng chỉ Authenticode (+ Apple Developer ID)</td><td><b>B: hoãn.</b> Ký Authenticode và ký Apple để tuần sau, B quay lại cho cả Mac lẫn Windows; chưa có pilot. Lần này giữ wiring <code>signCommand</code> (tắt), <code>local</code>/<code>ci</code> build chưa ký bằng cờ tường minh <code>-Unsigned</code>, <code>uat</code>/<code>prod</code> vẫn từ chối bản chưa ký. Ba hướng lấy chứng chỉ ở §Design 6 (chi phí <code>unverified</code>)</td><td>2026-10-22</td></tr>
+      <tr><td>OQ-9</td><td><b>[mới, cần DevOps]</b> Host thật của <code>uat</code> và <code>prod</code> (core, Keycloak realm, feed)?</td><td>Chặn build <code>uat</code>/<code>prod</code> (placeholder ⇒ từ chối); không chặn <code>local</code>/<code>ci</code>.</td><td>—</td></tr>
+      <tr><td>OQ-10</td><td><b>[mới, cần B]</b> Pipeline phát hành chạy ở đâu (Jenkins hiện deploy app; GitLab CI opt-in) và ai sở hữu runner Windows (D-2)?</td><td>Tới khi có: kênh <code>local</code> phát hành từ Mac của B như hiện nay; <code>ci</code> chỉ phát hành khi pipeline có.</td><td>—</td></tr>
+      <tr><td>OQ-11</td><td><b>[mới]</b> macOS: PAC, fallback perMachine (thư mục hệ thống) và external-extension per-user chưa kiểm.</td><td>Đề xuất: làm Windows trước theo T-42; macOS đo khi có máy Mac pilot, ghi nợ nếu thiếu.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════ REFERENCES ═══════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/v3-digital-workforce.html</code> — T-42, T-21, OQ-39, OQ-42</li>
+      <li><code>docs/specs/v3-device-execution.html</code> — O-7, DE-1; AD-1 (Downloads)</li>
+      <li><code>docs/specs/cowork-recording-reliability.html</code> — G-2 (bridge thoát khi app tắt)</li>
+      <li><code>docs/specs/v3-identity-access-layer.html</code> (nhánh <code>feat/v3-identity-access-layer</code>) — client <code>rai-cowork</code> trên realm <code>ain-dev</code></li>
+      <li>ADR-0059 (Cowork), ADR-0066 (pairing + Edge Gateway), ADR-0069 (v2/v3 song song)</li>
+      <li>Code: <code>apps/cowork/src-tauri/src/{bridge,native,http,auth,updater,downloads,journal,recording,supervisor,enforcer,keychain,runtime,main,lib}.rs</code>, <code>Cargo.toml</code>, <code>tauri.conf.json</code>, <code>apps/cowork-extension/</code>, <code>scripts/cowork/install-native-host.sh</code>, <code>scripts/cowork-release.sh</code>, <code>infra/k8s/local/{cowork-updates,keycloak-ingress}.yaml</code>, <code>infra/helm/bootstrap/install-all.sh</code>, <code>docs/devops-deployment/agentos-v3-environment.md</code></li>
+      <li>Nợ liên quan: TD-0423 (CI không build cowork), TD-0426 (issuer lệch ⇒ 401), TD-0469 (máy không sudo), TD-0518 (file Rust quá budget)</li>
+      <li>Tài liệu ngoài (Context7): tauri.app (windows-installer, sign/windows, plugin/updater, plugin/deep-linking, configuration-files), docs.rs tokio <code>net::windows::named_pipe</code>, developer.chrome.com (native-messaging, manifest/key, install-extensions), learn.microsoft.com (Edge native-messaging, alternate-distribution-options); mã nguồn <code>reqwest 0.13.5</code> + <code>hyper-util 0.1.21</code> trong cargo registry cục bộ</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════ REVIEWER LOG (append-only) ═══════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-22</h3>
+    <p>Reviewer: sub-agent độc lập vai senior architect, đọc spec + rules §1/§2/§13 + code thật (grep <code>apps/cowork/src-tauri</code>, <code>tauri.conf.json</code>, <code>Cargo.toml/.lock</code>, <code>apps/cowork-extension</code>, <code>scripts/cowork*</code>, <code>.gitlab-ci.yml</code>). Kết luận phần đúng: mọi symbol/dòng code spec trích đều tồn tại đúng chỗ; thứ tự section, SVG dùng CSS var, không dùng thư viện vẽ ngoài; ADR-0083 còn trống; file list trong từng stage không trùng; API named pipe của tokio có thật (feature <code>net</code> đã bật), <code>windows-sys 0.61.2</code> có trong lock.</p>
+    <table>
+      <tr><th>#</th><th>Sev</th><th>Finding</th><th>Xử lý</th></tr>
+      <tr><td>1</td><td>P1</td><td>Reviewer Log còn placeholder trong khi Changelog nói đã review</td><td>Viết log này; Changelog sửa số liệu</td></tr>
+      <tr><td>2</td><td>P1</td><td><code>createUpdaterArtifacts: true</code> + có <code>pubkey</code> mà máy build không có khoá updater ⇒ <code>tauri build</code> fail sau bundle ⇒ cổng Stage 3 đỏ</td><td><code>tauri.windows.conf.json</code> đặt <code>createUpdaterArtifacts=false</code>; minisign làm sau trên máy phát hành (§Design 3, 6)</td></tr>
+      <tr><td>3</td><td>P1</td><td>Cổng Windows Stage 1–2 dùng <code>win-remote.sh</code> chỉ có ở Stage 3, và <code>git archive HEAD</code> không mang thay đổi chưa commit</td><td>Dời <code>win-remote.sh</code> sang S1-D (T-6); đẩy cây làm việc bằng <code>git ls-files -co --exclude-standard</code></td></tr>
+      <tr><td>4</td><td>P1</td><td>Process chạy từ OpenSSH không ở desktop người dùng; DPAPI/Credential Manager không đáng tin trong phiên SSH ⇒ L3/L5/L6 không chứng minh được gì</td><td>Lane khởi chạy app qua scheduled task Interactive; kiểm qua dấu vết bên ngoài (§Design 8)</td></tr>
+      <tr><td>5</td><td>P1</td><td>Hiện <code>pipe_taken</code>/<code>host_repaired</code> trên thẻ "Máy này" cần IPC/UI mới ngoài file list; <code>build.rs</code> cần <code>serde_json</code> trong <code>[build-dependencies]</code></td><td>Dùng trường có sẵn <code>DeviceStatus.last_error</code> (<code>runtime.rs:155–165</code>) + dòng log, không UI mới; S1-A khai <code>[build-dependencies]</code></td></tr>
+      <tr><td>6</td><td>P1</td><td>Self-heal lúc khởi động sẽ trỏ host đã cài sang bản <code>cargo run</code>/debug</td><td>Chỉ bản release và chỉ khi exe nằm trong thư mục cài</td></tr>
+      <tr><td>7</td><td>P2</td><td><code>build.rs</code> thiếu <code>rerun-if-env-changed</code> (cache <code>local</code> dùng lại cho <code>ci</code>) và <code>rustc-check-cfg</code> (edition 2024 + <code>-D warnings</code>)</td><td>Thêm cả hai (§Design 5)</td></tr>
+      <tr><td>8</td><td>P2</td><td>Audit thiếu: <code>tests/native_bridge.rs:388</code>; log của app GUI-subsystem không đi đâu; exe bị bridge khoá khi cập nhật/gỡ; giới hạn kích thước Credential Manager; policy <code>NativeMessagingUserLevelHosts</code></td><td>Thêm dòng audit + hậu tố pipe cho test; L3c đổi sang bằng chứng process còn sống thay vì log; PREINSTALL dừng bridge + L7 kiểm; test kích thước keychain (T-9); L2 đọc policy + OQ-8</td></tr>
+      <tr><td>9</td><td>P2</td><td>SDDL phải áp cho mọi instance pipe; lỗi mở process/token khi kiểm SID phải fail-closed; giải phóng descriptor</td><td>Ghi vào §Design 2 + test "DACL sau N kết nối" (T-2)</td></tr>
+      <tr><td>10</td><td>P2</td><td>Một <code>latest.json</code> chung buộc macOS và Windows phát hành cùng version</td><td>Feed theo <code>{{target}}-{{arch}}</code>; giữ <code>latest.json</code> cũ cho client ≤ 0.1.17</td></tr>
+      <tr><td>11</td><td>P2</td><td><code>cowork-release.sh</code> (~dòng 207) kiểm <code>plugins.updater.endpoints</code>, T-4 xoá field đó ở Stage 1 nhưng script chỉ sửa ở Stage 3</td><td>Sửa script trong T-4 (S1-B)</td></tr>
+      <tr><td>12</td><td>P2</td><td>Grep chuỗi host trên exe không chứng minh đủ: webview có fallback <code>"agentos.test"</code> (<code>apps/cowork/src/session.ts:48</code>), <code>cargo build</code> không nhúng frontend; <code>http.rs</code>/<code>auth.rs</code> đang ở trần baseline</td><td>Cổng đổi sang <code>tauri build</code> + grep cả <code>dist</code>; <code>session.ts</code> vào T-3; ghi ràng buộc "nhỏ đi"</td></tr>
+      <tr><td>13</td><td>P2</td><td>Thiếu mô hình đe doạ: <code>key</code> public ⇒ tiện ích unpacked cùng ID qua được <code>allowed_origins</code></td><td>§Design 4 + ADR-0083: ID là định danh, không phải xác thực; pilot kèm policy tắt Developer mode (OQ-1)</td></tr>
+      <tr><td>14</td><td>P3</td><td>R-2 hứa gỡ sạch trên macOS nhưng <code>.app</code> không có hook gỡ</td><td>R-2 giới hạn "gỡ sạch" cho Windows; macOS dùng <code>--unregister-native-host</code> (README)</td></tr>
+      <tr><td>15</td><td>P3</td><td>T-5 ngầm phụ thuộc file kênh của S1-B cùng stage; câu "phải mở rộng <code>native.test.ts</code>" sai (dòng 137–166 không khoá <code>key</code>)</td><td>T-5 chỉ ghim thuật toán ID; đối chiếu ID ↔ kênh dời sang <code>build.rs</code> ở T-7 (Stage 2); bỏ câu sai</td></tr>
+      <tr><td>16</td><td>P3</td><td>Hàng T-9 rỗng; <code>Get-Acl</code> trên pipe không tin được ở PowerShell 5; <code>--load-extension</code> chưa kiểm</td><td>Đánh số lại T-1…T-12; L4 đọc DACL bằng .NET; T-11 kiểm cờ trước khi dựa vào</td></tr>
+    </table>
+    <p><b>Verdict sau vá:</b> 0 P0, 0 P1 còn mở. Spec sẵn sàng cho <code>approve spec cowork-windows</code>; các chặn ngoài tầm M nằm ở OQ-1/2/3 (phân phối tiện ích, nơi giữ khoá, feed CI) và client <code>rai-cowork</code> trên <code>ain-dev</code>.</p>
+    <h3>Pass 2 — 2026-10-22</h3>
+    <p>Đọc lại toàn bộ sau khi áp quyết định của B (OQ-1…OQ-8, OQ-39 hoãn). Kiểm thêm bằng công cụ:</p>
+    <ul>
+      <li>Context7: external extension của Chrome/Edge trên Windows, cách giữ ID khi lên Chrome Web Store, Azure Artifact Signing / <code>relic</code>, <code>tauri build --no-bundle</code>.</li>
+      <li>Mã nguồn <code>reqwest 0.13.5</code> / <code>hyper-util 0.1.21</code> trong cargo registry.</li>
+      <li>Hạ tầng: <code>infra/k8s/local/cowork-updates.yaml</code>, <code>docs/devops-deployment/agentos-v3-environment.md</code>, mọi file tham chiếu <code>agentos.localhost</code>.</li>
+      <li>Một <code>GET</code> không xác thực tới <code>https://ci-agentos.frt.vn/cowork/updates/latest.json</code>.</li>
+    </ul>
+    <table>
+      <tr><th>#</th><th>Sev</th><th>Finding</th><th>Xử lý</th></tr>
+      <tr><td>1</td><td>P1</td><td>OQ-3 giả định feed đã có ở mọi môi trường, nhưng repo chỉ có manifest local (chưa có chart). CI trả trang Portal <code>text/html</code> thay vì feed</td><td>Ghi lệch thực tế vào OQ-3; thêm phụ thuộc D-1 có lệnh <code>curl</code> làm cổng; spec không tạo chart thứ hai</td></tr>
+      <tr><td>2</td><td>P1</td><td>Đổi issuer sang <code>agentos.test</code> chỉ ở Cowork sẽ hỏng: <code>iss</code> do <code>frontendUrl</code> của realm quyết định, mà API, BFF và mcp-gateway chỉ kiểm một giá trị (TD-0426)</td><td>R-8 đổi toàn realm local; agent S1-E sở hữu 15 file hạ tầng/BFF; cổng <code>openid-configuration</code> + <code>e2e-local-quick</code></td></tr>
+      <tr><td>3</td><td>P1</td><td>Ingress local dùng chứng chỉ tự ký không có SAN cho <code>agentos.test</code>. Chỉ cài CA thôi thì trình duyệt Windows vẫn không tin</td><td><code>scripts/local-ca.sh</code> cấp leaf cho 3 tên và làm default cert của ingress; khoá CA để ngoài repo</td></tr>
+      <tr><td>4</td><td>P1</td><td>Proxy: <code>default-features = false</code> làm tắt <code>system-proxy</code>; <code>hyper-util</code> không đọc PAC/WPAD</td><td>R-9: bật feature + <code>proxy_windows.rs</code> dùng WinHTTP; cắm proxy vào một chỗ duy nhất <code>apply_host_policy</code></td></tr>
+      <tr><td>5</td><td>P2</td><td>Tài liệu external-extension chỉ nêu HKLM, B chọn HKCU</td><td>Ghi HKCU là <code>unverified</code>, đo ở L2c; nếu không được đọc thì dùng HKLM qua đường leo quyền của R-10</td></tr>
+      <tr><td>6</td><td>P2</td><td>Giữ ID của mình khi upload store lần đầu: tài liệu hiện hành chỉ mô tả hướng ngược lại (store cấp khoá). Edge tự cấp ID</td><td>§Design 4 ghi <code>unverified</code>; T-5 thử trên item nháp; <code>extension_ids</code> gắn với từng trình duyệt</td></tr>
+      <tr><td>7</td><td>P2</td><td>R-12 cần biết trình duyệt nào đang nối. Envelope tiện ích không mang thông tin này; đổi envelope thì chạm hợp đồng hai phía</td><td>Thêm frame nội bộ <code>bridge.hello</code> chỉ ở chặng bridge → app; trình duyệt suy từ tiến trình cha, không nhận ra ⇒ <code>unknown</code></td></tr>
+      <tr><td>8</td><td>P2</td><td>Cổng Stage 1 grep sai đường dẫn (<code>apps/cowork/dist</code> chạy từ <code>src-tauri</code>); pin <code>native.rs</code> giao cho S1-B trong khi file là của S1-A; S2-A phải khai module của S2-C</td><td>Sửa lệnh (<code>--no-bundle</code> đã kiểm Context7); pin chuyển về T-1; T-8 khai module <code>proxy</code></td></tr>
+      <tr><td>9</td><td>P3</td><td>File list S1-E trỏ tới <code>infra/helm/bootstrap/README.md</code>, file không tồn tại</td><td>Đổi sang <code>docs/devops-deployment/agentos-v3-environment.md</code></td></tr>
+      <tr><td>10</td><td>P3</td><td>OQ-39 hoãn (B, 2026-10-22): cần nhất quán R-5, T-12, D-4, Context</td><td>Đã đồng bộ: wiring <code>signCommand</code> giữ nhưng tắt; <code>local</code>/<code>ci</code> chỉ build chưa ký với <code>-Unsigned</code>; <code>uat</code>/<code>prod</code> từ chối</td></tr>
+    </table>
+    <p>Kiểm DAG: file list trong mỗi stage không trùng nhau. Stage 1 có 5 agent: <code>native.rs</code> chỉ S1-A, <code>http.rs</code> chỉ S1-B, file hạ tầng chỉ S1-E. Stage 2 có 3 agent: <code>lib.rs</code>/<code>build.rs</code> chỉ S2-A, <code>http.rs</code> chỉ S2-C. Mọi phụ thuộc đều nằm ở stage trước, trừ các mục ghép nhỏ trong cùng stage đã ghi rõ cho orchestrator.</p>
+    <p><b>Verdict:</b> 0 P0/P1 còn mở. Chặn ngoài tầm M: D-1 (feed CI), D-2 (pipeline/runner), D-3 (khoá vào Vault), D-4 (chứng chỉ, hoãn), D-5 (client <code>rai-cowork</code>). Không chặn Stage 1–3.</p>
+  </section>
+
+</div>
+</body>
+</html>
