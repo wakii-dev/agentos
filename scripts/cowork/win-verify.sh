@@ -142,9 +142,9 @@ if printf '%s' ",$STEPS," | grep -q ',L7,'; then
   got="$(curl -s -o /dev/null -m 20 -w '%{http_code} %{content_type}' "$feed" || echo "curl_failed")"
   echo "EVID L7 GET $feed (no credentials) -> $got; channel updater_pubkey=$([ -n "$pubkey" ] && echo set || echo null)" >>"$OUT"
   if [ -z "$pubkey" ]; then
-    echo "STEP L7 BLOCKED updater not configured for $CHANNEL (D-3 key) and N+1 release needs the feed (D-1)" >>"$OUT"
+    echo "STEP L7 BLOCKED updater not configured for $CHANNEL (D-3 key)" >>"$OUT"
   elif ! printf '%s' "$got" | grep -q 'application/json'; then
-    echo "STEP L7 BLOCKED feed not deployed (D-1): $got" >>"$OUT"
+    echo "STEP L7 BLOCKED no release published on the feed yet (403/404 = empty bucket or feed not deployed, D-1): $got" >>"$OUT"
   else
     echo "STEP L7 HUMAN feed + key present: release N+1 through the pipeline, then rerun with the app installed" >>"$OUT"
   fi

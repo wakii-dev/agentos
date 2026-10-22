@@ -391,8 +391,8 @@ if (Want 'L3' -or Want 'L4' -or Want 'R6') {
 }
 
 if (Want 'L5') {
-  Evid 'L5' "needs a logged-in session against a live core: ci = client rai-cowork on realm ain-dev (D-5); local = kind with the agentos.test issuer (AD-3) + L0"
-  Step 'L5' 'BLOCKED' 'record/replay smoke needs login (D-5 ci / AD-3+L0 local)'
+  Evid 'L5' "needs a logged-in session against a live core: ci = HUMAN login (client rai-cowork on realm ain-dev); local = kind with the agentos.test issuer (AD-3) + L0"
+  Step 'L5' 'BLOCKED' 'record/replay smoke needs a HUMAN login (ci) / AD-3+L0 (local)'
 }
 
 if (Want 'L6') {
@@ -407,7 +407,7 @@ if (Want 'L6') {
   $static = if ($is.PSObject.Properties.Name -contains 'ProxyServer') { $is.ProxyServer } else { 'none' }
   Evid 'L6' "proxy: auto_detect=$auto pac=$pac static_enabled=$($is.ProxyEnable) static=$static winhttp=$((netsh winhttp show proxy | Out-String).Trim() -replace '\s+', ' ')"
   if (-not $ok) { Step 'L6' 'FAIL' "TLS/health to $url via the system store failed" }
-  else { Step 'L6' 'BLOCKED' 'TLS via system store OK; login + Credential Manager round-trip need D-5 + HUMAN login; no real proxy here' }
+  else { Step 'L6' 'BLOCKED' 'TLS via system store OK; login + Credential Manager round-trip need a HUMAN login; no real proxy here' }
 }
 
 # --- L8: clean uninstall ---------------------------------------------------------

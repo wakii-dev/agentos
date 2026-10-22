@@ -111,3 +111,46 @@ Sau đó: L0 + L9 = `COWORK_WIN_SSH=… scripts/cowork/win-verify.sh --channel l
 ## Cổng pre-commit đầy đủ trên `origin/ci..HEAD` (sau sự cố bypass hook khi rebase)
 
 Worktree tạm tại `origin/ci` 77d9319, `git diff --binary origin/ci..0ea945a | git apply --index` (95 file), chạy `.githooks/pre-commit` (không commit, worktree đã xoá): **rc=0** — [A] secret/PII BLOCK=0 WARN=0 · [B] eslint ui-v2/bff/extension sạch · [B2] jargon sạch · [B3] palette không tăng · [C] guardrails 10/10 PASS · [D] cargo fmt + clippy `apps/cowork/src-tauri` sạch · [E] bỏ qua (không prototype) · [F] error contract không rủi ro mới · [G] bỏ qua (không contracts/) · [H] status board đồng bộ.
+
+## Lane CI run 2 (HEAD cf27539)
+
+> 2026-10-22 · client `rai-cowork` đã có trên realm `ain-dev` (D-5 xong) · feed đã triển khai (D-1 xong) · thư mục Windows chỉ dưới `C:\build\agentos-cowork\{wt,target,lane}`.
+
+Build: `scripts/cowork/win-remote.sh` (5550 path → `C:\build\agentos-cowork\wt`) → `build-windows.ps1 -Channel ci -Unsigned`, `CARGO_TARGET_DIR=C:\build\agentos-cowork\target` → `RAI Cowork_0.1.17_x64-setup.exe`, channel `ci`, sha256 `50e5c902f26d8d468af3ec8019b93ad9f7ef354bb16f8484af0899fb158abbb8`, NotSigned; tiện ích `npm run build` → `wt\apps\cowork-extension\dist`.
+
+Lệnh: `COWORK_WIN_SSH=/Users/koi/.config/agentos-win/ssh.sh scripts/cowork/win-verify.sh --channel ci --steps L1,L2,L2c,L3,L4,R6,L6,L7 --installer 'C:\build\agentos-cowork\target\release\bundle\nsis\RAI Cowork_0.1.17_x64-setup.exe'` → `win-verify: no FAIL (10 steps)`, exit 0. Không chạy L8/L10 (giữ cài + app chạy cho B).
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| L1 | PASS | `exit=0 uninstall_entry=HKEY_CURRENT_USER\…\Uninstall\RAI Cowork version=0.1.17` · `exe=C:\Users\dangk\AppData\Local\RAI Cowork\cowork.exe file_version=0.1.17 authenticode=NotSigned` |
+| L2 | PASS | Chrome + Edge: policy `absent` ⇒ HKCU; 2 khoá → `…\RAI Cowork\native-messaging\vn.frt.raicowork.host.json`, `bom=False type=stdio path=…\cowork.exe allowed_origins=chrome-extension://ljgmklfooocbibfinifilbonbheiopkh/` |
+| L2c | BLOCKED (chưa có ID store) | `channel store ids: ''; external-extension keys found: 0` |
+| L3a | PASS | `exit=1 … exit=native_app_not_running` |
+| L3b | PASS | `exit=1 … exit=native_origin_rejected` |
+| L3c | (không chạy trong lượt này — chờ HUMAN; script in `BLOCKED unpacked extension not found` vì không truyền `--extension-dir`) | Bridge Edge đã có sẵn, xem "Trạng thái để lại" |
+| L4 | PASS | `sddl=D:P(A;;FA;;;S-1-5-21-…-1001)` · `ace Allow S-1-5-21-…-1001 2032127 inherited=False` |
+| R6 | PASS | `app processes before=12792 after 5 s=12792` |
+| L6 (mạng) | BLOCKED (HUMAN đăng nhập) | `GET https://ci-agentos.frt.vn/api/healthz (no credentials) -> 200 application/json` · `proxy: auto_detect=True pac=none static_enabled=0 static=none winhttp=Direct access`. Tóm tắt script còn ghi "need D-5" — câu chữ cũ; D-5 đã xong, chỉ còn đăng nhập HUMAN. |
+| L7 | BLOCKED (D-3) | `GET https://ci-agentos.frt.vn/cowork/updates/windows-x86_64/latest.json (no credentials) -> 403 application/xml` (bucket rỗng, feed đã triển khai — D-1 xong) · `channel updater_pubkey=null` ⇒ ci chưa có khoá updater (D-3). Tóm tắt script còn nhắc D-1 — câu chữ cũ. |
+
+### Trạng thái để lại trên máy (kiểm qua SSH sau khi chạy)
+
+- Cài: `RAI Cowork` 0.1.17 kênh ci tại `C:\Users\dangk\AppData\Local\RAI Cowork\cowork.exe` (HKCU Uninstall).
+- App: `cowork.exe` PID 12792, session 1, cha `svchost.exe#2452` (Task Scheduler), qua task `\cw-lane\app` (Running).
+- Edge tạm: task `\cw-lane\browser-edge` (Running), `msedge.exe 155.0.4283.62` với `--user-data-dir="C:\build\agentos-cowork\lane\profile-edge" --load-extension="C:\build\agentos-cowork\lane\extension-dist"` (dist đã copy ra lane để lần đẩy `wt` sau không xoá mất); 19 tiến trình msedge của profile này.
+- Bridge: `cowork.exe` PID 15444 `chrome-extension://ljgmklfooocbibfinifilbonbheiopkh/ --parent-window=0`, cha `cmd.exe#4580` ← `msedge.exe#12024` (profile lane) ⇒ tiện ích đã nối app trước cả khi đăng nhập.
+- Task khác: `\cw-lane\deeplink` (Ready, của R6). Pipe `vn.frt.raicowork.native.S-1-5-21-…-1001`.
+- Thư mục Downloads (Known Folder `{374DE290-123F-4565-9164-39C4925E467B}`, đọc cả registry User Shell Folders lẫn `shell:Downloads`): `C:\Users\dangk\Downloads`.
+
+### Checklist HUMAN cho B
+
+1. Trên desktop Windows: cửa sổ RAI Cowork đang mở (nếu ẩn, mở từ khay hệ thống). Bấm đăng nhập → trình duyệt hệ thống mở `ci-keycloak.frt.vn`, realm `ain-dev` → đăng nhập → quay về Cowork thấy đã đăng nhập.
+2. Trong Cowork bấm **"Liên kết máy này"**, hoàn tất liên kết.
+3. Trên Portal CI (`https://ci-agentos.frt.vn`) mở trang thiết bị: máy này hiện **trực tuyến**.
+4. Dùng cửa sổ **Edge tạm** đang mở (profile lane, đã có tiện ích; KHÔNG dùng Chrome — Chrome 155 cần Load unpacked tay). Trong Cowork bấm **"Bắt đầu ghi"** ⇒ phải mở/đưa lên Edge (trình duyệt đang nối bridge). Ghi một thao tác ngắn, dừng ghi, kiểm bản ghi hiện trong **Recording studio** trên Portal.
+5. Chạy một job replay có `placement=device` mà bước cuối tải một tệp về. Ghi lại tên tệp + SHA-256 phía server (artifact/presigned trên Portal hoặc MinIO).
+6. Báo lại: thời điểm đăng nhập, tên tệp, SHA-256 server.
+
+Kiểm được từ ngoài sau đó (qua SSH, không cần B): process app + bridge còn sống và cha của bridge (msedge của profile lane); registry native host không đổi; tệp mới nhất trong `C:\Users\dangk\Downloads` + `Get-FileHash -Algorithm SHA256` để so với server; app vẫn là 1 tiến trình. Không kiểm được từ ngoài: trạng thái đăng nhập trong app/Credential Manager (DPAPI phiên desktop — chỉ thấy gián tiếp qua máy online trên Portal), trình duyệt mà app ghi nhận từ `bridge.hello` (không có log), nội dung recording (xem trên Portal).
+
+Sau khi B xong: chạy L3c (`--steps L3 --extension-dir C:\build\agentos-cowork\lane\extension-dist`), L5 bằng chứng hash, rồi L8 + L10 (dọn cả task `browser-edge`, `deeplink`, profile, `extension-dist`).
