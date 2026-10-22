@@ -8,6 +8,8 @@ job_analyzer → LLMService.complete_with_tool → LLMService.complete → opena
 """
 from __future__ import annotations
 
+import pytest
+
 from typing import Any
 
 import services.runtime.ai.job_analyzer as ja
@@ -84,3 +86,11 @@ def test_openai_compat_payload_carries_temperature_zero(monkeypatch):
         temperature=ja.ANALYSIS_TEMPERATURE)
     assert captured["temperature"] == 0.0
     assert resp.tool_input == _GOOD
+
+
+@pytest.fixture(autouse=True)
+def _one_answer(monkeypatch):
+    """These tests pin the contract of ONE answer (call + its one repair); the k-answer
+    consensus over answers is pinned in ``test_teach_rec_r6i_consensus.py``."""
+    import services.runtime.ai._analysis_consensus as consensus
+    monkeypatch.setattr(consensus, "DEFAULT_SAMPLES", 1)

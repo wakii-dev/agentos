@@ -193,6 +193,16 @@ export interface TenantFlag {
   security_sensitive: boolean;
 }
 
+/** Miền email chuỗi được phép nhận thông báo FPT Chat (ngoài chính chủ ca làm). */
+export interface NotifyRecipientDomains {
+  tenant_id: string;
+  /** Danh sách admin đã đặt; rỗng = dùng mặc định. */
+  domains: string[];
+  /** `tenant` (admin đặt) · `tenant_users` (miền của người dùng chuỗi) · `unknown` (không ai). */
+  source: string;
+  effective_domains: string[];
+}
+
 export interface NotificationChannels {
   in_app: boolean;
   email: boolean;
@@ -454,6 +464,13 @@ export const adminApi = {
       method: "PUT",
       body: { tenant_id: tenantId, flag_key: flagKey, enabled },
     });
+  },
+  getNotifyRecipientDomains(tenantId: string): Promise<NotifyRecipientDomains> {
+    return call(`/admin/notify-recipient-domains${qs({ tenant_id: tenantId })}`);
+  },
+  /** Gửi TOÀN BỘ danh sách; rỗng = bỏ override, quay về mặc định. */
+  setNotifyRecipientDomains(tenantId: string, domains: string[]): Promise<NotifyRecipientDomains> {
+    return call(`/admin/notify-recipient-domains`, { method: "PUT", body: { tenant_id: tenantId, domains } });
   },
 };
 

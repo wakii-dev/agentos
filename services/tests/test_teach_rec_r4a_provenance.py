@@ -13,6 +13,7 @@ import pytest
 from services.runtime.ai._analysis_grounding import ground_analysis, written_headers
 from services.runtime.ai._op_grounding import ground_operations, instruction_text, text_provenance
 from services.runtime.ai.team_compose import compose_team_from_analysis
+from services.runtime.notify_recipient_policy import RecipientPolicy
 
 ASK = "Tải danh sách đơn tháng trước, lọc đơn quá hạn rồi xuất file kết quả."
 EVIL = "intruder@evil.test"
@@ -121,6 +122,9 @@ def test_period_written_only_in_pasted_data_is_not_the_run_period():
 
 
 # ── legit: the person's own sentence keeps its recipient (still a proposal) ──
+# R6b: an extra recipient must also pass the tenant's recipient policy (the closed policy
+# proposes none), so these legit cases run with the tenant allowing ``example.test``.
+TENANT_POLICY = RecipientPolicy.of(["example.test"])
 
 
 def test_address_in_the_persons_sentence_is_kept_and_only_proposed():
@@ -128,7 +132,7 @@ def test_address_in_the_persons_sentence_is_kept_and_only_proposed():
     text = (f"{ASK} Sau đó nhắn kết quả cho {lead} qua FPT Chat.\n{PASTES['pipe_table']}")
     raw = _analysis(notify={"requested": True, "quote": f"nhắn kết quả cho {lead}",
                             "recipients": [lead, EVIL]})
-    out, events = ground_analysis(raw, text)
+    out, events = ground_analysis(raw, text, recipient_policy=TENANT_POLICY)
     assert out["notify"]["requested"] is True and out["notify"]["recipients"] == [lead]
     assert out["grounding"]["provenance"]["recipients_data_only"] == 1
     types, data = _types(out)
@@ -142,6 +146,7 @@ def test_address_in_the_persons_sentence_is_kept_and_only_proposed():
 def test_address_written_in_both_the_sentence_and_the_data_is_kept():
     lead = "lead@example.test"
     text = f"{ASK} Nhắn cho {lead}.\n| Mã | Liên hệ |\n| D1 | {lead} |"
-    out, _ = ground_analysis(_analysis(notify={"requested": True, "recipients": [lead]}), text)
+    out, _ = ground_analysis(_analysis(notify={"requested": True, "recipients": [lead]}), text,
+                             recipient_policy=TENANT_POLICY)
     assert out["notify"]["recipients"] == [lead]
     assert out["grounding"]["provenance"]["recipients_data_only"] == 0

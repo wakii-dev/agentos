@@ -17,9 +17,12 @@ The analysis expresses "the same download for each of N items" with ``iterate`` 
     {"iterate": {"key": "account_code", "label": "Chi nhánh",
                  "values": [{"label": "Chi nhánh A", "value": "A-01"}, …]}}
 
-N sources replaying one recording (one ``recording_group`` / address / item-numbered name)
-fold into ONE map for a grounded model analysis (:func:`fold_iterate_groups` ``plain``);
-an unstamped analysis (the ``device_recon`` lane double) keeps the legacy N device steps
+N sources replaying one recording fold into ONE map, by DATA only (never name similarity):
+the recording the person bound them to (``bound_recording_id``, accepted from a
+``_bound_recording_fold`` proposal — always), and for a grounded model analysis
+(:func:`fold_iterate_groups` ``plain``) one ``recording_group``, one address with the same
+declared param keys (values differ), or one item-numbered name template; an unstamped
+analysis (the ``device_recon`` lane double) keeps the legacy N device steps
 (``_device_source.order_for_fan_in``; debt ledgered in the stage handoff).
 
 Pure + deterministic, no I/O. Nothing here is specific to any business process.
@@ -29,6 +32,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 from services.runtime.recording_params import (
     LAST_MONTH_END,
@@ -38,7 +42,7 @@ from services.runtime.recording_params import (
     validate_schema,
 )
 
-from ._device_source import build_device_skill, is_device_source
+from ._device_source import build_device_skill, fixed_params_of, is_device_source
 from ._intake_build_parts import slugify
 from ._skill_factory import op_to_skill
 
@@ -94,18 +98,30 @@ def iterate_of(ds: Any) -> dict[str, Any] | None:
     key = _key(raw.get("key"))
     if not key:
         return None
-    rows: list[dict[str, str]] = []
+    rows: list[dict[str, Any]] = []
     seen: set[str] = set()
+    extra_keys: list[str] = []
     for item in raw.get("values") or []:
         value = _text(item.get("value") if isinstance(item, dict) else item)
         if not value or value in seen:
             continue
         seen.add(value)
         label = _text(item.get("label"), 120) if isinstance(item, dict) else ""
-        rows.append({"label": label or value, "value": value})
+        row: dict[str, Any] = {"label": label or value, "value": value}
+        # The other per-item fields of the SAME recording (``rows_from_fixed``): each
+        # becomes a value of this row and an iterate parameter of its own.
+        extra = {_key(k): _text(v) for k, v in ((item.get("extra") if isinstance(item, dict)
+                 else None) or {}).items() if _key(k) and _key(k) != key and _text(v)}
+        if extra:
+            row["extra"] = extra
+            extra_keys += [k for k in extra if k not in extra_keys]
+        rows.append(row)
         if len(rows) == MAX_ITEMS:
             break
-    return {"key": key, "label": _text(raw.get("label"), 120) or key, "rows": rows}
+    out = {"key": key, "label": _text(raw.get("label"), 120) or key, "rows": rows}
+    if extra_keys:
+        out["extra_keys"] = extra_keys
+    return out
 
 
 def _name_tokens(name: Any) -> list[str]:
@@ -129,12 +145,40 @@ def _is_ordinal(token: str) -> bool:
     return token.isdigit() or (len(token) == 1 and token.isalpha())
 
 
+def site_of(raw: Any) -> str:
+    """The declared address of a source, normalised structurally (scheme + host lower-case,
+    default port and trailing ``/`` dropped, fragment ignored) — ``""`` when it is not an
+    http(s) address. Two spellings of one address compare equal; nothing else does."""
+    text = _text(raw, 500)
+    try:
+        parts = urlsplit(text)
+        host, port = (parts.hostname or "").rstrip("."), parts.port
+    except ValueError:
+        return ""
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https") or not host:
+        return ""
+    netloc = host if port in (None, 80 if scheme == "http" else 443) else f"{host}:{port}"
+    path = parts.path.rstrip("/")
+    return f"{scheme}://{netloc}{path}" + (f"?{parts.query}" if parts.query else "")
+
+
+def _declared_keys(ds: dict[str, Any]) -> str:
+    """The declared shape of a device source: its run-param keys + its fixed-param keys."""
+    run = sorted(_key((p or {}).get("key")) for p in ds.get("params") or []
+                 if isinstance(p, dict))
+    fixed = sorted(fixed_params_of(ds.get("fixed_params")))
+    return ",".join(run) + "|" + ",".join(fixed)
+
+
 def _plain_group_key(ds: dict[str, Any]) -> str:
-    """The recording a plain (no ``iterate``, no group) device source replays: its address,
-    else — for an item-numbered name (``… 1`` / ``… A``) — the name template."""
-    url = _text(ds.get("target_url"), 500)
+    """The recording a plain (no ``iterate``, no group) device source replays, by
+    STRUCTURAL equality of what it declares: the same address AND the same declared
+    run-param and fixed-param keys (only the values may differ); else — for an
+    item-numbered name (``… 1`` / ``… A``) — the name template. Never name similarity."""
+    url = site_of(ds.get("target_url") or ds.get("url"))
     if url:
-        return f"u:{url}"
+        return f"u:{url}|{_declared_keys(ds)}"
     toks = _name_tokens(ds.get("name"))
     if toks and _is_ordinal(toks[-1]):
         keys = sorted(_key((p or {}).get("key")) for p in ds.get("params") or []
@@ -143,20 +187,30 @@ def _plain_group_key(ds: dict[str, Any]) -> str:
     return ""
 
 
+def rows_from_fixed(names: list[str], fixed: list[dict[str, str]]) -> dict[str, Any] | None:
+    """The ``iterate`` read from what differs between the members' fixed params: every
+    differing key is a per-item value (the first, sorted, is the map key; the others ride
+    in each row's ``extra``) — one row per member, labelled by its name."""
+    differing = sorted({k for f in fixed for k in f if len({f.get(k, "") for f in fixed}) > 1})
+    key = _key(differing[0]) if differing else ""
+    if not key:
+        return None
+    values = [{"label": n, "value": f.get(differing[0], ""),
+               "extra": {k: f.get(k, "") for k in differing[1:]}}
+              for n, f in zip(names, fixed)]
+    return {"key": key, "label": differing[0], "values": values, "per_item": differing}
+
+
 def _plain_iterate(members: list[dict[str, Any]]) -> dict[str, Any]:
-    """The ``iterate`` of N per-item sources replaying one recording: the ONE fixed field
-    whose value differs per item (its values), else the ONE word their names differ by
-    (the per-item run parameter, else the word naming the item, is the key). Nothing that
-    tells the items apart ⇒ an empty list the person fills (never N copies)."""
+    """The ``iterate`` of N per-item sources replaying one recording: the fixed fields
+    whose values differ per item (:func:`rows_from_fixed`), else the ONE word their names
+    differ by (the per-item run parameter, else the word naming the item, is the key).
+    Nothing that tells the items apart ⇒ an empty list the person fills (never N copies)."""
     names = [_text(m.get("name"), 120) for m in members]
-    fixed = [m.get("fixed_params") if isinstance(m.get("fixed_params"), dict) else {}
-             for m in members]
-    differing = sorted({k for f in fixed for k in f
-                        if len({_text(g.get(k)) for g in fixed}) > 1})
-    if len(differing) == 1:
-        key = differing[0]
-        return {"key": key, "label": key,
-                "values": [{"label": n, "value": f.get(key)} for n, f in zip(names, fixed)]}
+    fixed = [fixed_params_of(m.get("fixed_params")) for m in members]
+    from_fixed = rows_from_fixed(names, fixed)
+    if from_fixed:
+        return from_fixed
     params = [[p for p in m.get("params") or [] if isinstance(p, dict)] for m in members]
     shared = params[0] if params and all(
         sorted(_key(p.get("key")) for p in ps) == sorted(_key(p.get("key")) for p in params[0])
@@ -169,53 +223,69 @@ def _plain_iterate(members: list[dict[str, Any]]) -> dict[str, Any]:
     return {"key": key, "label": label, "values": values}
 
 
+def _group_of(ds: dict[str, Any], plain: bool) -> str:
+    """Which recording a device source replays, from DATA only: the recording the person
+    bound it to (``bound_recording_id`` — :func:`stamp_bound_recordings`), the analyzer's
+    ``recording_group``, the same iterated field on the same address, else (``plain``)
+    :func:`_plain_group_key`."""
+    bound = _text(ds.get("bound_recording_id"), 200)
+    if bound:
+        return f"r:{bound}"
+    group = str(ds.get("recording_group") or "").strip()
+    it = ds.get("iterate")
+    if group:
+        return f"g:{group}"
+    if isinstance(it, dict) and it.get("key"):
+        # No group named, but the SAME form field iterated on the same address is the
+        # same download: one map, not one map per source.
+        return f"\x00iterate:{_key(it.get('key'))}|{_text(ds.get('target_url'), 500)}"
+    if not isinstance(it, dict) and plain:
+        return _plain_group_key(ds)
+    return ""
+
+
 def fold_iterate_groups(sources: list[Any], *, plain: bool = False) -> list[Any]:
     """Sources replaying the SAME recording are ONE map source: the first keeps its place
-    and records the folded members' names (``folded_names`` — the names an analysis rule
-    may still use for the map).
+    (and so its step id — a binding made for it still matches the map body) and records
+    the folded members' names (``folded_names`` — the names an analysis rule may still use
+    for the map).
 
     * When any member already says "for each item" (``iterate``; one ``recording_group``,
       or the same ``iterate`` key on the same address) its ``iterate.values`` become the
       union of the group's items (each member's own values, else its ``fixed_params``
       value for the iterate key).
+    * Members the person bound to one recording (``bound_recording_id``) always fold — the
+      binding is the evidence; the rows are what differs between their fixed params.
     * ``plain`` (a grounded model analysis): N plain device sources of one recording (one
-      group, one address, or one item-numbered name template) fold too —
-      :func:`_plain_iterate` reads the items from what differs between them. Without it a
-      plain group keeps the legacy N-step shape (``device_recon`` lane double)."""
+      group, one address with the same declared keys, or one item-numbered name template)
+      fold too — :func:`_plain_iterate` reads the items from what differs between them.
+      Without it a plain group keeps the legacy N-step shape (``device_recon`` lane double)."""
     groups: dict[str, list[int]] = {}
     names = [_text(ds.get("name")) if isinstance(ds, dict) else "" for ds in sources]
     for i, ds in enumerate(sources):
-        if not is_device_source(ds):
-            continue
-        group = str(ds.get("recording_group") or "").strip()
-        it = ds.get("iterate")
-        if group:
-            group = f"g:{group}"
-        elif isinstance(it, dict) and it.get("key"):
-            # No group named, but the SAME form field iterated on the same address is
-            # the same download: one map, not one map per source.
-            group = f"\x00iterate:{_key(it.get('key'))}|{_text(ds.get('target_url'), 500)}"
-        elif not isinstance(it, dict) and plain:
-            group = _plain_group_key(ds)
-        if group:
-            groups.setdefault(group, []).append(i)
+        if is_device_source(ds):
+            group = _group_of(ds, plain)
+            if group:
+                groups.setdefault(group, []).append(i)
     drop: set[int] = set()
     out = list(sources)
-    for members in groups.values():
+    for group, members in groups.items():
         if len(members) < 2:
             continue
         lead = next((i for i in members if isinstance(sources[i].get("iterate"), dict)), None)
         first = members[0]
         folded = [names[i] for i in members if names[i]]
         if lead is None:
-            if not plain:
+            if not plain and not group.startswith("r:"):
                 continue
             raw = _plain_iterate([sources[i] for i in members])
-            drop_key = raw["key"]
+            per_item = set(raw.pop("per_item", None) or [raw["key"]])
             params = [p for p in sources[first].get("params") or []
-                      if not (isinstance(p, dict) and _key(p.get("key")) == drop_key)]
+                      if not (isinstance(p, dict) and _key(p.get("key")) in per_item)]
+            fixed = {k: v for k, v in fixed_params_of(sources[first].get("fixed_params")).items()
+                     if k not in per_item}
             out[first] = {**sources[first], "iterate": raw, "params": params,
-                          "folded_names": folded}
+                          "fixed_params": fixed, "folded_names": folded}
         else:
             raw = dict(sources[lead]["iterate"])
             key = raw.get("key")
@@ -301,6 +371,16 @@ def param_proposals(ds: Any, iterate: dict[str, Any] | None = None,
         if param:
             out.append(param)
             keys.add(param["key"])
+        for extra in iterate.get("extra_keys") or []:
+            values = list(dict.fromkeys(r["extra"][extra] for r in iterate["rows"]
+                                        if (r.get("extra") or {}).get(extra)))
+            param = _checked({
+                "key": extra, "label": extra, "type": "enum", "format": None,
+                "enum_values": values, "required": True, "mode": "iterate", "default": None,
+                "min": None, "max": None}) if values else None
+            if param and extra not in keys:
+                out.append(param)
+                keys.add(extra)
     for raw in (ds.get("params") if isinstance(ds, dict) else None) or []:
         param = _proposal(raw, period)
         if param and param["key"] not in keys:
@@ -315,7 +395,8 @@ def param_set_proposal(map_id: str, iterate: dict[str, Any]) -> dict[str, Any]:
     """The list the map runs over, as the body of ``PUT /workflows/{wf}/param-sets/{map}``
     (``WorkflowParamSetPut``: rows of ``{label, values}``) — data the person confirms."""
     return {"map_step_id": map_id, "login_policy": LOGIN_POLICY,
-            "rows": [{"label": r["label"], "values": {iterate["key"]: r["value"]}}
+            "rows": [{"label": r["label"],
+                      "values": {iterate["key"]: r["value"], **(r.get("extra") or {})}}
                      for r in iterate["rows"]]}
 
 
@@ -353,4 +434,5 @@ def build_map_group(index: int, descriptor: dict[str, Any], iterate: dict[str, A
 __all__ = [
     "LOGIN_POLICY", "MAP_CONCURRENCY", "MAX_ITEMS", "MapGroup", "build_map_group",
     "fold_iterate_groups", "iterate_of", "param_proposals", "param_set_proposal",
+    "rows_from_fixed", "site_of",
 ]

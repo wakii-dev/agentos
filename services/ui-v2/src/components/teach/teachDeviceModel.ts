@@ -9,7 +9,7 @@
  * (`step_key`) = `config_draft.step_key`, không có thì là `id` của thẻ — đúng luật
  * backend dùng để gắn bản ghi (`_provisional_recording_binding`).
  */
-import type { TeachDraft, TeachSkillCard, TeachSpecOperation } from "@/lib/teachApi";
+import type { TeachDraft, TeachMapFoldProposal, TeachSkillCard, TeachSpecOperation } from "@/lib/teachApi";
 import type { RecordingEffect, TeachStepRecording } from "@/lib/deviceStepApi";
 
 export const DEVICE_ACCESS_METHOD = "device_recording";
@@ -86,6 +86,19 @@ export function deviceSteps(draft: TeachDraft | null, recordings: TeachStepRecor
   return cards
     .map((card) => stepFromCard(card, recordings, draft))
     .filter((step): step is DeviceStepView => step !== null);
+}
+
+/** Đề xuất gộp bước lặp của bản nháp (server tính khi đọc; rỗng khi không có). */
+export function foldProposals(draft: TeachDraft | null): TeachMapFoldProposal[] {
+  const items = draft?.team_proposal?.fold_proposals;
+  return Array.isArray(items)
+    ? items.filter((item) => item?.kind === "map_fold" && typeof item.recording_id === "string" && item.recording_id !== "")
+    : [];
+}
+
+/** Khoá "đang bận" của một đề xuất gộp trong `device.busyStep` (không trùng khoá bước). */
+export function foldBusyKey(recordingId: string): string {
+  return `map-fold:${recordingId}`;
 }
 
 export interface ReusableRecording {

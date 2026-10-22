@@ -18,6 +18,11 @@ that touches only the caller's own address needs nothing more; adding or removin
 anybody else needs ``workflow.edit`` (``403``). Any extra recipient makes the notify
 step an L3 external write: ``requires_activation_approval`` is then true, and the
 sender refuses the extras unless an enforced approval gates the step.
+
+An extra address must also pass the tenant's RECIPIENT POLICY (allowed e-mail domains,
+tenant data — ``services/runtime/notify_recipient_policy``): an added address outside it
+is a ``422`` whose item ``type`` is ``recipient_domain_not_allowed`` (nothing written),
+counted ``agentos_notify_recipient_refused_total{stage="store"}``.
 """
 from __future__ import annotations
 
@@ -133,12 +138,35 @@ class RecipientsPermissionDenied(PermissionError):
         super().__init__("thêm/bớt người nhận khác cần quyền workflow.edit")
 
 
+class RecipientDomainNotAllowed(RecipientsPermissionDenied):
+    """An added address outside the tenant's recipient policy. A subclass of
+    :class:`RecipientsPermissionDenied` so every writer door already refuses it (the teach
+    activation door maps it to its coded 422); PUT names it ``recipient_domain_not_allowed``."""
+
+    def __init__(self, emails: list[str]) -> None:
+        super().__init__(emails)
+        self.args = ("địa chỉ ngoài các miền email được phép nhận thông báo của chuỗi — "
+                     "quản trị viên cấu hình ở trang Cấu hình nền tảng",)
+
+
+def _refuse_outside_policy(*, tenant: str, owner_emails: list[str], added: list[str]) -> None:
+    from services.runtime import notify_recipient_policy as rp
+
+    policy = rp.for_tenant(_store(), tenant, owner_emails=owner_emails)
+    refused = policy.split(added)[1]
+    if refused:
+        rp.count_refused("store", len(refused))
+        raise RecipientDomainNotAllowed(refused)
+
+
 def replace_extra_recipients(cur: Any, *, row: dict, step_id: str, emails: list[str],
                              p: Principal) -> tuple[list[str], list[str]]:
     """THE writer of a notify step's ``extra`` rows (PUT and the teach activation door):
     the step's extra list becomes ``emails`` (lower-cased; the owner's own claim row is
     implicit, never an extra). Anybody but the caller's own address needs
-    ``workflow.edit`` (:class:`RecipientsPermissionDenied`, nothing written). Returns
+    ``workflow.edit`` (:class:`RecipientsPermissionDenied`, nothing written); an added
+    address outside the tenant's recipient policy is :class:`RecipientDomainNotAllowed`
+    (nothing written; the caller's own address is theirs, never refused). Returns
     ``(added, removed)`` — audit them with :func:`audit_recipient_changes` after commit."""
     tenant, wf_id = row["tenant_id"], row["id"]
     owner, mine = owner_of(row), (p.email or "").strip().lower()
@@ -152,6 +180,10 @@ def replace_extra_recipients(cur: Any, *, row: dict, step_id: str, emails: list[
     if any(e != mine for e in added + removed) and not has_lifecycle_permission(
             p, "workflow.edit"):
         raise RecipientsPermissionDenied([e for e in added + removed if e != mine])
+    if any(e != mine for e in added):
+        known = sorted({*owner_rows, mine} - {""})
+        _refuse_outside_policy(tenant=tenant, owner_emails=known,
+                               added=[e for e in added if e != mine])
     for email in removed:
         cur.execute("UPDATE notify_recipients SET status='removed', removed_by=%s, "
                     "removed_at=NOW() WHERE tenant_id=%s AND workflow_id=%s "
@@ -188,6 +220,12 @@ async def put_workflow_notify_recipients(
         try:
             added, removed = replace_extra_recipients(cur, row=row, step_id=body.step_id,
                                                       emails=body.emails, p=p)
+        except RecipientDomainNotAllowed as exc:
+            sent = [e.strip().lower() for e in body.emails]
+            raise HTTPException(422, [
+                {"loc": ["body", "emails", sent.index(e) if e in sent else 0],
+                 "type": "recipient_domain_not_allowed", "msg": str(exc)}
+                for e in exc.emails]) from None
         except RecipientsPermissionDenied as exc:
             raise HTTPException(403, str(exc)) from None
         listing = _listing(cur, row, p)

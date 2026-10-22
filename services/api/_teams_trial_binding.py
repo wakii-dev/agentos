@@ -172,6 +172,32 @@ def bind_recording_context(
 def bind_recordings_into_proposal(team_proposal: dict | None, *, team_session_id: str | None = None,
                                   tenant_id: str | None = None,
                                   reconcile_provisional: bool = True) -> None:
+    """Bind the proposal's recordings (:func:`_bind_recordings`), then derive — read-time,
+    from the bound cards — the ``fold_proposals``: device steps the person bound to the SAME
+    recording, proposed as one map step (``_bound_recording_fold``; accepted through
+    ``POST /teach/{sid}/propose {"accept_map_folds": [...]}``, never applied silently)."""
+    _bind_recordings(team_proposal, team_session_id=team_session_id, tenant_id=tenant_id,
+                     reconcile_provisional=reconcile_provisional)
+    if not isinstance(team_proposal, dict):
+        return
+    from services.runtime.ai._bound_recording_fold import fold_proposals
+
+    bound: dict[str, str] = {}
+    if team_session_id and tenant_id:
+        # The step → recording rows themselves (read-only): a recording adopts only its
+        # FIRST step's skill, so the cards alone cannot show a second step bound to it.
+        from services.runtime.devices import step_recordings
+
+        from .app import get_store as _get_recording_store
+        store = _get_recording_store()
+        with store._conn() as c:  # noqa: SLF001 — the store's own connection helper
+            bound = step_recordings.bindings_for_session(
+                store, c, tenant_id=tenant_id, teach_session_id=team_session_id)
+    team_proposal["fold_proposals"] = fold_proposals(team_proposal.get("skills"), bound)
+
+
+def _bind_recordings(team_proposal: dict | None, *, team_session_id: str | None = None,
+                     tenant_id: str | None = None, reconcile_provisional: bool = True) -> None:
     """Resolve every proposal skill's embedded ``skill_spec`` recording-fetch op from
     the ``rec_pending_*`` sentinel to the skill's REAL taught recording, so the Mode-B
     trial replays it instead of falling back to simulation.

@@ -134,6 +134,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/notify-recipient-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * E-mail domains a tenant's notify steps may address beyond the run owner.
+         * @description Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+         *     names the TARGET tenant). `domains` = the stored list (empty when none);
+         *     `source` + `effective_domains` = what the policy applies now: `tenant`
+         *     (the stored list), `tenant_users` (default: the domains of the tenant's
+         *     own users) or `unknown` (nothing known ⇒ no extra recipient allowed,
+         *     fail-closed). The run owner is never subject to the policy.
+         */
+        get: operations["get_notify_recipient_domains"];
+        /**
+         * Replace a tenant's allowed recipient domains.
+         * @description Requires `admin_flags.manage`. Every entry must be a domain (`422`
+         *     `VALIDATION_ERROR` naming the invalid ones, nothing written); a
+         *     sub-domain of a listed domain is allowed; an empty list removes the
+         *     override (the default applies again). Audited as
+         *     `admin.notify_recipient_domains.set`.
+         */
+        put: operations["set_notify_recipient_domains"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/sso-providers": {
         parameters: {
             query?: never;
@@ -1611,6 +1644,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teach/{session_id}/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compose (or return the cached) team proposal of a teach session.
+         * @description Deterministic compose from the session's analysis (no LLM); a request
+         *     with an unchanged analysis returns the cached proposal. The Portal
+         *     reaches it through `/v2/setup/teach/{session_id}/propose` (same body).
+         *
+         *     `fold_proposals` (spec teach-recorded-workflow-e2e R-2 / R-7, ADR
+         *     map-step fan-out addendum 2026-10-22): device steps the person bound to
+         *     the SAME recording are proposed as ONE map step — never folded
+         *     silently. Accepting = send `accept_map_folds: [<recording_id>]`: the
+         *     acceptance is written onto the analysis (one draft mutation, trial
+         *     invalidated) and the team is recomposed. A recording id that is not a
+         *     current proposal, or whose sources changed since, is a `422`
+         *     (`WORKFLOW_CONTRACT_INVALID`); nothing is written. An empty or absent
+         *     body keeps the old behaviour.
+         */
+        post: operations["propose_teach_team"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workers": {
         parameters: {
             query?: never;
@@ -1878,7 +1946,10 @@ export interface paths {
          *     `requires_activation_approval` says so. Every add/remove writes an audit
          *     event `notify.recipient.added` / `notify.recipient.removed`. Emails are
          *     normalised to lower case; a duplicate is ignored, an invalid address is a
-         *     `422`.
+         *     `422`. An ADDED address (other than the caller's own) whose domain is
+         *     outside the tenant's recipient policy is a `422` whose item `type` is
+         *     `recipient_domain_not_allowed` (`loc = [body, emails, i]`); nothing is
+         *     written. The same refusal applies at teach activation (`notifyExtras`).
          */
         put: operations["put_workflow_notify_recipients"];
         post?: never;
@@ -3062,6 +3133,31 @@ export interface components {
             id: string;
             name: string;
         };
+        /**
+         * @description Device steps bound to the SAME recording, proposed as ONE map step
+         *     (read-time, recomputed on every read of the proposal). Same card
+         *     vocabulary as `rule_questions` (`kind`, `question`, `op_index`).
+         */
+        MapFoldProposal: {
+            /** @enum {string} */
+            kind: "map_fold";
+            map_step_id: string;
+            op_index?: null;
+            question: string;
+            /** @enum {string} */
+            reason: "shared_recording";
+            recording_id: string;
+            /** @description One row per step — the fixed values that differ between them. */
+            rows: {
+                label: string;
+                values: {
+                    [key: string]: unknown;
+                };
+            }[];
+            /** @description The analysis source names behind the steps. */
+            sources: string[];
+            step_ids: string[];
+        };
         McpAllowTools: {
             allow_tools: string[] | null;
             server_key: string;
@@ -3189,6 +3285,19 @@ export interface components {
             /** @enum {string} */
             status: "active" | "removed";
             step_id: string;
+        };
+        NotifyRecipientDomains: {
+            /** @description The tenant's stored list (empty = no override). */
+            domains: string[];
+            /** @description Domains the policy allows now (a sub-domain of one is allowed too). */
+            effective_domains: string[];
+            /** @enum {string} */
+            source: "tenant" | "tenant_users" | "unknown";
+            tenant_id: string;
+        };
+        NotifyRecipientDomainsPut: {
+            domains: string[];
+            tenant_id: string;
         };
         NotifyRecipientList: {
             items: components["schemas"]["NotifyRecipient"][];
@@ -3735,6 +3844,27 @@ export interface components {
             changed: string[];
             draft_version: number;
         };
+        TeachProposeBody: {
+            /** @description Recording ids of `fold_proposals` the person accepts. */
+            accept_map_folds?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        TeachProposeEnvelope: {
+            data: {
+                fold_proposals: components["schemas"]["MapFoldProposal"][];
+                new_types_needed: unknown[];
+                orchestration: {
+                    [key: string]: unknown;
+                };
+                skills: {
+                    [key: string]: unknown;
+                }[];
+            } & {
+                [key: string]: unknown;
+            };
+            ok: boolean;
+        };
         /**
          * @description Named, machine-readable reasons used by spec teach-recorded-workflow-e2e.
          *     They travel INSIDE the existing `{detail}` envelope (no new error shape,
@@ -3760,9 +3890,13 @@ export interface components {
          *         `expected_parts`; fails closed.
          *       · `draft_version_stale` — a teach draft write carried an old
          *         `draft_version`.
+         *       · `recipient_domain_not_allowed` — an extra notify recipient whose
+         *         e-mail domain is outside the tenant's recipient policy
+         *         (`/admin/notify-recipient-domains`; default = the domains of the
+         *         tenant's own users); nothing was written.
          * @enum {string}
          */
-        TeachRecordedErrorCode: "param_invalid" | "param_missing" | "recording_invalid" | "profile_missing" | "profile_unavailable" | "account_mismatch" | "login_timeout" | "parts_missing" | "draft_version_stale";
+        TeachRecordedErrorCode: "param_invalid" | "param_missing" | "recording_invalid" | "profile_missing" | "profile_unavailable" | "account_mismatch" | "login_timeout" | "parts_missing" | "draft_version_stale" | "recipient_domain_not_allowed";
         TeachRecordingSavedPayload: {
             recording_id: string;
             step_key?: string | null;
@@ -3790,6 +3924,7 @@ export interface components {
             phase: string;
             session_id: string;
             status: string;
+            team_proposal?: components["schemas"]["TeachTeamProposal"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3876,6 +4011,16 @@ export interface components {
             status: string;
             /** Format: date-time */
             updated_at?: string | null;
+        };
+        /**
+         * @description `team_proposal` of a teach session. Only the keys this spec reads are
+         *     pinned; the rest (skills, new_types_needed, rule_questions, source, …)
+         *     is passed through unchanged.
+         */
+        TeachTeamProposal: {
+            fold_proposals?: components["schemas"]["MapFoldProposal"][];
+        } & {
+            [key: string]: unknown;
         };
         TeachTestReplayPayload: {
             step_key: string;
@@ -4437,6 +4582,7 @@ export type SchemaIssueTimeline = components['schemas']['IssueTimeline'];
 export type SchemaIssueWizardLink = components['schemas']['IssueWizardLink'];
 export type SchemaJobPlan = components['schemas']['JobPlan'];
 export type SchemaJobRoleRef = components['schemas']['JobRoleRef'];
+export type SchemaMapFoldProposal = components['schemas']['MapFoldProposal'];
 export type SchemaMcpAllowTools = components['schemas']['McpAllowTools'];
 export type SchemaMcpAllowToolsRequest = components['schemas']['McpAllowToolsRequest'];
 export type SchemaMcpDelegationLevel = components['schemas']['McpDelegationLevel'];
@@ -4451,6 +4597,8 @@ export type SchemaMcpTool = components['schemas']['McpTool'];
 export type SchemaMcpToolLabelRequest = components['schemas']['McpToolLabelRequest'];
 export type SchemaMcpToolOverride = components['schemas']['McpToolOverride'];
 export type SchemaNotifyRecipient = components['schemas']['NotifyRecipient'];
+export type SchemaNotifyRecipientDomains = components['schemas']['NotifyRecipientDomains'];
+export type SchemaNotifyRecipientDomainsPut = components['schemas']['NotifyRecipientDomainsPut'];
 export type SchemaNotifyRecipientList = components['schemas']['NotifyRecipientList'];
 export type SchemaNotifyRecipientsPut = components['schemas']['NotifyRecipientsPut'];
 export type SchemaOrgChartJobRole = components['schemas']['OrgChartJobRole'];
@@ -4511,6 +4659,8 @@ export type SchemaSsoProviderList = components['schemas']['SsoProviderList'];
 export type SchemaSsoProviderPatch = components['schemas']['SsoProviderPatch'];
 export type SchemaTeachChatTurnPayload = components['schemas']['TeachChatTurnPayload'];
 export type SchemaTeachDraftPatchPayload = components['schemas']['TeachDraftPatchPayload'];
+export type SchemaTeachProposeBody = components['schemas']['TeachProposeBody'];
+export type SchemaTeachProposeEnvelope = components['schemas']['TeachProposeEnvelope'];
 export type SchemaTeachRecordedErrorCode = components['schemas']['TeachRecordedErrorCode'];
 export type SchemaTeachRecordingSavedPayload = components['schemas']['TeachRecordingSavedPayload'];
 export type SchemaTeachSessionDetail = components['schemas']['TeachSessionDetail'];
@@ -4521,6 +4671,7 @@ export type SchemaTeachSessionPage = components['schemas']['TeachSessionPage'];
 export type SchemaTeachSessionPatch = components['schemas']['TeachSessionPatch'];
 export type SchemaTeachSessionPatched = components['schemas']['TeachSessionPatched'];
 export type SchemaTeachSessionSummary = components['schemas']['TeachSessionSummary'];
+export type SchemaTeachTeamProposal = components['schemas']['TeachTeamProposal'];
 export type SchemaTeachTestReplayPayload = components['schemas']['TeachTestReplayPayload'];
 export type SchemaUsageStats = components['schemas']['UsageStats'];
 export type SchemaVisibility = components['schemas']['Visibility'];
@@ -4752,6 +4903,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["McpTool"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    get_notify_recipient_domains: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifyRecipientDomains"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_notify_recipient_domains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifyRecipientDomainsPut"];
+            };
+        };
+        responses: {
+            /** @description The tenant's policy after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotifyRecipientDomains"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -6702,6 +6905,37 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    propose_teach_team: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TeachProposeBody"];
+            };
+        };
+        responses: {
+            /** @description The team proposal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachProposeEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     list_workers: {

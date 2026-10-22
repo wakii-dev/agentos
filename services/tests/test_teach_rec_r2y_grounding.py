@@ -208,7 +208,9 @@ def test_analyzer_drops_unasked_ops_and_asks_vague_rules(monkeypatch):
     ]))
     result = ja.analyze_requirement(TEXT, llm=object(), mock=False)
     assert result["ok"] is True, result
-    assert len(calls) == 1          # an unquoted op is not a schema error: no repair turn
+    # Unquoted ops never ask for a repair; the QUOTED rule without a column gets the ONE
+    # repair turn (R6a) — the fake repeats itself, so the gate still asks the person.
+    assert len(calls) == 2
     analysis = result["data"]["analysis"]
     assert [(o["kind"], o["grounded"]) for o in analysis["detailed_operations"]] == [
         ("fetch", True), ("transform", True), ("transform", False)]
@@ -287,3 +289,11 @@ def test_fixture_doubles_quote_their_own_description(name):
     double = json.loads(path.read_text(encoding="utf-8"))
     assert all(quote_in_text(op.get("quote"), double["_description"])
                for op in double["detailed_operations"])
+
+
+@pytest.fixture(autouse=True)
+def _one_answer(monkeypatch):
+    """These tests pin the contract of ONE answer (call + its one repair); the k-answer
+    consensus over answers is pinned in ``test_teach_rec_r6i_consensus.py``."""
+    import services.runtime.ai._analysis_consensus as consensus
+    monkeypatch.setattr(consensus, "DEFAULT_SAMPLES", 1)

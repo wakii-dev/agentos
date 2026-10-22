@@ -46,7 +46,7 @@ from ._workflow_owner import (
     bind_workflow_owner,
     require_worker_id,
 )
-from .routes_notify_recipients import RecipientsPermissionDenied
+from .routes_notify_recipients import RecipientDomainNotAllowed, RecipientsPermissionDenied
 from .routes_teams_activate import ActivateBody, activate as _activate_team
 
 logger = logging.getLogger("agentos.api.routes_teach")
@@ -106,7 +106,9 @@ async def activate_taught_workflow(
     form_draft = dict(_require_session(session_id, tenant_id, _teams_store(),
                                        actor=p.username).get("form_draft") or {})
     try:
-        extras.precheck_extras_permission(form_draft, p)
+        extras.precheck_extras_permission(form_draft, p, tenant_id=tenant_id)
+    except RecipientDomainNotAllowed as exc:
+        raise extras.extras_problem(extras.domain_refused(exc), session_id) from None
     except RecipientsPermissionDenied:
         raise extras.denied_problem(session_id) from None
 

@@ -7,7 +7,8 @@
 import { Laptop } from "lucide-react";
 import { ErrorNote } from "@/components/ui";
 import { TeachDeviceStepCard } from "@/components/teach/TeachDeviceStepCard";
-import { deviceSteps, reusableRecordings } from "@/components/teach/teachDeviceModel";
+import { TeachMapFoldCard } from "@/components/teach/TeachMapFoldCard";
+import { deviceSteps, foldBusyKey, foldProposals, reusableRecordings } from "@/components/teach/teachDeviceModel";
 import type { TeachState } from "@/components/teach/teachReducer";
 import type { UseTeachDeviceSteps } from "@/components/teach/useTeachDeviceSteps";
 
@@ -35,6 +36,15 @@ export function TeachDeviceStepsPanel({
         lần “Chạy thử bước này” đạt trước khi kích hoạt.
       </p>
       {device.error && <div className="mt-3"><ErrorNote message={device.error} /></div>}
+      {foldProposals(state.draft).map((proposal) => (
+        <div key={proposal.recording_id} className="mt-3">
+          <TeachMapFoldCard
+            proposal={proposal}
+            busy={device.busyStep === foldBusyKey(proposal.recording_id)}
+            onAccept={() => actions.acceptMapFold(proposal.recording_id)}
+          />
+        </div>
+      ))}
       <ol className="mt-3 flex flex-col gap-2">
         {steps.map((step, index) => (
           <TeachDeviceStepCard

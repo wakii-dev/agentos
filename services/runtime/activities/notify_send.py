@@ -17,15 +17,18 @@ Rules, in the order they are applied
    started the run, or the workflow owner for a scheduled run — plus the active
    ``extra`` rows of this step. The owner's address comes from the ``owner`` row the
    Portal stored from their Keycloak claim, else from Keycloak by username.
-4. **Extras need an enforced approval upstream** (L3 external write, MCP R-5): the
+4. **Extras must pass the tenant's recipient policy** (``notify_recipient_policy`` —
+   allowed domains as tenant data; defence in depth behind the compose / store doors):
+   an extra outside it is never sent to, the refusal audited with a count (no address).
+5. **Extras need an enforced approval upstream** (L3 external write, MCP R-5): the
    pinned definition must have an ``approval`` step with a guard that is an ancestor
    of this step; otherwise the extras are NOT sent to (owner only) and the refusal is
    audited — fail-closed for the write, the owner is still told.
-5. **Content** = the deterministic run summary + the Portal link
+6. **Content** = the deterministic run summary + the Portal link
    (``run_summary.summary_text``). Never a data file.
-6. FPT Chat switched off for the tenant → ``skipped`` (config decision, audited), checked
+7. FPT Chat switched off for the tenant → ``skipped`` (config decision, audited), checked
    before the recipients so a local stack without the bot still runs.
-7. Nobody to send to → the step fails (``NOTIFY_NO_RECIPIENT``), never a silent skip.
+8. Nobody to send to → the step fails (``NOTIFY_NO_RECIPIENT``), never a silent skip.
 """
 from __future__ import annotations
 
@@ -102,6 +105,24 @@ def extras_approved(definition: dict | None, step_id: str) -> bool:
     ancestors = _ancestors(steps, step_id)
     return any(str(s.get("type")) == "approval" and s.get("guard")
                and str(s.get("id")) in ancestors for s in steps)
+
+
+def _policy_extras(store: Any, *, tenant_id: str, run_id: str, step_id: str,
+                   owner: str | None, extras: list[str]) -> list[str]:
+    """The extras the tenant's recipient policy allows; the rest are refused + audited
+    (count only) — whatever the ``notify_recipients`` table holds."""
+    from services.runtime import notify_recipient_policy as rp
+
+    policy = rp.for_tenant(store, tenant_id, owner_emails=[owner] if owner else [])
+    allowed, refused = policy.split(extras)
+    if refused:
+        rp.count_refused("send", len(refused))
+        store.audit(event_type="notify.send.extras_refused", run_id=run_id,
+                    tenant_id=tenant_id,
+                    payload={"step_id": step_id, "refused_count": len(refused),
+                             "reason": "recipient_domain_not_allowed",
+                             "policy_source": policy.source})
+    return allowed
 
 
 # ── idempotency ledger (notify_sends) ────────────────────────────────────────
@@ -194,6 +215,9 @@ async def notify_send(ctx: dict, *, _step_config: dict | None = None, **_: Any) 
 
     from services.runtime.workflow_versions.runtime_load import definition_for_activity
 
+    if extras:
+        extras = _policy_extras(store, tenant_id=tenant_id, run_id=run_id, step_id=step_id,
+                                owner=owner, extras=extras)
     if extras:
         definition, _src = definition_for_activity(store, workflow_id, run_id=run_id)
         if not extras_approved(definition, step_id):

@@ -105,6 +105,22 @@ export interface TeachSkillCard {
   skill_spec?: { skill_id?: string; operations?: TeachSpecOperation[] };
 }
 
+/**
+ * Đề xuất gộp các bước máy dùng CHUNG một bản ghi thành MỘT bước lặp (contract
+ * `MapFoldProposal`, `team_proposal.fold_proposals`). Server tính lại mỗi lần đọc bản
+ * nháp; không bao giờ tự gộp — người dạy bấm nhận mới gộp.
+ */
+export interface TeachMapFoldProposal {
+  kind: "map_fold";
+  reason: "shared_recording";
+  recording_id: string;
+  step_ids: string[];
+  sources: string[];
+  map_step_id: string;
+  rows: { label: string; values: Record<string, unknown> }[];
+  question: string;
+}
+
 /** Một thao tác trong đặc tả (`operation_kinds.schema.json`) — dạng đọc. */
 export interface TeachSpecOperation {
   id: string;
@@ -206,7 +222,7 @@ export interface TeachDraft {
    * xoá trắng.
    */
   uploaded_samples?: TeachUploadedSample[];
-  team_proposal?: { skills?: TeachSkillCard[] } | null;
+  team_proposal?: { skills?: TeachSkillCard[]; fold_proposals?: TeachMapFoldProposal[] } | null;
   /** Bước lặp (map) là node `type: "map"` với `data.body` = id thẻ bước máy được lặp. */
   current_graph?: { nodes?: { id: string; type?: string; data?: { body?: string; label?: string } }[] } | null;
   chat_history?: TeachMessage[];
@@ -416,6 +432,15 @@ export const teachApi = {
       method: "POST",
       body: { turn_id: turnId },
     });
+  },
+
+  /**
+   * Nhận đề xuất gộp bước lặp: `POST …/propose` với `accept_map_folds` (contract
+   * `TeachProposeBody`). Server ghi việc nhận vào phân tích rồi dựng lại đội — chỗ gọi
+   * nạp lại bản nháp (HYDRATE) để thấy bước lặp mới.
+   */
+  async acceptMapFolds(sessionId: string, recordingIds: string[]): Promise<void> {
+    await api.propose(sessionId, { accept_map_folds: recordingIds });
   },
 
   /** Chạy thử: `sample` = kiểm logic trên dữ liệu mẫu, `real` = chạy thật. */

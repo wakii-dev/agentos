@@ -79,6 +79,9 @@ def activation(monkeypatch):
     with store._conn() as c:
         seed_recording(store, c, recording_id="rec_wh_stock", tenant_id=TENANT,
                        param_config=SCHEMA)
+    # R6b: an extra recipient must pass the tenant's recipient policy (allowed domains).
+    from services.runtime.notify_recipient_policy import set_domains
+    set_domains(store, TENANT, ["corp.test"])
     seen: dict = {"calls": 0}
 
     async def fake_activate(session_id, body, p):

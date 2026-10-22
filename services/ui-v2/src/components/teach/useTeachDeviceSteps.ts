@@ -14,9 +14,9 @@ import { deviceStepApi, type RecordingEffect } from "@/lib/deviceStepApi";
 import { deviceTestReplayApi } from "@/lib/deviceTestReplayApi";
 import type { ParamScalar } from "@/lib/teachParamSetApi";
 import type { TeachParamSetDraft } from "@/components/teach/teachParamSetModel";
-import { teachErrorMessage } from "@/lib/teachApi";
+import { teachApi, teachErrorMessage } from "@/lib/teachApi";
 import type { TeachAction, TeachState } from "@/components/teach/teachReducer";
-import type { DeviceStepView } from "@/components/teach/teachDeviceModel";
+import { foldBusyKey, type DeviceStepView } from "@/components/teach/teachDeviceModel";
 
 /** Nhịp hỏi lại khi đang chờ bản ghi từ Cowork. */
 export const RECORDING_POLL_MS = 4000;
@@ -40,6 +40,8 @@ export interface UseTeachDeviceSteps {
   editParamSet: (mapStepId: string, next: TeachParamSetDraft) => void;
   /** Danh sách bước vừa lưu thành phiên bản bản ghi mới ⇒ nạp lại (bản nháp đã đổi). */
   recordingChanged: (stepKey: string) => void;
+  /** Nhận đề xuất "Gộp thành một bước lặp" (`fold_proposals`) ⇒ server dựng lại đội. */
+  acceptMapFold: (recordingId: string) => void;
 }
 
 export function useTeachDeviceSteps(input: {
@@ -116,6 +118,14 @@ export function useTeachDeviceSteps(input: {
     }), "Không gắn được bản ghi vào bước này.");
   }, [sessionId, run]);
 
+  // Bận/lỗi/xong đi qua reducer như mọi hành động bước máy (INV-1); đội dựng lại về
+  // bằng `reload()` ⇒ HYDRATE — không giữ bản sao đội nào ở đây.
+  const acceptMapFold = useCallback((recordingId: string) => {
+    if (!sessionId || !recordingId) return;
+    run(foldBusyKey(recordingId), () => teachApi.acceptMapFolds(sessionId, [recordingId]),
+      "Không gộp được các bước thành một bước lặp.");
+  }, [sessionId, run]);
+
   const saveParams = useCallback((step: DeviceStepView, params: Record<string, string>) => {
     if (!sessionId) return;
     run(step.stepKey, () => deviceStepApi.setFixedParams(sessionId, step.skillId, step.opId, params),
@@ -165,6 +175,7 @@ export function useTeachDeviceSteps(input: {
   }, [dispatch, reload]);
 
   return {
+    acceptMapFold,
     runTest,
     editParamSet,
     recordingChanged,

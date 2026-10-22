@@ -74,6 +74,8 @@ tags:
     description: Sign-in surface the BFF calls (identity, SSO provider list).
   - name: admin-sso
     description: Platform admin — SSO identity providers shown on the sign-in page.
+  - name: admin-notify
+    description: Platform admin — e-mail domains notify steps may address (tenant recipient policy).
   - name: teach
     description: |
       Dạy việc — teach sessions shared live by the Portal and Cowork
@@ -1267,7 +1269,10 @@ paths:
         `requires_activation_approval` says so. Every add/remove writes an audit
         event `notify.recipient.added` / `notify.recipient.removed`. Emails are
         normalised to lower case; a duplicate is ignored, an invalid address is a
-        `422`.
+        `422`. An ADDED address (other than the caller's own) whose domain is
+        outside the tenant's recipient policy is a `422` whose item `type` is
+        `recipient_domain_not_allowed` (`loc = [body, emails, i]`); nothing is
+        written. The same refusal applies at teach activation (`notifyExtras`).
       tags: [workflows]
       requestBody:
         required: true
@@ -1576,6 +1581,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /teach/{session_id}/propose:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+    post:
+      operationId: propose_teach_team
+      summary: Compose (or return the cached) team proposal of a teach session.
+      description: |
+        Deterministic compose from the session's analysis (no LLM); a request
+        with an unchanged analysis returns the cached proposal. The Portal
+        reaches it through `/v2/setup/teach/{session_id}/propose` (same body).
+
+        `fold_proposals` (spec teach-recorded-workflow-e2e R-2 / R-7, ADR
+        map-step fan-out addendum 2026-10-22): device steps the person bound to
+        the SAME recording are proposed as ONE map step — never folded
+        silently. Accepting = send `accept_map_folds: [<recording_id>]`: the
+        acceptance is written onto the analysis (one draft mutation, trial
+        invalidated) and the team is recomposed. A recording id that is not a
+        current proposal, or whose sources changed since, is a `422`
+        (`WORKFLOW_CONTRACT_INVALID`); nothing is written. An empty or absent
+        body keeps the old behaviour.
+      tags: [teach]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachProposeBody'
+      responses:
+        '200':
+          description: The team proposal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachProposeEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
   /teach/{session_id}/events:
@@ -3029,6 +3073,60 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /admin/notify-recipient-domains:
+    get:
+      operationId: get_notify_recipient_domains
+      summary: E-mail domains a tenant's notify steps may address beyond the run owner.
+      description: |
+        Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+        names the TARGET tenant). `domains` = the stored list (empty when none);
+        `source` + `effective_domains` = what the policy applies now: `tenant`
+        (the stored list), `tenant_users` (default: the domains of the tenant's
+        own users) or `unknown` (nothing known ⇒ no extra recipient allowed,
+        fail-closed). The run owner is never subject to the policy.
+      tags: [admin-notify]
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The tenant's policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifyRecipientDomains'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    put:
+      operationId: set_notify_recipient_domains
+      summary: Replace a tenant's allowed recipient domains.
+      description: |
+        Requires `admin_flags.manage`. Every entry must be a domain (`422`
+        `VALIDATION_ERROR` naming the invalid ones, nothing written); a
+        sub-domain of a listed domain is allowed; an empty list removes the
+        override (the default applies again). Audited as
+        `admin.notify_recipient_domains.set`.
+      tags: [admin-notify]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifyRecipientDomainsPut'
+      responses:
+        '200':
+          description: The tenant's policy after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifyRecipientDomains'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
 
 components:
   securitySchemes:
@@ -5346,7 +5444,7 @@ components:
       type: string
       enum: [param_invalid, param_missing, recording_invalid, profile_missing,
         profile_unavailable, account_mismatch, login_timeout, parts_missing,
-        draft_version_stale]
+        draft_version_stale, recipient_domain_not_allowed]
       description: |
         Named, machine-readable reasons used by spec teach-recorded-workflow-e2e.
         They travel INSIDE the existing `{detail}` envelope (no new error shape,
@@ -5372,6 +5470,10 @@ components:
             `expected_parts`; fails closed.
           · `draft_version_stale` — a teach draft write carried an old
             `draft_version`.
+          · `recipient_domain_not_allowed` — an extra notify recipient whose
+            e-mail domain is outside the tenant's recipient policy
+            (`/admin/notify-recipient-domains`; default = the domains of the
+            tenant's own users); nothing was written.
     CodedFieldError:
       type: object
       description: |
@@ -5632,6 +5734,10 @@ components:
           type: array
           items: { type: object, additionalProperties: true }
         form_draft: { type: object, additionalProperties: true }
+        team_proposal:
+          oneOf:
+            - $ref: '#/components/schemas/TeachTeamProposal'
+            - type: 'null'
       additionalProperties: true
     TeachSessionEnvelope:
       type: object
@@ -5639,6 +5745,82 @@ components:
       properties:
         ok: { type: boolean }
         data: { $ref: '#/components/schemas/TeachSessionDetail' }
+      additionalProperties: false
+    MapFoldProposal:
+      type: object
+      description: |
+        Device steps bound to the SAME recording, proposed as ONE map step
+        (read-time, recomputed on every read of the proposal). Same card
+        vocabulary as `rule_questions` (`kind`, `question`, `op_index`).
+      required: [kind, reason, recording_id, step_ids, sources, map_step_id, rows, question]
+      properties:
+        kind: { type: string, enum: [map_fold] }
+        reason: { type: string, enum: [shared_recording] }
+        op_index: { type: 'null' }
+        recording_id: { type: string, minLength: 1 }
+        step_ids:
+          type: array
+          minItems: 2
+          items: { type: string }
+        sources:
+          type: array
+          minItems: 2
+          items: { type: string }
+          description: The analysis source names behind the steps.
+        map_step_id: { type: string }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [label, values]
+            properties:
+              label: { type: string }
+              values: { type: object, additionalProperties: true }
+            additionalProperties: false
+          description: One row per step — the fixed values that differ between them.
+        question: { type: string, maxLength: 300 }
+      additionalProperties: false
+    TeachTeamProposal:
+      type: object
+      description: |
+        `team_proposal` of a teach session. Only the keys this spec reads are
+        pinned; the rest (skills, new_types_needed, rule_questions, source, …)
+        is passed through unchanged.
+      properties:
+        fold_proposals:
+          type: array
+          items: { $ref: '#/components/schemas/MapFoldProposal' }
+      additionalProperties: true
+    TeachProposeBody:
+      type: object
+      properties:
+        accept_map_folds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { type: string, minLength: 1 }
+          description: Recording ids of `fold_proposals` the person accepts.
+      additionalProperties: true
+    TeachProposeEnvelope:
+      type: object
+      required: [ok, data]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: object
+          required: [skills, new_types_needed, orchestration, fold_proposals]
+          properties:
+            skills:
+              type: array
+              items: { type: object, additionalProperties: true }
+            new_types_needed:
+              type: array
+              items: {}
+            orchestration: { type: object, additionalProperties: true }
+            fold_proposals:
+              type: array
+              items: { $ref: '#/components/schemas/MapFoldProposal' }
+          additionalProperties: true
       additionalProperties: false
     TeachSessionPatch:
       type: object
@@ -6064,6 +6246,33 @@ components:
           maxItems: 50
           items: { type: string, maxLength: 254, pattern: '^[^@\s]+@[^@\s]+$' }
           description: The full list of EXTRA recipients for this step after the change (the owner is implicit).
+      additionalProperties: false
+    NotifyRecipientDomains:
+      type: object
+      required: [tenant_id, domains, source, effective_domains]
+      properties:
+        tenant_id: { type: string }
+        domains:
+          type: array
+          items: { type: string }
+          description: The tenant's stored list (empty = no override).
+        source:
+          type: string
+          enum: [tenant, tenant_users, unknown]
+        effective_domains:
+          type: array
+          items: { type: string }
+          description: Domains the policy allows now (a sub-domain of one is allowed too).
+      additionalProperties: false
+    NotifyRecipientDomainsPut:
+      type: object
+      required: [tenant_id, domains]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        domains:
+          type: array
+          maxItems: 50
+          items: { type: string, maxLength: 253 }
       additionalProperties: false
 
     # ── end-of-shift summary (R-14) ───────────────────────────────────────

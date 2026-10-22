@@ -152,6 +152,39 @@
   </section>
 
   <section class="card">
+    <h2>Addendum 2026-10-22 — khi nào N bước trên máy là MỘT bản ghi (gộp thành map)</h2>
+    <p>Golden vòng 5, nhóm G: hai nguồn "… Miền Bắc" / "… Miền Nam" thành hai bước đơn vì phân tích không ghi
+      <code>recording_group</code> hay <code>iterate</code>. Quyết định: chỉ gộp theo <strong>dữ liệu</strong>, không bao giờ
+      theo độ giống tên.</p>
+    <ul>
+      <li><strong>Gắn cùng bản ghi (bằng chứng mạnh nhất).</strong> Khi người dạy gắn ≥ 2 bước của một phiên dạy vào
+        <em>cùng một</em> bản ghi (<code>teach_step_recordings</code>), mọi lần đọc bản nháp (GET bản nháp, đề xuất, chạy thử,
+        kích hoạt — <code>_teams_trial_binding.bind_recordings_into_proposal</code>) sinh một <strong>thẻ đề xuất</strong>
+        <code>team_proposal.fold_proposals[]</code> (<code>kind: map_fold</code>, <code>step_ids</code>,
+        <code>map_step_id</code> = <code>&lt;bước đầu&gt;_map</code>, <code>rows</code> = giá trị cố định khác nhau của từng
+        bước). Gắn bản ghi KHÔNG tự dựng lại đội (đề xuất được cache theo hash phân tích và có thể mang sửa tay của người
+        dùng; hai bước cùng bản ghi khác tham số cũng là hình hợp lệ — lane <code>device_recon</code>), nên việc gộp
+        <strong>không bao giờ âm thầm</strong>: người dùng chấp nhận bằng <code>POST /teach/{sid}/propose</code>
+        <code>{"accept_map_folds": ["&lt;recording_id&gt;"]}</code> → MỘT <code>mutate_draft</code>
+        (<code>accept_map_fold</code>) ghi <code>bound_recording_id</code> lên các nguồn của phân tích → hash đổi → lần dựng
+        đội tất định thường lệ gộp chúng (nhóm <code>r:&lt;recording_id&gt;</code>, gộp cả khi phân tích không có dấu
+        grounding). Bước đầu giữ id ⇒ bản ghi đã gắn vẫn khớp thân map. Đề xuất không còn hiện hành ⇒ từ chối 422.</li>
+      <li><strong>Lúc dựng đội, chưa gắn.</strong> Các nguồn trên máy (không <code>iterate</code>/nhóm) gộp khi
+        <em>bằng nhau về cấu trúc</em> dữ liệu khai báo: cùng địa chỉ đã chuẩn hoá (scheme/host chữ thường, bỏ cổng mặc định,
+        bỏ <code>/</code> cuối) <strong>và</strong> cùng tập khoá tham số chạy <strong>và</strong> cùng tập khoá tham số cố
+        định — chỉ giá trị khác. Cùng địa chỉ nhưng khác khoá khai báo ⇒ không gộp (trước đây gộp theo địa chỉ thôi).
+        Ngoài ra giữ nguyên (nhóm của phân tích, mẫu tên đánh số).</li>
+      <li><strong>Dòng của map.</strong> Mỗi nguồn là một dòng; MỌI khoá cố định có giá trị khác nhau đi vào
+        <code>values</code> của dòng (khoá đầu là khoá lặp, các khoá còn lại là tham số lặp riêng) và rời tham số cố định
+        của thân; khoá giống nhau giữ cố định.</li>
+    </ul>
+    <p>Code: <code>services/runtime/ai/_device_map.py</code> (<code>site_of</code>, <code>_plain_group_key</code>,
+      <code>rows_from_fixed</code>, nhóm <code>r:</code>), <code>services/runtime/ai/_bound_recording_fold.py</code>,
+      <code>services/api/_teach_bound_fold.py</code>; test <code>services/tests/test_teach_rec_r6c_fold.py</code>.
+      Portal chưa hiển thị <code>fold_proposals</code> (yêu cầu cho chủ T-9).</p>
+  </section>
+
+  <section class="card">
     <h2>References</h2>
     <ul>
       <li>Spec: <code>docs/specs/teach-recorded-workflow-e2e.html</code> R-7, R-8, R-20, D-7, D-19, OQ-7, OQ-8.</li>

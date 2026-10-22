@@ -6,16 +6,30 @@ cầu". Retrying blind repeats the dice roll; the harness instead tells the mode
 schema rules its output broke (the deterministic validator's own violations) and asks once for
 a corrected complete output. The validator stays the gate: a repaired output is re-validated
 by the caller exactly like the first one. No prompt tuning, no guessing.
+
+The op grounding gate (``_op_grounding``) is a validator of the same output: a QUOTED rule op
+that OMITS its structured evidence (no ``rule``, no columns / operator / operand) is a
+missing required field — the model's to fill, exactly like a schema ``required``. Those gate
+issues join the SAME problem list of the SAME one repair turn (:func:`gate_problems`); the
+gate re-judges the repaired output. What the person must answer (a column or value they
+never wrote, a question the model raised) is never sent back to the model.
 """
 
 from __future__ import annotations
 
 from typing import Any, Callable
 
+from ._op_grounding import ground_operations
+
 #: Arrays the analyzer normalizes to ``[]`` when omitted (kept in lock-step with the caller).
 _OPTIONAL_ARRAYS = ("human_gates", "decision_points", "data_sources", "business_rules",
                     "clarification_needed", "detailed_operations")
 _MAX_LISTED = 12
+#: Gate issue codes that are an OMITTED field of a quoted rule op → the ``rule`` field it
+#: names ("" = the ``rule`` object itself). Content codes (``column_unknown``,
+#: ``value_not_literal``, ``open_question``) are the person's to answer (R-9) — not listed.
+_GATE_MISSING = {"rule_missing": "", "column_missing": "columns",
+                 "operator_missing": "operator", "value_missing": "values"}
 
 
 def _located(error: Any) -> str:
@@ -59,6 +73,30 @@ def output_problems(
     return located + [str(v) for v in violations if not str(v).startswith("schema_violation")]
 
 
+def gate_problems(analysis: Any, text: str) -> list[str]:
+    """The op grounding gate's MISSING-field issues of quoted rule ops, located like schema
+    problems (``/detailed_operations/2/rule: missing required 'columns'``) — schema words
+    only, never the model's value. ``[]`` = nothing the model can complete.
+
+    The gate is called as is (:func:`ground_operations`, per op — without a prior turn the
+    gate judges each op on its own): an op it drops (no quote in the person's words) or
+    grounds is not listed, nor one where the model itself asked the person a question."""
+    ops = analysis.get("detailed_operations") if isinstance(analysis, dict) else None
+    out: list[str] = []
+    for i, op in enumerate(ops if isinstance(ops, list) else []):
+        if not isinstance(op, dict) or str(op.get("open_question") or "").strip():
+            continue
+        gated = ground_operations({"detailed_operations": [op]}, text)[0]["detailed_operations"]
+        if not gated or gated[0].get("grounded") is not False:
+            continue
+        for issue in gated[0].get("grounding_issues") or []:
+            field = _GATE_MISSING.get(str(issue.get("code")))
+            if field is not None:
+                out.append(f"/detailed_operations/{i}: missing required 'rule'" if not field
+                           else f"/detailed_operations/{i}/rule: missing required '{field}'")
+    return list(dict.fromkeys(out))
+
+
 def repair_prompt(user_prompt: str, problems: list[str]) -> str:
     listed = "\n".join(f"- {p}" for p in problems[:_MAX_LISTED])
     return (
@@ -68,4 +106,4 @@ def repair_prompt(user_prompt: str, problems: list[str]) -> str:
     )
 
 
-__all__ = ["output_problems", "repair_prompt"]
+__all__ = ["gate_problems", "output_problems", "repair_prompt"]

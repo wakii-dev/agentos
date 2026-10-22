@@ -84,6 +84,13 @@ DATA_SOURCE_ITEM_SCHEMA: dict[str, Any] = {
                 "same download is repeated once per item, use ONE source with `iterate`."
             ),
         },
+        # device_recording only: the site address (origin) the person named. Data for the
+        # structural fold (``_device_map._plain_group_key``); kept only when the person
+        # wrote that host (``_analysis_grounding``) — never inferred.
+        "target_url": {
+            "type": "string",
+            "description": "device_recording only: the website address the user gave, if any.",
+        },
         # device_recording only (spec teach-recorded-workflow-e2e R-2 / R-7): the SAME
         # download repeated once per item ⇒ ONE map step over a list that is data
         # (``_device_map``) — never one source per item.

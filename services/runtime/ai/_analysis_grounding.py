@@ -15,6 +15,11 @@ The analyzer (an LLM) proposes; this module decides deterministically:
   INSTRUCTION lines (``_text_provenance.text_provenance``): an address or a request planted
   in pasted data (header lines, table / CSV rows, fenced / quoted blocks) is never
   evidence — such a recipient is dropped and counted (``grounding.provenance``).
+  An address written as PROSE on an instruction line is structurally a request, so the
+  tenant's RECIPIENT POLICY (governance data, ``notify_recipient_policy``) decides: an
+  address outside the allowed domains is never proposed, and an instruction line that
+  names one is no evidence of a message at all — a request whose only evidence is such a
+  line composes no notify step (counted ``grounding.recipient_policy``, no address text).
   A system "write" that is really "send the result over FPT Chat / a message" is the
   notify step, not a write into a company system (:func:`fold_notify_actions`).
 * ``human_gates`` — an approval the person asked for carries a ``quote`` found in the
@@ -36,7 +41,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from typing import Any, Iterable, Mapping
+from urllib.parse import urlsplit
 
+from ..notify_recipient_policy import RecipientPolicy, count_refused
 from ._op_grounding import ground_operations, quote_in_text
 from ._text_provenance import header_line, text_provenance
 
@@ -72,6 +79,15 @@ _PORTAL_METHODS = frozenset({"portal", "web_ui", "browser", "browser_recording"}
 def _fold(text: Any) -> str:
     """Case- and space-insensitive form (NFC, so a decomposed accent still matches)."""
     return " ".join(unicodedata.normalize("NFC", str(text or "")).casefold().split())
+
+
+def _host_written(url: Any, text: str) -> bool:
+    """True when the host of ``url`` (an http(s) address) appears in the person's words."""
+    try:
+        host = (urlsplit(str(url or "").strip()).hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    return bool(host) and host in _fold(text)
 
 
 def emails_in(text: Any) -> list[str]:
@@ -217,9 +233,20 @@ def written_headers(text: Any) -> list[dict[str, Any]]:
     return [{"file": name, "columns": cells} for name, cells in filter(None, lines)]
 
 
+def _outside_policy_lines(said: str, policy: RecipientPolicy) -> tuple[str, list[str]]:
+    """``(evidence text, outside addresses)``: the instruction lines that name NO address
+    outside ``policy`` (a line asking to message an outside address evidences nothing),
+    and the outside addresses written in ``said``."""
+    outside = [e for e in emails_in(said) if not policy.allows(e)]
+    lines = [ln for ln in said.splitlines() if not any(e in emails_in(ln) for e in outside)]
+    return "\n".join(lines), outside
+
+
 def ground_analysis(analysis: dict[str, Any], text: str, *,
                     prior: Mapping[str, Any] | None = None,
-                    headers: Iterable[Any] | None = None) -> tuple[dict[str, Any], list[str]]:
+                    headers: Iterable[Any] | None = None,
+                    recipient_policy: RecipientPolicy | None = None,
+                    ) -> tuple[dict[str, Any], list[str]]:
     """Check the step-adding fields of a fresh analysis against the person's ``text``.
 
     Returns ``(analysis, events)``; each event names what was dropped and why (no user
@@ -227,31 +254,46 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
     from then on the composer adds only the steps the person asked for. ``text`` is
     every word the person wrote (requirement + chat turns); ``prior`` the grounded analysis
     a chat turn refines (verified ops keep their verdict); ``headers`` the sample columns
-    when known (``_op_grounding.ground_operations``)."""
+    when known (``_op_grounding.ground_operations``); ``recipient_policy`` the tenant's
+    allowed recipient domains (``notify_recipient_policy.for_tenant``) — ``None`` is the
+    closed policy: no extra recipient is proposed (fail-closed, the owner is still told)."""
     events: list[str] = []
     # PROVENANCE: only the person's own instruction lines evidence a message, a recipient,
     # an approval, a period or an operation — words inside pasted data (header lines,
     # table / sheet / CSV rows, fenced or quoted blocks) are data, never a request.
     prov = text_provenance(text)
     said = prov["instruction"]
+    # GOVERNANCE: an address outside the tenant's recipient policy is never proposed, and
+    # the line naming it is no evidence that a message was asked for (prose injection is
+    # structurally indistinguishable from a request — the policy is the deterministic gate).
+    policy = recipient_policy or RecipientPolicy.closed()
+    evidence_text, outside = _outside_policy_lines(said, policy)
     data_only = 0                                  # recipients written only in pasted data
+    refused = 0                                    # recipients outside the recipient policy
     out = fold_notify_actions(dict(analysis))
     notify = out.get("notify")
     if isinstance(notify, dict):
         notify = dict(notify)
         named = [e for r in notify.get("recipients") or [] for e in emails_in(r)]
-        kept = [e for e in named if e in emails_in(said)]
-        data_only = sum(1 for e in named if e not in kept and e in emails_in(prov["data"]))
+        written = [e for e in named if e in emails_in(said)]
+        kept = [e for e in written if policy.allows(e)]
+        refused = len(written) - len(kept)
+        data_only = sum(1 for e in named if e not in written and e in emails_in(prov["data"]))
         if data_only:
             events.append(f"grounding: {data_only} notify recipient(s) found only in pasted "
                           "data — dropped")
-        if len(kept) + data_only != len([r for r in notify.get("recipients") or [] if r]):
+        if refused:
+            events.append(f"grounding: {refused} notify recipient(s) outside the tenant's "
+                          "recipient policy — dropped")
+            count_refused("compose", refused)
+        if len(written) + data_only != len([r for r in notify.get("recipients") or [] if r]):
             events.append("grounding: notify recipient not written in the text — dropped")
         notify["recipients"] = kept
         # Evidence the person asked for a message: the quoted words, an address they
-        # wrote, or the message channel named in their text. None of these ⇒ dropped.
-        folded_said = _fold(said)
-        evidence = (quote_in_text(notify.get("quote"), said) or bool(kept)
+        # wrote, or the message channel named in their text — read on the instruction
+        # lines that name no address outside the policy. None of these ⇒ dropped.
+        folded_said = _fold(evidence_text)
+        evidence = (quote_in_text(notify.get("quote"), evidence_text) or bool(kept)
                     or any(m in folded_said for m in NOTIFY_CHANNEL_MARKERS))
         if notify.get("requested") is True and not evidence:
             notify["requested"] = False
@@ -268,7 +310,9 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
         out["human_gates"] = gates
     out["grounding"] = {"version": GROUNDING_VERSION, "period": period_in([said]),
                         "provenance": {"data_lines": prov["data_lines"],
-                                       "recipients_data_only": data_only}}
+                                       "recipients_data_only": data_only},
+                        "recipient_policy": {"source": policy.source, "refused": refused,
+                                             "outside_addresses": len(outside)}}
     written = written_headers(text)
     if written:
         out["grounding"]["headers"] = written
@@ -278,6 +322,10 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
                 str(ds.get("access_method") or "").strip().lower() in _PORTAL_METHODS:
             ds = {**ds, "access_method": "device_recording"}
             events.append("grounding: web page signed in by the person → device step (R-8)")
+        if isinstance(ds, dict) and ds.get("target_url") and not _host_written(
+                ds["target_url"], text):
+            ds = {k: v for k, v in ds.items() if k != "target_url"}
+            events.append("grounding: source address not written by the person — dropped")
         sources.append(ds)
     if "data_sources" in out:
         out["data_sources"] = iterate_from_groups(sources)

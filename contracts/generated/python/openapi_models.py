@@ -2491,6 +2491,10 @@ class TeachRecordedErrorCode(StrEnum):
         `expected_parts`; fails closed.
       · `draft_version_stale` — a teach draft write carried an old
         `draft_version`.
+      · `recipient_domain_not_allowed` — an extra notify recipient whose
+        e-mail domain is outside the tenant's recipient policy
+        (`/admin/notify-recipient-domains`; default = the domains of the
+        tenant's own users); nothing was written.
 
     """
 
@@ -2503,6 +2507,7 @@ class TeachRecordedErrorCode(StrEnum):
     login_timeout = 'login_timeout'
     parts_missing = 'parts_missing'
     draft_version_stale = 'draft_version_stale'
+    recipient_domain_not_allowed = 'recipient_domain_not_allowed'
 
 
 class CodedFieldError(BaseModel):
@@ -2736,41 +2741,96 @@ class TeachSessionPage(BaseModel):
     total: Annotated[int, Field(ge=0)]
 
 
-class TeachSessionDetail(BaseModel):
+class Kind5(StrEnum):
+    map_fold = 'map_fold'
+
+
+class Reason1(StrEnum):
+    shared_recording = 'shared_recording'
+
+
+class Row(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    label: str
+    values: dict[str, Any]
+
+
+class MapFoldProposal(BaseModel):
     """
-    Full teach-session state (`routes_teams_drafts.get_draft`). Only the keys
-    this spec reads or adds are pinned; the rest of the established payload
-    (analysis, team_proposal, current_graph, trial_results, chat_history,
-    uploaded_samples, …) is passed through unchanged, hence
-    `additionalProperties: true`.
+    Device steps bound to the SAME recording, proposed as ONE map step
+    (read-time, recomputed on every read of the proposal). Same card
+    vocabulary as `rule_questions` (`kind`, `question`, `op_index`).
+
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    kind: Kind5
+    reason: Reason1
+    op_index: Annotated[None, Field(None)] = None
+    recording_id: Annotated[str, Field(min_length=1)]
+    step_ids: Annotated[list[str], Field(min_length=2)]
+    sources: Annotated[list[str], Field(min_length=2)]
+    """
+    The analysis source names behind the steps.
+    """
+    map_step_id: str
+    rows: list[Row]
+    """
+    One row per step — the fixed values that differ between them.
+    """
+    question: Annotated[str, Field(max_length=300)]
+
+
+class TeachTeamProposal(BaseModel):
+    """
+    `team_proposal` of a teach session. Only the keys this spec reads are
+    pinned; the rest (skills, new_types_needed, rule_questions, source, …)
+    is passed through unchanged.
 
     """
 
     model_config = ConfigDict(
         extra='allow',
     )
-    session_id: str
-    name: str | None = None
-    phase: str
-    status: str
-    draft_version: Annotated[int, Field(ge=0)]
-    """
-    Optimistic version of the draft; send it back on `PATCH /teach/{session_id}`.
-    """
-    last_event_seq: Annotated[int, Field(ge=0)]
-    """
-    Highest `teach_session_events.seq` already reflected in this state; 0 when none.
-    """
-    chat_history: list[dict[str, Any]] | None = None
-    form_draft: dict[str, Any] | None = None
+    fold_proposals: list[MapFoldProposal] | None = None
 
 
-class TeachSessionEnvelope(BaseModel):
+class AcceptMapFold(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
+class TeachProposeBody(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    accept_map_folds: Annotated[list[AcceptMapFold] | None, Field(max_length=20, min_length=1)] = (
+        None
+    )
+    """
+    Recording ids of `fold_proposals` the person accepts.
+    """
+
+
+class Data(BaseModel):
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    skills: list[dict[str, Any]]
+    new_types_needed: list[Any]
+    orchestration: dict[str, Any]
+    fold_proposals: list[MapFoldProposal]
+
+
+class TeachProposeEnvelope(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
     )
     ok: bool
-    data: TeachSessionDetail
+    data: Data
 
 
 class Phase(Enum):
@@ -2786,7 +2846,7 @@ class NotifyExtra(RootModel[str]):
     root: Annotated[str, Field(max_length=254, pattern='^[^@\\s]+@[^@\\s]+$')]
 
 
-class Data(BaseModel):
+class Data1(BaseModel):
     """
     The session id, the new `draft_version`, plus each field that changed.
     """
@@ -2803,7 +2863,7 @@ class TeachSessionPatched(BaseModel):
         extra='forbid',
     )
     ok: bool
-    data: Data
+    data: Data1
     """
     The session id, the new `draft_version`, plus each field that changed.
     """
@@ -3244,6 +3304,40 @@ class NotifyRecipientsPut(BaseModel):
     """
 
 
+class Source4(StrEnum):
+    tenant = 'tenant'
+    tenant_users = 'tenant_users'
+    unknown = 'unknown'
+
+
+class NotifyRecipientDomains(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    domains: list[str]
+    """
+    The tenant's stored list (empty = no override).
+    """
+    source: Source4
+    effective_domains: list[str]
+    """
+    Domains the policy allows now (a sub-domain of one is allowed too).
+    """
+
+
+class Domain(RootModel[str]):
+    root: Annotated[str, Field(max_length=253)]
+
+
+class NotifyRecipientDomainsPut(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    domains: Annotated[list[Domain], Field(max_length=50)]
+
+
 class NarrativeStatus(StrEnum):
     verified = 'verified'
     held = 'held'
@@ -3442,6 +3536,44 @@ class RecordingParam(BaseModel):
     max: float | None = None
     bind: RecordingParamBind | None = None
     check: RecordingParamCheck | None = None
+
+
+class TeachSessionDetail(BaseModel):
+    """
+    Full teach-session state (`routes_teams_drafts.get_draft`). Only the keys
+    this spec reads or adds are pinned; the rest of the established payload
+    (analysis, team_proposal, current_graph, trial_results, chat_history,
+    uploaded_samples, …) is passed through unchanged, hence
+    `additionalProperties: true`.
+
+    """
+
+    model_config = ConfigDict(
+        extra='allow',
+    )
+    session_id: str
+    name: str | None = None
+    phase: str
+    status: str
+    draft_version: Annotated[int, Field(ge=0)]
+    """
+    Optimistic version of the draft; send it back on `PATCH /teach/{session_id}`.
+    """
+    last_event_seq: Annotated[int, Field(ge=0)]
+    """
+    Highest `teach_session_events.seq` already reflected in this state; 0 when none.
+    """
+    chat_history: list[dict[str, Any]] | None = None
+    form_draft: dict[str, Any] | None = None
+    team_proposal: TeachTeamProposal | None = None
+
+
+class TeachSessionEnvelope(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ok: bool
+    data: TeachSessionDetail
 
 
 class FormDraft(BaseModel):

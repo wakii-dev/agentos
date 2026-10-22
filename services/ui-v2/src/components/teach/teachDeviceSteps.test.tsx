@@ -73,6 +73,7 @@ function actions(): UseTeachDeviceSteps {
     openRecord: vi.fn(), closeRecord: vi.fn(), attach: vi.fn(),
     editParam: vi.fn(), discardParams: vi.fn(), saveParams: vi.fn(),
     setEffect: vi.fn(), effectSaving: null, effectError: null, runTest: vi.fn(), editParamSet: vi.fn(), recordingChanged: vi.fn(),
+    acceptMapFold: vi.fn(),
   };
 }
 

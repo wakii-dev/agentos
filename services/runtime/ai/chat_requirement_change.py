@@ -19,6 +19,7 @@ from services.api.teams_draft_mutations import (
 )
 from services.runtime.ai._analysis_grounding import ground_analysis, is_grounded
 from services.runtime.ai.analysis_confidence import apply_grounded_confidence
+from services.runtime.notify_recipient_policy import for_tenant_or_closed
 
 logger = logging.getLogger("agentos.runtime.ai.chat_worker")
 SEMANTIC_ANALYSIS_KEYS = (
@@ -58,7 +59,11 @@ def prepare_analysis(
         text = "\n".join([str(sess.get("typed_description") or ""), *turns, user_message or ""])
         # An operation already verified in the snapshot keeps its verdict when unchanged
         # (its quote may come from an uploaded requirement document this text lacks).
-        analysis, events = ground_analysis(analysis, text, prior=snapshot)
+        # A recipient must also be inside the tenant's recipient policy (data; closed
+        # when unreadable — no extra recipient proposed, the owner notify unaffected).
+        policy = for_tenant_or_closed(tenant_id)
+        analysis, events = ground_analysis(analysis, text, prior=snapshot,
+                                           recipient_policy=policy)
         for event in events:
             logger.info("chat refine %s", event)
     apply_grounded_confidence(analysis)

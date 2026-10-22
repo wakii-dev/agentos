@@ -121,15 +121,28 @@ def merge_form_draft(stored: Any, patch: dict, allowed: set[str]) -> dict:
     return merged
 
 
-def precheck_extras_permission(form_draft: dict, p: Principal) -> None:
+def precheck_extras_permission(form_draft: dict, p: Principal, *, tenant_id: str) -> None:
     """Anybody other than the caller's own address needs ``workflow.edit`` (the rule of
-    ``PUT /workflows/{id}/notify-recipients``) — checked BEFORE the workflow exists."""
+    ``PUT /workflows/{id}/notify-recipients``) and a domain inside the tenant's recipient
+    policy (the SAME check as that writer, ``_refuse_outside_policy``) — both checked
+    BEFORE the workflow exists, so a refusal never leaves a half-created process."""
     from . import routes_notify_recipients as recipients
 
     mine = (p.email or "").strip().lower()
     others = [e for e in form_draft.get(NOTIFY_EXTRAS_KEY) or [] if e != mine]
     if others and not recipients.has_lifecycle_permission(p, "workflow.edit"):
         raise recipients.RecipientsPermissionDenied(others)
+    if others:
+        recipients._refuse_outside_policy(tenant=tenant_id, owner_emails=[mine] * bool(mine),
+                                          added=others)
+
+
+def domain_refused(exc: Any) -> ActivationExtrasInvalid:
+    """A :class:`RecipientDomainNotAllowed` as the coded activation refusal
+    (``type = recipient_domain_not_allowed``, mapped by :func:`extras_problem` to a 422)."""
+    return ActivationExtrasInvalid(NOTIFY_EXTRAS_KEY, [{
+        "loc": ["form_draft", NOTIFY_EXTRAS_KEY], "type": "recipient_domain_not_allowed",
+        "msg": str(exc), "key": NOTIFY_EXTRAS_KEY, "reason": "forbidden"}])
 
 
 def activation_timezone(body_timezone: str, form_draft: dict) -> str:
@@ -213,6 +226,8 @@ def persist_activation_extras(store: Any, *, workflow_id: str, tenant_id: str,
                     added, removed = recipients.replace_extra_recipients(
                         cur, row=row, step_id=step_id, emails=extras, p=p)
                     changes.append((step_id, added, removed))
+        except recipients.RecipientDomainNotAllowed as exc:
+            raise domain_refused(exc) from None
         except recipients.RecipientsPermissionDenied as exc:
             raise ActivationExtrasInvalid(NOTIFY_EXTRAS_KEY, [{
                 "loc": ["form_draft", NOTIFY_EXTRAS_KEY], "type": "permission_denied",
@@ -260,6 +275,7 @@ def denied_problem(session_id: str):
 
 __all__ = [
     "ActivationExtrasInvalid", "FormDraftInvalid", "TYPED_KEYS", "activation_timezone",
-    "denied_problem", "extras_problem", "merge_form_draft", "persist_activation_extras",
+    "denied_problem", "domain_refused", "extras_problem", "merge_form_draft",
+    "persist_activation_extras",
     "precheck_extras_permission",
 ]

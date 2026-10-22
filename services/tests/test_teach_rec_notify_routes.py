@@ -39,6 +39,9 @@ def api(pg_store):
                           "VALUES (?,?,?,?,?,?,?,?,?,?)",
                        (WF, "Quy trình", "finance", "published", TENANT, OWNER, OWNER,
                         pg_store._json(DEFINITION), now, now))
+    # R6b: extras must pass the tenant's recipient policy (allowed e-mail domains).
+    from services.runtime.notify_recipient_policy import set_domains
+    set_domains(pg_store, TENANT, ["corp.test"])
     app = FastAPI()
     app.include_router(routes_notify_recipients.router)
 

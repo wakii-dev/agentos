@@ -169,6 +169,13 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
     # if the FE proposeStale guard is bypassed. Fail toward RECOMPUTE on any doubt:
     # a missing/garbled hash, or a hash that no longer matches, falls through to the
     # full (re)generation path below.
+    # A ``map_fold`` proposal the person accepts is written onto the analysis (one
+    # mutate_draft); the changed hash then recomposes below — never a silent fold.
+    from ._teach_bound_fold import accept_map_folds, requested_folds
+    accepted = await requested_folds(request, session_id)
+    if accepted:
+        accept_map_folds(store, session_id, tenant_id, sess, accepted)
+        sess = _require_session(session_id, tenant_id, store, actor=p.username)
     current_hash = _analysis_input_hash(sess.get("analysis"))
     cached_proposal = sess.get("team_proposal")
     stored_hash = sess.get("proposal_input_hash")
@@ -218,6 +225,7 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
             "skills": cached_proposal["skills"],
             "new_types_needed": cached_proposal.get("new_types_needed", []),
             "orchestration": orchestration,
+            "fold_proposals": cached_proposal.get("fold_proposals") or [],
         }}
 
     _emit_sse(session_id, "phase_start", {"phase": "propose", "session_id": session_id})
@@ -358,4 +366,5 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
         "skills": team_proposal["skills"],
         "new_types_needed": team_proposal["new_types_needed"],
         "orchestration": orchestration,
+        "fold_proposals": team_proposal.get("fold_proposals") or [],
     }}
