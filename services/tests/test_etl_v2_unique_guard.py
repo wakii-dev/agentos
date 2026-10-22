@@ -47,8 +47,10 @@ def test_index_introspection_sees_expression_and_partial_indexes(env):
 
 
 def test_dry_run_fails_on_an_undeclared_unique_index_and_writes_nothing(env):
-    _v3_worker_with_name(env, "v3-native", "Trùng Tên ETL")
-    _v2_worker(env, "v2-other", "trùng tên etl")  # same name, case-folded
+    # Both names are valid v3 personas (the identity pass keeps a valid name as is), so
+    # they collide on lower(display_name) — the index the plan never declares.
+    _v3_worker_with_name(env, "v3-native", "An Trùng Tên")
+    _v2_worker(env, "v2-other", "AN TRÙNG TÊN")  # same name, case-folded
     with pytest.raises(IdCollisionError, match="uq_workers_display_name_ci"):
         job.run(groups=_GROUPS, dry_run=True)
     with psycopg.connect(env["dest"]) as conn:
@@ -58,7 +60,7 @@ def test_dry_run_fails_on_an_undeclared_unique_index_and_writes_nothing(env):
 
 
 def test_write_pass_stops_before_the_database_does(env):
-    _v3_worker_with_name(env, "v3-native", "Trùng Tên ETL")
-    _v2_worker(env, "v2-other", "Trùng tên ETL")
+    _v3_worker_with_name(env, "v3-native", "An Trùng Tên")
+    _v2_worker(env, "v2-other", "An Trùng Tên")
     with pytest.raises(IdCollisionError, match="uq_workers_display_name_ci"):
         job.run(groups=_GROUPS)

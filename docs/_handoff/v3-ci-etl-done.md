@@ -328,6 +328,28 @@ DevOps: roll `agentos-worker` to the api image and deploy both together.
 08:13 UTC; 1/3 replicas restarted, back Ready in < 1 min; 2/3 kept serving. Re-embed then ran from
 the Mac. Runbook gap → **TD-1204**.
 
+## Follow-up after the !17 deploy (2026-10-22, branch `fix/v3-ci-etl-boot-seeds`)
+
+Boot log on api `ci-37210` / worker `ci-37216` showed two problems; both fixed at the generic tier.
+
+1. **Registry skipped migrated workers (TD-1216).** v2 names like "Report Frt" (and 5 empty names)
+   fail v3's persona rule. **No migrated workflow is broken:** the only reference among the 16
+   (`report_frt` in `wf_9efada85d502`) points at the SKILL `report_frt`, which exists.
+   Fix: the identity plan translates `display_name` through the registry's own check
+   (`etl_v2/transforms.py`). On CI (snapshot `tmp/v3-ci-snapshot-20261022T112106Z` in the fix
+   worktree → dry run PASS → write CERTIFIABLE → second pass 0 writes): 19 workers renamed, e.g.
+   "Report Frt" → "An Report Frt", "Cong Bao Cao Noi Bo Report Frt Vn" → "An Cong Bao
+   CaoNoiBoReportFrtVn"; all 51 `workers` rows now pass the registry model (0 would be skipped).
+2. **Usecase seed overwrote migrated data (TD-1217).** `seed_usecase_teams` overwrote the 7
+   `usecase*` definitions and DELETEd their versions on every boot; the FK from a run made the whole
+   seed roll back (data intact, verified). Fix: it now goes through the template seeder's single
+   ownership rule (never UPDATE/DELETE a version), and the ETL stores v2's `seed` provenance as
+   `v2:seed` so no v3 seed claims a migrated row (22 versions / workflows relabelled on CI).
+
+**Smoke still pending the deploy of this MR:** boot log must show 0 skipped worker rows and no
+`Usecase team seeding failed` line (the running image still has the old seeder; it keeps failing
+on the FK and rolling back, which leaves the migrated data untouched).
+
 ## Debt (ledger `docs/techdebt/TECHDEBT.md`)
 
 | ID | Sev | Status | What |
