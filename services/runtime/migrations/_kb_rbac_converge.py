@@ -40,56 +40,44 @@ def _hr_target_roles(permission_key: str) -> list[str]:
     return sorted(roles)
 
 
-def _stale_kb_permissions(conn: Any) -> list[dict]:
-    """Never-edited ``kb.`` rows whose roles differ from :func:`_hr_target_roles`."""
+def _kb_targets(conn: Any) -> dict[str, list[str]]:
+    """``kb.*`` key → roles the code default (+ R-20 HR roles) grants, for every
+    never-edited seeded ``kb.`` row whose key is still in the code registry."""
     with _cursor(conn) as cur:
-        cur.execute("SELECT permission_key, roles, label, updated_by "
-                    "FROM rbac_permissions WHERE permission_key LIKE 'kb.%%' "
-                    "AND updated_by = 'seed' ORDER BY permission_key")
-        rows = [dict(r) for r in cur.fetchall()]
-    stale: list[dict] = []
-    for row in rows:
-        current = [str(r) for r in (row["roles"] or [])] if isinstance(
-            row["roles"], list) else []
+        cur.execute("SELECT permission_key FROM rbac_permissions "
+                    "WHERE permission_key LIKE 'kb.%%' AND updated_by = 'seed'")
+        keys = [str(r["permission_key"]) for r in cur.fetchall()]
+    targets: dict[str, list[str]] = {}
+    for key in keys:
         try:
-            target = _hr_target_roles(str(row["permission_key"]))
+            targets[key] = _hr_target_roles(key)
         except KeyError:      # a key no longer in the code registry
             continue
-        if sorted(current) != target:
-            stale.append({**row, "roles": current, "target": target})
-    return stale
+    return targets
+
+
+def _stale_kb_permissions(conn: Any) -> list[dict]:
+    """Never-edited ``kb.`` rows MISSING a role :func:`_hr_target_roles` grants."""
+    from .rbac_implicit_converge import stale_seed_rows
+
+    return stale_seed_rows(conn, _kb_targets(conn))
 
 
 def _converge_kb_permissions(conn: Any) -> int:
-    """Lift NEVER-EDITED ``kb.`` permission rows to the current code default (R-20).
+    """Lift NEVER-EDITED ``kb.`` permission rows to include the code default (R-20).
 
-    Closes the generic gap behind E-27: CI carries ``hr.lead`` for ``kb.admin`` +
-    ``kb.faq.edit`` only as a hand-edited ``rbac_permissions`` ROW while the code
-    default has no ``hr.*``, and ``rbac_permissions._seed`` inserts ``ON CONFLICT DO
-    NOTHING`` — so a widened default never reaches a seeded database and a FRESH
-    cluster loses the right. Only ``updated_by = 'seed'`` rows are touched: an admin
-    edit WINS and is left alone, which is what makes a re-run unable to undo a
-    deliberate revocation. The prior row is appended to ``rbac_permissions_history``
-    with ``rbac_permissions_store.set``'s version arithmetic."""
-    from psycopg.types.json import Json
+    Closes the generic gap behind E-27: a widened default never reached a seeded
+    database because ``rbac_permissions._seed`` inserts ``ON CONFLICT DO NOTHING``.
+    Only ``updated_by = 'seed'`` rows are touched, so an admin edit wins.
 
-    changed = 0
-    for row in _stale_kb_permissions(conn):
-        key = str(row["permission_key"])
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO rbac_permissions_history "
-                "(permission_key, roles, label, version, updated_by) SELECT %s, %s, "
-                "%s, count(*) + 1, %s FROM rbac_permissions_history "
-                "WHERE permission_key = %s",
-                (key, Json(row["roles"]), row["label"], str(row["updated_by"]), key))
-            cur.execute(
-                "UPDATE rbac_permissions SET roles = %s, updated_by = 'seed', "
-                "updated_at = NOW() WHERE permission_key = %s",
-                (Json(row["target"]), key))
-            changed += int(cur.rowcount or 0)
-    conn.commit()
-    return changed
+    ADDITIVE ONLY (TD-1211): it used to SET the row to exactly the code default, which
+    also REMOVED roles the default did not name. During a rolling deploy an older pod
+    image then stripped ``tenant.member`` (added by a newer migration) from
+    ``kb.read`` on v3 CI 2026-10-22, and every baseline-only user got 403 on kb-chat.
+    Both converges now share :func:`rbac_implicit_converge.converge_additively`."""
+    from .rbac_implicit_converge import converge_additively
+
+    return converge_additively(conn, _kb_targets(conn))
 
 
 __all__ = ["HR_KB_PERMISSIONS", "HR_KB_ROLES", "_converge_kb_permissions",

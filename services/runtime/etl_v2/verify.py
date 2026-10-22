@@ -20,11 +20,13 @@ Output names entities, columns, ids and counts — never row contents or credent
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 from dataclasses import dataclass, field
 
 from services.runtime.etl_v2 import objects as objects_mod
 from services.runtime.etl_v2 import schema as sch
+from services.runtime.etl_v2 import workflow_scope
 from services.runtime.etl_v2.config import SourceObjectStore, get_dest_bucket
 from services.runtime.etl_v2.engine import preflight, quote, source_select_sql
 from services.runtime.etl_v2.idmap import resolve_rows
@@ -171,7 +173,7 @@ def check_samples(src_conn, dst_conn, spec, *, cutoff, now, size: int = SAMPLE_S
     pk = sch.primary_key_columns(src_conn, spec.src_table) or tuple(spec.column_map)
     inner = source_select_sql(spec, present, pk, watermark=None)
     sql = f"SELECT * FROM ({inner}) q WHERE {_pk_expr(pk)} = ANY(%(ids)s)"
-    cur = src_conn.execute(sql, {"cutoff": cutoff, "watermark": None,
+    cur = src_conn.execute(sql, {"cutoff": cutoff, "watermark": None, **workflow_scope.params_for(spec),
                                  "ids": [p[0] for p in pairs]})
     names = [d.name for d in cur.description or []]
     source = {}
@@ -217,6 +219,14 @@ def run_checks(src_conn, dst_conn, specs, store: SourceObjectStore, *, window_da
     """Every check, in the order the approver reads them."""
     now = sch.utc_now()
     cutoff = now - _dt.timedelta(days=window_days)
+    with workflow_scope.bound(src_conn, dst_conn) if workflow_scope.needed(specs) \
+            else contextlib.nullcontext():
+        return _run_checks(src_conn, dst_conn, specs, store, now=now, cutoff=cutoff,
+                           source_client=source_client, dest_client=dest_client)
+
+
+def _run_checks(src_conn, dst_conn, specs, store, *, now, cutoff, source_client,
+                dest_client) -> list[Check]:
     checks = check_counts(src_conn, dst_conn, specs, cutoff=cutoff, now=now)
     checks += check_objects(src_conn, dst_conn, specs, store,
                             source_client=source_client, dest_client=dest_client)

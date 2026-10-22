@@ -23,7 +23,7 @@ def _seed_workflow(store, wf_id):
 def _seed_workers(store, *worker_ids):
     with store._conn() as c:
         for aid in worker_ids:
-            store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", (aid,))
+            store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", (aid,))
 
 
 def _seed_invocation(store, inv_id, *, run_id, worker_id, task_id):
@@ -185,8 +185,8 @@ def test_contribution_role_accountable_for_governance(pg_store):
         # Also need audit event for sensitive
         store._exec(
             c,
-            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at, tenant_id) "
+            "VALUES (?, ?, ?, ?, 'frt')",
             (run_id, "worker.pre_action", "{}", store._now()),
         )
 
@@ -524,8 +524,8 @@ def test_sync_contribution_insert_for_risky(pg_store):
         )
         store._exec(
             c,
-            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at, tenant_id) "
+            "VALUES (?, ?, ?, ?, 'frt')",
             (run_id, "worker.pre_action", "{}", store._now()),
         )
         # Approval row required by MA-4 fail-closed chain.

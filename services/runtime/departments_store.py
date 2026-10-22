@@ -12,8 +12,8 @@ Templates dept filter). v3 renamed the table ``departments`` → **``org_units``
 ``UNIQUE (tenant_id, slug)``, plus every column this store already used
 (``domain``/``domain_filters``/``icon``/``display_order``/``enabled``). This store is
 the PLATFORM-level catalog and has no tenant in its API, so it reads/writes the
-untagged platform tenant (``tenant_id = ''`` — the repo convention for "no tenant",
-see the ``workers``/``sessions`` DDL notes). The real organisation tree is T-1. Each row carries a ``domain`` (vertical) link
+head-office tenant (``HO_TENANT`` = ``frt``; never the blank tenant — TD-1207, a blank
+``tenant_id`` is rejected by a CHECK). The real organisation tree is T-1. Each row carries a ``domain`` (vertical) link
 column so the FE maps dept → domain from the DB instead of a hardcoded substring
 map, plus ``domain_filters`` (the curated substring grouping) + ``icon`` /
 ``display_order`` for the UX.
@@ -33,15 +33,23 @@ import threading
 from typing import Any
 
 from ._store_base import now_iso, select_backend, PgConnMixin
+from .workers.ho_access import HO_TENANT
 
 _lock = threading.RLock()
 
 _SLUG_RE = re.compile(r"^[a-z0-9_-]{2,40}$")
 
 #: ``org_units`` is tenant-scoped; this platform-level catalog has no tenant in its
-#: API, so it owns the untagged rows (the same '' convention the workers/sessions DDL
-#: uses for "no tenant"). T-1 owns the per-tenant organisation tree.
-_PLATFORM_TENANT = ""
+#: API, so the head office owns it (TD-1207 — '' is not a tenant). T-1 owns the
+#: per-tenant organisation tree.
+_PLATFORM_TENANT = HO_TENANT
+
+#: The head office ALSO owns a real T-1 tree (``org_seed.ORG_TREE[HO_TENANT]``), whose
+#: top-level nodes are all ``division`` (enforced by ``org_seed.validate_tree``) and
+#: whose other nodes all have a parent. The catalog is therefore exactly the
+#: head-office rows that are parentless and not a division — the seeded catalog
+#: (``kind='department'``) and the v2 ``departments`` the ETL carries (``kind='unit'``).
+_CATALOG_SQL = "tenant_id = %s AND parent_id IS NULL AND kind <> 'division'"
 
 
 def _new_org_unit_id() -> str:
@@ -138,7 +146,7 @@ class _InMemoryDepartmentStore:
 
 
 class _PgDepartmentStore(PgConnMixin):
-    """Postgres backend over the untagged (platform) ``org_units`` rows.
+    """Postgres backend over the head-office catalog ``org_units`` rows (``_CATALOG_SQL``).
 
     Reads NEVER write. v3 used to materialise the in-code catalog lazily from
     inside ``list_departments``/``get``/``insert`` (``_ensure_seeded``, TD-0374):
@@ -171,7 +179,7 @@ class _PgDepartmentStore(PgConnMixin):
         seed_platform_catalog(_StoreAdapter(self))
 
     def list_departments(self, *, enabled_only: bool) -> list[dict[str, Any]]:
-        sql = "SELECT * FROM org_units WHERE tenant_id = %s"
+        sql = f"SELECT * FROM org_units WHERE {_CATALOG_SQL}"
         params: tuple = (_PLATFORM_TENANT,)
         if enabled_only:
             sql += " AND enabled = %s"
@@ -184,7 +192,7 @@ class _PgDepartmentStore(PgConnMixin):
 
     def get(self, slug: str) -> dict[str, Any] | None:
         with self._conn() as conn, conn.cursor() as cur:
-            cur.execute("SELECT * FROM org_units WHERE tenant_id = %s AND slug = %s",
+            cur.execute(f"SELECT * FROM org_units WHERE {_CATALOG_SQL} AND slug = %s",
                         (_PLATFORM_TENANT, slug))
             row = cur.fetchone()
         return _serialize_pg_row(row) if row else None
@@ -226,7 +234,7 @@ class _PgDepartmentStore(PgConnMixin):
             with conn.cursor() as cur:
                 cur.execute(
                     f"UPDATE org_units SET {assignments}, updated_at = NOW() "
-                    "WHERE tenant_id = %s AND slug = %s RETURNING *",
+                    f"WHERE {_CATALOG_SQL} AND slug = %s RETURNING *",
                     tuple(params),
                 )
                 row = cur.fetchone()

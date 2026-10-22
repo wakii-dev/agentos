@@ -31,7 +31,7 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         serial_pk="id",
         unique_keys=(("tenant_id", "name"),),
         # No watermark: v2 has no updated_at here and created_at misses a rename.
-        notes="UNIQUE (tenant_id, name): the frt→ho merge can collide two same-named "
+        notes="UNIQUE (tenant_id, name): the ho→frt merge can collide two same-named "
         "collections. That raises rather than silently merging knowledge from two "
         "legal entities — the runbook has the pre-cutover dedupe query.",
     ),
@@ -238,7 +238,10 @@ RUNS: tuple[EntitySpec, ...] = (
             "tenant_id": "tenant_id",
         },
         value_maps={"tenant_id": TENANT_MERGE},
-        where="started_at >= %(cutoff)s",
+        # TD-1206: shifts of workflows that crossed only; a run on a v2 version whose
+        # label was appended in v3 follows the new label.
+        where="started_at >= %(cutoff)s AND workflow_id = ANY(%(kept_workflows)s)",
+        transforms={"workflow_version": "appended_run_version_label"},
         watermark_column="started_at",
         notes="ADR-0069 §4: older shifts stay in v2 read-only. workflow_version is "
         "carried as text; workflow_version_id stays NULL because v2 runs never "
@@ -271,7 +274,8 @@ RUNS: tuple[EntitySpec, ...] = (
         value_maps={"tenant_id": TENANT_MERGE},
         # Scoped to the same window as its parent: run_steps.run_id REFERENCES
         # runs(run_id), so a step whose run was filtered out has no parent row.
-        where="run_id IN (SELECT run_id FROM runs WHERE started_at >= %(cutoff)s)",
+        where="run_id IN (SELECT run_id FROM runs WHERE started_at >= %(cutoff)s "
+        "AND workflow_id = ANY(%(kept_workflows)s))",
         dropped_columns={"id": "v2 serial; v3 assigns its own, rows are addressed by "
                          "(run_id, step_id)"},
         watermark_column="started_at",

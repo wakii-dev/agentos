@@ -122,7 +122,7 @@ SELECT r.id, r.agent_id FROM agent_recordings r
  WHERE r.agent_id IS NOT NULL AND a.agent_id IS NULL;
 ```
 
-**c. Collections that collide under the tenant merge.** `frt` folds into `ho`
+**c. Collections that collide under the tenant merge.** A legacy `ho` folds into `frt` (B 2026-10-22: one head office, canonical slug `frt`, there is no `ho` tenant)
 (ADR-0062), and `kb_collection` is `UNIQUE (tenant_id, name)`.
 
 ```sql
@@ -181,6 +181,10 @@ What the flags mean in practice:
   (`kb_lifecycle_sql` upserts, `intent_seed`, `faq_derived`). Every KB entity either
   declares `retire` or `append_only="<why no row vanishes>"` (`test_etl_v2_plan`). A row
   of an append-only entity that vanishes anyway stays a reported blocker.
+
+- **Never run inside a serving pod** (`kubectl exec` into `agentos-api`): `reembed` loads the embedding model and OOMKilled an api container on v3 CI (TD-1204). Run from an operator machine or a dedicated Job with its own limits.
+- **Workflows cross only through the shared converter** (TD-1206): `workforce_seed.v2_import.classify_workflows` — the same decision `scripts/v2_import.py` uses — selects the workflows (`%(kept_workflows)s`), the stored definition is the converted `skill_spec` one, a version whose label v3 already uses is appended after it (`1.0.0` → `1.0.1`), and recordings/runs follow only the crossed workflows. Dropped workflows are listed with their reason in the report section "v2 workflows through the v2_import converter"; no placeholder rows.
+- **Every v3 unique index is checked in the dry run** (TD-1209, `unique_guard.py`), so a dry-run PASS means the write will not die on a `UniqueViolation`.
 
 Exit codes: `0` certifiable · `1` mismatch or refusal (report still written) · `2` bad
 configuration.
@@ -259,12 +263,12 @@ The job refuses to invent data. These are owned elsewhere and must be done per w
 | What | Why the ETL leaves it | Owner |
 |---|---|---|
 | `workers.job_role_id` stays NULL | `job_roles` is the real organisation tree, seeded by T-1. Inventing roles from an `archetype` string would fabricate org data **and** violate the FK. | T-1 |
-| `workers`/`skills` land in tenant `ho` | v2 `agents` has no tenant column at all. `ho` is the surviving aggregate entity after the ADR-0062 merge; re-assign to the department's home tenant as part of its wave. | per wave |
+| `workers`/`skills` take the tenant of the v2 workflows that use them; unused ones (and ones used by several tenants, listed by id in the report section "Home tenant of tenant-less v2 rows") land in the head office `frt` | v2 `agents` has no tenant column at all (TD-1202, B 2026-10-22). `org_units` (v2 `departments`) land in `frt`; `workflow_versions` take their workflow's tenant. Review the report section and re-assign where a department needs it. | per wave |
 | `workflow_versions.definition_hash` stays `''` | The column is defined as `sha256(canonical_json(definition))` but nothing in v3 computes it yet. A hash from a different canonicalisation than the one T-26 adopts would be worse than an empty one. | T-26 |
 | Vectors are **carried** (kb-v2-port R-28) — same e5-base model, revision and 768 dims | Run `python -m services.runtime.knowledge.reembed --check` after the pass (cosine ≥ 0.999); on failure run the full `reembed`. If the embedding bake-off (R-7) picks another model, the full re-embed is mandatory. `verify_kb_migration.py` checks the NULL counts. | T-8 / per wave |
 | `kb_document.status = 'ocr_review'` lands as `processing` | `contracts/naming-map.json` still maps it (v3 had no OCR review before kb-v2-port T-7). Fail-safe: never served. Re-open the review in v3 after T-7, or drop the contract entry first. | contract owner |
 | v3 recomputes `kb_shorthand.group_id`; `guard_policy` platform default stays v3's | `group_id` is a derived label of v2 ids; the platform guard policy is seeded from `default_policy.json`. Only tenant overrides cross over. | — |
-| v3's own seeded `tenants.slug = 'frt'` row | The ETL never deletes. Folding the v3 **seed** `frt` → `ho` is T-23's. | T-23 |
+| A `ho` tenant | Never created: `frt` is the head office (B 2026-10-22). A v3 seed that still writes `ho` (`workers/org_seed.py`) is TD-1208. | TD-1208 |
 | Timestamps equal to `1970-01-01T00:00:00Z` | v2 allowed NULL where v3 requires a value; the ETL fills a deterministic sentinel rather than wall-clock (which would drift on every re-run). Audit and correct where it matters: `SELECT … WHERE created_at = '1970-01-01Z'`. | per wave |
 
 ---
@@ -283,7 +287,7 @@ The job refuses to invent data. These are owned elsewhere and must be done per w
 | `the ETL would silently drop v2 data — refusing to start (R-25)` | v2 has a column/table the plan neither moves nor explains | map it, or add it to `dropped_columns` / `NOT_MIGRATED` with a reason B signs |
 | `source KB data belongs to tenant(s) v3 does not serve (R-29)` | tenant row or `/chains/<tenant>` group missing | create the tenant (Admin → Tenants) and its group, or get a `TENANT_MERGE` mapping approved |
 | `… share their [...] with a v3 row that has a different id` | a row migrated earlier now has a natural key a v3-native row took since | decide which row survives; retire the other (§7 "Ids") |
-| `… still exist in v2 WITH THE SAME key (a true duplicate)` | two live v2 rows translate to one natural key (e.g. the same slug in `frt` and `ho` after the tenant merge), one of them migrated earlier | resolve the duplicate in v2, or retire the v3 row (renames, permutations and vanished owners resolve automatically, §7 "Ids") |
+| `… still exist in v2 WITH THE SAME key (a true duplicate)` | two live v2 rows translate to one natural key (e.g. the same slug under `frt` and a legacy `ho` after the tenant merge), one of them migrated earlier | resolve the duplicate in v2, or retire the v3 row (renames, permutations and vanished owners resolve automatically, §7 "Ids") |
 | `… references kb_x v2 id(s) that were never migrated` | a FK target is outside this pass | run its group in the same pass; never edit `etl_id_map` by hand |
 | `ETL plan cannot remap ids consistently` | a v3 FK to a remapped table is not in the plan's `id_refs`, or a target runs later | fix the plan (code), never the data |
 | `N migrated row(s) no longer exist in v2 and are still live in v3` | v2 deleted rows after a pass | `--retire-missing`, or by hand when there is no soft-delete column |
@@ -441,3 +445,29 @@ and `kb_faq` NULL embeddings = rejected count · every `ready` document and ever
 FAQ's source document visible through `kb_document_audience` · 20 random rows per entity
 re-read from v2 and compared column by column (differences are named by column, never
 shown).
+
+
+---
+
+## 10. v3 CI cut-off (B 2026-10-22) — v2 CI may be retired
+
+B decided on 2026-10-22 that CI cuts over at once: no per-department waves and no 14-day v2 read-only
+window on CI. What was done on v3 CI that day (evidence: `docs/_handoff/v3-ci-etl-done.md`):
+
+1. All five groups migrated and certified; a second pass wrote 0 rows.
+2. Final KB delta `run_etl.py --incremental --group knowledge --retire-missing`: brought over the last
+   v2 chat activity; nothing was missing in v2. Remaining verify failures are only (a) the two v2 data
+   issues of TD-1205 and (b) rows that users or v3 itself changed in v3 after the first pass (v3 wins;
+   TD-1213) — not v2 changes left behind.
+
+**B / DevOps (not done by the ETL):**
+
+- v2 CI (`ho-agentops-*`, separate cluster) may now be retired: scale it down, keep its database and
+  bucket snapshot per retention, then decommission. The ETL never writes to v2 and never touches its
+  deployments.
+- Redeploy `agentos-api` **and** `agentos-worker` on the same image after MR !17 merges: the new
+  migration `tenant_id_not_blank` (TD-1207/TD-1208) adds `CHECK (tenant_id <> '')`, and an older pod
+  that still writes `''` would be refused during a rolling deploy; an older worker image also rewrote
+  RBAC rows before TD-1211.
+- Afterwards, one more `run_etl.py --dry-run` is not needed for CI (v2 retired); for a future
+  environment follow §1–§9.

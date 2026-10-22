@@ -120,7 +120,7 @@ class TestRecordingBindingHydration:
         st = app_mod.get_store()
         with st._conn() as c:
             st._exec(c, "DELETE FROM workers WHERE worker_id=%s", (skill_id,))
-            st._exec(c, "INSERT INTO workers (worker_id, config_json) VALUES (%s, %s)",
+            st._exec(c, "INSERT INTO workers (worker_id, config_json, tenant_id) VALUES (%s, %s, 'frt')",
                      (skill_id, st._json({"recording_id": "rec_hydrate_1",
                                           "access_method": "browser_recording"})))
 

@@ -24,6 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from services.runtime.skill_types import list_skill_types
+from services.runtime.tenant_stamp import HO_TENANT, inherited_tenant_params, inherited_tenant_sql
 from services.runtime.workers.registry import (
     _validate_display_name,
     skill_type_for_worker,
@@ -223,12 +224,13 @@ def _upsert_worker(store, *, worker_id: str, display_name: str, skill_type: str,
             # No skill-type column (same writer shape as
             # ``migrations_run._WORKER_UPSERT_PG``). The requested ``skill_type`` is
             # validated above and expressed by the capability links written below.
+            # Platform registry entry → head-office tenant on INSERT only (TD-1207).
             "INSERT INTO workers "
-            "(worker_id, display_name, owner_role, version, status, risk_level) "
-            "VALUES (?, ?, ?, ?, ?, ?) "
+            "(worker_id, display_name, owner_role, version, status, risk_level, tenant_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (worker_id) DO UPDATE SET "
             "display_name=?, owner_role=?, version=?, status=?, risk_level=?",
-            (worker_id, display_name, owner_role, version, status, risk_level,
+            (worker_id, display_name, owner_role, version, status, risk_level, HO_TENANT,
              display_name, owner_role, version, status, risk_level),
         )
         # Rebuild the capability links so the set matches the request exactly.
@@ -242,9 +244,9 @@ def _upsert_worker(store, *, worker_id: str, display_name: str, skill_type: str,
             )
             store._exec(
                 c,
-                "INSERT INTO worker_capabilities (worker_id, capability, priority) "
-                "VALUES (?, ?, ?)",
-                (worker_id, cap, i),
+                "INSERT INTO worker_capabilities (worker_id, capability, priority, tenant_id) "
+                "VALUES (?, ?, ?, " + inherited_tenant_sql("workers", "worker_id") + ")",
+                (worker_id, cap, i, *inherited_tenant_params(None, worker_id)),
             )
 
 

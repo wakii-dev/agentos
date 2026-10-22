@@ -37,7 +37,7 @@ def _seed_invocation(store, inv_id, *, run_id, worker_id, task_id):
     these gate/executor tests drive the gate directly, so seed the parent the flow
     would otherwise provide."""
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
         store._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, "
                        "task_id, attempt, status) VALUES (%s,%s,%s,%s,1,'running') "
                        "ON CONFLICT (invocation_id) DO NOTHING",

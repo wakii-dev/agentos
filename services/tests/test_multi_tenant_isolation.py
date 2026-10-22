@@ -27,7 +27,7 @@ def tenant_store(pg_store, pg_conn):
         "INSERT INTO workflows (id, name, status) VALUES (%s,%s,%s) "
         "ON CONFLICT (id) DO NOTHING", ("wf1", "wf1", "published"))
     pg_conn.execute(
-        "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", ("worker_tax",))
+        "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", ("worker_tax",))
     for tid in ("fptshop", "longchau", "ext-partner-01"):
         pg_conn.execute(
             "INSERT INTO tenant_config (tenant_id, key, value) "
@@ -296,10 +296,12 @@ def test_audit_events_are_tenant_isolated(tenant_store):
             payload={"secret": "fpt-only"})
     s.audit(event_type="recording.test_run", actor="u_lc", tenant_id="long_chau",
             payload={"secret": "lc-only"})
-    s.audit(event_type="login", actor="sys", tenant_id="")  # un-stamped global/system event
+    # A system event with no tenant and no run → the head office (TD-1207), never ''.
+    s.audit(event_type="login", actor="sys", tenant_id="")
 
     fpt = s.list_audit(tenant_id="fptshop", page_size=200)[0]
     lc = s.list_audit(tenant_id="long_chau", page_size=200)[0]
+    head_office = s.list_audit(tenant_id="frt", page_size=200)[0]
     all_admin = s.list_audit(tenant_id=None, page_size=200)[0]
 
     def types_secrets(rows):
@@ -313,11 +315,13 @@ def test_audit_events_are_tenant_isolated(tenant_store):
 
     fpt_secrets = [sec for _, sec in types_secrets(fpt) if sec]
     lc_secrets = [sec for _, sec in types_secrets(lc) if sec]
-    # fptshop sees its own + global, NEVER long_chau's
+    # fptshop sees its own, NEVER long_chau's
     assert "fpt-only" in fpt_secrets and "lc-only" not in fpt_secrets, fpt_secrets
     assert "lc-only" in lc_secrets and "fpt-only" not in lc_secrets, lc_secrets
-    # both tenants still see the un-stamped global event
-    assert any(t == "login" for t, _ in types_secrets(fpt))
-    assert any(t == "login" for t, _ in types_secrets(lc))
+    # TD-1207: there is no "visible to every tenant" row any more — the system event
+    # belongs to the head office; neither chain sees it.
+    assert not any(t == "login" for t, _ in types_secrets(fpt))
+    assert not any(t == "login" for t, _ in types_secrets(lc))
+    assert any(t == "login" for t, _ in types_secrets(head_office))
     # admin (tenant_id=None) sees everything
     assert {"fpt-only", "lc-only"} <= set(s for _, s in types_secrets(all_admin) if s)

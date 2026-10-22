@@ -124,7 +124,7 @@ def test_text_id_already_used_in_v3_gets_a_fresh_one(env):
 def test_same_natural_key_is_adopted_not_duplicated(env):
     with _dst(env) as conn:
         conn.execute("INSERT INTO kb_category (id, tenant_id, slug, label) "
-                     "VALUES (500, 'ho', 'leave-policy', 'v3 row')")
+                     "VALUES (500, 'frt', 'leave-policy', 'v3 row')")
         conn.commit()
     body = job.run().body
     assert body["verdict"]["ok"], body["verdict"]
@@ -148,7 +148,7 @@ def test_entity_type_pham_vi_lands_as_admin_area_and_folded_name_is_adopted(env)
         conn.commit()
     with _dst(env) as conn:
         native = _one(conn, "INSERT INTO kb_entity (tenant_id, type, canonical_name) "
-                            "VALUES ('ho', 'admin_area', 'quận một') RETURNING id")[0]
+                            "VALUES ('frt', 'admin_area', 'quận một') RETURNING id")[0]
         conn.commit()
     body = job.run().body
     assert body["verdict"]["ok"], body["verdict"]
@@ -268,7 +268,7 @@ def test_natural_key_taken_by_another_v3_row_later_fails_loud(env):
         conn.execute("UPDATE kb_category SET slug = 'renamed' WHERE id = %s",
                      (_dst_id(env, "kb_category", 11),))
         conn.execute("INSERT INTO kb_category (tenant_id, slug, label) "
-                     "VALUES ('ho', 'leave-policy', 'v3 row')")
+                     "VALUES ('frt', 'leave-policy', 'v3 row')")
         conn.commit()
     with pytest.raises(IdCollisionError, match="different id"):
         job.run()

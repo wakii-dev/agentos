@@ -177,7 +177,7 @@ def test_claim_pending_to_claimed_then_second_claim_fails(store):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING",
             ("worker_x",),
         )
     row = tasks_repo.create_task(
@@ -198,7 +198,7 @@ def test_complete_inserts_contribution_and_updates_status(store):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING",
             ("worker_z",),
         )
     row = tasks_repo.create_task(
@@ -230,7 +230,7 @@ def test_filter_by_status_and_assigned_worker(store):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING",
             ("worker_a",),
         )
     t1 = tasks_repo.create_task(
@@ -324,7 +324,7 @@ def test_inbox_api_claim_then_complete_flow(app_client: TestClient):
     with app_mod._store._conn() as c:
         app_mod._store._exec(
             c,
-            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING",
             ("worker_inbox",),
         )
     # Create.

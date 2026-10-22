@@ -176,8 +176,8 @@ def test_get_api_workers_returns_seven_workers(isolated_bootstrap_registry):
         with _store._conn() as c:
             _store._exec(c,
                 "INSERT INTO workers (worker_id, display_name, owner_role, "
-                "version, status, risk_level) "
-                "VALUES (?, ?, ?, ?, ?, ?) "
+                "version, status, risk_level, tenant_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, 'fptshop') "  # the reader's chain (TD-1207)
                 "ON CONFLICT (worker_id) DO UPDATE SET "
                 "display_name=EXCLUDED.display_name, "
                 "owner_role=EXCLUDED.owner_role, version=EXCLUDED.version, "
@@ -188,7 +188,7 @@ def test_get_api_workers_returns_seven_workers(isolated_bootstrap_registry):
                 _store._exec(c, "INSERT INTO capabilities (name, description) "
                                 "VALUES (?, '') ON CONFLICT (name) DO NOTHING", (cap.name,))
                 _store._exec(c, "INSERT INTO worker_capabilities (worker_id, capability, "
-                                "priority) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+                                "priority, tenant_id) VALUES (?, ?, ?, 'fptshop') ON CONFLICT DO NOTHING",
                              (spec.worker_id, cap.name, i))
 
     client = TestClient(app, raise_server_exceptions=False)

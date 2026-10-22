@@ -61,8 +61,8 @@ def _seed_worker(routes, worker_id: str) -> None:
     with store._conn() as con:
         store._exec(
             con,
-            "INSERT INTO workers (worker_id, status, config_json) "
-            "VALUES (%s,'active','{}') ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, status, config_json, tenant_id) "
+            "VALUES (%s,'active','{}', 'frt') ON CONFLICT (worker_id) DO NOTHING",
             (worker_id,),
         )
 

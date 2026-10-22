@@ -75,7 +75,15 @@ def check_source_coverage(src_conn, specs) -> Coverage:
     """Raise :class:`CoverageError` unless every source column/table is handled."""
     problems: list[str] = []
     coverage = Coverage()
-    for table, handled in handled_columns(specs).items():
+    # A column is "handled" when ANY entity of the whole plan moves or explains it,
+    # not only the selected ones: one v2 table can feed entities of several groups
+    # (``agents`` → workers + skills), and a column another group moves is not a
+    # silent drop. The tables checked are still only the ones this selection reads.
+    from services.runtime.etl_v2.plan import PLAN
+    read = {s.src_table for s in specs}
+    for table, handled in handled_columns(PLAN).items():
+        if table not in read:
+            continue
         present = sch.table_columns(src_conn, table)
         if not present:
             continue  # absence is reported by the engine's preflight, with context

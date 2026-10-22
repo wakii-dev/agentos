@@ -13,7 +13,10 @@ cluster. Same generic gap as ``_kb_rbac_converge`` (R-20), and the same shape:
   test the KB converge uses). An admin edit wins and is left alone, so a deliberate
   revocation on ``/admin/rbac`` can never be undone by a deploy.
 * WHAT changes: ADDITIVE only. The implicit roles the code default grants are
-  appended; nothing is removed or reordered.
+  appended; nothing is removed or reordered. :func:`converge_additively` is the ONE
+  converge rule for seeded RBAC rows — ``_kb_rbac_converge`` (R-20) uses it too
+  (TD-1211: a replace-style converge on an older pod image removed ``tenant.member``
+  from ``kb.read`` on v3 CI).
 * AUDIT: the prior row is appended to ``rbac_permissions_history`` with
   ``rbac_permissions_store.set``'s version arithmetic. Idempotent: a converged row
   already holds the roles, so a re-run finds nothing to do.
@@ -39,11 +42,17 @@ def _baseline_targets() -> dict[str, list[str]]:
     return out
 
 
-def _stale_rows(conn: Any) -> list[dict]:
-    """Never-edited baseline rows missing an implicit role their default grants."""
+def stale_seed_rows(conn: Any, targets: dict[str, list[str]]) -> list[dict]:
+    """Never-edited rows (``updated_by = 'seed'``) MISSING a role ``targets`` grants.
+
+    The ONE converge rule for seeded RBAC rows (TD-1211): a row is stale only when a
+    target role is missing, and its new value is the current roles PLUS the missing
+    ones, order preserved. A role the target does not name is never removed — an
+    older image converging to an older code default (version skew between pods,
+    v3 CI 2026-10-22) can therefore never take a role away again.
+    """
     from psycopg.rows import dict_row
 
-    targets = _baseline_targets()
     if not targets:
         return []
     with conn.cursor(row_factory=dict_row) as cur:
@@ -61,13 +70,12 @@ def _stale_rows(conn: Any) -> list[dict]:
     return stale
 
 
-def converge_implicit_roles(conn: Any) -> int:
-    """Add the code-default implicit roles to never-edited seed rows. Returns the
-    number of rows changed (0 on a re-run)."""
+def converge_additively(conn: Any, targets: dict[str, list[str]]) -> int:
+    """Add each row's missing target roles (audited). Returns rows changed; 0 on re-run."""
     from psycopg.types.json import Json
 
     changed = 0
-    for row in _stale_rows(conn):
+    for row in stale_seed_rows(conn, targets):
         key = str(row["permission_key"])
         with conn.cursor() as cur:
             cur.execute(
@@ -85,6 +93,17 @@ def converge_implicit_roles(conn: Any) -> int:
     return changed
 
 
+def _stale_rows(conn: Any) -> list[dict]:
+    """Never-edited baseline rows missing an implicit role their default grants."""
+    return stale_seed_rows(conn, _baseline_targets())
+
+
+def converge_implicit_roles(conn: Any) -> int:
+    """Add the code-default implicit roles to never-edited seed rows. Returns the
+    number of rows changed (0 on a re-run)."""
+    return converge_additively(conn, _baseline_targets())
+
+
 def apply_postgres(conn: Any) -> None:
     """Migration entry point (after ``rbac_permissions`` DDL + seed). Idempotent."""
     changed = converge_implicit_roles(conn)
@@ -93,4 +112,5 @@ def apply_postgres(conn: Any) -> None:
                     "never-edited permission row(s)", changed)
 
 
-__all__ = ["apply_postgres", "converge_implicit_roles"]
+__all__ = ["apply_postgres", "converge_additively", "converge_implicit_roles",
+           "stale_seed_rows"]

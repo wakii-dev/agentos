@@ -37,7 +37,7 @@ def _seed_worker(store, worker_id: str, skill_type: str = "tax_calc") -> None:
     """Seed an ``workers`` row so an invocation's ``worker_id`` FK is satisfied (PG
     enforces ``worker_invocations.worker_id → workers.worker_id``, RESTRICT)."""
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
 
 
 # ── Deliverable 1: runs.tenant_id stamped + list_runs SQL scope ──────────────
