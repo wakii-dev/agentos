@@ -28,7 +28,10 @@ import type { BffConfig } from './config.js';
 
 const SESSION_COOKIE_BASE = 'agentos_session';
 const CSRF_COOKIE_BASE = 'agentos_csrf';
+const IDP_LEDGER_COOKIE_BASE = 'agentos_idp_session';
 const HOST_PREFIX = '__Host-';
+/** `__Host-` đòi `Path=/`; cookie sổ cố ý chỉ ở `/bff/auth` ⇒ dùng `__Secure-` (đòi `Secure`). */
+const SECURE_PREFIX = '__Secure-';
 
 export function sessionCookieName(config: BffConfig): string {
   return config.cookieHostPrefix ? `${HOST_PREFIX}${SESSION_COOKIE_BASE}` : SESSION_COOKIE_BASE;
@@ -36,6 +39,41 @@ export function sessionCookieName(config: BffConfig): string {
 
 export function csrfCookieName(config: BffConfig): string {
   return config.cookieHostPrefix ? `${HOST_PREFIX}${CSRF_COOKIE_BASE}` : CSRF_COOKIE_BASE;
+}
+
+/**
+ * Cookie sổ phiên Keycloak (T-4b, `idpSessionLedger.ts`) — vai trò THỨ BA, tách
+ * khỏi cookie phiên: chỉ mang id opaque của bản ghi sổ, `HttpOnly` + `signed`,
+ * `SameSite=Lax`, **persistent** tới hết SSO session max của Keycloak (nó phải
+ * sống lâu hơn phiên BFF — đó là lý do nó tồn tại), và chỉ gửi về các route
+ * `/bff/auth/*` (không đi kèm mọi request `/bff/api/*`).
+ */
+export function idpLedgerCookieName(config: BffConfig): string {
+  return config.cookieHostPrefix ? `${SECURE_PREFIX}${IDP_LEDGER_COOKIE_BASE}` : IDP_LEDGER_COOKIE_BASE;
+}
+
+/** Thuộc tính định danh cookie sổ (dùng cho cả đặt lẫn xoá). */
+function idpLedgerScope(config: BffConfig): CookieSerializeOptions {
+  return {
+    path: `${config.publicBasePath}/auth`,
+    secure: config.cookieSecure,
+    httpOnly: true,
+    sameSite: 'lax',
+    signed: true,
+  };
+}
+
+export function idpLedgerCookieAttributes(config: BffConfig): CookieSerializeOptions {
+  return { ...idpLedgerScope(config), maxAge: config.idpSsoSessionMaxSeconds };
+}
+
+export function setIdpLedgerCookie(reply: FastifyReply, config: BffConfig, id: string): void {
+  reply.setCookie(idpLedgerCookieName(config), id, idpLedgerCookieAttributes(config));
+}
+
+/** Cùng `path`/`secure`/`sameSite` với lúc đặt (xem `clearSessionCookies`). */
+export function clearIdpLedgerCookie(reply: FastifyReply, config: BffConfig): void {
+  reply.clearCookie(idpLedgerCookieName(config), idpLedgerScope(config));
 }
 
 /**

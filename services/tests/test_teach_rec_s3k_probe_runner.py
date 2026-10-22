@@ -23,10 +23,10 @@ def _schedule_without_creator(pg_store, cron: str = "0 8 3 * *"):
     from croniter import croniter
 
     with pg_store._conn() as c:
-        # exactly what the teach activation writes: no tenant, no creator
+        # a schedule row with no creator (tenant: the workflow's — '' is never a tenant)
         pg_store._exec(c, "INSERT INTO workflow_schedules (id, tenant_id, workflow_id, cron, "
-                       "timezone, created_by) VALUES (?,'',?,?,?,'')",
-                       ("sch_probe_nocreator", WF, cron, "Asia/Ho_Chi_Minh"))
+                       "timezone, created_by) VALUES (?,?,?,?,?,'')",
+                       ("sch_probe_nocreator", TENANT, WF, cron, "Asia/Ho_Chi_Minh"))
     return croniter(cron, datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))).get_next(datetime)
 
 

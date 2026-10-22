@@ -32,6 +32,7 @@ export function testConfig(overrides: Partial<BffConfig> = {}): BffConfig {
     redisUrl: CONFIG_DEFAULTS.redisUrl,
     sessionTtlSeconds: CONFIG_DEFAULTS.sessionTtlSeconds,
     sessionIdleTtlSeconds: CONFIG_DEFAULTS.sessionIdleTtlSeconds,
+    idpSsoSessionMaxSeconds: CONFIG_DEFAULTS.idpSsoSessionMaxSeconds,
     allowedOrigins: [],
     publicBasePath: '/bff',
     oidc: undefined,

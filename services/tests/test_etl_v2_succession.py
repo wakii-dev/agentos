@@ -21,6 +21,7 @@ import pytest
 from services.runtime.etl_v2 import job
 from services.runtime.etl_v2.ownership import IdCollisionError
 from services.runtime.etl_v2.source_sample import SAMPLE
+from services.runtime.etl_v2.spec import translate_object_key
 from services.tests.test_etl_v2_kb_port import (  # noqa: F401 — pytest fixtures
     _dst,
     _dst_id,
@@ -127,7 +128,7 @@ def _dup_category(env) -> None:
     """v2 gains a second LIVE category whose key folds onto the migrated one (frt→ho)."""
     with _src(env) as conn:
         conn.execute("INSERT INTO kb_category (id, tenant_id, slug, label, ord, status, "
-                     "created_at, updated_at) VALUES (13, 'ho', 'leave-policy', 'dup', 30, "
+                     "created_at, updated_at) VALUES (13, 'frt', 'leave-policy', 'dup', 30, "
                      "'active', now(), now())")
         conn.commit()
 
@@ -171,7 +172,7 @@ def test_verify_and_reconcile_agree_after_a_succession(env, monkeypatch, capsys)
     key = next(r["object_key"] for r in SAMPLE["kb_document"])
     code, out = _verify(env, monkeypatch, capsys,
                         source_client=_Store({key: b"x"}),
-                        dest_client=_Store({key.replace("/frt/", "/ho/"): b"x"}))
+                        dest_client=_Store({translate_object_key(key, 1): b"x"}))
     assert code == 0, out
     assert "PASS  samples:kb_section" in out and "PASS  samples:kb_chunk" in out
 
@@ -283,7 +284,7 @@ def test_dry_run_collects_collisions_of_all_entities_write_stops_at_the_first(en
     with _src(env) as conn:  # a second live entity whose key folds onto 201 (frt→ho)
         conn.execute("INSERT INTO kb_entity (id, tenant_id, type, canonical_name, "
                      "name_folded, aliases, aliases_folded, status, created_at, updated_at) "
-                     "VALUES (204, 'ho', 'pham_vi', 'Alpha', 'alpha', '{}', '{}', "
+                     "VALUES (204, 'frt', 'pham_vi', 'Alpha', 'alpha', '{}', '{}', "
                      "'published', now(), now())")
         conn.commit()
     with pytest.raises(IdCollisionError) as dry:
@@ -401,7 +402,7 @@ def test_a_rebuilt_vector_survives_a_re_run_and_verify_passes(env, monkeypatch, 
     assert [round(float(x), 6) for x in stored.strip("[]").split(",")] == vec
     key = next(r["object_key"] for r in SAMPLE["kb_document"])
     code, out = _verify(env, monkeypatch, capsys, source_client=_Store({key: b"x"}),
-                        dest_client=_Store({key.replace("/frt/", "/ho/"): b"x"}))
+                        dest_client=_Store({translate_object_key(key, 1): b"x"}))
     assert code == 0, out
 
 

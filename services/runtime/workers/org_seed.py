@@ -9,7 +9,7 @@ seed the REAL organisation: ``pháp nhân → khối → phòng → bộ phận`
 What this module owns
 ---------------------
 1. **The tree data** (``ORG_TREE``) — three tenants: ``fptshop``, ``long_chau`` and
-   the holding company ``ho``. Each node is ``(slug, name, kind, children)`` where
+   the head office ``frt`` (:data:`HO_TENANT`, TD-1208). Each node is ``(slug, name, kind, children)`` where
    ``kind ∈ {division, department, unit}`` (the DDL's named CHECK set).
 2. **The job-role data** (``JOB_ROLES``) — chức danh per org unit, each with
    ``default_skill_types`` (the replacement for the dropped per-worker v2 column  naming-ignore: names the dropped v2 column
@@ -23,8 +23,8 @@ What this module owns
    org chart show a sample employee that actually sits in a department instead of
    a tenant-less, unit-less ghost row.
 5. **``platform_catalog_rows()`` + its seeding** — the functional catalog the
-   FE dropdown reads through ``departments_store`` (untagged platform tenant
-   ``''``). It used to be materialised lazily by a WRITE INSIDE A READ PATH
+   FE dropdown reads through ``departments_store``, owned by the head office
+   (``HO_TENANT``; never the blank tenant — TD-1207). It used to be materialised lazily by a WRITE INSIDE A READ PATH
    (``_PgDepartmentStore._ensure_seeded``, TD-0374). Seeding is now an explicit
    boot step owned HERE — one owner for every organisation row.
 
@@ -46,12 +46,15 @@ import re
 from typing import Any, Iterable
 from uuid import uuid4
 
+from .ho_access import HO_TENANT
+
 logger = logging.getLogger("agentos.workers.org_seed")
 
-#: The holding-company tenant (T-23). v2 seeded a ``frt`` hub row; v3 merges it
-#: into ``ho`` — the read-only cross-tenant scope (``visibility='ho'`` in the
-#: workers/skills/workflows CHECK sets). See ``ho_access`` for the policy.
-HO_TENANT = "ho"
+#: The head-office tenant — ``frt`` (B 2026-10-22, TD-1208: ``frt`` and ``ho`` are one
+#: head office; there is no ``ho`` TENANT). Imported, never re-declared: ``ho_access``
+#: owns the literal. (``visibility='ho'`` in the workers/skills/workflows CHECK sets
+#: is a SCOPE value, not a tenant, and is unaffected.)
+#: ``HO_TENANT`` is imported above and re-exported through ``__all__``.
 
 #: Operating tenants (the two retail chains). The wall between them stays closed.
 OPERATING_TENANTS = ("fptshop", "long_chau")
@@ -222,14 +225,18 @@ def validate_tree() -> None:
     """Validate the in-code tree + roles. Raises :class:`OrgSeedError`.
 
     Checks: slug shape (ASCII kebab-case), slug uniqueness per tenant, ``kind`` in
-    the DDL CHECK set, non-empty names, every job role pointing at a unit that
+    the DDL CHECK set, every top-level node a ``division``, non-empty names, every job role pointing at a unit that
     EXISTS in the same tenant, and role-name uniqueness per tenant (the
     ``uq_job_roles_tenant_name`` constraint).
     """
     problems: list[str] = []
     for tenant, nodes in ORG_TREE.items():
         seen: set[str] = set()
-        for slug, name, kind, _parent in _walk(nodes):
+        for slug, name, kind, parent in _walk(nodes):
+            if parent is None and kind != "division":
+                # A root is a khối. ``departments_store`` relies on it: the catalog is
+                # the head office's parentless NON-division rows (TD-1207).
+                problems.append(f"{tenant}: top-level {slug!r} must be a division")
             if not _SLUG_RE.fullmatch(slug):
                 problems.append(f"{tenant}: slug {slug!r} is not ascii kebab-case")
             if slug in seen:
@@ -282,7 +289,7 @@ def _unknown_skill_types() -> list[str]:
 # ── Platform functional catalog (the ``departments_store`` rows, TD-0374) ────
 
 def platform_catalog_rows() -> list[dict[str, Any]]:
-    """The untagged (``tenant_id=''``) functional catalog the FE dropdown reads.
+    """The head-office functional catalog the FE dropdown reads (``departments_store``).
 
     Data source stays ``migrations.sot_closeout.seed_departments`` — the ONE
     in-code list that ``departments_store`` also uses as its fail-safe — so the
@@ -359,7 +366,10 @@ def seed_job_roles(store: Any, tenant_id: str, unit_ids: dict[str, str]) -> dict
 
 
 def seed_platform_catalog(store: Any) -> int:
-    """Idempotently seed the untagged functional catalog (TD-0374's rows).
+    """Idempotently seed the head-office functional catalog (TD-0374's rows).
+
+    Owned by :data:`HO_TENANT`, never the blank tenant (TD-1207); the catalog rows are
+    the parentless ``department`` rows of that tenant (``departments_store``).
 
     Replaces ``_PgDepartmentStore._ensure_seeded`` — same statement, same
     ``ON CONFLICT (tenant_id, slug) DO NOTHING``, but run as an explicit boot
@@ -377,7 +387,7 @@ def seed_platform_catalog(store: Any) -> int:
                 " display_order, enabled) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE) "
                 "ON CONFLICT (tenant_id, slug) DO NOTHING",
-                (_new_id("ou"), "", row["slug"], row["name"], "department",
+                (_new_id("ou"), HO_TENANT, row["slug"], row["name"], "department",
                  row.get("domain") or "general",
                  Json(list(row.get("domain_filters") or [])),
                  row.get("icon", ""), int(row.get("display_order", 100))),

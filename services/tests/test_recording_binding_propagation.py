@@ -308,8 +308,8 @@ class TestGetWorkflowResolvesRecordingBinding:
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO workers (worker_id, config_json, status) "
-                "VALUES (%s, %s, 'active') "
+                "INSERT INTO workers (worker_id, config_json, status, tenant_id) "
+                "VALUES (%s, %s, 'active', 'frt') "
                 "ON CONFLICT (worker_id) DO UPDATE SET config_json = EXCLUDED.config_json",
                 ("skill_fetch", _json.dumps(
                     {"recording_id": _REAL_RID, "access_method": "browser_recording"})))

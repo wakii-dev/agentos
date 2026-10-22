@@ -1,6 +1,6 @@
 """Head-Office cross-tenant READ policy (T-23, spec R-19 · ADR-0062).
 
-The holding company (tenant ``ho``) exists so BOD/group functions can read and
+The holding company (tenant ``frt`` — :data:`HO_TENANT`) exists so BOD/group functions can read and
 aggregate across the two retail chains. Everything about that is deliberately
 narrow:
 
@@ -39,8 +39,12 @@ from typing import Any, Sequence
 
 logger = logging.getLogger("agentos.workers.ho_access")
 
-#: The holding-company tenant slug (v2's ``frt`` hub, merged into ``ho`` by T-23).
-HO_TENANT = "ho"
+#: The head-office (holding-company) tenant slug. B's decision 2026-10-22 (TD-1208):
+#: ``frt`` and the T-23 ``ho`` are ONE head office and the canonical slug is ``frt`` —
+#: there is no ``ho`` tenant anywhere. The ONE owner of this literal: ``org_seed`` and
+#: ``tenant_stamp`` import it (the ETL's ``etl_v2.spec.DEFAULT_TENANT`` names the same
+#: tenant for the v2 carry).
+HO_TENANT = "frt"
 
 #: The two operating chains. The wall between them is closed — forever.
 OPERATING_TENANTS = ("fptshop", "long_chau")

@@ -33,6 +33,24 @@ type HttpLabel = 'method' | 'route' | 'status_code';
 type CoreLabel = 'method' | 'status_class';
 type SessionLabel = 'event';
 type RejectionLabel = 'reason';
+type IdpLogoutLabel = 'result' | 'reason';
+
+/**
+ * Kết cục back-channel logout tới Keycloak (R-4) — nhãn cố định. `ended` là
+ * đường đúng; mọi giá trị khác nghĩa là user session Keycloak CÓ THỂ còn sống
+ * dù phiên BFF đã xoá (người kế tiếp trên cùng trình duyệt không bị ảnh hưởng —
+ * phiên mật khẩu không đặt cookie SSO — nhưng session vẫn chiếm chỗ tới hết hạn).
+ */
+export type IdpLogoutResult = 'ended' | 'unsupported' | 'no_refresh_token' | 'http_error' | 'unavailable';
+
+/**
+ * Vì sao BFF kết thúc phiên Keycloak (nhãn `reason`): `logout` = người dùng đăng
+ * xuất; `account_switch` = dọn phiên Keycloak cũ của trình duyệt trước một lượt
+ * đăng nhập mới (T-4b, `idpSessionLedger.ts` — chống `DIFFERENT_USER_AUTHENTICATED`);
+ * `login_refused` = Keycloak đã phát token nhưng BFF từ chối đăng nhập (chưa có đơn vị,
+ * core lỗi) ⇒ phiên Keycloak vừa tạo được kết thúc ngay, không để lại cho người sau.
+ */
+export type IdpLogoutReason = 'logout' | 'account_switch' | 'login_refused';
 
 /** Buckets (giây) cho latency HTTP nội bộ — đủ mịn ở dải 5ms..10s. */
 const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
@@ -71,6 +89,8 @@ export interface BffMetrics {
    * vừa deploy sai) — cả hai đều cần biết ngay.
    */
   readonly authRejectionsTotal: Counter<RejectionLabel>;
+  /** Back-channel logout tới Keycloak, theo kết cục + lý do (R-4, T-4b). */
+  readonly idpLogoutTotal: Counter<IdpLogoutLabel>;
 }
 
 /**
@@ -130,6 +150,13 @@ export function createMetrics(): BffMetrics {
     registers: [registry],
   });
 
+  const idpLogoutTotal = new Counter<IdpLogoutLabel>({
+    name: `${METRIC_PREFIX}idp_logout_total`,
+    help: 'Back-channel logout tới Keycloak, theo kết cục (ended/unsupported/no_refresh_token/http_error/unavailable) và lý do (logout/account_switch/login_refused).',
+    labelNames: ['result', 'reason'],
+    registers: [registry],
+  });
+
   return {
     registry,
     httpRequestsTotal,
@@ -138,5 +165,6 @@ export function createMetrics(): BffMetrics {
     coreLatencySeconds,
     sessionTotal,
     authRejectionsTotal,
+    idpLogoutTotal,
   };
 }

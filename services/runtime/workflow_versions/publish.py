@@ -19,6 +19,7 @@ import uuid
 from typing import Any
 
 from . import semver
+from ..tenant_stamp import inherited_tenant_params, inherited_tenant_sql
 from ._common import as_jsonb, definition_hash, rowval
 from .gate import GateVerdict, verify_gate
 
@@ -136,8 +137,11 @@ def publish_version(
     cur.execute(
         "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, "
         "definition_json, definition_hash, gate_signature, changelog, skill_refs, "
-        "published_by) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-        (version_id, workflow_id, tenant_id or "", ver, as_jsonb(defn), dhash,
+        "published_by) VALUES (%s,%s," + inherited_tenant_sql("workflows", "id")
+        + ",%s,%s,%s,%s,%s,%s,%s)",
+        # TD-1207: explicit tenant → the workflow's → head office; never ''.
+        (version_id, workflow_id, *inherited_tenant_params(tenant_id, workflow_id),
+         ver, as_jsonb(defn), dhash,
          gate_signature, changelog, as_jsonb(skill_refs if skill_refs is not None else []),
          published_by),
     )

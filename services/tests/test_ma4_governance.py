@@ -43,7 +43,7 @@ def _seed_workers(store, *worker_ids):
     is satisfied on real PostgreSQL."""
     with store._conn() as c:
         for aid in worker_ids:
-            store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", (aid,))
+            store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", (aid,))
 
 
 def _seed_invocation(store, inv_id, *, run_id, worker_id, task_id):

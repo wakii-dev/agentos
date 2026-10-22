@@ -1,10 +1,14 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import type { AuthProvider } from '../src/authProviders.js';
 import type { BffFrame, CoreComponents, CorePaths } from '../src/contracts.js';
+import { createServer } from '../src/server.js';
+import { createSessionStore, sessionUserFrom } from '../src/session.js';
+import { CORE_LOGIN_OK, cookieHeader, cookieValues, fakeCore, testConfig } from './helpers.js';
 
 const CONTRACTS_SRC = fileURLToPath(new URL('../src/contracts.ts', import.meta.url));
 const GENERATED_SCHEMAS = fileURLToPath(
@@ -84,6 +88,74 @@ describe('type của hợp đồng dùng được từ BFF', () => {
 
     expect(fromCore(toCore({ alias: 'frt-identity', label: 'FPTShop' }))).toEqual({
       alias: 'frt-identity', label: 'FPTShop',
+    });
+  });
+});
+
+/**
+ * Biên `/auth/me` (core) ↔ BFF ↔ FE `User` — spec v3-identity-access-layer R-5 / D-6.
+ *
+ * `capabilities` tới FE qua ĐÚNG MỘT đường: FE gọi `/bff/api/auth/me`, proxy chuyển
+ * tiếp nguyên văn body của core. `sessionUserFrom` (hồ sơ lưu trong phiên, trả ở
+ * `/auth/session` và `/auth/login`) KHÔNG mang `capabilities`: quyền tính theo ma trận
+ * RBAC ở request-time, chụp vào phiên thì admin đổi quyền xong người dùng phải đăng
+ * nhập lại mới thấy. FE phía bên kia chốt ở `services/ui-v2/src/lib/apiAuth.test.ts`.
+ */
+describe('biên /auth/me: capabilities đi xuyên BFF không đổi', () => {
+  // Đủ mọi field `required` của `AuthMe` ⇒ tsc (check:ts) bắt khi hợp đồng đổi shape.
+  const CORE_AUTH_ME: CoreComponents['schemas']['AuthMe'] = {
+    username: 'member.user',
+    email: 'member.user@local',
+    name: 'Member',
+    roles: ['tenant.member'],
+    groups: ['/chains/fptshop'],
+    capabilities: ['kb.read', 'intent.route', 'intent.confirm'],
+    tenant_id: 'fptshop',
+    identity_provider: null,
+  };
+
+  let app: FastifyInstance | undefined;
+  afterEach(async () => {
+    await app?.close();
+    app = undefined;
+  });
+
+  it('GET /api/auth/me qua proxy ⇒ FE nhận đúng mảng capabilities của core', async () => {
+    const core = fakeCore((request) => {
+      const body = request.pathWithQuery === '/auth/login' ? CORE_LOGIN_OK : CORE_AUTH_ME;
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    const config = testConfig();
+    app = createServer(config, { sessionStore: createSessionStore(config), coreClient: core });
+    const login = await app.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: { origin: 'http://localhost' },
+      payload: { username: 'member.user', password: 'demo' },
+    });
+    expect(login.statusCode).toBe(200);
+
+    const me = await app.inject({
+      method: 'GET',
+      url: '/api/auth/me',
+      headers: { cookie: cookieHeader(cookieValues(login.headers['set-cookie'])) },
+    });
+
+    expect(me.statusCode).toBe(200);
+    expect(me.json<{ capabilities: string[] }>().capabilities).toEqual(CORE_AUTH_ME.capabilities);
+  });
+
+  it('sessionUserFrom giữ hồ sơ nhưng KHÔNG chụp capabilities vào phiên', () => {
+    const user = sessionUserFrom(CORE_AUTH_ME);
+    expect(user).toEqual({
+      username: CORE_AUTH_ME.username,
+      email: CORE_AUTH_ME.email,
+      name: CORE_AUTH_ME.name,
+      roles: CORE_AUTH_ME.roles,
+      groups: CORE_AUTH_ME.groups,
     });
   });
 });

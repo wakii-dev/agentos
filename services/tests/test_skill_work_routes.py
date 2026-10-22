@@ -30,7 +30,7 @@ def _seed_invocations(store, run_id):
         for i, (worker_id, display_name, task_id, status) in enumerate(seeds):
             # FK: worker_invocations.worker_id REFERENCES workers(worker_id). Ensure the
             # worker row exists (a no-op when _seed_workers_db already seeded it richly).
-            store._exec(c, "INSERT INTO workers (worker_id, display_name) VALUES (?, ?) ON CONFLICT (worker_id) DO NOTHING",
+            store._exec(c, "INSERT INTO workers (worker_id, display_name, tenant_id) VALUES (?, ?, 'fptshop') ON CONFLICT (worker_id) DO NOTHING",
                         (worker_id, display_name))
             store._exec(
                 c,
@@ -63,7 +63,7 @@ def _seed_workers_db(store):
             # No skill-type column on ``workers`` (OQ-22 / ADR-0058 §6) — the skill type
             # is derived from the capability links, same shape as scripts/seed_db.py.
             store._exec(c,
-                "INSERT INTO workers (worker_id, display_name, owner_role, version, status, risk_level) VALUES (?, ?, ?, '1.0.0', 'active', ?) ON CONFLICT (worker_id) DO NOTHING",
+                "INSERT INTO workers (worker_id, display_name, owner_role, version, status, risk_level, tenant_id) VALUES (?, ?, ?, '1.0.0', 'active', ?, 'fptshop') ON CONFLICT (worker_id) DO NOTHING",
                 (defn["worker_id"], defn["display_name"], defn["owner_role"], defn["risk_level"]))
 
 
@@ -129,8 +129,9 @@ def test_workers_catalog_no_prefix(client_finance):
 
 def test_worker_by_id_no_prefix(client_finance):
     """The carried v2 persona ids keep working; only the response SHAPE moved to
-    the ``Worker`` schema (T-2). ``tenant_id`` is '' on these rows until the
-    identity ETL stamps them, which the roster treats as visible-to-all."""
+    the ``Worker`` schema (T-2). The finance personas live in ``fptshop`` (their
+    ``org_seed.BOOTSTRAP_PERSONA_HOME``), finance.lead's chain — a blank tenant is no
+    longer visible to everyone (TD-1207)."""
     client, headers, _, _ = client_finance
     resp = client.get("/workers/automation_cqt_browser", headers=headers)
     assert resp.status_code == 200, resp.text

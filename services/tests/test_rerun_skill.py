@@ -18,7 +18,7 @@ def _seed_worker(store, worker_id="reconcile_bi_cqt_v1", skill_type="reconcile")
     RESTRICT on real PG — needed by BOTH the seed invocation and the rerun
     endpoint's new invocation insert)."""
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
 
 
 def _create_run(store):

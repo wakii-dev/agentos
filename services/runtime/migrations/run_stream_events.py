@@ -24,6 +24,7 @@ one that purges ``teach_session_events``). Idempotent (``IF NOT EXISTS``).
 """
 from __future__ import annotations
 
+from ..tenant_stamp import HO_TENANT
 from ._tenant_rls import tenant_rls_statements
 
 STATEMENTS: tuple[str, ...] = (
@@ -37,7 +38,7 @@ STATEMENTS: tuple[str, ...] = (
     CREATE TABLE IF NOT EXISTS run_stream_events (
         run_id      TEXT NOT NULL,
         seq         BIGINT NOT NULL CONSTRAINT chk_run_stream_events_seq CHECK (seq > 0),
-        tenant_id   TEXT NOT NULL DEFAULT '',
+        tenant_id   TEXT NOT NULL,
         event       TEXT NOT NULL,
         envelope    JSONB NOT NULL,
         created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -46,6 +47,13 @@ STATEMENTS: tuple[str, ...] = (
     """,
     "CREATE INDEX IF NOT EXISTS idx_run_stream_events_created "
     "ON run_stream_events (created_at)",
+    # TD-1207 convergence: '' is never a tenant. A table created before this change
+    # carried DEFAULT '' — drop it (a writer that forgets the tenant fails loud) and
+    # re-home any '' row to its run's tenant, else the head office. Idempotent.
+    "ALTER TABLE run_stream_events ALTER COLUMN tenant_id DROP DEFAULT",
+    "UPDATE run_stream_events e SET tenant_id = COALESCE("
+    "(SELECT NULLIF(r.tenant_id, '') FROM runs r WHERE r.run_id = e.run_id), "
+    f"'{HO_TENANT}') WHERE e.tenant_id = ''",
     *tenant_rls_statements("run_stream_events"),
 )
 

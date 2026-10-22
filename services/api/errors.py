@@ -200,3 +200,31 @@ def spec_validation_problem(
         step_task_en="Complete the skill specification and operations.",
         resource_id=session_id, skill_id=skill_id, errors=issues,
     )
+
+
+def permission_denied(permission: str) -> AppException:
+    """The ONE problem a named-permission gate raises when the RBAC matrix says no.
+
+    Spec v3-identity-access-layer R-5 / D-6 (T-5b). Emitted by
+    ``auth.require_permission`` and the SSE gates in ``routes_streams`` — every place
+    whose decision comes from ``authz_evaluator.authorize`` for a ``PERMISSIONS`` key.
+    The body is the canonical problem (``code="PERMISSION_DENIED"``) plus ONE
+    extension member, ``permission`` (the key that was missing), so a client branches
+    on structure, never on the sentence.
+
+    Deliberately NOT in the body: the allowed-role list. It is the matrix's internal
+    mapping (DB override → code default), changes with an admin remap, and tells a
+    caller which roles to go and obtain. ``permission`` is enough to say what is
+    missing. The presence of ``permission`` is also what separates this gate from
+    the domain ``PERMISSION_DENIED`` problems (worker not assigned, not the owner…),
+    which carry their own ``detail`` / ``reason`` and keep them.
+    """
+    return AppException(
+        "PERMISSION_DENIED",
+        detail=f"Tài khoản chưa có quyền '{permission}' để dùng chức năng này.",
+        detail_en=f"requires permission {permission!r}",
+        resolution="Liên hệ quản trị để được cấp quyền này.",
+        resolution_en="Ask an administrator to grant this permission.",
+        location=ErrorLocation(scope="request"),
+        extensions={"permission": permission},
+    )

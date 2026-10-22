@@ -3,9 +3,9 @@
 Covers: the in-code tree is well-formed, seeding is IDEMPOTENT (the acceptance
 criterion in R-2: "migration idempotent chạy 2 lần"), the parent links build an
 actual tree, job roles land on their unit, the bootstrap personas get a real
-organisational home, the untagged functional catalog is seeded explicitly (so the
-department store no longer writes from a read path — TD-0374), and the HO tenant
-exists (T-23).
+organisational home, the head-office functional catalog is seeded explicitly (so the
+department store no longer writes from a read path — TD-0374) and never under the
+blank tenant (TD-1207), and the head office is ``frt`` — never ``ho`` (TD-1208).
 
 Every test runs against a REAL Postgres clone (``pg_store``) — there is no SQLite
 path in this repo.
@@ -26,7 +26,7 @@ def test_tree_validates():
 
 def test_tree_covers_both_chains_and_the_holding_company():
     assert set(org_seed.ORG_TREE) == {"fptshop", "long_chau", org_seed.HO_TENANT}
-    assert org_seed.HO_TENANT == "ho"
+    assert org_seed.HO_TENANT == "frt"  # TD-1208: one head office, canonical frt
     assert org_seed.OPERATING_TENANTS == ("fptshop", "long_chau")
 
 
@@ -42,6 +42,16 @@ def test_validate_tree_rejects_an_unknown_kind(monkeypatch):
     monkeypatch.setitem(org_seed.ORG_TREE, "fptshop",
                         (("finance", "Khối Tài chính", "squad", ()),))
     with pytest.raises(org_seed.OrgSeedError, match="kind"):
+        org_seed.validate_tree()
+
+
+def test_validate_tree_rejects_a_top_level_node_that_is_not_a_division(monkeypatch):
+    """RED when the root-kind guard is removed: ``departments_store`` tells the
+    head-office catalog from the head-office tree by "parentless and not a division"."""
+    monkeypatch.setitem(org_seed.ORG_TREE, org_seed.HO_TENANT,
+                        (("group-office", "Văn phòng", "department", ()),))
+    monkeypatch.setitem(org_seed.JOB_ROLES, org_seed.HO_TENANT, ())
+    with pytest.raises(org_seed.OrgSeedError, match="must be a division"):
         org_seed.validate_tree()
 
 
@@ -129,23 +139,28 @@ def test_job_roles_carry_skill_types_and_a_delegation_level(pg_store):
     assert 0 <= r["default_delegation_level"] <= 5
 
 
-def test_holding_company_tenant_is_seeded(pg_store):
+def test_head_office_tree_is_seeded_under_frt_never_ho(pg_store):
+    """TD-1208 — RED when ``org_seed`` re-declares ``HO_TENANT = "ho"``."""
     org_seed.seed_organisation(pg_store)
-    assert _count(pg_store, "org_units", tenant_id="ho") > 0
-    assert _count(pg_store, "job_roles", tenant_id="ho") > 0
+    assert _count(pg_store, "org_units", tenant_id="frt", slug="group-board") == 1
+    assert _count(pg_store, "job_roles", tenant_id="frt") > 0
+    assert _count(pg_store, "org_units", tenant_id="ho") == 0
+    assert _count(pg_store, "job_roles", tenant_id="ho") == 0
 
 
 def test_platform_functional_catalog_is_seeded_explicitly(pg_store):
-    """TD-0374: the untagged rows now come from an explicit boot step, not from a
-    write hidden inside ``departments_store``'s read path."""
+    """TD-0374: the catalog rows come from an explicit boot step, not from a write
+    hidden inside ``departments_store``'s read path — and TD-1207: they belong to the
+    head office, never the blank tenant."""
     org_seed.seed_organisation(pg_store)
     slugs = {d["slug"] for d in org_seed.platform_catalog_rows()}
     for slug in slugs:
-        assert _count(pg_store, "org_units", tenant_id="", slug=slug) == 1
+        assert _count(pg_store, "org_units", tenant_id="frt", slug=slug) == 1
     # Re-running does not duplicate.
     org_seed.seed_platform_catalog(pg_store)
     for slug in slugs:
-        assert _count(pg_store, "org_units", tenant_id="", slug=slug) == 1
+        assert _count(pg_store, "org_units", tenant_id="frt", slug=slug) == 1
+    assert _count(pg_store, "org_units", tenant_id="") == 0
 
 
 def test_department_store_no_longer_self_seeds():

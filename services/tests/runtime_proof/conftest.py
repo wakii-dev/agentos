@@ -122,7 +122,7 @@ def seed_workers(store, worker_ids, *, skill_type: str = "transform") -> None:
         for aid in worker_ids:
             store._exec(
                 c,
-                "INSERT INTO workers (worker_id, display_name, status) VALUES (?, ?, ?) ON CONFLICT (worker_id) DO NOTHING",
+                "INSERT INTO workers (worker_id, display_name, status, tenant_id) VALUES (?, ?, ?, 'frt') ON CONFLICT (worker_id) DO NOTHING",
                 (aid, aid, "active"),
             )
 

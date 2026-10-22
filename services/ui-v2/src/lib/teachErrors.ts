@@ -6,7 +6,7 @@
  * `scripts/error_contract_inventory.py` đếm các chỗ đó là raw render risk).
  * `teachErrorMessage` là tên cũ của chính hàm này (giữ cho các chỗ gọi hiện có).
  */
-import { ApiError } from "@/lib/http";
+import { ApiError, isPermissionDenied, NO_PERMISSION_MESSAGE } from "@/lib/http";
 
 /** Một mục lỗi validate của FastAPI (`RequestValidationError.errors()`). */
 interface ValidationIssue {
@@ -32,6 +32,9 @@ function validationLines(issues: ValidationIssue[]): string[] {
  */
 export function formatApiError(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
   if (!(error instanceof ApiError)) return fallback;
+  // Cổng quyền (problem `PERMISSION_DENIED` + `permission`) ⇒ MỘT câu chung (R-5/D-6);
+  // 403 khác (CSRF, refusal nghiệp vụ, legacy) giữ câu riêng bên dưới.
+  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
   if (error.status === 403) return "Bạn chưa được cấp quyền cho thao tác này — liên hệ quản trị nền tảng.";
   if (error.status === 429) return "Bạn vừa gửi quá nhiều yêu cầu — chờ một chút rồi thử lại.";
   try {

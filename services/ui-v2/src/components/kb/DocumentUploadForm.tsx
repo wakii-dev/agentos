@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link2, UploadCloud } from "lucide-react";
-import { ApiError } from "@/lib/http";
+import { ApiError, isPermissionDenied, NO_PERMISSION_MESSAGE } from "@/lib/http";
 import { kbApi } from "@/lib/kbApi";
 import { faqErrorMessage } from "@/lib/kbFaqApi";
 import type { KbAudienceEntry, KbScope } from "@/lib/kbTypes";
@@ -36,6 +36,7 @@ const POLL_MS = 2000;
 
 function uploadErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
     if (error.status === 403) return "Bạn không có quyền quản trị kho văn bản (kb.admin).";
     if (error.status === 422) return `Dữ liệu chưa hợp lệ: ${error.body || "kiểm tra lại các trường."}`;
     if (error.status === 413) return "Tệp vượt quá dung lượng cho phép.";

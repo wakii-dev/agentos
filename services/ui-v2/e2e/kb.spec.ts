@@ -275,15 +275,14 @@ test.describe("Quyền truy cập", () => {
     // /auth/me đã trả capabilities (kb.admin không có ⇒ mục bị ẩn).
     await expect(nav.getByRole("link", { name: "Quản trị kho văn bản" })).toHaveCount(0);
 
-    // Gõ URL trực tiếp vẫn vào được trang, nhưng backend là nơi chốt: nói rõ
-    // thiếu quyền + danh sách văn bản trả 403 ⇒ màn không im lặng trống rỗng.
+    // Gõ URL trực tiếp: AppShell chặn bằng khung "chưa có quyền" dùng chung
+    // (spec v3-identity-access-layer R-5) — trang quản trị không được mount.
     await page.goto("/kb-admin");
-    await expect(
-      page.getByText("Bạn chưa được cấp quyền quản trị kho văn bản (kb.admin)", { exact: false }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Không tải được danh sách văn bản", { exact: false }),
-    ).toBeVisible();
+    await expect(page.getByTestId("no-permission")).toBeVisible();
+    await expect(page.getByTestId("no-permission-message")).toHaveText(
+      "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị",
+    );
+    await expect(page.getByTestId("no-permission-capability")).toContainText("kb.admin");
   });
 
   test("11 · chỉ kb.read: không thấy mục 'An toàn nội dung' (guard.admin)", async ({ page }) => {

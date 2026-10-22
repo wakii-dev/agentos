@@ -220,3 +220,21 @@ Mục tiêu: mọi cột "Linked doc" phải trỏ tới file thật. Line count
 | **Cổng nghiệm thu: golden vLLM + guard R-7 + load SLO + casan** | G7 | golden ≥ ADR ±1đ/0 leak/100% citation (A ký); guard bake-off R-7 exit 0; k6 SLO; `casan-assess --floor 3.5` | [guide §5](./release-wave1-3-selfhost-guide.html) | | QA + SRE + A | |
 
 > **Action items tài liệu (không sửa trong guide):** cập nhật `production-deployment-runbook.md` v2.1 §1/§2.4 (bỏ pin "API 1 replica" — SSE nay Redis-backed) và rà §7.1 của checklist này. render-helm.sh **không** pin 1 replica (đã verify: mặc định `API_REPLICAS=2`, HPA sở hữu count) — xem guide §6.
+
+---
+
+## 11. IAM — danh tính & quyền truy cập v3 (realm dùng chung)
+
+> **Added 2026-10-22 (append-only).** Spec [`v3-identity-access-layer.html`](../specs/v3-identity-access-layer.html). Các bước IT chi tiết + cách đọc output: [`identity-access-runbook.md`](./identity-access-runbook.md). Thay mục "gán client role `agentos-api` bằng tay" (K-3) của CI vòng 4. Áp cho mọi môi trường dùng realm công ty (`ain-dev`, UAT, `ain-prod`).
+
+| Mục | Gate | Cách kiểm tra | Linked doc | Pass | Owner | Ký |
+|---|---|---|---|---|---|---|
+| **Realm v3 = desired state (provisioner)** | G2 | `provision_ain_realm.py --realm <realm> --web-origin <portal> --plan` → diff gửi M/B → `--apply` (kết thúc `verify OK`) → `--plan` lại: **toàn `= ok`** | [runbook IA-1](./identity-access-runbook.md) | | IAM | |
+| **`agentos-bff`: Direct access grants ON, post-logout `<origin>/login`, fullScopeAllowed ON, mapper groups/identity_provider/audience/departments** | G2 | `--plan` báo `= ok` cho client + 4 mapper (không xem checklist tay cũ "DAG OFF") | [runbook IA-1](./identity-access-runbook.md) | | IAM | |
+| **Secret `agentos-bff` khớp `AGENTOS_BFF_OIDC_CLIENT_SECRET`** | G5 | Nếu provisioner **tạo mới** client ⇒ đưa secret mới vào Vault/Secret bff, restart; đăng nhập không lỗi `invalid_client` | [runbook IA-1](./identity-access-runbook.md) | | IAM + DevOps | |
+| **Chuyển role v2 → v3 MỘT LẦN (OQ-2)** | G5 | `migrate_client_roles_v2_to_v3.py --dry-run` → B duyệt UNKNOWN + WARNING (`platform.admin` qua group) → `--apply` → dry-run lại `to_assign=0`. Exit 2 = UNKNOWN, 3 = thiếu role trên `agentos-api` | [runbook IA-2](./identity-access-runbook.md) | | IAM + B | |
+| **Quyền nền `tenant.member`** | G7 | User mới (1 group `/chains/*`, 0 role) đăng nhập ⇒ `/bff/api/auth/me` có `tenant.member` + `kb.read`; chat KB được; `/kb-admin` hiện khung "Chưa có quyền". 0 hoặc ≥2 group ⇒ "chưa gán đơn vị" | [runbook IA-4](./identity-access-runbook.md) | | IAM + Product | |
+| **`platform.admin` chỉ gán theo từng người (OQ-4)** | G7 | Không group nào cấp `platform.admin` trên `agentos-api`; mỗi người có role này được B duyệt | [runbook IA-2](./identity-access-runbook.md) | | IAM + Security | |
+| **SSO smoke chỉ đọc** | G7 | `scripts/sso-smoke.sh <portal>` exit 0 cho mọi IdP (hop `bff-start` → `keycloak-auth` → `broker` → `idp-login`) | [runbook IA-4a](./identity-access-runbook.md) | | DevOps + IAM | |
+| **Đổi người dùng sau logout** | G7 | Đăng nhập A → đăng xuất → SSO/mật khẩu bằng B ⇒ Portal là B. IdP công ty bắt gõ lại mật khẩu mỗi lần ⇒ tắt "Pass prompt" | [runbook IA-3](./identity-access-runbook.md) | | IAM + QA | |
+| **Kiểm bằng tài khoản test, không service account (OQ-3)** | G7 | Xác minh dùng tài khoản test của môi trường (credential ngoài repo); không có SA chỉ đọc cho agent | [runbook IA-4](./identity-access-runbook.md) | | B | |

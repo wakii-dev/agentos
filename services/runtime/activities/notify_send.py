@@ -53,6 +53,7 @@ import logging
 from typing import Any, Callable
 
 from . import register
+from ..tenant_stamp import inherited_tenant_params, inherited_tenant_sql
 
 logger = logging.getLogger("agentos.runtime.activities.notify_send")
 
@@ -235,8 +236,9 @@ def _claim(store: Any, *, run_id: str, step_id: str, tenant_id: str,
         cur = c.cursor()
         cur.execute(
             "INSERT INTO notify_sends (run_id, step_id, tenant_id, channel) "
-            "VALUES (%s,%s,%s,%s) ON CONFLICT (run_id, step_id) DO NOTHING RETURNING run_id",
-            (run_id, step_id, tenant_id, channel))
+            f"VALUES (%s,%s,{inherited_tenant_sql('runs', 'run_id')},%s) "
+            "ON CONFLICT (run_id, step_id) DO NOTHING RETURNING run_id",  # TD-1207: never ''
+            (run_id, step_id, *inherited_tenant_params(tenant_id, run_id), channel))
         if cur.fetchone() is not None:
             return None
         cur.execute("SELECT status FROM notify_sends WHERE run_id=%s AND step_id=%s "

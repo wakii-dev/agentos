@@ -28,6 +28,7 @@ from services.runtime.etl_v2.plan import PLAN
 from services.runtime.etl_v2.ref_resolve import DANGLING, UNRESOLVED
 from services.runtime.etl_v2.source_sample import SAMPLE
 from services.runtime.etl_v2.translate import MissingParentError
+from services.runtime.etl_v2.spec import translate_object_key
 from services.tests.test_etl_v2_kb_port import (  # noqa: F401 — pytest fixtures
     _dst,
     _recon,
@@ -77,7 +78,7 @@ def test_a_reference_to_a_row_gone_from_v2_is_skipped_and_counted_everywhere(env
                             "'table'").fetchone()[0] == 0
     key = next(r["object_key"] for r in SAMPLE["kb_document"])
     code, out = _verify(env, monkeypatch, capsys, source_client=_Store({key: b"x"}),
-                        dest_client=_Store({key.replace("/frt/", "/ho/"): b"x"}))
+                        dest_client=_Store({translate_object_key(key, 1): b"x"}))
     assert code == 0, out
 
 
@@ -95,7 +96,7 @@ def _resolve_applicability(env, subject_id: int):
         src.read_only = True
         maps = IdMaps(dst, mode="write", specs=PLAN, src_conn=src)
         row = {"subject_kind": "table", "subject_id": subject_id, "scope_id": 1,
-               "tenant_id": "ho"}
+               "tenant_id": "frt"}
         stats = resolve_rows(spec, [row], maps, dst_cols=sch.table_columns(dst, spec.dst_table),
                              references=sch.foreign_keys(dst, spec.dst_table))
         dst.rollback()

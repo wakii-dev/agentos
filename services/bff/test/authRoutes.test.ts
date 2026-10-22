@@ -453,6 +453,9 @@ describe('OIDC', () => {
         async buildLogoutUrl() {
           return null;
         },
+        async endSessionBackchannel() {
+          throw new Error('không dùng trong test này');
+        },
         async passwordGrant() {
           throw new Error('không dùng trong test này');
         },
@@ -486,6 +489,9 @@ describe('OIDC', () => {
         },
         async buildLogoutUrl() {
           return null;
+        },
+        async endSessionBackchannel() {
+          throw new Error('không dùng trong test này');
         },
         async passwordGrant() {
           throw new Error('không dùng trong test này');

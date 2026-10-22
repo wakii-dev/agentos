@@ -39,7 +39,7 @@ from ._lifecycle_permissions import lifecycle_permissions
 from ._device_permissions import device_permissions
 from ._skill_permissions import skill_permissions
 from ._workforce_permissions import workforce_permissions
-from .auth import VALID_ROLES
+from .auth import IMPLICIT_ROLES, TENANT_MEMBER_ROLE, VALID_ROLES
 
 # Canonical finance read group (metrics / diagnosis / goals / inbox read / sse run
 # share this exact 5-role set — kept as one constant so the catalog can't drift).
@@ -121,7 +121,14 @@ _ADMIN_ONLY = ("platform.admin",)
 # NOTE (OQ-1 = Cách A): open-to-all is NOT narrowable via the RBAC admin UI — the
 # resolver ignores the matrix row for these; restricting one is a deliberate code
 # change (flip ``open_to_all`` off + set an explicit role set).
-_ALL_ROLES = tuple(sorted(VALID_ROLES))
+# IMPLICIT roles (``tenant.member``, spec v3-identity-access-layer D-2) are EXCLUDED:
+# "any app role" must never widen to "any tenant member" by accident — a baseline
+# permission names the implicit role EXPLICITLY (see ``_BASELINE_ROLES``).
+_ALL_ROLES = tuple(sorted(VALID_ROLES - IMPLICIT_ROLES))
+# Baseline-member permissions (R-1, B decision OQ-1 = kb.read + intent.route +
+# intent.confirm): every app role AND the server-derived ``tenant.member``. Data in
+# the matrix like any other default — an admin may narrow/widen it on /admin/rbac.
+_BASELINE_ROLES = (*_ALL_ROLES, TENANT_MEMBER_ROLE)
 
 
 @dataclass(frozen=True)
@@ -257,9 +264,10 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # kb.read = every authenticated employee: asking "how many annual-leave days
     # do I get" is not a finance capability, and the content gate is the KB's own
     # two axes (audience in SQL + applicability), not this role tuple. Uses
-    # _ALL_ROLES like teams.list / uploads.create, so it is still matrix-
+    # _BASELINE_ROLES (every app role + the implicit tenant.member, spec
+    # v3-identity-access-layer R-1) and is NOT open_to_all, so it stays matrix-
     # overridable without a redeploy.
-    Permission("kb.read", _ALL_ROLES, "Hỏi đáp quy trình/quy định + xem hội thoại của mình"),
+    Permission("kb.read", _BASELINE_ROLES, "Hỏi đáp quy trình/quy định + xem hội thoại của mình"),
     # kb.admin = the authoring group (document lifecycle, audience, applicability
     # scopes, unanswered backlog). Deliberately NOT admin_floor: KB curation is a
     # business-owner job, so a tenant may hand it to builders/tax-lead without
@@ -302,11 +310,11 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     *device_permissions(Permission, _ALL_ROLES),
     # ── Intent gateway (T-15, handoff intent IR-2) ────────────────────────────
     # Same audience + posture as kb.read, which these two currently borrow: asking a
-    # digital employee to do your job in chat is not a finance capability. _ALL_ROLES
-    # WITHOUT open_to_all (exactly as the IR specifies), so a tenant can still narrow
+    # digital employee to do your job in chat is not a finance capability. _BASELINE_ROLES
+    # (incl. tenant.member, R-1) WITHOUT open_to_all (exactly as the IR specifies), so a tenant can still narrow
     # routing through the matrix without touching the KB gate.
-    Permission("intent.route", _ALL_ROLES, "Giao việc cho nhân viên số qua hội thoại"),
-    Permission("intent.confirm", _ALL_ROLES, "Xác nhận ý định của lượt hội thoại"),
+    Permission("intent.route", _BASELINE_ROLES, "Giao việc cho nhân viên số qua hội thoại"),
+    Permission("intent.confirm", _BASELINE_ROLES, "Xác nhận ý định của lượt hội thoại"),
 )
 
 # Public registry: key → Permission. The authoritative code-default + seed source.
@@ -347,7 +355,7 @@ def _assert_defaults_valid() -> None:
     endpoint out (a role string that never matches) — so it crashes the boot
     instead, the same fail-on-boot posture as the role catalog."""
     bad: list[str] = []
-    all_roles = tuple(sorted(VALID_ROLES))
+    all_roles = _ALL_ROLES
     for perm in _PERMISSION_LIST:
         unknown = [r for r in perm.default_roles if r not in VALID_ROLES]
         if unknown:
@@ -356,6 +364,10 @@ def _assert_defaults_valid() -> None:
             bad.append(f"{perm.key}: empty default_roles (would deny everyone)")
         if perm.admin_floor and ADMIN_FLOOR_ROLE not in perm.default_roles:
             bad.append(f"{perm.key}: admin-floor permission missing {ADMIN_FLOOR_ROLE!r}")
+        implicit = sorted(set(perm.default_roles) & IMPLICIT_ROLES)
+        if perm.admin_floor and implicit:
+            bad.append(f"{perm.key}: admin-floor permission must not grant implicit "
+                       f"role(s) {implicit}")
         # Open-to-all permissions resolve dynamically to VALID_ROLES; their fallback
         # default MUST be the full _ALL_ROLES snapshot so the import-time fallback +
         # fail-safe DENY path stay honest (and an open-to-all perm can't also be an

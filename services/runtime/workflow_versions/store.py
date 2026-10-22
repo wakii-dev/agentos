@@ -38,6 +38,7 @@ import logging
 import uuid
 
 from . import semver
+from ..tenant_stamp import inherited_tenant_params, inherited_tenant_sql
 from ._common import as_jsonb, coerce_definition, definition_hash, rowval
 
 logger = logging.getLogger("agentos.runtime.workflow_versions")
@@ -175,9 +176,11 @@ def _snapshot_pin(cur, workflow_id: str, defn: dict, *, base_version: str | None
     cur.execute(
         "INSERT INTO workflow_versions (id, workflow_id, tenant_id, version, "
         "definition_json, definition_hash, changelog, published_by) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+        "VALUES (%s,%s," + inherited_tenant_sql("workflows", "id") + ",%s,%s,%s,%s,%s) "
         "ON CONFLICT (workflow_id, version) DO NOTHING RETURNING id",
-        (version_id, workflow_id, tenant_id or "", ver, as_jsonb(defn), dhash,
+        # TD-1207: explicit tenant → the workflow's → head office; never ''.
+        (version_id, workflow_id, *inherited_tenant_params(tenant_id, workflow_id),
+         ver, as_jsonb(defn), dhash,
          "Bản ghim tự động cho ca làm (quy trình chưa publish)", SNAPSHOT_PUBLISHED_BY),
     )
     row = cur.fetchone()

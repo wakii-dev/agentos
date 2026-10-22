@@ -197,7 +197,10 @@ def test_legacy_map_covers_valid_roles():
 
 
 def test_legacy_map_speaks_only_known_skill_types():
-    for role, (domain, skill_type) in LEGACY_ROLE_MAP.items():
+    for role, pair in LEGACY_ROLE_MAP.items():
+        if pair is None:  # implicit role (tenant.member): covered, no scope
+            continue
+        domain, skill_type = pair
         assert skill_type in ROLE_SKILL_TYPES, role
         assert domain
 

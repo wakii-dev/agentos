@@ -308,6 +308,23 @@ describe("R-17 — thêm văn bản bằng liên kết QMS", () => {
     }));
   });
 
+  it("403 của cổng quyền (problem PERMISSION_DENIED + permission) ⇒ câu 'chưa có quyền' chung", async () => {
+    const { ApiError, NO_PERMISSION_MESSAGE } = await import("@/lib/http");
+    vi.mocked(kbApi.uploadDocument).mockRejectedValue(new ApiError(403, "Forbidden", JSON.stringify({
+      code: "PERMISSION_DENIED", permission: "kb.admin", status: 403,
+      detail: "Tài khoản chưa có quyền 'kb.admin' để dùng chức năng này.",
+    })));
+    renderForm();
+
+    pickFile();
+    fireEvent.click(screen.getByLabelText("Long Châu · Vaccine"));
+    await act(async () => {
+      submit();
+    });
+
+    expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeTruthy();
+  });
+
   it("chặn ở FE khi liên kết không phải http(s)", async () => {
     renderForm();
     fillLink("qms.example.com/van-ban");

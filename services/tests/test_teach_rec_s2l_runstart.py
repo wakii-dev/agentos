@@ -170,10 +170,10 @@ def _seed_schedule(store, wf_id: str, tz: str, default_inputs: dict) -> None:
         store._exec(c, "DELETE FROM workflow_schedules WHERE workflow_id=?", (wf_id,))
         store._exec(
             c, "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, "
-               "enabled, default_inputs, temporal_schedule_id, created_by) "
-               "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+               "enabled, default_inputs, temporal_schedule_id, created_by, tenant_id) "
+               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",  # tenant: the workflow's (TD-1207)
             (f"sched_{wf_id}", wf_id, "0 7 * * *", tz, True, json.dumps(default_inputs),
-             f"agentos-sched_{wf_id}", "seed"))
+             f"agentos-sched_{wf_id}", "seed", TENANT))
         c.commit()
 
 

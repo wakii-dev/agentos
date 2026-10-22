@@ -19,6 +19,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 # are imported from here by tests and the WebSocket authenticators.
 from .auth_claims import (  # noqa: F401  (re-export — historical import path)
     _CHAIN_GROUP_PREFIX,
+    IMPLICIT_ROLES,
+    TENANT_MEMBER_ROLE,
+    _derive_baseline_roles,
     _derive_chain,
     _extract_departments,
     _extract_roles,
@@ -26,6 +29,7 @@ from .auth_claims import (  # noqa: F401  (re-export — historical import path)
 )
 from .auth_keycloak import keycloak_profile_grant as _grant
 from .config import DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE, settings
+from .errors import permission_denied
 
 
 # Closed-set role inventory — ADR-0006 §Decision item 1.
@@ -92,7 +96,13 @@ VALID_ROLES: frozenset[str] = frozenset({
     "marketing.planner",
     "marketing.publisher",
     "marketing.analyst",
-})
+}) | IMPLICIT_ROLES
+# ``IMPLICIT_ROLES`` (``tenant.member``, spec v3-identity-access-layer D-1) are role
+# IDENTITIES like the rest — the matrix grants permissions to them through the same
+# store — but they are server-derived (never a Keycloak role, never read from a
+# token) and excluded from ``_ALL_ROLES`` / open-to-all (D-2). Realm files carry
+# ``VALID_ROLES − IMPLICIT_ROLES``. Defined in ``auth_claims`` (no import cycle) and
+# re-exported here: ``services.api.auth.IMPLICIT_ROLES`` is the public contract.
 
 
 # Dev/seed user catalog lives in ``auth_seed_users`` (pure data, extracted for
@@ -285,11 +295,15 @@ def principal_from_claims(claims: dict) -> "Principal":
     migration originally broke recording precisely because this logic was duplicated
     across 3 sites and only 1 was updated — see docs/_handoff/keycloak-ain-realm-migration.md §9.)"""
     kind, worker_id = _principal_kind(claims)
+    # Explicit app roles from the token (implicit ones stripped) + the server-derived
+    # baseline (R-1): tenant.member iff human with exactly one /chains/<t> group.
+    roles = _extract_roles(claims)
+    roles += [r for r in _derive_baseline_roles(claims, kind) if r not in roles]
     return Principal(
         username=claims.get("preferred_username") or claims.get("sub", "unknown"),
         email=claims.get("email", ""),
         name=claims.get("name", ""),
-        roles=_extract_roles(claims),
+        roles=roles,
         groups=list(claims.get("groups", []) or []),
         kind=kind,
         worker_id=worker_id,
@@ -391,13 +405,12 @@ def require_permission(permission_key: str):
         # role-parameterization P0: the decision flows through the ONE dual-read
         # evaluator (legacy enforced until the per-tenant cutover flag flips; the
         # parameterized model runs in shadow + metric). Same matrix resolution
-        # (DB override → code default, fail-safe DENY) and same 403 message.
+        # (DB override → code default, fail-safe DENY) and the same 403 problem.
         from .authz_evaluator import authorize
         decision = authorize(p, permission_key)
         if not decision.allow:
-            raise HTTPException(
-                403, f"requires one of roles for {permission_key!r}: "
-                     f"{list(decision.allowed_roles)}")
+            # Canonical PERMISSION_DENIED problem + ``permission`` (T-5b) — no role list.
+            raise permission_denied(permission_key)
         return p
     return dep
 

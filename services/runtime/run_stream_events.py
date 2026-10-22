@@ -78,6 +78,9 @@ def append(dsn: str, *, run_id: str, envelope: dict[str, Any]) -> int:
 
     from services.runtime.db_pool import pooled_connection
 
+    from services.runtime.tenant_stamp import inherited_tenant_params, inherited_tenant_sql
+
+    # TD-1207: the frame's tenant, else its run's, else the head office — never ''.
     tenant = str(envelope.get("tenant") or "")
     body = json.loads(json.dumps(envelope, default=str))  # JSON-safe (dates, decimals)
     with pooled_connection(dsn) as conn:
@@ -89,8 +92,9 @@ def append(dsn: str, *, run_id: str, envelope: dict[str, Any]) -> int:
             seq = int(_first(cur.fetchone()))
             cur.execute(
                 "INSERT INTO run_stream_events (run_id, seq, tenant_id, event, envelope) "
-                "VALUES (%s, %s, %s, %s, %s)",
-                (run_id, seq, tenant, str(envelope.get("event") or ""), Json(body)))
+                f"VALUES (%s, %s, {inherited_tenant_sql('runs', 'run_id')}, %s, %s)",
+                (run_id, seq, *inherited_tenant_params(tenant, run_id),
+                 str(envelope.get("event") or ""), Json(body)))
         conn.commit()
     return seq
 

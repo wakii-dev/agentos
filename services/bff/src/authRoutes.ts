@@ -5,7 +5,7 @@
  *
  *   POST /auth/login    mật khẩu → ROPC bằng client OIDC của BFF (hoặc core khi
  *                       chưa cấu hình OIDC) → phiên server-side + cookie
- *   POST /auth/logout   huỷ phiên + xoá cookie (+ end-session Keycloak nếu OIDC)
+ *   POST /auth/logout   huỷ phiên + kết thúc phiên Keycloak (`logoutRoute.ts`, R-4)
  *   GET  /auth/session  FE hỏi "còn phiên không" — KHÔNG trả token
  *   GET  /auth/providers  IdP đang bật cho nút SSO (public — `authProviders.ts`)
  *   GET  /auth/oidc/start?idp=&next=  Authorization Code + PKCE (config-gated);
@@ -41,8 +41,8 @@ import {
   type ProvidersSource,
 } from './authProviders.js';
 import type { BffConfig } from './config.js';
-import { clearSessionCookies, sessionCookieName, setSessionCookies } from './cookies.js';
-import { verifyCsrf, verifyOriginIfPresent } from './csrf.js';
+import { sessionCookieName, setSessionCookies } from './cookies.js';
+import { verifyOriginIfPresent } from './csrf.js';
 import { CoreUnreachableError, type CoreClient } from './coreClient.js';
 import {
   OIDC_TX_TTL_SECONDS,
@@ -53,7 +53,9 @@ import {
   type OidcTokens,
   type OidcTransaction,
 } from './oidc.js';
+import { endBrowserIdpSessions, endIdpSession, recordIdpSession } from './idpSessionLedger.js';
 import { LoginGuard, type LoginFailureReason } from './loginGuard.js';
+import { registerLogoutRoute } from './logoutRoute.js';
 import { newSession, sessionUserFrom, type BffSession, type SessionUser } from './session.js';
 
 /** Cookie giữ giao dịch OIDC giữa redirect đi và callback về (HttpOnly + signed). */
@@ -182,6 +184,8 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       metrics.authRejectionsTotal.inc({ reason: 'login_guard_unavailable' });
       return reply.code(503).send({ error: 'login_guard_unavailable' });
     }
+    // T-4b: phiên Keycloak cũ của trình duyệt này (người trước) kết thúc TRƯỚC khi đổi người.
+    await endBrowserIdpSessions(request, reply, { config, store, metrics, oidc: service }, 'account_switch');
     const attempt = { username, clientIp: request.ip, userAgent: request.headers['user-agent'] ?? '' };
     const fail = async (reason: LoginFailureReason, status: number, body: object): Promise<FastifyReply> => {
       if (!(await guard.audit(attempt, reason))) request.log.error({ reason }, 'core không ghi được audit login_failed');
@@ -208,17 +212,22 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     }
 
     const profile = await fetchProfile(tokens.accessToken, request);
+    // Từ chối SAU grant ⇒ phiên Keycloak vừa tạo không được sống tiếp (D-4: BFF sở hữu nó).
+    const refuse = () => endIdpSession(service, tokens.refreshToken, 'login_refused', metrics, request.log);
     if (profile.kind === 'no_tenant') {
       metrics.authRejectionsTotal.inc({ reason: 'no_tenant' });
       metrics.sessionTotal.inc({ event: 'invalid' });
+      await refuse();
       return fail('no_tenant', 403, { error: 'no_tenant' });
     }
     if (profile.kind === 'unavailable') {
+      await refuse();
       return fail('profile_unavailable', 502, { error: 'core_error', reason: 'profile_unavailable' });
     }
     if (!(await guard.audit(attempt, null))) {
       request.log.error('core không ghi được audit login ⇒ không phát phiên (fail-closed)');
       metrics.authRejectionsTotal.inc({ reason: 'login_guard_unavailable' });
+      await refuse();
       return reply.code(503).send({ error: 'login_guard_unavailable' });
     }
     const session = await issueSession(request, reply, {
@@ -306,7 +315,17 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     fields: Omit<Parameters<typeof newSession>[0], 'now' | 'config'>,
   ): Promise<BffSession> {
     await dropExistingSession(request, reply);
-    const session = newSession({ ...fields, now: Date.now(), config });
+    const now = Date.now();
+    // Token do client OIDC của BFF phát ⇒ BFF tự kết thúc được phiên Keycloak này
+    // về sau, kể cả khi phiên BFF đã mất (T-4b). Token của core (chưa OIDC): không.
+    const idpLedgerId = oidc === undefined || fields.refreshToken === undefined
+      ? undefined
+      : await recordIdpSession(request, reply, { config, store, metrics }, {
+        refreshToken: fields.refreshToken,
+        idToken: fields.idToken,
+        loginAt: now,
+      });
+    const session = newSession({ ...fields, idpLedgerId, now, config });
     await store.put(session);
     setSessionCookies(reply, config, session);
     metrics.sessionTotal.inc({ event: 'login' });
@@ -357,41 +376,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     return reply.code(200).send({ authenticated: true, user: auth.session.user });
   });
 
-  app.post('/auth/logout', async (request, reply) => {
-    const auth = await resolveAuth(request, reply, deps);
-    if (isAuthFailure(auth)) {
-      // Logout là idempotent: không có phiên thì vẫn xoá cookie và trả 204.
-      clearSessionCookies(reply, config);
-      return reply.code(204).send();
-    }
-    if (auth.kind === 'bearer') {
-      // Token của native nằm ở keychain OS (ADR-0059) — BFF không sở hữu nó.
-      return reply.code(204).send();
-    }
-
-    const csrf = verifyCsrf(request, config, auth.session.csrfToken);
-    if (!csrf.ok) {
-      metrics.authRejectionsTotal.inc({ reason: csrf.reason });
-      return reply.code(403).send({ error: 'forbidden', reason: csrf.reason });
-    }
-
-    await store.destroy(auth.session.sid);
-    clearSessionCookies(reply, config);
-    metrics.sessionTotal.inc({ event: 'logout' });
-
-    if (oidc !== undefined && auth.session.loginMethod === 'oidc') {
-      try {
-        const endSession = await oidc.buildLogoutUrl(auth.session.idToken);
-        if (endSession !== null) return reply.code(200).send({ end_session_url: endSession });
-      } catch (error) {
-        // Phiên local đã xoá — đó là phần quan trọng. Không hạ cấp logout
-        // thành lỗi chỉ vì Keycloak không trả lời.
-        request.log.warn({ err: error }, 'không dựng được end-session URL');
-      }
-    }
-    return reply.code(204).send();
-  });
-
+  registerLogoutRoute(app, deps);
   registerProvidersRoute(app, oidc === undefined ? undefined : providers);
   if (oidc === undefined) return;
 
@@ -419,6 +404,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       }
       idpHint = idp;
     }
+    // T-4b (R-6a ca 5): Keycloak 26 từ chối broker người B khi trình duyệt còn user
+    // session của A (`DIFFERENT_USER_AUTHENTICATED`, kể cả `prompt=login`) ⇒ kết thúc
+    // phiên Keycloak cũ phía server TRƯỚC khi đưa trình duyệt sang Keycloak.
+    await endBrowserIdpSessions(request, reply, { config, store, metrics, oidc }, 'account_switch');
     let started;
     try {
       started = await oidc.start(next, { idpHint });
@@ -477,6 +466,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
 
     // Hồ sơ + chặn người chưa có đơn vị: cùng `fetchProfile` với đăng nhập mật khẩu.
     const profile = await fetchProfile(tokens.accessToken, request);
+    // Không phát phiên ⇒ kết thúc luôn phiên Keycloak (và cookie SSO của nó) vừa tạo,
+    // nếu không người kế tiếp trên trình duyệt này gặp DIFFERENT_USER_AUTHENTICATED.
+    if (profile.kind !== 'user') await endIdpSession(oidc, tokens.refreshToken, 'login_refused', metrics, request.log);
     if (profile.kind === 'no_tenant') {
       metrics.authRejectionsTotal.inc({ reason: 'no_tenant' });
       metrics.sessionTotal.inc({ event: 'invalid' });

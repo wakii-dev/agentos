@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { BffConfig } from '../src/config.js';
 import { CSRF_HEADER } from '../src/csrf.js';
 import { coreTargetPath, normalizedCorePath } from '../src/proxy.js';
+import { MemoryIdpSessionLedger } from '../src/idpSessionLedger.js';
 import { createSessionStore, type SessionStore } from '../src/session.js';
 import { createServer } from '../src/server.js';
 import { CORE_LOGIN_OK, cookieHeader, cookieValues, fakeCore, logCollector, type FakeCore } from './helpers.js';
@@ -157,6 +158,7 @@ describe('cổng auth (default DENY)', () => {
       async put() {},
       async destroy() {},
       async close() {},
+      idpLedger: new MemoryIdpSessionLedger(config),
     };
     const app = createServer(config, { sessionStore: broken, coreClient: core });
     active = app;

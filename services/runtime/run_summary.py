@@ -38,6 +38,8 @@ from typing import Any, Iterable
 
 from prometheus_client import Counter
 
+from .tenant_stamp import inherited_tenant_params, inherited_tenant_sql
+
 logger = logging.getLogger("agentos.runtime.run_summary")
 
 #: Run statuses that get a summary (a failed / cancelled run has no result to sum up).
@@ -280,9 +282,10 @@ def finalize(run_id: str, *, store: Any | None = None,
     with st._conn() as c:
         cur = st._exec(
             c, "INSERT INTO run_summaries (run_id, tenant_id, numbers, narrative_status, "
-               "object_keys) VALUES (%s,%s,%s,'none',%s) ON CONFLICT (run_id) DO NOTHING "
-               "RETURNING run_id",
-            (run_id, run.get("tenant_id") or "", st._json(numbers), st._json(artifacts)))
+               f"object_keys) VALUES (%s,{inherited_tenant_sql('runs', 'run_id')},%s,'none',%s) "
+               "ON CONFLICT (run_id) DO NOTHING RETURNING run_id",  # TD-1207: never ''
+            (run_id, *inherited_tenant_params(run.get("tenant_id"), run_id),
+             st._json(numbers), st._json(artifacts)))
         inserted = cur.fetchone() is not None
     summary = load(run_id, store=st)
     if inserted and summary is not None:

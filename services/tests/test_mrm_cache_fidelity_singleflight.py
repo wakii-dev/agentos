@@ -28,7 +28,7 @@ def _seed_workflow(store, wf_id="wf"):
 
 def _seed_worker(store, worker_id="test_worker", skill_type="action"):
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
 
 
 def _seed_run(store, run_id, wf_id="wf"):

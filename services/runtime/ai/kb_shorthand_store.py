@@ -144,13 +144,13 @@ AUDIT_MAX_TERMS = 200
 
 def _audit(cur: Any, tenant_id: str, actor: str, event_type: str,
            payload: dict[str, Any]) -> None:
-    """One ``audit_events`` row inside the caller's open transaction."""
+    """One ``audit_events`` row in the caller's transaction (shared term → head office)."""
     from psycopg.types.json import Jsonb
-
+    from services.runtime.tenant_stamp import HO_TENANT  # TD-1207: never tenant ''
     cur.execute(
         "INSERT INTO audit_events (run_id, actor, event_type, payload_json, "
         "created_at, tenant_id) VALUES (NULL, %s, %s, %s, NOW(), %s)",
-        (actor or "system", event_type, Jsonb(payload), tenant_id or ""),
+        (actor or "system", event_type, Jsonb(payload), tenant_id or HO_TENANT),
     )
 
 

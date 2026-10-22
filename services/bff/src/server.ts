@@ -71,6 +71,12 @@ export const REDACTED_LOG_PATHS: readonly string[] = [
   '*.client_secret',
   '*.csrf_token',
   '*.password',
+  // ioredis gắn `command: {name, args}` vào lỗi của lệnh hỏng (ReplyError, AbortError khi
+  // rớt kết nối). Với session store / sổ phiên Keycloak, `args` là KHOÁ (mang sid / id
+  // capability) và GIÁ TRỊ (JSON chứa refresh/access token) — `log.error({ err })` sẽ chép
+  // nguyên văn qua serializer `err` của pino. Che tại đây, một chỗ cho mọi lỗi store.
+  'err.command.args',
+  '*.err.command.args',
 ];
 
 export const LOG_CENSOR = '[redacted]';

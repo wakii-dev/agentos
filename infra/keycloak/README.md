@@ -259,6 +259,93 @@ They are non-secret identifiers, not credentials.
 
 ---
 
+## (c) Shared company realm `ain-dev` / `ain-prod` — `provision_ain_realm.py` + `migrate_client_roles_v2_to_v3.py`
+
+Spec `docs/specs/v3-identity-access-layer.html` (R-2, R-3; closes TD-0634). Company
+standard = ONE shared realm; AgentOS joins as **clients** in it and never creates its own
+realm. IT runs both scripts — the operator runbook (Vietnamese, step by step, how to read
+the output) is `docs/devops-deployment/identity-access-runbook.md`. Agents never run them
+against `ain-dev`.
+
+### `provision_ain_realm.py` — desired state, non-destructive
+
+| Mode | What it does |
+| --- | --- |
+| *(no flag)* | Offline: prints the desired-state JSON. No Keycloak, no credentials. |
+| `--plan` (alias `--dry-run`) | Connects, **GET only**; one line per item: `+ create …` / `~ update …  [detail]` / `= ok …`, then `summary: N create, M update, K ok, F failed`. |
+| `--apply` | Writes, then runs `verify` — a fresh quiet GET-only pass that must find 0 create/update, else `VERIFY FAIL` and exit ≠ 0. |
+
+`--plan` and `--apply` are mutually exclusive. (Before this change `--plan` meant the
+offline dump; offline is now the no-flag default.)
+
+- **Realm guard:** default `ain-dev` (or env `KC_REALM`); any other realm needs
+  `--allow-realm <same name>`, checked before any HTTP call.
+- **`--web-origin` / env `WEB_ORIGIN` is required** for plan/apply, validated as
+  `scheme://host[:port]` (no host is hardcoded). `--url` / env `KC_URL`, no default.
+- **Credentials:** master-admin from env `KC_ADMIN_USER` / `KC_ADMIN_PASS` or stdin
+  `user\npass` — never a CLI flag, never printed. Optional `KC_AGENTOS_ADMIN_SECRET` is
+  compared with the live `agentos-admin` secret (equal ⇒ `= ok`; the value is never printed).
+- **HTTP:** only GET / POST / PUT (anything else raises); no write when planning; never DELETE.
+  Lists (redirect URIs, `post.logout.redirect.uris`) are unioned, never shrunk; a client PUT
+  never carries `secret` or `protocolMappers`.
+- **Desired state:**
+  - client roles on `agentos-api` = `services.api.auth.VALID_ROLES − IMPLICIT_ROLES` (one
+    source; `APP_ROLES` is gone). The implicit `tenant.member` is server-derived and is
+    **never** a Keycloak role.
+  - `agentos-bff` (rendered from `agentos-realm.template.json` with the origin): confidential,
+    standard flow **+ direct access grants ON**, redirect `<origin>/bff/auth/callback`,
+    post-logout `<origin>/login`, PKCE S256, `fullScopeAllowed: true`, default scopes
+    basic/profile/email/roles. Its **secret is not managed** — if the script creates the
+    client, align the generated secret with `AGENTOS_BFF_OIDC_CLIENT_SECRET`.
+  - `rai-cowork` (`provision-rai-cowork.py::desired_client()` + `fullScopeAllowed: true`).
+  - both v3 clients: mappers `chain-groups` (full path), `identity-provider` (session note),
+    `agentos-api-audience`, `departments`. A mapper matches by name, else by shape, so a v2
+    `groups` mapper counts as `chain-groups` (printed `(as groups)`).
+  - legacy clients `agentos-web` / `agentos-api` / `agentos-runtime-<chain>` /
+    `agentos-admin`: **create-if-absent only** (an existing client is not re-shaped — kind's
+    bearer-only `agentos-api` stays so); groups `/chains/{fptshop,long_chau}`;
+    `agentos-admin` service-account roles incl. `view-clients` + `query-clients`.
+  - Users are not touched.
+
+Kind (local only — never `ain-dev`):
+
+```bash
+ARGS="--realm agentos --allow-realm agentos --url http://127.0.0.1:18080 --web-origin https://agentos.test:8443"
+creds | .venv/bin/python infra/keycloak/provision_ain_realm.py $ARGS --plan    # creds() prints admin + pw from the cluster Secret
+creds | .venv/bin/python infra/keycloak/provision_ain_realm.py $ARGS --apply   # ends "verify OK"
+```
+
+Tests: `services/tests/test_provision_ain_realm.py` (in-memory `FakeKeycloak`).
+
+### `migrate_client_roles_v2_to_v3.py` — ONE-SHOT role copy (OQ-2)
+
+Copies every **direct** client-role assignment of v2 client `agentops-api` (users and
+groups, sub-groups included) to the same-named role on `agentos-api`. B decided it runs
+**once** at cutover (v2 is being closed); it is still idempotent and dry-run by default.
+
+- `--dry-run` (default) / `--apply`; table `TYPE NAME ROLE ACTION` + `totals: to_assign=N
+  already=N unknown=N skipped=N`. A second `--apply` reports `to_assign=0`.
+- Valid targets = `VALID_ROLES − IMPLICIT_ROLES` (imported at run time). A v2 role outside it
+  ⇒ `UNKNOWN`, never assigned. `platform.admin` held **via a group** is not copied
+  (per-user only, OQ-4) ⇒ `WARNING` line + `skipped`.
+- Exit `0` ok · `2` unknown > 0 (valid roles are still assigned on `--apply`) · `3` a valid
+  role is missing on `agentos-api` (run `provision_ain_realm.py --apply` first).
+- Only GET + POST (add role-mapping); never removes. Same realm guard (`--allow-realm`),
+  same credential rules, `--url` / `KC_URL` required.
+
+Tests: `services/tests/test_migrate_client_roles.py`.
+
+### Simulated company IdP on kind — `provision-idp-sim.py`
+
+Realm `idp-sim` stands in for FRT Identity (aliases `frt-identity`, `frt-identity-lc`). Test
+users: `sim.fptshop`, `sim.longchau`, `sim.nounit` (no tenant ⇒ "chưa gán đơn vị") and
+`sim.newhire` — a tenant (`fptshop`) and **no app role**, kept brand-new on the v3 side, so
+the `sso` lane proves the `tenant.member` baseline (KB chat works, admin pages show
+"Chưa có quyền"). Read-only redirect-chain check for any environment:
+`scripts/sso-smoke.sh <base-url>`.
+
+---
+
 ## User & tenant management (company-owned)
 
 The provisioner guarantees the **groups, roles, and the `chain` mapper exist**.
@@ -276,6 +363,12 @@ The company then:
    boundary surfaced as the `chain` JWT claim via the `chain-tenant` mapper.
 
 No per-user config ships in this repo.
+
+**Baseline (v3, R-1):** a human with exactly one `/chains/<tenant>` group gets the implicit
+role `tenant.member` from the API itself (`kb.read`, `intent.route`, `intent.confirm` by
+default; editable as data on `/admin/rbac`). A brand-new user therefore needs **no** app role
+to use KB chat — IT assigns client roles on `agentos-api` only for extra rights. On the shared
+realm, roles are **client** roles of `agentos-api` (see §(c)), not realm roles.
 
 ---
 

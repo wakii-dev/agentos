@@ -203,5 +203,7 @@ def test_activate_flow_explicit_zone_wins_over_tenant_zone(monkeypatch):
     assert r["data"]["next_run"].endswith(("-04:00", "-05:00")), r["data"]["next_run"]
     sched = [c for c in store.calls if "INTO workflow_schedules" in c[0]]
     assert sched[0][1][3] == "America/New_York"
-    assert sched[0][1][-1] == "t1"   # the schedule row carries its tenant (review PB debt)
+    # the schedule row carries its tenant (review PB debt): explicit → workflow's → head
+    # office (TD-1207 inherited_tenant_params = (explicit, parent_id, head office))
+    assert sched[0][1][-3:-1] == ("t1", sched[0][1][1])
     assert seen["time_zone_name"] == "America/New_York"

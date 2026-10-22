@@ -138,7 +138,7 @@ def _seed_worker(store, worker_id=_WORKER):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO workers (worker_id, status) VALUES (?, 'active') ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, status, tenant_id) VALUES (?, 'active', 'frt') ON CONFLICT (worker_id) DO NOTHING",
             (worker_id,),
         )
 

@@ -22,11 +22,12 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sse_starlette import EventSourceResponse, ServerSentEvent
 from starlette.requests import Request as _SSE_Request
 
 from .auth import Principal, current_principal, tenant_of
+from .errors import permission_denied
 from .run_frames import (  # noqa: F401 — re-exported (S1-F callers import them from here)
     RUN_FRAME_KEYS, RunFrameInvalid, _check_run_frame, publish_run_frame,
 )
@@ -59,7 +60,7 @@ def _subscriber_tenant(p: Principal) -> str | None:
 async def sse_run_events(run_id: str, request: _SSE_Request, p: Principal = Depends(current_principal)) -> EventSourceResponse:
     decision = _authorize(p, "sse.run")
     if not decision.allow:
-        raise HTTPException(403, f"requires one of roles: {list(decision.allowed_roles)}")
+        raise permission_denied("sse.run")
     # Hard tenant gate: a tenant-A user must not subscribe to tenant-B's run
     # events. Reuses the run-scoped gate (admin bypass, legacy chain-less run
     # allowed, 404 unknown run, 403 cross-tenant). Lazy import avoids the
@@ -99,7 +100,7 @@ async def stream_run_events(request, *, run_id: str, last_seq: int, dsn: str):
 async def sse_approvals_stream(request: _SSE_Request, p: Principal = Depends(current_principal)) -> EventSourceResponse:
     decision = _authorize(p, "sse.approvals")
     if not decision.allow:
-        raise HTTPException(403, f"requires one of roles: {list(decision.allowed_roles)}")
+        raise permission_denied("sse.approvals")
     # Tenant-filter the firehose: a non-admin sees ONLY their tenant's approval
     # events (+ untagged legacy/system). Without this every tenant's approvals
     # leaked to any role-holder.
@@ -113,7 +114,7 @@ async def sse_approvals_stream(request: _SSE_Request, p: Principal = Depends(cur
 async def sse_runs_stream(request: _SSE_Request, p: Principal = Depends(current_principal)) -> EventSourceResponse:
     decision = _authorize(p, "sse.run")
     if not decision.allow:
-        raise HTTPException(403, f"requires one of roles: {list(decision.allowed_roles)}")
+        raise permission_denied("sse.run")
     # Tenant-filter the firehose: a non-admin sees ONLY their tenant's run events
     # (+ untagged legacy/system). Without this every tenant's runs leaked.
     return EventSourceResponse(_drain_subscription(request, TOPIC_RUNS_GLOBAL,

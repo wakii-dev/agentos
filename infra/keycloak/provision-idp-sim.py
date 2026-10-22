@@ -8,8 +8,9 @@ the company SSO through two OIDC identity providers, ``frt-identity`` (FPTShop) 
 has no FRT Identity, so this script stands one in, inside the SAME local Keycloak:
 
 * realm ``idp-sim`` (the "company IdP") with a confidential client ``agentos-broker``, a
-  ``tenantid`` claim mapper, and three test users — one per tenant plus one with NO
-  ``tenantid`` (the "Tài khoản chưa được gán đơn vị" path);
+  ``tenantid`` claim mapper, and four test users — one per tenant, one with NO
+  ``tenantid`` (the "Tài khoản chưa được gán đơn vị" path), and ``sim.newhire``: a tenant
+  (fptshop) and nothing else, which ``--apply`` keeps BRAND-NEW on the v3 side (below);
 * in the v3 realm ``agentos``: the two OIDC identity providers under the CI aliases, each
   with the IT mappers ``tenantid`` → ``/chains/<tenant>`` (Advanced Claim to Group, sync
   FORCE) and a username mapper, Store tokens ON, trust email ON, and the first-broker-login
@@ -31,6 +32,14 @@ exactly ``kind-agentos`` on cluster ``kind-agentos``, nothing named ``agentops``
 our own port-forward or an in-sandbox host — PLUS the ``agentos`` realm's ``frontendUrl``
 must be a local dev host (``agentos.localhost`` / ``agentos.test``), else refuse.
 Idempotent; the broker client secret is read from Keycloak and never printed.
+
+FRESH USERS (spec v3-identity-access-layer R-6a): a user in ``FRESH_USERS`` must reach the
+v3 realm through first-broker-login on EVERY lane run — the path a real new hire takes
+(no seeded twin to auto-link onto, no role). So ``--apply`` removes the v3 realm's
+brokered copy of it (only when that copy is linked to one of OUR sim aliases, i.e. it was
+minted by this lane), then verifies that no v3 user carries its username or e-mail — else
+``idp-auto-link`` would attach it to an existing account. Its roles come only from the
+platform baseline (``tenant.member`` derived from the ``/chains/<tenant>`` group).
 
 USAGE  python3 infra/keycloak/provision-idp-sim.py [--dry-run | --apply]
 """
@@ -61,7 +70,10 @@ SIM_TENANT_IDS = {
     "long_chau": "51a0c0de-0000-4000-8000-00000000c501",
 }
 #: (username, tenant or None). LOCAL dev credential below, same as seed-local-users.py.
-SIM_USERS = (("sim.fptshop", "fptshop"), ("sim.longchau", "long_chau"), ("sim.nounit", None))
+SIM_USERS = (("sim.fptshop", "fptshop"), ("sim.longchau", "long_chau"), ("sim.nounit", None),
+             ("sim.newhire", "fptshop"))
+#: Users that must land as a NEW v3 user on every run (see FRESH USERS above).
+FRESH_USERS = ("sim.newhire",)
 SIM_PASSWORD = "demo"
 AUTO_LINK_FLOW = "first broker login auto-link"
 AUTO_LINK_STEPS = ("idp-create-user-if-unique", "idp-auto-link")
@@ -187,14 +199,18 @@ def ensure_broker_client(kc, public: str, apply: bool) -> str:
     return secret
 
 
+def sim_email(username: str) -> str:
+    return username + "@idp-sim.test"
+
+
 def ensure_sim_users(kc, apply: bool) -> None:
     base = "/admin/realms/%s/users" % SIM_REALM
     for username, tenant in SIM_USERS:
         attrs = {"tenantid": [SIM_TENANT_IDS[tenant]]} if tenant else {}
         user = _one(kc.get(base + "?exact=true&username=" + username), "username", username)
         want = {"username": username, "enabled": True, "emailVerified": True,
-                "email": username + "@idp-sim.test", "firstName": "Sim",
-                "lastName": tenant or "nounit", "attributes": attrs}
+                "email": sim_email(username), "firstName": "Sim",
+                "lastName": username.split(".", 1)[1], "attributes": attrs}
         if user is None:
             log("  %s user %s (tenantid=%s)" % ("add   " if apply else "dry/add", username,
                                                  attrs.get("tenantid", ["-"])[0]))
@@ -322,6 +338,32 @@ def ensure_web_client(kc, apply: bool) -> None:
             kc.req("POST", "%s/%s/protocol-mappers/models" % (base, live["id"]), mapper)
 
 
+def _v3_twins(kc, username: str) -> list:
+    """v3 users that first-broker-login could match for ``username`` (username or e-mail)."""
+    base = "/admin/realms/%s/users?exact=true&" % V3_REALM
+    found = {}
+    for query in ("username=" + username, "email=" + urllib.parse.quote(sim_email(username))):
+        for user in kc.get(base + query) or []:
+            found[user["id"]] = user
+    return list(found.values())
+
+
+def reset_fresh_users(kc, apply: bool) -> None:
+    """Drop the v3 realm's BROKERED copy of each fresh user so the next SSO creates it anew."""
+    for username in FRESH_USERS:
+        for user in _v3_twins(kc, username):
+            links = kc.get("/admin/realms/%s/users/%s/federated-identity" % (V3_REALM, user["id"]))
+            aliases = {link.get("identityProvider") for link in links or []}
+            if user.get("username") != username or not aliases or not aliases <= set(IDP_ALIASES):
+                fail("refusing: v3 user %r (id %s) matches fresh sim user %r but is not this "
+                     "lane's brokered copy (links %s) — first-broker-login would auto-link onto it"
+                     % (user.get("username"), user["id"], username, sorted(aliases)))
+            log("  %s v3 user %s (brokered copy via %s — fresh on next SSO)"
+                % ("reset " if apply else "dry/rst", username, ",".join(sorted(aliases))))
+            if apply:
+                kc.req("DELETE", "/admin/realms/%s/users/%s" % (V3_REALM, user["id"]))
+
+
 def verify(kc) -> None:
     problems = []
     for tenant in SIM_TENANT_IDS:   # 404 ⇒ KC.req fails loud (run seed-local-users.py)
@@ -341,6 +383,9 @@ def verify(kc) -> None:
     users = {u.get("username") for u in kc.get("/admin/realms/%s/users?max=100" % SIM_REALM) or []}
     if not {u for u, _ in SIM_USERS} <= users:
         problems.append("sim users missing in %s" % SIM_REALM)
+    for username in FRESH_USERS:
+        if _v3_twins(kc, username):
+            problems.append("fresh user %s still has a v3 twin in %s" % (username, V3_REALM))
     if problems:
         fail("verify FAILED:\n  - " + "\n  - ".join(problems))
     log("verify OK — %d idp(s), %d sim user(s), flow %r" % (len(IDP_ALIASES), len(SIM_USERS),
@@ -377,6 +422,7 @@ def main() -> None:
             _one(kc.get("/admin/realms") or [], "realm", SIM_REALM) else ""
         if args.apply:
             ensure_sim_users(kc, args.apply)
+        reset_fresh_users(kc, args.apply)
         ensure_auto_link_flow(kc, args.apply)
         ensure_idps(kc, public, secret, args.apply)
         ensure_web_client(kc, args.apply)

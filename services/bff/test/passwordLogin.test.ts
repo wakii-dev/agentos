@@ -13,7 +13,9 @@
  *   • `invalid_client` / `unauthorized_client` / `unsupported_grant_type` ⇒ 503 `login_misconfigured`;
  *   • phiên mật khẩu làm mới bằng cùng client (không qua core `/auth/refresh`);
  *   • chưa gán đơn vị ⇒ 403 `no_tenant`, không phát phiên;
- *   • core báo `login_misconfigured` (đường không-OIDC) ⇒ 503, không phải 502/401.
+ *   • core báo `login_misconfigured` (đường không-OIDC) ⇒ 503, không phải 502/401;
+ *   • logout phiên mật khẩu ⇒ back-channel end-session Keycloak với refresh_token +
+ *     client auth; Keycloak lỗi/treo ⇒ logout vẫn 204 + metric (R-4, D-4).
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -21,7 +23,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { BffOidcConfig } from '../src/config.js';
 import type { CoreRequest } from '../src/coreClient.js';
-import { createMetrics } from '../src/metrics.js';
+import { CSRF_HEADER } from '../src/csrf.js';
+import { createMetrics, type BffMetrics } from '../src/metrics.js';
 import { createOidcService, type OidcService } from '../src/oidc.js';
 import { ensureFreshSession } from '../src/refresh.js';
 import { createServer } from '../src/server.js';
@@ -30,6 +33,7 @@ import { cookieHeader, cookieValues, fakeCore, testConfig, type FakeCore } from 
 
 const ISSUER = 'https://kc.test/realms/ain-dev';
 const TOKEN_ENDPOINT = `${ISSUER}/protocol/openid-connect/token`;
+const END_SESSION_ENDPOINT = `${ISSUER}/protocol/openid-connect/logout`;
 const OIDC: BffOidcConfig = {
   issuer: ISSUER,
   clientId: 'agentos-bff',
@@ -51,8 +55,15 @@ interface TokenCall {
   readonly authorization: string | null;
 }
 
-/** Keycloak giả: discovery + token endpoint do `token` quyết định. */
-function stubKeycloak(token: (params: URLSearchParams) => Response): TokenCall[] {
+/**
+ * Keycloak giả: discovery + token endpoint do `token` quyết định. `endSession`
+ * (tuỳ chọn) trả lời end_session_endpoint; lượt gọi ghi vào `logoutCalls`.
+ */
+function stubKeycloak(
+  token: (params: URLSearchParams) => Response,
+  endSession?: (params: URLSearchParams) => Response | Promise<Response>,
+  logoutCalls: TokenCall[] = [],
+): TokenCall[] {
   const calls: TokenCall[] = [];
   vi.stubGlobal('fetch', async (url: string | URL, init?: RequestInit) => {
     const href = String(url);
@@ -61,9 +72,15 @@ function stubKeycloak(token: (params: URLSearchParams) => Response): TokenCall[]
         issuer: ISSUER,
         authorization_endpoint: `${ISSUER}/protocol/openid-connect/auth`,
         token_endpoint: TOKEN_ENDPOINT,
+        end_session_endpoint: END_SESSION_ENDPOINT,
         jwks_uri: `${ISSUER}/protocol/openid-connect/certs`,
         code_challenge_methods_supported: ['S256'],
       });
+    }
+    if (href === END_SESSION_ENDPOINT && endSession !== undefined) {
+      const params = new URLSearchParams(String(init?.body ?? ''));
+      logoutCalls.push({ params, authorization: new Headers(init?.headers).get('authorization') });
+      return endSession(params);
     }
     if (href === TOKEN_ENDPOINT) {
       const params = new URLSearchParams(String(init?.body ?? ''));
@@ -100,11 +117,12 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function app(core: FakeCore, withOidc = true): FastifyInstance {
+function app(core: FakeCore, withOidc = true, metrics?: BffMetrics): FastifyInstance {
   const config = testConfig();
   const built = createServer(config, {
     sessionStore: createSessionStore(config),
     coreClient: core,
+    ...(metrics === undefined ? {} : { metrics }),
     ...(withOidc ? { oidcService: createOidcService(OIDC) } : {}),
   });
   active = built;
@@ -277,5 +295,64 @@ describe('BFF chưa cấu hình OIDC ⇒ core /auth/login', () => {
     const core = fakeCore(() => json({ detail: 'invalid credentials' }, 401));
     const response = await login(app(core, false));
     expect(response.statusCode).toBe(401);
+  });
+});
+
+describe('POST /auth/logout — phiên mật khẩu kết thúc user session Keycloak (R-4, D-4)', () => {
+  const TOKENS = { access_token: 'AT_PW', refresh_token: 'RT_PW', expires_in: 300, token_type: 'Bearer' };
+
+  async function loginThenLogout(
+    endSession: (params: URLSearchParams) => Response | Promise<Response>,
+  ) {
+    const logoutCalls: TokenCall[] = [];
+    stubKeycloak(() => json(TOKENS), endSession, logoutCalls);
+    const metrics = createMetrics();
+    const server = app(meCore(), true, metrics);
+    const logged = await login(server);
+    expect(logged.statusCode).toBe(200);
+    const cookies = cookieValues(logged.headers['set-cookie']);
+    const response = await server.inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { cookie: cookieHeader(cookies), origin: 'http://localhost', [CSRF_HEADER]: cookies.agentos_csrf ?? '' },
+    });
+    const probe = await server.inject({ method: 'GET', url: '/auth/session', headers: { cookie: cookieHeader(cookies) } });
+    return { response, probe, logoutCalls, metrics };
+  }
+
+  async function idpLogoutCount(metrics: BffMetrics, result: string): Promise<number | undefined> {
+    const metric = await metrics.idpLogoutTotal.get();
+    return metric.values.find((sample) => {
+      const labels = sample.labels as Record<string, unknown>;
+      return labels.result === result && labels.reason === 'logout';
+    })?.value;
+  }
+
+  it('POST end_session_endpoint phía server với refresh_token + client agentos-bff ⇒ 204', async () => {
+    const { response, probe, logoutCalls, metrics } = await loginThenLogout(() => new Response(null, { status: 204 }));
+
+    expect(response.statusCode).toBe(204);
+    // Không có URL cho trình duyệt: không bao giờ đưa người dùng tới trang Keycloak.
+    expect(response.body).toBe('');
+    expect(logoutCalls).toHaveLength(1);
+    expect(logoutCalls[0]?.params.get('refresh_token')).toBe('RT_PW');
+    expect(clientIdOf(logoutCalls[0])).toBe('agentos-bff');
+    expect(logoutCalls[0]?.params.get('client_secret')).toBe('bff-test-secret');
+    expect(probe.json()).toEqual({ authenticated: false });
+    expect(await idpLogoutCount(metrics, 'ended')).toBe(1);
+  });
+
+  it.each([
+    ['Keycloak 400 invalid_grant', 'http_error', () => json({ error: 'invalid_grant' }, 400)],
+    ['Keycloak 500', 'http_error', () => new Response('boom', { status: 500 })],
+    ['mạng lỗi', 'unavailable', () => Promise.reject(new TypeError('fetch failed'))],
+  ])('%s ⇒ logout VẪN 204, phiên local đã xoá, metric idp_logout_total{result=%s}', async (_name, result, reply) => {
+    const { response, probe, logoutCalls, metrics } = await loginThenLogout(reply);
+
+    expect(response.statusCode).toBe(204);
+    expect(logoutCalls).toHaveLength(1);
+    expect(probe.json()).toEqual({ authenticated: false });
+    expect(await idpLogoutCount(metrics, result)).toBe(1);
+    expect(await idpLogoutCount(metrics, 'ended')).toBeUndefined();
   });
 });

@@ -279,7 +279,7 @@ def test_fresh_schema_rejects_a_value_outside_the_vocabulary(pg_db):
     apply_postgres(pg_db)
     with pg_db.cursor() as cur:
         with pytest.raises(psycopg.errors.CheckViolation):
-            cur.execute("INSERT INTO workers (worker_id, status) VALUES (%s, %s)",
+            cur.execute("INSERT INTO workers (worker_id, status, tenant_id) VALUES (%s, %s, 'frt')",
                         ("chk_probe", "not_a_status"))
     pg_db.rollback()
 

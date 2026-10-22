@@ -56,6 +56,8 @@ from __future__ import annotations
 import hashlib
 import logging
 
+from ..tenant_stamp import HO_TENANT, require_tenant
+
 logger = logging.getLogger("agentos.runtime.migrations.workflow_owner_backfill")
 
 #: Display name of the per-tenant placeholder owner. Scoped by tenant because
@@ -125,8 +127,11 @@ def missing_owner_reason(workflow: dict) -> str | None:
 
 # ── Backfill ────────────────────────────────────────────────────────────────
 
+# A workflow with no tenant (``workflows.tenant_id`` is nullable) is owned by the head
+# office (TD-1207): its placeholder owner must never be a blank-tenant worker.
 _UNOWNED_SQL = """
-    SELECT id, COALESCE(tenant_id, '') AS tenant_id, COALESCE(domain, '') AS domain,
+    SELECT id, COALESCE(NULLIF(tenant_id, ''), %s) AS tenant_id,
+           COALESCE(domain, '') AS domain,
            org_unit_id
     FROM workflows
     WHERE status = 'published' AND worker_id IS NULL
@@ -173,6 +178,7 @@ def ensure_unassigned_worker(cur, tenant_id: str) -> str:
     message, or (worse) silently skip the workflow and keep the NULL owner it was
     supposed to remove.
     """
+    tenant_id = require_tenant(tenant_id, what="O-7 placeholder owner")
     worker_id = unassigned_worker_id(tenant_id)
     existing = _scalar(cur, "SELECT worker_id FROM workers WHERE worker_id = %s",
                        (worker_id,))
@@ -239,7 +245,7 @@ def backfill(conn) -> dict[str, int]:
     """
     summary = {"org_unit": 0, "domain": 0, "unassigned": 0, "total": 0}
     with conn.cursor() as cur:
-        cur.execute(_UNOWNED_SQL)
+        cur.execute(_UNOWNED_SQL, (HO_TENANT,))
         rows = [dict(r) for r in cur.fetchall()]
         for row in rows:
             worker_id, how = resolve_owner(

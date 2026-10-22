@@ -1,6 +1,7 @@
 """Head-Office cross-tenant READ policy (T-23, spec R-19 · ADR-0062).
 
-Covers B's four decisions: the ``frt`` hub became ``ho``; cross-tenant access is
+Covers B's decisions: the head office is ONE tenant, canonical ``frt`` (2026-10-22,
+TD-1208 — the T-23 ``ho`` slug is folded into it); cross-tenant access is
 READ-ONLY (``WITH CHECK`` keeps the home tenant); the policy is DATA with an
 in-code default that a DB row may only NARROW; and every boundary crossing is
 audited with the SOURCE tenant. Plus the invariant no row may touch: the wall
@@ -12,13 +13,16 @@ import pytest
 
 from services.runtime.workers import ho_access as ha
 
+#: The head office (B 2026-10-22, TD-1208: ``frt`` and ``ho`` are one; canonical ``frt``).
+HO = ha.HO_TENANT
 
-# ── Tenant identity (frt → ho) ───────────────────────────────────────────────
 
-def test_the_holding_company_tenant_is_ho_not_frt():
-    assert ha.HO_TENANT == "ho"
-    assert "frt" not in ha._CHAIN_WALL
-    assert all(g.tenant == "ho" for g in ha.DEFAULT_POLICY)
+# ── Tenant identity (ho → frt, TD-1208) ──────────────────────────────────────
+
+def test_the_head_office_tenant_is_frt_never_ho():
+    assert ha.HO_TENANT == "frt"
+    assert "ho" not in ha._CHAIN_WALL
+    assert all(g.tenant == "frt" for g in ha.DEFAULT_POLICY)
 
 
 # ── The wall between the two chains ──────────────────────────────────────────
@@ -42,15 +46,15 @@ def test_a_policy_row_cannot_open_the_wall_between_the_chains(pg_store, monkeypa
 
 def test_cross_tenant_write_is_denied():
     with pytest.raises(ha.CrossTenantWriteDenied):
-        ha.assert_read_only("ho", "fptshop")
+        ha.assert_read_only(HO, "fptshop")
 
 
 def test_writing_your_own_tenant_is_allowed():
-    ha.assert_read_only("ho", "ho")  # must not raise
+    ha.assert_read_only(HO, HO)  # must not raise
 
 
 def test_writable_tenant_is_always_the_home_tenant():
-    for tenant in ("ho", "fptshop", "long_chau"):
+    for tenant in (HO, "fptshop", "long_chau"):
         assert ha.writable_tenant(tenant) == tenant
 
 
@@ -59,13 +63,13 @@ def test_writable_tenant_is_always_the_home_tenant():
 def test_live_cross_read_is_off_by_default(pg_store):
     """B: "đọc chéo live chỉ sau khi RLS enforce thật"."""
     assert ha.CROSS_TENANT_READ_ENABLED is False
-    assert ha.allowed_read_tenants(pg_store, "ho") == ("ho",)
+    assert ha.allowed_read_tenants(pg_store, HO) == (HO,)
 
 
 def test_ho_reads_both_chains_once_enabled(pg_store, monkeypatch):
     monkeypatch.setattr(ha, "CROSS_TENANT_READ_ENABLED", True)
-    allowed = ha.allowed_read_tenants(pg_store, "ho")
-    assert allowed[0] == "ho"
+    allowed = ha.allowed_read_tenants(pg_store, HO)
+    assert allowed[0] == HO
     assert set(allowed[1:]) == {"fptshop", "long_chau"}
 
 
@@ -107,16 +111,16 @@ def _insert_policy(store, **row) -> None:
 
 def test_default_policy_applies_when_no_row_exists(pg_store):
     _policy_table(pg_store)
-    grants = ha.resolve_grants(pg_store, "ho")
+    grants = ha.resolve_grants(pg_store, HO)
     assert {g.source_tenant for g in grants} == {"fptshop", "long_chau"}
     assert all(g.mode == "read" for g in grants)
 
 
 def test_a_db_row_narrows_the_scopes(pg_store):
     _policy_table(pg_store)
-    _insert_policy(pg_store, tenant_id="ho", source_tenant="fptshop",
+    _insert_policy(pg_store, tenant_id=HO, source_tenant="fptshop",
                    org_unit_scopes=["finance-tax"])
-    grants = {g.source_tenant: g for g in ha.resolve_grants(pg_store, "ho")}
+    grants = {g.source_tenant: g for g in ha.resolve_grants(pg_store, HO)}
     assert grants["fptshop"].org_unit_scopes == ("finance-tax",)
     assert grants["fptshop"].covers("finance-tax")
     assert not grants["fptshop"].covers("retail-ecommerce")
@@ -126,9 +130,9 @@ def test_a_db_row_can_never_widen_beyond_the_code_default(pg_store):
     """RED if the intersection is dropped: a row naming a scope outside the code
     default must not grant it."""
     _policy_table(pg_store)
-    _insert_policy(pg_store, tenant_id="ho", source_tenant="fptshop",
+    _insert_policy(pg_store, tenant_id=HO, source_tenant="fptshop",
                    org_unit_scopes=["retail-ecommerce", "finance-tax"])
-    grants = {g.source_tenant: g for g in ha.resolve_grants(pg_store, "ho")}
+    grants = {g.source_tenant: g for g in ha.resolve_grants(pg_store, HO)}
     assert grants["fptshop"].org_unit_scopes == ("finance-tax",)
     assert not grants["fptshop"].covers("retail-ecommerce")
 
@@ -154,26 +158,26 @@ def test_a_write_mode_row_cannot_even_be_stored(pg_store):
 
     _policy_table(pg_store)
     with pytest.raises(psycopg.errors.CheckViolation):
-        _insert_policy(pg_store, tenant_id="ho", source_tenant="fptshop",
+        _insert_policy(pg_store, tenant_id=HO, source_tenant="fptshop",
                        org_unit_scopes=["*"], mode="write")
     # And the wall is still closed afterwards: no grant leaked from the attempt.
-    grants = {g.source_tenant for g in ha.resolve_grants(pg_store, "ho")}
+    grants = {g.source_tenant for g in ha.resolve_grants(pg_store, HO)}
     assert grants == {"fptshop", "long_chau"}, "the refused row changed the grants"
-    assert all(g.mode == "read" for g in ha.resolve_grants(pg_store, "ho"))
+    assert all(g.mode == "read" for g in ha.resolve_grants(pg_store, HO))
 
 
 def test_a_disabled_row_falls_back_to_the_default(pg_store):
     _policy_table(pg_store)
-    _insert_policy(pg_store, tenant_id="ho", source_tenant="fptshop",
+    _insert_policy(pg_store, tenant_id=HO, source_tenant="fptshop",
                    org_unit_scopes=["finance-tax"], enabled=False)
-    grants = {g.source_tenant for g in ha.resolve_grants(pg_store, "ho")}
+    grants = {g.source_tenant for g in ha.resolve_grants(pg_store, HO)}
     assert grants == {"fptshop", "long_chau"}
 
 
 def test_a_db_fault_degrades_to_the_code_default(pg_store):
     """No policy table at all (the pre-integration state) → the in-code default,
     never an exception and never a wider scope."""
-    grants = ha.resolve_grants(pg_store, "ho")
+    grants = ha.resolve_grants(pg_store, HO)
     assert {g.source_tenant for g in grants} == {"fptshop", "long_chau"}
 
 
@@ -189,7 +193,7 @@ def _audit_rows(store, event_type: str) -> list[dict]:
 
 def test_a_cross_tenant_read_is_audited_with_the_source_tenant(pg_store):
     ha.audit_cross_tenant_read(
-        pg_store, tenant="ho", source_tenants=["ho", "fptshop"],
+        pg_store, tenant=HO, source_tenants=[HO, "fptshop"],
         actor="bod.user", resource="worker:list", org_unit="finance-tax")
     rows = _audit_rows(pg_store, "cross_tenant.read")
     assert len(rows) == 1, rows
@@ -198,7 +202,7 @@ def test_a_cross_tenant_read_is_audited_with_the_source_tenant(pg_store):
     assert payload["mode"] == "read"
     assert payload["org_unit"] == "finance-tax"
     assert rows[0]["actor"] == "bod.user"
-    assert rows[0]["tenant_id"] == "ho"
+    assert rows[0]["tenant_id"] == HO
 
 
 def test_a_same_tenant_read_writes_no_audit_noise(pg_store):
@@ -216,5 +220,5 @@ def test_an_audit_fault_never_fails_the_read(pg_store):
     # Must not raise: the caller already passed policy; losing the audit row is
     # logged + metered, not a denial of a lawful read.
     ha.audit_cross_tenant_read(
-        _Broken(), tenant="ho", source_tenants=["fptshop"], actor="x",
+        _Broken(), tenant=HO, source_tenants=["fptshop"], actor="x",
         resource="worker:list")

@@ -235,6 +235,26 @@ class KbProblem(BaseModel):
     errors: list[dict[str, Any]] | None = None
 
 
+class PermissionDeniedProblem(KbProblem):
+    """
+    The RBAC permission-gate 403 (spec v3-identity-access-layer R-5 / T-5b):
+    the canonical problem with `code: PERMISSION_DENIED` plus ONE extension
+    member, `permission` — the `PERMISSIONS` key the caller lacks. Built by
+    `services/api/errors.py::permission_denied` for `auth.require_permission`
+    and the SSE gates. `detail` stays a human string. The allowed-role list
+    is deliberately NOT exposed (it is the RBAC matrix's internal mapping).
+    A domain `PERMISSION_DENIED` (worker not assigned, not the owner…) has no
+    `permission` member — that absence is how a client tells them apart.
+
+    """
+
+    code: Annotated[Literal['PERMISSION_DENIED'], Field(pattern='^[A-Z][A-Z0-9_]+$')]
+    permission: Annotated[str, Field(min_length=1)]
+    """
+    The permission key that was missing (e.g. `kb.admin`).
+    """
+
+
 class FieldError(BaseModel):
     model_config = ConfigDict(
         extra='allow',
@@ -6178,7 +6198,7 @@ class Error(BaseModel):
 class KbErrorEnvelope(RootModel[Error | KbError]):
     root: Error | KbError
     """
-    Either the platform `Error` (RBAC 403, FastAPI 422 field list) or a KB code object.
+    Either the platform `Error` (FastAPI 422 field list, legacy string refusals) or a KB code object.
     """
 
 

@@ -191,6 +191,9 @@
 </ul>
 <blockquote class="note">Phiên đăng nhập hết hạn theo TTL token của Keycloak (mặc định ~8 giờ). Khi token hết hạn, các thao tác trả về 401 và bạn được đưa về trang đăng nhập — chỉ cần đăng nhập lại.</blockquote>
 
+<h3 id="s2-no-permission">“No permission” frame</h3>
+<p>If you belong to a unit but your account lacks the permission for a screen (for example you open <code>/kb-admin</code> or <code>/admin/rbac</code> from a link), the Portal does not open the screen. It shows a <b>“Chưa có quyền”</b> frame with the message <b>“Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị”</b> (“This account cannot use this function yet — contact an administrator”), the permission key it needs (e.g. <code>kb.admin</code>) and a button back to <b>Giới thiệu chung</b>. Send that key to an administrator, who grants it on <b>Quyền theo vai trò</b> (<code>/admin/rbac</code>). When an action on an open screen is refused for a missing permission — uploading a document to the knowledge base, deciding an approval, completing a pending task, editing the content-safety policy, editing a recorded procedure — the Portal shows the same message (other screens still use their own error text). Every account with a unit has the baseline permissions: policy Q&amp;A (<code>kb.read</code>) and the intent assistant (<code>intent.route</code>, <code>intent.confirm</code>). This differs from “not assigned to a unit” above, where you cannot enter the Portal at all.</p>
+
 <h3 id="s2-roles">Vai trò của bạn quyết định bạn thấy gì</h3>
 <p>Thanh điều hướng bên trái có 3 nhóm. Nhóm <strong>Quản trị (Admin)</strong> <span class="pill admin">platform.admin</span> chỉ hiện nếu token của bạn có vai trò <code>platform.admin</code>. Nếu bạn <em>không thấy menu Admin</em>, đó là vì bạn chưa có vai trò này (xem §11 — Troubleshooting).</p>
 <table>
