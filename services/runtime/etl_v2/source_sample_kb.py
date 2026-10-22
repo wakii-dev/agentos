@@ -5,7 +5,7 @@ Merged into ``source_sample.SAMPLE``. One row per behaviour, as in that module:
 * ``kb_category`` id 1 / ``kb_approval_stage`` id 1 — v2 copies of rows v3's own
   migrations SEED with the same id and natural key ⇒ ``ownership`` must ADOPT them.
 * tenant ``frt`` everywhere ⇒ the ADR-0062 merge to ``ho`` applies to the new
-  entities too; the document key ``kb/frt/…`` becomes ``kb/ho/…`` (R-27).
+  entities too; the document key in the legacy spelling ``kb/ho/…`` becomes ``kb/frt/…`` (R-27, TD-1202).
 * chat: ``conv-in`` changed inside the window (with one message OLDER than the window,
   which must still cross over — threads are never split); ``conv-old`` did not, and
   stays in v2 with its message (OQ-7).

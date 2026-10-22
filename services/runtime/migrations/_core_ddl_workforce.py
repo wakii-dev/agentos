@@ -81,9 +81,10 @@ ORG: list[str] = [
 
 # ── Digital workers (v2 ``agents``) ──────────────────────────────────────────
 # ``tenant_id``/``owner_sub``-style columns that the carried writers do not supply
-# are NOT NULL DEFAULT '' — the established repo pattern (``sessions.tenant_id``,
-# ``audit_events.tenant_id``): the column exists and is non-null as the SDD
-# requires, '' means "untagged" and is filtered out by every tenant-scoped read.
+# are created NOT NULL DEFAULT '' (the carried pattern). For ``workers`` /
+# ``worker_capabilities`` (and ``org_units``, run/workflow children, ``audit_events``)
+# that default is DROPPED and ``CHECK (tenant_id <> '')`` added by migration
+# ``tenant_id_not_blank`` (TD-1207): '' is never a tenant; writers stamp one.
 #
 # ``visibility`` defaults to 'personal', NOT the 'shared' written in SDD ch.2.3:
 # 'shared' is not a member of that column's own CHECK set, so every INSERT that

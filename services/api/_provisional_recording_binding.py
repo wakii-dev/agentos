@@ -208,10 +208,11 @@ def reconcile_provisional_recordings(store, proposal: dict, *, team_session_id: 
             store._exec(
                 # No skill-type column in v3 (OQ-22 / ADR-0058 §6) — the v2 'fetch'
                 # value is derived from the worker's capability links on read.
-                c, "INSERT INTO workers (worker_id, display_name, config_json, status) "
-                   "VALUES (%s,%s,%s,'active') ON CONFLICT (worker_id) DO NOTHING",
+                c, "INSERT INTO workers (worker_id, display_name, config_json, status, tenant_id) "
+                   "VALUES (%s,%s,%s,'active',%s) ON CONFLICT (worker_id) DO NOTHING",
                 (aid, card.get("name") or aid,
-                 store._json({"recording_id": rec["id"], "access_method": "browser_recording"})),
+                 store._json({"recording_id": rec["id"], "access_method": "browser_recording"}),
+                 tenant_id),  # TD-1207: the recordings' (single, checked above) tenant
             )
             # v3: the recording's FK parent is ``skills(id)``, not the roster row —
             # reconciliation attaches the provisional recording to this skill id, so the

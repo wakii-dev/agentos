@@ -3,7 +3,7 @@
 Used by this package's tests and by the runbook's rehearsal step. Every row exists to
 cover a specific path, listed here so a reader can tell data from decoration:
 
-* ``tenants`` — ``frt`` **and** ``ho`` both present, so the ADR-0062 merge genuinely
+* ``tenants`` — ``frt`` **and** a legacy ``ho`` both present, so the merge (``ho`` → ``frt``, TD-1202) genuinely
   folds two source rows onto one destination key (2 → 1) and the reconciliation's
   fold arithmetic is exercised rather than assumed.
 * ``user_domain_assignments`` — the same grant under ``frt`` and ``ho``: a fold on a
@@ -15,8 +15,8 @@ cover a specific path, listed here so a reader can tell data from decoration:
   archetypes are in the v3 ``skill_types`` seed, because ``skills.skill_type`` is a
   real FK.
 * ``workflows`` — one ``active`` (must translate to ``published``) and one ``draft``;
-  one with a NULL ``description``; ``tenant_id='frt'`` so the merge applies to a
-  non-key column too.
+  one with a NULL ``description``; ``wf-2`` (``fptshop``) uses ``wk-2`` so the
+  worker/skill home-tenant rule (TD-1202) has a used and an unused row.
 * ``workflow_versions`` — no tenant column in v2: both rows must inherit their
   parent workflow's (merged) tenant through the plan's ``select_exprs``.
 * ``runs`` / ``run_steps`` — one shift inside the 90-day window and one **200 days**
@@ -73,21 +73,34 @@ SAMPLE: dict[str, list[dict[str, object]]] = {
     "user_domain_assignments": [
         {"username": "finance.lead", "tenant_id": "frt", "domain_id": "tax",
          "archetype": "lead", "created_by": "platform.admin", "created_at": _NOW},
-        # Same grant already under 'ho' → folds with the row above.
+        # Same grant under the legacy 'ho' spelling → folds into 'frt' with the row above.
         {"username": "finance.lead", "tenant_id": "ho", "domain_id": "tax",
          "archetype": "lead", "created_by": "platform.admin", "created_at": _NOW},
         {"username": "treasury.staff", "tenant_id": "fptshop", "domain_id": "treasury",
          "archetype": "operator", "created_by": "platform.admin", "created_at": _NOW},
     ],
     "workflows": [
+        # Both workflows pass the ONE v2 converter (workforce_seed.v2_import: routed by
+        # v2_mapping.json to an fptshop finance worker, v3 activities, valid skill spec) —
+        # only converted workflows cross (TD-1206). wf-1 uses wk-1, wf-2 uses wk-2, so
+        # both recordings follow them.
         {"id": "wf-1", "name": "Đối soát ví điện tử", "description": "Hằng ngày",
-         "version": "1.2.0", "domain": "treasury", "owner_role": "treasury.lead",
-         "definition_json": {"steps": [{"id": "s1"}]}, "status": "active",
-         "created_by": "finance.lead", "tenant_id": "frt",
+         "version": "1.2.0", "domain": "finance", "owner_role": "treasury.lead",
+         "definition_json": {"steps": [{"id": "s1", "agent_id": "wk-1"}]}, "status": "active",
+         "created_by": "finance.lead", "tenant_id": "fptshop",
          "published_at": _NOW, "created_at": _NOW, "updated_at": _NOW},
         {"id": "wf-2", "name": "Tờ khai thuế", "description": None,
-         "version": "0.1.0", "domain": "tax", "owner_role": "tax.lead",
-         "definition_json": {}, "status": "draft", "created_by": "tax.lead",
+         "version": "0.1.0", "domain": "finance", "owner_role": "tax.lead",
+         # uses wk-2 (tenant_home) and carries a v2 agent_spec the converter turns into a
+         # v3 skill_spec (TD-1206)
+         "definition_json": {"steps": [
+             {"id": "s0", "agent_id": "wk-2"},
+             {"id": "s1", "config": {"agent_spec": {
+                 "agent_id": "lay_to_khai", "mission": "Lấy tờ khai thuế", "inputs": [],
+                 "outputs": [{"name": "data", "type": "table"}], "version": 1,
+                 "archetype": "fetch", "operations": [{"id": "op_f", "kind": "fetch", "params": {
+                     "source": "recording", "recording_id": "rec-2"}}]}}}]},
+         "status": "draft", "created_by": "tax.lead",
          "tenant_id": "fptshop", "created_at": None, "updated_at": None},
     ],
     "workflow_versions": [
@@ -117,7 +130,7 @@ SAMPLE: dict[str, list[dict[str, object]]] = {
         {"id": 11, "collection_id": 1, "source_uri": "s3://kb/hr.pdf",
          "content": "Nội dung tài liệu", "hash": "h1", "version": 1,
          "title": "Quy định nghỉ phép", "status": "ready", "doc_code": "HR-01",
-         "object_key": "kb/frt/hr.pdf", "mime_type": "application/pdf",
+         "object_key": "kb/ho/hr.pdf", "mime_type": "application/pdf",
          "category_id": 11, "allow_download": False, "quality_flags": [],
          "doc_date": _dt.date(2026, 1, 15), "doc_date_kind": "effective",
          # kb_document_doc_date_span_chk (identical in v2 and v3): a doc_date
@@ -184,7 +197,7 @@ SAMPLE.update(KB_SAMPLE)  # kb-v2-port: v2-only KB data (source_sample_kb)
 #: Written out rather than computed so a change in behaviour has to be acknowledged
 #: here (and reviewed) instead of silently re-deriving its own expectation.
 EXPECTED_DESTINATION_ROWS: dict[str, int] = {
-    "tenants": 2,                   # frt + ho folded
+    "tenants": 2,                   # legacy ho folded into frt
     "domains": 2,
     "org_units": 2,
     "workers": 2,

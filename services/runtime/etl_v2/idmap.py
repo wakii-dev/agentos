@@ -258,7 +258,7 @@ class IdMaps:
             for row, src in fresh:
                 row[pk] = self._provisional(spec, row.get(pk))
             return
-        # Two rows of one batch with the same natural key (the frt→ho tenant merge)
+        # Two rows of one batch with the same natural key (the ho→frt tenant merge)
         # are ONE v3 row: the second reuses the first's new id.
         leaders: list[tuple[dict, str]] = []
         followers: list[tuple[dict, str, int]] = []

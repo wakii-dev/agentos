@@ -20,7 +20,7 @@ def _seed_worker(store, worker_id, skill_type="action"):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING",
             (worker_id,),
         )
 
@@ -96,8 +96,8 @@ def test_risky_missing_approval(pg_store):
         # Pre-condition 1: pre-action audit row.
         store._exec(
             c,
-            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
-            "VALUES (?, 'worker.pre_action', '{}', ?)",
+            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at, tenant_id) "
+            "VALUES (?, 'worker.pre_action', '{}', ?, 'frt')",
             (ctx.run_id, store._now()),
         )
         # Pre-condition 2: policy_decision (a non-deny effect is acceptable, deny is
@@ -155,7 +155,7 @@ def test_correlation_finish_reconciles(tmp_path):
             # SQLite leaves it unenforced). Seed the referenced worker first.
             _store._exec(
                 c,
-                "INSERT INTO workers (worker_id) VALUES ('test') "
+                "INSERT INTO workers (worker_id, tenant_id) VALUES ('test', 'frt') "
                 "ON CONFLICT (worker_id) DO NOTHING",
                 (),
             )

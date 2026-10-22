@@ -116,6 +116,7 @@ from .worker_service_grants import apply_postgres as _apply_worker_service_grant
 from .unattributed_worker import apply_postgres as _apply_unattributed_worker_postgres
 from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
+from .tenant_id_not_blank import apply_postgres as _apply_tenant_id_not_blank_postgres
 from ._steps_platform import _apply_device_layer_postgres
 from .rbac_implicit_converge import apply_postgres as _apply_rbac_implicit_converge_postgres
 # kb-v2-port T-2 (R-19, R-26): the v2 KB schema waves, in v2 order (see _apply_all).
@@ -419,6 +420,9 @@ def _apply_all(conn) -> None:
     # v3-teach-byot O-7: every published workflow has an owning digital worker
     # (registered, not one-shot: seeds can land ownerless rows; idempotent no-op).
     _apply_workflow_owner_backfill_postgres(conn)
+    # TD-1207/TD-1208: no workforce/lifecycle row is tenant '' or 'ho' — backfill from
+    # the parent row (else head office), DROP DEFAULT + CHECK. AFTER every seed above.
+    _apply_tenant_id_not_blank_postgres(conn)
     # ── kb-v2-port T-2 (R-26): the v2 KB schema waves, in v2 order ───────────
     # Each module's docstring carries its object inventory; only ORDERING lives here.
     # All gate lock-free (``schema_complete``) and self-skip without the KB layer

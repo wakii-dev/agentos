@@ -284,7 +284,7 @@ class TestRuntimeMemoryWiring:
             with store._conn() as c:
                 store._exec(c, "INSERT INTO workflows (id, name) VALUES (%s,%s) "
                             "ON CONFLICT (id) DO NOTHING", ("wf_mem", "mem"))
-                store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING", ("finance_worker_1",))
+                store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", ("finance_worker_1",))
                 store._exec(c, "INSERT INTO runs (run_id, workflow_id, workflow_version, "
                             "status, started_at, inputs_json, workspace, initiator, tenant_id) "
                             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (run_id) DO NOTHING",

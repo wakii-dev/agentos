@@ -33,6 +33,7 @@ import pathlib
 import sys
 from typing import Any
 
+from services.runtime.tenant_stamp import HO_TENANT, inherited_tenant_params, inherited_tenant_sql
 from services.runtime.workers.db import connect
 
 # Directory containing the per-dialect SQL files.
@@ -84,11 +85,16 @@ def apply_down(conn: Any) -> str:
 # No ``archetype`` column: a worker's skill types come from
 # ``job_roles.default_skill_types`` (OQ-22 / ADR-0058 §6), so the registry's skill
 # type is deliberately NOT written here.
+#
+# ``tenant_id``: the bootstrap roster is platform-owned → the head office
+# (``tenant_stamp``, TD-1207 — never ''). Written on INSERT only: the conflict branch
+# does NOT touch it, so a persona ``org_seed.assign_bootstrap_personas`` (or an admin)
+# re-homed to a chain keeps that home on every boot.
 _WORKER_UPSERT_PG = """
 INSERT INTO workers
-    (worker_id, display_name, owner_role, version, status, risk_level)
+    (worker_id, display_name, owner_role, version, status, risk_level, tenant_id)
 VALUES
-    (%s, %s, %s, %s, %s, %s)
+    (%s, %s, %s, %s, %s, %s, %s)
 ON CONFLICT (worker_id) DO UPDATE SET
     display_name = EXCLUDED.display_name,
     owner_role   = EXCLUDED.owner_role,
@@ -103,9 +109,10 @@ VALUES (%s, %s)
 ON CONFLICT (name) DO UPDATE SET description = EXCLUDED.description
 """
 
-_LINK_UPSERT_PG = """
-INSERT INTO worker_capabilities (worker_id, capability, priority)
-VALUES (%s, %s, %s)
+# The capability link inherits its worker's tenant (TD-1207).
+_LINK_UPSERT_PG = f"""
+INSERT INTO worker_capabilities (worker_id, capability, priority, tenant_id)
+VALUES (%s, %s, %s, {inherited_tenant_sql("workers", "worker_id")})
 ON CONFLICT (worker_id, capability) DO UPDATE SET priority = EXCLUDED.priority
 """
 
@@ -123,11 +130,13 @@ def seed_bootstrap_workers(conn: Any) -> int:
         for spec in specs:
             cur.execute(_WORKER_UPSERT_PG, (
                 spec.worker_id, spec.display_name, spec.owner_role,
-                spec.version, spec.status, spec.risk_level,
+                spec.version, spec.status, spec.risk_level, HO_TENANT,
             ))
             for i, cap in enumerate(spec.capabilities):
                 cur.execute(_CAP_UPSERT_PG, (cap.name, cap.description))
-                cur.execute(_LINK_UPSERT_PG, (spec.worker_id, cap.name, i))
+                cur.execute(_LINK_UPSERT_PG, (
+                    spec.worker_id, cap.name, i,
+                    *inherited_tenant_params(None, spec.worker_id)))
     conn.commit()
     return len(specs)
 

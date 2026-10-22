@@ -10,6 +10,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Iterator
 
+from ..tenant_stamp import inherited_tenant_params, inherited_tenant_sql
+
 
 @dataclass(frozen=True)
 class ActivityUnitOfWork:
@@ -54,11 +56,12 @@ def activity_audit(ctx: dict, store: Any, *, connection: Any | None = None, **ev
         audit_connection,
         "INSERT INTO audit_events "
         "(run_id, actor, event_type, payload_json, created_at, tenant_id) "
-        "VALUES (%s,%s,%s,%s,%s,%s)",
+        # Same tenant rule as ``Store.audit`` (TD-1207): explicit → run's → head office.
+        f"VALUES (%s,%s,%s,%s,%s,{inherited_tenant_sql('runs', 'run_id')})",
         (
             event.get("run_id"), event.get("actor"), event["event_type"],
             store._json(event.get("payload") or {}), store._now(),
-            event.get("tenant_id") or "",
+            *inherited_tenant_params(event.get("tenant_id"), event.get("run_id")),
         ),
     )
 

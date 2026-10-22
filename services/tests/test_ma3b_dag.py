@@ -62,7 +62,7 @@ def _seed_and_run(executor, store, wf, inputs, **kw):
     run_id = store.create_run(workflow_id=wf.id, workflow_version=wf.version,
                               inputs=inputs, workspace=str(workspace), initiator=initiator)
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id) VALUES (%s) ON CONFLICT (worker_id) DO NOTHING",
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING",
                     ("workflow_runtime_default",))
         for step in wf.steps:
             store._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, "

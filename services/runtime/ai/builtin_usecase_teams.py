@@ -21,6 +21,8 @@ from __future__ import annotations
 import logging
 from uuid import uuid4
 
+from ..tenant_stamp import inherited_tenant_params, inherited_tenant_sql
+
 from .builtin_usecase1_team import (
     ANOMALY_RATIO,
     USD_TO_VND,
@@ -198,21 +200,25 @@ def _upsert_team(conn, store, team: dict, definition: dict, ts) -> None:
 
     # Fresh version + schedule rows each seed (deduped by clearing prior seed rows).
     store._exec(conn, "DELETE FROM workflow_versions WHERE workflow_id = ?", (wid,))
+    # TD-1207: version + schedule inherit the workflow's tenant (never '').
+    inherit = inherited_tenant_sql("workflows", "id")
     store._exec(
         conn,
         "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, "
-        "published_by, published_at) VALUES (?, ?, ?, ?, ?, ?)",
-        (f"wfv_{uuid4().hex[:12]}", wid, "1.0.0", store._json(definition), "seed", ts),
+        f"published_by, published_at, tenant_id) VALUES (?, ?, ?, ?, ?, ?, {inherit})",
+        (f"wfv_{uuid4().hex[:12]}", wid, "1.0.0", store._json(definition), "seed", ts,
+         *inherited_tenant_params(None, wid)),
     )
     store._exec(conn, "DELETE FROM workflow_schedules WHERE workflow_id = ?", (wid,))
     store._exec(
         conn,
         "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, "
-        "enabled, schedule_mode, default_inputs, created_by, created_at) "
-        "VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, ?)",
+        "enabled, schedule_mode, default_inputs, created_by, created_at, tenant_id) "
+        f"VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, ?, {inherit})",
         (f"wfs_{uuid4().hex[:12]}", wid, "", "Asia/Ho_Chi_Minh",
          False,  # enabled — a real bool; manual mode never fires a schedule.
-         store._json({"department_scope": [], "notify_on": []}), "seed", ts),
+         store._json({"department_scope": [], "notify_on": []}), "seed", ts,
+         *inherited_tenant_params(None, wid)),
     )
 
 

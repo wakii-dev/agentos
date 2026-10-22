@@ -28,7 +28,7 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from services.runtime.etl_v2 import job
+from services.runtime.etl_v2 import job, workflow_scope
 from services.runtime.etl_v2.plan import PLAN, spec_by_entity
 from services.runtime.etl_v2.reconcile import reconcile_entity
 from services.runtime.etl_v2.source_sample import EXPECTED_DESTINATION_ROWS, SAMPLE
@@ -209,23 +209,29 @@ def test_translations_land_as_v3_vocabulary(etl_env, pg_store):
         assert conn.execute(
             "SELECT status FROM workflows WHERE id = 'wf-1'"
         ).fetchone()[0] == "published"
-        # tenant merge (ADR-0062) on a non-key column …
+        # TD-1202 (B 2026-10-22): frt and ho are one head office, canonical 'frt'.
+        # A non-key tenant column is carried as is …
         assert conn.execute(
             "SELECT tenant_id FROM workflows WHERE id = 'wf-1'"
-        ).fetchone()[0] == "ho"
-        # … and on the key itself: the v2 'frt' and 'ho' rows fold into one 'ho'.
+        ).fetchone()[0] == "fptshop"
+        # … the legacy 'ho' row folds into 'frt' on the key itself, and v3 never
+        # gets a 'ho' tenant (no tenant row, so no /chains/ho either).
         assert conn.execute(
             "SELECT count(*) FROM tenants WHERE slug = 'ho'"
-        ).fetchone()[0] == 1
-        # The ETL never deletes: v3's OWN seed row for 'frt' is still there, and
-        # removing it is T-23's seed merge, not the migration's business.
+        ).fetchone()[0] == 0
         assert conn.execute(
-            "SELECT count(*) FROM etl_id_map WHERE entity = 'tenants' AND dst_id = 'ho'"
+            "SELECT count(*) FROM etl_id_map WHERE entity = 'tenants' AND dst_id = 'frt'"
         ).fetchone()[0] == 2, "both source rows should map to the folded key"
-        # the version inherits its parent workflow's merged tenant (select_exprs)
+        # the version inherits its parent workflow's tenant (select_exprs)
         assert conn.execute(
             "SELECT DISTINCT tenant_id FROM workflow_versions WHERE workflow_id = 'wf-1'"
-        ).fetchall() == [("ho",)]
+        ).fetchall() == [("fptshop",)]
+        # nothing the ETL wrote lands in a tenant called 'ho'
+        for table in ("org_units", "workers", "skills", "workflows", "workflow_versions",
+                      "user_domain_assignments", "skill_recordings"):
+            assert conn.execute(
+                f"SELECT count(*) FROM {table} WHERE tenant_id = 'ho'"
+            ).fetchone()[0] == 0, table
         # one v2 row → two v3 rows: a roster identity AND a skill node.
         # Scoped through the id map: v3 seeds workers of its own, and the ETL is only
         # answerable for the ones it migrated.
@@ -274,7 +280,7 @@ def test_derived_id_and_provenance_are_recorded(etl_env, pg_store):
     with _dest(pg_store) as conn:
         assert conn.execute(
             "SELECT id, tenant_id, kind FROM org_units WHERE slug = 'tax-team'"
-        ).fetchone() == (expected, "ho", "unit")
+        ).fetchone() == (expected, "frt", "unit")
         assert conn.execute(
             "SELECT dst_id FROM etl_id_map WHERE entity = 'org_units' AND src_id = 'tax-team'"
         ).fetchone()[0] == expected
@@ -338,7 +344,8 @@ def test_tampered_destination_row_is_detected(etl_env, pg_store, source_dsn):
         conn.commit()
     spec = spec_by_entity("workflows")
     now = _dt.datetime.now(_dt.timezone.utc)
-    with psycopg.connect(source_dsn) as src, _dest(pg_store) as dst:
+    with psycopg.connect(source_dsn) as src, _dest(pg_store) as dst, \
+            workflow_scope.bound(src, dst):
         verdict = reconcile_entity(
             src, dst, spec, cutoff=now - _dt.timedelta(days=90), now=now
         )
@@ -387,7 +394,8 @@ def test_missing_enum_translation_stops_the_pass_before_writing(etl_env, source_
 
     unmapped = dataclasses.replace(spec_by_entity("workflows"), value_maps={})
     now = _dt.datetime.now(_dt.timezone.utc)
-    with psycopg.connect(source_dsn) as src, _dest(pg_store) as dst:
+    with psycopg.connect(source_dsn) as src, _dest(pg_store) as dst, \
+            workflow_scope.bound(src, dst):
         with pytest.raises(TranslateError) as excinfo:
             migrate_entity(
                 src, dst, unmapped, cutoff=now - _dt.timedelta(days=90), now=now
@@ -420,7 +428,7 @@ def test_missing_parent_row_fails_with_an_actionable_message(etl_env, pg_store):
         with pytest.raises(MissingParentError) as excinfo:
             check_references(
                 spec, dst, references,
-                [{"id": "wk-9", "tenant_id": "ho", "skill_type": "no_such_type"}],
+                [{"id": "wk-9", "tenant_id": "frt", "skill_type": "no_such_type"}],
             )
     message = str(excinfo.value)
     assert "skill_types" in message
@@ -544,3 +552,4 @@ def test_unconfigured_source_store_skips_loudly(etl_env, pg_store):
     with psycopg.connect(etl_env["source"]) as src:
         keys = [p[1] for p in objects_mod.key_pairs(src, _dest(pg_store), refs[0])]
     assert keys == ["recordings/rec-1.json", "recordings/rec-2.json"]
+

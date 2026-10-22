@@ -27,12 +27,13 @@ from dataclasses import dataclass, field
 
 from psycopg.types.json import Jsonb
 
-from services.runtime.etl_v2 import schema as sch
+from services.runtime.etl_v2 import schema as sch, workflow_scope
 from services.runtime.etl_v2.idmap import IdMapError, IdMaps, ResolveStats, resolve_rows
 from services.runtime.etl_v2.ref_resolve import drop_dangling
 from services.runtime.etl_v2.vectors import upsert_assignments
 from services.runtime.etl_v2.metrics import ETL_ERRORS, ETL_ROWS, ETL_SECONDS
 from services.runtime.etl_v2.ownership import IdCollisionError, guard_batch
+from services.runtime.etl_v2.unique_guard import guard_unique_indexes
 from services.runtime.etl_v2.translate import (
     EXPR_ALIAS,
     MissingParentError,
@@ -400,7 +401,7 @@ def migrate_entity(
     )
     order_by = sch.primary_key_columns(src_conn, spec.src_table)
     sql = source_select_sql(spec, present, order_by, watermark=watermark)
-    params = {"cutoff": cutoff, "watermark": watermark}
+    params = {"cutoff": cutoff, "watermark": watermark, **workflow_scope.params_for(spec)}
     columns = spec.dst_columns
     upsert = _upsert_sql(spec, columns)
     seen_self: set = set()
@@ -452,6 +453,8 @@ def migrate_entity(
                 translated = _dedupe_by_key(spec, translated, result)
                 try:
                     guard_batch(spec, dst_conn, dst_cols, translated)
+                    guard_unique_indexes(spec, dst_conn, columns,  # TD-1209: every v3 index
+                                         [_bind(r, columns, dst_cols) for r in translated])
                 except IdCollisionError as exc:
                     id_maps.collision(exc)  # re-raised unless a collecting dry run
                 if dry_run:

@@ -20,7 +20,7 @@ The rule, per batch, applied by :func:`resolve_batch` (write and dry; never ``ch
   by its own key (cycles close because each row lands on the row holding its key);
   one with no holder gets a new id; a v3 row left with no owner becomes an ORPHAN
   (``IdMaps.orphan``: reported missing, retired by ``--retire-missing``);
-* owners that took H earlier in THIS pass are fold partners (frt→ho tenant merge), not
+* owners that took H earlier in THIS pass are fold partners (ho→frt tenant merge), not
   duplicates; a mapped row whose key is held by an UNOWNED v3 row is left to
   ``ownership.guard_batch`` (still fails loud).
 

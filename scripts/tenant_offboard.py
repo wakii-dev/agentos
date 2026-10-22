@@ -113,10 +113,10 @@ def erase_tenant_data(tenant_id: str, db_url: str, dry_run: bool = False) -> lis
             if not dry_run:
                 now = datetime.now(timezone.utc).isoformat()
                 cur.execute(
-                    "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at) "
-                    "VALUES (%s, %s, %s, %s, %s)",
+                    "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at, "
+                    "tenant_id) VALUES (%s, %s, %s, %s, %s, %s)",
                     (None, "system", "tenant.offboarded",
-                     json.dumps({"tenant_id": tenant_id}), now),
+                     json.dumps({"tenant_id": tenant_id}), now, tenant_id),
                 )
 
         if not dry_run:

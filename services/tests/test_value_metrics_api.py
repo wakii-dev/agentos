@@ -36,8 +36,8 @@ def _seed_run(store, *, run_id, tenant, started, finished, workflow="wf.a"):
 def _seed_step(store, *, run_id, step_id, step_type, status):
     with store._conn() as c:
         store._exec(c,
-            "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at) "
-            "VALUES (?,?,?,?,?)", (run_id, step_id, step_type, status, _iso(_BASE)))
+            "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at, tenant_id) "
+            "VALUES (?,?,?,?,?, 'frt')", (run_id, step_id, step_type, status, _iso(_BASE)))
 
 
 @pytest.fixture

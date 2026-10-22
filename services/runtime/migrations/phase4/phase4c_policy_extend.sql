@@ -87,8 +87,10 @@ CREATE INDEX IF NOT EXISTS idx_policy_decisions_decided_at
 --    keeps it out of the active workforce roster and the skill-work views. Guarded
 --    against BOTH worker_id and the case-insensitive display_name UNIQUE index, so it
 --    never aborts the deploy. No ``archetype`` column exists on ``workers``
---    (OQ-22 / ADR-0058 §6) — the sentinel carries no skill type.
-INSERT INTO workers (worker_id, display_name, status, owner_role)
-SELECT '__governance__', 'An Quản Trị', 'archived', ''
+--    (OQ-22 / ADR-0058 §6) — the sentinel carries no skill type. Tenant = the head
+--    office 'frt' (TD-1207: platform rows are never tenant ''; the literal mirrors
+--    workers/ho_access.HO_TENANT, pinned by test_tenant_id_not_blank_writers).
+INSERT INTO workers (worker_id, display_name, status, owner_role, tenant_id)
+SELECT '__governance__', 'An Quản Trị', 'archived', '', 'frt'
 WHERE NOT EXISTS (SELECT 1 FROM workers WHERE worker_id = '__governance__')
   AND NOT EXISTS (SELECT 1 FROM workers WHERE lower(display_name) = lower('An Quản Trị'));
