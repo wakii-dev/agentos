@@ -26,6 +26,7 @@ export const PENDING_REASON_COPY: Record<string, string> = {
   rule_no_effect: "Chạy thử trên file mẫu, quy tắc không làm thay đổi dòng nào.",
   column_missing: "Bước này dùng một cột không có trong file mẫu.",
   business_check_failed: "Bước này chưa khớp với cách bạn mô tả (khoá đối soát, dung sai hoặc cách ghép bảng).",
+  nothing_extracted: "Chưa nhận ra bước xử lý nào trong mô tả — hãy kể lần lượt từng bước để dựng quy trình.",
 };
 
 /** Lý do lạ (server mới hơn Portal) ⇒ vẫn nói bước đang chờ, không giấu, không hiện chuỗi máy. */

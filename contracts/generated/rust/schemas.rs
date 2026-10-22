@@ -5702,7 +5702,7 @@ impl<'de> ::serde::Deserialize<'de> for ProcessIrParamId {
             })
     }
 }
-#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions."]
+#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -5730,6 +5730,8 @@ pub enum ProcessIrPendingReason {
     ColumnMissing,
     #[serde(rename = "business_check_failed")]
     BusinessCheckFailed,
+    #[serde(rename = "nothing_extracted")]
+    NothingExtracted,
 }
 impl ::std::fmt::Display for ProcessIrPendingReason {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -5741,6 +5743,7 @@ impl ::std::fmt::Display for ProcessIrPendingReason {
             Self::RuleNoEffect => f.write_str("rule_no_effect"),
             Self::ColumnMissing => f.write_str("column_missing"),
             Self::BusinessCheckFailed => f.write_str("business_check_failed"),
+            Self::NothingExtracted => f.write_str("nothing_extracted"),
         }
     }
 }
@@ -5755,6 +5758,7 @@ impl ::std::str::FromStr for ProcessIrPendingReason {
             "rule_no_effect" => Ok(Self::RuleNoEffect),
             "column_missing" => Ok(Self::ColumnMissing),
             "business_check_failed" => Ok(Self::BusinessCheckFailed),
+            "nothing_extracted" => Ok(Self::NothingExtracted),
             _ => Err("invalid value".into()),
         }
     }

@@ -278,6 +278,7 @@ Chart **cố tình không ship default** cho `light`/`standard`/`vision`/`decisi
 | `LLM_BASE_URL_{LIGHT,STANDARD,VISION,DECISION,HEAVY}` | in-cluster `http://agentos-vllm-composer.agentos-infra.svc.cluster.local:8000/v1` **hoặc** (CI hiện tại) `http://10.206.137.95:8090/v1` — trỏ cái đang chạy thật |
 | `LLM_MODEL_{LIGHT,STANDARD,VISION,DECISION,HEAVY}` | `google/gemma-4-26B-A4B-it` (= `model.servedName`) |
 | `LLM_EXTRA_BODY_{LIGHT,STANDARD,VISION,DECISION,HEAVY}` | JSON object tắt thinking: `{"reasoning_effort":"none"}` |
+| `LLM_STRUCTURED_OUTPUT_{LIGHT,STANDARD,VISION,HEAVY}` | `json_schema` (endpoint H100 vLLM ép JSON schema qua `response_format`, ADR-0092) · mặc định `none`; giá trị khác ⇒ **raise** |
 | `LLM_DECISION_ENABLED` | bật khi đã stage endpoint (mặc định tắt, 5.4) |
 | `LLM_IMAGE_MODE_VISION` | `url` (vLLM tự fetch được URL công khai) |
 | `LLM_PROVIDER_GUARD` / `LLM_BASE_URL_GUARD` / `LLM_MODEL_GUARD` / `LLM_EXTRA_BODY_GUARD` | `openai_compat` / `…agentos-vllm-guard…:8000/v1` (hoặc CI hiện tại `http://10.206.137.95:8090/v1`) / `google/gemma-4-E4B-it` / `{"reasoning_effort":"none"}` |
@@ -291,6 +292,8 @@ Chart **cố tình không ship default** cho `light`/`standard`/`vision`/`decisi
 3. Verify **3 tầng**: ConfigMap `.data` → `env:` literal trên Deployment → env thật trong pod (`kubectl exec … -- sh -c 'echo $LLM_BASE_URL_STANDARD'`).
 
 `LLM_EXTRA_BODY_<TIER>` phải là **JSON object hợp lệ**; sai cú pháp ⇒ **raise** (một "tắt thinking" bị nuốt im lặng làm mỗi lượt chậm gấp nhiều lần). Các khoá do gateway sở hữu (`model`, `messages`, `stream`, `stream_options`, `max_tokens`, `tools`, `tool_choice`, `response_format`) **bị từ chối**, không merge.
+
+`LLM_STRUCTURED_OUTPUT_<TIER>` (ADR-0092) khai **năng lực** của endpoint: `json_schema` = endpoint ép schema gửi qua `response_format: {"type":"json_schema",…}` (vLLM guided decoding); `none` (mặc định, vd ollama trả 501) = gateway bỏ `response_format`, dùng forced tool + phục hồi TD-0310. Chỉ caller tự opt-in mới dùng (hiện: trích xuất Dạy việc v2); KB và tính năng khác không đổi. `response_format` vẫn là khoá gateway, không đặt qua `LLM_EXTRA_BODY_*`.
 
 ### 5.7 Cổng nghiệm thu trước khi cắt traffic sang vLLM (runbook §6 / ADR-0057)
 
@@ -436,7 +439,7 @@ cd services/ui-v2        && npm run e2e:kb       # KB golden E2E (Playwright)
 | Danh tính | `AGENTOS_KEYCLOAK_ISSUER` · `_JWKS_URL` · `_INTERNAL_URL` · `_AUDIENCE` · `AGENTOS_DEV_AUTH` (**phải 0**) |
 | Object store | `AGENTOS_S3_ENDPOINT` · `AGENTOS_S3_EXTERNAL_URL` · `AGENTOS_S3_BUCKET` |
 | Web / CORS | `AGENTOS_CORS_ALLOWED_ORIGINS` (tường minh, **không** `*`) · `AGENTOS_DATA_DIR` |
-| LLM | `LLM_PROVIDER_<TIER>` · `LLM_BASE_URL_<TIER>` · `LLM_MODEL_<TIER>` · `LLM_EXTRA_BODY_<TIER>` · `LLM_IMAGE_MODE_<TIER>` · `LLM_DECISION_ENABLED` · `LLM_DECISION_TOP_LOGPROBS` · `LLM_MOCK` |
+| LLM | `LLM_PROVIDER_<TIER>` · `LLM_BASE_URL_<TIER>` · `LLM_MODEL_<TIER>` · `LLM_EXTRA_BODY_<TIER>` · `LLM_STRUCTURED_OUTPUT_<TIER>` · `LLM_IMAGE_MODE_<TIER>` · `LLM_DECISION_ENABLED` · `LLM_DECISION_TOP_LOGPROBS` · `LLM_MOCK` |
 | Embedding / retrieval | `AGENTOS_EMBEDDING_BACKEND` · `AGENTOS_EMBEDDING_MODEL` · `AGENTOS_EMBEDDING_MODEL_REVISION` · `AGENTOS_EMBEDDING_DIM` · `AGENTOS_RETRIEVAL_MIN_RECALL` · `AGENTOS_RETRIEVAL_EVAL_K` |
 | Hiệu năng | `GRANIAN_WORKERS` · `OMP_NUM_THREADS` · `MKL_NUM_THREADS` · `AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES` · `AGENTOS_WORKER_METRICS_PORT` |
 | Trích xuất | `AGENTOS_EXTRACT_MAX_INPUT_TOKENS` · `_MAX_OUTPUT_TOKENS` · `_MAX_FIELDS` · `_MAX_FIELD_NAME_CHARS` · `_MAX_INSTRUCTION_CHARS` |

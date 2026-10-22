@@ -422,3 +422,46 @@ def test_run_date_rule_dry_runs_on_the_frozen_clock(day, kept):
     node = next(n for n in first.current_graph["nodes"] if n["id"] == "stp_qua_han")
     assert (node["rows_before"], node["rows_after"]) == (3, kept)
     assert first.current_graph == again.current_graph  # same IR + clock ⇒ same draft
+
+
+# ── nothing extracted: never a silent empty draft (degrade-to-resolvable) ───
+
+def _empty_script() -> dict[str, list[Any]]:
+    return {f"submit_{k}": [{"items": []}] for k in
+            ("param", "source", "step", "output", "notification", "approval")} \
+        | {"submit_rule": [{"steps": []}]}
+
+
+def test_extraction_that_grounds_nothing_asks_for_the_steps_and_holds_activation(
+        client, auth_headers, llm):
+    case, _ = _tc10()
+    llm(_empty_script())
+    sid = _v2_session(case)
+    data = _propose(client, auth_headers, sid)
+    asks = [q for q in data["rule_questions"] if q["reason"] == "nothing_extracted"]
+    assert [(q["kind"], q["element_id"]) for q in asks] == [("pending", "step")]
+    assert asks[0]["question"].startswith("Em chưa nhận ra bước xử lý nào")
+    sess = _store().get(sid)
+    derived = sess["process_ir"]["derived_questions"]
+    assert [(q["element_id"], q["reason"]) for q in derived] == [("step", "nothing_extracted")]
+    resp = client.post(f"/teach/{sid}/activate", headers=auth_headers, json={
+        "schedule_mode": "manual", "workflow_name": "WF trống", "worker_id": _owner()})
+    assert resp.status_code == 422, resp.text
+    assert "OPEN_RULE_QUESTION" in [e["code"] for e in resp.json()["errors"]]
+
+
+def test_nothing_extracted_is_derived_once_and_not_when_the_steps_are_already_asked():
+    clock = trial_clock(None)
+    asked = {"ir_version": "2.0", "questions": [{
+        "id": "q_step_schema", "element_id": "step", "reason": "schema_invalid",
+        "text": "Bước này chưa đủ thông tin."}]}
+    for section in ("sources", "steps", "outputs", "notifications", "approvals", "params"):
+        asked.setdefault(section, [])
+    empty = {**asked, "questions": []}
+    reasons = [q["reason"] for q in compose.compose_from_ir(
+        empty, turns=["x"], samples=[], run_clock=clock).derived_questions]
+    assert reasons == ["nothing_extracted"]
+    composed = compose.compose_from_ir(asked, turns=["x"], samples=[], run_clock=clock)
+    assert composed.derived_questions == []  # the person is already asked about the steps
+    held = [q["element_id"] for q in composed.team_proposal["rule_questions"]]
+    assert held == ["step"]

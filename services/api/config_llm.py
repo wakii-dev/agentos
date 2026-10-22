@@ -118,7 +118,8 @@ _LLM_IMAGE_MODES = ("auto", "inline", "url")
 
 
 def get_llm_tier_config(tier: str) -> dict[str, str]:
-    """Resolve the full ``{provider, base_url, model, api_key, image_mode}`` for an
+    """Resolve the full ``{provider, base_url, model, api_key, image_mode, extra_body,
+    structured_output}`` for an
     LLM routing ``tier`` ('light'|'standard'|'heavy'|'vision').
 
     Read at CALL time (deploy env / test monkeypatch picked up dynamically). The
@@ -152,7 +153,36 @@ def get_llm_tier_config(tier: str) -> dict[str, str]:
         image_mode = _LLM_IMAGE_MODE_DEFAULT
     return {"provider": provider, "base_url": base_url, "model": model,
             "api_key": api_key, "image_mode": image_mode,
-            "extra_body": get_llm_extra_body(tier)}
+            "extra_body": get_llm_extra_body(tier),
+            "structured_output": _llm_structured_output(tier)}
+
+
+# Structured-output capability of a tier's openai_compat endpoint (spec teach-compose-v2
+# OQ-2, ADR-0092). ``none`` (default): the endpoint cannot be trusted with
+# ``response_format`` (ollama answers 501) — the gateway strips it and recovers JSON from a
+# forced tool call (TD-0310). ``json_schema``: the endpoint ENFORCES a JSON schema sent as
+# ``response_format: {"type": "json_schema", ...}`` (guided decoding — verified on the H100
+# vLLM 2026-10-23), so a caller that opts in gets schema-constrained output. Per tier,
+# because one deploy can mix endpoints; ``response_format`` itself stays gateway-owned
+# (``_EXTRA_BODY_RESERVED``) — this knob only says what the endpoint can do.
+_LLM_STRUCTURED_OUTPUT_NONE = "none"
+_LLM_STRUCTURED_OUTPUT_JSON_SCHEMA = "json_schema"
+_LLM_STRUCTURED_OUTPUT_MODES = (_LLM_STRUCTURED_OUTPUT_NONE, _LLM_STRUCTURED_OUTPUT_JSON_SCHEMA)
+
+
+def _llm_structured_output(tier: str) -> str:
+    """``LLM_STRUCTURED_OUTPUT_<TIER>`` → ``none`` | ``json_schema`` (blank ⇒ ``none``).
+
+    Fail-loud on any other value: a typo that silently meant ``none`` would leave a
+    deploy believing its output is schema-enforced when it is not."""
+    raw = (os.environ.get(f"LLM_STRUCTURED_OUTPUT_{tier.upper()}") or "").strip().lower()
+    if not raw:
+        return _LLM_STRUCTURED_OUTPUT_NONE
+    if raw not in _LLM_STRUCTURED_OUTPUT_MODES:
+        raise ValueError(
+            f"LLM_STRUCTURED_OUTPUT_{tier.upper()} must be one of "
+            f"{list(_LLM_STRUCTURED_OUTPUT_MODES)}, got {raw!r}")
+    return raw
 
 
 # Request fields the endpoint-specific knob may NOT override: they are owned by the

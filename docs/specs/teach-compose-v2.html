@@ -671,6 +671,7 @@
       <tr><td>AD-S2I-6</td><td>Sửa harness <code>conftest</code> (import app trước khi đổi DB theo test) thay vì rebind trong một file test.</td><td>stage-2-done</td></tr>
       <tr><td>AD-FX1-1</td><td>Notify trên nhánh không có gate duyệt đứng trước không được thêm gate; người nhận thêm vẫn do <code>db_notify_extra_levels</code> + <code>extras_approved</code> quản.</td><td>fix-fx1</td></tr>
       <tr><td>AD-FX1-2</td><td>Một module eval mới <code>teach_compose_outcome.py</code> cho 4 số R-16 (chung bộ đọc record).</td><td>fix-fx1</td></tr>
+      <tr><td>AD-GW1-1</td><td><b>OQ-2 chốt (ADR-0092, 2026-10-23):</b> năng lực per-tier <code>LLM_STRUCTURED_OUTPUT_&lt;TIER&gt;</code> = <code>none</code> (mặc định) | <code>json_schema</code> (giá trị lạ ⇒ raise); caller opt-in <code>complete_with_tool(json_schema_output=True)</code> — chỉ <code>extract.py</code>. Tier có năng lực ⇒ gửi <code>response_format</code> json_schema chuẩn OpenAI (wire tự-chứa, <code>strict</code>, không tools) <b>kèm schema trong prompt</b> (thiếu nó H100 chạy whitespace tới <code>max_tokens</code>, fixture <code>llm_json_schema_recorded</code>); validate với schema đã gửi, lệch ⇒ <code>None</code> + metric <code>agentos_llm_structured_output_total{mode,outcome}</code>, không fallback âm thầm. Không dùng <code>structured_outputs</code> extra_body (whitespace option không nhận per-request). KB/tính năng khác không đổi.</td><td>gw1</td></tr>
     </table>
 
 

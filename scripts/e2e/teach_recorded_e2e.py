@@ -21,6 +21,11 @@ per warehouse ↔ stock ledger), selected by ``--variant``.
 | P-* | schedule with expired sessions: notice before firing, sign-in page in the right profile, run waits then completes (R-13, R-20c) |
 | Z-* | no password / captcha in DB, logs or payloads; D-17 metrics on /metrics (R-8, R-18) |
 
+Composer (spec teach-compose-v2 R-14): the lane follows the version the product stamps on a
+new session — v1 = the analysis double below; v2 (tenant flag ``teach.compose_v2`` ON) = the
+person's description + sample files + scripted answers (``teach_recorded_v2``), graded on the
+same business structure, element-id agnostic.
+
 Simulated: the analysis (the T-0 fixture double, as ``device_recon`` / ``mcp_onboarding``),
 the person's machine (``teach_recorded_host``: real Chromium profiles, real gateway
 channel) and the web systems (``mock_sites/``). Everything else is real.
@@ -67,6 +72,9 @@ def load_variant(name: str) -> dict:
     data = json.loads((REPO / "scripts/e2e/mock_sites/sites_config.json").read_text())
     variant = data[name]
     analysis = json.loads((REPO / variant["analysis"]).read_text(encoding="utf-8"))
+    # The person's own description the double was written from — what a v2 session is
+    # composed from (teach_recorded_v2); the double itself stays the v1 input + the shape.
+    variant["description"] = analysis.get("_description") or ""
     for key in [k for k in analysis if k.startswith("_")]:
         analysis.pop(key)
     # The expected draft shape is DERIVED from the analysis double by the documented

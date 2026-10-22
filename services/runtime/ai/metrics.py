@@ -52,6 +52,16 @@ STRUCTURED_OUTPUT_FALLBACK = Counter(
     "Forced-tool structured-output recoveries on openai_compat, by stage (TD-0310)",
     ["feature", "stage"],
 )
+# Every structured call on openai_compat, by HOW it was asked (ADR-0092): ``mode`` =
+# ``json_schema`` (response_format, endpoint-enforced) | ``tool`` (forced tool call +
+# TD-0310 recovery); ``outcome`` = ok | recovered (tool only) | failed (tool only) |
+# unparseable | truncated (finish_reason=length) | schema_mismatch (json_schema only:
+# the endpoint returned JSON its own schema rejects ⇒ dropped, never passed on as valid).
+STRUCTURED_OUTPUT = Counter(
+    "agentos_llm_structured_output_total",
+    "Structured LLM outputs on openai_compat, by request mode and outcome (ADR-0092)",
+    ["feature", "mode", "outcome"],
+)
 
 # ── Reasoning-channel leak (AD-6, spec v3-teach-byot) ───────────────────────
 # A self-hosted reasoning model can emit its channel control tokens into the

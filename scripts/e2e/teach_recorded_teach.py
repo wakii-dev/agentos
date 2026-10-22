@@ -16,6 +16,7 @@ import device_e2e_lib as L
 import device_recon_e2e as R
 import teach_recorded_api as A
 import teach_recorded_steps as STEPS
+import teach_recorded_v2 as V2
 
 WORKER_ID = "wk_device_sample_v1"
 SAMPLE_FROM, SAMPLE_TO = "2026-09-01", "2026-09-30"
@@ -108,15 +109,19 @@ def top_level_nodes(graph: dict) -> tuple[list[dict], dict]:
 
 
 async def compose(ctx: dict, report: L.Report) -> str:
-    """T-1 (R-2): chat → session → analysis double → propose → 8 top-level nodes."""
+    """T-1 (R-2): chat → session → analysis double (v1) / person's words (v2) → propose."""
     http, s = ctx["http"], ctx["token"]
     # D-1 on its OWN session: a real chat turn may start the model's analysis in the
     # background, which would race the analysis double of the graded session.
-    await two_doors(ctx, report, open_session(ctx, report, "D-1"))
-    sid = open_session(ctx, report, "T-1")
-    ctx["sid"] = sid
-    seed_analysis(ctx, sid)
-    cards = must(http.post(f"/teach/{sid}/propose", headers=s.headers), "propose")["data"]["skills"]
+    d1 = open_session(ctx, report, "D-1")
+    ctx["protocol"] = V2.protocol_of(ctx, d1)    # the composer the product stamped (R-14)
+    await two_doors(ctx, report, d1)
+    if ctx["protocol"] == V2.V2_PROTOCOL:       # the person's words + files (teach_recorded_v2)
+        sid, cards = await V2.compose_graded(ctx, report)
+    else:
+        sid = ctx["sid"] = open_session(ctx, report, "T-1")
+        seed_analysis(ctx, sid)
+        cards = must(http.post(f"/teach/{sid}/propose", headers=s.headers), "propose")["data"]["skills"]
     graph = session(ctx, sid).get("current_graph") or {}
     top, maps = top_level_nodes(graph)
     device = [c for c in cards if (c.get("config_draft") or {}).get("access_method")
@@ -176,7 +181,7 @@ def clean_steps(ctx: dict, report: L.Report, graph: dict, streams: dict) -> None
                             for prev, op in zip(ops, ops[1:]))
             steps.append([op.get("kind") for op in ops])
         got[name] = steps
-        ok = ok and steps == ([streams[name]] if streams[name] else [])
+        ok = ok and V2.stream_steps_ok(ctx.get("protocol"), steps, streams[name])
     report.record("T-1 mỗi luồng 1 bước làm sạch (D-2): bước đó mang đủ op của luồng theo "
                   "thứ tự phân tích, nối op → op bằng input_ref", ok,
                   f"got={got} want={streams}")

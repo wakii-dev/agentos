@@ -28,6 +28,15 @@
     "portal_columns": ["Ký hiệu hóa đơn", "Số hóa đơn", "Tổng tiền thanh toán"],
     "report_columns": ["Số Hóa Đơn Đỏ", "Thành Tiền"],
     "portal_filename": "hoa-don.xlsx",
+    "v2_answers": [
+      {"match": {"about": "buoc xu ly", "reason": "nothing_extracted"}, "text": "Mỗi tháng em đăng nhập cổng hoá đơn điện tử cho từng chi nhánh, tải file hoá đơn tháng trước, gộp 3 file lại; vào hệ thống BI tải báo cáo bán hàng cùng kỳ; làm sạch hai bên; đối soát theo ký hiệu và số hoá đơn, lệch tiền quá 1.000 đ là lệch; xuất file kết quả và gửi tóm tắt cho em qua FPT Chat."},
+      {"match": {"about": "danh sach"}, "text": "Có 3 chi nhánh, mỗi nơi một tài khoản riêng: Chi nhánh A mã SYN-CN-A, Chi nhánh B mã SYN-CN-B, Chi nhánh C mã SYN-CN-C."},
+      {"match": {"about": "huy"}, "text": "Bỏ các hoá đơn có cột Trạng thái hóa đơn chứa chữ hủy."},
+      {"match": {"about": "ban le"}, "text": "Bên BI chỉ giữ các dòng có Loại Đơn Hàng là Bán lẻ."},
+      {"match": {"about": "khoa"}, "text": "Khớp theo ký hiệu hoá đơn và số hoá đơn: bên hoá đơn là cột Ký hiệu hóa đơn và Số hóa đơn, bên BI số hoá đơn nằm ở cột Số Hóa Đơn Đỏ."},
+      {"match": {"about": "cot"}, "text": "Bên hoá đơn so cột Tổng tiền thanh toán, bên BI so cột Thành Tiền."},
+      {"match": {"about": "lech"}, "text": "Lệch tổng tiền quá 1.000 đồng thì coi là lệch."}
+    ],
     "rules": {"file": "services/tests/fixtures/teach_recorded/rules.md", "portal": [["E2", "E3", "E4", "E5"]], "report": [["B1", "B2", "B3"]], "reconcile": "R1"}
   },
   "warehouse": {
@@ -53,6 +62,14 @@
     "portal_columns": ["Mã kho", "Mã hàng", "Số lượng tồn"],
     "report_columns": ["Mã kho", "Mã hàng", "Tồn sổ sách"],
     "portal_filename": "ton-kho.xlsx",
+    "v2_answers": [
+      {"match": {"about": "buoc xu ly", "reason": "nothing_extracted"}, "text": "Cuối tuần tôi đăng nhập phần mềm kho cho từng kho Bắc, Trung, Nam và xuất file tồn kho; bỏ hàng ngừng kinh doanh, cộng theo kho và mã hàng; tải sổ kho từ hệ thống kế toán nội bộ, đổi tên cột cho khớp; đối chiếu tồn thực tế với sổ theo kho và mã hàng; xuất file chênh lệch và nhắn tôi kết quả."},
+      {"match": {"about": "danh sach"}, "text": "Có 3 kho, mỗi kho một tài khoản riêng: Kho Bắc mã KHO-A, Kho Trung mã KHO-B, Kho Nam mã KHO-C."},
+      {"match": {"about": "ngung kinh doanh"}, "text": "Bỏ các mặt hàng có trạng thái Ngừng kinh doanh."},
+      {"match": {"about": "khoa"}, "text": "Đối chiếu theo hai cột Mã kho và Mã hàng ở cả hai bên."},
+      {"match": {"about": "cot"}, "text": "Bên tồn kho so cột Số lượng tồn, bên sổ kho so cột Tồn sổ sách."},
+      {"match": {"about": "lech"}, "text": "Lệch bất kỳ số lượng nào cũng là lệch."}
+    ],
     "rules": {"file": "services/tests/fixtures/teach_recorded/generic_warehouse/rules.md", "portal": [["W2", "W3", "W4"]], "report": [["L1"]], "reconcile": "W5"}
   }
 }

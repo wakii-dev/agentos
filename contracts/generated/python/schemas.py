@@ -887,7 +887,7 @@ class ProcessIrOutputFormat(StrEnum):
 
 class ProcessIrPendingReason(StrEnum):
     """
-    Why an element is pending (D-6). Shared by pending nodes and questions.
+    Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation.
     """
 
     rule_not_expressible = 'rule_not_expressible'
@@ -897,6 +897,7 @@ class ProcessIrPendingReason(StrEnum):
     rule_no_effect = 'rule_no_effect'
     column_missing = 'column_missing'
     business_check_failed = 'business_check_failed'
+    nothing_extracted = 'nothing_extracted'
 
 
 class ProcessIrQuestion(BaseModel):

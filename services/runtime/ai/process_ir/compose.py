@@ -54,7 +54,7 @@ from .assemble import attach_questions, prepare_ir
 from .business_checks import business_issues
 from .compile_dag import CompiledDag, compile_ir
 from .dryrun import DryRun, dry_run
-from .enums import PendingReason
+from .enums import IrElement, PendingReason
 from .extract import SampleFile, extract_process_ir
 
 logger = logging.getLogger("agentos.runtime.ai.process_ir.compose")
@@ -71,6 +71,13 @@ _DRYRUN_QUESTION: dict[PendingReason, str] = {
                                   "Anh/chị cho em biết cột đúng là cột nào?",
 }
 _DRYRUN_FALLBACK = "Bước “{name}” chạy trên file mẫu chưa ra kết quả. Anh/chị mô tả lại giúp em?"
+#: The data-bearing IR sections: with all three empty the draft would be an empty graph.
+_DATA_KINDS: tuple[tuple[str, IrElement], ...] = (
+    ("sources", IrElement.SOURCE), ("steps", IrElement.STEP), ("outputs", IrElement.OUTPUT))
+#: Copy (vi) of the ``nothing_extracted`` question — platform-authored (D-15).
+_NOTHING_EXTRACTED_QUESTION = ("Em chưa nhận ra bước xử lý nào trong mô tả của anh/chị. "
+                               "Anh/chị kể lần lượt từng bước giúp em: lấy dữ liệu từ đâu, "
+                               "xử lý thế nào và xuất ra kết quả gì?")
 
 
 @dataclass
@@ -182,6 +189,24 @@ def _dryrun_questions(ir: Mapping[str, Any], run: DryRun, asked: set[str],
     return out
 
 
+def _nothing_extracted_question(ir: Mapping[str, Any], asked: set[str]
+                                ) -> list[dict[str, Any]]:
+    """An IR with no source, no step and no output — and no question already asking for one
+    of those kinds — would compile to an empty graph that looks "done". Ask for the steps
+    instead: ONE blocking question on the ``step`` kind (a kind-level question compiles to a
+    pending card and holds activation, D-6; answering it re-extracts the steps, ``clarify``).
+    Recomputed on every compose like the dry-run questions, so it disappears once a step
+    exists."""
+    if any(ir.get(section) for section, _ in _DATA_KINDS) \
+            or any(kind.value in asked for _, kind in _DATA_KINDS):
+        return []
+    asked.add(IrElement.STEP.value)
+    return [{"id": f"q_{IrElement.STEP.value}_{PendingReason.NOTHING_EXTRACTED.value}",
+             "element_id": IrElement.STEP.value,
+             "reason": PendingReason.NOTHING_EXTRACTED.value,
+             "text": _NOTHING_EXTRACTED_QUESTION}]
+
+
 def _business_questions(ir: Mapping[str, Any], run: DryRun, *, turns: Sequence[str],
                         samples: Sequence[Mapping[str, Any]], asked: set[str]
                         ) -> list[dict[str, Any]]:
@@ -215,8 +240,8 @@ def compose_from_ir(ir: Mapping[str, Any], *, turns: Sequence[str],
     ``WORKFLOW_CONTRACT_INVALID`` problem when the server part of the result does not build
     (a compiler defect — fail loud, never a broken draft)."""
     by_source = _samples_by_source(ir, samples)
-    derived: list[dict[str, Any]] = []
     asked = {str(q.get("element_id")) for q in ir.get("questions") or []}
+    derived: list[dict[str, Any]] = _nothing_extracted_question(ir, asked)
     passes = sum(len(ir.get(s) or []) for s in ("sources", "steps", "outputs")) + 1
     for _ in range(passes):
         # the compiler keeps the FIRST question per element (IR order), so a derived

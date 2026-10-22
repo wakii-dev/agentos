@@ -144,7 +144,10 @@ def _call(llm: LLMService, element: IrElement, system: str, user: str,
         tools=[{"name": name, "description": f"Submit the {element.value} elements",
                 "input_schema": schema}],
         tool_choice={"type": "tool", "name": name}, metadata=meta,
-        max_tokens=MAX_TOKENS[element], temperature=EXTRACT_TEMPERATURE)
+        max_tokens=MAX_TOKENS[element], temperature=EXTRACT_TEMPERATURE,
+        # ADR-0092: schema-enforced output where the tier's endpoint supports it (OQ-2);
+        # elsewhere the forced tool path, unchanged. The validation below runs either way.
+        json_schema_output=True)
     return resp.tool_input
 
 

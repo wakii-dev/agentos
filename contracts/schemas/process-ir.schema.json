@@ -367,9 +367,10 @@
         "evidence_missing",
         "rule_no_effect",
         "column_missing",
-        "business_check_failed"
+        "business_check_failed",
+        "nothing_extracted"
       ],
-      "description": "Why an element is pending (D-6). Shared by pending nodes and questions."
+      "description": "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation."
     },
     "ProcessIrQuestion": {
       "title": "ProcessIrQuestion",

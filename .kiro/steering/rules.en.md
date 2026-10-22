@@ -329,9 +329,11 @@ If where to put the generic/shared piece is unclear → **ASK a human** (cheaper
 - **Fail-loud:** broken JSON / not an object ⇒ raise (a silently-swallowed "thinking off" makes every turn several times slower).
 - **BLOCK:** setting a gateway-owned key in extra_body — `_EXTRA_BODY_RESERVED = {model, messages, stream, stream_options, max_tokens, tools, tool_choice, response_format}`. A clash ⇒ raise, no merge. (`config_llm.get_llm_extra_body`)
 
-### 4.3 Structured output on openai_compat (TD-0310)
+### 4.3 Structured output on openai_compat (TD-0310, ADR-0092)
 
-- **DO NOT send `response_format` to the openai_compat provider** (ollama returns HTTP 501). The gateway drops the field; parse with the shared lenient parser `llm_structured_fallback.extract_json_object` (also used by `scoring/evaluate._parse_judgement` — one parser, DRY).
+- **Strip `response_format` only for endpoints without the capability; the capability is per-tier config.** `LLM_STRUCTURED_OUTPUT_<TIER>` = `none` (default — e.g. ollama answers HTTP 501: the gateway drops the field) | `json_schema` (the endpoint ENFORCES a schema sent as `response_format: {"type":"json_schema",…}`, e.g. vLLM guided decoding on the H100). Unknown value ⇒ raise (`config_llm._llm_structured_output`). `response_format` stays gateway-owned (never via `extra_body`); the gateway sends only the `json_schema` form and only to a capable tier (`llm_structured_fallback.wire_response_format`).
+- **Callers opt in** (`complete_with_tool(json_schema_output=True)`; today only teach v2 extraction `process_ir/extract.py`) — a capable tier whose caller did not opt in keeps the forced-tool path (KB and other features unchanged). In `json_schema` mode (`llm_structured_fallback.complete_json_schema`) the schema sent is the self-contained wire copy (`$ref` inlined, same translation as tool `parameters`), `strict`, **also shown in the prompt** (the grammar constrains but does not tell the model the shape — without it the model pads whitespace up to `max_tokens`); the answer is parsed by the lenient parser and **validated against the sent schema** — a mismatch is dropped (`None`), counted and logged, NEVER silently retried as a tool call. Count `agentos_llm_structured_output_total{feature,mode=json_schema|tool,outcome}`.
+- The shared lenient parser `llm_structured_fallback.extract_json_object` (also used by `scoring/evaluate._parse_judgement` — one parser, DRY).
 - A forced tool-call with a large/nested schema often returns an **empty turn** → recover in 2 steps at the **gateway** (`llm_structured_fallback.recover_tool_input`): (1) parse JSON from `message.content`; (2) retry **once WITHOUT tools**, inlining the JSON schema. Count `agentops_llm_structured_output_fallback_total{feature,stage}` (`stage=content_json|retry|failed`). A final miss ⇒ keep `None`.
 - **BLOCK:** patching structured-output by routing to Anthropic — fix at the **gateway tier** (one place for every feature), keep self-hosting.
 
@@ -363,7 +365,7 @@ If where to put the generic/shared piece is unclear → **ASK a human** (cheaper
 ### Conformance gate §4 (YES to all; any NO → STOP)
 1. Does the LLM feature go through a self-hosted tier (`openai_compat`)? Anthropic only with explicit config? No auto-failover outside?
 2. Does the chart ship no default LLM (overlay/`env.ci` chooses)?
-3. Does `extra_body` not touch a reserved key? Does it NOT send `response_format` to openai_compat?
+3. Does `extra_body` not touch a reserved key? Is `response_format` sent only to a tier with `LLM_STRUCTURED_OUTPUT_<TIER>=json_schema` and an opted-in caller (ADR-0092)?
 4. Does the conversational surface call `check_input` + `check_output`, fail-closed, with a block naming a policy group? Is the policy data?
 5. Redact before the LLM? Withhold end-user text until the verifier + `check_output` pass?
 6. Is voice copy only in `kb_persona`? Is the tone lint free of hard issues?

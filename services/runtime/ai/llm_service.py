@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import random
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -221,20 +221,22 @@ class LLMService:
         self, *, tier_cfg: dict, system_prompt: str, user_prompt: str,
         history: list[dict[str, Any]] | None, max_tokens: int,
         tools: list | None, tool_choice: dict | None, temperature: float | None,
-        images: list[str] | None = None,
+        images: list[str] | None = None, response_format: dict | None = None,
     ) -> tuple[str, dict, Any]:
         """The OpenAI-compatible path (ollama / vLLM) via httpx. The endpoint auth
         (if any) comes from the tier config's ``api_key`` — NEVER the anthropic key.
         ``images`` (Stage-4 vision) are delivered per the tier's ``image_mode``.
 
-        TD-0310: ``response_format`` is DROPPED (ollama 501); the tolerant parser in
+        ``response_format`` is sent only as ``json_schema`` to a tier with that capability
+        (ADR-0092); otherwise DROPPED (TD-0310, ollama 501) and the tolerant parser in
         ``llm_structured_fallback`` recovers JSON. ``tier_cfg["timeout"]`` = per-call read timeout."""
         from .llm_openai_compat import invoke_openai_compat
+        from .llm_structured_fallback import wire_response_format
         return invoke_openai_compat(
             base_url=tier_cfg["base_url"], model=tier_cfg["model"],
             api_key=tier_cfg.get("api_key") or None,
             system_prompt=system_prompt, user_prompt=user_prompt, history=history,
-            max_tokens=max_tokens, response_format=None,
+            max_tokens=max_tokens, response_format=wire_response_format(tier_cfg, response_format),
             tools=tools, tool_choice=tool_choice, temperature=temperature,
             images=images, image_mode=tier_cfg.get("image_mode", "auto"),
             extra_body=tier_cfg.get("extra_body") or None, timeout=tier_cfg.get("timeout"),
@@ -284,7 +286,7 @@ class LLMService:
                             tier_cfg=tier_cfg, system_prompt=system_prompt, user_prompt=user_prompt,
                             history=history, max_tokens=max_tokens,
                             tools=tools, tool_choice=tool_choice, temperature=temperature,
-                            images=images,
+                            images=images, response_format=response_format,
                         )
                     else:
                         text, usage, raw = self._invoke_anthropic(
@@ -357,51 +359,29 @@ class LLMService:
         cache_static: bool = True,
         metadata: dict | None = None,
         max_tokens: int = 4096, temperature: float | None = None,  # None = endpoint default
+        json_schema_output: bool = False,
     ) -> LLMResponse:
         """Complete with forced tool_use — returns parsed tool input in LLMResponse.tool_input.
 
-        Wraps self.complete() and extracts tool_calls[0].input from raw_response.
         TD-0310: on openai_compat a forced tool_choice is best-effort (a large schema
         often returns an empty turn), so for that provider an empty ``tool_input`` is
         recovered deterministically — JSON from the content, then one schema-in-prompt
         retry — WITHOUT routing to Anthropic (ADR-0057). anthropic always emits the tool.
+        ADR-0092: ``json_schema_output=True`` (caller opt-in) on a tier whose endpoint
+        enforces JSON schemas sends the single tool's schema as ``response_format`` instead
+        (``llm_structured_fallback.complete_json_schema``); any other tier is unchanged.
         """
-        resp = self.complete(
-            feature=feature,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            tools=tools,
-            tool_choice=tool_choice,
-            model_tier=model_tier,
-            cache_static=cache_static,
-            metadata=metadata,
-            max_tokens=max_tokens, temperature=temperature,
-        )
+        from .llm_structured_fallback import complete_json_schema, tool_path_input
 
-        from .llm_structured_fallback import extract_tool_input, recover_tool_input
-
-        # Extract tool_input from raw_response — anthropic (content blocks) OR
-        # openai_compat (the helper stashes a parsed dict under raw["tool_input"]).
-        tool_input = extract_tool_input(resp.raw_response)
-        if not tool_input and resp.provider == _LLM_PROVIDER_OPENAI_COMPAT:
-            tool_input = recover_tool_input(
-                self, feature=feature, system_prompt=system_prompt, user_prompt=user_prompt,
-                tools=tools, model_tier=model_tier, cache_static=cache_static,
-                metadata=metadata, max_tokens=max_tokens, first_text=resp.text,
-            )
-
-        # Return augmented response with tool_input
-        return LLMResponse(
-            text=resp.text,
-            model=resp.model,
-            usage=resp.usage,
-            latency_ms=resp.latency_ms,
-            fallback=resp.fallback,
-            raw_response=resp.raw_response,
-            tool_input=tool_input,
-            cost_usd=resp.cost_usd,
-            provider=resp.provider,
-        )
+        call = dict(feature=feature, system_prompt=system_prompt, user_prompt=user_prompt,
+                    model_tier=model_tier, cache_static=cache_static, metadata=metadata,
+                    max_tokens=max_tokens)
+        if json_schema_output:
+            constrained = complete_json_schema(self, tools=tools, temperature=temperature, **call)
+            if constrained is not None:
+                return constrained
+        resp = self.complete(tools=tools, tool_choice=tool_choice, temperature=temperature, **call)
+        return replace(resp, tool_input=tool_path_input(self, resp, tools=tools, **call))
 
     def complete_stream(
         self,

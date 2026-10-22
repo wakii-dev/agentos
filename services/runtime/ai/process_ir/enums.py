@@ -32,6 +32,10 @@ class PendingReason(StrEnum):
     RULE_NO_EFFECT = "rule_no_effect"
     COLUMN_MISSING = "column_missing"
     BUSINESS_CHECK_FAILED = "business_check_failed"
+    #: The extraction grounded no source, step or output at all — the draft would be an
+    #: empty graph; it carries ONE blocking question asking for the steps instead (fail-loud /
+    #: degrade-to-resolvable, never a silent empty draft).
+    NOTHING_EXTRACTED = "nothing_extracted"
 
 
 #: The ``kind``/``status`` value of a pending node (D-6 shape).
