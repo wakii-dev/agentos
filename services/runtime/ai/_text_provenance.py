@@ -20,6 +20,11 @@ from typing import Any
 #: file name (has an extension) — so a prose line "Bước 1: tải, lọc" is never a header.
 _HEADER_LINE_RE = re.compile(r"^\s*(?:[-*•+]|\d{1,2}[.)])?\s*(?P<file>[^:\n]{1,120}?)\s*:\s*(?P<cells>.+)$")
 _FILE_NAME_RE = re.compile(r"\.[A-Za-z0-9]{2,5}$")
+#: A file token anywhere in a text: a name of word characters / ``-`` / ``.`` ending in an
+#: extension (``may_chu.csv``, ``Sổ-cái.2026.xlsx``) — the same shape :data:`_FILE_NAME_RE`
+#: requires of a header label, with a letter in the extension (``1.25`` is a number).
+_FILE_TOKEN_RE = re.compile(
+    r"(?<![\w.-])\w[\w.-]{0,118}\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{2,5}(?![\w-])")
 _HEADER_CELL_MAX_WORDS = 8
 _HEADER_CELL_MAX_CHARS = 80
 #: Block markers of pasted content: a fence (``` / ~~~ / """), a quoted line (``>``), a
@@ -46,6 +51,13 @@ def header_cells(raw: str, *, file_like: bool) -> list[str]:
                 return cells
             return []
     return []
+
+
+def file_tokens(text: Any) -> list[str]:
+    """Every file name written in ``text`` (:data:`_FILE_TOKEN_RE`), in order, casefolded —
+    how a declared source and a pasted header line are matched by the FILE they name,
+    whatever field (name, file name, description) the model wrote it in."""
+    return list(dict.fromkeys(t.casefold() for t in _FILE_TOKEN_RE.findall(str(text or ""))))
 
 
 def header_line(line: str) -> tuple[str, list[str]] | None:
@@ -133,4 +145,4 @@ def instruction_text(text: Any) -> str:
 
 
 
-__all__ = ["header_cells", "header_line", "instruction_text", "text_provenance"]
+__all__ = ["file_tokens", "header_cells", "header_line", "instruction_text", "text_provenance"]

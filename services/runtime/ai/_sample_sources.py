@@ -13,9 +13,12 @@ The rule, on a grounded analysis whose person wrote header lines
 * a source ACQUIRES its data when it is read on the person's machine, through a tool, an
   API, or from an address (``access_method`` device_recording / mcp / api / portal, a
   ``tool``, a ``target_url`` / ``url``); an upload or a source with no method does not;
-* an input source that acquires nothing and whose ``filename`` / ``name`` names a written
-  header file that the person never named on an INSTRUCTION line (``instructed`` false —
-  only the pasted header line carries it) is that header's sample, not a source — when the
+* an input source that acquires nothing and that DECLARES a written header file — its
+  ``filename`` / ``name`` is that label, or any of its fields writes that file name
+  (``file_tokens``: the model may name the sample only in the description — final
+  measurement 3, group S1) — that the person never named on an INSTRUCTION line
+  (``instructed`` false — only the pasted header line carries it) is that header's
+  sample, not a source — when the
   sources that DO acquire data are enough for the process: at least one, and at least two
   when the analysis combines sources (a ``merge`` / ``reconcile`` op — a process that
   compares two files keeps its second file);
@@ -31,6 +34,7 @@ from __future__ import annotations
 from typing import Any
 
 from ._op_grounding import fold
+from ._text_provenance import file_tokens
 
 #: ``access_method`` values that read data themselves (not a file the person hands in).
 _ACQUIRING = frozenset({"device_recording", "mcp", "api", "portal", "web_ui", "browser",
@@ -43,12 +47,25 @@ def acquires(ds: dict[str, Any]) -> bool:
     return method in _ACQUIRING or bool(ds.get("tool") or ds.get("target_url") or ds.get("url"))
 
 
+def _declared_files(ds: dict[str, Any]) -> set[str]:
+    """The file names the source DECLARES — written in any of its text fields (name, file
+    name, description…), read by the one file-token parser (``_text_provenance``)."""
+    return {t for v in ds.values() if isinstance(v, str) for t in file_tokens(v)}
+
+
 def _names_file(ds: dict[str, Any], file: str) -> bool:
+    """True when the source declares ``file``: its ``filename`` / ``name`` IS that label, or
+    any of its fields writes that file name (a label with an extension — a file token; a
+    bare label is matched on the name fields only, never as a word of a description)."""
     want = fold(file)
     if not want:
         return False
     own = [fold(ds.get("filename")), fold(ds.get("name"))]
-    return any(o == want or f" {want} " in f" {o} " for o in own if o)
+    if any(o == want or f" {want} " in f" {o} " for o in own if o):
+        return True
+    token = file_tokens(file)
+    return bool(token) and token[0] == file.strip().casefold() \
+        and token[0] in _declared_files(ds)
 
 
 def fold_sample_sources(analysis: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:

@@ -38,10 +38,10 @@ from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
 from ._sample_sources import fold_sample_sources
 from ._chain_normal_form import canonical_op_graph
-from ._compose_sources import compose_source_branches
-from ._device_source import device_card_config, order_for_fan_in
-from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source, mcp_card_config
-from ._source_adapter import recording_id_of
+from ._compose_sources import compose_source_branches, drop_write_targets
+from ._device_source import order_for_fan_in
+from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source
+from ._team_cards import card_from_spec as _card_from_spec
 from ._rule_params import (
     compile_rule, index_of, is_uncompiled, nth_of_kind, unbuilt_question)
 from ._synth_params import (
@@ -289,34 +289,6 @@ def _deliverables(analysis: dict[str, Any], *, extraction: bool = False) -> list
     return [{"name": "Báo cáo", "format": "xlsx", "description": "Báo cáo kết quả."}]
 
 
-def _card_from_spec(spec: dict[str, Any], *, sources: list[str] | None = None,
-                    extra: dict[str, Any] | None = None) -> dict[str, Any]:
-    """A team_proposal skill CARD from a built skill_spec (id/name/skill_type/mission +
-    embedded spec + config_draft carrying a recording_id when the spec has one, plus the
-    branch's proposals — map list, typed parameters — when it has any)."""
-    config_draft: dict[str, Any] = {**device_card_config(spec), **mcp_card_config(spec),
-                                    **(extra or {})}
-    rid = recording_id_of(spec)
-    if rid:
-        config_draft["recording_id"] = rid
-    if spec.get("skill_type") == "report":
-        report_op = next((op for op in (spec.get("operations") or [])
-                          if isinstance(op, dict) and op.get("kind") == "report"), {})
-        config_draft["language"] = (report_op.get("params") or {}).get("language", "vi")
-    card = {
-        "id": spec["skill_id"],
-        "name": spec.get("name") or spec["skill_id"],
-        "skill_type": spec.get("skill_type") or "transform",
-        "mission": spec.get("mission") or "",
-        "config_draft": config_draft,
-        "is_new_type": False,
-        "skill_spec": spec,
-    }
-    if sources:
-        card["sources"] = list(sources)
-    return card
-
-
 def compose_team_from_analysis(
     analysis: dict[str, Any], *, tenant_id: str = "", name: str = "", locale: str = "vi",
     samples: list[Any] | None = None,
@@ -356,7 +328,10 @@ def compose_team_from_analysis(
     mcp = compose_mcp_part(analysis, tenant_id=tenant_id)
     if mcp.issues:
         return {"ok": False, "issues": mcp.issues}
-    # A pasted sample header grounds a declared source's columns; it is not a source.
+    # A system the flow only WRITES to is no source (MEAS3 D1) — dropped before the sample
+    # fold counts the sources that acquire data. A pasted sample header grounds a declared
+    # source's columns; it is not a source.
+    analysis = drop_write_targets(analysis)
     analysis, sample_questions = fold_sample_sources(analysis)
     sources = [ds for ds in order_for_fan_in(_input_sources(analysis)) if not is_mcp_source(ds)]
     # ── 1. SOURCE branches: a source skill (or a device download per item: body + map +
@@ -492,8 +467,10 @@ def compose_team_from_analysis(
         "skill_specs": skill_specs,
         "current_graph": current_graph,
         "new_types_needed": [],
-        # R-9: rules too vague to run — asked back to the person, never composed.
-        "rule_questions": br.questions + mcp.questions + sample_questions,
+        # R-9: rules too vague to run — asked back to the person, never composed; then the
+        # model's notes on rules that were built (``blocking: false`` — shown, not asked).
+        "rule_questions": br.questions + mcp.questions + sample_questions
+        + [n for n in chain_analysis.get("rule_notes") or [] if isinstance(n, dict)],
     }}
 
 

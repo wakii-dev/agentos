@@ -29,12 +29,13 @@ from typing import Any
 
 from ._analysis_grounding import analysis_period, is_grounded
 from ._column_ownership import (
-    PREP_KINDS, Stream, bind_headers, declared_columns, place_ops, stream_aliases,
+    PREP_KINDS, Stream, bind_headers, declared_columns, place_ops, resolve, stream_aliases,
 )
 from ._device_map import (
-    build_map_group, fold_iterate_groups, iterate_of, param_proposals, param_set_proposal,
+    build_map_group, fold_iterate_groups, iterate_of, iterate_period, param_proposals,
+    param_set_proposal, settle_iterate, site_of,
 )
-from ._device_source import is_device_source
+from ._device_source import is_device_action, is_device_source
 from ._intake_build_parts import slugify
 from ._op_grounding import regate_rule_ops
 from ._reground_ops import synth_provenance
@@ -195,6 +196,61 @@ def _items_question(name: str, map_id: str, label: str) -> dict[str, Any]:
                         f"{label} (mỗi dòng một mục)."[:300]}
 
 
+def declared_reads(sources: list[dict[str, Any]], analysis: dict[str, Any],
+                   ) -> tuple[dict[str, str], int]:
+    """What the person declared READING, from the analysis' own steps: ``({source name:
+    the grounded quote of the fetch op whose ``applies_to`` resolves to it}, number of
+    fetch ops that name no source)``. Resolution is the ONE stream resolver
+    (``_column_ownership.resolve``) — never a guess on the name's shape."""
+    streams = [Stream(str(ds.get("name") or ""), aliases=stream_aliases(ds)) for ds in sources]
+    reads: dict[str, str] = {}
+    unattributed = 0
+    for op in analysis.get("detailed_operations") or []:
+        if not isinstance(op, dict) or str(op.get("kind") or "").strip().lower() != "fetch":
+            continue
+        name = resolve(op.get("applies_to"), streams) if op.get("applies_to") else None
+        if name is None:
+            unattributed += 1
+        elif name not in reads:
+            reads[name] = " ".join(str(op.get("quote") or op.get("description") or "")
+                                   .split()).casefold()
+    return reads, unattributed
+
+
+def drop_write_targets(analysis: dict[str, Any]) -> dict[str, Any]:
+    """MEAS3 D1: a system the workflow WRITES to (a recorded form submit — a
+    ``system_actions`` item with ``access_method: device_recording``) is not a data source
+    unless the person declared reading it. In a grounded analysis a device input source is
+    removed from ``data_sources`` when there is such a write, no ``fetch`` op declares
+    reading that source (:func:`declared_reads`), no fetch op is left unattributed (it
+    could be that read — the source is kept, never guessed away), and — when both sides
+    wrote an address — its address is one the write targets. The write step itself is
+    composed by ``_mcp_compose`` as before.
+
+    It runs on the ANALYSIS, before anything else reads the sources (the sample fold
+    counts the sources that acquire data — a write target must not be one of them)."""
+    if not is_grounded(analysis):
+        return analysis
+    writes = [a for a in analysis.get("system_actions") or [] if is_device_action(a)]
+    if not writes:
+        return analysis
+    sources = list(analysis.get("data_sources") or [])
+    inputs = [ds for ds in sources if isinstance(ds, dict) and ds.get("role") != "output"]
+    reads, unattributed = declared_reads(inputs, analysis)
+    if unattributed:
+        return analysis
+    sites = {site_of(a.get("target_url")) for a in writes}
+
+    def target(ds: Any) -> bool:
+        if not isinstance(ds, dict) or ds.get("role") == "output" or not is_device_source(ds):
+            return False
+        site = site_of(ds.get("target_url") or ds.get("url"))
+        return str(ds.get("name") or "") not in reads \
+            and (not site or "" in sites or site in sites)
+    kept = [ds for ds in sources if not target(ds)]
+    return analysis if len(kept) == len(sources) else {**analysis, "data_sources": kept}
+
+
 def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
                             samples: list[Any] | None) -> tuple[Branches, dict[str, Any]]:
     """Build every input branch → ``(Branches, the analysis the main chain composes)``.
@@ -203,11 +259,15 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
     the columns a rule names, else the stream its ``applies_to`` names by evidence, else
     after the fan-in when sketched there — anything else is asked back."""
     br = Branches()
-    named = fold_iterate_groups([ds for ds in sources if isinstance(ds, dict)],
-                                plain=is_grounded(analysis))
+    given = [ds for ds in sources if isinstance(ds, dict)]
+    named = fold_iterate_groups(given, plain=is_grounded(analysis),
+                                reads=declared_reads(given, analysis)[0])
     period = analysis_period(analysis)
     pending: list[tuple[dict, str, str, str]] = []   # (ds, src_id, ref, node)
-    for i, ds in enumerate(named):
+    for i, raw_ds in enumerate(named):
+        # R-7 map gate: ≥ 2 items or a run-time list; a period / one item is no fan-out.
+        ds = named[i] = settle_iterate(raw_ds)
+        ds_period = period or iterate_period(raw_ds)
         descriptor = source_descriptor(ds)
         iterate = iterate_of(ds)
         if iterate is not None:
@@ -220,7 +280,7 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
             br.card_extra[group.body_id] = {
                 "map_step_id": group.map_id,
                 "param_set_proposal": param_set_proposal(group.map_id, iterate),
-                "param_proposals": param_proposals(ds, iterate, period)}
+                "param_proposals": param_proposals(ds, iterate, ds_period)}
             if not iterate["rows"]:
                 br.questions.append(_items_question(
                     str(ds.get("name") or group.body_id), group.map_id, iterate["label"]))
@@ -230,7 +290,7 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
             br.source_specs.append(spec)
             br.source_nodes.append(node_obj)
             src_id, ref, node = spec["skill_id"], spec["outputs"][0]["name"], node_obj["id"]
-            proposals = param_proposals(ds, None, period) if is_device_source(ds) else []
+            proposals = param_proposals(ds, None, ds_period) if is_device_source(ds) else []
             if proposals:
                 br.card_extra[src_id] = {"param_proposals": proposals}
         br.binding[src_id] = str(ds.get("name") or "")
@@ -277,5 +337,6 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
     return br, {**analysis, "detailed_operations": placement.main_ops}
 
 
-__all__ = ["Branches", "PREP_KINDS", "compose_source_branches",
-           "headers_by_output_ref", "hold_open_questions", "text_header_samples"]
+__all__ = ["Branches", "PREP_KINDS", "compose_source_branches", "declared_reads",
+           "drop_write_targets", "headers_by_output_ref", "hold_open_questions",
+           "text_header_samples"]

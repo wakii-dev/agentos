@@ -22,7 +22,9 @@ Fact keys (name- and wording-free; ``n`` = occurrence of the same key in one ans
 * operation — identity ``(kind, sentence of the person's text its quote points at, n)``;
   detail (rule kinds) = the structured rule evidence (``_op_grounding.rule_evidence`` —
   the gate's own reader): type, columns, operator, values, direction, group-by, function,
-  output name, normalizers;
+  output name, normalizers; an aggregate is read as the ONE aggregate it compiles to
+  (``_rule_params.merged_aggregate``: group-by set + measures), so one item per measure,
+  measures in one item and a sketch-level group-by are the same detail;
 * approval gate — ``(sentence of its quote | role, n)``; system action — ``(tool, host, n)``;
   business-rule check — the check itself; notify — ``requested`` and each recipient.
 
@@ -48,7 +50,8 @@ from typing import Any, Callable, Iterable
 
 from prometheus_client import Counter
 
-from ._op_grounding import RULE_OP_KINDS, fold, question_for, rule_evidence
+from ._op_grounding import CONSENSUS_BY, RULE_OP_KINDS, fold, question_for, rule_evidence
+from ._rule_params import merged_aggregate
 from ._text_provenance import instruction_text
 from .skill_labels import NOTIFY_CONFIRM_QUESTION
 
@@ -172,7 +175,12 @@ def _source_key(ds: dict, _sentences: list[str]) -> tuple[Any, Any]:
 def _op_key(op: dict, sentences: list[str]) -> tuple[Any, Any]:
     kind = str(op.get("kind") or "").strip().lower()
     detail = None
-    if kind in RULE_OP_KINDS:
+    merged = merged_aggregate(op) if kind in RULE_OP_KINDS else None
+    if merged is not None:   # one canonical aggregate, whatever the answer's item layout
+        detail = ("aggregate", _canon(sorted(fold(g) for g in merged["group_by"])),
+                  _canon(sorted([fold(a["field"]), a["func"], fold(a["as"])]
+                                for a in merged["aggregations"])))
+    elif kind in RULE_OP_KINDS:
         detail = tuple(sorted(_canon([e["type"], sorted(fold(c) for c in e["columns"]),
                                       e["operator"], sorted(fold(_canon(v)) for v in e["values"]),
                                       e.get("keep"), sorted(fold(c) for c in e["group_by"]),
@@ -320,7 +328,8 @@ def _anchor(key: tuple, facts: list[dict], rep: int) -> tuple[float, int]:
 
 def _ask(op: dict) -> dict:
     """A rule op the answers split on: the person decides (R-9), never the vote."""
-    return {**op, "open_question": question_for(op, {"code": "consensus_split"})}
+    return {**op, "open_question": question_for(op, {"code": "consensus_split"}),
+            "question_by": CONSENSUS_BY}   # structural: the op gate never releases it
 
 
 def _split_question(section: str, item: dict) -> str:

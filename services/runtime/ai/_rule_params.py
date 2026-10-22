@@ -29,8 +29,9 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from ._op_grounding import RULE_REQUIREMENTS, rule_evidence
-from ._rule_compilers import COMPILERS, TRANSFORM, compile_item
+from ._op_grounding import fold
+from ._rule_compilers import AGGREGATE, COMPILERS, TRANSFORM, compile_item
+from ._rule_evidence import rule_entries
 from ._synth_params import synthesize_op_params
 
 #: Kinds whose synthesizer falls back to a scaffold that DOES something (``detect``'s
@@ -39,32 +40,28 @@ SCAFFOLD_KINDS: frozenset[str] = frozenset({"transform", "aggregate"})
 REASON_NOT_EXECUTABLE = "rule_not_executable"
 
 
-def _counts(ev: Mapping[str, Any]) -> bool:
-    """``rule_evidence``'s own test of an item that says something (kept in step with it)."""
-    return bool(ev["columns"] or ev["operator"] or ev["values"]
-                or ev["type"] in RULE_REQUIREMENTS)
-
-
 def rule_items(op: Mapping[str, Any]) -> list[tuple[Mapping[str, Any], dict[str, Any]]]:
-    """``[(raw item, normalised evidence)]`` of ``op``'s rule. The evidence is the grounding
-    gate's own reading (``rule_evidence`` — one normaliser for both); the raw item carries
-    the structured parts the evidence object has no field for (``group_by``, ``function``,
-    ``as``, ``normalizers``). When the two cannot be paired item for item, the raw side is
-    empty — a compiler then lacks those parts and the rule is asked, never guessed."""
-    evidence = rule_evidence(op)
-    rule = op.get("rule")
-    if isinstance(rule, Mapping):
-        raws: list[Mapping[str, Any]] = [rule]
-    else:
-        sketch = op.get("params_sketch")
-        raws = []
-        if isinstance(sketch, Mapping):
-            raws = [x for k in ("rules", "checks") for x in (sketch.get(k) or [])
-                    if isinstance(x, Mapping)] or [sketch]
-        raws = [r for r in raws if _counts(rule_evidence({"kind": op.get("kind"), "rule": r})[0])]
-    if len(raws) != len(evidence):
-        raws = [{} for _ in evidence]
-    return list(zip(raws, evidence))
+    """``[(raw item, normalised evidence)]`` of ``op``'s rule — the rule evidence reader's own
+    pairing (``_rule_evidence.rule_entries``: one normaliser for the grounding gate and the
+    compiler, sketch-level reshape parts already inherited by each item)."""
+    return rule_entries(op)
+
+
+def _one_aggregate(compiled: list[tuple[str, Any]]) -> dict[str, Any] | None:
+    """Aggregate items of ONE rule that group by the same columns (the model often writes
+    one item per measure) → ONE ``aggregate`` op with every measure, in item order. Items
+    grouping by different columns are two reshapes whose order the rule does not state ⇒
+    ``None`` (asked), never merged. Output names must stay distinct (the executor refuses a
+    collision; it is asked here first)."""
+    groups = {frozenset(fold(g) for g in params["group_by"]) for _, params in compiled}
+    if len(groups) != 1:
+        return None
+    group = compiled[0][1]["group_by"]
+    aggregations = [a for _, params in compiled for a in params["aggregations"]]
+    names = [fold(a["as"]) for a in aggregations]
+    if len(set(names)) != len(names) or set(names) & {fold(g) for g in group}:
+        return None
+    return {"group_by": list(group), "aggregations": aggregations}
 
 
 def compile_rule(kind: str, op: Mapping[str, Any] | None,
@@ -72,9 +69,10 @@ def compile_rule(kind: str, op: Mapping[str, Any] | None,
     """``(executor kind, params)`` compiled from ``op``'s structured rule, or ``None``.
 
     Every evidence item must compile. Row / column rules (``transform``) chain in one
-    ``transform`` op; an ``aggregate`` / ``derive`` rule is an op of its own and compiles
-    only as the op's single item (two reshapes in one analysis op cannot be ordered from
-    the rule alone)."""
+    ``transform`` op; ``aggregate`` items sharing one group-by are ONE aggregate op with
+    several measures (:func:`_one_aggregate`); any other reshape (``derive``, aggregates over
+    different group-bys, a reshape mixed with row rules) compiles only as the op's single
+    item (two reshapes in one analysis op cannot be ordered from the rule alone)."""
     k = str(kind or "").strip().lower()
     if k not in SCAFFOLD_KINDS or not isinstance(op, Mapping):
         return None
@@ -84,10 +82,22 @@ def compile_rule(kind: str, op: Mapping[str, Any] | None,
         return None
     if all(c[0] == TRANSFORM for c in compiled):
         return TRANSFORM, {"rules": [r for _, rules in compiled for r in rules]}
+    if all(c[0] == AGGREGATE for c in compiled):
+        merged = _one_aggregate(compiled)
+        return (AGGREGATE, merged) if merged is not None else None
     if len(compiled) == 1:
         own_kind, params = compiled[0]
         return own_kind, params
     return None
+
+
+def merged_aggregate(op: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The ONE ``aggregate`` op ``op``'s rule compiles to with the names as written (no
+    header), else ``None`` — the canonical shape of an aggregate whatever the item layout
+    (one item per measure, measures in one item, a sketch-level group-by): the consensus
+    vote reads it, so equivalent answers agree (:func:`_one_aggregate`, one merge)."""
+    compiled = compile_rule(str(op.get("kind") or ""), op, [])
+    return compiled[1] if compiled is not None and compiled[0] == AGGREGATE else None
 
 
 def rule_params(kind: str, op: Mapping[str, Any] | None, header: list[str]) -> dict | None:
@@ -140,4 +150,5 @@ def index_of(ops: Any, kind: str, rule: str) -> int | None:
 
 
 __all__ = ["COMPILERS", "REASON_NOT_EXECUTABLE", "SCAFFOLD_KINDS", "compile_rule", "index_of",
-           "is_uncompiled", "nth_of_kind", "rule_items", "rule_params", "unbuilt_question"]
+           "is_uncompiled", "merged_aggregate", "nth_of_kind", "rule_items", "rule_params",
+           "unbuilt_question"]

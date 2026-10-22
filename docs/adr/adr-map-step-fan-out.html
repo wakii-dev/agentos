@@ -185,6 +185,31 @@
   </section>
 
   <section class="card">
+    <h2>Ghi chú 2026-10-22 (đo lần 3, nhóm M1/D1) — cổng map và đích ghi</h2>
+    <ul>
+      <li><strong>Map cần ≥ 2 mục, hoặc danh sách người dùng nhập lúc chạy.</strong> Một <code>iterate</code> chỉ có MỘT
+        giá trị cố định là tham số cố định của MỘT bước trên máy (<code>dynamic_params</code>), không phải map một dòng.
+        Danh sách rỗng vẫn là map (thẻ <code>map_items</code> hỏi danh sách) như trước.</li>
+      <li><strong>Kỳ chạy không bao giờ là trục lặp.</strong> <code>iterate</code> mà nhãn + các dòng đọc ra đúng MỘT kỳ
+        tương đối (cùng bộ nhận dạng kỳ R-5 <code>_period_grammar.read_period</code>, vd "tháng trước") bị bỏ; ngày của bước
+        nhận kỳ đó làm mặc định tương đối (<code>param_proposals</code>). Danh sách tháng cụ thể (01/2025…) vẫn là map.</li>
+      <li><strong>Cùng danh sách mục, cùng lần đọc đã khai ⇒ MỘT map.</strong> Các nguồn không có địa chỉ/nhóm, lặp cùng
+        khoá trên cùng tập giá trị (chuẩn hoá, ≥ 2) gộp khi cùng câu khai đọc (trích dẫn của bước <code>fetch</code> có
+        <code>applies_to</code> trỏ tới chúng, qua bộ phân giải luồng duy nhất). Không có câu khai ⇒ chỉ gộp khi mỗi nguồn
+        là một mục (số nguồn = số mục). Khác câu khai, khác <code>recording_group</code>, khác địa chỉ ⇒ các bước khác nhau
+        (một danh sách có thể dùng cho nhiều map — mỗi map giữ đề xuất danh sách riêng).</li>
+      <li><strong>Đích ghi không phải nguồn đọc.</strong> Trong phân tích đã grounding, nguồn trên máy là đích của một lần
+        ghi bằng biểu mẫu đã ghi (<code>system_actions</code>, <code>device_recording</code>) bị loại khỏi nguồn khi không bước
+        <code>fetch</code> nào khai đọc nó, không còn bước <code>fetch</code> chưa gán (có thể chính là lần đọc — giữ lại) và,
+        khi cả hai bên ghi địa chỉ, địa chỉ trùng. Quy tắc chạy trên PHÂN TÍCH trước khi gộp file mẫu
+        (<code>_compose_sources.drop_write_targets</code>).</li>
+    </ul>
+    <p>Code: <code>services/runtime/ai/_device_map.py</code> (<code>settle_iterate</code>, <code>iterate_period</code>,
+      <code>_list_key</code>), <code>services/runtime/ai/_compose_sources.py</code> (<code>declared_reads</code>,
+      <code>drop_write_targets</code>); test <code>services/tests/test_teach_rec_gc_map_gate.py</code>.</p>
+  </section>
+
+  <section class="card">
     <h2>References</h2>
     <ul>
       <li>Spec: <code>docs/specs/teach-recorded-workflow-e2e.html</code> R-7, R-8, R-20, D-7, D-19, OQ-7, OQ-8.</li>

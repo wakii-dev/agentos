@@ -24,10 +24,19 @@ Applied to MODEL output before composition (``_analysis_grounding.ground_analysi
    values of that column in the sample rows, a known column or :data:`RUN_DATE`, or a
    second grounded column; a non-comparing rule (aggregate, normalize, dedupe, derive,
    rename, sort…) needs only its columns (a derive: its input columns or its expression).
-   A missing / unknown column, a missing operator or operand, a value nobody wrote, or an
-   ``open_question`` ⇒ the op is HELD: kept with ``grounded: false`` + ``open_question``
-   (+ ``grounding_issues``), and listed in ``analysis.rule_questions`` — the composer asks,
+   A missing / unknown column, a missing operator or operand, or a value nobody wrote ⇒
+   the op is HELD: kept with ``grounded: false`` + ``open_question`` (+
+   ``grounding_issues``), and listed in ``analysis.rule_questions`` — the composer asks,
    it does not build it (``_compose_sources.hold_open_questions``).
+2b. **A model's question on a rule op** (final measurement 3, group R1) holds the op only
+   when the gate has a reason too: the rule is incomplete / ungrounded (step 2), it does
+   not compile to executor params (``_rule_params.compile_rule``), or the question NAMES a
+   part the rule lacks (:func:`names_missing_part` — a word that is not the op's own, a
+   quoted term, a known column or a number that is not in the rule), or it is the
+   consensus ask (``question_by: consensus`` — the k samples split on the rule; the person
+   decides, never the vote). A complete, grounded, compilable rule with a stray question is
+   released and the question is kept as a non-blocking ``note`` (listed in
+   ``analysis.rule_notes``) — the composer builds the step, the person still sees it.
 
 3. **Repaired rules** (``repaired: true`` — the rule evidence was filled in by the ONE
    validation-driven repair turn, ``_job_analyzer_repair.mark_repaired``). A repair may only
@@ -235,7 +244,82 @@ def question_for(op: Mapping[str, Any], issue: Mapping[str, str]) -> str:
     return f"Quy tắc “{q}” cụ thể là lọc / đổi cột nào, theo giá trị nào?"
 
 
-_VOLATILE = ("grounded", "grounding_issues", "open_question", "question_by")
+_VOLATILE = ("grounded", "grounding_issues", "open_question", "question_by", "note")
+#: The non-blocking note a released rule op carries (module docstring step 2b).
+NOTE_KEY = "note"
+NOTE_REASON = "model_note"
+#: ``question_by`` of the consensus ask (``_analysis_consensus._ask``: the k samples split on
+#: the rule — the person decides, never the vote); a hold step 2b never releases.
+CONSENSUS_BY = "consensus"
+_QUOTED_RE = re.compile(r"“([^”]{1,200})”|\"([^\"]{1,200})\"|‘([^’]{1,200})’|'([^']{1,200})'")
+
+
+def _deep_strings(value: Any) -> list[str]:
+    """Every string / number anywhere in ``value`` (mappings' values, lists)."""
+    if isinstance(value, Mapping):
+        return [s for v in value.values() for s in _deep_strings(v)]
+    if isinstance(value, (list, tuple)):
+        return [s for v in value for s in _deep_strings(v)]
+    return strings(value)
+
+
+def names_missing_part(op: Mapping[str, Any], question: str, known: _Known) -> bool:
+    """True when ``question`` says something ``op``'s rule does not carry: a word that is in
+    none of the op's quote, description, rule values or the gate's own specific copy for
+    this op (:func:`question_for` — an echoed gate question adds nothing); a quoted term, a
+    known header column or a number that is not a part of the rule (the quote's own copy
+    aside). (The consensus ask is recognised by ``question_by``, :data:`CONSENSUS_BY`.)
+    Structural: the vocabulary compared against is the op's own, never a word list."""
+    raw = [*_deep_strings(op.get("rule")), *_deep_strings(op.get("params_sketch"))]
+    parts = {fold(x) for x in raw if fold(x)}
+    quote = " ".join(str(op.get("quote") or "").split())
+    copies = {fold(x) for src in (quote, op.get("description"))
+              for x in (src, " ".join(str(src or "").split())[:_QUOTE_CHARS]) if fold(x)}
+    own = " ".join([*parts, *copies, *(fold(question_for(op, {"code": c}))
+                                       for c in ("column_unknown", "column_missing",
+                                                 "value_not_literal", "operator_missing"))]
+                   ).split()
+    if set(fold(question).split()) - set(own):
+        return True
+    for groups in _QUOTED_RE.findall(question):
+        term = fold(next((g for g in groups if g), ""))
+        if term and term not in parts and term not in copies:
+            return True
+    said = f" {fold(question)} "
+    if any(f" {h} " in said and h not in parts for h in known.headers):
+        return True
+    have = set().union(*(_numbers(x) for x in raw), _numbers(quote))
+    return bool(_numbers(question) - have)
+
+
+def _compiles(kind: str, op: Mapping[str, Any], known: _Known) -> bool:
+    from ._rule_params import compile_rule   # lazy: ``_rule_params`` imports this module
+    return compile_rule(kind, op, list(known.headers.values())) is not None
+
+
+def _model_question_holds(kind: str, op: Mapping[str, Any], known: _Known) -> bool:
+    """Step 2b: a grounded rule op with a model question is held only for a reason of the
+    gate's own — it does not compile, or the question names a part the rule lacks — or it is
+    the consensus ask (structural: ``question_by``, never the copy)."""
+    question = " ".join(str(op.get("open_question") or "").split())
+    return op.get("question_by") == CONSENSUS_BY or not _compiles(kind, op, known) \
+        or names_missing_part(op, question, known)
+
+
+def _release_noted(op: Mapping[str, Any]) -> dict[str, Any]:
+    """Step 2b: released, the model's question kept as a non-blocking note."""
+    note = " ".join(str(op.get("open_question") or "").split())
+    return {**_release({k: v for k, v in op.items() if k != "open_question"}),
+            NOTE_KEY: note[:300]}
+
+
+def rule_notes(ops: Any) -> list[dict[str, Any]]:
+    """``analysis.rule_notes``: one non-blocking card per op released with a note."""
+    return [{"op_index": i, "kind": str(op.get("kind") or "").strip().lower(),
+             "reason": NOTE_REASON, "blocking": False, "question": op[NOTE_KEY],
+             "rule": " ".join(str(op.get("description") or "").split())[:300]}
+            for i, op in enumerate(ops or [])
+            if isinstance(op, dict) and op.get(NOTE_KEY) and op.get("grounded") is True]
 
 
 def _release(op: Mapping[str, Any]) -> dict[str, Any]:
@@ -264,9 +348,10 @@ def _prior_index(prior: Mapping[str, Any] | None) -> dict[tuple[str, str], dict[
 
 def _hold(op: dict[str, Any], issues: list[dict[str, str]]) -> dict[str, Any]:
     model_q = " ".join(str(op.get("open_question") or "").split())
+    by = CONSENSUS_BY if model_q and op.get("question_by") == CONSENSUS_BY else "model"
     return {**op, "grounded": False, "grounding_issues": issues,
             "open_question": model_q or question_for(op, issues[0]),
-            "question_by": "model" if model_q else "gate"}
+            "question_by": by if model_q else "gate"}
 
 
 def ground_operations(
@@ -308,7 +393,11 @@ def ground_operations(
             continue
         issues = rule_issues(op, known) if kind in RULE_OP_KINDS else []
         if kind in RULE_OP_KINDS and str(op.get("open_question") or "").strip():
-            issues = issues or [{"code": "open_question"}]
+            if not issues and not _model_question_holds(kind, op, known):
+                kept.append(_release_noted(op))       # step 2b: a stray question
+                continue
+            issues = issues or [{"code": "consensus_split" if op.get("question_by")
+                                 == CONSENSUS_BY else "open_question"}]
         kept.append(_hold(op, issues) if issues else _release(op))
     questions = [{"op_index": i, "kind": str(op.get("kind") or "").strip().lower(),
                   "question": op["open_question"][:300],
@@ -320,6 +409,7 @@ def ground_operations(
              # repair provenance (module docstring step 3): ops the repair turn completed,
              # and those of them the person's words did not bear out (asked back).
              "repaired": sum(op.get("repaired") is True for op in kept),
+             "noted": sum(bool(op.get(NOTE_KEY)) for op in kept),
              "repair_held": sum(any(i.get("code") == "repair_not_grounded"
                                     for i in op.get("grounding_issues") or []) for op in kept)}
     grounding = dict(analysis.get("grounding") or {}) \
@@ -334,7 +424,7 @@ def ground_operations(
     if questions:
         events.append(f"grounding: {len(questions)} rule op(s) not grounded — asked back")
     return {**analysis, "detailed_operations": kept, "rule_questions": questions,
-            "grounding": {**grounding, "ops": stats}}, events
+            "rule_notes": rule_notes(kept), "grounding": {**grounding, "ops": stats}}, events
 
 
 def created_columns(op: Any) -> list[str]:
@@ -366,7 +456,8 @@ def regate_rule_ops(analysis: dict[str, Any], *, headers: Iterable[Any],
     grounded op whose column the sample lacks is held. A column an EARLIER op creates
     (derive / rename / aggregate ``as`` — :func:`created_columns`, analysis order) is known
     from that op on (review CMP-5). Model-raised questions and a repair the person's words
-    do not bear out (``repair_not_grounded``) stay asked. Unstamped (legacy) analyses and
+    do not bear out (``repair_not_grounded``) stay asked — a hold made ONLY by a model question
+    is re-decided by step 2b against the definitive header. Unstamped (legacy) analyses and
     ops without a verdict are returned unchanged."""
     if not isinstance((analysis.get("grounding") or {}).get("ops")
                       if isinstance(analysis.get("grounding"), dict) else None, dict):
@@ -377,8 +468,15 @@ def regate_rule_ops(analysis: dict[str, Any], *, headers: Iterable[Any],
         kind = str(op.get("kind") or "").strip().lower() if isinstance(op, dict) else ""
         held_repair = isinstance(op, dict) and any(
             i.get("code") == "repair_not_grounded" for i in op.get("grounding_issues") or [])
-        if kind not in RULE_OP_KINDS or op.get("grounded") is None \
-                or op.get("question_by") == "model" or not known.headers or held_repair:
+        model_only = isinstance(op, dict) and op.get("question_by") == "model" and [
+            i.get("code") for i in op.get("grounding_issues") or []] == ["open_question"]
+        if kind in RULE_OP_KINDS and known.headers and model_only:
+            # step 2b with the definitive header: released only for no reason of the gate's
+            out.append(op if rule_issues(op, known) or _model_question_holds(kind, op, known)
+                       else _release_noted(op))
+        elif kind not in RULE_OP_KINDS or op.get("grounded") is None \
+                or op.get("question_by") in ("model", CONSENSUS_BY) or not known.headers \
+                or held_repair:
             out.append(op)
         else:
             issues = rule_issues(op, known)
@@ -390,10 +488,13 @@ def regate_rule_ops(analysis: dict[str, Any], *, headers: Iterable[Any],
                   "rule": " ".join(str(op.get("description") or "").split())[:300],
                   "reasons": [x["code"] for x in op.get("grounding_issues") or []]}
                  for i, op in enumerate(out) if isinstance(op, dict) and op.get("grounded") is False]
-    return {**analysis, "detailed_operations": out, "rule_questions": questions}
+    return {**analysis, "detailed_operations": out, "rule_questions": questions,
+            "rule_notes": rule_notes(out)}
 
 
-__all__ = ["CREATE_KEYS", "MIN_QUOTE_WORDS", "OPERATORS", "RULE_OP_KINDS", "RULE_REQUIREMENTS", "RULE_TYPES",
-           "RUN_DATE", "created_columns", "fold", "ground_operations", "header_cells", "header_line",
-           "instruction_text", "is_phrase", "question_for", "quote_in_text", "regate_rule_ops",
-           "requirement", "rule_evidence", "rule_issues", "text_provenance"]
+__all__ = ["CONSENSUS_BY", "CREATE_KEYS", "MIN_QUOTE_WORDS", "NOTE_KEY", "NOTE_REASON", "OPERATORS",
+           "RULE_OP_KINDS", "RULE_REQUIREMENTS", "RULE_TYPES", "RUN_DATE", "created_columns",
+           "fold", "ground_operations", "header_cells", "header_line", "instruction_text",
+           "is_phrase", "names_missing_part", "question_for", "quote_in_text",
+           "regate_rule_ops", "requirement", "rule_evidence", "rule_issues", "rule_notes",
+           "text_provenance"]

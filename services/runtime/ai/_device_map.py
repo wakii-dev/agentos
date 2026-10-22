@@ -45,6 +45,7 @@ from services.runtime.recording_params import (
 
 from ._device_source import build_device_skill, fixed_params_of, is_device_source
 from ._intake_build_parts import slugify
+from ._period_grammar import read_period
 from ._skill_factory import op_to_skill
 
 #: Same ceiling as ``map_step.MAX_ROWS`` / ``WorkflowParamSetPut.rows.maxItems``.
@@ -125,6 +126,45 @@ def iterate_of(ds: Any) -> dict[str, Any] | None:
     return out
 
 
+def iterate_period(ds: Any) -> dict[str, str] | None:
+    """The run period an ``iterate`` actually names (R-5): its label and every row read
+    together as exactly ONE relative period (``_period_grammar.read_period``, the same
+    recognizer as the analysis period) ⇒ ``{phrase, start, end}``; else ``None``."""
+    it = ds.get("iterate") if isinstance(ds, dict) else None
+    if not isinstance(it, dict):
+        return None
+    texts: list[Any] = [it.get("label")]
+    for item in it.get("values") or []:
+        texts += [item.get("label"), item.get("value")] if isinstance(item, dict) else [item]
+    period, _ = read_period([t for t in texts if isinstance(t, str) and t.strip()])
+    return period
+
+
+def settle_iterate(ds: Any) -> Any:
+    """R-7 map gate (MEAS3 M1): an ``iterate`` is a fan-out only over ≥ 2 items, or over a
+    list the person supplies at run time (no values yet ⇒ the map + ``map_items`` card).
+
+    * a run period ("tháng trước") is never a map axis — the iterate is dropped and the
+      step's dates take the period as their relative default (:func:`param_proposals`);
+    * ONE fixed item is a fixed value of the one device step (``fixed_params``), never a
+      map of one row; a declared run param of the same key gives way to it.
+    Anything else is returned unchanged."""
+    it = iterate_of(ds)
+    if it is None:
+        return ds
+    rest = {k: v for k, v in ds.items() if k != "iterate"}
+    if iterate_period(ds):
+        return rest
+    if len(it["rows"]) != 1:
+        return ds
+    row = it["rows"][0]
+    fixed = {**fixed_params_of(ds.get("fixed_params")), it["key"]: row["value"],
+             **(row.get("extra") or {})}
+    params = [p for p in ds.get("params") or []
+              if not (isinstance(p, dict) and _key(p.get("key")) in fixed)]
+    return {**rest, "fixed_params": fixed, "params": params}
+
+
 def site_of(raw: Any) -> str:
     """The declared address of a source, normalised structurally (scheme + host lower-case,
     default port and trailing ``/`` dropped, fragment ignored) — ``""`` when it is not an
@@ -194,10 +234,35 @@ def _plain_iterate(members: list[dict[str, Any]]) -> dict[str, Any]:
     return {"key": key, "label": label, "values": []}
 
 
-def _group_of(ds: dict[str, Any], plain: bool) -> str:
+#: Group-key prefix of "the same item list, no written origin" (:func:`_list_key`).
+_LIST = "\x00list:"
+
+
+def _item_set(it: dict[str, Any]) -> list[str]:
+    """The normalized, sorted item values of an ``iterate`` (case / spacing folded)."""
+    return sorted({" ".join(_text(v.get("value") if isinstance(v, dict) else v).split())
+                   .casefold() for v in it.get("values") or []} - {""})
+
+
+def _list_key(ds: dict[str, Any], it: dict[str, Any], reads: dict[str, str]) -> str:
+    """R-7 (MEAS3 M1): sources with no written origin that iterate the SAME field over the
+    SAME item list (≥ 2 items) are one per-item download emitted per item, when the person
+    declared ONE read for them (the grounded quote of the ``fetch`` op whose ``applies_to``
+    names them). With no declared read the key ends empty and :func:`fold_iterate_groups`
+    folds only the "one source per item, each carrying the whole list" signature. A
+    different read quote ⇒ a different step (never folded)."""
+    items = _item_set(it)
+    if len(items) < 2:
+        return ""
+    read = reads.get(_text(ds.get("name"), 200), "")
+    return f"{_LIST}{_key(it.get('key'))}|{chr(31).join(items)}|{read}"
+
+
+def _group_of(ds: dict[str, Any], plain: bool, reads: dict[str, str] | None = None) -> str:
     """Which recording a device source replays, from DATA only: the recording the person
     bound it to (``bound_recording_id`` — :func:`stamp_bound_recordings`), the analyzer's
-    ``recording_group``, the same iterated field on the same address, else (``plain``)
+    ``recording_group``, the same iterated field on the same address, the same item list
+    read by the same declared read (:func:`_list_key`), else (``plain``)
     :func:`_plain_group_key`."""
     bound = _text(ds.get("bound_recording_id"), 200)
     if bound:
@@ -208,15 +273,18 @@ def _group_of(ds: dict[str, Any], plain: bool) -> str:
         return f"g:{group}"
     if isinstance(it, dict) and it.get("key"):
         # No group named, but the SAME form field iterated on the same WRITTEN address is
-        # the same download: one map. No address ⇒ no evidence they are one (CMP-3).
+        # the same download: one map. No address ⇒ only the same item list under one
+        # declared read is evidence they are one — never the shape of the names (CMP-3).
         site = site_of(ds.get("target_url") or ds.get("url"))
-        return f"\x00iterate:{_key(it.get('key'))}|{site}" if site else ""
+        return f"\x00iterate:{_key(it.get('key'))}|{site}" if site \
+            else _list_key(ds, it, reads or {})
     if not isinstance(it, dict) and plain:
         return _plain_group_key(ds)
     return ""
 
 
-def fold_iterate_groups(sources: list[Any], *, plain: bool = False) -> list[Any]:
+def fold_iterate_groups(sources: list[Any], *, plain: bool = False,
+                        reads: dict[str, str] | None = None) -> list[Any]:
     """Sources replaying the SAME recording are ONE map source: the first keeps its place
     (and so its step id — a binding made for it still matches the map body) and records
     the folded members' names (``folded_names`` — the names an analysis rule may still use
@@ -231,12 +299,15 @@ def fold_iterate_groups(sources: list[Any], *, plain: bool = False) -> list[Any]
     * ``plain`` (a grounded model analysis): N plain device sources of one recording (one
       group, or one written address with the same declared keys) fold too —
       :func:`_plain_iterate` reads the items from what differs in their fixed values.
-      Without it a plain group keeps the legacy N-step shape (``device_recon`` lane double)."""
+      Without it a plain group keeps the legacy N-step shape (``device_recon`` lane double).
+    * ``reads`` (``{source name: grounded quote of the fetch op that declares it}``):
+      iterate sources with no written origin fold when they share the item list and the
+      read (:func:`_list_key`)."""
     groups: dict[str, list[int]] = {}
     names = [_text(ds.get("name")) if isinstance(ds, dict) else "" for ds in sources]
     for i, ds in enumerate(sources):
         if is_device_source(ds):
-            group = _group_of(ds, plain)
+            group = _group_of(ds, plain, reads)
             if group:
                 groups.setdefault(group, []).append(i)
     drop: set[int] = set()
@@ -244,6 +315,9 @@ def fold_iterate_groups(sources: list[Any], *, plain: bool = False) -> list[Any]
     for group, members in groups.items():
         if len(members) < 2:
             continue
+        if group.startswith(_LIST) and group.endswith("|") \
+                and len(members) != len(_item_set(sources[members[0]]["iterate"])):
+            continue  # no declared read and not one source per item: no evidence (CMP-3)
         lead = next((i for i in members if isinstance(sources[i].get("iterate"), dict)), None)
         first = members[0]
         folded = [names[i] for i in members if names[i]]
@@ -421,6 +495,6 @@ def build_map_group(index: int, descriptor: dict[str, Any], iterate: dict[str, A
 
 __all__ = [
     "LOGIN_POLICY", "MAP_CONCURRENCY", "MAX_ITEMS", "MapGroup", "build_map_group",
-    "fold_iterate_groups", "iterate_of", "param_proposals", "param_set_proposal",
-    "rows_from_fixed", "site_of",
+    "fold_iterate_groups", "iterate_of", "iterate_period", "param_proposals",
+    "param_set_proposal", "rows_from_fixed", "settle_iterate", "site_of",
 ]

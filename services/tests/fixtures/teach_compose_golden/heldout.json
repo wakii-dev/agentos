@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Held-out teach-compose set (rules §7.3): written by an independent agent (teach_ho) that read only the spec (R-2/R-5/R-7/R-9/R-15/R-20/D-2), the golden README and the scorer — never the composer, its prompts or cases.json. Synthetic, PII-free (@example.test). Each case's `why` justifies the expectation from the description alone.",
+  "about": "Held-out teach-compose set (rules §7.3): written by an independent author (teach_ho) that read only the spec (R-2/R-5/R-7/R-9/R-15/R-20/D-2), the golden README and the scorer — never the composer, its prompts or cases.json. Synthetic, PII-free (@example.test). Each case's `why` justifies the expectation from the description alone.",
   "cases": [
     {
       "id": "ho01-carrier-portal-four-warehouses",

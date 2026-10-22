@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from services.runtime.operations.aggregate import _AGG_FUNCS  # the executor's own table
+
 from ._job_analyzer_output import coerce_rule_evidence
 
 #: Comparison operators of the ``rule`` evidence object (schema vocabulary — the tool
@@ -72,6 +74,12 @@ NORMALIZER_KEYS: tuple[str, ...] = ("normalizers", "normalize", "ops")
 #: ``params_sketch`` / ``rule`` keys whose values NAME the columns an op creates (shared with
 #: the placement pass, ``_column_ownership``).
 CREATE_KEYS: frozenset[str] = frozenset(AS_KEYS)
+#: The reshape parts a ``params_sketch`` may state ONCE for all its items (``{"rules": [...],
+#: "group_by": [...]}``) — each part group is inherited by an item that names no key of it
+#: (:func:`rule_entries`). ``as`` included: one name stated for several measures then
+#: collides and is asked by the compiler, never silently shared.
+INHERITED_PARTS: tuple[tuple[str, ...], ...] = (GROUP_KEYS, FUNCTION_KEYS, AS_KEYS,
+                                                NORMALIZER_KEYS)
 
 _COLUMN_KEYS = ("column", "columns", "column_role", "group_by", "old_name", "field", "by")
 
@@ -109,15 +117,29 @@ def _from_mapping(item: Mapping[str, Any], default_type: str = "") -> dict[str, 
     word = str(item.get("operator") or item.get("op") or "").strip().lower()
     if rtype not in RULE_REQUIREMENTS and word in RULE_REQUIREMENTS:
         rtype = word
-    return {"type": rtype or default_type,
-            "columns": cols,
-            "operator": word if word in OPERATORS else "",
-            "values": strings(item.get("values")) + strings(item.get("value")),
-            "keep": item.get("keep") if isinstance(item.get("keep"), bool) else None,
-            "group_by": _first(item, GROUP_KEYS),
-            "function": [f.lower() for f in _first(item, FUNCTION_KEYS)],
-            "as": _first(item, AS_KEYS),
-            "normalizers": [n.lower() for n in _first(item, NORMALIZER_KEYS)]}
+    ev = {"type": rtype,
+          "columns": cols,
+          "operator": word if word in OPERATORS else "",
+          "values": strings(item.get("values")) + strings(item.get("value")),
+          "keep": item.get("keep") if isinstance(item.get("keep"), bool) else None,
+          "group_by": _first(item, GROUP_KEYS),
+          "function": [f.lower() for f in _first(item, FUNCTION_KEYS)],
+          "as": _first(item, AS_KEYS),
+          "normalizers": [n.lower() for n in _first(item, NORMALIZER_KEYS)]}
+    ev["type"] = rtype or default_type or implied_type(ev)
+    return ev
+
+
+def implied_type(ev: Mapping[str, Any]) -> str:
+    """The rule type an UNTYPED item's own parts name 1:1, else ``""`` (then asked). Only
+    ``aggregate`` has a group-by: an item with a group-by, every function one of the
+    aggregate executor's (``operations.aggregate._AGG_FUNCS``) and no comparison operator
+    can be no other type. Anything else (a derive function, an operator, no function) is
+    not guessed."""
+    if (ev["group_by"] and ev["function"] and not ev["operator"]
+            and all(f in _AGG_FUNCS for f in ev["function"])):
+        return "aggregate"
+    return ""
 
 
 def requirement(ev: Mapping[str, Any]) -> str:
@@ -134,26 +156,53 @@ def says_something(ev: Mapping[str, Any]) -> bool:
                 or ev["type"] in RULE_REQUIREMENTS)
 
 
-def rule_evidence(op: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The rule's structured evidence: the ``rule`` object, else the structured items of
-    ``params_sketch`` (``rules[]`` / ``checks[]`` / the sketch itself). An item counts when
-    :func:`says_something`. ``[]`` = none (an ``aggregate`` op is then judged as a bare
-    aggregate — :data:`KIND_RULE_TYPE`)."""
+def _inherit(item: Mapping[str, Any], sketch: Mapping[str, Any]) -> Mapping[str, Any]:
+    """``item`` with every reshape part group (:data:`INHERITED_PARTS`) it names no key of
+    taken from the sketch level. The item's own part always wins."""
+    extra: dict[str, Any] = {}
+    for keys in INHERITED_PARTS:
+        if _first(item, keys):
+            continue
+        key = next((k for k in keys if strings(sketch.get(k))), None)
+        if key is not None:
+            extra[key] = sketch[key]
+    return {**item, **extra} if extra else item
+
+
+def rule_entries(op: Mapping[str, Any]) -> list[tuple[Mapping[str, Any], dict[str, Any]]]:
+    """``[(raw item, normalised evidence)]`` of ``op``'s rule — THE reader every consumer
+    pairs from: the ``rule`` object, else the structured items of ``params_sketch``
+    (``rules[]`` / ``checks[]``, each inheriting the sketch-level reshape parts it lacks —
+    :func:`_inherit`; else the sketch itself). An item counts when :func:`says_something`
+    on its OWN parts (a blank item never becomes a rule by inheritance).
+    The raw item carries the parts a compiler reads as written (operand objects, aliases).
+    ``[]`` = none (an ``aggregate`` op is then judged as a bare aggregate —
+    :data:`KIND_RULE_TYPE`)."""
     default = KIND_RULE_TYPE.get(str(op.get("kind") or "").strip().lower(), "")
     rule = op.get("rule")
     if isinstance(rule, Mapping):
-        return [_from_mapping(rule, default)]
+        return [(rule, _from_mapping(rule, default))]
     sketch = op.get("params_sketch")
     items: list[Mapping[str, Any]] = []
     if isinstance(sketch, Mapping):
-        items = [x for k in ("rules", "checks") for x in (sketch.get(k) or [])
-                 if isinstance(x, Mapping)] or [sketch]
-    found = [e for e in (_from_mapping(x, default) for x in items) if says_something(e)]
+        listed = [x for k in ("rules", "checks") for x in (sketch.get(k) or [])
+                  if isinstance(x, Mapping)]
+        # an item counts by what IT says; only then does it inherit the sketch-level parts
+        items = [_inherit(x, sketch) for x in listed
+                 if says_something(_from_mapping(x, default))] or ([] if listed else [sketch])
+    found = [(x, e) for x, e in ((x, _from_mapping(x, default)) for x in items)
+             if says_something(e)]
     if not found and default:
-        found = [_from_mapping({}, default)]
+        found = [({}, _from_mapping({}, default))]
     return found
 
 
-__all__ = ["AS_KEYS", "CREATE_KEYS", "FUNCTION_KEYS", "GROUP_KEYS", "KIND_RULE_TYPE",
-           "NORMALIZER_KEYS", "OPERATORS", "RULE_REQUIREMENTS", "RULE_TYPES", "UNARY",
-           "requirement", "rule_evidence", "says_something", "strings"]
+def rule_evidence(op: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The rule's normalised evidence items (:func:`rule_entries`, evidence side)."""
+    return [ev for _, ev in rule_entries(op)]
+
+
+__all__ = ["AS_KEYS", "CREATE_KEYS", "FUNCTION_KEYS", "GROUP_KEYS", "INHERITED_PARTS",
+           "KIND_RULE_TYPE", "NORMALIZER_KEYS", "OPERATORS", "RULE_REQUIREMENTS", "RULE_TYPES",
+           "UNARY", "implied_type", "requirement", "rule_entries", "rule_evidence",
+           "says_something", "strings"]
