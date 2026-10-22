@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from services.api import permissions as perms
 from services.api.app import app, get_store
-from services.api.auth import VALID_ROLES, make_dev_token, require_permission
+from services.api.auth import IMPLICIT_ROLES, VALID_ROLES, make_dev_token, require_permission
 from services.runtime import rbac_permissions_store as rbac_store
 
 
@@ -66,14 +66,17 @@ _CROSS_DOMAIN = ("finance.tax_lead", "finance.operator", "finance.approver", "pl
 # so it must not be gated narrower than the flow that contains it. Deliberately widened
 # from the legacy ("finance.tax_lead", "platform.admin") finance-only default — credential
 # safety is per-user ownership + tenant isolation, not this role gate.
-_RECORDING_MANAGE = tuple(sorted(VALID_ROLES))
+_RECORDING_MANAGE = tuple(sorted(VALID_ROLES - IMPLICIT_ROLES))
 _UPLOADS_PREVIEW = ("finance.tax_lead", "finance.operator", "platform.admin")
 _AUDIT_READ = ("finance.auditor", "finance.tax_lead", "platform.admin")
 _APPROVALS_INBOX_READ = ("finance.approver", "finance.tax_lead", "platform.admin")
 _ADMIN_ONLY = ("platform.admin",)
 # Every valid app role — the code-default snapshot of an "open to any authenticated
 # user" permission (``open_to_all=True`` resolves dynamically to this set).
-_ALL_VALID_ROLES = tuple(sorted(VALID_ROLES))
+_ALL_VALID_ROLES = tuple(sorted(VALID_ROLES - IMPLICIT_ROLES))
+# v3-identity-access-layer R-1 / D-2: "every app role" EXCLUDES the implicit
+# tenant.member; the three baseline permissions name it explicitly on top.
+_BASELINE = (*_ALL_VALID_ROLES, "tenant.member")
 # role-parameterization P1: the ~20 require_role() sites folded into the matrix.
 _APPROVALS_DECIDE = ("finance.approver", "platform.admin")
 _RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "platform.admin")
@@ -112,21 +115,21 @@ _EXPECTED_DEFAULTS = {
     # open_to_all=True → resolves dynamically to current VALID_ROLES (DB row ignored,
     # NOT matrix-overridable). default_roles snapshot stays _ALL_ROLES (fallback).
     # See spec docs/specs/rbac-open-to-all-drift.html + test_rbac_open_to_all.py.
-    "teams.list": tuple(sorted(VALID_ROLES)),
+    "teams.list": tuple(sorted(VALID_ROLES - IMPLICIT_ROLES)),
     # hardcode-cleanup #3: recording library + legacy app.py finance endpoints
     # migrated from require_role → require_permission (parity-preserving defaults).
     "recording.manage": _RECORDING_MANAGE,
     # SessionVaultPolicy (services/runtime/policy.py) — now matrix-backed. read +
     # test_run open (self-service recording/test-run, ownership-gated in the vault);
     # run-time actions stay finance/approver-scoped.
-    "session_vault.read": tuple(sorted(VALID_ROLES)),
-    "session_vault.test_run": tuple(sorted(VALID_ROLES)),
+    "session_vault.read": tuple(sorted(VALID_ROLES - IMPLICIT_ROLES)),
+    "session_vault.test_run": tuple(sorted(VALID_ROLES - IMPLICIT_ROLES)),
     "session_vault.fetch_invoice": _UPLOADS_PREVIEW,
     "session_vault.resubmit": _APPROVALS_DECIDE,
     # app.py — file upload into a tenant/session the caller owns; open to any
     # authenticated user. open_to_all=True (resolves dynamically to VALID_ROLES,
     # DB row ignored); default_roles snapshot = _ALL_ROLES (fallback).
-    "uploads.create": tuple(sorted(VALID_ROLES)),
+    "uploads.create": tuple(sorted(VALID_ROLES - IMPLICIT_ROLES)),
     "uploads.preview": _UPLOADS_PREVIEW,
     "audit.read": _AUDIT_READ,
     "approvals.inbox_read": _APPROVALS_INBOX_READ,
@@ -155,7 +158,7 @@ _EXPECTED_DEFAULTS = {
     # authenticated employee — the content gate is the KB's own audience +
     # applicability filtering in SQL, not this role tuple. kb.admin is the
     # authoring group (curation is a business-owner job, NOT admin-floor).
-    "kb.read": tuple(sorted(VALID_ROLES)),
+    "kb.read": _BASELINE,
     "kb.admin": _AUTHORING + _KB_HR,
     # kb.faq.edit (R-28): same DEFAULT tuple as kb.admin (B 2026-10-08) but a
     # separate key so a tenant can widen FAQ editing via the matrix without also
@@ -201,8 +204,8 @@ _EXPECTED_DEFAULTS = {
     # intent.* (T-15) — same audience + posture as kb.read, which these borrowed
     # before they had their own keys: _ALL_ROLES as the default, but NOT
     # open_to_all, so a tenant can narrow routing via the matrix.
-    "intent.route": _ALL_VALID_ROLES,
-    "intent.confirm": _ALL_VALID_ROLES,
+    "intent.route": _BASELINE,
+    "intent.confirm": _BASELINE,
     # devices.* (spec docs/specs/v3-device-execution.html O-1/O-6, ADR-0066 §2;
     # registered by handoff v3-device-be IR-D1 via _device_permissions.py). Two
     # postures on purpose: linking the laptop you are ALREADY signed in on is
@@ -267,6 +270,15 @@ class TestRegistryImportValidation:
             "metrics.read", ("not.a.real.role",), "x")
         monkeypatch.setattr(perms, "_PERMISSION_LIST", tuple(bad.values()))
         with pytest.raises(ValueError):
+            perms._assert_defaults_valid()
+
+    def test_assert_rejects_implicit_role_on_admin_floor_default(self, monkeypatch):
+        # R-1: an admin-class code default can never grant the implicit baseline role.
+        bad = dict(perms.PERMISSIONS)
+        bad["tenants.admin"] = perms.Permission(
+            "tenants.admin", ("platform.admin", "tenant.member"), "x", admin_floor=True)
+        monkeypatch.setattr(perms, "_PERMISSION_LIST", tuple(bad.values()))
+        with pytest.raises(ValueError, match="implicit"):
             perms._assert_defaults_valid()
 
     def test_assert_rejects_admin_floor_without_admin(self, monkeypatch):
@@ -471,6 +483,14 @@ class TestAdminRbacRoutes:
         r = client.put("/admin/rbac-permissions/tenants.admin",
                        headers=_hdr(_ADMIN), json={"roles": ["finance.tax_lead"]})
         assert r.status_code == 422
+
+    def test_put_implicit_role_on_admin_floor_422(self, client):
+        # R-1: tenant.member may not be written onto ANY admin-class permission,
+        # even with platform.admin kept — admin access is assigned per person.
+        for key in sorted(_ADMIN_CLASS):
+            r = client.put(f"/admin/rbac-permissions/{key}", headers=_hdr(_ADMIN),
+                           json={"roles": ["platform.admin", "tenant.member"]})
+            assert r.status_code == 422, key
 
     def test_put_unknown_permission_404(self, client):
         r = client.put("/admin/rbac-permissions/nope.permission",

@@ -19,7 +19,7 @@
  * Route core đăng ký trần dưới prefix `/skills` (ingress strip `/api` — rules §5.6)
  * ⇒ FE gọi `<BASE=/bff/api>` + `/skills/...`. Quyền: `recording.manage`.
  */
-import { ApiError, call, qs } from "@/lib/http";
+import { ApiError, call, isPermissionDenied, NO_PERMISSION_MESSAGE, qs } from "@/lib/http";
 import type { RecordingStep } from "@/lib/types";
 
 /** Một dòng trong danh sách bản ghi (`GET /skills/{id}/recordings` — mảng PHẲNG). */
@@ -109,6 +109,7 @@ export function stepActionLabel(action: string | null | undefined): string {
 export function recordingErrorMessage(error: unknown, fallback = "Không thực hiện được — vui lòng thử lại."): string {
   if (!(error instanceof ApiError)) return fallback;
   if (error.status === 400) return "Không có gì để lưu (chưa thay đổi bước nào).";
+  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
   if (error.status === 403) return "Bạn chưa được cấp quyền quản lý bản ghi (recording.manage).";
   if (error.status === 404) return "Không tìm thấy bản ghi này cho kỹ năng đang mở.";
   return fallback;

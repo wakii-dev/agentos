@@ -5052,7 +5052,7 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** @description Either the platform `Error` (RBAC 403, FastAPI 422 field list) or a KB code object. */
+        /** @description Either the platform `Error` (FastAPI 422 field list, legacy string refusals) or a KB code object. */
         KbErrorEnvelope: components["schemas"]["Error"] | components["schemas"]["KbError"];
         /** @description One `kb_fact` row (`fact_store._FACT_SQL`). */
         KbFact: {
@@ -6220,6 +6220,22 @@ export interface components {
             /** @description Cursor for the next page; null when the page is the last one. */
             next_cursor: string | null;
         };
+        /**
+         * @description The RBAC permission-gate 403 (spec v3-identity-access-layer R-5 / T-5b):
+         *     the canonical problem with `code: PERMISSION_DENIED` plus ONE extension
+         *     member, `permission` — the `PERMISSIONS` key the caller lacks. Built by
+         *     `services/api/errors.py::permission_denied` for `auth.require_permission`
+         *     and the SSE gates. `detail` stays a human string. The allowed-role list
+         *     is deliberately NOT exposed (it is the RBAC matrix's internal mapping).
+         *     A domain `PERMISSION_DENIED` (worker not assigned, not the owner…) has no
+         *     `permission` member — that absence is how a client tells them apart.
+         */
+        PermissionDeniedProblem: components["schemas"]["KbProblem"] & {
+            /** @constant */
+            code: "PERMISSION_DENIED";
+            /** @description The permission key that was missing (e.g. `kb.admin`). */
+            permission: string;
+        };
         ReasonBody: {
             reason?: string;
         };
@@ -6869,13 +6885,20 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Authenticated but the permission check failed. */
+        /**
+         * @description Authenticated but not allowed. The RBAC permission gate answers
+         *     `application/problem+json` `PermissionDeniedProblem` (`code: PERMISSION_DENIED`
+         *     plus `permission`); a route's own domain refusal is a canonical problem
+         *     without `permission` (e.g. `reason`), and refusals that predate the canonical
+         *     contract still answer the legacy `Error` body.
+         */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
                 "application/json": components["schemas"]["Error"];
+                "application/problem+json": components["schemas"]["PermissionDeniedProblem"] | components["schemas"]["KbProblem"];
             };
         };
         /** @description The request asks for something the server will not do. */
@@ -6896,13 +6919,14 @@ export interface components {
                 "application/json": components["schemas"]["KbErrorEnvelope"];
             };
         };
-        /** @description Authenticated but the permission check failed: the RBAC string `detail`, or a KB code object (e.g. `FORBIDDEN_FAQ_EDIT`, `FORBIDDEN_SOD`). */
+        /** @description Authenticated but the permission check failed: the RBAC gate problem (`PermissionDeniedProblem`, `application/problem+json`), or a KB code object (e.g. `FORBIDDEN_FAQ_EDIT`, `FORBIDDEN_SOD`). */
         KbForbidden: {
             headers: {
                 [name: string]: unknown;
             };
             content: {
                 "application/json": components["schemas"]["KbErrorEnvelope"];
+                "application/problem+json": components["schemas"]["PermissionDeniedProblem"];
             };
         };
         /** @description No such KB resource in the caller's tenant (a KB code object, e.g. `DOCUMENT_NOT_FOUND`). */
@@ -7229,6 +7253,7 @@ export type SchemaOrgChartWorker = components['schemas']['OrgChartWorker'];
 export type SchemaOrgUnitRef = components['schemas']['OrgUnitRef'];
 export type SchemaOwnerTransfer = components['schemas']['OwnerTransfer'];
 export type SchemaPageMeta = components['schemas']['PageMeta'];
+export type SchemaPermissionDeniedProblem = components['schemas']['PermissionDeniedProblem'];
 export type SchemaReasonBody = components['schemas']['ReasonBody'];
 export type SchemaRecordingEffect = components['schemas']['RecordingEffect'];
 export type SchemaRun = components['schemas']['Run'];

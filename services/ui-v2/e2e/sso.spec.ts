@@ -13,7 +13,10 @@
  */
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { apiCall } from "./helpers/api";
-import { AUTH_STATE, USERS } from "./helpers/kb";
+import {
+  AUTH_STATE, HR_USERS, SCOPE, USERS, askAndWait, pickScope,
+} from "./helpers/kb";
+import { endAllSessions, expectSessionCount, findUser, requireUser, userGrants } from "./helpers/kcAdmin";
 
 const PROVIDERS = [
   { alias: "frt-identity", label: "FPTShop" },
@@ -24,6 +27,9 @@ const SIM = {
   fptshop: { username: "sim.fptshop", tenant: "fptshop" },
   longchau: { username: "sim.longchau", tenant: "long_chau" },
   nounit: { username: "sim.nounit", tenant: null },
+  /** Có tenant, KHÔNG role, không có user seed để auto-link: provisioner xoá bản
+   * broker của nó mỗi lần --apply ⇒ mỗi lần chạy là một nhân viên mới tinh. */
+  newhire: { username: "sim.newhire", tenant: "fptshop" },
 } as const;
 const SIM_PASSWORD = "demo";
 /** Trang đăng nhập của IdP giả lập — KHÔNG phải trang chọn IdP của realm agentos. */
@@ -33,7 +39,10 @@ const NO_TENANT_TEXT = "Tài khoản chưa được gán đơn vị";
 const PROVIDERS_TTL_MS = 30_000;
 
 interface SsoRow { alias: string; label: string; enabled: boolean }
-interface AuthMe { username: string; tenant_id: string | null; identity_provider: string | null }
+interface AuthMe {
+  username: string; name: string; tenant_id: string | null; identity_provider: string | null;
+  roles: string[]; capabilities: string[];
+}
 
 async function asAdmin<T>(browser: Browser, fn: (page: Page) => Promise<T>): Promise<T> {
   const context = await browser.newContext({ storageState: AUTH_STATE.admin });
@@ -216,10 +225,12 @@ test("admin tắt một IdP ở /admin/settings ⇒ nút của nó biến khỏi
 const LOCAL_ACCESS_TTL_S = 90;
 const MISCONFIGURED_TEXT = "Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống.";
 
-async function passwordLogin(page: Page): Promise<void> {
+async function passwordLogin(
+  page: Page, user: { username: string; password: string } = USERS.lead,
+): Promise<void> {
   await page.goto("/login");
-  await page.getByLabel("Tài khoản", { exact: true }).fill(USERS.lead.username);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(USERS.lead.password);
+  await page.getByLabel("Tài khoản", { exact: true }).fill(user.username);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
 }
 
@@ -252,4 +263,170 @@ test("phiên vẫn dùng được sau TTL access token (BFF refresh qua agentos-
   expect((await authMe(page)).username).toBe(USERS.lead.username);
   const session = await page.evaluate(async () => (await (await fetch("/bff/auth/session")).json()) as { authenticated: boolean });
   expect(session.authenticated).toBe(true);
+});
+
+// ── Lớp danh tính & quyền (spec v3-identity-access-layer R-6a) ─────────────────
+// Chứng minh trên realm THẬT của kind: user SSO mới tinh chỉ có tenant ⇒ quyền nền
+// `tenant.member` (kb.read) đủ để hỏi đáp, trang quản trị hiện khung "chưa có quyền",
+// API trả 403 có cấu trúc; logout xoá phiên Keycloak (đếm bằng admin API); đổi người
+// không bao giờ rơi vào trang lỗi Keycloak.
+
+const NO_PERMISSION_TEXT = "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị";
+const DIFFERENT_USER_TEXT = /already authenticated as different user/i;
+/** Dấu hiệu trang lỗi của Keycloak (theme mặc định). */
+const KC_ERROR_TEXT = /We are sorry|kc-error-message|already authenticated as different user/i;
+const KC_HOST = "agentos.localhost";
+
+async function expectNoPermissionFrame(page: Page, path: string, capability: string): Promise<void> {
+  await page.goto(path);
+  await expect(page.getByTestId("no-permission")).toBeVisible();
+  await expect(page.getByTestId("no-permission-message")).toHaveText(NO_PERMISSION_TEXT);
+  await expect(page.getByTestId("no-permission-capability")).toContainText(capability);
+}
+
+async function expectPermissionDenied(page: Page, path: string, permission: string): Promise<void> {
+  const res = await apiCall<{ code?: string; permission?: string; status?: number }>(page, path);
+  expect(res.status, res.text).toBe(403);
+  expect(res.body).toMatchObject({ code: "PERMISSION_DENIED", permission, status: 403 });
+}
+
+/** Bấm "Đăng xuất" rồi chờ hết chuỗi front-channel (BFF → realm agentos → idp-sim → /login). */
+async function ssoLogout(page: Page, alias: string): Promise<void> {
+  const brokerDone = page.waitForRequest(new RegExp(`/broker/${alias}/endpoint/logout_response`));
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await brokerDone;
+  await page.waitForURL(/agentos\.test:8443\/login/, { timeout: 30_000, waitUntil: "load" });
+}
+
+/** Thu mọi trang Keycloak trình duyệt nhận (URL + đoạn thân có dấu hiệu lỗi). */
+function watchKeycloakPages(page: Page): { url: string; status: number; error: string | null }[] {
+  const seen: { url: string; status: number; error: string | null }[] = [];
+  page.on("response", async (r) => {
+    if (r.request().resourceType() !== "document" || new URL(r.url()).hostname !== KC_HOST) return;
+    let error: string | null = null;
+    if (r.status() < 300 || r.status() >= 400) {
+      const body = await r.text().catch(() => "");
+      error = KC_ERROR_TEXT.exec(body)?.[0] ?? null;
+    }
+    seen.push({ url: r.url().split("?")[0], status: r.status(), error });
+  });
+  return seen;
+}
+
+test("R-6a · sim.newhire mới tinh: hỏi đáp được, admin bị chặn + 403, logout ⇒ 0 phiên, rồi sim.fptshop", async ({ page }) => {
+  test.setTimeout(420_000);
+  const t0 = Date.now();
+
+  await test.step("provisioner giữ sim.newhire mới tinh (không có bản v3 trước SSO)", async () => {
+    expect(await findUser(SIM.newhire.username)).toBeNull();
+  });
+
+  await test.step("SSO ⇒ Portal; first-broker-login tạo user v3 mới, chỉ có nhóm tenant", async () => {
+    await ssoLogin(page, "FPTShop", SIM.newhire.username);
+    await expectPortal(page);
+    const user = await requireUser(SIM.newhire.username);
+    expect(user.createdTimestamp ?? 0).toBeGreaterThanOrEqual(t0 - 5_000);
+    expect(await userGrants(SIM.newhire.username)).toEqual({
+      realmRoles: [], apiClientRoles: [], groups: ["/chains/" + SIM.newhire.tenant],
+    });
+    const me = await authMe(page);
+    expect(me).toMatchObject({ username: SIM.newhire.username, tenant_id: SIM.newhire.tenant });
+    expect(me.roles).toContain("tenant.member");
+    expect(me.capabilities).toContain("kb.read");
+    expect(me.capabilities).not.toContain("kb.admin");
+  });
+
+  await test.step("/kb-chat: gửi câu hỏi ⇒ nhận câu trả lời có căn cứ", async () => {
+    await page.goto("/kb-chat");
+    await pickScope(page, SCOPE.ict);
+    const answer = await askAndWait(page, "Nhân viên ICT trực cuối tuần được nghỉ bù mấy ngày?");
+    await expect(answer).toContainText("1 ngày");
+    await expect(answer.getByText("QĐ-ICT-01")).toBeVisible();
+  });
+
+  await test.step("/kb-admin + /admin/rbac ⇒ khung chưa có quyền; API admin ⇒ 403 PERMISSION_DENIED", async () => {
+    await expectNoPermissionFrame(page, "/kb-admin", "kb.admin");
+    await expectNoPermissionFrame(page, "/admin/rbac", "rbac.admin");
+    await expectPermissionDenied(page, "/kb/collections", "kb.admin");
+    await expectPermissionDenied(page, "/admin/policies", "rbac.admin");
+  });
+
+  await test.step("logout ⇒ Keycloak đếm 0 phiên của sim.newhire", async () => {
+    await page.goto("/overview");
+    await expectSessionCount(SIM.newhire.username, 1);
+    await ssoLogout(page, "frt-identity");
+    await expectSessionCount(SIM.newhire.username, 0);
+  });
+
+  await test.step("SSO bằng sim.fptshop ⇒ Portal là sim.fptshop", async () => {
+    await ssoButton(page, "FPTShop").click();
+    await expect(page).toHaveURL(SIM_LOGIN, { timeout: 30_000 });
+    await page.locator("#username").fill(SIM.fptshop.username);
+    await page.locator("#password").fill(SIM_PASSWORD);
+    await page.locator("#kc-login").click();
+    await expectPortal(page);
+    const me = await authMe(page);
+    expect(me.username).toBe(SIM.fptshop.username);
+    await expect(page.getByText(me.name || me.username, { exact: true })).toBeVisible();
+  });
+});
+
+test("R-6a · đăng nhập mật khẩu → đăng xuất ⇒ Keycloak đếm 0 phiên", async ({ page }) => {
+  // User seed không có storageState trong lane này ⇒ dọn phiên sót của lane trước,
+  // rồi đo đúng phiên do lần đăng nhập này tạo.
+  const user = HR_USERS.approver;
+  await endAllSessions(user.username);
+  await passwordLogin(page, user);
+  await expectPortal(page);
+  expect((await authMe(page)).username).toBe(user.username);
+  await expectSessionCount(user.username, 1);
+
+  const logout = page.waitForResponse((r) => r.url().endsWith("/bff/auth/logout"));
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  expect((await logout).status()).toBe(204);
+  await page.waitForURL(/agentos\.test:8443\/login/, { timeout: 30_000 });
+  await expectSessionCount(user.username, 0);
+});
+
+test("R-6a · giữ phiên Keycloak của A, SSO bằng B ⇒ Portal là B, không có trang lỗi Keycloak", async ({ page }) => {
+  const keycloakPages = watchKeycloakPages(page);
+  await ssoLogin(page, "FPTShop", SIM.fptshop.username);
+  await expectPortal(page);
+  expect((await authMe(page)).username).toBe(SIM.fptshop.username);
+
+  // Chỉ bỏ phiên BFF: cookie phiên + CSRF (non-persistent — đúng thứ mất khi phiên BFF hết
+  // hạn / đóng trình duyệt). Cookie SSO của Keycloak (agentos.localhost) còn nguyên — tình
+  // huống "đổi người trên cùng máy" mà không logout. Cookie sổ phiên Keycloak của BFF
+  // (persistent, T-4b) cũng còn: xoá cả nó là mô phỏng "xoá dữ liệu site", ca khác.
+  const context = page.context();
+  await context.clearCookies({ domain: "agentos.test", name: /^(__Host-)?agentos_(session|csrf)$/ });
+  const portalCookies = (await context.cookies()).filter((c) => c.domain === "agentos.test");
+  expect(portalCookies.map((c) => c.name)).not.toEqual(
+    expect.arrayContaining([expect.stringMatching(/agentos_session$/)]),
+  );
+  expect(portalCookies.map((c) => c.name)).toEqual(expect.arrayContaining(["__Secure-agentos_idp_session"]));
+  const kcCookies = (await context.cookies()).filter((c) => c.domain.endsWith(KC_HOST));
+  expect(kcCookies.map((c) => c.name)).toEqual(expect.arrayContaining(["KEYCLOAK_IDENTITY"]));
+
+  // Cùng nút/IdP với A: chỉ khác NGƯỜI — đúng ca Keycloak từng báo "already
+  // authenticated as different user". BFF gửi prompt=login, broker chuyển tiếp nó ⇒ IdP
+  // còn phiên của A nên hiện form "Please re-authenticate" khoá sẵn tên A; người dùng
+  // đổi tài khoản bằng nút chuẩn "Restart login" của Keycloak (đi thật, không mô phỏng).
+  await page.goto("/login");
+  await ssoButton(page, "FPTShop").click();
+  await expect(page).toHaveURL(SIM_LOGIN, { timeout: 30_000 });
+  await expect(page.getByText("Please re-authenticate to continue")).toBeVisible();
+  await page.getByRole("button", { name: "Restart login" }).click();
+  await page.locator("#username").fill(SIM.longchau.username);
+  await page.locator("#password").fill(SIM_PASSWORD);
+  await page.locator("#kc-login").click();
+  await expectPortal(page);
+  const me = await authMe(page);
+  expect(me).toMatchObject({ username: SIM.longchau.username, tenant_id: SIM.longchau.tenant });
+  await expect(page.getByText(me.name || me.username, { exact: true })).toBeVisible();
+
+  await expect(page).not.toHaveTitle(KC_ERROR_TEXT);
+  expect(keycloakPages.length).toBeGreaterThan(0);
+  expect(keycloakPages.filter((p) => p.error !== null || p.status >= 400)).toEqual([]);
+  expect(keycloakPages.some((p) => DIFFERENT_USER_TEXT.test(p.error ?? ""))).toBe(false);
 });

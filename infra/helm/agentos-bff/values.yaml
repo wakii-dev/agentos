@@ -56,6 +56,11 @@ env:
   # the token it wraps), 1h idle.
   AGENTOS_BFF_SESSION_TTL_SECONDS: "28800"
   AGENTOS_BFF_SESSION_IDLE_TTL_SECONDS: "3600"
+  # Keycloak realm "SSO Session Max" (default 10h). TTL of the BFF's IdP-session
+  # ledger (keys `agentos:bff:idp:`, T-4b): lets the BFF end a browser's Keycloak
+  # session before the next login even after its own session is gone. Must be
+  # >= the realm value, or a live Keycloak session can be forgotten.
+  AGENTOS_BFF_IDP_SSO_SESSION_MAX_SECONDS: "36000"
 
   # ── Cookie (T-36) ───────────────────────────────────────────────────────────
   # __Host- prefix: the browser only accepts it with Secure + Path=/ + no

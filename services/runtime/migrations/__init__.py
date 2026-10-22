@@ -117,6 +117,7 @@ from .unattributed_worker import apply_postgres as _apply_unattributed_worker_po
 from .run_awaiting_login import apply_postgres as _apply_run_awaiting_login_postgres
 from .workflow_owner_backfill import apply_postgres as _apply_workflow_owner_backfill_postgres
 from ._steps_platform import _apply_device_layer_postgres
+from .rbac_implicit_converge import apply_postgres as _apply_rbac_implicit_converge_postgres
 # kb-v2-port T-2 (R-19, R-26): the v2 KB schema waves, in v2 order (see _apply_all).
 from .kb_shorthand import apply_postgres as _apply_kb_shorthand_postgres
 from .kb_feedback_wave import apply_postgres as _apply_kb_feedback_wave_postgres
@@ -291,6 +292,8 @@ def _apply_all(conn) -> None:
     # AFTER domains (FK → domains.slug), BEFORE anything that may read it.
     _apply_user_domain_assignments_postgres(conn)
     _apply_rbac_permissions_postgres(conn)
+    # v3-identity-access-layer R-1: never-edited seed rows gain the implicit baseline.
+    _apply_rbac_implicit_converge_postgres(conn)
     _apply_marketplace_postgres(conn)
     # tool_catalog DDL + the tool/skill-type seed (skill_types itself belongs to
     # agentos_core, applied first).

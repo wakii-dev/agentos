@@ -33,6 +33,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
+from .auth_claims import IMPLICIT_ROLES
 from .legacy_role_map import LEGACY_ROLE_MAP, virtual_assignments
 from .role_skill_types import GLOBAL_ROLES, ROLE_SKILL_TYPES
 
@@ -81,6 +82,11 @@ def _parameterized_allow(p, allowed_roles: tuple[str, ...],
     One matrix, no second source of truth to drift."""
     # Global admin: allowed exactly when the matrix says so (admin-floor parity).
     if _ADMIN_ROLE in p.roles and _ADMIN_ROLE in allowed_roles:
+        return True
+    # Implicit roles (tenant.member, spec v3-identity-access-layer D-1) are
+    # domain-less like the global admin: no (domain, skill_type) scope, allowed
+    # exactly when the matrix names them — so the baseline never shadow-mismatches.
+    if any(r in p.roles and r in allowed_roles for r in IMPLICIT_ROLES):
         return True
 
     allowed_pairs: set[tuple[str, str]] = set()

@@ -138,7 +138,37 @@ export interface OidcService {
   refresh(refreshToken: string): Promise<OidcTokens>;
   /** `null` khi AS không công bố `end_session_endpoint`. */
   buildLogoutUrl(idToken: string | undefined): Promise<string | null>;
+  /**
+   * Kết thúc user session Keycloak **phía server** (không cần trình duyệt) bằng
+   * `refresh_token` + xác thực client (R-4/D-4) — cho phiên mật khẩu, vốn không
+   * có vòng redirect nào để làm front-channel logout. KHÔNG BAO GIỜ ném: mọi
+   * lỗi trả về `IdpLogoutOutcome` để caller ghi log + metric.
+   */
+  endSessionBackchannel(refreshToken: string): Promise<IdpLogoutOutcome>;
 }
+
+/**
+ * Trần thời gian của lời gọi end-session back-channel. Logout phải trả lời
+ * nhanh dù Keycloak treo — phiên local đã xoá trước lời gọi này (R-4). 5s đủ
+ * cho một POST nội cụm; mặc định 30s của openid-client là quá lâu cho nút "Đăng xuất".
+ */
+export const IDP_LOGOUT_TIMEOUT_MS = 5_000;
+
+/**
+ * Kết cục của back-channel logout. `failed.reason`: `http_error` = Keycloak trả
+ * non-2xx (vd refresh token đã hết hạn ⇒ 400 `invalid_grant`); `unavailable` =
+ * không gọi được (mạng, timeout, discovery). Không mang token.
+ */
+export type IdpLogoutOutcome =
+  | { readonly kind: 'ended' }
+  | { readonly kind: 'unsupported' }
+  | {
+    readonly kind: 'failed';
+    readonly reason: 'http_error' | 'unavailable';
+    readonly status?: number | undefined;
+    readonly oauthError?: string | undefined;
+    readonly cause?: unknown;
+  };
 
 /** Origin giả để `URL` resolve `next` — mọi kết quả khác origin này là ra ngoài. */
 const NEXT_BASE = 'http://next.invalid';
@@ -231,6 +261,14 @@ export function backchannelFetch(publicIssuer: string, internalIssuer: string): 
   };
 }
 
+/**
+ * Cùng phương thức xác thực client mà `client.discovery` mặc định chọn: có
+ * secret ⇒ `client_secret_post`, không ⇒ `none` (chỉ `client_id`).
+ */
+function clientAuthFor(oidc: BffOidcConfig): client.ClientAuth {
+  return oidc.clientSecret === undefined ? client.None() : client.ClientSecretPost(oidc.clientSecret);
+}
+
 export function createOidcService(oidc: BffOidcConfig): OidcService {
   let configuration: client.Configuration | undefined;
 
@@ -271,6 +309,11 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
         code_challenge_method: 'S256',
       };
       if (options.idpHint !== undefined) parameters.kc_idp_hint = options.idpHint;
+      // R-4/D-4: LUÔN xác thực lại. Keycloak `OIDCLoginProtocol.requireReauthentication`
+      // chỉ bỏ qua cookie SSO hiện có khi `prompt=login` (không phải `select_account`) —
+      // nếu không, trình duyệt còn phiên của người A sẽ đăng nhập lại thành A, hoặc
+      // dừng ở trang lỗi "already authenticated as different user" khi broker trả B.
+      parameters.prompt = 'login';
       // PKCE là bắt buộc ở đây; `state` thêm vào khi AS không khẳng định hỗ trợ
       // PKCE (đúng khuyến nghị của openid-client, verified Context7).
       let state: string | undefined;
@@ -332,6 +375,50 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
       }
       if (idToken !== undefined) parameters.id_token_hint = idToken;
       return client.buildEndSessionUrl(configured, parameters).href;
+    },
+
+    async endSessionBackchannel(refreshToken: string): Promise<IdpLogoutOutcome> {
+      let configured: client.Configuration;
+      try {
+        configured = await discover();
+      } catch (error) {
+        return { kind: 'failed', reason: 'unavailable', cause: error };
+      }
+      const endpoint = configured.serverMetadata().end_session_endpoint;
+      if (endpoint === undefined) return { kind: 'unsupported' };
+      // openid-client 6.8.8 không có helper cho lời gọi này (chỉ `buildEndSessionUrl`
+      // front-channel, Context7 2026-10-22) ⇒ tự POST, nhưng dùng lại đúng hàm xác
+      // thực client mà `discovery` chọn và đúng kênh `customFetch` (internal issuer).
+      const body = new URLSearchParams({ refresh_token: refreshToken });
+      const headers = new Headers({
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: 'application/json',
+      });
+      clientAuthFor(oidc)(configured.serverMetadata(), configured.clientMetadata(), body, headers);
+      const send: client.CustomFetch = configured[client.customFetch] ?? ((url, options) => fetch(url, options));
+      try {
+        const response = await send(endpoint, {
+          method: 'POST',
+          body: body.toString(),
+          headers: Object.fromEntries(headers.entries()),
+          redirect: 'manual',
+          signal: AbortSignal.timeout(IDP_LOGOUT_TIMEOUT_MS),
+        });
+        if (response.ok) return { kind: 'ended' };
+        // Chỉ lấy mã OAuth (vd `invalid_grant`) — body lỗi không bao giờ đi ra log nguyên văn.
+        const payload: unknown = await response.json().catch(() => null);
+        const code = typeof payload === 'object' && payload !== null
+          ? (payload as Record<string, unknown>).error
+          : undefined;
+        return {
+          kind: 'failed',
+          reason: 'http_error',
+          status: response.status,
+          oauthError: typeof code === 'string' ? code : undefined,
+        };
+      } catch (error) {
+        return { kind: 'failed', reason: 'unavailable', cause: error };
+      }
     },
   };
 }

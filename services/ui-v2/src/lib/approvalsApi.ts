@@ -13,7 +13,7 @@
  * `<BASE>` + `/approvals/...`. Mọi page/component gọi qua đây (rules.md §3.7: cấm
  * raw fetch ngoài lib).
  */
-import { ApiError, call, qs } from "@/lib/http";
+import { ApiError, call, isPermissionDenied, NO_PERMISSION_MESSAGE, qs } from "@/lib/http";
 import type { StatusLabel } from "@/lib/labels";
 
 // ── Phiếu duyệt ────────────────────────────────────────────────────────────
@@ -204,6 +204,8 @@ function serverMessage(problem: ProblemDetail | null): string {
  * giải), fallback khi không bóc được hoặc khi lỗi là legacy.
  */
 export function approvalErrorMessage(error: unknown): string {
+  // Cổng quyền ⇒ câu chung (R-5/D-6), trước `fromServer` để không hiện `detail` của cổng.
+  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
   const fromServer = serverMessage(problemOf(error));
   if (isSelfApprovalError(error)) {
     return (
@@ -297,6 +299,7 @@ export function taskErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return "Không gửi được — vui lòng thử lại.";
   if (error.status === 400) return "Việc này không còn ở trạng thái chờ — có thể người khác đã xử lý.";
   if (error.status === 404) return "Không tìm thấy việc này — có thể nó đã hết hạn.";
+  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
   if (error.status === 403) return "Bạn không có quyền xử lý việc này (cần quyền tasks.manage).";
   return serverMessage(problemOf(error)) || "Không gửi được — vui lòng thử lại.";
 }

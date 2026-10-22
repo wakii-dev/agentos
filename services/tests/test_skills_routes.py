@@ -468,7 +468,7 @@ class TestPermissionCatalog:
         import services.api.permissions as perms
         from services.api._skill_permissions import skill_permissions
 
-        rows = skill_permissions(perms.Permission, tuple(sorted(perms.VALID_ROLES)))
+        rows = skill_permissions(perms.Permission, perms._ALL_ROLES)
         assert {r.key for r in rows} == self.EXPECTED_KEYS
         monkeypatch.setattr(perms, "_PERMISSION_LIST",
                             (*perms._PERMISSION_LIST, *rows))
@@ -478,7 +478,7 @@ class TestPermissionCatalog:
         import services.api.permissions as perms
         from services.api._skill_permissions import skill_permissions
 
-        rows = skill_permissions(perms.Permission, tuple(sorted(perms.VALID_ROLES)))
+        rows = skill_permissions(perms.Permission, perms._ALL_ROLES)
         assert {r.key for r in rows if r.admin_floor} == {"skill.unarchive"}
         assert {r.key for r in rows if not r.open_to_all} == {
             "skill.unarchive", "skill.publish_wide"}
@@ -490,7 +490,7 @@ class TestPermissionCatalog:
         from services.api._skill_permissions import skill_permissions
 
         rows = {r.key: r for r in skill_permissions(
-            perms.Permission, tuple(sorted(perms.VALID_ROLES)))}
+            perms.Permission, perms._ALL_ROLES)}
         monkeypatch.setattr(perms, "PERMISSIONS", {**perms.PERMISSIONS, **rows})
         seen: list[str] = []
 

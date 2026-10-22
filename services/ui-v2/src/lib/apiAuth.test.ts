@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api, endSessionUrlOf } from "@/lib/api";
-import { ApiError, BASE, BFF_ROOT, call, needsCsrf } from "@/lib/http";
+import { ApiError, BASE, BFF_ROOT, call, isPermissionDenied, NO_PERMISSION_MESSAGE, needsCsrf } from "@/lib/http";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -250,5 +250,75 @@ describe("dấu hiệu phiên bị hạ đúng lúc", () => {
     expect(api.isAuthed()).toBe(false);
 
     Object.defineProperty(window, "location", { configurable: true, value: original });
+  });
+});
+
+describe("403 của cổng quyền ⇒ câu 'chưa có quyền' chung (spec v3-identity-access-layer R-5)", () => {
+  // Shape `PermissionDeniedProblem` (contracts/openapi/agentos-core.yaml) — đúng body
+  // `services/api/errors.py::permission_denied` dựng (T-5b; pin phía core ở
+  // services/tests/test_rbac_deny_envelope.py).
+  const gateProblem = {
+    type: "/problems/permission-denied", title: "Bạn không có quyền thực hiện thao tác này",
+    status: 403, detail: "Tài khoản chưa có quyền 'kb.admin' để dùng chức năng này.",
+    instance: "/problem-instances/t1", code: "PERMISSION_DENIED", category: "permission",
+    location: { scope: "request" }, context: {}, resolution: { detail: "Liên hệ quản trị để được cấp quyền này." },
+    retryable: false, trace_id: "t1", errors: null, permission: "kb.admin",
+  };
+
+  it("problem `PERMISSION_DENIED` + `permission` ⇒ permissionDenied + message chung", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(gateProblem, 403));
+
+    const error = await call("/kb/admin/documents").catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(isPermissionDenied(error)).toBe(true);
+    expect((error as ApiError).message).toBe(NO_PERMISSION_MESSAGE);
+    expect((error as ApiError).status).toBe(403);
+  });
+
+  it.each([
+    ["CSRF của BFF", { error: "csrf_mismatch" }],
+    ["403 canonical có code riêng", { code: "SELF_APPROVAL_FORBIDDEN", detail: "Không tự duyệt việc của mình." }],
+    ["PERMISSION_DENIED nghiệp vụ (không có `permission`)",
+      { ...gateProblem, permission: undefined, reason: "worker_not_assigned" }],
+    ["`permission` rỗng", { ...gateProblem, permission: "" }],
+    ["403 legacy khác cổng quyền", { detail: "run belongs to another user" }],
+    // Nhận diện bằng cấu trúc, KHÔNG bằng câu chữ: chuỗi cũ của cổng không còn khớp.
+    ["chuỗi legacy 'requires one of roles…'", { detail: "requires one of roles for 'kb.admin': ['platform.admin']" }],
+  ])("%s ⇒ KHÔNG gộp vào 'chưa có quyền'", async (_label, body) => {
+    fetchMock.mockResolvedValue(jsonResponse(body, 403));
+
+    const error = await call("/v2/runs").catch((e: unknown) => e);
+
+    expect(isPermissionDenied(error)).toBe(false);
+    expect((error as ApiError).message).toBe("403 ERR");
+  });
+
+  it("problem cổng quyền nhưng status ≠ 403 ⇒ không phải permissionDenied", () => {
+    expect(new ApiError(500, "ERR", JSON.stringify(gateProblem)).permissionDenied).toBe(false);
+  });
+
+  it("body không phải JSON ⇒ không phải cổng quyền, không ném khi parse", () => {
+    expect(new ApiError(403, "Forbidden", "<html>nope</html>").permissionDenied).toBe(false);
+    expect(isPermissionDenied(new Error("x"))).toBe(false);
+  });
+});
+
+describe("biên /auth/me → BFF proxy → FE User: `capabilities` giữ nguyên", () => {
+  it("AuthMe đủ field (contracts/openapi AuthMe) ⇒ api.me trả đúng mảng capabilities của core", async () => {
+    // Shape `AuthMe` của `contracts/openapi/agentos-core.yaml` (mọi field required),
+    // capabilities = quyền nền `tenant.member` (OQ-1). Phía BFF chốt passthrough
+    // nguyên byte ở `services/bff/test/contracts.test.ts`.
+    const coreAuthMe = {
+      username: "member.user", email: "member.user@local", name: "Member",
+      roles: ["tenant.member"], groups: ["/chains/fptshop"],
+      capabilities: ["kb.read", "intent.route", "intent.confirm"],
+      tenant_id: "fptshop", identity_provider: null,
+    };
+    fetchMock.mockResolvedValue(jsonResponse(coreAuthMe));
+
+    const user = await api.me();
+
+    expect(user.capabilities).toEqual(coreAuthMe.capabilities);
   });
 });

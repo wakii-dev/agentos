@@ -5,7 +5,7 @@
  * prefix `/api` (ingress strip — rules.md §5.6), nên FE gọi `<BASE=/api>` + `/guard/...`.
  * Mọi page/component gọi qua đây (rules.md §3.7: cấm raw fetch ngoài lib).
  */
-import { ApiError, call, qs } from "@/lib/http";
+import { ApiError, call, isPermissionDenied, NO_PERMISSION_MESSAGE, qs } from "@/lib/http";
 import type {
   GuardAction, GuardDirection, GuardEventFilters, GuardEventsResponse, GuardPolicy,
   GuardPolicyPatch, GuardStats,
@@ -35,6 +35,7 @@ export function parseGuardFieldErrors(error: unknown): GuardFieldErrors | null {
 /** Thông điệp chung cho lỗi không phải field (403 thiếu quyền, 409 xung đột…). */
 export function guardErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return "Không thực hiện được — vui lòng thử lại.";
+  if (isPermissionDenied(error)) return NO_PERMISSION_MESSAGE;
   if (error.status === 403) return "Bạn chưa được cấp quyền quản trị an toàn nội dung (guard.admin).";
   if (error.status === 409) {
     try {

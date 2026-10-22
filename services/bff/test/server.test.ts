@@ -163,6 +163,28 @@ describe('logger', () => {
     expect(logged).not.toContain('SUPER_SECRET_SESSION');
   });
 
+  it('redact che `err.command.args` của ioredis (khoá sid + giá trị chứa token)', async () => {
+    const { lines, stream } = logCollector();
+    const app = createServer(TEST_CONFIG, { logStream: stream });
+    // Hình dạng lỗi ioredis thật (DataHandler.returnError / abortError): `command` gắn vào lỗi.
+    const error = Object.assign(new Error('READONLY You can\'t write against a read only replica.'), {
+      command: {
+        name: 'set',
+        args: ['agentos:bff:idp:SUPER_SECRET_LEDGER_ID', '{"refreshToken":"SUPER_SECRET_REFRESH"}', 'EX', 60],
+      },
+    });
+
+    app.log.error({ err: error }, 'store lỗi');
+    await flush();
+    await app.close();
+
+    const logged = lines.join('\n');
+    expect(logged).toContain('READONLY');
+    expect(logged).toContain(LOG_CENSOR);
+    expect(logged).not.toContain('SUPER_SECRET_REFRESH');
+    expect(logged).not.toContain('SUPER_SECRET_LEDGER_ID');
+  });
+
   it('KHÔNG ghi query string (callback OIDC của T-36 mang ?code= trên URL)', async () => {
     const { lines, stream } = logCollector();
     const app = createServer(TEST_CONFIG, { logStream: stream });
