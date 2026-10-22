@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import copy
 import json
+import re
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
@@ -221,6 +223,59 @@ def contract_element_schema(element: IrElement) -> dict[str, Any]:
     return _prune({"$ref": f"#/$defs/{ELEMENT_DEFS[element]}", "$defs": defs})
 
 
+def id_prefix(element: IrElement) -> str | None:
+    """The prefix the contract requires of an element id (``src_`` …), read from its
+    ``id.pattern`` (``^src_[a-z0-9_]+$``); ``None`` for a kind without an id (Rule IR)."""
+    name = ELEMENT_DEFS.get(element)
+    if name is None:
+        return None
+    pattern = contract_schema(_PROCESS_IR_FILE)["$defs"][name]["properties"]["id"]["pattern"]
+    match = re.fullmatch(r"\^([a-z]+_)\[a-z0-9_\]\+\$", pattern)
+    if match is None:  # contract moved: fail loud, never guess an id form
+        raise ValueError(f"{name}.id pattern is not '^<prefix>_[a-z0-9_]+$': {pattern!r}")
+    return match.group(1)
+
+
+def _slug(text: str) -> str:
+    ascii_text = unicodedata.normalize("NFKD", text.replace("đ", "d").replace("Đ", "D"))
+    ascii_text = ascii_text.encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "_", ascii_text).strip("_")
+
+
+def mint_ids(element: IrElement, answer: Any) -> Any:
+    """Ids of the contract form ``<prefix><ascii_snake>`` for every item (pure).
+
+    An id is a platform identifier, not a fact (outside the extraction vote) and
+    the endpoint does not enforce ``pattern`` (Stage 3 rc1): the harness mints the form. A
+    valid id is kept; another is re-prefixed from its text (else its position); a step
+    ``inputs`` entry naming a re-minted id of the same answer follows it."""
+    prefix = id_prefix(element)
+    items = answer.get("items") if isinstance(answer, dict) else None
+    if prefix is None or not isinstance(items, list):
+        return answer
+    valid = re.compile(re.escape(prefix) + r"[a-z0-9_]+")
+    renamed: dict[str, str] = {}
+    out = []
+    for n, item in enumerate(items, start=1):
+        if not isinstance(item, dict):
+            out.append(item)
+            continue
+        old = item.get("id")
+        if isinstance(old, str) and valid.fullmatch(old):
+            out.append(item)
+            continue
+        slug = _slug(old) if isinstance(old, str) else ""
+        new = prefix + (slug.removeprefix(prefix) or str(n))
+        if isinstance(old, str):
+            renamed[old] = new
+        out.append({**item, "id": new})
+    for item in out:
+        if isinstance(item, dict) and isinstance(item.get("inputs"), list):
+            item["inputs"] = [renamed.get(i, i) if isinstance(i, str) else i
+                              for i in item["inputs"]]
+    return {**answer, "items": out}
+
+
 def contract_rule_schema() -> dict[str, Any]:
     """The un-narrowed Rule IR contract."""
     return _strip_meta(contract_schema(_RULE_IR_FILE))
@@ -347,7 +402,7 @@ def question_text(reason: PendingReason, element: IrElement, name: str = "") -> 
 
 __all__ = [
     "ELEMENT_DEFS", "RULE_PENDING_REASONS", "SCHEMA_DIR", "contract_element_schema",
-    "contract_rule_schema",
+    "contract_rule_schema", "id_prefix", "mint_ids",
     "contract_schema", "element_schema", "question_text", "repair_prompt", "rule_schema",
     "rule_user_prompt", "system_prompt", "tool_name", "user_prompt",
 ]

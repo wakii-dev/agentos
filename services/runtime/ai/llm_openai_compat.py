@@ -49,13 +49,44 @@ _SCHEMA_MAP_KEYS = frozenset({
 })
 
 
-def _wire_schema(node: Any) -> Any:
+#: A local reference into the schema's own ``$defs`` (the only form callers build).
+_LOCAL_DEF_REF = "#/$defs/"
+
+
+def _inline_refs(node: Any, defs: dict[str, Any], stack: tuple[str, ...] = ()) -> Any:
+    """Copy of ``node`` with every ``#/$defs/<name>`` reference replaced by the definition.
+
+    Probed 2026-10-23 on the kind vLLM endpoint (spec teach-compose-v2 Stage 3 rc1): a tool
+    whose ``parameters`` reach their fields only through ``$ref`` is answered as if the
+    fields did not exist (the model guesses names from the prose) — the same request with
+    the references inlined is answered in shape. A definition that refers back to itself
+    (a recursive grammar such as Rule IR expressions) is expanded once; the nested
+    occurrence becomes a described placeholder. The caller's deterministic validator
+    still checks its full schema, so nothing is silently dropped (rules §0 Validation)."""
+    if isinstance(node, list):
+        return [_inline_refs(x, defs, stack) for x in node]
+    if not isinstance(node, dict):
+        return node
+    ref = node.get("$ref")
+    name = ref[len(_LOCAL_DEF_REF):] if isinstance(ref, str) and ref.startswith(
+        _LOCAL_DEF_REF) else None
+    rest = {k: _inline_refs(v, defs, stack) for k, v in node.items()
+            if k != "$defs" and not (name in defs and k == "$ref")}
+    if name not in defs:
+        return rest
+    if name in stack:
+        return {"description": f"nested {name}: same shape as the enclosing {name}", **rest}
+    body = _inline_refs(defs[name], defs, (*stack, name))
+    return {**body, **rest} if isinstance(body, dict) else body
+
+
+def _strip_keywords(node: Any) -> Any:
     """Copy of a JSON schema without :data:`_GRAMMAR_UNSUPPORTED_KEYWORDS`.
 
     Schema-position aware: a property literally named ``contains`` under
     ``properties`` is kept; only keyword positions are stripped."""
     if isinstance(node, list):
-        return [_wire_schema(x) for x in node]
+        return [_strip_keywords(x) for x in node]
     if not isinstance(node, dict):
         return node
     out: dict[str, Any] = {}
@@ -63,10 +94,19 @@ def _wire_schema(node: Any) -> Any:
         if key in _GRAMMAR_UNSUPPORTED_KEYWORDS:
             continue
         if key in _SCHEMA_MAP_KEYS and isinstance(value, dict):
-            out[key] = {name: _wire_schema(sub) for name, sub in value.items()}
+            out[key] = {name: _strip_keywords(sub) for name, sub in value.items()}
         else:
-            out[key] = _wire_schema(value)
+            out[key] = _strip_keywords(value)
     return out
+
+
+def _wire_schema(schema: Any) -> Any:
+    """The copy of a tool schema sent to the endpoint: self-contained (local ``$ref``
+    inlined, ``$defs`` dropped) and without grammar-unsupported keywords."""
+    defs = schema.get("$defs") if isinstance(schema, dict) else None
+    if isinstance(defs, dict) and defs:
+        schema = _inline_refs(schema, defs)
+    return _strip_keywords(schema)
 
 
 def anthropic_tools_to_openai(tools: list[dict] | None) -> list[dict] | None:

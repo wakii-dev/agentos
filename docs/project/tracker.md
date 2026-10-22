@@ -167,6 +167,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-23 | **teach-compose-v2 Stage 3 (kind)**: v2 BẬT ⇒ lane teach_recorded/generic 9/11, golden v2 draft-strict 0.19, executable-strict 0.00 (dưới cổng 0.9); v2 TẮT ⇒ 2 lane 55/55. Đã sửa gốc 2 lỗi biên: schema tool gửi vLLM còn `$ref` (gateway inline) và id phần tử do nền tảng gắn. Còn chặn: endpoint không ép schema (Rule IR chỉ 4/161 hợp lệ) ⇒ cần B quyết (bật structured outputs trên vLLM hoặc đổi Rule IR) | `docs/_handoff/teach-compose-v2-stage-3-rc1.md` |
 | 2026-10-23 | **teach-compose-v2** đồng bộ tài liệu: spec §Tasks (T-0…T-11 ✅, T-12/T-13 chờ khoá kind), 89 quyết định tự chủ, Changelog; nợ TD-1600…1629 | `docs/specs/teach-compose-v2.html` · `docs/techdebt/TECHDEBT.md` |
 | 2026-10-23 | **teach-compose-v2**: cổng duyệt đặt ngay trước bước ghi được chỉ (`before_step`, kiểm không đường vòng); công cụ đo R-16 (p50/p95 propose, token/phiên, độ phủ biên dịch, runner 47 cách nói quy tắc); rule `select` hợp lệ trong hợp đồng skill-spec, một bảng alias normalizer — 47/47 cách nói chạy đúng offline | `docs/_handoff/teach-compose-v2-fix-fx1.md` · pytest 398 |
 | 2026-10-23 | **teach-compose-v2 senior review Pass 2** (trước đo kind): 0 P0 · 1 P1 đã vá (câu hỏi sinh từ chạy khô trả lời được) · luật F không còn tạo thông báo từ tên kênh trong mô tả nguồn | spec §Reviewer Log Pass 2 · pytest 389 |

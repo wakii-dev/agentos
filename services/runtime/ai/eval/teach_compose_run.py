@@ -128,7 +128,16 @@ class TeachClient:
 
     async def sse(self, path: str, body: dict) -> dict[str, Any]:
         """One SSE turn (``POST``) read to its terminal frame (``done`` / ``ask_user`` /
-        ``error``) — the way the Portal reads ``/teach/{id}/chat``."""
+        ``error``) — the way the Portal reads ``/teach/{id}/chat``. A 401 (the token
+        outlived a long run) logs in again once, like :meth:`call`."""
+        last = await self._sse_once(path, body)
+        if last["status"] == 401:
+            async with self._lock:
+                self._token = None
+            last = await self._sse_once(path, body)
+        return last
+
+    async def _sse_once(self, path: str, body: dict) -> dict[str, Any]:
         event, last = "", {"status": 0, "final_event": None, "events": 0}
         async with self._http.stream("POST", f"{self._base}{path}", json=body,
                                      headers=await self.headers()) as resp:

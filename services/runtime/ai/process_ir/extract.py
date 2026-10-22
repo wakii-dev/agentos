@@ -154,12 +154,13 @@ def _ask_once(llm: LLMService, ask: ElementAsk, meta: dict[str, Any]
         prompts.system_prompt(ask.element), ask.user)
     t0 = time.monotonic()
     try:
-        answer = _call(llm, ask.element, system, user, ask.schema, meta)
+        answer = prompts.mint_ids(ask.element, _call(llm, ask.element, system, user, ask.schema, meta))
         problems = schema_problems(ask.schema, answer)
         outcome = ExtractOutcome.VALID
         if problems:  # exactly ONE repair turn, told what the schema rejected
-            answer = _call(llm, ask.element, system,
-                           prompts.repair_prompt(user, answer, problems), ask.schema, meta)
+            answer = prompts.mint_ids(ask.element, _call(
+                llm, ask.element, system, prompts.repair_prompt(user, answer, problems),
+                ask.schema, meta))
             problems = schema_problems(ask.schema, answer)
             outcome = ExtractOutcome.QUESTION if problems else ExtractOutcome.REPAIRED
     except LLMUnavailableError:

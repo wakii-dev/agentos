@@ -298,6 +298,32 @@ def test_runner_logs_in_again_when_the_token_expires():
     assert asyncio.run(go()) == 200 and len(logins) == 2
 
 
+
+def test_runner_sse_turn_logs_in_again_when_the_token_expires():
+    """Stage 3 rc1 group C: tc21 died on ``401 Signature has expired`` in a clarify turn —
+    the SSE door must re-login once like :meth:`TeachClient.call`."""
+    import asyncio
+
+    import httpx
+
+    logins, chats = [], iter([
+        httpx.Response(401, json={"detail": "invalid token: Signature has expired"}),
+        httpx.Response(200, text="event: done\ndata: {}\n\n")])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/auth/login"):
+            logins.append(1)
+            return httpx.Response(200, json={"access_token": f"t{len(logins)}"})
+        return next(chats)
+
+    async def go() -> dict:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            client = run.TeachClient(http, "https://h/api", "u", "p")
+            return await client.sse("/teach/x/chat", {"message": "m"})
+
+    out = asyncio.run(go())
+    assert (out["status"], out["final_event"], len(logins)) == (200, "done", 2)
+
 def test_map_rows_read_from_the_body_param_set_proposal():
     rec = _tax_record()
     rec["session"]["form_draft"] = {}

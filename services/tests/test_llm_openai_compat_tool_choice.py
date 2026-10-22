@@ -101,7 +101,7 @@ def test_wire_schema_drops_grammar_unsupported_keywords_only_at_keyword_position
                      "contains": {"type": "string"}, "items": {"type": "string"}},
         },
         "$defs": {"x": {"type": "array", "uniqueItems": True}},
-        "anyOf": [{"type": "object", "minProperties": 2}],
+        "anyOf": [{"type": "object", "minProperties": 2}, {"$ref": "#/$defs/x"}],
     }
     before = json.dumps(schema, sort_keys=True)
     [tool] = llm_openai_compat.anthropic_tools_to_openai(
@@ -112,5 +112,35 @@ def test_wire_schema_drops_grammar_unsupported_keywords_only_at_keyword_position
     assert wire["properties"]["contains"] == {"type": "string"}
     assert wire["properties"]["tags"] == {"type": "array", "minItems": 1,
                                           "items": {"type": "string"}}
-    assert wire["$defs"]["x"] == {"type": "array"}
-    assert wire["anyOf"] == [{"type": "object"}]
+    assert "$defs" not in wire                                   # refs inlined (rc1)
+    assert wire["anyOf"] == [{"type": "object"}, {"type": "array"}]
+
+
+def test_wire_schema_is_self_contained_refs_inlined_recursion_cut_once():
+    """teach-compose-v2 Stage 3 rc1: the kind vLLM endpoint answers a tool whose fields sit
+    behind ``$ref`` as if they did not exist. The wire copy inlines every local ``$defs``
+    reference; a recursive definition is expanded once, its nested use is a described
+    placeholder (the caller's validator still checks the full schema)."""
+    schema = {
+        "type": "object", "required": ["items"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/$defs/Item"}},
+                       "cond": {"$ref": "#/$defs/Cond", "description": "top"}},
+        "$defs": {
+            "Item": {"type": "object", "properties": {"id": {"type": "string",
+                                                              "pattern": "^src_"}}},
+            "Cond": {"anyOf": [{"type": "object",
+                                "properties": {"not": {"$ref": "#/$defs/Cond"}}},
+                               {"type": "string"}]},
+        },
+    }
+    before = json.dumps(schema, sort_keys=True)
+    [tool] = llm_openai_compat.anthropic_tools_to_openai(
+        [{"name": "t", "description": "", "input_schema": schema}])
+    wire = tool["function"]["parameters"]
+    assert json.dumps(schema, sort_keys=True) == before          # caller untouched
+    assert "$ref" not in json.dumps(wire) and "$defs" not in wire
+    assert wire["properties"]["items"]["items"]["properties"]["id"]["pattern"] == "^src_"
+    cond = wire["properties"]["cond"]
+    assert cond["description"] == "top" and cond["anyOf"][1] == {"type": "string"}
+    nested = cond["anyOf"][0]["properties"]["not"]
+    assert "anyOf" not in nested and "Cond" in nested["description"]

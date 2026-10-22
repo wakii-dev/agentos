@@ -394,3 +394,19 @@ def test_gateway_outage_raises_and_counts_error(llm):
         _run()
     assert _metric("agentos_teach_ir_extract_total", element="param",
                    outcome="error") == before + 3
+
+
+def test_mint_ids_gives_the_contract_prefix_and_step_inputs_follow():
+    """Stage 3 rc1 group B: the endpoint ignores ``id.pattern``; ids are minted by the
+    harness (kept when valid, re-prefixed from their text, else their position) and a step
+    input naming a re-minted step of the same answer follows it."""
+    answer = {"items": [{"id": "Gộp file", "kind": "merge_concat", "inputs": ["src_a"]},
+                        {"id": "stp_ok", "kind": "clean", "inputs": ["Gộp file"]},
+                        {"kind": "clean", "inputs": ["stp_ok"]}]}
+    minted = prompts.mint_ids(IrElement.STEP, answer)
+    assert [i["id"] for i in minted["items"]] == ["stp_gop_file", "stp_ok", "stp_3"]
+    assert minted["items"][1]["inputs"] == ["stp_gop_file"]
+    assert answer["items"][0]["id"] == "Gộp file"  # pure
+    assert prompts.mint_ids(IrElement.RULE, {"rule": {}}) == {"rule": {}}
+    assert prompts.mint_ids(IrElement.SOURCE, {"items": [{"id": "src_x"}]}) == {
+        "items": [{"id": "src_x"}]}
