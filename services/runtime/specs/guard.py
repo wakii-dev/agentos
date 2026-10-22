@@ -261,6 +261,35 @@ def eval_guard_tristate(expr: str | None, vars_: dict) -> bool | None:
         return None
 
 
-__all__ = ["GUARD_STRICT_PATCH", "SHARED_GUARD_PATCH", "eval_guard",
-           "eval_guard_strict", "eval_guard_tristate", "neutralize_fallbacks",
-           "select_guard"]
+#: ``workflow.patched`` id of TD-0159: an UNEVALUABLE barrier guard enforces.
+BARRIER_FAILCLOSED_PATCH = "barrier-guard-failclosed-v1"
+#: ``workflow.patched`` id of TD-1216: an ``approval`` with NO guard needs a human.
+APPROVAL_NO_GUARD_PATCH = "approval-no-guard-failclosed-v1"
+
+
+def barrier_skip(expr: str | None, vars_: dict, patched: Any, *, legacy: Any) -> bool:
+    """May a CONTROL barrier (``approval`` / ``governance_gate``) be skipped — for an
+    approval, decided ``approved`` by ``system`` with no human? Fail-CLOSED:
+
+      * no guard ⇒ NEVER skip (TD-1216). A guardless approval used to auto-approve on
+        the Temporal engine while the dev engine (``_guard_verdict(None) is True``)
+        asked a human; a taught "Duyệt" or a template ``approve_publish`` was theater.
+      * a guard ⇒ skip ONLY when it is cleanly false (TD-0159): true or UNEVALUABLE
+        (``None``) enforces; :func:`eval_guard_tristate` never raises in the sandbox.
+
+    Both rules change the command stream, so each is gated (``patched`` injected,
+    same shape as :func:`select_guard`); a replayed pre-patch history keeps its own
+    verdict — the legacy auto-skip / ``not legacy(expr)`` fail-open."""
+    if not expr:
+        return not patched(APPROVAL_NO_GUARD_PATCH)
+    if patched(BARRIER_FAILCLOSED_PATCH):
+        return eval_guard_tristate(expr, vars_) is False
+    try:
+        return not legacy(expr, vars_)
+    except Exception:  # noqa: BLE001 - legacy fail-safe parity (pre-patch replay only)
+        return False
+
+
+__all__ = ["APPROVAL_NO_GUARD_PATCH", "BARRIER_FAILCLOSED_PATCH", "GUARD_STRICT_PATCH",
+           "SHARED_GUARD_PATCH", "barrier_skip", "eval_guard", "eval_guard_strict",
+           "eval_guard_tristate", "neutralize_fallbacks", "select_guard"]
