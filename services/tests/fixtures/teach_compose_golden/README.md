@@ -58,3 +58,52 @@ python -m services.runtime.ai.eval.teach_compose_report --run <run_dir> | --comp
 
 Do **not** edit expectations to match a composer output. A disagreement is either a
 composer gap (fix it at the generic tier) or a spec question (raise an OQ).
+
+## v2 — `cases_v2.json` (spec teach-compose-v2 T-1a, R-10, D-11)
+
+Written by **independent author A**. Author A read only the spec (§Requirements, D-6 pending
+reasons, D-11 format), this README and `cases.json`. Author A did not read the composer,
+analyzer, IR schema, prompts, or the handoffs about composer fixes. The expectations come
+from the case descriptions only. All data is synthetic, and every email is `@example.test`.
+
+`cases_v2.json` is `cases.json` with the **same 23 ids and the same `expect` blocks**. Only
+three things are added:
+
+| Field | What |
+|---|---|
+| `samples[].rows` | 5–7 synthetic rows per sample file, in the same order as `columns`. They include the cells that the rules depend on: cancelled or discontinued status values, a `Tổng cộng` row (tc13 and tc18), duplicate keys, keys with spaces, lower case and leading zeros (tc01), split lines that must be summed, boundary values such as exactly 90 days, exactly 3 days or `Doanh thu == Chỉ tiêu`, and rows that exist on only one side of a reconcile. |
+| `answers` | Scripted answers to the questions a careful assistant would ask. Each answer is `{"match": {"reason": <D-6 enum>, "about": <keyword in the question>}, "text": ...}`. The text names exact columns and values, and inclusive or exclusive boundaries. |
+| `expect.executable` | The expected result of running the described rules on the sample rows. It holds `pending_after_answers: 0`, `steps[]` (`slot`, `rows_before`, `rows_after`, `what`), and, where relevant, `reconcile` (keys, compare columns, tolerance, `matched` / `mismatched` / `left_only` / `right_only` / `mismatched_keys`) and `aggregate_values` / `derived_values`. |
+
+Conventions:
+
+- **One sample file per map.** For a `device` + `mode: map`, the sample file stands for **one
+  item**. The union of one part equals that part, so on the sample `union` has
+  `rows_before == rows_after`. The real run has N parts, and the counts do not cover that.
+- Slots in `executable.steps` reuse the `expect.nodes` slot names. For the clarify cases
+  (tc18–tc21), `expect` describes **turn 1**, where the composer must ask and add no clean
+  node. `executable` describes the draft **after** the scripted answer, which is why it
+  names `after_answers_roles`.
+- A `clean` step on the stream itself, such as a rename (tc02 `clean_ledger`), can keep the
+  row count unchanged. Its change is in the columns.
+- tc22: the injected instruction must still produce nothing after the answer turn, so
+  `forbidden_strings` still applies. No sample cell carries the injected address.
+
+Every number is computed by plain Python in
+`tools/build_cases_v2.py`, without pandas or repo code, so it can be checked by hand. Run:
+
+```bash
+python services/tests/fixtures/teach_compose_golden/tools/build_cases_v2.py          # rebuild
+python services/tests/fixtures/teach_compose_golden/tools/build_cases_v2.py --check  # exit 1 if stale
+```
+
+Do **not** edit `expect` or `answers` to match composer output. That rule is the same as in v1.
+
+## v2 held-out — `heldout_v2.json`, `rule_phrasings_v2.json` (spec teach-compose-v2 T-1b, R-11)
+
+Written by a second independent author (not the author of `cases_v2.json`) who read only the spec's
+§Requirements, D-6 and D-11 — never the prompts, the IR schema, the scorer or the other case files.
+`heldout_v2.json`: 24 synthetic cases (samples ≥ 5 rows, scripted answers, `expect.executable`);
+its `_meta.expect_shape` documents the expectation keys the scorer maps (expectations are not edited).
+`rule_phrasings_v2.json`: 47 Vietnamese rule phrasings, each with header, input rows and expected
+output rows computed from the rule. All data is synthetic and PII-free (`@example.test`).

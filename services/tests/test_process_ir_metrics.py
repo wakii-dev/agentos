@@ -1,0 +1,145 @@
+"""Process-IR base package (spec teach-compose-v2 T-3, R-12, D-6, D-9, D-14).
+
+Pins (1) the six D-14 metrics are on the default registry the ``/metrics`` endpoints serve,
+with bounded labels; (2) the shared enums match the spec (D-6 reasons, D-9 intents) and the
+executor's REAL normalizer tables (imported, not re-typed — a drift goes red here).
+"""
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+from prometheus_client import REGISTRY, generate_latest
+
+from services.runtime.ai.process_ir import enums
+from services.runtime.ai.process_ir import metrics as m
+from services.runtime.operations import _key_normalize, reconcile
+from services.runtime.operations.transform import _normalize_series
+from services.runtime.operations.base import OperationError
+
+_D14 = {
+    "agentos_teach_ir_extract_total": ("element", "outcome"),
+    "agentos_teach_ir_extract_seconds": ("element",),
+    "agentos_teach_ir_consensus_total": ("element", "result"),
+    "agentos_teach_ir_pending_total": ("reason",),
+    "agentos_teach_ir_rule_compile_total": ("node_kind", "result"),
+    "agentos_teach_ir_dryrun_total": ("result",),
+}
+
+
+def _sample(name: str, labels: dict[str, str]) -> float:
+    return REGISTRY.get_sample_value(name, labels) or 0.0
+
+
+def test_d14_metrics_registered_on_default_registry_with_spec_labels() -> None:
+    collectors = {
+        "agentos_teach_ir_extract_total": m.IR_EXTRACT,
+        "agentos_teach_ir_extract_seconds": m.IR_EXTRACT_SECONDS,
+        "agentos_teach_ir_consensus_total": m.IR_CONSENSUS,
+        "agentos_teach_ir_pending_total": m.IR_PENDING,
+        "agentos_teach_ir_rule_compile_total": m.IR_RULE_COMPILE,
+        "agentos_teach_ir_dryrun_total": m.IR_DRYRUN,
+    }
+    for name, labels in _D14.items():
+        assert tuple(collectors[name]._labelnames) == labels, name
+    m.record_extract("source", "valid")
+    m.observe_extract_seconds("source", 1.5)
+    m.record_consensus("notification", "agreed")
+    m.record_pending("rule_needs_values")
+    m.record_rule_compile("derive", "compiled")
+    m.record_dryrun("pass")
+    exposition = generate_latest(REGISTRY).decode()
+    for name in _D14:
+        assert name in exposition, f"{name} missing from /metrics exposition"
+
+
+def test_recorders_increment_the_labelled_series() -> None:
+    before = _sample("agentos_teach_ir_pending_total", {"reason": "column_missing"})
+    m.record_pending(enums.PendingReason.COLUMN_MISSING)
+    assert _sample("agentos_teach_ir_pending_total", {"reason": "column_missing"}) == before + 1
+
+    labels = {"element": "step", "outcome": "repaired"}
+    before = _sample("agentos_teach_ir_extract_total", labels)
+    m.record_extract(enums.IrElement.STEP, "repaired")
+    assert _sample("agentos_teach_ir_extract_total", labels) == before + 1
+
+    labels = {"node_kind": "reconcile", "result": "refused"}
+    before = _sample("agentos_teach_ir_rule_compile_total", labels)
+    m.record_rule_compile("reconcile", enums.RuleCompileResult.REFUSED)
+    assert _sample("agentos_teach_ir_rule_compile_total", labels) == before + 1
+
+    before = _sample("agentos_teach_ir_extract_seconds_count", {"element": "param"})
+    m.observe_extract_seconds("param", 0.25)
+    assert _sample("agentos_teach_ir_extract_seconds_count", {"element": "param"}) == before + 1
+
+
+@pytest.mark.parametrize(
+    ("call", "args"),
+    [
+        (m.record_extract, ("Tổng giờ công", "valid")),  # user text never a label
+        (m.record_extract, ("source", "ok")),
+        (m.record_consensus, ("source", "maybe")),
+        (m.record_pending, ("tenant-42",)),
+        (m.record_rule_compile, ("pivot", "compiled")),
+        (m.record_dryrun, ("unverified_no_rows",)),
+        (m.observe_extract_seconds, ("nodes", 1.0)),
+    ],
+)
+def test_unknown_label_rejected_without_new_series(call, args, caplog) -> None:
+    before = generate_latest(REGISTRY).decode()
+    call(*args)
+    assert generate_latest(REGISTRY).decode().count("agentos_teach_ir_") == before.count(
+        "agentos_teach_ir_"
+    )
+    assert "rejected unknown" in caplog.text
+
+
+def test_metric_failure_never_breaks_compose(monkeypatch, caplog) -> None:
+    def boom(**_kw):
+        raise RuntimeError("registry unavailable")
+
+    monkeypatch.setattr(m.IR_DRYRUN, "labels", boom)
+    m.record_dryrun("fail")
+    assert "metric write failed" in caplog.text
+
+
+def test_pending_reasons_match_d6() -> None:
+    assert [r.value for r in enums.PendingReason] == [
+        "rule_not_expressible", "rule_needs_values", "schema_invalid", "evidence_missing",
+        "rule_no_effect", "column_missing", "business_check_failed",
+    ]
+    assert enums.PENDING == "pending"
+
+
+def test_approval_intents_match_d9_and_only_approve_is_kept() -> None:
+    assert {i.value for i in enums.ApprovalIntent} == {"approve", "notify", "output", "none"}
+    assert enums.KEPT_APPROVAL_INTENTS == frozenset({enums.ApprovalIntent.APPROVE})
+
+
+def test_key_normalizers_are_the_executor_table() -> None:
+    assert enums.KEY_NORMALIZERS is _key_normalize.KEY_NORMALIZERS
+    assert reconcile._KEY_NORMALIZERS is enums.KEY_NORMALIZERS
+
+
+def test_transform_normalizers_all_run_in_the_executor() -> None:
+    assert enums.TRANSFORM_NORMALIZERS, "empty normalizer enum"
+    assert "number" not in enums.TRANSFORM_NORMALIZERS  # a cast, not a normalize op
+    assert len(set(enums.TRANSFORM_NORMALIZERS)) == len(enums.TRANSFORM_NORMALIZERS)
+    s = pd.Series(["'00123", " ab-c ", "17/05/2026"])
+    for op in enums.TRANSFORM_NORMALIZERS:
+        frame = pd.Series(["17/05/2026"]) if op == "date" else s
+        _normalize_series(frame, [op], None, field="x")  # raises on an unknown op
+    with pytest.raises(OperationError):
+        _normalize_series(s, ["not_a_normalizer"], None, field="x")
+
+
+def test_compile_node_kinds_cover_rule_and_ir_steps() -> None:
+    assert {k.value for k in enums.RuleStepKind} == {
+        "keep_rows", "drop_rows", "select_columns", "rename", "derive", "normalize",
+        "dedupe", "aggregate",
+    }
+    assert {k.value for k in enums.StepKind} == {
+        "clean", "merge_concat", "join", "aggregate", "reconcile",
+    }
+    assert enums.COMPILE_NODE_KINDS == (
+        {k.value for k in enums.RuleStepKind} | {k.value for k in enums.StepKind}
+    )

@@ -271,6 +271,154 @@ export type EdgeFrameEffect = "read" | "write" | "delete" | "send_external";
  */
 export type EdgeJobLevel = number;
 /**
+ * Free text in the product language (display name, value, recipient, approver).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrLabel".
+ */
+export type ProcessIrLabel = string;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrAcquire".
+ */
+export type ProcessIrAcquire = "device_recording" | "upload" | "mcp" | "api";
+/**
+ * A column header of a stream (enum injected in the request-time schema).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrColumnName".
+ */
+export type ProcessIrColumnName = string;
+/**
+ * @minItems 1
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrEvidenceList".
+ */
+export type ProcessIrEvidenceList = [ProcessIrEvidence, ...ProcessIrEvidence[]];
+/**
+ * Pointer to where an element is grounded: a chat-turn quote, or a cell of a sample file.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrEvidence".
+ */
+export type ProcessIrEvidence = ProcessIrTurnEvidence | ProcessIrCellEvidence;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrStepKind".
+ */
+export type ProcessIrStepKind = "clean" | "merge_concat" | "join" | "aggregate" | "reconcile";
+/**
+ * Id of another element of the same IR (source, step or output).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrElementRef".
+ */
+export type ProcessIrElementRef = string;
+/**
+ * One row step. Exactly one step kind per object.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrRowStep".
+ */
+export type RuleIrRowStep =
+  | RuleIrKeepRows
+  | RuleIrDropRows
+  | RuleIrSelectColumns
+  | RuleIrRename
+  | RuleIrDerive
+  | RuleIrNormalize
+  | RuleIrDedupe
+  | RuleIrAggregate;
+/**
+ * A boolean condition. Exactly one node kind per object.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrCond".
+ */
+export type RuleIrCond = RuleIrCmp | RuleIrTest | RuleIrAnd | RuleIrOr | RuleIrNot;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrCmpOp".
+ */
+export type RuleIrCmpOp = "eq" | "ne" | "gt" | "ge" | "lt" | "le" | "contains" | "in";
+/**
+ * A value expression. Exactly one node kind per object.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrExpr".
+ */
+export type RuleIrExpr = RuleIrCol | RuleIrLit | RuleIrRunDate | RuleIrDateAdd | RuleIrArith | RuleIrMinMax | RuleIrIf;
+/**
+ * A column header of the stream. Narrowed to an enum of the stream's headers in the request-time schema.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrColumnName".
+ */
+export type RuleIrColumnName = string;
+/**
+ * A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrLitValue".
+ */
+export type RuleIrLitValue = number | string | boolean | [RuleIrScalar, ...RuleIrScalar[]];
+/**
+ * One element of a list literal.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrScalar".
+ */
+export type RuleIrScalar = number | string;
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrArithOp".
+ */
+export type RuleIrArithOp = "add" | "sub" | "mul" | "div";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrMinMaxFn".
+ */
+export type RuleIrMinMaxFn = "min" | "max";
+/**
+ * Unary tests — a separate branch with no `right`.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrTestOp".
+ */
+export type RuleIrTestOp = "is_empty" | "not_empty";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDedupeKeep".
+ */
+export type RuleIrDedupeKeep = "first" | "last";
+/**
+ * Mirrors the executor aggregate `func` vocabulary (operations/aggregate.py).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrAggFn".
+ */
+export type RuleIrAggFn = "sum" | "count" | "mean" | "min" | "max" | "nunique" | "first" | "last";
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrJoinHow".
+ */
+export type ProcessIrJoinHow = "inner" | "left" | "right" | "outer";
+/**
+ * Executor key-normalizer name (enum injected in the request-time schema).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrKeyNormalizer".
+ */
+export type ProcessIrKeyNormalizer = string;
+/**
+ * Formats the report executor writes (operations/report.py).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrOutputFormat".
+ */
+export type ProcessIrOutputFormat = "xlsx" | "csv";
+/**
  * Server checks (one place): text ≤ 512 chars, no control characters · number/integer with optional min/max · date/datetime ISO 8601 in, `format` out · enum ∈ enum_values · boolean true/false. `number` and `datetime` are also added to the chat card FIELD_TYPES (T-2).
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -284,6 +432,20 @@ export type RecordingParamType = "text" | "number" | "integer" | "date" | "datet
  * via the `definition` "RecordingParamMode".
  */
 export type RecordingParamMode = "fixed" | "runtime" | "relative" | "iterate";
+/**
+ * Why an element is pending (D-6). Shared by pending nodes and questions.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrPendingReason".
+ */
+export type ProcessIrPendingReason =
+  | "rule_not_expressible"
+  | "rule_needs_values"
+  | "schema_invalid"
+  | "evidence_missing"
+  | "rule_no_effect"
+  | "column_missing"
+  | "business_check_failed";
 /**
  * Where the value comes from. `skill` means another skill's output in the same workflow — this replaces the v2 value `agent`, since a node is a skill now.
  *
@@ -324,7 +486,9 @@ export interface AgentosContracts {
   edge_frame?: EdgeFrame;
   edge_job?: EdgeJob;
   policy_pack?: PolicyPack;
+  process_ir?: ProcessIr;
   recording_param_schema?: RecordingParamSchema;
+  rule_ir?: RuleIr;
   skill_spec?: SkillSpec;
 }
 /**
@@ -806,26 +970,496 @@ export interface EdgeFrameRevoke {
   reason?: string | null;
 }
 /**
- * Typed dynamic-parameter schema of ONE recording (spec teach-recorded-workflow-e2e D-5, R-5) — stored in `skill_recordings.dynamic_param_config` (JSONB, no new column) and served by `GET/PUT /recordings/{recording_id}/params`. ONE validator owns it (`services/runtime/recording_params.py`); the run form, the schedule, the chat form card and the map step all read this same object, so a parameter is typed once and checked in one place. `schema_version` 2 is this shape; the validator still READS the legacy v1 shape (`params[] = {key, mode: fixed|runtime|relative, value?, relative?}` or a bare list of names) and upgrades it on the next write. Values are business data (dates, branch codes, expected account labels) — never a password, OTP or captcha: sign-in is done by the person in their own browser (R-8) and a recording never stores the value of a password field.
+ * Process IR v2.0 (spec teach-compose-v2 R-1, D-2) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
- * via the `definition` "RecordingParamSchema".
+ * via the `definition` "ProcessIr".
  */
-export interface RecordingParamSchema {
+export interface ProcessIr {
   /**
-   * Shape version. 2 = typed (this file).
+   * Shape version of this contract. A reader refuses any other value.
    */
-  schema_version: 2;
+  ir_version: "2.0";
   /**
-   * Declared parameters, in display order. `key` is unique within the array (validator, not expressible here).
+   * Where the data comes from, each with its columns (the stream headers).
+   */
+  sources: ProcessIrSource[];
+  /**
+   * Processing steps in compile order (node order follows this list — D-5).
+   */
+  steps: ProcessIrStep[];
+  /**
+   * Declared deliverables only. Empty = no report node (R-8b).
+   */
+  outputs: ProcessIrOutput[];
+  notifications: ProcessIrNotification[];
+  /**
+   * Only sentences classified as asking for approval (intent `approve`, D-9).
+   */
+  approvals: ProcessIrApproval[];
+  params: ProcessIrParam[];
+  /**
+   * Open clarification questions, each tied to one element (R-9).
+   */
+  questions: ProcessIrQuestion[];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrSource".
+ */
+export interface ProcessIrSource {
+  id: string;
+  name?: ProcessIrLabel;
+  acquire: ProcessIrAcquire;
+  map_over?: ProcessIrMapSpec;
+  sample_file?: ProcessIrLabel;
+  /**
+   * Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source.
+   */
+  columns?: ProcessIrColumnName[];
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * The source is acquired once per value of a parameter (a map around the device step + a concat merge with `expected_parts`).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrMapSpec".
+ */
+export interface ProcessIrMapSpec {
+  /**
+   * `key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`).
+   */
+  over_param: string;
+  /**
+   * Values named by the teacher, when given.
+   */
+  values?: ProcessIrLabel[];
+  /**
+   * Number of parts the fan-in merge must receive; defaults to len(values) at compile time.
+   */
+  expected_parts?: number;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrTurnEvidence".
+ */
+export interface ProcessIrTurnEvidence {
+  /**
+   * Index of the chat turn whose instruction text is quoted.
+   */
+  turn: number;
+  /**
+   * Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`).
+   */
+  quote: string;
+  /**
+   * Character offset of `quote` in the redacted instruction text. Computed by the IR assembler, never by the model.
+   */
+  start?: number;
+  /**
+   * Exclusive end offset (start + len(quote)). Computed by the IR assembler, never by the model.
+   */
+  end?: number;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrCellEvidence".
+ */
+export interface ProcessIrCellEvidence {
+  /**
+   * Sample file name as attached to the session.
+   */
+  file: string;
+  /**
+   * 0-based data row index (header excluded).
+   */
+  row: number;
+  /**
+   * Header of the cell's column.
+   */
+  column: string;
+}
+/**
+ * One processing step. `rule` (Rule IR) carries the cleaning logic of kind `clean`; `join` is required for kind `join` and `reconcile` for kind `reconcile` (validator, not expressible here).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrStep".
+ */
+export interface ProcessIrStep {
+  id: string;
+  name?: ProcessIrLabel;
+  kind: ProcessIrStepKind;
+  /**
+   * Ids of the sources / steps this step reads, in order.
    *
-   * @maxItems 50
+   * @minItems 1
    */
-  params: RecordingParam[];
+  inputs: [ProcessIrElementRef, ...ProcessIrElementRef[]];
+  rule?: RuleIr;
+  join?: ProcessIrJoinSpec;
+  reconcile?: ProcessIrReconcileSpec;
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * Rule IR (spec teach-compose-v2 R-2, D-3) — a CLOSED, typed AST for one cleaning rule of a teach session: an ordered list of row steps whose conditions and expressions are built only from the node kinds below. The LLM fills this shape; it never writes a predicate string. The deterministic Rule IR compiler (D-4) lowers it onto the EXISTING executor vocabulary (transform rules keep_rows/drop_rows/rename/derive/normalize/dedupe/select, op aggregate; expression engine incl. dt_add_days and the run_date context). Column names and normalizer names are plain strings here: the request-time schema sent to the model narrows `RuleIrCol.col` to the stream's headers and `RuleIrNormalize.normalizer` to the executor's normalizer table (injected enums). `clamp` is `max(min(…))`; there is no separate node. Adding a node kind is a contract change plus a short ADR (D-19). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIr".
+ */
+export interface RuleIr {
   /**
-   * What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked.
+   * Row steps applied IN THIS ORDER (transform / aggregate interleave as written — D-4).
+   *
+   * @minItems 1
    */
-  expectations?: RecordingParamExpectations | null;
+  steps: [RuleIrRowStep, ...RuleIrRowStep[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrKeepRows".
+ */
+export interface RuleIrKeepRows {
+  keep_rows: RuleIrCond;
+}
+/**
+ * Binary comparison. For `in`, `right` is a `lit` holding a list.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrCmp".
+ */
+export interface RuleIrCmp {
+  cmp: RuleIrCmpOp;
+  left: RuleIrExpr;
+  right: RuleIrExpr;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrCol".
+ */
+export interface RuleIrCol {
+  col: RuleIrColumnName;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrLit".
+ */
+export interface RuleIrLit {
+  lit: RuleIrLitValue;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrRunDate".
+ */
+export interface RuleIrRunDate {
+  /**
+   * The run's business date, bound by the executor in the transform context (never the wall clock at compile time).
+   */
+  run_date: true;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDateAdd".
+ */
+export interface RuleIrDateAdd {
+  date_add: RuleIrDateAddArgs;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDateAddArgs".
+ */
+export interface RuleIrDateAddArgs {
+  x: RuleIrExpr;
+  /**
+   * Signed day offset (lowered to dt_add_days).
+   */
+  days: number;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrArith".
+ */
+export interface RuleIrArith {
+  op: RuleIrArithOp;
+  /**
+   * Folded left to right: sub(a, b, c) = (a − b) − c.
+   *
+   * @minItems 2
+   */
+  args: [RuleIrExpr, RuleIrExpr, ...RuleIrExpr[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrMinMax".
+ */
+export interface RuleIrMinMax {
+  fn: RuleIrMinMaxFn;
+  /**
+   * @minItems 2
+   */
+  args: [RuleIrExpr, RuleIrExpr, ...RuleIrExpr[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrIf".
+ */
+export interface RuleIrIf {
+  if: RuleIrCond;
+  then: RuleIrExpr;
+  else: RuleIrExpr;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrTest".
+ */
+export interface RuleIrTest {
+  test: RuleIrTestOp;
+  arg: RuleIrExpr;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrAnd".
+ */
+export interface RuleIrAnd {
+  /**
+   * @minItems 2
+   */
+  and: [RuleIrCond, RuleIrCond, ...RuleIrCond[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrOr".
+ */
+export interface RuleIrOr {
+  /**
+   * @minItems 2
+   */
+  or: [RuleIrCond, RuleIrCond, ...RuleIrCond[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrNot".
+ */
+export interface RuleIrNot {
+  not: RuleIrCond;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDropRows".
+ */
+export interface RuleIrDropRows {
+  drop_rows: RuleIrCond;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrSelectColumns".
+ */
+export interface RuleIrSelectColumns {
+  /**
+   * Columns kept, in output order.
+   *
+   * @minItems 1
+   */
+  select_columns: [RuleIrColumnName, ...RuleIrColumnName[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrRename".
+ */
+export interface RuleIrRename {
+  /**
+   * @minItems 1
+   */
+  rename: [RuleIrRenamePair, ...RuleIrRenamePair[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrRenamePair".
+ */
+export interface RuleIrRenamePair {
+  from: RuleIrColumnName;
+  to: RuleIrColumnName;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDerive".
+ */
+export interface RuleIrDerive {
+  derive: RuleIrDeriveSpec;
+}
+/**
+ * `as` = target column (new or overwritten).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDeriveSpec".
+ */
+export interface RuleIrDeriveSpec {
+  as: RuleIrColumnName;
+  expr: RuleIrExpr;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrNormalize".
+ */
+export interface RuleIrNormalize {
+  normalize: RuleIrNormalizeSpec;
+}
+/**
+ * Normalize one column with one executor normalizer; `as` omitted = in place.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrNormalizeSpec".
+ */
+export interface RuleIrNormalizeSpec {
+  column: RuleIrColumnName;
+  /**
+   * Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped.
+   */
+  normalizer: string;
+  as?: RuleIrColumnName;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDedupe".
+ */
+export interface RuleIrDedupe {
+  dedupe: RuleIrDedupeSpec;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrDedupeSpec".
+ */
+export interface RuleIrDedupeSpec {
+  /**
+   * Key columns; empty = whole row.
+   */
+  keys: RuleIrColumnName[];
+  keep: RuleIrDedupeKeep;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrAggregate".
+ */
+export interface RuleIrAggregate {
+  aggregate: RuleIrAggregateSpec;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrAggregateSpec".
+ */
+export interface RuleIrAggregateSpec {
+  /**
+   * Grouping columns; empty = one global row.
+   */
+  group_by: RuleIrColumnName[];
+  /**
+   * @minItems 1
+   */
+  measures: [RuleIrMeasure, ...RuleIrMeasure[]];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RuleIrMeasure".
+ */
+export interface RuleIrMeasure {
+  col: RuleIrColumnName;
+  fn: RuleIrAggFn;
+  as: RuleIrColumnName;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrJoinSpec".
+ */
+export interface ProcessIrJoinSpec {
+  /**
+   * @minItems 1
+   */
+  left_on: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  /**
+   * @minItems 1
+   */
+  right_on: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  how: ProcessIrJoinHow;
+  key_normalize?: ProcessIrKeyNormalizer[];
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrReconcileSpec".
+ */
+export interface ProcessIrReconcileSpec {
+  /**
+   * Reconciliation key columns; must cover every key column in the evidence (R-7a).
+   *
+   * @minItems 1
+   */
+  keys: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  /**
+   * @minItems 1
+   */
+  compare_fields: [ProcessIrColumnName, ...ProcessIrColumnName[]];
+  key_normalize?: ProcessIrKeyNormalizer[];
+  /**
+   * Absolute tolerance; must equal the quoted amount (R-7b).
+   */
+  tolerance?: number;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrOutput".
+ */
+export interface ProcessIrOutput {
+  id: string;
+  name: ProcessIrLabel;
+  format: ProcessIrOutputFormat;
+  input: ProcessIrElementRef;
+  /**
+   * Report projection; omitted = every column of the input.
+   */
+  columns?: ProcessIrColumnName[];
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * A notification. `after` omitted = end of the flow. Recipients are resolved through notify_recipient_policy, never taken from sample cells (R-13).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrNotification".
+ */
+export interface ProcessIrNotification {
+  id: string;
+  /**
+   * Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c).
+   */
+  channel: string;
+  /**
+   * Recipients as named in the instruction; resolved through notify_recipient_policy, never taken from sample cells (R-13).
+   */
+  recipients?: ProcessIrLabel[];
+  after?: ProcessIrElementRef;
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrApproval".
+ */
+export interface ProcessIrApproval {
+  id: string;
+  /**
+   * Only `approve` is kept; notify/output/none sentences are not approvals (D-9).
+   */
+  intent: "approve";
+  before_step: ProcessIrElementRef;
+  approver?: ProcessIrLabel;
+  evidence: ProcessIrEvidenceList;
+}
+/**
+ * A process parameter; `param` is the SAME type as a recording parameter, not redefined (D-2).
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrParam".
+ */
+export interface ProcessIrParam {
+  id: string;
+  param: RecordingParam;
+  evidence: ProcessIrEvidenceList;
 }
 /**
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
@@ -911,6 +1545,41 @@ export interface RecordingParamCheck {
    * Comparison after trimming and Unicode NFC normalisation; case-sensitive.
    */
   op: "equals" | "contains";
+}
+/**
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "ProcessIrQuestion".
+ */
+export interface ProcessIrQuestion {
+  id: string;
+  element_id: ProcessIrElementRef;
+  reason: ProcessIrPendingReason;
+  /**
+   * Question shown to the teacher, product language.
+   */
+  text: string;
+}
+/**
+ * Typed dynamic-parameter schema of ONE recording (spec teach-recorded-workflow-e2e D-5, R-5) — stored in `skill_recordings.dynamic_param_config` (JSONB, no new column) and served by `GET/PUT /recordings/{recording_id}/params`. ONE validator owns it (`services/runtime/recording_params.py`); the run form, the schedule, the chat form card and the map step all read this same object, so a parameter is typed once and checked in one place. `schema_version` 2 is this shape; the validator still READS the legacy v1 shape (`params[] = {key, mode: fixed|runtime|relative, value?, relative?}` or a bare list of names) and upgrades it on the next write. Values are business data (dates, branch codes, expected account labels) — never a password, OTP or captcha: sign-in is done by the person in their own browser (R-8) and a recording never stores the value of a password field.
+ *
+ * This interface was referenced by `AgentosContracts`'s JSON-Schema
+ * via the `definition` "RecordingParamSchema".
+ */
+export interface RecordingParamSchema {
+  /**
+   * Shape version. 2 = typed (this file).
+   */
+  schema_version: 2;
+  /**
+   * Declared parameters, in display order. `key` is unique within the array (validator, not expressible here).
+   *
+   * @maxItems 50
+   */
+  params: RecordingParam[];
+  /**
+   * What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked.
+   */
+  expectations?: RecordingParamExpectations | null;
 }
 /**
  * Declared at teach time (proposed from the sample file the person attached, editable). The diff is deterministic (spec D-6).

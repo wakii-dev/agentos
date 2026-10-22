@@ -794,6 +794,170 @@ class PolicyPackSignature(BaseModel):
     """
 
 
+class ProcessIrAcquire(StrEnum):
+    device_recording = 'device_recording'
+    upload = 'upload'
+    mcp = 'mcp'
+    api = 'api'
+
+
+class ProcessIrCellEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    file: Annotated[str, Field(min_length=1)]
+    """
+    Sample file name as attached to the session.
+    """
+    row: Annotated[int, Field(ge=0)]
+    """
+    0-based data row index (header excluded).
+    """
+    column: Annotated[str, Field(min_length=1)]
+    """
+    Header of the cell's column.
+    """
+
+
+class ProcessIrColumnName(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='ProcessIrColumnName')]
+    """
+    A column header of a stream (enum injected in the request-time schema).
+    """
+
+
+class ProcessIrElementRef(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='ProcessIrElementRef')]
+    """
+    Id of another element of the same IR (source, step or output).
+    """
+
+
+class ProcessIrJoinHow(StrEnum):
+    inner = 'inner'
+    left = 'left'
+    right = 'right'
+    outer = 'outer'
+
+
+class ProcessIrKeyNormalizer(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='ProcessIrKeyNormalizer')]
+    """
+    Executor key-normalizer name (enum injected in the request-time schema).
+    """
+
+
+class ProcessIrLabel(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='ProcessIrLabel')]
+    """
+    Free text in the product language (display name, value, recipient, approver).
+    """
+
+
+class ProcessIrMapSpec(BaseModel):
+    """
+    The source is acquired once per value of a parameter (a map around the device step + a concat merge with `expected_parts`).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    over_param: Annotated[str, Field(pattern='^[A-Za-z][A-Za-z0-9_]{0,63}$')]
+    """
+    `key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`).
+    """
+    values: list[ProcessIrLabel] | None = None
+    """
+    Values named by the teacher, when given.
+    """
+    expected_parts: Annotated[int | None, Field(ge=1)] = None
+    """
+    Number of parts the fan-in merge must receive; defaults to len(values) at compile time.
+    """
+
+
+class ProcessIrOutputFormat(StrEnum):
+    """
+    Formats the report executor writes (operations/report.py).
+    """
+
+    xlsx = 'xlsx'
+    csv = 'csv'
+
+
+class ProcessIrPendingReason(StrEnum):
+    """
+    Why an element is pending (D-6). Shared by pending nodes and questions.
+    """
+
+    rule_not_expressible = 'rule_not_expressible'
+    rule_needs_values = 'rule_needs_values'
+    schema_invalid = 'schema_invalid'
+    evidence_missing = 'evidence_missing'
+    rule_no_effect = 'rule_no_effect'
+    column_missing = 'column_missing'
+    business_check_failed = 'business_check_failed'
+
+
+class ProcessIrQuestion(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^q_[a-z0-9_]+$')]
+    element_id: ProcessIrElementRef
+    reason: ProcessIrPendingReason
+    text: Annotated[str, Field(min_length=1)]
+    """
+    Question shown to the teacher, product language.
+    """
+
+
+class ProcessIrReconcileSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    keys: Annotated[list[ProcessIrColumnName], Field(min_length=1)]
+    """
+    Reconciliation key columns; must cover every key column in the evidence (R-7a).
+    """
+    compare_fields: Annotated[list[ProcessIrColumnName], Field(min_length=1)]
+    key_normalize: list[ProcessIrKeyNormalizer] | None = None
+    tolerance: Annotated[float | None, Field(ge=0.0)] = None
+    """
+    Absolute tolerance; must equal the quoted amount (R-7b).
+    """
+
+
+class ProcessIrStepKind(StrEnum):
+    clean = 'clean'
+    merge_concat = 'merge_concat'
+    join = 'join'
+    aggregate = 'aggregate'
+    reconcile = 'reconcile'
+
+
+class ProcessIrTurnEvidence(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn: Annotated[int, Field(ge=0)]
+    """
+    Index of the chat turn whose instruction text is quoted.
+    """
+    quote: Annotated[str, Field(min_length=1)]
+    """
+    Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`).
+    """
+    start: Annotated[int | None, Field(ge=0)] = None
+    """
+    Character offset of `quote` in the redacted instruction text. Computed by the IR assembler, never by the model.
+    """
+    end: Annotated[int | None, Field(ge=0)] = None
+    """
+    Exclusive end offset (start + len(quote)). Computed by the IR assembler, never by the model.
+    """
+
+
 class EnumValue(RootModel[str]):
     root: Annotated[str, Field(max_length=200)]
 
@@ -944,6 +1108,136 @@ class RecordingParamType(StrEnum):
     datetime = 'datetime'
     enum = 'enum'
     boolean = 'boolean'
+
+
+class RuleIrAggFn(StrEnum):
+    """
+    Mirrors the executor aggregate `func` vocabulary (operations/aggregate.py).
+    """
+
+    sum = 'sum'
+    count = 'count'
+    mean = 'mean'
+    min = 'min'
+    max = 'max'
+    nunique = 'nunique'
+    first = 'first'
+    last = 'last'
+
+
+class RuleIrArithOp(StrEnum):
+    add = 'add'
+    sub = 'sub'
+    mul = 'mul'
+    div = 'div'
+
+
+class RuleIrCmpOp(StrEnum):
+    eq = 'eq'
+    ne = 'ne'
+    gt = 'gt'
+    ge = 'ge'
+    lt = 'lt'
+    le = 'le'
+    contains = 'contains'
+    in_ = 'in'
+
+
+class RuleIrColumnName(RootModel[str]):
+    root: Annotated[str, Field(min_length=1, title='RuleIrColumnName')]
+    """
+    A column header of the stream. Narrowed to an enum of the stream's headers in the request-time schema.
+    """
+
+
+class RuleIrDedupeKeep(StrEnum):
+    first = 'first'
+    last = 'last'
+
+
+class RuleIrDedupeSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    keys: list[RuleIrColumnName]
+    """
+    Key columns; empty = whole row.
+    """
+    keep: RuleIrDedupeKeep
+
+
+class RuleIrMeasure(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    col: RuleIrColumnName
+    fn: RuleIrAggFn
+    as_: Annotated[RuleIrColumnName, Field(alias='as')]
+
+
+class RuleIrMinMaxFn(StrEnum):
+    min = 'min'
+    max = 'max'
+
+
+class RuleIrNormalizeSpec(BaseModel):
+    """
+    Normalize one column with one executor normalizer; `as` omitted = in place.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    column: RuleIrColumnName
+    normalizer: Annotated[str, Field(min_length=1)]
+    """
+    Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped.
+    """
+    as_: Annotated[RuleIrColumnName | None, Field(alias='as')] = None
+
+
+class RuleIrRenamePair(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    from_: Annotated[RuleIrColumnName, Field(alias='from')]
+    to: RuleIrColumnName
+
+
+class RuleIrRunDate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    run_date: Literal[True]
+    """
+    The run's business date, bound by the executor in the transform context (never the wall clock at compile time).
+    """
+
+
+class RuleIrScalar(RootModel[float | str]):
+    root: Annotated[float | str, Field(title='RuleIrScalar')]
+    """
+    One element of a list literal.
+    """
+
+
+class RuleIrSelectColumns(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    select_columns: Annotated[list[RuleIrColumnName], Field(min_length=1)]
+    """
+    Columns kept, in output order.
+    """
+
+
+class RuleIrTestOp(StrEnum):
+    """
+    Unary tests — a separate branch with no `right`.
+    """
+
+    is_empty = 'is_empty'
+    not_empty = 'not_empty'
 
 
 class AllowedTool(RootModel[str]):
@@ -1312,6 +1606,79 @@ class PolicyPackGrant(BaseModel):
     """
 
 
+class ProcessIrEvidence(RootModel[ProcessIrTurnEvidence | ProcessIrCellEvidence]):
+    root: Annotated[ProcessIrTurnEvidence | ProcessIrCellEvidence, Field(title='ProcessIrEvidence')]
+    """
+    Pointer to where an element is grounded: a chat-turn quote, or a cell of a sample file.
+    """
+
+
+class ProcessIrEvidenceList(RootModel[list[ProcessIrEvidence]]):
+    root: Annotated[list[ProcessIrEvidence], Field(min_length=1, title='ProcessIrEvidenceList')]
+
+
+class ProcessIrJoinSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    left_on: Annotated[list[ProcessIrColumnName], Field(min_length=1)]
+    right_on: Annotated[list[ProcessIrColumnName], Field(min_length=1)]
+    how: ProcessIrJoinHow
+    key_normalize: list[ProcessIrKeyNormalizer] | None = None
+
+
+class ProcessIrNotification(BaseModel):
+    """
+    A notification. `after` omitted = end of the flow. Recipients are resolved through notify_recipient_policy, never taken from sample cells (R-13).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^ntf_[a-z0-9_]+$')]
+    channel: Annotated[str, Field(min_length=1)]
+    """
+    Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c).
+    """
+    recipients: list[ProcessIrLabel] | None = None
+    """
+    Recipients as named in the instruction; resolved through notify_recipient_policy, never taken from sample cells (R-13).
+    """
+    after: ProcessIrElementRef | None = None
+    evidence: ProcessIrEvidenceList
+
+
+class ProcessIrOutput(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^out_[a-z0-9_]+$')]
+    name: ProcessIrLabel
+    format: ProcessIrOutputFormat
+    input: ProcessIrElementRef
+    columns: list[ProcessIrColumnName] | None = None
+    """
+    Report projection; omitted = every column of the input.
+    """
+    evidence: ProcessIrEvidenceList
+
+
+class ProcessIrSource(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^src_[a-z0-9_]+$')]
+    name: ProcessIrLabel | None = None
+    acquire: ProcessIrAcquire
+    map_over: ProcessIrMapSpec | None = None
+    sample_file: ProcessIrLabel | None = None
+    columns: list[ProcessIrColumnName] | None = None
+    """
+    Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source.
+    """
+    evidence: ProcessIrEvidenceList
+
+
 class RecordingParam(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -1377,6 +1744,59 @@ class RecordingParamSchema(BaseModel):
     """
     What a correct test replay (R-6) produces. The deterministic diff expected ↔ actual is computed from this; null = only 'every step ran' is checked.
     """
+
+
+class RuleIrAggregateSpec(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    group_by: list[RuleIrColumnName]
+    """
+    Grouping columns; empty = one global row.
+    """
+    measures: Annotated[list[RuleIrMeasure], Field(min_length=1)]
+
+
+class RuleIrCol(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    col: RuleIrColumnName
+
+
+class RuleIrDedupe(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    dedupe: RuleIrDedupeSpec
+
+
+class RuleIrLitValue1(RootModel[list[RuleIrScalar]]):
+    root: Annotated[list[RuleIrScalar], Field(min_length=1, title='RuleIrLitValue')]
+    """
+    A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`).
+    """
+
+
+class RuleIrLitValue(RootModel[float | str | bool | RuleIrLitValue1]):
+    root: Annotated[float | str | bool | RuleIrLitValue1, Field(title='RuleIrLitValue')]
+    """
+    A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`).
+    """
+
+
+class RuleIrNormalize(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    normalize: RuleIrNormalizeSpec
+
+
+class RuleIrRename(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    rename: Annotated[list[RuleIrRenamePair], Field(min_length=1)]
 
 
 class SkillSpecAcceptanceCriterion(BaseModel):
@@ -1521,6 +1941,47 @@ class PolicyPack(BaseModel):
     Policy-DSL rules, evaluated with the same semantics on the server and in the host enforcer. Each item follows the canonical DSL schema at templates/_schema/policy-dsl.v1.json (compiled by services/runtime/policy_dsl.py::compile_policy) — kept as an opaque object here on purpose, so the DSL keeps exactly one schema instead of a drifting copy. Evaluation context is {kind, level, paths, origin, app_id, effect}; `deny` denies, `requires_review` escalates to ask.
     """
     signature: PolicyPackSignature
+
+
+class ProcessIrApproval(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^apr_[a-z0-9_]+$')]
+    intent: Literal['approve']
+    """
+    Only `approve` is kept; notify/output/none sentences are not approvals (D-9).
+    """
+    before_step: ProcessIrElementRef
+    approver: ProcessIrLabel | None = None
+    evidence: ProcessIrEvidenceList
+
+
+class ProcessIrParam(BaseModel):
+    """
+    A process parameter; `param` is the SAME type as a recording parameter, not redefined (D-2).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^prm_[a-z0-9_]+$')]
+    param: RecordingParam
+    evidence: ProcessIrEvidenceList
+
+
+class RuleIrAggregate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    aggregate: RuleIrAggregateSpec
+
+
+class RuleIrLit(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    lit: RuleIrLitValue
 
 
 class SkillSpec(BaseModel):
@@ -1673,5 +2134,269 @@ class AgentosContracts(BaseModel):
     edge_frame: EdgeFrame | None = None
     edge_job: EdgeJob | None = None
     policy_pack: PolicyPack | None = None
+    process_ir: ProcessIr | None = None
     recording_param_schema: RecordingParamSchema | None = None
+    rule_ir: RuleIr | None = None
     skill_spec: SkillSpec | None = None
+
+
+class ProcessIr(BaseModel):
+    """
+    Process IR v2.0 (spec teach-compose-v2 R-1, D-2) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    ir_version: Literal['2.0']
+    """
+    Shape version of this contract. A reader refuses any other value.
+    """
+    sources: list[ProcessIrSource]
+    """
+    Where the data comes from, each with its columns (the stream headers).
+    """
+    steps: list[ProcessIrStep]
+    """
+    Processing steps in compile order (node order follows this list — D-5).
+    """
+    outputs: list[ProcessIrOutput]
+    """
+    Declared deliverables only. Empty = no report node (R-8b).
+    """
+    notifications: list[ProcessIrNotification]
+    approvals: list[ProcessIrApproval]
+    """
+    Only sentences classified as asking for approval (intent `approve`, D-9).
+    """
+    params: list[ProcessIrParam]
+    questions: list[ProcessIrQuestion]
+    """
+    Open clarification questions, each tied to one element (R-9).
+    """
+
+
+class ProcessIrStep(BaseModel):
+    """
+    One processing step. `rule` (Rule IR) carries the cleaning logic of kind `clean`; `join` is required for kind `join` and `reconcile` for kind `reconcile` (validator, not expressible here).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: Annotated[str, Field(pattern='^stp_[a-z0-9_]+$')]
+    name: ProcessIrLabel | None = None
+    kind: ProcessIrStepKind
+    inputs: Annotated[list[ProcessIrElementRef], Field(min_length=1)]
+    """
+    Ids of the sources / steps this step reads, in order.
+    """
+    rule: RuleIr | None = None
+    join: ProcessIrJoinSpec | None = None
+    reconcile: ProcessIrReconcileSpec | None = None
+    evidence: ProcessIrEvidenceList
+
+
+class RuleIr(BaseModel):
+    """
+    Rule IR (spec teach-compose-v2 R-2, D-3) — a CLOSED, typed AST for one cleaning rule of a teach session: an ordered list of row steps whose conditions and expressions are built only from the node kinds below. The LLM fills this shape; it never writes a predicate string. The deterministic Rule IR compiler (D-4) lowers it onto the EXISTING executor vocabulary (transform rules keep_rows/drop_rows/rename/derive/normalize/dedupe/select, op aggregate; expression engine incl. dt_add_days and the run_date context). Column names and normalizer names are plain strings here: the request-time schema sent to the model narrows `RuleIrCol.col` to the stream's headers and `RuleIrNormalize.normalizer` to the executor's normalizer table (injected enums). `clamp` is `max(min(…))`; there is no separate node. Adding a node kind is a contract change plus a short ADR (D-19). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    steps: Annotated[list[RuleIrRowStep], Field(min_length=1)]
+    """
+    Row steps applied IN THIS ORDER (transform / aggregate interleave as written — D-4).
+    """
+
+
+class RuleIrAnd(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    and_: Annotated[list[RuleIrCond], Field(alias='and', min_length=2)]
+
+
+class RuleIrArith(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    op: RuleIrArithOp
+    args: Annotated[list[RuleIrExpr], Field(min_length=2)]
+    """
+    Folded left to right: sub(a, b, c) = (a − b) − c.
+    """
+
+
+class RuleIrCmp(BaseModel):
+    """
+    Binary comparison. For `in`, `right` is a `lit` holding a list.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    cmp: RuleIrCmpOp
+    left: RuleIrExpr
+    right: RuleIrExpr
+
+
+class RuleIrDateAdd(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    date_add: RuleIrDateAddArgs
+
+
+class RuleIrDateAddArgs(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    x: RuleIrExpr
+    days: int
+    """
+    Signed day offset (lowered to dt_add_days).
+    """
+
+
+class RuleIrDerive(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    derive: RuleIrDeriveSpec
+
+
+class RuleIrDeriveSpec(BaseModel):
+    """
+    `as` = target column (new or overwritten).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    as_: Annotated[RuleIrColumnName, Field(alias='as')]
+    expr: RuleIrExpr
+
+
+class RuleIrDropRows(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    drop_rows: RuleIrCond
+
+
+class RuleIrIf(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    if_: Annotated[RuleIrCond, Field(alias='if')]
+    then: RuleIrExpr
+    else_: Annotated[RuleIrExpr, Field(alias='else')]
+
+
+class RuleIrKeepRows(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    keep_rows: RuleIrCond
+
+
+class RuleIrMinMax(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    fn: RuleIrMinMaxFn
+    args: Annotated[list[RuleIrExpr], Field(min_length=2)]
+
+
+class RuleIrNot(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    not_: Annotated[RuleIrCond, Field(alias='not')]
+
+
+class RuleIrOr(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    or_: Annotated[list[RuleIrCond], Field(alias='or', min_length=2)]
+
+
+class RuleIrTest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    test: RuleIrTestOp
+    arg: RuleIrExpr
+
+
+class RuleIrRowStep(
+    RootModel[
+        RuleIrKeepRows
+        | RuleIrDropRows
+        | RuleIrSelectColumns
+        | RuleIrRename
+        | RuleIrDerive
+        | RuleIrNormalize
+        | RuleIrDedupe
+        | RuleIrAggregate
+    ]
+):
+    root: Annotated[
+        RuleIrKeepRows | RuleIrDropRows | RuleIrSelectColumns | RuleIrRename | RuleIrDerive | RuleIrNormalize | RuleIrDedupe | RuleIrAggregate,
+        Field(title='RuleIrRowStep'),
+    ]
+    """
+    One row step. Exactly one step kind per object.
+    """
+
+
+class RuleIrExpr(
+    RootModel[
+        RuleIrCol
+        | RuleIrLit
+        | RuleIrRunDate
+        | RuleIrDateAdd
+        | RuleIrArith
+        | RuleIrMinMax
+        | RuleIrIf
+    ]
+):
+    root: Annotated[
+        RuleIrCol | RuleIrLit | RuleIrRunDate | RuleIrDateAdd | RuleIrArith | RuleIrMinMax | RuleIrIf,
+        Field(title='RuleIrExpr'),
+    ]
+    """
+    A value expression. Exactly one node kind per object.
+    """
+
+
+class RuleIrCond(RootModel[RuleIrCmp | RuleIrTest | RuleIrAnd | RuleIrOr | RuleIrNot]):
+    root: Annotated[
+        RuleIrCmp | RuleIrTest | RuleIrAnd | RuleIrOr | RuleIrNot, Field(title='RuleIrCond')
+    ]
+    """
+    A boolean condition. Exactly one node kind per object.
+    """
+
+
+AgentosContracts.model_rebuild()
+ProcessIr.model_rebuild()
+ProcessIrStep.model_rebuild()
+RuleIr.model_rebuild()
+RuleIrAnd.model_rebuild()
+RuleIrArith.model_rebuild()
+RuleIrCmp.model_rebuild()
+RuleIrDateAdd.model_rebuild()
+RuleIrDateAddArgs.model_rebuild()
+RuleIrDerive.model_rebuild()
+RuleIrDeriveSpec.model_rebuild()
+RuleIrDropRows.model_rebuild()
+RuleIrIf.model_rebuild()
+RuleIrKeepRows.model_rebuild()
+RuleIrMinMax.model_rebuild()
+RuleIrNot.model_rebuild()
+RuleIrOr.model_rebuild()
+RuleIrTest.model_rebuild()

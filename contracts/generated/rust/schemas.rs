@@ -28,7 +28,11 @@ pub struct AgentosContracts {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_pack: ::std::option::Option<PolicyPack>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub process_ir: ::std::option::Option<ProcessIr>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub recording_param_schema: ::std::option::Option<RecordingParamSchema>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rule_ir: ::std::option::Option<RuleIr>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub skill_spec: ::std::option::Option<SkillSpec>,
 }
@@ -4780,6 +4784,1387 @@ impl<'de> ::serde::Deserialize<'de> for PolicyPackTenantId {
             })
     }
 }
+#[doc = "Process IR v2.0 (spec teach-compose-v2 R-1, D-2) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIr {
+    #[doc = "Only sentences classified as asking for approval (intent `approve`, D-9)."]
+    pub approvals: ::std::vec::Vec<ProcessIrApproval>,
+    #[doc = "Shape version of this contract. A reader refuses any other value."]
+    pub ir_version: ::serde_json::Value,
+    pub notifications: ::std::vec::Vec<ProcessIrNotification>,
+    #[doc = "Declared deliverables only. Empty = no report node (R-8b)."]
+    pub outputs: ::std::vec::Vec<ProcessIrOutput>,
+    pub params: ::std::vec::Vec<ProcessIrParam>,
+    #[doc = "Open clarification questions, each tied to one element (R-9)."]
+    pub questions: ::std::vec::Vec<ProcessIrQuestion>,
+    #[doc = "Where the data comes from, each with its columns (the stream headers)."]
+    pub sources: ::std::vec::Vec<ProcessIrSource>,
+    #[doc = "Processing steps in compile order (node order follows this list — D-5)."]
+    pub steps: ::std::vec::Vec<ProcessIrStep>,
+}
+#[doc = "`ProcessIrAcquire`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrAcquire {
+    #[serde(rename = "device_recording")]
+    DeviceRecording,
+    #[serde(rename = "upload")]
+    Upload,
+    #[serde(rename = "mcp")]
+    Mcp,
+    #[serde(rename = "api")]
+    Api,
+}
+impl ::std::fmt::Display for ProcessIrAcquire {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::DeviceRecording => f.write_str("device_recording"),
+            Self::Upload => f.write_str("upload"),
+            Self::Mcp => f.write_str("mcp"),
+            Self::Api => f.write_str("api"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrAcquire {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "device_recording" => Ok(Self::DeviceRecording),
+            "upload" => Ok(Self::Upload),
+            "mcp" => Ok(Self::Mcp),
+            "api" => Ok(Self::Api),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrAcquire {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrAcquire {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrApproval`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrApproval {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub approver: ::std::option::Option<ProcessIrLabel>,
+    pub before_step: ProcessIrElementRef,
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrApprovalId,
+    #[doc = "Only `approve` is kept; notify/output/none sentences are not approvals (D-9)."]
+    pub intent: ::serde_json::Value,
+}
+#[doc = "`ProcessIrApprovalId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrApprovalId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrApprovalId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrApprovalId> for ::std::string::String {
+    fn from(value: ProcessIrApprovalId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrApprovalId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^apr_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^apr_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrApprovalId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrCellEvidence`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrCellEvidence {
+    #[doc = "Header of the cell's column."]
+    pub column: ProcessIrCellEvidenceColumn,
+    #[doc = "Sample file name as attached to the session."]
+    pub file: ProcessIrCellEvidenceFile,
+    #[doc = "0-based data row index (header excluded)."]
+    pub row: u64,
+}
+#[doc = "Header of the cell's column."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrCellEvidenceColumn(::std::string::String);
+impl ::std::ops::Deref for ProcessIrCellEvidenceColumn {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrCellEvidenceColumn> for ::std::string::String {
+    fn from(value: ProcessIrCellEvidenceColumn) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrCellEvidenceColumn {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrCellEvidenceColumn {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrCellEvidenceColumn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrCellEvidenceColumn {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Sample file name as attached to the session."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrCellEvidenceFile(::std::string::String);
+impl ::std::ops::Deref for ProcessIrCellEvidenceFile {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrCellEvidenceFile> for ::std::string::String {
+    fn from(value: ProcessIrCellEvidenceFile) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrCellEvidenceFile {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrCellEvidenceFile {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrCellEvidenceFile {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrCellEvidenceFile {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A column header of a stream (enum injected in the request-time schema)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrColumnName(::std::string::String);
+impl ::std::ops::Deref for ProcessIrColumnName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrColumnName> for ::std::string::String {
+    fn from(value: ProcessIrColumnName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrColumnName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrColumnName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrColumnName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrColumnName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Id of another element of the same IR (source, step or output)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrElementRef(::std::string::String);
+impl ::std::ops::Deref for ProcessIrElementRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrElementRef> for ::std::string::String {
+    fn from(value: ProcessIrElementRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrElementRef {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrElementRef {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrElementRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrElementRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Pointer to where an element is grounded: a chat-turn quote, or a cell of a sample file."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum ProcessIrEvidence {
+    TurnEvidence(ProcessIrTurnEvidence),
+    CellEvidence(ProcessIrCellEvidence),
+}
+impl ::std::convert::From<ProcessIrTurnEvidence> for ProcessIrEvidence {
+    fn from(value: ProcessIrTurnEvidence) -> Self {
+        Self::TurnEvidence(value)
+    }
+}
+impl ::std::convert::From<ProcessIrCellEvidence> for ProcessIrEvidence {
+    fn from(value: ProcessIrCellEvidence) -> Self {
+        Self::CellEvidence(value)
+    }
+}
+#[doc = "`ProcessIrEvidenceList`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct ProcessIrEvidenceList(pub ::std::vec::Vec<ProcessIrEvidence>);
+impl ::std::ops::Deref for ProcessIrEvidenceList {
+    type Target = ::std::vec::Vec<ProcessIrEvidence>;
+    fn deref(&self) -> &::std::vec::Vec<ProcessIrEvidence> {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrEvidenceList> for ::std::vec::Vec<ProcessIrEvidence> {
+    fn from(value: ProcessIrEvidenceList) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<ProcessIrEvidence>> for ProcessIrEvidenceList {
+    fn from(value: ::std::vec::Vec<ProcessIrEvidence>) -> Self {
+        Self(value)
+    }
+}
+#[doc = "`ProcessIrJoinHow`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrJoinHow {
+    #[serde(rename = "inner")]
+    Inner,
+    #[serde(rename = "left")]
+    Left,
+    #[serde(rename = "right")]
+    Right,
+    #[serde(rename = "outer")]
+    Outer,
+}
+impl ::std::fmt::Display for ProcessIrJoinHow {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Inner => f.write_str("inner"),
+            Self::Left => f.write_str("left"),
+            Self::Right => f.write_str("right"),
+            Self::Outer => f.write_str("outer"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrJoinHow {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "inner" => Ok(Self::Inner),
+            "left" => Ok(Self::Left),
+            "right" => Ok(Self::Right),
+            "outer" => Ok(Self::Outer),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrJoinHow {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrJoinHow {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrJoinSpec`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrJoinSpec {
+    pub how: ProcessIrJoinHow,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub key_normalize: ::std::vec::Vec<ProcessIrKeyNormalizer>,
+    pub left_on: ::std::vec::Vec<ProcessIrColumnName>,
+    pub right_on: ::std::vec::Vec<ProcessIrColumnName>,
+}
+#[doc = "Executor key-normalizer name (enum injected in the request-time schema)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrKeyNormalizer(::std::string::String);
+impl ::std::ops::Deref for ProcessIrKeyNormalizer {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrKeyNormalizer> for ::std::string::String {
+    fn from(value: ProcessIrKeyNormalizer) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrKeyNormalizer {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrKeyNormalizer {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrKeyNormalizer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrKeyNormalizer {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Free text in the product language (display name, value, recipient, approver)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrLabel(::std::string::String);
+impl ::std::ops::Deref for ProcessIrLabel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrLabel> for ::std::string::String {
+    fn from(value: ProcessIrLabel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrLabel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrLabel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "The source is acquired once per value of a parameter (a map around the device step + a concat merge with `expected_parts`)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrMapSpec {
+    #[doc = "Number of parts the fan-in merge must receive; defaults to len(values) at compile time."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub expected_parts: ::std::option::Option<::std::num::NonZeroU64>,
+    #[doc = "`key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`)."]
+    pub over_param: ProcessIrMapSpecOverParam,
+    #[doc = "Values named by the teacher, when given."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub values: ::std::vec::Vec<ProcessIrLabel>,
+}
+#[doc = "`key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrMapSpecOverParam(::std::string::String);
+impl ::std::ops::Deref for ProcessIrMapSpecOverParam {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrMapSpecOverParam> for ::std::string::String {
+    fn from(value: ProcessIrMapSpecOverParam) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrMapSpecOverParam {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^[A-Za-z][A-Za-z0-9_]{0,63}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Za-z][A-Za-z0-9_]{0,63}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrMapSpecOverParam {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrMapSpecOverParam {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrMapSpecOverParam {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A notification. `after` omitted = end of the flow. Recipients are resolved through notify_recipient_policy, never taken from sample cells (R-13)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrNotification {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub after: ::std::option::Option<ProcessIrElementRef>,
+    #[doc = "Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c)."]
+    pub channel: ProcessIrNotificationChannel,
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrNotificationId,
+    #[doc = "Recipients as named in the instruction; resolved through notify_recipient_policy, never taken from sample cells (R-13)."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub recipients: ::std::vec::Vec<ProcessIrLabel>,
+}
+#[doc = "Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrNotificationChannel(::std::string::String);
+impl ::std::ops::Deref for ProcessIrNotificationChannel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrNotificationChannel> for ::std::string::String {
+    fn from(value: ProcessIrNotificationChannel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrNotificationChannel {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrNotificationChannel {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrNotificationChannel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrNotificationChannel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrNotificationId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrNotificationId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrNotificationId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrNotificationId> for ::std::string::String {
+    fn from(value: ProcessIrNotificationId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrNotificationId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^ntf_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^ntf_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrNotificationId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrNotificationId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrNotificationId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrOutput`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrOutput {
+    #[doc = "Report projection; omitted = every column of the input."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub columns: ::std::vec::Vec<ProcessIrColumnName>,
+    pub evidence: ProcessIrEvidenceList,
+    pub format: ProcessIrOutputFormat,
+    pub id: ProcessIrOutputId,
+    pub input: ProcessIrElementRef,
+    pub name: ProcessIrLabel,
+}
+#[doc = "Formats the report executor writes (operations/report.py)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrOutputFormat {
+    #[serde(rename = "xlsx")]
+    Xlsx,
+    #[serde(rename = "csv")]
+    Csv,
+}
+impl ::std::fmt::Display for ProcessIrOutputFormat {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Xlsx => f.write_str("xlsx"),
+            Self::Csv => f.write_str("csv"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrOutputFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "xlsx" => Ok(Self::Xlsx),
+            "csv" => Ok(Self::Csv),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrOutputFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrOutputFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrOutputId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrOutputId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrOutputId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrOutputId> for ::std::string::String {
+    fn from(value: ProcessIrOutputId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrOutputId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^out_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^out_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrOutputId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrOutputId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrOutputId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A process parameter; `param` is the SAME type as a recording parameter, not redefined (D-2)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrParam {
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrParamId,
+    pub param: RecordingParam,
+}
+#[doc = "`ProcessIrParamId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrParamId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrParamId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrParamId> for ::std::string::String {
+    fn from(value: ProcessIrParamId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrParamId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^prm_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^prm_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrParamId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrParamId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrParamId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrPendingReason {
+    #[serde(rename = "rule_not_expressible")]
+    RuleNotExpressible,
+    #[serde(rename = "rule_needs_values")]
+    RuleNeedsValues,
+    #[serde(rename = "schema_invalid")]
+    SchemaInvalid,
+    #[serde(rename = "evidence_missing")]
+    EvidenceMissing,
+    #[serde(rename = "rule_no_effect")]
+    RuleNoEffect,
+    #[serde(rename = "column_missing")]
+    ColumnMissing,
+    #[serde(rename = "business_check_failed")]
+    BusinessCheckFailed,
+}
+impl ::std::fmt::Display for ProcessIrPendingReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::RuleNotExpressible => f.write_str("rule_not_expressible"),
+            Self::RuleNeedsValues => f.write_str("rule_needs_values"),
+            Self::SchemaInvalid => f.write_str("schema_invalid"),
+            Self::EvidenceMissing => f.write_str("evidence_missing"),
+            Self::RuleNoEffect => f.write_str("rule_no_effect"),
+            Self::ColumnMissing => f.write_str("column_missing"),
+            Self::BusinessCheckFailed => f.write_str("business_check_failed"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrPendingReason {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "rule_not_expressible" => Ok(Self::RuleNotExpressible),
+            "rule_needs_values" => Ok(Self::RuleNeedsValues),
+            "schema_invalid" => Ok(Self::SchemaInvalid),
+            "evidence_missing" => Ok(Self::EvidenceMissing),
+            "rule_no_effect" => Ok(Self::RuleNoEffect),
+            "column_missing" => Ok(Self::ColumnMissing),
+            "business_check_failed" => Ok(Self::BusinessCheckFailed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrPendingReason {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrPendingReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrQuestion`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrQuestion {
+    pub element_id: ProcessIrElementRef,
+    pub id: ProcessIrQuestionId,
+    pub reason: ProcessIrPendingReason,
+    #[doc = "Question shown to the teacher, product language."]
+    pub text: ProcessIrQuestionText,
+}
+#[doc = "`ProcessIrQuestionId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrQuestionId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrQuestionId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrQuestionId> for ::std::string::String {
+    fn from(value: ProcessIrQuestionId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrQuestionId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^q_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^q_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrQuestionId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrQuestionId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrQuestionId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Question shown to the teacher, product language."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrQuestionText(::std::string::String);
+impl ::std::ops::Deref for ProcessIrQuestionText {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrQuestionText> for ::std::string::String {
+    fn from(value: ProcessIrQuestionText) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrQuestionText {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrQuestionText {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrQuestionText {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrQuestionText {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrReconcileSpec`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrReconcileSpec {
+    pub compare_fields: ::std::vec::Vec<ProcessIrColumnName>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub key_normalize: ::std::vec::Vec<ProcessIrKeyNormalizer>,
+    #[doc = "Reconciliation key columns; must cover every key column in the evidence (R-7a)."]
+    pub keys: ::std::vec::Vec<ProcessIrColumnName>,
+    #[doc = "Absolute tolerance; must equal the quoted amount (R-7b)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tolerance: ::std::option::Option<f64>,
+}
+#[doc = "`ProcessIrSource`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrSource {
+    pub acquire: ProcessIrAcquire,
+    #[doc = "Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub columns: ::std::vec::Vec<ProcessIrColumnName>,
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrSourceId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub map_over: ::std::option::Option<ProcessIrMapSpec>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<ProcessIrLabel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample_file: ::std::option::Option<ProcessIrLabel>,
+}
+#[doc = "`ProcessIrSourceId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrSourceId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrSourceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrSourceId> for ::std::string::String {
+    fn from(value: ProcessIrSourceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrSourceId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^src_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^src_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrSourceId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrSourceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrSourceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "One processing step. `rule` (Rule IR) carries the cleaning logic of kind `clean`; `join` is required for kind `join` and `reconcile` for kind `reconcile` (validator, not expressible here)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrStep {
+    pub evidence: ProcessIrEvidenceList,
+    pub id: ProcessIrStepId,
+    #[doc = "Ids of the sources / steps this step reads, in order."]
+    pub inputs: ::std::vec::Vec<ProcessIrElementRef>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub join: ::std::option::Option<ProcessIrJoinSpec>,
+    pub kind: ProcessIrStepKind,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<ProcessIrLabel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reconcile: ::std::option::Option<ProcessIrReconcileSpec>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rule: ::std::option::Option<RuleIr>,
+}
+#[doc = "`ProcessIrStepId`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrStepId(::std::string::String);
+impl ::std::ops::Deref for ProcessIrStepId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrStepId> for ::std::string::String {
+    fn from(value: ProcessIrStepId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrStepId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^stp_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^stp_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrStepId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrStepId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrStepId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ProcessIrStepKind`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProcessIrStepKind {
+    #[serde(rename = "clean")]
+    Clean,
+    #[serde(rename = "merge_concat")]
+    MergeConcat,
+    #[serde(rename = "join")]
+    Join,
+    #[serde(rename = "aggregate")]
+    Aggregate,
+    #[serde(rename = "reconcile")]
+    Reconcile,
+}
+impl ::std::fmt::Display for ProcessIrStepKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Clean => f.write_str("clean"),
+            Self::MergeConcat => f.write_str("merge_concat"),
+            Self::Join => f.write_str("join"),
+            Self::Aggregate => f.write_str("aggregate"),
+            Self::Reconcile => f.write_str("reconcile"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProcessIrStepKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "clean" => Ok(Self::Clean),
+            "merge_concat" => Ok(Self::MergeConcat),
+            "join" => Ok(Self::Join),
+            "aggregate" => Ok(Self::Aggregate),
+            "reconcile" => Ok(Self::Reconcile),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrStepKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrStepKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`ProcessIrTurnEvidence`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ProcessIrTurnEvidence {
+    #[doc = "Exclusive end offset (start + len(quote)). Computed by the IR assembler, never by the model."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub end: ::std::option::Option<u64>,
+    #[doc = "Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`)."]
+    pub quote: ProcessIrTurnEvidenceQuote,
+    #[doc = "Character offset of `quote` in the redacted instruction text. Computed by the IR assembler, never by the model."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub start: ::std::option::Option<u64>,
+    #[doc = "Index of the chat turn whose instruction text is quoted."]
+    pub turn: u64,
+}
+#[doc = "Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ProcessIrTurnEvidenceQuote(::std::string::String);
+impl ::std::ops::Deref for ProcessIrTurnEvidenceQuote {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ProcessIrTurnEvidenceQuote> for ::std::string::String {
+    fn from(value: ProcessIrTurnEvidenceQuote) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ProcessIrTurnEvidenceQuote {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProcessIrTurnEvidenceQuote {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProcessIrTurnEvidenceQuote {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ProcessIrTurnEvidenceQuote {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 #[doc = "`RecordingParam`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -5562,6 +6947,846 @@ impl ::std::convert::TryFrom<&str> for RecordingParamType {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for RecordingParamType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Rule IR (spec teach-compose-v2 R-2, D-3) — a CLOSED, typed AST for one cleaning rule of a teach session: an ordered list of row steps whose conditions and expressions are built only from the node kinds below. The LLM fills this shape; it never writes a predicate string. The deterministic Rule IR compiler (D-4) lowers it onto the EXISTING executor vocabulary (transform rules keep_rows/drop_rows/rename/derive/normalize/dedupe/select, op aggregate; expression engine incl. dt_add_days and the run_date context). Column names and normalizer names are plain strings here: the request-time schema sent to the model narrows `RuleIrCol.col` to the stream's headers and `RuleIrNormalize.normalizer` to the executor's normalizer table (injected enums). `clamp` is `max(min(…))`; there is no separate node. Adding a node kind is a contract change plus a short ADR (D-19). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIr {
+    #[doc = "Row steps applied IN THIS ORDER (transform / aggregate interleave as written — D-4)."]
+    pub steps: ::std::vec::Vec<RuleIrRowStep>,
+}
+#[doc = "Mirrors the executor aggregate `func` vocabulary (operations/aggregate.py)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrAggFn {
+    #[serde(rename = "sum")]
+    Sum,
+    #[serde(rename = "count")]
+    Count,
+    #[serde(rename = "mean")]
+    Mean,
+    #[serde(rename = "min")]
+    Min,
+    #[serde(rename = "max")]
+    Max,
+    #[serde(rename = "nunique")]
+    Nunique,
+    #[serde(rename = "first")]
+    First,
+    #[serde(rename = "last")]
+    Last,
+}
+impl ::std::fmt::Display for RuleIrAggFn {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Sum => f.write_str("sum"),
+            Self::Count => f.write_str("count"),
+            Self::Mean => f.write_str("mean"),
+            Self::Min => f.write_str("min"),
+            Self::Max => f.write_str("max"),
+            Self::Nunique => f.write_str("nunique"),
+            Self::First => f.write_str("first"),
+            Self::Last => f.write_str("last"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrAggFn {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "sum" => Ok(Self::Sum),
+            "count" => Ok(Self::Count),
+            "mean" => Ok(Self::Mean),
+            "min" => Ok(Self::Min),
+            "max" => Ok(Self::Max),
+            "nunique" => Ok(Self::Nunique),
+            "first" => Ok(Self::First),
+            "last" => Ok(Self::Last),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrAggFn {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrAggFn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuleIrAggregate`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrAggregate {
+    pub aggregate: RuleIrAggregateSpec,
+}
+#[doc = "`RuleIrAggregateSpec`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrAggregateSpec {
+    #[doc = "Grouping columns; empty = one global row."]
+    pub group_by: ::std::vec::Vec<RuleIrColumnName>,
+    pub measures: ::std::vec::Vec<RuleIrMeasure>,
+}
+#[doc = "`RuleIrAnd`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrAnd {
+    pub and: ::std::vec::Vec<RuleIrCond>,
+}
+#[doc = "`RuleIrArith`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrArith {
+    #[doc = "Folded left to right: sub(a, b, c) = (a − b) − c."]
+    pub args: ::std::vec::Vec<RuleIrExpr>,
+    pub op: RuleIrArithOp,
+}
+#[doc = "`RuleIrArithOp`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrArithOp {
+    #[serde(rename = "add")]
+    Add,
+    #[serde(rename = "sub")]
+    Sub,
+    #[serde(rename = "mul")]
+    Mul,
+    #[serde(rename = "div")]
+    Div,
+}
+impl ::std::fmt::Display for RuleIrArithOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Add => f.write_str("add"),
+            Self::Sub => f.write_str("sub"),
+            Self::Mul => f.write_str("mul"),
+            Self::Div => f.write_str("div"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrArithOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "add" => Ok(Self::Add),
+            "sub" => Ok(Self::Sub),
+            "mul" => Ok(Self::Mul),
+            "div" => Ok(Self::Div),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrArithOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrArithOp {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Binary comparison. For `in`, `right` is a `lit` holding a list."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrCmp {
+    pub cmp: RuleIrCmpOp,
+    pub left: RuleIrExpr,
+    pub right: RuleIrExpr,
+}
+#[doc = "`RuleIrCmpOp`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrCmpOp {
+    #[serde(rename = "eq")]
+    Eq,
+    #[serde(rename = "ne")]
+    Ne,
+    #[serde(rename = "gt")]
+    Gt,
+    #[serde(rename = "ge")]
+    Ge,
+    #[serde(rename = "lt")]
+    Lt,
+    #[serde(rename = "le")]
+    Le,
+    #[serde(rename = "contains")]
+    Contains,
+    #[serde(rename = "in")]
+    In,
+}
+impl ::std::fmt::Display for RuleIrCmpOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Eq => f.write_str("eq"),
+            Self::Ne => f.write_str("ne"),
+            Self::Gt => f.write_str("gt"),
+            Self::Ge => f.write_str("ge"),
+            Self::Lt => f.write_str("lt"),
+            Self::Le => f.write_str("le"),
+            Self::Contains => f.write_str("contains"),
+            Self::In => f.write_str("in"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrCmpOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "eq" => Ok(Self::Eq),
+            "ne" => Ok(Self::Ne),
+            "gt" => Ok(Self::Gt),
+            "ge" => Ok(Self::Ge),
+            "lt" => Ok(Self::Lt),
+            "le" => Ok(Self::Le),
+            "contains" => Ok(Self::Contains),
+            "in" => Ok(Self::In),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrCmpOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrCmpOp {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuleIrCol`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrCol {
+    pub col: RuleIrColumnName,
+}
+#[doc = "A column header of the stream. Narrowed to an enum of the stream's headers in the request-time schema."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RuleIrColumnName(::std::string::String);
+impl ::std::ops::Deref for RuleIrColumnName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RuleIrColumnName> for ::std::string::String {
+    fn from(value: RuleIrColumnName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RuleIrColumnName {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrColumnName {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrColumnName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RuleIrColumnName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A boolean condition. Exactly one node kind per object."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrCond {
+    Cmp(::std::boxed::Box<RuleIrCmp>),
+    Test(RuleIrTest),
+    And(RuleIrAnd),
+    Or(RuleIrOr),
+    Not(RuleIrNot),
+}
+impl ::std::convert::From<::std::boxed::Box<RuleIrCmp>> for RuleIrCond {
+    fn from(value: ::std::boxed::Box<RuleIrCmp>) -> Self {
+        Self::Cmp(value)
+    }
+}
+impl ::std::convert::From<RuleIrTest> for RuleIrCond {
+    fn from(value: RuleIrTest) -> Self {
+        Self::Test(value)
+    }
+}
+impl ::std::convert::From<RuleIrAnd> for RuleIrCond {
+    fn from(value: RuleIrAnd) -> Self {
+        Self::And(value)
+    }
+}
+impl ::std::convert::From<RuleIrOr> for RuleIrCond {
+    fn from(value: RuleIrOr) -> Self {
+        Self::Or(value)
+    }
+}
+impl ::std::convert::From<RuleIrNot> for RuleIrCond {
+    fn from(value: RuleIrNot) -> Self {
+        Self::Not(value)
+    }
+}
+#[doc = "`RuleIrDateAdd`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDateAdd {
+    pub date_add: RuleIrDateAddArgs,
+}
+#[doc = "`RuleIrDateAddArgs`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDateAddArgs {
+    #[doc = "Signed day offset (lowered to dt_add_days)."]
+    pub days: i64,
+    pub x: ::std::boxed::Box<RuleIrExpr>,
+}
+#[doc = "`RuleIrDedupe`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDedupe {
+    pub dedupe: RuleIrDedupeSpec,
+}
+#[doc = "`RuleIrDedupeKeep`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrDedupeKeep {
+    #[serde(rename = "first")]
+    First,
+    #[serde(rename = "last")]
+    Last,
+}
+impl ::std::fmt::Display for RuleIrDedupeKeep {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::First => f.write_str("first"),
+            Self::Last => f.write_str("last"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrDedupeKeep {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "first" => Ok(Self::First),
+            "last" => Ok(Self::Last),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrDedupeKeep {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrDedupeKeep {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuleIrDedupeSpec`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDedupeSpec {
+    pub keep: RuleIrDedupeKeep,
+    #[doc = "Key columns; empty = whole row."]
+    pub keys: ::std::vec::Vec<RuleIrColumnName>,
+}
+#[doc = "`RuleIrDerive`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDerive {
+    pub derive: RuleIrDeriveSpec,
+}
+#[doc = "`as` = target column (new or overwritten)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDeriveSpec {
+    #[serde(rename = "as")]
+    pub as_: RuleIrColumnName,
+    pub expr: RuleIrExpr,
+}
+#[doc = "`RuleIrDropRows`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrDropRows {
+    pub drop_rows: RuleIrCond,
+}
+#[doc = "A value expression. Exactly one node kind per object."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrExpr {
+    Col(RuleIrCol),
+    Lit(RuleIrLit),
+    RunDate(RuleIrRunDate),
+    DateAdd(RuleIrDateAdd),
+    Arith(RuleIrArith),
+    MinMax(RuleIrMinMax),
+    If(RuleIrIf),
+}
+impl ::std::convert::From<RuleIrCol> for RuleIrExpr {
+    fn from(value: RuleIrCol) -> Self {
+        Self::Col(value)
+    }
+}
+impl ::std::convert::From<RuleIrLit> for RuleIrExpr {
+    fn from(value: RuleIrLit) -> Self {
+        Self::Lit(value)
+    }
+}
+impl ::std::convert::From<RuleIrRunDate> for RuleIrExpr {
+    fn from(value: RuleIrRunDate) -> Self {
+        Self::RunDate(value)
+    }
+}
+impl ::std::convert::From<RuleIrDateAdd> for RuleIrExpr {
+    fn from(value: RuleIrDateAdd) -> Self {
+        Self::DateAdd(value)
+    }
+}
+impl ::std::convert::From<RuleIrArith> for RuleIrExpr {
+    fn from(value: RuleIrArith) -> Self {
+        Self::Arith(value)
+    }
+}
+impl ::std::convert::From<RuleIrMinMax> for RuleIrExpr {
+    fn from(value: RuleIrMinMax) -> Self {
+        Self::MinMax(value)
+    }
+}
+impl ::std::convert::From<RuleIrIf> for RuleIrExpr {
+    fn from(value: RuleIrIf) -> Self {
+        Self::If(value)
+    }
+}
+#[doc = "`RuleIrIf`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrIf {
+    #[serde(rename = "else")]
+    pub else_: ::std::boxed::Box<RuleIrExpr>,
+    #[serde(rename = "if")]
+    pub if_: RuleIrCond,
+    pub then: ::std::boxed::Box<RuleIrExpr>,
+}
+#[doc = "`RuleIrKeepRows`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrKeepRows {
+    pub keep_rows: RuleIrCond,
+}
+#[doc = "`RuleIrLit`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrLit {
+    pub lit: RuleIrLitValue,
+}
+#[doc = "A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrLitValue {
+    Number(f64),
+    String(::std::string::String),
+    Boolean(bool),
+    Array(::std::vec::Vec<RuleIrScalar>),
+}
+impl ::std::convert::From<f64> for RuleIrLitValue {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+impl ::std::convert::From<bool> for RuleIrLitValue {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<RuleIrScalar>> for RuleIrLitValue {
+    fn from(value: ::std::vec::Vec<RuleIrScalar>) -> Self {
+        Self::Array(value)
+    }
+}
+#[doc = "`RuleIrMeasure`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrMeasure {
+    #[serde(rename = "as")]
+    pub as_: RuleIrColumnName,
+    pub col: RuleIrColumnName,
+    #[serde(rename = "fn")]
+    pub fn_: RuleIrAggFn,
+}
+#[doc = "`RuleIrMinMax`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrMinMax {
+    pub args: ::std::vec::Vec<RuleIrExpr>,
+    #[serde(rename = "fn")]
+    pub fn_: RuleIrMinMaxFn,
+}
+#[doc = "`RuleIrMinMaxFn`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrMinMaxFn {
+    #[serde(rename = "min")]
+    Min,
+    #[serde(rename = "max")]
+    Max,
+}
+impl ::std::fmt::Display for RuleIrMinMaxFn {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Min => f.write_str("min"),
+            Self::Max => f.write_str("max"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrMinMaxFn {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "min" => Ok(Self::Min),
+            "max" => Ok(Self::Max),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrMinMaxFn {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrMinMaxFn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`RuleIrNormalize`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrNormalize {
+    pub normalize: RuleIrNormalizeSpec,
+}
+#[doc = "Normalize one column with one executor normalizer; `as` omitted = in place."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrNormalizeSpec {
+    #[serde(rename = "as", skip_serializing_if = "::std::option::Option::is_none")]
+    pub as_: ::std::option::Option<RuleIrColumnName>,
+    pub column: RuleIrColumnName,
+    #[doc = "Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped."]
+    pub normalizer: RuleIrNormalizeSpecNormalizer,
+}
+#[doc = "Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RuleIrNormalizeSpecNormalizer(::std::string::String);
+impl ::std::ops::Deref for RuleIrNormalizeSpecNormalizer {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RuleIrNormalizeSpecNormalizer> for ::std::string::String {
+    fn from(value: RuleIrNormalizeSpecNormalizer) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RuleIrNormalizeSpecNormalizer {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrNormalizeSpecNormalizer {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrNormalizeSpecNormalizer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RuleIrNormalizeSpecNormalizer {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`RuleIrNot`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrNot {
+    pub not: ::std::boxed::Box<RuleIrCond>,
+}
+#[doc = "`RuleIrOr`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrOr {
+    pub or: ::std::vec::Vec<RuleIrCond>,
+}
+#[doc = "`RuleIrRename`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrRename {
+    pub rename: ::std::vec::Vec<RuleIrRenamePair>,
+}
+#[doc = "`RuleIrRenamePair`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrRenamePair {
+    pub from: RuleIrColumnName,
+    pub to: RuleIrColumnName,
+}
+#[doc = "One row step. Exactly one step kind per object."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrRowStep {
+    KeepRows(RuleIrKeepRows),
+    DropRows(RuleIrDropRows),
+    SelectColumns(RuleIrSelectColumns),
+    Rename(RuleIrRename),
+    Derive(RuleIrDerive),
+    Normalize(RuleIrNormalize),
+    Dedupe(RuleIrDedupe),
+    Aggregate(RuleIrAggregate),
+}
+impl ::std::convert::From<RuleIrKeepRows> for RuleIrRowStep {
+    fn from(value: RuleIrKeepRows) -> Self {
+        Self::KeepRows(value)
+    }
+}
+impl ::std::convert::From<RuleIrDropRows> for RuleIrRowStep {
+    fn from(value: RuleIrDropRows) -> Self {
+        Self::DropRows(value)
+    }
+}
+impl ::std::convert::From<RuleIrSelectColumns> for RuleIrRowStep {
+    fn from(value: RuleIrSelectColumns) -> Self {
+        Self::SelectColumns(value)
+    }
+}
+impl ::std::convert::From<RuleIrRename> for RuleIrRowStep {
+    fn from(value: RuleIrRename) -> Self {
+        Self::Rename(value)
+    }
+}
+impl ::std::convert::From<RuleIrDerive> for RuleIrRowStep {
+    fn from(value: RuleIrDerive) -> Self {
+        Self::Derive(value)
+    }
+}
+impl ::std::convert::From<RuleIrNormalize> for RuleIrRowStep {
+    fn from(value: RuleIrNormalize) -> Self {
+        Self::Normalize(value)
+    }
+}
+impl ::std::convert::From<RuleIrDedupe> for RuleIrRowStep {
+    fn from(value: RuleIrDedupe) -> Self {
+        Self::Dedupe(value)
+    }
+}
+impl ::std::convert::From<RuleIrAggregate> for RuleIrRowStep {
+    fn from(value: RuleIrAggregate) -> Self {
+        Self::Aggregate(value)
+    }
+}
+#[doc = "`RuleIrRunDate`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrRunDate {
+    #[doc = "The run's business date, bound by the executor in the transform context (never the wall clock at compile time)."]
+    pub run_date: ::serde_json::Value,
+}
+#[doc = "One element of a list literal."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum RuleIrScalar {
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::fmt::Display for RuleIrScalar {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match self {
+            Self::Number(x) => x.fmt(f),
+            Self::String(x) => x.fmt(f),
+        }
+    }
+}
+impl ::std::convert::From<f64> for RuleIrScalar {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+#[doc = "`RuleIrSelectColumns`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrSelectColumns {
+    #[doc = "Columns kept, in output order."]
+    pub select_columns: ::std::vec::Vec<RuleIrColumnName>,
+}
+#[doc = "`RuleIrTest`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RuleIrTest {
+    pub arg: ::std::boxed::Box<RuleIrExpr>,
+    pub test: RuleIrTestOp,
+}
+#[doc = "Unary tests — a separate branch with no `right`."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RuleIrTestOp {
+    #[serde(rename = "is_empty")]
+    IsEmpty,
+    #[serde(rename = "not_empty")]
+    NotEmpty,
+}
+impl ::std::fmt::Display for RuleIrTestOp {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::IsEmpty => f.write_str("is_empty"),
+            Self::NotEmpty => f.write_str("not_empty"),
+        }
+    }
+}
+impl ::std::str::FromStr for RuleIrTestOp {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "is_empty" => Ok(Self::IsEmpty),
+            "not_empty" => Ok(Self::NotEmpty),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RuleIrTestOp {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RuleIrTestOp {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

@@ -6,34 +6,28 @@ derived fields, and acceptance-criteria predicates. It replaces the raw
 ``eval(safe_expr, {"__builtins__": {}}, ns)`` in ``executor.py`` (see
 ``_eval_guard``), which is brittle and not a real sandbox.
 
-Built on **simpleeval** (Context7-verified, High reputation), which by default:
+Built on **simpleeval** (Context7-verified, High reputation), which by default forbids
+``import``/module access, lambdas and function definitions, ``_``/``func_``-prefixed
+(dunder/private) attributes and a denylist of dangerous builtins, and caps exponentiation
+(``MAX_POWER``), string/iterable growth (``MAX_STRING_LENGTH``) and comprehension length
+(``MAX_COMPREHENSION_LENGTH``). On top of that, this module tightens those limits to
+conservative values; exposes **only** an explicit whitelist of pure, deterministic helper
+functions (no clock, no randomness, no I/O); allows attribute/method access only via
+simpleeval's ``BASIC_ALLOWED_ATTRS`` (safe ``str``/``list``/``dict``/number methods); caps
+the raw expression length; and normalises every failure into a small, typed exception
+hierarchy so callers can distinguish *syntax* vs *security* vs *resource-limit* errors.
 
-- forbids ``import`` and module access,
-- forbids lambdas and function definitions,
-- blocks access to ``_``/``func_``-prefixed (dunder/private) attributes,
-- blocks a denylist of dangerous builtins,
-- caps exponentiation (``MAX_POWER``), string/iterable growth
-  (``MAX_STRING_LENGTH``) and comprehension length (``MAX_COMPREHENSION_LENGTH``).
-
-On top of that, this module:
-
-- tightens those module-level limits to conservative values,
-- exposes **only** an explicit whitelist of pure, deterministic helper functions
-  (no clock, no randomness, no I/O),
-- allows attribute/method access only via simpleeval's ``BASIC_ALLOWED_ATTRS``
-  (safe ``str``/``list``/``dict``/number methods),
-- caps the raw expression length,
-- normalises every failure into a small, typed exception hierarchy so callers
-  can distinguish *syntax* vs *security* vs *resource-limit* errors.
-
-Determinism note: code that runs as part of a skill step must be reproducible
-(the spec requires no wall-clock / no randomness). This engine therefore exposes
-no time/random helpers; supply any "now" value via the evaluation context.
+Determinism note: code that runs as part of a skill step must be reproducible (no
+wall-clock / no randomness), so the engine exposes no time/random helpers. "Now" arrives
+only as a run-scoped name bound by the caller: :data:`RUN_DATE` (``run_date``, spec
+teach-compose-v2 R-2) is the run's calendar date taken from its frozen parameter clock
+(``run_param_check.PARAM_CLOCK_KEY``) and bound with :meth:`ExprEngine.with_names`.
 """
 
 from __future__ import annotations
 
 import ast
+import copy
 import datetime as _datetime
 import logging
 import operator as _op
@@ -762,6 +756,8 @@ EXPRESSION_LANGUAGE_ARTIFACT = language_artifact(
 #: of the old ``_eval_guard`` (which injected the same three) while every other
 #: hardening still applies.
 _JSON_LITERALS: dict[str, Any] = {"null": None, "true": True, "false": False}
+#: Run-scoped name (R-2): the run's calendar date (naive midnight) from its frozen clock.
+RUN_DATE = "run_date"
 
 
 class ExprEngine:
@@ -786,23 +782,26 @@ class ExprEngine:
                 if not callable(fn):
                     raise ValueError(f"extra function {name!r} is not callable")
                 self._functions[name] = fn
+        self._run_names: dict[str, Any] = {}
+
+    def with_names(self, names: Mapping[str, Any]) -> "ExprEngine":
+        """A copy binding run-scoped constants (e.g. :data:`RUN_DATE`) ABOVE every per-call
+        context: a row column of the same name cannot shadow them (reach it via ``col[…]``)."""
+        bound = copy.copy(self)
+        bound._run_names = {**self._run_names, **names}
+        return bound
 
     def _build(self, context: Mapping[str, Any] | None) -> EvalWithCompoundTypes:
-        # JSON-literal aliases sit UNDER the caller context, so an explicit
-        # context value of the same name always wins.
-        names = dict(_JSON_LITERALS)
-        if context:
-            names.update(context)
+        # JSON-literal aliases sit UNDER the caller context (an explicit context value of
+        # the same name wins); run-scoped names (:meth:`with_names`) sit ABOVE it.
+        names = {**_JSON_LITERALS, **(context or {}), **self._run_names}
         # Restrict attribute access to the audited safe set (str/list/dict/number
         # methods). simpleeval still blocks `_`/dunder access on top of this.
         # `operators` is a per-instance copy with a length-guarded `%` (Mod).
-        ev = _NullAwareEvaluator(
-            operators=dict(_SAFE_OPERATORS),
-            functions=dict(self._functions),
-            names=names,
-            allowed_attrs=dict(BASIC_ALLOWED_ATTRS),
+        return _NullAwareEvaluator(
+            operators=dict(_SAFE_OPERATORS), functions=dict(self._functions),
+            names=names, allowed_attrs=dict(BASIC_ALLOWED_ATTRS),
         )
-        return ev
 
     def evaluate(self, expr: str, context: Mapping[str, Any] | None = None) -> Any:
         """Evaluate ``expr`` against ``context`` and return the Python value.
@@ -994,7 +993,7 @@ def evaluate_bool(expr: str, context: Mapping[str, Any] | None = None) -> bool:
 
 
 __all__ = [
-    "ExprEngine",
+    "ExprEngine", "RUN_DATE",
     "ExprError",
     "ExprSyntaxError",
     "ExprSecurityError",

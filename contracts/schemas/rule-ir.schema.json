@@ -1,0 +1,667 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/rule-ir.schema.json",
+  "title": "RuleIr",
+  "description": "Rule IR (spec teach-compose-v2 R-2, D-3) — a CLOSED, typed AST for one cleaning rule of a teach session: an ordered list of row steps whose conditions and expressions are built only from the node kinds below. The LLM fills this shape; it never writes a predicate string. The deterministic Rule IR compiler (D-4) lowers it onto the EXISTING executor vocabulary (transform rules keep_rows/drop_rows/rename/derive/normalize/dedupe/select, op aggregate; expression engine incl. dt_add_days and the run_date context). Column names and normalizer names are plain strings here: the request-time schema sent to the model narrows `RuleIrCol.col` to the stream's headers and `RuleIrNormalize.normalizer` to the executor's normalizer table (injected enums). `clamp` is `max(min(…))`; there is no separate node. Adding a node kind is a contract change plus a short ADR (D-19). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py.",
+  "type": "object",
+  "required": [
+    "steps"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/RuleIrRowStep"
+      },
+      "description": "Row steps applied IN THIS ORDER (transform / aggregate interleave as written — D-4)."
+    }
+  },
+  "$defs": {
+    "RuleIrAggFn": {
+      "title": "RuleIrAggFn",
+      "type": "string",
+      "enum": [
+        "sum",
+        "count",
+        "mean",
+        "min",
+        "max",
+        "nunique",
+        "first",
+        "last"
+      ],
+      "description": "Mirrors the executor aggregate `func` vocabulary (operations/aggregate.py)."
+    },
+    "RuleIrAggregate": {
+      "title": "RuleIrAggregate",
+      "type": "object",
+      "required": [
+        "aggregate"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "aggregate": {
+          "$ref": "#/$defs/RuleIrAggregateSpec"
+        }
+      }
+    },
+    "RuleIrAggregateSpec": {
+      "title": "RuleIrAggregateSpec",
+      "type": "object",
+      "required": [
+        "group_by",
+        "measures"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "group_by": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/RuleIrColumnName"
+          },
+          "description": "Grouping columns; empty = one global row."
+        },
+        "measures": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/RuleIrMeasure"
+          }
+        }
+      }
+    },
+    "RuleIrAnd": {
+      "title": "RuleIrAnd",
+      "type": "object",
+      "required": [
+        "and"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "and": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/RuleIrCond"
+          }
+        }
+      }
+    },
+    "RuleIrArith": {
+      "title": "RuleIrArith",
+      "type": "object",
+      "required": [
+        "op",
+        "args"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "$ref": "#/$defs/RuleIrArithOp"
+        },
+        "args": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/RuleIrExpr"
+          },
+          "description": "Folded left to right: sub(a, b, c) = (a − b) − c."
+        }
+      }
+    },
+    "RuleIrArithOp": {
+      "title": "RuleIrArithOp",
+      "type": "string",
+      "enum": [
+        "add",
+        "sub",
+        "mul",
+        "div"
+      ]
+    },
+    "RuleIrCmp": {
+      "title": "RuleIrCmp",
+      "type": "object",
+      "required": [
+        "cmp",
+        "left",
+        "right"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cmp": {
+          "$ref": "#/$defs/RuleIrCmpOp"
+        },
+        "left": {
+          "$ref": "#/$defs/RuleIrExpr"
+        },
+        "right": {
+          "$ref": "#/$defs/RuleIrExpr"
+        }
+      },
+      "description": "Binary comparison. For `in`, `right` is a `lit` holding a list."
+    },
+    "RuleIrCmpOp": {
+      "title": "RuleIrCmpOp",
+      "type": "string",
+      "enum": [
+        "eq",
+        "ne",
+        "gt",
+        "ge",
+        "lt",
+        "le",
+        "contains",
+        "in"
+      ]
+    },
+    "RuleIrCol": {
+      "title": "RuleIrCol",
+      "type": "object",
+      "required": [
+        "col"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "col": {
+          "$ref": "#/$defs/RuleIrColumnName"
+        }
+      }
+    },
+    "RuleIrColumnName": {
+      "title": "RuleIrColumnName",
+      "type": "string",
+      "minLength": 1,
+      "description": "A column header of the stream. Narrowed to an enum of the stream's headers in the request-time schema."
+    },
+    "RuleIrCond": {
+      "title": "RuleIrCond",
+      "description": "A boolean condition. Exactly one node kind per object.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RuleIrCmp"
+        },
+        {
+          "$ref": "#/$defs/RuleIrTest"
+        },
+        {
+          "$ref": "#/$defs/RuleIrAnd"
+        },
+        {
+          "$ref": "#/$defs/RuleIrOr"
+        },
+        {
+          "$ref": "#/$defs/RuleIrNot"
+        }
+      ]
+    },
+    "RuleIrDateAdd": {
+      "title": "RuleIrDateAdd",
+      "type": "object",
+      "required": [
+        "date_add"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "date_add": {
+          "$ref": "#/$defs/RuleIrDateAddArgs"
+        }
+      }
+    },
+    "RuleIrDateAddArgs": {
+      "title": "RuleIrDateAddArgs",
+      "type": "object",
+      "required": [
+        "x",
+        "days"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "$ref": "#/$defs/RuleIrExpr"
+        },
+        "days": {
+          "type": "integer",
+          "description": "Signed day offset (lowered to dt_add_days)."
+        }
+      }
+    },
+    "RuleIrDedupe": {
+      "title": "RuleIrDedupe",
+      "type": "object",
+      "required": [
+        "dedupe"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "dedupe": {
+          "$ref": "#/$defs/RuleIrDedupeSpec"
+        }
+      }
+    },
+    "RuleIrDedupeKeep": {
+      "title": "RuleIrDedupeKeep",
+      "type": "string",
+      "enum": [
+        "first",
+        "last"
+      ]
+    },
+    "RuleIrDedupeSpec": {
+      "title": "RuleIrDedupeSpec",
+      "type": "object",
+      "required": [
+        "keys",
+        "keep"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/RuleIrColumnName"
+          },
+          "description": "Key columns; empty = whole row."
+        },
+        "keep": {
+          "$ref": "#/$defs/RuleIrDedupeKeep"
+        }
+      }
+    },
+    "RuleIrDerive": {
+      "title": "RuleIrDerive",
+      "type": "object",
+      "required": [
+        "derive"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "derive": {
+          "$ref": "#/$defs/RuleIrDeriveSpec"
+        }
+      }
+    },
+    "RuleIrDeriveSpec": {
+      "title": "RuleIrDeriveSpec",
+      "type": "object",
+      "required": [
+        "as",
+        "expr"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "as": {
+          "$ref": "#/$defs/RuleIrColumnName"
+        },
+        "expr": {
+          "$ref": "#/$defs/RuleIrExpr"
+        }
+      },
+      "description": "`as` = target column (new or overwritten)."
+    },
+    "RuleIrDropRows": {
+      "title": "RuleIrDropRows",
+      "type": "object",
+      "required": [
+        "drop_rows"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "drop_rows": {
+          "$ref": "#/$defs/RuleIrCond"
+        }
+      }
+    },
+    "RuleIrExpr": {
+      "title": "RuleIrExpr",
+      "description": "A value expression. Exactly one node kind per object.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RuleIrCol"
+        },
+        {
+          "$ref": "#/$defs/RuleIrLit"
+        },
+        {
+          "$ref": "#/$defs/RuleIrRunDate"
+        },
+        {
+          "$ref": "#/$defs/RuleIrDateAdd"
+        },
+        {
+          "$ref": "#/$defs/RuleIrArith"
+        },
+        {
+          "$ref": "#/$defs/RuleIrMinMax"
+        },
+        {
+          "$ref": "#/$defs/RuleIrIf"
+        }
+      ]
+    },
+    "RuleIrIf": {
+      "title": "RuleIrIf",
+      "type": "object",
+      "required": [
+        "if",
+        "then",
+        "else"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "if": {
+          "$ref": "#/$defs/RuleIrCond"
+        },
+        "then": {
+          "$ref": "#/$defs/RuleIrExpr"
+        },
+        "else": {
+          "$ref": "#/$defs/RuleIrExpr"
+        }
+      }
+    },
+    "RuleIrKeepRows": {
+      "title": "RuleIrKeepRows",
+      "type": "object",
+      "required": [
+        "keep_rows"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "keep_rows": {
+          "$ref": "#/$defs/RuleIrCond"
+        }
+      }
+    },
+    "RuleIrLit": {
+      "title": "RuleIrLit",
+      "type": "object",
+      "required": [
+        "lit"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lit": {
+          "$ref": "#/$defs/RuleIrLitValue"
+        }
+      }
+    },
+    "RuleIrLitValue": {
+      "title": "RuleIrLitValue",
+      "description": "A literal: number, string, boolean, or a list of numbers/strings (the right-hand side of `in`).",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/RuleIrScalar"
+          }
+        }
+      ]
+    },
+    "RuleIrMeasure": {
+      "title": "RuleIrMeasure",
+      "type": "object",
+      "required": [
+        "col",
+        "fn",
+        "as"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "col": {
+          "$ref": "#/$defs/RuleIrColumnName"
+        },
+        "fn": {
+          "$ref": "#/$defs/RuleIrAggFn"
+        },
+        "as": {
+          "$ref": "#/$defs/RuleIrColumnName"
+        }
+      }
+    },
+    "RuleIrMinMax": {
+      "title": "RuleIrMinMax",
+      "type": "object",
+      "required": [
+        "fn",
+        "args"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "fn": {
+          "$ref": "#/$defs/RuleIrMinMaxFn"
+        },
+        "args": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/RuleIrExpr"
+          }
+        }
+      }
+    },
+    "RuleIrMinMaxFn": {
+      "title": "RuleIrMinMaxFn",
+      "type": "string",
+      "enum": [
+        "min",
+        "max"
+      ]
+    },
+    "RuleIrNormalize": {
+      "title": "RuleIrNormalize",
+      "type": "object",
+      "required": [
+        "normalize"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "normalize": {
+          "$ref": "#/$defs/RuleIrNormalizeSpec"
+        }
+      }
+    },
+    "RuleIrNormalizeSpec": {
+      "title": "RuleIrNormalizeSpec",
+      "type": "object",
+      "required": [
+        "column",
+        "normalizer"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "$ref": "#/$defs/RuleIrColumnName"
+        },
+        "normalizer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Executor normalizer name. Narrowed to the executor's normalizer table in the request-time schema; a name outside it is a business-check question (D-8), never silently dropped."
+        },
+        "as": {
+          "$ref": "#/$defs/RuleIrColumnName"
+        }
+      },
+      "description": "Normalize one column with one executor normalizer; `as` omitted = in place."
+    },
+    "RuleIrNot": {
+      "title": "RuleIrNot",
+      "type": "object",
+      "required": [
+        "not"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "not": {
+          "$ref": "#/$defs/RuleIrCond"
+        }
+      }
+    },
+    "RuleIrOr": {
+      "title": "RuleIrOr",
+      "type": "object",
+      "required": [
+        "or"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "or": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/RuleIrCond"
+          }
+        }
+      }
+    },
+    "RuleIrRename": {
+      "title": "RuleIrRename",
+      "type": "object",
+      "required": [
+        "rename"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rename": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/RuleIrRenamePair"
+          }
+        }
+      }
+    },
+    "RuleIrRenamePair": {
+      "title": "RuleIrRenamePair",
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/RuleIrColumnName"
+        },
+        "to": {
+          "$ref": "#/$defs/RuleIrColumnName"
+        }
+      }
+    },
+    "RuleIrRowStep": {
+      "title": "RuleIrRowStep",
+      "description": "One row step. Exactly one step kind per object.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RuleIrKeepRows"
+        },
+        {
+          "$ref": "#/$defs/RuleIrDropRows"
+        },
+        {
+          "$ref": "#/$defs/RuleIrSelectColumns"
+        },
+        {
+          "$ref": "#/$defs/RuleIrRename"
+        },
+        {
+          "$ref": "#/$defs/RuleIrDerive"
+        },
+        {
+          "$ref": "#/$defs/RuleIrNormalize"
+        },
+        {
+          "$ref": "#/$defs/RuleIrDedupe"
+        },
+        {
+          "$ref": "#/$defs/RuleIrAggregate"
+        }
+      ]
+    },
+    "RuleIrRunDate": {
+      "title": "RuleIrRunDate",
+      "type": "object",
+      "required": [
+        "run_date"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "run_date": {
+          "const": true,
+          "description": "The run's business date, bound by the executor in the transform context (never the wall clock at compile time)."
+        }
+      }
+    },
+    "RuleIrScalar": {
+      "title": "RuleIrScalar",
+      "description": "One element of a list literal.",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "RuleIrSelectColumns": {
+      "title": "RuleIrSelectColumns",
+      "type": "object",
+      "required": [
+        "select_columns"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "select_columns": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/RuleIrColumnName"
+          },
+          "description": "Columns kept, in output order."
+        }
+      }
+    },
+    "RuleIrTest": {
+      "title": "RuleIrTest",
+      "type": "object",
+      "required": [
+        "test",
+        "arg"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "test": {
+          "$ref": "#/$defs/RuleIrTestOp"
+        },
+        "arg": {
+          "$ref": "#/$defs/RuleIrExpr"
+        }
+      }
+    },
+    "RuleIrTestOp": {
+      "title": "RuleIrTestOp",
+      "type": "string",
+      "enum": [
+        "is_empty",
+        "not_empty"
+      ],
+      "description": "Unary tests — a separate branch with no `right`."
+    }
+  }
+}
