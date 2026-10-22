@@ -37,6 +37,7 @@ from services.runtime.etl_v2 import (
     report,
     retire,
     tenant_gate,
+    tenant_home,
 )
 from services.runtime.etl_v2.errors import EtlError
 from services.runtime.etl_v2.ownership import IdCollisionError
@@ -119,6 +120,7 @@ def run(
         covered = coverage.check_source_coverage(src_conn, specs)
         idmap.check_plan(specs, dst_conn)
         gate = tenant_gate.check(src_conn, dst_conn, specs, chain_exists=chain_exists)
+        homes = tenant_home.summarize(src_conn, specs)  # TD-1202: ambiguous rows named
         if not dry_run:
             bookkeeping.ensure_tables(dst_conn)
             dst_conn.commit()
@@ -179,7 +181,7 @@ def run(
             started_at=started, finished_at=sch.utc_now(), groups=groups,
             window_days=days, cutoff=cutoff, dry_run=dry_run, incremental=incremental,
             role=role, results=results, reconciliations=reconciliations,
-            objects=artifacts, coverage=covered, tenant_gate=gate,
+            objects=artifacts, coverage=covered, tenant_gate=gate, tenant_homes=homes,
             retire_missing=retire_missing, aborted=aborted,
             collisions=id_maps.collected or (),
         )

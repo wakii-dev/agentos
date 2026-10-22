@@ -31,7 +31,7 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         serial_pk="id",
         unique_keys=(("tenant_id", "name"),),
         # No watermark: v2 has no updated_at here and created_at misses a rename.
-        notes="UNIQUE (tenant_id, name): the frt→ho merge can collide two same-named "
+        notes="UNIQUE (tenant_id, name): the ho→frt merge can collide two same-named "
         "collections. That raises rather than silently merging knowledge from two "
         "legal entities — the runbook has the pre-cutover dedupe query.",
     ),

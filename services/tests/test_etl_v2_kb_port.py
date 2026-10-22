@@ -26,6 +26,7 @@ from services.runtime.etl_v2.plan import PLAN, spec_by_entity
 from services.runtime.etl_v2.source_sample import SAMPLE
 from services.runtime.etl_v2.source_schema import apply_minimal_ddl
 from services.runtime.etl_v2.tenant_gate import TenantGateError
+from services.runtime.etl_v2.spec import translate_object_key
 
 _DB_IN_DSN = re.compile(r"/[^/?]+(\?|$)")
 _STORE = SourceObjectStore(endpoint="http://object-store.test", access_key="k",
@@ -136,7 +137,7 @@ def test_unplanned_kb_table_aborts_before_writing(env):
 def test_v2_tenant_parent_column_is_explained_and_never_reparents_v3(env):
     """v2 CI gained ``tenants.parent_slug`` (its own ADR-0074 port). R-25 must not stop
     the identity pass on it, and the pass must not re-parent v3's own hierarchy (v3
-    seeds and owns it; TENANT_MERGE would turn 'frt' into 'ho')."""
+    seeds and owns it; an admin's v3 decision must not be overwritten)."""
     table = spec_by_entity("tenants").src_table
     with _src(env) as conn:
         conn.execute(f'ALTER TABLE "{table}" ADD COLUMN parent_slug TEXT')
@@ -144,7 +145,9 @@ def test_v2_tenant_parent_column_is_explained_and_never_reparents_v3(env):
         conn.commit()
     with _dst(env) as conn:
         before = _one(conn, "SELECT parent_slug FROM tenants WHERE slug = 'fptshop'")
-    body = job.run(groups=("identity", "recordings")).body  # one v2 table feeds both groups
+    # identity alone: the columns of the shared v2 table that the recordings group
+    # moves are not "silently dropped" (TD-1203)
+    body = job.run(groups=("identity",)).body
     assert "TD-0455" in body["coverage"]["dropped_columns"][f"{table}.parent_slug"]
     with _dst(env) as conn:
         after = _one(conn, "SELECT parent_slug FROM tenants WHERE slug = 'fptshop'")
@@ -175,7 +178,7 @@ def test_new_entities_vectors_and_windows_land(env):
                 assert got == (vector,) and vector, table
         assert _one(conn, "SELECT count(*) FROM kb_message WHERE conversation_id = 'conv-old'")[0] == 0
         assert _one(conn, "SELECT count(*) FROM guard_policy WHERE tenant_id IS NULL")[0] == 1
-        assert _one(conn, "SELECT tenant_id FROM kb_shorthand WHERE term = 'np-etl'")[0] == "ho"
+        assert _one(conn, "SELECT tenant_id FROM kb_shorthand WHERE term = 'np-etl'")[0] == "frt"
     adopted = {e["entity"]: e["adopted_v3_rows"] for e in body["entities"]}
     assert adopted["kb_category"] == 1 and adopted["kb_approval_stage"] == 1
 
@@ -228,7 +231,8 @@ def test_kb_files_copy_to_the_translated_key_verified_and_once(env, monkeypatch)
     source, dest = _Store({key: b"pdf-bytes"}, etag='"e1"'), _Store()
     first = _copy(env, source, dest)
     assert (first.status, first.copied) == ("ok", 1)
-    translated = key.replace("/frt/", "/ho/")
+    translated = translate_object_key(key, 1)
+    assert translated != key and "/frt/" in translated  # legacy 'ho' segment folded
     assert set(dest.objects) == {translated}
     with _dst(env) as conn:  # the row points where the bytes went
         doc = _dst_id(env, "kb_document", 11)
@@ -251,15 +255,20 @@ def test_a_corrupted_upload_fails_the_copy(env, monkeypatch):
 
 def test_tenant_without_chain_group_aborts_before_writing(env):
     before = _kb_counts(env)
-    with pytest.raises(TenantGateError, match="/chains/ho"):
-        job.run(chain_exists=lambda tenant: tenant != "ho")
+    with pytest.raises(TenantGateError, match="/chains/frt"):
+        job.run(chain_exists=lambda tenant: tenant != "frt")
     assert _kb_counts(env) == before
 
 
 def test_tenant_missing_in_v3_aborts_a_knowledge_only_pass(env):
-    # Without the identity group in the same pass, 'ho' (frt merged) is not a v3 tenant.
+    # A KB tenant v3 does not serve (lane residue, TD-0727) and no identity group in
+    # the same pass to create it.
+    table = spec_by_entity("kb_collection").src_table
+    with _src(env) as conn:
+        conn.execute(f"UPDATE \"{table}\" SET tenant_id = 'lane_x'")
+        conn.commit()
     with _dst(env) as conn:
-        assert _one(conn, "SELECT count(*) FROM tenants WHERE slug = 'ho'")[0] == 0
+        assert _one(conn, "SELECT count(*) FROM tenants WHERE slug = 'lane_x'")[0] == 0
     with pytest.raises(TenantGateError, match="tenants.slug"):
         job.run(groups=("knowledge",), dry_run=True)
 
@@ -337,7 +346,7 @@ def test_vanished_rebuilt_rows_are_archived_and_verify_passes(env, monkeypatch, 
             == [("all", "archived"), ("group", "active")]
     key = next(r["object_key"] for r in SAMPLE["kb_document"])
     code, out = _verify(env, monkeypatch, capsys, source_client=_Store({key: b"x"}),
-                        dest_client=_Store({key.replace("/frt/", "/ho/"): b"x"}))
+                        dest_client=_Store({translate_object_key(key, 1): b"x"}))
     assert code == 0, out
 
 
@@ -358,7 +367,7 @@ def test_verify_passes_after_a_clean_pass_and_names_a_drifted_column(env, monkey
     job.run()
     key = next(r["object_key"] for r in SAMPLE["kb_document"])
     stores = {"source_client": _Store({key: b"x"}),
-              "dest_client": _Store({key.replace("/frt/", "/ho/"): b"x"})}
+              "dest_client": _Store({translate_object_key(key, 1): b"x"})}
     code, out = _verify(env, monkeypatch, capsys, **stores)
     assert code == 0, out
     assert "PASS  objects:kb_document" in out and "PASS  samples:kb_message" in out

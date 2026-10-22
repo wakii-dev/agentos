@@ -9,6 +9,7 @@ and for what is deliberately not derived.
 """
 from __future__ import annotations
 
+from services.runtime.etl_v2.naming import value_map
 from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE, DerivedId, EntitySpec
 
 #: v2 ``workflows.status`` vocabulary is (draft, active, archived); v3 is
@@ -16,6 +17,13 @@ from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE, DerivedId
 #: ``contracts/naming-map.json::enum_values`` and re-asserted by
 #: :func:`services.runtime.etl_v2.naming.verify_plan_against_contract`.
 ACTIVE_TO_PUBLISHED = {"active": "published"}
+
+#: Built-in worker ids v3 renamed in code (ADR-0058 vocabulary; the v3 seed lives in
+#: ``workers/bootstrap_finance.py``). Declared ONCE in ``contracts/naming-map.json::
+#: enum_values`` and read from there, then applied to every column that carries a v2
+#: agent id — otherwise the v2 row arrives as a second worker with the same display
+#: name and hits ``uq_workers_display_name_ci`` (v3 CI, 2026-10-22).
+WORKER_ID_RENAMES = value_map("workers", "worker_id")
 
 TS = {"created_at": "created_at", "updated_at": "updated_at"}
 
@@ -35,23 +43,22 @@ IDENTITY: tuple[EntitySpec, ...] = (
             "timezone": "timezone",
             **TS,
         },
-        # The merge happens on the PK: 'frt' and 'ho' collapse into one row. The
+        # The merge happens on the PK: a legacy 'ho' row collapses into 'frt'. The
         # reconciliation counts DISTINCT TRANSLATED keys, so the fold is expected
         # arithmetic rather than a "missing row".
         value_maps={"slug": TENANT_MERGE},
         # v2 gained the column with its own ADR-0074 port; v3 seeds the same read-side
         # hierarchy once (migrations/tenants.py) and owns it from then on (/admin/tenants).
-        # Carrying it would re-parent fptshop/long_chau to 'ho' through TENANT_MERGE
-        # while the v3 frt→ho fold is held (TD-0455 #5) — a KB read-scope change the ETL
-        # must not make on its own.
+        # Carrying it would let a v2 edit overwrite v3's admin-owned KB read scope — a
+        # change the ETL must not make on its own (the v2 values equal v3's seed today).
         dropped_columns={
             "parent_slug": "v3 owns the read-side tenant hierarchy (ADR-0074 seed + "
-            "/admin/tenants); carrying it through TENANT_MERGE would re-parent "
-            "children to 'ho' while the frt→ho fold is held (TD-0455 #5)",
+            "/admin/tenants, TD-0455 #5); a v2 value must not overwrite an admin's "
+            "v3 decision",
         },
         watermark_column="updated_at",
-        notes="ADR-0062 §1 / spec T-23: frt → ho. T-23 also creates the 'ho' tenant; "
-        "both paths are upserts on slug, so whichever runs second updates in place.",
+        notes="ADR-0062 §1 as decided by B 2026-10-22 (TD-1202): frt and ho are one "
+        "head office, canonical slug 'frt'; no 'ho' tenant is ever created.",
     ),
     EntitySpec(
         entity="domains",
@@ -112,7 +119,10 @@ IDENTITY: tuple[EntitySpec, ...] = (
             "retry_policy": "retry_policy",
             "created_at": "created_at",
         },
-        constants={"tenant_id": DEFAULT_TENANT},
+        # TD-1202 (B 2026-10-22): the tenant of the v2 workflows that use this agent;
+        # unused or used by several tenants → head office, the latter reported by id.
+        tenant_from_usage="agent_id",
+        value_maps={"worker_id": WORKER_ID_RENAMES},
         watermark_column="updated_at",
         notes="agents.archetype is READ (to infer a job role later) and deliberately "
         "NOT written — naming-map::columns_dropped, OQ-22 / ADR-0058 §6. "
@@ -135,7 +145,7 @@ IDENTITY: tuple[EntitySpec, ...] = (
         optional_column_map={"created_by": "created_by", "created_at": "created_at"},
         value_maps={"tenant_id": TENANT_MERGE},
         watermark_column="created_at",
-        notes="The user→role grant. archetype → skill_type per naming map. The frt→ho "
+        notes="The user→role grant. archetype → skill_type per naming map. A legacy 'ho' "
         "merge can fold two grants of the same (user, domain, skill_type) into one.",
     ),
 )
@@ -213,8 +223,8 @@ RECORDINGS: tuple[EntitySpec, ...] = (
             "description": "description",
             **TS,
         },
-        constants={"tenant_id": DEFAULT_TENANT},
-        value_maps={"status": ACTIVE_TO_PUBLISHED},
+        tenant_from_usage="agent_id",  # same rule as workers (TD-1202)
+        value_maps={"status": ACTIVE_TO_PUBLISHED, "id": WORKER_ID_RENAMES},
         # Big-bang (spec v3-v2-parity, B 2026-10-17): v2 put a persona on every DAG
         # node, so a 1→1 projection of all agents would import one "skill" per old
         # persona. Only agents that OWN a taught recording are real reusable skills
@@ -284,7 +294,7 @@ RECORDINGS: tuple[EntitySpec, ...] = (
             "target_url": "target_url",
             "dynamic_param_config": "dynamic_param_config",
         },
-        value_maps={"tenant_id": TENANT_MERGE},
+        value_maps={"tenant_id": TENANT_MERGE, "skill_id": WORKER_ID_RENAMES},
         object_keys={"source_key": None},  # artifact copied by objects.py, key verbatim
         watermark_column="recorded_at",
         notes="Artifacts on the object store are copied by source_key — objects.py.",

@@ -1,4 +1,4 @@
-# v3 CI ETL — done (2026-10-22) · kb-v2-port T-24 ✅ · v3-digital-workforce T-41 (KB ✅, workforce ⏸ B)
+# v3 CI ETL — done (2026-10-22) · kb-v2-port T-24 ✅ · v3-digital-workforce T-41 (KB ✅, identity ✅, workflows/recordings/runs ⏸ B — TD-1206)
 
 > Owner KhoiPD@fpt.com · B's order 2026-10-22 ("migrate cho dứt điểm v2"). Branch `ops/v3-ci-etl`
 > (worktree `tmp/wt-etl-ci`, cut from `origin/ci` `77d9319`). Before-counts and source locations:
@@ -23,8 +23,8 @@
 **Root:** plan (`plan_workforce.py`, entity `tenants`) predates v2's own ADR-0074 port.
 **Why not caught before:** the declared v2 shape (`source_schema.py`, v2 @ `a51e47ba`) has no such column.
 **Fix:** declare `tenants.parent_slug` in `dropped_columns` with a signed reason — v3 seeds and owns the
-read-side hierarchy (ADR-0074, `/admin/tenants`); carrying it through `TENANT_MERGE` would re-parent
-`fptshop`/`long_chau` to `ho` while the `frt→ho` fold is held (TD-0455 #5). Test
+read-side hierarchy (ADR-0074, `/admin/tenants`, TD-0455 #5); a v2 value must not overwrite an
+admin's v3 decision. Test
 `test_etl_v2_kb_port.py::test_v2_tenant_parent_column_is_explained_and_never_reparents_v3`: red when
 the entry is removed (CoverageError), green with it; all ETL suites **102 passed** (PG `:5434`, `-n 0`).
 
@@ -79,17 +79,97 @@ not a leak**: the cited document (v3 id 50 = v2 id 50) is Long Châu's own (coll
 `long_chau`); the golden label predates that document. Scores: `tmp/kb-golden-ci/warm-s11/scores.json`,
 compare `tmp/kb-golden-ci/compare-v2-s11.txt`.
 
-## Workforce groups (identity · workflows · recordings · runs) — dry run PASS, **not written** (B)
+## TD-1202 — B's decision (2026-10-22) implemented
 
-Dry run (after the R-25 fix): PASS — tenants 3, domains 10, org_units 8, workers 48, workflows 75,
-workflow_versions 60, skills 10, skill_recordings 42, runs 68 / run_steps 301 (90 days).
-Not written because the plan's `DEFAULT_TENANT = 'ho'` would (a) create tenant `ho`, which v3 CI does
-not serve (no tenant row, no `/chains/ho`; the `frt→ho` fold is held, TD-0455 #5), (b) move the 32 v3
-seed workers that share a v2 id (10 of them `fptshop`) into `ho`, and (c) file all 60 workflow versions
-under `ho` while their workflows stay `fptshop`/`long_chau` (v2 `workflow_versions` has no tenant).
-That is a silent re-homing of live rows, so it needs one B decision (**TD-1202**). Users and realm
-roles need **no** migration: v2 and v3 CI share realm `ain-dev` (517 users, `/chains/fptshop` 21,
-`/chains/long_chau` 35).
+- **(b) one head office, canonical `frt`, no `ho`:** `etl_v2/spec.py` `TENANT_MERGE = {"ho": "frt"}`
+  (a legacy `ho` folds into `frt`; was `frt → ho`) and `DEFAULT_TENANT = "frt"`; notes/reasons in the
+  plan, sample and runbook updated. No `ho` tenant row, no `/chains/ho` group created. The naming map
+  had no tenant entry (nothing to change there). Test `test_etl_v2_migration::
+  test_translations_land_as_v3_vocabulary` now asserts `frt` and **0** `ho` rows in every workforce
+  table — red when the two constants are reverted (4 tests fail).
+- **(a) home tenant from usage:** new `etl_v2/tenant_home.py` + `EntitySpec.tenant_from_usage`
+  (one SQL expression on the v2 side, used by writer, reconciliation and verify alike): a worker/skill
+  takes the tenant of the v2 workflows (or published versions) whose definition mentions its id;
+  unused → `frt`; several tenants → `frt` **and** listed by id in the report section "Home tenant of
+  tenant-less v2 rows". `workflow_versions` keep "tenant of the parent workflow". Tests
+  `test_etl_v2_tenant_home.py` (used / unused / several / legacy `ho` spelling) — red when
+  `tenant_from_usage` is removed (3 fail).
+- **Found on the write pass, fixed generically (red-when-reverted):** v3 renamed two built-in worker
+  ids (`…_agent` → `…_worker`, `workers/bootstrap_finance.py`); the v2 row arrived as a second worker
+  and hit `uq_workers_display_name_ci`. Rename now declared once in `contracts/naming-map.json::
+  enum_values` (`workers.worker_id`, `skills.id`, `skill_recordings.skill_id`) and read by the plan.
+  TD-1203 fixed too (R-25 coverage counts columns any plan entity handles, so `--group identity`
+  runs alone). ETL suites **106 passed** (PG :5434).
+
+## Identity group — ✅ written and certified on v3 CI
+
+| Entity | v2 | Pass 1 | Pass 2 (idempotency) | Reconciliation |
+|---|---:|---|---|---|
+| tenants | 3 | 3 updated | 0 / 0, 3 unchanged | ✅ count + checksum |
+| domains | 10 | 10 updated | 0 / 0, 10 unchanged | ✅ |
+| org_units | 8 | 8 inserted (`frt`) | 0 / 0, 8 unchanged | ✅ |
+| workers | 48 | 14 inserted · 34 updated | 0 / 0, 48 unchanged | ✅ |
+| user_domain_assignments | 0 | — | — | ✅ |
+
+Home tenants (report): workers 7 from usage (all `fptshop`) · 41 unused → `frt` · **0 used by several
+tenants**; skills (dry run) 7 / 3 / 0. Effect on rows v3 already had (named, not silent): 22 workers
+`''` → `frt`; 10 workers `fptshop` → `frt` (`api_einvoice_resubmit`, `automation_bi_browser`,
+`automation_cqt_browser`, `automation_einvoice_browser`, `detect_anomalies_v1`, `human_approver`,
+`reconcile_bi_cqt_v1`, `report_writer_v1`, `transform_bi_v1`, `transform_cqt_v1` — no v2 or v3 workflow
+references them). v3 CI now: workers `frt` 41 · `fptshop` 8 · `long_chau` 1 · `''` 1 (`__unattributed__`).
+**Visible consequence:** a FPTShop user's roster went from the shared `''` + `fptshop` rows to its own 8;
+the platform workers now sit under the head office (runtime is unaffected — the registry loads every
+worker regardless of tenant).
+Reports: `etl-20261022T085401_393550Z-write.*` (pass 1, aborted later at `workflow_versions`, identity
+certified) · `etl-20261022T085841_712792Z-write.*` (pass 2, identity only, CERTIFIABLE, 0 writes).
+
+## Workflows · recordings · runs — ⏸ NOT migrated (TD-1206, needs B)
+
+The same write pass inserted/updated the `workflows` entity before stopping at `workflow_versions`
+(7 v2 versions share `(workflow_id, version)` with v3 seed versions of different content). Checking why,
+the plan turned out to copy v2 `definition_json` **raw** (`config.agent_spec`); v3 reads only
+`skill_spec` (0 readers of `agent_spec` outside the converter) and has a canonical converter,
+`workforce_seed/v2_import` (`scripts/v2_import.py`, spec v3-v2-parity). Stopped there (§13.3: a design
+conflict, not a bug) and **repaired what the pass had changed**, v3 only, no `DELETE`:
+
+- **R1 — 21 seed workflows** whose `definition_json` the pass had overwritten got it back from their
+  latest seed version (immutable `workflow_versions`, `published_by` `seed`/`system:seed`; for the 15
+  template-backed ones that version equals `templates/*.json` byte for byte). Read-back: 22/22 seed
+  workflows equal their seed version, 0 published workflows carry `agent_spec`, and the boot seeder
+  recognises them as system-owned again. Metadata (name, description, version, domain, owner role)
+  was unchanged. Residual risk: if a user had edited one of them in place before today, that edit is
+  reverted too (not detectable after the overwrite). Restored: `bank.reconciliation.v1`, `contract_review.s4.v1`, `customer_support.s5.v1`, `finance.tax_reconciliation.v1`, `finance.tax_reconciliation.v2`, `hr.payroll_anomaly.v1`, `hr.performance_review.v1`, `hr.recruitment_screening.v1`, `longchau.cash.v1`, `longchau.cod_gsm.v1`, `longchau.ewallet.v1`, `longchau.revenue_cogs.v1`, `longchau.tax.v1`, `loss_detection.s3.v1`, `usecase1_price_intel`, `usecase2_quality_audit`, `usecase3_fx_reconciliation`, `usecase4_inventory_audit`, `usecase5_web_export`, `usecase6_browser_download`, `usecase7_api_fetch`.
+- **R2 — 23 workflows the pass inserted as `published`** in the raw v2 shape were set to `archived`
+  (ADR-0069 §5.3 soft rollback; 30 more came in already `archived` from v2). Ids:
+  `wf_093dc535ee72`, `wf_0a958844ceea`, `wf_0b8752812a17`, `wf_12685b80edbb`, `wf_1ba4266cddeb`, `wf_2f20c2d35ab4`, `wf_34094a383252`, `wf_3ed839c34162`, `wf_6ca88dcd348b`, `wf_7243fbd76133`, `wf_7586c40418f1`, `wf_807119787d55`, `wf_8c7296533d86`, `wf_8ef4f5b32949`, `wf_9efada85d502`, `wf_a5b5712031d1`, `wf_c76d1e4cbf79`, `wf_cf54281e349f`, `wf_daffc9d7c3a3`, `wf_dc75f7c71815`, `wf_dca5c4387790`, `wf_df23a840c8c7`, `wf_fb81df233186`.
+- `workflow_versions`, `skills`, `skill_recordings`, `runs`, `run_steps`: nothing written.
+- `scripts/v2_import.py` dry run on v2 CI (read-only, packs written to a scratch dir outside the repo):
+  16 of 75 workflows convert to packs that pass the v3 skill validator; most of the rest are rejected
+  because their activities do not exist on v3 (e.g. the Long Châu reconciliations).
+
+**B decides (TD-1206):** (a) v2 workflows go through `v2_import` packs and the ETL carries only
+versions/runs whose workflow exists in v3, or (b) the ETL calls the same `convert_definition` for
+`definition_json` plus a rule for the 7 version collisions. Until then the runbook says not to run
+`--group workflows/recordings/runs`.
+
+## Smoke on the CI ingress (identity + repair)
+
+Through the BFF as the FPTShop test account: `GET /workers/cong_bao_cao_frt` and
+`/workers/he_thong_bao_cao_frt` (migrated, home `fptshop`) → 200; `GET /workers/api_service` (now `frt`)
+→ **404** (isolation holds); roster → 8 workers; `GET /workflows/usecase6_browser_download` → 200,
+`published`, `skill_spec` present (repair visible to users). A recorded workflow could not be smoked:
+recordings are part of the held groups.
+
+## Empty tenants (`tenant_id = ''`) — investigated, ledgered (outside the ETL)
+
+Before the pass v3 CI had 23 workers with `''`; 22 of them were v2 ids and are now `frt` by B's rule;
+`__unattributed__` stays `''`. The column itself defaults to `''` and several writers never pass a
+tenant — boot worker seed (`migrations_run._WORKER_UPSERT_PG`, `workers/registry.py`), the
+`__governance__` sentinel SQL, `unattributed_worker.py`, the platform department catalog (`org_seed`,
+TD-0374) — and `roster_store` reads `''` as visible to every tenant. Other `''` rows on CI: org_units 7,
+worker_capabilities 33, workflow_versions 7, workflow_schedules 7, run_steps 14, audit_events 48 →
+**TD-1207 (P1)**. Also found: `workers/org_seed.py` hard-codes `HO_TENANT = "ho"` and created 8
+`group-*` org units under `ho` → **TD-1208 (P1)**.
 
 ## Incident during the run
 
@@ -107,12 +187,19 @@ the Mac. Runbook gap → **TD-1204**.
 | TD-1203 | P2 | R-25 coverage per selected group refuses `--group identity` alone (agents feeds two groups) |
 | TD-1204 | P2 | runbook: never run reembed/verify inside a serving pod |
 | TD-1205 | P2 | v2 data: Long Châu document id 30 without audience (79 FAQs) — KB admin assigns it |
+| TD-1202 | — | Done-partial: B's rule implemented, identity migrated; rest → TD-1206 |
+| TD-1203 | — | Done (coverage per whole plan) |
+| TD-1206 | P1 | **B decision**: v2 workflows via `v2_import` or one shared converter; 7 version collisions |
+| TD-1207 | P1 | `tenant_id = ''` writers + roster `OR tenant_id=''` (fail-open) |
+| TD-1208 | P1 | `org_seed.HO_TENANT = "ho"` — 8 org units under a tenant that must not exist |
+| TD-1209 | P2 | dry run does not see v3 UNIQUE indexes the plan does not declare |
+| TD-1210 | P2 | boot worker seed overwrites ETL-written worker columns on restart |
 
 ## Cutover runbook for B / DevOps (T-25)
 
 1. **Pre-reqs:** DevOps puts the `agentos-admin` secret in Vault (TD-1200) so the delta runs through
-   `scripts/etl/run_etl.py` unchanged; KB admin fixes TD-1205; B decides TD-1202 if workforce data
-   should follow (then: plan fix + test, dry run, write, re-run = 0 writes).
+   `scripts/etl/run_etl.py` unchanged; KB admin fixes TD-1205; B decides TD-1206 before any
+   workflows/recordings/runs pass. Identity delta: `run_etl.py --incremental --group identity`.
 2. **Announce** the window to FPTShop and Long Châu (KB owners + people who answer `kb_unanswered`).
 3. **v2 KB read-only** (DevOps/B): stop KB uploads/edits/approvals on v2 CI. Chat may keep running —
    new conversations after this point stay in v2.

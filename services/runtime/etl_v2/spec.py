@@ -15,17 +15,19 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import Mapping
 
-#: ADR-0062 §1 (+ spec T-23 / OQ-26, B 2026-10-14) — the ``frt`` legal entity is
-#: merged into ``ho``. Applied to every tenant-bearing column, and to
-#: ``tenants.slug`` itself where the two rows collapse into one via the upsert.
-TENANT_MERGE: Mapping[str, str] = {"frt": "ho"}
+#: ADR-0062 §1 as decided by B on 2026-10-22 (TD-1202): "frt và ho là một" — the head
+#: office is ONE tenant and its canonical v3 slug is ``frt`` (v3 seeds it as "FRT · Hội
+#: sở" and ``fptshop``/``long_chau`` carry ``parent_slug='frt'``). There is no ``ho``
+#: tenant in v3: a legacy ``ho`` value folds into ``frt``. Applied to every
+#: tenant-bearing column and to ``tenants.slug`` itself (the two rows collapse into one
+#: through the upsert). Supersedes the 2026-10-14 direction ``frt → ho``.
+TENANT_MERGE: Mapping[str, str] = {"ho": "frt"}
 
-#: Tenant for v2 rows that have no tenant at all. Verified: v2 ``departments`` and
-#: v2 ``agents`` carry **no** ``tenant_id`` column, while v3 ``org_units.tenant_id``
-#: is NOT NULL *without* a default — so a value is required. ``ho`` is the surviving
-#: aggregate entity after the ADR-0062 merge; the runbook makes re-assignment to a
-#: home tenant an explicit per-department cutover step rather than an ETL guess.
-DEFAULT_TENANT = "ho"
+#: The head office: tenant for v2 rows that carry no tenant and are not used by any
+#: tenant's workflow (TD-1202 rule (a), see ``tenant_home``). v2 ``departments`` and
+#: ``agents`` have no ``tenant_id`` column while v3 requires one, so a value is needed;
+#: the head office is the parent of every subsidiary, never a pick between children.
+DEFAULT_TENANT = "frt"
 
 #: Value written to a NOT NULL timestamp column whose v3 default is ``now()`` when the
 #: v2 row simply does not have the value (``agents.created_at`` and
@@ -169,6 +171,11 @@ class EntitySpec:
     #: ``retire`` MUST declare this reason, so a future entity cannot silently leave
     #: stale rows live (``test_etl_v2_plan`` enforces it for the KB group).
     append_only: str = ""
+    #: Source id column of a table WITHOUT a tenant whose v3 tenant is the tenant of
+    #: the v2 workflows that use the row (TD-1202). Generates ``select_exprs['tenant_id']``
+    #: through ``tenant_home.home_tenant_expr``; rows used by several tenants are listed
+    #: in the report. Empty ⇒ not derived.
+    tenant_from_usage: str = ""
     notes: str = ""
 
     @property
@@ -203,6 +210,13 @@ class EntitySpec:
         """
         if not self.key:
             raise ValueError(f"{self.entity}: natural key is required for the upsert")
+        if self.tenant_from_usage:
+            from services.runtime.etl_v2.tenant_home import home_tenant_expr
+            if "tenant_id" in self.select_exprs:
+                raise ValueError(f"{self.entity}: tenant_from_usage and select_exprs both "
+                                 "derive tenant_id")
+            object.__setattr__(self, "select_exprs", {
+                **self.select_exprs, "tenant_id": home_tenant_expr(self.tenant_from_usage)})
         written: dict[str, list[str]] = {}
         for origin, cols in (
             ("column_map", list(self.column_map.values())),
