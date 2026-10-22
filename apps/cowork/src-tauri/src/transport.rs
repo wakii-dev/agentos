@@ -47,6 +47,11 @@ pub type ClientConn = tokio::net::windows::named_pipe::NamedPipeClient;
 #[cfg(cowork_sandbox)]
 pub const PIPE_SUFFIX_ENV: &str = "AGENTOS_COWORK_BRIDGE_PIPE_SUFFIX";
 
+/// How long the accept loop pauses after a failed `accept()` / `connect()`, so
+/// an error that repeats at once (out of descriptors: EMFILE/ENFILE) cannot spin
+/// it. Short: a client is never kept waiting longer than this.
+const ACCEPT_ERROR_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// The endpoint of this user's app.
 ///
 /// Fallible because on Windows the name carries the user's SID, read from the
@@ -83,7 +88,11 @@ pub fn endpoint_with_suffix(suffix: &str) -> Result<Endpoint, NativeError> {
 }
 
 /// The app's accept loop. Calls `on_conn` once per accepted connection and only
-/// returns on a failure to listen.
+/// returns on a failure to listen (bind). A failed `accept()` ends that one
+/// connection, never the loop.
+///
+/// On Windows `on_conn` must be `Fn + Send + Sync + 'static`: a client is
+/// admitted on a task of its own once its identity is read.
 #[cfg(unix)]
 pub async fn listen<F>(endpoint: Endpoint, mut on_conn: F) -> Result<(), NativeError>
 where
@@ -96,18 +105,35 @@ where
     let listener = tokio::net::UnixListener::bind(&endpoint)
         .map_err(|e| NativeError::Transport(e.kind().to_string()))?;
     loop {
-        let (stream, _) = listener
-            .accept()
-            .await
-            .map_err(|e| NativeError::Transport(e.kind().to_string()))?;
-        on_conn(stream);
+        if let Some(pause) = accepted(listener.accept().await.map(|(s, _)| s), &mut on_conn) {
+            tokio::time::sleep(pause).await;
+        }
+    }
+}
+
+/// One `accept()` outcome: a connection goes to `on_conn`; an error is logged
+/// and answered with the pause to take before the next `accept()`.
+#[cfg(unix)]
+fn accepted<F>(outcome: std::io::Result<ServerConn>, on_conn: &mut F) -> Option<std::time::Duration>
+where
+    F: FnMut(ServerConn),
+{
+    match outcome {
+        Ok(stream) => {
+            on_conn(stream);
+            None
+        }
+        Err(err) => {
+            eprintln!("agentos_cowork_native accept_failed={err}");
+            Some(ACCEPT_ERROR_PAUSE)
+        }
     }
 }
 
 #[cfg(windows)]
 pub async fn listen<F>(endpoint: Endpoint, on_conn: F) -> Result<(), NativeError>
 where
-    F: FnMut(ServerConn),
+    F: Fn(ServerConn) + Send + Sync + 'static,
 {
     windows::listen(endpoint, on_conn).await
 }
@@ -253,6 +279,22 @@ mod tests {
             socket_path_in(std::path::Path::new("/run/user/501"), "an/../na"),
             PathBuf::from("/run/user/501/cowork-anna/native.sock")
         );
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn a_failed_accept_ends_that_connection_not_the_loop() {
+        // RED when an `accept()` error ends the listener again (the old
+        // `listener.accept().await…?`), or when it is retried with no pause
+        // (EMFILE repeats at once and would spin the loop).
+        let mut served = 0;
+        let emfile = std::io::Error::from_raw_os_error(24);
+        let pause = accepted(Err(emfile), &mut |_| served += 1);
+        assert_eq!(pause, Some(ACCEPT_ERROR_PAUSE));
+        assert!(!ACCEPT_ERROR_PAUSE.is_zero());
+        let (a, _b) = tokio::net::UnixStream::pair().unwrap();
+        assert_eq!(accepted(Ok(a), &mut |_| served += 1), None);
+        assert_eq!(served, 1);
     }
 
     #[test]
