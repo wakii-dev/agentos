@@ -88,6 +88,7 @@
       <tr><td>2026-10-22</td><td>Stage 3 xong (T-12 ✅): <code>build-windows.ps1</code>, <code>cowork-release.sh --windows-artifact</code>, <code>cowork-release-pipeline.md</code>; AD-13/AD-14. Handoff <code>cowork-windows-stage-3-done.md</code>.</td></tr>
       <tr><td>2026-10-22</td><td><b>B approved 2026-10-22</b> hai bổ sung phạm vi: R-13 (Portal "Tải RAI Cowork" trên trang thiết bị) và R-14 (cửa lấy artifact Windows → phát hành, không qua Mutagen). Thêm T-15/T-16, cùng T-17 (chuẩn bị áp R-8 lên kind sau khi nhánh identity-access đã merge vào <code>ci</code> — <code>sso.spec.ts</code> mới dùng <code>agentos.localhost</code>). Stage 4 lane (phần không cần kind) xong; nhánh rebase lên <code>origin/ci</code> 77d9319.</td></tr>
       <tr><td>2026-10-22</td><td>Stage 4b xong: T-15 (thẻ "Tải RAI Cowork" trên <code>/devices</code>), T-16 (<code>fetch-windows-artifact.sh</code>, feed <code>sha256</code>/<code>download_url</code>, guard Mutagen), T-17 sẵn sàng (áp kind hoãn). AD-15…AD-18.</td></tr>
+      <tr><td>2026-10-22</td><td>D-1 xong (DevOps triển khai <code>cowork-updates</code> trên CI) và D-3 cho kênh <code>ci</code>: pubkey updater key id <code>BBB484C143DB1610</code> vào <code>release-channels/ci.json</code>, bỏ <code>updater_pending</code> (AD-1 hết áp dụng cho <code>ci</code>; khoá riêng chỉ ở Vault cho pipeline). Còn: khoá <code>uat/prod</code> (cùng host OQ-9), khoá tiện ích chính thức. Client <code>rai-cowork</code> trên <code>ain-dev</code> có (D-5). Review Pass 3 xong (0 P0–P1).</td></tr>
     </table>
   </section>
 

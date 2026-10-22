@@ -3,8 +3,7 @@
   "core_base_url": "https://ci-agentos.frt.vn/api",
   "oidc_issuer": "https://ci-keycloak.frt.vn/realms/ain-dev",
   "updater_endpoint": "https://ci-agentos.frt.vn/cowork/updates/{{target}}-{{arch}}/latest.json",
-  "updater_pubkey": null,
-  "updater_pending": "D-3",
+  "updater_pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJCQjQ4NEMxNDNEQjE2MTAKUldRUUZ0dER3WVMwdTU2eXdaZk5UQ25UdUhWQzdIc2VHcUpNZDREME9WQUZvNVZIWWxSZEN4RzEK",
   "extension_ids": [
     {
       "id": "ljgmklfooocbibfinifilbonbheiopkh",
