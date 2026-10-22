@@ -80,7 +80,7 @@ def translate_row(
         if dst_col in out and isinstance(out[dst_col], str) and out[dst_col] in mapping:
             out[dst_col] = mapping[out[dst_col]]
     if spec.transforms:  # TD-1206: one converter, applied where every consumer translates
-        from services.runtime.etl_v2.workflow_scope import TRANSFORMS
+        from services.runtime.etl_v2.transforms import TRANSFORMS
         for dst_col, name in spec.transforms.items():
             out[dst_col] = TRANSFORMS[name](out.get(dst_col), row)
     for dst_col, segment in spec.object_keys.items():

@@ -76,11 +76,13 @@ READ_DEFAULT_LEVEL = "L0"
 #: The activity a ``notify`` step compiles to (``activities/notify_send.py``, R-15).
 NOTIFY_ACTIVITY = "notify_send"
 
-#: The always-true guard of an approval that gates a write. The engine AUTO-APPROVES a
-#: guardless approval (``workflow.py``: ``auto_skip = … if guard_expr else True``), so an
-#: approval that proves R-5 must carry one — the same reason ``cross_domain/compile``
-#: has ``_BOUNDARY_GUARD``. Found on kind (lane mcp_onboarding, 2026-10-21): a taught
-#: "HR lead duyệt" was auto-approved by ``system`` and the write ran un-approved.
+#: The always-true guard of an approval that gates a write. Before TD-1216 the engine
+#: AUTO-APPROVED a guardless approval, so an approval that proves R-5 had to carry one —
+#: the same reason ``cross_domain/compile`` has ``_BOUNDARY_GUARD``. Found on kind (lane
+#: mcp_onboarding, 2026-10-21): a taught "HR lead duyệt" was auto-approved by ``system``.
+#: The engine now fails closed on a missing guard (``specs.guard.barrier_skip``,
+#: patch ``approval-no-guard-failclosed-v1``); this guard stays as defence in depth for
+#: runs replaying pre-patch histories. Retiring it = TD-1216.
 ENFORCED_APPROVAL_GUARD = "True"
 
 #: Stable error codes (message prefixes).
@@ -180,10 +182,10 @@ def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
 def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
                     external_writes: dict[str, str] | None = None) -> None:
     """Resolve every MCP step's level and prove an ENFORCED ``approval`` ancestor gates
-    each L3+ one (a guardless approval is auto-approved by the engine, so it proves
-    nothing). ``external_writes`` adds other governed steps with their level (R-15:
-    a notify step with extra recipients). Raises :class:`McpGateError`; a definition
-    with nothing to govern is a no-op."""
+    each L3+ one (a guardless approval was auto-approved by the pre-TD-1216 engine, so it
+    proves nothing for a pre-patch history). ``external_writes`` adds other governed steps
+    with their level (R-15: a notify step with extra recipients). Raises
+    :class:`McpGateError`; a definition with nothing to govern is a no-op."""
     if not mcp_steps(definition) and not external_writes:
         return
     levels = {**mcp_step_levels(definition, tool_lookup=tool_lookup),
@@ -199,8 +201,8 @@ def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
             raise McpGateError(
                 ERR_APPROVAL_REQUIRED,
                 f"step {step_id!r} calls an {level} tool but every approval upstream of it "
-                f"has no guard — the engine auto-approves a guardless approval, so the "
-                f"write would run un-approved")
+                f"has no guard — a pre-TD-1216 engine auto-approves a guardless approval, "
+                f"so the write could run un-approved")
 
 
 def govern_mcp_writes(definition: dict) -> None:

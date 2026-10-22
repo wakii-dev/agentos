@@ -8,9 +8,8 @@
  *   POST /auth/logout   huỷ phiên + kết thúc phiên Keycloak (`logoutRoute.ts`, R-4)
  *   GET  /auth/session  FE hỏi "còn phiên không" — KHÔNG trả token
  *   GET  /auth/providers  IdP đang bật cho nút SSO (public — `authProviders.ts`)
- *   GET  /auth/oidc/start?idp=&next=  Authorization Code + PKCE (config-gated);
- *        `idp` ∈ allow-list ⇒ `kc_idp_hint` · `next` chỉ path nội bộ
- *   GET  /auth/callback   đổi code; người chưa gán đơn vị ⇒ `NO_TENANT_REDIRECT`
+ *   GET  /auth/oidc/start · GET /auth/callback  Authorization Code + PKCE
+ *        (config-gated) — `oidcRoutes.ts`; dò phiên + kiểm IdP — `ssoProbe.ts`
  *
  * **Bất biến số 1:** không response nào ở file này chứa access/refresh/id
  * token. `test/authRoutes.test.ts` quét body + header của mọi response để
@@ -35,38 +34,19 @@ import {
   resolveAuth,
   type AuthDeps,
 } from './authenticate.js';
-import {
-  ProvidersUnavailableError,
-  registerProvidersRoute,
-  type ProvidersSource,
-} from './authProviders.js';
-import type { BffConfig } from './config.js';
+import { registerProvidersRoute, type ProvidersSource } from './authProviders.js';
 import { sessionCookieName, setSessionCookies } from './cookies.js';
 import { verifyOriginIfPresent } from './csrf.js';
 import { CoreUnreachableError, type CoreClient } from './coreClient.js';
-import {
-  OIDC_TX_TTL_SECONDS,
-  OidcUnavailableError,
-  classifyGrantError,
-  safeNextPath,
-  type OidcService,
-  type OidcTokens,
-  type OidcTransaction,
-} from './oidc.js';
+import { classifyGrantError, type OidcService, type OidcTokens } from './oidc.js';
 import { endBrowserIdpSessions, endIdpSession, recordIdpSession } from './idpSessionLedger.js';
+import { NO_TENANT_REDIRECT, registerOidcRoutes } from './oidcRoutes.js';
+import { identityProviderFrom, type ProfileResult } from './ssoProbe.js';
 import { LoginGuard, type LoginFailureReason } from './loginGuard.js';
 import { registerLogoutRoute } from './logoutRoute.js';
-import { newSession, sessionUserFrom, type BffSession, type SessionUser } from './session.js';
+import { newSession, sessionUserFrom, type BffSession } from './session.js';
 
-/** Cookie giữ giao dịch OIDC giữa redirect đi và callback về (HttpOnly + signed). */
-const OIDC_TX_COOKIE = '__Host-agentos_oidc_tx';
-const OIDC_TX_COOKIE_PLAIN = 'agentos_oidc_tx';
-
-/**
- * Trang Portal báo "Tài khoản chưa được gán đơn vị — liên hệ quản trị" (R-4).
- * Hợp đồng với ui-v2 (`pages/Login.tsx`) — handoff `v3-sso-login-s2-c.md`.
- */
-export const NO_TENANT_REDIRECT = '/login?error=no_tenant';
+export { NO_TENANT_REDIRECT };
 
 /**
  * `/auth/me` nói "người này chưa có đơn vị": 200 + `tenant_id: null` (hợp đồng
@@ -84,11 +64,6 @@ function isNoTenant(status: number, body: unknown): boolean {
     : undefined;
   return record.code === 'NO_TENANT' || legacy === 'NO_TENANT';
 }
-
-type ProfileResult =
-  | { readonly kind: 'user'; readonly user: SessionUser }
-  | { readonly kind: 'no_tenant' }
-  | { readonly kind: 'unavailable' };
 
 /** Core (dev auth / chưa có OIDC) báo 503 `{detail:{error:'login_misconfigured'}}` — `auth_keycloak.py`. */
 async function isLoginMisconfigured(response: Response): Promise<boolean> {
@@ -112,10 +87,6 @@ interface LoginBody {
 }
 
 /** Hồ sơ FE cần — mapper dùng chung ở `session.ts` (một chỗ lọc field). */
-
-function oidcTxCookieName(config: BffConfig): string {
-  return config.cookieHostPrefix ? OIDC_TX_COOKIE : OIDC_TX_COOKIE_PLAIN;
-}
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
   const { config, store, metrics, core, oidc, providers } = deps;
@@ -345,10 +316,13 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
       });
       const body: unknown = await me.json().catch(() => null);
-      if (isNoTenant(me.status, body)) return { kind: 'no_tenant' };
+      // IdP của phiên Keycloak (claim `identity_provider`, core đã kiểm chữ ký) — callback
+      // SSO so nó với IdP đã yêu cầu (`ssoProbe.ts`, lớp B).
+      const identityProvider = identityProviderFrom(body);
+      if (isNoTenant(me.status, body)) return { kind: 'no_tenant', identityProvider };
       const user = me.ok ? sessionUserFrom(body) : null;
       if (!me.ok) request.log.error({ status: me.status }, '/auth/me sau đăng nhập trả lỗi');
-      return user === null ? { kind: 'unavailable' } : { kind: 'user', user };
+      return user === null ? { kind: 'unavailable' } : { kind: 'user', user, identityProvider };
     } catch (error) {
       request.log.warn({ err: error }, 'không lấy được /auth/me sau đăng nhập');
       return { kind: 'unavailable' };
@@ -379,114 +353,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   registerLogoutRoute(app, deps);
   registerProvidersRoute(app, oidc === undefined ? undefined : providers);
   if (oidc === undefined) return;
-
-  app.get('/auth/oidc/start', async (request, reply) => {
-    const query = (request.query ?? {}) as { next?: unknown; idp?: unknown };
-    // `next` xấu bị BỎ (về `/`), không báo lỗi: người dùng vẫn đăng nhập được.
-    const next = safeNextPath(typeof query.next === 'string' ? query.next : undefined);
-    let idpHint: string | undefined;
-    if (query.idp !== undefined) {
-      // `?idp=a&idp=b` ra mảng — không đoán cái nào, từ chối.
-      const idp = typeof query.idp === 'string' ? query.idp : '';
-      let allowed;
-      try {
-        allowed = providers === undefined ? [] : await providers.list();
-      } catch (error) {
-        if (error instanceof ProvidersUnavailableError) {
-          request.log.error({ err: error.cause, reason: error.reason }, 'không kiểm được idp');
-          return reply.code(503).send({ error: 'providers_unavailable' });
-        }
-        throw error;
-      }
-      if (!allowed.some((provider) => provider.alias === idp)) {
-        metrics.authRejectionsTotal.inc({ reason: 'unknown_idp' });
-        return reply.code(400).send({ error: 'invalid_request', reason: 'unknown_idp' });
-      }
-      idpHint = idp;
-    }
-    // T-4b (R-6a ca 5): Keycloak 26 từ chối broker người B khi trình duyệt còn user
-    // session của A (`DIFFERENT_USER_AUTHENTICATED`, kể cả `prompt=login`) ⇒ kết thúc
-    // phiên Keycloak cũ phía server TRƯỚC khi đưa trình duyệt sang Keycloak.
-    await endBrowserIdpSessions(request, reply, { config, store, metrics, oidc }, 'account_switch');
-    let started;
-    try {
-      started = await oidc.start(next, { idpHint });
-    } catch (error) {
-      if (error instanceof OidcUnavailableError) {
-        request.log.error({ err: error.cause }, 'discovery OIDC lỗi');
-        return reply.code(503).send({ error: 'oidc_unavailable' });
-      }
-      throw error;
-    }
-
-    reply.setCookie(oidcTxCookieName(config), JSON.stringify(started.transaction), {
-      path: '/',
-      httpOnly: true,
-      secure: config.cookieSecure,
-      sameSite: 'lax',
-      signed: true,
-      maxAge: OIDC_TX_TTL_SECONDS,
-    });
-    return reply.redirect(started.authorizationUrl, 302);
-  });
-
-  app.get('/auth/callback', async (request, reply) => {
-    const rawTx = request.cookies[oidcTxCookieName(config)];
-    const unsigned = rawTx === undefined ? null : reply.unsignCookie(rawTx);
-    if (unsigned === null || !unsigned.valid || unsigned.value === null) {
-      metrics.authRejectionsTotal.inc({ reason: 'oidc_tx_missing' });
-      return reply.code(400).send({ error: 'invalid_request', reason: 'oidc_tx_missing' });
-    }
-    reply.clearCookie(oidcTxCookieName(config), { path: '/' });
-
-    let transaction: OidcTransaction;
-    try {
-      transaction = JSON.parse(unsigned.value) as OidcTransaction;
-    } catch {
-      return reply.code(400).send({ error: 'invalid_request', reason: 'oidc_tx_corrupt' });
-    }
-    if (Date.now() - transaction.createdAt > OIDC_TX_TTL_SECONDS * 1000) {
-      return reply.code(400).send({ error: 'invalid_request', reason: 'oidc_tx_expired' });
-    }
-
-    // `authorizationCodeGrant` cần URL đầy đủ của callback để đọc `code`/`state`.
-    const currentUrl = new URL(
-      `${config.publicBasePath}${request.url}`,
-      `${request.protocol}://${request.host}`,
-    );
-
-    let tokens;
-    try {
-      tokens = await oidc.complete(currentUrl, transaction);
-    } catch (error) {
-      metrics.sessionTotal.inc({ event: 'invalid' });
-      request.log.error({ err: error }, 'đổi authorization code thất bại');
-      return reply.code(400).send({ error: 'oidc_exchange_failed' });
-    }
-
-    // Hồ sơ + chặn người chưa có đơn vị: cùng `fetchProfile` với đăng nhập mật khẩu.
-    const profile = await fetchProfile(tokens.accessToken, request);
-    // Không phát phiên ⇒ kết thúc luôn phiên Keycloak (và cookie SSO của nó) vừa tạo,
-    // nếu không người kế tiếp trên trình duyệt này gặp DIFFERENT_USER_AUTHENTICATED.
-    if (profile.kind !== 'user') await endIdpSession(oidc, tokens.refreshToken, 'login_refused', metrics, request.log);
-    if (profile.kind === 'no_tenant') {
-      metrics.authRejectionsTotal.inc({ reason: 'no_tenant' });
-      metrics.sessionTotal.inc({ event: 'invalid' });
-      return reply.redirect(NO_TENANT_REDIRECT, 302);
-    }
-    if (profile.kind === 'unavailable') {
-      return reply.code(502).send({ error: 'core_error', reason: 'profile_unavailable' });
-    }
-    await issueSession(request, reply, {
-      loginMethod: 'oidc',
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      idToken: tokens.idToken,
-      accessTokenExpiresAt: tokens.expiresAt,
-      user: profile.user,
-    });
-    return reply.redirect(transaction.next, 302);
-  });
+  registerOidcRoutes(app, { config, store, metrics, oidc, providers, fetchProfile, issueSession });
 }
 
 export { authFailureStatus };

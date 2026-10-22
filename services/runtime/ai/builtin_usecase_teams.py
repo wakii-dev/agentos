@@ -174,52 +174,45 @@ _USECASE_TEAMS = [
 ]
 
 
-def _upsert_team(conn, store, team: dict, definition: dict, ts) -> None:
-    """Upsert one team's workflow + version + schedule rows (idempotent).
+#: ``published_by`` of the builtin teams' version rows (kept from the old seeder so
+#: existing rows stay recognised as the team seed's own).
+USECASE_SEED_PUBLISHED_BY = "seed"
 
-    Mirrors ``activate_workflow``'s manual-mode INSERTs. ``enabled`` is bound as a
-    real Python ``bool`` (the recurring int-into-Postgres-BOOLEAN gap), and
-    ``definition_json`` / ``default_inputs`` go through ``store._json``.
+
+def _upsert_team(conn, store, team: dict, definition: dict, ts) -> str:
+    """Seed one team through THE workflow seed ownership rule (``workflow_versions.seed.
+    seed_one_template``); returns its action code.
+
+    It used to overwrite ``definition_json`` and DELETE every version of the workflow
+    on each boot — wiping migrated / user versions and failing on
+    ``runs_workflow_version_id_fkey`` once a run pointed at one (v3 CI 2026-10-22).
+    Now: created when missing, a NEW version only while nobody else changed the
+    workflow, skipped otherwise; a version is never updated or deleted. The manual
+    schedule is inserted only when the workflow has none (never deleted).
     """
-    wid = team["workflow_id"]
-    cols = ("id, name, description, version, domain, owner_role, definition_json, "
-            "status, created_by, created_at, updated_at, published_at, tenant_id")
-    vals = (wid, team["name"], team["description"], "1.0.0", team["domain"],
-            team["owner_role"], store._json(definition), ts, ts, ts, team["tenant_id"])
-    store._exec(
-        conn,
-        f"INSERT INTO workflows ({cols}) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 'seed', ?, ?, ?, ?) "
-        "ON CONFLICT (id) DO UPDATE SET "
-        "definition_json = EXCLUDED.definition_json, name = EXCLUDED.name, "
-        "domain = EXCLUDED.domain, owner_role = EXCLUDED.owner_role, "
-        "status = 'published', tenant_id = EXCLUDED.tenant_id, "
-        "updated_at = EXCLUDED.updated_at",
-        vals,
-    )
+    from services.runtime.workflow_versions.seed import seed_one_template
 
-    # Fresh version + schedule rows each seed (deduped by clearing prior seed rows).
-    store._exec(conn, "DELETE FROM workflow_versions WHERE workflow_id = ?", (wid,))
-    # TD-1207: version + schedule inherit the workflow's tenant (never '').
+    wid = team["workflow_id"]
+    meta = {"id": wid, "name": team["name"], "description": team["description"],
+            "domain": team["domain"], "owner_role": team["owner_role"], "version": "1.0.0"}
+    with conn.cursor() as cur:
+        action = seed_one_template(cur, meta, definition=definition,
+                                   tenant_id=team["tenant_id"],
+                                   published_by=USECASE_SEED_PUBLISHED_BY)
+    # TD-1207: the schedule inherits the workflow's tenant (never '').
     inherit = inherited_tenant_sql("workflows", "id")
-    store._exec(
-        conn,
-        "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, "
-        f"published_by, published_at, tenant_id) VALUES (?, ?, ?, ?, ?, ?, {inherit})",
-        (f"wfv_{uuid4().hex[:12]}", wid, "1.0.0", store._json(definition), "seed", ts,
-         *inherited_tenant_params(None, wid)),
-    )
-    store._exec(conn, "DELETE FROM workflow_schedules WHERE workflow_id = ?", (wid,))
     store._exec(
         conn,
         "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, "
         "enabled, schedule_mode, default_inputs, created_by, created_at, tenant_id) "
-        f"VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, ?, {inherit})",
+        f"SELECT ?, ?, ?, ?, ?, 'manual', ?, ?, ?, {inherit} "
+        "WHERE NOT EXISTS (SELECT 1 FROM workflow_schedules WHERE workflow_id = ?)",
         (f"wfs_{uuid4().hex[:12]}", wid, "", "Asia/Ho_Chi_Minh",
          False,  # enabled — a real bool; manual mode never fires a schedule.
          store._json({"department_scope": [], "notify_on": []}), "seed", ts,
-         *inherited_tenant_params(None, wid)),
+         *inherited_tenant_params(None, wid), wid),
     )
+    return action
 
 
 def seed_usecase_teams(store) -> list[str]:
@@ -248,11 +241,10 @@ def seed_usecase_teams(store) -> list[str]:
                     "seed_usecase_teams: %s compiled to a stepless definition — "
                     "skipping (would be a silent no-op workflow)", team["workflow_id"])
                 continue
-            _upsert_team(conn, store, team, definition, ts)
+            action = _upsert_team(conn, store, team, definition, ts)
             seeded.append(team["workflow_id"])
-            logger.info(
-                "Seeded builtin usecase team %s (active, manual schedule, %d steps)",
-                team["workflow_id"], len(definition["steps"]))
+            logger.info("Seeded builtin usecase team %s: %s (%d steps)",
+                        team["workflow_id"], action, len(definition["steps"]))
     return seeded
 
 

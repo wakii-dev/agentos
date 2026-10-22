@@ -48,7 +48,7 @@ with workflow.unsafe.imports_passed_through():
     import simpleeval  # noqa: F401 — pulled through; used transitively by expr_engine
     from .specs import expr_engine as _expr_engine  # noqa: F401 — transitive guard dep
     from .specs.guard import (eval_guard as _shared_eval_guard, select_guard as _select_guard,
-                              eval_guard_tristate as _shared_eval_guard_tristate)
+                              barrier_skip as _shared_barrier_skip)
     from .specs.run_terminal import DEGRADE_PATCH, terminal_run_status  # F-2 writer
 
 logger = logging.getLogger("agentos.workflow")
@@ -1408,7 +1408,7 @@ class RunWorkflow(FrontierSchedulerMixin):
         step_type = step["type"]
         if step_type == "approval":
             guard_expr = step.get("guard")  # TD-0159 fail-closed in ``_barrier_skip``
-            auto_skip = _barrier_skip(guard_expr, vars_, guard) if guard_expr else True
+            auto_skip = _barrier_skip(guard_expr, vars_, guard)  # no guard ⇒ human (TD-1216)
             role = step.get("approver_role") or step.get("role", "approver")
             payload = _resolve(step.get("payload", {}), vars_)
             summary = payload.get("summary") or step.get("summary", f"Approve {step_id}")
@@ -2203,13 +2203,7 @@ def _eval_guard(expr: str, vars_: dict) -> bool:
     return _shared_eval_guard(expr, vars_, default=False)
 
 
-def _barrier_skip(guard_expr: str, vars_: dict, guard_fn) -> bool:
-    """CONTROL barrier (governance_gate / approval) skip? TD-0159 fail-CLOSED, patch-gated:
-    when patched, skip ONLY on cleanly-false — true/UNEVALUABLE(None) enforces (tri-state
-    never raises across sandbox). Pre-patch keeps legacy fail-open for replay determinism."""
-    if workflow.patched("barrier-guard-failclosed-v1"):
-        return _shared_eval_guard_tristate(guard_expr, vars_) is False
-    try:
-        return not guard_fn(guard_expr, vars_)
-    except Exception:  # noqa: BLE001 - legacy fail-safe parity
-        return False
+def _barrier_skip(guard_expr: str | None, vars_: dict, guard_fn) -> bool:
+    """CONTROL barrier skip — the shared fail-closed policy ``specs.guard.barrier_skip``
+    (TD-0159 unevaluable guard enforces; TD-1216 guardless approval needs a human)."""
+    return _shared_barrier_skip(guard_expr, vars_, workflow.patched, legacy=guard_fn)
