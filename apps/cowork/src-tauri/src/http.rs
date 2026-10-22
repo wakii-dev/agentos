@@ -20,9 +20,9 @@
 //! There is deliberately no `get(url)`-style escape hatch: adding one would make
 //! the two guards above advisory.
 //!
-//! [`apply_host_policy`] is the single place both exceptions live, and the
-//! updater reuses it ([`crate::updater`]) rather than building a second client
-//! policy of its own.
+//! [`apply_host_policy`] is the single place both exceptions — and the system
+//! proxy ([`crate::proxy`], R-9) — live; the updater reuses it
+//! ([`crate::updater`]) rather than building a second client policy of its own.
 
 use std::fmt;
 #[cfg(cowork_sandbox)]
@@ -171,7 +171,7 @@ pub fn sandbox_pins(_host: &str) -> &'static [&'static str] {
     &[]
 }
 
-/// Applies the sandbox exceptions — and nothing else — to a client builder.
+/// Applies the system proxy ([`crate::proxy`]) and the sandbox exceptions — nothing else.
 ///
 /// * **The TLS exception is client-wide, not per-host**
 ///   (`danger_accept_invalid_certs` is a property of the `reqwest::Client`). What
@@ -181,15 +181,15 @@ pub fn sandbox_pins(_host: &str) -> &'static [&'static str] {
 /// * **The DNS pin is per-host**, registered for every name in [`sandbox_pins`]
 ///   when the host this client is for is itself a sandbox name.
 ///
-/// Outside a sandbox build this is the identity: a ci/uat/prod binary cannot
+/// Outside a sandbox build only the proxy applies: a ci/uat/prod binary cannot
 /// turn certificate verification off, because the call is not compiled in.
 #[cfg(cowork_sandbox)]
 pub fn apply_host_policy(builder: reqwest::ClientBuilder, host: &str) -> reqwest::ClientBuilder {
+    let mut builder = builder.proxy(crate::proxy::host_proxy());
     let pins = sandbox_pins(host);
-    if pins.is_empty() {
-        return builder;
+    if !pins.is_empty() {
+        builder = builder.danger_accept_invalid_certs(true);
     }
-    let mut builder = builder.danger_accept_invalid_certs(true);
     for name in pins {
         builder = builder.resolve(name, sandbox_ingress());
     }
@@ -198,7 +198,7 @@ pub fn apply_host_policy(builder: reqwest::ClientBuilder, host: &str) -> reqwest
 
 #[cfg(not(cowork_sandbox))]
 pub fn apply_host_policy(builder: reqwest::ClientBuilder, _host: &str) -> reqwest::ClientBuilder {
-    builder
+    builder.proxy(crate::proxy::host_proxy())
 }
 
 /// Validates an opaque id that is about to become a URL path segment.

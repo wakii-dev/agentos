@@ -11,6 +11,13 @@ fn main() {
     // token, no network — so it returns here instead of falling through and
     // starting a second copy of the app.
     let args: Vec<String> = std::env::args().collect();
+    // `--register-native-host [--machine]` / `--unregister-native-host`: the
+    // installer (NSIS hooks), IT and the dev script register the browser
+    // bridge through this binary — one writer of the manifest and the registry
+    // (spec cowork-windows §Design 3). Exit 3 = needs an elevated re-run.
+    if let Some(code) = cowork::native_install::cli(&args) {
+        std::process::exit(code);
+    }
     if let Some(origin) = cowork::native::native_host_invocation(&args) {
         if let Err(err) = cowork::bridge::serve_native_host(&origin) {
             // Chrome folds a native host's stderr into its own log and treats a

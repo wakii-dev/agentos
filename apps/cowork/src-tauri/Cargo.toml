@@ -72,6 +72,9 @@ reqwest = { version = "0.13.5", default-features = false, features = ["form", "j
 # for HTTP and WebSocket alike. Requires reqwest ^0.13, which is what this host
 # already uses (verified on crates.io 2026-10-17).
 reqwest-websocket = "0.6.0"
+# PAC/WPAD (proxy.rs): a custom reqwest proxy turns reqwest's own system-proxy off,
+# so the static fallback reads the same system matcher reqwest uses (R-9).
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy", "client-proxy-system"] }
 # Device identity: the private key never leaves the machine; the server only ever
 # sees the public key and signatures (ADR-0066 pairing, `DeviceEnrollRequest`).
 # Also verifies the Ed25519 signature on a policy pack before it is applied.

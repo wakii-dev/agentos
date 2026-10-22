@@ -98,29 +98,24 @@ HKLM qua đường leo quyền. Gỡ Cowork ⇒ khoá bị xoá.
 2. **Nạp unpacked**: `chrome://extensions` → bật *Developer mode* → *Load unpacked* →
    chọn `apps/cowork-extension/dist`. ID hiện ra phải là `ljgmklfooocbibfinifilbonbheiopkh`
    (ID cố định — khác ⇒ `dist/manifest.json` thiếu `key`, build lại).
-3. **Cài native host manifest** (Chrome chỉ nói chuyện với host nó tự khởi chạy):
+3. **Đăng ký native host** (Chrome/Edge chỉ nói chuyện với host chúng tự khởi chạy). Chính binary ghi
+   manifest (UTF-8 không BOM) cho cả Chrome lẫn Edge — không sửa tay template:
 
    ```bash
-   EXT_ID=ljgmklfooocbibfinifilbonbheiopkh
-   HOST_BIN="$PWD/../cowork/src-tauri/target/debug/cowork"   # hoặc /Applications/RAI Cowork.app/Contents/MacOS/cowork
-   DEST="$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-   mkdir -p "$DEST"
-   sed -e "s#REPLACE_WITH_EXTENSION_ID#$EXT_ID#" \
-       -e "s#/Applications/RAI Cowork.app/Contents/MacOS/cowork#$HOST_BIN#" \
-       native-messaging/vn.frt.raicowork.host.json > "$DEST/vn.frt.raicowork.host.json"
+   ../cowork/src-tauri/target/debug/cowork --register-native-host   # hoặc scripts/cowork/install-native-host.sh
    ```
 
-   Edge: đổi `Google/Chrome` → `Microsoft Edge`. Linux: `~/.config/google-chrome/NativeMessagingHosts/`.
-   Windows: file ở đâu cũng được + registry key
-   `HKCU\Software\Google\Chrome\NativeMessagingHosts\vn.frt.raicowork.host` trỏ tới file.
+   macOS: `~/Library/Application Support/{Google/Chrome,Microsoft Edge}/NativeMessagingHosts/`.
+   Windows: bộ cài NSIS tự gọi lệnh này (HKCU `…\Google\Chrome\…` + `…\Microsoft\Edge\NativeMessagingHosts\vn.frt.raicowork.host`);
+   policy `NativeMessagingUserLevelHosts=0` ⇒ exit 3 `needs_machine_registration`, IT chạy lại
+   `cowork.exe --register-native-host --machine` với quyền admin. `native-messaging/vn.frt.raicowork.host.json` chỉ là mẫu.
 4. **Ghim extension cho host**: host đã ghim ID theo kênh (`release_channel::EXTENSION_IDS`);
    env `AGENTOS_COWORK_EXTENSION_ID` chỉ còn tác dụng ở bản build sandbox (`cowork_sandbox`).
 5. **Mở RAI Cowork**, đăng nhập, bấm **Liên kết máy này**, rồi thẻ **Máy này** →
    *Bắt đầu ghi*. Thẻ sẽ hiện “đã nối tiện ích trình duyệt” khi bridge thông.
 
-**Gỡ native host (macOS):** `cowork --unregister-native-host` xoá manifest host khỏi
-`~/Library/Application Support/{Google/Chrome,Microsoft Edge}/NativeMessagingHosts/`
-(lệnh làm ở Stage 2, T-8 — trước khi có, xoá tay file `vn.frt.raicowork.host.json` ở hai thư mục đó).
+**Gỡ native host:** `cowork --unregister-native-host` xoá manifest host (macOS: khỏi
+`~/Library/Application Support/{Google/Chrome,Microsoft Edge}/NativeMessagingHosts/`; Windows: bộ gỡ cài tự gọi).
 
 > Chrome hiện thanh **“… đang gỡ lỗi trình duyệt này”** khi replay/record — **có chủ đích**:
 > người dùng phải thấy khi có thứ đang điều khiển trình duyệt của mình.

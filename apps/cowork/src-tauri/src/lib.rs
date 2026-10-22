@@ -59,7 +59,10 @@ pub mod jobs;
 pub mod journal;
 pub mod keychain;
 pub mod native;
+pub mod native_install;
+pub mod plugins;
 pub mod policy;
+pub mod proxy;
 pub mod recording;
 pub mod release_channel;
 pub mod runtime;
@@ -404,24 +407,7 @@ pub fn run() {
         // with a confusing transport error instead of naming the mis-config.
         panic!("RAI Cowork host config rejected: {err}");
     });
-    let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_deep_link::init())
-        // Login happens in the system browser, not in a webview (ADR-0059 §1).
-        .plugin(tauri_plugin_opener::init())
-        // Both plugins are used by the HOST only — no capability grants them to
-        // a window (asserted by `tests/ipc_surface.rs`). The dialog is how a
-        // file enters the app without the webview naming a path; the
-        // notification is how "cần đăng nhập …" reaches someone whose window is
-        // in the background.
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init());
-
-    // The updater replaces an installed bundle, which only exists on desktop;
-    // mobile is a UI-only mode and updates through its store (ADR-0059 §1).
-    #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-
-    builder
+    plugins::register(tauri::Builder::default())
         .manage(state)
         .manage(UpdateState::new(env!("CARGO_PKG_VERSION")))
         .manage(ipc_links::PendingRecord::default())
@@ -446,6 +432,8 @@ pub fn run() {
             // re-attach the device channel if this machine is already linked.
             #[cfg(desktop)]
             {
+                // An installed release repairs its native-host registration.
+                native_install::self_heal(app.state::<HostState>().device());
                 supervisor::spawn_bridge(handle.clone());
                 let core_host = app.state::<HostState>().core().config().host().to_string();
                 match app.state::<HostState>().device().restore(&core_host) {

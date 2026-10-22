@@ -115,13 +115,63 @@ fn release_channel() {
         .unwrap_or_else(|e| panic!("release_channel_unreadable: {}: {e}", path.display()));
     let doc: Value = serde_json::from_str(&raw)
         .unwrap_or_else(|e| panic!("release_channel_invalid: {name}: not JSON: {e}"));
-    let generated = Channel::validate(&name, &doc).render();
+    let channel = Channel::validate(&name, &doc);
+    check_extension_key(&manifest_dir, &channel);
+    let generated = channel.render();
 
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets it"));
     std::fs::write(out.join("release_channel_gen.rs"), generated)
         .expect("write release_channel_gen.rs");
     if name == "local" {
         println!("cargo:rustc-cfg=cowork_sandbox");
+    }
+}
+
+/// The extension ID Chrome derives from a manifest `key`: SHA-256 of the
+/// base64-decoded DER public key, first 32 hex digits, `0-f` mapped to `a-p`.
+fn extension_id_from_key(key: &str) -> Option<String> {
+    use sha2::Digest as _;
+    let der = base64::engine::general_purpose::STANDARD
+        .decode(key.trim())
+        .ok()
+        .filter(|der| !der.is_empty())?;
+    let digest = sha2::Sha256::digest(&der);
+    Some(
+        digest[..16]
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0x0f])
+            .map(|nibble| char::from(b'a' + nibble))
+            .collect(),
+    )
+}
+
+/// R-3: the ID the extension gets when loaded unpacked (from `manifest.json`
+/// `key`) must be one of this channel's `unpacked` extension IDs — otherwise
+/// the native host's `allowed_origins` and the bridge pin name an extension
+/// that does not exist and the bridge never connects.
+fn check_extension_key(manifest_dir: &std::path::Path, channel: &Channel) {
+    let path = manifest_dir.join("../../cowork-extension/manifest.json");
+    println!("cargo:rerun-if-changed={}", path.display());
+    let name = &channel.name;
+    let raw = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("extension_manifest_unreadable: {}: {e}", path.display()));
+    let doc: Value = serde_json::from_str(&raw)
+        .unwrap_or_else(|e| panic!("extension_manifest_invalid: {}: {e}", path.display()));
+    let key = doc
+        .get("key")
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("extension_key_missing: {} has no \"key\"", path.display()));
+    let id = extension_id_from_key(key)
+        .unwrap_or_else(|| panic!("extension_key_invalid: the manifest key is not base64 DER"));
+    let listed = channel
+        .extension_ids
+        .iter()
+        .any(|(listed, _, source)| *listed == id && *source == "IdSource::Unpacked");
+    if !listed {
+        panic!(
+            "extension_id_mismatch: {name}: manifest.json key gives {id}, which is not an \
+             unpacked extension_ids entry of release-channels/{name}.json"
+        );
     }
 }
 

@@ -1,13 +1,14 @@
-//! "Ghi thao tác" on the host side: getting Chrome and the extension ready
+//! "Ghi thao tác" on the host side: getting the browser and the extension ready
 //! before `record.start`, and turning the extension's `record.event` frames into
 //! the step counter the window shows.
 //!
 //! Spec `cowork-recording-reliability` (T-2). Both halves are plain units with
 //! their side effects injected, so the rules are testable without a browser:
 //!
-//! * [`ensure_extension_connected`] — the bridge is not connected ⇒ open Chrome
-//!   (which starts the extension's service worker, which connects the native
-//!   host) ⇒ wait up to [`EXTENSION_WAIT`] ⇒ otherwise
+//! * [`ensure_extension_connected`] — the bridge is not connected ⇒ open the
+//!   browser ([`launch_browser`]: the one the bridge named, else Chrome/Edge in
+//!   the channel's order — R-12), which starts the extension's service worker,
+//!   which connects the native host ⇒ wait up to [`EXTENSION_WAIT`] ⇒ otherwise
 //!   `record_failed:extension_not_connected`. The person used to get "chưa nối
 //!   tiện ích" and had to open Chrome themselves.
 //! * [`RecordProgress`] — counts `record.event` frames per recording session
@@ -20,8 +21,9 @@ use serde::Serialize;
 
 use crate::ipc::IpcError;
 use crate::native::ExtensionFrame;
+use crate::release_channel::{self, Browser};
 
-/// How long `record_start` waits for the extension after opening Chrome.
+/// How long `record_start` waits for the extension after opening the browser.
 /// R-4: a fresh Chrome must be "đã nối tiện ích" within 15 s.
 pub const EXTENSION_WAIT: Duration = Duration::from_secs(15);
 
@@ -36,10 +38,10 @@ pub const RECORD_PROGRESS_EVENT: &str = "record_progress";
 
 /// Makes sure the extension is connected before a recording starts.
 ///
-/// Already connected ⇒ returns at once and launches nothing (Chrome is running
+/// Already connected ⇒ returns at once and launches nothing (the browser is running
 /// and the extension is live; `record.start` itself opens the new tab).
 /// Otherwise `launch` is called once and `is_connected` polled every `poll`
-/// until `wait` runs out. A launch that fails (no Chrome installed) does not
+/// until `wait` runs out. A launch that fails (no browser installed) does not
 /// wait: nothing will ever connect.
 pub async fn ensure_extension_connected<C, L, F>(
     is_connected: C,
@@ -56,10 +58,9 @@ where
         return Ok(());
     }
     if let Err(reason) = launch().await {
-        crate::edge::observe("record_chrome_launch", &format!("failed:{reason}"));
+        crate::edge::observe("record_browser_launch", &format!("failed:{reason}"));
         return Err(IpcError::InvalidRequest(EXTENSION_NOT_CONNECTED.into()));
     }
-    crate::edge::observe("record_chrome_launch", "opened");
     let deadline = Instant::now() + wait;
     loop {
         if is_connected() {
@@ -73,45 +74,170 @@ where
     }
 }
 
-/// Opens Google Chrome (or brings it forward when it is already running).
+/// The launch failure when none of the candidate browsers is installed.
+pub const BROWSER_NOT_INSTALLED: &str = "browser_not_installed";
+
+/// Why one browser could not be opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchError {
+    /// Not on this machine: the next browser is tried.
+    NotInstalled,
+    /// Installed but the launch itself failed: stop, with the reason.
+    Failed(String),
+}
+
+/// The browsers "Bắt đầu ghi" tries, in order (R-12): the one whose extension
+/// the bridge last named first, then this channel's fallback order
+/// ([`release_channel::BROWSER_ORDER`]) without repeating it.
+pub fn launch_order(connected: Option<Browser>, order: &[Browser]) -> Vec<Browser> {
+    connected
+        .into_iter()
+        .chain(order.iter().copied().filter(|b| Some(*b) != connected))
+        .collect()
+}
+
+/// Opens the first of `candidates` that is installed, and says which.
+///
+/// Not installed ⇒ the next one; a browser that is installed but fails to start
+/// ⇒ that reason (another browser would hide a real fault); none installed ⇒
+/// [`BROWSER_NOT_INSTALLED`].
+pub fn open_first<O>(candidates: &[Browser], mut open: O) -> Result<Browser, String>
+where
+    O: FnMut(Browser) -> Result<(), LaunchError>,
+{
+    for &browser in candidates {
+        match open(browser) {
+            Ok(()) => return Ok(browser),
+            Err(LaunchError::NotInstalled) => continue,
+            Err(LaunchError::Failed(reason)) => {
+                return Err(format!("{}:{reason}", browser.as_str()));
+            }
+        }
+    }
+    Err(BROWSER_NOT_INSTALLED.into())
+}
+
+/// Opens the browser the extension should connect from (or brings it forward
+/// when it is already running) — Chrome or Edge, per [`launch_order`].
 ///
 /// A plain OS launch, not `tauri_plugin_opener`: the opener opens a URL or a
 /// path *with* an app, and there is nothing to open here — only the browser to
-/// start. `open` blocks until Launch Services has the request, so it runs on a
-/// blocking thread.
-pub async fn launch_chrome() -> Result<(), String> {
-    tokio::task::spawn_blocking(launch_chrome_blocking)
+/// start. Runs on a blocking thread (`open` waits for Launch Services).
+pub async fn launch_browser(connected: Option<Browser>) -> Result<(), String> {
+    let candidates = launch_order(connected, release_channel::BROWSER_ORDER);
+    let opened = tokio::task::spawn_blocking(move || open_first(&candidates, open_browser))
         .await
-        .map_err(|_| "join".to_string())?
+        .map_err(|_| "join".to_string())??;
+    crate::edge::observe("record_browser_launch", opened.as_str());
+    Ok(())
 }
 
-fn launch_chrome_blocking() -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut c = std::process::Command::new("open");
-        c.args(["-a", "Google Chrome"]);
-        c
+/// macOS: `open -a`, which exits non-zero when Launch Services knows no such
+/// application — the "not installed" answer.
+#[cfg(target_os = "macos")]
+fn open_browser(browser: Browser) -> Result<(), LaunchError> {
+    let app = match browser {
+        Browser::Chrome => "Google Chrome",
+        Browser::Edge => "Microsoft Edge",
     };
-    #[cfg(target_os = "windows")]
-    let mut command = {
-        // `start`'s first quoted argument is the window title, hence the "".
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", "", "chrome"]);
-        c
-    };
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let mut command = std::process::Command::new("google-chrome");
-
-    let status = command
+    let status = std::process::Command::new("open")
+        .args(["-a", app])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map_err(|err| err.kind().to_string())?;
+        .map_err(|err| LaunchError::Failed(err.kind().to_string()))?;
     if status.success() {
         Ok(())
     } else {
-        Err(format!("exit:{}", status.code().unwrap_or(-1)))
+        Err(LaunchError::NotInstalled)
+    }
+}
+
+/// Windows: the browser's own executable, found through its `App Paths`
+/// registration (read-only), started directly — no `cmd /C start`, so no
+/// console window flashes. Not registered, or registered at a file that is
+/// gone (uninstalled) ⇒ not installed.
+#[cfg(windows)]
+fn open_browser(browser: Browser) -> Result<(), LaunchError> {
+    use std::os::windows::process::CommandExt as _;
+    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+    let exe = match browser {
+        Browser::Chrome => "chrome.exe",
+        Browser::Edge => "msedge.exe",
+    };
+    let path = app_path(exe).ok_or(LaunchError::NotInstalled)?;
+    std::process::Command::new(path)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(drop)
+        .map_err(|err| LaunchError::Failed(err.kind().to_string()))
+}
+
+/// `HKCU` then `HKLM` `…\CurrentVersion\App Paths\<exe>` (default value), when
+/// it names an existing file.
+#[cfg(windows)]
+fn app_path(exe: &str) -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt as _;
+    use windows_sys::Win32::System::Registry::{
+        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
+    };
+    let key: Vec<u16> = format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}")
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        let mut bytes = 0u32;
+        let get = |data: *mut core::ffi::c_void, bytes: &mut u32| {
+            // SAFETY: `key` is NUL-terminated; `data` is null (size query) or a
+            // buffer of `bytes` bytes; a null value name reads the default.
+            unsafe {
+                RegGetValueW(
+                    hive,
+                    key.as_ptr(),
+                    std::ptr::null(),
+                    RRF_RT_REG_SZ,
+                    std::ptr::null_mut(),
+                    data,
+                    bytes,
+                )
+            }
+        };
+        if get(std::ptr::null_mut(), &mut bytes) != 0 || bytes < 2 {
+            continue;
+        }
+        let mut buffer = vec![0u16; (bytes as usize).div_ceil(2)];
+        if get(buffer.as_mut_ptr().cast(), &mut bytes) != 0 {
+            continue;
+        }
+        let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+        let path = std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..len]));
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Elsewhere: the launcher on `PATH`; absent ⇒ not installed.
+#[cfg(not(any(target_os = "macos", windows)))]
+fn open_browser(browser: Browser) -> Result<(), LaunchError> {
+    let launcher = match browser {
+        Browser::Chrome => "google-chrome",
+        Browser::Edge => "microsoft-edge",
+    };
+    match std::process::Command::new(launcher)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        Ok(_) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(LaunchError::NotInstalled),
+        Err(err) => Err(LaunchError::Failed(err.kind().to_string())),
     }
 }
 
@@ -227,6 +353,88 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     const FAST: Duration = Duration::from_millis(5);
+
+    /// A machine on which exactly `installed` browsers are installed.
+    fn machine(installed: &[Browser]) -> impl FnMut(Browser) -> Result<(), LaunchError> {
+        let installed = installed.to_vec();
+        move |b| {
+            if installed.contains(&b) {
+                Ok(())
+            } else {
+                Err(LaunchError::NotInstalled)
+            }
+        }
+    }
+
+    #[test]
+    fn the_browser_the_bridge_named_is_opened_first() {
+        // R-12. RED when launch_order ignores `connected`: a person recording in
+        // Edge would get Chrome opened (whose extension never connects).
+        let order = [Browser::Chrome, Browser::Edge];
+        assert_eq!(
+            launch_order(Some(Browser::Edge), &order),
+            vec![Browser::Edge, Browser::Chrome]
+        );
+        let both = machine(&[Browser::Chrome, Browser::Edge]);
+        assert_eq!(
+            open_first(&launch_order(Some(Browser::Edge), &order), both),
+            Ok(Browser::Edge)
+        );
+    }
+
+    #[test]
+    fn with_nobody_connected_the_channel_order_decides() {
+        assert_eq!(
+            launch_order(None, &[Browser::Edge, Browser::Chrome]),
+            vec![Browser::Edge, Browser::Chrome]
+        );
+        assert_eq!(
+            launch_order(None, &[Browser::Chrome]),
+            vec![Browser::Chrome]
+        );
+        // The connected browser is not tried twice.
+        assert_eq!(
+            launch_order(Some(Browser::Chrome), &[Browser::Chrome, Browser::Edge]),
+            vec![Browser::Chrome, Browser::Edge]
+        );
+    }
+
+    #[test]
+    fn a_browser_that_is_not_installed_is_skipped_for_the_next() {
+        // RED when "not installed" stops the walk: a Windows machine with only
+        // Edge (the default) would never open anything.
+        let mut tried = Vec::new();
+        let opened = open_first(&[Browser::Chrome, Browser::Edge], |b| {
+            tried.push(b);
+            if b == Browser::Edge {
+                Ok(())
+            } else {
+                Err(LaunchError::NotInstalled)
+            }
+        });
+        assert_eq!(opened, Ok(Browser::Edge));
+        assert_eq!(tried, vec![Browser::Chrome, Browser::Edge]);
+    }
+
+    #[test]
+    fn no_installed_browser_is_a_named_error_and_a_failed_launch_stops() {
+        assert_eq!(
+            open_first(&[Browser::Chrome, Browser::Edge], machine(&[])),
+            Err(BROWSER_NOT_INSTALLED.to_string())
+        );
+        assert_eq!(
+            open_first(&[], |_| Ok(())),
+            Err(BROWSER_NOT_INSTALLED.to_string())
+        );
+        // Installed but broken: that reason, not a silent switch to Edge.
+        let mut tried = Vec::new();
+        let opened = open_first(&[Browser::Chrome, Browser::Edge], |b| {
+            tried.push(b);
+            Err(LaunchError::Failed("permission_denied".into()))
+        });
+        assert_eq!(opened, Err("chrome:permission_denied".to_string()));
+        assert_eq!(tried, vec![Browser::Chrome]);
+    }
 
     #[tokio::test]
     async fn a_connected_extension_launches_nothing() {
