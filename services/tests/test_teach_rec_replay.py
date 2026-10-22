@@ -257,7 +257,8 @@ def test_evidence_goes_stale_when_the_recording_or_its_params_change(ready, pg_s
     assert get()["stale"] is True
 
     with pg_store._conn() as c:
-        pg_store._exec(c, "UPDATE skill_recordings SET dynamic_param_config = ?, version = 2 "
+        pg_store._exec(c, "UPDATE skill_recordings SET dynamic_param_config = ?, version = 2, "
+                       "current_version = 2 "
                        "WHERE id = ?", (json.dumps(typed_schema()), "rec_dl"))
     assert get()["stale"] is True
 

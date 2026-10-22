@@ -133,7 +133,11 @@ def workflow_runner(store: Any, connection: Any, *, tenant_id: str,
 
 
 def _site(store: Any, connection: Any, *, tenant_id: str, recording_id: str) -> tuple[str, str]:
-    """``(origin, url)`` the probe opens — the recording's page (same rule as replay)."""
+    """``(origin, url)`` the probe opens: the first page the REPLAY opens — after the
+    person's sign-in phase (``__login_phase_end``, the extension's ``replayStartIndex``),
+    else the recording's page. Never the recorded sign-in page itself: a sign-in page
+    always "needs a login" (``detectLogin``: password field / login path), so probing it
+    reported every live session as expired (T-11 lane)."""
     from .replay_payload import _origin
 
     row = store._fetchone(  # noqa: SLF001
@@ -142,8 +146,11 @@ def _site(store: Any, connection: Any, *, tenant_id: str, recording_id: str) -> 
     if row is None:
         return "", ""
     data = dict(row)
-    urls = [data.get("target_url")] + [s.get("url") for s in _json(data["recorded_steps"], [])
-                                      if isinstance(s, dict)]
+    steps = [s for s in _json(data["recorded_steps"], []) if isinstance(s, dict)]
+    marker = next((i for i, s in enumerate(steps) if s.get("action") == "__login_phase_end"),
+                  -1)
+    replayed = [s.get("url") for s in steps[marker + 1:]] if marker >= 0 else []
+    urls = replayed + [data.get("target_url")] + [s.get("url") for s in steps]
     url = next((u for u in urls if _origin(u)), None)
     return (_origin(url) or "", url or "") if url else ("", "")
 

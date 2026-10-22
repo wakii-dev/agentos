@@ -54,7 +54,7 @@ Dữ liệu tổng hợp. Chuỗi W1–W4 trên file tồn kho, L1 trên sổ kh
       "type": "normalize",
       "field": "Mã hàng",
       "ops": [
-        "strip",
+        "trim",
         "upper"
       ]
     }
@@ -104,7 +104,7 @@ Dữ liệu tổng hợp. Chuỗi W1–W4 trên file tồn kho, L1 trên sổ kh
     "Mã hàng"
   ],
   "key_normalize": [
-    "strip",
+    "trim",
     "upper"
   ],
   "compare_fields": [

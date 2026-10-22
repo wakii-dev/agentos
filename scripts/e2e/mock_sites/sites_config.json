@@ -1,0 +1,53 @@
+{
+  "_comment": "Lane fixture (synthetic). Two variants of the SAME generic shape (rules §3.2, spec R-17): a portal with one sign-in per row of a list + a report site signed in once. Passwords and captcha codes are made-up test values typed by the lane acting as the person; the post-lane scan proves none of them reaches the DB, a pod log or a stored payload. Files are the T-0 synthetic fixtures (services/tests/fixtures/teach_recorded).",
+  "einvoice": {
+    "portal": {
+      "title": "Cổng hoá đơn (giả lập)",
+      "captcha": "K7Q2X",
+      "accounts": [
+        {"code": "SYN-CN-A", "label": "Chi nhánh A", "password": "mk-A-77310", "file": "services/tests/fixtures/teach_recorded/einvoice_branch_a.xlsx"},
+        {"code": "SYN-CN-B", "label": "Chi nhánh B", "password": "mk-B-48251", "file": "services/tests/fixtures/teach_recorded/einvoice_branch_b.xlsx"},
+        {"code": "SYN-CN-C", "label": "Chi nhánh C", "password": "mk-C-19064", "file": "services/tests/fixtures/teach_recorded/einvoice_branch_c.xlsx"}
+      ]
+    },
+    "report": {
+      "title": "Hệ thống báo cáo (giả lập)",
+      "captcha": "R5T9M",
+      "account": {"code": "bi-user", "password": "mk-R-60417", "file": "services/tests/fixtures/teach_recorded/bi_sales_detail.csv"},
+      "filename": "bao-cao.csv"
+    },
+    "analysis": "services/tests/fixtures/teach_recorded/compose_analysis.json",
+    "expected": "services/tests/fixtures/teach_recorded/expected",
+    "iterate_key": "ma_chi_nhanh",
+    "expect": {"top_nodes": 8, "proposed_types": ["date", "enum"]},
+    "portal_columns": ["Ký hiệu hóa đơn", "Số hóa đơn", "Tổng tiền thanh toán"],
+    "report_columns": ["Số Hóa Đơn Đỏ", "Thành Tiền"],
+    "portal_filename": "hoa-don.xlsx",
+    "rules": {"file": "services/tests/fixtures/teach_recorded/rules.md", "portal": [["E2", "E3", "E4", "E5"]], "report": [["B1", "B2", "B3"]], "reconcile": "R1"}
+  },
+  "warehouse": {
+    "portal": {
+      "title": "Phần mềm kho (giả lập)",
+      "captcha": "W3H8P",
+      "accounts": [
+        {"code": "KHO-A", "label": "Kho Bắc", "password": "mk-W-30552", "file": "services/tests/fixtures/teach_recorded/generic_warehouse/stock_wh_north.xlsx"},
+        {"code": "KHO-B", "label": "Kho Trung", "password": "mk-W-81126", "file": "services/tests/fixtures/teach_recorded/generic_warehouse/stock_wh_central.xlsx"},
+        {"code": "KHO-C", "label": "Kho Nam", "password": "mk-W-57439", "file": "services/tests/fixtures/teach_recorded/generic_warehouse/stock_wh_south.xlsx"}
+      ]
+    },
+    "report": {
+      "title": "Kế toán nội bộ (giả lập)",
+      "captcha": "L2D6N",
+      "account": {"code": "ledger-user", "password": "mk-L-92748", "file": "services/tests/fixtures/teach_recorded/generic_warehouse/stock_ledger.csv"},
+      "filename": "so-kho.csv"
+    },
+    "analysis": "services/tests/fixtures/teach_recorded/generic_warehouse/compose_analysis.json",
+    "expected": "services/tests/fixtures/teach_recorded/generic_warehouse/expected",
+    "iterate_key": "Mã kho",
+    "expect": {"top_nodes": 9, "proposed_types": ["enum"]},
+    "portal_columns": ["Mã kho", "Mã hàng", "Số lượng tồn"],
+    "report_columns": ["Mã kho", "Mã hàng", "Tồn sổ sách"],
+    "portal_filename": "ton-kho.xlsx",
+    "rules": {"file": "services/tests/fixtures/teach_recorded/generic_warehouse/rules.md", "portal": [["W2", "W3"], ["W4"]], "report": [["L1"]], "reconcile": "W5"}
+  }
+}

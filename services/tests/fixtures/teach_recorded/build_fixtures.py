@@ -94,8 +94,8 @@ RULES_MAIN = [
          {"column": "Trạng thái hóa đơn", "op": "contains", "value": "hủy", "ci": True}]}]}),
     ("E3", "Chuẩn hoá khoá: ký hiệu bỏ khoảng trắng + viết hoa; số hoá đơn bỏ khoảng trắng + bỏ số 0 đầu.",
      "transform", {"rules": [
-         {"type": "normalize", "field": "Ký hiệu hóa đơn", "ops": ["strip", "upper"]},
-         {"type": "normalize", "field": "Số hóa đơn", "ops": ["strip", "lstrip_zeros"]}]}),
+         {"type": "normalize", "field": "Ký hiệu hóa đơn", "ops": ["trim", "upper"]},
+         {"type": "normalize", "field": "Số hóa đơn", "ops": ["trim", "lstrip_zeros"]}]}),
     ("E4", "Hoá đơn xuất trùng (cùng mẫu số + ký hiệu + số) chỉ giữ dòng đầu.", "transform",
      {"rules": [{"type": "dedupe", "strategy": "keep_first",
                  "key": ["Ký hiệu mẫu số", "Ký hiệu hóa đơn", "Số hóa đơn"]}]}),
@@ -107,13 +107,13 @@ RULES_MAIN = [
          {"column": "Loại Đơn Hàng", "op": "==", "value": "Bán lẻ"}]}]}),
     ("B2", "Chuẩn hoá khoá BI như bên hoá đơn và đổi tên \"Số Hóa Đơn Đỏ\" → \"Số hóa đơn\".",
      "transform", {"rules": [
-         {"type": "normalize", "field": "Ký hiệu HĐ", "ops": ["strip", "upper"]},
-         {"type": "normalize", "field": "Số Hóa Đơn Đỏ", "ops": ["strip", "lstrip_zeros"]},
+         {"type": "normalize", "field": "Ký hiệu HĐ", "ops": ["trim", "upper"]},
+         {"type": "normalize", "field": "Số Hóa Đơn Đỏ", "ops": ["trim", "lstrip_zeros"]},
          {"type": "rename", "map": {"Số Hóa Đơn Đỏ": "Số hóa đơn"}}]}),
     ("B3", "Một hoá đơn tách nhiều dòng BI ⇒ cộng \"Thành Tiền\" theo ký hiệu + số.", "aggregate",
      {"group_by": KEY, "aggregations": [{"field": "Thành Tiền", "func": "sum", "as": AMOUNT}]}),
     ("R1", "Khớp 1-1 hoá đơn ↔ BI theo ký hiệu + số; lệch tổng tiền quá 1.000đ là \"lệch\".",
-     "reconcile", {"key": KEY, "key_normalize": ["strip", "upper", "strip_leading_zeros"],
+     "reconcile", {"key": KEY, "key_normalize": ["trim", "upper", "strip_leading_zeros"],
                    "compare_fields": [AMOUNT], "tolerance": TOLERANCE, "on_mismatch": "flag"}),
 ]
 
@@ -196,14 +196,14 @@ RULES_WAREHOUSE = [
      {"rules": [{"type": "drop_rows", "match": "all", "conditions": [
          {"column": "Trạng thái", "op": "contains", "value": "ngừng", "ci": True}]}]}),
     ("W3", "Chuẩn hoá mã hàng: bỏ khoảng trắng, viết hoa.", "transform",
-     {"rules": [{"type": "normalize", "field": "Mã hàng", "ops": ["strip", "upper"]}]}),
+     {"rules": [{"type": "normalize", "field": "Mã hàng", "ops": ["trim", "upper"]}]}),
     ("W4", "Một mặt hàng nằm ở nhiều vị trí ⇒ cộng số lượng theo kho + mã hàng.", "aggregate",
      {"group_by": WKEY, "aggregations": [
          {"field": "Số lượng tồn", "func": "sum", "as": "Số lượng"}]}),
     ("L1", "Sổ kho: đổi tên \"Tồn sổ sách\" → \"Số lượng\".", "transform",
      {"rules": [{"type": "rename", "map": {"Tồn sổ sách": "Số lượng"}}]}),
     ("W5", "Khớp tồn thực tế ↔ sổ kho theo kho + mã hàng; lệch bất kỳ là \"lệch\".", "reconcile",
-     {"key": WKEY, "key_normalize": ["strip", "upper"], "compare_fields": ["Số lượng"],
+     {"key": WKEY, "key_normalize": ["trim", "upper"], "compare_fields": ["Số lượng"],
       "tolerance": 0, "on_mismatch": "flag"}),
 ]
 

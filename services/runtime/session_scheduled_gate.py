@@ -147,12 +147,19 @@ _DEVICE_PHASE = "scheduled_device_probe"
 
 
 def _schedule_rows(store: Any, *, workflow_id: str | None = None) -> list[dict]:
-    sql = ("SELECT id, tenant_id, workflow_id, COALESCE(NULLIF(cron, ''), cron_expression) "
-           "AS cron, timezone, created_by FROM workflow_schedules "
-           "WHERE enabled AND status = 'active'")
+    # The runner whose machine is checked (AD-S1D-2): the schedule's creator, else the
+    # workflow's owner; the tenant: the schedule's, else the workflow's. The schedule
+    # writers (teach activation, schedule editor) record neither (T-11 lane), so a
+    # taught schedule was never checked before its firing.
+    sql = ("SELECT s.id, COALESCE(NULLIF(s.tenant_id, ''), w.tenant_id) AS tenant_id, "
+           "s.workflow_id, COALESCE(NULLIF(s.cron, ''), s.cron_expression) AS cron, "
+           "s.timezone, "
+           "COALESCE(NULLIF(s.created_by, ''), NULLIF(w.owner_sub, ''), w.created_by) "
+           "AS created_by FROM workflow_schedules s LEFT JOIN workflows w "
+           "ON w.id = s.workflow_id WHERE s.enabled AND s.status = 'active'")
     params: tuple = ()
     if workflow_id:
-        sql += " AND workflow_id = ? ORDER BY id LIMIT 1"
+        sql += " AND s.workflow_id = ? ORDER BY s.id LIMIT 1"
         params = (workflow_id,)
     with store._conn() as connection:  # noqa: SLF001
         return [dict(r) for r in store._fetchall(connection, sql, params)]  # noqa: SLF001

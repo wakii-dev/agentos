@@ -49,13 +49,20 @@ def device_evidence(skill: dict, *, store: Any, tenant_id: str | None,
     from ..devices.replay_test import param_schema_hash, recording_facts
 
     status = "missing"
+    # Evidence of THIS step's recording only: after a re-record the step points at a new
+    # recording, and a pass of the previous one proves nothing about it (T-11 lane). A
+    # still-pending placeholder (``rec_pending_…``) names no recording yet.
+    bound = str((ops[0].get("params") or {}).get("recording_id") or "")
+    only_bound = bool(bound) and not bound.startswith("rec_pending_")
     with store._conn() as connection:  # noqa: SLF001
         rows = store._fetchall(  # noqa: SLF001
             connection,
             "SELECT test_replay_id, recording_id, recording_version, param_schema_hash, "
             "object_key FROM edge_test_replays WHERE tenant_id = ? AND teach_session_id = ? "
-            "AND step_key = ? AND verdict = 'pass' ORDER BY created_at DESC LIMIT ?",
-            (tenant_id, teach_session_id, _step_key(skill), _CANDIDATES))
+            "AND step_key = ? AND verdict = 'pass' AND (? = '' OR recording_id = ?) "
+            "ORDER BY created_at DESC LIMIT ?",
+            (tenant_id, teach_session_id, _step_key(skill), bound if only_bound else "",
+             bound, _CANDIDATES))
         chosen = None
         for row in (dict(r) for r in rows):
             facts = recording_facts(store, connection, tenant_id=tenant_id,

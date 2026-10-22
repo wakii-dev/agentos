@@ -86,7 +86,7 @@ def _active_rows(cur: Any, tenant: str, wf_id: str) -> list[dict]:
     return [dict(r) for r in cur.fetchall()]
 
 
-def _store_owner_rows(cur: Any, tenant: str, wf_id: str, steps: list[str],
+def store_owner_rows(cur: Any, tenant: str, wf_id: str, steps: list[str],
                       owner: str, email: str) -> None:
     """Record the owner's claim address as the ``owner`` row of every notify step."""
     for step_id in steps:
@@ -105,7 +105,7 @@ def _listing(cur: Any, row: dict, p: Principal) -> dict[str, Any]:
     owner = owner_of(row)
     email = (p.email or "").strip().lower()
     if steps and email and owner and p.username == owner:
-        _store_owner_rows(cur, tenant, wf_id, steps, owner, email)
+        store_owner_rows(cur, tenant, wf_id, steps, owner, email)
     rows = [r for r in _active_rows(cur, tenant, wf_id) if r["step_id"] in steps]
     items = [{"step_id": r["step_id"], "email": r["email"], "role": r["role"],
               "status": r["status"], "added_by": r.get("added_by"),
@@ -143,7 +143,7 @@ def replace_extra_recipients(cur: Any, *, row: dict, step_id: str, emails: list[
     tenant, wf_id = row["tenant_id"], row["id"]
     owner, mine = owner_of(row), (p.email or "").strip().lower()
     if mine and owner and p.username == owner:
-        _store_owner_rows(cur, tenant, wf_id, [step_id], owner, mine)
+        store_owner_rows(cur, tenant, wf_id, [step_id], owner, mine)
     active = [r for r in _active_rows(cur, tenant, wf_id) if r["step_id"] == step_id]
     current = {r["email"] for r in active if r["role"] == "extra"}
     owner_rows = {r["email"] for r in active if r["role"] == "owner"}

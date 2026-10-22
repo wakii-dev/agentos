@@ -398,11 +398,11 @@ async def report_job(
         return {"accepted": False, "error": getattr(exc, "reason", "invalid")}
 
     await runless_results.follow_up(store, followups)
-    _publish_job_event(job)
+    publish_job_event(job)
     return {"accepted": True, "job": jobs_module.to_wire(job)}
 
 
-def _publish_job_event(job: dict) -> None:
+def publish_job_event(job: dict) -> None:
     """Tell the portal, best-effort. A failed publish must not fail the report —
     the durable state is already committed and the activity's poll is the path
     that actually matters."""

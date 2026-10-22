@@ -199,6 +199,12 @@ def persist_activation_extras(store: Any, *, workflow_id: str, tenant_id: str,
     extras = list(form_draft.get(NOTIFY_EXTRAS_KEY) or [])
     steps = recipients.notify_step_ids(row.get("definition_json"))
     changes: list[tuple[str, list[str], list[str]]] = []
+    # R-15: the owner is the default recipient of every notify step — record their claim
+    # address now, extras or not (the worker has no other reliable way to address them).
+    owner, mine = recipients.owner_of(row), (p.email or "").strip().lower()
+    if steps and mine and owner and p.username == owner:
+        with store._conn() as c:
+            recipients.store_owner_rows(c.cursor(), tenant_id, workflow_id, steps, owner, mine)
     if extras and steps:
         try:
             with store._conn() as c:

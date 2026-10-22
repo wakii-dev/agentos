@@ -316,6 +316,11 @@ async def retry_device_job(
               event_type="device.job.requeued", tenant_id=tenant_id,
               run_id=job["run_id"],
               payload={"job_id": job_id, "step_id": job["step_id"]})
+    # R-16: the transition goes on the run stream like every machine report, so the
+    # OTHER door closes its sign-in box now, not at the step's next attempt.
+    from ._devices_internal import publish_job_event
+
+    publish_job_event(job)
     return jobs_module.to_wire(job)
 
 

@@ -57,7 +57,7 @@ Dữ liệu tổng hợp hoàn toàn (AD-1). Chuỗi: E1–E5 trên hoá đơn, 
       "type": "normalize",
       "field": "Ký hiệu hóa đơn",
       "ops": [
-        "strip",
+        "trim",
         "upper"
       ]
     },
@@ -65,7 +65,7 @@ Dữ liệu tổng hợp hoàn toàn (AD-1). Chuỗi: E1–E5 trên hoá đơn, 
       "type": "normalize",
       "field": "Số hóa đơn",
       "ops": [
-        "strip",
+        "trim",
         "lstrip_zeros"
       ]
     }
@@ -133,7 +133,7 @@ Dữ liệu tổng hợp hoàn toàn (AD-1). Chuỗi: E1–E5 trên hoá đơn, 
       "type": "normalize",
       "field": "Ký hiệu HĐ",
       "ops": [
-        "strip",
+        "trim",
         "upper"
       ]
     },
@@ -141,7 +141,7 @@ Dữ liệu tổng hợp hoàn toàn (AD-1). Chuỗi: E1–E5 trên hoá đơn, 
       "type": "normalize",
       "field": "Số Hóa Đơn Đỏ",
       "ops": [
-        "strip",
+        "trim",
         "lstrip_zeros"
       ]
     },
@@ -182,7 +182,7 @@ Dữ liệu tổng hợp hoàn toàn (AD-1). Chuỗi: E1–E5 trên hoá đơn, 
     "Số hóa đơn"
   ],
   "key_normalize": [
-    "strip",
+    "trim",
     "upper",
     "strip_leading_zeros"
   ],

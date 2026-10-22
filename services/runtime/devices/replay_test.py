@@ -79,15 +79,22 @@ def param_schema_hash(config: Any) -> str:
 
 def recording_facts(store: Any, connection: Any, *, tenant_id: str,
                     recording_id: str) -> dict | None:
-    """``{version, config, steps, status}`` of a recording in this tenant, else None."""
+    """``{version, config, steps, status}`` of a recording in this tenant, else None.
+
+    ``version`` is the number evidence is PINNED to (R-10): the row's ``current_version``,
+    fixed when the row is written. ``skill_recordings.version`` is not — adopting a teach
+    recording into its skill renumbers it to stay unique per skill
+    (``_provisional_recording_binding``), which is not an edit and must not turn a test
+    replay "stale" (T-11 lane). An edit of the steps is a NEW row (``save_step_list`` /
+    ``copy_on_write``), so it still moves the pin."""
     row = store._fetchone(  # noqa: SLF001
         connection,
-        "SELECT version, dynamic_param_config, recorded_steps, status "
+        "SELECT current_version, dynamic_param_config, recorded_steps, status "
         "FROM skill_recordings WHERE id = ? AND tenant_id = ?", (recording_id, tenant_id))
     if row is None:
         return None
     data = dict(row)
-    return {"version": int(data.get("version") or 1),
+    return {"version": int(data.get("current_version") or 1),
             "config": _json(data.get("dynamic_param_config"), []),
             "steps": _json(data.get("recorded_steps"), []),
             "status": str(data.get("status") or "")}

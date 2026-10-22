@@ -111,7 +111,8 @@ def test_the_list_marks_stale_evidence_like_the_single_read(ready, pg_store):
     api, headers, session = ready
     _create(api, headers, session)
     with pg_store._conn() as c:
-        pg_store._exec(c, "UPDATE skill_recordings SET version = 2 WHERE id = 'rec_dl'")
+        pg_store._exec(c, "UPDATE skill_recordings SET version = 2, current_version = 2 "
+                       "WHERE id = 'rec_dl'")
     items = api.get("/devices/test-replays", params={"teach_session_id": session},
                     headers=headers[OWNER]).json()["items"]
     assert [i["stale"] for i in items] == [True]
