@@ -269,16 +269,13 @@ def _records_to_frame(value: Any) -> Any:
 
 def _collapse_to_frame(value: Any) -> Any:
     """Collapse a ``list[DataFrame]`` (or ``list[dict]`` records) into ONE DataFrame
-    for a single-frame operation.
-
-    A spec input declared ``file[]`` coerces to a ``list[DataFrame]`` (one per file),
-    and a fan-in / multi-file fixture resolves the same way. Single-frame ops
-    (transform / detect / report / aggregate / derive / pivot / filter / narrative)
-    take exactly one DataFrame, so a list reaches them as "expects a DataFrame, got
-    list". Concatenate the frames (the natural "all files together" semantics);
-    unwrap a single-element list; pass a records list through ``_records_to_frame``.
-    Anything that is already a DataFrame — or any shape we don't recognise — passes
-    through untouched (the op still fail-closes on a genuinely bad value)."""
+    for a single-frame operation. A ``file[]`` input / fan-in resolves to a list (one
+    per file); single-frame ops (transform / detect / report / aggregate / derive /
+    pivot / filter / narrative) take exactly one DataFrame. Concatenate the frames;
+    unwrap a single-element list; pass a records list through ``_records_to_frame``. A
+    ``None`` part (a map row that produced nothing) is ``PartsMissing``, named (MAP-6).
+    Any other shape passes through (the op still fail-closes on a genuinely bad value)."""
+    from services.runtime.operations.merge import PartsMissing
     from services.runtime.perf import table_transport
     if table_transport.is_table_ref(value):
         return table_transport.resolve_ref(value)
@@ -289,6 +286,8 @@ def _collapse_to_frame(value: Any) -> Any:
 
     if isinstance(value, pd.DataFrame) or not isinstance(value, list) or not value:
         return value
+    if any(v is None for v in value):  # never collapse around a hole: fail closed
+        raise PartsMissing(len(value), sum(v is not None for v in value))
     # Resolve any spilled/enveloped leaves FIRST so a list of refs/envelopes becomes
     # frames — never let the ``all(dict)`` branch below mis-read a ref/envelope dict
     # as a records row (which would build a frame whose COLUMNS are the dict's

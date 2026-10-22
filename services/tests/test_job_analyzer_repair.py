@@ -1,6 +1,8 @@
 """INVALID_ANALYSIS_OUTPUT → ONE validation-driven repair turn (the validator stays the gate)."""
 from __future__ import annotations
 
+import pytest
+
 import services.runtime.ai.job_analyzer as ja
 
 _GOOD = {"domain_detected": "hr", "confidence": 0.8, "summary": "Ghi nhận giờ tăng ca."}
@@ -34,3 +36,11 @@ def test_still_invalid_after_one_repair_fails_loud(monkeypatch):
     result, calls = _run(monkeypatch, [{"summary": "x"}, {"summary": "y"}])
     assert result["ok"] is False and result["error"] == "INVALID_ANALYSIS_OUTPUT"
     assert len(calls) == 2  # exactly one repair — no retry storm
+
+
+@pytest.fixture(autouse=True)
+def _one_answer(monkeypatch):
+    """These tests pin the contract of ONE answer (call + its one repair); the k-answer
+    consensus over answers is pinned in ``test_teach_rec_r6i_consensus.py``."""
+    import services.runtime.ai._analysis_consensus as consensus
+    monkeypatch.setattr(consensus, "DEFAULT_SAMPLES", 1)

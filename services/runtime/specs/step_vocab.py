@@ -40,6 +40,11 @@ EXECUTABLE_STEP_TYPES: frozenset[str] = frozenset(
 
 # Designer kinds that carry an executable skill_spec → run through the interpreter
 # (the ``ai_generated`` branch) when a spec is present, else they are honest noops.
+# ``notify`` is NOT here: it performs I/O (it sends), so it is an activity-backed kind
+# registered in ``ai.activity_graph.ACTIVITY_BY_SKILL_TYPE`` (→ ``notify_send``) and
+# compiles to an ``activity`` step with or without a spec (spec
+# teach-recorded-workflow-e2e D-12; closes TD-0662, where a spec-less notify — the
+# composer's ``notify_0`` — compiled to ``noop`` and nothing was ever sent).
 _SPEC_BACKED_KINDS: frozenset[str] = frozenset(
     {
         "fetch",
@@ -50,7 +55,6 @@ _SPEC_BACKED_KINDS: frozenset[str] = frozenset(
         "report",
         "narrative",
         "action",
-        "notify",
         "sentinel",
         "evaluator",
     }
@@ -74,6 +78,8 @@ def map_designer_kind(kind: str | None, *, has_spec: bool) -> str:
     spec-presence default so a gate node carrying an incidental spec can NEVER be
     misrouted to ``ai_generated`` and skip enforcement):
 
+      * activity-backed kinds (``dataset_source`` / ``dataset_sink`` / ``notify`` —
+        ``activity_graph.ACTIVITY_BY_SKILL_TYPE``)     → ``activity`` (spec or not)
       * gate kinds (``rules`` / ``governance_gate``)      → ``governance_gate``
       * approval kinds (``approval`` / ``human``)         → ``approval``
       * spec-backed data kinds (fetch/transform/…)        → ``ai_generated`` when

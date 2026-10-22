@@ -25,6 +25,22 @@ export interface TeachDeviceState {
   /** Bước đang chờ server (gắn bản ghi / lưu tham số). */
   busyStep: string | null;
   error: string | null;
+  /**
+   * Lần "Chạy thử bước này" MỚI NHẤT của mỗi bước (R-6) — chỉ là CON TRỎ (`test_replay_id`
+   * + phán quyết đã biết); chi tiết đọc từ server. Nguồn: danh sách server khi mở phiên
+   * (`GET /devices/test-replays?teach_session_id=`), lần bấm ở cửa này, hoặc sự kiện
+   * `test_replay.*` của phiên (cửa kia bấm). `seq` = thứ tự sự kiện, chỉ cái mới hơn thắng.
+   */
+  tests: Record<string, TeachDeviceTestRef>;
+  /** Bước đang gửi yêu cầu chạy thử (chưa có mã). */
+  testingStep: string | null;
+  testError: { stepKey: string; message: string } | null;
+}
+
+export interface TeachDeviceTestRef {
+  testReplayId: string;
+  verdict: string;
+  seq: number;
 }
 
 export const initialTeachDeviceState: TeachDeviceState = {
@@ -34,6 +50,9 @@ export const initialTeachDeviceState: TeachDeviceState = {
   paramEdits: {},
   busyStep: null,
   error: null,
+  tests: {},
+  testingStep: null,
+  testError: null,
 };
 
 export type TeachDeviceAction =
@@ -45,12 +64,23 @@ export type TeachDeviceAction =
   | { type: "DEVICE_ACTION_STARTED"; stepKey: string }
   /** Gắn bản ghi / lưu tham số xong ⇒ bản nháp đã đổi trên server. */
   | { type: "DEVICE_ACTION_DONE"; stepKey: string }
-  | { type: "DEVICE_ACTION_FAILED"; message: string };
+  | { type: "DEVICE_ACTION_FAILED"; message: string }
+  | { type: "DEVICE_TEST_STARTED"; stepKey: string }
+  /** Một lần chạy thử được biết tới (vừa xếp ở cửa này, hoặc sự kiện `test_replay.*`). */
+  /** `live` = mới xảy ra (không phải sự kiện cũ phát lại khi mở trang). */
+  | { type: "DEVICE_TEST_SEEN"; stepKey: string; testReplayId: string; verdict: string; seq: number; live: boolean }
+  | { type: "DEVICE_TEST_FAILED"; stepKey: string; message: string }
+  /**
+   * Lần mới nhất của mỗi bước theo server (mở phiên). `seq` = seq sự kiện đã áp LÚC HỎI:
+   * một con trỏ khác do sự kiện mới hơn đặt (seq lớn hơn) thì giữ — danh sách đã cũ.
+   */
+  | { type: "DEVICE_TESTS_LOADED"; items: { stepKey: string; testReplayId: string; verdict: string }[]; seq: number };
 
 const DEVICE_ACTIONS: ReadonlySet<string> = new Set([
   "DEVICE_RECORDINGS_LOADED", "DEVICE_RECORD_OPENED", "DEVICE_RECORD_CLOSED",
   "DEVICE_PARAM_EDITED", "DEVICE_PARAMS_DISCARDED", "DEVICE_ACTION_STARTED",
-  "DEVICE_ACTION_DONE", "DEVICE_ACTION_FAILED",
+  "DEVICE_ACTION_DONE", "DEVICE_ACTION_FAILED", "DEVICE_TEST_STARTED", "DEVICE_TEST_SEEN",
+  "DEVICE_TEST_FAILED", "DEVICE_TESTS_LOADED",
 ]);
 
 export function isDeviceAction(action: { type: string }): action is TeachDeviceAction {
@@ -118,6 +148,38 @@ export function reduceDevice(
       };
     case "DEVICE_ACTION_FAILED":
       return { device: { ...state, busyStep: null, error: action.message }, draftChanged: false };
+    case "DEVICE_TEST_STARTED":
+      return { device: { ...state, testingStep: action.stepKey, testError: null }, draftChanged: false };
+    case "DEVICE_TEST_SEEN": {
+      const current = state.tests[action.stepKey];
+      const same = current?.testReplayId === action.testReplayId;
+      // Sự kiện cũ (phát lại khi nối lại) không được đè lần thử mới hơn.
+      if (current && !same && action.seq <= current.seq) return { device: state, draftChanged: false };
+      const tests = {
+        ...state.tests,
+        [action.stepKey]: { testReplayId: action.testReplayId, verdict: action.verdict, seq: Math.max(action.seq, current?.seq ?? 0) },
+      };
+      const testingStep = state.testingStep === action.stepKey ? null : state.testingStep;
+      // Một lần thử vừa ĐẠT là bằng chứng mới của node ⇒ lần chạy thử quy trình trước đó phải chạy lại.
+      const passedNow = action.live && action.verdict === "pass" && current?.verdict !== "pass";
+      return { device: { ...state, tests, testingStep }, draftChanged: passedNow };
+    }
+    case "DEVICE_TESTS_LOADED": {
+      const tests = { ...state.tests };
+      for (const item of action.items) {
+        const current = tests[item.stepKey];
+        if (current && current.testReplayId !== item.testReplayId && current.seq > action.seq) continue;
+        tests[item.stepKey] = {
+          testReplayId: item.testReplayId, verdict: item.verdict, seq: Math.max(action.seq, current?.seq ?? 0),
+        };
+      }
+      return { device: { ...state, tests }, draftChanged: false };
+    }
+    case "DEVICE_TEST_FAILED":
+      return {
+        device: { ...state, testingStep: null, testError: { stepKey: action.stepKey, message: action.message } },
+        draftChanged: false,
+      };
     default:
       return { device: state, draftChanged: false };
   }

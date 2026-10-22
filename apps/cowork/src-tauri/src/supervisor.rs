@@ -359,6 +359,17 @@ async fn attach_once(
 /// person sees the step counter move while they work in Chrome (R-3).
 pub fn spawn_bridge(app: tauri::AppHandle) {
     let bridge = app.state::<HostState>().device().bridge();
+    // R-20: isolated Chrome profiles live under the app's own data directory;
+    // without it every connection is the default profile and no isolated job
+    // runs (`profile_unavailable`), which is loud rather than wrong.
+    match app.path().app_data_dir() {
+        Ok(dir) => app
+            .state::<HostState>()
+            .device()
+            .profile_host()
+            .set_root(dir.join(crate::profiles::PROFILES_DIR), &bridge),
+        Err(err) => edge::observe("profiles_root_unknown", &err.to_string()),
+    }
     let progress = app.state::<HostState>().device().record_progress();
     let emitter = app.clone();
     bridge.on_progress(Box::new(move |frame| {

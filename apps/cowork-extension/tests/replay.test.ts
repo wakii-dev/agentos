@@ -84,7 +84,7 @@ describe("a replay in the person's own session", () => {
   it("fails loudly when a download step has nowhere to observe downloads", async () => {
     const session = fakeCdp({ evaluate: page({}) });
     const outcome = await replay(session, { steps: [{ seq: 0, action: "download" }] });
-    expect(outcome).toEqual({ status: "failed", reason: "download_watcher_missing" });
+    expect(outcome).toEqual({ status: "failed", reason: "download_watcher_missing", failed_step_seq: 0 });
   });
 
   it("reports a download that never finishes rather than claiming success", async () => {
@@ -93,7 +93,7 @@ describe("a replay in the person's own session", () => {
       steps: [{ seq: 0, action: "download" }],
       downloads: watcher(null),
     });
-    expect(outcome).toEqual({ status: "failed", reason: "step_0_download_timeout" });
+    expect(outcome).toEqual({ status: "failed", reason: "step_0_download_timeout", failed_step_seq: 0 });
   });
 });
 
@@ -105,7 +105,7 @@ describe("a session that has lapsed", () => {
     const outcome = await replay(session, {
       steps: [{ seq: 0, action: "click", selectors: [{ strategy: "css", value: "#x" }] }],
     });
-    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử" });
+    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử", at_seq: 0 });
   });
 
   it("is detected from the DOM, not from an HTTP status", async () => {
@@ -139,7 +139,7 @@ describe("a session that has lapsed", () => {
         },
       ],
     });
-    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử" });
+    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử", at_seq: 0 });
   });
 
   it("never puts a url in the system name", () => {
@@ -157,14 +157,14 @@ describe("what this build refuses to improvise", () => {
     async (action) => {
       const session = fakeCdp({ evaluate: page({}) });
       const outcome = await replay(session, { steps: [{ seq: 0, action }] });
-      expect(outcome).toEqual({ status: "failed", reason: `unsupported_action:${action}` });
+      expect(outcome).toEqual({ status: "failed", reason: `unsupported_action:${action}`, failed_step_seq: 0 });
     },
   );
 
   it("refuses a step with no selector", async () => {
     const session = fakeCdp({ evaluate: page({}) });
     const outcome = await replay(session, { steps: [{ seq: 0, action: "click" }] });
-    expect(outcome).toEqual({ status: "failed", reason: "step_0_no_selector" });
+    expect(outcome).toEqual({ status: "failed", reason: "step_0_no_selector", failed_step_seq: 0 });
   });
 
   it("reports an element it could not find, after waiting", async () => {
@@ -179,7 +179,7 @@ describe("what this build refuses to improvise", () => {
         },
       ],
     });
-    expect(outcome).toEqual({ status: "failed", reason: "step_0_element_not_found" });
+    expect(outcome).toEqual({ status: "failed", reason: "step_0_element_not_found", failed_step_seq: 0 });
   });
 
   it("reports a missing dynamic value instead of typing nothing", async () => {
@@ -194,7 +194,7 @@ describe("what this build refuses to improvise", () => {
         },
       ],
     });
-    expect(outcome).toEqual({ status: "failed", reason: "dynamic_param_missing:ky" });
+    expect(outcome).toEqual({ status: "failed", reason: "dynamic_param_missing:ky", failed_step_seq: 0 });
   });
 
   it("never throws — a thrown error would leave the job with no report", async () => {
@@ -265,13 +265,13 @@ describe("reading the result back (R-8 read_text)", () => {
   it("fails by name when the element is not there", async () => {
     const session = fakeCdp({ evaluate: page({ box: null }) });
     const outcome = await replay(session, { steps: [readStep(4, "so_hoa_don", 1)] });
-    expect(outcome).toEqual({ status: "failed", reason: "step_4_element_not_found" });
+    expect(outcome).toEqual({ status: "failed", reason: "step_4_element_not_found", failed_step_seq: 4 });
   });
 
   it("fails by name when the element vanished between locate and read", async () => {
     const session = fakeCdp({ evaluate: page({ text: null }) });
     const outcome = await replay(session, { steps: [readStep(2, "x")] });
-    expect(outcome).toEqual({ status: "failed", reason: "step_2_element_not_found" });
+    expect(outcome).toEqual({ status: "failed", reason: "step_2_element_not_found", failed_step_seq: 2 });
   });
 
   it("refuses an empty answer instead of reporting success with nothing", async () => {
@@ -279,13 +279,13 @@ describe("reading the result back (R-8 read_text)", () => {
     // non-empty-string check would fail the run far from the cause.
     const session = fakeCdp({ evaluate: page({ text: " \n\t " }) });
     const outcome = await replay(session, { steps: [readStep(5, "x")] });
-    expect(outcome).toEqual({ status: "failed", reason: "step_5_result_empty" });
+    expect(outcome).toEqual({ status: "failed", reason: "step_5_result_empty", failed_step_seq: 5 });
   });
 
   it("checks the session before reading, like every other step", async () => {
     const session = fakeCdp({ evaluate: page({ login: LOGIN_WANTED }) });
     const outcome = await replay(session, { steps: [readStep(0, "x")] });
-    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử" });
+    expect(outcome).toEqual({ status: "login_required", system: "Hoá đơn điện tử", at_seq: 0 });
     expect(
       session.sent.some((call) => String(call.params?.expression ?? "").includes("innerText")),
     ).toBe(false);

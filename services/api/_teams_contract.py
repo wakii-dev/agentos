@@ -387,6 +387,22 @@ def _contract_issues_for_session(
     return issues, definition
 
 
+def open_rule_questions(team_proposal: object) -> list[dict]:
+    """The composer's ``rule_questions`` cards still waiting on the person (R-9 / R-10,
+    review REV3-7): a rule held back as a question is a step that was NOT built — a missing
+    node — so activation waits until the person answers it (chat → re-propose drops it).
+
+    Not waiting: a note (``blocking: false`` — the step was built, the card only says how
+    it was read) and a map's list question (the card names ``map_step_id``: the activation
+    form carries that list, and ``_teach_activation_extras`` refuses a map without rows —
+    ``rows_required``). The Portal readiness (``teachDraftModel.openRuleQuestions``) reads
+    the same rule, so the button and this gate never disagree."""
+    cards = team_proposal.get("rule_questions") if isinstance(team_proposal, dict) else None
+    return [card for card in cards if isinstance(card, dict)
+            and card.get("blocking") is not False and not card.get("map_step_id")] \
+        if isinstance(cards, list) else []
+
+
 def _summarize_contract_issues(issues: list[dict], definition: dict | None = None) -> dict:
     """Shape the issue list for the FE readiness checklist (✅/⚠️/❌).
 

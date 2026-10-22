@@ -50,6 +50,7 @@ from .injection_defense import sanitize_input
 from .llm_service import LLMService, LLMUnavailableError
 from ._chat_worker_prompt import build_system_prompt
 from .platform_context import _SOURCE_ERRORS, CHAT_TOOLS
+from .teach_rule_tool import RULE_TOOLS
 from .redactor import TokenMap
 
 logger = logging.getLogger("agentos.runtime.ai.chat_worker")
@@ -183,11 +184,11 @@ def _mock_turn(tenant_id: str, *, turn_id: str) -> Iterator[dict[str, Any]]:
 def _agentic_turn(
     session_id: str, tenant_id: str, user_message: str,
     history: list[dict[str, Any]] | None, current_analysis: dict[str, Any] | None,
-    phase: str, locale: str, actor: str, turn_id: str,
+    phase: str, locale: str, actor: str, turn_id: str, actor_email: str = "",
 ) -> Iterator[dict[str, Any]]:
     policy = capture_spec_policy()
     red = TurnRedaction(policy, tenant_id)
-    state = TurnState(phase=phase or "", actor=actor)
+    state = TurnState(phase=phase or "", actor=actor, actor_email=actor_email)
 
     system_prompt = build_system_prompt(tenant_id, locale)
     base_history = _prepare_history(history, red)
@@ -212,7 +213,7 @@ def _agentic_turn(
     # teams-unified-flow (R-11): the persistent chat assistant always exposes
     # build_team (compose + orchestrate) so it can stand up the proposed team live
     # on the canvas after interviewing — no entry-mode gate.
-    tools = list(CHAT_TOOLS) + [REFINE_ANALYSIS_TOOL, BUILD_TEAM_TOOL]
+    tools = list(CHAT_TOOLS) + [REFINE_ANALYSIS_TOOL, BUILD_TEAM_TOOL, *RULE_TOOLS]
     reply_parts: list[str] = []
     clarifying_questions: list[str] = []
     suggested_replies: list[str] = []
@@ -387,6 +388,7 @@ def run_chat_turn(
     locale: str = "vi",
     *,
     actor: str = "",
+    actor_email: str = "",
     turn_id: str | None = None,
     mock: bool | None = None,
 ) -> Iterator[dict[str, Any]]:
@@ -395,7 +397,9 @@ def run_chat_turn(
     ``history`` is the chat-store projection (``{role, content, ts, phase,
     turn_id}`` rows); only the last-12 user/assistant rows reach the model.
     ``actor`` (route passes ``p.username``) stamps the audit trail of any
-    mutation; ``turn_id`` is generated when the route does not supply one.
+    mutation; ``actor_email`` (the person's address) joins the tenant recipient policy
+    of a refine, like the analyze door (review CMP-17); ``turn_id`` is generated when the
+    route does not supply one.
     teams-unified-flow (R-11): chat is a persistent assistant — the
     interview-then-build behaviour + the build_team tool are always available,
     not gated by an entry mode.
@@ -419,7 +423,7 @@ def run_chat_turn(
     try:
         yield from _agentic_turn(
             session_id, tenant_id, user_message, history, current_analysis,
-            phase, locale, actor, tid,
+            phase, locale, actor, tid, actor_email,
         )
     except LLMUnavailableError as exc:
         logger.warning("chat turn %s: LLM unavailable: %s", tid, exc)

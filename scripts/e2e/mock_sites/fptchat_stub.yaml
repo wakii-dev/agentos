@@ -1,0 +1,68 @@
+# fptchat-stub — stand-in for the FPT Chat bot API. LOCAL kind ONLY, in-cluster ONLY.
+#
+# ClusterIP, NO Ingress (same containment as infra/kind/mcp-mocks.yaml). The local overlay
+# (infra/helm/agentos-{api,worker}/values-local.yaml) points AGENTOS_FPTCHAT_BASE_URL here,
+# so a developer cluster never reaches the real company chat.
+#
+# The script is mounted from a ConfigMap built from scripts/e2e/mock_sites/fptchat_stub.py;
+# it runs on the already-loaded mcp-mock:dev image (python 3.12, stdlib only) — no new image.
+# Applied idempotently by scripts/e2e-local.sh before the lanes that send (teach_recorded*,
+# mcp_onboarding):
+#   kubectl --context kind-agentos -n agentos create configmap fptchat-stub-src \
+#     --from-file=fptchat_stub.py=scripts/e2e/mock_sites/fptchat_stub.py \
+#     --dry-run=client -o yaml | kubectl --context kind-agentos apply -f -
+#   kubectl --context kind-agentos apply -f scripts/e2e/mock_sites/fptchat_stub.yaml
+# ONE replica on purpose: the message list is per-process memory.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fptchat-stub
+  namespace: agentos
+  labels: { app: fptchat-stub, role: mock-only }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: fptchat-stub }
+  template:
+    metadata:
+      labels: { app: fptchat-stub, role: mock-only }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: stub
+          image: mcp-mock:dev
+          imagePullPolicy: Never # kind-loaded; never pulled
+          command: ["python", "/stub/fptchat_stub.py", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 1
+            periodSeconds: 5
+          resources:
+            requests: { cpu: "10m", memory: "32Mi" }
+            limits: { cpu: "200m", memory: "128Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: src, mountPath: /stub, readOnly: true }
+      volumes:
+        - name: src
+          configMap: { name: fptchat-stub-src }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fptchat-stub
+  namespace: agentos
+  labels: { app: fptchat-stub, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: fptchat-stub }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }

@@ -11,6 +11,7 @@ import { type ApprovalCard, type ChatCard, type ConfirmCard, type RunStatusCard,
 import { isWaitingForPerson, phaseLabel } from "../runStatus";
 import type { CoworkChat } from "./useCoworkChat";
 import { FormCardView } from "./FormCardView";
+import { RunResultView } from "./RunResultView";
 
 // Total over `RunStatusCard["phase"]` on purpose: a phase added to the contract
 // is a type error here, not a card rendered with an undefined class.
@@ -35,7 +36,7 @@ function PhaseIcon({ phase }: { phase: RunStatusCard["phase"] }) {
   return <Clock3 className={cls} aria-hidden="true" />;
 }
 
-export function RunStatusView({ card }: { card: RunStatusCard }) {
+export function RunStatusView({ card, onOpen }: { card: RunStatusCard; onOpen?: (runId: string) => void }) {
   const ticket = card.artifacts.map((a) => JSON.stringify(a)).join(" ").match(/SSC-[A-Za-z0-9-]+/)?.[0];
   return (
     <Card className="p-4">
@@ -45,6 +46,11 @@ export function RunStatusView({ card }: { card: RunStatusCard }) {
             <span className="inline-flex items-center gap-1"><PhaseIcon phase={card.phase} />{phaseLabel(card.phase)}</span>
           </Badge>
           <span className="text-xs text-muted">Ca làm {card.run_id}</span>
+          {onOpen && (
+            <Button variant="ghost" className="px-2 py-0.5 text-xs" data-testid="run-status-open" onClick={() => onOpen(card.run_id)}>
+              Xem trực tiếp
+            </Button>
+          )}
           {card.steps_total > 0 && (
             <span className="text-xs text-muted">· bước {Math.min(card.step_index + 1, card.steps_total)}/{card.steps_total}</span>
           )}
@@ -147,6 +153,8 @@ export function CardView({ card, chat, onReview }: {
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{card.text}
         </p>
       );
+    case "run_result":
+      return <RunResultView card={card} />;
     default:
       return null;
   }

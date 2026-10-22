@@ -41,6 +41,7 @@ pub mod bridge;
 pub mod browser_job;
 pub mod channel;
 pub mod chat;
+pub mod chrome;
 pub mod contracts;
 pub mod device;
 pub mod downloads;
@@ -53,16 +54,20 @@ pub mod ipc_auth;
 pub mod ipc_device;
 pub mod ipc_links;
 pub mod ipc_teach;
+pub mod ipc_teach_live;
 pub mod ipc_write_confirm;
+pub mod job_kinds;
 pub mod jobs;
 pub mod journal;
 pub mod keychain;
 pub mod native;
 pub mod policy;
+pub mod profiles;
 pub mod recording;
 pub mod runtime;
 pub mod supervisor;
 pub mod teach;
+pub mod test_replay;
 pub mod updater;
 pub mod write_confirm;
 pub mod write_confirm_run;
@@ -422,20 +427,11 @@ pub fn run() {
         .manage(state)
         .manage(UpdateState::new(env!("CARGO_PKG_VERSION")))
         .manage(ipc_links::PendingRecord::default())
+        .manage(ipc_links::PendingTeach::default())
         .setup(|app| {
             let handle = app.handle().clone();
-            // `rai-cowork://record?…` from Dạy việc (R-4): a link that arrives
-            // while running, and the one that launched the app (cold start).
-            {
-                use tauri_plugin_deep_link::DeepLinkExt as _;
-                let links = handle.clone();
-                app.deep_link().on_open_url(move |event| {
-                    ipc_links::handle_urls(&links, &event.urls());
-                });
-                if let Ok(Some(urls)) = app.deep_link().get_current() {
-                    ipc_links::handle_urls(&handle, &urls);
-                }
-            }
+            // `rai-cowork://record?…` (R-4) and `rai-cowork://teach?id=…` (R-1).
+            ipc_links::install(app);
             spawn_session_keeper(handle.clone());
             #[cfg(desktop)]
             updater::spawn_watcher(handle.clone());
@@ -456,25 +452,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            // Files dropped onto the window arrive HERE, in the host, so the
-            // paths never pass through the webview (files.rs).
-            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                let state = window.app_handle().state::<HostState>();
-                match state.files().offer(paths) {
-                    Ok(offered) => {
-                        let _ = window.emit_to(MAIN_WINDOW, ipc_teach::DROP_EVENT, offered);
-                    }
-                    Err(err) => {
-                        let _ = window.emit_to(
-                            MAIN_WINDOW,
-                            ipc_teach::DROP_EVENT,
-                            serde_json::json!({ "error": err.code() }),
-                        );
-                    }
-                }
-            }
-        })
+        .on_window_event(ipc_teach::on_window_event)
         .invoke_handler(tauri::generate_handler![
             ipc_device::device_status,
             ipc_device::device_link,
@@ -493,6 +471,16 @@ pub fn run() {
             ipc_teach::teach_undo,
             ipc_teach::teach_workers,
             ipc_teach::teach_activate,
+            ipc_teach_live::teach_sessions_mine,
+            ipc_teach_live::teach_session_get,
+            ipc_teach_live::teach_events_subscribe,
+            ipc_links::teach_open_take,
+            ipc_teach_live::teach_step_recordings,
+            ipc_teach_live::recording_steps_get,
+            ipc_teach_live::test_replay_start,
+            ipc_teach_live::test_replay_get,
+            ipc_teach_live::run_summary_get,
+            ipc_teach_live::profile_delete,
             ipc_auth::auth_providers,
             ipc_auth::auth_login,
             ipc_auth::auth_status,

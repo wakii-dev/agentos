@@ -48,9 +48,11 @@ import { useRecording } from "./useRecording";
  * `request` is a teach step's recording request (R-4), held by the app so it
  * survives this tab not being mounted when the link arrived.
  */
-export function MachinePanel({ request = null, onRequestDone = () => {} }: {
+export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenRun }: {
   request?: RecordRequest | null;
   onRequestDone?: () => void;
+  /** R-16: watch the waiting job's shift live. */
+  onOpenRun?: (runId: string) => void;
 } = {}) {
   const [status, setStatus] = useState<DeviceStatus | null>(null);
   const [waiting, setWaiting] = useState<WaitingJob[]>([]);
@@ -182,6 +184,12 @@ export function MachinePanel({ request = null, onRequestDone = () => {} }: {
                 className="flex items-center justify-between gap-3 rounded-xl border border-line bg-card-2 px-3 py-2"
               >
                 <span className="text-xs text-muted">{describeWaiting(job)}</span>
+                {job.run_id && onOpenRun && (
+                  <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`waiting-run-${job.job_id}`}
+                    onClick={() => onOpenRun(job.run_id as string)}>
+                    Xem lượt chạy
+                  </Button>
+                )}
                 <Button
                   className="px-3 py-1 text-xs"
                   data-testid={`waiting-retry-${job.job_id}`}

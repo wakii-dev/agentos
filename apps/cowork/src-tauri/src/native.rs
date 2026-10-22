@@ -45,11 +45,17 @@ pub const HOST_MESSAGE_TYPES: &[&str] = &[
     "replay.resume",
     "record.start",
     "record.stop",
+    "probe.start",
 ];
 
 /// Frames the extension sends back.
-pub const EXTENSION_MESSAGE_TYPES: &[&str] =
-    &["replay.event", "replay.done", "record.event", "record.done"];
+pub const EXTENSION_MESSAGE_TYPES: &[&str] = &[
+    "replay.event",
+    "replay.done",
+    "record.event",
+    "record.done",
+    "probe.done",
+];
 
 /// Chrome's cap on a message **to** the extension (1 MB). Also applied to
 /// inbound frames: a recording of real steps is tens of kilobytes, and the

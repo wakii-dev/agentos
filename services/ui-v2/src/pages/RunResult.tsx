@@ -7,6 +7,12 @@ import { runStatusLabel } from "@/lib/labels";
 import { TrustReconciliation } from "@/components/trust/TrustReconciliation";
 import { TrustQuestions } from "@/components/trust/TrustQuestions";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
+import { RunLiveView } from "@/components/runs/RunLiveView";
+import { RunSummaryCard } from "@/components/runs/RunSummaryCard";
+import { useRunLive } from "@/components/runs/useRunLive";
+
+/** Trạng thái đã kết thúc (`RunStatus`): `awaiting_*` là ĐANG ĐỖ chờ người, không phải xong. */
+const TERMINAL = new Set(["succeeded", "failed", "degraded", "cancelled"]);
 
 export function RunResultPage() {
   const { id = "" } = useParams();
@@ -17,9 +23,12 @@ export function RunResultPage() {
     // Poll khi đang chạy để cập nhật trạng thái.
     refetchInterval: (q) => {
       const st = (q.state.data?.status ?? "") as string;
-      return st === "running" || st === "queued" ? 4000 : false;
+      return ["running", "queued", "pending", "awaiting_login", "awaiting_approval"].includes(st) ? 4000 : false;
     },
   });
+  const terminal = TERMINAL.has((data?.status ?? "") as string);
+  // Stream sống (R-16) chỉ khi lượt chưa kết thúc; lượt đã xong đọc tóm tắt trực tiếp.
+  const { live, connection } = useRunLive(id, !!data && !terminal);
 
   if (isLoading) return <Spinner />;
   if (error || !data) return <ErrorNote message="Không tải được kết quả chạy." />;
@@ -40,6 +49,9 @@ export function RunResultPage() {
           Ca làm này bị lỗi{data.error ? `: ${data.error}` : "."} Chưa có kết quả tin cậy.
         </div>
       )}
+
+      <RunLiveView live={live} connection={connection} workflowId={data.workflow_id} />
+      <RunSummaryCard runId={id} ready={terminal || live.result !== null} />
 
       {/* Trust surface — chỉ hiện phần có dữ liệu (component tự ẩn nếu không áp dụng). */}
       <div className="mb-4 flex flex-col gap-4">

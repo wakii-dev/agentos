@@ -15,6 +15,22 @@ import pandas as pd
 from .base import OpContext, OperationError, register
 
 
+#: Named reason of a short fan-in (spec teach-recorded-workflow-e2e, TeachRecordedErrorCode).
+PARTS_MISSING = "parts_missing"
+
+
+class PartsMissing(OperationError):
+    """Fewer parts than ``expected_parts`` reached the merge (e.g. a map row produced no
+    file). Fail-closed: a partial concat would ship a silently incomplete table. The class
+    name crosses the Temporal boundary as the failure type; ``code`` names the reason."""
+
+    code = PARTS_MISSING
+
+    def __init__(self, expected: int, got: int) -> None:
+        self.expected, self.got = expected, got
+        super().__init__(f"{PARTS_MISSING}: expected {expected} parts, got {got}", kind="merge")
+
+
 #: ``mark_unmatched``: a column naming each joined row ``both`` / ``left_only`` / ``right_only``
 #: so a row WITHOUT a match (an unknown key) can be listed for a person instead of shipping
 #: with blank looked-up fields.
@@ -68,10 +84,18 @@ def _as_frames(data) -> list[pd.DataFrame]:
 
 @register("merge")
 async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
-    frames = _as_frames(data)
-
     expected = params.get("expected_parts")
     on_missing = params.get("on_missing_part", "fail")
+    if expected is not None and (isinstance(expected, bool) or not isinstance(expected, int)):
+        raise OperationError(f"expected_parts must be an integer, got {expected!r}", kind="merge")
+    # Count parts BEFORE the type check: a missing part arrives as ``None`` beside
+    # not-yet-coerced siblings, and "a part is missing" is the cause to name.
+    present = (sum(1 for d in data if d is not None) if isinstance(data, (list, tuple))
+               else len(_as_frames(data)))
+    if expected is not None and present < expected and on_missing == "fail":
+        raise PartsMissing(expected, present)
+    frames = _as_frames(data)
+
     if expected is not None and len(frames) != expected:
         msg = f"expected {expected} parts, got {len(frames)}"
         if on_missing == "fail":

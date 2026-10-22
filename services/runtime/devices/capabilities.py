@@ -72,6 +72,12 @@ _KIND_TO_CAPABILITY: dict[str, str] = {
     "file_read": CAPABILITY_FILE_READ,
     "file_write": CAPABILITY_FILE_WRITE,
     "desktop_action": CAPABILITY_DESKTOP_ACTION,
+    # Spec teach-recorded-workflow-e2e: the three run-less browser kinds open the
+    # person's browser exactly like a replay does (a test replay, a login check, the
+    # sign-in page), so they need the same grant — no new capability to approve.
+    "replay_test": CAPABILITY_REPLAY_WEB,
+    "session_probe": CAPABILITY_REPLAY_WEB,
+    "open_login": CAPABILITY_REPLAY_WEB,
 }
 
 

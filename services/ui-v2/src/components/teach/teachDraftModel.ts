@@ -13,7 +13,8 @@
  *
  * Nhãn hiển thị tiếng Việt, định danh tiếng Anh (rules §13.1).
  */
-import type { TeachDraft, TeachSkillCard, TeachTrialVerdict } from "@/lib/teachApi";
+import type { TeachDraft, TeachRuleQuestion, TeachSkillCard, TeachTrialVerdict } from "@/lib/teachApi";
+import { isDeviceOp } from "@/components/teach/teachDeviceModel";
 
 /** Một bước của quy trình, đã sẵn sàng để render. */
 export interface TeachStepView {
@@ -32,6 +33,11 @@ export interface TeachStepView {
    * bản nháp đổi trên server rồi `HYDRATE` nạp lại. `null` = bước không gọi hệ thống.
    */
   system: TeachStepSystem | null;
+  /**
+   * Bước lặp (node `type: "map"`): các bước chạy BÊN TRONG nó, một lần cho mỗi dòng của danh
+   * sách tham số. Thân bước KHÔNG là bước cấp trên riêng (S2-H: đếm bước = bước cấp trên).
+   */
+  body?: TeachStepView[];
 }
 
 /** Công cụ hệ thống của một bước, đã sẵn sàng để hiển thị. */
@@ -57,6 +63,7 @@ const KIND_LABELS: Record<string, string> = {
   notify: "Thông báo",
   db_insert: "Ghi vào hệ thống",
   action: "Ghi vào hệ thống",
+  map: "Chạy lặp",
 };
 
 export function stepKindLabel(skillType: string | undefined): string {
@@ -92,31 +99,90 @@ function stepFromCard(card: TeachSkillCard): TeachStepView {
   };
 }
 
-/** Các bước của bản nháp, theo đúng thứ tự server trả về. */
+type GraphNode = NonNullable<NonNullable<TeachDraft["current_graph"]>["nodes"]>[number];
+
+function mapStepView(node: GraphNode, body: TeachStepView[]): TeachStepView {
+  return {
+    id: node.id,
+    name: (node.data?.label ?? "").trim() || "Lặp theo danh sách",
+    mission: "Chạy bước bên trong một lần cho mỗi dòng của danh sách tham số.",
+    kindLabel: stepKindLabel("map"),
+    sources: [],
+    system: null,
+    body,
+  };
+}
+
+/**
+ * Lồng thân bước lặp vào node map: ở chỗ thân bước đứng, hiện node map chứa nó (S2-H — thân
+ * bước vẫn có trong `nodes`/thẻ nhưng chạy BÊN TRONG map). `idsOf` = các mã có thể trỏ tới thẻ.
+ */
+function nestMapBodies(
+  steps: { view: TeachStepView; ids: string[] }[], draft: TeachDraft,
+): TeachStepView[] {
+  const maps = (draft.current_graph?.nodes ?? []).filter((node) => node.type === "map" && node.data?.body);
+  const out: TeachStepView[] = [];
+  const hasBody = (map: GraphNode) => steps.some((step) => step.ids.includes(String(map.data?.body)));
+  for (const step of steps) {
+    const self = maps.find((map) => map.id === step.view.id);
+    if (self) { // node map tự nó: hiện ở chỗ thân bước; thân không tìm thấy ⇒ vẫn hiện map (không giấu)
+      if (!hasBody(self)) out.push(mapStepView(self, []));
+      continue;
+    }
+    const map = maps.find((node) => step.ids.includes(String(node.data?.body)));
+    out.push(map ? mapStepView(map, [step.view]) : step.view);
+  }
+  return out;
+}
+
+/** Các bước cấp trên của bản nháp, theo đúng thứ tự server trả về (thân bước lặp nằm trong map). */
 export function draftSteps(draft: TeachDraft | null): TeachStepView[] {
   if (!draft) return [];
   const cards = draft.team_proposal?.skills;
-  if (Array.isArray(cards) && cards.length > 0) return cards.map(stepFromCard);
+  if (Array.isArray(cards) && cards.length > 0) {
+    return nestMapBodies(cards.map((card) => ({
+      view: stepFromCard(card),
+      ids: [card.id, card.skill_spec?.skill_id ?? "", card.config_draft?.step_key ?? ""].filter(Boolean),
+    })), draft);
+  }
   // Bản nháp cũ: chỉ có sơ đồ, chưa có thẻ kỹ năng → vẫn hiện số bước, không bịa tên.
   const nodes = draft.current_graph?.nodes;
   if (!Array.isArray(nodes)) return [];
-  return nodes.map((node) => ({
-    id: node.id,
-    name: "",
-    mission: "",
-    kindLabel: stepKindLabel(node.type),
-    sources: [],
-    system: null,
-  }));
+  return nestMapBodies(nodes.map((node) => ({
+    view: { id: node.id, name: "", mission: "", kindLabel: stepKindLabel(node.type), sources: [], system: null },
+    ids: [node.id],
+  })), draft);
 }
 
 /** Những gì hệ thống đã hiểu — để người dùng sửa bằng lời nếu sai. */
 export interface TeachUnderstandingView {
   summary: string;
   dataSources: { name: string; description: string }[];
+  /** Câu người dạy cần trả lời: của bước phân tích + câu bộ dựng đội hỏi lại (R-9). */
   openQuestions: string[];
+  /** Ghi chú không chặn của bộ dựng đội (`rule_questions` với `blocking: false`). */
+  notes: string[];
   rules: string[];
   approvals: string[];
+}
+
+/** `team_proposal.rule_questions` → câu hỏi (chặn) / ghi chú (`blocking: false`), không trùng. */
+function proposalQuestions(draft: TeachDraft | null, blocking: boolean): string[] {
+  return (draft?.team_proposal?.rule_questions ?? [])
+    .filter((item) => (item?.blocking === false) !== blocking)
+    .map((item) => (item?.question ?? "").trim())
+    .filter((text) => text !== "");
+}
+
+/**
+ * Câu hỏi quy tắc còn CHỜ người dạy (R-10, review REV3-7): quy tắc bị giữ lại để hỏi là một
+ * bước CHƯA dựng, nên chưa được kích hoạt. Không tính: ghi chú (`blocking: false` — bước đã
+ * dựng) và câu hỏi danh sách của bước lặp (`map_step_id` — danh sách nhập ở form kích hoạt).
+ * Cùng luật với cổng server `_teams_contract.open_rule_questions`.
+ */
+export function openRuleQuestions(draft: TeachDraft | null): TeachRuleQuestion[] {
+  return (draft?.team_proposal?.rule_questions ?? [])
+    .filter((item) => item && item.blocking !== false && !item.map_step_id);
 }
 
 export function draftUnderstanding(draft: TeachDraft | null): TeachUnderstandingView {
@@ -129,7 +195,11 @@ export function draftUnderstanding(draft: TeachDraft | null): TeachUnderstanding
         description: (source?.description ?? "").trim(),
       }))
       .filter((source) => source.name !== "" || source.description !== ""),
-    openQuestions: (analysis?.clarification_needed ?? []).filter(Boolean),
+    openQuestions: [...new Set([
+      ...(analysis?.clarification_needed ?? []).filter(Boolean),
+      ...proposalQuestions(draft, true),
+    ])],
+    notes: [...new Set(proposalQuestions(draft, false))],
     rules: (analysis?.business_rules ?? [])
       .map((rule) => [rule?.condition, rule?.action].filter(Boolean).join(" → "))
       .filter((text) => text !== ""),
@@ -229,6 +299,27 @@ export function trialView(verdict: TeachTrialVerdict | null): TeachTrialView | n
   };
 }
 
+/**
+ * Cổng node máy (R-10): mỗi bước làm trên máy phải có bằng chứng = lần "Chạy thử bước
+ * này" ĐẠT còn hiệu lực, do SERVER gắn vào dòng chạy thử của bước (`device_evidence`,
+ * `trial_device_evidence.py`). Không có dòng / không có bằng chứng ⇒ coi là CHƯA chạy thử
+ * (fail-closed — không suy "chắc đã thử"). Trả lý do cho bước đầu tiên chưa đạt, `""` = đủ.
+ */
+export function deviceEvidenceProblem(draft: TeachDraft, trial: TeachTrialVerdict): string {
+  const rows = trial.results ?? [];
+  for (const card of draft.team_proposal?.skills ?? []) {
+    if (!(card.skill_spec?.operations ?? []).some(isDeviceOp)) continue;
+    const ids = [card.id, card.skill_spec?.skill_id].filter(Boolean);
+    const status = rows.find((row) => ids.includes(row.skill_id))?.device_evidence?.status;
+    if (status === "pass") continue;
+    const name = (card.name ?? "").trim() || "làm trên máy";
+    return status === "stale"
+      ? `Bước “${name}” đã đổi sau lần chạy thử — bấm “Chạy thử bước này” rồi chạy thử lại quy trình.`
+      : `Bước “${name}” chưa chạy thử — bấm “Chạy thử bước này” trên máy, rồi chạy thử lại quy trình.`;
+  }
+  return "";
+}
+
 export interface TeachReadiness {
   ready: boolean;
   /** Lý do chưa kích hoạt được — hiện ngay cạnh nút, không để người dùng đoán. */
@@ -264,6 +355,8 @@ export function activationReadiness(input: {
   if (draftSteps(draft).length === 0) {
     return { ready: false, reason: "Chưa có bước nào — hãy mô tả thêm để hệ thống dựng các bước." };
   }
+  const held = openRuleQuestions(draft).length;
+  if (held > 0) return { ready: false, reason: `Còn ${held} câu hỏi về quy tắc chưa trả lời.` };
   if (!trial) return { ready: false, reason: "Hãy chạy thử một lần trước khi kích hoạt." };
   if (trialStale) return { ready: false, reason: "Bản nháp vừa thay đổi — hãy chạy thử lại." };
   const status = trialStatus(trial);
@@ -274,6 +367,8 @@ export function activationReadiness(input: {
         ?? "Chưa đọc được kết quả lần chạy thử gần nhất — hãy chạy thử lại.",
     };
   }
+  const deviceProblem = deviceEvidenceProblem(draft, trial);
+  if (deviceProblem) return { ready: false, reason: deviceProblem };
   if (draft.publish_gate_enabled && !trial.real_pass) {
     return { ready: false, reason: "Cần một lần chạy thử THẬT đạt yêu cầu trước khi kích hoạt." };
   }

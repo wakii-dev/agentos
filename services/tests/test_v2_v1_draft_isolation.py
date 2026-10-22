@@ -27,7 +27,8 @@ def test_v2_draft_keeps_schedule_fields_only_in_v2_setup(monkeypatch):
 
     saved = {"v2_setup": {"step": 4}}
     updates = {}
-    store = SimpleNamespace(update=lambda _sid, **kw: (updates.update(kw), saved.update(kw)))
+    # store.update returns the new draft_version (D-13); the engine PATCH saw version 6.
+    store = SimpleNamespace(update=lambda _sid, **kw: (updates.update(kw), saved.update(kw), 7)[2])
     monkeypatch.setattr(_teams_helpers, "_get_tenant_id", lambda _p: "tenant")
     monkeypatch.setattr(_teams_helpers, "_get_store", lambda: store)
     monkeypatch.setattr(_teams_helpers, "_require_session", lambda *_args, **_kw: saved)
@@ -35,16 +36,18 @@ def test_v2_draft_keeps_schedule_fields_only_in_v2_setup(monkeypatch):
 
     async def fake_patch(_sid, body, _p):
         seen["form_draft"] = body.form_draft
-        return {"ok": True, "data": {"session_id": "s1"}}
+        return {"ok": True, "data": {"session_id": "s1", "draft_version": 6}}
 
     monkeypatch.setattr(drafts, "patch_draft_meta", fake_patch)
     body = drafts.DraftMetaBody(form_draft={
         "schedule": "mỗi tháng lúc 07:00", "scheduleFreq": "monthly", "scheduleTime": "07:00",
     })
-    asyncio.run(v2.v2_patch_draft("s1", body, SimpleNamespace(username="user")))
+    out = asyncio.run(v2.v2_patch_draft("s1", body, SimpleNamespace(username="user")))
 
     assert seen["form_draft"] == {"schedule": "mỗi tháng lúc 07:00"}
     assert updates["v2_setup"] == {"step": 4, "scheduleFreq": "monthly", "scheduleTime": "07:00"}
+    # S1-I (S1-F request 6): the second write's version, never one behind (409 next PATCH).
+    assert out["data"]["draft_version"] == 7
 
 
 def test_v2_draft_projects_schedule_fields_without_changing_v1_response(monkeypatch):

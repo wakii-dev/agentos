@@ -294,7 +294,8 @@ class TestAnalyzerSchemaRole:
         analysis = {
             "domain_detected": "finance", "confidence": 0.9, "data_sources": [ds],
             "business_rules": [], "decision_points": [], "human_gates": [],
-            "summary": "s", "detailed_operations": [{"kind": "transform", "description": "d"}],
+            "summary": "s", "detailed_operations": [{"kind": "transform", "description": "d",
+                                                  "quote": "đối soát"}],
         }
         ok, _ = validate_output(analysis, ANALYSIS_TOOL_SCHEMA["input_schema"])
         return ok

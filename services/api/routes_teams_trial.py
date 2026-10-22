@@ -294,6 +294,7 @@ async def trial_run(session_id: str, body: TrialBody, p: Principal = Depends(cur
             "store": _app_store,
             "real_inputs_by_skill": real_inputs,
             "fetch_data_by_skill": fetch_data_by_skill,
+            "teach_session_id": session_id,  # R-10: machine steps read their test-replay evidence
         }
 
     def _progress(skill_id: str, result: dict) -> None:

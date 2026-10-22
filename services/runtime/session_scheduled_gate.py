@@ -16,12 +16,23 @@ record carries the same typed rows the HTTP lanes put in their problem body.
 
 Bounded module (not inlined in ``workflow.py``) so the already-oversized workflow owner
 does not grow, and so the scheduled lane cannot drift from the shared gate.
+
+Device branch (spec teach-recorded-workflow-e2e R-13 / R-20c / D-11). A machine step's
+login lives in the person's own browser, not in the vault, so this gate cannot SEE it;
+instead it CHECKS it on the machine: :func:`probe_upcoming_firings` (called by the
+device housekeeping loop) queues a ``session_probe`` per (machine, origin, profile) once
+a firing is within the lead time (tenant data, default 30 min), and the firing itself
+re-asserts the same probes (:func:`assert_device_sessions_checked`, idempotent through
+the per-firing unique index). A dead login notifies once and opens the sign-in page;
+the device branch never refuses a firing — the run parks ``awaiting_login`` on the
+machine step instead (BYOT O-5), bounded by the login wait.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .redis_keys import SCHEDULED_ALERT_SUPPRESSION_TTL_S, scheduled_alert_suppression_key
@@ -132,6 +143,150 @@ def _alert_label(definition: Any, workflow_def_id: str) -> str:
     return workflow_def_id
 
 
+_DEVICE_PHASE = "scheduled_device_probe"
+
+
+def _schedule_rows(store: Any, *, workflow_id: str | None = None,
+                   tenant_ids: list[str] | None = None) -> list[dict]:
+    # The runner whose machine is checked (AD-S1D-2): ONE definition shared with the
+    # manual check (``session_probe.RUNNER_SQL``, review DEV-13); the tenant: the
+    # schedule's, else the workflow's. The schedule writers (teach activation, schedule
+    # editor) record neither (T-11 lane), so a taught schedule was never checked.
+    from .devices.session_probe import RUNNER_SQL
+
+    tenant_sql = "COALESCE(NULLIF(s.tenant_id, ''), w.tenant_id)"
+    sql = (f"SELECT s.id, {tenant_sql} AS tenant_id, "
+           "s.workflow_id, COALESCE(NULLIF(s.cron, ''), s.cron_expression) AS cron, "
+           f"s.timezone, {RUNNER_SQL} AS created_by FROM workflow_schedules s "
+           "LEFT JOIN workflows w ON w.id = s.workflow_id "
+           "WHERE s.enabled AND s.status = 'active'")
+    params: tuple = ()
+    if workflow_id:
+        sql += " AND s.workflow_id = ?"
+        params = (*params, workflow_id)
+    if tenant_ids is not None:
+        sql += f" AND {tenant_sql} = ANY(?)"
+        params = (*params, list(tenant_ids))
+    with store._conn() as connection:  # noqa: SLF001
+        return [dict(r) for r in store._fetchall(  # noqa: SLF001
+            connection, sql + " ORDER BY s.id", params)]
+
+
+def _firing(row: dict, now: datetime, *, upcoming: bool) -> datetime | None:
+    """The schedule's next firing (``upcoming``) or the one just due, tz-aware."""
+    from zoneinfo import ZoneInfo
+
+    from croniter import croniter
+
+    cron = str(row.get("cron") or "").strip()
+    if not cron or not croniter.is_valid(cron):
+        return None
+    local = now.astimezone(ZoneInfo(str(row.get("timezone") or "Asia/Ho_Chi_Minh")))
+    if upcoming:
+        return croniter(cron, local).get_next(datetime)
+    return croniter(cron, local + timedelta(seconds=60)).get_prev(datetime)
+
+
+def _probe_firing(store: Any, row: dict, firing_at: datetime) -> list[str]:
+    """Queue the probes of one firing; returns the offline probe ids to notify."""
+    from .devices import session_probe
+
+    lead_s = session_probe.lead_minutes(store, row["tenant_id"]) * 60
+    try:
+        with store._conn() as connection:  # noqa: SLF001
+            items = session_probe.create_probes(
+                store, connection, tenant_id=row["tenant_id"], owner_sub=row["created_by"],
+                workflow_id=row["workflow_id"], firing_at=firing_at, queue_offline=True,
+                job_timeout_s=max(300, lead_s))
+    except session_probe.ProbeError as exc:
+        logger.warning("device probe skipped for %s: %s", row["workflow_id"], exc)
+        record_error(_DEVICE_PHASE, "no_machine")
+        return []
+    return [i["probe_id"] for i in items if i["result"] == "offline" and not i["notified_at"]]
+
+
+def _firing_checked(store: Any, row: dict, firing_at: datetime) -> bool:
+    """A probe row of this (workflow, firing) exists: an earlier pass checked it, so a
+    re-sent tick does not re-read the definition, recordings and param sets (DEV-16)."""
+    with store._conn() as connection:  # noqa: SLF001
+        return store._fetchone(  # noqa: SLF001
+            connection, "SELECT 1 FROM device_session_probes WHERE tenant_id = ? "
+            "AND workflow_id = ? AND firing_at = ? LIMIT 1",
+            (row["tenant_id"], row["workflow_id"], firing_at)) is not None
+
+
+def _sweep_row(store: Any, row: dict, now: datetime) -> bool:
+    """Probe one schedule's upcoming firing if it is inside the lead time. True when
+    this pass queued (or re-read) its probes."""
+    from .devices import session_probe
+
+    if not row.get("created_by"):
+        return False
+    firing_at = _firing(row, now, upcoming=True)
+    lead = timedelta(minutes=session_probe.lead_minutes(store, row["tenant_id"]))
+    if firing_at is None or firing_at - now > lead or _firing_checked(store, row, firing_at):
+        return False
+    _probe_firing(store, row, firing_at)
+    return True
+
+
+def probe_upcoming_firings(store: Any, *, now: datetime | None = None,
+                           tenant_ids: list[str] | None = None) -> int:
+    """Check machine logins of every firing now within its tenant's lead time, then
+    send every probe notice still owed (``login_notice.owed_probe_notices`` — offline
+    machines found now, checks that expired unanswered). SYNC (call it from a worker
+    thread); returns how many firings this pass checked.
+
+    One schedule is one unit of work: a schedule that cannot be read (bad zone, bad
+    param-set row, a DB fault on its rows) is logged + counted and the sweep goes on —
+    one poison row must not stop every other tenant's early warning (review DEV-6)."""
+    from .devices import login_notice
+
+    now = now or datetime.now(timezone.utc)
+    touched = 0
+    for row in _schedule_rows(store, tenant_ids=tenant_ids):
+        try:
+            touched += int(_sweep_row(store, row, now))
+        except Exception as exc:  # noqa: BLE001 — isolate the row, never the sweep
+            logger.warning("device probe sweep: schedule %s skipped: %s", row.get("id"), exc)
+            record_error(_DEVICE_PHASE, type(exc).__name__)
+    for probe_id in login_notice.owed_probe_notices(store, tenant_ids=tenant_ids):
+        try:
+            asyncio.run(login_notice.notify_probe(store, probe_id))
+        except Exception as exc:  # noqa: BLE001 — one notice must not stop the others
+            logger.warning("device probe notice %s failed: %s", probe_id, exc)
+            record_error(_DEVICE_PHASE, "notice_failed")
+    return touched
+
+
+def _fired_schedule(rows: list[dict], now: datetime) -> tuple[dict, datetime] | None:
+    """The schedule that fired now — of every active schedule of the workflow, the one
+    whose just-due firing is the latest (DEV-13: ``LIMIT 1 ORDER BY id`` could pick a
+    schedule that did not fire, and the wrong ``firing_at`` broke the de-dup)."""
+    due = [(row, f) for row in rows if row.get("created_by")
+           for f in [_firing(row, now, upcoming=False)] if f is not None]
+    return max(due, key=lambda pair: pair[1]) if due else None
+
+
+async def assert_device_sessions_checked(store: Any, *, workflow_def_id: str) -> None:
+    """At the firing: make sure this firing's machine logins were checked (the lead-time
+    pass may not have run). Never refuses the firing — see the module docstring."""
+    from .devices import login_notice
+
+    try:
+        rows = await asyncio.to_thread(_schedule_rows, store, workflow_id=workflow_def_id)
+        fired = _fired_schedule(rows, datetime.now(timezone.utc))
+        if fired is None:
+            return
+        offline = await asyncio.to_thread(_probe_firing, store, *fired)
+        for probe_id in offline:
+            await login_notice.notify_probe(store, probe_id)
+    except Exception as exc:  # noqa: BLE001 — an early warning must never block the firing
+        logger.warning("device session check at firing failed (wf=%s): %s",
+                       workflow_def_id, exc)
+        record_error(_DEVICE_PHASE, type(exc).__name__)
+
+
 async def assert_scheduled_sessions_live(
     store: Any,
     definition: Any,
@@ -153,6 +308,7 @@ async def assert_scheduled_sessions_live(
 
     from .session_run_gate import GateLane, evaluate_session_gate, required_session_keys
 
+    await assert_device_sessions_checked(store, workflow_def_id=workflow_def_id)
     keys = required_session_keys(store, run_inputs, definition, tenant_id=tenant_id)
     keys |= {k for k in (extra_keys or ()) if k}
     if not keys:
@@ -218,4 +374,5 @@ async def assert_scheduled_sessions_live(
     )
 
 
-__all__ = ["assert_scheduled_sessions_live"]
+__all__ = ["assert_device_sessions_checked", "assert_scheduled_sessions_live",
+           "probe_upcoming_firings"]

@@ -19,15 +19,15 @@ passes ``chat_card_schema.validate_card``, so an impossible card cannot ship.
 """
 from __future__ import annotations
 
-import re
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Iterable, Mapping, Sequence
 
 from .chat_card_schema import (
     CARD_APPROVAL, CARD_CITATION, CARD_CLARIFY, CARD_CONFIRM, CARD_FORM,
-    CARD_HELD, CARD_NEXT_STEPS, CARD_RUN_STATUS, CARD_THINKING, FIELD_TYPES,
+    CARD_HELD, CARD_NEXT_STEPS, CARD_RUN_STATUS, CARD_THINKING,
     MANAGER_SOURCES, RUN_PHASES, validate_card,
 )
+from .chat_card_values import _coerce, _default_of, _field_type, derive_date  # noqa: F401
 
 #: Hard caps so one odd definition cannot produce an unrenderable card.
 MAX_NEXT_STEPS = 4
@@ -35,20 +35,6 @@ MAX_FIELDS = 24
 MAX_ROWS = 12
 #: Snippet ceiling for a value echoed into a confirm row.
 ROW_VALUE_CHARS = 120
-
-#: Vietnamese weekday words → ISO weekday (Mon=1 … Sun=7). "thứ hai" is Monday,
-#: so "thứ 3" (Tuesday) is ISO 2 — that off-by-one is why this is a table.
-_WEEKDAYS: dict[str, int] = {
-    "2": 1, "hai": 1, "3": 2, "ba": 2, "4": 3, "tư": 3, "tu": 3, "bốn": 3,
-    "5": 4, "năm": 4, "nam": 4, "6": 5, "sáu": 5, "sau": 5, "7": 6, "bảy": 6,
-    "bay": 6,
-}
-_SUNDAY_WORDS = ("chủ nhật", "chu nhat", "cn")
-_NEXT_WEEK_WORDS = ("tuần sau", "tuan sau", "tuần tới", "tuan toi", "tuần kế")
-_WEEKDAY_RE = re.compile(r"th[ứu]\s*([2-7]|hai|ba|t[ưu]|b[ốo]n|n[ăa]m|s[áa]u|b[ảa]y)",
-                         re.IGNORECASE)
-_ISO_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
-_DMY_RE = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?\b")
 
 #: Vietnamese copy per run phase — one place; every RUN_PHASES value must appear.
 _PHASE_TEXT: dict[str, str] = {
@@ -217,91 +203,6 @@ def next_steps_from_candidates(
 
 # ── typed form (plan §2.4) ───────────────────────────────────────────────────
 
-def derive_date(text: str, *, today: date) -> date | None:
-    """Resolve a Vietnamese date expression to a calendar date, or ``None``.
-
-    Deterministic and tiny on purpose — the "computed by CODE" half of plan
-    §2.4. Understood: an ISO date, ``d/m`` (optional year), "hôm nay" /
-    "ngày mai" / "ngày mốt", "thứ N" (the next such weekday AFTER today) and
-    "thứ N tuần sau|tuần tới" (that weekday in the FOLLOWING ISO week). Anything
-    else returns ``None``: the field stays empty and the form asks, which is the
-    degrade-to-resolvable direction (rules.md §0 invariant 4).
-
-    ``today`` is passed in (the caller resolves the tenant timezone through
-    ``services.api.config.tenant_timezone``) so one expression cannot mean two
-    different days on two machines.
-    """
-    raw = str(text or "")
-    lowered = raw.lower()
-    iso = _ISO_RE.search(raw)
-    if iso:
-        try:
-            return date(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
-        except ValueError:
-            return None
-    dmy = _DMY_RE.search(raw)
-    if dmy:
-        day, month = int(dmy.group(1)), int(dmy.group(2))
-        year_raw = dmy.group(3)
-        year = today.year if year_raw is None else int(year_raw)
-        if year < 100:
-            year += 2000
-        try:
-            return date(year, month, day)
-        except ValueError:
-            return None
-    if "hôm nay" in lowered or "hom nay" in lowered:
-        return today
-    if "ngày mai" in lowered or "ngay mai" in lowered or lowered.strip() == "mai":
-        return today + timedelta(days=1)
-    if "mốt" in lowered or "mot" in lowered.split():
-        return today + timedelta(days=2)
-    next_week = any(word in lowered for word in _NEXT_WEEK_WORDS)
-    target = None
-    if any(word in lowered for word in _SUNDAY_WORDS):
-        target = 7
-    else:
-        match = _WEEKDAY_RE.search(lowered)
-        if match:
-            target = _WEEKDAYS.get(match.group(1).lower())
-    if target is None:
-        return today + timedelta(days=7) if next_week else None
-    if next_week:
-        monday_next = today - timedelta(days=today.isoweekday() - 1) + timedelta(days=7)
-        return monday_next + timedelta(days=target - 1)
-    ahead = (target - today.isoweekday()) % 7
-    return today + timedelta(days=ahead or 7)
-
-
-def _field_type(raw: Any) -> str:
-    """Definition type → a renderable field type (degrade to text, never fail).
-
-    A pack naming a type the client cannot draw must not break the whole turn:
-    rendering it as text still lets the person supply the value (resolvable);
-    refusing the turn is not.
-    """
-    name = str(raw or "text").strip().lower()
-    aliases = {"string": "text", "str": "text", "number": "integer",
-               "int": "integer", "bool": "boolean", "select": "enum"}
-    name = aliases.get(name, name)
-    return name if name in FIELD_TYPES else "text"
-
-
-def _coerce(value: Any, field_type: str) -> Any:
-    if value is None:
-        return "" if field_type != "integer" else None
-    if field_type == "integer":
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return None
-    if field_type == "boolean":
-        return bool(value)
-    if field_type == "date" and isinstance(value, date):
-        return value.isoformat()
-    return str(value)
-
-
 def _build_field(
     spec: Mapping[str, Any], *, params: Mapping[str, Any], text: str,
     today: date,
@@ -322,9 +223,9 @@ def _build_field(
             note = ("Suy ra từ câu của anh chị, tính theo múi giờ của đơn vị — "
                     "anh chị sửa được.")
         else:
-            value = spec.get("default") or ""
+            value = _default_of(spec, today=today) or ""
     else:
-        value = spec.get("default")
+        value = _default_of(spec, today=today)
     field: dict[str, Any] = {
         "name": name, "type": field_type,
         "label": str(spec.get("label") or spec.get("title") or name),
@@ -336,7 +237,8 @@ def _build_field(
     for key in ("min", "max", "max_length"):
         if spec.get(key) is not None:
             try:
-                field[key] = int(spec[key])
+                as_float = field_type == "number" and key != "max_length"
+                field[key] = float(spec[key]) if as_float else int(spec[key])
             except (TypeError, ValueError):
                 pass
     values = spec.get("values") or spec.get("enum")

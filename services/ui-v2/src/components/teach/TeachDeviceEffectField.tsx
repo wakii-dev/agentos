@@ -3,9 +3,13 @@
  * hỏi; Ghi dừng hỏi xác nhận trước khi gửi trên máy. Bản ghi chưa phân loại (`null`)
  * hiện là Ghi — an toàn (fail-closed), người dạy đổi sang Chỉ đọc nếu đúng.
  *
+ * Bản ghi chưa phân loại mà composer có đề xuất (`proposed_effect`, S2-H) ⇒ hiện gợi ý +
+ * nút "Dùng gợi ý": vẫn là cú bấm của người dạy mới lưu (TD-0931) — KHÔNG tự chọn sẵn ô
+ * radio (ô đã chọn thì bấm lại không phát `onChange`, tức không bao giờ lưu được).
+ *
  * Trình bày thuần — giá trị và hành động đến qua props (`useTeachDeviceSteps`).
  */
-import { ErrorNote, Spinner } from "@/components/ui";
+import { Button, ErrorNote, Spinner } from "@/components/ui";
 import { effectiveEffect } from "@/components/teach/teachDeviceModel";
 import type { RecordingEffect, TeachStepRecording } from "@/lib/deviceStepApi";
 
@@ -15,10 +19,12 @@ const OPTIONS: ReadonlyArray<{ value: RecordingEffect; label: string }> = [
 ];
 
 export function TeachDeviceEffectField({
-  idBase, recording, saving, error, onChange,
+  idBase, recording, proposed = null, saving, error, onChange,
 }: {
   idBase: string;
   recording: TeachStepRecording;
+  /** Đề xuất của composer cho bản ghi chưa phân loại (null = không có). */
+  proposed?: RecordingEffect | null;
   saving: boolean;
   error: string | null;
   onChange: (effect: RecordingEffect) => void;
@@ -47,6 +53,12 @@ export function TeachDeviceEffectField({
         );
       })}
       {unclassified && <p className="text-xs text-muted">Chưa phân loại — coi là Ghi (an toàn).</p>}
+      {unclassified && proposed && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink" data-testid="device-effect-proposal">
+          <span>Hệ thống gợi ý: {proposed === "read" ? "Chỉ đọc" : "Ghi"}.</span>
+          <Button variant="ghost" onClick={() => onChange(proposed)}>Dùng gợi ý</Button>
+        </div>
+      )}
       {saving && <Spinner label="Đang lưu loại thao tác…" />}
       {error && <ErrorNote message={error} />}
     </fieldset>

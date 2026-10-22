@@ -29,6 +29,9 @@ OUTPUT_GUARD_MODULES = {
     "kb_chat": "services.runtime.ai.kb_answer_progressive",
     "teams_chat": "services.runtime.ai.chat_worker_guard",
     "cowork": "services.runtime.ai.surface_cowork",
+    # teach-recorded-workflow-e2e R-14: the run_result narrative guards both directions
+    # in its own module (fail-closed).
+    "run_summary": "services.runtime.ai.run_summary_narrative",
 }
 
 

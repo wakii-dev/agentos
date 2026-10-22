@@ -108,8 +108,10 @@ def schedule_run_actor(store: Any, workflow_def_id: str) -> str | None:
 
     O-5 ("lịch chạy dùng quyền người đặt lịch"): a scheduled run has no human at
     fire time, so its BYOT identity is whoever armed the schedule —
-    ``workflow_schedules.created_by``, falling back to ``workflows.created_by`` for
-    a legacy schedule row that never recorded one.
+    ``workflow_schedules.created_by``, falling back to the workflow owner
+    (``owner_sub``, else ``created_by``) for a legacy schedule row that never recorded
+    one. ONE runner rule with the pre-firing probe (``session_probe.RUNNER_SQL``, review
+    PE R-2): the machine probed before a firing is the machine of the person it acts for.
 
     Best-effort by design: a lookup failure returns ``None``, which makes the fetch
     step fail loud with :data:`AWAITING_LOGIN_CODE` rather than aborting the run row
@@ -117,23 +119,15 @@ def schedule_run_actor(store: Any, workflow_def_id: str) -> str | None:
     resolve). It can NOT degrade into "use any bound session" — the vault refuses a
     read with no ``on_behalf_of``.
     """
+    from .devices.session_probe import workflow_runner
+
     try:
         with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
-            row = store._fetchone(  # noqa: SLF001
-                conn,
-                "SELECT created_by FROM workflow_schedules WHERE workflow_id=? "
-                "AND COALESCE(created_by,'') <> '' ORDER BY created_at DESC LIMIT 1",
-                (workflow_def_id,),
-            )
-            if row is None:
-                row = store._fetchone(  # noqa: SLF001
-                    conn, "SELECT created_by FROM workflows WHERE id=?",
-                    (workflow_def_id,),
-                )
+            runner = workflow_runner(store, conn, tenant_id=None, workflow_id=workflow_def_id)
     except Exception as exc:  # noqa: BLE001 - see docstring: fail-loud happens downstream
         logger.warning("schedule actor lookup failed (wf=%s): %s", workflow_def_id, exc)
         return None
-    return _person(dict(row).get("created_by")) if row else None
+    return _person(runner)
 
 
 def stamp_schedule_actor(store: Any, workflow_def_id: str, run_inputs: dict) -> dict:

@@ -423,6 +423,10 @@ def all_activities(name_filter=None, *, store=None) -> list:
                 ctx_dict = {
                     "workspace": workspace,
                     "run_id": run_id,
+                    # The NODE this call runs (the threaded ``_task_id``, else the activity
+                    # name) — what a step keys its own data on (notify recipients and
+                    # idempotency, T-11 lane), same identity as WorkerContext.task_id.
+                    "task_id": task_id,
                     "inputs": payload.pop("_inputs", {}),
                     "initiator": initiator,
                     "approval_id": payload.pop("_approval_id", None),

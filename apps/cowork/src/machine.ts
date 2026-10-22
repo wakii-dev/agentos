@@ -13,6 +13,8 @@ export type WaitingJob = {
   readonly kind?: string;
   readonly degrade_reason?: string | null;
   readonly step_id?: string | null;
+  /** The shift this job belongs to — opens it in "Lượt chạy" (R-16). */
+  readonly run_id?: string | null;
 };
 
 /**
@@ -40,6 +42,7 @@ export function readWaitingJobs(payload: unknown): WaitingJob[] {
         kind: typeof job.kind === "string" ? job.kind : undefined,
         degrade_reason: typeof job.degrade_reason === "string" ? job.degrade_reason : null,
         step_id: typeof job.step_id === "string" ? job.step_id : null,
+        run_id: typeof job.run_id === "string" && job.run_id ? job.run_id : null,
       },
     ];
   });

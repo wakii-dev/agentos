@@ -51,6 +51,18 @@ def _as_steps(value: Any) -> list:
     return value if isinstance(value, list) else []
 
 
+def _as_param_config(value: Any) -> Any:
+    """``dynamic_param_config`` as stored — a typed v2 schema (dict) or a legacy v1
+    list — decoded from text when needed; never silently reduced to ``[]`` (a fork
+    that dropped a v2 schema would lose every type, bind and iterate key)."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return []
+    return value if isinstance(value, (dict, list)) else []
+
+
 def promote_tested(store, *, recording_id: str, tenant_id: str, result: dict,
                    actor: str = "") -> bool:
     """Promote a recording to ``tested`` when ``result`` says the test-run passed.
@@ -116,7 +128,8 @@ def next_version(store, *, skill_id: str, tenant_id: str) -> int:
 def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
                   steps: list | None = None,
                   session_phase_end: int | None = None,
-                  effect: str | None = None) -> dict:
+                  effect: str | None = None,
+                  param_config: dict | list | None = None) -> dict:
     """Fork an edit of a FROZEN recording into a new draft version.
 
     Returns ``{"copy_on_write": False, ...}`` when the recording is editable in
@@ -128,7 +141,9 @@ def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
     row) carrying the edited steps, and the new id is returned. The active recording
     is left byte-for-byte untouched, so a pinned run keeps replaying what it was
     proven against. The fork's read/write ``effect`` (TD-0674) is the caller's value,
-    else NULL (treated as write) — never inherited from the frozen parent.
+    else NULL (treated as write) — never inherited from the frozen parent. Its
+    parameter schema is ``param_config`` when given (an edit of the schema itself,
+    review MAP-3), else the parent's, carried as stored (v2 dict or v1 list).
     """
     with store._conn() as c:
         row = store._fetchone(
@@ -160,7 +175,8 @@ def copy_on_write(store, *, recording_id: str, tenant_id: str, actor: str,
              store._json(new_steps), actor, actor, recording_id, phase_end,
              current.get("session_ref"), current.get("team_session_id"),
              current.get("source_key"), current.get("target_url"),
-             store._json(_as_steps(current.get("dynamic_param_config"))), effect),
+             store._json(_as_param_config(current.get("dynamic_param_config"))
+                         if param_config is None else param_config), effect),
         )
     store.audit(event_type="recording.copy_on_write", actor=actor, tenant_id=tenant_id,
                 payload={"recording_id": new_id, "parent_recording_id": recording_id,
@@ -195,12 +211,107 @@ def propose_recording_upgrade(store, *, tenant_id: str, skill_id: str | None,
         targets=seen, actor_sub=actor)
 
 
+def next_provisional_version(store, connection, *, tenant_id: str, team_session_id: str,
+                             source_key: str) -> int:
+    """``MAX + 1`` for a recording with no skill yet — the scope of
+    ``idx_skill_recordings_draft_source_version`` (same rule as
+    ``routes_device_recordings._next_provisional_version``)."""
+    row = store._fetchone(
+        connection,
+        "SELECT COALESCE(MAX(version), 0) AS mv FROM skill_recordings "
+        "WHERE tenant_id = %s AND team_session_id = %s AND source_key = %s AND skill_id IS NULL",
+        (tenant_id, team_session_id, source_key))
+    return int(dict(row or {}).get("mv") or 0) + 1
+
+
+def _keep_stored_effect(current: dict, prepared: dict) -> dict:
+    """TD-0932: ``prepared`` with the edited row's stored ``effect`` when no kept step
+    carries an explicit per-step mark. A kept ``read`` has no commit point (as
+    ``prepare_step_list`` reports for a derived ``read``); a ``write`` that no longer has
+    one stays unclassified (NULL ⇒ write, fail-closed) rather than a write with nothing
+    to pause before."""
+    from ..devices import step_recordings
+
+    stored = current.get("effect")
+    marked = any(isinstance(s, dict) and s.get("effect") is not None
+                 for s in prepared.get("steps") or [])
+    if marked or stored not in step_recordings.EFFECTS or (
+            stored == "write" and prepared.get("submit_seq") is None):
+        return prepared
+    return {**prepared, "effect": stored,
+            "submit_seq": None if stored == "read" else prepared.get("submit_seq")}
+
+
+def save_step_list(store, *, current: dict, prepared: dict, actor: str) -> dict:
+    """Save an edited step list as a NEW version (spec teach-recorded-workflow-e2e R-3 /
+    D-4) — for a skill's recording and for a provisional teach recording alike.
+
+    ``current`` is the edited row (tenant-scoped by the caller), ``prepared`` the output
+    of ``devices.step_recordings.prepare_step_list`` (validated steps, remapped param
+    schema, recomputed sign-in boundary). The edited row is snapshotted and left as is
+    (a run or a test replay pinned to it keeps its evidence; a newer version makes that
+    evidence stale), the new row is a ``draft`` whose ``parent_recording_id`` is the edited
+    one, the teach steps bound to the old id follow the new one, and a skill's dependents
+    are offered the new version (nothing auto-migrates). A changed step — e.g. one marked
+    ``write`` — changes ``recorded_steps``, hence ``write_approvals.workflow_fingerprint``
+    of any workflow that adopts it: its standing approvals stop matching (MCP R-13).
+    The new row's ``effect`` column (TD-0674, what ``edge_dispatch`` pauses on) is the
+    steps' class (``step_recordings.derive_effect``) when ANY kept step carries its own
+    ``effect`` mark; when none does, the edited row's stored class is kept (TD-0932:
+    deleting a noise step is not a reclassification — it must not tighten ``read`` to
+    write, nor loosen anything). Nothing stored and nothing marked ⇒ NULL, i.e. write
+    (fail-closed, as ``copy_on_write``)."""
+    from ..devices import step_recordings
+
+    prepared = _keep_stored_effect(current, prepared)
+    tenant_id, old_id = current["tenant_id"], current["id"]
+    skill_id = current.get("skill_id")
+    snapshot_version(store, recording_id=old_id, tenant_id=tenant_id, actor=actor)
+    new_id = f"rec_{uuid4().hex[:12]}"
+    with store._conn() as c:
+        version = (next_version(store, skill_id=skill_id, tenant_id=tenant_id) if skill_id
+                   else next_provisional_version(
+                       store, c, tenant_id=tenant_id,
+                       team_session_id=current.get("team_session_id"),
+                       source_key=current.get("source_key")))
+        store._exec(
+            c,
+            "INSERT INTO skill_recordings (id, skill_id, tenant_id, name, version, "
+            "current_version, recorded_steps, recorded_by, created_by, status, "
+            "parent_recording_id, session_phase_end, session_ref, team_session_id, "
+            "source_key, target_url, dynamic_param_config, effect) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'draft',%s,%s,%s,%s,%s,%s,%s,%s)",
+            (new_id, skill_id, tenant_id, current.get("name") or "", version, version,
+             store._json(prepared["steps"]), actor, actor, old_id,
+             prepared["session_phase_end"], current.get("session_ref"),
+             current.get("team_session_id"), current.get("source_key"),
+             current.get("target_url"), store._json(prepared["config"] or []),
+             prepared["effect"]))
+        rebound = step_recordings.rebind_recording(
+            store, c, tenant_id=tenant_id, from_recording_id=old_id, to_recording_id=new_id)
+    store.audit(event_type="recording.steps.saved", actor=actor, tenant_id=tenant_id,
+                payload={"recording_id": new_id, "parent_recording_id": old_id,
+                         "skill_id": skill_id, "version": version,
+                         "step_count": len(prepared["steps"]),
+                         "submit_seq": prepared["submit_seq"], "effect": prepared["effect"],
+                         "teach_steps_rebound": rebound})
+    proposals = propose_recording_upgrade(
+        store, tenant_id=tenant_id, skill_id=skill_id, recording_id=new_id,
+        from_version=current.get("version"), to_version=version, actor=actor)
+    return {"recording_id": new_id, "parent_recording_id": old_id, "version": version,
+            "status": "draft", "submit_seq": prepared["submit_seq"],
+            "effect": prepared["effect"], "teach_steps_rebound": rebound,
+            "upgrade_proposals": proposals}
+
+
 __all__ = [
     "IMMUTABLE_STATUSES",
     "PROMOTABLE_STATUSES",
     "copy_on_write",
+    "next_provisional_version",
     "next_version",
     "promote_tested",
     "propose_recording_upgrade",
+    "save_step_list",
     "snapshot_version",
 ]

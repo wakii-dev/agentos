@@ -12,6 +12,7 @@
 import { useEffect, useReducer } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { TeachActivatePanel, type TeachActivatePanelProps } from "@/components/teach/TeachActivatePanel";
 import { groupOwnerCandidates, groupDomains, ownerSubtitle } from "@/components/teach/teachOwners";
@@ -57,6 +58,8 @@ type HarnessProps = Partial<Omit<TeachActivatePanelProps, "form" | "onFormChange
   onState?: (state: TeachState) => void;
 };
 
+const QUERY_CLIENT = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
 function Harness({ draft, initialForm, onState, ...props }: HarnessProps) {
   const [state, dispatch] = useReducer(teachReducer, {
     ...initialTeachState, form: { ...initialTeachState.form, ...initialForm },
@@ -65,7 +68,9 @@ function Harness({ draft, initialForm, onState, ...props }: HarnessProps) {
     if (draft) dispatch({ type: "HYDRATE", draft });
   }, [draft]);
   useEffect(() => onState?.(state), [state, onState]);
+  // Bộ chọn lịch dùng chung đọc xem trước bằng TanStack Query (tắt khi chưa có quy trình).
   return (
+    <QueryClientProvider client={QUERY_CLIENT}>
     <TeachActivatePanel
       form={state.form}
       onFormChange={(patch) => dispatch({ type: "FORM_CHANGED", patch })}
@@ -76,6 +81,7 @@ function Harness({ draft, initialForm, onState, ...props }: HarnessProps) {
       onActivate={vi.fn()}
       {...props}
     />
+    </QueryClientProvider>
   );
 }
 
@@ -112,7 +118,7 @@ describe("TeachActivatePanel — chủ sở hữu là BẮT BUỘC", () => {
     });
   });
 
-  it("chọn tự chạy theo lịch ⇒ gửi kèm câu lịch tiếng Việt", async () => {
+  it("chọn tự chạy theo lịch ⇒ gửi kèm lịch là cron 5 trường (R-12)", async () => {
     const user = userEvent.setup();
     const { onActivate } = renderPanel();
 
@@ -121,8 +127,18 @@ describe("TeachActivatePanel — chủ sở hữu là BẮT BUỘC", () => {
     await user.click(screen.getByRole("button", { name: /Kích hoạt quy trình/ }));
 
     expect(onActivate).toHaveBeenCalledWith(
-      expect.objectContaining({ schedule_mode: "auto", schedule: expect.stringContaining("7") }),
+      expect.objectContaining({ schedule_mode: "auto", schedule: "0 7 * * *", timezone: "Asia/Ho_Chi_Minh" }),
     );
+  });
+
+  it("múi giờ chọn ở bộ lịch đi cùng lần kích hoạt (R-12, B-2)", async () => {
+    const user = userEvent.setup();
+    const { onActivate } = renderPanel();
+    await user.click(screen.getByRole("radio", { name: /An Đối Soát/ }));
+    await user.click(screen.getByRole("radio", { name: "Tự chạy theo lịch" }));
+    await user.selectOptions(screen.getByLabelText("Múi giờ"), "Asia/Tokyo");
+    await user.click(screen.getByRole("button", { name: /Kích hoạt quy trình/ }));
+    expect(onActivate).toHaveBeenLastCalledWith(expect.objectContaining({ schedule: "0 7 * * *", timezone: "Asia/Tokyo" }));
   });
 
   it("tên rỗng ⇒ khoá, và nói đúng việc còn thiếu", async () => {
@@ -212,7 +228,10 @@ describe("TeachActivatePanel — tên gợi ý đến sau khi mount", () => {
  */
 describe("TeachActivatePanel — đọc/ghi state.form của teachReducer", () => {
   it("nhân viên số đã chọn ở biểu mẫu dự phòng ⇒ bảng kích hoạt thấy ngay", () => {
-    renderPanel({ initialForm: { workerId: "wk_2", scheduleMode: "auto", scheduleTime: "09:30" } });
+    renderPanel({ initialForm: {
+      workerId: "wk_2", scheduleMode: "auto", scheduleTime: "09:30",
+      schedule: { cron: "30 9 * * *", timezone: "Asia/Ho_Chi_Minh" },
+    } });
     expect((screen.getByRole("radio", { name: /An Kho/ }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("radio", { name: "Tự chạy theo lịch" }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Giờ chạy") as HTMLInputElement).value).toBe("09:30");
@@ -269,5 +288,40 @@ describe("TeachOwnerPicker — danh sách chưa đủ", () => {
     renderPanel({ owners: owners({ candidates: [], query: "zzz" }) });
     expect(screen.getByText(/Không tìm thấy nhân viên số nào khớp/)).toBeTruthy();
     expect(screen.queryByText(/Chưa có nhân viên số nào để giao/)).toBeNull();
+  });
+});
+
+describe("TeachActivatePanel — người nhận FPT Chat (R-15)", () => {
+  it("thêm người nhận ⇒ ghi về reducer (state.form.notifyExtras), không giữ bản sao", async () => {
+    const user = userEvent.setup();
+    let latest: TeachState | null = null;
+    renderPanel({ onState: (state) => { latest = state; } });
+    await user.type(screen.getByLabelText(/Thêm người nhận/), "ke.toan@congty.vn");
+    await user.click(screen.getByRole("button", { name: "Thêm" }));
+    expect(latest!.form.notifyExtras).toEqual(["ke.toan@congty.vn"]);
+    expect(screen.getByTestId("teach-notify-l3")).toBeTruthy();
+  });
+
+  it("bản nháp không có bước gửi tin ⇒ không hiện mục người nhận", () => {
+    renderPanel({ hasNotifyStep: false });
+    expect(screen.queryByLabelText(/Thêm người nhận/)).toBeNull();
+  });
+});
+
+describe("TeachActivatePanel — lịch là dữ liệu (R-12)", () => {
+  it("mùng 3 hằng tháng 8 giờ ⇒ cron 0 8 3 * *, biểu mẫu dự phòng thấy tháng/08:00", async () => {
+    const user = userEvent.setup();
+    let latest: TeachState | null = null;
+    const { onActivate } = renderPanel({ onState: (state) => { latest = state; } });
+    await user.click(screen.getByRole("radio", { name: /An Đối Soát/ }));
+    await user.click(screen.getByRole("radio", { name: "Tự chạy theo lịch" }));
+    const cron = screen.getByLabelText("Biểu thức cron");
+    await user.clear(cron);
+    await user.type(cron, "0 8 3 * *");
+    expect(latest!.form.schedule.cron).toBe("0 8 3 * *");
+    expect(latest!.form.scheduleFreq).toBe("monthly");
+    expect(latest!.form.scheduleTime).toBe("08:00");
+    await user.click(screen.getByRole("button", { name: /Kích hoạt quy trình/ }));
+    expect(onActivate).toHaveBeenCalledWith(expect.objectContaining({ schedule: "0 8 3 * *" }));
   });
 });

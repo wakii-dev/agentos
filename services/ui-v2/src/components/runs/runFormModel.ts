@@ -1,0 +1,101 @@
+/**
+ * Mô hình thuần của **form chạy có kiểu** (spec teach-recorded-workflow-e2e R-5).
+ *
+ * Nguồn: `WorkflowInput` do server sinh từ schema tham số của bản ghi
+ * (`recording_params.workflow_inputs`): `{name, type, label, required, format?,
+ * values? (enum), min?, max?, default? (scalar | {relative, format})}`. Kiểu ô lấy từ
+ * `type` — KHÔNG đoán theo tên ô (đã gỡ luật đoán `date_from`/`to_date` cũ).
+ *
+ * Kiểm phía form = `checkParamValue` (bản phản chiếu validator server); server vẫn là
+ * nguồn sự thật và lỗi `422 param_invalid{key, reason}` được đặt về đúng ô.
+ */
+import type { WorkflowInput } from "@/lib/types";
+import type { RecordingParamType } from "@/lib/recordingStepsApi";
+import { checkParamValue, relativeLabel, type ValueRule } from "@/components/recording/paramRules";
+
+const TYPE_ALIASES: Record<string, RecordingParamType> = {
+  "": "text", string: "text", text: "text", number: "number", integer: "integer", date: "date",
+  datetime: "datetime", enum: "enum", boolean: "boolean",
+};
+
+export type RunFieldValue = string | boolean;
+
+/** Kiểu tham số của một ô form chạy; `text` cho kiểu lạ (không đoán theo tên). */
+export function fieldType(input: WorkflowInput): RecordingParamType {
+  return TYPE_ALIASES[(input.type ?? "").toLowerCase()] ?? "text";
+}
+
+function numberOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** Mốc ngày tương đối mặc định (server tính lúc chạy), hoặc `null`. */
+export function relativeDefaultOf(input: WorkflowInput): string | null {
+  const d = input.default as unknown;
+  return d && typeof d === "object" && typeof (d as { relative?: unknown }).relative === "string"
+    ? (d as { relative: string }).relative : null;
+}
+
+export function ruleOf(input: WorkflowInput): ValueRule {
+  const values = Array.isArray(input.values) ? input.values.filter((v): v is string => typeof v === "string") : null;
+  return {
+    type: fieldType(input),
+    // Ô có mặc định tương đối được phép để trống — server tự tính mốc lúc chạy.
+    required: !!input.required && relativeDefaultOf(input) === null,
+    enum_values: values,
+    min: numberOrNull(input.min),
+    max: numberOrNull(input.max),
+  };
+}
+
+/** Giá trị ban đầu: mặc định cố định của server; công tắc có/không luôn có giá trị. */
+export function initialValues(inputs: WorkflowInput[]): Record<string, RunFieldValue> {
+  const out: Record<string, RunFieldValue> = {};
+  for (const input of inputs) {
+    const type = fieldType(input);
+    const d = input.default as unknown;
+    if (type === "boolean") out[input.name] = d === true || d === "true";
+    else if (typeof d === "string" || typeof d === "number") out[input.name] = String(d);
+  }
+  return out;
+}
+
+/** Lỗi của một ô (chữ tiếng Việt) hoặc `null`. */
+export function fieldError(input: WorkflowInput, raw: RunFieldValue | undefined): string | null {
+  const check = checkParamValue(ruleOf(input), raw);
+  return check.ok ? null : check.message;
+}
+
+/** Gợi ý dưới ô: định dạng trên trang + mốc tương đối mặc định. */
+export function fieldHint(input: WorkflowInput): string | undefined {
+  const parts: string[] = [];
+  const rel = relativeDefaultOf(input);
+  if (rel) parts.push(`Để trống = ${relativeLabel(rel)} (tính lúc chạy)`);
+  if (typeof input.format === "string" && input.format) parts.push(`Điền vào trang theo dạng ${input.format}`);
+  const rule = ruleOf(input);
+  if (rule.min != null || rule.max != null) parts.push(`Khoảng ${rule.min ?? "…"} – ${rule.max ?? "…"}`);
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+/**
+ * Payload gửi `POST /workflows/{id}/run`: giá trị ĐÃ đổi kiểu (số là số, có/không là
+ * boolean, ngày là ISO), bỏ ô trống không bắt buộc (để server dùng mặc định / mốc
+ * tương đối). Trả lỗi theo ô nếu còn ô sai — khi đó không gửi.
+ */
+export function typedRunPayload(
+  inputs: WorkflowInput[], values: Record<string, RunFieldValue>, uploads: Record<string, string | string[]>,
+  isFile: (input: WorkflowInput) => boolean,
+): { payload: Record<string, unknown>; errors: Record<string, string> } {
+  const payload: Record<string, unknown> = {};
+  const errors: Record<string, string> = {};
+  for (const input of inputs) {
+    if (isFile(input)) {
+      if (uploads[input.name] !== undefined) payload[input.name] = uploads[input.name];
+      continue;
+    }
+    const check = checkParamValue(ruleOf(input), values[input.name]);
+    if (!check.ok) errors[input.name] = check.message;
+    else if (check.value !== null) payload[input.name] = check.value;
+  }
+  return { payload, errors };
+}

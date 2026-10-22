@@ -29,6 +29,14 @@ export function readTeachFrame(raw: string): TeachFrame | null {
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).trim())
     .join("\n");
+  return teachFrameOf(kind, data);
+}
+
+/**
+ * The same reading for an event already split off the stream (`sseEvents.ts`):
+ * `kind` = the `event:` name, `data` = the joined data text.
+ */
+export function teachFrameOf(kind: string, data: string): TeachFrame | null {
   if (!data) {
     return null;
   }

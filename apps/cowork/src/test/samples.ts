@@ -98,5 +98,13 @@ export const SAMPLES: Record<(typeof CHAT_CARD_KINDS)[number], ChatCard> = {
     reason: "verify_failed",
     text: "Em giữ lại câu trả lời vì chưa chứng minh được bằng tài liệu.",
   },
+  run_result: {
+    card: "run_result",
+    run_id: "run_5d0e7a21",
+    numbers: { counts: { matched: 1204, mismatched: 7 }, rules: [] },
+    narrative: null,
+    narrative_status: "held",
+    artifacts: [{ artifact_id: 41, name: "ket-qua.xlsx" }],
+  },
 };
 

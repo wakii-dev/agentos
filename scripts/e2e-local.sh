@@ -35,8 +35,14 @@
 #   mcp_admin   playwright --project=mcp-admin            "Kết nối hệ thống" admin (R-12)
 #   mcp_onboarding scripts/e2e/mcp_onboarding_e2e.py      "Onboarding nhân sự mới" taught by chat,
 #               + playwright --project=mcp-onboarding     run on the MCP mocks → golden (T-8)
+#   teach_recorded scripts/e2e/teach_recorded_e2e.py      recorded steps taught end to end on mock
+#               (+ playwright --project=teach-recorded,   sites: map over 3 accounts/profiles, test
+#                invoked by the driver)                   replay, schedule + expired sessions, FPT
+#                                                         Chat stub (spec teach-recorded-workflow-e2e)
+#   teach_recorded_generic  same driver, --variant warehouse — a second domain (R-17)
 #
-# `--quick` drops `teach`, `kb`, `kb_admin` + `intent_chat` (the real-model lanes); everything else runs.
+# `--quick` drops `teach`, `kb`, `kb_admin`, `intent_chat` (the real-model lanes) and the two
+# `teach_recorded*` lanes (each waits for a scheduled firing); everything else runs.
 #
 # What this script adds over running the seven commands by hand:
 #   1. Pre-flight that FAILS LOUD instead of letting a lane report a cluster
@@ -117,7 +123,7 @@ assert_v3_target
 kc() { kubectl --context "$KCTX" "$@"; }
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin intent_chat mcp_admin mcp_onboarding"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity sso teach kb kb_admin intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity sso mcp_admin mcp_onboarding"
@@ -173,6 +179,17 @@ lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
 lane_kb_admin()   { pw_run kb-admin; }
 lane_mcp_admin()  { pw_run mcp-admin; }
+# The driver runs everything (mock sites + a real Chromium per browser profile beside it) and
+# invokes its own Playwright project (`teach-recorded`) once a run has finished, because the
+# Portal half needs the ids the driver just created.
+lane_teach_recorded() {
+  [ -z "$NODE_BIN" ] || PATH="$NODE_BIN:$PATH"
+  "$PY" -u "$REPO_ROOT/scripts/e2e/teach_recorded_e2e.py" --variant einvoice
+}
+lane_teach_recorded_generic() {
+  [ -z "$NODE_BIN" ] || PATH="$NODE_BIN:$PATH"
+  "$PY" -u "$REPO_ROOT/scripts/e2e/teach_recorded_e2e.py" --variant warehouse
+}
 # The driver first (catalog refresh + allow-list, then teach → run → golden on the mocks),
 # then the UI half. Both must pass; the UI half runs even when the driver failed so one
 # red does not hide the other, and the lane exits with the first non-zero code.
@@ -202,6 +219,8 @@ lane_desc() {
     intent_chat) echo "Intent golden · Portal + Cowork (REAL MODEL)" ;;
     mcp_admin)  echo "Playwright · Kết nối hệ thống (MCP admin, R-12)" ;;
     mcp_onboarding) echo "Onboarding nhân sự mới: chat → MCP + Cowork + duyệt → golden (API + Playwright)" ;;
+    teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;
+    teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
     sso)        echo "Playwright · SSO công ty qua BFF (IdP giả lập idp-sim)" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
@@ -367,7 +386,8 @@ heal_cluster() {
 need_pg_forward() { in_list teach_byot "$SELECTED"; }
 need_playwright() {
   in_list parity "$SELECTED" || in_list sso "$SELECTED" || in_list teach "$SELECTED" || in_list kb "$SELECTED" \
-    || in_list kb_admin "$SELECTED" || in_list mcp_admin "$SELECTED" || in_list mcp_onboarding "$SELECTED"
+    || in_list kb_admin "$SELECTED" || in_list mcp_admin "$SELECTED" || in_list mcp_onboarding "$SELECTED" \
+    || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED"
 }
 
 dsn_port() { # the local port teach_byot_e2e.py will dial, read from the DSN

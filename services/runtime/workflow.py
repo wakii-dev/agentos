@@ -279,7 +279,6 @@ async def load_workflow_def(workflow_def_id: str) -> dict:
     from services.api.config import get_parallel_frontier_enabled
 
     parallel_frontier_enabled = get_parallel_frontier_enabled()
-
     # 1. Canonical source: the PINNED version row, else the live workflows row.
     from .store import Store
     from .workflow_versions.runtime_load import definition_for_activity
@@ -289,7 +288,8 @@ async def load_workflow_def(workflow_def_id: str) -> dict:
         defn.setdefault("id", workflow_def_id)
         defn["_fetch_task_queue"] = fetch_task_queue
         defn["_parallel_frontier_enabled"] = parallel_frontier_enabled
-        return defn
+        from .workflow_param_sets_store import expand_maps_for_run  # R-7: rows → map children
+        return expand_maps_for_run(Store(), defn)
 
     # 2. Fallback: static templates on disk (legacy / seed data not yet in DB)
     tpl_dir = Path("/app/templates")
@@ -816,27 +816,16 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     # body would break Temporal determinism. Literal inputs pass through unchanged, so
     # a legacy schedule holding fixed dates is unaffected.
     from services.runtime.relative_date import is_relative_descriptor, resolve_run_inputs
+    from services.runtime.recording_params import ParamInvalid
+    from services.runtime.run_param_check import (
+        PARAM_CLOCK_KEY, ScheduleZoneError, check_run_params, param_clock,
+        recording_steps_loader, schedule_now)
+    try:  # the SCHEDULE's zone (R-5 check too); a bad stored zone is never guessed
+        now_local = schedule_now(store, workflow_def_id, tenant_id)
+    except ScheduleZoneError as exc:
+        raise ApplicationError(str(exc), type="InvalidScheduleTimezone",
+                               non_retryable=True) from exc
     if any(is_relative_descriptor(v) for v in run_inputs.values()):
-        from datetime import datetime as _dt
-        from zoneinfo import ZoneInfo
-        sched_tz = "Asia/Ho_Chi_Minh"
-        try:
-            with store._conn() as c:
-                trow = store._fetchone(
-                    c, "SELECT timezone FROM workflow_schedules WHERE workflow_id=%s "
-                    "ORDER BY created_at DESC LIMIT 1", (workflow_def_id,))
-            tz_val = dict(trow).get("timezone") if trow else None
-            if isinstance(tz_val, str) and tz_val.strip():
-                sched_tz = tz_val.strip()
-        except Exception as exc:  # noqa: BLE001 - tz lookup best-effort; default ICT
-            logger.warning("schedule tz lookup failed (wf=%s): %s — using %s",
-                           workflow_def_id, exc, sched_tz)
-        try:
-            now_local = _dt.now(ZoneInfo(sched_tz))
-        except Exception as exc:  # noqa: BLE001 - unknown tz string → default ICT
-            logger.warning("bad schedule tz %r (wf=%s): %s — using Asia/Ho_Chi_Minh",
-                           sched_tz, workflow_def_id, exc)
-            now_local = _dt.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         try:
             run_inputs = resolve_run_inputs(run_inputs, now_local)
         except ValueError as exc:
@@ -846,6 +835,14 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             raise ApplicationError(
                 f"invalid relative-date descriptor in schedule for {workflow_def_id}: {exc}",
                 type="InvalidRelativeDate", non_retryable=True)
+    # MAP-1: freeze THIS firing's clock — every device job resolves relative params on it
+    run_inputs[PARAM_CLOCK_KEY] = param_clock(now_local)
+    try:  # R-5: the same typed-param check as POST /runs, before the run row exists
+        check_run_params(definition, run_inputs, recording_steps_loader(store, tenant_id),
+                         now=now_local, tz=now_local.tzinfo.key)
+    except ParamInvalid as exc:
+        raise ApplicationError(f"param_invalid: {exc.key}: {exc.reason}",
+                               type="ParamInvalid", non_retryable=True) from exc
 
     # MR-O / board F-1: a scheduled/Autopilot firing has NO human at run-start to bind
     # a login session, so a fetch step would fail closed ("no bound login session").

@@ -8,12 +8,15 @@
  * Trong lúc một bước đang chờ ghi, danh sách được hỏi lại định kỳ: người dùng bấm
  * Dừng ở Cowork thì bước tự hiện "Đã ghi".
  */
-import { useCallback, useEffect, type Dispatch } from "react";
+import { useCallback, useEffect, useRef, type Dispatch } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deviceStepApi, type RecordingEffect } from "@/lib/deviceStepApi";
-import { teachErrorMessage } from "@/lib/teachApi";
+import { deviceTestReplayApi } from "@/lib/deviceTestReplayApi";
+import type { ParamScalar } from "@/lib/teachParamSetApi";
+import type { TeachParamSetDraft } from "@/components/teach/teachParamSetModel";
+import { teachApi, teachErrorMessage } from "@/lib/teachApi";
 import type { TeachAction, TeachState } from "@/components/teach/teachReducer";
-import type { DeviceStepView } from "@/components/teach/teachDeviceModel";
+import { foldBusyKey, type DeviceStepView } from "@/components/teach/teachDeviceModel";
 
 /** Nhịp hỏi lại khi đang chờ bản ghi từ Cowork. */
 export const RECORDING_POLL_MS = 4000;
@@ -31,6 +34,14 @@ export interface UseTeachDeviceSteps {
   effectSaving: string | null;
   /** Lỗi lần đổi loại thao tác gần nhất, gắn với bản ghi (chữ server, vd 409). */
   effectError: { recordingId: string; message: string } | null;
+  /** "Chạy thử bước này" (R-6): một job thử trên máy, KHÔNG tạo lượt chạy. */
+  runTest: (step: DeviceStepView, sample: Record<string, ParamScalar>) => void;
+  /** Sửa danh sách tham số của bước lặp — ghi vào `state.form.paramSets` (writer duy nhất). */
+  editParamSet: (mapStepId: string, next: TeachParamSetDraft) => void;
+  /** Danh sách bước vừa lưu thành phiên bản bản ghi mới ⇒ nạp lại (bản nháp đã đổi). */
+  recordingChanged: (stepKey: string) => void;
+  /** Nhận đề xuất "Gộp thành một bước lặp" (`fold_proposals`) ⇒ server dựng lại đội. */
+  acceptMapFold: (recordingId: string) => void;
 }
 
 export function useTeachDeviceSteps(input: {
@@ -57,6 +68,31 @@ export function useTeachDeviceSteps(input: {
     }
   }, [recordingsQuery.data, dispatch]);
 
+  // Lần chạy thử mới nhất của mỗi bước — đọc từ server khi mở phiên (R-6), thay vì phát lại
+  // luồng sự kiện từ seq 0. Ghi lại seq sự kiện đã áp LÚC HỎI để con trỏ do một sự kiện mới
+  // hơn đặt không bị danh sách cũ đè (luật ở `teachDeviceReducer`, DEVICE_TESTS_LOADED).
+  const lastSeq = useRef(state.sync.lastSeq);
+  useEffect(() => { lastSeq.current = state.sync.lastSeq; }, [state.sync.lastSeq]);
+  const testsQuery = useQuery({
+    queryKey: ["teach", "device-test-replays", sessionId],
+    queryFn: async () => {
+      const seq = lastSeq.current;
+      const items = await deviceTestReplayApi.listForSession(sessionId as string);
+      return { seq, items };
+    },
+    enabled: sessionId !== null,
+  });
+  useEffect(() => {
+    if (!testsQuery.data) return;
+    dispatch({
+      type: "DEVICE_TESTS_LOADED",
+      seq: testsQuery.data.seq,
+      items: testsQuery.data.items.map((row) => ({
+        stepKey: row.step_key, testReplayId: row.test_replay_id, verdict: row.verdict,
+      })),
+    });
+  }, [testsQuery.data, dispatch]);
+
   const reload = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["teach", "device-recordings", sessionId] });
     refreshDraft();
@@ -82,6 +118,14 @@ export function useTeachDeviceSteps(input: {
     }), "Không gắn được bản ghi vào bước này.");
   }, [sessionId, run]);
 
+  // Bận/lỗi/xong đi qua reducer như mọi hành động bước máy (INV-1); đội dựng lại về
+  // bằng `reload()` ⇒ HYDRATE — không giữ bản sao đội nào ở đây.
+  const acceptMapFold = useCallback((recordingId: string) => {
+    if (!sessionId || !recordingId) return;
+    run(foldBusyKey(recordingId), () => teachApi.acceptMapFolds(sessionId, [recordingId]),
+      "Không gộp được các bước thành một bước lặp.");
+  }, [sessionId, run]);
+
   const saveParams = useCallback((step: DeviceStepView, params: Record<string, string>) => {
     if (!sessionId) return;
     run(step.stepKey, () => deviceStepApi.setFixedParams(sessionId, step.skillId, step.opId, params),
@@ -97,7 +141,44 @@ export function useTeachDeviceSteps(input: {
   });
   const effectTarget = effectMutation.variables?.recordingId ?? null;
 
+  const runTest = useCallback((step: DeviceStepView, sample: Record<string, ParamScalar>) => {
+    const recordingId = step.recording?.recording_id;
+    if (!sessionId || !recordingId) return;
+    dispatch({ type: "DEVICE_TEST_STARTED", stepKey: step.stepKey });
+    void (async () => {
+      try {
+        const view = await deviceTestReplayApi.create({
+          teach_session_id: sessionId, step_key: step.stepKey, recording_id: recordingId,
+          ...(Object.keys(sample).length > 0 ? { sample } : {}),
+        });
+        dispatch({
+          type: "DEVICE_TEST_SEEN", stepKey: step.stepKey, testReplayId: view.test_replay_id,
+          verdict: view.verdict, seq: state.sync.lastSeq, live: true,
+        });
+      } catch (error) {
+        dispatch({
+          type: "DEVICE_TEST_FAILED", stepKey: step.stepKey,
+          message: teachErrorMessage(error, "Không gửi được lần chạy thử — kiểm tra máy đã mở Cowork."),
+        });
+      }
+    })();
+  }, [sessionId, dispatch, state.sync.lastSeq]);
+
+  const paramSets = state.form.paramSets;
+  const editParamSet = useCallback((mapStepId: string, next: TeachParamSetDraft) => {
+    dispatch({ type: "FORM_CHANGED", patch: { paramSets: { ...paramSets, [mapStepId]: next } } });
+  }, [dispatch, paramSets]);
+
+  const recordingChanged = useCallback((stepKey: string) => {
+    dispatch({ type: "DEVICE_ACTION_DONE", stepKey });
+    reload();
+  }, [dispatch, reload]);
+
   return {
+    acceptMapFold,
+    runTest,
+    editParamSet,
+    recordingChanged,
     openRecord: (stepKey) => dispatch({ type: "DEVICE_RECORD_OPENED", stepKey }),
     closeRecord: () => dispatch({ type: "DEVICE_RECORD_CLOSED" }),
     attach,

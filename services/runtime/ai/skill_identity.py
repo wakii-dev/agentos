@@ -11,7 +11,9 @@ from typing import Any
 from services.runtime.specs.ids import slug_skill_id
 
 NON_OP_SKILL_TYPES: frozenset[str] = frozenset(
-    {"human", "approval", "notify", "orchestrate", "governance_gate"}
+    # ``map`` (spec teach-recorded-workflow-e2e R-7, ADR map-step-fan-out) is DSL structure:
+    # it wraps its body skill (which keeps its own spec) and never carries a spec itself.
+    {"human", "approval", "notify", "orchestrate", "governance_gate", "map"}
 )
 
 

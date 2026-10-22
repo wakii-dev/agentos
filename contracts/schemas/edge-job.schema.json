@@ -14,7 +14,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "description": "The shift ('Ca làm') this job belongs to."
+      "description": "The shift ('Ca làm') this job belongs to. For a job that belongs to no shift (`replay_test`, `session_probe`, and `open_login` raised from a probe) the `edge_jobs.run_id` column is NULL and no fake run exists; on the wire this field then carries the job's correlation id (`test_replay_id` or `probe_id`) so it stays a non-empty string for every consumer. A consumer MUST branch on `kind` (or on `test_replay_id` / `probe_id` being set) before treating it as a shift — e.g. the gateway never signals a workflow for these jobs."
     },
     "step_id": {
       "type": "string",
@@ -33,6 +33,23 @@
     },
     "kind": {
       "$ref": "#/$defs/EdgeJobKind"
+    },
+    "profile": {
+      "anyOf": [
+        { "$ref": "#/$defs/EdgeJobProfile" },
+        { "type": "null" }
+      ],
+      "description": "Which Chrome profile the machine runs this job in (spec teach-recorded-workflow-e2e R-20). The server always sets it on `replay_web`, `replay_test`, `session_probe` and `open_login`; a host that knows R-20 refuses such a job without it with `profile_missing` (fail-loud, never a guess). Optional on the wire so jobs from an older server and file/desktop kinds stay valid."
+    },
+    "test_replay_id": {
+      "type": ["string", "null"],
+      "pattern": "^etr_[0-9a-f]{8,32}$",
+      "description": "Set on `replay_test` only: the `edge_test_replays` row this job proves (spec D-6). A test replay is NOT a run — no `runs` row exists; `run_id` on the wire then carries this same id."
+    },
+    "probe_id": {
+      "type": ["string", "null"],
+      "pattern": "^dsp_[0-9a-f]{8,32}$",
+      "description": "The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id."
     },
     "payload": {
       "type": "object",
@@ -145,6 +162,28 @@
       "maximum": 5,
       "description": "`payload.level` — delegation level of the step (L0–L5, the scale of PolicyPack.max_level). Kept out of `payload.required` on purpose: a typed payload would make the generated Rust/TS clients drop every other payload member. The server always sets it (services/runtime/activities/edge_dispatch.py) and the host treats a missing value as 5."
     },
+    "EdgeJobProfile": {
+      "title": "EdgeJobProfile",
+      "type": "object",
+      "description": "Browser profile rule (spec teach-recorded-workflow-e2e R-20, B 2026-10-21). `default` = the person's own everyday Chrome profile — used for a machine step that runs once (not inside a map), so a site the person is already signed in to never asks again. `isolated` = a Cowork-managed profile (its own `--user-data-dir`, mode 0700 in the Cowork data area) for ONE row of a map step whose rows are different accounts: never shared between rows, kept across runs (one sign-in per period), deleted when the row or the workflow is deleted. The host refuses an `isolated` job whose profile cannot run the Cowork extension with `profile_unavailable` and never falls back to the default profile.",
+      "required": ["mode"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["default", "isolated"] },
+        "key": {
+          "anyOf": [
+            { "$ref": "#/$defs/EdgeJobSha256Hex" },
+            { "type": "null" }
+          ],
+          "description": "Required when `mode` = `isolated`, null for `default` (the host refuses a mismatch with `profile_missing`). `sha256(tenant, workflow_id, step_id, row_key)` computed by the server — an opaque hash, NEVER an account name, branch name or login. The host uses it as the profile directory name."
+        },
+        "label": {
+          "type": ["string", "null"],
+          "maxLength": 120,
+          "description": "Label the host shows on the sign-in prompt (`Đăng nhập cho: Đà Nẵng`) — the param-set row label, business data, never a credential."
+        }
+      }
+    },
     "EdgeJobId": {
       "title": "EdgeJobId",
       "type": "string",
@@ -164,9 +203,12 @@
         "record_web",
         "file_read",
         "file_write",
-        "desktop_action"
+        "desktop_action",
+        "replay_test",
+        "session_probe",
+        "open_login"
       ],
-      "description": "What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine."
+      "description": "What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0)."
     },
     "EdgeJobStatus": {
       "title": "EdgeJobStatus",

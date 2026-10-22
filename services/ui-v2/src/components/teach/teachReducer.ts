@@ -26,12 +26,9 @@
  * `GET /v2/setup/teach/{id}`, nên "sửa ở biểu mẫu thì hội thoại thấy" là tính chất
  * của cấu trúc, không phải của một effect đồng bộ nào.
  */
-import {
-  type ScheduleFreq,
-} from "@/components/wizard/schedule";
-import type {
-  DescribeColumn, DeriveResponse, FullValidateStatus, OutputConfig,
-} from "@/lib/types";
+import { type ScheduleFreq } from "@/components/wizard/schedule";
+import { DEFAULT_SCHEDULE, type ScheduleValue } from "@/components/wizard/schedule/scheduleModel";
+import type { DescribeColumn, DeriveResponse, FullValidateStatus, OutputConfig } from "@/lib/types";
 import type {
   TeachActivation,
   TeachDraft,
@@ -43,10 +40,16 @@ import {
   appendDelta, hydratedBuild, hydratedForm, hydratedSamples, hydratedTrial, hydratedTurns,
   settleAssistantTurn,
 } from "@/components/teach/teachReducerHydrate";
+import { isFormAction, reduceForm, type TeachFormAction } from "@/components/teach/teachFormReducer";
 import {
   initialTeachDeviceState, isDeviceAction, reduceDevice,
   type TeachDeviceAction, type TeachDeviceState,
 } from "@/components/teach/teachDeviceReducer";
+import {
+  hydratedSync, initialTeachSyncState, isLiveAction, reduceLive,
+  type TeachLiveAction, type TeachSyncState,
+} from "@/components/teach/teachLiveReducer";
+import type { TeachParamSetDraft } from "@/components/teach/teachParamSetModel";
 
 /** Một lượt hiển thị trong cột hội thoại. `streaming` = đang nhận chữ. */
 export interface TeachTurn extends TeachMessage {
@@ -68,12 +71,22 @@ export interface TeachFormState {
   scheduleMode: "manual" | "auto";
   scheduleFreq: ScheduleFreq;
   scheduleTime: string;
+  /** Lịch là dữ liệu (R-12): cron 5 trường + múi giờ — giữ khớp `scheduleFreq/Time` khi được. */
+  schedule: ScheduleValue;
   /**
    * Nhân viên số phụ trách — BẮT BUỘC để kích hoạt (ADR-0058 · O-7) nhưng KHÔNG
    * bền: `form_draft` không nhận khoá này và cửa Dạy việc cũng không nhớ lựa chọn,
    * nên hai bề mặt giống nhau. `HYDRATE` vì thế không bao giờ chạm vào nó.
    */
   workerId: string;
+  /**
+   * Danh sách tham số của từng bước lặp (theo id node map). Bền TRƯỚC khi kích hoạt qua
+   * `form_draft.paramSets` (INV-1, `useTeachFormDraft`); cửa kích hoạt của server lưu thành
+   * `workflow_param_sets` (R-7) — client không PUT sau kích hoạt nữa.
+   */
+  paramSets: Record<string, TeachParamSetDraft>;
+  /** Người nhận tin FPT Chat THÊM (ngoài người dạy) — bền qua `form_draft.notifyExtras` (R-15). */
+  notifyExtras: string[];
 }
 
 /**
@@ -104,6 +117,10 @@ export interface TeachFormEdits {
    * commit không mang đội cũ trở lại. `BUILD_DONE` xoá dấu (server lại là chủ).
    */
   built?: boolean;
+  /** Danh sách tham số của bước lặp đã sửa tay (chưa chắc đã ghi lên server). */
+  paramSets?: boolean;
+  /** Người nhận thêm đã sửa tay. */
+  notifyExtras?: boolean;
 }
 
 /** Bước 3 — cách tính + đội đã dựng + phán quyết trên dữ liệu thật. */
@@ -160,6 +177,8 @@ export interface TeachState {
   form: TeachFormState;
   /** Field biểu mẫu đang do FE giữ ⇒ `HYDRATE` không ghi đè. */
   formEdits: TeachFormEdits;
+  /** Lần ghi `form_draft` gần nhất bị từ chối (chữ tiếng Việt) — `null` = đã lưu / chưa ghi. */
+  formSaveError: string | null;
   /**
    * Người dùng (hoặc lần kích hoạt) đã CHỐT bước ở biểu mẫu. Trước đó bước luôn suy lại
    * từ bản nháp server MỚI NHẤT ở mỗi `HYDRATE`: trang Dạy việc hydrate ngay khi mở
@@ -173,6 +192,8 @@ export interface TeachState {
   activation: TeachActivation | null;
   /** Bước làm trên máy: bản ghi đã gắn + phần đang sửa (`teachDeviceReducer`). */
   device: TeachDeviceState;
+  /** Đồng bộ sống với cửa kia (`teachLiveReducer`, D-13). */
+  sync: TeachSyncState;
 }
 
 const initialFormState: TeachFormState = {
@@ -181,7 +202,10 @@ const initialFormState: TeachFormState = {
   scheduleMode: "manual",
   scheduleFreq: "daily",
   scheduleTime: "07:00",
+  schedule: DEFAULT_SCHEDULE,
   workerId: "",
+  paramSets: {},
+  notifyExtras: [],
 };
 
 const initialBuildState: TeachBuildState = {
@@ -212,10 +236,12 @@ export const initialTeachState: TeachState = {
   trialStale: false,
   form: initialFormState,
   formEdits: {},
+  formSaveError: null,
   stepPinned: false,
   build: initialBuildState,
   activation: null,
   device: initialTeachDeviceState,
+  sync: initialTeachSyncState,
 };
 
 export type TeachAction =
@@ -240,22 +266,13 @@ export type TeachAction =
   | { type: "ACTIVATE_FAILED"; message: string }
   | { type: "ERROR"; message: string }
   | { type: "ERROR_CLEARED" }
-  // ── Biểu mẫu dự phòng (wizard) — cùng một writer, không state song song ──
-  /** Người dùng sửa một field biểu mẫu (tên / lịch / nhân viên số phụ trách). */
-  | { type: "FORM_CHANGED"; patch: TeachFormPatch }
-  | { type: "STEP_CHANGED"; step: WizardStep }
-  /** Người dùng sửa cách tính các cột ở bước 3. */
-  | { type: "COLUMNS_CHANGED"; columns: DescribeColumn[] }
-  /** Người dùng đổi định dạng/tên file kết quả. */
-  | { type: "OUTPUT_CONFIG_CHANGED"; config: OutputConfig }
-  /** Mầm mặc định suy từ file kết quả mẫu — CHỈ áp khi chưa có lựa chọn nào. */
-  | { type: "OUTPUT_CONFIG_SEEDED"; config: OutputConfig }
-  | { type: "BUILD_DONE"; built: DeriveResponse }
-  | { type: "BUILD_CLEARED" }
-  | { type: "FULL_VALIDATE_CHANGED"; status: FullValidateStatus | undefined }
+  // ── Biểu mẫu (wizard + bảng kích hoạt) — cùng một writer, hàm thuần ở `teachFormReducer` ──
+  | TeachFormAction
   | { type: "ACTIVATED"; activation: TeachActivation }
   // ── Bước làm trên máy — vẫn cùng một writer, chỉ tách hàm thuần ra file riêng ──
-  | TeachDeviceAction;
+  | TeachDeviceAction
+  // ── Sự kiện sống của phiên (Portal ↔ Cowork) — `teachLiveReducer` ──
+  | TeachLiveAction;
 
 
 /**
@@ -267,6 +284,8 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
     // Gắn bản ghi / sửa tham số là bản nháp đổi ⇒ chạy thử cũ hết hiệu lực (như DRAFT_CHANGED).
     return { ...state, device, trialStale: draftChanged ? state.trial !== null : state.trialStale };
   }
+  if (isLiveAction(action)) return reduceLive(state, action);
+  if (isFormAction(action)) return reduceForm(state, action);
   switch (action.type) {
     case "SESSION_CREATED":
       return { ...state, sessionId: action.sessionId, error: null };
@@ -297,6 +316,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         // Phiên đã kích hoạt thì server là chủ; nhưng một bản nháp chưa kịp mang
         // `activation` về KHÔNG được xoá kết quả vừa kích hoạt xong (bước 5 đang mở).
         activation: draft.activation ?? state.activation,
+        sync: hydratedSync(state.sync, draft.last_event_seq),
       };
     }
 
@@ -382,83 +402,6 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
 
     case "ERROR_CLEARED":
       return { ...state, error: null };
-
-    // ── Biểu mẫu dự phòng (wizard) ────────────────────────────────────────────
-
-    case "FORM_CHANGED": {
-      const patch = action.patch;
-      const touchedSchedule = "scheduleMode" in patch || "scheduleFreq" in patch
-        || "scheduleTime" in patch;
-      return {
-        ...state,
-        form: { ...state.form, ...patch },
-        formEdits: {
-          ...state.formEdits,
-          ...("name" in patch ? { name: true } : {}),
-          ...(touchedSchedule ? { schedule: true } : {}),
-        },
-      };
-    }
-
-    case "STEP_CHANGED":
-      // Người dùng điều hướng ⇒ bước do FE giữ (`stepPinned`), và backend được
-      // ghi `phase` ở chỗ gọi nên mở lại phiên vẫn về đúng bước này.
-      return { ...state, form: { ...state.form, step: action.step }, stepPinned: true };
-
-    case "COLUMNS_CHANGED":
-      return {
-        ...state,
-        build: { ...state.build, columns: action.columns },
-        formEdits: { ...state.formEdits, columns: true },
-      };
-
-    case "OUTPUT_CONFIG_CHANGED":
-      return {
-        ...state,
-        build: { ...state.build, outputConfig: action.config },
-        formEdits: { ...state.formEdits, outputConfig: true },
-      };
-
-    case "OUTPUT_CONFIG_SEEDED":
-      // Mầm mặc định KHÔNG được đè lựa chọn đã có (của người dùng hay của phiên).
-      if (state.build.outputConfig) return state;
-      return { ...state, build: { ...state.build, outputConfig: action.config } };
-
-    case "BUILD_DONE":
-      return {
-        ...state,
-        build: {
-          ...state.build,
-          built: action.built,
-          nonce: state.build.nonce + 1,
-          // Đội vừa dựng lại ⇒ kết quả "dữ liệu thật" của cách tính CŨ hết hiệu lực.
-          fullValidate: undefined,
-        },
-        formEdits: { ...state.formEdits, built: false },
-        // Đội đổi là bản nháp đổi ⇒ phán quyết chạy thử cũ không chứng minh được gì
-        // nữa (cùng luật với `DRAFT_CHANGED` — hội thoại và biểu mẫu nói một chuyện).
-        trialStale: state.trial !== null,
-      };
-
-    case "BUILD_CLEARED":
-      return {
-        ...state,
-        build: {
-          ...state.build,
-          built: null,
-          nonce: state.build.nonce + 1,
-          fullValidate: undefined,
-        },
-        formEdits: { ...state.formEdits, built: true },
-        trialStale: state.trial !== null,
-      };
-
-    case "FULL_VALIDATE_CHANGED":
-      // Trạng thái không đổi ⇒ trả về CHÍNH state cũ. `FullValidatePanel` báo lên
-      // từ trong một `useEffect`, nên tạo object mới khi không có gì đổi là tự ký
-      // một vòng render vô hạn (React chỉ bỏ qua khi state y nguyên tham chiếu).
-      if (state.build.fullValidate === action.status) return state;
-      return { ...state, build: { ...state.build, fullValidate: action.status } };
 
     case "ACTIVATED":
       return {

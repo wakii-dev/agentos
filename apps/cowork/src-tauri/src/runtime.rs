@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
-use crate::contracts::{EdgeFrame, EdgeJob, EdgeJobKind, EdgeJobStatus};
+use crate::contracts::{EdgeFrame, EdgeJob, EdgeJobStatus};
 use crate::device::{self, DeviceError, DeviceKey, DeviceLink};
 use crate::edge::{self, EdgeError, SeqTracker};
 use crate::enforcer::{self, Decision, JobRequest};
@@ -95,6 +95,8 @@ pub struct DeviceRuntime {
     record_progress: std::sync::Arc<crate::recording::RecordProgress>,
     /// R-13 form-submit questions out, their answers back (`crate::write_gate`).
     approvals: crate::write_gate::ApprovalGate,
+    /// Isolated Chrome profiles (spec teach-recorded-workflow-e2e R-20).
+    profile_host: crate::profiles::ProfileHost,
 }
 
 impl DeviceRuntime {
@@ -112,6 +114,7 @@ impl DeviceRuntime {
             bridge: std::sync::Arc::new(crate::bridge::ExtensionBridge::new()),
             record_progress: std::sync::Arc::default(),
             approvals: crate::write_gate::ApprovalGate::default(),
+            profile_host: crate::profiles::ProfileHost::default(),
         }
     }
 
@@ -130,6 +133,10 @@ impl DeviceRuntime {
 
     pub fn record_progress(&self) -> std::sync::Arc<crate::recording::RecordProgress> {
         self.record_progress.clone()
+    }
+
+    pub fn profile_host(&self) -> &crate::profiles::ProfileHost {
+        &self.profile_host
     }
 
     pub fn approvals(&self) -> &crate::write_gate::ApprovalGate {
@@ -448,7 +455,7 @@ pub async fn execute(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob) 
 }
 
 async fn execute_inner(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob) -> JobReport {
-    let request = jobs::job_request(job);
+    let request = crate::job_kinds::job_request(job);
     let (decision, policy_version) = runtime.decide(&request);
     let hash = policy_version.map(|v| enforcer::decision_hash(&request, v));
 
@@ -464,67 +471,11 @@ async fn execute_inner(runtime: &DeviceRuntime, core: &CoreClient, job: &EdgeJob
         };
     }
 
-    if !jobs::is_supported(&job.kind) {
-        return JobReport {
-            job: jobs::report(
-                job,
-                EdgeJobStatus::Degraded,
-                Outcome::degraded(jobs::UNSUPPORTED_KIND),
-                policy_version,
-                hash,
-            ),
-            notice: None,
-            recording: None,
-        };
-    }
-
-    // An effect the grants do not already authorise needs a person: the
-    // enforcer answers `Ask` (`write_effects = "ask"`, or a delete/send under
-    // `"grant"`), the approval travels over the channel as an
-    // `approval_request`, and until it is answered the job is not run — an
-    // unanswered request degrades rather than proceeding. A write into a folder
-    // the person granted does not come through here at all: `decide` answers
-    // `Allow`, because the grant IS the approval (spec O-2).
-    if let Decision::Ask { .. } = decision {
-        return JobReport {
-            job: jobs::report(
-                job,
-                EdgeJobStatus::Degraded,
-                Outcome::degraded(enforcer::WRITE_DENIED),
-                policy_version,
-                hash,
-            ),
-            notice: None,
-            recording: None,
-        };
-    }
-
-    // R-13: past the ceiling only by pausing before the submit and asking.
-    if decision == Decision::Confirm {
-        return crate::write_confirm_run::run(runtime, core, job, policy_version, hash).await;
-    }
-    match job.kind {
-        EdgeJobKind::ReplayWeb | EdgeJobKind::RecordWeb => {
-            crate::browser_job::run(runtime, core, job, policy_version, hash).await
-        }
-        EdgeJobKind::FileRead => run_file_read(runtime, core, job, policy_version, hash).await,
-        // Unreachable: `is_supported` above refused these.
-        _ => JobReport {
-            job: jobs::report(
-                job,
-                EdgeJobStatus::Degraded,
-                Outcome::degraded(jobs::UNSUPPORTED_KIND),
-                policy_version,
-                hash,
-            ),
-            notice: None,
-            recording: None,
-        },
-    }
+    crate::job_kinds::run_allowed(runtime, core, job, decision, policy_version, hash).await
 }
 
 /// Reads a granted file and uploads it.
-async fn run_file_read(
+pub(crate) async fn run_file_read(
     runtime: &DeviceRuntime,
     core: &CoreClient,
     job: &EdgeJob,
@@ -693,6 +644,7 @@ pub fn should_retry(err: &EdgeError) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contracts::EdgeJobKind;
     use crate::jobs::form_result;
     use crate::keychain::MemorySecretStore;
     use crate::policy::fixtures::{far_future, pack_body, sign, signing_key};
@@ -1128,7 +1080,7 @@ mod tests {
         let download_job = |dir: &str| -> EdgeJob {
             serde_json::from_value(serde_json::json!({
                 "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "download-bang-ke",
-                "kind": "replay_web",
+                "kind": "replay_web", "profile": { "mode": "default" },
                 "payload": {
                     "level": 1,
                     "origin": "https://portal.test",
@@ -1263,7 +1215,7 @@ mod tests {
     fn read_back_job(port: u16, result_fields: serde_json::Value) -> EdgeJob {
         serde_json::from_value(serde_json::json!({
             "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "nop-to-khai",
-            "kind": "replay_web",
+            "kind": "replay_web", "profile": { "mode": "default" },
             "payload": {
                 "level": 1,
                 "origin": "https://portal.test",

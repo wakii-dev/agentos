@@ -1,13 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { ScheduleEditor } from "@/components/workflows/ScheduleEditor";
+import { WorkflowNotifyRecipientsEditor } from "@/components/workflows/WorkflowNotifyRecipientsEditor";
+import { WorkflowParamSetsEditor } from "@/components/workflows/WorkflowParamSetsEditor";
 import { WorkflowInputSummary, WorkflowSteps } from "@/components/workflows/WorkflowStructure";
 import { Button, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useCapability } from "@/lib/useCapability";
 
 export function ActivatedWorkflowDetailPage() {
   const { workflowId = "" } = useParams();
   const navigate = useNavigate();
+  // R-7 / R-15 sau kích hoạt (review UI-3): sửa danh sách lặp + người nhận cần `workflow.edit`.
+  const canEdit = useCapability("workflow.edit").allowed;
   const { data, isLoading, error } = useQuery({
     queryKey: ["workflow", workflowId],
     queryFn: () => api.getWorkflow(workflowId),
@@ -34,6 +39,13 @@ export function ActivatedWorkflowDetailPage() {
         }
       />
       <ScheduleEditor workflowId={workflowId} schedule={data.schedule} />
+      {canEdit && (
+        <>
+          <WorkflowParamSetsEditor workflowId={workflowId}
+            stepIds={data.steps.map((step) => step.id).filter((id): id is string => !!id)} />
+          <WorkflowNotifyRecipientsEditor workflowId={workflowId} />
+        </>
+      )}
       <WorkflowInputSummary inputs={data.inputs} />
       <WorkflowSteps steps={data.steps} />
     </div>

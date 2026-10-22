@@ -81,18 +81,23 @@ def assert_gate(
     return verdict
 
 
-def _assert_mcp_gate(cur, definition: Any, tenant_id: str | None) -> None:
+def _assert_mcp_gate(cur, definition: Any, tenant_id: str | None,
+                     workflow_id: str | None = None) -> None:
     """mcp-enablement R-5: bản publish có bước ghi MCP (L3+) mà không có bước duyệt
     đứng trước ⇒ ``PublishRefused('approval_required')``; skill đọc gọi tool ghi ⇒
     ``PublishRefused('mcp_binding')``. Một cổng dùng chung (``tools/mcp_gate``), mức
-    lấy từ catalog tool của tenant qua chính ``cur``."""
+    lấy từ catalog tool của tenant qua chính ``cur``. Bước notify có người nhận thêm
+    của ``workflow_id`` là ghi ra ngoài L3 (teach-recorded R-15) — cùng một cổng."""
     if not isinstance(definition, dict):
         return
     from ..tools.mcp_gate import (
-        ERR_APPROVAL_REQUIRED, McpGateError, assert_mcp_gate, db_tool_lookup)
+        ERR_APPROVAL_REQUIRED, McpGateError, assert_mcp_gate, db_notify_extra_levels,
+        db_tool_lookup)
 
     try:
-        assert_mcp_gate(definition, tool_lookup=db_tool_lookup(cur, tenant_id))
+        assert_mcp_gate(definition, tool_lookup=db_tool_lookup(cur, tenant_id),
+                        external_writes=db_notify_extra_levels(
+                            cur, tenant_id, workflow_id or definition.get("id"), definition))
     except McpGateError as exc:
         reason = "approval_required" if exc.code == ERR_APPROVAL_REQUIRED else "mcp_binding"
         raise PublishRefused(reason, str(exc)) from exc
@@ -124,7 +129,7 @@ def publish_version(
     Không commit — caller sở hữu transaction (khuôn của mọi hàm ghi trong repo).
     """
     defn = definition if isinstance(definition, (dict, list)) else {}
-    _assert_mcp_gate(cur, defn, tenant_id)
+    _assert_mcp_gate(cur, defn, tenant_id, workflow_id)
     dhash = definition_hash(defn)
     verdict = assert_gate(workflow_id, dhash, gate_signature, require_gate=require_gate)
     ver = version or next_version_for(cur, workflow_id)

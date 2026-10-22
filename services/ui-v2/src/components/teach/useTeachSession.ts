@@ -12,7 +12,9 @@
  */
 import { useCallback, useEffect, useReducer, useRef, type Dispatch } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { teachApi, teachErrorMessage } from "@/lib/teachApi";
+import { isDraftVersionStale, teachApi, teachErrorMessage } from "@/lib/teachApi";
+import { formDraftSaveError, useTeachFormDraft } from "@/components/teach/useTeachFormDraft";
+import { useTeachEvents } from "@/components/teach/useTeachEvents";
 import {
   useOwnerCandidates, type OwnerCandidates,
 } from "@/components/wizard/ownerCandidates";
@@ -96,6 +98,11 @@ export interface UseTeachSession {
   activate: (input: ActivateInput) => void;
   /** Gọi khi đóng biểu mẫu wizard → nạp lại bản nháp để hội thoại thấy thay đổi. */
   refreshDraft: () => void;
+  /**
+   * Ghi bản nháp KÈM `draft_version` đang giữ (D-13). Cửa kia đã ghi trước ⇒ 409 ⇒ reducer
+   * nạp lại (`LIVE_DRAFT_STALE`) và trả `false` — chỗ gọi không coi là đã lưu.
+   */
+  patchDraft: (body: Record<string, unknown>) => Promise<boolean>;
 }
 
 export interface ActivateInput {
@@ -103,6 +110,8 @@ export interface ActivateInput {
   workflow_name: string;
   schedule_mode: "manual" | "auto";
   schedule?: string;
+  /** Múi giờ IANA của lịch (R-12) — chỉ gửi khi chạy theo lịch. */
+  timezone?: string;
 }
 
 export function useTeachSession(options: {
@@ -131,6 +140,14 @@ export function useTeachSession(options: {
     if (draftQuery.data) dispatch({ type: "HYDRATE", draft: draftQuery.data });
   }, [draftQuery.data]);
 
+  // Sự kiện sống của phiên (cửa kia gõ chat / sửa bản nháp / chạy thử) ⇒ hành động reducer.
+  useTeachEvents({
+    sessionId: sessionId ?? state.sessionId,
+    hydrated: state.draft !== null,
+    sync: state.sync,
+    dispatch,
+  });
+
   // Rời trang giữa một lượt đang stream ⇒ huỷ sạch (không để stream mồ côi).
   useEffect(() => () => abortChat.current?.(), []);
 
@@ -139,6 +156,29 @@ export function useTeachSession(options: {
   }, [queryClient, sessionId]);
 
   const activeSessionId = sessionId ?? state.sessionId;
+
+  const draftVersion = state.draft?.draft_version;
+  // Version this door last WROTE (I/O handle, not display state): the activate door checks
+  // the version the person saw, and a flush just before it moves the version on (UI-5).
+  const writtenVersion = useRef<number | null>(null);
+  const patchDraft = useCallback(async (body: Record<string, unknown>): Promise<boolean> => {
+    if (!activeSessionId) return false;
+    try {
+      const version = await teachApi.patchDraft(activeSessionId, body, draftVersion);
+      if (typeof version === "number") writtenVersion.current = version;
+      refreshDraft();
+      return true;
+    } catch (error) {
+      if (isDraftVersionStale(error)) {
+        dispatch({ type: "LIVE_DRAFT_STALE" });
+        return false;
+      }
+      throw error;
+    }
+  }, [activeSessionId, draftVersion, refreshDraft]);
+
+  // Danh sách tham số / người nhận thêm / múi giờ gõ trước kích hoạt ⇒ `form_draft` (INV-1).
+  const formDraft = useTeachFormDraft({ state, dispatch, patchDraft });
 
   /** Phiên hiện có, hoặc tạo mới từ chính câu người dùng vừa gõ. */
   const ensureSession = useCallback(async (seed: string): Promise<string> => {
@@ -260,18 +300,47 @@ export function useTeachSession(options: {
     if (!activeSessionId || state.activating) return;
     dispatch({ type: "ACTIVATE_STARTED" });
     void (async () => {
+      // Cửa kích hoạt của SERVER lưu danh sách tham số + người nhận thêm từ `form_draft`
+      // (một cửa, B-4) ⇒ ghi nốt phần đang chờ trước, để nó đọc đúng thứ người dùng thấy.
       try {
-        const activation = await teachApi.activate(activeSessionId, input);
+        if (!(await formDraft.flush(state))) {
+          dispatch({
+            type: "ACTIVATE_FAILED",
+            message: "Bản nháp vừa được sửa ở nơi khác — đã nạp lại, xem lại rồi bấm kích hoạt lần nữa.",
+          });
+          return;
+        }
+      } catch (error) {
+        dispatch({ type: "ACTIVATE_FAILED", message: formDraftSaveError(error) });
+        return;
+      }
+      try {
+        // 422 của cửa kích hoạt nêu đúng phần sai (`paramSets.<bước>` / `notifyExtras`) và
+        // quy trình được trả về bản nháp — không có quy trình xuất bản thiếu danh sách.
+        // UI-5: the version this person last saw/wrote — a write from the other door in
+        // between ⇒ 409 `draft_version_stale` ⇒ reload, nothing is activated.
+        const seen = Math.max(writtenVersion.current ?? -1, state.draft?.draft_version ?? -1);
+        const activation = await teachApi.activate(activeSessionId, {
+          ...input, ...(seen >= 0 ? { draft_version: seen } : {}),
+        });
         refreshDraft();
         onActivated(String(activation.workflow_id));
       } catch (error) {
+        if (isDraftVersionStale(error)) {
+          dispatch({ type: "LIVE_DRAFT_STALE" });
+          dispatch({
+            type: "ACTIVATE_FAILED",
+            message: "Bản nháp vừa được sửa ở nơi khác — đã nạp lại, xem lại rồi bấm kích hoạt lần nữa.",
+          });
+          return;
+        }
         dispatch({
           type: "ACTIVATE_FAILED",
           message: teachErrorMessage(error, "Không kích hoạt được. Kiểm tra thông tin rồi thử lại."),
         });
       }
     })();
-  }, [activeSessionId, state.activating, refreshDraft, onActivated]);
+  }, [activeSessionId, state, formDraft, refreshDraft, onActivated]);
 
   return {
     state,
@@ -287,5 +356,6 @@ export function useTeachSession(options: {
     runTrial,
     activate,
     refreshDraft,
+    patchDraft,
   };
 }
