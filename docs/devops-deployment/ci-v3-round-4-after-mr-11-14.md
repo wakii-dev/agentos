@@ -20,8 +20,8 @@
 | Reranker KB (`AGENTOS_RERANK_*`) | ❌ chưa có ⇒ KB chạy không rerank (vẫn trả lời, kém chính xác hơn) | **D-5** |
 | Cowork desktop + extension | ⚠️ cần bản mới (recorder đổi) | **D-7** |
 
-**Thứ tự khuyến nghị:** D-1 → K-1 → K-2 → D-2 → D-6 → (D-3 → D-4) → D-5 → D-7 → **Bước 9: kiểm tổng**.
-Trong đó D-1, K-1, K-2 và D-2 là **chặn người dùng / bảo mật**, làm ngay. Các bước còn lại có thể làm sau.
+**Thứ tự khuyến nghị:** D-1 → K-1 → K-2 → **K-3** → D-2 → D-6 → (D-3 → D-4) → D-5 → D-7 → **Bước 9: kiểm tổng**.
+Trong đó D-1, K-1, K-2, **K-3** và D-2 là **chặn người dùng / bảo mật**, làm ngay. Các bước còn lại có thể làm sau.
 
 ---
 
@@ -97,6 +97,26 @@ curl -s -X POST https://ci-agentos.frt.vn/bff/auth/login -H 'content-type: appli
 **Kết quả đúng:** token có `"groups": ["/chains/fptshop"]` (hoặc `/chains/long_chau`), có `"aud"` chứa `agentos-api`. Đăng nhập SSO trên v3 vào đúng đơn vị.
 
 > Nếu một user có **0 hoặc ≥ 2** group `/chains/*` thì v3 sẽ báo "chưa gán đơn vị". Đây là thiết kế cố ý, IT sửa group cho user đó.
+
+---
+
+## K-3. Keycloak `ain-dev`: client role `agentos-api` cho người dùng (IT) — **bắt buộc, không có thì mọi trang báo 403**
+
+**Đã gặp trên CI (2026-10-22):** user `hr.manager` đăng nhập được, đúng tenant `fptshop`, nhưng `/bff/api/auth/me` trả `roles: ["offline_access","uma_authorization","default-roles-ain-dev"]`, `capabilities: []` ⇒ `GET /kb/scopes/mine`, `/kb/conversations` = **403** ("Không tải được danh mục phạm vi").
+**Vì sao:** trên realm dùng chung, v3 đọc role từ **client role của `agentos-api`** (`resource_access["agentos-api"].roles`). User v2 chỉ có role trên client **`agentops-api`** (v2) ⇒ v3 không thấy role nào.
+
+**Làm:**
+1. Clients → **`agentos-api`** → tab **Roles** → tạo (nếu chưa có) các client role:
+   `platform.admin` · `finance.tax_lead` · `finance.operator` · `finance.approver` · `finance.auditor` · `finance.bank_ops` · `hr.lead` · `hr.operator` · `hr.approver` · `hr.auditor` · `builder.finance` · `builder.tax` · `workflow.publish`
+   (danh sách chuẩn = `VALID_ROLES` trong `services/api/auth.py`; tên phải khớp từng ký tự).
+2. **Gán qua group** (khuyến nghị, giống v2): với mỗi group v2 đang cấp client role `agentops-api` cho người dùng, thêm **client role `agentos-api` cùng tên** vào group đó (Groups → group → **Role mapping** → Assign role → Filter by clients → `agentos-api`). User sẵn có tự nhận role v3, không phải gán từng người.
+   Test ngay: gán trực tiếp cho user test (vd `hr.manager` → `hr.lead`; tài khoản quản trị → `platform.admin`).
+3. Clients → **`agentos-bff`** → **Client scopes**: scope **`roles`** (có mapper *client roles*) phải ở trạng thái Default; tab **Dedicated scope → Scope** để **Full scope allowed = ON** (hoặc thêm scope mapping tới client `agentos-api`) — nếu không token sẽ thiếu `resource_access["agentos-api"]`.
+
+**Kiểm:** Clients → `agentos-bff` → Client scopes → **Evaluate** → chọn user → *Generated access token* có
+`"resource_access": {"agentos-api": {"roles": ["hr.lead", …]}}`. Rồi user **đăng xuất → đăng nhập lại**, mở `https://ci-agentos.frt.vn/bff/api/auth/me`.
+
+**Kết quả đúng:** `roles` có role v3, `capabilities` **không rỗng**; trang Hỏi đáp (`/kb-chat`) không còn báo "Không tải được danh mục phạm vi".
 
 ---
 

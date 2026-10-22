@@ -1351,6 +1351,7 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
 <p>Mọi mục dưới đây đã gặp trên CI sau MR !10–!14. Runbook CI chi tiết: <a href="ci-v3-round-4-after-mr-11-14.md"><code>ci-v3-round-4-after-mr-11-14.md</code></a>. Khi dựng UAT/PROD, làm <b>ngay từ đầu</b>.</p>
 <ul>
   <li>☐ <b>Keycloak, client <code>agentos-bff</code>:</b> bật Direct access grants; mapper <code>groups</code> (Full group path ON), <code>identity_provider</code> (User Session Note), audience <code>agentos-api</code>; bật brute force + login events. Không cần client <code>agentos-web</code>.</li>
+  <li>☐ <b>Client role <code>agentos-api</code> cho người dùng:</b> tạo đủ role v3 (= <code>VALID_ROLES</code>) trên client <code>agentos-api</code>, gán qua group (cùng group v2 dùng cho <code>agentops-api</code>); <code>agentos-bff</code> Full scope allowed ON. Thiếu ⇒ <code>capabilities: []</code>, mọi trang 403.</li>
   <li>☐ <b>IdP SSO:</b> seed <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> cho api; sau đó admin sửa trên Portal.</li>
   <li>☐ <b>Secret <code>AGENTOS_BFF_INTERNAL_TOKEN</code></b>: cùng một giá trị cho <b>bff và api</b>.</li>
   <li>☐ <b>Ingress chặn <code>/api/internal/bff/*</code> → 403</b> (mẫu <code>ingress-internal-deny.yaml</code>), cùng <code>/api/metrics</code>, <code>/bff/metrics</code>.</li>

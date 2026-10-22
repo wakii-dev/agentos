@@ -626,6 +626,7 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
 > Mọi mục dưới đây đã gặp trên CI sau MR !10–!14. Runbook CI chi tiết: [`ci-v3-round-4-after-mr-11-14.md`](ci-v3-round-4-after-mr-11-14.md). Khi dựng UAT/PROD, làm **ngay từ đầu**, đừng đợi lỗi.
 
 - ☐ **Keycloak realm của môi trường, client `agentos-bff`:** bật **Direct access grants**; mapper **Group Membership** `groups` (**Full group path = ON**), **User Session Note** `identity_provider`, **Audience** `agentos-api`; bật Brute force detection + login events. **Không** cần client `agentos-web`.
+- ☐ **Client role `agentos-api` cho người dùng:** tạo đủ client role v3 (= `VALID_ROLES` trong `services/api/auth.py`) trên client `agentos-api` và **gán qua group** (cùng group v2 dùng cho `agentops-api`); `agentos-bff` để Full scope allowed ON / scope `roles`. Thiếu ⇒ user đăng nhập được nhưng `capabilities: []`, mọi trang 403 (gặp trên CI 2026-10-22).
 - ☐ **Danh sách IdP SSO:** seed `AGENTOS_KEYCLOAK_IDP_ALIASES` trong `env` của api (JSON `[{"alias","label"}]`). Sau đó admin sửa trên Portal (DB là nguồn chính).
 - ☐ **Secret `AGENTOS_BFF_INTERNAL_TOKEN`:** **cùng một giá trị** cho **bff và api**. Thiếu ⇒ đăng nhập mật khẩu 503, SSO vẫn chạy.
 - ☐ **Ingress chặn route nội bộ:** `/api/internal/bff/*` → **403** (manifest mẫu `infra/helm/agentos-api/templates/ingress-internal-deny.yaml`), cùng với `/api/metrics`, `/bff/metrics`.
