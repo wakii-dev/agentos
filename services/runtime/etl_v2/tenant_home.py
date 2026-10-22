@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from services.runtime.etl_v2 import workflow_scope
 from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE
 
 
@@ -85,7 +86,7 @@ def summarize(src_conn, specs) -> TenantHomes:
         id_expr = f's."{spec.tenant_from_usage}"'
         rows = src_conn.execute(
             f'SELECT {id_expr}, {used_by_tenants_sql(id_expr)} '
-            f'FROM "{spec.src_table}" s{where} ORDER BY 1'
+            f'FROM "{spec.src_table}" s{where} ORDER BY 1', workflow_scope.params_for(spec)
         ).fetchall()
         ambiguous = {str(r[0]): list(r[1]) for r in rows if len(r[1]) > 1}
         out.entities[spec.entity] = {

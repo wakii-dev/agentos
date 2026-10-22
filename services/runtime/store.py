@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 import psycopg  # noqa: F401 — re-exported / used in module docstring contract
 from psycopg.types.json import Json
 from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
+from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
 
 logger = logging.getLogger("agentos.runtime.store")
 
@@ -483,11 +484,11 @@ class PgStore:
         with self._conn() as c:
             cur = self._exec(
                 c,
-                "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at) "
-                "VALUES (%s,%s,%s,%s,%s) "
+                "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at, tenant_id) "
+                f"VALUES (%s,%s,%s,%s,%s,{_tsql('runs', 'run_id')}) "  # TD-1207: the run's tenant
                 "ON CONFLICT (run_id, step_id) DO UPDATE SET step_type = EXCLUDED.step_type "
                 "RETURNING id, (xmax = 0) AS inserted",
-                (run_id, step_id, step_type, "running", self._now()),
+                (run_id, step_id, step_type, "running", self._now(), *_tparams(None, run_id)),
             )
             row = cur.fetchone()
             sid = row["id"]
@@ -821,8 +822,8 @@ class PgStore:
             self._exec(
                 c,
                 "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at, tenant_id) "
-                "VALUES (%s,%s,%s,%s,%s,%s)",
-                (run_id, actor, event_type, self._json(payload or {}), self._now(), tenant_id or ""),
+                f"VALUES (%s,%s,%s,%s,%s,{_tsql('runs', 'run_id')})",  # explicit → run's → head office
+                (run_id, actor, event_type, self._json(payload or {}), self._now(), *_tparams(tenant_id, run_id)),
             )
         try:
             from services.api.sse_bus import (
@@ -857,9 +858,8 @@ class PgStore:
                    page_size: int = 20, tenant_id: str | None = None) -> tuple[list[dict], int]:
         """Paginated list of audit events newest-first → ``(items, total)``.
 
-        Tenant scope (hard isolation): when ``tenant_id`` is given (a non-admin
-        reader), return ONLY that tenant's events plus un-stamped global/system
-        events (``tenant_id=''`` — login, etc.), never another tenant's. The
+        Tenant scope (hard isolation): when ``tenant_id`` is given (a non-admin reader),
+        return ONLY that tenant's events (TD-1207: no '' rows; system ones are the head office's). The
         ``run_id`` + tenant predicates are baked into ``from_where`` so they scope
         BOTH the COUNT (``total``) and the page query. ``tenant_id=None`` (admin)
         returns all."""
@@ -870,7 +870,7 @@ class PgStore:
             clauses.append("run_id=?")
             params.append(run_id)
         if tenant_id is not None:
-            clauses.append("(tenant_id=? OR tenant_id='')")
+            clauses.append("tenant_id=?")
             params.append(tenant_id)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         rows, total = paginate_query(

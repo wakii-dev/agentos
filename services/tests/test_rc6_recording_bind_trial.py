@@ -137,7 +137,7 @@ def _seed_worker_recording_binding(store, *, recording_id: str = _REAL_RID,
         # UPSERT config_json; display_name='' is exempt from the partial CI-unique index.
         store._exec(
             c,
-            "INSERT INTO workers (worker_id, display_name, config_json, status) VALUES (%s, '', %s, 'active') ON CONFLICT (worker_id) DO UPDATE SET config_json = EXCLUDED.config_json",
+            "INSERT INTO workers (worker_id, display_name, config_json, status, tenant_id) VALUES (%s, '', %s, 'active', 'frt') ON CONFLICT (worker_id) DO UPDATE SET config_json = EXCLUDED.config_json",
             (_FETCH_SKILL, cfg),
         )
         store._exec(

@@ -246,10 +246,10 @@ async def create_schedule(wf_id: str, body: ScheduleCreateBody,
 
     with store._conn() as c:
         store._exec(c,
-            "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, enabled, default_inputs, temporal_schedule_id, created_by) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, enabled, default_inputs, temporal_schedule_id, created_by, tenant_id) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",  # tenant: the owner's, fail-closed (TD-1207)
             (schedule_id, wf_id, body.cron_expression, body.timezone, body.enabled,
-             json.dumps(body.default_inputs), temporal_schedule_id, p.username))
+             json.dumps(body.default_inputs), temporal_schedule_id, p.username, tenant_of(p)))
 
     return {"id": schedule_id, "workflow_id": wf_id, "cron_expression": body.cron_expression,
             "timezone": body.timezone, "enabled": body.enabled, "temporal_schedule_id": temporal_schedule_id}

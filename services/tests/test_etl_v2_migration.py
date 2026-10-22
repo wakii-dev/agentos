@@ -28,7 +28,7 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from services.runtime.etl_v2 import job
+from services.runtime.etl_v2 import job, workflow_scope
 from services.runtime.etl_v2.plan import PLAN, spec_by_entity
 from services.runtime.etl_v2.reconcile import reconcile_entity
 from services.runtime.etl_v2.source_sample import EXPECTED_DESTINATION_ROWS, SAMPLE
@@ -210,10 +210,10 @@ def test_translations_land_as_v3_vocabulary(etl_env, pg_store):
             "SELECT status FROM workflows WHERE id = 'wf-1'"
         ).fetchone()[0] == "published"
         # TD-1202 (B 2026-10-22): frt and ho are one head office, canonical 'frt'.
-        # The canonical tenant is carried as is on a non-key column …
+        # A non-key tenant column is carried as is …
         assert conn.execute(
             "SELECT tenant_id FROM workflows WHERE id = 'wf-1'"
-        ).fetchone()[0] == "frt"
+        ).fetchone()[0] == "fptshop"
         # … the legacy 'ho' row folds into 'frt' on the key itself, and v3 never
         # gets a 'ho' tenant (no tenant row, so no /chains/ho either).
         assert conn.execute(
@@ -225,7 +225,7 @@ def test_translations_land_as_v3_vocabulary(etl_env, pg_store):
         # the version inherits its parent workflow's tenant (select_exprs)
         assert conn.execute(
             "SELECT DISTINCT tenant_id FROM workflow_versions WHERE workflow_id = 'wf-1'"
-        ).fetchall() == [("frt",)]
+        ).fetchall() == [("fptshop",)]
         # nothing the ETL wrote lands in a tenant called 'ho'
         for table in ("org_units", "workers", "skills", "workflows", "workflow_versions",
                       "user_domain_assignments", "skill_recordings"):
@@ -344,7 +344,8 @@ def test_tampered_destination_row_is_detected(etl_env, pg_store, source_dsn):
         conn.commit()
     spec = spec_by_entity("workflows")
     now = _dt.datetime.now(_dt.timezone.utc)
-    with psycopg.connect(source_dsn) as src, _dest(pg_store) as dst:
+    with psycopg.connect(source_dsn) as src, _dest(pg_store) as dst, \
+            workflow_scope.bound(src, dst):
         verdict = reconcile_entity(
             src, dst, spec, cutoff=now - _dt.timedelta(days=90), now=now
         )
@@ -393,7 +394,8 @@ def test_missing_enum_translation_stops_the_pass_before_writing(etl_env, source_
 
     unmapped = dataclasses.replace(spec_by_entity("workflows"), value_maps={})
     now = _dt.datetime.now(_dt.timezone.utc)
-    with psycopg.connect(source_dsn) as src, _dest(pg_store) as dst:
+    with psycopg.connect(source_dsn) as src, _dest(pg_store) as dst, \
+            workflow_scope.bound(src, dst):
         with pytest.raises(TranslateError) as excinfo:
             migrate_entity(
                 src, dst, unmapped, cutoff=now - _dt.timedelta(days=90), now=now
@@ -550,3 +552,4 @@ def test_unconfigured_source_store_skips_loudly(etl_env, pg_store):
     with psycopg.connect(etl_env["source"]) as src:
         keys = [p[1] for p in objects_mod.key_pairs(src, _dest(pg_store), refs[0])]
     assert keys == ["recordings/rec-1.json", "recordings/rec-2.json"]
+

@@ -162,7 +162,7 @@ def _seed_recording(store, *, recording_id: str, worker_id: str, tenant: str,
                     session_ref: str) -> None:
     """A ``skill_recordings`` row whose ``session_ref`` may or may not resolve."""
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id, status) VALUES (?, ?) "
+        store._exec(c, "INSERT INTO workers (worker_id, status, tenant_id) VALUES (?, ?, 'frt') "
                     "ON CONFLICT (worker_id) DO NOTHING", (worker_id, "active"))
         store._exec(c, "INSERT INTO skills (id, tenant_id, skill_type, name) "
                     "VALUES (?, ?, 'fetch', ?) ON CONFLICT (id) DO NOTHING",

@@ -176,6 +176,10 @@ class EntitySpec:
     #: through ``tenant_home.home_tenant_expr``; rows used by several tenants are listed
     #: in the report. Empty ⇒ not derived.
     tenant_from_usage: str = ""
+    #: dst column → name of a function in ``workflow_scope.TRANSFORMS`` applied by
+    #: ``translate_row`` after the value maps (TD-1206: the converted definition from the
+    #: ONE v2 converter, appended version labels). Only for columns the plan writes.
+    transforms: Mapping[str, str] = field(default_factory=dict)
     notes: str = ""
 
     @property
@@ -250,6 +254,12 @@ class EntitySpec:
                 f"{self.entity}: object_keys/retire/refs name column(s) {unwritten} that the "
                 f"plan never writes"
             )
+        if self.transforms:
+            from services.runtime.etl_v2.workflow_scope import TRANSFORMS
+            bad = {c: n for c, n in self.transforms.items() if c not in written or n not in TRANSFORMS}
+            if bad:
+                raise ValueError(f"{self.entity}: transforms name an unwritten column or an "
+                                 f"unknown transform: {bad}")
         missing_key = [k for k in self.key if k not in written]
         if missing_key:
             raise ValueError(

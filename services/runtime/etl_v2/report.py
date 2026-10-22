@@ -37,6 +37,7 @@ def build(
     coverage=None,
     tenant_gate=None,
     tenant_homes=None,
+    workflow_scope=None,
     retire_missing: bool = False,
     aborted: dict | None = None,
     collisions=(),
@@ -72,6 +73,8 @@ def build(
         "tenant_gate": tenant_gate.as_dict() if tenant_gate else None,
         # TD-1202: home tenant of tenant-less v2 rows; several tenants ⇒ head office, named.
         "tenant_homes": tenant_homes.as_dict() if tenant_homes else None,
+        # TD-1206: which v2 workflows crossed (one converter) and which were dropped, why.
+        "workflow_scope": workflow_scope,
         "destination_connection": role,
         "entities": [
             {
@@ -201,6 +204,7 @@ def _coverage_lines(body: dict[str, object]) -> list[str]:
     if gate.get("checked"):
         lines += ["", f"- Tenant gate (R-29): passed for `{', '.join(gate['tenants'])}`"]
     lines += _tenant_home_lines(body.get("tenant_homes") or {})
+    lines += _workflow_scope_lines(body.get("workflow_scope") or {})
     dropped = cov.get("dropped_columns") or {}
     skipped = cov.get("not_migrated") or {}
     if dropped or skipped:
@@ -210,6 +214,28 @@ def _coverage_lines(body: dict[str, object]) -> list[str]:
             f"- table `{t}` ({v['source_rows']} source rows) — {v['reason']}"
             for t, v in skipped.items()
         ]
+    return lines
+
+
+def _workflow_scope_lines(scope: dict[str, object]) -> list[str]:
+    if not scope:
+        return []
+    dropped = scope.get("dropped") or {}
+    lines = ["", "## v2 workflows through the v2_import converter (TD-1206)", "",
+             f"- crossed: **{len(scope['kept_workflows'])}** "
+             f"({', '.join(f'`{w}`' for w in scope['kept_workflows'])}) · versions: "
+             f"{scope['kept_versions']} · dropped workflows: **{len(dropped)}** · dropped "
+             f"versions: {len(scope.get('dropped_versions') or {})}"]
+    for vid, label in (scope.get("renumbered_versions") or {}).items():
+        lines.append(f"- version `{vid}` appended as `{label}` (its v2 label is taken in v3)")
+    if scope.get("kept_ids_already_in_v3"):
+        lines.append("- crossed ids already present in v3 (updated in place): "
+                     + ", ".join(f"`{w}`" for w in scope["kept_ids_already_in_v3"]))
+    lines += [f"- dropped `{wid}` — {d['status']}: {d['reason']}"
+              + (f" ({d['problems']})" if d.get("problems") else "")
+              for wid, d in dropped.items()]
+    lines += [f"- dropped version `{vid}` — {why}"
+              for vid, why in (scope.get("dropped_versions") or {}).items()]
     return lines
 
 

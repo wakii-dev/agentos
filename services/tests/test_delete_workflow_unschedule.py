@@ -45,7 +45,7 @@ def _seed_schedule(store, *, sched_id: str, wf_id: str, temporal_schedule_id) ->
             c,
             "INSERT INTO workflow_schedules "
             "(id, workflow_id, cron_expression, timezone, enabled, default_inputs, "
-            "temporal_schedule_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "temporal_schedule_id, created_by, tenant_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'frt')",
             (sched_id, wf_id, "0 8 * * *", "Asia/Ho_Chi_Minh", True,
              store._json({}), temporal_schedule_id, "seed"),
         )

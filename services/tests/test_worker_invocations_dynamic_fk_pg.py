@@ -102,7 +102,7 @@ def test_registered_worker_still_binds_the_fk(pg_store):
     store = pg_store
     run_id = _seed_workflow_and_run(store)
     with store._conn() as c:
-        store._exec(c, "INSERT INTO workers (worker_id) VALUES (?) ON CONFLICT (worker_id) DO NOTHING",
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING",
                     ("reconcile_bi_cqt_v1",))
     inv = _compute_invocation_id(run_id, "reconcile_step", 1)
     _record_invocation_start(

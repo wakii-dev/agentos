@@ -1,4 +1,4 @@
-# v3 CI ETL — done (2026-10-22) · kb-v2-port T-24 ✅ · v3-digital-workforce T-41 (KB ✅, identity ✅, workflows/recordings/runs ⏸ B — TD-1206)
+# v3 CI ETL — done (2026-10-22) · kb-v2-port T-24 ✅ · T-25 (CI cut-off) ✅ · v3-digital-workforce T-41 ✅ (all five groups)
 
 > Owner KhoiPD@fpt.com · B's order 2026-10-22 ("migrate cho dứt điểm v2"). Branch `ops/v3-ci-etl`
 > (worktree `tmp/wt-etl-ci`, cut from `origin/ci` `77d9319`). Before-counts and source locations:
@@ -123,7 +123,7 @@ worker regardless of tenant).
 Reports: `etl-20261022T085401_393550Z-write.*` (pass 1, aborted later at `workflow_versions`, identity
 certified) · `etl-20261022T085841_712792Z-write.*` (pass 2, identity only, CERTIFIABLE, 0 writes).
 
-## Workflows · recordings · runs — ⏸ NOT migrated (TD-1206, needs B)
+## First workflows attempt (raw copy) — stopped and repaired (history)
 
 The same write pass inserted/updated the `workflows` entity before stopping at `workflow_versions`
 (7 v2 versions share `(workflow_id, version)` with v3 seed versions of different content). Checking why,
@@ -152,6 +152,141 @@ versions/runs whose workflow exists in v3, or (b) the ETL calls the same `conver
 `definition_json` plus a rule for the 7 version collisions. Until then the runbook says not to run
 `--group workflows/recordings/runs`.
 
+## Workflows · recordings · runs — ✅ migrated through the ONE converter (TD-1206, B 2026-10-22)
+
+**Code (generic tier, red-when-reverted):**
+- `workforce_seed/v2_import`: `classify_workflows` (skip rules, duplicate names, worker routing, v3
+  activities, v3 skill-spec validator), `convert_version`, `next_patch` — the ONLY decision;
+  `scripts/v2_import.py` now calls it too (re-run on v2 CI: same 16 pack / 47 skipped / 12 rejected).
+- `etl_v2/workflow_scope.py` + `EntitySpec.transforms`: the pass computes the crossing set once;
+  `where` clauses read it (`%(kept_workflows)s`, `%(kept_versions)s`) and `translate_row` (the one place
+  writer, reconciliation, verify and succession translate through) swaps in the converted definition,
+  appends a taken version label and makes runs follow it. An entity that needs the scope fails loud
+  when it is not bound (no silent empty selection).
+- `etl_v2/unique_guard.py` (TD-1209): the dry run checks every v3 unique index (read from `pg_index`,
+  expression/partial included). On CI it caught the 7 version collisions before any write.
+- Tests: `test_etl_v2_workflow_scope.py` (converter bypass, label append + idempotent, fail-loud) and
+  `test_etl_v2_unique_guard.py` — each red when its piece is reverted; ETL suites 112 passed.
+
+**Safety:** pre-write read-only snapshot of 13 tables (`workflows`, `workflow_versions`, `skills`,
+`skill_recordings`, `runs`, `run_steps`, `workers`, `org_units`, `tenants`, `worker_capabilities`,
+`workflow_schedules`, `etl_id_map`, `etl_watermark`) with row counts + SHA-256:
+`tmp/v3-ci-snapshot-20261022T092100Z/` (gitignored). Dry run first (PASS), then write.
+
+| Entity | Write pass | Pass 2 | Reconciliation |
+|---|---|---|---|
+| workflows | 16 updated (all converted `skill_spec`, `published`) | 0 writes | ✅ (59 others outside scope) |
+| workflow_versions | 15 inserted (7 appended as `1.0.1`) | 0 | ✅ |
+| skills | 2 inserted | 0 | ✅ |
+| skill_recordings | 9 inserted (no artifact objects on these) | 0 | ✅ |
+| runs / run_steps (90 days) | 27 / 81 inserted | 0 / 0 | ✅ |
+| identity (5 entities) | unchanged | 0 | ✅ |
+
+Reports: `etl-20261022T103408_697808Z-write.*` (CERTIFIABLE) · `etl-20261022T103432_426347Z-write.*`
+(pass 2, CERTIFIABLE, 0 inserted/updated, 219 unchanged).
+
+**Crossed (16):** `finance.tax_reconciliation.v1`, `usecase1_price_intel`, `usecase2_quality_audit`, `usecase3_fx_reconciliation`, `usecase4_inventory_audit`, `usecase5_web_export`, `usecase6_browser_download`, `usecase7_api_fetch`, `wf_093dc535ee72`, `wf_2f20c2d35ab4`, `wf_6ca88dcd348b`, `wf_8ef4f5b32949`, `wf_9efada85d502`, `wf_cf54281e349f`, `wf_dc75f7c71815`, `wf_dca5c4387790`. All 16 ids already existed in v3 (7 `usecase*` + `finance.tax_reconciliation.v1`
+as v3 seeds, 8 `wf_*` as archived leftovers of the raw pass) and were updated in place — the converted
+rows are now the real ones; the other 45 raw leftovers stay `archived`.
+**Appended versions (7):** `wfv_342cc6a485e3` → `1.0.1`, `wfv_37826cdb5c91` → `1.0.1`, `wfv_3f0aace97434` → `1.0.1`, `wfv_59c126834b11` → `1.0.1`, `wfv_9c62589c2765` → `1.0.1`, `wfv_abc1617942ec` → `1.0.1`, `wfv_faac7d4ca148` → `1.0.1` (v3 seed `1.0.0` kept untouched).
+
+**Dropped (59, not migrated, no placeholder rows):**
+
+| outcome | reason | workflows |
+|---|---|---:|
+| skipped | đã lưu trữ trên v2 | 30 |
+| rejected | dùng activity không tồn tại trên v3 | 12 |
+| skipped | workflow kiểm thử / bản chạy thử (AD-1, OQ-2) | 12 |
+| skipped | bản trùng tên (giữ bản cập nhật mới nhất) | 4 |
+| skipped | demo đa miền không có bước | 1 |
+
+<details><summary>All dropped ids</summary>
+
+- `bank.reconciliation.v1` — rejected: dùng activity không tồn tại trên v3 (step 'load_bank': activity 'load_bank_statement' không có trên v3; step 'load_erp': activity 'load_erp_export' không có trên v3; step 'transform_bank': activity 'transform_bank_statement' không có trên v3)
+- `contract_review.s4.v1` — rejected: dùng activity không tồn tại trên v3 (step 'extract_clauses': activity 'extract_contract_clauses' không có trên v3; step 'review_debate': activity 'debate_contract_review' không có trên v3; step 'generate_redlines': activity 'generate_redlines' không có trên v3)
+- `cross_domain.fptshop_overview.v1` — skipped: demo đa miền không có bước
+- `customer_support.s5.v1` — rejected: dùng activity không tồn tại trên v3 (step 'classify_intent': activity 'classify_support_intent' không có trên v3; step 'retrieve_knowledge': activity 'retrieve_support_knowledge' không có trên v3; step 'generate_response': activity 'generate_support_response' không có trên v3)
+- `finance.tax_reconciliation.v2` — skipped: bản trùng tên (giữ bản cập nhật mới nhất)
+- `hr.payroll_anomaly.v1` — rejected: dùng activity không tồn tại trên v3 (step 'transform_payroll': activity 'transform_payroll' không có trên v3; step 'detect_anomalies': activity 'detect_payroll_anomalies' không có trên v3; step 'generate_report': activity 'generate_payroll_report' không có trên v3)
+- `hr.performance_review.v1` — rejected: dùng activity không tồn tại trên v3 (step 'transform_reviews': activity 'transform_reviews' không có trên v3; step 'detect_issues': activity 'detect_review_issues' không có trên v3; step 'generate_report': activity 'generate_performance_report' không có trên v3)
+- `hr.recruitment_screening.v1` — rejected: dùng activity không tồn tại trên v3 (step 'transform_candidates': activity 'transform_candidates' không có trên v3; step 'screen': activity 'screen_candidates' không có trên v3; step 'generate_report': activity 'generate_screening_report' không có trên v3)
+- `longchau.cash.v1` — rejected: dùng activity không tồn tại trên v3 (step 'fetch_report_bcq': activity 'longchau.cash.fetch_report_bcq' không có trên v3; step 'fetch_bravo': activity 'longchau.cash.fetch_bravo' không có trên v3; step 'transform_report': activity 'longchau.cash.transform_report_bcq' không có trên v3)
+- `longchau.cod_gsm.v1` — rejected: dùng activity không tồn tại trên v3 (step 'fetch_gsm_email': activity 'longchau.cod_gsm.fetch_gsm_email' không có trên v3; step 'fetch_bravo_113': activity 'longchau.cod_gsm.fetch_bravo_113' không có trên v3; step 'transform_gsm': activity 'longchau.cod_gsm.transform_gsm_email' không có trên v3)
+- `longchau.ewallet.v1` — rejected: dùng activity không tồn tại trên v3 (step 'fetch_report_quy': activity 'longchau.ewallet.fetch_report_quy' không có trên v3; step 'fetch_bravo': activity 'longchau.ewallet.fetch_bravo' không có trên v3; step 'transform_report': activity 'longchau.ewallet.transform_report_quy' không có trên v3)
+- `longchau.revenue_cogs.v1` — rejected: dùng activity không tồn tại trên v3 (step 'fetch_report_sales': activity 'longchau.revenue_cogs.fetch_report_sales' không có trên v3; step 'fetch_bravo': activity 'longchau.revenue_cogs.fetch_bravo' không có trên v3; step 'transform_report': activity 'longchau.revenue_cogs.transform_report_sales' không có trên v3)
+- `longchau.tax.v1` — rejected: dùng activity không tồn tại trên v3 (step 'fetch_report': activity 'longchau.tax.fetch_report' không có trên v3; step 'fetch_cqt': activity 'longchau.tax.fetch_cqt' không có trên v3; step 'transform_report': activity 'longchau.tax.transform_report' không có trên v3)
+- `loss_detection.s3.v1` — rejected: dùng activity không tồn tại trên v3 (step 'ingest_normalize': activity 'normalize_transactions' không có trên v3; step 'detect_anomalies': activity 'detect_loss_anomalies' không có trên v3; step 'investigate': activity 'investigate_anomalies' không có trên v3)
+- `wf_04fc18f189f2` — skipped: đã lưu trữ trên v2
+- `wf_0a958844ceea` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_0b8752812a17` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_12685b80edbb` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_1ba4266cddeb` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_1da3edc96dbb` — skipped: đã lưu trữ trên v2
+- `wf_1de0cf75c90f` — skipped: đã lưu trữ trên v2
+- `wf_24d4d6f78241` — skipped: đã lưu trữ trên v2
+- `wf_277c6ccf6f31` — skipped: đã lưu trữ trên v2
+- `wf_2df8f08d9b59` — skipped: đã lưu trữ trên v2
+- `wf_3207c9ee7b45` — skipped: đã lưu trữ trên v2
+- `wf_33b8fcab251c` — skipped: đã lưu trữ trên v2
+- `wf_34094a383252` — skipped: bản trùng tên (giữ bản cập nhật mới nhất)
+- `wf_352415fc5094` — skipped: đã lưu trữ trên v2
+- `wf_3d76be0648e1` — skipped: đã lưu trữ trên v2
+- `wf_3ed839c34162` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_3f7c81a4331c` — skipped: đã lưu trữ trên v2
+- `wf_4e710f1b4b2f` — skipped: đã lưu trữ trên v2
+- `wf_5473fe8e2b59` — skipped: đã lưu trữ trên v2
+- `wf_7243fbd76133` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_738bab2b2240` — skipped: đã lưu trữ trên v2
+- `wf_74d441be0d24` — skipped: đã lưu trữ trên v2
+- `wf_7586c40418f1` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_807119787d55` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_865820dd7e0d` — skipped: đã lưu trữ trên v2
+- `wf_8c7296533d86` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_930219bf746c` — skipped: đã lưu trữ trên v2
+- `wf_a5b5712031d1` — skipped: bản trùng tên (giữ bản cập nhật mới nhất)
+- `wf_ac22ad898a5b` — skipped: đã lưu trữ trên v2
+- `wf_b5b32b77cc4a` — skipped: đã lưu trữ trên v2
+- `wf_b64a281f22b9` — skipped: đã lưu trữ trên v2
+- `wf_bcb5ba59ad4f` — skipped: đã lưu trữ trên v2
+- `wf_c4b40a024fdc` — skipped: đã lưu trữ trên v2
+- `wf_c76d1e4cbf79` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_cab71ca13dc9` — skipped: đã lưu trữ trên v2
+- `wf_cf4d18e505cc` — skipped: đã lưu trữ trên v2
+- `wf_d52981a39e9e` — skipped: đã lưu trữ trên v2
+- `wf_daffc9d7c3a3` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_df23a840c8c7` — skipped: workflow kiểm thử / bản chạy thử (AD-1, OQ-2)
+- `wf_e113dda35b7f` — skipped: đã lưu trữ trên v2
+- `wf_e24f990d1958` — skipped: đã lưu trữ trên v2
+- `wf_ec47d78504f2` — skipped: đã lưu trữ trên v2
+- `wf_f329079501bf` — skipped: đã lưu trữ trên v2
+- `wf_f4b8e3ef71bc` — skipped: đã lưu trữ trên v2
+- `wf_fb81df233186` — skipped: bản trùng tên (giữ bản cập nhật mới nhất)
+
+</details>
+
+**Smoke (BFF, FPTShop account):** `GET /workflows/usecase6_browser_download` → 200, `published`,
+`skill_spec` present, no `agent_spec`; its versions `1.0.0` (v3 seed) + `1.0.1` (v2, appended);
+`GET /workflows/wf_6ca88dcd348b` → 200 (`skill_spec`); `GET /runs/run_a7e4d4883e3e4ee9` (migrated run of
+that workflow) → 200, `succeeded`, 10 steps; `GET /skills/report_frt_portal/recordings/rec_1b9e46d1e6ed`
+→ 200, 20 recorded steps. Executing a workflow on CI was not part of the smoke (real browser/portal
+side effects).
+
+## KB final delta + CI cut-off (T-25, B: cut off now)
+
+- `run_etl.py --incremental --group knowledge --retire-missing`: v2 had a little new activity — 1
+  unanswered question, 1 conversation, 4 messages — brought over; `--retire-missing` found nothing
+  missing; FAQ/abbreviation rows were not re-read (unchanged in v2), so nothing v3 users wrote was
+  overwritten.
+- Reconciliation now differs on `kb_faq` and `kb_shorthand` **only because v3 changed after the first
+  pass** (column diff, names/counts only): 28–29 FAQs got `approval_stage_id` from v3's boot normaliser
+  (`kb_quality_wave2._backfill_faq_bindings`, TD-1213); 1 FAQ edited + published and 2 more reviewed by
+  users in v3 (09:12–09:28 UTC); 6 abbreviations activated in v3 (09:29 UTC). v3 wins after cut-off.
+- `verify_kb_migration.py`: **63/69**. Failures: the 2 known TD-1205 audience checks (identical on v2) +
+  4 checks (counts/samples of `kb_faq`, `kb_shorthand`) covering exactly the v3-side rows above. 67/69
+  is reachable only by overwriting users' v3 edits — not done. One more failure found and fixed: FAQ 3995
+  published in v3 without a vector (`reembed --table kb_faq`, TD-1214).
+- **Cut-off:** v2 CI may be retired (B/DevOps; the ETL never touched v2). Runbook §10.
+
 ## Smoke on the CI ingress (identity + repair)
 
 Through the BFF as the FPTShop test account: `GET /workers/cong_bao_cao_frt` and
@@ -160,16 +295,32 @@ Through the BFF as the FPTShop test account: `GET /workers/cong_bao_cao_frt` and
 `published`, `skill_spec` present (repair visible to users). A recorded workflow could not be smoked:
 recordings are part of the held groups.
 
-## Empty tenants (`tenant_id = ''`) — investigated, ledgered (outside the ETL)
+## Empty tenants (`tenant_id = ''`) and the `ho` org units — ✅ fixed in code (TD-1207/TD-1208)
 
 Before the pass v3 CI had 23 workers with `''`; 22 of them were v2 ids and are now `frt` by B's rule;
 `__unattributed__` stays `''`. The column itself defaults to `''` and several writers never pass a
 tenant — boot worker seed (`migrations_run._WORKER_UPSERT_PG`, `workers/registry.py`), the
 `__governance__` sentinel SQL, `unattributed_worker.py`, the platform department catalog (`org_seed`,
 TD-0374) — and `roster_store` reads `''` as visible to every tenant. Other `''` rows on CI: org_units 7,
-worker_capabilities 33, workflow_versions 7, workflow_schedules 7, run_steps 14, audit_events 48 →
-**TD-1207 (P1)**. Also found: `workers/org_seed.py` hard-codes `HO_TENANT = "ho"` and created 8
-`group-*` org units under `ho` → **TD-1208 (P1)**.
+worker_capabilities 33, workflow_versions 7, workflow_schedules 7, run_steps 14, audit_events 48.
+**Fixed (TD-1207/TD-1208, reviewed before commit):** every writer stamps a tenant (`tenant_stamp.py`:
+explicit → parent row → head office `frt`; `__platform__` was not used — it is a settings key, not a
+tenant); migration `tenant_id_not_blank` backfills `''` from the parent row, re-homes every `ho` row to
+`frt` (collisions soft-retired: `enabled=FALSE`, slug `retired-<id>`), drops the `''` default and adds
+`CHECK (tenant_id <> '')`; `roster_store` no longer shows `''` rows to every tenant;
+`ho_access.HO_TENANT = "frt"` is the one constant `org_seed` imports. Effect: chain users no longer
+see system audit events or platform workers. **Not on CI yet: needs api + worker redeployed together
+after merge.** Left for later: `runs`, `worker_invocations`, `worker_members` (TD-1215).
+
+## Incident: `kb.read` lost `tenant.member` (TD-1211) — not the ETL
+
+09:04:59 UTC the HPA scaled `agentos-worker` to 3; the new pod ran the OLD image `ci-36915` (api is
+`ci-37057`), whose boot migration `kb_quality_wave2` set `rbac_permissions['kb.read']` to its old code
+default, removing `tenant.member` ⇒ baseline-only users got 403 on kb-chat. Restored 10:06 UTC with the
+canonical `rbac_implicit_converge` (additive, audited); full diff of 86 rows: only 8 differ from code
+defaults, all `domain_pack:marketing` 2026-10-20 extensions. Fix in code: one additive converge rule
+(`converge_additively`, used by both converges; test red when the old replace-style code is restored).
+DevOps: roll `agentos-worker` to the api image and deploy both together.
 
 ## Incident during the run
 
@@ -177,41 +328,37 @@ worker_capabilities 33, workflow_versions 7, workflow_schedules 7, run_steps 14,
 08:13 UTC; 1/3 replicas restarted, back Ready in < 1 min; 2/3 kept serving. Re-embed then ran from
 the Mac. Runbook gap → **TD-1204**.
 
-## Debt opened (ledger `docs/techdebt/TECHDEBT.md`)
+## Debt (ledger `docs/techdebt/TECHDEBT.md`)
 
-| ID | Sev | What |
-|---|---|---|
-| TD-1200 | P1 | v3 CI lacks `AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET` (DevOps → Vault `bo-ci/data/agentos-api`) |
-| TD-1201 | P1 | golden runner cannot log in on CI (ROPC off) — add a BFF transport |
-| TD-1202 | P1 | **B decision**: home tenant for v2 workforce rows + keep/drop `TENANT_MERGE frt→ho` |
-| TD-1203 | P2 | R-25 coverage per selected group refuses `--group identity` alone (agents feeds two groups) |
-| TD-1204 | P2 | runbook: never run reembed/verify inside a serving pod |
-| TD-1205 | P2 | v2 data: Long Châu document id 30 without audience (79 FAQs) — KB admin assigns it |
-| TD-1202 | — | Done-partial: B's rule implemented, identity migrated; rest → TD-1206 |
-| TD-1203 | — | Done (coverage per whole plan) |
-| TD-1206 | P1 | **B decision**: v2 workflows via `v2_import` or one shared converter; 7 version collisions |
-| TD-1207 | P1 | `tenant_id = ''` writers + roster `OR tenant_id=''` (fail-open) |
-| TD-1208 | P1 | `org_seed.HO_TENANT = "ho"` — 8 org units under a tenant that must not exist |
-| TD-1209 | P2 | dry run does not see v3 UNIQUE indexes the plan does not declare |
-| TD-1210 | P2 | boot worker seed overwrites ETL-written worker columns on restart |
+| ID | Sev | Status | What |
+|---|---|---|---|
+| TD-1200 | P1 | Open — DevOps | v3 CI lacks `AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET` (Vault `bo-ci/data/agentos-api`) |
+| TD-1201 | P1 | Open | golden runner cannot log in on CI (ROPC off) — add a BFF transport |
+| TD-1202 | P1 | Done | B's tenant rule (`frt`, from usage) — identity + workforce migrated |
+| TD-1203 | P2 | Done | R-25 coverage over the whole plan |
+| TD-1204 | P2 | Open | runbook/ops: never run reembed/verify inside a serving pod (runbook updated) |
+| TD-1205 | P2 | Open — KB admin | v2 data: Long Châu document 30 without audience (79 FAQs) |
+| TD-1206 | P1 | Done | one v2 workflow converter for the ETL and `v2_import` |
+| TD-1207 | P1 | Done-code | no `''` tenant; **needs api + worker redeploy together** |
+| TD-1208 | P1 | Done-code | `frt` head office in `org_seed`; `ho` rows re-homed by the same migration |
+| TD-1209 | P2 | Done | dry run checks every v3 unique index |
+| TD-1210 | P2 | Open | boot worker seed overwrites ETL-written worker columns on restart |
+| TD-1211 | P1 | Done-code | one additive RBAC converge rule; **DevOps: worker image = api image** |
+| TD-1212 | P2 | Open | `test_the_stage_admin_surface_is_gated_by_kb_admin` 500≠403 — red on `origin/ci` already |
+| TD-1213 | P2 | Open | ETL vs v3 approval-stage normaliser on 28 FAQs (only matters if another pass runs) |
+| TD-1214 | P2 | Open | a FAQ published in v3 had no vector (fixed by reembed; publish path must embed) |
+| TD-1215 | P2 | Open | `runs`/`worker_invocations`/`worker_members` still default `''` |
 
-## Cutover runbook for B / DevOps (T-25)
+## Cutover on CI (T-25) — done; what is left for B / DevOps
 
-1. **Pre-reqs:** DevOps puts the `agentos-admin` secret in Vault (TD-1200) so the delta runs through
-   `scripts/etl/run_etl.py` unchanged; KB admin fixes TD-1205; B decides TD-1206 before any
-   workflows/recordings/runs pass. Identity delta: `run_etl.py --incremental --group identity`.
-2. **Announce** the window to FPTShop and Long Châu (KB owners + people who answer `kb_unanswered`).
-3. **v2 KB read-only** (DevOps/B): stop KB uploads/edits/approvals on v2 CI. Chat may keep running —
-   new conversations after this point stay in v2.
-4. **Final delta** (operator machine or a dedicated Job, never a serving pod):
-   `python scripts/etl/run_etl.py --incremental --group knowledge --retire-missing` → exit 0;
-   then `python -m services.runtime.knowledge.reembed --check` (if it flags a table:
-   `reembed --table <t>`, check again) → `python scripts/etl/verify_kb_migration.py` → 69/69.
-5. **Spot-check** as one FPTShop and one Long Châu user on `https://ci-agentos.frt.vn` (3 questions each,
-   answered with citations), sign the write report + RAI checklist (L3, A = KhoiPD).
-6. **Switch users** to `https://ci-agentos.frt.vn` (same accounts — shared realm `ain-dev`); point any
-   v2 links/bookmarks there.
-7. **Keep v2 read-only for 14 days** for history lookups (conversations older than the 90-day window,
-   shifts older than 90 days, `kb_ingest_job` history stay in v2 only).
-8. **Retire v2** (B + DevOps): after day 14, scale v2 CI to zero, keep its DB/S3 snapshot per retention,
-   then decommission. Not done by this task.
+B decided on 2026-10-22: CI cuts over now, no 14-day v2 read-only window. Runbook §10.
+
+1. ✅ All groups migrated and certified on v3 CI; second pass 0 writes; final KB delta run; verify
+   63/69 with every failure explained above.
+2. **DevOps:** redeploy `agentos-api` + `agentos-worker` on ONE image after MR !17 merges (migration
+   `tenant_id_not_blank`; TD-1211 version skew). Check the boot log for the `tenant_id_not_blank` WARNING
+   lines (per-table backfill / re-home / retired counts).
+3. **DevOps:** put the `agentos-admin` secret in Vault (TD-1200).
+4. **B / DevOps:** retire v2 CI (scale down, keep DB + bucket snapshot per retention, decommission).
+   The ETL never wrote to v2 and never touched its deployments.
+5. **KB admin (Long Châu):** assign an audience to document 30 (TD-1205).

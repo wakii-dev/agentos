@@ -17,10 +17,15 @@ Same shape as the ``__governance__`` sentinel (``phase4/phase4c_policy_extend.sq
 ``status='archived'`` keeps it off the active roster; ``display_name=''`` is exempt from the
 partial ``uq_workers_display_name_ci`` index, so the seed can never collide with a persona.
 Idempotent (``WHERE NOT EXISTS``): a second pass inserts nothing.
+
+Tenant: a platform sentinel, so the head office owns it (``tenant_stamp``, TD-1207 —
+never the blank tenant).
 """
 from __future__ import annotations
 
 import logging
+
+from ..tenant_stamp import HO_TENANT
 
 logger = logging.getLogger("agentos.runtime.migrations.unattributed_worker")
 
@@ -29,8 +34,8 @@ logger = logging.getLogger("agentos.runtime.migrations.unattributed_worker")
 UNATTRIBUTED_WORKER_ID = "__unattributed__"
 
 STATEMENTS: tuple[str, ...] = (
-    "INSERT INTO workers (worker_id, display_name, status, owner_role) "
-    "SELECT %(wid)s, '', 'archived', '' "
+    "INSERT INTO workers (worker_id, display_name, status, owner_role, tenant_id) "
+    "SELECT %(wid)s, '', 'archived', '', %(tenant)s "
     "WHERE NOT EXISTS (SELECT 1 FROM workers WHERE worker_id = %(wid)s)",
 )
 
@@ -42,7 +47,7 @@ def apply_postgres(conn) -> None:
     its absence means the migration order is wrong and must fail loud."""
     with conn.cursor() as cur:
         for statement in STATEMENTS:
-            cur.execute(statement, {"wid": UNATTRIBUTED_WORKER_ID})
+            cur.execute(statement, {"wid": UNATTRIBUTED_WORKER_ID, "tenant": HO_TENANT})
     logger.debug("sentinel worker %s ensured", UNATTRIBUTED_WORKER_ID)
 
 

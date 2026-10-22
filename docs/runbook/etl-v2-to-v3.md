@@ -183,7 +183,8 @@ What the flags mean in practice:
   of an append-only entity that vanishes anyway stays a reported blocker.
 
 - **Never run inside a serving pod** (`kubectl exec` into `agentos-api`): `reembed` loads the embedding model and OOMKilled an api container on v3 CI (TD-1204). Run from an operator machine or a dedicated Job with its own limits.
-- **Workflows: do not run `--group workflows/recordings/runs` until TD-1206 is decided** — the plan copies v2 `definition_json` raw (`agent_spec`), which v3 does not read.
+- **Workflows cross only through the shared converter** (TD-1206): `workforce_seed.v2_import.classify_workflows` — the same decision `scripts/v2_import.py` uses — selects the workflows (`%(kept_workflows)s`), the stored definition is the converted `skill_spec` one, a version whose label v3 already uses is appended after it (`1.0.0` → `1.0.1`), and recordings/runs follow only the crossed workflows. Dropped workflows are listed with their reason in the report section "v2 workflows through the v2_import converter"; no placeholder rows.
+- **Every v3 unique index is checked in the dry run** (TD-1209, `unique_guard.py`), so a dry-run PASS means the write will not die on a `UniqueViolation`.
 
 Exit codes: `0` certifiable · `1` mismatch or refusal (report still written) · `2` bad
 configuration.
@@ -444,3 +445,29 @@ and `kb_faq` NULL embeddings = rejected count · every `ready` document and ever
 FAQ's source document visible through `kb_document_audience` · 20 random rows per entity
 re-read from v2 and compared column by column (differences are named by column, never
 shown).
+
+
+---
+
+## 10. v3 CI cut-off (B 2026-10-22) — v2 CI may be retired
+
+B decided on 2026-10-22 that CI cuts over at once: no per-department waves and no 14-day v2 read-only
+window on CI. What was done on v3 CI that day (evidence: `docs/_handoff/v3-ci-etl-done.md`):
+
+1. All five groups migrated and certified; a second pass wrote 0 rows.
+2. Final KB delta `run_etl.py --incremental --group knowledge --retire-missing`: brought over the last
+   v2 chat activity; nothing was missing in v2. Remaining verify failures are only (a) the two v2 data
+   issues of TD-1205 and (b) rows that users or v3 itself changed in v3 after the first pass (v3 wins;
+   TD-1213) — not v2 changes left behind.
+
+**B / DevOps (not done by the ETL):**
+
+- v2 CI (`ho-agentops-*`, separate cluster) may now be retired: scale it down, keep its database and
+  bucket snapshot per retention, then decommission. The ETL never writes to v2 and never touches its
+  deployments.
+- Redeploy `agentos-api` **and** `agentos-worker` on the same image after MR !17 merges: the new
+  migration `tenant_id_not_blank` (TD-1207/TD-1208) adds `CHECK (tenant_id <> '')`, and an older pod
+  that still writes `''` would be refused during a rolling deploy; an older worker image also rewrote
+  RBAC rows before TD-1211.
+- Afterwards, one more `run_etl.py --dry-run` is not needed for CI (v2 retired); for a future
+  environment follow §1–§9.

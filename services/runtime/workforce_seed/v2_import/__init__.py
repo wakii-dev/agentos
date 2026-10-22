@@ -234,5 +234,86 @@ def dedupe(rows: list[dict]) -> tuple[list[dict], list[dict]]:
     return [r for r in rows if id(r) in keep_ids], [r for r in rows if id(r) not in keep_ids]
 
 
-__all__ = ["Outcome", "build_pack", "business_title", "convert_definition", "convert_row",
-           "convert_skill_spec", "dedupe", "load_mapping", "route_worker", "skip_reason"]
+
+# ── One decision for every consumer (scripts/v2_import.py AND the v2→v3 ETL, TD-1206) ──
+
+def validate_definition(definition: dict) -> list[str]:
+    """Every converted skill spec through the v3 validator (fail-loud, never guessed)."""
+    from services.runtime.specs.validator import validate_skill_spec
+
+    errors: list[str] = []
+    for step in definition.get("steps") or []:
+        spec = (step.get("config") or {}).get("skill_spec")
+        if spec is None:
+            continue
+        result = validate_skill_spec(spec)
+        errors += [f"step {step.get('id')!r}: {e.path} {e.message}" for e in result.errors]
+    return errors
+
+
+def known_activities() -> set[str]:
+    """The activities v3 registers — the ONLY set a converted step may name."""
+    from services.runtime.activities import REGISTRY
+
+    return set(REGISTRY)
+
+
+def classify_workflows(rows: list[dict], *, mapping: dict | None = None,
+                       activities: set[str] | None = None) -> list[Outcome]:
+    """Every v2 workflow row → ONE outcome: ``pack`` (converts cleanly and passes the v3
+    validator), ``skipped`` (archived / duplicate name / skip rule) or ``rejected``.
+
+    The single place that decides which v2 workflow becomes a v3 workflow: the pack
+    script installs the ``pack`` outcomes, the ETL migrates exactly those rows with
+    ``outcome.pack["workflow"]["definition"]`` as their definition. No second path.
+    """
+    mapping = mapping if mapping is not None else load_mapping()
+    activities = activities if activities is not None else known_activities()
+    rows = [dict(r) for r in rows]
+    for row in rows:
+        if isinstance(row.get("definition_json"), str):
+            row["definition_json"] = json.loads(row["definition_json"])
+    active = [r for r in rows if r.get("status") != "archived"]
+    kept, dupes = dedupe(active)
+    outcomes = [convert_row(r, mapping, activities) for r in kept]
+    outcomes += [Outcome(str(r["id"]), r.get("name") or "", "skipped",
+                         "bản trùng tên (giữ bản cập nhật mới nhất)") for r in dupes]
+    outcomes += [Outcome(str(r["id"]), r.get("name") or "", "skipped", "đã lưu trữ trên v2")
+                 for r in rows if r.get("status") == "archived"]
+    for o in outcomes:
+        if o.status == "pack":
+            o.problems = validate_definition(o.pack["workflow"]["definition"])
+            if o.problems:
+                o.status, o.reason = "rejected", "skill spec không qua validator v3"
+    return outcomes
+
+
+def convert_version(definition: dict, *, workflow_id: str, mapping: dict | None = None,
+                    activities: set[str] | None = None) -> tuple[dict, list[str]]:
+    """A published v2 version's definition through the SAME conversion + validator."""
+    mapping = mapping if mapping is not None else load_mapping()
+    activities = activities if activities is not None else known_activities()
+    if isinstance(definition, str):
+        definition = json.loads(definition)
+    converted, problems = convert_definition(
+        definition or {}, workflow_id=workflow_id, known_activities=activities,
+        enums=mapping.get("skill_spec_enum_values"))
+    return converted, problems + validate_definition(converted)
+
+
+def next_patch(labels) -> str:
+    """The version label after every label in ``labels`` (``x.y.z`` → ``x.y.z+1``).
+
+    Published versions are immutable, so a v2 version whose label v3 already uses for
+    ANOTHER definition is appended after them, never written over (TD-1206)."""
+    parsed = []
+    for label in labels:
+        parts = [int(p) if p.isdigit() else 0 for p in str(label).split(".")]
+        parsed.append(tuple((parts + [0, 0, 0])[:3]))
+    top = max(parsed) if parsed else (0, 0, 0)
+    return f"{top[0]}.{top[1]}.{top[2] + 1}"
+
+__all__ = ["Outcome", "build_pack", "business_title", "classify_workflows",
+           "convert_definition", "convert_row", "convert_skill_spec", "convert_version",
+           "dedupe", "known_activities", "load_mapping", "next_patch", "route_worker",
+           "skip_reason", "validate_definition"]

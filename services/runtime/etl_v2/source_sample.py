@@ -80,17 +80,26 @@ SAMPLE: dict[str, list[dict[str, object]]] = {
          "archetype": "operator", "created_by": "platform.admin", "created_at": _NOW},
     ],
     "workflows": [
+        # Both workflows pass the ONE v2 converter (workforce_seed.v2_import: routed by
+        # v2_mapping.json to an fptshop finance worker, v3 activities, valid skill spec) —
+        # only converted workflows cross (TD-1206). wf-1 uses wk-1, wf-2 uses wk-2, so
+        # both recordings follow them.
         {"id": "wf-1", "name": "Đối soát ví điện tử", "description": "Hằng ngày",
-         "version": "1.2.0", "domain": "treasury", "owner_role": "treasury.lead",
-         "definition_json": {"steps": [{"id": "s1"}]}, "status": "active",
-         "created_by": "finance.lead", "tenant_id": "frt",
+         "version": "1.2.0", "domain": "finance", "owner_role": "treasury.lead",
+         "definition_json": {"steps": [{"id": "s1", "agent_id": "wk-1"}]}, "status": "active",
+         "created_by": "finance.lead", "tenant_id": "fptshop",
          "published_at": _NOW, "created_at": _NOW, "updated_at": _NOW},
         {"id": "wf-2", "name": "Tờ khai thuế", "description": None,
-         "version": "0.1.0", "domain": "tax", "owner_role": "tax.lead",
-         # uses wk-2 ⇒ wk-2's home tenant is fptshop; wk-1 is used by nobody ⇒ frt
-         # (TD-1202, tenant_home)
-         "definition_json": {"steps": [{"id": "s1", "config": {"agent_spec": {
-             "agent_id": "wk-2"}}}]},
+         "version": "0.1.0", "domain": "finance", "owner_role": "tax.lead",
+         # uses wk-2 (tenant_home) and carries a v2 agent_spec the converter turns into a
+         # v3 skill_spec (TD-1206)
+         "definition_json": {"steps": [
+             {"id": "s0", "agent_id": "wk-2"},
+             {"id": "s1", "config": {"agent_spec": {
+                 "agent_id": "lay_to_khai", "mission": "Lấy tờ khai thuế", "inputs": [],
+                 "outputs": [{"name": "data", "type": "table"}], "version": 1,
+                 "archetype": "fetch", "operations": [{"id": "op_f", "kind": "fetch", "params": {
+                     "source": "recording", "recording_id": "rec-2"}}]}}}]},
          "status": "draft", "created_by": "tax.lead",
          "tenant_id": "fptshop", "created_at": None, "updated_at": None},
     ],

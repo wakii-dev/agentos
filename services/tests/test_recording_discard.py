@@ -60,7 +60,7 @@ def _insert_recording(routes, *, rec_id, worker_id, tenant, version, session_ref
         # avoids colliding with a canonical-roster worker the app boot already seeded.
         store._exec(
             con,
-            "INSERT INTO workers (worker_id, status) VALUES (%s, 'active') ON CONFLICT (worker_id) DO NOTHING",
+            "INSERT INTO workers (worker_id, status, tenant_id) VALUES (%s, 'active', 'frt') ON CONFLICT (worker_id) DO NOTHING",
             (worker_id,),
         )
         # v3: skill_recordings.skill_id → skills(id); seed the FK parent.

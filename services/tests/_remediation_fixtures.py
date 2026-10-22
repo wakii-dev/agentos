@@ -109,7 +109,7 @@ def seed_session(vault, key: str, *, actor: str = OWNER, source_system: str | No
 def seed_worker(pg_store, worker_id: str) -> str:
     sql(
         pg_store,
-        "INSERT INTO workers (worker_id, display_name) VALUES (%s, %s) ON CONFLICT (worker_id) DO NOTHING",
+        "INSERT INTO workers (worker_id, display_name, tenant_id) VALUES (%s, %s, 'frt') ON CONFLICT (worker_id) DO NOTHING",
         (worker_id, worker_id),
     )
     return worker_id

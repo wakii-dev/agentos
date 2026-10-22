@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from services.runtime.etl_v2.naming import value_map
 from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE, DerivedId, EntitySpec
+from services.runtime.etl_v2.workflow_scope import USED_BY_KEPT_WORKFLOW
 
 #: v2 ``workflows.status`` vocabulary is (draft, active, archived); v3 is
 #: (draft, tested, published, deprecated, archived). The translation is declared in
@@ -173,6 +174,10 @@ WORKFLOWS: tuple[EntitySpec, ...] = (
             **TS,
         },
         value_maps={"status": ACTIVE_TO_PUBLISHED, "tenant_id": TENANT_MERGE},
+        # TD-1206: only workflows the ONE v2 converter accepts cross, with the converted
+        # definition; the rest are dropped and listed in the report (workflow_scope).
+        where="id = ANY(%(kept_workflows)s)",
+        transforms={"definition_json": "converted_workflow_definition"},
         dropped_columns={
             "input_count": "GENERATED in v3 (from definition_json)",
             "step_count": "GENERATED in v3 (from definition_json)",
@@ -201,6 +206,11 @@ WORKFLOWS: tuple[EntitySpec, ...] = (
         },
         value_maps={"tenant_id": TENANT_MERGE},
         null_fill={"tenant_id": DEFAULT_TENANT},
+        # TD-1206: versions of crossing workflows only, converted by the same converter;
+        # a label v3 already uses for another definition is appended after, not overwritten.
+        where="id = ANY(%(kept_versions)s)",
+        transforms={"definition_json": "converted_version_definition",
+                    "version": "appended_version_label"},
         watermark_column="published_at",
         notes="Version history is kept whole (ADR-0069 §4) — no window applies. v3 "
         "guards the table with BEFORE UPDATE trigger workflow_versions_immutable: a "
@@ -230,7 +240,8 @@ RECORDINGS: tuple[EntitySpec, ...] = (
         # persona. Only agents that OWN a taught recording are real reusable skills
         # (system connectors: report portals, CQT, Inside…); the rest are rebuilt as
         # skills inside each workflow by the pack importer (workforce_seed/v2_import).
-        where="agent_id IN (SELECT agent_id FROM agent_recordings WHERE COALESCE(agent_id, '') <> '')",
+        where="agent_id IN (SELECT agent_id FROM agent_recordings WHERE COALESCE(agent_id, '') <> '') "
+        "AND " + USED_BY_KEPT_WORKFLOW.format(col="agent_id"),
         watermark_column="updated_at",
         contract_table_override=(
             "The plan's ONE 1→2 projection: the naming map renames the v2 table to "
@@ -273,7 +284,7 @@ RECORDINGS: tuple[EntitySpec, ...] = (
         dst_table="skill_recordings",
         key=("id",),
         # A recording with no owning node cannot be replayed by anything (v2 had no FK).
-        where="COALESCE(agent_id, '') <> ''",
+        where="COALESCE(agent_id, '') <> '' AND " + USED_BY_KEPT_WORKFLOW.format(col="agent_id"),
         column_map={
             "id": "id",
             "agent_id": "skill_id",

@@ -36,8 +36,8 @@ def _insert_worker(store, worker_id: str, display_name: str, skill_type: str = "
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO workers (worker_id, display_name, status, owner_role) "
-            "VALUES (?, ?, 'active', '') ON CONFLICT (worker_id) DO UPDATE SET "
+            "INSERT INTO workers (worker_id, display_name, status, owner_role, tenant_id) "
+            "VALUES (?, ?, 'active', '', 'frt') ON CONFLICT (worker_id) DO UPDATE SET "
             "display_name=EXCLUDED.display_name",
             (worker_id, display_name),
         )

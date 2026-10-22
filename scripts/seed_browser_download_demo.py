@@ -62,11 +62,12 @@ def main() -> None:
             c,
             # No skill-type column in v3 (OQ-22 / ADR-0058 §6).
             "INSERT INTO workers (worker_id, display_name, owner_role, version, "
-            "status, risk_level, config_json, created_at, updated_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?) "
+            "status, risk_level, config_json, created_at, updated_at, tenant_id) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT (worker_id) DO UPDATE SET status='active', updated_at=EXCLUDED.updated_at",
             (WORKER_ID, "An Tải Xuất (Cổng NCC)", "finance.analyst", "1",
-             "active", "low", s._json({"access_method": "browser_recording"}), now, now),
+             "active", "low", s._json({"access_method": "browser_recording"}), now, now,
+             TENANT),  # the demo tenant the recording belongs to (TD-1207: never '')
         )
         # 2. The taught recording, keyed by the STABLE id the team spec references.
         #    Re-seed by id (idempotent) so reruns don't accumulate duplicates.
