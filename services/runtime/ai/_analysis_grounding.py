@@ -11,7 +11,10 @@ The analyzer (an LLM) proposes; this module decides deterministically:
 * ``notify`` — the result is messaged to people only when the analysis says so
   (``notify.requested``) AND the person's text bears it out (the ``quote`` is in it, an
   address they wrote, or the message channel named). Extra recipients are kept only
-  when their address is written in the text.
+  when their address is written in the text. "The text" is always the person's own
+  INSTRUCTION lines (``_op_grounding.text_provenance``): an address or a request planted
+  in pasted data (header lines, table / CSV rows, fenced / quoted blocks) is never
+  evidence — such a recipient is dropped and counted (``grounding.provenance``).
   A system "write" that is really "send the result over FPT Chat / a message" is the
   notify step, not a write into a company system (:func:`fold_notify_actions`).
 * ``human_gates`` — an approval the person asked for carries a ``quote`` found in the
@@ -34,7 +37,7 @@ import re
 import unicodedata
 from typing import Any, Iterable, Mapping
 
-from ._op_grounding import ground_operations, quote_in_text
+from ._op_grounding import ground_operations, header_line, quote_in_text, text_provenance
 
 #: Email addresses as written in a text (no user value is ever invented from it).
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -205,42 +208,12 @@ def iterate_from_groups(sources: list[Any]) -> list[Any]:
     return out
 
 
-#: A header line as people paste it: ``<file>: a | b | c`` (an optional list marker in
-#: front). ``|`` / tab separate cells for any label; ``;`` / ``,`` only when the label is a
-#: file name (has an extension) — so a prose line "Bước 1: tải, lọc" is never a header.
-_HEADER_LINE_RE = re.compile(r"^\s*(?:[-*•+]|\d{1,2}[.)])?\s*(?P<file>[^:\n]{1,120}?)\s*:\s*(?P<cells>.+)$")
-_FILE_NAME_RE = re.compile(r"\.[A-Za-z0-9]{2,5}$")
-_HEADER_CELL_MAX_WORDS = 8
-_HEADER_CELL_MAX_CHARS = 80
-
-
-def _header_cells(raw: str, *, file_like: bool) -> list[str]:
-    for sep in ("|", "\t") + ((";", ",") if file_like else ()):
-        if sep in raw:
-            cells = [" ".join(c.strip().strip("`\"'“”").split()) for c in raw.split(sep)]
-            cells = [c for c in cells if c]
-            if len(cells) >= 2 and all(len(c) <= _HEADER_CELL_MAX_CHARS
-                                       and len(c.split()) <= _HEADER_CELL_MAX_WORDS
-                                       for c in cells):
-                return cells
-            return []
-    return []
-
-
 def written_headers(text: Any) -> list[dict[str, Any]]:
     """The header lines the person WROTE (``[{file, columns}]``), read structurally from
     each line of ``text`` — every cell is a verbatim piece of that line, nothing inferred.
     The composer binds each to a stream by its file name (``_column_ownership``)."""
-    out: list[dict[str, Any]] = []
-    for line in str(text or "").splitlines():
-        m = _HEADER_LINE_RE.match(line)
-        if not m:
-            continue
-        name = m.group("file").strip().strip("`\"'“”*")
-        cells = _header_cells(m.group("cells"), file_like=bool(_FILE_NAME_RE.search(name)))
-        if name and cells:
-            out.append({"file": name, "columns": cells})
-    return out
+    lines = (header_line(line) for line in str(text or "").splitlines())
+    return [{"file": name, "columns": cells} for name, cells in filter(None, lines)]
 
 
 def ground_analysis(analysis: dict[str, Any], text: str, *,
@@ -255,33 +228,46 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
     a chat turn refines (verified ops keep their verdict); ``headers`` the sample columns
     when known (``_op_grounding.ground_operations``)."""
     events: list[str] = []
+    # PROVENANCE: only the person's own instruction lines evidence a message, a recipient,
+    # an approval, a period or an operation — words inside pasted data (header lines,
+    # table / sheet / CSV rows, fenced or quoted blocks) are data, never a request.
+    prov = text_provenance(text)
+    said = prov["instruction"]
+    data_only = 0                                  # recipients written only in pasted data
     out = fold_notify_actions(dict(analysis))
     notify = out.get("notify")
     if isinstance(notify, dict):
         notify = dict(notify)
-        kept = [e for r in notify.get("recipients") or [] for e in emails_in(r)
-                if e in emails_in(text)]
-        if len(kept) != len([r for r in notify.get("recipients") or [] if r]):
+        named = [e for r in notify.get("recipients") or [] for e in emails_in(r)]
+        kept = [e for e in named if e in emails_in(said)]
+        data_only = sum(1 for e in named if e not in kept and e in emails_in(prov["data"]))
+        if data_only:
+            events.append(f"grounding: {data_only} notify recipient(s) found only in pasted "
+                          "data — dropped")
+        if len(kept) + data_only != len([r for r in notify.get("recipients") or [] if r]):
             events.append("grounding: notify recipient not written in the text — dropped")
         notify["recipients"] = kept
         # Evidence the person asked for a message: the quoted words, an address they
         # wrote, or the message channel named in their text. None of these ⇒ dropped.
-        folded_text = _fold(text)
-        evidence = (quote_in_text(notify.get("quote"), text) or bool(kept)
-                    or any(m in folded_text for m in NOTIFY_CHANNEL_MARKERS))
+        folded_said = _fold(said)
+        evidence = (quote_in_text(notify.get("quote"), said) or bool(kept)
+                    or any(m in folded_said for m in NOTIFY_CHANNEL_MARKERS))
         if notify.get("requested") is True and not evidence:
             notify["requested"] = False
-            events.append("grounding: notify request not found in the text — dropped")
+            events.append("grounding: notify request not found in the person's words — dropped")
         out["notify"] = notify
     gates = []
     for gate in out.get("human_gates") or []:
-        if isinstance(gate, dict) and gate.get("quote") and not quote_in_text(gate["quote"], text):
+        if isinstance(gate, dict) and gate.get("quote") and not quote_in_text(gate["quote"], said):
             gate = {k: v for k, v in gate.items() if k != "quote"}
-            events.append("grounding: approval without a quote in the text — not requested")
+            events.append("grounding: approval without a quote in the person's words — "
+                          "not requested")
         gates.append(gate)
     if "human_gates" in out:
         out["human_gates"] = gates
-    out["grounding"] = {"version": GROUNDING_VERSION, "period": period_in([text])}
+    out["grounding"] = {"version": GROUNDING_VERSION, "period": period_in([said]),
+                        "provenance": {"data_lines": prov["data_lines"],
+                                       "recipients_data_only": data_only}}
     written = written_headers(text)
     if written:
         out["grounding"]["headers"] = written

@@ -34,7 +34,8 @@ from ._analysis_grounding import fold_notify_actions, notify_request, requested_
 from ._skill_factory import apply_names_to_nodes, op_to_skill
 from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
-from ._compose_sources import CLEAN_KINDS, compose_source_branches, fuse_into
+from ._chain_normal_form import canonical_op_graph
+from ._compose_sources import compose_source_branches
 from ._device_source import device_card_config, order_for_fan_in
 from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source, mcp_card_config
 from ._source_adapter import recording_id_of
@@ -122,9 +123,6 @@ def _build_op_chain(
     # be stated, which makes a generated predicate fall back to the scaffold + the activate
     # gate instead of naming a column that may be gone.
     avail: list[str] = ordered_union(src_headers)
-    # The open cleaning stage (spec D-2): consecutive transform / aggregate rules on the
-    # same stream are ONE step — later rules join it instead of becoming new nodes.
-    stage: tuple[dict, dict] | None = None
 
     for pos, canonical_op in enumerate(chain.ops):
         kind = canonical_op.kind or "transform"
@@ -214,11 +212,6 @@ def _build_op_chain(
             input_refs, wire_from = list(src_refs), list(src_nodes)
             in_headers = list(src_headers)
         elif prev_output is not None:
-            if stage is not None and kind in CLEAN_KINDS:
-                op["provenance"] = synth_provenance(canonical_op.provenance, op["params"])
-                fuse_into(*stage, op, desc)
-                avail = columns_after_op(op, [list(avail)]) or []
-                continue
             op["input_ref"] = prev_output
             input_refs, wire_from = [prev_output], ([prev_node] if prev_node else [])
             in_headers = [list(avail)]
@@ -245,7 +238,6 @@ def _build_op_chain(
             edges.append({"source": pid, "target": skill_id})
         prev_output = spec["outputs"][0]["name"]
         prev_node = skill_id
-        stage = (spec, node) if kind in CLEAN_KINDS else None
         avail = columns_after_op(op, in_headers) or []
 
     return specs, nodes, edges, prev_output, prev_node
@@ -397,8 +389,15 @@ def compose_team_from_analysis(
     )
 
     # ── 5. Assemble graph + specs, then GATE on runnability (build_workflow_definition). ──
-    skill_specs = (source_specs + mcp.read_specs + br.extra_specs + chain_specs + report_specs
-                   + mcp.write_specs)
+    # The normal form (spec D-2): one preparation skill per stream segment, decided once
+    # over the whole wired graph — branch rules, the reconcile's column alignment, rules
+    # after the fan-in — never by the loop that emitted an op.
+    skill_specs, nodes, raw_edges = canonical_op_graph(
+        source_specs + mcp.read_specs + br.extra_specs + chain_specs + report_specs
+        + mcp.write_specs,
+        source_nodes + mcp.read_nodes + br.extra_nodes + chain_nodes + report_nodes
+        + mcp.write_nodes + gate_nodes,
+        br.edges + chain_edges + report_edges + gate_edges)
     # teams-wizard-coherence P6a: give every skill a UNIQUE PERSONAL display name
     # ("An Hải", deterministic + stable via the ONE naming SoT) — overriding the role-title
     # placeholder op_to_skill set — then sync the graph node labels so the Đề xuất card
@@ -406,8 +405,6 @@ def compose_team_from_analysis(
     # personal name. The role/Tổ stays each skill's ``skill_type`` (the FE maps it → Tổ
     # badge); governance gate nodes carry no spec → keep their role label (skipped by sync).
     assign_team_display_names(skill_specs)
-    nodes = (source_nodes + mcp.read_nodes + br.extra_nodes + chain_nodes + report_nodes
-             + mcp.write_nodes + gate_nodes)
     apply_names_to_nodes(nodes, skill_specs)
     # Stamp each edge with the ``e_{source}_{target}`` id the FE renderer + the
     # directive_engine (graph-op edits) + the graph-ops route expect — the SAME edge
@@ -415,7 +412,7 @@ def compose_team_from_analysis(
     # id-bearing edges ONCE and use them for both the runnability gate and current_graph.
     edges = [
         {"id": f"e_{e['source']}_{e['target']}", "source": e["source"], "target": e["target"]}
-        for e in (br.edges + chain_edges + report_edges + gate_edges)
+        for e in raw_edges
     ]
 
     workflow_id = slugify(name or "classic_workflow", fallback="classic_workflow")
@@ -441,9 +438,11 @@ def compose_team_from_analysis(
                                            extra=br.card_extra.get(nid)))
     for spec in mcp.read_specs:
         bound = mcp.read_sources.get(spec["skill_id"])
-        skill_cards.append(_card_from_spec(spec, sources=[bound] if bound else None))
-    skill_cards.extend(_card_from_spec(spec) for spec in br.extra_specs)
-    for spec in chain_specs:
+        skill_cards.append(_card_from_spec(spec_by_id[spec["skill_id"]],
+                                           sources=[bound] if bound else None))
+    skill_cards.extend(_card_from_spec(spec_by_id[s["skill_id"]]) for s in br.extra_specs
+                       if s["skill_id"] in spec_by_id)
+    for spec in (spec_by_id[s["skill_id"]] for s in chain_specs if s["skill_id"] in spec_by_id):
         # bind a reconcile card to the two sources it compares (Đặc tả editing aid).
         srcs = None
         op0 = (spec.get("operations") or [{}])[0]
@@ -451,10 +450,10 @@ def compose_team_from_analysis(
             srcs = [n for n in br.output_names[:2] if n]
         skill_cards.append(_card_from_spec(spec, sources=srcs or None))
     for spec in report_specs:
-        skill_cards.append(_card_from_spec(spec))
+        skill_cards.append(_card_from_spec(spec_by_id[spec["skill_id"]]))
     # Graph order: approvals → writes (each behind its approval) → the notify (last).
     skill_cards.extend(c for c in gate_cards if c["skill_type"] != "notify")
-    skill_cards.extend(_card_from_spec(spec) for spec in mcp.write_specs)
+    skill_cards.extend(_card_from_spec(spec_by_id[spec["skill_id"]]) for spec in mcp.write_specs)
     skill_cards.extend(c for c in gate_cards if c["skill_type"] == "notify")
 
     current_graph = {"nodes": nodes, "edges": edges, "parallel_groups": []}

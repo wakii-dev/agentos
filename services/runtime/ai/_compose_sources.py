@@ -16,7 +16,9 @@ A branch is:
   device download), or a device download repeated per item — body + ``map`` + ``merge``
   (``_device_map.build_map_group``);
 * followed by the source's own preparation ops (``transform`` / ``aggregate`` /
-  ``detect``), in analysis order, each reading the previous output.
+  ``detect``), in analysis order, each reading the previous output — one skill per op
+  here; consecutive same-kind preparation skills become ONE skill in the composer's
+  single normal-form pass (``_chain_normal_form.canonical_op_graph``), not in this loop.
 
 Pure + deterministic, no I/O. Nothing here is specific to any business process.
 """
@@ -42,23 +44,6 @@ from ._source_adapter import build_source_skill, source_descriptor
 from ._synth_params import columns_after_op, synthesize_op_params
 from .work_chain import ENTRY_MODE_ANALYSIS
 
-#: Rule kinds that make up ONE cleaning stage of a stream (spec D-2: filters,
-#: normalisation, dedupe, derived columns and aggregation of the same stream are one
-#: step — one skill whose ``operations[]`` run in order). ``detect`` stays its own step.
-CLEAN_KINDS: frozenset[str] = frozenset({"transform", "aggregate"})
-
-
-def fuse_into(spec: dict[str, Any], node: dict[str, Any], op: dict[str, Any],
-              desc: str) -> None:
-    """Append ``op`` to the cleaning stage ``spec`` (in place): it reads the stage's last
-    op (the interpreter chains ops by ``input_ref`` = op id; the stage's output is its
-    last op's result), and its wording joins the stage's mission / node line."""
-    ops = spec["operations"]
-    ops.append({**op, "input_ref": ops[-1]["id"]})
-    if desc:
-        spec["mission"] = f"{spec.get('mission') or ''}; {desc}".strip("; ")[:500]
-        data = node.setdefault("data", {})
-        data["desc"] = f"{data.get('desc') or ''}; {desc}".strip("; ")[:120]
 _PREP_SKILL_TYPE = {"transform": "transform", "aggregate": "transform", "detect": "detect"}
 
 
@@ -154,7 +139,6 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
                 analysis: dict[str, Any]) -> tuple[str, str]:
     """Chain the source's preparation ops after ``(ref, node)`` → the branch output."""
     header = list(br.headers.get(ref, []))
-    stage: tuple[dict, dict] | None = None   # the open cleaning stage (spec, node)
     for pos, (idx, dop) in enumerate(ops):
         kind = str(dop.get("kind")).strip().lower()
         op: dict[str, Any] = {
@@ -166,13 +150,6 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
         if dop.get("source_br"):
             op["source_br"] = [str(b) for b in dop["source_br"] if b]
         desc = " ".join(str(dop.get("description") or "").split())
-        if stage is not None and kind in CLEAN_KINDS:
-            op["provenance"] = synth_provenance(
-                {"intake_idx": idx, "entry_mode": ENTRY_MODE_ANALYSIS}, op["params"])
-            fuse_into(*stage, op, desc)
-            header = columns_after_op(op, [header]) or []
-            br.headers[ref] = header
-            continue
         skill_id = f"{src_id}_prep_{pos}_{kind}"
         spec, prep_node = op_to_skill(
             skill_id, op, skill_type=_PREP_SKILL_TYPE[kind], op_label=kind,
@@ -185,7 +162,6 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
         br.extra_nodes.append(prep_node)
         br.edges.append({"source": node, "target": skill_id})
         ref, node = spec["outputs"][0]["name"], skill_id
-        stage = (spec, prep_node) if kind in CLEAN_KINDS else None
         header = columns_after_op(op, [header]) or []
         br.headers[ref] = header
     return ref, node
@@ -287,5 +263,5 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
     return br, {**analysis, "detailed_operations": placement.main_ops}
 
 
-__all__ = ["Branches", "CLEAN_KINDS", "PREP_KINDS", "compose_source_branches", "fuse_into",
+__all__ = ["Branches", "PREP_KINDS", "compose_source_branches",
            "headers_by_output_ref", "hold_open_questions", "text_header_samples"]

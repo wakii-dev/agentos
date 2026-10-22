@@ -24,6 +24,14 @@ from ._job_analyzer_repair import output_problems, repair_prompt
 
 logger = logging.getLogger(__name__)
 
+# Sampling for the analysis call. Analysis is STRUCTURED EXTRACTION (a forced tool
+# filling a schema), not generation: the same requirement must yield the same
+# sources / approvals / report steps on every run. Left unset, the endpoint applies
+# its own default (vLLM: the model's generation_config, Gemma ≈ temperature 1.0)
+# and the analysis varied run to run. 0 = greedy decoding. Owned here (§4.1: the
+# model/tier stays config; the sampling of an extraction feature is not a knob).
+ANALYSIS_TEMPERATURE = 0.0
+
 # T-3.4 / F-10: friendly, explicit degradation when the LLM is not configured or
 # unreachable. The analyzer surfaces this as a structured error (NOT a silent
 # mock and NOT a raw 500 stack) so the route can answer 503 and the FE can render
@@ -408,7 +416,7 @@ def analyze_requirement(
 def _call_llm(
     llm: LLMService, system_prompt: str, user_prompt: str, tenant_id: str
 ) -> dict[str, Any] | None:
-    """Call LLM with tool_use. Retry once with temperature=0 if empty."""
+    """Call LLM with tool_use at ANALYSIS_TEMPERATURE; retry once (same prompt) if empty."""
     metadata = {
         "tenant_id": tenant_id or "__default__",
         "dataset_kind": "synthetic",
@@ -421,13 +429,14 @@ def _call_llm(
         tools=[ANALYSIS_TOOL_SCHEMA],
         tool_choice={"type": "tool", "name": "submit_analysis"},
         metadata=metadata,
+        temperature=ANALYSIS_TEMPERATURE,
     )
 
     if resp.tool_input:
         return resp.tool_input
 
-    # Retry once with temperature=0
-    logger.warning("Empty tool_use response, retrying with temperature=0")
+    # Retry once (same prompt, same deterministic sampling)
+    logger.warning("Empty tool_use response, retrying once")
     resp = llm.complete_with_tool(
         feature="analyze_requirement",
         system_prompt=system_prompt,
@@ -435,5 +444,6 @@ def _call_llm(
         tools=[ANALYSIS_TOOL_SCHEMA],
         tool_choice={"type": "tool", "name": "submit_analysis"},
         metadata=metadata,
+        temperature=ANALYSIS_TEMPERATURE,
     )
     return resp.tool_input
