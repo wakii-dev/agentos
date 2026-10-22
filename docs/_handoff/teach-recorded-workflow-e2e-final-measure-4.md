@@ -94,7 +94,7 @@ Procedure of final-measure-3 run as `meas4/kind.sh` (mutex `/private/tmp/claude-
 | `services/api/routes_workflows_schedule.py` | ours (column order with `tenant_of(p)` + `_audit_schedule` + preview routes) — ci's change was the same tenant stamp; ci's TD-1207 comment kept |
 | `services/runtime/ai/activate_flow.py` | both: ci's `inherited_tenant_sql/params` for version + schedule rows **and** our REV2-1 `created_by or supervisor` as the schedule creator (one line merged to stay at the 675 ceiling) |
 | `docs/project/tracker.md` (+ html regenerated) | Nhật ký rows unioned, newest first (ours above ci's same-day rows); header date already 2026-10-22 |
-| `docs/techdebt/TECHDEBT.md` | ID collision: ours TD-1000…1019 vs ci TD-1000…1013 ⇒ **ours renumbered TD-1100…1119** (incl. intra-row refs; tracker "nợ TD-1002…1006" → TD-1102…1106). Rows sorted by ID, no duplicates (a pre-existing ci order quirk around TD-0328 left untouched) |
+| `docs/techdebt/TECHDEBT.md` | ID collision: ours TD-1000…1019 vs ci TD-1000…1013 ⇒ **ours renumbered TD-1100…1119, later (2026-10-22, collision with MR !20) TD-1400…1419** (incl. intra-row refs; tracker "nợ TD-1002…1006" → TD-1402…1406). Rows sorted by ID, no duplicates (a pre-existing ci order quirk around TD-0328 left untouched) |
 
 ## 2. Our writers vs `tenant_id_not_blank`
 * Constrained tables (7): only `workflow_schedules` is written by us — both writers stamp a tenant (route: `tenant_of(p)`; activation: inherited). `audit_events` rows go through `store.audit` (ci made it inherit) or device helpers (caller tenant, fail-closed).
