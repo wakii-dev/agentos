@@ -93,6 +93,94 @@ pub fn undo_segments(session_id: &str) -> Vec<String> {
     ]
 }
 
+/// The two sample slots a teach session accepts from Cowork (spec R-2):
+/// `input` = dữ liệu đầu vào mẫu, `output` = dữ liệu đầu ra mẫu. Both are
+/// `content_kind=table`; the slot is what tells them apart downstream.
+pub const SAMPLE_SLOTS: &[&str] = &["input", "output"];
+
+/// A resolved sample slot: the stable `slot_id` key (`intake:<slot>`) and the
+/// `source_name`/`input_name` the sample-columns route persists under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeachSampleSlot {
+    pub session_id: String,
+    pub slot_id: String,
+    pub input_name: String,
+}
+
+/// Validates a sample slot before it becomes a multipart field. Only the fixed
+/// `input`/`output` slots are accepted — a free-text slot would let a caller key
+/// a sample under anything and break the draft's two-slot model.
+pub fn validate_sample_slot(session_id: &str, slot: &str) -> Result<TeachSampleSlot, HttpError> {
+    let session_id = safe_id("session_id", session_id)?;
+    let slot = slot.trim();
+    if !SAMPLE_SLOTS.contains(&slot) {
+        return Err(HttpError::InvalidInput(format!("sample_slot:{slot}")));
+    }
+    Ok(TeachSampleSlot {
+        session_id,
+        slot_id: format!("intake:{slot}"),
+        input_name: slot.to_string(),
+    })
+}
+
+/// `/{prefix}/{session_id}/intake/sample-columns` — the ONE sample path, shared
+/// by POST (upload a sample → detect columns → persist under `sample_columns`,
+/// so it shows in the draft's `uploaded_samples` and is deletable) and DELETE
+/// (remove one file or a whole slot). On DELETE the `slot_id`/`filename` ride as
+/// QUERY params, never path segments, because a `slot_id` like `intake:tên/nguồn`
+/// contains `/` which the router rejects even percent-encoded (BE TD-0003).
+pub fn sample_columns_segments(session_id: &str) -> Vec<String> {
+    vec![
+        TEACH_PREFIX.to_string(),
+        session_id.to_string(),
+        "intake".to_string(),
+        "sample-columns".to_string(),
+    ]
+}
+
+/// Back-compat alias used by the delete path; the segments are identical.
+pub fn delete_sample_segments(session_id: &str) -> Vec<String> {
+    sample_columns_segments(session_id)
+}
+
+/// What the host validated before posting a sample deletion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeachSampleDelete {
+    pub session_id: String,
+    pub slot_id: String,
+    /// Empty ⇒ clear the entire slot (the route reads an omitted filename that way).
+    pub filename: String,
+}
+
+/// Validates a sample deletion. `session_id` becomes a URL path segment (so it
+/// gets the same `safe_id` guard as every other id); `slot_id` must be present
+/// because it is the key the route deletes from. `filename` is optional (empty =
+/// clear the slot) but, when present, is bounded so a hostile value cannot bloat
+/// the query — it rides as a query param, never a path segment.
+pub fn validate_delete_sample(
+    session_id: &str,
+    slot_id: &str,
+    filename: Option<&str>,
+) -> Result<TeachSampleDelete, HttpError> {
+    let session_id = safe_id("session_id", session_id)?;
+    let slot_id = slot_id.trim();
+    if slot_id.is_empty() {
+        return Err(HttpError::InvalidInput("slot_id_required".into()));
+    }
+    if slot_id.chars().count() > MAX_NAME_CHARS {
+        return Err(HttpError::InvalidInput("slot_id_too_long".into()));
+    }
+    let filename = filename.unwrap_or_default().trim();
+    if filename.chars().count() > MAX_NAME_CHARS {
+        return Err(HttpError::InvalidInput("filename_too_long".into()));
+    }
+    Ok(TeachSampleDelete {
+        session_id,
+        slot_id: slot_id.to_string(),
+        filename: filename.to_string(),
+    })
+}
+
 /// What the host validated about a teach turn before building the request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TeachTurn {
@@ -599,6 +687,94 @@ mod tests {
                 .code(),
             "invalid_input"
         );
+    }
+
+    #[test]
+    fn a_sample_slot_is_restricted_to_input_or_output() {
+        let input = validate_sample_slot("sess_1", "  input  ").unwrap();
+        assert_eq!(input.slot_id, "intake:input");
+        assert_eq!(input.input_name, "input");
+        let output = validate_sample_slot("sess_1", "output").unwrap();
+        assert_eq!(output.slot_id, "intake:output");
+        // A free-text slot is refused — the draft's two-slot model must hold.
+        for bad in ["", "document", "intake:input", "../x"] {
+            assert_eq!(
+                validate_sample_slot("sess_1", bad).unwrap_err().code(),
+                "invalid_input",
+                "{bad}"
+            );
+        }
+        // The upload path and the delete path share ONE segment builder.
+        assert_eq!(
+            sample_columns_segments("sess_1"),
+            delete_sample_segments("sess_1")
+        );
+        assert_eq!(
+            sample_columns_segments("sess_1"),
+            ["teach", "sess_1", "intake", "sample-columns"]
+        );
+    }
+
+    #[test]
+    fn the_delete_sample_path_is_built_from_the_one_prefix() {
+        // RED when a call site hardcodes "teams" or drops the intake tail: the BE
+        // route is /teach/{id}/intake/sample-columns and slot_id/filename ride as
+        // QUERY params (TD-0003), never as these path segments.
+        assert_eq!(
+            delete_sample_segments("sess_1"),
+            ["teach", "sess_1", "intake", "sample-columns"]
+        );
+        assert_eq!(delete_sample_segments("s")[0], TEACH_PREFIX);
+    }
+
+    #[test]
+    fn a_sample_deletion_is_validated_before_the_request() {
+        // A whole-slot clear: no filename.
+        let clear = validate_delete_sample("sess_8f21ac9b", "  intake:CQT  ", None).unwrap();
+        assert_eq!(clear.session_id, "sess_8f21ac9b");
+        assert_eq!(clear.slot_id, "intake:CQT");
+        assert_eq!(clear.filename, "");
+
+        // One file inside a slot.
+        let one = validate_delete_sample("sess_1", "intake:CQT", Some("  sao-ke.xlsx  ")).unwrap();
+        assert_eq!(one.filename, "sao-ke.xlsx");
+
+        // slot_id is required (it is the key the route deletes from).
+        for (slot, why) in [("", "empty"), ("   ", "whitespace")] {
+            assert_eq!(
+                validate_delete_sample("sess_1", slot, None)
+                    .unwrap_err()
+                    .to_string(),
+                "invalid_input:slot_id_required",
+                "{why}"
+            );
+        }
+        assert_eq!(
+            validate_delete_sample("sess_1", &"x".repeat(MAX_NAME_CHARS + 1), None)
+                .unwrap_err()
+                .to_string(),
+            "invalid_input:slot_id_too_long"
+        );
+        assert_eq!(
+            validate_delete_sample(
+                "sess_1",
+                "intake:CQT",
+                Some(&"f".repeat(MAX_NAME_CHARS + 1))
+            )
+            .unwrap_err()
+            .to_string(),
+            "invalid_input:filename_too_long"
+        );
+        // A hostile session id cannot reach the URL builder.
+        for hostile in ["../../admin", "sess 1", "sess/../x", ""] {
+            assert_eq!(
+                validate_delete_sample(hostile, "intake:CQT", None)
+                    .unwrap_err()
+                    .code(),
+                "invalid_input",
+                "{hostile}"
+            );
+        }
     }
 
     #[test]

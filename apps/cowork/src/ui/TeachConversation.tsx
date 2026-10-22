@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Send } from "lucide-react";
 
-import { Badge, Button, Card, Field, TextInput } from "@/components/ui";
+import { Badge, Button, Card } from "@/components/ui";
 
 import type { TeachLine } from "../teachLive";
 import { RunResultView } from "./RunResultView";
@@ -38,7 +38,11 @@ export function TeachConversation({
           <span data-testid="teach-phase"><Badge className="bg-card-2 text-muted">{phase}</Badge></span>
         )}
       </div>
-      <ul className="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto" data-testid="teach-lines" aria-live="polite">
+      <ul
+        className="mt-3 flex max-h-[28rem] min-h-40 flex-col gap-2 overflow-y-auto"
+        data-testid="teach-lines"
+        aria-live="polite"
+      >
         {lines.map((line) => (
           <li
             key={line.key}
@@ -46,8 +50,8 @@ export function TeachConversation({
             data-key={line.key}
             className={
               line.who === "me"
-                ? "self-end rounded-xl bg-accent/10 px-3 py-2 text-sm text-ink"
-                : "rounded-xl bg-card-2 px-3 py-2 text-sm text-ink"
+                ? "self-end rounded-xl bg-accent/10 px-3 py-2 text-sm leading-6 text-ink"
+                : "rounded-xl bg-card-2 px-3 py-2 text-sm leading-6 text-ink"
             }
           >
             {line.text}
@@ -55,21 +59,29 @@ export function TeachConversation({
           </li>
         ))}
       </ul>
-      <div className="mt-3 flex items-end gap-2">
-        <Field label="Nói thêm cho rõ" id="teach-message">
-          <TextInput
-            id="teach-message"
-            data-testid="teach-message"
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") send();
-            }}
-          />
-        </Field>
-        <Button data-testid="teach-send" disabled={busy} onClick={send}>
-          <Send className="h-4 w-4" aria-hidden="true" />Gửi
-        </Button>
+      <div className="mt-3 flex flex-col gap-2">
+        <label htmlFor="teach-message" className="text-sm font-medium text-ink">Nói thêm cho rõ</label>
+        <textarea
+          id="teach-message"
+          data-testid="teach-message"
+          rows={3}
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              send();
+            }
+          }}
+          placeholder="Ví dụ: sổ phụ lấy từ ngân hàng MB, đối chiếu theo số tài khoản"
+          className="w-full resize-y rounded-xl border border-line bg-card-2 px-3 py-2 text-sm leading-6 text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
+        />
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted">Enter để gửi · Shift+Enter xuống dòng</p>
+          <Button data-testid="teach-send" disabled={busy || !message.trim()} onClick={send}>
+            <Send className="h-4 w-4" aria-hidden="true" />Gửi
+          </Button>
+        </div>
       </div>
     </Card>
   );

@@ -14,34 +14,48 @@
  * The host holds the bearer and reads the disk; this view never sees a path or
  * a token — it passes ids. Session state lives in `useTeachLive` (one reducer).
  */
-import { useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 
 import { ErrorNote } from "@/components/ui";
 
 import {
   type OfferedFile,
+  type TeachSampleSlot,
   type TeachWorker,
   onFilesDropped,
+  portalOpen,
   teachActivate,
-  teachAttach,
+  teachAttachSample,
+  teachDeleteSample,
   teachPickFiles,
   teachStart,
   teachWorkers,
 } from "../ipc";
+import { teachStartBlocker } from "../teach";
 import { visibleLines } from "../teachLive";
 import { TeachConversation } from "./TeachConversation";
 import { TeachDeviceSteps } from "./TeachDeviceSteps";
-import { TeachActivateCard, TeachStartCard } from "./TeachForms";
+import { TeachDraftCard } from "./TeachDraftCard";
+import { TeachActivateCard, type TeachFileKind, TeachStartCard } from "./TeachForms";
 import { TeachSessionList } from "./TeachSessionList";
 import { useTeachLive } from "./useTeachLive";
 
 /** A request to open one session (a deep link); `nonce` re-opens the same id. */
 export type TeachOpenRequest = { readonly sessionId: string; readonly nonce: number };
 
+/** The host picker filter a file block uses (input/output are both spreadsheets). */
+const PICK_KIND: Record<TeachFileKind, "document" | "table"> = {
+  document: "document",
+  input: "table",
+  output: "table",
+};
+
 export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequest | null } = {}) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [files, setFiles] = useState<OfferedFile[]>([]);
+  const [documentFiles, setDocumentFiles] = useState<OfferedFile[]>([]);
+  const [inputFiles, setInputFiles] = useState<OfferedFile[]>([]);
+  const [outputFiles, setOutputFiles] = useState<OfferedFile[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(openRequest?.sessionId ?? null);
   const [workers, setWorkers] = useState<TeachWorker[]>([]);
   const [workerId, setWorkerId] = useState("");
@@ -51,6 +65,15 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
   const [note, setNote] = useState("");
   const live = useTeachLive(sessionId);
 
+  const setFilesOf = (kind: TeachFileKind): Dispatch<SetStateAction<OfferedFile[]>> =>
+    kind === "document" ? setDocumentFiles : kind === "input" ? setInputFiles : setOutputFiles;
+
+  const blocker = teachStartBlocker({
+    hasDescription: description.trim() !== "" || documentFiles.length > 0,
+    hasInputSample: inputFiles.length > 0,
+    hasOutputSample: outputFiles.length > 0,
+  });
+
   // A link from the Portal opens that session, whatever was open before.
   useEffect(() => {
     if (openRequest) {
@@ -59,40 +82,64 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
     }
   }, [openRequest]);
 
-  // Files the person dropped on the window: brokered by the host into tokens.
+  // Files the person dropped on the window land in the "input sample" block (the
+  // common case for a drop); they can be removed and re-picked into another block.
   useEffect(() => {
-    const pending = onFilesDropped((dropped) => setFiles((current) => [...current, ...dropped]));
+    const pending = onFilesDropped((dropped) => setInputFiles((current) => [...current, ...dropped]));
     return () => {
       void pending.then((off) => off());
     };
   }, []);
 
-  const pick = () => {
+  const pick = (kind: TeachFileKind) => {
     setError("");
-    void teachPickFiles()
-      .then((picked) => setFiles((current) => [...current, ...picked]))
+    void teachPickFiles(PICK_KIND[kind])
+      .then((picked) => setFilesOf(kind)((current) => [...current, ...picked]))
       .catch((e: unknown) => setError(String(e)));
   };
 
+  const removeFile = (kind: TeachFileKind, token: string) => {
+    setFilesOf(kind)((current) => current.filter((file) => file.token !== token));
+  };
+
   const start = () => {
+    if (blocker) return;
     setBusy(true);
     setError("");
-    const tokens = files.map((file) => file.token);
-    void teachStart(name, description, tokens)
-      .then((created) => {
+    // The description document (if any) travels with the requirement; input/output
+    // samples are attached by slot so they show in the draft and can be removed.
+    const docTokens = documentFiles.map((file) => file.token);
+    const samples: { slot: TeachSampleSlot; token: string }[] = [
+      ...inputFiles.map((file) => ({ slot: "input" as const, token: file.token })),
+      ...outputFiles.map((file) => ({ slot: "output" as const, token: file.token })),
+    ];
+    void teachStart(name, description, docTokens)
+      .then(async (created) => {
         setSessionId(created.session_id);
-        setFiles([]);
-        // The first file travelled with the requirement; the rest are attached
-        // to the session now, so nothing the person chose is dropped.
-        const rest = tokens.slice(1);
-        return rest.length > 0
-          ? teachAttach(created.session_id, rest).then((attached) =>
-              setNote(`Đã gửi thêm ${attached.length} tệp mẫu.`),
-            )
-          : undefined;
+        setDocumentFiles([]);
+        setInputFiles([]);
+        setOutputFiles([]);
+        for (const sample of samples) {
+          await teachAttachSample(created.session_id, sample.slot, sample.token);
+        }
+        if (samples.length > 0) setNote(`Đã gửi ${samples.length} tệp dữ liệu mẫu.`);
       })
       .catch((e: unknown) => setError(String(e)))
       .finally(() => setBusy(false));
+  };
+
+  const removeSample = (slot: string, filename: string) => {
+    if (!sessionId) return;
+    setBusy(true);
+    setError("");
+    void teachDeleteSample(sessionId, slot, filename || undefined)
+      .catch((e: unknown) => setError(String(e)))
+      .finally(() => setBusy(false));
+  };
+
+  const openPortal = () => {
+    if (!sessionId) return;
+    void portalOpen(`/workflows/new/${sessionId}`).catch((e: unknown) => setError(String(e)));
   };
 
   const loadWorkers = () => {
@@ -129,11 +176,15 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
           <TeachStartCard
             name={name}
             description={description}
-            files={files}
+            documentFiles={documentFiles}
+            inputFiles={inputFiles}
+            outputFiles={outputFiles}
             busy={busy}
+            blocker={blocker}
             onName={setName}
             onDescription={setDescription}
             onPick={pick}
+            onRemoveFile={removeFile}
             onStart={start}
           />
           <TeachSessionList onOpen={setSessionId} />
@@ -146,6 +197,12 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
             lines={visibleLines(live.state)}
             busy={live.busy}
             onSend={live.send}
+          />
+          <TeachDraftCard
+            draft={live.state.draft}
+            busy={busy || live.busy}
+            onRemoveSample={removeSample}
+            onOpenPortal={openPortal}
           />
           <TeachDeviceSteps
             sessionId={sessionId}

@@ -26,6 +26,8 @@ fn main() {
             "teach_pick_files",
             "teach_start",
             "teach_attach",
+            "teach_attach_sample",
+            "teach_delete_sample",
             "teach_send",
             "teach_undo",
             "teach_workers",

@@ -156,6 +156,8 @@ export const IPC_COMMANDS = [
   "teach_pick_files",
   "teach_start",
   "teach_attach",
+  "teach_attach_sample",
+  "teach_delete_sample",
   "teach_send",
   "teach_undo",
   "teach_workers",
@@ -290,9 +292,9 @@ export async function portalOpen(path: string): Promise<void> {
   await invoke<null>("portal_open", { path });
 }
 
-/** Opens the host's file picker; returns tokens, never paths. */
-export async function teachPickFiles(): Promise<OfferedFile[]> {
-  return await invoke<OfferedFile[]>("teach_pick_files");
+/** Opens the host's file picker; returns tokens, never paths. `kind` chooses the filter. */
+export async function teachPickFiles(kind?: "document" | "table"): Promise<OfferedFile[]> {
+  return await invoke<OfferedFile[]>("teach_pick_files", { kind: kind ?? null });
 }
 
 /** Creates a teaching session from a requirement, optionally with a sample file. */
@@ -314,6 +316,23 @@ export async function teachAttach(
     sessionId,
     fileTokens,
     contentKind: contentKind ?? null,
+  });
+}
+
+/** A fixed sample slot: `input` = dữ liệu đầu vào mẫu, `output` = đầu ra mẫu. */
+export type TeachSampleSlot = "input" | "output";
+
+/** Uploads ONE sample file into a fixed slot via the sample-columns route. */
+export async function teachAttachSample(sessionId: string, slot: TeachSampleSlot, fileToken: string): Promise<unknown> {
+  return await invoke<unknown>("teach_attach_sample", { sessionId, slot, fileToken });
+}
+
+/** Removes one sample file (or a whole slot) from a session. Idempotent server-side. */
+export async function teachDeleteSample(sessionId: string, slotId: string, filename?: string): Promise<unknown> {
+  return await invoke<unknown>("teach_delete_sample", {
+    sessionId,
+    slotId,
+    filename: filename ?? null,
   });
 }
 

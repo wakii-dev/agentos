@@ -30,6 +30,8 @@
     "allow-teach-pick-files",
     "allow-teach-start",
     "allow-teach-attach",
+    "allow-teach-attach-sample",
+    "allow-teach-delete-sample",
     "allow-teach-send",
     "allow-teach-undo",
     "allow-teach-workers",

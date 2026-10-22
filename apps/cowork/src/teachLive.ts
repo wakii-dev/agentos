@@ -15,6 +15,7 @@ import type { components } from "../../../contracts/generated/ts/openapi";
 
 import { type RunResultCard, isChatCard } from "./cards";
 import { jsonObject, type SseEvent } from "./sseEvents";
+import { type TeachDraftView, teachDraftView } from "./teachDraftModel";
 
 type Schemas = components["schemas"];
 export type TeachSessionSummary = Schemas["TeachSessionSummary"];
@@ -48,6 +49,8 @@ export type TeachLiveState = {
   readonly streaming: { readonly text: string; readonly open: boolean; readonly stored: boolean } | null;
   /** Bumped by `draft_patch` / `recording.saved`: the panel refetches what it shows. */
   readonly reloadTick: number;
+  /** The draft projection (hiểu việc · các bước · file mẫu), re-read on each hydrate (R-3). */
+  readonly draft: TeachDraftView;
   /** Latest verdict per machine step (`test_replay.*`). */
   readonly testReplays: Readonly<Record<string, { readonly id: string; readonly verdict: TestReplayVerdict }>>;
 };
@@ -62,6 +65,7 @@ export const EMPTY_TEACH: TeachLiveState = {
   pendingMine: [],
   streaming: null,
   reloadTick: 0,
+  draft: teachDraftView(null),
   testReplays: {},
 };
 
@@ -187,6 +191,8 @@ export function teachLiveReducer(state: TeachLiveState, action: TeachLiveAction)
         // A reload never moves the resume point backwards.
         lastSeq: same ? Math.max(state.lastSeq, d.last_event_seq) : d.last_event_seq,
         lines: same ? lines.reduce(upsert, [...state.lines]) : lines,
+        // `d` is already the unwrapped `data`; teachDraftView reads it as the root.
+        draft: teachDraftView(d),
       };
     }
     case "event":

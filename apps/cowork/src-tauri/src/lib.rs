@@ -467,6 +467,8 @@ pub fn run() {
             ipc_teach::teach_pick_files,
             ipc_teach::teach_start,
             ipc_teach::teach_attach,
+            ipc_teach::teach_attach_sample,
+            ipc_teach::teach_delete_sample,
             ipc_teach::teach_send,
             ipc_teach::teach_undo,
             ipc_teach::teach_workers,

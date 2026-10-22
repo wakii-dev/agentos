@@ -47,6 +47,9 @@ const ipc = vi.hoisted(() => ({
   teachPickFiles: vi.fn(),
   teachStart: vi.fn(),
   teachAttach: vi.fn(),
+  teachAttachSample: vi.fn(() => Promise.resolve({ ok: true })),
+  teachDeleteSample: vi.fn(() => Promise.resolve({ ok: true })),
+  portalOpen: vi.fn(() => Promise.resolve()),
   teachSend: vi.fn(),
   teachWorkers: vi.fn(),
   teachActivate: vi.fn(),
@@ -456,35 +459,58 @@ describe("Máy này", () => {
 });
 
 describe("Dạy việc", () => {
-  it("starts a session and attaches the files beyond the first one", async () => {
-    ipc.teachPickFiles.mockResolvedValue([
-      { token: "tok_1", name: "sao-ke.xlsx", bytes: 11 },
-      { token: "tok_2", name: "so-noi-bo.xlsx", bytes: 12 },
-    ]);
+  it("starts a session: description goes with the requirement, input/output samples attach by slot", async () => {
+    // Each pick returns one file; the block decides the filter + the slot.
+    ipc.teachPickFiles
+      .mockResolvedValueOnce([{ token: "tok_in", name: "sao-ke.xlsx", bytes: 11 }])
+      .mockResolvedValueOnce([{ token: "tok_out", name: "ket-qua.xlsx", bytes: 12 }]);
     ipc.teachStart.mockResolvedValue({
       session_id: "sess_8f21ac9b",
       name: "Đối soát sổ phụ MB",
       analyze_status: "analyzing",
     });
-    ipc.teachAttach.mockResolvedValue([{ name: "so-noi-bo.xlsx", bytes: 12, durable: true }]);
     render(<TeachPanel />);
 
     fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Đối soát sổ phụ MB" } });
     fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mỗi sáng 8h" } });
-    fireEvent.click(screen.getByTestId("teach-pick"));
-    await waitFor(() => expect(screen.getAllByTestId("teach-file")).toHaveLength(2));
+    fireEvent.click(screen.getByTestId("teach-pick-input"));
+    await waitFor(() => expect(screen.getByTestId("teach-file-input")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("teach-pick-output"));
+    await waitFor(() => expect(screen.getByTestId("teach-file-output")).toBeTruthy());
 
     fireEvent.click(screen.getByTestId("teach-start"));
     await waitFor(() => expect(screen.getByTestId("teach-session-name")).toBeTruthy());
-    expect(ipc.teachStart).toHaveBeenCalledWith("Đối soát sổ phụ MB", "mỗi sáng 8h", [
-      "tok_1",
-      "tok_2",
-    ]);
-    // RED when the remainder is dropped: the person chose two files and only
-    // one would ever reach the session.
-    await waitFor(() =>
-      expect(ipc.teachAttach).toHaveBeenCalledWith("sess_8f21ac9b", ["tok_2"]),
-    );
+    // Description (not a document file) is the requirement; no doc token travels.
+    expect(ipc.teachStart).toHaveBeenCalledWith("Đối soát sổ phụ MB", "mỗi sáng 8h", []);
+    // RED when a sample is dropped or keyed to the wrong slot: input/output must
+    // each reach the session under their own slot so the draft shows them.
+    await waitFor(() => {
+      expect(ipc.teachAttachSample).toHaveBeenCalledWith("sess_8f21ac9b", "input", "tok_in");
+      expect(ipc.teachAttachSample).toHaveBeenCalledWith("sess_8f21ac9b", "output", "tok_out");
+    });
+  });
+
+  it("without a description, Bắt đầu dạy stays disabled until both samples are present", async () => {
+    ipc.teachPickFiles
+      .mockResolvedValueOnce([{ token: "tok_in", name: "vao.xlsx", bytes: 11 }])
+      .mockResolvedValueOnce([{ token: "tok_out", name: "ra.xlsx", bytes: 12 }]);
+    render(<TeachPanel />);
+    fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Việc" } });
+
+    // No description, no files ⇒ blocked, reason names what is missing.
+    expect(screen.getByTestId("teach-start")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("teach-start-blocker").textContent).toContain("mô tả công việc");
+
+    fireEvent.click(screen.getByTestId("teach-pick-input"));
+    await waitFor(() => expect(screen.getByTestId("teach-file-input")).toBeTruthy());
+    // Input only (no output) ⇒ still blocked, reason names the missing output.
+    expect(screen.getByTestId("teach-start")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("teach-start-blocker").textContent).toContain("đầu ra mẫu");
+
+    fireEvent.click(screen.getByTestId("teach-pick-output"));
+    await waitFor(() => expect(screen.getByTestId("teach-file-output")).toBeTruthy());
+    // Input + output ⇒ allowed.
+    expect(screen.getByTestId("teach-start")).toHaveProperty("disabled", false);
   });
 
   it("cannot activate without an owning digital worker", async () => {
@@ -563,5 +589,49 @@ describe("Dạy việc", () => {
       "mô tả",
       "thêm cột mã CN",
     ]);
+  });
+
+  it("gỡ một file mẫu đã nạp gọi host theo slot + filename (R-1)", async () => {
+    ipc.teachStart.mockResolvedValue({ session_id: "sess_4", name: "Việc", analyze_status: "ready" });
+    // The draft the panel hydrates already holds one sample under its stable slot id.
+    ipc.teachSessionGet.mockResolvedValue({
+      ok: true,
+      data: {
+        session_id: "sess_4", name: "Việc", phase: "recruit", status: "draft",
+        draft_version: 1, last_event_seq: 0, chat_history: [],
+        uploaded_samples: [{ slot: "intake:input", filename: "sao-ke.xlsx", columns: ["Ngày"] }],
+      } as never,
+    });
+    render(<TeachPanel />);
+    fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Việc" } });
+    fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
+    fireEvent.click(screen.getByTestId("teach-start"));
+
+    const remove = await screen.findByRole("button", { name: "Gỡ file mẫu sao-ke.xlsx" });
+    fireEvent.click(remove);
+    // RED when the slot id is dropped or the filename is not forwarded: the
+    // delete must name the SAME stable slot the draft projected (intake:input).
+    await waitFor(() =>
+      expect(ipc.teachDeleteSample).toHaveBeenCalledWith("sess_4", "intake:input", "sao-ke.xlsx"),
+    );
+  });
+
+  it("mở phiên hiện tại trên portal theo đúng path (R-4)", async () => {
+    ipc.portalOpen.mockClear();
+    ipc.teachStart.mockResolvedValue({ session_id: "sess_5", name: "Việc", analyze_status: "ready" });
+    // A clean session with an empty draft → the empty-state's single "Mở trên portal".
+    ipc.teachSessionGet.mockResolvedValue({
+      ok: true,
+      data: { session_id: "sess_5", name: "Việc", phase: "recruit", status: "draft", draft_version: 1, last_event_seq: 0, chat_history: [] },
+    });
+    render(<TeachPanel />);
+    fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Việc" } });
+    fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
+    fireEvent.click(screen.getByTestId("teach-start"));
+
+    const open = await screen.findByTestId("teach-open-portal");
+    fireEvent.click(open);
+    // RED when the portal path drifts from nav.ts TEACH_PATH (/workflows/new).
+    await waitFor(() => expect(ipc.portalOpen).toHaveBeenCalledWith("/workflows/new/sess_5"));
   });
 });

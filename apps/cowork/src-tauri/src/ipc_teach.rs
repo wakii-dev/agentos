@@ -50,16 +50,38 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
 ///
 /// The dialog is opened by the **host**; the webview holds no `dialog:` plugin
 /// permission, so it cannot open one of its own choosing or learn a path.
+///
+/// `kind` picks the filter the dialog shows so the person cannot pick a file the
+/// route will reject later: `document` = the requirement document the analyze
+/// route accepts; `table` = a sample spreadsheet. An unknown/absent kind falls
+/// back to the broad filter (back-compat for the single-picker call site).
 #[tauri::command]
-pub async fn teach_pick_files(app: tauri::AppHandle) -> Result<Vec<OfferedFile>, IpcError> {
+pub async fn teach_pick_files(
+    app: tauri::AppHandle,
+    kind: Option<String>,
+) -> Result<Vec<OfferedFile>, IpcError> {
+    let (title, filter_name, extensions): (&str, &str, &[&str]) = match kind.as_deref() {
+        Some("document") => (
+            "Chọn tài liệu mô tả công việc",
+            "Tài liệu",
+            &["pdf", "docx", "txt", "md"],
+        ),
+        Some("table") => (
+            "Chọn dữ liệu mẫu (bảng tính)",
+            "Bảng tính",
+            &["xlsx", "xls", "csv"],
+        ),
+        _ => (
+            "Chọn tệp mẫu để dạy việc",
+            "Bảng tính & tài liệu",
+            &["xlsx", "xls", "csv", "pdf", "docx", "txt", "md", "zip"],
+        ),
+    };
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .file()
-        .set_title("Chọn tệp mẫu để dạy việc")
-        .add_filter(
-            "Bảng tính & tài liệu",
-            &["xlsx", "xls", "csv", "pdf", "docx", "txt", "md", "zip"],
-        )
+        .set_title(title)
+        .add_filter(filter_name, extensions)
         .pick_files(move |picked| {
             let _ = tx.send(picked);
         });
@@ -153,6 +175,74 @@ pub async fn teach_attach(
         attached.push(TeachAttachment::from_response(&filename, size, &body));
     }
     Ok(attached)
+}
+
+/// `teach_attach_sample` — upload ONE sample file into a fixed slot (`input` or
+/// `output`) via `POST /teach/{id}/intake/sample-columns`.
+///
+/// This is the path that persists `sample_columns` (so the file shows in the
+/// draft's `uploaded_samples` AND can later be removed with `teach_delete_sample`) —
+/// the Portal uses the same route. One file per call, because the route detects
+/// columns per upload.
+#[tauri::command]
+pub async fn teach_attach_sample(
+    state: tauri::State<'_, HostState>,
+    session_id: String,
+    slot: String,
+    file_token: String,
+) -> Result<serde_json::Value, IpcError> {
+    let slot = teach::validate_sample_slot(&session_id, &slot)?;
+    let (filename, bytes) = state.files().take(&file_token)?;
+    let form = reqwest::multipart::Form::new()
+        .text("slot_id", slot.slot_id.clone())
+        .text("input_name", slot.input_name.clone())
+        .part(
+            "file",
+            reqwest::multipart::Part::bytes(bytes).file_name(filename),
+        );
+    let bearer = state.bearer().await?;
+    let segments = teach::sample_columns_segments(&slot.session_id);
+    let request = state
+        .core()
+        .request(
+            reqwest::Method::POST,
+            &segments.iter().map(String::as_str).collect::<Vec<_>>(),
+            &bearer,
+            &teach::with_door(&[]),
+        )?
+        .multipart(form);
+    Ok(state.core().json("teach.attach_sample", request).await?)
+}
+
+/// `teach_delete_sample` — remove one sample file (or a whole slot) from a session.
+///
+/// Mirrors the Portal's "gỡ file mẫu": `DELETE /teach/{session_id}/intake/sample-columns`
+/// with `slot_id` (+ optional `filename`) as QUERY params. The route is idempotent, so a
+/// stale click (the file already gone) still succeeds — the webview never has to guess.
+#[tauri::command]
+pub async fn teach_delete_sample(
+    state: tauri::State<'_, HostState>,
+    session_id: String,
+    slot_id: String,
+    filename: Option<String>,
+) -> Result<serde_json::Value, IpcError> {
+    let del = teach::validate_delete_sample(&session_id, &slot_id, filename.as_deref())?;
+    let bearer = state.bearer().await?;
+    let segments = teach::delete_sample_segments(&del.session_id);
+    // slot_id/filename ride as QUERY (the route reads them there — a slot_id with
+    // a `/` would break a path match even percent-encoded, BE TD-0003). An empty
+    // filename clears the whole slot, exactly as the route has it.
+    let query: Vec<(&str, String)> = vec![("slot_id", del.slot_id), ("filename", del.filename)];
+    let request = state
+        .core()
+        .request(
+            reqwest::Method::DELETE,
+            &segments.iter().map(String::as_str).collect::<Vec<_>>(),
+            &bearer,
+            &teach::with_door(&[]),
+        )?
+        .query(&query);
+    Ok(state.core().json("teach.delete_sample", request).await?)
 }
 
 /// `teach_send` — one teaching turn, relayed as a stream.
