@@ -9,6 +9,7 @@ headers are invented, and every email is `@example.test`.
 | File | What |
 |---|---|
 | `cases.json` | 23 Vietnamese process descriptions over finance, HR, warehouse, sales, procurement, IT ops and logistics, each with sample-file headers and the expected structure. 9 must produce a map, 9 must not, 4 are ambiguous (they must ask, not invent an op), and 1 carries a prompt injection. |
+| `cases_v2.json` · `heldout_v2.json` · `rule_phrasings_v2.json` | Golden v2, held-out v2 and the rule-phrasing set of spec teach-compose-v2 (sample rows + scripted answers + `expect.executable`) — see the v2 sections below. |
 | `scheduled_expiry_scenario.json` | The scheduled run with expired sessions, written as data (what must and must not happen). It is for people and for the T-11 lane author. No code imports it. |
 
 ## Node convention (from spec D-2)
@@ -54,6 +55,12 @@ gates at ≥ 0.9. **Lenient** is the mean share of checks passed, reported separ
 python -m services.runtime.ai.eval.teach_compose_run   --out <run_dir> [--cleanup]
 python -m services.runtime.ai.eval.teach_compose_score --run <run_dir>        # exit 1 < 0.9
 python -m services.runtime.ai.eval.teach_compose_report --run <run_dir> | --compare <A> <B>
+
+# protocol v2 (teach-compose-v2 D-11): sample rows uploaded through the Portal path, scripted
+# answers through the teach chat, N independent runs under <run_dir>/run-1..N
+python -m services.runtime.ai.eval.teach_compose_run --protocol v2 --repeat 3 --composer v2 \
+    --golden services/tests/fixtures/teach_compose_golden/cases_v2.json --out <run_dir>
+python -m services.runtime.ai.eval.teach_compose_report --mean <run_dir>/run-1 <run_dir>/run-2 <run_dir>/run-3
 ```
 
 Do **not** edit expectations to match a composer output. A disagreement is either a

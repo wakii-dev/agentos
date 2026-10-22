@@ -51,7 +51,22 @@ def exec_get_current_draft(tool_input: dict[str, Any], *, session_id: str,
         "skills": skills,
         "graph": sess.get("current_graph"),
         "new_types_needed": proposal.get("new_types_needed") or [],
+        **_v2_open_questions(sess),
     }
+
+
+def _v2_open_questions(sess: dict[str, Any]) -> dict[str, Any]:
+    """Compose-v2 draft: the IR's open questions (minus recorded gaps) so the model can
+    name the one the person answers (``build_team.element_id``). Platform copy, no
+    customer value; absent for a v1 draft."""
+    state = sess.get("process_ir")
+    if not isinstance(state, dict):
+        return {}
+    from .process_ir.clarify import open_questions
+
+    return {"open_questions": [
+        {k: q.get(k) for k in ("id", "element_id", "reason", "text")}
+        for q in open_questions(state)]}
 
 
 def exec_apply_draft_operations(tool_input: dict[str, Any], *, session_id: str,

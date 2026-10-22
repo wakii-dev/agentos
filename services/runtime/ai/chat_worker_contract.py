@@ -14,7 +14,9 @@ BUILD_TEAM_TOOL: dict[str, Any] = {
     "description": (
         "Dựng đội AI từ phân tích nghiệp vụ hiện tại: chọn kỹ năng phù hợp và thiết "
         "kế phối hợp rồi hiển thị live trên canvas. Chỉ gọi sau khi đã ghi nhận "
-        "phân tích bằng submit_refined_analysis."
+        "phân tích bằng submit_refined_analysis. Bản nháp có open_questions (soạn "
+        "quy trình v2): khi người dùng trả lời một câu hỏi đó, gọi build_team với "
+        "element_id của câu hỏi — câu trả lời là chính lời người dùng, không diễn đạt lại."
     ),
     "input_schema": {
         "type": "object",
@@ -22,6 +24,11 @@ BUILD_TEAM_TOOL: dict[str, Any] = {
             "reply": {
                 "type": "string",
                 "description": "Câu tóm tắt tiếng Việt về đội vừa dựng",
+            },
+            "element_id": {
+                "type": "string",
+                "description": "element_id của câu hỏi trong open_questions mà lượt này "
+                               "trả lời (chỉ bản nháp soạn quy trình v2)",
             },
         },
     },

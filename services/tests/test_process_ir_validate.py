@@ -354,3 +354,25 @@ def test_attach_questions_is_deterministic_and_schema_valid():
         json.dumps(b.ir, ensure_ascii=False, sort_keys=True)
     assert validate.schema_issues(a.ir) == []
     assert all(q["id"].startswith("q_stp_match_") for q in a.ir["questions"])
+
+
+def test_kind_level_question_survives_assembly_and_holds_activation():
+    """T-4 AD-T4-7: no valid answer for a whole kind ⇒ a question on the KIND
+    (``element_id`` = ``"output"``). It must not vanish for lacking an element: it stays in
+    the IR, compiles to a pending card and the activation gate counts it."""
+    from services.api._teams_contract import open_rule_questions
+    from services.runtime.ai.process_ir.compile_dag import compile_ir
+
+    ir, turns, samples = _tc01_ir(["Ký hiệu mẫu số"], 0)
+    kind_q = {"id": "q_output_output", "element_id": "output", "reason": "schema_invalid",
+              "text": "Em chưa hiểu anh/chị cần xuất kết quả ra sao."}
+    parts = {**{k: ir[k] for k in ("sources", "steps")}, "questions": [kind_q]}
+    prepared = assemble.prepare_ir(parts, turns=turns, samples=samples, channels={})
+    assert kind_q in prepared.ir["questions"]
+    assert validate.schema_issues(prepared.ir) == []
+    cards = compile_ir(prepared.ir).rule_questions
+    card = next(c for c in cards if c["element_id"] == "output")
+    assert (card["kind"], card["reason"], card["question"]) == (
+        "pending", "schema_invalid", kind_q["text"])
+    held = open_rule_questions({"rule_questions": cards})
+    assert "output" in {c["element_id"] for c in held}

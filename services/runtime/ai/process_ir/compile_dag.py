@@ -35,7 +35,7 @@ from .._skill_factory import op_to_skill
 from .._source_adapter import build_source_skill, source_descriptor
 from . import metrics as ir_metrics
 from .compile_rules import UNKNOWN, RuleNotCompilable, Schema, compile_rule_ir, schema_from_sample
-from .enums import KEY_NORMALIZERS, PENDING, PendingReason
+from .enums import KEY_NORMALIZERS, PENDING, IrElement, PendingReason
 
 #: Step kind → (skill_type, op label, executor op kind of the step's first op).
 _STEP_SKILL: dict[str, tuple[str, str, str]] = {
@@ -97,8 +97,13 @@ class _Compiler:
     def __init__(self, ir: Mapping[str, Any], samples: Mapping[str, Mapping[str, Any]]) -> None:
         self.ir, self.samples, self.out = ir, samples, CompiledDag()
         self.streams: dict[str, _Stream] = {}
-        self.asked = {str(q.get("element_id")): q for q in ir.get("questions") or []
-                      if isinstance(q, Mapping)}
+        # One question per element decides its pending reason: the FIRST in IR order
+        # (extraction's questions precede validation's — the T-5 contract). Later ones stay
+        # in the IR for the clarify loop; they never override the first.
+        self.asked: dict[str, Mapping[str, Any]] = {}
+        for q in ir.get("questions") or []:
+            if isinstance(q, Mapping):
+                self.asked.setdefault(str(q.get("element_id")), q)
         self.params = [p.get("param") for p in ir.get("params") or []
                        if isinstance(p, Mapping) and isinstance(p.get("param"), Mapping)]
 
@@ -130,6 +135,18 @@ class _Compiler:
             "question": text, "element_id": eid})
         ir_metrics.record_pending(reason)
         return eid
+
+    def kind_questions(self) -> None:
+        """A question on a whole element KIND (``element_id`` = an :class:`IrElement` value:
+        extraction got no valid answer for that kind) has no node to hold — it becomes a
+        pending card on its own, so the person sees it and activation waits (D-6)."""
+        kinds = {k.value for k in IrElement}
+        for eid, q in self.asked.items():
+            if eid in kinds:
+                reason = PendingReason(q["reason"])
+                self.out.rule_questions.append({
+                    "op_index": None, "kind": PENDING, "reason": reason.value,
+                    "rule": eid, "question": str(q.get("text") or ""), "element_id": eid})
 
     def _asked_reason(self, eid: str) -> PendingReason | None:
         q = self.asked.get(eid)
@@ -400,6 +417,7 @@ def compile_ir(ir: Mapping[str, Any],
         after = list(dict.fromkeys(s.node for s in c.streams.values() if s.node not in consumed))
     if ir.get("approvals") or ir.get("notifications"):
         c.governance(after)
+    c.kind_questions()
     return c.out
 
 

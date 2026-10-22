@@ -5,8 +5,9 @@
   (``POST /teach/from-requirement`` and the Portal chat teach opener); unstamped = v1;
 * a v2 (or unknown-version) session never reaches ``team_compose.compose_team_from_analysis``
   through ANY door: ``POST /propose``, the chat ``build_team`` tool, the analysis re-ground;
-* the v2 branch calls the D-20 entry point by name; while that module is absent it refuses
-  with ``COMPOSE_VERSION_UNSUPPORTED`` (never falls back to v1);
+* the v2 branch calls the D-20 entry points by name (propose; chat ``build_team`` →
+  propose or the clarify answer); an unknown version, or an image without the v2 module,
+  refuses with ``COMPOSE_VERSION_UNSUPPORTED`` (never falls back to v1);
 * kill switch: turning the flag off sends NEW sessions to v1; an open v2 draft keeps v2.
 """
 from __future__ import annotations
@@ -267,17 +268,47 @@ def test_unstamped_session_still_composes_with_v1(client, auth_headers, monkeypa
     assert spy.calls == 1
 
 
-@pytest.mark.parametrize("version", ["v2", "v9"])
-def test_chat_build_team_door_never_composes_a_v2_session(client, auth_headers, v1_trap,
-                                                          version):
+def test_chat_build_team_door_refuses_an_unknown_version(client, auth_headers, v1_trap):
     from services.runtime.ai.chat_worker_contract import TurnState
     from services.runtime.ai.chat_worker_tools import _exec_build_team
 
-    sid = _v2_session_with_team(client, auth_headers, version)
+    sid = _v2_session_with_team(client, auth_headers, "v9")
     result, is_error = _exec_build_team({}, session_id=sid, tenant_id=_TENANT,
                                         state=TurnState())
     assert is_error is True
     assert result["error"] == "COMPOSE_VERSION_UNSUPPORTED"
+    assert v1_trap.calls == 0
+
+
+@pytest.mark.parametrize("tool_input,door", [({}, "propose"),
+                                             ({"element_id": "stp_x"}, "answer")])
+def test_chat_build_team_door_routes_a_v2_session_to_the_v2_composer(
+        client, auth_headers, v1_trap, monkeypatch, tool_input, door):
+    """A v2 session's chat ``build_team`` reaches the D-20 v2 entry points (propose, or the
+    clarify answer when the model names the question's ``element_id``) — never the v1
+    composer."""
+    from services.runtime.ai import chat_worker_v2
+    from services.runtime.ai.chat_worker_contract import TurnState
+    from services.runtime.ai.chat_worker_tools import _exec_build_team
+
+    sid = _v2_session_with_team(client, auth_headers)
+    seen: list[tuple[str, Any]] = []
+
+    def fake_propose(session, *, tenant_id, locale):
+        seen.append(("propose", session["session_id"]))
+        return {"skills": []}
+
+    def fake_answer(session, *, element_id, text, **_kw):
+        seen.append(("answer", (session["session_id"], element_id, text)))
+        return {"skills": []}
+
+    monkeypatch.setattr(chat_worker_v2, "v2_propose_for", lambda _sess: fake_propose)
+    monkeypatch.setattr(chat_worker_v2, "answer_v2", fake_answer)
+    state = TurnState()
+    state.user_message = "Cột Trạng thái có giá trị Đã hủy"
+    _exec_build_team(tool_input, session_id=sid, tenant_id=_TENANT, state=state)
+    expected = sid if door == "propose" else (sid, "stp_x", state.user_message)
+    assert seen == [(door, expected)]
     assert v1_trap.calls == 0
 
 

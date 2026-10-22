@@ -30,7 +30,7 @@ from typing import Any, Mapping, Sequence
 
 from ...notify_recipient_policy import RecipientPolicy
 from .business_checks import business_issues
-from .enums import KEPT_APPROVAL_INTENTS, PendingReason
+from .enums import KEPT_APPROVAL_INTENTS, IrElement, PendingReason
 from .governance import apply_governance
 from .validate import (
     DROPPED,
@@ -216,10 +216,14 @@ def question_text(issue: IrIssue) -> str:
 
 def attach_questions(ir: Mapping[str, Any], issues: Sequence[IrIssue]) -> dict[str, Any]:
     """One ``Question`` per open issue whose element is in ``ir`` (dropped / adjusted
-    issues are audit only). Existing questions are kept; ids are deterministic."""
+    issues are audit only). Existing questions are kept; ids are deterministic.
+
+    A question may also name a whole element KIND (``element_id`` = an :class:`IrElement`
+    value, T-4 AD-T4-7: no valid answer for that kind at all) — kept, never dropped for
+    lacking an element: the compiler surfaces it as a pending card (activation waits)."""
     out = copy.deepcopy(dict(ir))
     present = {el.get("id") for section, _ in SECTIONS for el in out.get(section) or []
-               if isinstance(el, Mapping)}
+               if isinstance(el, Mapping)} | {k.value for k in IrElement}
     questions = [q for q in out.get(QUESTIONS) or [] if isinstance(q, Mapping)
                  and q.get("element_id") in present]
     seen = {q.get("id") for q in questions}

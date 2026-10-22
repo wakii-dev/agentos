@@ -30,7 +30,7 @@ from services.runtime.ai.redactor import TokenMap
 
 TURN = ("Mỗi tháng em tải file ban_hang.xlsx trên cổng bán hàng theo từ ngày đến ngày. "
         "Bỏ các dòng có Trạng thái là Đã hủy. Xuất file Excel kết quả. "
-        "Gửi email cho Lan sau khi xong.")
+        "Gửi FPT Chat cho Lan sau khi xong.")
 PASTED = "ban_hang.xlsx: Mã đơn | Trạng thái | Thành tiền"
 SAMPLE = ex.SampleFile(file="ban_hang.xlsx", columns=("Mã đơn", "Trạng thái", "Thành tiền"),
                        rows=(("D1", "Đã hủy", 100), ("D2", "Hoàn tất", 200),
@@ -53,10 +53,10 @@ RULE = {"steps": [{"drop_rows": {"cmp": "eq", "left": {"col": "Trạng thái"},
                                  "right": {"lit": "Đã hủy"}}}]}
 OUTPUT = {"id": "out_result", "name": "Kết quả", "format": "xlsx", "input": "stp_clean",
           "evidence": _ev("Xuất file Excel kết quả")}
-NOTIFY = {"id": "ntf_mail", "channel": "email", "recipients": ["Lan"],
-          "evidence": _ev("Gửi email cho Lan")}
+NOTIFY = {"id": "ntf_mail", "channel": "fptchat", "recipients": ["Lan"],
+          "evidence": _ev("Gửi FPT Chat cho Lan")}
 NOT_APPROVAL = {"id": "apr_mail", "intent": "notify", "before_step": "stp_clean",
-                "evidence": _ev("Gửi email cho Lan")}
+                "evidence": _ev("Gửi FPT Chat cho Lan")}
 
 
 def _happy() -> dict[str, list[Any]]:
@@ -306,6 +306,24 @@ def test_whole_kind_invalid_becomes_a_kind_question(llm):
         ("output", "schema_invalid")]
 
 
+def test_notification_channel_is_a_registered_channel_id(llm):
+    """The channel registry's ids are the ``channel`` enum of the notification call: a model
+    that writes a free name ("email", "FPT Chat") fails the schema → repair → question,
+    instead of slipping through to governance as ``channel_unknown``."""
+    from services.notifications.channels import CHANNEL_PHRASES
+
+    double = llm({**_happy(), "submit_notification": [{"items": [{**NOTIFY,
+                                                                 "channel": "email"}]}]})
+    res = _run()
+    call = next(c for c in double.calls if c["tool"] == "submit_notification")
+    schema = call["tools"][0]["input_schema"]
+    assert schema["$defs"]["ProcessIrNotification"]["properties"]["channel"]["enum"] == \
+        list(CHANNEL_PHRASES)
+    assert res.elements["notifications"] == []
+    assert ("notification", "schema_invalid") in {(q["element_id"], q["reason"])
+                                                  for q in res.questions}
+
+
 def test_consensus_keeps_the_majority_and_reports_the_split(llm):
     other = {**PARAM, "id": "prm_x", "param": {**PARAM["param"], "type": "text"}}
     script = _happy()
@@ -323,13 +341,13 @@ def test_consensus_keeps_the_majority_and_reports_the_split(llm):
 def test_vote_is_order_independent_and_wording_free():
     a = {**NOTIFY, "recipients": ["Lan"]}
     b = {**NOTIFY, "id": "ntf_other", "recipients": ["chị Lan"]}
-    c = {"id": "ntf_chat", "channel": "fpt_chat", "evidence": _ev("Gửi email cho Lan")}
+    c = {"id": "ntf_chat", "channel": "zalo", "evidence": _ev("Gửi FPT Chat cho Lan")}
     answers = [[a], [b, c], [a]]
     results = {json.dumps(ex.vote(list(p)), sort_keys=True)
                for p in itertools.permutations(answers)}
     assert len(results) == 1
     kept, dropped = ex.vote(answers)
-    assert [k["channel"] for k in kept] == ["email"] and dropped == 1
+    assert [k["channel"] for k in kept] == ["fptchat"] and dropped == 1
 
 
 def test_redaction_runs_before_the_model_and_fails_closed(llm, monkeypatch):
@@ -347,14 +365,14 @@ def test_redaction_runs_before_the_model_and_fails_closed(llm, monkeypatch):
     script = _happy()
     script["submit_notification"] = [{"items": [{**NOTIFY, "recipients": ["«NAME_1»"],
                                                  "evidence": [{"turn": 0, "quote":
-                                                               "Gửi email cho «NAME_1»"}]}]}]
+                                                               "Gửi FPT Chat cho «NAME_1»"}]}]}]
     double.script = script
     res = _run()
     assert len(seen) == 1 and "Lan" in seen[0]  # one pass, original text in
     assert all("Lan" not in c["user_prompt"] for c in double.calls)  # never to the model
     ntf = res.elements["notifications"][0]
     assert ntf["recipients"] == ["Lan"]  # unredacted for the platform
-    assert ntf["evidence"][0]["quote"] == "Gửi email cho «NAME_1»"  # matches res.turns
+    assert ntf["evidence"][0]["quote"] == "Gửi FPT Chat cho «NAME_1»"  # matches res.turns
     assert ntf["evidence"][0]["quote"] in res.turns[0]
 
     def refuse(text: str, tenant_id: str):

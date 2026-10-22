@@ -356,6 +356,19 @@ def test_ir_question_and_bad_arity_make_pending_with_their_reason():
     assert ("stp_rec", "report_output") in _pairs(dag)
 
 
+def test_first_question_per_element_decides_its_pending_reason():
+    """IR order is the contract (extraction's questions precede validation's): a later
+    question on the same element never overrides the first one's reason or copy."""
+    ir = _ir()
+    ir["questions"] = [
+        {"id": "q_a", "element_id": "stp_rec", "reason": "rule_needs_values",
+         "text": "Đối soát theo cột nào?"},
+        {"id": "q_b", "element_id": "stp_rec", "reason": "column_missing", "text": "Câu sau."}]
+    node = next(n for n in compile_ir(ir, _SAMPLES).nodes if n["id"] == "stp_rec")
+    assert node["reason"] == PendingReason.RULE_NEEDS_VALUES.value
+    assert node["question"] == "Đối soát theo cột nào?"
+
+
 def test_no_output_named_means_no_report_node():
     ir = _ir()
     ir["outputs"], ir["notifications"] = [], []

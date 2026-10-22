@@ -138,6 +138,12 @@ describe("chạy khô trên file mẫu (R-6, D-7)", () => {
     expect(view?.label).toContain("Chưa kiểm được");
   });
 
+  it("skipped_upstream_pending ⇒ nói bước trước còn chờ, không 'chưa đọc được'", () => {
+    const view = draftSteps(v2Draft([{ id: "src_bank", dry_run_status: "skipped_upstream_pending" }, REAL_OUT]))[0]!.dryRun;
+    expect(view?.status).toBe("skipped");
+    expect(view?.label).toContain("bước phía trước còn chờ");
+  });
+
   it("có trạng thái mà thiếu số dòng ⇒ 'chưa đọc được', không im lặng", () => {
     expect(draftSteps(v2Draft([{ id: "src_bank", dry_run_status: "pass" }, REAL_OUT]))[0]!.dryRun?.status).toBe("unknown");
   });

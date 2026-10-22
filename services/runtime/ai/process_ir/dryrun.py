@@ -1,0 +1,227 @@
+"""Dry run of a compiled Process-IR DAG on the uploaded sample rows (spec teach-compose-v2
+R-6, D-7).
+
+Harness mapping (rules §0): **Validation** — "it compiles" is not "it runs": every server
+step node runs, in topological order, on frames built from the person's sample rows,
+through the SAME execution path the trial uses (``trial_runner._run_contract_trial`` →
+``specs.trial.contract_trial_runner`` → the interpreter and the real operation registry).
+
+* A source node's outputs are its sample frame (no portal is visited, no file is fetched);
+  a source without sample rows gives ``no_rows`` downstream (``unverified_no_rows`` — shown
+  to the person, never a fake pass).
+* A step node runs on the frames its inputs name; it gets ``rows_before`` (rows read),
+  ``rows_after`` (rows of its first output) and up to ``teach_rule_check.AFFECTED_ROWS``
+  affected rows. A single-input rule step (only rule kinds — ``teach_rule_check.RULE_KINDS``)
+  that changes nothing on the sample, or leaves no row, FAILS with a named
+  :class:`~.enums.PendingReason` (the same effect test as ``teach_rule_check.check_rule``);
+  an executor error fails with ``column_missing`` (it names a missing column) or
+  ``rule_not_expressible``.
+* A pending node is not run: its single upstream frame passes through (D-6) and everything
+  downstream is marked ``upstream_pending`` — its result is reported, never turned into a
+  new question (the cause is upstream).
+* ``run_date`` binds to the frozen clock passed in (``_param_clock``), so a re-run on the
+  same clock gives the same answer.
+
+Pure apart from executing ops on in-memory frames; no LLM, no I/O. The caller (``compose``)
+turns each own failure into a pending node of that element and compiles again.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Mapping
+
+import pandas as pd
+
+from ..teach_rule_check import RULE_KINDS, _affected
+from ..trial_graph import _topological_order, is_pending_node, single_upstream_frame
+from ..trial_runner import _run_contract_trial
+from . import metrics as ir_metrics
+from .compile_dag import CompiledDag
+from .enums import DryrunResult, PendingReason
+
+#: Sample rows kept per element frame for the sample-based business checks (D-8).
+FRAME_ROWS = 50
+#: ``dry_run_status`` on the graph node (Portal, T-11) per result.
+NODE_STATUS = {"pass": "pass", "fail": "fail", "no_rows": "unverified_no_rows",
+               "skipped": "skipped_upstream_pending"}
+_METRIC = {"pass": DryrunResult.PASS, "fail": DryrunResult.FAIL, "no_rows": DryrunResult.NO_ROWS}
+
+
+@dataclass
+class NodeCheck:
+    """The dry-run verdict of one server step node."""
+
+    node_id: str
+    result: str                       # pass | fail | no_rows | skipped
+    reason: PendingReason | None = None
+    detail: str = ""
+    rows_before: int | None = None
+    rows_after: int | None = None
+    affected: list[dict[str, str]] = field(default_factory=list)
+    upstream_pending: bool = False
+
+    def node_fields(self) -> dict[str, Any]:
+        """Fields stamped on the graph node: top-level for the Portal (T-11), the nested
+        ``dry_run`` verdict for the golden scorer (T-7)."""
+        verdict = {"result": self.result, "rows_before": self.rows_before,
+                   "rows_after": self.rows_after, "affected": self.affected}
+        if self.reason is not None:
+            verdict["reason"] = self.reason.value
+        if self.detail:
+            verdict["detail"] = self.detail[:300]
+        out: dict[str, Any] = {"dry_run_status": NODE_STATUS[self.result], "dry_run": verdict}
+        if self.rows_before is not None and self.rows_after is not None:
+            out.update(rows_before=self.rows_before, rows_after=self.rows_after)
+        if self.upstream_pending:
+            out["upstream_pending"] = True
+        return out
+
+
+@dataclass
+class DryRun:
+    checks: dict[str, NodeCheck] = field(default_factory=dict)
+    frames: dict[str, dict[str, Any]] = field(default_factory=dict)  # element id → {columns, rows}
+
+    def own_failures(self) -> list[NodeCheck]:
+        """Failures caused by the node itself (a named reason, not downstream of a pending)."""
+        return [c for c in self.checks.values()
+                if c.result == "fail" and c.reason is not None and not c.upstream_pending]
+
+
+def _frame(sample: Mapping[str, Any]) -> pd.DataFrame | None:
+    cols = [str(c) for c in sample.get("columns") or []]
+    rows = [list(r) for r in sample.get("rows") or [] if isinstance(r, (list, tuple))]
+    if not cols or not rows:
+        return None
+    return pd.DataFrame([r[:len(cols)] + [None] * (len(cols) - len(r)) for r in rows],
+                        columns=cols)
+
+
+def _as_sample(frame: pd.DataFrame) -> dict[str, Any]:
+    head = frame.head(FRAME_ROWS).astype(object).where(frame.head(FRAME_ROWS).notna(), None)
+    return {"columns": [str(c) for c in frame.columns], "rows": head.values.tolist()}
+
+
+def _input_names(spec: Mapping[str, Any]) -> list[str]:
+    return [str(i["name"]) for i in spec.get("inputs") or [] if isinstance(i, dict) and i.get("name")]
+
+
+def _output_names(spec: Mapping[str, Any]) -> list[str]:
+    return [str(o["name"]) for o in spec.get("outputs") or [] if isinstance(o, dict) and o.get("name")]
+
+
+def _error_reason(meta: Mapping[str, Any]) -> PendingReason:
+    return PendingReason.COLUMN_MISSING if meta.get("available_columns") \
+        else PendingReason.RULE_NOT_EXPRESSIBLE
+
+
+class _Run:
+    def __init__(self, dag: CompiledDag, ir: Mapping[str, Any],
+                 samples: Mapping[str, Mapping[str, Any]], run_clock: dict) -> None:
+        self.graph = {"nodes": dag.nodes, "edges": dag.edges}
+        self.specs = {str(s["skill_id"]): s for s in dag.skill_specs}
+        self.nodes = {str(n["id"]): n for n in dag.nodes}
+        self.sources = {str(s["id"]) for s in ir.get("sources") or [] if isinstance(s, Mapping)}
+        self.steps = {str(s["id"]) for s in ir.get("steps") or [] if isinstance(s, Mapping)}
+        self.samples, self.clock = samples, run_clock
+        self.produced: dict[str, Any] = {}   # output name → frame; node id → {name: frame}
+        self.no_rows: set[str] = set()       # output names with no sample rows behind them
+        self.tainted: set[str] = set()       # output names fed by a pending node
+        self.out = DryRun()
+
+    @staticmethod
+    def element(node: Mapping[str, Any]) -> str:
+        return str(node.get("ir_element") or (node.get("data") or {}).get("ir_element") or "")
+
+    def source(self, nid: str, eid: str, spec: Mapping[str, Any]) -> None:
+        frame = _frame(self.samples.get(eid) or {})
+        names = _output_names(spec)
+        if frame is None:
+            self.no_rows.update(names)
+            return
+        self.produced[nid] = {n: frame for n in names}
+        self.produced.update({n: frame for n in names})
+        self.out.frames.setdefault(eid, _as_sample(frame))
+
+    def pending(self, nid: str) -> None:
+        out = f"{nid}_out"
+        frame = single_upstream_frame(nid, self.graph, self.produced)
+        if frame is not None:
+            self.produced[out] = frame
+        self.tainted.add(out)
+
+    def step(self, nid: str, eid: str, spec: Mapping[str, Any]) -> NodeCheck:
+        names = _input_names(spec)
+        upstream = bool(set(names) & self.tainted)
+        if upstream:
+            self.tainted.update(_output_names(spec))
+        missing = [n for n in names if n not in self.produced]
+        if missing:
+            result = "no_rows" if set(missing) <= self.no_rows else "skipped"
+            self.no_rows.update(_output_names(spec) if result == "no_rows" else ())
+            return NodeCheck(nid, result, detail=f"inputs without rows: {missing}",
+                             upstream_pending=upstream)
+        inputs = {n: self.produced[n] for n in names}
+        sim = _run_contract_trial(dict(spec), inputs, run_clock=self.clock)
+        before = sum(len(f) for f in inputs.values())
+        if sim.get("status") not in ("pass", "fail"):
+            meta = sim.get("error_meta") or {}
+            return NodeCheck(nid, "fail", _error_reason(meta),
+                             str(meta.get("detail") or sim.get("output_summary") or "")[:300],
+                             rows_before=before, upstream_pending=upstream)
+        outputs = sim.get("outputs") or {}
+        first = outputs.get(_output_names(spec)[0]) if _output_names(spec) else None
+        if not isinstance(first, pd.DataFrame):
+            return NodeCheck(nid, "fail", PendingReason.RULE_NOT_EXPRESSIBLE,
+                             "the step produced no table", rows_before=before,
+                             upstream_pending=upstream)
+        self.produced[nid] = {k: v for k, v in outputs.items() if isinstance(v, pd.DataFrame)}
+        self.produced.update(self.produced[nid])
+        self.out.frames[eid] = _as_sample(first)
+        check = NodeCheck(nid, "pass", rows_before=before, rows_after=len(first),
+                          upstream_pending=upstream)
+        rule_step = len(inputs) == 1 and all(
+            str(op.get("kind")) in RULE_KINDS for op in spec.get("operations") or [])
+        affected, changed = _affected(next(iter(inputs.values())), first)
+        check.affected = affected if changed else []
+        if rule_step and first.empty:
+            check.result, check.reason = "fail", PendingReason.RULE_NEEDS_VALUES
+            check.detail = "no row is left after the rule on the sample"
+        elif rule_step and not changed:
+            check.result, check.reason = "fail", PendingReason.RULE_NO_EFFECT
+            check.detail = "the rule changes no row of the sample"
+        elif sim.get("status") == "fail":
+            failed = [a.get("detail") for a in sim.get("acceptance") or [] if not a.get("passed")]
+            check.result, check.reason = "fail", PendingReason.BUSINESS_CHECK_FAILED
+            check.detail = "; ".join(str(d) for d in failed if d)[:300]
+        return check
+
+    def run(self) -> DryRun:
+        for nid in _topological_order(self.graph):
+            node = self.nodes.get(nid)
+            if node is None:
+                continue
+            if is_pending_node(node):
+                self.pending(nid)
+                continue
+            spec, eid = self.specs.get(nid), self.element(node)
+            if spec is None:
+                continue
+            if eid in self.sources:
+                self.source(nid, eid, spec)
+            elif eid in self.steps:
+                check = self.step(nid, eid, spec)
+                self.out.checks[nid] = check
+                if check.result in _METRIC:  # a skipped node (upstream pending) did not run
+                    ir_metrics.record_dryrun(_METRIC[check.result])
+        return self.out
+
+
+def dry_run(dag: CompiledDag, ir: Mapping[str, Any], samples: Mapping[str, Mapping[str, Any]],
+            *, run_clock: dict) -> DryRun:
+    """Run the server step nodes of ``dag`` on ``samples`` (``{source id: {columns, rows}}``,
+    the same mapping ``compile_ir`` typed the columns from) under ``run_clock``."""
+    return _Run(dag, ir, samples, run_clock).run()
+
+
+__all__ = ["FRAME_ROWS", "NODE_STATUS", "DryRun", "NodeCheck", "dry_run"]

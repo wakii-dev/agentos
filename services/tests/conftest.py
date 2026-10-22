@@ -900,10 +900,10 @@ def _pg_flip_per_test_isolation(request, _restore_db_url_env):
     _pg_admin.create_clone(admin, name, _PG_FLIP_TEMPLATE)
     url = _flip_swap(_PG_FLIP_URL, name)
     _pg_mark_clone_migrated(url)
+    import services.api.app  # noqa: F401 — 1st import binds _store from env: do it pre-swap
     prev_url = os.environ.get("AGENTOS_DB_URL")
     os.environ["AGENTOS_DB_URL"] = url
-    prev_store = None
-    prev_executor = None
+    prev_store = prev_executor = None
     _executor_rebound = False
     try:
         import services.api.app as _app_mod

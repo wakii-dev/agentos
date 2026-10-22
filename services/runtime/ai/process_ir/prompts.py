@@ -131,13 +131,15 @@ def _with_param_defs(defs: dict[str, Any]) -> None:
 
 def element_schema(element: IrElement, *, turns: int, files: Iterable[str] = (),
                    columns: Iterable[str] = (), refs: Iterable[str] = (),
-                   source_ids: Iterable[str] = (), param_keys: Iterable[str] = ()
-                   ) -> dict[str, Any]:
+                   source_ids: Iterable[str] = (), param_keys: Iterable[str] = (),
+                   channels: Iterable[str] = ()) -> dict[str, Any]:
     """Tool input schema of one element call: ``{"items": [<narrowed element>]}``.
 
     ``files`` = sample file names, ``columns`` = every known header, ``refs`` = element ids
     a reference may point at (sources + steps), ``source_ids`` = sources (step inputs),
-    ``param_keys`` = extracted parameter keys (a source's ``map_over.over_param``)."""
+    ``param_keys`` = extracted parameter keys (a source's ``map_over.over_param``),
+    ``channels`` = channel ids of the notification channel registry (a notification's
+    ``channel`` — the model picks a registered id, never a free name)."""
     defs = contract_schema(_PROCESS_IR_FILE)["$defs"]
     _narrow_evidence(defs, turns)
     defs["ProcessIrColumnName"] = _enum_or_string(columns)
@@ -168,6 +170,9 @@ def element_schema(element: IrElement, *, turns: int, files: Iterable[str] = (),
                                           "before the step; notify/output/none otherwise."}
     elif element is IrElement.PARAM:
         _with_param_defs(defs)
+    elif element is IrElement.NOTIFICATION and list(channels):
+        props["channel"] = {"type": "string", "enum": list(dict.fromkeys(channels)),
+                            "description": props["channel"].get("description", "")}
     schema = {"type": "object", "additionalProperties": False, "required": ["items"],
               "properties": {"items": {"type": "array", "items": {"$ref": f"#/$defs/{name}"}}},
               "$defs": defs}

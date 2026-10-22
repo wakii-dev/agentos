@@ -109,7 +109,7 @@ export function pendingSkillType(node: TeachGraphNode): string | undefined {
 
 /** Kết quả chạy khô của một bước trên file mẫu. */
 export interface TeachDryRunView {
-  /** `pass` | `fail` | `no_rows` | `unknown`. */
+  /** `pass` | `fail` | `no_rows` | `skipped` | `unknown`. */
   status: string;
   label: string;
 }
@@ -124,6 +124,9 @@ export function dryRunView(node: TeachGraphNode | undefined): TeachDryRunView | 
   const status = node.dry_run_status;
   if (status === "unverified_no_rows") {
     return { status: "no_rows", label: "Chưa kiểm được trên file mẫu — file không có dòng dữ liệu." };
+  }
+  if (status === "skipped_upstream_pending") {
+    return { status: "skipped", label: "Chưa chạy thử trên file mẫu — bước phía trước còn chờ bạn trả lời." };
   }
   const before = rowCount(node.rows_before);
   const after = rowCount(node.rows_after);

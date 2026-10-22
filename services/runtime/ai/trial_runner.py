@@ -30,9 +30,11 @@ from __future__ import annotations
 
 import logging
 import time
-from collections import deque
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from .trial_graph import PendingWalk, _topological_order  # noqa: F401 (re-export)
 from .trial_input_errors import TrialInputUnavailable
 from .trial_map import fold_maps_onto_bodies
 # Input resolution + the R-4 skip decision live in ``trial_inputs`` (file-size health, same
@@ -61,42 +63,18 @@ def _is_mock_mode(mock: bool | None) -> bool:
     return llm_mock_enabled(mock)
 
 
-def _topological_order(graph: dict) -> list[str]:
-    """Kahn's algorithm — returns node IDs in topological order (maps folded, R-7)."""
-    graph = fold_maps_onto_bodies(graph)
-    nodes = graph.get("nodes", [])
-    edges = graph.get("edges", [])
-    ids = [n["id"] for n in nodes]
-    adj: dict[str, list[str]] = {nid: [] for nid in ids}
-    indegree: dict[str, int] = {nid: 0 for nid in ids}
+def trial_clock(now: datetime | None = None) -> dict:
+    """The frozen run clock a pre-activation run stamps (``_param_clock``, spec
+    teach-compose-v2 D-7): a rule naming ``run_date`` needs one and fails loud without it.
+    The trial is "a run started now" in the default schedule zone (no workflow yet)."""
+    from services.runtime.run_param_check import DEFAULT_SCHEDULE_TZ, param_clock
 
-    for e in edges:
-        src, tgt = e.get("source"), e.get("target")
-        if src in adj and tgt in indegree:
-            adj[src].append(tgt)
-            indegree[tgt] += 1
-
-    queue = deque(n for n, d in indegree.items() if d == 0)
-    order: list[str] = []
-    while queue:
-        n = queue.popleft()
-        order.append(n)
-        for nxt in adj[n]:
-            indegree[nxt] -= 1
-            if indegree[nxt] == 0:
-                queue.append(nxt)
-
-    # Include any nodes not in edges (disconnected)
-    for nid in ids:
-        if nid not in order:
-            order.append(nid)
-
-    return order
+    return param_clock(now or datetime.now(ZoneInfo(DEFAULT_SCHEDULE_TZ)))
 
 
 def _run_contract_trial(
     spec: dict, fixture_inputs: dict, *, fetch_data: dict | None = None,
-    template_files: dict[str, bytes] | None = None,
+    template_files: dict[str, bytes] | None = None, run_clock: dict | None = None,
 ) -> dict:
     """Bridge the async contract trial into this sync runner.
 
@@ -112,8 +90,12 @@ def _run_contract_trial(
 
     from services.runtime.specs.trial import contract_trial_runner
 
-    extra = {"template_files": dict(template_files)} if template_files else None
-    coro = contract_trial_runner(spec, fixture_inputs, extra=extra, fetch_data=fetch_data)
+    extra: dict = {"template_files": dict(template_files)} if template_files else {}
+    if run_clock:  # ``run_date`` reads ``run_inputs[_param_clock]`` (operations/transform.py)
+        from services.runtime.run_param_check import PARAM_CLOCK_KEY
+        extra["run_inputs"] = {PARAM_CLOCK_KEY: run_clock}
+    coro = contract_trial_runner(spec, fixture_inputs, extra=extra or None,
+                                 fetch_data=fetch_data)
     try:
         return asyncio.run(coro)
     except Exception as exc:  # never let a trial crash take down the whole run
@@ -157,7 +139,7 @@ def _simulate_skill_mock(skill: dict, fixture: dict | None) -> dict:
 
 def _execute_skill(
     skill: dict, skill_id: str, fixture: dict | None, *, fetch_data: dict | None = None,
-    template_files: dict[str, bytes] | None = None,
+    template_files: dict[str, bytes] | None = None, run_clock: dict | None = None,
 ) -> tuple[dict, str]:
     """Run ONE skill and return ``(result_payload, skill_mode)``.
 
@@ -183,6 +165,7 @@ def _execute_skill(
     if isinstance(spec, dict) and spec.get("skill_id") and fx_inputs is not None:
         sim = _run_contract_trial(
             spec, fx_inputs, fetch_data=fetch_data, template_files=template_files,
+            **({"run_clock": run_clock} if run_clock else {}),
         )
         # The contract trial reports its OWN honest mode — "executed" for a real
         # run, "simulated" for a fail-closed fetch/LLM. Never override it.
@@ -363,8 +346,15 @@ def run_real_trial(
     # (errored / simulated / skipped). See ``trial_inputs._skipped_result`` for why substituting
     # a synthesized frame here produced a green step sitting under a failed one.
     blocked_outputs: set[str] = set()
+    # teach-compose-v2 D-6: a pending node is skipped with its reason, its input passed through.
+    pending, run_clock = PendingWalk(current_graph), trial_clock()
 
     for skill_id in order:
+        result = pending.skip(skill_id, produced_outputs, blocked_outputs)
+        if result is not None:
+            results.append(result)
+            _notify(progress_callback, skill_id, result)
+            continue
         skill = skill_map.get(skill_id)
         if not skill:
             continue
@@ -449,7 +439,7 @@ def run_real_trial(
 
         result, skill_mode, outputs = _execute_skill(
             skill, skill_id, fixture, fetch_data=fetch_data or None,
-            template_files=template_files,
+            template_files=template_files, run_clock=run_clock,
         )
         _attach_fetch_receipt(outputs, fetch_receipts, current_graph, skill_id, produced_outputs)
         if evidence is not None:
@@ -477,6 +467,7 @@ def run_real_trial(
         total_ms += elapsed_ms
         _notify(progress_callback, skill_id, result)
 
+    pending.flag(results, skill_map)
     overall = _gate_status(results)
     # The publish gate's clean boolean: a REAL green from Mode B with nothing simulated.
     real_pass = (mode == "B" and overall == "pass" and not any_simulated)

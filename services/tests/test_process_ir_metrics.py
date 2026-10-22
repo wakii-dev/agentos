@@ -108,6 +108,14 @@ def test_pending_reasons_match_d6() -> None:
         "rule_no_effect", "column_missing", "business_check_failed",
     ]
     assert enums.PENDING == "pending"
+    # one source: the code enum IS the contract enum (process-ir.schema.json)
+    import json
+    from pathlib import Path
+
+    schema = json.loads((Path(__file__).resolve().parents[2] / "contracts" / "schemas"
+                         / "process-ir.schema.json").read_text(encoding="utf-8"))
+    assert [r.value for r in enums.PendingReason] == \
+        schema["$defs"]["ProcessIrPendingReason"]["enum"]
 
 
 def test_approval_intents_match_d9_and_only_approve_is_kept() -> None:

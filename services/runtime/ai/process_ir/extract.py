@@ -37,6 +37,8 @@ from typing import Any, Callable, Sequence
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError, best_match
 
+from services.notifications.channels import CHANNEL_PHRASES
+
 from .. import injection_defense
 from .._text_provenance import header_line, instruction_text
 from ..job_analyzer import RedactionStrictError, _ensure_policy_registered, apply_redaction
@@ -100,7 +102,7 @@ class ExtractionResult:
 
 
 @dataclass
-class _Ask:
+class ElementAsk:
     element: IrElement
     schema: dict[str, Any]
     user: str
@@ -146,7 +148,7 @@ def _call(llm: LLMService, element: IrElement, system: str, user: str,
     return resp.tool_input
 
 
-def _ask_once(llm: LLMService, ask: _Ask, meta: dict[str, Any]
+def _ask_once(llm: LLMService, ask: ElementAsk, meta: dict[str, Any]
               ) -> tuple[Any, ExtractOutcome, list[str]]:
     system, user, _ = injection_defense.defended_prompt(
         prompts.system_prompt(ask.element), ask.user)
@@ -248,7 +250,7 @@ def _unique_ids(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 # ── the extraction ──────────────────────────────────────────────────────────
 
-class _Run:
+class ExtractionRun:
     def __init__(self, llm: LLMService, tenant_id: str, redaction_applied: bool) -> None:
         self.llm, self.tenant_id = llm, tenant_id
         self.redaction_applied = redaction_applied
@@ -269,7 +271,7 @@ class _Run:
         self.questions.append({"id": qid, "element_id": element_id, "reason": reason.value,
                                "text": prompts.question_text(reason, element, name)})
 
-    def items(self, ask: _Ask, *, whole: bool = False) -> Any:
+    def items(self, ask: ElementAsk, *, whole: bool = False) -> Any:
         """Ask once (or k times + vote); a kind no answer satisfies becomes a question.
         ``whole`` = return the first valid answer object as is (Rule IR call)."""
         k = ask.samples
@@ -309,7 +311,7 @@ def _sample_files(raw_turns: Sequence[str], samples: Sequence[SampleFile]
     return files
 
 
-def _candidates(samples: Sequence[SampleFile]) -> dict[str, list[str]]:
+def sample_candidates(samples: Sequence[SampleFile]) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for s in samples:
         for row in s.rows:
@@ -322,7 +324,7 @@ def _candidates(samples: Sequence[SampleFile]) -> dict[str, list[str]]:
     return out
 
 
-def _redact(turns: list[str], cands: dict[str, list[str]], tenant_id: str
+def redact_parts(turns: list[str], cands: dict[str, list[str]], tenant_id: str
             ) -> tuple[list[str], dict[str, list[str]], dict[str, Any], Any, list[str]]:
     """One redaction pass (one token map) over the turns + candidate values, then the
     injection sanitizer. A pass that changes the part count is refused (fail-closed)."""
@@ -344,7 +346,7 @@ def _redact(turns: list[str], cands: dict[str, list[str]], tenant_id: str
     return clean[:len(turns)], red_cands, report, token_map, events
 
 
-def _unredact(item: dict[str, Any], token_map: Any) -> dict[str, Any]:
+def unredact_item(item: dict[str, Any], token_map: Any) -> dict[str, Any]:
     if token_map is None:
         return item
     red = Redactor()
@@ -352,7 +354,7 @@ def _unredact(item: dict[str, Any], token_map: Any) -> dict[str, Any]:
             for k, v in item.items()}
 
 
-def _stream_columns(step: dict[str, Any], by_id: dict[str, dict[str, Any]],
+def stream_columns(step: dict[str, Any], by_id: dict[str, dict[str, Any]],
                     files: dict[str, list[str]], depth: int = 0) -> list[str]:
     cols: list[str] = []
     for ref in step.get("inputs") or []:
@@ -360,7 +362,7 @@ def _stream_columns(step: dict[str, Any], by_id: dict[str, dict[str, Any]],
         if ref.startswith("src_"):
             cols += files.get(node.get("sample_file") or "", [])
         elif node and depth < len(by_id):
-            cols += _stream_columns(node, by_id, files, depth + 1)
+            cols += stream_columns(node, by_id, files, depth + 1)
     return list(dict.fromkeys(cols)) or [c for cs in files.values() for c in cs]
 
 
@@ -375,9 +377,9 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
     llm = llm or LLMService()
     files = _sample_files(turns, samples)
     instr = [instruction_text(t) for t in turns]
-    model_turns, cands, report, token_map, events = _redact(instr, _candidates(samples),
-                                                            tenant_id)
-    run = _Run(llm, tenant_id, not report.get("skipped", True))
+    model_turns, cands, report, token_map, events = redact_parts(
+        instr, sample_candidates(samples), tenant_id)
+    run = ExtractionRun(llm, tenant_id, not report.get("skipped", True))
     n = len(model_turns)
 
     def ask(element: IrElement, user: str, **narrow: Any) -> list[dict[str, Any]]:
@@ -385,7 +387,7 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
         schema = prompts.element_schema(element, turns=n, files=list(files),
                                         columns=[c for cs in files.values() for c in cs],
                                         **narrow)
-        return _unique_ids(run.items(_Ask(element, schema, user, k)))
+        return _unique_ids(run.items(ElementAsk(element, schema, user, k)))
 
     base_user = prompts.user_prompt(turns=model_turns, files=files)
     params = ask(IrElement.PARAM, base_user)
@@ -404,15 +406,16 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
     rule_steps = [s for s in steps if s.get("kind") in RULE_STEP_KINDS]
 
     def rule_job(step: dict[str, Any]) -> Callable[[], Any]:
-        cols = _stream_columns(step, by_id, files)
+        cols = stream_columns(step, by_id, files)
         user = prompts.rule_user_prompt(turns=model_turns, step=step, columns=cols,
                                         candidates={c: cands[c] for c in cols if c in cands})
-        return lambda: run.items(_Ask(IrElement.RULE, prompts.rule_schema(columns=cols),
+        return lambda: run.items(ElementAsk(IrElement.RULE, prompts.rule_schema(columns=cols),
                                       user), whole=True)
 
     jobs: list[Callable[[], Any]] = [
         lambda: ask(IrElement.OUTPUT, tail_user, refs=refs),
-        lambda: ask(IrElement.NOTIFICATION, tail_user, refs=refs),
+        lambda: ask(IrElement.NOTIFICATION, tail_user, refs=refs,
+                    channels=list(CHANNEL_PHRASES)),
         lambda: ask(IrElement.APPROVAL, tail_user, refs=refs),
         *(rule_job(s) for s in rule_steps)]
     results = _parallel(jobs)
@@ -429,7 +432,7 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
         elif "pending" in answer:
             run.question(IrElement.RULE, step["id"], PendingReason(answer["pending"]), label)
         else:
-            rule = _unredact({"rule": answer["rule"]}, token_map)["rule"]
+            rule = unredact_item({"rule": answer["rule"]}, token_map)["rule"]
             rule_validator.validate(rule)  # contract check, fail loud (narrowed ⊂ contract)
             step["rule"] = rule
 
@@ -439,7 +442,7 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
                 _IR_FIELDS[IrElement.APPROVAL]: approvals}
     for element, name in _IR_FIELDS.items():
         validator = Draft202012Validator(prompts.contract_element_schema(element))
-        elements[name] = [_unredact(i, token_map) for i in elements[name]]
+        elements[name] = [unredact_item(i, token_map) for i in elements[name]]
         for item in elements[name]:
             validator.validate(item)  # narrowed ⊂ contract: a miss is a code bug, fail loud
     return ExtractionResult(turns=model_turns, elements=elements, questions=run.questions,
@@ -448,7 +451,8 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
 
 
 __all__ = [
-    "CONSENSUS_ELEMENTS", "CONSENSUS_SAMPLES", "EXTRACT_TEMPERATURE", "ExtractionResult",
-    "MAX_TOKENS", "RedactionStrictError", "SampleFile", "extract_process_ir",
-    "schema_problems", "vote",
+    "CONSENSUS_ELEMENTS", "CONSENSUS_SAMPLES", "EXTRACT_TEMPERATURE", "ElementAsk",
+    "ExtractionResult", "ExtractionRun", "MAX_TOKENS", "RedactionStrictError", "SampleFile",
+    "extract_process_ir", "redact_parts", "sample_candidates", "schema_problems",
+    "stream_columns", "unredact_item", "vote",
 ]
