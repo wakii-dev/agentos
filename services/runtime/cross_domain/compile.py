@@ -63,9 +63,10 @@ class CrossDomainCompileError(Exception):
 # strict platform admin (fail-safe: never widen access on a missing role).
 _FALLBACK_APPROVER_ROLE = "platform.admin"
 
-# An always-true guard for the injected boundary approval. ``RunWorkflow``'s approval
-# branch auto-SKIPS a guardless approval (``auto_skip = True``) and never evaluates the
-# governance policy. A truthy guard forces ``auto_skip=False`` so the hop goes through
+# An always-true guard for the injected boundary approval. Before TD-1216 ``RunWorkflow``'s
+# approval branch auto-SKIPPED a guardless approval and never evaluated the governance
+# policy; it now fails closed (``specs.guard.barrier_skip``), and this guard stays as defence
+# in depth for pre-patch replays. A truthy guard forces ``auto_skip=False`` so the hop goes through
 # ``record_governed_approval_step`` → ``governance_policy_store.evaluate`` — i.e. the
 # cross-domain boundary is GENUINELY governed (quorum / escalation), never bypassed.
 # ``eval_guard`` keeps the boolean keyword ``True`` intact and evaluates it truthy.
@@ -349,8 +350,8 @@ def compile_cross_domain_to_workflow(
                         # A boundary hop must ALWAYS be governed — never an auto-skip.
                         # The ``approval`` branch of ``RunWorkflow`` only routes through
                         # ``record_governed_approval_step`` → ``governance_policy_store.evaluate``
-                        # when the step does NOT auto-skip; auto-skip happens when there
-                        # is NO guard (``auto_skip = True`` for a guardless approval). An
+                        # when the step does NOT auto-skip; a pre-TD-1216 engine also
+                        # auto-skipped a guardless approval. An
                         # always-true guard (``_BOUNDARY_GUARD``) forces ``auto_skip=False``
                         # so the platform approval policy is genuinely evaluated for the
                         # cross-domain hop (quorum / escalation), not silently bypassed.
