@@ -27,6 +27,11 @@ What is pinned here (each row maps to the spec's red-when-removed table for R-13
   hard-blocked — that would deadlock the repair).
 * **the migration is idempotent** — applies twice with no error, probe holds, and the
   widened keys are what the admin upsert infers.
+* **"four-eyes" is a STEP policy too** (spec kb-faq-admin-restore R-9, OQ-1 (b)) —
+  ``sod_mode='no_self_edit'`` refuses whoever wrote/last rewrote the FAQ (403
+  ``FORBIDDEN_SELF_APPROVAL``); the default ``off`` lets the HR seed chain's
+  ``can_edit`` step correct a question and send it on (= v2). The switch is an audited
+  admin write, and ``migrations.kb_sod_self_edit`` widens the CHECK idempotently.
 """
 from __future__ import annotations
 
@@ -40,6 +45,10 @@ from services.runtime import rbac_permissions_store as rbac_store
 from services.runtime.knowledge import approval_chain, faq_approval, faq_store
 from services.runtime.knowledge import approval_consistency as consistency
 from services.runtime.migrations import kb_governance_wave3 as migration
+from services.runtime.migrations import kb_sod_self_edit as sod_migration
+
+from .test_kb_faq_approval import _client as _hr_client, _faq as _hr_faq
+from .test_kb_faq_approval import seeded  # noqa: F401  (fixture)
 
 TENANT = "fptshop"
 OPERATOR, LEAD, APPROVER = "hr.operator", "hr.lead", "hr.approver"
@@ -336,6 +345,7 @@ def test_sod_off_is_the_default_and_changes_nothing():
     """OQ-16: ``off`` ⇒ today's behaviour. A tenant opts in by editing DATA."""
     assert approval_chain.SOD_OFF == "off"
     assert migration.SOD_MODES == ("off", "no_prev_actor")
+    assert sod_migration.SOD_MODES == ("off", "no_prev_actor", "no_self_edit")
     faq_id, _second = _submit_then_try_to_approve("an.nguyen", sod_mode="off")
 
     with kb_connection() as conn:
@@ -435,7 +445,7 @@ def test_the_surface_lists_the_configuration_with_its_vocabularies():
 
     assert {"stages", "total", "warnings", "granularities", "statuses",
             "sod_modes"} <= set(answer)
-    assert answer["sod_modes"] == list(migration.SOD_MODES)
+    assert answer["sod_modes"] == list(sod_migration.SOD_MODES)
     assert [s["stage_key"] for s in answer["stages"]][:3] == [
         "draft-review", "lead-review", "director-release"]
 
@@ -659,9 +669,108 @@ def test_the_migration_is_idempotent_on_an_already_converged_db():
 
 def test_the_sod_vocabulary_is_owned_by_the_migration_and_asserted_by_the_engine():
     """A rename fails the boot instead of silently matching nothing."""
-    assert approval_chain.SOD_MODES == migration.SOD_MODES
+    assert approval_chain.SOD_MODES == sod_migration.SOD_MODES
     with kb_connection() as conn, conn.cursor() as cur:
         with pytest.raises(Exception):
             cur.execute("UPDATE kb_approval_stage SET sod_mode = 'whatever' "
                         "WHERE tenant_id IS NULL")
+        conn.rollback()
+
+
+# ── R-9 (kb-faq-admin-restore): "four-eyes" is per-step data, default off ───────
+
+
+def _edit_then_send_on(faq_id: int, client) -> tuple:
+    """The HR seed chain's ``can_edit`` step corrects the answer, then passes it on."""
+    edited = client.patch(f"/kb/faq/{faq_id}",
+                          json={"answer": "Nhân viên được nghỉ 12 ngày phép mỗi năm."})
+    assert edited.status_code == 200, edited.text
+    assert _hr_faq(faq_id)["edited_by"] == f"test.{OPERATOR}", "the self-edit case"
+    return edited, client.post(f"/kb/approval/faq/{faq_id}/approve", json={})
+
+
+def _set_first_step_sod(sod_mode: str) -> dict:
+    """Switch the seed chain's first step through the ADMIN surface (tenant override)."""
+    with kb_connection() as conn:
+        first = faq_approval.load_chain(conn, TENANT)[0]
+    answer = _client(ADMIN).post("/kb/approval/stages", json={
+        "stage_key": first.stage_key, "label": first.label, "role": first.role,
+        "granularity": first.granularity, "can_edit": True, "ord": first.ord,
+        "sod_mode": sod_mode})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["sod_mode"] == sod_mode
+    return answer.json()
+
+
+def test_hr_can_edit_step_edits_then_sends_on_when_four_eyes_is_off(seeded):  # noqa: F811
+    """R-9 red-when-removed: ungate ``assert_four_eyes`` and this is the 403 HR got
+    six times — the default (``off`` = v2) must let the editor send the FAQ on."""
+    faq_id = seeded["faq_ids"][0]
+    with kb_connection() as conn:
+        first = faq_approval.load_chain(conn, TENANT)[0]
+    assert first.sod_mode == "off" and first.can_edit and first.role == OPERATOR
+
+    _edited, sent = _edit_then_send_on(faq_id, _hr_client(OPERATOR))
+
+    assert sent.status_code == 200, sent.text
+    assert _hr_faq(faq_id)["approval_stage_id"] != first.id, "it moved to step 2"
+
+
+def test_no_self_edit_step_refuses_the_editor_and_lets_another_person_decide(
+        seeded):  # noqa: F811
+    """Opt-in per step: the same edit-then-send is 403 FORBIDDEN_SELF_APPROVAL, and a
+    DIFFERENT person may still pass it on (the rule is about the person)."""
+    _set_first_step_sod(sod_migration.SOD_NO_SELF_EDIT)
+    faq_id = seeded["faq_ids"][0]
+
+    _edited, sent = _edit_then_send_on(faq_id, _hr_client(OPERATOR))
+
+    assert sent.status_code == 403, sent.text
+    assert sent.json()["detail"]["error"] == "FORBIDDEN_SELF_APPROVAL"
+    waiting_at = _hr_faq(faq_id)["approval_stage_id"]
+    other = _hr_client(ADMIN).post(f"/kb/approval/faq/{faq_id}/approve", json={})
+    assert other.status_code == 200, other.text
+    assert _hr_faq(faq_id)["approval_stage_id"] != waiting_at
+
+
+def test_switching_four_eyes_is_an_audited_admin_write():
+    """Every change of the policy lands in ``audit_events`` with who and the new mode."""
+    _set_first_step_sod(sod_migration.SOD_NO_SELF_EDIT)
+    row = _set_first_step_sod("off")
+    with kb_connection() as conn, conn.cursor() as cur:
+        cur.execute("SELECT actor, tenant_id, payload_json FROM audit_events "
+                    "WHERE event_type = 'kb.approval_stage.write' ORDER BY id")
+        rows = cur.fetchall()
+    assert [r["actor"] for r in rows] == [f"test.{ADMIN}"] * 2
+    assert {r["tenant_id"] for r in rows} == {TENANT}
+    assert ['"no_self_edit"' in str(r["payload_json"]).replace("'", '"') for r in rows] \
+        == [True, False]
+    assert row["sod_mode"] == "off"
+    refused = _client(ADMIN).patch(f"/kb/approval/stages/{row['id']}",
+                                   json={"sod_mode": "nobody_but_me"})
+    assert refused.status_code == 422, refused.text
+
+
+def test_the_sod_self_edit_migration_widens_the_check_idempotently():
+    """A database migrated before R-9 holds the two-value CHECK: the step replaces it
+    ONCE (DROP + ADD in one transaction), then probes complete and is a no-op."""
+    with kb_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute("ALTER TABLE kb_approval_stage "
+                        "DROP CONSTRAINT kb_approval_stage_sod_mode_chk")
+            cur.execute("ALTER TABLE kb_approval_stage ADD CONSTRAINT "
+                        "kb_approval_stage_sod_mode_chk "
+                        "CHECK (sod_mode IN ('off', 'no_prev_actor'))")
+        conn.commit()
+        assert sod_migration.schema_complete(conn) is False
+        sod_migration.apply_postgres(conn)
+        sod_migration.apply_postgres(conn)
+        assert sod_migration.schema_complete(conn) is True
+        assert migration.schema_complete(conn) is True, "wave 3 reads it by name"
+        with conn.cursor() as cur:
+            cur.execute("UPDATE kb_approval_stage SET sod_mode = 'no_self_edit' "
+                        "WHERE tenant_id IS NULL AND stage_key = 'draft-review'")
+            with pytest.raises(Exception):
+                cur.execute("UPDATE kb_approval_stage SET sod_mode = 'whatever' "
+                            "WHERE tenant_id IS NULL")
         conn.rollback()

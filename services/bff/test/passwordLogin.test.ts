@@ -356,3 +356,43 @@ describe('POST /auth/logout — phiên mật khẩu kết thúc user session Key
     expect(await idpLogoutCount(metrics, 'ended')).toBeUndefined();
   });
 });
+
+describe('POST /auth/login — cắt khoảng trắng hai đầu username (R-13, kb-faq-admin-restore)', () => {
+  it('"hr.manager.lc " ⇒ gửi đi "hr.manager.lc" (Keycloak + throttle/audit của core)', async () => {
+    const calls = stubKeycloak(() => json({ access_token: 'AT_PW', refresh_token: 'RT_PW', expires_in: 300, token_type: 'Bearer' }));
+    const guardUsernames: string[] = [];
+    const core = fakeCore((request) => {
+      if (request.pathWithQuery === '/auth/me') return json(ME_OK);
+      if (request.pathWithQuery.startsWith('/internal/bff/login/')) {
+        guardUsernames.push((JSON.parse(String(request.body)) as { username: string }).username);
+        return json({ ok: true });
+      }
+      return json({ detail: 'không được gọi' }, 500);
+    });
+    const response = await app(core).inject({
+      method: 'POST',
+      url: '/auth/login',
+      payload: { username: 'hr.manager.lc ', password: 'pw-123' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(calls[0]?.params.get('username')).toBe('hr.manager.lc');
+    // Cùng bucket throttle + audit với "hr.manager.lc" (check TRƯỚC grant, audit SAU).
+    expect(guardUsernames).toEqual(['hr.manager.lc', 'hr.manager.lc']);
+  });
+
+  it('username chỉ có khoảng trắng ⇒ 400 username_password_required, không gọi Keycloak/core', async () => {
+    const calls = stubKeycloak(() => json({ error: 'không được gọi' }, 500));
+    const core = meCore();
+    const response = await app(core).inject({
+      method: 'POST',
+      url: '/auth/login',
+      payload: { username: '   ', password: 'pw-123' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error: 'invalid_request', reason: 'username_password_required' });
+    expect(calls).toHaveLength(0);
+    expect(core.calls).toHaveLength(0);
+  });
+});

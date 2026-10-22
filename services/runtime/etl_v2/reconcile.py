@@ -40,6 +40,7 @@ from services.runtime.etl_v2.vectors import compared_columns
 from services.runtime.etl_v2.metrics import ETL_MISMATCH
 from services.runtime.etl_v2.retire import dst_key_expr, missing_at_source, retired_keys
 from services.runtime.etl_v2.translate import canonical_row, canonical_value, translate_row
+from services.runtime.etl_v2.value_map_check import reconciled_columns
 
 _MOD = 1 << 256
 KEY_SEP = "\x1f"
@@ -266,7 +267,65 @@ def reconcile_entity(
             f"checksum: expected {out.expected_digest[:16]}… but destination hashes "
             f"{out.actual_digest[:16]}… over columns {list(compared_columns(spec))}"
         )
+    for problem in status_distribution(src_conn, dst_conn, spec):
+        ETL_MISMATCH.labels(spec.entity, "distribution").inc()
+        out.problems.append(problem)
     return out
+
+
+def _tally(counts: dict[str, dict[str, int]], column: str, value) -> None:
+    bucket = counts.setdefault(column, {})
+    bucket[str(value)] = bucket.get(str(value), 0) + 1
+
+
+def status_distribution(src_conn, dst_conn, spec) -> list[str]:
+    """Per-value counts of each registered vocabulary column, v2 RAW vs v3 (R-8).
+
+    The checksum cannot see a translation that folds one legal state into another:
+    the expected side runs the same ``value_maps`` the writer ran, so both digests
+    agree on the wrong value. This compares the UNtranslated v2 value with what v3
+    holds, over the rows this ETL migrated (joined by ``etl_id_map.src_id``), so
+    ``ocr_review → processing`` reads as "ocr_review: v2 14 / v3 0". Columns come
+    from ``value_map_check.VOCABULARIES`` (data); an unregistered entity costs nothing.
+    """
+    columns = reconciled_columns(spec)
+    by_dst = {d: s for s, d in {**spec.column_map, **spec.optional_column_map}.items()}
+    present = set(sch.table_columns(src_conn, spec.src_table))
+    columns = tuple(c for c in columns if by_dst.get(c) in present)
+    if not columns:
+        return []
+    pk = sch.primary_key_columns(src_conn, spec.src_table) or tuple(spec.column_map)
+    dst_sql = (
+        f"SELECT m.src_id, {', '.join(f't.{quote(c)}' for c in columns)} "
+        f"FROM {quote(spec.dst_table)} t JOIN etl_id_map m "
+        f"  ON m.entity = %s AND m.dst_id = {dst_key_expr(spec)}"
+    )
+    migrated = {r[0]: r[1:] for r in dst_conn.execute(dst_sql, (spec.entity,)).fetchall()}
+    src_sql = (
+        f"SELECT {', '.join(quote(c) for c in pk)}, "
+        f"{', '.join(quote(by_dst[c]) for c in columns)} FROM {quote(spec.src_table)}"
+    )
+    v2: dict[str, dict[str, int]] = {}
+    v3: dict[str, dict[str, int]] = {}
+    for raw in src_conn.execute(src_sql).fetchall():
+        src_id = KEY_SEP.join(canonical_value(v) for v in raw[: len(pk)])
+        if src_id not in migrated:
+            continue
+        for i, column in enumerate(columns):
+            _tally(v2, column, raw[len(pk) + i])
+            _tally(v3, column, migrated[src_id][i])
+    problems = []
+    for column in columns:
+        left, right = v2.get(column, {}), v3.get(column, {})
+        if left != right:
+            diff = {v: (left.get(v, 0), right.get(v, 0))
+                    for v in sorted(set(left) | set(right)) if left.get(v) != right.get(v)}
+            problems.append(
+                f"{spec.dst_table}.{column} distribution differs from v2 over the "
+                f"migrated rows — value: (v2, v3) {diff}. A value_map folds a state "
+                f"v3 has, or v3 rows changed after the pass (spec kb-faq-admin-restore R-8)"
+            )
+    return problems
 
 
 def _classify_outside(src_conn, dst_conn, spec, outside: set[str], out) -> None:
@@ -300,4 +359,5 @@ __all__ = [
     "key_of",
     "reconcile_entity",
     "row_digest",
+    "status_distribution",
 ]

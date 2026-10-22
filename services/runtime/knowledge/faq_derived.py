@@ -252,6 +252,121 @@ def flag_near_duplicate(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any
             "question": str(near.get("question") or "")}
 
 
+# ── R-4 (spec kb-faq-admin-restore): no near-duplicate pair inside one document batch ──
+
+#: Pairwise question similarity among the FAQs of ONE document written in ONE gate run.
+#: Same cosine as :data:`_NEAREST_SQL`, restricted to the batch (cross-document pairs keep
+#: the v2 flag-only path above).
+_BATCH_PAIRS_SQL = """
+    SELECT a.id AS a, b.id AS b, 1 - (a.embedding <=> b.embedding) AS sim
+      FROM kb_faq a JOIN kb_faq b ON a.id < b.id
+     WHERE a.tenant_id = %(tenant)s AND b.tenant_id = %(tenant)s
+       AND a.id = ANY(%(ids)s) AND b.id = ANY(%(ids)s)
+       AND a.source_document_id = %(doc)s AND b.source_document_id = %(doc)s
+       AND a.embedding IS NOT NULL AND b.embedding IS NOT NULL
+"""
+_BATCH_ROWS_SQL = """
+    SELECT id, question, answer, status FROM kb_faq
+     WHERE tenant_id = %(tenant)s AND id = ANY(%(ids)s) AND source_document_id = %(doc)s
+"""
+#: Statuses a batch row may be held FROM: just published (no chain) or entering the chain.
+_HOLDABLE = ("published", "candidate")
+
+
+def gate_score(question: str, answer: str) -> tuple[int, int]:
+    """Deterministic "which of two near-duplicates is the better FAQ" (R-4).
+
+    ``(answer carries information, answer word count)``: an answer that is not a bare
+    heading beats one that is, then the more complete answer wins. Ties go to the OLDER
+    row (lower id) at the call site, so the outcome never depends on dict order."""
+    from .faq_gate_text import is_heading_only
+
+    words = len(str(answer or "").split())
+    return (0 if is_heading_only(answer, min_words=0) else 1, words)
+
+
+def select_batch_holds(rows: Sequence[dict[str, Any]], pairs: Sequence[dict[str, Any]],
+                       tau: float) -> dict[int, tuple[int, float]]:
+    """``{held_id: (kept_id, score)}`` — pure; the policy of R-4.
+
+    Rows are taken best-first (:func:`gate_score`, then lower id). A row whose question is
+    ≥ τ to an already-kept row is held, UNLESS the two questions name different
+    qualifiers (``faq_gate_text.missing_qualifiers`` either way: "level 2" vs "level 4",
+    "nhân viên shop" vs "nhân viên nhà thuốc") — those read alike but grant different
+    things, the exact case R-11 keeps both of. A non-finite score never holds anything."""
+    from .faq_gate_text import missing_qualifiers
+
+    by_id = {int(r["id"]): r for r in rows}
+    sim: dict[frozenset[int], float] = {}
+    for p in pairs:
+        score = float(p["sim"])
+        if math.isfinite(score) and score >= tau:
+            sim[frozenset((int(p["a"]), int(p["b"])))] = score
+    order = sorted(by_id, key=lambda i: (tuple(-v for v in gate_score(
+        str(by_id[i].get("question") or ""), str(by_id[i].get("answer") or ""))), i))
+    kept: list[int] = []
+    held: dict[int, tuple[int, float]] = {}
+    for faq_id in order:
+        q = str(by_id[faq_id].get("question") or "")
+        rivals = [(sim[frozenset((faq_id, k))], k) for k in kept
+                  if frozenset((faq_id, k)) in sim
+                  and not missing_qualifiers(q, str(by_id[k].get("question") or ""))
+                  and not missing_qualifiers(str(by_id[k].get("question") or ""), q)]
+        if rivals:
+            score, keeper = max(rivals)
+            held[faq_id] = (keeper, score)
+        else:
+            kept.append(faq_id)
+    return held
+
+
+def hold_batch_duplicates(conn: Any, tenant_id: str, doc: dict[str, Any], report: Any, *,
+                          actor: str, version: str = "") -> list[int]:
+    """Keep the weaker of each same-document near-duplicate pair OUT of release (R-4).
+
+    Called by ``faq_publish.publish_derived`` once per document batch, after every
+    proposal was gated. A held row becomes ``candidate`` OUTSIDE the approval chain
+    (``approval_stage_id`` NULL, so neither a per-document release nor T1 serves it) with
+    ``needs_dup_review`` + the kept partner + the score, and a journal line
+    (``superseded`` / ``duplicate``) — HR can review it and re-submit. It is removed from
+    ``report.published_faq_ids`` and listed in ``report.needs_review_ids``. Caller commits."""
+    from ..kb_settings_store import effective
+    from . import faq_gate as gate
+
+    ids = sorted({int(i) for i in getattr(report, "published_faq_ids", ())})
+    if len(ids) < 2:
+        return []
+    params = {"tenant": tenant_id, "ids": ids, "doc": int(doc["id"])}
+    with conn.cursor() as cur:
+        cur.execute(_BATCH_ROWS_SQL, params)
+        rows = [dict(r) for r in cur.fetchall() if str(r["status"]) in _HOLDABLE]
+        cur.execute(_BATCH_PAIRS_SQL, params)
+        pairs = [dict(r) for r in cur.fetchall()]
+    holds = select_batch_holds(rows, pairs, float(effective("kb.faq.near_dup_tau")))
+    for faq_id, (keeper, score) in sorted(holds.items()):
+        faq_store.add_revision(conn, tenant_id, faq_id, note="giữ lại: trùng gần cùng văn bản",
+                               edited_by=actor)
+        faq_store.update_faq(conn, tenant_id, faq_id, status=faq_store.STATUS_CANDIDATE,
+                             approval_stage_id=None, bump_revision=True)
+        with conn.cursor() as cur:  # derived judgement columns — same direct write as R-11
+            cur.execute(
+                "UPDATE kb_faq SET needs_dup_review = TRUE, near_dup_of = %(other)s, "
+                "    near_dup_score = %(score)s WHERE id = %(faq)s AND tenant_id = %(tenant)s",
+                {"faq": faq_id, "tenant": tenant_id, "other": keeper, "score": score})
+        faq_store.log_gate(
+            conn, tenant_id, subject_kind=gate.SUBJECT_FAQ, decision="superseded",
+            subject_id=faq_id, document_id=int(doc["id"]), reason_code=gate.REASON_DUPLICATE,
+            detail=f"trùng gần ({score:.3f}) với FAQ #{keeper} cùng văn bản — giữ lại chờ HR xem",
+            gate_version=version, actor=actor)
+    held = sorted(holds)
+    if held:
+        report.published_faq_ids[:] = [i for i in report.published_faq_ids if i not in holds]
+        report.needs_review_ids.extend(held)
+        logger.info("kb_faq doc=%s: %d near-duplicate(s) held from release %s",
+                    doc["id"], len(held), held)
+    return held
+
+
 def sync(conn: Any, tenant_id: str, faq_id: int) -> dict[str, Any]:
     """Bring both derived artefacts of one FAQ row in step (R-5 + R-11).
 
@@ -323,4 +438,5 @@ def backfill(conn: Any, *, apply: bool = False, tenant_id: str | None = None,
 
 
 __all__ = ["SOURCE_PARAPHRASE", "VARIANT_SOURCES", "VariantPlan", "backfill",
-           "flag_near_duplicate", "plan", "sync", "sync_variants", "ways_of_asking"]
+           "flag_near_duplicate", "gate_score", "hold_batch_duplicates", "plan",
+           "select_batch_holds", "sync", "sync_variants", "ways_of_asking"]

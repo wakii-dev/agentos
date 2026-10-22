@@ -25,7 +25,7 @@ import logging
 import re
 from typing import Any, Sequence
 
-from . import faq_approval, fact_store, faq_gate as gate, faq_revise, faq_store
+from . import faq_approval, fact_store, faq_derived, faq_gate as gate, faq_revise, faq_store
 from .kb_lifecycle_sql import UPSERT_CONFLICT
 
 logger = logging.getLogger(__name__)
@@ -310,14 +310,14 @@ def _gate_one_faq(
                            actor=actor)
         return
 
-    outcome = gate.verify_spans(section["text"], proposal.answer_spans)
+    outcome = gate.verify_proposal(conn, tenant_id, sections, proposal, scope_ids)
     if not outcome.ok:
         # R-12: a refused SPAN is fixable — re-ask the proposer (≤2 rounds, metered) with the
         # gate's reason before quarantining. The retry is NOT trusted: the same gate re-runs
         # below, and an unfixable proposal comes back unchanged, so the reject below is the
         # pre-R-12 one.
         proposal = faq_revise.revise_proposal(proposal, outcome, section["text"], tenant_id)
-        outcome = gate.verify_spans(section["text"], proposal.answer_spans)
+        outcome = gate.verify_proposal(conn, tenant_id, sections, proposal, scope_ids)
     if not outcome.ok:
         report.rejected_faq_ids.append(_reject_faq(
             conn, tenant_id, doc, proposal, outcome, existing, section_path,
@@ -486,6 +486,7 @@ def publish_derived(
     for proposal in getattr(proposals, "faqs", ()):
         _gate_one_faq(conn, tenant_id, doc, sections, proposal, scope_ids, report,
                       actor=actor, version=version)
+    faq_derived.hold_batch_duplicates(conn, tenant_id, doc, report, actor=actor, version=version)
     for proposal in getattr(proposals, "facts", ()):
         _gate_one_fact(conn, tenant_id, doc, sections, proposal, scope_ids, report,
                        actor=actor, version=version)

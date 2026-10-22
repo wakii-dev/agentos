@@ -155,8 +155,7 @@
     "workflows.status": { "active": "published" },
     "workers.worker_id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
     "skills.id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
-    "skill_recordings.skill_id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
-    "kb_document.status": { "ocr_review": "processing" }
+    "skill_recordings.skill_id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" }
   },
 
   "python_modules": {

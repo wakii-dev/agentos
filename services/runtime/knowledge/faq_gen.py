@@ -38,7 +38,15 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Any, Sequence
 
-from . import faq_aspects
+# The ways-of-asking band (R-11 #8) and the proposer contract (system prompt + forced
+# tool) live in :mod:`faq_gen_prompts` since kb-faq-admin-restore R-5 (two variants chosen
+# by ``kb.faq.prompt_variant``). ``_SYSTEM_PROMPT`` / ``_PROPOSE_TOOL`` stay the names of
+# variant A (the default), so every existing reader keeps reading the same object.
+from .faq_gen_prompts import (
+    _VALUE_TYPES, MAX_PARAPHRASES, MIN_PARAPHRASES,
+    PROPOSE_TOOL_A as _PROPOSE_TOOL,  # noqa: F401 — variant-A alias, read by tests/tools
+    SYSTEM_PROMPT_A as _SYSTEM_PROMPT,  # noqa: F401 — variant-A alias, read by tests/tools
+)
 
 logger = logging.getLogger(__name__)
 
@@ -64,106 +72,10 @@ MAX_SECTION_CHARS = 6000
 #: legitimately asks a dense article for more than the historical 5; facts keep the
 #: literal (no requirement asked for a knob, and §13.1 forbids inventing one).
 MAX_FACTS_PER_SECTION = 5
-#: Ways-of-asking per FAQ (R-11 #8). The band is 3–5: fewer than three leaves the
-#: abbreviation / no-diacritics families unrepresented, and the ceiling bounds what
-#: one section can push into the question index. ``paraphrases`` are search keys the
-#: gate does NOT verify (only ``answer_spans`` are), so widening this band can cost
-#: recall precision — never answer correctness.
-MIN_PARAPHRASES = 3
-MAX_PARAPHRASES = 5
-
-_VALUE_TYPES = ("number", "date", "duration", "money", "text")
 
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+|\n")
 _NUMBER_RE = re.compile(r"(?<![\w-])\d{1,3}(?:\.\d{3})+|(?<![\w-])\d+(?:[.,]\d+)?")
 _SLUG_STRIP = re.compile(r"[^a-z0-9]+")
-
-_SYSTEM_PROMPT = (
-    "You extract question/answer pairs and structured facts from ONE section of a "
-    "Vietnamese internal policy document.\n"
-    "HARD RULES — output violating them is discarded by a deterministic verifier:\n"
-    "1. Every string in `answer_spans` MUST be copied CHARACTER-FOR-CHARACTER from "
-    "the section text. Never summarise, never rephrase, never fix typos, never "
-    "translate. If no span answers the question, omit the FAQ.\n"
-    "2. `question` and `paraphrases` are search keys written by you in Vietnamese; "
-    "they are never shown as statements.\n"
-    f"2b. Give EVERY faq {MIN_PARAPHRASES}–{MAX_PARAPHRASES} `paraphrases`: other "
-    "ways a Vietnamese employee would ASK the same thing — everyday spoken phrasing, "
-    "common abbreviations ('bn' = bao nhiêu, 'nv' = nhân viên, 'ko' = không), and at "
-    "least one with NO diacritics ('nghi phep nam bao nhieu ngay'). Same meaning "
-    "only: never add a condition, number, date or audience the question did not "
-    "have. Being search keys, they are NOT verified against the section — so a "
-    "paraphrase must never carry a claim.\n"
-    "3. A fact's `value` (and `unit`, when present) MUST appear inside its "
-    "`evidence_span`, and `evidence_span` MUST be copied verbatim from the section.\n"
-    "4. Propose nothing the section does not state. Fewer, certain items beat many "
-    "uncertain ones.\n"
-    # R-12: ASK for a question per aspect the section states. The checklist is DATA
-    # (``faq_aspects.ASPECTS``) rendered here, so adding an aspect never touches this
-    # module. Rule 4 still outranks it (an aspect the section is silent about must not
-    # be invented), and the order is kept because the per-section cap truncates the
-    # model's list from the end.
-    "5. COVERAGE — for EVERY aspect below that the section ACTUALLY states, propose one "
-    "faq asking about that aspect, in the order listed. Skip, silently, every aspect the "
-    "section does not state: rule 4 wins over this rule. One aspect may need several "
-    "faqs, and one faq may answer several aspects — the list is what to LOOK for, not a "
-    "quota.\n"
-    f"{faq_aspects.checklist_block()}\n"
-    "Text fields in Vietnamese."
-)
-
-_PROPOSE_TOOL: dict[str, Any] = {
-    "name": "propose_kb_knowledge",
-    "description": "Submit FAQ pairs and structured facts extracted from the section",
-    "input_schema": {
-        "type": "object",
-        "required": ["faqs"],
-        "properties": {
-            "faqs": {
-                "type": "array",
-                "description": "Question/answer pairs; answers are verbatim spans only",
-                "items": {
-                    "type": "object",
-                    "required": ["question", "answer_spans"],
-                    "properties": {
-                        "question": {"type": "string"},
-                        # R-11 #8: asked for in the schema AND the system prompt, but
-                        # deliberately NOT in `required` — a model that omits them
-                        # must still yield its (verified) FAQ, because a row with no
-                        # paraphrase answers, while a dropped tool call answers
-                        # nothing.
-                        "paraphrases": {
-                            "type": "array",
-                            "minItems": MIN_PARAPHRASES, "maxItems": MAX_PARAPHRASES,
-                            "description": (
-                                "3–5 other ways to ASK the same question: everyday "
-                                "spoken phrasing, common Vietnamese abbreviations, "
-                                "and at least one with no diacritics"
-                            ),
-                            "items": {"type": "string"},
-                        },
-                        "answer_spans": {"type": "array", "items": {"type": "string"}},
-                    },
-                },
-            },
-            "facts": {
-                "type": "array",
-                "description": "Structured values with verbatim evidence",
-                "items": {
-                    "type": "object",
-                    "required": ["attribute", "value", "value_type", "evidence_span"],
-                    "properties": {
-                        "attribute": {"type": "string"},
-                        "value": {"type": "string"},
-                        "unit": {"type": "string"},
-                        "value_type": {"type": "string", "enum": list(_VALUE_TYPES)},
-                        "evidence_span": {"type": "string"},
-                    },
-                },
-            },
-        },
-    },
-}
 
 
 @dataclass(frozen=True)
@@ -357,24 +269,38 @@ def _coerce_facts(raw: Any, section_ord: int) -> list[FactProposal]:
     return out
 
 
-def _llm_section(section: Any, *, tenant_id: str) -> tuple[list[FaqProposal], list[FactProposal]]:
-    """One forced-tool call for one section, through the redacting gateway."""
+def _llm_section(section: Any, *, tenant_id: str, context: Any = None,
+                 options: Any = None) -> tuple[list[FaqProposal], list[FactProposal]]:
+    """One forced-tool call for one section, through the redacting gateway.
+
+    ``context`` (:class:`faq_gen_context.SectionContext`, R-2) and ``options``
+    (:class:`faq_gen_context.DeriveOptions`: prompt variant, per-call ``reasoning_effort``,
+    ``max_tokens``, context on/off — R-5, OQ-4) are resolved once per document by
+    :func:`propose_for_sections`; omitted, they are resolved here."""
     from services.runtime.ai.gateway import call_tool, capture_spec_policy
     from services.runtime.ai.llm_service import LLMService
 
+    from .faq_gen_context import SectionContext, derive_options, derive_payload
+
+    opts = options if options is not None else derive_options()
     section_ord = int(getattr(section, "ord", 0))
     outcome = call_tool(
         LLMService(),
         feature=FEATURE,
-        system_prompt=_SYSTEM_PROMPT,
-        payload={
-            "section_path": str(getattr(section, "section_path", "")),
-            "section_text": str(getattr(section, "text", ""))[:MAX_SECTION_CHARS],
-        },
-        tool=_PROPOSE_TOOL,
+        system_prompt=opts.system_prompt,
+        payload=derive_payload(section, context or SectionContext(),
+                               include_context=opts.include_context,
+                               max_chars=MAX_SECTION_CHARS),
+        tool=opts.tool,
         policy=capture_spec_policy(),
         tenant_id=tenant_id,
+        extra_body=opts.extra_body,
+        max_tokens=opts.max_tokens,
     )
+    # R-7: count a call that ran into the cap it was ACTUALLY given (kb.faq.max_tokens).
+    from .metrics_extra import record_derive_max_tokens_hit
+
+    record_derive_max_tokens_hit(outcome.usage, max_tokens=opts.max_tokens, feature=FEATURE)
     data = outcome.data or {}
     # A masked sentinel the gateway could not restore would otherwise be published as
     # part of a "verbatim" span — fail closed on the whole section.
@@ -437,13 +363,14 @@ def _with_full_sentences(faq: FaqProposal, text: str) -> FaqProposal:
 
 def propose_for_sections(
     sections: Sequence[Any], *, tenant_id: str, mock: bool | None = None,
-    max_sections: int | None = None,
+    max_sections: int | None = None, document_title: str = "",
 ) -> DerivedProposals:
     """Propose FAQ + facts for ``sections`` (``knowledge.structure.Section`` shape).
 
     Never raises for a single bad section: an LLM fault is recorded in ``errors`` and
     the remaining sections still produce proposals, because a half-derived document is
     strictly better than none (the gate protects correctness either way).
+    ``document_title`` is the ``kb_document.title`` sent as R-2 context.
     """
     from services.api.config import llm_mock_enabled
 
@@ -466,12 +393,20 @@ def propose_for_sections(
         else:
             remaining.append(section)
 
+    # R-2/R-5: the variant is read ONCE per document, and every section is sent with the
+    # context a reader has (title, heading chain, lead-in) — built from ALL sections.
+    from .faq_gen_context import build_context, derive_options
+
+    options = None if use_mock else derive_options()
     for section in remaining[:limit]:
         try:
             with _m.measure_derive(proposer):
                 got_faqs, got_facts = (
                     _mock_section(section) if use_mock
-                    else _llm_section(section, tenant_id=tenant_id)
+                    else _llm_section(section, tenant_id=tenant_id, options=options,
+                                      context=build_context(
+                                          sections, int(getattr(section, "ord", 0)),
+                                          document_title=document_title))
                 )
         except (RuntimeError, ValueError, TimeoutError, OSError) as exc:
             # LLMUnavailableError / BreakerOpenError are RuntimeError subclasses;

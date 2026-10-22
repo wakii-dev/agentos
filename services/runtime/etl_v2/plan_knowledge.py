@@ -42,9 +42,9 @@ KNOWLEDGE: tuple[EntitySpec, ...] = (
         dst_table="kb_document",
         key=("id",),
         column_map={"id": "id", "collection_id": "collection_id"},
-        # v2 "chờ duyệt OCR" has no v3 state; "processing" keeps it out of retrieval
-        # until a person finishes it (fail-safe, never served).
-        value_maps={"status": {"ocr_review": "processing"}},
+        # status is carried 1:1: v3 has every v2 state, incl. ``ocr_review`` (the
+        # "Chờ duyệt OCR" queue). Guarded by value_map_check + the status
+        # distribution reconcile (spec kb-faq-admin-restore R-8).
         optional_column_map={
             "source_uri": "source_uri",
             "content": "content",

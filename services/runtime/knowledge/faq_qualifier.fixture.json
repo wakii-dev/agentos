@@ -1,0 +1,137 @@
+{
+  "_doc": "Qualifier vocabulary for the FAQ gate (spec kb-faq-admin-restore R-3; read by faq_gate_text.missing_qualifiers). DATA, not code: a new rank word or audience term is added here, never as a regex in a module. Every form is matched FOLDED (kb_scope.fold: lower-case, no diacritics, d for đ) and word-bounded. 'numbered' groups qualify only when followed by a number ('level 2', 'cấp 3'); 'terms' qualify on their own. Forms inside one group are synonyms ('level 2' in a heading is satisfied by 'cấp 2' in the question). A category is satisfied when the question names ANY of the values the context names in it, and when the context names two or more values of one category (an enumeration or a range: 'cấp 1 đến cấp 5') any value of that category satisfies it. Deliberately ABSENT: generic audience words every employee carries (CBNV, nhân viên, người lao động) and the words 'đối tượng' / 'vai trò' themselves — they never make a question incomplete, which is why 'Đối với CBNV level 2:' requires the RANK, not the word CBNV (RCA §2.2: the v2-Sonnet question 'Nhân viên level 2 có thâm niên…' is complete). Forms are chosen so they cannot fire on ordinary prose (no bare 'shop', 'quản lý', 'hàng', 'chính thức': a heading 'Quản lý hồ sơ' or 'FPT Shop' is not an audience). Business-unit names come from kb_scope (visible scopes), not from this file.",
+  "numbered": [
+    {
+      "key": "rank",
+      "label": "level",
+      "forms": [
+        "level",
+        "lv",
+        "lvl",
+        "cap",
+        "bac",
+        "grade",
+        "band"
+      ]
+    }
+  ],
+  "terms": [
+    {
+      "key": "probation",
+      "label": "thử việc",
+      "forms": [
+        "thu viec"
+      ],
+      "category": "employment"
+    },
+    {
+      "key": "official",
+      "label": "nhân viên chính thức",
+      "forms": [
+        "nhan vien chinh thuc",
+        "hop dong chinh thuc"
+      ],
+      "category": "employment"
+    },
+    {
+      "key": "intern",
+      "label": "thực tập sinh",
+      "forms": [
+        "thuc tap sinh",
+        "intern"
+      ],
+      "category": "employment"
+    },
+    {
+      "key": "collaborator",
+      "label": "cộng tác viên",
+      "forms": [
+        "cong tac vien",
+        "ctv"
+      ],
+      "category": "employment"
+    },
+    {
+      "key": "part_time",
+      "label": "bán thời gian",
+      "forms": [
+        "ban thoi gian",
+        "part time",
+        "part-time",
+        "parttime"
+      ],
+      "category": "employment"
+    },
+    {
+      "key": "seasonal",
+      "label": "thời vụ",
+      "forms": [
+        "thoi vu"
+      ],
+      "category": "employment"
+    },
+    {
+      "key": "manager",
+      "label": "cán bộ quản lý",
+      "forms": [
+        "can bo quan ly",
+        "cap quan ly",
+        "nhan vien quan ly",
+        "manager"
+      ],
+      "category": "role"
+    },
+    {
+      "key": "store_manager",
+      "label": "cửa hàng trưởng",
+      "forms": [
+        "cua hang truong",
+        "truong cua hang"
+      ],
+      "category": "role"
+    },
+    {
+      "key": "pharmacist",
+      "label": "dược sĩ",
+      "forms": [
+        "duoc si"
+      ],
+      "category": "role"
+    },
+    {
+      "key": "store_staff",
+      "label": "nhân viên shop",
+      "forms": [
+        "nhan vien shop",
+        "nv shop"
+      ],
+      "category": "workplace"
+    },
+    {
+      "key": "pharmacy_staff",
+      "label": "nhân viên nhà thuốc",
+      "forms": [
+        "nhan vien nha thuoc",
+        "nv nha thuoc"
+      ],
+      "category": "workplace"
+    },
+    {
+      "key": "office",
+      "label": "khối văn phòng",
+      "forms": [
+        "khoi van phong"
+      ],
+      "category": "workplace"
+    },
+    {
+      "key": "female",
+      "label": "lao động nữ",
+      "forms": [
+        "lao dong nu",
+        "nhan vien nu"
+      ],
+      "category": "gender"
+    }
+  ]
+}

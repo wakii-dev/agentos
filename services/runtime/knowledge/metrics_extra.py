@@ -134,3 +134,38 @@ APPROVAL_STAGE_PENDING_BLOCKED = Gauge(
     "(frozen content, not merely a misconfiguration)",
     ["tenant"],
 )
+
+# ── FAQ derivation truncated at the output cap (kb-faq-admin-restore R-7, F-5) ─
+# v2 hit ``max_tokens`` 7 times under Gemma; target is 0. A truncated forced-tool
+# turn returns no / partial tool input, so the section silently yields fewer FAQ —
+# this makes the loss a number. Detected from the call's own usage (``output_tokens``
+# reaching the cap the call was made with), which the gateway already surfaces on
+# ``ToolCallOutcome.usage`` — no provider-specific ``finish_reason`` parsing.
+DERIVE_MAX_TOKENS_HIT = Counter(
+    "agentos_kb_derive_max_tokens_hit_total",
+    "KB knowledge-derivation LLM calls whose output reached max_tokens (truncated)",
+    ["feature"],
+)
+# Pre-create the derive child so the series scrapes as 0 (the R-7 target) from worker
+# start, instead of being absent until the first truncation.
+DERIVE_MAX_TOKENS_HIT.labels(feature="kb_derive")
+
+
+def record_derive_max_tokens_hit(
+    usage: dict | None, *, max_tokens: int, feature: str = "kb_derive",
+) -> bool:
+    """Count one derivation call that ran into its output cap. Returns whether it did.
+
+    ``usage`` is the call's usage dict (``output_tokens``); ``max_tokens`` is the cap the
+    call was made with. A missing/garbled usage or a non-positive cap counts nothing
+    (never raises on the derive path). ``feature`` is the bounded LLM feature id.
+    """
+    try:
+        out = int((usage or {}).get("output_tokens") or 0)
+        cap = int(max_tokens)
+    except (TypeError, ValueError, AttributeError):
+        return False
+    hit = cap > 0 and out >= cap
+    if hit:
+        DERIVE_MAX_TOKENS_HIT.labels(feature=str(feature or "kb_derive")).inc()
+    return hit

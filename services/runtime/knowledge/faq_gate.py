@@ -75,12 +75,18 @@ REASON_SECTION_MISSING = "section_missing"
 REASON_DUPLICATE = "duplicate"
 REASON_FEEDBACK = "negative_feedback"
 REASON_MANUAL = "manual"
+#: spec kb-faq-admin-restore R-3 (RCA F-6) — the answer is only a heading / lead-in
+#: ("Đối với CBNV level 2:"), and the question dropped a qualifier its heading chain or
+#: lead-in states ("level 2"). Both detectors: :mod:`faq_gate_text` (shared with the golden).
+REASON_ANSWER_HEADING_ONLY = "answer_heading_only"
+REASON_QUESTION_MISSING_QUALIFIER = "question_missing_qualifier"
 
 REASONS: tuple[str, ...] = (
     REASON_OK, REASON_ANSWER_EMPTY, REASON_ANSWER_NOT_VERBATIM,
     REASON_CLAIM_NOT_IN_SOURCE, REASON_FACT_UNVERIFIED, REASON_SCOPE_MISMATCH,
     REASON_NO_SCOPE, REASON_CONFLICT, REASON_SOURCE_NOT_LIVE, REASON_SOURCE_CHANGED,
     REASON_SECTION_MISSING, REASON_DUPLICATE, REASON_FEEDBACK, REASON_MANUAL,
+    REASON_ANSWER_HEADING_ONLY, REASON_QUESTION_MISSING_QUALIFIER,
 )
 
 #: Reject reasons a GENERATED proposal may be re-asked about (spec kb-harness-hardening
@@ -89,7 +95,13 @@ REASONS: tuple[str, ...] = (
 #: a mistake the proposer can fix. Every OTHER reason is a refusal about the SUBJECT
 #: (conflict, scope, missing section, a human's edit) where re-asking would be wrong:
 #: a second opinion from the model must never overrule the gate's judgement on those.
-REVISABLE_REASONS: tuple[str, ...] = (REASON_ANSWER_NOT_VERBATIM, REASON_ANSWER_EMPTY)
+#: R-3 adds the two answer-quality reasons: the section still answers the question, the
+#: proposer picked a heading instead of the clause under it (or lost the qualifier), so a
+#: re-ask costs ≤2 bounded calls and can recover the FAQ instead of dropping it.
+REVISABLE_REASONS: tuple[str, ...] = (
+    REASON_ANSWER_NOT_VERBATIM, REASON_ANSWER_EMPTY,
+    REASON_ANSWER_HEADING_ONLY, REASON_QUESTION_MISSING_QUALIFIER,
+)
 
 #: ``kb_fact.value_type`` → the ``grounding.verify_span`` field type that grounds it.
 _FIELD_TYPE = {"number": "number", "money": "number", "duration": "number",
@@ -174,6 +186,79 @@ def verify_spans(section_text: str, spans: Sequence[str]) -> GateOutcome:
                 False, REASON_ANSWER_NOT_VERBATIM,
                 f"đoạn trích không có nguyên văn trong mục nguồn: “{span[:120]}”")
     return GateOutcome(True)
+
+
+# ── condition 1b: the answer says something, the question stands alone (R-3) ──
+
+
+def verify_answer_quality(question: str, answer_spans: Sequence[str], *,
+                          heading_lines: Sequence[str] = (), qualifier_context: str = "",
+                          scopes: Sequence[Any] = (),
+                          min_words: int | None = None) -> GateOutcome:
+    """R-3 — deterministic, no LLM. Run AFTER :func:`verify_spans` passed.
+
+    * ``answer_heading_only`` — every answer line is a ``…:`` lead-in or repeats a
+      heading line, or the answer has fewer than ``kb.faq.answer_min_words`` words;
+    * ``question_missing_qualifier`` — ``qualifier_context`` (heading chain + lead-ins)
+      names a rank / audience / business unit the question does not.
+    """
+    from . import faq_gate_text as text
+    from .faq_store import answer_from_spans
+
+    answer = answer_from_spans(answer_spans)
+    if text.is_heading_only(answer, context_lines=heading_lines, min_words=min_words):
+        return GateOutcome(False, REASON_ANSWER_HEADING_ONLY,
+                           f"đáp án chỉ là tiêu đề/câu dẫn, chưa có nội dung: “{answer[:120]}”")
+    missing = text.missing_qualifiers(question, qualifier_context, scopes=scopes)
+    if missing:
+        return GateOutcome(False, REASON_QUESTION_MISSING_QUALIFIER,
+                           "câu hỏi thiếu điều kiện mà tiêu đề/câu dẫn nêu: "
+                           + ", ".join(missing)[:200])
+    return GateOutcome(True)
+
+
+def verify_proposal(conn: Any, tenant_id: str, sections: dict[int, dict[str, Any]],
+                    proposal: Any, doc_scope_ids: Sequence[int] = ()) -> GateOutcome:
+    """Conditions 1 + 1b for one generated FAQ — the publish path's single call.
+
+    Spans are verified against the section text ONLY (a span copied from the lead-in or
+    another section's heading is ``answer_not_verbatim``); the R-2 context built by
+    :mod:`faq_gen_context` — the same builder the proposer used — is what the question is
+    held to. A curated HR Q&A row (``proposer='curated'``) is approved wording and skips
+    1b, exactly as it skips the revise loop.
+
+    Business units the DOCUMENT itself applies to (``doc_scope_ids``) and their ancestors
+    are not required in the question: applicability (``kb_applicability``) already carries
+    them, so only a unit OTHER than the document's own one is a qualifier."""
+    from .faq_gen import PROPOSER_CURATED
+    from .faq_gen_context import build_context, heading_lines, qualifier_context
+
+    section = sections.get(int(proposal.section_ord)) or {}
+    text = str(section.get("text") or "")
+    outcome = verify_spans(text, proposal.answer_spans)
+    if not outcome.ok or getattr(proposal, "proposer", "") == PROPOSER_CURATED:
+        return outcome
+    # No document title: it is not part of what the question is held to (a title naming the
+    # business unit applies to every section — see faq_gen_context.qualifier_context).
+    ctx = build_context(sections, int(proposal.section_ord))
+    scopes = _qualifier_scopes(conn, tenant_id, doc_scope_ids)
+    return verify_answer_quality(
+        proposal.question, proposal.answer_spans,
+        heading_lines=heading_lines(ctx, text, proposal.answer_spans),
+        qualifier_context=qualifier_context(ctx, text, proposal.answer_spans, scopes=scopes),
+        scopes=scopes)
+
+
+def _qualifier_scopes(conn: Any, tenant_id: str, doc_scope_ids: Sequence[int]) -> list[Any]:
+    """Visible scopes minus the document's own scopes and their ancestors (ADR-0068 tree)."""
+    from services.runtime.ai.kb_scope import list_visible_scopes
+    from services.runtime.ai.kb_scope_tree import ancestor_chain
+
+    scopes = list_visible_scopes(conn, tenant_id)
+    by_id = {s.id: s for s in scopes}
+    own = {a for sid in doc_scope_ids or ()
+           for a in (int(sid), *ancestor_chain(int(sid), by_id))}
+    return [s for s in scopes if s.id not in own]
 
 
 # ── condition 2: a fact's value is inside its evidence ──────────────────────
@@ -376,12 +461,14 @@ def load_sections(conn: Any, tenant_id: str, document_id: int,
 __all__ = [
     "DECISION_DELETED", "DECISION_PUBLISHED", "DECISION_REJECTED", "DECISION_RESTORED",
     "DECISION_RETRACTED",
-    "REASONS", "REASON_ANSWER_EMPTY", "REASON_ANSWER_NOT_VERBATIM",
+    "REASONS", "REASON_ANSWER_EMPTY", "REASON_ANSWER_HEADING_ONLY",
+    "REASON_ANSWER_NOT_VERBATIM", "REASON_QUESTION_MISSING_QUALIFIER",
     "REASON_CLAIM_NOT_IN_SOURCE", "REASON_CONFLICT", "REASON_DUPLICATE",
     "REASON_FACT_UNVERIFIED", "REASON_FEEDBACK", "REASON_MANUAL", "REASON_NO_SCOPE",
     "REASON_OK", "REASON_SCOPE_MISMATCH", "REASON_SECTION_MISSING",
     "REASON_SOURCE_CHANGED", "REASON_SOURCE_NOT_LIVE", "REVISABLE_REASONS",
     "SUBJECT_FACT", "SUBJECT_FAQ", "GateOutcome", "GateReport", "load_document",
     "load_sections", "verify_deletable", "verify_fact", "verify_manual_claims",
-    "verify_scope", "verify_source_live", "verify_spans",
+    "verify_answer_quality", "verify_proposal", "verify_scope", "verify_source_live",
+    "verify_spans",
 ]

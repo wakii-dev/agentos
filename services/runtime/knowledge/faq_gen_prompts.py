@@ -1,0 +1,196 @@
+"""FAQ-generation prompt variants (spec kb-faq-admin-restore R-5, RCA F-2; OQ-4).
+
+Two complete proposer contracts — system prompt + forced-tool schema — selected by DATA
+(``kb.faq.prompt_variant`` in :mod:`services.runtime.kb_settings_store`, panel "Kho văn
+bản" on ``/admin/settings``), never by a code edit:
+
+* **A** — the current contract, byte-identical to v2 ``a51e47ba`` (rules 1–4 + 2b + 5,
+  aspect checklist from :mod:`faq_aspects`, paraphrase band in the schema).
+* **B** — the Sonnet-era contract, byte-identical to v2 ``6cf1bc79`` (rules 1–4, no 2b, no
+  5; plain ``paraphrases`` array). Kept WHOLE (prompt + schema) because the schema's
+  ``minItems``/description is the other half of rule 2b: B with A's schema would be a third
+  variant nobody measured.
+
+Neither variant is "better" here: the choice is made by the FAQ golden (R-1, T-11) on the
+H100 tier, and the gate (``faq_gate``) protects correctness under both — a prompt only
+moves recall. Moved out of ``faq_gen.py`` (499 LOC, budget 500, AD-2).
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from . import faq_aspects
+
+#: Ways-of-asking per FAQ (R-11 #8) — see ``faq_gen`` (which re-exports both names).
+MIN_PARAPHRASES = 3
+MAX_PARAPHRASES = 5
+
+_VALUE_TYPES = ("number", "date", "duration", "money", "text")
+
+VARIANT_A = "A"
+VARIANT_B = "B"
+
+# ── variant A: v2 a51e47ba (current) ─────────────────────────────────────────
+
+SYSTEM_PROMPT_A = (
+    "You extract question/answer pairs and structured facts from ONE section of a "
+    "Vietnamese internal policy document.\n"
+    "HARD RULES — output violating them is discarded by a deterministic verifier:\n"
+    "1. Every string in `answer_spans` MUST be copied CHARACTER-FOR-CHARACTER from "
+    "the section text. Never summarise, never rephrase, never fix typos, never "
+    "translate. If no span answers the question, omit the FAQ.\n"
+    "2. `question` and `paraphrases` are search keys written by you in Vietnamese; "
+    "they are never shown as statements.\n"
+    f"2b. Give EVERY faq {MIN_PARAPHRASES}–{MAX_PARAPHRASES} `paraphrases`: other "
+    "ways a Vietnamese employee would ASK the same thing — everyday spoken phrasing, "
+    "common abbreviations ('bn' = bao nhiêu, 'nv' = nhân viên, 'ko' = không), and at "
+    "least one with NO diacritics ('nghi phep nam bao nhieu ngay'). Same meaning "
+    "only: never add a condition, number, date or audience the question did not "
+    "have. Being search keys, they are NOT verified against the section — so a "
+    "paraphrase must never carry a claim.\n"
+    "3. A fact's `value` (and `unit`, when present) MUST appear inside its "
+    "`evidence_span`, and `evidence_span` MUST be copied verbatim from the section.\n"
+    "4. Propose nothing the section does not state. Fewer, certain items beat many "
+    "uncertain ones.\n"
+    # R-12: ASK for a question per aspect the section states. The checklist is DATA
+    # (``faq_aspects.ASPECTS``) rendered here, so adding an aspect never touches this
+    # module. Rule 4 still outranks it (an aspect the section is silent about must not
+    # be invented), and the order is kept because the per-section cap truncates the
+    # model's list from the end.
+    "5. COVERAGE — for EVERY aspect below that the section ACTUALLY states, propose one "
+    "faq asking about that aspect, in the order listed. Skip, silently, every aspect the "
+    "section does not state: rule 4 wins over this rule. One aspect may need several "
+    "faqs, and one faq may answer several aspects — the list is what to LOOK for, not a "
+    "quota.\n"
+    f"{faq_aspects.checklist_block()}\n"
+    "Text fields in Vietnamese."
+)
+
+PROPOSE_TOOL_A: dict[str, Any] = {
+    "name": "propose_kb_knowledge",
+    "description": "Submit FAQ pairs and structured facts extracted from the section",
+    "input_schema": {
+        "type": "object",
+        "required": ["faqs"],
+        "properties": {
+            "faqs": {
+                "type": "array",
+                "description": "Question/answer pairs; answers are verbatim spans only",
+                "items": {
+                    "type": "object",
+                    "required": ["question", "answer_spans"],
+                    "properties": {
+                        "question": {"type": "string"},
+                        # R-11 #8: asked for in the schema AND the system prompt, but
+                        # deliberately NOT in `required` — a model that omits them
+                        # must still yield its (verified) FAQ, because a row with no
+                        # paraphrase answers, while a dropped tool call answers
+                        # nothing.
+                        "paraphrases": {
+                            "type": "array",
+                            "minItems": MIN_PARAPHRASES, "maxItems": MAX_PARAPHRASES,
+                            "description": (
+                                "3–5 other ways to ASK the same question: everyday "
+                                "spoken phrasing, common Vietnamese abbreviations, "
+                                "and at least one with no diacritics"
+                            ),
+                            "items": {"type": "string"},
+                        },
+                        "answer_spans": {"type": "array", "items": {"type": "string"}},
+                    },
+                },
+            },
+            "facts": {
+                "type": "array",
+                "description": "Structured values with verbatim evidence",
+                "items": {
+                    "type": "object",
+                    "required": ["attribute", "value", "value_type", "evidence_span"],
+                    "properties": {
+                        "attribute": {"type": "string"},
+                        "value": {"type": "string"},
+                        "unit": {"type": "string"},
+                        "value_type": {"type": "string", "enum": list(_VALUE_TYPES)},
+                        "evidence_span": {"type": "string"},
+                    },
+                },
+            },
+        },
+    },
+}
+
+
+# ── variant B: v2 6cf1bc79 (Sonnet era) — verbatim ─────────────────────────────
+
+SYSTEM_PROMPT_B = (
+    "You extract question/answer pairs and structured facts from ONE section of a "
+    "Vietnamese internal policy document.\n"
+    "HARD RULES — output violating them is discarded by a deterministic verifier:\n"
+    "1. Every string in `answer_spans` MUST be copied CHARACTER-FOR-CHARACTER from "
+    "the section text. Never summarise, never rephrase, never fix typos, never "
+    "translate. If no span answers the question, omit the FAQ.\n"
+    "2. `question` and `paraphrases` are search keys written by you in Vietnamese; "
+    "they are never shown as statements.\n"
+    "3. A fact's `value` (and `unit`, when present) MUST appear inside its "
+    "`evidence_span`, and `evidence_span` MUST be copied verbatim from the section.\n"
+    "4. Propose nothing the section does not state. Fewer, certain items beat many "
+    "uncertain ones.\n"
+    "Text fields in Vietnamese."
+)
+
+PROPOSE_TOOL_B: dict[str, Any] = {
+    "name": "propose_kb_knowledge",
+    "description": "Submit FAQ pairs and structured facts extracted from the section",
+    "input_schema": {
+        "type": "object",
+        "required": ["faqs"],
+        "properties": {
+            "faqs": {
+                "type": "array",
+                "description": "Question/answer pairs; answers are verbatim spans only",
+                "items": {
+                    "type": "object",
+                    "required": ["question", "answer_spans"],
+                    "properties": {
+                        "question": {"type": "string"},
+                        "paraphrases": {"type": "array", "items": {"type": "string"}},
+                        "answer_spans": {"type": "array", "items": {"type": "string"}},
+                    },
+                },
+            },
+            "facts": {
+                "type": "array",
+                "description": "Structured values with verbatim evidence",
+                "items": {
+                    "type": "object",
+                    "required": ["attribute", "value", "value_type", "evidence_span"],
+                    "properties": {
+                        "attribute": {"type": "string"},
+                        "value": {"type": "string"},
+                        "unit": {"type": "string"},
+                        "value_type": {"type": "string", "enum": list(_VALUE_TYPES)},
+                        "evidence_span": {"type": "string"},
+                    },
+                },
+            },
+        },
+    },
+}
+
+#: variant id → (system prompt, forced-tool schema). Same tool NAME in both, so the
+#: response parsing (``faq_gen._coerce_faqs``) is shared.
+VARIANTS: dict[str, tuple[str, dict[str, Any]]] = {
+    VARIANT_A: (SYSTEM_PROMPT_A, PROPOSE_TOOL_A),
+    VARIANT_B: (SYSTEM_PROMPT_B, PROPOSE_TOOL_B),
+}
+
+
+def prompt_for(variant: str) -> tuple[str, dict[str, Any]]:
+    """``(system_prompt, tool)`` of ``variant``. Unknown ⇒ ``KeyError`` (fail-loud: the
+    setting is validated on write, so an unknown id here is a code/registry drift)."""
+    return VARIANTS[str(variant)]
+
+
+__all__ = ["MAX_PARAPHRASES", "MIN_PARAPHRASES", "PROPOSE_TOOL_A", "PROPOSE_TOOL_B",
+           "SYSTEM_PROMPT_A", "SYSTEM_PROMPT_B", "VARIANTS", "VARIANT_A", "VARIANT_B",
+           "prompt_for"]

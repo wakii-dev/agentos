@@ -64,6 +64,29 @@ def _extra(name: str):
     return _seed
 
 
+def _const(value: object):
+    """Seed for an admin/DB-only knob that has no env var: the code default itself."""
+    def _seed() -> object:
+        return value
+    return _seed
+
+
+#: FAQ generation variants (spec kb-faq-admin-restore R-5, OQ-4). ``A`` = the current
+#: prompt (v2 ``a51e47ba``), ``B`` = the Sonnet-era prompt (v2 ``6cf1bc79``) — texts live in
+#: ``knowledge/faq_gen_prompts.py``; the pair is pinned equal by ``test_kb_faq_gen_context``.
+FAQ_PROMPT_VARIANTS = ("A", "B")
+FAQ_PROMPT_VARIANT_DEFAULT = "A"
+#: ``reasoning_effort`` sent per call for feature ``kb_derive`` only (vLLM: ``none`` turns
+#: thinking off, ``low``/``medium`` turn it on). Never changes ``LLM_EXTRA_BODY_<TIER>``.
+FAQ_REASONING_EFFORTS = ("none", "low", "medium")
+FAQ_REASONING_EFFORT_DEFAULT = "none"
+#: Output budget of one derive call; thinking tokens share it (spec §Design-6).
+FAQ_MAX_TOKENS_DEFAULT = 4096
+#: An answer with fewer words than this is "heading only" (R-3). 2 = only a single bare
+#: token is refused — the conservative end, so v2-Sonnet answers are never false-blocked.
+FAQ_ANSWER_MIN_WORDS_DEFAULT = 2
+
+
 def _embedding_backend() -> object:
     from services.api.config_flags import get_embedding_backend
     return get_embedding_backend()
@@ -82,6 +105,18 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
          _tun("get_kb_faq_max_per_section"), minimum=1, maximum=50),
     _def("kb.faq.near_dup_tau", "AGENTOS_KB_FAQ_NEAR_DUP_TAU", "float", "ingest",
          _extra("kb_faq_near_dup_threshold"), minimum=0.0, maximum=1.0, min_exclusive=True),
+    # ── FAQ generation variant + quality gate (spec kb-faq-admin-restore R-2/R-3/R-5) ──
+    # Admin/DB-only knobs: no env seed (``env_key=""``) — the code default IS the seed, so
+    # the variant chosen by measurement (T-11) is set here, audited, without a redeploy.
+    _def("kb.faq.prompt_variant", "", "enum", "ingest", _const(FAQ_PROMPT_VARIANT_DEFAULT),
+         choices=FAQ_PROMPT_VARIANTS),
+    _def("kb.faq.reasoning_effort", "", "enum", "ingest", _const(FAQ_REASONING_EFFORT_DEFAULT),
+         choices=FAQ_REASONING_EFFORTS),
+    _def("kb.faq.max_tokens", "", "int", "ingest", _const(FAQ_MAX_TOKENS_DEFAULT),
+         minimum=256, maximum=16384, unit="tokens"),
+    _def("kb.faq.context", "", "bool", "ingest", _const(True)),
+    _def("kb.faq.answer_min_words", "", "int", "ingest", _const(FAQ_ANSWER_MIN_WORDS_DEFAULT),
+         minimum=1, maximum=20, unit="words"),
     # ── OCR for scanned PDFs (bounds = config_tunables KB_OCR_* ceilings) ──
     _def("kb.ocr.enabled", "AGENTOS_KB_OCR_ENABLED", "bool", "ocr", _tun("kb_ocr_enabled")),
     _def("kb.ocr.dpi", "AGENTOS_KB_OCR_DPI", "int", "ocr", _tun("kb_ocr_dpi"),

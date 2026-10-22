@@ -3405,6 +3405,7 @@ class KbApprovalSodMode(StrEnum):
 
     off = 'off'
     no_prev_actor = 'no_prev_actor'
+    no_self_edit = 'no_self_edit'
 
 
 class KbApprovalStage(BaseModel):
@@ -3584,7 +3585,7 @@ class KbApprovalStageCreate(BaseModel):
     ord: Annotated[int | None, Field(ge=1, le=100000)] = 10
     sod_mode: Annotated[str | None, Field(max_length=20)] = 'off'
     """
-    off | no_prev_actor
+    off | no_prev_actor | no_self_edit
     """
     status: Annotated[str | None, Field(max_length=20)] = 'active'
     """

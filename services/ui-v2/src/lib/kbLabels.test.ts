@@ -160,3 +160,17 @@ describe("docHoldNote — lượt nạp bị dừng giữa đường (R-4)", () 
     expect(docHoldNote({ status: "failed", error_code: "something_new" })).toBeNull();
   });
 });
+
+/**
+ * kb-faq-admin-restore **R-7** (RCA F-8) — trang ở liên kết chỉ là lời nhắc "bật
+ * JavaScript" giờ bị giữ `incomplete` + `error_code='incomplete_empty_text'`
+ * (`knowledge/doc_quality.EMPTY_TEXT_ERROR_CODE`). Bỏ mục nhãn ⇒ màn in nguyên mã.
+ */
+describe("docHoldNote — trang chỉ có lời nhắc bật JavaScript (R-7)", () => {
+  it("có câu tiếng Việt + việc cần làm cho incomplete_empty_text", () => {
+    const note = docHoldNote({ status: "incomplete", error_code: "incomplete_empty_text" });
+
+    expect(note?.why).toContain("JavaScript");
+    expect(note?.todo).toContain("PDF/DOCX");
+  });
+});
