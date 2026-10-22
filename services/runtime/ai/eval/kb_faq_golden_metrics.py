@@ -27,6 +27,8 @@ import math
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Protocol, Sequence
 
+from services.runtime.knowledge.faq_span_overlap import spans_overlap
+
 from . import kb_faq_golden_data as gd
 
 #: Digits kept per vector component — enough for cosine to 4 decimals, small enough
@@ -135,31 +137,9 @@ def grounded(faq: Mapping[str, Any], doc_text_norm: str) -> bool:
 # ── span overlap ─────────────────────────────────────────────────────────────
 
 
-def _intervals(spans: Iterable[Any], doc_norm: str) -> list[tuple[int, int]]:
-    out = []
-    for span in spans:
-        s = gd.norm_text(span)
-        at = doc_norm.find(s) if s else -1
-        if at >= 0:
-            out.append((at, at + len(s)))
-    return out
-
-
-def _tokens(spans: Iterable[Any]) -> set[str]:
-    return {t for s in spans for t in gd.norm_text(s).split() if t}
-
-
-def spans_overlap(a: Sequence[Any], b: Sequence[Any], doc_norm: str,
-                  token_overlap_min: float) -> bool:
-    """Interval overlap on the source text; token containment when a span cannot be
-    located (e.g. a reference recorded on a slightly different extraction)."""
-    ia, ib = _intervals(a, doc_norm), _intervals(b, doc_norm)
-    if ia and ib:
-        return any(x0 < y1 and y0 < x1 for x0, x1 in ia for y0, y1 in ib)
-    ta, tb = _tokens(a), _tokens(b)
-    if not ta or not tb:
-        return False
-    return len(ta & tb) / min(len(ta), len(tb)) >= token_overlap_min
+# ``spans_overlap`` lives in ``knowledge/faq_span_overlap`` (imported above): ONE
+# definition shared with the gate's R-4 rule, so "answers the same span" is measured
+# exactly the way it is enforced.
 
 
 # ── per-document metrics ─────────────────────────────────────────────────────
@@ -212,17 +192,32 @@ def aspects_covered(faqs: Sequence[Mapping[str, Any]], aspects: Sequence[str],
 
 
 def near_duplicates(faqs: Sequence[Mapping[str, Any]], cache: VectorCache, *,
-                    tau: float) -> dict[str, Any]:
-    """FAQ that have another FAQ of the SAME document at cosine ≥ τ."""
-    questions = [str(f.get("question") or "") for f in faqs]
-    vecs = cache.vectors(questions)
-    dup_ids = set()
-    for i, qi in enumerate(questions):
-        for j in range(i + 1, len(questions)):
-            qj = questions[j]
-            if qi in vecs and qj in vecs and cosine(vecs[qi], vecs[qj]) >= tau:
-                dup_ids |= {str(faqs[i].get("id")), str(faqs[j].get("id"))}
-    return {"faqs": len(faqs), "near_dup": len(dup_ids), "near_dup_ids": sorted(dup_ids)}
+                    tau: float, doc_norm: str = "",
+                    token_overlap_min: float | None = None) -> dict[str, Any]:
+    """Served FAQ that R-4 would hold as a same-document duplicate of another served one.
+
+    The policy is the gate's OWN :func:`faq_derived.select_batch_holds` — same τ, same
+    best-first order, same "different qualifiers are not duplicates" rule ("level 2" vs
+    "level 4") — fed the question↔question cosine of the scorer's embedding. Counted
+    are the HELD side of each pair (the redundant FAQ), so the golden and the publish
+    gate cannot disagree about which pairs are duplicates. ``doc_norm`` is the source the
+    answer spans are located in (R-4 fix: a pair is a duplicate only when the answers
+    overlap there too); without it, token containment decides.
+    """
+    from services.runtime.knowledge.faq_derived import select_batch_holds
+
+    rows = [{"id": int(f["id"]), "question": str(f.get("question") or ""),
+             "answer": str(f.get("answer") or ""),
+             "answer_spans": list(f.get("answer_spans") or [])} for f in faqs]
+    vecs = cache.vectors(r["question"] for r in rows)
+    pairs = [{"a": a["id"], "b": b["id"], "sim": cosine(vecs[a["question"]],
+                                                        vecs[b["question"]])}
+             for i, a in enumerate(rows) for b in rows[i + 1:]
+             if a["question"] in vecs and b["question"] in vecs]
+    held = select_batch_holds(rows, pairs, tau, document_text=doc_norm,
+                              token_overlap_min=token_overlap_min)
+    ids = sorted(str(i) for i in held)
+    return {"faqs": len(faqs), "near_dup": len(ids), "near_dup_ids": ids}
 
 
 # ── reference filtering + structural baseline (``build check``) ─────────────

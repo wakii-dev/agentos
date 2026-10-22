@@ -98,3 +98,43 @@ test_kb_faq*.py chunk 2 (11 files)                                              
 re-ingest / KbIngestWorkflow / publish_derived test files (21, non-test_kb_faq*)           → 553 passed, 1 skipped
 ```
 0 red.
+
+---
+
+## R-4 fix (rules §13.3, on HEAD aa02bbf)
+
+**Failure.** Golden T-11 V0 on kind/H100: R-4 held 73 of 135 FAQs, and 42 of those answered something their kept partner did not (doc-012: "…có hiệu lực từ ngày nào?" vs "…áp dụng cho đối tượng nào?", "chi phí ở" vs "chi phí đi lại", "ngắn hạn" vs "dài hạn", "phụ cấp chuyển vùng" vs "điều kiện chuyển vùng").
+
+**Root cause (Validation · `faq_derived.select_batch_holds`).** A pair was a duplicate on question↔question e5 cosine ≥ τ alone. e5 scores different Vietnamese template questions ≥ 0.9 (R-26: median nearest-neighbour 0.937). OQ-25 / TD-0580 had already asked for a second signal; stage 1 shipped without it.
+
+**Fix (generic, once).** A same-document pair is a duplicate only if ALL hold: cosine ≥ τ, no qualifier difference (unchanged), AND the two answers overlap on the source.
+- The overlap check lives in the new shared helper `knowledge/faq_span_overlap.py` (`spans_overlap`, `norm_text`, `answer_spans`, `SPAN_TOKEN_OVERLAP_MIN = 0.5`, mirrored from `thresholds.yaml span_token_overlap_min`). It is golden's coverage overlap, moved there rather than copied: `kb_faq_golden_metrics` now imports it, and a test pins `gm.spans_overlap is faq_span_overlap.spans_overlap`.
+- Spans are located in the normalised document text as character intervals; when a span cannot be located, the check falls back to token containment.
+- Anchors and the qualifier rule are kept. Cross-document flagging (`flag_near_duplicate`) is unchanged.
+
+**Signature change** (keyword-only, backward compatible): `select_batch_holds(rows, pairs, tau, anchors=(), *, document_text="", token_overlap_min=None)`; rows may carry `answer_spans` (otherwise `answer` is the one span).
+- `hold_batch_duplicates` now reads `answer_spans` (both SQLs) plus `kb_document.content`.
+- `faq_regen` passes the document content.
+- `kb_faq_golden_metrics.near_duplicates(faqs, cache, *, tau, doc_norm="", token_overlap_min=None)` forwards `answer_spans`, `doc_norm` and `token_overlap_min`.
+- **Open for golden / orchestrator:** `kb_faq_golden_score.py:112` still calls `gm.near_duplicates(served, cache, tau=tau)`. It should pass `doc_norm=doc_text.norm, token_overlap_min=float(matching["span_token_overlap_min"])`; without them the scorer decides by token containment only and can still count "ngắn hạn/dài hạn"-style clause pairs as duplicates. That file is outside this task's list. Optional: `kb_faq_golden_data.norm_text` can delegate to `faq_span_overlap.norm_text` (identical definition) to drop the last one-line duplicate.
+
+**Re-measure (offline replay of the stored runs, partner = `near_dup_of`).**
+
+| Run | FAQ | Held before | Still held after |
+|---|---|---|---|
+| v0-1022 | — | 33 | 2 |
+| v0b | 235 | 79 | 6 |
+| v1b | 24 | 3 | 0 |
+
+One pair still held is "Thủ tục đặt vé máy bay…" vs "Thời hạn tạo yêu cầu đặt vé…": both answer from the same clause. The full golden rerun on kind is T-11's job.
+
+**Tests** (`test_kb_faq_gate_quality.py`, red when reverted: the 4/4 doc-012-shaped pairs are held once overlap is forced to True):
+- 4 doc-012-shaped pairs are not held;
+- a reworded twin with the same span is held;
+- partially overlapping spans count as the same answer;
+- the level-2/3 family with the same span stays kept;
+- one shared overlap definition.
+
+Golden's `test_scorer_and_r4_gate_agree_on_which_pairs_are_duplicates` passes unchanged.
+
+**Exit gate (PG 5434, `-n 0`).** `test_kb_faq*.py` in 2 chunks: 248 passed · 213 passed (`gate_quality`, `golden_score`, `regen`, `gate_wiring` included). `ruff` clean · `secret-scan` CLEAN.

@@ -173,7 +173,8 @@ def _duplicate_selections(conn: Any, tenant_id: str, doc: dict[str, Any],
                     {"tenant": tenant_id, "ids": ids, "doc": int(doc["id"])})
         pairs = [dict(r) for r in cur.fetchall()]
     holds = faq_derived.select_batch_holds(candidates, pairs,
-                                           float(effective("kb.faq.near_dup_tau")), protected)
+                                           float(effective("kb.faq.near_dup_tau")), protected,
+                                           document_text=str(doc.get("content") or ""))
     by_id = {int(r["id"]): r for r in candidates}
     return [Selection(tenant_id, int(doc["id"]), faq_id, gate.REASON_DUPLICATE,
                       ACTION_HOLD_DUPLICATE, str(by_id[faq_id]["question"]),

@@ -421,3 +421,78 @@ def test_select_batch_holds_is_pure_and_ignores_non_finite_scores():
     assert faq_derived.select_batch_holds(rows, [{"a": 1, "b": 2, "sim": float("nan")}],
                                           0.9) == {}
     assert faq_derived.select_batch_holds(rows, [{"a": 1, "b": 2, "sim": 0.89}], 0.9) == {}
+
+
+# ── R-4 fix: a duplicate must ask alike AND answer the same span (golden T-11) ──
+# Synthetic text modelled on doc-012 (công tác): different template questions read alike
+# to e5 (cosine ≥ τ) but answer different clauses — they are NOT duplicates.
+
+TRAVEL = """Điều 1. Phạm vi và đối tượng
+Quy định này áp dụng cho toàn thể CBNV công ty.
+Quy định này có hiệu lực kể từ ngày 01/07/2024.
+Điều 2. Chi phí công tác
+Chi phí ở gồm tiền phòng khách sạn và phụ phí lưu trú.
+Chi phí đi lại gồm vé máy bay, tàu xe và taxi.
+Điều 3. Phân loại công tác
+Công tác ngắn hạn là chuyến đi dưới 30 ngày.
+Công tác dài hạn là chuyến đi từ 30 ngày trở lên.
+Điều 4. Công tác chuyển vùng
+CBNV được điều động chuyển vùng khi có quyết định của Tổng giám đốc.
+Phụ cấp chuyển vùng được chi trả vào kỳ lương kế tiếp.
+"""
+_TRAVEL_PAIRS = [
+    ("Quy định này có hiệu lực từ ngày nào?",
+     "Quy định này có hiệu lực kể từ ngày 01/07/2024.",
+     "Quy định này áp dụng cho đối tượng nào?",
+     "Quy định này áp dụng cho toàn thể CBNV công ty."),
+    ("Chi phí ở bao gồm những khoản nào?",
+     "Chi phí ở gồm tiền phòng khách sạn và phụ phí lưu trú.",
+     "Chi phí đi lại bao gồm những gì?", "Chi phí đi lại gồm vé máy bay, tàu xe và taxi."),
+    ("Thế nào là công tác ngắn hạn?", "Công tác ngắn hạn là chuyến đi dưới 30 ngày.",
+     "Thế nào là công tác dài hạn?", "Công tác dài hạn là chuyến đi từ 30 ngày trở lên."),
+    ("Phụ cấp chuyển vùng chi trả khi nào?",
+     "Phụ cấp chuyển vùng được chi trả vào kỳ lương kế tiếp.",
+     "Điều kiện để được công tác chuyển vùng?",
+     "CBNV được điều động chuyển vùng khi có quyết định của Tổng giám đốc."),
+]
+
+
+def _row_of(faq_id: int, question: str, span: str) -> dict:
+    return {"id": faq_id, "question": question, "answer": span, "answer_spans": [span]}
+
+
+@pytest.mark.parametrize("qa,sa,qb,sb", _TRAVEL_PAIRS)
+def test_alike_questions_with_different_answers_are_not_duplicates(qa, sa, qb, sb):
+    rows = [_row_of(1, qa, sa), _row_of(2, qb, sb)]
+    pairs = [{"a": 1, "b": 2, "sim": 0.95}]
+    assert faq_derived.select_batch_holds(rows, pairs, 0.9, document_text=TRAVEL) == {}
+
+
+def test_a_reworded_twin_with_the_same_answer_span_is_held():
+    span = "Công tác ngắn hạn là chuyến đi dưới 30 ngày."
+    rows = [_row_of(1, "Thế nào là công tác ngắn hạn?", span),
+            _row_of(2, "Công tác ngắn hạn được hiểu là gì?", span)]
+    assert faq_derived.select_batch_holds(rows, [{"a": 1, "b": 2, "sim": 0.95}], 0.9,
+                                          document_text=TRAVEL) == {2: (1, 0.95)}
+
+
+def test_overlapping_spans_on_the_source_count_as_the_same_answer():
+    rows = [_row_of(1, "Công tác ngắn hạn là gì?",
+                    "Công tác ngắn hạn là chuyến đi dưới 30 ngày."),
+            _row_of(2, "Chuyến đi bao lâu thì là công tác ngắn hạn?", "dưới 30 ngày")]
+    assert faq_derived.select_batch_holds(rows, [{"a": 1, "b": 2, "sim": 0.93}], 0.9,
+                                          document_text=TRAVEL) == {2: (1, 0.93)}
+
+
+def test_the_level_family_is_still_kept_when_answers_overlap():
+    span = "Thâm niên từ 5 năm trở lên."
+    rows = [_row_of(1, "Điều kiện để CBNV level 2 được hưởng FPT Care là gì?", span),
+            _row_of(2, "Điều kiện để CBNV level 3 được hưởng FPT Care là gì?", span)]
+    assert faq_derived.select_batch_holds(rows, [{"a": 1, "b": 2, "sim": 0.98}], 0.9) == {}
+
+
+def test_gate_and_golden_share_one_overlap_definition():
+    from services.runtime.ai.eval import kb_faq_golden_metrics as gm
+    from services.runtime.knowledge import faq_span_overlap
+
+    assert gm.spans_overlap is faq_span_overlap.spans_overlap

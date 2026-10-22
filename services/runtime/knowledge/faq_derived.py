@@ -266,7 +266,7 @@ _BATCH_PAIRS_SQL = """
        AND a.embedding IS NOT NULL AND b.embedding IS NOT NULL
 """
 _BATCH_ROWS_SQL = """
-    SELECT id, question, answer, status FROM kb_faq
+    SELECT id, question, answer, answer_spans, status FROM kb_faq
      WHERE tenant_id = %(tenant)s AND id = ANY(%(ids)s) AND source_document_id = %(doc)s
 """
 #: The document's OTHER live rows — kept partners a batch row is compared with. A re-derive
@@ -274,7 +274,7 @@ _BATCH_ROWS_SQL = """
 #: rewritten INTO the batch; comparing the batch only with itself would release the twin.
 #: A row already held (candidate outside the chain, ``needs_dup_review``) is no anchor.
 _ANCHORS_SQL = """
-    SELECT id, question, answer, status FROM kb_faq
+    SELECT id, question, answer, answer_spans, status FROM kb_faq
      WHERE tenant_id = %(tenant)s AND source_document_id = %(doc)s
        AND status = ANY(%(live)s) AND NOT (id = ANY(%(ids)s))
        AND NOT (status = 'candidate' AND approval_stage_id IS NULL
@@ -299,7 +299,9 @@ def gate_score(question: str, answer: str) -> tuple[int, int]:
 
 
 def select_batch_holds(rows: Sequence[dict[str, Any]], pairs: Sequence[dict[str, Any]],
-                       tau: float, anchors: Sequence[dict[str, Any]] = ()
+                       tau: float, anchors: Sequence[dict[str, Any]] = (), *,
+                       document_text: str = "",
+                       token_overlap_min: float | None = None,
                        ) -> dict[int, tuple[int, float]]:
     """``{held_id: (kept_id, score)}`` — pure; the policy of R-4.
 
@@ -309,8 +311,18 @@ def select_batch_holds(rows: Sequence[dict[str, Any]], pairs: Sequence[dict[str,
     ≥ τ to an already-kept row is held, UNLESS the two questions name different
     qualifiers (``faq_gate_text.missing_qualifiers`` either way: "level 2" vs "level 4",
     "nhân viên shop" vs "nhân viên nhà thuốc") — those read alike but grant different
-    things, the exact case R-11 keeps both of. A non-finite score never holds anything."""
+    things, the exact case R-11 keeps both of. A non-finite score never holds anything.
+
+    And the two must ANSWER the same thing (R-4 fix): their spans overlap on the source
+    (:func:`faq_span_overlap.spans_overlap` on ``document_text``; rows carry
+    ``answer_spans`` or just ``answer``). Cosine alone holds different template questions
+    ("… có hiệu lực từ ngày nào?" vs "… áp dụng cho đối tượng nào?", golden T-11)."""
     from .faq_gate_text import missing_qualifiers
+    from .faq_span_overlap import (
+        SPAN_TOKEN_OVERLAP_MIN, answer_spans, norm_text, spans_overlap)
+
+    doc_norm = norm_text(document_text)
+    overlap_min = SPAN_TOKEN_OVERLAP_MIN if token_overlap_min is None else token_overlap_min
 
     by_id = {int(r["id"]): r for r in (*anchors, *rows)}
     sim: dict[frozenset[int], float] = {}
@@ -329,7 +341,9 @@ def select_batch_holds(rows: Sequence[dict[str, Any]], pairs: Sequence[dict[str,
         rivals = [(sim[frozenset((faq_id, k))], k) for k in kept
                   if frozenset((faq_id, k)) in sim
                   and not missing_qualifiers(q, str(by_id[k].get("question") or ""))
-                  and not missing_qualifiers(str(by_id[k].get("question") or ""), q)]
+                  and not missing_qualifiers(str(by_id[k].get("question") or ""), q)
+                  and spans_overlap(answer_spans(by_id[faq_id]), answer_spans(by_id[k]),
+                                    doc_norm, overlap_min)]
         if rivals:
             score, keeper = max(rivals)
             held[faq_id] = (keeper, score)
@@ -366,7 +380,10 @@ def hold_batch_duplicates(conn: Any, tenant_id: str, doc: dict[str, Any], report
             return []
         cur.execute(_BATCH_PAIRS_SQL, {**params, "ids": ids + [int(a["id"]) for a in anchors]})
         pairs = [dict(r) for r in cur.fetchall()]
-    holds = select_batch_holds(rows, pairs, float(effective("kb.faq.near_dup_tau")), anchors)
+        cur.execute("SELECT content FROM kb_document WHERE id = %s", (int(doc["id"]),))
+        source = cur.fetchone()
+    holds = select_batch_holds(rows, pairs, float(effective("kb.faq.near_dup_tau")), anchors,
+                               document_text=str((source or {}).get("content") or ""))
     for faq_id, (keeper, score) in sorted(holds.items()):
         faq_store.add_revision(conn, tenant_id, faq_id, note="giữ lại: trùng gần cùng văn bản",
                                edited_by=actor)

@@ -21,7 +21,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import unicodedata
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -46,7 +45,6 @@ REF_V3 = "v3_gemma"
 REFERENCE_SETS = (REF_SONNET, REF_GEMMA, REF_V3)
 
 _KEY_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-_WS = re.compile(r"\s+")
 
 
 class ManifestError(ValueError):
@@ -57,8 +55,11 @@ class ManifestError(ValueError):
 
 
 def norm_text(text: Any) -> str:
-    """NFC + casefold + collapsed whitespace: the ONE comparison form of this lane."""
-    return _WS.sub(" ", unicodedata.normalize("NFC", str(text or ""))).strip().casefold()
+    """NFC + casefold + collapsed whitespace — delegates to the gate's span helper, so the
+    golden and R-4 compare text in ONE form (``knowledge.faq_span_overlap``)."""
+    from services.runtime.knowledge.faq_span_overlap import norm_text as _norm
+
+    return _norm(text)
 
 
 def sha256_bytes(data: bytes) -> str:

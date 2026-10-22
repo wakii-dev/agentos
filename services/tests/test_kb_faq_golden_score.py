@@ -248,3 +248,80 @@ def test_missing_live_similarity_cutoff_is_not_checkable(golden):
     gd.write_json(golden["run"] / "variant.json", {"kb_settings": {}})
     assert _score(golden) == 1
     assert _gates(golden)["intra_doc_duplicate_rate"] == "NOT_CHECKABLE"
+
+
+class _FakeEval:
+    """``EvalClient`` double: one ``(faq_total, gate_entries, status)`` per poll."""
+
+    user = "admin.platform"
+
+    def __init__(self, states):
+        self.states, self.i = list(states), -1
+
+    async def json(self, method, path, **_kw):
+        if path.startswith("/kb/documents/"):
+            self.i = min(self.i + 1, len(self.states) - 1)
+            faqs, _, status = self.states[self.i]
+            return {"status": status, "processing": {"faq_total": faqs}}
+        _, gates, _ = self.states[self.i]
+        own = [{"document_id": 7, "id": 0, "actor": self.user}]  # the runner's category PATCH
+        return {"entries": own + [{"document_id": 7, "id": n + 1, "actor": "system"}
+                                  for n in range(gates)]}
+
+
+def _settle(states, **kw):
+    import asyncio
+
+    from services.runtime.ai.eval import kb_faq_golden_run as run
+
+    t = {"now": 0.0}
+
+    async def sleep(s):
+        t["now"] += s
+
+    args = {"deadline": 10_000.0, "poll_s": 10.0, "settle_s": 30.0, "zero_wait_s": 300.0,
+            **kw}
+    return asyncio.run(run._settle(_FakeEval(states), 7, args["deadline"], args["poll_s"],
+                                   args["settle_s"], args["zero_wait_s"],
+                                   clock=lambda: t["now"], sleep=sleep))
+
+
+def test_settle_waits_through_a_long_silent_derive():
+    """kb_derive publishes at the END: 0 FAQ for minutes must NOT read as done."""
+    states = [(0, 0, "ready")] * 20 + [(5, 6, "ready")]
+    out = _settle(states)
+    assert out == {"settle": "yielded", "derive_s": 200.0}
+
+
+def test_never_yielding_document_is_recorded_as_zero_yield_not_a_pass():
+    assert _settle([(0, 0, "ready")])["settle"] == "zero_yield"
+    assert _settle([(0, 0, "ready")], deadline=50.0)["settle"] == "timeout"
+    assert _settle([(0, 0, "incomplete")])["settle"] == "document_not_ready"
+
+
+def test_scorer_and_r4_gate_agree_on_which_pairs_are_duplicates():
+    """The scorer's duplicate count IS ``faq_derived.select_batch_holds`` on the same
+    pairs: a rank-qualified family ("level 2/3/4") is NOT a duplicate, a reworded twin is."""
+    from services.runtime.ai.eval import kb_faq_golden_metrics as gm
+    from services.runtime.knowledge.faq_derived import select_batch_holds
+
+    faqs = [
+        {"id": 1, "question": "Điều kiện để CBNV level 2 được hưởng FPT Care là gì?",
+         "answer": "Thâm niên từ 5 năm trở lên."},
+        {"id": 2, "question": "Điều kiện để CBNV level 3 được hưởng FPT Care là gì?",
+         "answer": "Thâm niên từ 2 năm trở lên."},
+        {"id": 3, "question": "Quy định có hiệu lực từ khi nào?",
+         "answer": "Kể từ ngày ký."},
+        {"id": 4, "question": "quy định có hiệu lực từ khi nào?",  # same words, re-cased
+         "answer": "Kể từ ngày ký."}]
+    cache = gm.VectorCache(BagEmbedder())
+    out = gm.near_duplicates(faqs, cache, tau=0.9)
+    vecs = cache.vectors(f["question"] for f in faqs)
+    pairs = [{"a": a["id"], "b": b["id"],
+              "sim": gm.cosine(vecs[a["question"]], vecs[b["question"]])}
+             for i, a in enumerate(faqs) for b in faqs[i + 1:]]
+    gate = select_batch_holds(faqs, pairs, 0.9)
+    assert out["near_dup_ids"] == sorted(str(i) for i in gate)
+    assert len(out["near_dup_ids"]) == 1 and out["near_dup_ids"][0] in {"3", "4"}
+    sim_levels = gm.cosine(vecs[faqs[0]["question"]], vecs[faqs[1]["question"]])
+    assert sim_levels >= 0.9  # alike enough to be held — kept only by the qualifier rule

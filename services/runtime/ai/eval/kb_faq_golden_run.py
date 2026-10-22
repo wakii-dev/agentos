@@ -151,25 +151,53 @@ async def _gate_entries(client: EvalClient, document_id: int) -> list[dict[str, 
             for r in rows if r.get("document_id") == document_id]
 
 
+#: How a document's derive ended, as recorded in ``results.jsonl`` (``settle``).
+SETTLE_YIELDED, SETTLE_ZERO, SETTLE_TIMEOUT, SETTLE_NOT_READY = (
+    "yielded", "zero_yield", "timeout", "document_not_ready")
+
+
 async def _settle(client: EvalClient, document_id: int, deadline: float, poll_s: float,
-                  settle_s: float) -> None:
-    """kb_derive has no completion signal on the API: wait until the document's FAQ
-    count and gate-log entries stop changing for ``settle_s`` (or the deadline)."""
-    last, stable_since = None, time.monotonic()
-    while time.monotonic() < deadline:
+                  settle_s: float, zero_wait_s: float, *, clock=time.monotonic,
+                  sleep=asyncio.sleep) -> dict[str, Any]:
+    """Wait for kb_derive to finish; return ``{settle, derive_s}``.
+
+    kb_derive has no completion signal on the API, and it writes every FAQ in ONE
+    publish at the END — during a long derive the FAQ count sits at 0, which looks
+    "stable". So a document counts as done only once it has YIELDED (an FAQ row or a
+    gate-log entry kb_derive wrote for it) and then stayed unchanged for ``settle_s``. A document that
+    never yields is recorded EXPLICITLY — ``zero_yield`` after ``zero_wait_s``,
+    ``timeout`` at the deadline, ``document_not_ready`` when ingest did not end
+    ``ready`` (kb_derive skips it) — never as a silent passing 0.
+    ``derive_s`` = start of the wait → last observed change (the latency measured).
+    """
+    started = clock()
+    last, last_change = None, started
+    while True:
         doc = await client.json("GET", f"/kb/documents/{document_id}")
-        state = ((doc.get("processing") or {}).get("faq_total"),
-                 len(await _gate_entries(client, document_id)), doc.get("status"))
+        faqs = int((doc.get("processing") or {}).get("faq_total") or 0)
+        # The runner's own admin writes (the category PATCH journals `recategorized`)
+        # are not derive output — only entries kb_derive wrote count as a yield.
+        gates = sum(1 for e in await _gate_entries(client, document_id)
+                    if e.get("actor") != client.user)
+        state, now = (faqs, gates, doc.get("status")), clock()
         if state != last:
-            last, stable_since = state, time.monotonic()
-        elif time.monotonic() - stable_since >= settle_s:
-            return
-        await asyncio.sleep(poll_s)
+            last, last_change = state, now
+        yielded = faqs > 0 or gates > 0
+        if not yielded and doc.get("status") not in (None, "ready"):
+            return {"settle": SETTLE_NOT_READY, "derive_s": 0.0}
+        if yielded and now - last_change >= settle_s:
+            return {"settle": SETTLE_YIELDED, "derive_s": round(last_change - started, 1)}
+        if not yielded and now - started >= zero_wait_s:
+            return {"settle": SETTLE_ZERO, "derive_s": None}
+        if now >= deadline:
+            return {"settle": SETTLE_TIMEOUT, "derive_s": None}
+        await sleep(poll_s)
 
 
 async def run_document(client: EvalClient, doc: Mapping[str, Any], meta: Mapping[str, Any],
                        data_dir: Path, iso: Mapping[str, Any], run_id: str, *,
                        timeout_s: float, poll_s: float, settle_s: float,
+                       zero_wait_s: float,
                        keep: bool) -> dict[str, Any]:
     started = time.monotonic()
     deadline = started + timeout_s
@@ -192,7 +220,8 @@ async def run_document(client: EvalClient, doc: Mapping[str, Any], meta: Mapping
         document_id = int(document_id)
         await client.call("PATCH", f"/kb/documents/{document_id}",
                           json={"category_id": iso["category_id"]})
-        await _settle(client, document_id, deadline, poll_s, settle_s)
+        record.update(await _settle(client, document_id, deadline, poll_s, settle_s,
+                                    zero_wait_s))
         doc_row = await client.json("GET", f"/kb/documents/{document_id}")
         faqs = (await client.json("GET", "/kb/faq", params={
             "document_id": document_id, "limit": 500})).get("faq") or []
@@ -240,11 +269,13 @@ async def execute(args: argparse.Namespace, password: str) -> dict[str, Any]:
             record = await run_document(
                 client, doc, meta.get(doc["key"]) or {}, data_dir, iso, run_id,
                 timeout_s=args.doc_timeout_s, poll_s=args.poll_s, settle_s=args.settle_s,
+                zero_wait_s=args.zero_wait_s,
                 keep=args.keep)
             with results_path.open("a", encoding="utf-8") as sink:
                 sink.write(json.dumps(record, ensure_ascii=False) + "\n")
             print(f"[faq-golden] {doc['key']} job={record['job_status']} "
-                  f"faqs={len(record.get('faqs') or [])} {record['elapsed_s']}s",
+                  f"settle={record.get('settle')} faqs={len(record.get('faqs') or [])} "
+                  f"derive={record.get('derive_s')}s {record['elapsed_s']}s",
                   file=sys.stderr)
         after = await scrape(http, args.worker_metrics_url)
     hits = None if before is None or after is None else round(after - before)
@@ -253,8 +284,10 @@ async def execute(args: argparse.Namespace, password: str) -> dict[str, Any]:
                "user": args.user, "worker_metrics_url": args.worker_metrics_url,
                "max_tokens_hits": hits, "elapsed_s": round(time.monotonic() - started, 1)}
     previous = gd.read_json(out_dir / "run.json") if (out_dir / "run.json").is_file() else {}
-    if previous.get("max_tokens_hits") is not None and hits is not None:
-        summary["max_tokens_hits"] = int(previous["max_tokens_hits"]) + hits  # resumed run
+    if len(docs) > len(pending):  # resumed: earlier documents' hits must be known too
+        earlier = previous.get("max_tokens_hits")
+        summary["max_tokens_hits"] = (None if earlier is None or hits is None
+                                      else int(earlier) + hits)
     gd.write_json(out_dir / "run.json", summary)
     return summary
 
@@ -274,7 +307,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--worker-metrics-url", default=None)
     parser.add_argument("--doc-timeout-s", type=float, default=1800.0)
     parser.add_argument("--poll-s", type=float, default=5.0)
-    parser.add_argument("--settle-s", type=float, default=60.0)
+    parser.add_argument("--settle-s", type=float, default=60.0,
+                        help="quiet time after the FIRST FAQ / gate entry before reading")
+    parser.add_argument("--zero-wait-s", type=float, default=900.0,
+                        help="record a document with no FAQ and no gate entry as zero_yield")
     parser.add_argument("--http-timeout", type=float, default=120.0)
     parser.add_argument("--keep", action="store_true", help="do not archive the uploads")
     args = parser.parse_args(argv)

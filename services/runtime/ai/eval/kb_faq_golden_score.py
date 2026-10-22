@@ -109,7 +109,9 @@ def score_document(doc: Mapping[str, Any], record: Mapping[str, Any], *, data_di
     gem = gm.coverage(served, gemma, doc_text.norm, cache, **kw)
     asp = gm.aspects_covered(served, doc_aspects, cache,
                              cosine_min=float(matching["aspect_cosine_min"]))
-    dup = (gm.near_duplicates(served, cache, tau=tau) if tau is not None
+    dup = (gm.near_duplicates(served, cache, tau=tau, doc_norm=run_norm,
+                              token_overlap_min=float(matching["span_token_overlap_min"]))
+           if tau is not None
            else {"near_dup": None, "near_dup_ids": []})
     row.update({"sonnet_refs": son["references"], "sonnet_covered": son["covered"],
                 "gemma_refs": gem["references"], "gemma_covered": gem["covered"],
