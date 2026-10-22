@@ -430,3 +430,96 @@ test("R-6a · giữ phiên Keycloak của A, SSO bằng B ⇒ Portal là B, khô
   expect(keycloakPages.filter((p) => p.error !== null || p.status >= 400)).toEqual([]);
   expect(keycloakPages.some((p) => DIFFERENT_USER_TEXT.test(p.error ?? ""))).toBe(false);
 });
+
+// ── Phiên Keycloak mà BFF KHÔNG tạo / không còn biết (lỗi CI 2026-10-22, D-4 sửa đổi) ──
+// Sổ phiên T-4b chỉ biết phiên do chính BFF tạo trong trình duyệt này. Hai ca dưới để
+// lại trong trình duyệt một phiên Keycloak của user LOCAL mà BFF không có bản ghi nào,
+// rồi SSO bằng sim.fptshop. Trước bản sửa: kẹt ở `different_user_authenticated` (hoặc,
+// không có prompt=login, đăng nhập lặng lẽ thành user local). Sau: lượt dò `prompt=none`
+// (`services/bff/src/ssoProbe.ts`) tìm thấy phiên đó và kết thúc nó trước khi sang IdP.
+
+const KC_REALM_BASE = `https://${KC_HOST}:8443/auth/realms/agentos`;
+
+/** Đếm lượt dò: request authorize của client BFF mang `prompt=none` (không hint). */
+function watchProbes(page: Page): string[] {
+  const probes: string[] = [];
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    if (url.hostname !== KC_HOST || !url.pathname.endsWith("/protocol/openid-connect/auth")) return;
+    if (url.searchParams.get("client_id") === "agentos-bff" && url.searchParams.get("prompt") === "none") {
+      expect(url.searchParams.has("kc_idp_hint")).toBe(false);
+      probes.push(url.pathname);
+    }
+  });
+  return probes;
+}
+
+/** Form đăng nhập của realm agentos (KHÔNG phải IdP giả lập). */
+async function fillKeycloakForm(page: Page, user: { username: string; password: string }): Promise<void> {
+  await expect(page).toHaveURL(/\/auth\/realms\/agentos\/protocol\/openid-connect\/auth/, { timeout: 30_000 });
+  await page.locator("#username").fill(user.username);
+  await page.locator("#password").fill(user.password);
+  await page.locator("#kc-login").click();
+}
+
+/** SSO sim.fptshop trong cùng trình duyệt ⇒ Portal là sim.fptshop, không trang lỗi Keycloak. */
+async function ssoAsFptshopOverForeignSession(
+  page: Page, keycloakPages: ReturnType<typeof watchKeycloakPages>, probes: string[],
+): Promise<void> {
+  await ssoLogin(page, "FPTShop", SIM.fptshop.username);
+  await expectPortal(page);
+  const me = await authMe(page);
+  expect(me).toMatchObject({ username: SIM.fptshop.username, identity_provider: "frt-identity" });
+  await expect(page).not.toHaveTitle(KC_ERROR_TEXT);
+  expect(probes.length).toBeGreaterThanOrEqual(1);
+  expect(keycloakPages.filter((p) => p.error !== null || p.status >= 400)).toEqual([]);
+}
+
+test("D-4 · phiên Keycloak từ client KHÁC (account console) rồi SSO sim.fptshop ⇒ Portal là sim.fptshop, phiên cũ bị đóng", async ({ page }) => {
+  const local = HR_USERS.lead;
+  await endAllSessions(local.username);
+  const keycloakPages = watchKeycloakPages(page);
+  const probes = watchProbes(page);
+
+  await test.step("đăng nhập account console của realm agentos (client không phải BFF, cùng lớp với rai-cowork)", async () => {
+    await page.goto(`${KC_REALM_BASE}/account/`);
+    await fillKeycloakForm(page, local);
+    await expect(page).toHaveURL(new RegExp(`${KC_HOST}:8443/auth/realms/agentos/account`), { timeout: 30_000 });
+    await expectSessionCount(local.username, 1);
+    const portal = (await page.context().cookies()).filter((c) => c.domain === "agentos.test");
+    expect(portal.map((c) => c.name)).not.toContain("__Secure-agentos_idp_session");
+  });
+
+  await test.step("SSO sim.fptshop ⇒ Portal là sim.fptshop; phiên hr.lead đã bị kết thúc", async () => {
+    await ssoAsFptshopOverForeignSession(page, keycloakPages, probes);
+    await expectSessionCount(local.username, 0);
+  });
+});
+
+test("D-4 · phiên form Keycloak do BFF tạo, mất cookie sổ, rồi SSO sim.fptshop ⇒ Portal là sim.fptshop", async ({ page }) => {
+  const local = HR_USERS.operator;
+  await endAllSessions(local.username);
+  const keycloakPages = watchKeycloakPages(page);
+  const probes = watchProbes(page);
+
+  await test.step("/bff/auth/oidc/start không idp ⇒ form Keycloak ⇒ Portal là user local", async () => {
+    await page.goto("/bff/auth/oidc/start");
+    await fillKeycloakForm(page, local);
+    await expectPortal(page);
+    expect((await authMe(page)).username).toBe(local.username);
+    await expectSessionCount(local.username, 1);
+  });
+
+  await test.step("xoá MỌI cookie của host Portal (phiên + CSRF + sổ) — BFF không còn biết phiên Keycloak", async () => {
+    const context = page.context();
+    await context.clearCookies({ domain: "agentos.test" });
+    expect((await context.cookies()).filter((c) => c.domain === "agentos.test")).toEqual([]);
+    const kcCookies = (await context.cookies()).filter((c) => c.domain.endsWith(KC_HOST));
+    expect(kcCookies.map((c) => c.name)).toEqual(expect.arrayContaining(["KEYCLOAK_IDENTITY"]));
+  });
+
+  await test.step("SSO sim.fptshop ⇒ Portal là sim.fptshop; phiên user local đã bị kết thúc", async () => {
+    await ssoAsFptshopOverForeignSession(page, keycloakPages, probes);
+    await expectSessionCount(local.username, 0);
+  });
+});

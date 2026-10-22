@@ -65,13 +65,23 @@ export const RATE_LIMITED_MESSAGE = "Đăng nhập sai quá nhiều lần. Đợ
 export const NO_TENANT_MESSAGE = "Tài khoản chưa được gán đơn vị — liên hệ quản trị hệ thống.";
 
 /**
+ * SSO trả về một tài khoản KHÔNG đến từ IdP đã chọn — trình duyệt còn phiên đăng nhập
+ * của tài khoản khác (BFF `ssoProbe.ts`, `sso_identity_mismatch`). BFF đã đóng phiên
+ * đó, nên bấm lại là đúng chỉ dẫn (không phải "liên hệ quản trị").
+ */
+export const SSO_IDENTITY_MISMATCH_MESSAGE =
+  "Trình duyệt đang giữ phiên đăng nhập của một tài khoản khác. Phiên đó đã được đóng — bấm lại nút đăng nhập bằng tài khoản công ty.";
+
+/**
  * `?error=<code>` mà BFF đặt khi đưa người dùng về `/login` sau callback SSO
  * (R-4). `no_tenant` có chỉ dẫn riêng (người dùng không tự sửa được — phải nhờ
- * quản trị gán đơn vị); mọi mã khác ⇒ một câu chung, không in mã thô ra UI.
+ * quản trị gán đơn vị); `sso_identity_mismatch` bảo bấm lại; mọi mã khác ⇒ một
+ * câu chung, không in mã thô ra UI.
  */
 export function ssoErrorMessage(code: string | null): string | null {
   if (!code) return null;
   if (code === "no_tenant") return NO_TENANT_MESSAGE;
+  if (code === "sso_identity_mismatch") return SSO_IDENTITY_MISMATCH_MESSAGE;
   return "Đăng nhập bằng tài khoản công ty không thành công. Thử lại, hoặc dùng tài khoản và mật khẩu.";
 }
 
