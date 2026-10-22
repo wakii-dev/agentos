@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Teach compose v2 — Process IR</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 28px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 15px; margin: 18px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .err { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+  .note { border-left: 3px solid var(--accent); padding: 6px 12px; background: var(--code-bg); border-radius: 0 8px 8px 0; font-size: 14px; margin: 12px 0; }
+  .note.w { border-left-color: var(--warn); }
+  .diagram { margin: 18px 0; overflow-x: auto; }
+  .diagram svg { display: block; width: 100%; height: auto; min-width: 680px; }
+  .cap { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  svg text { fill: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; }
+  svg text.m { fill: var(--muted); font-size: 11px; }
+  svg text.h { font-weight: 600; font-size: 13px; }
+  svg text.s { font-size: 10.5px; fill: var(--muted); }
+  svg .box { fill: var(--card); stroke: var(--line); stroke-width: 1.2; }
+  svg .zone { fill: var(--code-bg); stroke: var(--line); stroke-width: 1; }
+  svg .new { fill: var(--card); stroke: var(--ok); stroke-width: 1.8; }
+  svg .chg { fill: var(--card); stroke: var(--accent); stroke-width: 1.8; }
+  svg .hitl { fill: var(--card); stroke: var(--warn); stroke-width: 1.8; }
+  svg .bad { fill: var(--card); stroke: var(--err); stroke-width: 1.8; }
+  svg .ln { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+  svg .ln.d { stroke-dasharray: 4 3; }
+  svg .ln.w { stroke: var(--warn); }
+  svg .ah { fill: var(--muted); }
+  svg .ahw { fill: var(--warn); }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0 12px; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-line::before { background: var(--line); }
+  .toc { columns: 2; font-size: 14px; }
+  @media (max-width: 640px) { .toc { columns: 1; } section.card { padding: 18px 16px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Dạy việc v2 — Process IR typed + biên dịch tất định</h1>
+  <div class="sub">Spec slug <code>teach-compose-v2</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-22 ·
+    Trạng thái <span class="gate">APPROVED 2026-10-22 (B, trước bản cuối) · đang thực hiện</span> ·
+    Nhánh <code>feat/v3-teach-compose-golden</code> (từ <code>origin/ci</code> <code>d7620b4</code>) ·
+    Kế thừa <code>docs/specs/teach-recorded-workflow-e2e.html</code> (R-2, R-9, OQ-11)</div>
+
+  <section class="card">
+    <strong>Mục lục</strong>
+    <ol class="toc">
+      <li><a href="#changelog">Changelog</a></li>
+      <li><a href="#context">Context</a></li>
+      <li><a href="#requirements">Requirements</a></li>
+      <li><a href="#design">Design</a></li>
+      <li><a href="#tasks">Tasks</a></li>
+      <li><a href="#verification">Verification</a></li>
+      <li><a href="#oq">Open Questions</a></li>
+      <li><a href="#refs">References</a></li>
+      <li><a href="#review">Reviewer Log</a></li>
+    </ol>
+  </section>
+
+  <!-- ═══════════════════════════════ CHANGELOG ═══════════════════════════════ -->
+  <h2 id="changelog">Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Ngày</th><th>Thay đổi</th></tr>
+      <tr><td>2026-10-22</td><td>B duyệt qua chat: "Duyệt tech compose" — B duyệt trước khi đọc bản cuối (chủ sở hữu được phép). Bắt đầu thực hiện theo <code>docs/_handoff/teach-compose-v2.md</code>.</td></tr>
+      <tr><td>2026-10-22</td><td>Review độc lập Pass 1: 17 finding (0 P0 · 7 P1 · 8 P2 · 2 P3) đã vá vào spec — xem §Reviewer Log Pass 1. Đổi chính: bằng chứng = quote + offset tất định; định nghĩa đo chính xác (executable-strict, mean-of-3, biến thiên); runner v2 tải mẫu qua đường Portal; file list T-8/T-10 sửa đúng code; hợp đồng biên D-20; tách T-1a/T-1b; ngữ nghĩa công tắc + thứ tự triển khai; OQ-8. Vẫn chờ <code>approve spec teach-compose-v2</code>.</td></tr>
+      <tr><td>2026-10-22</td><td>Bản nháp đầu. Ghi lại 4 quyết định B cùng ngày (pending node đảo AD-FIN1; golden protocol v2; luật nhóm D; Rule IR là hợp đồng mới). Phân tích gốc: 14/45 ca trượt sau 6 vòng vá + 3 lượt review (§Context). Chưa có dòng code nào. <span class="gate">Chờ <code>approve spec teach-compose-v2</code></span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════ CONTEXT ═══════════════════════════════ -->
+  <h2 id="context">Context</h2>
+  <section class="card">
+    <h3>C-1. Vì sao vá mãi không xong</h3>
+    <p>Spec trước (<code>teach-recorded-workflow-e2e</code>) đặt ngưỡng R-2: golden teach-compose strict ≥ 0.9. Sau 6 vòng sửa composer và 3 lượt senior review, con số vẫn đứng quanh 0.70 (D-21 của spec trước):</p>
+    <table>
+      <tr><th>Lượt đo (commit)</th><th>Golden strict</th><th>Held-out strict</th><th>Ghi chú</th></tr>
+      <tr><td>S3-L (<code>a6fb9c0</code>)</td><td>0.0435</td><td>—</td><td>propose 422 khi có map</td></tr>
+      <tr><td>Vòng 1 · S3-M r5 (<code>6e985f6</code>)</td><td>0.6957</td><td>—</td><td></td></tr>
+      <tr><td>Vòng 2 · R2 g1 (<code>0cf9f65</code>)</td><td>0.5652</td><td>—</td><td>tụt</td></tr>
+      <tr><td>Vòng 3 · R3 g1 (<code>3b9f2d4</code>)</td><td>0.6522</td><td>—</td><td></td></tr>
+      <tr><td>Vòng 5 · R5 g1 / g2 (<code>08c1376</code>)</td><td>0.6087 · 0.7826</td><td>—</td><td>cùng code, lệch 0.17</td></tr>
+      <tr><td>Vòng 6 · final g1 / g2</td><td>0.6957 · 0.6522 (mean 0.674)</td><td>—</td><td></td></tr>
+      <tr><td>MEAS2 sau review Pass 1–2 (<code>b51d655</code>)</td><td>0.3478</td><td>0.2273</td><td>gỡ heuristic fit golden</td></tr>
+      <tr><td>MEAS3 (<code>a7beeea</code>)</td><td>0.5217</td><td>0.5909</td><td></td></tr>
+      <tr><td>MEAS4 (<code>f23b398</code>)</td><td>0.6957</td><td>0.6364</td><td></td></tr>
+      <tr><td>MEAS5 sau Pass 3 + REV3-7 (<code>3a2f77d+</code>)</td><td>0.6957</td><td>0.6818</td><td>6/6 lane xanh</td></tr>
+    </table>
+    <p>Mỗi vòng sửa đúng một vùng: cổng grounding (<code>_op_grounding.py</code>), bộ biên dịch quy tắc (<code>_rule_compilers.py</code>, <code>_rule_params.py</code>), quyền sở hữu cột, đồng thuận (<code>_analysis_consensus.py</code>), gấp file mẫu (<code>_sample_sources.py</code>). Đó là luật 2 lần của §13.3 bước 6 đã vượt xa: cần đổi cách tiếp cận, không vá lần 7.</p>
+
+    <h3>C-2. Nhóm nguyên nhân gốc (MEAS5, 14/45 ca trượt)</h3>
+    <p>Phân tích lại từ đầu (đủ 34 check trượt trên cả hai bộ, chấm lại mọi run cũ bằng scorer hiện tại):</p>
+    <table>
+      <tr><th>Nhóm</th><th>Gốc (tầng)</th><th>Golden</th><th>Held-out</th><th>Check trượt</th></tr>
+      <tr><td><b>A1</b></td><td>Quy tắc rõ nhưng từ vựng quy tắc phẳng (<code>columns/operator/values</code>) không có chỗ cho: số học n-ngôi, kẹp (clamp), nhãn if/else, ngày so với ngày chạy, chọn cột, AND trên hai cột, nhiều bước có thứ tự. Quy tắc không biên dịch được ⇒ <b>bị xoá khỏi đồ thị</b> (<code>team_compose.py:164</code>, <code>_compose_sources.py:154</code>: <code>is_uncompiled</code> ⇒ <code>continue</code>).</td><td>3</td><td>5</td><td>18</td></tr>
+      <tr><td><b>A2</b></td><td>Quy tắc cần <b>giá trị ô</b> (cột nào chứa "Tổng cộng", "đã huỷ"); golden chỉ gửi header, một lượt, không trả lời ⇒ cổng giữ lại (đúng) ⇒ node biến mất. Vấn đề <b>giao thức đo</b>.</td><td>3</td><td>0</td><td>8</td></tr>
+      <tr><td><b>B</b></td><td>Cổng duyệt bịa từ câu gửi thông báo: <code>requested_gates</code> giữ mọi gate có <code>quote</code> (<code>_analysis_grounding.py:193</code>).</td><td>2</td><td>1</td><td>3</td></tr>
+      <tr><td><b>C</b></td><td>Báo cáo mặc định bịa khi người không nêu đầu ra (<code>team_compose.py:289</code>).</td><td>0</td><td>2</td><td>2</td></tr>
+      <tr><td><b>D</b></td><td>Scorer đọc op <code>concat</code> nội bộ của thẻ upload thành bước merge.</td><td>0</td><td>1</td><td>1</td></tr>
+      <tr><td><b>E</b></td><td><code>fold_sample_sources</code> đếm nguồn map như một nguồn dưới fan-in (<code>_sample_sources.py:80-82</code>).</td><td>1</td><td>0</td><td>2</td></tr>
+      <tr><td><b>F</b></td><td>Không trích được notify (biến thiên LLM).</td><td>0</td><td>1</td><td>4</td></tr>
+      <tr><td><b>G</b></td><td>Cặp từ–đến ngày gộp thành một tham số (biến thiên LLM; mất ngày cuối = silent-wrong).</td><td>1</td><td>0</td><td>1</td></tr>
+    </table>
+    <p>Trần tích luỹ: không nhóm nào riêng lẻ vượt 0.9. Golden cần A1 + A2 + B (0.913); held-out cần A1 + B + C (0.909). Thêm ba lỗi đúng-sai <b>không chấm được</b> bởi golden cấu trúc: tc01 khoá đối soát thiếu "số HĐ" và dung sai 0 thay vì 1.000đ; tc11 "ghép 3 bảng theo mã hàng" thành <code>concat</code> thay vì join; tc01 "bỏ số 0 ở đầu" rơi im lặng (<code>strip_leading_zeros</code> không nằm trong <code>NORMALIZERS</code>, <code>_rule_compilers.py:61</code>).</p>
+    <p>Biến thiên: temperature 0 + đồng thuận k = 3 vẫn đổi cấu trúc tới 22% bản nháp giữa hai lần chạy cùng image; lật pass/fail 0–4% mỗi run (±1–3 ca ≈ ±0.04–0.13 strict). Một run 0.913 không chứng minh ≥ 0.9.</p>
+
+    <h3>C-3. Nhìn từ gốc (first principles)</h3>
+    <ol>
+      <li><b>Hợp đồng giữa LLM và trình biên dịch sai hình.</b> Hôm nay LLM viết một bản phân tích tự do lớn (<code>ANALYSIS_TOOL_SCHEMA</code>, <code>job_analyzer.py:72</code>) rồi hàng chục lớp tất định đoán lại cấu trúc (nguồn, op, gate, đầu ra) từ văn xuôi + mẩu bằng chứng phẳng. Mỗi vòng vá thêm một lớp đoán. Hợp đồng đúng là một <b>biểu diễn trung gian có kiểu (IR)</b>: LLM chỉ điền ô trong một lược đồ đóng, enum lấy từ dữ liệu; cấu trúc DAG do trình biên dịch sinh, không do LLM.</li>
+      <li><b>"Không biểu diễn được" phải là trạng thái, không phải sự vắng mặt.</b> Xoá node khi quy tắc chưa biên dịch biến một khoảng trống từ vựng thành lỗi cấu trúc. Node chờ (<code>pending</code>) giữ hình DAG, bị cổng kích hoạt chặn = degrade-to-resolvable (§0 invariant 4).</li>
+      <li><b>Đúng = chạy được trên file mẫu + đúng nghiệp vụ</b>, không phải "giống hình golden". Cần hai số: draft-strict (hình) và executable-strict (chạy được sau một vòng hỏi lại).</li>
+      <li><b>Biến thiên là mặc định</b> (§0 invariant 2). Tách nhỏ mỗi lần gọi LLM (một phần tử, một lược đồ nhỏ) giảm không gian sai; đồng thuận đặt ở mức phần tử; cổng đo bằng trung bình 3 run.</li>
+    </ol>
+
+    <h3>C-4. Bản đồ component Harness (§0)</h3>
+    <table>
+      <tr><th>Component</th><th>Việc trong spec này</th><th>R</th></tr>
+      <tr><td>Context</td><td>Process IR + bằng chứng trỏ về lượt chat / ô mẫu; enum cột từ header mẫu; ràng buộc <code>run_date</code></td><td>R-1, R-2, R-9</td></tr>
+      <tr><td>Tool</td><td>Trích xuất theo phần tử qua gateway LLM duy nhất; Rule IR đóng ánh xạ vào từ vựng executor</td><td>R-2, R-3</td></tr>
+      <tr><td>Validation</td><td>JSON Schema + kiểm tham chiếu; chạy khô DAG trên file mẫu; kiểm nghiệp vụ (khoá, dung sai, join)</td><td>R-3, R-6, R-7</td></tr>
+      <tr><td>Security</td><td>Bằng chứng chỉ từ dòng chỉ dẫn; chính sách người nhận; redact trước LLM; guard</td><td>R-13</td></tr>
+      <tr><td>Governance</td><td>Node chờ + cổng kích hoạt; mặc định quản trị tất định (không bịa duyệt/báo cáo); vòng hỏi lại; công tắc theo tenant</td><td>R-5, R-8, R-9, R-14</td></tr>
+      <tr><td>AgentOps (Observability)</td><td>Metric theo phần tử, <code>ai_invocations</code>, golden v2 mean-of-3</td><td>R-10, R-11, R-12</td></tr>
+      <tr><td>Orchestration</td><td>Trình biên dịch IR → DAG tất định qua <code>op_to_skill</code></td><td>R-4</td></tr>
+    </table>
+
+    <h3>C-5. Quyết định B (2026-10-22, ràng buộc)</h3>
+    <p>"Ok theo đề xuất, tốt nhất là back to basic, làm lại kiến trúc nếu thấy vá mãi không xong." Đã duyệt:</p>
+    <ol>
+      <li>Quy tắc chưa biên dịch <b>ở lại trong đồ thị</b> dưới dạng node <code>pending</code>, bị cổng kích hoạt chặn (đảo AD-FIN1 / "held = missing node").</li>
+      <li>Golden protocol v2: dòng mẫu + câu trả lời kịch bản; báo cáo draft-strict VÀ executable-strict, giữ số protocol cũ song song; cổng = trung bình 3 run ≥ 0.9.</li>
+      <li>Nhóm D: <code>concat</code> trong node upload chỉ tính là merge khi đầu ra <b>giống hệt</b> trên file mẫu.</li>
+      <li>Rule IR là hợp đồng mới.</li>
+    </ol>
+    <p>Đây là <b>làm lại kiến trúc tầng soạn (compose)</b>, không phải vá. Phần còn tốt được giữ (§D-12).</p>
+  </section>
+
+  <!-- ═══════════════════════════════ REQUIREMENTS ═══════════════════════════════ -->
+  <h2 id="requirements">Requirements</h2>
+  <section class="card">
+    <p class="muted">Ký hiệu cột Comp: Ctx · Tool · Val · Sec · Gov · Obs · Orch (§0). Mọi R áp cho bộ soạn v2; bộ soạn v1 giữ nguyên hành vi cho phiên cũ (R-14).</p>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Comp</th><th>Prio</th></tr>
+      <tr><td>R-1</td><td><b>Process IR có kiểu, có phiên bản.</b> Một lược đồ JSON Schema (contract-first trong <code>contracts/schemas/</code>) mô tả quy trình: <code>sources</code>, <code>entities</code>/<code>columns</code>, <code>steps</code>, <code>rules</code> (Rule IR, R-2), <code>outputs</code>, <code>notifications</code>, <code>approvals</code>, <code>params</code>, <code>questions</code>. Mọi phần tử mang <code>evidence[]</code> trỏ về <code>{turn, quote, start, end}</code> trong lượt chat hoặc <code>{file, row, column}</code> trong file mẫu; phần tử không bằng chứng không được biên dịch. <b>Model chỉ xuất <code>{turn, quote}</code></b> (trích nguyên văn); <code>start</code>/<code>end</code> do bộ lắp IR tính <b>tất định</b> bằng so khớp chuỗi con trong <code>instruction_text</code> đã redact của đúng lượt đó (cùng bản đã gửi model) — model không bao giờ đếm offset.</td>
+        <td><code>make contracts-check</code> xanh; client Py/TS sinh từ lược đồ; test: IR thiếu <code>evidence</code> ⇒ validator từ chối với mã <code>ir_evidence_missing</code>; <code>ir_version</code> = <code>"2.0"</code> bắt buộc; test: <code>quote</code> không tìm thấy trong chỉ dẫn ⇒ <code>evidence_missing</code>, tìm thấy chỉ trong khối dữ liệu dán ⇒ <code>ir_evidence_in_data</code>.</td><td>Ctx · Val</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Rule IR đóng.</b> AST có kiểu: <code>col</code>, <code>lit</code>, <code>run_date</code>, <code>date_add</code>, <code>arith(op, args≥2)</code>, <code>min/max/clamp</code>, <code>if</code>, <code>cmp</code>, <code>and/or/not</code>; bước dòng: <code>keep_rows</code>, <code>drop_rows</code>, <code>select_columns</code>, <code>rename</code>, <code>derive</code>, <code>normalize</code>, <code>dedupe</code>, <code>aggregate</code>; danh sách <code>steps[]</code> có thứ tự. Enum <code>col.name</code> = header của luồng; enum normalizer = bảng của executor. Executor có ràng buộc <code>run_date</code> trong ngữ cảnh transform.</td>
+        <td>Mỗi nút trong 7 khoảng trống A1 (tc01, tc11, tc14, ho02, ho04, ho10, ho15, ho21) có test biên dịch → chạy trên frame mẫu ra đúng dòng kỳ vọng; <code>strip_leading_zeros</code> được nhận hoặc bị từ chối có tên (không rơi im lặng); test <code>run_date</code> cố định ngày chạy cho ra cùng kết quả.</td><td>Tool · Ctx</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Trích xuất theo phần tử, lược đồ chặt, không sinh DAG tự do.</b> Mỗi loại phần tử là một lời gọi nhỏ qua gateway LLM duy nhất, đầu vào là đoạn chỉ dẫn liên quan + enum; đầu ra validate bằng JSON Schema; sai ⇒ đúng 1 lượt sửa với danh sách lỗi; vẫn sai ⇒ phần tử thành câu hỏi (R-9). Đồng thuận k = 3 cho các phần tử nằm trong tập biến thiên (nguồn, notify, tham số kỳ, duyệt). LLM <b>không</b> xuất node/cạnh.</td>
+        <td>Grep: không lược đồ v2 nào có trường <code>nodes</code>/<code>edges</code>; test: đầu ra không hợp lệ lược đồ ⇒ 1 repair rồi câu hỏi; metric <code>agentos_teach_ir_extract_total{element,outcome}</code> có mặt; tỉ lệ hợp lệ lược đồ ngay lần đầu ≥ 0.95 trên golden v2.</td><td>Ctx · Val</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Trình biên dịch IR → DAG tất định qua MỘT đường <code>op_to_skill</code>.</b> Cùng IR ⇒ cùng DAG byte-for-byte; không gọi LLM; mọi op server đi qua <code>ai/_skill_factory.py::op_to_skill</code>; skill_type lấy từ registry 17 loại.</td>
+        <td>Test: biên dịch IR 2 lần ⇒ JSON bằng nhau; grep: module biên dịch không import gateway LLM; test hợp đồng: mọi node server có <code>provenance.ir_element</code>; <code>test_skill_types_registry.py</code> vẫn 17.</td><td>Orch · Tool</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Node chờ + cổng kích hoạt.</b> Phần tử chưa biên dịch / chưa đủ bằng chứng / chạy khô hỏng ở lại <b>đúng vị trí trong luồng</b> dưới dạng node <code>status: "pending"</code> (không op, có <code>reason</code> + câu hỏi + bằng chứng). Kích hoạt bị chặn (dùng lại cổng REV3-7 <code>open_rule_questions</code>); chạy thử bỏ qua có lý do. Đảo AD-FIN1.</td>
+        <td>Test: IR có 1 quy tắc chưa biên dịch ⇒ DAG có node pending nối đúng cạnh vào/ra; kích hoạt ⇒ 422 <code>OPEN_RULE_QUESTION</code>; trả lời ⇒ node thành node thật, cạnh không đổi; Portal hiện node pending (vitest).</td><td>Gov</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Kiểm chạy được (executable).</b> DAG đã biên dịch chạy khô trên file mẫu (node server, frame thật, qua registry op thật — dùng lại <code>teach_rule_check.check_rule</code>): cột tồn tại, ép kiểu, kết quả không rỗng, có thay đổi, số dòng trước/sau. Hỏng ⇒ node đó về pending có lý do, không xoá.</td>
+        <td>Test: quy tắc no-op ("Tổng cộng" gán vào cột số tiền) ⇒ pending <code>rule_no_effect</code>; số dòng trước/sau có trên node; không có mẫu dòng ⇒ trạng thái <code>unverified_no_rows</code> hiện cho người, không giả PASS.</td><td>Val</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Kiểm đúng nghiệp vụ tất định.</b> (a) khoá đối soát phủ mọi cột khoá có trong bằng chứng; (b) dung sai bằng số tiền trích dẫn; (c) "ghép … theo &lt;cột&gt;" ⇒ join, không concat; (d) normalizer trích dẫn phải nằm trong enum executor.</td>
+        <td>Ba lỗi không chấm được của MEAS5 (tc01 khoá, tc01 dung sai, tc11 join) có test đỏ trên v1, xanh trên v2; vi phạm ⇒ câu hỏi, không tự sửa.</td><td>Val</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Mặc định quản trị là luật tất định.</b> (a) Duyệt chỉ có khi: ghi ra bên ngoài người dạy, HOẶC một phần tử <code>approval</code> có bằng chứng phân loại là xin duyệt — câu gửi/xuất kết quả không phải duyệt (nhóm B). (b) Không bịa báo cáo khi người không nêu đầu ra (nhóm C). (c) notify cần bằng chứng khớp kênh trong registry kênh (dữ liệu), dự phòng biến thiên nhóm F. (d) Kỳ "từ–đến" luôn ra cặp tham số D-5 qua <code>_period_grammar.read_period</code> (nhóm G).</td>
+        <td>tc05, tc14, ho04: không gate bịa; ho20, ho21: không node báo cáo; ho01 ổn định 3/3 run; tc09 ra 2 tham số date/relative 3/3 run.</td><td>Gov · Val</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Vòng hỏi lại là một phần vòng đời IR.</b> Mỗi câu hỏi gắn với <code>element_id</code>; câu trả lời chỉ vá phần tử đó (IR patch), validate lại, biên dịch lại; tối đa 3 lượt mỗi phần tử; mọi patch có audit. Portal: <code>teachReducer.ts</code> vẫn là writer duy nhất (INV-1).</td>
+        <td>Test: trả lời câu hỏi ⇒ chỉ phần tử đó đổi (diff IR); phần tử khác giữ nguyên byte-for-byte; lượt thứ 4 ⇒ ghi gap "chưa biểu diễn được" + node vẫn pending; grep: không <code>useState</code> mới giữ state bản nháp; không component mới sửa op (INV-2 — trả lời qua chat, không qua editor).</td><td>Ctx · Gov</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Golden protocol v2.</b> Mỗi ca có dòng mẫu tổng hợp cho mỗi file + câu trả lời kịch bản (tác giả độc lập); runner 2 lượt (mô tả → trả lời → đề xuất lại). Báo: draft-strict, executable-strict, lenient riêng; số protocol v1 song song. Cổng = <b>trung bình 3 run executable-strict ≥ 0.9, không run nào &lt; 0.87</b>, cho cả golden và held-out. Luật nhóm D (quyết định B #3).</td>
+        <td>Runner exit ≠ 0 khi trượt cổng; báo cáo có 3 cột × 2 bộ × 3 run + mean; so run trước bằng <code>--compare</code>.</td><td>Val · Obs</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Held-out v2 độc lập</b> (agent không đọc lược đồ prompt/IR/scorer) ≥ 22 ca nhiều miền có dòng mẫu + câu trả lời, cộng một bộ "cách nói quy tắc" ≥ 40 câu cho Rule IR. Tổng hợp, PII sạch.</td>
+        <td><code>scripts/secret-scan.sh</code> sạch trên fixture; README ghi tác giả độc lập + nguồn kỳ vọng = spec.</td><td>Val</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Quan sát được theo phần tử.</b> Metric: tỉ lệ hợp lệ lược đồ, tỉ lệ repair, tỉ lệ đồng thuận, số pending theo lý do, độ phủ biên dịch quy tắc, độ trễ mỗi lời gọi; mỗi lời gọi LLM một dòng <code>ai_invocations</code> với feature <code>teach_ir.&lt;element&gt;</code>.</td>
+        <td>Sau lane: các metric ở §D-14 có trên <code>/metrics</code>; đếm dòng <code>ai_invocations</code> = số lời gọi trong log runner.</td><td>Obs</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Bảo mật.</b> Bằng chứng (span) chỉ từ dòng chỉ dẫn (<code>_text_provenance.instruction_text</code>), không từ dữ liệu dán; người nhận thêm qua chính sách người nhận (<code>notify_recipient_policy</code>); redact PII trước mọi lời gọi (gồm giá trị ô mẫu); lượt chat qua guard bề mặt <code>teams_chat</code>; chống chèn lệnh trong ô mẫu.</td>
+        <td>Ca prompt-injection của golden không sinh phần tử nào từ ô dữ liệu; test: email trong ô mẫu không thành người nhận; <code>test_guard_surfaces.py</code> xanh; redaction lỗi ⇒ raise (fail-closed).</td><td>Sec</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>Phiên bản + triển khai có công tắc.</b> <code>compose_version</code> lưu trên phiên dạy; phiên cũ / bản nháp cũ ở v1; phiên mới theo cờ tenant <code>teach.compose_v2</code> (dữ liệu, admin UI có sẵn, audit); workflow đã kích hoạt không bị đụng. Tắt cờ ⇒ phiên mới về v1 ngay.</td>
+        <td>Test: phiên tạo khi cờ tắt giữ v1 sau khi cờ bật; bật/tắt qua <code>PUT /admin/tenant-flags</code> có dòng audit; phiên v2 đang mở giữ v2 sau khi tắt cờ; lane v1 vẫn xanh.</td><td>Gov · Orch</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Không per-case.</b> Không tên production theo use case; lane <code>teach_recorded</code> + <code>teach_recorded_generic</code> xanh với v2.</td>
+        <td>Guardrail T-20 + grep <code>tax|hoadon|reconciliation</code> trên tên file/hàm mới; 2 lane xanh trên kind.</td><td>— (§3)</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Outcome đo được.</b> Độ trễ đề xuất p50 v2 ≤ 2× v1 trên golden; token mỗi phiên được ghi; độ phủ biên dịch quy tắc (quy tắc có bằng chứng → biên dịch) ≥ 0.9; trên bộ <code>rule_phrasings_v2.json</code>: tỉ lệ cách nói mà Rule IR trích ra, biên dịch và chạy khô cho đúng dòng ra kỳ vọng ≥ 0.9 (mean-of-3).</td>
+        <td>Báo cáo golden in 3 số này cạnh strict.</td><td>Obs</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════ DESIGN ═══════════════════════════════ -->
+  <h2 id="design">Design</h2>
+  <section class="card">
+    <h3>D-1. Đường ống v2</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 980 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Đường ống soạn v2">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahw"/></marker>
+        </defs>
+        <rect x="10" y="20" width="140" height="70" rx="10" class="box"/>
+        <text x="22" y="44" class="h">Lượt chat + file mẫu</text>
+        <text x="22" y="62" class="s">header + dòng mẫu</text>
+        <text x="22" y="76" class="s">redact · guard in</text>
+
+        <rect x="180" y="20" width="150" height="70" rx="10" class="chg"/>
+        <text x="192" y="44" class="h">Tách đoạn chỉ dẫn</text>
+        <text x="192" y="62" class="s">instruction_text (có sẵn)</text>
+        <text x="192" y="76" class="s">tất định, không LLM</text>
+
+        <rect x="360" y="10" width="200" height="150" rx="10" class="zone"/>
+        <text x="372" y="30" class="h">Trích xuất theo phần tử</text>
+        <rect x="372" y="40" width="85" height="26" rx="6" class="new"/><text x="380" y="58" class="s">sources</text>
+        <rect x="465" y="40" width="85" height="26" rx="6" class="new"/><text x="473" y="58" class="s">steps</text>
+        <rect x="372" y="72" width="85" height="26" rx="6" class="new"/><text x="380" y="90" class="s">rules (Rule IR)</text>
+        <rect x="465" y="72" width="85" height="26" rx="6" class="new"/><text x="473" y="90" class="s">outputs</text>
+        <rect x="372" y="104" width="85" height="26" rx="6" class="new"/><text x="380" y="122" class="s">notify · params</text>
+        <rect x="465" y="104" width="85" height="26" rx="6" class="new"/><text x="473" y="122" class="s">approvals</text>
+        <text x="372" y="150" class="s">lược đồ nhỏ · enum từ dữ liệu · k=3</text>
+
+        <rect x="590" y="20" width="170" height="70" rx="10" class="new"/>
+        <text x="602" y="44" class="h">Lắp IR + validate</text>
+        <text x="602" y="62" class="s">JSON Schema · tham chiếu</text>
+        <text x="602" y="76" class="s">luật quản trị (R-8)</text>
+
+        <rect x="790" y="20" width="180" height="70" rx="10" class="new"/>
+        <text x="802" y="44" class="h">Biên dịch IR → DAG</text>
+        <text x="802" y="62" class="s">tất định · op_to_skill</text>
+        <text x="802" y="76" class="s">pending tại chỗ</text>
+
+        <rect x="790" y="140" width="180" height="70" rx="10" class="new"/>
+        <text x="802" y="164" class="h">Chạy khô trên mẫu</text>
+        <text x="802" y="182" class="s">check_rule (có sẵn)</text>
+        <text x="802" y="196" class="s">+ kiểm nghiệp vụ R-7</text>
+
+        <rect x="590" y="140" width="170" height="70" rx="10" class="hitl"/>
+        <text x="602" y="164" class="h">Bản nháp + câu hỏi</text>
+        <text x="602" y="182" class="s">node pending · lý do</text>
+        <text x="602" y="196" class="s">teachReducer (SoT)</text>
+
+        <rect x="360" y="240" width="200" height="70" rx="10" class="hitl"/>
+        <text x="372" y="264" class="h">Người trả lời</text>
+        <text x="372" y="282" class="s">vá đúng một phần tử</text>
+        <text x="372" y="296" class="s">≤ 3 lượt / phần tử</text>
+
+        <rect x="590" y="260" width="170" height="60" rx="10" class="hitl"/>
+        <text x="602" y="284" class="h">Cổng kích hoạt</text>
+        <text x="602" y="302" class="s">pending ⇒ 422</text>
+
+        <path d="M150,55 L178,55" class="ln" marker-end="url(#a1)"/>
+        <path d="M330,55 L358,55" class="ln" marker-end="url(#a1)"/>
+        <path d="M560,55 L588,55" class="ln" marker-end="url(#a1)"/>
+        <path d="M760,55 L788,55" class="ln" marker-end="url(#a1)"/>
+        <path d="M880,90 L880,138" class="ln" marker-end="url(#a1)"/>
+        <path d="M790,175 L762,175" class="ln" marker-end="url(#a1)"/>
+        <path d="M675,210 L675,258" class="ln" marker-end="url(#a1)"/>
+        <path d="M600,210 C560,230 560,250 562,262" class="ln w d" marker-end="url(#a2)"/>
+        <path d="M460,240 C460,200 520,190 588,70" class="ln w d" marker-end="url(#a2)"/>
+        <text x="470" y="200" class="s">IR patch</text>
+      </svg>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Dùng lại, đổi chỗ gọi</span><span class="l-warn">Người trong vòng (HITL)</span></div>
+      <div class="cap">LLM chỉ xuất hiện ở khối "Trích xuất theo phần tử". Mọi khối sau đó tất định.</div>
+    </div>
+
+    <h3>D-2. Process IR — lược đồ (trích)</h3>
+    <p>File mới <code>contracts/schemas/process-ir.schema.json</code> (draft 2020-12, <code>additionalProperties: false</code> mọi nơi). Sinh client bằng <code>make contracts-gen</code> như các lược đồ hiện có (<code>contracts/schemas/skill-spec.schema.json</code>).</p>
+<pre>{
+  "$id": "https://agentos/contracts/process-ir.schema.json",
+  "type": "object", "additionalProperties": false,
+  "required": ["ir_version", "sources", "steps", "outputs", "notifications", "approvals", "params", "questions"],
+  "properties": {
+    "ir_version": { "const": "2.0" },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/Source" } },
+    "steps":   { "type": "array", "items": { "$ref": "#/$defs/Step" } },
+    "outputs": { "type": "array", "items": { "$ref": "#/$defs/Output" } },
+    "notifications": { "type": "array", "items": { "$ref": "#/$defs/Notification" } },
+    "approvals": { "type": "array", "items": { "$ref": "#/$defs/Approval" } },
+    "params":  { "type": "array", "items": { "$ref": "#/$defs/Param" } },
+    "questions": { "type": "array", "items": { "$ref": "#/$defs/Question" } }
+  },
+  "$defs": {
+    "Evidence": { "oneOf": [
+      { "type": "object", "additionalProperties": false, "required": ["turn", "quote"],
+        "properties": { "turn": {"type": "integer"}, "quote": {"type": "string", "minLength": 1},
+          "start": {"type": "integer"}, "end": {"type": "integer"} } },
+      { "type": "object", "additionalProperties": false, "required": ["file", "row", "column"],
+        "properties": { "file": {"type": "string"}, "row": {"type": "integer"}, "column": {"type": "string"} } } ] },
+    "Source": { "type": "object", "additionalProperties": false,
+      "required": ["id", "acquire", "evidence"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^src_[a-z0-9_]+$" },
+        "acquire": { "enum": ["device_recording", "upload", "mcp", "api"] },
+        "map_over": { "$ref": "#/$defs/MapSpec" },
+        "sample_file": { "type": "string" },
+        "columns": { "type": "array", "items": { "type": "string" } },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Evidence" } } } },
+    "Step": { "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "inputs", "evidence"],
+      "properties": {
+        "id": { "type": "string" },
+        "kind": { "enum": ["clean", "merge_concat", "join", "aggregate", "reconcile"] },
+        "inputs": { "type": "array", "items": { "type": "string" } },
+        "rule": { "$ref": "rule-ir.schema.json" },
+        "join": { "$ref": "#/$defs/JoinSpec" },
+        "reconcile": { "$ref": "#/$defs/ReconcileSpec" },
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Evidence" } } } },
+    "Approval": { "type": "object", "additionalProperties": false,
+      "required": ["id", "intent", "before_step", "evidence"],
+      "properties": { "intent": { "const": "approve" }, "before_step": {"type": "string"},
+        "evidence": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Evidence" } } } }
+  }
+}</pre>
+    <p><code>Output</code>, <code>Notification</code>, <code>Param</code>, <code>Question</code>, <code>MapSpec</code>, <code>JoinSpec</code>, <code>ReconcileSpec</code> theo cùng kiểu (mọi trường có kiểu, enum đóng, <code>evidence</code> bắt buộc trừ <code>Question</code>). <code>Param</code> dùng lại kiểu của <code>contracts/schemas/recording-param-schema.schema.json</code> (<code>$ref</code>), không định nghĩa lại. Lược đồ gửi model là bản thu hẹp không có <code>start</code>/<code>end</code> (Pass 1 F5): LLM ghi offset ký tự không tin được, và redaction làm lệch offset — vị trí là việc của bộ lắp IR.</p>
+
+    <h3>D-3. Rule IR — AST đóng (trích)</h3>
+    <p>File mới <code>contracts/schemas/rule-ir.schema.json</code>. Enum <code>Col.name</code> và <code>Normalize.normalizer</code> được <b>tiêm lúc gọi</b> (header của luồng, bảng normalizer của executor) — lược đồ tĩnh để chuỗi, lược đồ gửi model là bản đã thu hẹp.</p>
+<pre>{
+  "$defs": {
+    "Expr": { "oneOf": [
+      { "$ref": "#/$defs/Col" }, { "$ref": "#/$defs/Lit" }, { "$ref": "#/$defs/RunDate" },
+      { "$ref": "#/$defs/DateAdd" }, { "$ref": "#/$defs/Arith" }, { "$ref": "#/$defs/MinMax" },
+      { "$ref": "#/$defs/If" } ] },
+    "Col":     { "type": "object", "required": ["col"], "additionalProperties": false,
+                 "properties": { "col": { "type": "string", "enum": ["&lt;header của luồng&gt;"] } } },
+    "Lit":     { "type": "object", "required": ["lit"], "additionalProperties": false,
+                 "properties": { "lit": { "type": ["number", "string", "boolean", "array"],
+                   "items": { "type": ["number", "string"] } } } },
+    "RunDate": { "type": "object", "required": ["run_date"], "properties": { "run_date": { "const": true } } },
+    "DateAdd": { "type": "object", "required": ["date_add"], "properties": { "date_add": {
+                 "type": "object", "required": ["x", "days"], "properties": {
+                 "x": { "$ref": "#/$defs/Expr" }, "days": { "type": "integer" } } } } },
+    "Arith":   { "type": "object", "required": ["op", "args"], "properties": {
+                 "op": { "enum": ["add", "sub", "mul", "div"] },
+                 "args": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Expr" } } } },
+    "MinMax":  { "type": "object", "required": ["fn", "args"], "properties": {
+                 "fn": { "enum": ["min", "max"] },
+                 "args": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Expr" } } } },
+    "If":      { "type": "object", "required": ["if", "then", "else"], "properties": {
+                 "if": { "$ref": "#/$defs/Cond" }, "then": { "$ref": "#/$defs/Expr" }, "else": { "$ref": "#/$defs/Expr" } } },
+    "Cond": { "oneOf": [
+      { "type": "object", "additionalProperties": false, "required": ["cmp", "left", "right"], "properties": {
+        "cmp": { "enum": ["eq", "ne", "gt", "ge", "lt", "le", "contains", "in"] },
+        "left": { "$ref": "#/$defs/Expr" }, "right": { "$ref": "#/$defs/Expr" } } },
+      { "type": "object", "additionalProperties": false, "required": ["test", "arg"], "properties": {
+        "test": { "enum": ["is_empty", "not_empty"] }, "arg": { "$ref": "#/$defs/Expr" } } },
+      { "type": "object", "required": ["and"], "properties": { "and": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Cond" } } } },
+      { "type": "object", "required": ["or"],  "properties": { "or":  { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/Cond" } } } },
+      { "type": "object", "required": ["not"], "properties": { "not": { "$ref": "#/$defs/Cond" } } } ] },
+    "RowStep": { "oneOf": [
+      { "required": ["keep_rows"] }, { "required": ["drop_rows"] }, { "required": ["select_columns"] },
+      { "required": ["rename"] }, { "required": ["derive"] }, { "required": ["normalize"] },
+      { "required": ["dedupe"] }, { "required": ["aggregate"] } ] }
+  },
+  "type": "object", "required": ["steps"],
+  "properties": { "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/RowStep" } } }
+}</pre>
+    <p>Trích rút gọn: lược đồ thật đặt <code>additionalProperties: false</code> trên <b>mọi</b> object (kể cả <code>RunDate</code>, <code>DateAdd</code>, <code>Arith</code>, <code>MinMax</code>, <code>If</code>, <code>and/or/not</code>, từng <code>RowStep</code>) — <code>test_process_ir_schema.py</code> duyệt cây lược đồ và đỏ nếu thiếu (Pass 1 F10). <code>clamp</code> biểu diễn bằng <code>max(min(…))</code>, không có nút riêng. Toán tử một ngôi (<code>is_empty</code>/<code>not_empty</code>) là nhánh riêng không có <code>right</code>; <code>in</code> nhận <code>lit</code> dạng mảng.</p>
+    <p>Ví dụ: ho02 "Tổng giờ công − 208, nếu âm thì 0" ⇒ <code>{"derive": {"as": "Giờ tăng ca", "expr": {"fn": "max", "args": [{"op": "sub", "args": [{"col": "Tổng giờ công"}, {"lit": 208}]}, {"lit": 0}]}}}</code>. ho10 "giao trong 7 ngày tới" ⇒ <code>keep_rows</code> với <code>and</code> của hai <code>cmp</code> trên <code>run_date</code> và <code>date_add(run_date, 7)</code>.</p>
+
+    <h3>D-4. Rule IR → từ vựng executor (có sẵn)</h3>
+    <p>Trình biên dịch Rule IR là backend mới thay cho đường evidence phẳng; đích là từ vựng executor <b>đã có</b>:</p>
+    <table>
+      <tr><th>Nút Rule IR</th><th>Đích executor</th><th>Có sẵn (đã kiểm)</th></tr>
+      <tr><td><code>keep_rows</code> / <code>drop_rows</code> với <code>cmp</code> đơn hoặc <code>and/or</code> phẳng trên cột</td><td>rule <code>keep_rows</code>/<code>drop_rows</code> + <code>conditions[]</code>, <code>match: all|any</code></td><td><code>operations/transform.py:149</code>; <code>operations/_conditions_vectorised.py:156</code> <code>conditions_mask</code></td></tr>
+      <tr><td>điều kiện lồng / có <code>run_date</code> / biểu thức</td><td>rule với <code>predicate</code> (biểu thức) sinh <b>chỉ từ nút IR</b></td><td><code>transform.py</code> nhánh predicate; <code>specs/expr_engine.py</code></td></tr>
+      <tr><td><code>derive</code> với <code>arith/min/max/if</code></td><td>rule <code>derive</code> + <code>expr</code></td><td><code>transform.py:211</code>; <code>expr_engine.py:196</code> <code>_eval_ifexp</code>, <code>:498</code> <code>max</code></td></tr>
+      <tr><td><code>date_add</code></td><td><code>dt_add_days(x, n)</code></td><td><code>expr_engine.py:337</code>, <code>:548</code></td></tr>
+      <tr><td><code>run_date</code></td><td>biến ngữ cảnh mới <code>run_date</code> trong expr engine</td><td><b>mới</b> — grep: không có trong <code>expr_engine.py</code>/<code>transform.py</code>; <code>_rule_compilers.py:122</code> hiện từ chối <code>RUN_DATE</code></td></tr>
+      <tr><td><code>select_columns</code></td><td>rule mới <code>select</code> trong transform</td><td><b>mới</b> (danh sách rtype hiện có: drop_rows, keep_rows, rename, cast, derive, normalize, fill, dedupe)</td></tr>
+      <tr><td><code>rename</code>, <code>normalize</code>, <code>dedupe</code></td><td>cùng tên</td><td><code>transform.py:187</code>, <code>:228</code>, <code>:252</code></td></tr>
+      <tr><td><code>aggregate</code></td><td>op <code>aggregate</code></td><td>executor aggregate (đang dùng qua <code>compile_rule</code>, <code>_rule_params.py:67</code>)</td></tr>
+      <tr><td><code>steps[]</code> có thứ tự</td><td>chuỗi op theo đúng thứ tự (transform/aggregate xen kẽ)</td><td>gỡ giới hạn "hai reshape không xếp thứ tự được" (<code>_rule_params.py:67</code> docstring)</td></tr>
+    </table>
+
+    <h3>D-5. Trình biên dịch IR → DAG</h3>
+    <table>
+      <tr><th>Phần tử IR</th><th>Op chuẩn</th><th>skill_type (qua <code>op_to_skill</code>)</th><th>Ghi chú</th></tr>
+      <tr><td><code>Source{acquire: device_recording}</code></td><td>bước máy (fetch, device)</td><td>như hiện tại (<code>_compose_sources.compose_source_branches</code>, <code>_compose_sources.py:273</code>)</td><td>giữ nguyên đường nguồn</td></tr>
+      <tr><td><code>Source{map_over}</code></td><td>map bọc bước máy + merge concat <code>expected_parts</code></td><td><code>transform</code> cho merge</td><td>E sửa ở đây: fan-in đếm phần map sinh ra</td></tr>
+      <tr><td><code>Source{acquire: upload}</code></td><td>thẻ upload</td><td>như hiện tại</td><td>concat nội bộ không là bước merge (luật D)</td></tr>
+      <tr><td><code>Step{kind: clean}</code> + Rule IR</td><td><code>transform</code> (+ <code>aggregate</code> nếu có trong steps)</td><td><code>transform</code></td><td>một node / một luồng, như quy ước golden</td></tr>
+      <tr><td><code>Step{kind: merge_concat}</code></td><td><code>merge{mode: concat}</code></td><td><code>transform</code></td><td></td></tr>
+      <tr><td><code>Step{kind: join}</code></td><td><code>merge{mode: join, on, how}</code></td><td><code>transform</code></td><td>R-7c</td></tr>
+      <tr><td><code>Step{kind: aggregate}</code></td><td><code>aggregate</code></td><td><code>transform</code></td><td>khớp <code>_SKILL_TYPE_FOR_KIND</code> (<code>team_compose.py:72</code>)</td></tr>
+      <tr><td><code>Step{kind: reconcile}</code></td><td><code>reconcile{keys, key_normalize, tolerance}</code></td><td><code>reconcile</code></td><td>R-7a/b</td></tr>
+      <tr><td><code>Output</code></td><td>report</td><td>qua <code>_intake_build_parts.build_report_skill_for</code> (<code>:297</code>)</td><td>không Output ⇒ không node (R-8b)</td></tr>
+      <tr><td><code>Notification</code></td><td>notify spec</td><td>qua <code>_mcp_compose.compose_tail</code> (<code>:196</code>)</td><td>người nhận qua <code>notify_recipient_policy</code></td></tr>
+      <tr><td><code>Approval</code> / ghi ra ngoài</td><td>gate</td><td>qua <code>compose_tail</code></td><td>R-8a</td></tr>
+      <tr><td>phần tử chưa biên dịch</td><td>— (không op)</td><td>node <code>pending</code></td><td>D-6</td></tr>
+    </table>
+    <p>Trình biên dịch là một hàm thuần <code>compile_ir(ir, samples) -&gt; (skill_specs, nodes, edges, rule_questions)</code>, không I/O, không LLM. Thứ tự node theo thứ tự <code>steps</code>; id node = <code>ir_element.id</code> (ổn định giữa các lượt hỏi lại ⇒ cạnh không đổi khi pending thành thật).</p>
+
+    <h3>D-6. Ngữ nghĩa node chờ (pending)</h3>
+    <ul>
+      <li>Hình: <code>{id, kind: "pending", status: "pending", reason, question, ir_element, evidence, expected_kind}</code>; cạnh vào/ra như node thật sẽ có.</li>
+      <li>Lý do (enum): <code>rule_not_expressible</code>, <code>rule_needs_values</code> (A2), <code>schema_invalid</code>, <code>evidence_missing</code>, <code>rule_no_effect</code>, <code>column_missing</code>, <code>business_check_failed</code>.</li>
+      <li>Cổng: <code>_teams_contract.open_rule_questions</code> (<code>api/_teams_contract.py:390</code>) mở rộng: node pending luôn là câu hỏi mở (không có <code>blocking: false</code>). Server <code>routes_teams_activate.py</code> và Portal <code>teachDraftModel.ts</code> cùng một định nghĩa (như REV3-7).</li>
+      <li>Chạy thử (<code>trial_runner.run_real_trial</code>, <code>trial_runner.py:287</code>): node pending bị bỏ qua có lý do; node phía sau chạy trên đầu vào của pending (đầu vào truyền qua) và gắn cờ <code>upstream_pending</code>.</li>
+      <li>Không có op bịa: node pending không mang <code>params</code>.</li>
+    </ul>
+
+    <h3>D-7. Kiểm chạy được</h3>
+    <p>Sau biên dịch, mỗi node server chạy khô theo thứ tự topo trên frame từ dòng mẫu (dùng lại <code>teach_rule_check.check_rule</code>, <code>teach_rule_check.py:135</code>: validator skill-spec, cột tham chiếu, chạy qua registry op thật, kết quả không rỗng + có thay đổi). Kết quả gắn lên node: <code>rows_before</code>, <code>rows_after</code>, tối đa 3 dòng bị ảnh hưởng. Node hỏng ⇒ pending với lý do. Không có dòng mẫu ⇒ <code>unverified_no_rows</code> (hiện cho người; không tính executable-strict).</p>
+
+    <h3>D-8. Kiểm nghiệp vụ (tất định)</h3>
+    <table>
+      <tr><th>Kiểm</th><th>Luật</th><th>Vi phạm ⇒</th></tr>
+      <tr><td>Khoá đối soát</td><td>mọi cột có bằng chứng "theo X + Y" phải nằm trong <code>keys</code></td><td>câu hỏi, node reconcile pending</td></tr>
+      <tr><td>Dung sai</td><td>số tiền trích dẫn (đọc bằng bộ đọc số tất định) = <code>tolerance</code></td><td>câu hỏi</td></tr>
+      <tr><td>Join vs concat</td><td>bằng chứng có "theo &lt;cột có trong cả hai bảng&gt;" ⇒ <code>join</code></td><td>câu hỏi</td></tr>
+      <tr><td>Normalizer</td><td>normalizer trích dẫn ∈ enum executor</td><td>câu hỏi có tên normalizer thiếu (ghi gap)</td></tr>
+    </table>
+
+    <h3>D-9. Mặc định quản trị</h3>
+    <ul>
+      <li><b>Duyệt:</b> phần tử <code>Approval</code> chỉ được trích từ câu có ý xin duyệt; lời gọi trích xuất duyệt có enum <code>intent ∈ {approve, notify, output, none}</code>; chỉ <code>approve</code> giữ. Ghi ra ngoài người dạy luôn có gate (như R-5 MCP).</li>
+      <li><b>Báo cáo:</b> chỉ khi có <code>Output</code>. Luồng đọc không nêu đầu ra: kết quả cuối vẫn là tóm tắt cuối lượt (run hook R-14 spec trước), không thêm node.</li>
+      <li><b>Notify:</b> giữ khi có bằng chứng; bằng chứng phải chứa cụm khớp tên kênh trong registry kênh (dữ liệu trong <code>services/notifications/</code>); đồng thuận k = 3 ở phần tử notify.</li>
+      <li><b>Kỳ:</b> tham số ngày từ bộ đọc kỳ <code>_period_grammar.read_period</code> (<code>:87</code>) trước, LLM chỉ khi bộ đọc không ra.</li>
+    </ul>
+
+    <h3>D-10. Vòng hỏi lại</h3>
+    <p>Câu hỏi = <code>Question{id, element_id, reason, text}</code> trong IR. Lượt trả lời ⇒ trích xuất lại <b>chỉ phần tử đó</b> với ngữ cảnh = câu hỏi + câu trả lời + đoạn chỉ dẫn gốc ⇒ JSON Patch lên IR ⇒ validate ⇒ biên dịch lại ⇒ chạy khô lại các node phía sau. IR trước/sau lưu trong <code>team_sessions.data</code> (bảng có sẵn, <code>api/teams_session_store.py:125</code>) cùng lịch sử patch; mỗi patch một sự kiện audit. Đi qua lượt chat <code>teams_chat</code> (guard có sẵn).</p>
+
+    <h3>D-11. Golden protocol v2</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 980 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Golden protocol v2">
+        <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+        <rect x="10" y="30" width="160" height="70" rx="10" class="box"/><text x="22" y="54" class="h">Ca v2</text><text x="22" y="72" class="s">mô tả + header</text><text x="22" y="86" class="s">+ 5–20 dòng mẫu</text>
+        <rect x="200" y="30" width="160" height="70" rx="10" class="box"/><text x="212" y="54" class="h">Lượt 1: propose</text><text x="212" y="72" class="s">qua ingress kind</text><text x="212" y="86" class="s">ghi draft-strict</text>
+        <rect x="390" y="30" width="180" height="70" rx="10" class="hitl"/><text x="402" y="54" class="h">Lượt 2: trả lời kịch bản</text><text x="402" y="72" class="s">khớp câu hỏi theo reason</text><text x="402" y="86" class="s">+ cột/giá trị</text>
+        <rect x="600" y="30" width="170" height="70" rx="10" class="box"/><text x="612" y="54" class="h">Đề xuất lại</text><text x="612" y="72" class="s">executable-strict:</text><text x="612" y="86" class="s">0 pending + chạy khô PASS</text>
+        <rect x="800" y="30" width="170" height="70" rx="10" class="new"/><text x="812" y="54" class="h">× 3 run</text><text x="812" y="72" class="s">mean ≥ 0.9</text><text x="812" y="86" class="s">min ≥ 0.87</text>
+        <path d="M170,65 L198,65" class="ln" marker-end="url(#a3)"/><path d="M360,65 L388,65" class="ln" marker-end="url(#a3)"/>
+        <path d="M570,65 L598,65" class="ln" marker-end="url(#a3)"/><path d="M770,65 L798,65" class="ln" marker-end="url(#a3)"/>
+        <text x="200" y="125" class="s">Protocol v1 (chỉ header, 1 lượt) chạy song song trên cùng image, cùng báo cáo.</text>
+      </svg>
+    </div>
+    <p><b>Định dạng ca mới</b> (thêm vào ca hiện có, không sửa <code>expect</code> cũ):</p>
+<pre>{
+  "samples": [{ "file": "...", "columns": [...], "rows": [[...], [...]] }],
+  "answers": [
+    { "match": { "reason": "rule_needs_values", "about": "huỷ" },
+      "text": "Cột Trạng thái hóa đơn có giá trị 'Đã hủy' là hoá đơn huỷ." }
+  ],
+  "expect": { "...": "giữ nguyên", "executable": { "pending_after_answers": 0 } }
+}</pre>
+    <ul>
+      <li><b>Thay đổi scorer</b> (<code>services/runtime/ai/eval/teach_compose_score.py</code>, <code>teach_compose_extract.py</code>) — định nghĩa chính xác (Pass 1 F4):
+        <ul>
+          <li><b>draft-strict</b> (một run, một bộ) = số ca mà <i>mọi</i> check cấu trúc hiện có đạt trên bản nháp <b>sau lượt 1</b>, chia cho số ca của bộ (23 / ≥ 22); node pending có <code>expected_kind</code> được xếp vào slot như node thật.</li>
+          <li><b>executable-strict</b> = số ca đạt ĐỒNG THỜI: (1) mọi check cấu trúc đạt trên bản nháp <b>sau lượt trả lời cuối</b>, pending <b>không</b> được tính như node thật; (2) 0 node pending; (3) mọi node server có kết quả chạy khô <code>pass</code>. <code>unverified_no_rows</code>, câu hỏi không khớp câu trả lời kịch bản, run lỗi/timeout, thiếu bản ghi ⇒ ca <b>trượt</b> (mẫu số không đổi, không loại ca).</li>
+          <li><b>lenient</b> giữ định nghĩa hiện có (trung bình tỉ lệ check đạt mỗi ca), báo riêng.</li>
+          <li><b>Mean-of-3</b> = trung bình cộng của 3 giá trị executable-strict của 3 run <b>độc lập</b> (phiên mới mỗi run, cùng image, cùng fixture, cùng trạng thái cờ, không tái dùng phiên/bản nháp). Cổng: mean ≥ 0.9 VÀ min ≥ 0.87, xét riêng golden và held-out.</li>
+          <li><b>Báo biến thiên</b>: mỗi bộ in min, max, độ lệch chuẩn của 3 run; ma trận ca × run (đạt/trượt) và số ca lật; <code>--compare</code> in ca lật so với run trước.</li>
+        </ul></li>
+      <li><b>Luật nhóm D</b> (B #3): op <code>concat</code> bên trong node upload chỉ được đọc là bước merge khi ca có một stage merge kỳ vọng trên đúng các file của thẻ đó VÀ đầu ra của concat trên dòng mẫu của fixture <b>giống hệt</b> đầu ra của <code>merge{mode: concat}</code> chạy độc lập qua executor trên cùng các phần (so frame sau sắp xếp ổn định theo mọi cột; tất định, offline, không LLM); còn lại ⇒ role của node upload = <code>upload</code>. Áp cho cả hai protocol (strict MEAS5 không đổi vì ho20 còn trượt nhóm C).</li>
+      <li><b>Runner</b> (<code>teach_compose_run.py</code>): cờ mới <code>--protocol v1|v2</code> và <code>--repeat 3</code>; v1 giữ <code>render_description</code> (<code>:54</code>) như cũ; v2 giữ phần header trong mô tả như v1 và <b>tải từng file mẫu (CSV dựng từ <code>samples[].rows</code>) qua đúng đường Portal dùng</b> — <code>POST /teach/{id}/intake/sample-columns</code> (<code>_intake_routes_read.py:97</code>, lưu header + vài dòng mẫu, đọc lại bằng <code>sample_source_binding.read_uploaded_samples</code>) — rồi gửi câu trả lời kịch bản qua <code>POST /teach/{id}/chat</code> (<code>routes_teams_chat.py:253</code>) và propose lại. Không dán dòng vào chat: đi tắt kênh dữ liệu sẽ là false-pass (rules §7.1).</li>
+      <li><b>Report</b> (<code>teach_compose_report.py</code>): bảng golden/held-out × {draft-strict, executable-strict, lenient} × run + mean + min + max + độ lệch chuẩn; <code>--compare</code> với run trước. <b>Ma trận đo T-13</b>: ô cổng = (bộ soạn v2, protocol v2) × 3 run; ô báo cáo = (v2, protocol v1) để so MEAS5 và (v1, protocol v2) để tách hiệu ứng protocol khỏi hiệu ứng kiến trúc — mỗi ô báo cáo ≥ 1 run, ghi rõ số run. Đổi bộ soạn giữa các ô bằng <code>PUT /admin/tenant-flags</code> (có audit), không sửa DB tay.</li>
+      <li>Câu trả lời kịch bản và dòng mẫu do agent độc lập viết (§7.3); không ai sửa <code>expect</code> để khớp hành vi.</li>
+    </ul>
+
+    <h3>D-12. Giữ gì, thay gì</h3>
+    <table>
+      <tr><th>Giữ (dùng lại nguyên)</th><th>Vai trò trong v2</th></tr>
+      <tr><td><code>work_chain.CanonicalOpChain</code> (<code>work_chain.py:113</code>), <code>CHAIN_OP_KINDS</code> (<code>:56</code>)</td><td>trình biên dịch xuất op chuẩn cùng hình</td></tr>
+      <tr><td><code>_skill_factory.op_to_skill</code> (<code>:49</code>)</td><td>đường duy nhất op → skill</td></tr>
+      <tr><td><code>_text_provenance.instruction_text</code> (<code>:142</code>), grounding chính sách người nhận (<code>_analysis_grounding.py</code>, <code>services/runtime/notify_recipient_policy.py</code>)</td><td>nguồn span bằng chứng; lọc người nhận</td></tr>
+      <tr><td>Cổng REV3-7 (<code>open_rule_questions</code>), cổng R-5 MCP, cổng trial</td><td>chặn kích hoạt khi pending</td></tr>
+      <tr><td>Map + param set, <code>services/runtime/recording_params.py</code>, <code>_period_grammar.read_period</code></td><td>nguồn map, tham số có kiểu</td></tr>
+      <tr><td><code>_rule_compilers.py</code> (filter/derive/aggregate…)</td><td>tái dùng phần sinh <code>conditions[]</code>/params làm backend cho Rule IR (đầu vào đổi từ evidence phẳng sang nút IR)</td></tr>
+      <tr><td><code>_analysis_consensus.consensus</code> (<code>:232</code>), <code>sample_concurrently</code> (<code>:106</code>)</td><td>đồng thuận đặt ở mức phần tử</td></tr>
+      <tr><td><code>teach_rule_check.check_rule</code></td><td>chạy khô từng node</td></tr>
+      <tr><td><code>llm_structured_fallback.extract_json_object</code> (<code>:33</code>), <code>recover_tool_input</code> (<code>:107</code>)</td><td>parser khoan dung chung tại gateway</td></tr>
+    </table>
+    <table>
+      <tr><th>Thay (v2 không gọi; v1 giữ cho phiên cũ)</th><th>Bằng</th></tr>
+      <tr><td>Phân tích tự do một lần (<code>analyze_requirement</code>, <code>job_analyzer.py:257</code>; <code>ANALYSIS_TOOL_SCHEMA</code>)</td><td>trích xuất theo phần tử (R-3)</td></tr>
+      <tr><td>Evidence phẳng <code>columns/operator/values</code> (<code>_rule_evidence.py</code>)</td><td>Rule IR (R-2)</td></tr>
+      <tr><td>Xoá node khi chưa biên dịch (<code>team_compose.py:164</code>, <code>_compose_sources.py:154</code>)</td><td>node pending (R-5)</td></tr>
+      <tr><td>Heuristic đặt chỗ / gấp: <code>fold_sample_sources</code>, <code>requested_gates</code>, báo cáo mặc định <code>_deliverables</code></td><td>nguồn mẫu khai báo trong IR (<code>Source.sample_file</code>), luật quản trị R-8, chỉ <code>Output</code> khai báo</td></tr>
+      <tr><td>Cổng grounding hậu kỳ trên văn xuôi (<code>_op_grounding.ground_operations</code>, <code>:357</code>)</td><td>bằng chứng là trường bắt buộc của lược đồ + kiểm span tất định khi lắp IR</td></tr>
+    </table>
+    <p class="note w">v1 <b>không bị xoá</b> trong spec này (phiên cũ cần nó). Gỡ v1 là việc sau khi v2 đạt cổng và chạy ổn một kỳ — ghi TD khi T-15.</p>
+
+    <h3>D-13. Phiên bản, triển khai, công tắc</h3>
+    <ul>
+      <li><code>team_sessions.data.compose_version ∈ {"v1","v2"}</code>, đặt <b>một lần</b> khi tạo phiên (thiếu = v1). Mọi propose/chat của phiên đi theo phiên bản của nó.</li>
+      <li>Cờ tenant mới <code>teach.compose_v2</code> trong registry <code>runtime/admin_flags.py</code> (<code>FEATURE_FLAGS</code>, <code>:250</code>); bật/tắt qua <code>PUT /admin/tenant-flags</code> (<code>routes_admin_flags.py:111</code>, có audit <code>admin.flag.set</code>) và màn <code>TenantFlagsPanel.tsx</code> có sẵn — đúng nguyên tắc "mọi giá trị cấu hình có admin UI". Mặc định OFF; đọc lỗi ⇒ OFF (fail-safe như <code>intake.from_example</code>).</li>
+      <li>Rollout: (1) tenant nội bộ demo; (2) tenant của B sau khi cổng golden đạt; (3) mặc định ON. Workflow đã kích hoạt không đụng (DAG đã lưu là skill-spec bình thường).</li>
+      <li><b>Ngữ nghĩa công tắc (Pass 1 F6).</b> Phiên mang phiên bản của nó; cờ chỉ quyết định phiên <i>mới</i>. Tắt cờ ⇒ phiên mới về v1 ngay; bản nháp v2 đang mở vẫn đọc/soạn bằng v2 (IR là state của nó; chuyển sang v1 giữa chừng là trộn hai hợp đồng = silent-wrong), và vẫn chỉ kích hoạt được khi qua đủ cổng. Lỗi đọc cờ ⇒ phiên mới v1; phiên đã đóng dấu không đọc lại cờ. Nhu cầu "đóng băng cả bản nháp v2 đang mở" là OQ-8.</li>
+      <li><b>Thứ tự triển khai.</b> Bước (0): deploy code v2 lên mọi pod với cờ OFF ở mọi tenant và đợi rollout xong — pod cũ không hiểu <code>compose_version</code> sẽ coi phiên v2 là v1. Chỉ sau đó mới bật cờ cho tenant ở bước (1). Rollback image ⇒ tắt cờ TRƯỚC; phiên v2 đang mở trên image cũ bị từ chối propose có mã <code>COMPOSE_VERSION_UNSUPPORTED</code> (mới) thay vì soạn sai.</li>
+      <li>Không cần migration: <code>compose_version</code> và IR nằm trong <code>team_sessions.data</code> (JSONB có sẵn); thiếu khoá = v1.</li>
+      <li>Tham số k đồng thuận, số lượt repair, số lượt hỏi tối đa là hằng số có tài liệu trong module sở hữu (không biến env mới) — OQ-5 hỏi có cần admin UI không.</li>
+    </ul>
+
+    <h3>D-14. Observability</h3>
+    <table>
+      <tr><th>Metric</th><th>Nhãn</th></tr>
+      <tr><td><code>agentos_teach_ir_extract_total</code></td><td><code>element</code>, <code>outcome=valid|repaired|question|error</code></td></tr>
+      <tr><td><code>agentos_teach_ir_extract_seconds</code></td><td><code>element</code></td></tr>
+      <tr><td><code>agentos_teach_ir_consensus_total</code></td><td><code>element</code>, <code>result=agreed|split</code></td></tr>
+      <tr><td><code>agentos_teach_ir_pending_total</code></td><td><code>reason</code></td></tr>
+      <tr><td><code>agentos_teach_ir_rule_compile_total</code></td><td><code>node_kind</code>, <code>result=compiled|refused</code></td></tr>
+      <tr><td><code>agentos_teach_ir_dryrun_total</code></td><td><code>result=pass|fail|no_rows</code></td></tr>
+    </table>
+    <p>Mỗi lời gọi LLM ghi <code>ai_invocations</code> qua <code>ai/audit.py::record_ai_invocation</code> (<code>:20</code>) với feature <code>teach_ir.&lt;element&gt;</code>, metadata <code>consensus_sample</code> như <code>job_analyzer._call_llm</code> đang làm (<code>job_analyzer.py:463</code>). Metric không mang chữ người dùng.</p>
+
+    <h3>D-15. Bảo mật</h3>
+    <ul>
+      <li>Span bằng chứng kiểm tất định: span phải nằm trong <code>instruction_text(...)</code>; span trỏ vào khối dữ liệu dán ⇒ <code>ir_evidence_in_data</code>, phần tử bị loại (chống chèn lệnh trong ô).</li>
+      <li>Giá trị ô mẫu gửi model chỉ ở dạng enum ứng viên của đúng cột được hỏi, sau redact (<code>job_analyzer.apply_redaction</code>, <code>:163</code>; lỗi ⇒ <code>RedactionStrictError</code>).</li>
+      <li>Người nhận thêm: chỉ email có trong span chỉ dẫn + qua chính sách người nhận; email trong ô mẫu không bao giờ thành người nhận.</li>
+      <li>Guard: lượt chat dạy là bề mặt <code>teams_chat</code> (<code>guard/__init__.py:59</code>); lời gọi trích xuất phần tử không phải bề mặt hội thoại mới (không văn bản model nào tới người dùng trực tiếp; câu hỏi do nền tảng soạn từ <code>reason</code>).</li>
+    </ul>
+
+    <h3>D-16. Kiểm độ mới công nghệ (Context7 + pip index, 2026-10-22)</h3>
+    <table>
+      <tr><th>Thư viện / năng lực</th><th>Đang dùng</th><th>Mới nhất</th><th>Kết luận</th></tr>
+      <tr><td>jsonschema (Python)</td><td><code>services/requirements.txt</code>: <code>jsonschema&gt;=4.25</code>; venv 4.26.0</td><td>4.26.0 (<code>pip index versions</code>)</td><td><span class="ok">OK</span> — dùng <code>Draft202012Validator</code>; đã dùng trong <code>runtime/policy_dsl.py</code></td></tr>
+      <tr><td>pydantic</td><td><code>pydantic&gt;=2.5</code>; venv 2.14.1</td><td>2.14.1</td><td><span class="ok">OK</span> — không bắt buộc; lược đồ JSON là SoT (contract-first), mô hình Py sinh từ <code>make contracts-gen</code></td></tr>
+      <tr><td>vLLM structured outputs</td><td>—</td><td>vLLM 0.32.0 (pip index)</td><td>Context7 (<code>/websites/vllm_ai_en_stable</code>): dùng <code>extra_body={"structured_outputs": {"json": schema}}</code>; các trường <code>guided_json</code>… <b>đã gỡ ở v0.12.0</b>. <span class="warn">unverified</span>: phiên bản vLLM thật trên H100 và việc endpoint có bật backend structured output.</td></tr>
+      <tr><td><code>LLM_EXTRA_BODY_&lt;TIER&gt;</code></td><td>tĩnh theo tier (env)</td><td>—</td><td>Không truyền được lược đồ theo từng lời gọi; <code>structured_outputs</code> không thuộc <code>_EXTRA_BODY_RESERVED</code> (<code>config_llm.py:161</code>). Cần tham số gateway mới (OQ-2). <code>response_format</code> vẫn bị bỏ cho openai_compat (<code>llm_service.py:230</code>, TD-0310, rules §4.3).</td></tr>
+      <tr><td>Ollama structured output</td><td>—</td><td>—</td><td>Theo blog Ollama + tài liệu bên thứ ba: tham số <code>format</code> nhận JSON schema; lối OpenAI-compat với <code>json_schema</code> từ v0.5.0. Mâu thuẫn với TD-0310 (501) ⇒ <span class="warn">unverified</span>, không phụ thuộc.</td></tr>
+      <tr><td>FPT AI Marketplace (overlay local hiện tại)</td><td>openai_compat</td><td>—</td><td><span class="warn">unverified</span> có hỗ trợ ràng buộc lược đồ không. Thiết kế không phụ thuộc: lược đồ trong prompt + validate + 1 repair là đường mặc định.</td></tr>
+    </table>
+
+    <h3>D-17. Nghiên cứu: hệ tương tự biên dịch ngôn ngữ tự nhiên thành quy trình</h3>
+    <table>
+      <tr><th>Hướng</th><th>Ý chính</th><th>Áp vào v2</th></tr>
+      <tr><td>Semantic parsing sang chương trình dataflow (SMCalFlow)</td><td>Mỗi lượt hội thoại là một chương trình mở rộng/sửa đồ thị dataflow; có toán tử tham chiếu và sửa phần đã có.</td><td>IR + IR patch theo lượt (D-10): trả lời sửa đúng một phần tử thay vì sinh lại cả phân tích.</td></tr>
+      <tr><td>LLM + planner cổ điển (LLM+P)</td><td>LLM dịch bài toán sang PDDL, planner tất định tìm lời giải.</td><td>LLM điền IR, trình biên dịch tất định dựng DAG (R-3, R-4).</td></tr>
+      <tr><td>Giải mã có ràng buộc (Outlines FSM, XGrammar, GCD, PICARD)</td><td>Lọc token theo grammar/JSON schema ⇒ đầu ra luôn hợp lệ cú pháp; grammar có thể phụ thuộc đầu vào.</td><td>Enum tiêm theo header (grammar phụ thuộc đầu vào); dùng ràng buộc của vLLM khi có (OQ-2), không thì validate + repair.</td></tr>
+      <tr><td>Text-to-SQL có kiểm bằng thực thi (execution-guided decoding, LEVER)</td><td>Chạy chương trình ứng viên để loại/xếp hạng; thực thi là tín hiệu kiểm.</td><td>Chạy khô DAG trên mẫu (R-6); đồng thuận có thể gộp các ứng viên có cùng kết quả chạy (OQ-4).</td></tr>
+      <tr><td>Lập trình bằng ví dụ (FlashFill)</td><td>Tổng hợp chương trình từ cặp vào/ra, hỏi lại khi mơ hồ.</td><td>Dòng mẫu + câu hỏi gắn phần tử (A2).</td></tr>
+      <tr><td>Self-consistency</td><td>Lấy mẫu nhiều đường, bỏ phiếu đa số.</td><td>Đồng thuận k = 3 ở mức phần tử (R-3).</td></tr>
+      <tr><td>Benchmark structured output (JSONSchemaBench)</td><td>Các framework ràng buộc khác nhau về độ phủ JSON Schema thực tế.</td><td>Giữ lược đồ nhỏ, phẳng vừa đủ; tránh tính năng JSON Schema hiếm (OQ-2).</td></tr>
+      <tr><td>Fine-tune điều phối workflow (WorkflowLLM)</td><td>Ngay cả model lớn kém ở điều phối workflow; cải thiện bằng dữ liệu fine-tune.</td><td>Không fine-tune (ngoài phạm vi); lý do thêm để không giao cấu trúc DAG cho LLM.</td></tr>
+    </table>
+    <p class="muted">Nguồn ở §References (đã mở/tìm 2026-10-22). Số liệu chi tiết trong từng bài <b>không</b> được trích vào spec này; chỉ dùng ý phương pháp.</p>
+
+    <h3>D-18. Autonomous Decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Nguồn</th></tr>
+      <tr><td>AD-V2-1</td><td>(chỗ trống — ghi khi implement)</td><td>handoff stage</td></tr>
+      <tr><td>AD-V2-2</td><td>(chỗ trống)</td><td></td></tr>
+      <tr><td>AD-V2-3</td><td>(chỗ trống)</td><td></td></tr>
+    </table>
+
+    <h3>D-20. Hợp đồng biên giữa các task Stage 2 (Pass 1 F3)</h3>
+    <p>Để T-8, T-10, T-11 chạy song song mà không phụ thuộc code của nhau (rules §2), hợp đồng cố định ở spec:</p>
+<pre>process_ir.compose.propose_v2(session: dict, *, tenant_id: str, locale: str) -> dict
+  # trả cùng shape team_proposal mà routes_teams_propose trả hôm nay; node pending theo D-6
+process_ir.clarify.answer_v2(session: dict, *, element_id: str | None, text: str, tenant_id: str) -> dict
+  # IR patch + biên dịch lại; trả team_proposal như trên
+team_sessions.data.compose_version: "v1" | "v2"   # thiếu = v1
+team_sessions.data.process_ir: {ir: ProcessIR, patches: [...]}   # chỉ phiên v2</pre>
+    <p>T-10 gọi hai hàm trên theo tên (test của T-10 patch chúng); T-11 dựa vào hình node D-6 (fixture vitest dựng theo D-6). T-12 là cổng tích hợp thật.</p>
+
+    <h3>D-19. Rủi ro</h3>
+    <table>
+      <tr><th>Rủi ro</th><th>Giảm thiểu</th></tr>
+      <tr><td>Nhiều lời gọi hơn ⇒ chậm, tốn token (≈ 6 loại phần tử × k=3 + 1–3 quy tắc)</td><td>Gọi song song theo phần tử; k=3 chỉ cho tập biến thiên; R-16 đo p50 ≤ 2× v1; hỏng ⇒ giảm k qua hằng số.</td></tr>
+      <tr><td>Model tự host lệch lược đồ khi không có giải mã ràng buộc</td><td>Lược đồ nhỏ + enum + 1 repair + câu hỏi; OQ-2 cho ràng buộc vLLM.</td></tr>
+      <tr><td>Rule IR nở dần</td><td>Tập nút đóng, có phiên bản; thêm nút = đổi lược đồ + ADR ngắn.</td></tr>
+      <tr><td>"Mua điểm" bằng node pending</td><td>Cổng trên executable-strict, draft-strict chỉ báo.</td></tr>
+      <tr><td>Hai đường v1/v2 cùng sống</td><td>Phiên bản đặt một lần mỗi phiên; TD gỡ v1; lane v1 giữ xanh tới khi gỡ.</td></tr>
+      <tr><td>Chi phí viết golden v2 (dòng + câu trả lời)</td><td>Agent độc lập, tổng hợp; viết song song với code (Stage 0).</td></tr>
+      <tr><td>Golden v2 vẫn dưới ngưỡng</td><td>Báo theo nhóm; luật 2 lần áp ngay từ vòng 1 của v2.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════ TASKS ═══════════════════════════════ -->
+  <h2 id="tasks">Tasks</h2>
+  <section class="card">
+    <p class="muted">Mỗi stage: các agent cùng stage không ghi chung file. Lệnh PG: <code>AGENTOPS_TEST_PG_URL=&lt;DSN PG 127.0.0.1:5434, credentials theo README §Tests&gt; .venv/bin/python -m pytest &lt;files&gt; -n 0 -ra</code> trên <b>template riêng</b> theo worktree (TD-1407). Lane kind: <code>bash scripts/e2e-local.sh --only teach_recorded,teach_recorded_generic</code> sau <code>./scripts/deploy-fast.sh api worker ui-v2 bff</code>.</p>
+    <table>
+      <tr><th>ID</th><th>Task (R)</th><th>FILES TO WRITE</th><th>Phụ thuộc</th><th>Exit gate (lệnh)</th><th>Status</th></tr>
+      <tr><td colspan="6"><b>Stage 0 — hợp đồng + fixture + executor (song song)</b></td></tr>
+      <tr><td>T-0</td><td>Lược đồ Process IR + Rule IR, sinh client (R-1, R-2)</td><td><code>contracts/schemas/process-ir.schema.json</code>, <code>contracts/schemas/rule-ir.schema.json</code>, <code>contracts/generated/**</code> (sinh), <code>services/tests/test_process_ir_schema.py</code></td><td>—</td><td><code>make contracts-gen &amp;&amp; make contracts-check</code>; pytest file mới (PG)</td><td>⬜</td></tr>
+      <tr><td>T-1a</td><td>Golden v2: thêm <code>samples[].rows</code> + <code>answers</code> vào 23 ca hiện có — agent độc lập A (R-10)</td><td><code>services/tests/fixtures/teach_compose_golden/cases_v2.json</code>, <code>README.md</code> (phần v2)</td><td>—</td><td><code>bash scripts/secret-scan.sh services/tests/fixtures/teach_compose_golden</code> sạch; <code>python -c</code> kiểm: 23 ca, mọi <code>id</code>/<code>expect</code> giống hệt <code>cases.json</code> (chỉ thêm <code>samples[].rows</code>, <code>answers</code>, <code>expect.executable</code>), mỗi file mẫu ≥ 5 dòng</td><td>⬜</td></tr>
+      <tr><td>T-1b</td><td>Held-out v2 + bộ cách nói quy tắc — agent độc lập B, khác T-1a, chỉ được đọc §Requirements + enum lý do D-6 + định dạng ca D-11; <b>không</b> đọc prompt, lược đồ IR, scorer, golden (R-11)</td><td><code>services/tests/fixtures/teach_compose_golden/heldout_v2.json</code>, <code>rule_phrasings_v2.json</code> (mỗi file có <code>_meta</code>: tác giả độc lập, ngày, nguồn kỳ vọng = spec)</td><td>—</td><td>secret-scan sạch; <code>python -c</code> kiểm: ≥ 22 ca có <code>samples[].rows</code> + <code>answers</code>; ≥ 40 cách nói, mỗi cái có header + dòng vào + dòng ra kỳ vọng</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Executor: biến <code>run_date</code>, rule <code>select</code> (R-2)</td><td><code>services/runtime/specs/expr_engine.py</code>, <code>services/runtime/operations/transform.py</code>, <code>services/tests/test_transform_run_date_select.py</code></td><td>—</td><td>pytest file mới + <code>test_transform*</code> (PG)</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Metric + gói nền <code>process_ir</code> (R-12)</td><td><code>services/runtime/ai/process_ir/__init__.py</code>, <code>services/runtime/ai/process_ir/metrics.py</code>, <code>services/runtime/ai/process_ir/enums.py</code> (enum lý do pending D-6, normalizer từ bảng executor, intent duyệt D-9 — dùng chung T-4/T-5/T-6), <code>services/tests/test_process_ir_metrics.py</code></td><td>—</td><td>pytest file mới</td><td>⬜</td></tr>
+      <tr><td colspan="6"><b>Stage 1 — trích xuất, validate, biên dịch, scorer (song song; đọc handoff stage 0)</b></td></tr>
+      <tr><td>T-4</td><td>Trích xuất theo phần tử + đồng thuận + repair qua gateway (R-3, R-13)</td><td><code>services/runtime/ai/process_ir/extract.py</code>, <code>process_ir/prompts.py</code>, <code>services/tests/test_process_ir_extract.py</code></td><td>T-0, T-3</td><td>pytest (LLM double tất định); grep: không <code>nodes</code>/<code>edges</code> trong lược đồ gửi model</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Lắp IR + validate (lược đồ, tham chiếu, span) + luật quản trị + kiểm nghiệp vụ (R-1, R-7, R-8)</td><td><code>process_ir/assemble.py</code>, <code>process_ir/validate.py</code>, <code>process_ir/governance.py</code>, <code>process_ir/business_checks.py</code>, <code>services/tests/test_process_ir_validate.py</code>, <code>test_process_ir_governance.py</code></td><td>T-0, T-3</td><td>pytest; test đỏ-khi-gỡ cho B, C, F, G, 3 lỗi không chấm được</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Biên dịch Rule IR + IR → DAG qua <code>op_to_skill</code>, node pending (R-2, R-4, R-5)</td><td><code>process_ir/compile_rules.py</code>, <code>process_ir/compile_dag.py</code>, <code>services/tests/test_process_ir_compile.py</code></td><td>T-0, T-2</td><td>pytest: tất định 2 lần bằng nhau; 8 ca A1 biên dịch + chạy; grep không import gateway LLM</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Runner/scorer/report v2 + luật D (R-10)</td><td><code>services/runtime/ai/eval/teach_compose_run.py</code>, <code>teach_compose_score.py</code>, <code>teach_compose_extract.py</code>, <code>teach_compose_report.py</code>, <code>services/tests/test_teach_compose_score_v2.py</code></td><td>T-1a, T-1b</td><td>pytest scorer (fixture draft giả); v1 chấm lại MEAS5 ra đúng 0.6957/0.6818</td><td>⬜</td></tr>
+      <tr><td colspan="6"><b>Stage 2 — nối vào sản phẩm (song song; đọc handoff stage 1)</b></td></tr>
+      <tr><td>T-8</td><td>Điều phối v2: propose → IR → biên dịch → chạy khô; cổng pending (R-5, R-6)</td><td><code>process_ir/compose.py</code>, <code>process_ir/dryrun.py</code>, <code>services/api/_teams_contract.py</code>, <code>services/runtime/ai/trial_runner.py</code> (bỏ qua node pending có lý do, <code>upstream_pending</code> — D-6), <code>services/tests/test_process_ir_compose.py</code></td><td>T-4, T-5, T-6</td><td>pytest + <code>test_teach_rec_fin_question_gate.py</code> xanh</td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>Vòng hỏi lại = IR patch (R-9)</td><td><code>process_ir/clarify.py</code>, <code>services/runtime/ai/chat_worker_tools.py</code>, <code>services/tests/test_process_ir_clarify.py</code></td><td>T-4, T-5, T-6</td><td>pytest: chỉ phần tử được hỏi đổi; <code>test_guard_surfaces.py</code> xanh</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Phiên bản phiên + cờ <code>teach.compose_v2</code> + chọn đường trong route (R-14)</td><td><code>services/runtime/admin_flags.py</code>, <code>services/api/routes_teams.py</code> (đóng dấu <code>compose_version</code> khi tạo phiên, <code>:341</code>), <code>services/api/_intent_chat.py</code> (lối tạo phiên thứ hai, <code>:83</code>), <code>services/api/routes_teams_propose.py</code> (rẽ nhánh v1/v2, <code>:144</code>), <code>services/runtime/ai/_reground_ops.py</code> (phiên v2 không vào <code>compose_team_from_analysis</code>, <code>:202</code>), <code>services/tests/test_teach_compose_version.py</code></td><td>Hợp đồng D-20 (spec, không phụ thuộc code T-8)</td><td>pytest file mới (gồm test: phiên v2 gọi mọi lối propose/chat/reground mà <code>compose_team_from_analysis</code> bị patch để raise ⇒ không raise) + test admin flags</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Portal: node pending, số dòng chạy khô, câu hỏi gắn phần tử (R-5, R-6, R-9). State chỉ qua <code>teachReducer.ts</code> (INV-1); <b>không</b> dựng editor op-chain (INV-2, ADR no-opchain) — node pending được trả lời bằng chat/thẻ câu hỏi có sẵn</td><td><code>services/ui-v2/src/components/teach/**</code> (teachReducer, teachDraftModel, TeachDraftPanel), <code>services/ui-v2/src/lib/teachApi.ts</code>, <code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>Hợp đồng D-6 + D-20 (spec)</td><td><code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code></td><td>⬜</td></tr>
+      <tr><td colspan="6"><b>Stage 3 — đo thật trên kind</b></td></tr>
+      <tr><td>T-12</td><td>Deploy + lane <code>teach_recorded</code>, <code>teach_recorded_generic</code> với v2 bật; lane v1 (cờ tắt) (R-14, R-15)</td><td>chỉ handoff</td><td>T-8…T-11</td><td>2 lane PASS ở cả cờ bật/tắt</td><td>⬜</td></tr>
+      <tr><td>T-13</td><td>Golden v2 + held-out v2 × 3 run, kèm v1 cùng image (R-10, R-11, R-16)</td><td>chỉ handoff + run dir scratch</td><td>T-12</td><td><code>python -m services.runtime.ai.eval.teach_compose_run --protocol v2 --repeat 3 ...</code> rồi <code>teach_compose_report --mean</code>: exit 0 (mean ≥ 0.9, min ≥ 0.87 executable-strict, cả hai bộ)</td><td>⬜</td></tr>
+      <tr><td colspan="6"><b>Stage 4 — khép</b></td></tr>
+      <tr><td>T-14</td><td>Senior review (model cao nhất) loop tới 0 P0–P3 actionable</td><td>theo finding</td><td>T-13</td><td>review log Pass N có 0 P0–P3 actionable; chạy lại <code>pytest services/tests/test_process_ir_*.py services/tests/test_teach_compose_*.py</code> (PG) + <code>npm run check:fe &amp;&amp; npm run test</code> xanh</td><td>⬜</td></tr>
+      <tr><td>T-15</td><td>Đồng bộ tài liệu: spec §Tasks/§D-18, tracker, TECHDEBT (TD-1424 Done hoặc giữ; TD gỡ v1), README fixture; scan; commit sau khi người dùng xác nhận</td><td><code>docs/specs/teach-compose-v2.html</code>, <code>docs/project/tracker.md</code>, <code>docs/techdebt/TECHDEBT.md</code></td><td>T-14</td><td><code>bash scripts/secret-scan.sh --staged</code> sạch</td><td>⬜</td></tr>
+    </table>
+    <div class="diagram">
+      <svg viewBox="0 0 980 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="DAG task">
+        <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+        <text x="20" y="18" class="m">Stage 0</text><text x="230" y="18" class="m">Stage 1</text><text x="470" y="18" class="m">Stage 2</text><text x="700" y="18" class="m">Stage 3</text><text x="870" y="18" class="m">Stage 4</text>
+        <rect x="20" y="28" width="150" height="28" rx="6" class="new"/><text x="30" y="47">T-0 lược đồ IR</text>
+        <rect x="20" y="66" width="150" height="28" rx="6" class="new"/><text x="30" y="85">T-1a/b golden v2</text>
+        <rect x="20" y="104" width="150" height="28" rx="6" class="new"/><text x="30" y="123">T-2 executor</text>
+        <rect x="20" y="142" width="150" height="28" rx="6" class="new"/><text x="30" y="161">T-3 metric</text>
+        <rect x="230" y="28" width="170" height="28" rx="6" class="new"/><text x="240" y="47">T-4 trích xuất</text>
+        <rect x="230" y="66" width="170" height="28" rx="6" class="new"/><text x="240" y="85">T-5 validate/quản trị</text>
+        <rect x="230" y="104" width="170" height="28" rx="6" class="new"/><text x="240" y="123">T-6 biên dịch</text>
+        <rect x="230" y="142" width="170" height="28" rx="6" class="new"/><text x="240" y="161">T-7 scorer v2</text>
+        <rect x="470" y="28" width="170" height="28" rx="6" class="chg"/><text x="480" y="47">T-8 compose + cổng</text>
+        <rect x="470" y="66" width="170" height="28" rx="6" class="chg"/><text x="480" y="85">T-9 hỏi lại</text>
+        <rect x="470" y="104" width="170" height="28" rx="6" class="chg"/><text x="480" y="123">T-10 cờ + phiên bản</text>
+        <rect x="470" y="142" width="170" height="28" rx="6" class="chg"/><text x="480" y="161">T-11 Portal</text>
+        <rect x="700" y="66" width="130" height="28" rx="6" class="hitl"/><text x="710" y="85">T-12 lane kind</text>
+        <rect x="700" y="104" width="130" height="28" rx="6" class="hitl"/><text x="710" y="123">T-13 golden ×3</text>
+        <rect x="860" y="66" width="110" height="28" rx="6" class="box"/><text x="870" y="85">T-14 review</text>
+        <rect x="860" y="104" width="110" height="28" rx="6" class="box"/><text x="870" y="123">T-15 docs</text>
+        <path d="M170,42 L228,42" class="ln" marker-end="url(#a4)"/>
+        <path d="M170,42 L228,80" class="ln" marker-end="url(#a4)"/>
+        <path d="M170,42 L228,118" class="ln" marker-end="url(#a4)"/>
+        <path d="M170,118 L228,118" class="ln" marker-end="url(#a4)"/>
+        <path d="M170,156 L228,42" class="ln d" marker-end="url(#a4)"/>
+        <path d="M170,80 L228,156" class="ln" marker-end="url(#a4)"/>
+        <path d="M400,80 L468,42" class="ln" marker-end="url(#a4)"/>
+        <path d="M400,80 L468,80" class="ln" marker-end="url(#a4)"/>
+        <path d="M640,42 L698,80" class="ln" marker-end="url(#a4)"/>
+        <path d="M640,156 L698,80" class="ln" marker-end="url(#a4)"/>
+        <path d="M400,156 L698,118" class="ln d" marker-end="url(#a4)"/>
+        <path d="M765,94 L765,102" class="ln" marker-end="url(#a4)"/>
+        <path d="M830,118 L858,80" class="ln" marker-end="url(#a4)"/>
+        <path d="M915,94 L915,102" class="ln" marker-end="url(#a4)"/>
+      </svg>
+      <div class="cap">Cạnh rút gọn; bảng trên là nguồn đầy đủ của phụ thuộc. Không file nào bị hai agent cùng stage ghi.</div>
+    </div>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════════════════ VERIFICATION ═══════════════════════════════ -->
+  <h2 id="verification">Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>R</th><th>Cách kiểm</th></tr>
+      <tr><td>R-1, R-2</td><td><code>make contracts-check</code>; <code>test_process_ir_schema.py</code>; <code>test_transform_run_date_select.py</code>; 8 ca A1 biên dịch + chạy ra dòng kỳ vọng</td></tr>
+      <tr><td>R-3</td><td><code>test_process_ir_extract.py</code> (double tất định: hợp lệ / repair / câu hỏi); metric trên golden v2 (tỉ lệ hợp lệ lần đầu ≥ 0.95)</td></tr>
+      <tr><td>R-4</td><td>Biên dịch 2 lần bằng nhau; grep import; <code>test_skill_types_registry.py</code> == 17</td></tr>
+      <tr><td>R-5, R-6</td><td><code>test_process_ir_compose.py</code>; <code>test_teach_rec_fin_question_gate.py</code>; vitest Portal; lane với một quy tắc cố ý chưa biên dịch ⇒ kích hoạt khoá</td></tr>
+      <tr><td>R-7, R-8</td><td><code>test_process_ir_validate.py</code>, <code>test_process_ir_governance.py</code> — đỏ khi gỡ luật</td></tr>
+      <tr><td>R-9</td><td><code>test_process_ir_clarify.py</code>; golden v2 lượt 2</td></tr>
+      <tr><td>R-10, R-11, R-16</td><td>T-13: 3 run × 2 bộ × {draft, executable, lenient} + min/max/độ lệch chuẩn + ma trận ca × run; ô báo cáo (v2, protocol v1) và (v1, protocol v2); bộ cách nói quy tắc; runner exit 0; <code>--compare</code> với MEAS5</td></tr>
+      <tr><td>R-12</td><td><code>curl</code> <code>/metrics</code> qua ingress sau lane; đếm <code>ai_invocations</code></td></tr>
+      <tr><td>R-13</td><td>Ca injection golden; test email trong ô mẫu; <code>test_guard_surfaces.py</code>; redaction lỗi ⇒ raise</td></tr>
+      <tr><td>R-14, R-15</td><td><code>test_teach_compose_version.py</code>; lane cờ bật/tắt; guardrail T-20 + grep tên</td></tr>
+    </table>
+    <p class="note">Chưa kiểm (spec, chưa code): mọi tiêu chí trên đều ⬜. Số trong §Context là số đã đo ở spec trước (MEAS1–5), không đo lại trong spec này.</p>
+  </section>
+
+  <!-- ═══════════════════════════════ OPEN QUESTIONS ═══════════════════════════════ -->
+  <h2 id="oq">Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất</th><th>Quyết định</th></tr>
+      <tr><td>OQ-1</td><td>Trích xuất v2 chạy ở tier nào (<code>standard</code> như phân tích hiện tại hay <code>light</code> cho phần tử nhỏ)?</td><td>Đề xuất: giữ <code>standard</code> cho <code>rules</code>, <code>steps</code>; <code>light</code> cho <code>notify</code>, <code>approvals</code>, <code>outputs</code> nếu golden v2 không tụt; chọn bằng bảng feature→tier có sẵn (<code>llm_feature_tier.py</code>), không code.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Cho phép giải mã ràng buộc (vLLM <code>structured_outputs.json</code>) theo từng lời gọi? Cần tham số gateway mới vì <code>LLM_EXTRA_BODY_&lt;TIER&gt;</code> tĩnh.</td><td>Đề xuất: có, sau khi xác nhận phiên bản vLLM trên H100 ≥ 0.12 và backend structured output bật; thêm tham số <code>schema_constraint</code> ở gateway (một chỗ), bật theo tier bằng config; endpoint không hỗ trợ ⇒ đường mặc định validate + repair. Không áp cho FPT AI Marketplace tới khi kiểm.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Câu trả lời kịch bản của golden v2: khớp câu hỏi theo <code>reason</code> + từ khoá hay theo <code>element</code>?</td><td>Đề xuất: theo <code>reason</code> + từ khoá trong câu hỏi (không biết id nội bộ ⇒ tác giả độc lập viết được); câu hỏi không khớp ⇒ runner trả "không biết" và ca giữ pending (bị trừ executable-strict).</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Đồng thuận quy tắc: bỏ phiếu theo AST chuẩn hoá hay theo kết quả chạy trên mẫu (kiểu LEVER gộp theo kết quả)?</td><td>Đề xuất: theo kết quả chạy khi có dòng mẫu, AST chuẩn hoá khi không có.</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>k đồng thuận, số repair, số lượt hỏi tối đa có cần admin UI không?</td><td>Đề xuất: không ở bản này — là hằng số kỹ thuật có tài liệu; chỉ cờ <code>teach.compose_v2</code> là cấu hình người vận hành (admin UI có sẵn). Nếu B muốn chỉnh theo tenant ⇒ thêm vào registry cờ/giá trị sau.</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Khi nào gỡ v1 (<code>analyze_requirement</code> cho dạy việc, <code>_rule_evidence</code>, heuristic gấp)?</td><td>Đề xuất: sau khi v2 mặc định ON một kỳ không sự cố và không còn phiên v1 mở &gt; 30 ngày; ghi TD ở T-15.</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Bản nháp v1 đang mở có được "nâng cấp" sang v2 không?</td><td>Đề xuất: không tự động; nút "soạn lại bằng bản mới" tạo phiên v2 từ lịch sử chat — để sau, ngoài phạm vi.</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Khi tắt <code>teach.compose_v2</code> khẩn cấp, có cần đóng băng cả bản nháp v2 đang mở (không propose/kích hoạt) không?</td><td>Đề xuất: không ở bản này — bản nháp v2 vẫn bị mọi cổng chặn nếu sai; nếu B muốn, thêm cờ thứ hai <code>teach.compose_v2_freeze</code> qua cùng registry + admin UI.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════════ REFERENCES ═══════════════════════════════ -->
+  <h2 id="refs">References</h2>
+  <section class="card">
+    <h4>Trong repo</h4>
+    <ul>
+      <li><code>docs/specs/teach-recorded-workflow-e2e.html</code> — R-2, R-9, D-8, D-19, D-21, OQ-11</li>
+      <li><code>docs/_handoff/teach-recorded-workflow-e2e-final-measure-5.md</code> (REV3-7, AD-FIN1), <code>-review.md</code>, <code>-stage-3-R*.md</code>, <code>-fix-*.md</code></li>
+      <li>Phân tích nhóm lỗi MEAS5 (scratchpad phiên 2026-10-22, nguồn của §C-2)</li>
+      <li><code>.kiro/steering/rules.md</code> §0, §1, §2, §3.3, §4.3, §7, §13</li>
+      <li><code>services/tests/fixtures/teach_compose_golden/README.md</code></li>
+      <li><code>docs/techdebt/TECHDEBT.md</code> — TD-1424, TD-1407, TD-0310</li>
+    </ul>
+    <h4>Nghiên cứu (truy cập 2026-10-22)</h4>
+    <ul>
+      <li>Andreas et al., "Task-Oriented Dialogue as Dataflow Synthesis", TACL 2020 — <a href="https://aclanthology.org/2020.tacl-1.36">aclanthology.org/2020.tacl-1.36</a></li>
+      <li>Liu et al., "LLM+P", arXiv:2304.11477 — <a href="https://arxiv.org/abs/2304.11477">arxiv.org/abs/2304.11477</a></li>
+      <li>Willard &amp; Louf, "Efficient Guided Generation for LLMs" (Outlines), arXiv:2307.09702 — <a href="https://arxiv.org/abs/2307.09702">arxiv.org/abs/2307.09702</a></li>
+      <li>Dong et al., "XGrammar", arXiv:2411.15100 — <a href="https://arxiv.org/abs/2411.15100">arxiv.org/abs/2411.15100</a></li>
+      <li>Geng et al., "Grammar-Constrained Decoding for Structured NLP Tasks without Finetuning", EMNLP 2023 — <a href="https://arxiv.org/abs/2305.13971">arxiv.org/abs/2305.13971</a></li>
+      <li>Scholak et al., "PICARD", EMNLP 2021 — <a href="https://arxiv.org/abs/2109.05093">arxiv.org/abs/2109.05093</a></li>
+      <li>Wang et al., "Robust Text-to-SQL Generation with Execution-Guided Decoding" — <a href="https://arxiv.org/abs/1807.03100">arxiv.org/abs/1807.03100</a></li>
+      <li>Ni et al., "LEVER: Learning to Verify Language-to-Code Generation with Execution", ICML 2023 — <a href="https://arxiv.org/abs/2302.08468">arxiv.org/abs/2302.08468</a></li>
+      <li>Gulwani, "Automating String Processing in Spreadsheets using Input-Output Examples", POPL 2011 — <a href="https://www.microsoft.com/en-us/research/publication/automating-string-processing-spreadsheets-using-input-output-examples/">microsoft.com/en-us/research/…</a></li>
+      <li>Wang et al., "Self-Consistency Improves Chain of Thought Reasoning", ICLR 2023 — <a href="https://arxiv.org/abs/2203.11171">arxiv.org/abs/2203.11171</a></li>
+      <li>Geng et al., "JSONSchemaBench", arXiv:2501.10868 — <a href="https://arxiv.org/abs/2501.10868">arxiv.org/abs/2501.10868</a></li>
+      <li>Fan et al., "WorkflowLLM", ICLR 2025 — <a href="https://arxiv.org/abs/2411.05451">arxiv.org/abs/2411.05451</a></li>
+      <li>vLLM Structured Outputs (Context7 <code>/websites/vllm_ai_en_stable</code>) — <a href="https://docs.vllm.ai/en/stable/features/structured_outputs/">docs.vllm.ai/en/stable/features/structured_outputs/</a></li>
+      <li>Ollama, "Structured outputs" — <a href="https://registry.ollama.ai/blog/structured-outputs">ollama blog</a> (hành vi lối OpenAI-compat: <span class="warn">unverified</span>)</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════════ REVIEWER LOG ═══════════════════════════════ -->
+  <h2 id="review">Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-22 (tự kiểm của tác giả, trước khi B duyệt)</h3>
+    <table>
+      <tr><th>Gate</th><th>Kết quả</th></tr>
+      <tr><td>§0.1 Component</td><td>Mọi R có cột Comp; bản đồ §C-4.</td></tr>
+      <tr><td>§0.2 Reliability từ harness</td><td>Có: lược đồ đóng + enum từ dữ liệu + biên dịch tất định + chạy khô + node pending + hỏi lại. Không có R nào là "thêm prompt/ví dụ".</td></tr>
+      <tr><td>§0.3 Generic tier</td><td>Rule IR là từ vựng chung; enum từ header/bảng executor; không tên use case trong file production (R-15).</td></tr>
+      <tr><td>§0.4 Fail-loud / degrade-to-resolvable</td><td>Node pending thay xoá node; <code>unverified_no_rows</code> không giả PASS; redaction fail-closed.</td></tr>
+      <tr><td>§0.5 Outcome</td><td>Cổng mean-of-3 executable-strict; R-16.</td></tr>
+      <tr><td>§3.3 ONE op→skill</td><td>R-4; trình biên dịch gọi <code>op_to_skill</code>; không mở đường <code>spec_generator</code>.</td></tr>
+      <tr><td>§3.4 INV-1</td><td>R-9: <code>teachReducer.ts</code> writer duy nhất.</td></tr>
+      <tr><td>§4.3</td><td>Không gửi <code>response_format</code>; giải mã ràng buộc là OQ-2 qua gateway.</td></tr>
+      <tr><td>§7</td><td>Held-out độc lập, strict/lenient riêng, so run trước, không API trả phí.</td></tr>
+      <tr><td>§13.1 Không bịa</td><td>Mọi trích dẫn file:dòng đã grep/đọc trên <code>d7620b4</code>; thứ chưa có ghi "mới" (<code>run_date</code>, rule <code>select</code>, gói <code>process_ir/</code>, cờ <code>teach.compose_v2</code>, cờ runner <code>--protocol</code>/<code>--repeat</code>/<code>--mean</code>).</td></tr>
+      <tr><td>§13.3.6 Luật 2 lần</td><td>Đổi cách tiếp cận (tầng hợp đồng + trạng thái node), không vá lần 7 vào vùng đã vá 6 lần.</td></tr>
+      <tr><td>Còn mở</td><td>OQ-1…OQ-7; mục <span class="warn">unverified</span> ở §D-16 (vLLM trên H100, Ollama compat, FPT AI Marketplace).</td></tr>
+    </table>
+
+    <h3>Pass 1 — 2026-10-22 (independent reviewer)</h3>
+    <p>Reviewer độc lập (không viết spec), đọc rules §0–§4, §7, §13, template, phân tích MEAS5 và spec tiền nhiệm. <b>Trích dẫn đã kiểm trên code <code>d7620b4</code>: 47 file:dòng/symbol</b> (vd <code>team_compose.py:164/:289/:72</code>, <code>_compose_sources.py:154/:273</code>, <code>_analysis_grounding.py:193</code>, <code>_sample_sources.py:80-82</code>, <code>_rule_compilers.py:61/:122</code>, <code>job_analyzer.py:72/:163/:257/:463</code>, <code>transform.py:149/:187/:211/:228/:252</code>, <code>_conditions_vectorised.py:156</code>, <code>expr_engine.py:196/:337/:498/:548</code>, <code>_rule_params.py:67</code>, <code>_teams_contract.py:390</code>, <code>trial_runner.py:287</code>, <code>teach_rule_check.py:135</code>, <code>_period_grammar.py:87</code>, <code>work_chain.py:56/:113</code>, <code>_skill_factory.py:49</code>, <code>_text_provenance.py:142</code>, <code>_analysis_consensus.py:106/:232</code>, <code>llm_structured_fallback.py:33/:107</code>, <code>_op_grounding.py:357</code>, <code>admin_flags.py:250</code>, <code>routes_admin_flags.py:111</code> + audit <code>admin.flag.set</code>, <code>audit.py:20</code>, <code>guard/__init__.py:59</code>, <code>config_llm.py:161</code>, <code>llm_service.py:230</code>, <code>teach_compose_run.py:54</code>) — <b>tất cả đúng</b>; chỉ 2 đường dẫn thiếu thư mục (F16). Không phát hiện symbol bịa; thứ mới đều được ghi "mới". Trích nguồn nghiên cứu: mở 4 URL (arXiv 2501.10868 JSONSchemaBench/Geng, 2304.11477 LLM+P/Liu, 2411.05451 WorkflowLLM/Fan, ACL 2020.tacl-1.36 Andreas) — khớp tác giả/tiêu đề; venue "ICLR 2025" của WorkflowLLM không thấy trên trang arXiv (<span class="warn">unverified</span>, không ảnh hưởng thiết kế).</p>
+    <p>§3 conformance: không per-case (enum từ dữ liệu, R-15); một đường <code>op_to_skill</code> (R-4); INV-1 giữ; INV-2 bổ sung (F14). §13 phạm vi: không thấy cờ/endpoint/trang ngoài brief; mã từ chối <code>COMPOSE_VERSION_UNSUPPORTED</code> (F6) là tối thiểu cho rollback an toàn. Brief của B: đủ mọi mục (pending + cổng, protocol v2, luật D, Rule IR, IR typed, trích theo phần tử + đồng thuận, IR→DAG một đường, chạy khô + kiểm nghiệp vụ, mặc định quản trị, held-out độc lập, phiên bản + công tắc admin UI, DAG task, rủi ro, OQ có đề xuất, nghiên cứu có nguồn). Cấu trúc: 9 section đúng thứ tự, sơ đồ SVG (không mermaid), tiếng Việt.</p>
+    <table>
+      <tr><th>ID</th><th>Sev</th><th>Finding</th><th>Fix (đã vá vào spec)</th></tr>
+      <tr><td>F1</td><td>P1</td><td>T-10 ghi <code>services/api/routes_teach.py</code> để "chọn đường trong route", nhưng file đó chỉ có <code>/activate</code> (<code>routes_teach.py:94</code>). Phiên tạo ở <code>routes_teams.py:341</code> + <code>_intent_chat.py:83</code>; propose ở <code>routes_teams_propose.py:144</code>; chat propose ở <code>chat_worker_tools.py:339</code>; reground gọi <code>compose_team_from_analysis</code> ở <code>_reground_ops.py:202</code> ⇒ phiên v2 có thể lọt vào bộ soạn v1.</td><td>Sửa file list T-10 theo đúng các lối; thêm test "phiên v2 không bao giờ chạm <code>compose_team_from_analysis</code>".</td></tr>
+      <tr><td>F2</td><td>P1</td><td>D-6 đổi hành vi chạy thử (<code>trial_runner.py:287</code>) nhưng không task nào ghi <code>trial_runner.py</code> ⇒ deliverable mồ côi.</td><td>Thêm <code>services/runtime/ai/trial_runner.py</code> vào T-8.</td></tr>
+      <tr><td>F3</td><td>P1</td><td>T-10 và T-11 phụ thuộc T-8 <i>trong cùng Stage 2</i> ("có thể stub") — trái §2 (phụ thuộc ⇒ stage sau).</td><td>Thêm D-20: chữ ký <code>propose_v2</code>/<code>answer_v2</code> + khoá session cố định ở spec; T-10/T-11 phụ thuộc hợp đồng spec, T-12 là cổng tích hợp.</td></tr>
+      <tr><td>F4</td><td>P1</td><td>executable-strict mơ hồ: "không tính" <code>unverified_no_rows</code> (loại khỏi mẫu số hay trượt?), không nói lượt nào, run lỗi tính thế nào; mean-of-3 không định nghĩa độc lập run; không có báo biến thiên ngoài min.</td><td>D-11: định nghĩa từng số; mọi trường hợp không chứng minh được ⇒ ca trượt, mẫu số cố định; 3 run độc lập; báo min/max/độ lệch chuẩn + ma trận ca × run + số ca lật.</td></tr>
+      <tr><td>F5</td><td>P1</td><td>Bằng chứng <code>{turn,start,end}</code> do LLM điền: model không đếm offset ký tự tin được, và redaction trước LLM làm lệch offset ⇒ <code>ir_evidence_missing</code> giả hoặc span sai (silent-wrong ở biên).</td><td>Model xuất <code>{turn, quote}</code>; bộ lắp IR tính <code>start/end</code> bằng so khớp chuỗi con trong <code>instruction_text</code> đã redact; R-1 + D-2 + test.</td></tr>
+      <tr><td>F6</td><td>P1</td><td>Công tắc chưa định nghĩa cho bản nháp v2 đang mở khi tắt cờ, và cho rolling deploy/rollback (pod cũ coi phiên v2 là v1).</td><td>D-13: phiên giữ phiên bản; bước (0) deploy với cờ OFF; rollback tắt cờ trước + mã từ chối <code>COMPOSE_VERSION_UNSUPPORTED</code>; không cần migration; OQ-8 cho đóng băng.</td></tr>
+      <tr><td>F7</td><td>P1</td><td>Runner v2 "dán dòng mẫu" vào mô tả, trong khi sản phẩm nhận mẫu qua <code>POST /teach/{id}/intake/sample-columns</code> (<code>_intake_routes_read.py:97</code>) và grounding đọc <code>read_uploaded_samples</code> ⇒ đo qua kênh khác sản phẩm (false-pass, §7.1).</td><td>D-11: v2 tải CSV mẫu qua đúng endpoint Portal, trả lời qua <code>POST /teach/{id}/chat</code>.</td></tr>
+      <tr><td>F8</td><td>P2</td><td>T-1 một agent viết cả câu trả lời golden lẫn held-out; tác giả held-out cần enum lý do để viết câu trả lời nhưng R-11 cấm đọc lược đồ — mâu thuẫn chưa giải.</td><td>Tách T-1a/T-1b (hai agent độc lập, file riêng); T-1b chỉ đọc §Requirements + enum D-6 + định dạng D-11.</td></tr>
+      <tr><td>F9</td><td>P2</td><td><code>process_ir/enums.py</code> thuộc T-4 nhưng T-5 (normalizer, intent) và T-6 (lý do pending) cùng stage cần nó.</td><td>Chuyển <code>enums.py</code> sang T-3 (Stage 0).</td></tr>
+      <tr><td>F10</td><td>P2</td><td>Trích lược đồ Rule IR: nhiều object thiếu <code>additionalProperties:false</code> dù nói "mọi nơi"; <code>is_empty</code>/<code>not_empty</code> bắt buộc <code>right</code>; <code>in</code> không có literal mảng.</td><td>Vá trích + nhánh một ngôi + lit mảng; test lược đồ duyệt cây đòi <code>additionalProperties:false</code>.</td></tr>
+      <tr><td>F11</td><td>P2</td><td>Luật nhóm D: "merge độc lập" không xác định (so với cái gì, chạy ở đâu) ⇒ không tái lập.</td><td>D-11: chỉ khi ca có stage merge kỳ vọng trên đúng các file đó + so frame với <code>merge{mode:concat}</code> qua executor, offline.</td></tr>
+      <tr><td>F12</td><td>P2</td><td>Bộ <code>rule_phrasings_v2.json</code> (≥ 40) không có thước đo/ngưỡng nào ⇒ deliverable không kiểm được.</td><td>R-16 + Verification: tỉ lệ trích→biên dịch→chạy đúng dòng ra ≥ 0.9; T-1b yêu cầu dòng vào/ra kỳ vọng.</td></tr>
+      <tr><td>F13</td><td>P2</td><td>"Số protocol v1 song song" không nói chạy với bộ soạn nào; đổi bộ soạn giữa các ô đo không nêu cách.</td><td>D-11 Report: ma trận ô cổng (v2,v2)×3 + ô báo cáo (v2,v1) và (v1,v2); đổi qua <code>PUT /admin/tenant-flags</code>.</td></tr>
+      <tr><td>F14</td><td>P2</td><td>Phần UI không nêu INV-2 (không editor op-chain, ADR no-opchain).</td><td>T-11 + R-9 acceptance: trả lời node pending qua chat, không component sửa op mới.</td></tr>
+      <tr><td>F15</td><td>P2</td><td>Exit gate T-1 và T-14 không phải lệnh; T-1 không kiểm <code>expect</code> golden giữ nguyên.</td><td>Gate bằng <code>python -c</code> (23 ca, <code>id</code>/<code>expect</code> giống <code>cases.json</code>) và lệnh pytest/vitest cụ thể cho T-14.</td></tr>
+      <tr><td>F16</td><td>P3</td><td><code>notify_recipient_policy.py</code>, <code>recording_params.py</code> ghi không đường dẫn (nằm ở <code>services/runtime/</code>, không phải <code>ai/</code>).</td><td>Ghi đường dẫn đầy đủ.</td></tr>
+      <tr><td>F17</td><td>P3</td><td>Nhãn SVG DAG còn "T-1".</td><td>Đổi thành T-1a/b.</td></tr>
+    </table>
+    <p>Tổng: 0 P0 · 7 P1 · 8 P2 · 2 P3 — tất cả đã vá. Không còn finding actionable ở mức spec. Kiểm: <code>python html.parser</code> sạch; <code>bash scripts/secret-scan.sh docs/specs/teach-compose-v2.html</code> sạch.</p>
+  </section>
+
+</div>
+</body>
+</html>
