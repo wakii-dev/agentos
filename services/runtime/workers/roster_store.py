@@ -122,17 +122,22 @@ def _check_enum(value: str | None, allowed: Sequence[str], field: str) -> str | 
 
 
 def _check_display_name(name: str) -> str:
-    """Contract: ``minLength: 1``. The persona naming rule ("An " + words) is the
-    REGISTRY's rule for system workers (``workers.registry._validate_display_name``)
-    and is deliberately NOT enforced here: a user naming their own digital employee
-    is not a system persona, and the v2 route's hard "must start with 'An '" was a
-    carried system-worker constraint leaking into a self-service surface."""
+    """Contract ``minLength: 1`` + THE persona naming rule (``workers.persona_name``).
+
+    The roster used to accept any non-empty name while the registry READER refused
+    anything but "An " + 1..3 capitalised words, so a self-service worker such as
+    "[DIEP TEST] An Sắp ca nhân viên…" was stored and then SKIPPED at every boot
+    (v3 CI 2026-10-22). Writer and reader now share one rule; a name a person typed is
+    refused loud (``WORKER_INVALID`` 422 at the route), never silently rewritten."""
+    from .persona_name import PersonaNameError, validate_persona_name
+
     cleaned = (name or "").strip()
     if not cleaned:
         raise RosterValidationError("display_name must not be empty")
-    if len(cleaned) > 128:  # VARCHAR(128) in the DDL — reject before Postgres does
-        raise RosterValidationError("display_name must be at most 128 characters")
-    return cleaned
+    try:
+        return validate_persona_name(cleaned)
+    except PersonaNameError as exc:
+        raise RosterValidationError(str(exc)) from exc
 
 
 # ── Visibility predicate ─────────────────────────────────────────────────────

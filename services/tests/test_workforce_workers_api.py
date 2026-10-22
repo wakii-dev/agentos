@@ -165,7 +165,7 @@ def test_list_returns_a_worker_page_envelope(client):
 
 def test_cursor_paging_walks_every_row_exactly_once(client):
     c, headers = client
-    names = [f"An Số {i}" for i in range(5)]
+    names = [f"An Số {chr(ord('A') + i)}" for i in range(5)]  # persona rule: no digit-led word
     for n in names:
         assert _create(c, headers, display_name=n).status_code == 201
     seen: list[str] = []
