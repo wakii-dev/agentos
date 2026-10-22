@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from ._op_grounding import OPERATORS, RULE_TYPES
+
 
 OUTPUT_INTENT_PROPERTIES: dict[str, dict[str, Any]] = {
     # Keep format open-ended: unsupported requests must reach Propose unchanged.
@@ -310,22 +312,19 @@ OPEN_QUESTION_PROPERTY: dict[str, Any] = {
 #: The structured evidence of a RULE op (transform / detect): what the rule reads and
 #: compares with, in the person's or the data's own words. The op grounding gate
 #: (``_op_grounding``) builds the rule only when every column and value here is found;
-#: otherwise the person is asked (R-9). Vocabularies shared with the gate.
+#: otherwise the person is asked (R-9). Vocabularies (and the per-type requirement taxonomy
+#: ``RULE_REQUIREMENTS``) are owned by the gate — one list, imported here.
 RULE_EVIDENCE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["type"],
     "properties": {
-        "type": {"type": "string", "enum": [
-            "filter", "flag", "dedupe", "drop_empty", "rename", "derive", "normalize",
-            "aggregate", "sort"]},
+        "type": {"type": "string", "enum": list(RULE_TYPES)},
         "columns": {
             "type": "array", "items": {"type": "string"},
             "description": "The columns the rule reads, exactly as written in the data or by "
                            "the user. Empty only for a whole-row dedupe / drop_empty.",
         },
-        "operator": {"type": "string", "enum": [
-            "eq", "ne", "gt", "gte", "lt", "lte", "contains", "not_contains", "in", "not_in",
-            "between", "is_empty", "not_empty"]},
+        "operator": {"type": "string", "enum": list(OPERATORS)},
         "values": {
             "type": "array", "items": {"type": "string"},
             "description": "The values / thresholds compared with, exactly as the user wrote "

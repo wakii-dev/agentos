@@ -15,12 +15,15 @@ Applied to MODEL output before composition (``_analysis_grounding.ground_analysi
    it into segments, each must be found). No quote / not found ⇒ the op is DROPPED and
    counted (``analysis.grounding.ops``) — never composed.
 2. **Rule parameters** (kinds in :data:`RULE_OP_KINDS`). The rule's evidence — the
-   structured ``rule`` object, else the structured items of ``params_sketch`` — must name:
-   the columns it reads (each written in the person's text, or in the known sample
-   headers, or a check ``column_role``), and for a comparing operator the values it
-   compares with, each a literal of the quote (numbers compared as numbers), a value of
-   that column in the sample rows, a known column, or :data:`RUN_DATE`. A missing /
-   unknown column, a missing operator or value, a value nobody wrote, or an
+   structured ``rule`` object, else the structured items of ``params_sketch`` — must meet
+   the requirement of its rule type (:data:`RULE_REQUIREMENTS`, the operator taxonomy):
+   every column it names is written in the person's text, or in the known sample headers,
+   or is a check ``column_role``; a COMPARING rule (filter / flag) also needs an operator
+   and an operand — values that are literals of the quote (numbers compared as numbers),
+   values of that column in the sample rows, a known column or :data:`RUN_DATE`, or a
+   second grounded column; a non-comparing rule (aggregate, normalize, dedupe, derive,
+   rename, sort…) needs only its columns (a derive: its input columns or its expression).
+   A missing / unknown column, a missing operator or operand, a value nobody wrote, or an
    ``open_question`` ⇒ the op is HELD: kept with ``grounded: false`` + ``open_question``
    (+ ``grounding_issues``), and listed in ``analysis.rule_questions`` — the composer asks,
    it does not build it (``_compose_sources.hold_open_questions``).
@@ -37,16 +40,41 @@ from typing import Any, Iterable, Mapping
 
 #: Analysis op kinds that are RULES on one table (the ones the composer may hold).
 RULE_OP_KINDS: frozenset[str] = frozenset({"transform", "detect", "aggregate"})
-#: Rule types of the ``rule`` evidence object (schema vocabulary).
-RULE_TYPES: tuple[str, ...] = ("filter", "flag", "dedupe", "drop_empty", "rename", "derive",
-                               "normalize", "aggregate", "sort")
-#: Rule types that may name no column (a whole-row rule).
-_COLUMN_OPTIONAL = frozenset({"dedupe", "drop_empty"})
-#: Rule types that compare (need an operator).
-_COMPARING = frozenset({"filter", "flag"})
+#: Comparison operators of the ``rule`` evidence object (schema vocabulary — the tool
+#: schema ``_job_analyzer_schema_parts.RULE_EVIDENCE_SCHEMA`` imports this list).
 OPERATORS: tuple[str, ...] = ("eq", "ne", "gt", "gte", "lt", "lte", "contains", "not_contains",
                               "in", "not_in", "between", "is_empty", "not_empty")
+#: Operators with no operand (the column alone is tested).
 _UNARY = frozenset({"is_empty", "not_empty"})
+
+#: OPERATOR TAXONOMY — what a rule of each type must name to be built (golden round 3).
+#: The requirement classes:
+#:
+#: * ``compare``          — keeps / flags rows by comparing a column: ≥ 1 grounded column, an
+#:   operator from :data:`OPERATORS`, and (unless unary) a grounded OPERAND — every value a
+#:   literal of the quote / a sample value of that column / a known column / ``RUN_DATE``,
+#:   or, with no value, a second grounded column (column-vs-column comparison).
+#: * ``columns``          — acts on named columns: ≥ 1 column, every one grounded.
+#: * ``columns_if_named`` — may act on the whole table: the columns it names are grounded;
+#:   naming none is fine (a whole-row dedupe, a total, a whole-table clean-up).
+#: * ``derive``           — a new column from an expression: the input columns it names are
+#:   grounded; naming none, it needs the expression (``values``) — a constant / literal
+#:   expression is grounded by the op's quote, which the evidence check already verified.
+#:
+#: Values of non-``compare`` rules are not operands (an aggregate's function, a rename's new
+#: name, a derive's expression) and are never checked as literals.
+RULE_REQUIREMENTS: dict[str, str] = {
+    "filter": "compare", "flag": "compare",
+    "dedupe": "columns_if_named", "drop_empty": "columns_if_named",
+    "rename": "columns", "derive": "derive",
+    "normalize": "columns_if_named", "aggregate": "columns_if_named",
+    "sort": "columns",
+}
+#: Rule types of the ``rule`` evidence object (schema vocabulary — imported by the schema).
+RULE_TYPES: tuple[str, ...] = tuple(RULE_REQUIREMENTS)
+#: An op KIND that names its rule type by itself (an ``aggregate`` op with no structured
+#: items is still an aggregate; a ``transform`` / ``detect`` with none says nothing).
+_KIND_RULE_TYPE = {"aggregate": "aggregate"}
 #: The value meaning "the day the run happens" (a system literal, e.g. overdue = before it).
 RUN_DATE = "RUN_DATE"
 #: A quote is a phrase: at least this many words.
@@ -124,29 +152,49 @@ def _strings(v: Any) -> list[str]:
 _COLUMN_KEYS = ("column", "columns", "column_role", "group_by", "old_name", "field", "by")
 
 
-def _from_mapping(item: Mapping[str, Any]) -> dict[str, Any]:
+def _from_mapping(item: Mapping[str, Any], default_type: str = "") -> dict[str, Any]:
+    """Normalise one evidence item. An operator counts only when it is in :data:`OPERATORS`;
+    a rule-type word in the operator field (``{"op": "aggregate"}``) names the type."""
     cols: list[str] = []
     for key in _COLUMN_KEYS:
         cols += _strings(item.get(key))
-    return {"type": str(item.get("type") or "").strip().lower(),
+    rtype = str(item.get("type") or "").strip().lower()
+    word = str(item.get("operator") or item.get("op") or "").strip().lower()
+    if rtype not in RULE_REQUIREMENTS and word in RULE_REQUIREMENTS:
+        rtype = word
+    return {"type": rtype or default_type,
             "columns": cols,
-            "operator": str(item.get("operator") or item.get("op") or "").strip().lower(),
+            "operator": word if word in OPERATORS else "",
             "values": _strings(item.get("values")) + _strings(item.get("value"))}
+
+
+def requirement(ev: Mapping[str, Any]) -> str:
+    """The requirement class of one evidence item (:data:`RULE_REQUIREMENTS`). A type outside
+    the taxonomy compares when it carries an operator, else it must name its columns."""
+    if ev["type"] in RULE_REQUIREMENTS:
+        return RULE_REQUIREMENTS[ev["type"]]
+    return "compare" if ev["operator"] else "columns"
 
 
 def rule_evidence(op: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The rule's structured evidence: the ``rule`` object, else the structured items of
-    ``params_sketch`` (``rules[]`` / ``checks[]`` / the sketch itself). ``[]`` = none."""
+    ``params_sketch`` (``rules[]`` / ``checks[]`` / the sketch itself). An item counts when it
+    names a column, an operator, a value or a known rule type. ``[]`` = none (an
+    ``aggregate`` op is then judged as a bare aggregate — :data:`_KIND_RULE_TYPE`)."""
+    default = _KIND_RULE_TYPE.get(str(op.get("kind") or "").strip().lower(), "")
     rule = op.get("rule")
     if isinstance(rule, Mapping):
-        return [_from_mapping(rule)]
+        return [_from_mapping(rule, default)]
     sketch = op.get("params_sketch")
-    if not isinstance(sketch, Mapping):
-        return []
-    items = [x for k in ("rules", "checks") for x in (sketch.get(k) or [])
-             if isinstance(x, Mapping)] or [sketch]
-    found = [_from_mapping(x) for x in items]
-    return [e for e in found if e["columns"] or e["operator"] or e["values"]]
+    items: list[Mapping[str, Any]] = []
+    if isinstance(sketch, Mapping):
+        items = [x for k in ("rules", "checks") for x in (sketch.get(k) or [])
+                 if isinstance(x, Mapping)] or [sketch]
+    found = [e for e in (_from_mapping(x, default) for x in items)
+             if e["columns"] or e["operator"] or e["values"] or e["type"] in RULE_REQUIREMENTS]
+    if not found and default:
+        found = [_from_mapping({}, default)]
+    return found
 
 
 class _Known:
@@ -181,25 +229,29 @@ class _Known:
 
 
 def rule_issues(op: Mapping[str, Any], known: _Known) -> list[dict[str, str]]:
-    """Why a rule op cannot be built as written (``[]`` = grounded)."""
+    """Why a rule op cannot be built as written (``[]`` = grounded) — per evidence item, the
+    requirement of its class (:data:`RULE_REQUIREMENTS`)."""
     evidence = rule_evidence(op)
     if not evidence:
         return [{"code": "rule_missing"}]
     quote = str(op.get("quote") or "")
     issues: list[dict[str, str]] = []
     for ev in evidence:
-        if not ev["columns"] and ev["type"] not in _COLUMN_OPTIONAL:
+        need, cols = requirement(ev), ev["columns"]
+        issues += [{"code": "column_unknown", "column": c} for c in cols if not known.column(c)]
+        if not cols and (need in ("compare", "columns") or (need == "derive"
+                                                           and not ev["values"])):
             issues.append({"code": "column_missing"})
-        issues += [{"code": "column_unknown", "column": c} for c in ev["columns"]
-                   if not known.column(c)]
-        op_name = ev["operator"]
-        if not op_name and ev["type"] in _COMPARING:
+        if need != "compare":
+            continue
+        if not ev["operator"]:
             issues.append({"code": "operator_missing"})
-        if op_name and op_name not in _UNARY:
-            if not ev["values"]:
+        elif ev["operator"] not in _UNARY:
+            if ev["values"]:
+                issues += [{"code": "value_not_literal", "value": v} for v in ev["values"]
+                           if not known.value(v, cols, quote)]
+            elif len(cols) < 2:                    # ≥ 2 columns: compared with each other
                 issues.append({"code": "value_missing"})
-            issues += [{"code": "value_not_literal", "value": v} for v in ev["values"]
-                       if not known.value(v, ev["columns"], quote)]
     return issues
 
 
@@ -338,6 +390,6 @@ def regate_rule_ops(analysis: dict[str, Any], *, headers: Iterable[Any],
     return {**analysis, "detailed_operations": out, "rule_questions": questions}
 
 
-__all__ = ["MIN_QUOTE_WORDS", "OPERATORS", "RULE_OP_KINDS", "RULE_TYPES", "RUN_DATE", "fold",
-           "ground_operations", "is_phrase", "question_for", "quote_in_text", "regate_rule_ops",
-           "rule_evidence", "rule_issues"]
+__all__ = ["MIN_QUOTE_WORDS", "OPERATORS", "RULE_OP_KINDS", "RULE_REQUIREMENTS", "RULE_TYPES",
+           "RUN_DATE", "fold", "ground_operations", "is_phrase", "question_for", "quote_in_text",
+           "regate_rule_ops", "requirement", "rule_evidence", "rule_issues"]
