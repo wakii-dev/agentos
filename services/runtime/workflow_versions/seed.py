@@ -69,20 +69,41 @@ def seed_tenant_for(wf_id: str, domain: str) -> str:
     return "fptshop"
 
 
-def _latest_seeded_hash(cur, wf_id: str) -> str | None:
-    """``definition_hash`` của phiên bản seed gần nhất, hoặc ``None`` nếu chưa có."""
+def _latest_seeded_hash(cur, wf_id: str, published_by: str = SEED_PUBLISHED_BY) -> str | None:
+    """``definition_hash`` của phiên bản seed gần nhất, hoặc ``None`` nếu chưa có.
+
+    Hàng version cũ (ghi trước khi cột ``definition_hash`` được điền) có hash rỗng: hash
+    được tính lại từ chính ``definition_json`` của hàng đó — CÙNG hàm ``definition_hash``
+    — để luật sở hữu không coi một hàng seed chưa ai sửa là "người dùng đã sửa"."""
     cur.execute(
-        "SELECT definition_hash FROM workflow_versions "
+        "SELECT definition_hash, definition_json FROM workflow_versions "
         "WHERE workflow_id=%s AND published_by=%s "
         "ORDER BY published_at DESC LIMIT 1",
-        (wf_id, SEED_PUBLISHED_BY),
+        (wf_id, published_by),
     )
     row = cur.fetchone()
-    return (rowval(row, "definition_hash") or "") or None if row is not None else None
+    if row is None:
+        return None
+    stored = (rowval(row, "definition_hash", 0) or "").strip()
+    if stored:
+        return stored
+    return definition_hash(coerce_definition(rowval(row, "definition_json", 1)))
 
 
-def seed_one_template(cur, data: dict, *, template_name: str = "") -> str:
-    """Seed MỘT bản mẫu; trả mã hành động (xem bảng trong docstring module).
+def seed_one_template(cur, data: dict, *, template_name: str = "",
+                      definition: dict | None = None, tenant_id: str | None = None,
+                      published_by: str = SEED_PUBLISHED_BY) -> str:
+    """Seed MỘT quy trình hệ thống; trả mã hành động (xem bảng trong docstring module).
+
+    Luật sở hữu DUY NHẤT cho mọi seed quy trình lúc boot — bản mẫu ``templates/*.json``
+    VÀ đội builtin ``ai/builtin_usecase_teams``: seed chỉ tạo hàng chưa có, cập nhật hàng
+    chưa ai đụng bằng một phiên bản MỚI, và bỏ qua mọi hàng người dùng / ETL đã sửa. Không
+    bao giờ UPDATE hay DELETE một phiên bản (bất biến; run có thể đang trỏ tới nó).
+
+    ``data`` mang metadata (id, name, description, domain, owner_role, version);
+    ``definition`` là định nghĩa lưu vào ``definition_json`` (mặc định chính ``data`` —
+    hình dạng bản mẫu). ``tenant_id`` mặc định :func:`seed_tenant_for`. ``published_by``
+    phân biệt hàng version của từng seed (bản mẫu ``system:seed``; đội builtin ``seed``).
 
     Mã trả về: ``created`` · ``updated`` · ``unchanged`` · ``skipped_user_owned``
     · ``skipped_user_edited``. Không commit — caller sở hữu transaction.
@@ -91,8 +112,9 @@ def seed_one_template(cur, data: dict, *, template_name: str = "") -> str:
     if not wf_id:
         logger.warning("bỏ qua bản mẫu không có id (%s)", template_name)
         return "skipped_user_owned"
-    baked_hash = definition_hash(data)
-    tenant_id = seed_tenant_for(wf_id, data.get("domain", ""))
+    definition = data if definition is None else definition
+    baked_hash = definition_hash(definition)
+    tenant_id = tenant_id or seed_tenant_for(wf_id, data.get("domain", ""))
     base_version = data.get("version") or "1.0.0"
 
     cur.execute(
@@ -107,15 +129,15 @@ def seed_one_template(cur, data: dict, *, template_name: str = "") -> str:
             "VALUES (%s,%s,%s,%s,%s,%s,%s,'published',%s,%s) "
             "ON CONFLICT (id) DO NOTHING",
             (wf_id, data.get("name", ""), data.get("description", ""), base_version,
-             data.get("domain", ""), data.get("owner_role", ""), as_jsonb(data),
+             data.get("domain", ""), data.get("owner_role", ""), as_jsonb(definition),
              SEED_CREATED_BY, tenant_id),
         )
         publish_version(
-            cur, wf_id, data,
-            published_by=SEED_PUBLISHED_BY,
+            cur, wf_id, definition,
+            published_by=published_by,
             changelog="Bản mẫu hệ thống (seed)",
             tenant_id=tenant_id,
-            version=base_version,
+            version=_free_version(cur, wf_id, base_version),
         )
         return "created"
 
@@ -132,18 +154,18 @@ def seed_one_template(cur, data: dict, *, template_name: str = "") -> str:
                     (tenant_id, wf_id))
 
     live_hash = definition_hash(coerce_definition(rowval(row, "definition_json", 0)))
-    seeded_hash = _latest_seeded_hash(cur, wf_id)
+    seeded_hash = _latest_seeded_hash(cur, wf_id, published_by)
 
     if live_hash == baked_hash:
         if seeded_hash != baked_hash:
             # Định nghĩa đã đúng bản baked nhưng chưa có hàng version tương ứng
             # (hàng seed có trước khi bảng version được dùng) → tạo để ghim được.
             publish_version(
-                cur, wf_id, data,
-                published_by=SEED_PUBLISHED_BY,
+                cur, wf_id, definition,
+                published_by=published_by,
                 changelog="Bản mẫu hệ thống (seed) — bổ sung hàng phiên bản",
                 tenant_id=tenant_id,
-                version=base_version if seeded_hash is None else next_version_for(cur, wf_id),
+                version=_free_version(cur, wf_id, base_version),
             )
         return "unchanged"
 
@@ -153,11 +175,11 @@ def seed_one_template(cur, data: dict, *, template_name: str = "") -> str:
             "UPDATE workflows SET name=%s, description=%s, domain=%s, owner_role=%s, "
             "definition_json=%s, updated_at=NOW() WHERE id=%s",
             (data.get("name", ""), data.get("description", ""), data.get("domain", ""),
-             data.get("owner_role", ""), as_jsonb(data), wf_id),
+             data.get("owner_role", ""), as_jsonb(definition), wf_id),
         )
         publish_version(
-            cur, wf_id, data,
-            published_by=SEED_PUBLISHED_BY,
+            cur, wf_id, definition,
+            published_by=published_by,
             changelog="Bản mẫu hệ thống (seed) cập nhật",
             tenant_id=tenant_id,
             version=next_version_for(cur, wf_id),
@@ -169,6 +191,14 @@ def seed_one_template(cur, data: dict, *, template_name: str = "") -> str:
                 wf_id, live_hash[:12], baked_hash[:12],
                 (seeded_hash or "-")[:12])
     return "skipped_user_edited"
+
+
+def _free_version(cur, wf_id: str, wanted: str) -> str:
+    """``wanted`` if no version of ``wf_id`` uses that label yet, else the next one —
+    a seed never collides with (or replaces) a version that already exists."""
+    cur.execute("SELECT 1 FROM workflow_versions WHERE workflow_id=%s AND version=%s",
+                (wf_id, wanted))
+    return wanted if cur.fetchone() is None else next_version_for(cur, wf_id)
 
 
 def template_dir() -> Path | None:

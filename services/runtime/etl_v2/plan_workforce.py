@@ -26,6 +26,12 @@ ACTIVE_TO_PUBLISHED = {"active": "published"}
 #: name and hits ``uq_workers_display_name_ci`` (v3 CI, 2026-10-22).
 WORKER_ID_RENAMES = value_map("workers", "worker_id")
 
+#: v2's own seeder stamped ``'seed'`` on its rows; in v3 that value means "owned by the
+#: v3 boot seed", which then rewrites the row. A migrated row keeps its provenance under
+#: a name no v3 seed claims (``naming-map.json::enum_values``, v3 CI 2026-10-22).
+V2_SEED_CREATED_BY = value_map("workflows", "created_by")
+V2_SEED_PUBLISHED_BY = value_map("workflow_versions", "published_by")
+
 TS = {"created_at": "created_at", "updated_at": "updated_at"}
 
 # ── Group 1: identity — tenant · org unit · digital worker · user→role ──────
@@ -124,6 +130,9 @@ IDENTITY: tuple[EntitySpec, ...] = (
         # unused or used by several tenants → head office, the latter reported by id.
         tenant_from_usage="agent_id",
         value_maps={"worker_id": WORKER_ID_RENAMES},
+        # v3's persona naming rule (the registry's own check): a carried v2 name such as
+        # "Report Frt" made the registry SKIP the row at boot (v3 CI 2026-10-22).
+        transforms={"display_name": "v3_persona_display_name"},
         watermark_column="updated_at",
         notes="agents.archetype is READ (to infer a job role later) and deliberately "
         "NOT written — naming-map::columns_dropped, OQ-22 / ADR-0058 §6. "
@@ -173,7 +182,8 @@ WORKFLOWS: tuple[EntitySpec, ...] = (
             "activated_by_session": "activated_by_session",
             **TS,
         },
-        value_maps={"status": ACTIVE_TO_PUBLISHED, "tenant_id": TENANT_MERGE},
+        value_maps={"status": ACTIVE_TO_PUBLISHED, "tenant_id": TENANT_MERGE,
+                    "created_by": V2_SEED_CREATED_BY},
         # TD-1206: only workflows the ONE v2 converter accepts cross, with the converted
         # definition; the rest are dropped and listed in the report (workflow_scope).
         where="id = ANY(%(kept_workflows)s)",
@@ -204,7 +214,7 @@ WORKFLOWS: tuple[EntitySpec, ...] = (
         select_exprs={
             "tenant_id": "(SELECT w.tenant_id FROM workflows w WHERE w.id = s.workflow_id)"
         },
-        value_maps={"tenant_id": TENANT_MERGE},
+        value_maps={"tenant_id": TENANT_MERGE, "published_by": V2_SEED_PUBLISHED_BY},
         null_fill={"tenant_id": DEFAULT_TENANT},
         # TD-1206: versions of crossing workflows only, converted by the same converter;
         # a label v3 already uses for another definition is appended after, not overwritten.
