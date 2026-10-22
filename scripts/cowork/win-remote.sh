@@ -24,8 +24,12 @@
 #   COWORK_WIN_SSH  REQUIRED. Executable that runs its single argument as a
 #                   PowerShell command on the Windows machine over SSH (keep it
 #                   outside the repo; this script never stores credentials).
-#   COWORK_WIN_DIR  remote work dir (default C:\build\agentos-wt). Each push
-#                   WIPES and recreates it.
+#   COWORK_WIN_DIR  remote work dir (default C:\build\agentos-cowork\wt). Each
+#                   push WIPES and recreates it. Build there with
+#                   CARGO_TARGET_DIR=C:\build\agentos-cowork\target (a sibling,
+#                   so the wipe keeps the cache). Never inside the Mutagen-synced
+#                   tree C:\Users\<u>\OneDrive*\Documents\workspaces (B, spec
+#                   R-14): such a dir is refused (mutagen_tree_refused).
 #
 # WHAT TRAVELS
 #   `git ls-files -co --exclude-standard` — tracked + untracked, never
@@ -41,7 +45,11 @@ ps_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
 
 [ -n "${COWORK_WIN_SSH:-}" ] || die "COWORK_WIN_SSH is not set (path to the SSH wrapper for the Windows machine)"
 [ -x "$COWORK_WIN_SSH" ] || die "COWORK_WIN_SSH=$COWORK_WIN_SSH is not executable"
-REMOTE_DIR="${COWORK_WIN_DIR:-C:\\build\\agentos-wt}"
+REMOTE_DIR="${COWORK_WIN_DIR:-C:\\build\\agentos-cowork\\wt}"
+# Checked before the format rule: the real synced folder has spaces in its name.
+if printf '%s' "$REMOTE_DIR" | grep -Eiq '^[A-Za-z]:\\Users\\[^\\]+\\OneDrive[^\\]*\\Documents\\workspaces(\\|$)'; then
+  die "mutagen_tree_refused: COWORK_WIN_DIR='$REMOTE_DIR' is inside the Mutagen-synced tree; use C:\\build\\agentos-cowork\\wt"
+fi
 # The dir is wiped on every push: accept only a plain path at least one level
 # below a drive root, without spaces, quotes or `..`.
 printf '%s' "$REMOTE_DIR" | grep -Eq '^[A-Za-z]:\\[A-Za-z0-9._-]+(\\[A-Za-z0-9._-]+)*$' \

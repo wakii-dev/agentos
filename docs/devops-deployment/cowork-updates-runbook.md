@@ -100,8 +100,10 @@ curl -s -X PUT --data-binary x -o /dev/null -w '%{http_code}\n' https://<host>/c
 # 3) Không liệt kê được bucket (phải 403 hoặc 404, không ra XML danh sách object)
 curl -s -o /dev/null -w '%{http_code}\n' https://<host>/cowork/updates/
 
-# 4) Ngoài prefix (phải 404)
-curl -s -o /dev/null -w '%{http_code}\n' https://<host>/cowork/other
+# 4) Policy đọc ẩn danh đúng: upload thử updates/healthcheck.txt bằng credential ghi, rồi (phải 200)
+curl -s -o /dev/null -w '%{http_code}\n' https://<host>/cowork/updates/healthcheck.txt
+#    (Lưu ý: đường dẫn ngoài /cowork/updates — ví dụ /cowork/other — do Portal phục vụ, ra 200 HTML là bình thường.
+#     Object chưa tồn tại trên S3 có thể trả 403 thay vì 404 vì ẩn danh không có ListBucket.)
 ```
 
 Sau khi pipeline phát hành bản đầu, lệnh (1) phải ra `200 application/json`.
@@ -121,6 +123,20 @@ Chi tiết từng bước của pipeline nằm ở `docs/devops-deployment/cowor
 | Build Windows | `scripts/cowork/build-windows.ps1 -Channel ci` (thêm `-Unsigned` khi chưa có chứng chỉ; chỉ `local`/`ci` chấp nhận). Kết quả: file `…-setup.exe` và `<setup.exe>.manifest.json` ghi `artifact, version, channel, target, sha256, authenticode{status, signer}`. Khi có chứng chỉ, đặt biến `COWORK_WINDOWS_SIGN_COMMAND` (lệnh ký, phải chứa `%1` là đường dẫn file); không đặt thì bản build không ký. |
 | Phát hành | `scripts/cowork-release.sh --channel ci --windows-artifact <setup.exe> --out-dir <dir>`. Biến môi trường `TAURI_SIGNING_PRIVATE_KEY` chứa **nội dung** khoá ký updater của kênh (đọc từ Vault). Script ký, kiểm key id của chữ ký khớp pubkey của kênh (lệch thì báo `updater_key_mismatch`), rồi ghi các object vào `<dir>`; pipeline upload từ đó. Kênh chưa có pubkey trong `apps/cowork/release-channels/<kênh>.json` thì bị từ chối **ở bước phát hành** (kênh `ci` hiện báo `updater_not_configured`, chờ D-3), còn build vẫn chạy được. |
 | Đường dẫn object | Windows: `updates/windows-x86_64/latest.json` và file cài `updates/windows-x86_64/rai-cowork-<version>-x64-setup.exe` (Content-Type `application/octet-stream`). macOS: `updates/darwin-aarch64/latest.json`, còn file `rai-cowork-<version>-aarch64.app.tar.gz` nằm ở gốc `updates/`. Upload **file cài trước, `latest.json` sau**, để app không bao giờ thấy manifest trỏ tới file chưa có. File `updates/latest.json` ở gốc chỉ dùng cho kênh `local` (bản macOS cũ). |
+
+**Khi chưa có runner Windows** (bên dev build trên máy thử Windows, không qua thư mục đồng bộ Mutagen):
+
+```bash
+# 1) Build trên máy Windows (cây code đẩy sang C:\build\agentos-cowork\wt; script từ chối chạy trong OneDrive*\Documents\workspaces)
+COWORK_WIN_SSH=~/.config/agentos-win/ssh.sh scripts/cowork/win-remote.sh -- \
+  '$env:CARGO_TARGET_DIR="C:\build\agentos-cowork\target"; powershell -ExecutionPolicy Bypass -File scripts\cowork\build-windows.ps1 -Channel <local|ci> -Unsigned'
+# 2) Kéo bộ cài về Mac qua SSH, kiểm SHA-256 ba chiều (file đã kéo == manifest == Get-FileHash trên máy build);
+#    lưu ở ${XDG_CACHE_HOME:-~/.cache}/agentos-cowork/artifacts/<kênh>/<version>/, dòng cuối in ra đường dẫn
+ART="$(COWORK_WIN_SSH=~/.config/agentos-win/ssh.sh scripts/cowork/fetch-windows-artifact.sh --channel <kênh> | tail -n1)"
+# 3) Ký + feed
+scripts/cowork-release.sh --channel local --windows-artifact "$ART"                        # local: tự upload vào MinIO kind
+scripts/cowork-release.sh --channel ci --windows-artifact "$ART" --dry-run --out-dir <dir>  # ci: tạo object để pipeline upload (file cài trước, latest.json sau)
+```
 
 ## 3. Khoá ký (D-3) — B sinh, DevOps cất vào Vault
 

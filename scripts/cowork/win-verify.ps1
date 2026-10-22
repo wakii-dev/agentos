@@ -21,6 +21,11 @@
   The lane never installs a CA, edits hosts, proxy or browser policy, and never
   touches the user's own browser profile (each browser gets a throwaway
   --user-data-dir under the lane dir, removed in L10).
+
+  Nothing is written inside the Mutagen-synced tree
+  %USERPROFILE%\OneDrive*\Documents\workspaces (spec R-14): when this script,
+  -LaneDir or -SourceDir is inside it, the lane stops before any step with
+  `mutagen_tree_refused` (exit 2). -MutagenRoot overrides the root (tests).
 #>
 [CmdletBinding()]
 param(
@@ -34,7 +39,8 @@ param(
   [Parameter(Mandatory = $true)][string]$LocalBaseUrl,  # local channel core_base_url (L0)
   [string]$SourceDir = '',                               # pushed tree for the L9 build
   [string]$SandboxIngress = '',                          # <Mac LAN IP>:8443 for L9
-  [string]$LaneDir = 'C:\build\cw-lane'
+  [string]$LaneDir = 'C:\build\agentos-cowork\lane',
+  [string]$MutagenRoot = ''
 )
 
 Set-StrictMode -Version Latest
@@ -43,6 +49,18 @@ $ProgressPreference = 'SilentlyContinue'
 # An unexpected error ends the lane loudly with its line (win-verify.sh reports it).
 trap { Write-Output "CRASH line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"; exit 3 }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+# Mutagen guard: before the first write (New-Item $LaneDir below).
+$pathApi = $ExecutionContext.SessionState.Path
+if ($MutagenRoot) { $mutagenRe = '^' + [regex]::Escape($pathApi.GetUnresolvedProviderPathFromPSPath($MutagenRoot).TrimEnd('\')) + '\\' }
+else { $mutagenRe = '^' + [regex]::Escape($env:USERPROFILE.TrimEnd('\')) + '\\OneDrive[^\\]*\\Documents\\workspaces\\' }
+foreach ($check in @(@('script', $PSScriptRoot), @('-LaneDir', $LaneDir), @('-SourceDir', $SourceDir))) {
+  if (-not $check[1]) { continue }
+  if (($pathApi.GetUnresolvedProviderPathFromPSPath($check[1]).TrimEnd('\') + '\') -match $mutagenRe) {
+    Write-Output "win-verify: mutagen_tree_refused: $($check[0]) '$($check[1])' is inside the Mutagen-synced tree; use C:\build\agentos-cowork\{wt,lane}"
+    exit 2
+  }
+}
 
 $Want = @($Steps -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $Ids = @($ExtensionIds -split ',' | Where-Object { $_ })

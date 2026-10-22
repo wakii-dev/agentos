@@ -30,11 +30,21 @@
   Build without Authenticode. Only valid for local and ci.
 .PARAMETER SandboxIngress
   local only: IPv4:port of the kind ingress, compiled in as COWORK_SANDBOX_INGRESS.
+.PARAMETER MutagenRoot
+  Override of the Mutagen-synced tree the build refuses to touch (tests only).
+  Default: any %USERPROFILE%\OneDrive*\Documents\workspaces.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts/cowork/build-windows.ps1 -Channel ci -Unsigned
 
 .NOTES
+  Where to build (spec R-14): the tree in C:\build\agentos-cowork\wt (pushed by
+  scripts/cowork/win-remote.sh), CARGO_TARGET_DIR=C:\build\agentos-cowork\target.
+  The OneDrive Documents\workspaces tree is synced two-way by Mutagen to the
+  Mac; a build there would sync node_modules/target back. The script refuses
+  (mutagen_tree_refused) when its own tree, the current directory or the
+  target dir is inside it - before it runs or writes anything.
+
   Output: <target>\release\bundle\nsis\<productName>_<version>_x64-setup.exe and
   <same>.manifest.json. <target> = $env:CARGO_TARGET_DIR, else
   apps\cowork\src-tauri\target. Exit 0 = built; 1 = named failure on stderr.
@@ -45,7 +55,8 @@ param(
   [ValidateSet('local', 'ci', 'uat', 'prod')]
   [string]$Channel,
   [switch]$Unsigned,
-  [string]$SandboxIngress = ''
+  [string]$SandboxIngress = '',
+  [string]$MutagenRoot = ''
 )
 
 Set-StrictMode -Version Latest
@@ -78,6 +89,20 @@ function Get-NativeOutput([scriptblock]$Command) {
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $AppDir = Join-Path $RepoRoot 'apps\cowork'
 $TauriDir = Join-Path $AppDir 'src-tauri'
+$targetDir = $env:CARGO_TARGET_DIR
+if ([string]::IsNullOrWhiteSpace($targetDir)) { $targetDir = Join-Path $TauriDir 'target' }
+
+# --- Mutagen guard (first: nothing has been written yet) -----------------------
+# Path prefix test on the full (not necessarily existing) path; the default
+# root pattern covers every OneDrive* folder of the current user.
+if ($MutagenRoot) { $mutagenRe = '^' + [regex]::Escape($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($MutagenRoot).TrimEnd('\')) + '\\' }
+else { $mutagenRe = '^' + [regex]::Escape($env:USERPROFILE.TrimEnd('\')) + '\\OneDrive[^\\]*\\Documents\\workspaces\\' }
+foreach ($check in @(@('script tree', $RepoRoot), @('working dir', $PWD.ProviderPath), @('CARGO_TARGET_DIR', $targetDir))) {
+  $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($check[1]).TrimEnd('\') + '\'
+  if ($full -match $mutagenRe) {
+    Fail 'mutagen_tree_refused' "$($check[0]) '$($check[1])' is inside the Mutagen-synced tree; build in C:\build\agentos-cowork\wt with CARGO_TARGET_DIR=C:\build\agentos-cowork\target"
+  }
+}
 
 # --- argument rules (before any tool runs) -----------------------------------
 $SignCommand = [Environment]::GetEnvironmentVariable('COWORK_WINDOWS_SIGN_COMMAND')
@@ -151,8 +176,6 @@ $version = [string]$conf.version
 $product = [string]$conf.productName
 if ($version -notmatch '^\d+\.\d+\.\d+$') { Fail 'version_invalid' "tauri.conf.json version '$version' is not MAJOR.MINOR.PATCH" }
 
-$targetDir = $env:CARGO_TARGET_DIR
-if ([string]::IsNullOrWhiteSpace($targetDir)) { $targetDir = Join-Path $TauriDir 'target' }
 $nsisDir = Join-Path $targetDir 'release\bundle\nsis'
 $setupName = "${product}_${version}_x64-setup.exe"
 $setupPath = Join-Path $nsisDir $setupName

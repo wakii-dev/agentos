@@ -275,7 +275,27 @@ const NO_PERMISSION_TEXT = "Tài khoản chưa có quyền dùng chức năng n�
 const DIFFERENT_USER_TEXT = /already authenticated as different user/i;
 /** Dấu hiệu trang lỗi của Keycloak (theme mặc định). */
 const KC_ERROR_TEXT = /We are sorry|kc-error-message|already authenticated as different user/i;
-const KC_HOST = "agentos.localhost";
+/** Keycloak dùng chung host với Portal, dưới `/auth` (spec cowork-windows R-8;
+ * `infra/k8s/local/keycloak-ingress.yaml`) ⇒ nhận diện bằng host Portal + path `/auth`,
+ * không bằng host riêng. Cookie Keycloak có path `/auth/realms/<realm>/`; cookie BFF có
+ * path `/` hoặc `/bff/auth` ⇒ không lẫn. */
+const KC_PATH_PREFIX = "/auth/";
+
+/** Host Portal của lane — cùng nguồn với `playwright.config.ts` (`baseURL`). */
+function portalHost(): string {
+  const base = test.info().project.use.baseURL;
+  if (!base) throw new Error("baseURL not set — run this lane via `make e2e-sso`");
+  return new URL(base).hostname;
+}
+
+function isKeycloakUrl(url: string): boolean {
+  const u = new URL(url);
+  return u.hostname === portalHost() && u.pathname.startsWith(KC_PATH_PREFIX);
+}
+
+function isKeycloakCookie(c: { domain: string; path: string }): boolean {
+  return c.domain.replace(/^\./, "") === portalHost() && `${c.path}/`.startsWith(KC_PATH_PREFIX);
+}
 
 async function expectNoPermissionFrame(page: Page, path: string, capability: string): Promise<void> {
   await page.goto(path);
@@ -302,7 +322,7 @@ async function ssoLogout(page: Page, alias: string): Promise<void> {
 function watchKeycloakPages(page: Page): { url: string; status: number; error: string | null }[] {
   const seen: { url: string; status: number; error: string | null }[] = [];
   page.on("response", async (r) => {
-    if (r.request().resourceType() !== "document" || new URL(r.url()).hostname !== KC_HOST) return;
+    if (r.request().resourceType() !== "document" || !isKeycloakUrl(r.url())) return;
     let error: string | null = null;
     if (r.status() < 300 || r.status() >= 400) {
       const body = await r.text().catch(() => "");
@@ -395,17 +415,18 @@ test("R-6a · giữ phiên Keycloak của A, SSO bằng B ⇒ Portal là B, khô
   expect((await authMe(page)).username).toBe(SIM.fptshop.username);
 
   // Chỉ bỏ phiên BFF: cookie phiên + CSRF (non-persistent — đúng thứ mất khi phiên BFF hết
-  // hạn / đóng trình duyệt). Cookie SSO của Keycloak (agentos.localhost) còn nguyên — tình
+  // hạn / đóng trình duyệt). Cookie SSO của Keycloak (path `/auth/…`) còn nguyên — tình
   // huống "đổi người trên cùng máy" mà không logout. Cookie sổ phiên Keycloak của BFF
   // (persistent, T-4b) cũng còn: xoá cả nó là mô phỏng "xoá dữ liệu site", ca khác.
   const context = page.context();
-  await context.clearCookies({ domain: "agentos.test", name: /^(__Host-)?agentos_(session|csrf)$/ });
-  const portalCookies = (await context.cookies()).filter((c) => c.domain === "agentos.test");
+  await context.clearCookies({ domain: portalHost(), name: /^(__Host-)?agentos_(session|csrf)$/ });
+  const portalCookies = (await context.cookies())
+    .filter((c) => c.domain === portalHost() && !isKeycloakCookie(c));
   expect(portalCookies.map((c) => c.name)).not.toEqual(
     expect.arrayContaining([expect.stringMatching(/agentos_session$/)]),
   );
   expect(portalCookies.map((c) => c.name)).toEqual(expect.arrayContaining(["__Secure-agentos_idp_session"]));
-  const kcCookies = (await context.cookies()).filter((c) => c.domain.endsWith(KC_HOST));
+  const kcCookies = (await context.cookies()).filter(isKeycloakCookie);
   expect(kcCookies.map((c) => c.name)).toEqual(expect.arrayContaining(["KEYCLOAK_IDENTITY"]));
 
   // Cùng nút/IdP với A: chỉ khác NGƯỜI — đúng ca Keycloak từng báo "already

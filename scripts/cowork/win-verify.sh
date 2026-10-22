@@ -20,7 +20,11 @@
 # ENV
 #   COWORK_WIN_SSH  REQUIRED. Executable that runs its single argument as a
 #                   PowerShell command on the Windows machine (see win-remote.sh).
-#   COWORK_WIN_LANE remote lane dir (default C:\build\cw-lane); removed by L10.
+#   COWORK_WIN_LANE remote lane dir (default C:\build\agentos-cowork\lane);
+#                   removed by L10. Never inside the Mutagen-synced tree
+#                   C:\Users\<u>\OneDrive*\Documents\workspaces (spec R-14):
+#                   refused here (mutagen_tree_refused), and win-verify.ps1
+#                   refuses --source-dir there too.
 #
 # Facts about the channel (extension IDs, store IDs, core URL, updater feed)
 # come from apps/cowork/release-channels/<channel>.json — never repeated here.
@@ -31,7 +35,10 @@ ps_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
 
 [ -n "${COWORK_WIN_SSH:-}" ] || die "COWORK_WIN_SSH is not set (path to the SSH wrapper for the Windows machine)"
 [ -x "$COWORK_WIN_SSH" ] || die "COWORK_WIN_SSH=$COWORK_WIN_SSH is not executable"
-LANE="${COWORK_WIN_LANE:-C:\\build\\cw-lane}"
+LANE="${COWORK_WIN_LANE:-C:\\build\\agentos-cowork\\lane}"
+if printf '%s' "$LANE" | grep -Eiq '^[A-Za-z]:\\Users\\[^\\]+\\OneDrive[^\\]*\\Documents\\workspaces(\\|$)'; then
+  die "mutagen_tree_refused: COWORK_WIN_LANE='$LANE' is inside the Mutagen-synced tree; use C:\\build\\agentos-cowork\\lane"
+fi
 printf '%s' "$LANE" | grep -Eq '^[A-Za-z]:\\[A-Za-z0-9._-]+(\\[A-Za-z0-9._-]+)*$' \
   || die "COWORK_WIN_LANE='$LANE' must look like C:\\dir[\\sub] (no spaces/quotes)"
 case "$LANE" in *..*) die "COWORK_WIN_LANE must not contain '..'" ;; esac

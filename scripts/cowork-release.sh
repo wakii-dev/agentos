@@ -40,6 +40,22 @@
 # The installer itself is the update package (createUpdaterArtifacts=false;
 # tauri-plugin-updater 2.x installs a raw NSIS .exe). No legacy root manifest
 # is written for Windows: it is read by macOS clients <= 0.1.17 only.
+# Getting the installer here (R-14): scripts/cowork/fetch-windows-artifact.sh
+# stages it outside ~/Documents/workspaces after a three-way SHA-256 check
+# (staged file == manifest == build machine). This script does not require the
+# fetch step: the manifest-vs-bytes check below is the integrity gate (a fetch
+# marker would be a second unsigned statement with the same trust), and a CI
+# pipeline hands the artifact over by its own means.
+#
+# INSTALLER FIELDS (spec R-13/R-14): every platform entry also carries
+#   `download_url`  what a person downloads to install (Portal "Tải RAI Cowork"):
+#                   windows = the NSIS setup.exe (same as `url`);
+#                   macOS   = the .dmg, uploaded next to the updater bundle;
+#   `sha256`        hex SHA-256 of the file at download_url.
+# Both are omitted when no installer exists (macOS build without a fresh .dmg),
+# never pointed at the .app.tar.gz. The updater ignores them: in
+# tauri-plugin-updater 2.14.0 (src/updater.rs) `ReleaseManifestPlatform` and the
+# release struct derive `Deserialize` without `deny_unknown_fields`.
 #
 # CHANNELS: only `local` publishes from this machine (kind MinIO). ci/uat/prod
 # feeds are written by the release pipeline only (spec OQ-3, D-1); for them the
@@ -83,6 +99,7 @@ CONF_FILE="$TAURI_DIR/tauri.conf.json"
 PKG_FILE="$APP_DIR/package.json"
 CARGO_FILE="$TAURI_DIR/Cargo.toml"
 BUNDLE_DIR="$TAURI_DIR/target/release/bundle/macos"
+DMG_DIR="$TAURI_DIR/target/release/bundle/dmg"
 
 KCTX="${KUBE_CONTEXT:-kind-agentos}"
 INFRA_NS="${INFRA_NAMESPACE:-agentos-infra}"
@@ -107,6 +124,8 @@ NOTES=""
 WIN_ARTIFACT=""                 # --windows-artifact: a -setup.exe built on Windows
 WIN_VERSION=""
 OUT_DIR=""
+INSTALLER_PATH=""               # what download_url serves ("" = no installer field)
+INSTALLER_KEY=""
 
 say()  { printf "\033[1;36m==>\033[0m %s\n" "$*"; }
 ok()   { printf "\033[1;32m ✓\033[0m %s\n" "$*"; }
@@ -439,6 +458,8 @@ PY
   # Object keys are English ASCII lowercase kebab-case (rules §13.1); the
   # installer sits next to its manifest.
   ARTIFACT_KEY="$PLATFORM_KEY/rai-cowork-${WIN_VERSION}-x64-setup.exe"
+  # The setup.exe is both the update package and the installer people download.
+  INSTALLER_PATH="$ARTIFACT_PATH"; INSTALLER_KEY="$ARTIFACT_KEY"
   ok "signed with the $CHANNEL updater key → $ARTIFACT_KEY"
 }
 
@@ -484,6 +505,18 @@ resolve_artifacts() {
   # product name has a space, so it is never used as a key.
   ARTIFACT_KEY="rai-cowork-${version}-aarch64.app.tar.gz"
   ok "artifact: $(basename "$ARTIFACT_PATH") ($(du -h "$ARTIFACT_PATH" | cut -f1)) → $ARTIFACT_KEY"
+
+  # The installer for the download card: the .dmg Tauri bundles after the .app
+  # (bundle.targets app,dmg). One older than the .app belongs to another build
+  # (--no-build after a partial rebuild), so it is not advertised.
+  local dmg="$DMG_DIR/${product}_${version}_aarch64.dmg"
+  if [ -f "$dmg" ] && [ ! "$dmg" -ot "$APP_PATH" ]; then
+    INSTALLER_PATH="$dmg"; INSTALLER_KEY="rai-cowork-${version}-aarch64.dmg"
+    ok "installer: $(basename "$dmg") → $INSTALLER_KEY"
+  else
+    INSTALLER_PATH=""; INSTALLER_KEY=""
+    warn "no .dmg from this build at $dmg — the feed carries no download_url/sha256 for $PLATFORM_KEY"
+  fi
 }
 
 # ─── MinIO (every mc call runs inside the pod) ────────────────────────────────
@@ -547,12 +580,21 @@ rm -f "'"$staged"'"
 
 build_manifest() {
   local version="$1" sig_path="$2" key="$3" notes="$4" out="$5"
-  python3 - "$version" "$sig_path" "$FEED_BASE/$key" "$notes" "$out" "$PLATFORM_KEY" <<'PY'
-import datetime, json, sys
-version, sig_path, url, notes, out, platform = sys.argv[1:7]
+  python3 - "$version" "$sig_path" "$FEED_BASE/$key" "$notes" "$out" "$PLATFORM_KEY" \
+    "$INSTALLER_PATH" "${INSTALLER_KEY:+$FEED_BASE/$INSTALLER_KEY}" <<'PY'
+import datetime, hashlib, json, sys
+version, sig_path, url, notes, out, platform, inst_path, inst_url = sys.argv[1:9]
 signature = open(sig_path).read().strip()
 if not signature:
     sys.exit("signature file is empty — refusing to publish an unverifiable update")
+entry = {"signature": signature, "url": url}
+if inst_path:
+    h = hashlib.sha256()
+    with open(inst_path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    entry["sha256"] = h.hexdigest()
+    entry["download_url"] = inst_url
 manifest = {
     "version": version,
     "notes": notes or f"RAI Cowork {version}",
@@ -561,7 +603,7 @@ manifest = {
                   .replace(microsecond=0).isoformat().replace("+00:00", "Z"),
     # Only the platform we actually built: Tauri validates every entry in this
     # object before it even looks at `version`.
-    "platforms": {platform: {"signature": signature, "url": url}},
+    "platforms": {platform: entry},
 }
 with open(out, "w") as f:
     json.dump(manifest, f, indent=2)
@@ -575,8 +617,13 @@ stage_feed() {
   local manifest="$1" dest="$OUT_DIR/$PREFIX"
   mkdir -p "$dest/$PLATFORM_KEY" "$(dirname "$dest/$ARTIFACT_KEY")"
   cp "$ARTIFACT_PATH" "$dest/$ARTIFACT_KEY"
+  local objects="$ARTIFACT_KEY"
+  if [ -n "$INSTALLER_KEY" ] && [ "$INSTALLER_KEY" != "$ARTIFACT_KEY" ]; then
+    cp "$INSTALLER_PATH" "$dest/$INSTALLER_KEY"
+    objects="$objects and $INSTALLER_KEY"
+  fi
   cp "$manifest" "$dest/$PLATFORM_KEY/latest.json"
-  ok "feed objects staged under $dest (upload $ARTIFACT_KEY before $PLATFORM_KEY/latest.json)"
+  ok "feed objects staged under $dest (upload $objects before $PLATFORM_KEY/latest.json)"
 }
 
 publish() {
@@ -612,6 +659,7 @@ publish() {
     return 0
   fi
   upload_object "$pod" "$ARTIFACT_PATH" "$ARTIFACT_KEY" "application/gzip"
+  [ -z "$INSTALLER_KEY" ] || upload_object "$pod" "$INSTALLER_PATH" "$INSTALLER_KEY" "application/x-apple-diskimage"
   upload_object "$pod" "$manifest" "$PLATFORM_KEY/latest.json" "application/json"
   upload_object "$pod" "$manifest" "latest.json" "application/json"
   verify_feed "$version" "$PLATFORM_KEY/latest.json"
@@ -636,9 +684,13 @@ verify_feed() {
   [ "$got" = "$want" ] || die "feed advertises $got but we published $want"
   ok "feed serves $got ($ctype) at $FEED_BASE/$path"
 
-  code="$(curl -sk --resolve "$FEED_RESOLVE" -o /dev/null -w '%{http_code}' "$FEED_BASE/$ARTIFACT_KEY")"
-  [ "$code" = "200" ] || die "artifact not reachable: HTTP $code at $FEED_BASE/$ARTIFACT_KEY"
-  ok "artifact reachable (HTTP 200)"
+  local key keys=("$ARTIFACT_KEY")
+  [ -z "$INSTALLER_KEY" ] || [ "$INSTALLER_KEY" = "$ARTIFACT_KEY" ] || keys+=("$INSTALLER_KEY")
+  for key in "${keys[@]}"; do
+    code="$(curl -sk --resolve "$FEED_RESOLVE" -o /dev/null -w '%{http_code}' "$FEED_BASE/$key")"
+    [ "$code" = "200" ] || die "artifact not reachable: HTTP $code at $FEED_BASE/$key"
+    ok "$key reachable (HTTP 200)"
+  done
 
   # The feed must stay read-only; a regression here is a security regression.
   code="$(curl -sk --resolve "$FEED_RESOLVE" -X PUT --data-binary 'x' -o /dev/null -w '%{http_code}' "$FEED_BASE/$path")"
