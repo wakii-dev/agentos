@@ -1,7 +1,7 @@
 # teach-recorded-workflow-e2e — DONE (tổng kết cho B)
 
 > Spec: `docs/specs/teach-recorded-workflow-e2e.html` (B duyệt 2026-10-21) · Owner KhoiPD@fpt.com · 2026-10-22
-> Nhánh `feat/v3-teach-recorded-workflow` → MR vào `ci`: **<MR_URL>** (mở, KHÔNG merge — AD-2)
+> Nhánh `feat/v3-teach-recorded-workflow` → MR vào `ci`: **https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/merge_requests/22** (mở, KHÔNG merge — AD-2)
 > Commit trên `origin/ci..HEAD`: 19 (stage 0–3 · golden vòng 1–6 · review Pass 1–3 · held-out · F*/G* · 3 merge: MCP `2d04f15`, `origin/ci` `d339ccd` + `cfab45b`).
 > Lần đo cuối sau Pass 3: `teach-recorded-workflow-e2e-final-measure-5.md` (agent khác ghi; điền số vào bảng §3 khi có).
 
@@ -79,4 +79,4 @@ Dòng của spec này: TD-0662 (đóng trong code) + **TD-0900…TD-1132** (~134
 2. **T-15 (T-real trên CI):** dạy bằng chat ở Portal + Cowork trên `https://ci-agentos.frt.vn`, kích hoạt lịch, ≥ 1 lần phiên hết hạn ⇒ báo ⇒ đăng nhập ⇒ chạy tiếp ⇒ kết quả + FPT Chat thật (kiểm token bot, OQ-9); ghi biên bản.
 3. **Trả lời OQ:** OQ-8 (policy force-install / Chrome for Testing — cần IT), OQ-9, OQ-10, **OQ-11** (chấp nhận golden < 0.9 là gap hay làm tiếp), **OQ-12** (probe đa máy), **OQ-13** (CMP-9 / AD-PA-1 mô tả trường schema), **OQ-14** (miền người nhận mặc định).
 4. **Ký các AD:** AD-PA-1, AD-PA-2, AD-PI-1 (lineage = phiên dạy), AD-PI-2 + AD-REV2-1 (filter phải nêu chiều), AD-PE-1.
-5. Review + merge MR <MR_URL> khi hài lòng (CI opt-in `RUN_CI=true` nếu cần).
+5. Review + merge MR https://git2.fptshop.com.vn/frt-public-projects/aix-bo/agentos/-/merge_requests/22 khi hài lòng (CI opt-in `RUN_CI=true` nếu cần).
