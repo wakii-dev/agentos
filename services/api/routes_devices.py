@@ -51,7 +51,9 @@ from ._devices_shapes import (
     page_cursor,
 )
 from .routes_device_grants import router as _grants_router
+from .routes_device_probes import router as _probes_router
 from .routes_device_recordings import router as _recordings_router
+from .routes_device_test_replays import router as _test_replays_router
 from .routes_device_write_confirmations import router as _write_confirmations_router
 from .auth import Principal, current_principal, require_permission, tenant_of
 
@@ -314,6 +316,11 @@ async def retry_device_job(
               event_type="device.job.requeued", tenant_id=tenant_id,
               run_id=job["run_id"],
               payload={"job_id": job_id, "step_id": job["step_id"]})
+    # R-16: the transition goes on the run stream like every machine report, so the
+    # OTHER door closes its sign-in box now, not at the step's next attempt.
+    from ._devices_internal import publish_job_event
+
+    publish_job_event(job)
     return jobs_module.to_wire(job)
 
 
@@ -336,6 +343,9 @@ async def list_waiting_jobs(
             "SELECT job_id, run_id, step_id, kind, status, degrade_reason, "
             "device_id, timeout_at, created_at FROM edge_jobs "
             "WHERE tenant_id = ? AND user_scope = ? AND status = 'degraded' "
+            # A run-less job (test replay / login check) is not parked work: its
+            # outcome is already its evidence and `requeue` refuses it.
+            "  AND run_id IS NOT NULL "
             # TD-0601: only work a person can still act on — its run is live
             # and its deadline ahead (the lifecycle rule, `jobs_transitions`).
             f"  AND timeout_at > NOW() AND {jobs_module.live_run_sql()} "
@@ -356,5 +366,10 @@ router.include_router(_recordings_router)
 # `/devices/standing-approvals` vs `/devices/{device_id}` is settled by
 # `_app_bootstrap.sort_routes_static_first`, not by the order here.
 router.include_router(_write_confirmations_router)
+# Spec teach-recorded-workflow-e2e R-6 / R-13: teach-time test replays and machine
+# login checks (+ "open the sign-in page"). Static paths, sorted ahead of
+# `/devices/{device_id}` like the routers above.
+router.include_router(_test_replays_router)
+router.include_router(_probes_router)
 
 __all__ = ["router"]

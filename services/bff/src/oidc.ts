@@ -37,6 +37,18 @@ export interface OidcTransaction {
   readonly next: string;
   /** Epoch ms — chống dùng lại một tx cũ. */
   readonly createdAt: number;
+  /**
+   * `probe` = lượt dò `prompt=none` trước SSO (`ssoProbe.ts`): callback của nó KHÔNG
+   * BAO GIỜ phát phiên. `sso` (hoặc thiếu — tx cũ trước bản này) = lượt đăng nhập thật.
+   */
+  readonly phase?: 'probe' | 'sso' | undefined;
+  /** Alias IdP đã kiểm allow-list mà lượt này yêu cầu — callback so danh tính với nó. */
+  readonly idp?: string | undefined;
+  /**
+   * Đã thử lại MỘT lần sau khi danh tính lệch IdP (`oidcRoutes.ts`). Chỉ sống trong
+   * cookie tx đã ký — không bao giờ trên URL. Lệch lần hai ⇒ từ chối hẳn.
+   */
+  readonly retried?: boolean | undefined;
 }
 
 export interface OidcStart {
@@ -65,6 +77,12 @@ export interface OidcStartOptions {
    * `kc_idp_hint` để Keycloak chuyển thẳng sang SSO công ty, bỏ form của nó.
    */
   readonly idpHint?: string | undefined;
+  /**
+   * Lượt dò phiên Keycloak sẵn có (`ssoProbe.ts`): `prompt=none`, KHÔNG `kc_idp_hint`
+   * — Keycloak trả code nếu trình duyệt còn phiên (của bất kỳ ai, bất kỳ client nào),
+   * `login_required` nếu không. `idpHint` chỉ được nhớ trong tx cho lượt SSO kế tiếp.
+   */
+  readonly probe?: boolean | undefined;
 }
 
 /**
@@ -308,12 +326,18 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
         code_challenge: codeChallenge,
         code_challenge_method: 'S256',
       };
-      if (options.idpHint !== undefined) parameters.kc_idp_hint = options.idpHint;
-      // R-4/D-4: LUÔN xác thực lại. Keycloak `OIDCLoginProtocol.requireReauthentication`
-      // chỉ bỏ qua cookie SSO hiện có khi `prompt=login` (không phải `select_account`) —
-      // nếu không, trình duyệt còn phiên của người A sẽ đăng nhập lại thành A, hoặc
-      // dừng ở trang lỗi "already authenticated as different user" khi broker trả B.
-      parameters.prompt = 'login';
+      const probe = options.probe === true;
+      if (probe) {
+        // Không hint: dò phiên có sẵn, không được rời sang IdP. Không bao giờ có UI.
+        parameters.prompt = 'none';
+      } else {
+        if (options.idpHint !== undefined) parameters.kc_idp_hint = options.idpHint;
+        // R-4/D-4: LUÔN xác thực lại. Keycloak `OIDCLoginProtocol.requireReauthentication`
+        // chỉ bỏ qua cookie SSO hiện có khi `prompt=login` (không phải `select_account`) —
+        // nếu không, trình duyệt còn phiên của người A sẽ đăng nhập lại thành A, hoặc
+        // dừng ở trang lỗi "already authenticated as different user" khi broker trả B.
+        parameters.prompt = 'login';
+      }
       // PKCE là bắt buộc ở đây; `state` thêm vào khi AS không khẳng định hỗ trợ
       // PKCE (đúng khuyến nghị của openid-client, verified Context7).
       let state: string | undefined;
@@ -329,6 +353,8 @@ export function createOidcService(oidc: BffOidcConfig): OidcService {
           state,
           next: safeNextPath(next),
           createdAt: Date.now(),
+          phase: probe ? 'probe' : 'sso',
+          idp: options.idpHint,
         },
       };
     },

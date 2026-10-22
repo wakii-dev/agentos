@@ -32,6 +32,9 @@ FEATURE_TIER: dict[str, str] = {
     # correctness comes from the deterministic publish gate, not model strength,
     # so a bigger model buys recall only. Overridable via llm.feature_tier.kb_derive.
     "kb_derive": "light",
+    # Optional end-of-run narrative (spec teach-recorded-workflow-e2e R-14): a short
+    # sentence over a deterministic table; the verifier, not the model, makes it right.
+    "run.summary": "light",
 }
 
 #: Per-tenant OPT-IN to a DEDICATED routing tier (ADR-0084), as data:

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ADR — Danh sách bước ghi trong Dạy việc không phải op-chain edit surface</title>
+<style>
+  :root {
+    --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6;
+    --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --err:#c4264a; --code-bg:#f2f2f4;
+    color-scheme: light dark; font-synthesis:none; -webkit-font-smoothing:antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e;
+      --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code-bg:#2c2c2e; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+    line-height:1.6; padding:48px 20px; }
+  .wrap { max-width:900px; margin:0 auto; }
+  h1 { font-size:30px; letter-spacing:-.02em; margin:0 0 4px; line-height:1.15; }
+  .sub { color:var(--muted); font-size:15px; margin-bottom:28px; }
+  h2 { font-size:21px; letter-spacing:-.01em; margin:36px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  h3 { font-size:16px; margin:20px 0 8px; }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 26px; margin-bottom:18px; }
+  code { font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace; background:var(--code-bg); padding:1px 6px; border-radius:5px; font-size:13px; }
+  ul,ol { padding-left:22px; } li { margin:5px 0; }
+  table { width:100%; border-collapse:collapse; margin:12px 0; font-size:14px; }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .status { display:inline-block; font-size:12px; font-weight:700; padding:2px 12px; border-radius:999px; background:rgba(29,138,78,.14); color:var(--ok); }
+  .muted { color:var(--muted); }
+  .diagram { margin:18px 0; }
+  .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:0; margin:14px 0; }
+  .fnode { flex:1 1 0; min-width:150px; background:var(--code-bg); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:13px; }
+  .fnode .t { font-weight:600; display:block; margin-bottom:2px; }
+  .fnode .d { color:var(--muted); font-size:12px; }
+  .fnode.good { border-color:var(--ok); }
+  .fnode.act { border-color:var(--accent); }
+  .farrow { align-self:center; color:var(--muted); font-size:20px; padding:0 10px; flex:0 0 auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="muted" style="margin:0 0 4px; font-size:13px; letter-spacing:.04em; text-transform:uppercase;">Architecture Decision Record</p>
+  <h1>Danh sách bước ghi trong Dạy việc không phải op-chain edit surface</h1>
+  <div class="sub">
+    ADR slug <code>adr-recording-step-list-not-opchain-surface</code> · Số <code>ADR-0091</code> ·
+    Author <code>KhoiPD@fpt.com</code> (M) · Ngày 2026-10-21 ·
+    <span class="status">ACCEPTED — spec teach-recorded-workflow-e2e duyệt 2026-10-21</span>
+  </div>
+
+  <section class="card">
+    <h2>Status</h2>
+    <p><strong>Accepted</strong> cùng spec <code>docs/specs/teach-recorded-workflow-e2e.html</code> (R-3, R-4, D-4; B duyệt 2026-10-21).
+    ADR này <em>không</em> là carve-out khỏi INV-2; nó ghi lại ranh giới để reviewer sau không nhầm bảng bước ghi với
+    op-chain editor bị cấm (rules §3.5 / §3.6, ADR <code>adr-v2-experience-layer-no-opchain-surface</code>).</p>
+  </section>
+
+  <section class="card">
+    <h2>Context</h2>
+    <p>Gap 2 của B: sau khi ghi thao tác trên Cowork, người dạy không thấy danh sách bước trong Dạy việc và không bỏ được bước nhiễu
+    (cuộn, hover, click hụt…). Muốn thêm một bảng "các bước đã ghi" vào thẻ bước máy của Dạy việc.</p>
+    <p>INV-2 cấm thêm một editor op-chain thứ hai, và <code>services/ui-v2</code> cố ý không có op-chain surface nào. Một bảng
+    "các bước" trong Dạy việc nhìn giống "Các bước xử lý" nên dễ bị đọc là vi phạm.</p>
+  </section>
+
+  <section class="card">
+    <h2>Decision</h2>
+    <ol>
+      <li><strong>Khác đối tượng.</strong> Op-chain = <code>skill_spec.operations[]</code> (các phép xử lý dữ liệu của một skill).
+        Danh sách bước ghi = <code>steps</code> của một dòng <code>skill_recordings</code> — dữ liệu mà op <code>fetch</code>
+        (<code>source: recording</code>) trỏ tới bằng <code>recording_id</code>. Bảng bước <strong>không đọc, không ghi</strong>
+        <code>operations[]</code>; một test hợp đồng chặn điều đó (đỏ nếu component/API của bảng chạm <code>operations</code>).</li>
+      <li><strong>Một editor, hai host.</strong> Dùng lại <code>services/ui-v2/src/components/recording/StepEditorTable.tsx</code> +
+        <code>stepEditorModel.ts</code> (đang phục vụ Recording Studio, <code>pages/RecordingStudioEdit.tsx</code>). Thêm prop
+        <code>host: "studio" | "teach"</code>; thẻ bước máy của Dạy việc nhúng chính component này, kể cả với bản ghi tạm
+        (<code>skill_id</code> NULL, gắn theo <code>teach_session_id + step_key</code>). <strong>Không có component thứ hai</strong> sửa bước ghi
+        (grep gate trong review).</li>
+      <li><strong>Lưu = phiên bản mới</strong> qua đường có sẵn <code>services/api/routes_recording_versions.py</code>
+        (không route ghi bước mới). Sau lưu, server tính lại điểm gửi R-13
+        (<code>services/runtime/devices/write_approvals.py::commit_point</code>) và fingerprint quy trình; bản ghi mất bước gửi mà
+        vẫn khai là ghi ⇒ từ chối <code>recording_invalid</code> có tên; đổi đọc/ghi ⇒ duyệt thường trực cũ bị vô hiệu.</li>
+      <li><strong>Gợi ý nhiễu tất định, không LLM:</strong> cuộn/hover/focus lặp, click không đổi DOM/URL, bước sau lần tải cuối, gõ rồi xoá.
+        Chỉ là gợi ý; người quyết.</li>
+      <li><strong>Cột tham số và đọc/ghi</strong> trong bảng ghi vào schema tham số của bản ghi
+        (<code>contracts/schemas/recording-param-schema.schema.json</code>, <code>PUT /recordings/{recording_id}/params</code>) và hiệu ứng bước
+        của MCP R-13 — vẫn là dữ liệu bản ghi, không phải op.</li>
+    </ol>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">skill_spec.operations[]</span><span class="d">op-chain — KHÔNG có surface trong ui-v2 (INV-2, ADR v2)</span></div>
+        <span class="farrow">≠</span>
+        <div class="fnode act"><span class="t">fetch{source: recording, recording_id}</span><span class="d">op trỏ tới bản ghi bằng id</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">skill_recordings.steps (phiên bản)</span><span class="d">sửa bằng StepEditorTable — một editor, hai host</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Vì sao không vi phạm INV-2</h2>
+    <table>
+      <tr><th>Mối lo của INV-2</th><th>Ở đây</th></tr>
+      <tr><td>Editor op-chain thứ hai, capability lệch.</td><td>Không sửa op-chain; đối tượng là bước ghi. Bước ghi cũng chỉ có MỘT editor (Studio + Dạy việc dùng chung).</td></tr>
+      <tr><td>State song song với reducer của wizard.</td><td>Bản ghi là dữ liệu server có phiên bản; thẻ Dạy việc đọc qua typed client, sự kiện <code>recording.saved</code> đi vào <code>teachReducer</code> như action.</td></tr>
+      <tr><td>Surface kỹ thuật làm mặt chính.</td><td>Bảng hiện thao tác bằng lời (mở trang, gõ ô "Từ ngày", bấm "Tải xuống"); selector/raw nằm trong phần mở rộng như ở Studio.</td></tr>
+      <tr><td>Endpoint op-chain mới.</td><td>Không có; lưu qua <code>routes_recording_versions.py</code> sẵn có.</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Alternatives đã cân nhắc (và loại)</h2>
+    <ul>
+      <li><strong>A. Viết một bảng bước riêng cho Dạy việc.</strong> Loại — hai editor cho cùng dữ liệu là đúng kiểu phân kỳ INV-2 sinh ra để chặn.</li>
+      <li><strong>B. Chỉ cho xem, sửa thì chuyển sang Recording Studio.</strong> Loại — bản ghi tạm (chưa có skill) không mở được ở Studio; người dạy rời luồng dạy.</li>
+      <li><strong>C. Biểu diễn bước ghi thành op trong operations[].</strong> Loại — trộn hai đối tượng, phá op-family và mở đúng op-chain surface bị cấm.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Consequences</h2>
+    <ul>
+      <li><code>StepEditorTable.tsx</code> nhận thêm prop host; giữ ngân sách 300 dòng (tách sub-component nếu cần).</li>
+      <li>Ràng buộc review: grep không có component thứ hai ghi <code>steps</code> của bản ghi; test hợp đồng "bảng bước không chạm <code>operations</code>".</li>
+      <li>Mọi lần lưu tạo phiên bản bản ghi mới ⇒ bằng chứng chạy thử cũ thành stale (R-10).</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>References</h2>
+    <ul>
+      <li>Spec: <code>docs/specs/teach-recorded-workflow-e2e.html</code> R-3, R-4, D-4.</li>
+      <li>Rule: <code>.kiro/steering/rules.md</code> §3.5 INV-2, §3.6; ADR <code>docs/adr/adr-v2-experience-layer-no-opchain-surface.html</code>.</li>
+      <li>MCP R-13 (điểm gửi, duyệt thường trực): <code>docs/specs/mcp-enablement.html</code>.</li>
+      <li>Bản tóm tắt dạng md: <code>docs/roadmap/decisions/0091-recording-step-list-not-opchain.md</code>.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

@@ -401,9 +401,15 @@ async def resolve_login_wait(
         return False
     if run_id:
         store.set_run_status(run_id, "running")
+        # ``step_id`` names the parked step (review UI-8): a client closes only that
+        # step's "Tôi đã đăng nhập" box — the task row is the one source, for both doors.
+        with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+            row = store._fetchone(conn, "SELECT step_id FROM human_tasks WHERE id=?",  # noqa: SLF001
+                                  (task_id,))
         store.audit(run_id=run_id, event_type="run.login_resolved",
                     payload={"task_id": task_id, "resolved_by": resolved_by,
-                             "session_key": session_key})
+                             "session_key": session_key,
+                             "step_id": (dict(row).get("step_id") if row else None) or None})
     return True
 
 

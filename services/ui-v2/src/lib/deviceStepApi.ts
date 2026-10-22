@@ -83,6 +83,15 @@ export function coworkRecordLink(request: CoworkRecordRequest): string {
 }
 
 /**
+ * Mở CÙNG phiên dạy trên Cowork (spec teach-recorded-workflow-e2e R-1, D-13):
+ * `rai-cowork://teach?id=<session_id>` — Cowork chỉ nhận `id` khớp `[A-Za-z0-9_-]{1,128}`
+ * (`ipc_links.rs::parse_teach_open`), nên mã khác mẫu ⇒ `null` (không đưa link hỏng ra).
+ */
+export function coworkTeachLink(sessionId: string): string | null {
+  return /^[A-Za-z0-9_-]{1,128}$/.test(sessionId) ? `${COWORK_SCHEME}://teach?id=${sessionId}` : null;
+}
+
+/**
  * `start_url` as Cowork accepts it (`ipc_links.rs::read_start_url`): http(s) with a
  * host, ≤ 2048 characters, no `user:pass@`. Anything else is LEFT OUT (the person
  * types the address in Cowork) rather than sent and refusing the whole link.

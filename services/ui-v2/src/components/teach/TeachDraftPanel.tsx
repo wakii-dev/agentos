@@ -100,6 +100,17 @@ export function TeachDraftPanel({
           </div>
         )}
 
+        {understanding.notes.length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Ghi chú của hệ thống</p>
+            <ul className="mt-1 flex flex-col gap-1">
+              {understanding.notes.map((note) => (
+                <li key={note} className="text-sm leading-6 text-muted">• {note}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {understanding.approvals.length > 0 && (
           <p className="mt-4 text-sm leading-6 text-muted">
             Có bước cần người duyệt: {understanding.approvals.join("; ")}.
@@ -142,6 +153,18 @@ export function TeachDraftPanel({
                     Hệ thống: <span className="text-ink">{step.system.label}</span>
                     {" · "}{step.system.effectsLabel}
                   </p>
+                )}
+                {step.body && step.body.length > 0 && (
+                  // Thân bước lặp chạy BÊN TRONG map (S2-H) — không phải một bước cấp trên riêng.
+                  <ol className="mt-2 flex flex-col gap-1 border-l-2 border-line pl-3" aria-label={`Bước bên trong “${step.name}”`}>
+                    {step.body.map((inner) => (
+                      <li key={inner.id} className="text-xs leading-5 text-ink" data-testid="map-body-step">
+                        <span className="font-medium">{inner.name || "Bước chưa đặt tên"}</span>
+                        <span className="text-muted"> · {inner.kindLabel}</span>
+                        {inner.mission && <span className="block text-muted">{inner.mission}</span>}
+                      </li>
+                    ))}
+                  </ol>
                 )}
               </li>
             ))}

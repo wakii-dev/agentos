@@ -50,6 +50,19 @@ const ipc = vi.hoisted(() => ({
   teachSend: vi.fn(),
   teachWorkers: vi.fn(),
   teachActivate: vi.fn(),
+  // Spec teach-recorded-workflow-e2e R-1/R-6: the live session's host commands.
+  teachSessionsMine: vi.fn(() => Promise.resolve({ ok: true, data: [], page: 1, page_size: 20, total: 0 })),
+  teachSessionGet: vi.fn((id: string) =>
+    Promise.resolve({
+      ok: true,
+      data: { session_id: id, name: "Việc", phase: "recruit", status: "draft", draft_version: 1, last_event_seq: 0, chat_history: [] as unknown[] },
+    }),
+  ),
+  teachEventsSubscribe: vi.fn(() => Promise.resolve({ stream_id: "ev_1" })),
+  teachStepRecordings: vi.fn(() => Promise.resolve({ steps: [] })),
+  recordingStepsGet: vi.fn(),
+  testReplayStart: vi.fn(),
+  testReplayGet: vi.fn(),
 }));
 
 vi.mock("../ipc", async () => {
@@ -79,8 +92,10 @@ afterEach(cleanup);
 describe("readWaitingJobs", () => {
   it("reads both shapes the route may answer with and skips rows with no id", () => {
     expect(readWaitingJobs({ items: [{ job_id: "ej_1", degrade_reason: "login_required" }] })).toEqual([
-      { job_id: "ej_1", kind: undefined, degrade_reason: "login_required", step_id: null },
+      { job_id: "ej_1", kind: undefined, degrade_reason: "login_required", step_id: null, run_id: null },
     ]);
+    // R-16: the shift a waiting job belongs to travels, so it can be watched live.
+    expect(readWaitingJobs({ items: [{ job_id: "ej_3", run_id: "run_9" }] })[0]?.run_id).toBe("run_9");
     expect(readWaitingJobs([{ job_id: "ej_2" }])).toHaveLength(1);
     expect(readWaitingJobs({ items: [{ step_id: "s" }, { job_id: "" }] })).toEqual([]);
     expect(readWaitingJobs(null)).toEqual([]);
@@ -527,11 +542,19 @@ describe("Dạy việc", () => {
   it("sends a turn and shows it straight away", async () => {
     ipc.teachStart.mockResolvedValue({ session_id: "sess_3", name: "Việc", analyze_status: "ready" });
     ipc.teachSend.mockResolvedValue({ stream_id: "st_1" });
+    // The requirement is the first stored turn: the panel hydrates it from the server.
+    ipc.teachSessionGet.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        session_id: "sess_3", name: "Việc", phase: "recruit", status: "draft", draft_version: 1, last_event_seq: 0,
+        chat_history: [{ role: "user", content: "mô tả", turn_id: "t0", phase: "recruit", ts: "2026-10-22T00:00:00Z" }],
+      },
+    });
     render(<TeachPanel />);
     fireEvent.change(screen.getByTestId("teach-name"), { target: { value: "Việc" } });
     fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
     fireEvent.click(screen.getByTestId("teach-start"));
-    await waitFor(() => expect(screen.getByTestId("teach-message")).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByTestId("teach-line-me")).toHaveLength(1));
 
     fireEvent.change(screen.getByTestId("teach-message"), { target: { value: "thêm cột mã CN" } });
     fireEvent.click(screen.getByTestId("teach-send"));

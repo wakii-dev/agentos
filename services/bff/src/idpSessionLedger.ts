@@ -143,6 +143,8 @@ function signedCookie(request: FastifyRequest, reply: FastifyReply, name: string
 /**
  * Kết thúc MỘT user session Keycloak phía server, đếm + log kết cục. Không ném,
  * không log token. Dùng chung cho đăng xuất (`logoutRoute.ts`) và dọn trước đăng nhập.
+ * Trả `true` CHỈ khi Keycloak xác nhận đã kết thúc (caller cần biết để không báo
+ * "đã dọn" khi phiên cũ còn sống — `ssoProbe.ts`).
  */
 export async function endIdpSession(
   oidc: OidcService,
@@ -150,11 +152,11 @@ export async function endIdpSession(
   reason: IdpLogoutReason,
   metrics: BffMetrics,
   log: FastifyBaseLogger,
-): Promise<void> {
+): Promise<boolean> {
   if (refreshToken === undefined) {
     metrics.idpLogoutTotal.inc({ result: 'no_refresh_token', reason });
     log.warn({ reason }, 'không có refresh token ⇒ không kết thúc được user session Keycloak');
-    return;
+    return false;
   }
   const outcome = await oidc.endSessionBackchannel(refreshToken);
   if (outcome.kind === 'failed') {
@@ -163,10 +165,11 @@ export async function endIdpSession(
       { reason, status: outcome.status, oauthError: outcome.oauthError, err: outcome.cause },
       'back-channel logout Keycloak thất bại',
     );
-    return;
+    return false;
   }
   metrics.idpLogoutTotal.inc({ result: outcome.kind, reason });
   if (outcome.kind === 'unsupported') log.warn('Keycloak không công bố end_session_endpoint');
+  return outcome.kind === 'ended';
 }
 
 /** Lỗi store của sổ: log + metric, không bao giờ ném lên route. */

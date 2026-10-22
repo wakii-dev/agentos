@@ -427,6 +427,10 @@ class TestNoSchemaChangeRequired:
                     ("team_sessions",),
                 )
                 columns = {r["column_name"] for r in cur.fetchall()}
-        assert columns == {"id", "tenant_id", "data", "created_at", "updated_at"}
+        # draft_version + last_event_seq: the two-door sync counters of spec
+        # teach-recorded-workflow-e2e D-13 (columns because they are bumped atomically
+        # by the write door; they are not trial lifecycle keys).
+        assert columns == {"id", "tenant_id", "data", "created_at", "updated_at",
+                           "draft_version", "last_event_seq"}
         for key in FORWARD_TRIAL_KEYS:
             assert key not in columns

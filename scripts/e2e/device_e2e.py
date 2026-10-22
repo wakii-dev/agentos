@@ -33,6 +33,7 @@ import time
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 
 import device_e2e_lib as L  # noqa: E402
+import device_e2e_runs as runs  # noqa: E402
 
 CAPS = ["replay_web", "record_web", "file.read"]
 GRANTED_DIR = "/tmp/e2e-dev-granted"
@@ -43,7 +44,8 @@ FILE_BODY = b"ma_hoa_don,so_tien\nHD-e2e-dev-1,1500000\n"
 # ── helpers shared by scenarios ──────────────────────────────────────────────
 
 async def drain_job(machine: L.Machine, *, timeout: float = 120.0) -> dict:
-    """The next `job` frame the gateway delivers."""
+    """The next `job` frame of the run the current scenario started — a leased job
+    of any other run is skipped (and settled) by `machine.accept_job`."""
     frame = await machine.expect("job", timeout=timeout)
     return frame["job"]
 
@@ -63,6 +65,7 @@ async def scenario_link(ctx: dict, report: L.Report) -> None:
     http, token = ctx["http"], ctx["token"]
     machine = L.Machine(display_name=f"{L.PREFIX}may-1")
     body = machine.link(http, token, username=L.OWNER, requested_caps=CAPS)
+    machine.accept_job = ctx["runs"].accept   # only this lane's current run
     ctx["machine"] = machine
 
     report.record("O-1 enrol trả credential + gateway_url + pubkey ký pack",
@@ -123,9 +126,9 @@ async def scenario_grant(ctx: dict, report: L.Report) -> None:
 
 async def scenario_run(ctx: dict, report: L.Report) -> None:
     L.step("O-3 — chạy quy trình có bước máy, tệp lên MinIO, bước server chạy tiếp")
-    http, token, machine = ctx["http"], ctx["token"], ctx["machine"]
+    machine = ctx["machine"]
 
-    run_id = L.start_run(http, token, file_name=FILE_NAME)
+    run_id = ctx["runs"].start(file_name=FILE_NAME)
     ctx["run_id"] = run_id
     print(f"    {L.DIM}run_id={run_id}{L.RESET}")
 
@@ -168,7 +171,7 @@ async def scenario_login_required(ctx: dict, report: L.Report) -> None:
     L.step("O-4 — cần đăng nhập giữa chừng: chờ, rồi retry, rồi chạy tiếp")
     http, token, machine = ctx["http"], ctx["token"], ctx["machine"]
 
-    run_id = L.start_run(http, token, file_name=FILE_NAME)
+    run_id = ctx["runs"].start(file_name=FILE_NAME)
     print(f"    {L.DIM}run_id={run_id}{L.RESET}")
     job = await drain_job(machine, timeout=180)
 
@@ -228,7 +231,7 @@ async def scenario_machine_off(ctx: dict, report: L.Report) -> None:
         for d in http.get("/devices", headers=token.headers).json()["items"]),
         timeout=120, what="device offline")
 
-    run_id = L.start_run(http, token, file_name=FILE_NAME)
+    run_id = ctx["runs"].start(file_name=FILE_NAME)
     print(f"    {L.DIM}run_id={run_id}{L.RESET}")
     queued = L.wait_for(lambda: L.job_row(run_id) or None,
                         timeout=180, what="edge_jobs row while machine is off")
@@ -255,9 +258,9 @@ async def scenario_machine_off(ctx: dict, report: L.Report) -> None:
 
 async def scenario_outside_grant(ctx: dict, report: L.Report) -> None:
     L.step("O-6 — đọc ngoài thư mục được cấp bị TỪ CHỐI, run không fail")
-    http, token, machine = ctx["http"], ctx["token"], ctx["machine"]
+    machine = ctx["machine"]
 
-    run_id = L.start_run(http, token, file_name="../../etc/passwd")
+    run_id = ctx["runs"].start(file_name="../../etc/passwd")
     print(f"    {L.DIM}run_id={run_id}{L.RESET}")
     job = await drain_job(machine, timeout=180)
 
@@ -410,11 +413,11 @@ async def scenario_crash_mid_job(ctx: dict, report: L.Report) -> None:
     sends this — is pinned by the Rust tests in `journal.rs`/`supervisor.rs`.
     """
     L.step("O-8 — app chết giữa job: mở lại ⇒ job có báo cáo cuối, run không treo")
-    http, token, machine = ctx["http"], ctx["token"], ctx["machine"]
+    machine = ctx["machine"]
     if machine.socket is None:
         await machine.connect()
 
-    run_id = L.start_run(http, token, file_name=FILE_NAME)
+    run_id = ctx["runs"].start(file_name=FILE_NAME)
     frame = await machine.expect("job", timeout=120.0)
     job = frame["job"]
     report.record("O-8 job tới máy", job.get("job_id") is not None,
@@ -499,7 +502,7 @@ async def scenario_revoke(ctx: dict, report: L.Report) -> None:
     report.record("O-1 máy đã thu hồi không nối lại được",
                   machine.socket is None, reconnect_error[:90])
 
-    run_id = L.start_run(http, token, file_name=FILE_NAME)
+    run_id = ctx["runs"].start(file_name=FILE_NAME)
     parked = L.wait_for(lambda: L.job_row(run_id) or None,
                         timeout=180, what="edge_jobs row after revoke")
     report.record("O-1 job mới sau thu hồi KHÔNG được giao cho máy đã thu hồi",
@@ -537,6 +540,13 @@ async def main() -> int:
 
     report = L.Report()
     ctx: dict = {"http": L._client(), "token": L.Session(L.OWNER, L.OWNER_PASSWORD)}
+    ctx["runs"] = runs.RunLedger(ctx["http"], ctx["token"])
+    # An interrupted earlier run leaves its job queued for this user, and the
+    # outbox leases oldest-first to any of the user's machines: settle those runs
+    # BEFORE the first machine attaches (public cancel route, no DB write).
+    settled = ctx["runs"].settle()
+    print(f"{L.DIM}lane start: cancelled {len(settled)} leftover run(s) of "
+          f"{L.WORKFLOW_ID}{' ' + ', '.join(settled) if settled else ''}{L.RESET}")
     chosen = [(name, fn) for name, fn in SCENARIOS
               if not args.only or name in args.only]
     if args.keep:
@@ -553,6 +563,16 @@ async def main() -> int:
         machine = ctx.get("machine")
         if machine is not None:
             await machine.close()
+        # Leave nothing queued for the next run of this lane (O-1r's job by design).
+        try:
+            left = ctx["runs"].settle()
+            print(f"{L.DIM}lane teardown: cancelled {len(left)} live run(s){L.RESET}")
+        except Exception as exc:  # noqa: BLE001 — reported as a failed check, not hidden
+            report.record("teardown huỷ run còn sống của lane", False,
+                          f"{type(exc).__name__}: {exc}")
+        if ctx["runs"].skipped:
+            print(f"{L.YELLOW}skipped {len(ctx['runs'].skipped)} job(s) not started "
+                  f"by this lane: {', '.join(ctx['runs'].skipped)}{L.RESET}")
 
     print(f"\n{'─' * 70}")
     failed = report.failed

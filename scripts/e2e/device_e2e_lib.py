@@ -246,6 +246,12 @@ class Machine:
     #: Jobs admitted in confirm mode, and those whose reference verified here.
     confirm_jobs: dict = field(default_factory=dict)
     confirmed: set = field(default_factory=set)
+    #: Optional lane-owned gate run on every leased job BEFORE the host's enforcer:
+    #: ``await accept_job(job)`` falsy ⇒ the job is not this lane's (e.g. a queued
+    #: leftover of an interrupted earlier run) and is skipped, never processed. The
+    #: hook settles it itself (``device_e2e_runs.RunLedger.accept``). ``None`` keeps
+    #: the old take-whatever-is-leased behaviour for lanes that have not opted in.
+    accept_job: Any = None
 
     @property
     def pubkey(self) -> str:
@@ -364,6 +370,9 @@ class Machine:
             frame = json.loads(raw)
             if frame.get("t") == "policy_pack" and kind != "policy_pack":
                 self.hold_pack(frame.get("policy_pack"))
+                continue
+            if frame.get("t") == kind == "job" and self.accept_job is not None \
+                    and not await self.accept_job(frame["job"]):
                 continue
             if frame.get("t") == kind == "job" and not await self._admit(frame["job"]):
                 continue

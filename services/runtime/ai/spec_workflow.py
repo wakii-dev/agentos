@@ -32,10 +32,7 @@ import re
 from typing import Any
 
 from services.runtime.specs.ids import slug_skill_id as _slug  # canonical dual-id slug
-from services.runtime.specs.step_vocab import (  # MR-N / P2-2 canonical DSL vocab
-    EXECUTABLE_STEP_TYPES,
-    map_designer_kind,
-)
+from services.runtime.specs.step_vocab import EXECUTABLE_STEP_TYPES, map_designer_kind  # P2-2
 from services.runtime.ai.spec_inputs import (  # BUG-v3 recording-binding resolution
     _is_recording_fetch_op,
     is_pending_recording_id,
@@ -43,6 +40,7 @@ from services.runtime.ai.spec_inputs import (  # BUG-v3 recording-binding resolu
     sync_user_param_inputs,  # RC2: declare source:"user" run-inputs at the shared seam
 )
 from services.runtime.ai.device_step import is_device_recording_op  # R-5 / R-8
+from services.runtime import map_step as _map_step  # teach-recorded R-7 / R-20: map fold
 
 logger = logging.getLogger("agentos.ai.spec_workflow")
 
@@ -606,7 +604,8 @@ def build_workflow_definition(
         specs_by_slug.setdefault(_slug(s["skill_id"]), s)
     from .activity_graph import bind_activity_node
     nodes = [bind_activity_node(n) for n in (graph.get("nodes", []) or [])]
-    edges = graph.get("edges", []) or []
+    # R-7: edges touching a map's body attach to the map node (the body runs inside it).
+    edges = _map_step.repoint_body_edges(nodes, graph.get("edges", []) or [])
     node_ids = {n.get("id") for n in nodes if n.get("id")}
 
     # incoming edges → depends_on (filtered to real nodes so the definition's own
@@ -757,9 +756,10 @@ def build_workflow_definition(
             step["depends_on"] = depends_on
         steps.append(step)
 
-    # mcp-enablement R-1 / R-8: an MCP op → ``mcp_call``; a recorded form submit → edge_dispatch.
+    # MCP op → mcp_call, recorded submit → edge_dispatch (mcp R-1/R-8); map fold (R-7/R-20).
     from services.runtime.ai import device_step, mcp_step
-    steps = device_step.compile_device_action_steps(mcp_step.compile_mcp_steps(steps))
+    steps = _map_step.compile_map_steps(
+        device_step.compile_device_action_steps(mcp_step.compile_mcp_steps(steps)), nodes, deps)
 
     # P1-3 (MR-G / MR-N): the Temporal prod engine schedules ``steps`` on the
     # ``depends_on`` FRONTIER — independent steps run CONCURRENTLY and a fan-in step runs

@@ -42,6 +42,10 @@ HOST_HARD_DENIALS: frozenset[str] = frozenset({
     "policy_invalid", "level_exceeded", "write_denied", "allowlist_miss",
     jobs_module.DEGRADE_WRITE_NOT_CONFIRMED, jobs_module.DEGRADE_WRITE_CONFIRM_TIMEOUT,
     jobs_module.DEGRADE_WRITE_REF_INVALID, jobs_module.DEGRADE_WRITE_CONFIRM_MISMATCH,
+    # Spec teach-recorded-workflow-e2e R-8 / R-20: the wrong account is signed in, or
+    # the profile the step must run in is missing / cannot run the extension.
+    jobs_module.DEGRADE_ACCOUNT_MISMATCH, jobs_module.DEGRADE_PROFILE_MISSING,
+    jobs_module.DEGRADE_PROFILE_UNAVAILABLE,
 })
 
 
@@ -95,6 +99,12 @@ _DENIAL_HINTS: dict[str, str] = {
         "biểu mẫu không được gửi.",
     jobs_module.DEGRADE_WRITE_CONFIRM_MISMATCH:
         "giá trị máy điền khác với nội dung đã đưa ra xác nhận, biểu mẫu không được gửi.",
+    jobs_module.DEGRADE_ACCOUNT_MISMATCH:
+        "tài khoản đang đăng nhập không phải tài khoản của dòng này — đã dừng, không tải.",
+    jobs_module.DEGRADE_PROFILE_MISSING:
+        "việc thiếu hồ sơ trình duyệt hợp lệ — máy không tự chọn hồ sơ khác.",
+    jobs_module.DEGRADE_PROFILE_UNAVAILABLE:
+        "hồ sơ trình duyệt riêng của dòng này chưa có tiện ích Cowork.",
 }
 
 

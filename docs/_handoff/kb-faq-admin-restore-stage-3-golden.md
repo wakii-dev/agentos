@@ -26,6 +26,7 @@ Column key:
 | **V4** original (B, on, low, 4096) | — | | | | | | | | | | | | | | | | **replaced** — it would only repeat V3's truncation | — |
 | **V4f** `v4f` | 6a0937e (+R-4) | A | on | low | **12000** | **0.644** | 0.0 | 1.0 | 0.0 | 1.0 | **2** (doc-092, doc-193; both still yielded) | ✓ | 0.943 | 0.821 | 1.61 | 10.92 | 20/20 | FAIL |
 | **V1-R4** `v1r4` | 6a0937e (+R-4) | A | on | none | 4096 | 0.575 | 0.0 | 1.0 | 0.0 | 1.0 | **1** (doc-012, still 34 FAQ) | ✓ | 0.934 | 0.814 | 1.38 | 2.35 | 20/20 | FAIL |
+| **V1-R4b (final)** `v1r4b` | 6c150a3 (+R-4 v2) | A | on | none | 4096 | **0.589** | 0.0 | 1.0 | 0.0 | 1.0 | **1** (doc-012, still 35 FAQ) | ✓ | 0.943 | 0.807 | 1.49 | 2.17 | 20/20 | FAIL |
 | **V5** Sonnet (faq tier) | — | | | | | | | | | | | | | | | | **BLOCKED — empty ANTHROPIC_API_KEY; post-merge measurement** | — |
 | **V6** Muse Glimmer 30B (llama-server, faq tier) | 6a0937e + faq env | A | on | none (model reasons itself) | 12000 | | | | | | | | | | | | **BLOCKED at smoke** (doc-013): llama-server too slow for the gateway read timeout; see §1b | — |
 
@@ -62,6 +63,54 @@ v2-Sonnet) exists in `v1r4/` and `v4f/`. `v0-1022` is a superseded, aborted run 
   - `kb.faq.faq_tier_tenants` is reset to `""` and `kb.faq.max_tokens` to 4096.
   - The smoke upload (`v6-smoke/doc-013`) is left unarchived in the eval scope.
   - The faq-tier env revert is owned by the coordinator.
+
+## 1c. Final measurement — recommended defaults on 6c150a3 (R-4 v2)
+
+`v1r4b` uses A, context on, effort none and 4096: the code defaults. It ran over the full 20 documents.
+
+**Gate outcomes at the gate:**
+- 209 submitted;
+- **1** held as a duplicate (it was 8 in V1-R4 and 71 in V1);
+- 14 rejected as answer_not_verbatim;
+- 6 rejected as question_missing_qualifier;
+- 2 rejected as heading-only.
+
+| metric | V1-R4 (R-4 v1) | V1-R4b (R-4 v2) | Δ | v2-Sonnet |
+|---|---|---|---|---|
+| v2_coverage (gate ≥0.90) | 0.575 | **0.589** | +0.014 | — |
+| max_tokens_hits (gate =0) | 1 | 1 (doc-012) | 0 | — |
+| section_coverage | 0.814 | 0.807 | −0.007 | 0.806 |
+| faq_per_section | 1.38 | 1.49 | +0.11 | 2.13 |
+| held-out aspects | 0.934 | 0.943 | +0.009 | 0.92 |
+| derive s/section | 2.35 | 2.17 | — | — |
+
+Floors on the own-Sonnet subset:
+- FAQ/section 1.485 FAIL (floor 1.914);
+- section coverage 0.816 PASS;
+- held-out 0.92 PASS.
+
+`--compare` reports are `v1r4b/compare-vs-v1r4.html` and `v1r4b/compare-vs-v0b.html`.
+
+**Leftover uploads archived** through the normal `PATCH /kb/documents/{id} {"status":"archived"}`, both HTTP 200:
+- doc 504 (V6 smoke);
+- doc 463 (V3 doc-192).
+
+## 1d. R-1 before / after per metric (V0 baseline → final V1-R4b)
+
+| R-1 metric | gate | V0 (pre-fix, defaults, context off) | final V1-R4b | status |
+|---|---|---|---|---|
+| coverage vs v2-Sonnet | ≥ 0.90 | 0.377 | **0.589** | FAIL (+0.21) |
+| heading-only answers | ≤ 0.02 | 0.0 | 0.0 | PASS |
+| self-contained questions | ≥ 0.95 | 1.0 | 1.0 | PASS |
+| intra-doc duplicates (served) | ≤ 0.05 | 0.0* | 0.0 | PASS |
+| grounded | = 1.0 | 1.0 | 1.0 | PASS |
+| max_tokens hits | = 0 | 0 | 1 | FAIL |
+| negative case refused, 0 FAQ | required | ✓ | ✓ | PASS |
+| held-out aspect coverage | ≥ Sonnet − 2pt (0.90) | 0.929 | 0.943 | PASS (report-only) |
+| section coverage | ≥ Sonnet − 2pt (0.786) | 0.571 | 0.807 | PASS (report-only) |
+| FAQ/section | ≥ 0.9 × Sonnet (1.914) | 0.98 | 1.49 | FAIL (report-only) |
+
+\* V0 was rescored with the gate's own duplicate rule, after the scorer fix.
 
 ## 2. --compare (vs V0 and vs v2-Sonnet)
 

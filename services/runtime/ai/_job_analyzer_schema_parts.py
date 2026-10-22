@@ -2,6 +2,9 @@
 
 from typing import Any
 
+from ._op_grounding import OPERATORS, RULE_TYPES
+from ._rule_compilers import NORMALIZERS, RULE_FUNCTIONS
+
 
 OUTPUT_INTENT_PROPERTIES: dict[str, dict[str, Any]] = {
     # Keep format open-ended: unsupported requests must reach Propose unchanged.
@@ -78,7 +81,57 @@ DATA_SOURCE_ITEM_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": (
                 "device_recording only: sources that replay the SAME recording (same "
-                "website, different fixed_params) share one recording_group."
+                "website, different fixed_params) share one recording_group. When the "
+                "same download is repeated once per item, use ONE source with `iterate`."
+            ),
+        },
+        # device_recording only: the site address (origin) the person named. Data for the
+        # structural fold (``_device_map._plain_group_key``); kept only when the person
+        # wrote that host (``_analysis_grounding``) — never inferred.
+        "target_url": {
+            "type": "string",
+            "description": "device_recording only: the website address the user gave, if any.",
+        },
+        # device_recording only (spec teach-recorded-workflow-e2e R-2 / R-7): the SAME
+        # download repeated once per item ⇒ ONE map step over a list that is data
+        # (``_device_map``) — never one source per item.
+        "iterate": {
+            "type": "object",
+            "required": ["key", "values"],
+            "properties": {
+                "key": {"type": "string", "description": "The form field that changes per item."},
+                "label": {"type": "string", "description": "What one item is, e.g. Chi nhánh."},
+                "values": {
+                    "type": "array", "maxItems": 50,
+                    "items": {"type": "object", "required": ["value"], "properties": {
+                        "label": {"type": "string"}, "value": {"type": "string"}}},
+                },
+            },
+            "description": (
+                "device_recording only: the user does the SAME thing on the same website "
+                "once for each of several items (accounts, branches, warehouses…), each "
+                "with its own login. Give the changing field and the items the user named. "
+                "Use this instead of one source per item."
+            ),
+        },
+        "params": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["key", "label", "type"],
+                "properties": {
+                    "key": {"type": "string"},
+                    "label": {"type": "string"},
+                    "type": {"type": "string", "enum": [
+                        "text", "number", "integer", "date", "datetime", "boolean"]},
+                    "format": {"type": "string", "description": "e.g. dd/MM/yyyy"},
+                    "range": {"type": "string", "enum": ["start", "end"],
+                              "description": "The start / end of a period (from–to dates)."},
+                },
+            },
+            "description": (
+                "device_recording only: values typed into the recorded form that change "
+                "from run to run (e.g. a from–to date range). Omit fixed values."
             ),
         },
         **OUTPUT_INTENT_PROPERTIES,
@@ -201,5 +254,160 @@ BUSINESS_RULE_ITEM_SCHEMA: dict[str, Any] = {
         # OPTIONAL (not in `required`) for back-compat: every existing analysis omits it and
         # every consumer reads it defensively.
         "check": BUSINESS_RULE_CHECK_SCHEMA,
+    },
+}
+
+
+#: Whether the result is SENT to people as a message (spec teach-recorded-workflow-e2e
+#: R-2 / R-15, D-3 row 7). A step exists only when the person asked for it: the composer
+#: adds the notify step only for ``requested: true``, and the analyzer keeps that only when
+#: ``quote`` is found in the person's text (``_analysis_grounding.ground_analysis``).
+NOTIFY_PROPERTY: dict[str, Any] = {
+    "type": "object",
+    "required": ["requested"],
+    "properties": {
+        "requested": {
+            "type": "boolean",
+            "description": (
+                "true ONLY when the user asks for the result to be sent / announced to "
+                "people as a message (FPT Chat, chat, tin nhắn). Producing a report file "
+                "is NOT a message. A message is never a system_actions item."
+            ),
+        },
+        "quote": {"type": "string",
+                  "description": "The user's exact words asking for the message."},
+        "recipients": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Email addresses of OTHER people to message, exactly as written.",
+        },
+    },
+}
+
+#: ONE schema for a ``human_gates[]`` item: an approval the user ASKED for carries the
+#: words asking for it — a read-only process gets no approval the user did not name.
+HUMAN_GATE_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["role", "trigger", "required_action"],
+    "properties": {
+        "role": {"type": "string"},
+        "trigger": {"type": "string"},
+        "required_action": {"type": "string"},
+        "quote": {"type": "string",
+                  "description": "The user's exact words asking for this approval."},
+    },
+}
+
+#: What each ``detailed_operations[].kind`` means (a schema description, not an example).
+OPERATION_KIND_DESCRIPTION = (
+    "merge = put several tables together (append rows, or add columns from one table to "
+    "another by a key); reconcile = compare TWO lists to find what matches, differs or "
+    "exists on one side only; transform = filter / clean / derive columns of ONE table; "
+    "detect = flag rows of ONE table that break a check; fetch = read a source; report = "
+    "the deliverable."
+)
+
+#: R-9: a rule the user stated too vaguely to run is asked back, never guessed.
+OPEN_QUESTION_PROPERTY: dict[str, Any] = {
+    "type": "string",
+    "description": (
+        "Only when this rule cannot be applied without asking the user (a vague term "
+        "with no column, value or threshold): the question to ask. The rule is then NOT "
+        "built until the user answers. Omit when the rule is concrete."
+    ),
+}
+
+
+#: The structured evidence of a RULE op (transform / detect): what the rule reads and
+#: compares with, in the person's or the data's own words. The op grounding gate
+#: (``_op_grounding``) builds the rule only when every column and value here is found;
+#: otherwise the person is asked (R-9). Vocabularies (and the per-type requirement taxonomy
+#: ``RULE_REQUIREMENTS``) are owned by the gate — one list, imported here.
+RULE_EVIDENCE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["type"],
+    "properties": {
+        "type": {"type": "string", "enum": list(RULE_TYPES)},
+        "columns": {
+            "type": "array", "items": {"type": "string"},
+            "description": "The columns the rule reads, exactly as written in the data or by "
+                           "the user. Empty only for a whole-row dedupe / drop_empty.",
+        },
+        "operator": {"type": "string", "enum": list(OPERATORS)},
+        "values": {
+            "type": "array", "items": {"type": "string"},
+            "description": "The values / thresholds compared with, exactly as the user wrote "
+                           "them (or another column's name; RUN_DATE = the day of the run). "
+                           "Never a value the user did not state.",
+        },
+        "keep": {
+            "type": "boolean",
+            "description": "filter only: true = keep the rows that match, false = remove them.",
+        },
+        "group_by": {
+            "type": "array", "items": {"type": "string"},
+            "description": "aggregate only: the columns the rows are grouped by.",
+        },
+        "function": {
+            "type": "string", "enum": list(RULE_FUNCTIONS),
+            "description": "aggregate: how each measure column is combined; derive: how the "
+                           "two operands are combined.",
+        },
+        "as": {
+            "type": "string",
+            "description": "aggregate / derive only: the name of the column the rule creates.",
+        },
+        "normalizers": {
+            "type": "array", "items": {"type": "string", "enum": sorted(NORMALIZERS)},
+            "description": "normalize only: what is done to the values of the columns.",
+        },
+    },
+}
+
+#: ONE schema for a ``detailed_operations[]`` item, shared by every writer of an analysis.
+OPERATION_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["kind", "description", "quote"],
+    "properties": {
+        "kind": {
+            "type": "string",
+            "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "extract"],
+            "description": OPERATION_KIND_DESCRIPTION,
+        },
+        "quote": {
+            "type": "string",
+            "description": "The user's exact words asking for this operation (a phrase copied "
+                           "from their text). An operation the user did not ask for has none "
+                           "and is not built.",
+        },
+        "rule": {**RULE_EVIDENCE_SCHEMA,
+                 "description": "transform / detect only: what the rule reads and compares."},
+        "open_question": OPEN_QUESTION_PROPERTY,
+        "description": {"type": "string"},
+        "params_sketch": {
+            "type": "object",
+            "description": (
+                "Concrete params for the kind: merge{mode,expected_parts,dedupe_key}, "
+                "transform{rules:[{type,...}]}, reconcile{left_ref,right_ref,key}, "
+                "detect{checks}, report{format,columns}, fetch{source}, "
+                "extract{fields:[{name,type,instruction}]}. "
+                "Predicates are 'expr: <expression>'."
+            ),
+        },
+        "source_br": {"type": "array", "items": {"type": "string"}},
+        "applies_to": {
+            "type": "string",
+            "description": (
+                "Optional: the exact name of the ONE data source this operation prepares "
+                "before the sources are combined (a filter / clean-up on that file only). "
+                "Omit when it works on the combined data."
+            ),
+        },
+        "produces": {
+            "type": "array", "items": {"type": "string"},
+            "description": (
+                "Exact column names this operation creates, removes rows on, or keys on "
+                "(as written in the data). Optional."
+            ),
+        },
     },
 }

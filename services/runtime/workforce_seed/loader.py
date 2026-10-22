@@ -107,7 +107,7 @@ def _validate_worker_name(pack: dict, source: str) -> None:
     ``registry._validate_display_name`` so the two can never disagree. ``source`` names
     the pack in the error (a file path, or that it arrived as a dict).
     """
-    from services.runtime.workers.registry import _validate_display_name
+    from services.runtime.workers.persona_name import validate_persona_name as _validate_display_name
 
     name = str((pack.get("worker") or {}).get("display_name") or "")
     try:

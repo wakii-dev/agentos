@@ -76,8 +76,8 @@ class TestClassicLaneBuildsAndConsumesChain:
         captured: dict = {}
         real = tc.analysis_to_chain
 
-        def spy(analysis, *, n_sources=None):
-            chain = real(analysis, n_sources=n_sources)
+        def spy(analysis, *, n_sources=None, sketched=None):
+            chain = real(analysis, n_sources=n_sources, sketched=sketched)
             captured["chain"] = chain
             captured["n_sources"] = n_sources
             return chain

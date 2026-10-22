@@ -356,7 +356,7 @@ class LLMService:
         model_tier: str = "auto",
         cache_static: bool = True,
         metadata: dict | None = None,
-        max_tokens: int = 4096,
+        max_tokens: int = 4096, temperature: float | None = None,  # None = endpoint default
     ) -> LLMResponse:
         """Complete with forced tool_use — returns parsed tool input in LLMResponse.tool_input.
 
@@ -375,7 +375,7 @@ class LLMService:
             model_tier=model_tier,
             cache_static=cache_static,
             metadata=metadata,
-            max_tokens=max_tokens,
+            max_tokens=max_tokens, temperature=temperature,
         )
 
         from .llm_structured_fallback import extract_tool_input, recover_tool_input

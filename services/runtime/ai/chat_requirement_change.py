@@ -17,7 +17,9 @@ from services.api.teams_draft_mutations import (
     MutationReceipt,
     mutate_draft,
 )
+from services.runtime.ai._analysis_grounding import ground_analysis, is_grounded
 from services.runtime.ai.analysis_confidence import apply_grounded_confidence
+from services.runtime.notify_recipient_policy import for_tenant_or_closed
 
 logger = logging.getLogger("agentos.runtime.ai.chat_worker")
 SEMANTIC_ANALYSIS_KEYS = (
@@ -27,7 +29,7 @@ SEMANTIC_ANALYSIS_KEYS = (
 
 def prepare_analysis(
     tool_input: dict[str, Any], sess: dict[str, Any], tenant_id: str,
-    user_message: str, required_keys: tuple[str, ...],
+    user_message: str, required_keys: tuple[str, ...], *, owner_email: str = "",
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Validate and ground the full analysis shared by both chat write doors."""
     raw = tool_input.get("analysis")
@@ -48,6 +50,24 @@ def prepare_analysis(
         logger.warning("portal detection unavailable for chat refine: %s", exc)
         if isinstance(snapshot, dict) and "required_sessions" in snapshot:
             analysis["required_sessions"] = snapshot["required_sessions"]
+    if isinstance(snapshot, dict) and is_grounded(snapshot):
+        # Keep the analysis on the grounding contract across chat turns: a message, an
+        # approval, a period or an operation the model adds must be in the person's own words — the
+        # requirement they typed plus every chat turn they sent (this one included).
+        turns = [str(t.get("content") or "") for t in sess.get("chat_history") or []
+                 if isinstance(t, dict) and t.get("role") == "user"]
+        text = "\n".join([str(sess.get("typed_description") or ""), *turns, user_message or ""])
+        # What the snapshot already grounded (ops, a notify, approval quotes, recipients,
+        # source addresses, the period, written headers) keeps its verdict when re-emitted
+        # unchanged: its evidence may be an uploaded document this text lacks (CMP-4).
+        # A recipient must also be inside the tenant's recipient policy (data; closed
+        # when unreadable — no extra recipient proposed, the owner notify unaffected); the
+        # person's own address counts as the tenant's, as on the analyze door (CMP-17).
+        policy = for_tenant_or_closed(tenant_id, owner_emails=[owner_email] * bool(owner_email))
+        analysis, events = ground_analysis(analysis, text, prior=snapshot,
+                                           recipient_policy=policy)
+        for event in events:
+            logger.info("chat refine %s", event)
     apply_grounded_confidence(analysis)
     return analysis, None
 

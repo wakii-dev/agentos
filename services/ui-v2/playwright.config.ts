@@ -120,6 +120,14 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      // Dạy quy trình có bước ghi thao tác (spec teach-recorded-workflow-e2e T-11) — nửa Portal
+      // của lane `teach_recorded`: driver `scripts/e2e/teach_recorded_e2e.py` gọi project này
+      // SAU khi dạy + chạy xong, truyền env E2E_TR_*; bỏ qua khi chạy riêng. Tự đăng nhập.
+      name: "teach-recorded",
+      testMatch: /teach-recorded\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       // Xác nhận gửi biểu mẫu trên máy (spec mcp-enablement R-13 · T-15). Invoked BY the
       // `mcp_onboarding` driver while the simulated machine is paused before the submit,
       // driven by env (E2E_WC_*); skipped when run on its own. Logs in as the machine's

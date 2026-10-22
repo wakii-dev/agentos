@@ -204,6 +204,9 @@ def mock_analyze(text: str) -> dict[str, Any]:
              "source_br": ["BR-06"]},
             {"kind": "transform", "description": "Làm sạch dòng rác (thiếu mã/số tiền), chuẩn hoá cột",
              "params_sketch": {"rules": [{"type": "drop_rows", "predicate": "expr: txn_id == null or amount == null"}]},
+             # The structured rule the composer compiles (``_rule_params``, review PA P1):
+             # the whole-row de-duplication this double's cleaning step has always run.
+             "rule": {"type": "dedupe"},
              "source_br": ["BR-03"]},
             {"kind": "detect", "description": "Phát hiện chênh lệch vượt ngưỡng",
              "params_sketch": {"checks": [{"id": "gap", "predicate": "expr: amount < 0", "severity": "warn"}]},

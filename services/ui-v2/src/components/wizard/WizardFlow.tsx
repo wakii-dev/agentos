@@ -43,13 +43,16 @@ export function WizardFlow({
   onExit: () => void;
 }) {
   const navigate = useNavigate();
-  const { state, dispatch, owners, refreshDraft } = teach;
+  const { state, dispatch, owners, refreshDraft, patchDraft } = teach;
   const { form, build, draft } = state;
   const { step } = form;
 
   // Đã tự chữa `phase` cho phiên này chưa — handle của một việc chạy MỘT lần, không
   // phải dữ liệu hiển thị (cùng lý do `useTeachSession` giữ `abortChat` bằng ref).
   const healedPhase = useRef(false);
+  // Bản `form_draft` vừa gửi — mỗi lần ghi xong bản nháp được nạp lại (`patchDraft` ⇒
+  // `refreshDraft`), nên không có dấu này thì effect ghi tên/lịch tự gửi lại mãi.
+  const lastFormSent = useRef<string | null>(null);
 
   const activation = state.activation;
   const activatedWorkflowId = activation?.workflow_id ?? "";
@@ -61,8 +64,9 @@ export function WizardFlow({
 
   const goToStep = useCallback((next: WizardStep) => {
     dispatch({ type: "STEP_CHANGED", step: next });
-    void api.patchDraft(sessionId, { phase: STEP_PHASE[next] });
-  }, [dispatch, sessionId]);
+    // Ghi kèm `draft_version` (D-13): cửa kia ghi trước ⇒ 409 ⇒ reducer nạp lại, không đè.
+    void patchDraft({ phase: STEP_PHASE[next] });
+  }, [dispatch, patchDraft]);
 
   // `FullValidatePanel` báo trạng thái lên từ trong một `useEffect` có chính callback
   // này trong deps ⇒ nó PHẢI ổn định, nếu không mỗi lần render lại là một lượt báo
@@ -79,9 +83,9 @@ export function WizardFlow({
     if (!draft || healedPhase.current) return;
     healedPhase.current = true;
     if (draft.phase !== STEP_PHASE[form.step]) {
-      void api.patchDraft(sessionId, { phase: STEP_PHASE[form.step] });
+      void patchDraft({ phase: STEP_PHASE[form.step] });
     }
-  }, [draft, form.step, sessionId]);
+  }, [draft, form.step, patchDraft]);
 
   // Bước 3 ghi cách tính/đội của nó bằng cổng riêng (`PATCH …/setup-state`), nên mở
   // bước 4 là nạp lại bản nháp để tóm tắt quy trình (`presentation`) đúng bản mới nhất.
@@ -92,21 +96,26 @@ export function WizardFlow({
   // Tên + lịch là bản nháp bền: gõ xong 500ms thì ghi, để F5 / mở lại không mất.
   useEffect(() => {
     if (!draft || step !== 4) return;
+    const trimmed = form.name.trim();
+    if (!trimmed) return;
+    const body = {
+      name: trimmed,
+      form_draft: {
+        workflow_name: trimmed,
+        scheduleMode: form.scheduleMode,
+        scheduleFreq: form.scheduleFreq,
+        scheduleTime: form.scheduleTime,
+        schedule: form.scheduleMode === "auto" ? buildScheduleNL(form.scheduleFreq, form.scheduleTime) : "",
+      },
+    };
+    const key = JSON.stringify(body);
+    if (key === lastFormSent.current) return;
     const timer = window.setTimeout(() => {
-      const trimmed = form.name.trim();
-      if (trimmed) void api.patchDraft(sessionId, {
-        name: trimmed,
-        form_draft: {
-          workflow_name: trimmed,
-          scheduleMode: form.scheduleMode,
-          scheduleFreq: form.scheduleFreq,
-          scheduleTime: form.scheduleTime,
-          schedule: form.scheduleMode === "auto" ? buildScheduleNL(form.scheduleFreq, form.scheduleTime) : "",
-        },
-      });
+      lastFormSent.current = key;
+      void patchDraft(body).then((saved) => { if (!saved) lastFormSent.current = null; });
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [draft, step, sessionId, form.name, form.scheduleMode, form.scheduleFreq, form.scheduleTime]);
+  }, [draft, step, patchDraft, form.name, form.scheduleMode, form.scheduleFreq, form.scheduleTime]);
 
   const activate = useMutation({
     mutationFn: async (): Promise<TeachActivation> => {
@@ -114,7 +123,7 @@ export function WizardFlow({
       const schedule = form.scheduleMode === "auto"
         ? buildScheduleNL(form.scheduleFreq, form.scheduleTime)
         : "";
-      await api.patchDraft(sessionId, {
+      const saved = await patchDraft({
         name: workflowName,
         form_draft: {
           workflow_name: workflowName,
@@ -124,6 +133,8 @@ export function WizardFlow({
           schedule,
         },
       });
+      // 409: cửa kia vừa ghi ⇒ bản nháp đã được nạp lại; không kích hoạt trên bản cũ.
+      if (!saved) throw new Error("draft_version_stale");
       // `worker_id` là bắt buộc ở cửa kích hoạt (cùng cửa với Dạy việc): thiếu ⇒ 422.
       // Bước 4 khoá nút khi chưa chọn, nên tới đây nó luôn có giá trị thật.
       const response = await api.activate(sessionId, {

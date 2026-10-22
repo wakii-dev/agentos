@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "cowork-main",
-  "description": "Main window: chat, form, confirm, run tracking, a READ-ONLY approval inbox, and the update banner. It can open the decision window (approvals-review, and write-confirm-review for an R-13 form submit paused on this machine; write-confirms-list reads those read-only) but holds NO decision command — approving an effect happens in the host-owned approval window (B-P0-5), so an XSS in rendered text has nothing to call. Core permissions are listed one set at a time instead of core:default so the window can LISTEN to events but never EMIT one (no core:event:allow-emit / allow-emit-to): otherwise it could send the decision window a forged review row and have the person confirm content they never saw (review Pass 2). It also holds no opener/fs/http/updater plugin permission: the host makes every outbound call and drives the signed updater itself; update-status/install/relaunch are the host's own commands, and the package is verified against the pinned public key before it can replace the bundle. It also holds the teach commands (Dạy việc: pick files, start a session, stream a turn, undo, attach) and the device commands (link/unlink this machine, record in the user's own browser tab), plus the two link commands: take the recording request a rai-cowork://record link left, and ask the host to open a Portal PATH (the host validates it and joins it to the core's own origin — the webview still holds no opener permission). It holds NO dialog or notification plugin permission: the host opens the file picker and raises the notification, so the webview can neither choose a path nor forge a system message.",
+  "description": "Main window: chat, form, confirm, run tracking, a READ-ONLY approval inbox, and the update banner. It can open the decision window (approvals-review, and write-confirm-review for an R-13 form submit paused on this machine; write-confirms-list reads those read-only) but holds NO decision command — approving an effect happens in the host-owned approval window (B-P0-5), so an XSS in rendered text has nothing to call. Core permissions are listed one set at a time instead of core:default so the window can LISTEN to events but never EMIT one (no core:event:allow-emit / allow-emit-to): otherwise it could send the decision window a forged review row and have the person confirm content they never saw (review Pass 2). It also holds no opener/fs/http/updater plugin permission: the host makes every outbound call and drives the signed updater itself; update-status/install/relaunch are the host's own commands, and the package is verified against the pinned public key before it can replace the bundle. It also holds the teach commands (Dạy việc: pick files, start a session, stream a turn, undo, attach; and, for one session open in both doors, read my sessions / one session / its live events, the bound recordings and their read-only steps, start and read a test replay, read a run summary), delete an isolated Chrome profile this host created (never the default one) and the device commands (link/unlink this machine, record in the user's own browser tab), plus the link commands: take the recording request a rai-cowork://record link left (or the teach session a rai-cowork://teach link named), and ask the host to open a Portal PATH (the host validates it and joins it to the core's own origin — the webview still holds no opener permission). It holds NO dialog or notification plugin permission: the host opens the file picker and raises the notification, so the webview can neither choose a path nor forge a system message.",
   "windows": [
     "main"
   ],
@@ -34,6 +34,16 @@
     "allow-teach-undo",
     "allow-teach-workers",
     "allow-teach-activate",
+    "allow-teach-sessions-mine",
+    "allow-teach-session-get",
+    "allow-teach-events-subscribe",
+    "allow-teach-open-take",
+    "allow-teach-step-recordings",
+    "allow-recording-steps-get",
+    "allow-test-replay-start",
+    "allow-test-replay-get",
+    "allow-run-summary-get",
+    "allow-profile-delete",
     "allow-auth-providers",
     "allow-auth-login",
     "allow-auth-status",

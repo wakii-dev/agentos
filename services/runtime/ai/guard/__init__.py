@@ -48,12 +48,20 @@ SURFACE_COWORK = "cowork"
 #: ``check_input`` with the CALLER's surface id; registered here so the contract test
 #: keeps that call from being dropped.
 SURFACE_INTENT = "intent"
+#: The end-of-run narrative pushed into the owner's chat as the ``run_result`` card text
+#: (spec teach-recorded-workflow-e2e R-14). No person types into it, but the model reads
+#: user-authored labels (step titles, workflow name) and its sentence reaches the chat,
+#: so both directions are guarded — fail-CLOSED (a fault holds the sentence).
+#: Rule-clarification turns (R-9, ``check_rule``) are NOT a new surface: they are turns
+#: of ``teams_chat`` and pass its guard.
+SURFACE_RUN_SUMMARY = "run_summary"
 
 CONVERSATIONAL_SURFACES: dict[str, str] = {
     SURFACE_KB_CHAT: "services.runtime.ai.kb_answer",
     SURFACE_TEAMS_CHAT: "services.runtime.ai.chat_worker_guard",
     SURFACE_COWORK: "services.runtime.ai.surface_cowork",
     SURFACE_INTENT: "services.runtime.intent.gateway",
+    SURFACE_RUN_SUMMARY: "services.runtime.ai.run_summary_narrative",
 }
 
 #: Registered surfaces that emit NO model-generated text (platform-authored cards and
@@ -69,6 +77,7 @@ __all__ = [
     "SURFACE_COWORK",
     "SURFACE_INTENT",
     "SURFACE_KB_CHAT",
+    "SURFACE_RUN_SUMMARY",
     "SURFACE_TEAMS_CHAT",
     "check_input",
     "check_output",

@@ -101,3 +101,32 @@ export function resolverSource(selectors: readonly Selector[]): string {
     return use(null);
   })(${encoded})`;
 }
+
+/**
+ * The visible text of a recorded element: `value` for a form control,
+ * `innerText` otherwise, capped at 64 KiB before it crosses CDP. `null` when
+ * the element is not there. Shared by `read_text` (R-8 of mcp-enablement) and
+ * the account check (R-8 of teach-recorded-workflow-e2e), so both read a page
+ * the same way.
+ */
+export async function readElementText(
+  session: CdpSession,
+  selectors: readonly Selector[],
+  timeoutMs: number,
+): Promise<string | null> {
+  const box = await locate(session, selectors, timeoutMs);
+  if (!box) {
+    return null;
+  }
+  const raw = await evaluate<string | null>(
+    session,
+    `${resolverSource(selectors)}((node) => {
+      if (!node) { return null; }
+      const tag = (node.tagName || "").toLowerCase();
+      const text = (tag === "input" || tag === "textarea" || tag === "select")
+        ? String(node.value || "") : String(node.innerText || node.textContent || "");
+      return text.slice(0, 65536);
+    })`,
+  );
+  return typeof raw === "string" ? raw : null;
+}

@@ -20,8 +20,9 @@ grants OFF" của checklist IT cũ [`v3-sso-login-s2-e.md`](../_handoff/v3-sso-l
 | Client, mapper, role của v3 trên `ain-dev` làm tay theo checklist. | **`provision_ain_realm.py`** là desired state: `--plan` in diff, `--apply` ghi rồi tự kiểm lại. |
 | Role v2 (`agentops-api`) phải chép tay sang v3. | **`migrate_client_roles_v2_to_v3.py`** chép **một lần** (OQ-2: v2 đóng), idempotent, chỉ thêm, không gỡ. |
 | Đăng xuất phiên mật khẩu không xoá phiên Keycloak; SSO tiếp bằng người khác có thể vào nhầm người. | BFF luôn gửi `prompt=login`; logout (cả mật khẩu lẫn SSO) kết thúc phiên Keycloak; BFF giữ sổ phiên IdP (cookie `__Secure-agentos_idp_session`, TTL `AGENTOS_BFF_IDP_SSO_SESSION_MAX_SECONDS`) để khi phiên BFF hết hạn mà phiên Keycloak còn, lần đăng nhập kế tiếp kết thúc phiên cũ trước (không còn lỗi "already authenticated as different user"). |
+| (lỗi CI 2026-10-22) Một tài khoản test từng đăng nhập trên trình duyệt (form Keycloak của Cowork / account console / app khác của `ain-dev`, hoặc phiên BFF mà cookie sổ đã mất) ⇒ bấm SSO vào lặng lẽ thành tài khoản test, hoặc kẹt ở "already authenticated as different user". | Trước mỗi lần SSO, BFF **dò** phiên Keycloak của trình duyệt (`prompt=none`, không UI) và kết thúc mọi phiên tìm thấy, bất kể client nào tạo; sau SSO, BFF **kiểm** `identity_provider` của người vừa đăng nhập phải đúng IdP đã bấm, sai ⇒ từ chối + đóng phiên đó, trang đăng nhập báo "Trình duyệt đang giữ phiên đăng nhập của một tài khoản khác…" (bấm lại là được). Chi tiết: mục **IA-5**. |
 
-Thứ tự: **IA-1 → IA-2 → (IA-3 nếu cần) → IA-4**. IA-2 cần IA-1 xong (role v3 phải có trên `agentos-api`).
+Thứ tự: **IA-1 → IA-2 → (IA-3 nếu cần) → IA-4**; IA-5 là thay đổi phía BFF, IT chỉ kiểm các điểm nêu ở đó. IA-2 cần IA-1 xong (role v3 phải có trên `agentos-api`).
 
 Cả hai script nằm trong repo `infra/keycloak/`, chạy bằng Python 3.12 từ **gốc repo** (script
 đọc danh sách role từ `services/api/auth.py`). Không cần thư viện ngoài (chỉ stdlib). Chi tiết
@@ -204,6 +205,59 @@ Gãy ở hop nào thì xem ở đâu:
 6. Đăng xuất, đăng nhập lại bằng tài khoản test khác ⇒ Portal hiện đúng người thứ hai.
 
 Không chụp màn hình / dán JSON `/auth/me` có token. Chỉ ghi `roles` và `capabilities` vào báo cáo.
+
+---
+
+## IA-5. SSO không còn tái dùng phiên Keycloak của tài khoản khác (BFF, 2026-10-22)
+
+**Đổi gì (chỉ BFF, không đổi realm, không biến env mới).** Spec D-4 sửa đổi; code
+`services/bff/src/ssoProbe.ts` + `oidcRoutes.ts`.
+
+1. **Dò trước SSO.** `/bff/auth/oidc/start?idp=<alias>` (sau bước dọn sổ phiên cũ) đưa trình duyệt
+   qua `…/protocol/openid-connect/auth?prompt=none` của client `agentos-bff` (không
+   `kc_idp_hint`, cùng redirect URI `/bff/auth/callback`). Keycloak trả `code` nếu trình duyệt còn
+   phiên (của bất kỳ ai, bất kỳ client nào) ⇒ BFF đổi token rồi **kết thúc user session đó
+   back-channel**, không tạo phiên Portal; trả `login_required` nếu không có phiên. Sau đó mới tới
+   SSO thật (`kc_idp_hint` + `prompt=login`). Lỗi khi dò chỉ log + metric, không chặn đăng nhập.
+2. **Kiểm IdP sau SSO.** `/auth/me.identity_provider` phải bằng alias người dùng đã bấm. Khác ⇒
+   không phiên, kết thúc phiên Keycloak đó, tự thử lại **một** lần từ bước 1; lệch lần hai ⇒
+   về `/login?error=sso_identity_mismatch`.
+   **Vắng** claim ⇒ cho qua nhưng đếm `idp_unverified` (xem dưới).
+
+**IT phải đảm bảo trên `ain-dev` (IA-1 đã bao gồm — kiểm lại):**
+
+- Client `agentos-bff` có mapper **`identity-provider`** (User Session Note `identity_provider`
+  → claim `identity_provider`, *Add to access token* = ON). Thiếu mapper ⇒ bước 2 không kiểm được
+  (chỉ đếm `idp_unverified`), `/auth/me.identity_provider` = `null`. `provision_ain_realm.py --plan`
+  báo thiếu mapper này như mọi mapper khác của `HUMAN_MAPPER_NAMES`.
+- **Authentication → Browser flow** của realm là flow `browser` chuẩn (hoặc bản sao giữ Cookie /
+  Identity Provider Redirector / Forms là ALTERNATIVE, không authenticator tuỳ biến), và
+  **Clients → `agentos-bff` → Advanced → Authentication flow overrides → Browser flow** để trống
+  (hoặc flow chuẩn). Flow tuỳ biến thành công trên cookie bất chấp `prompt` là đường của lỗi gốc;
+  lượt dò vẫn dọn được phiên, nhưng cần biết.
+- Phiên bản: `ain-dev` chạy Keycloak **24.0.5**, kind chạy **26.3.3** (TD-1017). Ma trận
+  `services/bff/test-kc/kc-version-matrix.sh` (chạy tay, container rời) cho thấy hai bản xử lý
+  `prompt=login` + `kc_idp_hint` và chuỗi dò giống nhau với flow chuẩn.
+- `agentos-bff` không bật *Consent required* (nếu bật, lượt dò nhận `consent_required` — không
+  lỗi, nhưng không dọn được phiên cũ).
+
+**Đọc metric** (Prometheus của BFF, `/metrics` cổng `http` của pod `agentos-bff`):
+
+| Series | Đúng khi | Bất thường ⇒ làm gì |
+|---|---|---|
+| `agentos_bff_sso_guard_total{stage="probe",result="no_session"}` | tăng theo số lần bấm SSO trên trình duyệt sạch | — |
+| `agentos_bff_sso_guard_total{stage="probe",result="session_ended"}` | tăng khi trình duyệt còn phiên Keycloak cũ (Cowork, account console, sổ mất) — mỗi lần là một lỗi CI cũ đã được chặn | — |
+| `agentos_bff_sso_guard_total{stage="probe",result="exchange_failed"\|"idp_error"}` | ≈ 0 | Xem log BFF "lượt dò…"; thường là secret/redirect URI của `agentos-bff` sai (IA-1) hoặc Keycloak lỗi. Đăng nhập vẫn chạy, nhưng phiên cũ có thể còn |
+| `agentos_bff_sso_guard_total{stage="probe",result="end_failed"}` | 0 | Lượt dò tìm thấy phiên cũ nhưng back-channel logout không thành ⇒ phiên cũ CÒN (SSO kế tiếp có thể kẹt hoặc lệch IdP); xem cặp với `agentos_bff_idp_logout_total{reason="sso_probe",result!="ended"}` và log "back-channel logout Keycloak thất bại" |
+| `agentos_bff_sso_guard_total{stage="verify",result="verified"}` | ≈ số SSO thành công | — |
+| `agentos_bff_sso_guard_total{stage="verify",result="idp_unverified"}` | **0** | > 0 ⇒ `agentos-bff` thiếu mapper `identity-provider` trên `ain-dev` ⇒ chạy lại IA-1 (TD-1014: sau đó đổi sang fail-closed) |
+| `agentos_bff_sso_guard_total{stage="verify",result="mismatch_retry"}` | 0 | > 0 ⇒ lệch lần đầu, đã tự thử lại; xem cặp với `mismatch` |
+| `agentos_bff_sso_guard_total{stage="verify",result="mismatch"}` | 0 | > 0 ⇒ Keycloak trả về người không đến từ IdP đã bấm — kiểm Browser flow / override ở trên; người dùng đã thấy câu "bấm lại" |
+| `agentos_bff_idp_logout_total{reason="sso_probe"\|"sso_mismatch",result!="ended"}` | 0 | Back-channel logout lỗi (`http_error`/`unavailable`) ⇒ phiên cũ có thể còn; xem log "back-channel logout Keycloak thất bại" |
+
+**Smoke:** `scripts/sso-smoke.sh` dùng cookie jar nên vẫn đi hết chuỗi; mỗi IdP nay có thêm hai hop
+trước broker (Keycloak `prompt=none` → `<host>/bff/auth/callback`), cả hai hiện dưới tên
+`keycloak-auth` với `302`.
 
 ---
 

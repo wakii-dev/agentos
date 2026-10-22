@@ -53,6 +53,7 @@ from ..runtime.skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
 from ..runtime.skills.recording_lifecycle import next_version
 from ..runtime.devices import recording_effect, step_recordings
 from .teams_session_store import get_teams_session_store
+from ._device_recording_access import require_recording
 from ._devices_shapes import audit
 from ._recording_shared import HttpTargetUrl
 from .auth import Principal, require_permission, tenant_of
@@ -347,9 +348,8 @@ async def attach_recording_to_step(
     with store._conn() as connection:
         _require_session(store, connection, tenant_id=tenant_id,
                          teach_session_id=teach_session_id, actor=actor)
-        if step_recordings.recording_in_tenant(
-                store, connection, tenant_id=tenant_id, recording_id=recording_id) is None:
-            raise HTTPException(404, f"Không tìm thấy bản ghi {recording_id!r}.")
+        require_recording(store, connection, tenant_id=tenant_id,
+                          recording_id=recording_id, actor=actor)
         binding = step_recordings.bind(
             store, connection, tenant_id=tenant_id, teach_session_id=teach_session_id,
             step_key=step_key, recording_id=recording_id, actor=actor, recorded_here=False)

@@ -191,7 +191,7 @@ class TestAnalysisChangingTurn:
 
         def _fake(session_id, tenant_id, user_message, history=None,
                   current_analysis=None, phase="", locale="vi", *,
-                  actor="", turn_id=None, mock=None):
+                  actor="", actor_email="", turn_id=None, mock=None):
             yield {"event": "delta", "data": {"text": "Đã cập nhật phân tích."}}
             yield {"event": "tool_call",
                    "data": {"name": "submit_refined_analysis",

@@ -159,8 +159,14 @@ class TestAnalyzerWiring:
         trip the go-manual fallback, and the headline confidence must read HIGH."""
         import services.runtime.ai.job_analyzer as ja
 
-        monkeypatch.setattr(ja, "_call_llm", lambda *a, **k: _uc10_like_analysis(0.20))
-        result = ja.analyze_requirement("Đối soát.", llm=object(), mock=False)
+        # Each op quotes the person's words (op grounding gate: an unquoted op is dropped).
+        text = "Tải dữ liệu từ portal, gộp hai nguồn, đối soát theo mã, xuất báo cáo."
+        quoted = _uc10_like_analysis(0.20)
+        for op, quote in zip(quoted["detailed_operations"], [
+                "Tải dữ liệu từ portal", "gộp hai nguồn", "đối soát theo mã", "xuất báo cáo"]):
+            op["quote"] = quote
+        monkeypatch.setattr(ja, "_call_llm", lambda *a, **k: quoted)
+        result = ja.analyze_requirement(text, llm=object(), mock=False)
         assert result["ok"] is True, result.get("error")
         data = result["data"]
         analysis = data["analysis"]

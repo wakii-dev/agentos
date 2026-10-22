@@ -33,6 +33,7 @@ from .errors import canonical_errors, safe_issue_code, workflow_problem
 from ._teams_contract import (
     _contract_issues_for_session,
     _summarize_contract_issues,
+    open_rule_questions,
 )
 from ._teams_gates import (
     _publish_gate_enabled,
@@ -95,6 +96,19 @@ class ActivateBody(BaseModel):
     # R-4 (Issue 4): run mode — 'auto' runs on the parsed schedule; 'manual' is
     # run-on-demand only (no schedule required, no Temporal schedule registered).
     schedule_mode: Literal["auto", "manual"] = "auto"
+    # B-2: IANA zone of the schedule (e.g. "Asia/Ho_Chi_Minh"); empty = the tenant's
+    # zone. An explicit zone drives next_run, workflow_schedules.timezone and Temporal.
+    timezone: str = ""
+
+
+def _is_iana_zone(name: str) -> bool:
+    """True when ``name`` is a zone ``zoneinfo`` can load (IANA key, e.g. ``UTC``)."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: a directory key ("America")
+        return False
+    return True
 
 
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID", "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
@@ -114,11 +128,15 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
         field_errors["schedule"] = "required"
     if not body.workflow_name.strip():
         field_errors["workflow_name"] = "required"
+    if body.timezone.strip() and not _is_iana_zone(body.timezone.strip()):
+        field_errors["timezone"] = "invalid"
     if field_errors:
         issues = [ValidationIssue(
-            code="REQUIRED_FIELD", detail="Trường này là bắt buộc.", pointer=f"/{field}",
+            code="REQUIRED_FIELD" if why == "required" else "INVALID_FIELD",
+            detail="Trường này là bắt buộc." if why == "required" else "Giá trị không hợp lệ.",
+            pointer=f"/{field}",
             location={"scope": "team_creation", "phase": "activate", "resource_id": session_id, "field": field},
-        ) for field in field_errors]
+        ) for field, why in field_errors.items()]
         raise workflow_problem(
             "VALIDATION_ERROR", detail="Thông tin kích hoạt chưa đầy đủ.",
             detail_en="Activation information is incomplete.",
@@ -219,6 +237,30 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
             step_task_en="Configure and activate the workflow.", resource_id=session_id, errors=issues,
         )
 
+    # R-10 / REV3-7: a rule the composer held back as a question is a step NOT built — a
+    # missing node. Always on (like the contract gate): activation waits until the person
+    # answers it; notes and a map's list question never block (``open_rule_questions``).
+    held = open_rule_questions(sess.get("team_proposal"))
+    if held:
+        raise workflow_problem(
+            "WORKFLOW_CONTRACT_INVALID",
+            detail=f"Còn {len(held)} câu hỏi về quy tắc chưa trả lời — bước đó chưa được dựng.",
+            detail_en=f"{len(held)} rule question(s) are still open — those steps are not built.",
+            resolution="Trả lời các câu hỏi trong phần “Hệ thống đã hiểu” rồi kích hoạt lại.",
+            resolution_en="Answer the open questions, then activate again.",
+            scope="team_creation", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
+            step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
+            step_task_en="Configure and activate the workflow.", resource_id=session_id,
+            errors=[ValidationIssue(
+                code="OPEN_RULE_QUESTION",
+                detail=str(card.get("question") or "Câu hỏi về quy tắc chưa trả lời."),
+                pointer="/team_proposal/rule_questions",
+            ) for card in held],
+            extensions={"reason": "open_questions", "open_questions": [
+                {"op_index": card.get("op_index"), "kind": card.get("kind"),
+                 "question": card.get("question")} for card in held]},
+        )
+
     _emit_sse(session_id, "phase_start", {"phase": "activate", "session_id": session_id})
 
     from services.runtime.ai.activate_flow import activate_workflow
@@ -231,7 +273,7 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
         workflow_name=body.workflow_name.strip(),
         created_by=p.username,
         authorization_grants={"datasets.raw_read": dataset_grant} if dataset_grant else {},
-        schedule_mode=body.schedule_mode,
+        schedule_mode=body.schedule_mode, schedule_timezone=body.timezone.strip(),
         store=_app_store,
         # The proposal the contract gate bound above (recordings resolved) — so the
         # published definition is the validated one, not the stored pre-binding snapshot.

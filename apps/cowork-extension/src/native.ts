@@ -37,6 +37,7 @@ export const HOST_MESSAGE_TYPES = [
   "replay.resume",
   "record.start",
   "record.stop",
+  "probe.start",
 ] as const;
 
 /** Message types the extension may send back (host `EXTENSION_MESSAGE_TYPES`). */
@@ -45,6 +46,7 @@ export const EXTENSION_MESSAGE_TYPES = [
   "replay.done",
   "record.event",
   "record.done",
+  "probe.done",
 ] as const;
 
 export type HostMessageType = (typeof HOST_MESSAGE_TYPES)[number];

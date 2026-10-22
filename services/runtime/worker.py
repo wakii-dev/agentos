@@ -12,6 +12,50 @@ from .worker_activities import all_activities
 
 logger = logging.getLogger("agentos.worker")
 
+#: In-flight end-of-run summaries (kept referenced so the executor futures are not
+#: garbage-collected before they finish).
+_SUMMARY_FUTURES: set[Any] = set()
+
+
+def _finalize_run_summary(run_id: str) -> None:
+    """Thread body of the end-of-run hook. Never raises: the run's status is already
+    written, and ``GET /runs/{id}/summary`` recomputes a summary the hook missed."""
+    try:
+        from .run_summary import finalize
+
+        finalize(run_id)
+    except Exception:  # noqa: BLE001 - best-effort hook; the GET route is the backstop
+        logger.warning("run summary hook failed (run=%s)", run_id, exc_info=True)
+
+
+def _with_run_summary(set_run_status: Any) -> Any:
+    """The ``set_run_status`` activity + the end-of-run summary hook (spec
+    teach-recorded-workflow-e2e D-12, R-14).
+
+    Registered under the SAME activity name, so the workflow body (``workflow.py``) and
+    its replay history are unchanged — the hook is activity-side code. When the status
+    written is one that has a result (``run_summary.SUMMARY_STATUSES``), the summary is
+    computed on a worker thread AFTER the status write returns: a slow object-store read
+    can never delay or fail the run's terminal write.
+    """
+    from temporalio import activity
+
+    from .run_summary import SUMMARY_STATUSES
+
+    @activity.defn(name="set_run_status")
+    async def set_run_status_and_summarize(
+        run_id: str, status: str, outputs: dict | None = None, error: str | None = None,
+    ) -> dict:
+        result = await set_run_status(run_id, status, outputs, error)
+        if status in SUMMARY_STATUSES:
+            future = asyncio.get_running_loop().run_in_executor(
+                None, _finalize_run_summary, run_id)
+            _SUMMARY_FUTURES.add(future)
+            future.add_done_callback(_SUMMARY_FUTURES.discard)
+        return result
+
+    return set_run_status_and_summarize
+
 
 def _install_shutdown_signals() -> asyncio.Event:
     """Return an Event set on SIGTERM / SIGINT (TD-0278).
@@ -319,7 +363,7 @@ async def main() -> None:
             record_approval_step,
             record_governed_approval_step,
             approval_is_terminal,
-            set_run_status,
+            _with_run_summary(set_run_status),
             finish_approval_step,
             run_skill_spec,
             create_scheduled_run,

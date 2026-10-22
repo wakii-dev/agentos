@@ -95,6 +95,10 @@ env:
   # a disagreement would mean "which pod served the enrolment?" decides where a
   # machine dials.
   AGENTOS_EDGE_GATEWAY_URL: "wss://agentos.test:8443/edge/connect"
+  # Local kind only (spec teach-recorded-workflow-e2e R-15 / T-11): FPT Chat goes to the
+  # in-cluster stub (scripts/e2e/mock_sites/fptchat_stub.yaml), never to the company chat —
+  # a developer cluster must not message real people. The base chart keeps the real URL.
+  AGENTOS_FPTCHAT_BASE_URL: "http://fptchat-stub.agentos.svc.cluster.local:8000/bot-external-api/ext-bot"
   # ── Keycloak issuer: the PUBLIC one (OQ-2, B 2026-10-17) ───────────────────
   # Keycloak is now reachable from the browser at https://agentos.test:8443/auth
   # (infra/k8s/local/keycloak-ingress.yaml), and the realm's `frontendUrl` makes it
@@ -227,6 +231,14 @@ networkPolicy:
   enabled: true
   # Local only: the dev-machine ollama via the Docker Desktop host gateway.
   extraEgress:
+    # Local only (T-11): login notices go to the in-cluster FPT Chat stub, never the real chat.
+    - to:
+        - podSelector:
+            matchLabels:
+              app: fptchat-stub
+      ports:
+        - protocol: TCP
+          port: 8000
     # Public HTTPS egress (no FQDN rules in NetworkPolicy): private/cluster ranges excluded.
     - to:
         - ipBlock:

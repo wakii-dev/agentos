@@ -107,12 +107,24 @@ test-services:
 #   e2e-local        golden2 · teach_byot · device1 · device2 · device_recon · parity · sso · teach · kb · kb_admin · kb_uat · intent_chat
 #                    · mcp_admin · mcp_onboarding
 #   e2e-local-quick  the same minus `teach` + `kb` + `kb_admin` + `kb_uat` + `intent_chat` (the long real-model lanes)
+#                    · teach_recorded · teach_recorded_generic
 # Pick lanes by hand: bash scripts/e2e-local.sh --only golden2,parity | --list
+# or through make — everything after `--` goes to the script:
+#   make e2e-local -- --only teach_recorded
+E2E_LOCAL_ARGS :=
+ifneq ($(filter e2e-local e2e-local-quick,$(firstword $(MAKECMDGOALS))),)
+E2E_LOCAL_ARGS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+ifneq ($(E2E_LOCAL_ARGS),)
+# The extra words are script arguments, not targets: give each a no-op rule.
+$(eval $(E2E_LOCAL_ARGS):;@:)
+endif
+endif
+
 e2e-local:
-	bash scripts/e2e-local.sh
+	bash scripts/e2e-local.sh $(E2E_LOCAL_ARGS)
 
 e2e-local-quick:
-	bash scripts/e2e-local.sh --quick
+	bash scripts/e2e-local.sh --quick $(E2E_LOCAL_ARGS)
 
 # Single lanes (spec tax-reconciliation-onboarding T-5): machine downloads → union →
 # reconcile with a simulated device; the intent golden through both chat doors.

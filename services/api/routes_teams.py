@@ -100,8 +100,8 @@ async def _run_analysis(*, session_id: str, text: str, tenant_id: str, locale: s
         try:
             analysis_result = await asyncio.wait_for(
                 asyncio.to_thread(
-                    analyze_requirement, text,
-                    tenant_id=tenant_id, session_id=session_id, locale=locale,
+                    analyze_requirement, text, tenant_id=tenant_id, session_id=session_id,
+                    locale=locale, owner_email=getattr(principal, "email", "") or "",
                 ),
                 timeout=ANALYZE_DEADLINE_SECONDS,
             )

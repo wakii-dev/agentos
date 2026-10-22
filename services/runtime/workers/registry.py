@@ -9,7 +9,6 @@ Provides:
 from __future__ import annotations
 
 import logging
-import re
 from typing import Any, Literal, Optional
 
 from pydantic import (
@@ -110,47 +109,13 @@ class Capability(BaseModel):
 
 
 # ── Display name validation ─────────────────────────────────────────────────
-
-# System-worker persona names: "An " + 1..3 capitalised words. Vietnamese
-# diacritics are allowed in the words (e.g. "An Tóm Lược", "An Trích Xuất",
-# "An Phân Loại", "An Tính Thành Tiền") — the earlier ASCII-only `[A-Z][a-z]+`
-# pattern wrongly rejected the project's own pure-LLM personas (W4) and the builtin
-# usecase teams, which always used diacritic multi-word names. The structure stays
-# strict ("An " prefix + capitalised words) so a lowercase/free-form name is still
-# rejected. \w under re.UNICODE matches Vietnamese letters; each word must start
-# with an uppercase letter (the regex range [À-Ỹ] also spans lowercase
-# codepoints, so _validate_display_name additionally isupper()-checks each
-# word's first letter — `re` alone can't express Unicode-uppercase).
-_SYSTEM_WORKER_PATTERN = re.compile(
-    r"^An (?:[A-ZÀ-Ỹ][\wÀ-ỹ]*)(?: [A-ZÀ-Ỹ][\wÀ-ỹ]*){0,2}$"
+# The persona naming rule lives in ONE module shared with every writer
+# (``workers.persona_name``): the roster routes, admin routes, seed packs, the ETL and
+# the repair migration all go through it, so a name a writer stores can never be one
+# this reader skips. ``_validate_display_name`` stays as the historical import name.
+from services.runtime.workers.persona_name import (  # noqa: E402
+    validate_persona_name as _validate_display_name,
 )
-_HUMAN_WHITELIST = {"Người duyệt"}
-
-BANNED_DISPLAY_NAMES: set[str] = {
-    "An Bao", "An Dao", "An Quan", "An Tue", "An Khanh",
-    "An Bach", "An Hung", "An Loc", "An Tam", "An Phuc",
-}
-
-
-def _validate_display_name(name: str) -> str:
-    """Validate display_name per naming rules."""
-    if not name:
-        raise ValueError("display_name cannot be empty")
-    if name in _HUMAN_WHITELIST:
-        return name
-    if name in BANNED_DISPLAY_NAMES:
-        raise ValueError(
-            f"display_name '{name}' is banned — ambiguous or rejected by naming review"
-        )
-    if not _SYSTEM_WORKER_PATTERN.match(name) or not all(
-        word[0].isupper() for word in name.split(" ")[1:]
-    ):
-        raise ValueError(
-            f"display_name '{name}' does not match the persona naming rule "
-            f"('An ' + 1..3 capitalised words, diacritics allowed) and is not "
-            f"in the whitelist"
-        )
-    return name
 
 
 # ── Worker ───────────────────────────────────────────────────────────────

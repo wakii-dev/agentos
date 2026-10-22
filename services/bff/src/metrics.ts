@@ -34,6 +34,7 @@ type CoreLabel = 'method' | 'status_class';
 type SessionLabel = 'event';
 type RejectionLabel = 'reason';
 type IdpLogoutLabel = 'result' | 'reason';
+type SsoGuardLabel = 'stage' | 'result';
 
 /**
  * Kết cục back-channel logout tới Keycloak (R-4) — nhãn cố định. `ended` là
@@ -48,9 +49,37 @@ export type IdpLogoutResult = 'ended' | 'unsupported' | 'no_refresh_token' | 'ht
  * xuất; `account_switch` = dọn phiên Keycloak cũ của trình duyệt trước một lượt
  * đăng nhập mới (T-4b, `idpSessionLedger.ts` — chống `DIFFERENT_USER_AUTHENTICATED`);
  * `login_refused` = Keycloak đã phát token nhưng BFF từ chối đăng nhập (chưa có đơn vị,
- * core lỗi) ⇒ phiên Keycloak vừa tạo được kết thúc ngay, không để lại cho người sau.
+ * core lỗi) ⇒ phiên Keycloak vừa tạo được kết thúc ngay, không để lại cho người sau;
+ * `sso_probe` = phiên Keycloak sẵn có của trình duyệt (BẤT KỲ client nào tạo) mà lượt
+ * dò `prompt=none` trước SSO tìm thấy (`ssoProbe.ts`); `sso_mismatch` = Keycloak trả
+ * về một danh tính KHÔNG đến từ IdP đã yêu cầu ⇒ BFF từ chối và kết thúc phiên đó.
  */
-export type IdpLogoutReason = 'logout' | 'account_switch' | 'login_refused';
+export type IdpLogoutReason = 'logout' | 'account_switch' | 'login_refused' | 'sso_probe' | 'sso_mismatch';
+
+/**
+ * Lá chắn trước/sau SSO (`ssoProbe.ts`), nhãn cố định:
+ *   • `stage="probe"`: `session_ended` (tìm thấy + Keycloak xác nhận đã kết thúc phiên cũ) ·
+ *     `no_session` (`login_required`/`interaction_required`/`consent_required`/
+ *     `account_selection_required`) ·
+ *     `exchange_failed` (có code nhưng đổi token lỗi — phiên cũ CÓ THỂ còn) ·
+ *     `end_failed` (đổi token được nhưng back-channel logout không thành — phiên cũ CÒN) ·
+ *     `idp_error` (Keycloak trả lỗi khác / không code).
+ *   • `stage="verify"`: `verified` · `mismatch` (danh tính ≠ IdP đã yêu cầu; mỗi lần lệch) ·
+ *     `mismatch_retry` (lệch lần đầu ⇒ đã kết thúc phiên lạ, thử lại một lần từ bước dò) ·
+ *     `idp_unverified` (thiếu claim `identity_provider` — thiếu mapper trên client ⇒ cho
+ *     qua nhưng phải sửa realm; đếm > 0 trên CI = IA-1 chưa xong).
+ */
+export type SsoGuardStage = 'probe' | 'verify';
+export type SsoGuardResult =
+  | 'session_ended'
+  | 'no_session'
+  | 'exchange_failed'
+  | 'end_failed'
+  | 'idp_error'
+  | 'verified'
+  | 'mismatch'
+  | 'mismatch_retry'
+  | 'idp_unverified';
 
 /** Buckets (giây) cho latency HTTP nội bộ — đủ mịn ở dải 5ms..10s. */
 const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
@@ -91,6 +120,8 @@ export interface BffMetrics {
   readonly authRejectionsTotal: Counter<RejectionLabel>;
   /** Back-channel logout tới Keycloak, theo kết cục + lý do (R-4, T-4b). */
   readonly idpLogoutTotal: Counter<IdpLogoutLabel>;
+  /** Dò phiên Keycloak trước SSO + kiểm danh tính sau SSO (`ssoProbe.ts`). */
+  readonly ssoGuardTotal: Counter<SsoGuardLabel>;
 }
 
 /**
@@ -152,8 +183,15 @@ export function createMetrics(): BffMetrics {
 
   const idpLogoutTotal = new Counter<IdpLogoutLabel>({
     name: `${METRIC_PREFIX}idp_logout_total`,
-    help: 'Back-channel logout tới Keycloak, theo kết cục (ended/unsupported/no_refresh_token/http_error/unavailable) và lý do (logout/account_switch/login_refused).',
+    help: 'Back-channel logout tới Keycloak, theo kết cục (ended/unsupported/no_refresh_token/http_error/unavailable) và lý do (logout/account_switch/login_refused/sso_probe/sso_mismatch).',
     labelNames: ['result', 'reason'],
+    registers: [registry],
+  });
+
+  const ssoGuardTotal = new Counter<SsoGuardLabel>({
+    name: `${METRIC_PREFIX}sso_guard_total`,
+    help: 'Dò phiên Keycloak trước SSO (stage=probe) và kiểm IdP của danh tính trả về (stage=verify), theo kết cục.',
+    labelNames: ['stage', 'result'],
     registers: [registry],
   });
 
@@ -166,5 +204,6 @@ export function createMetrics(): BffMetrics {
     sessionTotal,
     authRejectionsTotal,
     idpLogoutTotal,
+    ssoGuardTotal,
   };
 }

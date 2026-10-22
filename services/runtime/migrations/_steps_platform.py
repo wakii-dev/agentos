@@ -211,6 +211,8 @@ def _apply_device_layer_postgres(conn) -> None:
        recording a Dạy việc step replays; FK → ``skill_recordings`` (agentos_core).
     3. ``edge_write_confirmations`` + ``edge_standing_approvals`` (spec mcp-enablement
        R-13) — a form submit on a machine and its standing approvals; FK → ``edge_*``.
+    4. The teach-recorded-workflow tables (spec teach-recorded-workflow-e2e D-14) —
+       see :func:`_apply_teach_recorded_workflow_postgres`.
     """
     from .edge_pairing_display import apply_postgres as _apply_pairing_display
     from .edge_write_approvals import apply_postgres as _apply_edge_write_approvals
@@ -219,3 +221,36 @@ def _apply_device_layer_postgres(conn) -> None:
     _apply_pairing_display(conn)
     _apply_teach_step_recordings(conn)
     _apply_edge_write_approvals(conn)
+    _apply_teach_recorded_workflow_postgres(conn)
+
+
+def _apply_teach_recorded_workflow_postgres(conn) -> None:
+    """Spec teach-recorded-workflow-e2e D-14, in dependency order. Idempotent.
+
+    Registered ONCE here (orchestrator AD-3) so later stages only edit their own
+    table module. Runs inside the device layer because it FKs ``edge_*`` /
+    ``workflows`` / ``runs`` (core DDL, applied first).
+
+    1. ``edge_test_replays`` + ``device_session_probes`` — FK targets of step 2.
+    2. ``edge_jobs`` ⊕ kinds ``replay_test`` / ``session_probe`` / ``open_login``,
+       nullable ``run_id`` with a named per-kind linkage CHECK, ``profile`` JSONB.
+    3. ``workflow_param_sets``, ``notify_recipients``, ``run_summaries``,
+       ``teach_session_events``, ``run_stream_events`` — standalone tenant tables.
+    """
+    from .device_session_probes import apply_postgres as _apply_probes
+    from .edge_jobs_teach_kinds import apply_postgres as _apply_edge_jobs_kinds
+    from .edge_test_replays import apply_postgres as _apply_test_replays
+    from .notify_recipients import apply_postgres as _apply_notify_recipients
+    from .run_stream_events import apply_postgres as _apply_run_stream_events
+    from .run_summaries import apply_postgres as _apply_run_summaries
+    from .teach_session_events import apply_postgres as _apply_teach_session_events
+    from .workflow_param_sets import apply_postgres as _apply_workflow_param_sets
+
+    _apply_test_replays(conn)
+    _apply_probes(conn)
+    _apply_edge_jobs_kinds(conn)
+    _apply_workflow_param_sets(conn)
+    _apply_notify_recipients(conn)
+    _apply_run_summaries(conn)
+    _apply_teach_session_events(conn)
+    _apply_run_stream_events(conn)

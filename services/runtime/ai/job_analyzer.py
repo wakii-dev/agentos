@@ -9,18 +9,30 @@ import logging
 from typing import Any
 
 from .analysis_confidence import apply_grounded_confidence
+from ._analysis_grounding import ground_analysis
 from ._job_analyzer_schema_parts import (
-    BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA, SYSTEM_ACTIONS_PROPERTY,
+    BUSINESS_RULE_ITEM_SCHEMA, DATA_SOURCE_ITEM_SCHEMA, HUMAN_GATE_ITEM_SCHEMA,
+    NOTIFY_PROPERTY, OPERATION_ITEM_SCHEMA, SYSTEM_ACTIONS_PROPERTY,
 )
-from ._job_analyzer_output import normalize_analysis_output
+from ._job_analyzer_output import normalize_analysis_output, repair_shape
 from ._job_analyzer_prompt import SYSTEM_PROMPT as _SYSTEM_PROMPT
 from .injection_defense import defended_prompt, validate_output
 from .job_analyzer_mock import mock_analyze as _mock_analyze
 from .llm_service import LLMService, LLMUnavailableError
 from .redactor import PolicyRegistry, RedactionPolicy, Redactor
-from ._job_analyzer_repair import output_problems, repair_prompt
+from ..notify_recipient_policy import for_tenant_or_closed
+from ._job_analyzer_repair import gate_problems, mark_repaired, output_problems, repair_prompt
+from ._analysis_consensus import CURRENT_SAMPLE, consensus, sample_concurrently, samples_for
 
 logger = logging.getLogger(__name__)
+
+# Sampling for the analysis call. Analysis is STRUCTURED EXTRACTION (a forced tool
+# filling a schema), not generation: the same requirement must yield the same
+# sources / approvals / report steps on every run. Left unset, the endpoint applies
+# its own default (vLLM: the model's generation_config, Gemma ≈ temperature 1.0)
+# and the analysis varied run to run. 0 = greedy decoding. Owned here (§4.1: the
+# model/tier stays config; the sampling of an extraction feature is not a knob).
+ANALYSIS_TEMPERATURE = 0.0
 
 # T-3.4 / F-10: friendly, explicit degradation when the LLM is not configured or
 # unreachable. The analyzer surfaces this as a structured error (NOT a silent
@@ -91,18 +103,8 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
                     },
                 },
             },
-            "human_gates": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "required": ["role", "trigger", "required_action"],
-                    "properties": {
-                        "role": {"type": "string"},
-                        "trigger": {"type": "string"},
-                        "required_action": {"type": "string"},
-                    },
-                },
-            },
+            "human_gates": {"type": "array", "items": HUMAN_GATE_ITEM_SCHEMA},
+            "notify": NOTIFY_PROPERTY,
             "summary": {"type": "string"},
             "clarification_needed": {
                 "type": "array",
@@ -114,42 +116,30 @@ ANALYSIS_TOOL_SCHEMA: dict[str, Any] = {
                     "Ordered data operations the work requires, each as a registry kind + "
                     "explicit params (NOT a vague label). This feeds spec generation."
                 ),
-                "items": {
-                    "type": "object",
-                    "required": ["kind", "description"],
-                    "properties": {
-                        "kind": {
-                            "type": "string",
-                            "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "extract"],
-                        },
-                        "description": {"type": "string"},
-                        "params_sketch": {
-                            "type": "object",
-                            "description": (
-                                "Concrete params for the kind: merge{mode,expected_parts,dedupe_key}, "
-                                "transform{rules:[{type,...}]}, reconcile{left_ref,right_ref,key}, "
-                                "detect{checks}, report{format,columns}, fetch{source}, "
-                                "extract{fields:[{name,type,instruction}]}. "
-                                "Predicates are 'expr: <expression>'."
-                            ),
-                        },
-                        "source_br": {"type": "array", "items": {"type": "string"}},
-                        "produces": {
-                            "type": "array", "items": {"type": "string"},
-                            "description": (
-                                "Exact column names this operation creates, removes rows "
-                                "on, or keys on (as written in the data). Optional."
-                            ),
-                        },
-                    },
-                },
+                "items": OPERATION_ITEM_SCHEMA,
             },
         },
     },
 }
 
-# JSON Schema for output validation (Layer 4)
-_OUTPUT_SCHEMA: dict[str, Any] = ANALYSIS_TOOL_SCHEMA["input_schema"]
+# JSON Schema for output validation (Layer 4). Same as the tool schema, except that an op
+# without ``quote`` (or with a non-object ``rule``, which ``repair_shape`` drops) is NOT a
+# shape error: it is an op the person did not ask for, which the
+# op grounding gate drops (``_op_grounding``) — never a 503 for the whole analysis.
+_OUTPUT_SCHEMA: dict[str, Any] = {
+    **ANALYSIS_TOOL_SCHEMA["input_schema"],
+    "properties": {
+        **ANALYSIS_TOOL_SCHEMA["input_schema"]["properties"],
+        "detailed_operations": {
+            **ANALYSIS_TOOL_SCHEMA["input_schema"]["properties"]["detailed_operations"],
+            # ``rule`` is read structurally by the gate (an unknown word asks back), so a
+            # slip in its vocabulary is never a reason to refuse the analysis either.
+            "items": {**OPERATION_ITEM_SCHEMA, "required": ["kind", "description"],
+                      "properties": {**OPERATION_ITEM_SCHEMA["properties"],
+                                     "rule": {"type": "object"}}},
+        },
+    },
+}
 
 # ── Mock heuristic lives in job_analyzer_mock.py (split for the <500 LOC guardrail) ──
 
@@ -273,6 +263,7 @@ def analyze_requirement(
     mock: bool | None = None,
     mode: str | None = None,
     locale: str = "vi",
+    owner_email: str = "",
 ) -> dict[str, Any]:
     """Analyze a requirement document text and return structured analysis.
 
@@ -281,6 +272,9 @@ def analyze_requirement(
     deterministic heuristic). When None it is resolved from config (tenant_config
     ``analyzer.mode`` → env → Settings, via ``config.analyzer_mode``). ``mock`` is the
     legacy per-call override and still wins when supplied (the CI determinism signal).
+
+    ``owner_email`` = the requesting person's address: its domain belongs to the tenant's
+    recipient policy (``notify_recipient_policy``) that filters proposed notify recipients.
 
     Returns: {ok: bool, data: {analysis: {...}, analyzer_mode: str}, error?: str,
               security_events: list, redaction_report: dict}
@@ -327,14 +321,50 @@ def analyze_requirement(
     else:
         if llm is None:
             llm = LLMService()
-        try:
-            analysis = _call_llm(llm, final_system, wrapped_user, tenant_id)
-            problems = output_problems(analysis, lambda a: validate_output(a, _OUTPUT_SCHEMA))
+
+        def _sample() -> tuple[Any, list[str]]:
+            """One validated answer: the call + its ONE validation-driven repair."""
+            events: list[str] = []
+            analysis, shape_fixes = repair_shape(_call_llm(llm, final_system, wrapped_user,
+                                                           tenant_id))
+            events.extend(f"analysis_shape: {f}" for f in shape_fixes)
+            schema_problems = _schema_problems(analysis)
+            # The op grounding gate validates the same output: a quoted rule op with an
+            # omitted field (no rule / columns / operator / operand) joins the problem list
+            # (checked on the person's ORIGINAL words, like the final gate below).
+            gate_view = (Redactor().unredact_obj(analysis, _token_map)
+                         if _token_map is not None and isinstance(analysis, dict) else analysis)
+            problems = schema_problems + gate_problems(gate_view, text)
             if problems:  # ONE validation-driven repair: tell the model what was rejected
                 logger.warning("analyze_requirement: repairing invalid output: %s", problems[:5])
-                security_events.append(f"analysis_repair: {len(problems)} violation(s)")
+                events.append(f"analysis_repair: {len(problems)} violation(s)")
                 repaired = _call_llm(llm, final_system, repair_prompt(wrapped_user, problems), tenant_id)
-                analysis = repaired if repaired is not None else analysis
+                candidate = repair_shape(repaired)[0] if repaired is not None else None
+                # A schema-valid first answer is never traded for a schema-invalid repair
+                # (a gate-only repair must not turn held questions into a refused analysis).
+                if candidate is not None and (schema_problems or not _schema_problems(candidate)):
+                    analysis = mark_repaired(analysis, candidate, gate_view, text, events)
+                elif candidate is not None:
+                    events.append("analysis_repair: repaired output invalid — kept first")
+            if _token_map is not None and isinstance(analysis, dict):
+                analysis = Redactor().unredact_obj(analysis, _token_map)
+            return analysis, events
+
+        try:
+            # k answers, concurrently, through the same gateway; only facts a majority of
+            # them state survive (``_analysis_consensus`` — the model is not re-prompted).
+            k = samples_for(tenant_id)
+            results, errors = sample_concurrently(_sample, k)
+            if not results:
+                raise errors[0]
+            for _answer, events in results:
+                security_events.extend(events)
+            analysis, stats = consensus([a for a, _ in results], text)
+            if k > 1:
+                security_events.append(
+                    f"analysis_consensus: {stats['valid']}/{k} answer(s) · "
+                    f"{stats['dropped']} dropped · {stats['asked']} asked · "
+                    f"{stats['replaced'] + stats['added']} taken from the majority")
         except LLMUnavailableError as exc:
             # T-3.4 / F-10: the LLM is missing a key, the circuit breaker is open,
             # or the API is unreachable after retries. Degrade FRIENDLY + EXPLICIT:
@@ -368,6 +398,15 @@ def analyze_requirement(
 
     # Step 4: Output validation (Layer 4)
     analysis, dropped_channels = normalize_analysis_output(analysis)
+    # Steps the MODEL adds (a message, an approval, a period) must be grounded in the
+    # person's ORIGINAL words — an ungrounded one is dropped and named, never kept. The
+    # rule heuristic (mock) is itself a deterministic reading of the text: left as is.
+    if not use_mock:
+        # Who a notify step may address is the tenant's policy (data), resolved here;
+        # unreadable ⇒ closed (no extra recipient proposed; the owner is unaffected).
+        policy = for_tenant_or_closed(tenant_id, owner_emails=[owner_email] * bool(owner_email))
+        analysis, grounding_events = ground_analysis(analysis, text, recipient_policy=policy)
+        security_events.extend(grounding_events)
     if dropped_channels:
         logger.info("Normalized output-only channel from %d input source(s)", dropped_channels)
     valid, violations = validate_output(analysis, _OUTPUT_SCHEMA)
@@ -416,14 +455,21 @@ def analyze_requirement(
     }
 
 
+def _schema_problems(analysis: Any) -> list[str]:
+    return output_problems(analysis, lambda a: validate_output(a, _OUTPUT_SCHEMA),
+                           schema=_OUTPUT_SCHEMA)
+
+
 def _call_llm(
     llm: LLMService, system_prompt: str, user_prompt: str, tenant_id: str
 ) -> dict[str, Any] | None:
-    """Call LLM with tool_use. Retry once with temperature=0 if empty."""
+    """Call LLM with tool_use at ANALYSIS_TEMPERATURE; retry once (same prompt) if empty."""
     metadata = {
         "tenant_id": tenant_id or "__default__",
         "dataset_kind": "synthetic",
     }
+    if CURRENT_SAMPLE.get() is not None:  # one ``ai_invocations`` row per consensus answer
+        metadata["consensus_sample"] = CURRENT_SAMPLE.get()
 
     resp = llm.complete_with_tool(
         feature="analyze_requirement",
@@ -432,13 +478,14 @@ def _call_llm(
         tools=[ANALYSIS_TOOL_SCHEMA],
         tool_choice={"type": "tool", "name": "submit_analysis"},
         metadata=metadata,
+        temperature=ANALYSIS_TEMPERATURE,
     )
 
     if resp.tool_input:
         return resp.tool_input
 
-    # Retry once with temperature=0
-    logger.warning("Empty tool_use response, retrying with temperature=0")
+    # Retry once (same prompt, same deterministic sampling)
+    logger.warning("Empty tool_use response, retrying once")
     resp = llm.complete_with_tool(
         feature="analyze_requirement",
         system_prompt=system_prompt,
@@ -446,5 +493,6 @@ def _call_llm(
         tools=[ANALYSIS_TOOL_SCHEMA],
         tool_choice={"type": "tool", "name": "submit_analysis"},
         metadata=metadata,
+        temperature=ANALYSIS_TEMPERATURE,
     )
     return resp.tool_input

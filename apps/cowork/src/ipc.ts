@@ -30,6 +30,7 @@ import type { DecisionStatus } from "./cards";
 
 export * from "./ipcAuth";
 export * from "./ipcWriteConfirm";
+export * from "./ipcTeachLive";
 
 /**
  * Mirror of `cowork::runtime::DeviceStatus` (snake_case over the IPC
@@ -159,6 +160,16 @@ export const IPC_COMMANDS = [
   "teach_undo",
   "teach_workers",
   "teach_activate",
+  "teach_sessions_mine",
+  "teach_session_get",
+  "teach_events_subscribe",
+  "teach_open_take",
+  "teach_step_recordings",
+  "recording_steps_get",
+  "test_replay_start",
+  "test_replay_get",
+  "run_summary_get",
+  "profile_delete",
   "auth_providers",
   "auth_login",
   "auth_status",

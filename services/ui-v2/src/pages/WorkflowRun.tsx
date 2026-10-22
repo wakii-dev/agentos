@@ -1,28 +1,57 @@
+/**
+ * Form chạy một quy trình (R-5): mỗi ô dựng từ KIỂU mà schema tham số khai (ngày/ngày
+ * giờ picker, số, danh sách chọn, công tắc) — không đoán theo tên ô. Kiểm ở form bằng
+ * bản phản chiếu validator server; lỗi `422 param_invalid{key, reason}` của server hiện
+ * đúng ô theo `key`.
+ */
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, Card, ErrorNote, Field, PageHeader, Spinner, TextInput } from "@/components/ui";
+import { Button, Card, ErrorNote, Field, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatApiError } from "@/lib/teachErrors";
+import { codedFieldErrors } from "@/lib/recordingStepsApi";
 import type { WorkflowInput } from "@/lib/types";
-import { acceptedFileTypes, isFileInput, isMultiFileInput, missingRequired, runInputPayload } from "@/pages/workflowRunInputs";
+import { acceptedFileTypes, isFileInput, isMultiFileInput, missingRequired } from "@/pages/workflowRunInputs";
+import { TypedRunField } from "@/components/runs/TypedRunField";
+import { fieldError, initialValues, typedRunPayload, type RunFieldValue } from "@/components/runs/runFormModel";
+import { PARAM_REASON_LABELS } from "@/components/recording/paramRules";
+
+/** Lỗi `422` có tên của server → `{ô: câu}`; ô không khớp khoá nào ⇒ bỏ (hiện ở lỗi chung). */
+function serverFieldErrors(error: unknown, inputs: WorkflowInput[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const item of codedFieldErrors(error)) {
+    const key = item.key ?? (typeof item.loc[item.loc.length - 1] === "string" ? String(item.loc[item.loc.length - 1]) : "");
+    if (inputs.some((input) => input.name === key)) out[key] = PARAM_REASON_LABELS[item.reason ?? ""] ?? item.msg;
+  }
+  return out;
+}
 
 export function WorkflowRunPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [inputs, setInputs] = useState<Record<string, RunFieldValue> | null>(null);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [submitErrors, setSubmitErrors] = useState<Record<string, string>>({});
   const [uploads, setUploads] = useState<Record<string, string | string[]>>({});
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const uploadGeneration = useRef<Record<string, number>>({});
   const { data, isLoading, error } = useQuery({ queryKey: ["workflow", id], queryFn: () => api.getWorkflow(id) });
+  const values = inputs ?? (data ? initialValues(data.inputs) : {});
   const run = useMutation({
-    mutationFn: () => api.runWorkflow(id, runInputPayload(inputs, uploads)),
+    mutationFn: (payload: Record<string, unknown>) => api.runWorkflow(id, payload),
     onSuccess: (result) => {
       const runId = result.run_id ?? result.id;
       if (runId) navigate(`/runs/${runId}`);
     },
   });
+
+  function submit(definitions: WorkflowInput[]): void {
+    const { payload, errors } = typedRunPayload(definitions, values, uploads, isFileInput);
+    setSubmitErrors(errors);
+    if (Object.keys(errors).length === 0) run.mutate(payload);
+  }
 
   async function uploadFiles(input: WorkflowInput, selected: FileList | null): Promise<void> {
     const files = Array.from(selected ?? []);
@@ -63,6 +92,7 @@ export function WorkflowRunPage() {
 
   if (isLoading) return <Spinner />;
   if (error || !data) return <ErrorNote message="Không tải được quy trình." />;
+  const serverErrors = run.isError ? serverFieldErrors(run.error, data.inputs) : {};
 
   return (
     <div className="ao-rise">
@@ -78,53 +108,54 @@ export function WorkflowRunPage() {
           <p className="mt-4 rounded-xl bg-card-2 px-4 py-3 text-sm text-muted">Quy trình không yêu cầu thêm dữ liệu. Bạn có thể bắt đầu ngay.</p>
         ) : (
           <div className="mt-5 grid gap-4">
-            {data.inputs.map((input: WorkflowInput) => (
+            {data.inputs.map((input: WorkflowInput) => isFileInput(input) ? (
               <Field key={input.name} id={`run-${input.name}`} label={input.label || input.name} hint={input.type}>
-                {isFileInput(input) ? (
-                  <div className="space-y-1">
-                    <input
-                      id={`run-${input.name}`}
-                      type="file"
-                      multiple={isMultiFileInput(input)}
-                      accept={acceptedFileTypes(input)}
-                      required={input.required && !uploads[input.name]}
-                      disabled={uploading !== null || run.isPending}
-                      onChange={(event) => {
-                        void uploadFiles(input, event.target.files);
-                        event.target.value = "";
-                      }}
-                      className="block w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
-                    />
-                    {uploading === input.name && <p className="text-xs text-muted">Đang tải tệp lên…</p>}
-                    {uploads[input.name] && <p className="text-xs text-status-ok">Đã tải lên {Array.isArray(uploads[input.name]) ? uploads[input.name].length : 1} tệp.</p>}
-                  </div>
-                ) : (
-                  <TextInput
+                <div className="space-y-1">
+                  <input
                     id={`run-${input.name}`}
-                    type={isDateInput(input) ? "date" : "text"}
-                    required={input.required}
-                    value={inputs[input.name] ?? ""}
-                    onChange={(event) => setInputs((current) => ({ ...current, [input.name]: event.target.value }))}
+                    type="file"
+                    multiple={isMultiFileInput(input)}
+                    accept={acceptedFileTypes(input)}
+                    required={input.required && !uploads[input.name]}
+                    disabled={uploading !== null || run.isPending}
+                    onChange={(event) => {
+                      void uploadFiles(input, event.target.files);
+                      event.target.value = "";
+                    }}
+                    className="block w-full rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-status-info-bg file:px-3 file:py-1 file:text-accent"
                   />
-                )}
+                  {uploading === input.name && <p className="text-xs text-muted">Đang tải tệp lên…</p>}
+                  {uploads[input.name] && <p className="text-xs text-status-ok">Đã tải lên {Array.isArray(uploads[input.name]) ? uploads[input.name].length : 1} tệp.</p>}
+                </div>
               </Field>
+            ) : (
+              <TypedRunField
+                key={input.name}
+                input={input}
+                value={values[input.name]}
+                disabled={run.isPending}
+                error={serverErrors[input.name] ?? submitErrors[input.name]
+                  ?? (touched[input.name] ? fieldError(input, values[input.name]) : null)}
+                onChange={(next) => {
+                  setInputs({ ...values, [input.name]: next });
+                  if (run.isError) run.reset();
+                  setSubmitErrors(({ [input.name]: _drop, ...rest }) => { void _drop; return rest; });
+                }}
+                onBlur={() => setTouched((current) => ({ ...current, [input.name]: true }))}
+              />
             ))}
           </div>
         )}
         {uploadError && <div className="mt-4"><ErrorNote message={uploadError} /></div>}
-        {run.isError && <div className="mt-4"><ErrorNote message="Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại." /></div>}
+        {run.isError && Object.keys(serverErrors).length === 0 && (
+          <div className="mt-4"><ErrorNote message={formatApiError(run.error, "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.")} /></div>
+        )}
         <div className="mt-6 flex justify-end">
-          <Button onClick={() => run.mutate()} disabled={run.isPending || uploading !== null || !!uploadError || missingRequired(data.inputs, inputs, uploads)}>
+          <Button onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || missingRequired(data.inputs.filter(isFileInput), {}, uploads)}>
             {run.isPending ? "Đang khởi chạy…" : "Chạy"}
           </Button>
         </div>
       </Card>
     </div>
   );
-}
-
-function isDateInput(input: WorkflowInput): boolean {
-  const type = (input.type || "").toLowerCase();
-  const name = input.name.toLowerCase();
-  return type === "date" || type === "datetime" || /^(date_from|date_to|from_date|to_date)$/.test(name);
 }

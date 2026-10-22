@@ -72,6 +72,12 @@ env:
   # read AGENTOS_EDGE_GATEWAY_URL, so a difference between them would make the
   # address a machine dials depend on which pod answered its enrolment.
   AGENTOS_EDGE_GATEWAY_URL: "wss://agentos.test:8443/edge/connect"
+  # Local kind only (spec teach-recorded-workflow-e2e R-15 / T-11): the notify step sends to
+  # the in-cluster stub (scripts/e2e/mock_sites/fptchat_stub.yaml), never the company chat.
+  # The channel stays OFF by env; a lane switches it on per tenant (`integrations.fptchat_enabled`).
+  # The bot id is a dummy: the stub ignores it and never stores the path.
+  AGENTOS_FPTCHAT_BASE_URL: "http://fptchat-stub.agentos.svc.cluster.local:8000/bot-external-api/ext-bot"
+  AGENTOS_FPTCHAT_BOT_TOKEN: "local-stub"
   # Explicit locally (code default is the same 300s) so `kubectl exec -- env`
   # shows the drain budget when diagnosing a killed ingest.
   AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S: "300"

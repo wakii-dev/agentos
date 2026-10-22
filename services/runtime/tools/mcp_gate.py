@@ -19,6 +19,12 @@ has at hand:
 * ``workflow_versions.publish_version`` — the one ``workflow_versions`` writer (DB);
 * ``workforce_seed/loader`` — the pack's own tool declarations (offline).
 
+Teach-recorded R-15: a ``notify`` step that sends to anyone but the run owner (an
+``extra`` row in ``notify_recipients``) is an external write at the action floor. The
+DB callers pass those steps as ``external_writes`` (:func:`db_notify_extra_levels`), so
+the same guarded-approval proof covers them — on every version pin (publish + the
+run-start snapshot); ``notify_send`` re-checks at send time.
+
 R-8: a form submitted by replaying a recording on the person's machine
 (``edge_dispatch`` compiled from an ``action``/``tool_call`` op, ``device_for``) is a write
 into a company system just like an MCP write, so it is governed here too — same level
@@ -67,6 +73,8 @@ DEVICE_ORIGIN_KEY = "device_for"
 MCP_OP_EFFECTS: dict[str, str] = {"fetch": "read", "tool_call": "write"}
 #: OQ-6: a read with no catalog entry resolves at L0, the ``fetch`` skill's level.
 READ_DEFAULT_LEVEL = "L0"
+#: The activity a ``notify`` step compiles to (``activities/notify_send.py``, R-15).
+NOTIFY_ACTIVITY = "notify_send"
 
 #: The always-true guard of an approval that gates a write. Before TD-1216 the engine
 #: AUTO-APPROVED a guardless approval, so an approval that proves R-5 had to carry one —
@@ -171,14 +179,17 @@ def _gating_approvals(steps: list[dict], step_id: str) -> list[dict]:
             if str(s.get("type")) == "approval" and str(s.get("id")) in ancestors]
 
 
-def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None) -> None:
+def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
+                    external_writes: dict[str, str] | None = None) -> None:
     """Resolve every MCP step's level and prove an ENFORCED ``approval`` ancestor gates
     each L3+ one (a guardless approval was auto-approved by the pre-TD-1216 engine, so it
-    proves nothing for a pre-patch history). Raises :class:`McpGateError`; a definition
-    without MCP steps is a no-op."""
-    if not mcp_steps(definition):
+    proves nothing for a pre-patch history). ``external_writes`` adds other governed steps
+    with their level (R-15: a notify step with extra recipients). Raises
+    :class:`McpGateError`; a definition with nothing to govern is a no-op."""
+    if not mcp_steps(definition) and not external_writes:
         return
-    levels = mcp_step_levels(definition, tool_lookup=tool_lookup)
+    levels = {**mcp_step_levels(definition, tool_lookup=tool_lookup),
+              **(external_writes or {})}
     try:
         assert_approval_ancestor(definition, levels=levels)
     except ValueError as exc:
@@ -243,11 +254,30 @@ def db_tool_lookup(cur, tenant_id: str | None) -> ToolLookup:
     return lookup
 
 
+def db_notify_extra_levels(cur, tenant_id: str | None, workflow_id: str | None,
+                           definition: dict) -> dict[str, str]:
+    """``{notify step id: L3}`` for every ``notify_send`` step of ``definition`` that has
+    an ACTIVE ``extra`` recipient in ``notify_recipients`` (R-15: sending outside the run
+    owner is an external write at the action floor). No tenant / workflow id / notify
+    step ⇒ ``{}``. Parameterised SQL over the caller's cursor."""
+    step_ids = [str(s.get("id")) for s in (definition.get("steps") or [])
+                if isinstance(s, dict) and s.get("activity") == NOTIFY_ACTIVITY]
+    if not (tenant_id and workflow_id and step_ids):
+        return {}
+    cur.execute(
+        "SELECT DISTINCT step_id FROM notify_recipients WHERE tenant_id = %s "
+        "AND workflow_id = %s AND role = 'extra' AND status = 'active' "
+        "AND step_id = ANY(%s)", (tenant_id, workflow_id, step_ids))
+    return {str(_cell(row, "step_id", 0)): ACTION_FLOOR_LEVEL for row in cur.fetchall()}
+
+
 def activation_block_reason(definition: dict, *, tenant_id: str, store: Any) -> str | None:
     """The activate path's form of the gate: ``None`` when the definition may run, else
     the ``ERR_MCP_*`` reason. Uses the tenant's catalog through ``store``; a failure to
     READ the catalog blocks (fail-closed) — "may this tenant write to that system" has
-    no safe default."""
+    no safe default. (Notify extras, R-15, are not read here: activation mints a NEW
+    workflow id, so no recipient row can exist yet — the version pin re-runs the gate
+    with them, ``workflow_versions.publish._assert_mcp_gate``.)"""
     if not mcp_steps(definition):
         return None
     try:
@@ -266,8 +296,9 @@ def activation_block_reason(definition: dict, *, tenant_id: str, store: Any) -> 
 
 __all__ = [
     "DEVICE_ORIGIN_KEY", "ERR_APPROVAL_REQUIRED", "ERR_BINDING", "ERR_UNRESOLVED", "MCP_ACTIVITY",
-    "MCP_OP_EFFECTS", "MCP_ORIGIN_KEY", "McpGateError", "READ_DEFAULT_LEVEL",
-    "ToolLookup", "activation_block_reason", "assert_mcp_gate", "db_tool_lookup",
+    "MCP_OP_EFFECTS", "MCP_ORIGIN_KEY", "McpGateError", "NOTIFY_ACTIVITY", "READ_DEFAULT_LEVEL",
+    "ToolLookup", "activation_block_reason", "assert_mcp_gate", "db_notify_extra_levels",
+    "db_tool_lookup",
     "ENFORCED_APPROVAL_GUARD", "govern_mcp_writes",
     "mcp_step_levels", "mcp_steps",
 ]

@@ -3,7 +3,7 @@
 Moved VERBATIM out of ``services/runtime/workflow.py`` (TD-0580, size ratchet) as a
 mixin that ``RunWorkflow`` inherits — the method body, its command issue order and
 therefore Temporal replay determinism are unchanged. Imports are stdlib + temporalio
-only (sandbox-safe, same as ``workflow.py``); ``_execute_step`` stays on
++ the pure ``map_step`` only (sandbox-safe, same as ``workflow.py``); ``_execute_step`` stays on
 ``RunWorkflow`` and is reached through ``self``.
 """
 
@@ -13,6 +13,8 @@ import asyncio
 from typing import Any
 
 from temporalio.exceptions import ApplicationError
+
+from .map_step import MAP_COLLECT_KIND, MAP_KIND, collect as _map_collect
 
 # R-09 / Lane F2 — REGISTRY-DRIVEN barrier classification.
 #
@@ -119,6 +121,31 @@ class FrontierSchedulerMixin:
                     type="FRONTIER_STUCK",
                     non_retryable=True,
                 )
+
+            # teach-recorded R-7 (map / fan-out): ``load_workflow_def`` expanded every map
+            # into its children + one ``map_collect`` step under the map's id. The collect
+            # is pure dict work over the children's results (no Temporal command), so it
+            # runs here as soon as every child is done — "the map is done when all children
+            # are done". A ``map`` step that reaches the frontier was NOT expanded: fail
+            # loud, never run it as a no-op (that would silently skip the whole fan-out).
+            # Only ``kind``-tagged steps take this branch, so a definition without a map
+            # issues the same commands in the same order as before (replay-safe).
+            map_steps = [s for s in ready if s.get("kind") in (MAP_KIND, MAP_COLLECT_KIND)]
+            for s in map_steps:
+                if s.get("kind") == MAP_KIND:
+                    raise ApplicationError(
+                        f"MAP_NOT_EXPANDED: map step {s['id']!r} reached the scheduler "
+                        "without its parameter list expanded (load_workflow_def)",
+                        type="MAP_NOT_EXPANDED",
+                        non_retryable=True,
+                    )
+                # Bound under the map's id only — never flattened: the collect keys
+                # (``parts`` / ``total`` …) would shadow another map's; consumers read
+                # ``${<map>.<output>}`` (rewritten at compile, ``map_step``).
+                vars_[s["id"]] = outputs[s["id"]] = _map_collect(s, vars_)
+                done.add(s["id"])
+            if map_steps:
+                continue
 
             # A barrier (approval / governance_gate / risky_action) cannot run
             # concurrently with data steps — it gates them, and (W6 / OQ-3) a

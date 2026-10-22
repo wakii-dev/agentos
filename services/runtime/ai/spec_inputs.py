@@ -17,6 +17,7 @@ import logging
 import re
 from typing import Any
 
+from services.runtime.specs.fetch_sources import DEVICE_ACCESS_METHOD
 from services.runtime.specs.ids import slug_skill_id as _slug  # canonical dual-id slug
 from services.runtime.text_utils import slugify_vi, strip_accents_vi
 
@@ -557,17 +558,14 @@ def extract_recording_param_formats(steps: list[dict] | None) -> dict[str, str]:
 
 
 def recording_fetch_ops(definition: dict) -> list[dict]:
-    """Every browser-recording fetch op carried by a built workflow definition's steps.
+    """Every recording fetch op (server ``browser_recording`` or machine
+    ``device_recording`` — spec teach-recorded-workflow-e2e R-5) in a built definition's
+    ``steps[].config.skill_spec.operations`` — a map step's body skill included
+    (``map_step.skill_steps``) — that carries a ``recording_id``."""
+    from ..map_step import skill_steps
 
-    Walks ``definition.steps[].config.skill_spec.operations`` (the shape
-    ``build_workflow_definition`` emits) and returns each op whose params mark it a
-    taught browser recording (``source=="recording"`` AND
-    ``access_method=="browser_recording"``) carrying a ``recording_id``. The caller
-    loads each recording's steps to enumerate the runtime params to surface."""
     ops: list[dict] = []
-    for step in (definition.get("steps") or []):
-        if not isinstance(step, dict):
-            continue
+    for step in skill_steps(definition.get("steps")):
         spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
@@ -576,8 +574,8 @@ def recording_fetch_ops(definition: dict) -> list[dict]:
             if not isinstance(op, dict) or op.get("kind") != "fetch":
                 continue
             params = op.get("params") or {}
-            if (params.get("source") == _RECORDING_SOURCE
-                    and params.get("access_method") == _RECORDING_ACCESS_METHOD):
+            if (params.get("source") == _RECORDING_SOURCE and params.get("access_method")
+                    in (_RECORDING_ACCESS_METHOD, DEVICE_ACCESS_METHOD)):
                 rid = params.get("recording_id")
                 if rid:
                     ops.append({"op_id": op.get("id"), "recording_id": rid,
@@ -590,19 +588,15 @@ def enrich_inputs_with_recording_params(
     declared_inputs: list[dict],
     load_recording_steps,
 ) -> list[dict]:
-    """Append the run-inputs a workflow's browser-recording fetch ops require but that
-    are NOT already declared — the BUG #2 fix.
-
-    ``declared_inputs`` is whatever the workflow already surfaces (explicit definition
-    inputs and/or ``derive_run_inputs_from_definition`` free-vars). For each recording
+    """Append the run-inputs a workflow's recording fetch ops require but that are NOT
+    already declared (BUG #2; ``declared_inputs`` = definition inputs / free-vars). Per
     fetch op, ``load_recording_steps(recording_id, skill_id)`` returns that recording's
-    ``recorded_steps`` (or ``None`` if it cannot be loaded — a not-yet-taught /
-    pending recording, or a permission/lookup miss); its ``{{runtime.<key>}}`` params
-    are promoted to typed declared inputs and appended (de-duped by name against what
-    is already declared and across ops). The loader is injected so this stays I/O-free
-    and unit-testable; a loader raising or returning ``None`` is treated as "no params
-    to add" (never blocks the form — fail-open on enrichment, the replay still
-    fail-closes at run time on a genuinely missing value)."""
+    ``recorded_steps`` — or the row ``{recorded_steps, dynamic_param_config}``, whose
+    typed v2 schema then IS the source (``recording_params.workflow_inputs``, R-5) — or
+    ``None`` (pending / lookup miss). Placeholders become inputs otherwise; de-duped by
+    name. I/O-free (loader injected); a loader failing adds nothing (fail-open here, the
+    replay still fail-closes on a genuinely missing value)."""
+    from ..recording_params import RecordingParamError, workflow_inputs
     existing = {i.get("name") for i in declared_inputs if isinstance(i, dict)}
     extra: list[dict] = []
     added: set[str] = set()
@@ -614,10 +608,15 @@ def enrich_inputs_with_recording_params(
             logger.warning("recording-param enrich: failed to load recording %r for "
                            "skill %r — skipping its run params", rid, aid)
             continue
-        if not steps:
-            continue
+        row = steps if isinstance(steps, dict) else {"recorded_steps": steps}
+        steps = row.get("recorded_steps") if isinstance(row.get("recorded_steps"), list) else []
+        cfg = row.get("dynamic_param_config")
+        try:  # only a typed v2 schema replaces placeholder-derived inputs (legacy kept)
+            typed = workflow_inputs(cfg) if isinstance(cfg, dict) else []
+        except RecordingParamError:  # unreadable schema: placeholders still surface
+            typed = []
         _formats = extract_recording_param_formats(steps)
-        for inp in recording_param_inputs(extract_recording_param_keys(steps), _formats):
+        for inp in typed or recording_param_inputs(extract_recording_param_keys(steps), _formats):
             n = inp["name"]
             if n in existing or n in added:
                 continue

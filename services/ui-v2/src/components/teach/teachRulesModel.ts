@@ -143,3 +143,31 @@ export function draftRuleSteps(draft: TeachDraft | null): RuleStepView[] {
   }
   return out;
 }
+
+/** Một quy tắc nói bằng lời mà hệ thống CHƯA biểu diễn được (sau 3 lần hỏi lại, S2-H). */
+export interface RuleGapView {
+  key: string;
+  sentence: string;
+  /** Tên bước của quy tắc (thẻ `skill_id`), rỗng nếu không tìm thấy. */
+  stepName: string;
+}
+
+/**
+ * `rule_gaps[]` của phiên (`teach_rule_tool`) — hiện nguyên câu người dạy nói, KHÔNG diễn giải
+ * lại (không bịa nghĩa); trạng thái luôn là "chưa biểu diễn được" để người dạy biết bước đó
+ * chưa làm quy tắc này.
+ */
+export function draftRuleGaps(draft: TeachDraft | null): RuleGapView[] {
+  const gaps = Array.isArray(draft?.rule_gaps) ? draft.rule_gaps : [];
+  const cards = draft?.team_proposal?.skills ?? [];
+  return gaps
+    .filter((gap) => typeof gap?.sentence === "string" && gap.sentence.trim() !== "")
+    .map((gap, index) => {
+      const card = cards.find((c) => c.id === gap.skill_id || c.skill_spec?.skill_id === gap.skill_id);
+      return {
+        key: gap.key || `${gap.skill_id ?? ""}-${index}`,
+        sentence: (gap.sentence ?? "").trim(),
+        stepName: (card?.name ?? "").trim(),
+      };
+    });
+}

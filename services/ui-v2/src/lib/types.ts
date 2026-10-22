@@ -393,3 +393,21 @@ export interface DryRunResponse {
 }
 
 export * from "./setupTypes";
+
+/** Một lần bắn đã xem trước: thời điểm + giá trị ngày tương đối đã giải tại lần đó. */
+export interface ScheduleFiring {
+  at: string;
+  resolved: Record<string, unknown>;
+}
+
+/**
+ * Kết quả `POST …/schedule/preview-dates` — bản sao tay của hợp đồng `SchedulePreview`
+ * (ui-v2 không import `contracts/generated/ts`; review MAP-11 đưa route vào hợp đồng).
+ * `resolved` / `next_fire` = lần bắn đầu (tương thích cũ); `firings` = `count` lần kế.
+ */
+export interface SchedulePreview {
+  resolved: Record<string, unknown>;
+  next_fire: string;
+  timezone: string;
+  firings: ScheduleFiring[];
+}

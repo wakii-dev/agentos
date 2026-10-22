@@ -81,6 +81,7 @@ TOOL_SUMMARY_VI: dict[str, str] = {
     "apply_requirement_change": "Đồng bộ yêu cầu và công thức thực thi",
     "submit_refined_analysis": "Cập nhật phân tích nghiệp vụ",
     "build_team": "Dựng đội AI từ phân tích nghiệp vụ",
+    "check_rule": "Kiểm và chạy khô quy tắc trên file mẫu",
 }
 
 @dataclass
@@ -88,6 +89,7 @@ class TurnState:
     user_message: str = ""
     phase: str = ""
     actor: str = ""
+    actor_email: str = ""   # the person's address — recipient policy of a refine (CMP-17)
     analysis_changed: bool = False
     analysis: dict[str, Any] | None = None
     analysis_snapshot: dict[str, Any] | None = None

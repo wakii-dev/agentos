@@ -105,6 +105,16 @@ _BUILD_ASSISTANT_ADDENDUM = (
     "compared amounts) MUST be spelled exactly as it appears in that file's `columns`.\n"
     "- A deliverable the workflow PRODUCES is a data_source with role=\"output\" — it "
     "has no uploaded file and must not be described as one.\n"
+    "- A web download done the SAME way for each of several items (branches, accounts, "
+    "warehouses) is ONE device_recording source with `iterate` {key, label, values} — "
+    "never one source per item. A clean-up rule on one file names it in `applies_to`.\n"
+    "\n"
+    "TEACHING A RULE ON THE SAMPLE FILE:\n"
+    "- Before changing a skill for a rule the user states, call check_rule with their "
+    "sentence verbatim and ONE operation (or a question when the sentence is ambiguous). "
+    "status=ready: show the before/after row counts and affected rows, and apply ONLY "
+    "after the user agrees (apply_requirement_change). status=ask: ask that one question. "
+    "status=gap: tell the user the rule could not be expressed yet; do not ask again.\n"
 )
 
 
