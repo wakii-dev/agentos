@@ -228,7 +228,11 @@ def drop_write_targets(analysis: dict[str, Any]) -> dict[str, Any]:
     composed by ``_mcp_compose`` as before.
 
     It runs on the ANALYSIS, before anything else reads the sources (the sample fold
-    counts the sources that acquire data — a write target must not be one of them)."""
+    counts the sources that acquire data — a write target must not be one of them).
+
+    Never silent (review Pass 3 REV3-4): the names removed are recorded in
+    ``grounding.write_targets`` and :func:`write_target_cards` shows each one to the person
+    as a non-blocking card (``rule_questions``) — they can say "đọc dữ liệu từ đó" if wrong."""
     if not is_grounded(analysis):
         return analysis
     writes = [a for a in analysis.get("system_actions") or [] if is_device_action(a)]
@@ -248,7 +252,22 @@ def drop_write_targets(analysis: dict[str, Any]) -> dict[str, Any]:
         return str(ds.get("name") or "") not in reads \
             and (not site or "" in sites or site in sites)
     kept = [ds for ds in sources if not target(ds)]
-    return analysis if len(kept) == len(sources) else {**analysis, "data_sources": kept}
+    if len(kept) == len(sources):
+        return analysis
+    grounding = dict(analysis.get("grounding") or {})
+    grounding["write_targets"] = [str(ds.get("name") or "") for ds in sources if target(ds)]
+    return {**analysis, "data_sources": kept, "grounding": grounding}
+
+
+def write_target_cards(analysis: dict[str, Any]) -> list[dict[str, Any]]:
+    """One non-blocking ``rule_questions`` card per source :func:`drop_write_targets` removed."""
+    names = (analysis.get("grounding") or {}).get("write_targets") \
+        if isinstance(analysis.get("grounding"), dict) else None
+    return [{"op_index": None, "kind": "write_target", "reason": "write_target_not_source",
+             "blocking": False, "rule": name[:300],
+             "question": (f"“{name}” được hiểu là nơi ghi kết quả, không phải nguồn đọc dữ "
+                          "liệu. Nếu cần đọc dữ liệu từ đó, anh/chị nói rõ bước tải/đọc.")[:300]}
+            for name in names or [] if isinstance(name, str)]
 
 
 def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
@@ -339,4 +358,4 @@ def compose_source_branches(sources: list[Any], analysis: dict[str, Any],
 
 __all__ = ["Branches", "PREP_KINDS", "compose_source_branches", "declared_reads",
            "drop_write_targets", "headers_by_output_ref", "hold_open_questions",
-           "text_header_samples"]
+           "text_header_samples", "write_target_cards"]

@@ -131,10 +131,20 @@ def _map_items(map_node: dict, body_id: str, form_draft: dict,
     return None, None
 
 
+def _asks(obj: Any) -> Any:
+    """``obj`` without the composer's non-blocking notes (``blocking: false`` cards — shown
+    to the person, not asked): a note is no question surfaced (review Pass 3)."""
+    if isinstance(obj, dict):
+        return {k: _asks(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_asks(v) for v in obj if not (isinstance(v, dict) and v.get("blocking") is False)]
+    return obj
+
+
 def _clarify_source(session: dict, propose: Any) -> str | None:
     for label, blob in (("analysis", session.get("analysis")), ("propose", propose),
                         ("team_proposal", session.get("team_proposal"))):
-        for key, value in _walk(blob):
+        for key, value in _walk(_asks(blob)):
             if str(key).lower() in CLARIFY_KEYS and value not in (None, "", [], {}, False):
                 return f"{label}.{key}"
     for turn in session.get("chat_history") or []:

@@ -100,6 +100,17 @@ export function TeachDraftPanel({
           </div>
         )}
 
+        {understanding.notes.length > 0 && (
+          <div className="mt-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Ghi chú của hệ thống</p>
+            <ul className="mt-1 flex flex-col gap-1">
+              {understanding.notes.map((note) => (
+                <li key={note} className="text-sm leading-6 text-muted">• {note}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {understanding.approvals.length > 0 && (
           <p className="mt-4 text-sm leading-6 text-muted">
             Có bước cần người duyệt: {understanding.approvals.join("; ")}.

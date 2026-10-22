@@ -158,9 +158,20 @@ export function draftSteps(draft: TeachDraft | null): TeachStepView[] {
 export interface TeachUnderstandingView {
   summary: string;
   dataSources: { name: string; description: string }[];
+  /** Câu người dạy cần trả lời: của bước phân tích + câu bộ dựng đội hỏi lại (R-9). */
   openQuestions: string[];
+  /** Ghi chú không chặn của bộ dựng đội (`rule_questions` với `blocking: false`). */
+  notes: string[];
   rules: string[];
   approvals: string[];
+}
+
+/** `team_proposal.rule_questions` → câu hỏi (chặn) / ghi chú (`blocking: false`), không trùng. */
+function proposalQuestions(draft: TeachDraft | null, blocking: boolean): string[] {
+  return (draft?.team_proposal?.rule_questions ?? [])
+    .filter((item) => (item?.blocking === false) !== blocking)
+    .map((item) => (item?.question ?? "").trim())
+    .filter((text) => text !== "");
 }
 
 export function draftUnderstanding(draft: TeachDraft | null): TeachUnderstandingView {
@@ -173,7 +184,11 @@ export function draftUnderstanding(draft: TeachDraft | null): TeachUnderstanding
         description: (source?.description ?? "").trim(),
       }))
       .filter((source) => source.name !== "" || source.description !== ""),
-    openQuestions: (analysis?.clarification_needed ?? []).filter(Boolean),
+    openQuestions: [...new Set([
+      ...(analysis?.clarification_needed ?? []).filter(Boolean),
+      ...proposalQuestions(draft, true),
+    ])],
+    notes: [...new Set(proposalQuestions(draft, false))],
     rules: (analysis?.business_rules ?? [])
       .map((rule) => [rule?.condition, rule?.action].filter(Boolean).join(" → "))
       .filter((text) => text !== ""),

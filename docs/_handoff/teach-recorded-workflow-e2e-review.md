@@ -312,3 +312,114 @@ Files changed in this pass (uncommitted):
 * `services/runtime/ai/{activate_flow,_rule_params,_op_grounding,_analysis_consensus,_job_analyzer_schema_parts}.py`
 * new `services/tests/test_teach_rec_rev2.py`
 * filter direction in `services/tests/fixtures/teach_recorded/{,generic_warehouse/}compose_analysis.json` and `services/tests/test_teach_rec_{pi_compose,r2i_wiring,r2x_placement,r4b_normal_form,s3m_compose}.py`
+
+## Pass 3 — 2026-10-22
+
+Reviewer: teach_rev3 (senior architect role, with patch authority, the only agent editing). Branch HEAD is `cfab45b`.
+Delta reviewed:
+* non-merge commits `b51d655` (held-out fixture), `a7beeea` (F1/F2/F3/FI) and `f23b398` (GA/GB/GC/GI);
+* the conflict resolutions of merge `cfab45b` (`git show --cc`: `routes_streams`, `routes_workflows_schedule`, `notify_send`, `activate_flow`, `run_stream_events`, `run_summary`, migration `run_stream_events`, M3 tests).
+
+Read first: the fix handoffs f1/f2/f3/fi/ga/gb/gc and final-measure-2/3/4.
+
+Constraints: no kind, nothing committed. PG :5434, `-n 0`, on a **fresh private template** `agentos_teach_rev3_tmpl` (FI's redirect plugin), dropped afterwards.
+
+### 1. Findings
+
+| ID | Sev | file:line | Description | Action |
+|---|---|---|---|---|
+| REV3-1 | **P1 silent-wrong** CONFIRMED | `_rule_evidence.py` `_inherit` / `rule_entries` (GB) | GB's sketch-level inheritance gave every listed item every reshape part. A group-by stated once for the aggregate therefore became (a) a filter's second column, (b) a dedupe key, (c) a derive operand. Reproduced with `params_sketch {rules:[…], group_by:[B]}`: `filter A lt` with no operand compiled `keep_rows num(A) < num(B)`; `{type: dedupe}` (whole rows) compiled `dedupe key [B]`; `derive A mul` with one operand compiled `A * B`. Each is a rule nobody stated, composed with no question asked. | **Fixed at the evidence reader.** New `PART_READERS`: a part is inherited only by an item whose type reads it (group-by → aggregate; function/as → aggregate, derive; normalizers → normalize), or by an untyped item without an operator (`implied_type` then decides). GB's layouts still merge. |
+| REV3-2 | **P1 silent-wrong** CONFIRMED | `_device_map.settle_iterate` (GC) | `iterate_period` reads the label and the rows together. So "Từng kho tháng trước" over `[Kho A, Kho B]` read as the period "tháng trước", and the **2-item map was dropped**: one device step ran, with no items. | **Fixed:** an iterate becomes the run period only when it has fewer than 2 distinct items (`_item_set`). A list of 2 or more items is a fan-out whatever its label says. The label's period still sets the map's date defaults (`ds_period`). |
+| REV3-3 | **P1 boundary / silent drop** CONFIRMED | `team_compose` `rule_questions` ↔ `services/ui-v2` | `team_proposal.rule_questions` had no consumer anywhere (Portal, Cowork, chat). It carries the held rule steps (`rule_not_executable`, gate/consensus holds), plus `sample_not_source`, `write_target`, `map_items` and GA's notes. A step the composer held back vanished from the draft without the question that explains it ever reaching the person (R-9 "Tím hỏi lại"). The delta routes more items there (F2/GB asks, GA notes), which made it worse. | **Fixed (FE consumer).** `teachApi.TeachRuleQuestion` + `team_proposal.rule_questions`. `teachDraftModel.draftUnderstanding`: questions (`blocking` not false) join `openQuestions`, the "Còn thiếu thông tin" box, deduped with `clarification_needed`. Notes (`blocking:false`) appear in a new "Ghi chú của hệ thống" list in `TeachDraftPanel`. User guides VN + EN updated. Server shape unchanged: OpenAPI passthrough, traced propose → persisted `team_proposal` → `GET /teach/{sid}` (`get_draft` passes it through). |
+| REV3-4 | P2 silent drop | `_compose_sources.drop_write_targets` (GC) | A source judged a write target was removed from `data_sources` with no count and no card. It rests on negative evidence: no fetch op declares the read. | **Fixed:** the removed names are recorded in `grounding.write_targets`, and `write_target_cards()` adds a `blocking:false` card per name to `rule_questions` (`kind: write_target`, `reason: write_target_not_source`). |
+| REV3-5 | P2 budget | `_device_map.py` 500/500 | No headroom left (GC debt). | **Fixed, behaviour-neutral:** the param proposals (`_checked`, `_side`, `_proposal`, `_period_range`, `param_proposals`, `_text`, `_key` and the range constants) moved verbatim to NEW `_device_params.py` (146). `_device_map` imports them and re-exports `param_proposals`. It is now 370 LOC. |
+| REV3-6 | P2 eval fairness | `eval/teach_compose_extract._clarify_source` | Since AD-GI-1, any `rule_questions` entry counted as "a question surfaced", notes included. A `blocking:false` note could pass a golden clarification check. | **Fixed:** `_asks()` strips `blocking:false` cards before the scan. |
+| REV3-7 | P2 | `activate_flow` / `teachDraftModel.activationReadiness` | Activation is not gated on open **blocking** `rule_questions`. After REV3-3 the person sees why a step is missing, but can still activate the team without it. | Ledger: refuse activation (server + readiness) while blocking rule questions are open, or require an explicit "bỏ bước này" confirmation. |
+| REV3-8 | P2 | `_device_map.settle_iterate` (GC, AD-GC1) | A 1-item iterate whose label names a period is read as the period, and its single item value is dropped (e.g. "kho A tháng trước", item `Kho A`). There is no structural way to tell a placeholder from a real value. | Ledger: keep the value as a fixed param plus a `blocking:false` card, or ask. |
+| REV3-9 | P3 | `_compose_sources.drop_write_targets` | `"" in sites`: one write with no address makes every unread, unaddressed device source a target. Visible now (REV3-4). | Ledger: drop only on an address match, or when both sides are unaddressed and there is exactly one device input. |
+| REV3-10 | P3 | `_op_grounding.py` 500/500 | The step-2b helpers cannot be split trivially: `_Known`, `question_for`, `_numbers` and `_release` would create a circular import. | Ledger (as GI): move step 2b plus its dependencies into `_op_question_gate.py`. |
+| REV3-11 | P3 | `apps/cowork` | Cowork shows neither `clarification_needed` nor `rule_questions` (R-1 parity; pre-existing). | Ledger. |
+
+**Checked with nothing to report:**
+* **§3:** no keyword or name lists. The delta reads structure only:
+  * `file_tokens` is a file-name shape;
+  * `implied_type` uses the executor's own `_AGG_FUNCS`;
+  * `names_missing_part` compares against the op's own vocabulary;
+  * `_list_key` and `declared_reads` use data and the one stream resolver;
+  * the coercion is schema-driven, JSON literals only.
+* **No production names** containing tax, hoadon or reconciliation.
+* **Governance:**
+  * the approval before a write is untouched (`drop_write_targets` removes a source, never a gate);
+  * notify extras still need L3 approval plus domain policy at send (`notify_send` unchanged apart from the tenant stamp);
+  * an unevidenced notify is asked, or counted as `data_only`;
+  * consensus splits are held structurally (`question_by: consensus`).
+* **Tenancy after the ci merge:**
+  * `workflow_schedules`: route `tenant_of(p)`; activation goes through `inherited_tenant_sql`;
+  * `run_stream_events`, `run_summary` and `notify_sends._claim` go through `inherited_tenant_sql('runs','run_id')`;
+  * no other teach writer touches the 7 constrained tables (grep of the branch diff).
+* **Boundaries:** `compile_rule` (kind, params) ↔ `team_compose` and `_compose_sources`. `_op_columns` aggregate and derive headers match `operations/aggregate.py` and `derive_column.py`. `rule_notes` card shape ↔ the FE (REV3-3).
+
+### 2. Tests (real numbers, this pass)
+* **NEW** `services/tests/test_teach_rec_rev3.py`: **6 passed**. Red-when-reverted, each fix reverted alone and then restored:
+  * inheritance → 2 red;
+  * period count → 1 red;
+  * `write_target_cards` wiring → 1 red;
+  * `grounding.write_targets` record → 1 red;
+  * scorer `_asks` → 1 red.
+* **PG regression**, fresh private template, `-n 0`: 94 files plus `test_guard_surfaces.py`. That is every `test_teach_rec*` plus every test importing `_rule_*`, `_device_map`, `_compose_sources`, `team_compose`, `_op_grounding`, `_analysis_consensus`, `_sample_sources`, `_column_ownership` or `team_composer`. Result: **1205 passed, 0 failed**. Separately, the teach_compose golden scorer tests and rev3: **27 passed**.
+* **ui-v2:**
+  * `npm run check:fe` exit 0;
+  * vitest **1208 passed (138 files)**, +1 test in `teachDraftModel.test.ts`;
+  * FE mutation (`proposalQuestions` removed) is covered by the new test.
+* **Lint and scans:**
+  * `ruff` clean on every changed `.py`;
+  * `lint-guardrails --staged` through a temporary index: **ALL CLEAN, 0 BLOCK**, sizes in budget;
+  * whole-repo guardrails: 0 BLOCK (the earlier `heldout.json` BLOCK is gone);
+  * `secret-scan --staged`: BLOCK 0, WARN 0.
+* **Contracts:** not touched. `TeachTeamProposal` is `additionalProperties: true`, and `teachApi.ts` is hand-written.
+
+### 3. Files changed in this pass (uncommitted)
+* Runtime: `services/runtime/ai/{_rule_evidence,_device_map,_compose_sources,team_compose}.py`, NEW `_device_params.py`, `ai/eval/teach_compose_extract.py`.
+* Portal: `services/ui-v2/src/{lib/teachApi.ts,components/teach/{teachDraftModel.ts,teachDraftModel.test.ts,TeachDraftPanel.tsx}}`.
+* Docs: `docs/guide/{user-guide,agentops-user-guide}.html`.
+* Tests: NEW `services/tests/test_teach_rec_rev3.py`.
+
+**Autonomous decisions:**
+* **AD-REV3-1:** inheritance follows `PART_READERS`.
+* **AD-REV3-2:** an iterate with 2 or more items is never a period.
+* **AD-REV3-3:** composer cards without `blocking: false` are questions; with it they are notes. Both are shown in the draft panel.
+
+**Effect on R-2:** REV3-1, REV3-2 and REV3-6 can change golden numbers. REV3-6 can only lower a clarification pass that rested on a note. The live golden must be re-measured.
+
+### 4. Scope ✅/❌ (Pass 3)
+| R | Status | Note |
+|---|---|---|
+| R-1 | ✅ | Cowork question parity is REV3-11 (P3). |
+| R-2 | ❌ | MEAS4 strict golden **0.70**, held-out **0.64**, both < 0.9. The dominant remaining group is `clean` not composed (11 cases). Re-measure after this pass. |
+| R-3 | ✅ | |
+| R-4 | ✅ | |
+| R-5 | ✅ | `_device_params` split, no behaviour change. |
+| R-6 | ✅ (unit) | Real host E2E is still the simulated host (TD-0973). |
+| R-7 | ✅ | REV3-2 fixed. REV3-8 is open (P2). |
+| R-8 | ✅ | |
+| R-9 | ✅ | Held rule steps and notes now reach the person (REV3-3). The activation gate on open questions is REV3-7 (P2). |
+| R-10 | ✅ | |
+| R-11 | ✅ | |
+| R-12 | ✅ with gap | MAP-17, REV2-3 (ledger). |
+| R-13 | ✅ | |
+| R-14 | ✅ | |
+| R-15 | ✅ | |
+| R-16 | ✅ | MEAS4 lanes 6/6 PASS. |
+| R-17 | ✅ | |
+| R-18 | ✅ | |
+| R-19 | ❌ | Pending B (T-15). |
+| R-20 | ✅ with gap | MAP-8 / TD-0907. |
+
+### 5. Verdict — Pass 3
+**Code review: 0 P0, 0 P1 open.**
+* Fixed in this pass, each with a RED-when-reverted test: 3 new P1 (REV3-1, REV3-2, REV3-3) and 3 P2 (REV3-4, REV3-5, REV3-6).
+* Ledger (orchestrator writes it): REV3-7 and REV3-8 (P2); REV3-9, REV3-10 and REV3-11 (P3).
+
+**NOT READY TO SHIP (CHƯA SẴN SÀNG) on scope:**
+* R-2: golden 0.70 / held-out 0.64 < 0.9, and the live re-measure after Pass 3 is pending.
+* R-19: pending B.

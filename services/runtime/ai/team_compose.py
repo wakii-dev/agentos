@@ -38,7 +38,7 @@ from ._intake_build_parts import build_report_skills, slugify
 from ._reground_ops import synth_provenance
 from ._sample_sources import fold_sample_sources
 from ._chain_normal_form import canonical_op_graph
-from ._compose_sources import compose_source_branches, drop_write_targets
+from ._compose_sources import compose_source_branches, drop_write_targets, write_target_cards
 from ._device_source import order_for_fan_in
 from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source
 from ._team_cards import card_from_spec as _card_from_spec
@@ -470,6 +470,7 @@ def compose_team_from_analysis(
         # R-9: rules too vague to run — asked back to the person, never composed; then the
         # model's notes on rules that were built (``blocking: false`` — shown, not asked).
         "rule_questions": br.questions + mcp.questions + sample_questions
+        + write_target_cards(analysis)
         + [n for n in chain_analysis.get("rule_notes") or [] if isinstance(n, dict)],
     }}
 

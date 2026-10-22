@@ -123,6 +123,20 @@ export interface TeachMapFoldProposal {
   question: string;
 }
 
+/**
+ * Câu hỏi / ghi chú của bộ dựng đội (`team_proposal.rule_questions`, R-9): bước chưa dựng
+ * được vì quy tắc chưa rõ, file mẫu không phải nguồn, nơi chỉ ghi kết quả, danh sách lặp
+ * còn thiếu… `blocking: false` = ghi chú (bước vẫn dựng), còn lại là câu người dạy cần trả lời.
+ */
+export interface TeachRuleQuestion {
+  kind?: string;
+  reason?: string;
+  question: string;
+  rule?: string;
+  op_index?: number | null;
+  blocking?: boolean;
+}
+
 /** Một thao tác trong đặc tả (`operation_kinds.schema.json`) — dạng đọc. */
 export interface TeachSpecOperation {
   id: string;
@@ -224,7 +238,11 @@ export interface TeachDraft {
    * xoá trắng.
    */
   uploaded_samples?: TeachUploadedSample[];
-  team_proposal?: { skills?: TeachSkillCard[]; fold_proposals?: TeachMapFoldProposal[] } | null;
+  team_proposal?: {
+    skills?: TeachSkillCard[];
+    fold_proposals?: TeachMapFoldProposal[];
+    rule_questions?: TeachRuleQuestion[];
+  } | null;
   /** Bước lặp (map) là node `type: "map"` với `data.body` = id thẻ bước máy được lặp. */
   current_graph?: { nodes?: { id: string; type?: string; data?: { body?: string; label?: string } }[] } | null;
   chat_history?: TeachMessage[];

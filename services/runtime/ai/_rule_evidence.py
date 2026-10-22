@@ -80,6 +80,14 @@ CREATE_KEYS: frozenset[str] = frozenset(AS_KEYS)
 #: collides and is asked by the compiler, never silently shared.
 INHERITED_PARTS: tuple[tuple[str, ...], ...] = (GROUP_KEYS, FUNCTION_KEYS, AS_KEYS,
                                                 NORMALIZER_KEYS)
+#: The rule types that READ each inheritable part. A sketch-level part reaches only an item of
+#: such a type, or an untyped item without an operator (its parts then name its type —
+#: :func:`implied_type`): a group-by stated for the aggregate is never a filter's second
+#: column, a dedupe key or a derive operand (review Pass 3 REV3-1 — that would compile a
+#: rule nobody stated).
+PART_READERS: dict[tuple[str, ...], frozenset[str]] = {
+    GROUP_KEYS: frozenset({"aggregate"}), FUNCTION_KEYS: frozenset({"aggregate", "derive"}),
+    AS_KEYS: frozenset({"aggregate", "derive"}), NORMALIZER_KEYS: frozenset({"normalize"})}
 
 _COLUMN_KEYS = ("column", "columns", "column_role", "group_by", "old_name", "field", "by")
 
@@ -156,12 +164,15 @@ def says_something(ev: Mapping[str, Any]) -> bool:
                 or ev["type"] in RULE_REQUIREMENTS)
 
 
-def _inherit(item: Mapping[str, Any], sketch: Mapping[str, Any]) -> Mapping[str, Any]:
+def _inherit(item: Mapping[str, Any], sketch: Mapping[str, Any],
+             own: Mapping[str, Any]) -> Mapping[str, Any]:
     """``item`` with every reshape part group (:data:`INHERITED_PARTS`) it names no key of
-    taken from the sketch level. The item's own part always wins."""
+    taken from the sketch level — only a part its type reads (:data:`PART_READERS`; ``own``
+    = the item's evidence before inheritance). The item's own part always wins."""
     extra: dict[str, Any] = {}
     for keys in INHERITED_PARTS:
-        if _first(item, keys):
+        reads = own["type"] in PART_READERS[keys] or (not own["type"] and not own["operator"])
+        if not reads or _first(item, keys):
             continue
         key = next((k for k in keys if strings(sketch.get(k))), None)
         if key is not None:
@@ -188,8 +199,9 @@ def rule_entries(op: Mapping[str, Any]) -> list[tuple[Mapping[str, Any], dict[st
         listed = [x for k in ("rules", "checks") for x in (sketch.get(k) or [])
                   if isinstance(x, Mapping)]
         # an item counts by what IT says; only then does it inherit the sketch-level parts
-        items = [_inherit(x, sketch) for x in listed
-                 if says_something(_from_mapping(x, default))] or ([] if listed else [sketch])
+        items = [_inherit(x, sketch, ev) for x, ev in ((x, _from_mapping(x, default))
+                                                       for x in listed) if says_something(ev)] \
+            or ([] if listed else [sketch])
     found = [(x, e) for x, e in ((x, _from_mapping(x, default)) for x in items)
              if says_something(e)]
     if not found and default:
@@ -203,6 +215,7 @@ def rule_evidence(op: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 __all__ = ["AS_KEYS", "CREATE_KEYS", "FUNCTION_KEYS", "GROUP_KEYS", "INHERITED_PARTS",
-           "KIND_RULE_TYPE", "NORMALIZER_KEYS", "OPERATORS", "RULE_REQUIREMENTS", "RULE_TYPES",
+           "KIND_RULE_TYPE", "NORMALIZER_KEYS", "OPERATORS", "PART_READERS", "RULE_REQUIREMENTS",
+           "RULE_TYPES",
            "UNARY", "implied_type", "requirement", "rule_entries", "rule_evidence",
            "says_something", "strings"]
