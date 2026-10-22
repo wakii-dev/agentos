@@ -14,6 +14,7 @@ import { Badge, Button, EmptyState, ErrorNote, Spinner } from "@/components/ui";
 import {
   activationReadiness, draftSteps, draftUnderstanding, trialView,
 } from "@/components/teach/teachDraftModel";
+import { TeachStepItem } from "@/components/teach/TeachStepItem";
 import type { TeachDraft, TeachTrialVerdict } from "@/lib/teachApi";
 
 export interface TeachDraftPanelProps {
@@ -133,41 +134,7 @@ export function TeachDraftPanel({
           </div>
         ) : (
           <ol className="mt-3 flex flex-col gap-2">
-            {steps.map((step, index) => (
-              <li key={step.id} className="rounded-xl border border-line bg-card-2 px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-accent/10 text-xs font-semibold text-accent">
-                    {index + 1}
-                  </span>
-                  <h3 className="min-w-0 truncate text-sm font-medium text-ink">
-                    {step.name || "Bước chưa đặt tên"}
-                  </h3>
-                  <Badge className="ml-auto shrink-0 bg-line-soft text-muted">{step.kindLabel}</Badge>
-                </div>
-                {step.mission && <p className="mt-1 text-xs leading-5 text-muted">{step.mission}</p>}
-                {step.sources.length > 0 && (
-                  <p className="mt-1 text-xs text-muted">Đọc từ: {step.sources.join(", ")}</p>
-                )}
-                {step.system && (
-                  <p className="mt-1 text-xs text-muted" data-step-system={step.system.effects}>
-                    Hệ thống: <span className="text-ink">{step.system.label}</span>
-                    {" · "}{step.system.effectsLabel}
-                  </p>
-                )}
-                {step.body && step.body.length > 0 && (
-                  // Thân bước lặp chạy BÊN TRONG map (S2-H) — không phải một bước cấp trên riêng.
-                  <ol className="mt-2 flex flex-col gap-1 border-l-2 border-line pl-3" aria-label={`Bước bên trong “${step.name}”`}>
-                    {step.body.map((inner) => (
-                      <li key={inner.id} className="text-xs leading-5 text-ink" data-testid="map-body-step">
-                        <span className="font-medium">{inner.name || "Bước chưa đặt tên"}</span>
-                        <span className="text-muted"> · {inner.kindLabel}</span>
-                        {inner.mission && <span className="block text-muted">{inner.mission}</span>}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </li>
-            ))}
+            {steps.map((step, index) => <TeachStepItem key={step.id} step={step} index={index} />)}
           </ol>
         )}
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -214,6 +181,11 @@ export function TeachDraftPanel({
                   </Badge>
                 </div>
                 {row.note && <p className="mt-1 text-xs leading-5 text-muted">{row.note}</p>}
+                {row.upstreamPending && (
+                  <p className="mt-1 text-xs leading-5 text-status-warn">
+                    Chạy trên dữ liệu chưa qua bước đang chờ — kết quả sẽ đổi khi bước đó dựng xong.
+                  </p>
+                )}
               </li>
             ))}
           </ul>

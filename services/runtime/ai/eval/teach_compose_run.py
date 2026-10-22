@@ -22,6 +22,12 @@ ingress rewrite, Keycloak and the real model tier (false pass).
   host family (hostname without ``agentos``) is refused.
 
 Every session it creates is named ``golden-tc-…``; ``--cleanup`` deletes them afterwards.
+
+**Protocol v2** (spec teach-compose-v2 D-11, ``--protocol v2``): sample rows are uploaded
+through the Portal upload path and scripted answers are sent through the chat route, then
+the draft is proposed again — see :mod:`teach_compose_run_v2`. ``--repeat N`` makes N
+independent runs (fresh sessions each) under ``<out>/run-1 … run-N``. ``--run-date``
+pins the date the ``run_date``-tagged cases were authored against. v1 is unchanged.
 """
 from __future__ import annotations
 
@@ -30,6 +36,7 @@ import asyncio
 import json
 import sys
 import time
+from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlunparse
@@ -37,6 +44,7 @@ from urllib.parse import urlparse, urlunparse
 import httpx
 
 from .kb_golden_run import DEFAULT_PASSWORD, done_ids, tls_verify_for
+from . import teach_compose_run_v2 as v2
 from .teach_compose_score import DEFAULT_GOLDEN, load_cases
 
 DEFAULT_BASE = "https://agentos.test:8443/api"
@@ -113,6 +121,27 @@ class TeachClient:
                                             headers=await self.headers(), **kw)
         return resp
 
+    async def sse(self, path: str, body: dict) -> dict[str, Any]:
+        """One SSE turn (``POST``) read to its terminal frame (``done`` / ``ask_user`` /
+        ``error``) — the way the Portal reads ``/teach/{id}/chat``."""
+        event, last = "", {"status": 0, "final_event": None, "events": 0}
+        async with self._http.stream("POST", f"{self._base}{path}", json=body,
+                                     headers=await self.headers()) as resp:
+            last["status"] = resp.status_code
+            if resp.status_code >= 400:
+                last["body"] = (await resp.aread()).decode("utf-8", "replace")[:400]
+                return last
+            async for line in resp.aiter_lines():
+                if line.startswith("event:"):
+                    event = line[6:].strip()
+                elif line.startswith("data:") and event:
+                    last["events"] += 1
+                    if event in ("done", "ask_user", "error"):
+                        last["final_event"] = event
+                        last["data"] = line[5:].strip()[:400]
+                        break
+        return last
+
     async def call_retrying(self, rec: dict, what: str, method: str, path: str,
                             retry_on: Any, **kw: Any) -> httpx.Response:
         """``call`` that retries a transient answer (``retry_on(resp)``), logging each."""
@@ -134,13 +163,29 @@ def _stale_analysis(resp: httpx.Response) -> bool:
     return resp.status_code == 422 and _STALE_ANALYSIS_CODE in resp.text
 
 
+async def _wait_analyzed(client: TeachClient, sid: str, timeout: float,
+                         poll: float) -> dict:
+    deadline = time.perf_counter() + timeout
+    session: dict = {}
+    while time.perf_counter() < deadline:
+        got = await client.call("GET", f"/teach/{sid}")
+        session = (_json(got) or {}).get("data") or {}
+        if session.get("analyze_status") in _TERMINAL_ANALYZE:
+            break
+        await asyncio.sleep(poll)
+    return session
+
+
 async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
-                   poll: float) -> dict[str, Any]:
+                   poll: float, protocol: str = "v1", max_rounds: int = 3,
+                   run_date: date | None = None) -> dict[str, Any]:
     started = time.perf_counter()
     rec: dict[str, Any] = {"id": case["id"], "category": case.get("category"),
                            "status": "error", "error": None, "session_id": None,
                            "propose_status": None, "propose": None, "session": None,
                            "specs": {}, "timings": {}, "retries": []}
+    if protocol == "v2":
+        rec = v2.new_record(case)
     try:
         resp = await client.call_retrying(rec, "from-requirement", "POST",
                                           "/teach/from-requirement", _dependency_blip, data={
@@ -153,14 +198,13 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
             return rec
         sid = (body.get("data") or {}).get("session_id")
         rec["session_id"] = sid
-        deadline = time.perf_counter() + analyze_timeout
-        session: dict = {}
-        while time.perf_counter() < deadline:
-            got = await client.call("GET", f"/teach/{sid}")
-            session = (_json(got) or {}).get("data") or {}
-            if session.get("analyze_status") in _TERMINAL_ANALYZE:
-                break
-            await asyncio.sleep(poll)
+        if protocol == "v2":
+            samples, shift = v2.shift_samples(case, run_date, date.today())
+            rec["run_date_pin"], rec["date_shift_days"] = (
+                run_date.isoformat() if run_date else None), shift
+            if not await v2.upload_samples(client, sid, samples, rec):
+                return rec
+        session = await _wait_analyzed(client, sid, analyze_timeout, poll)
         rec["timings"]["analyze_s"] = round(time.perf_counter() - started, 1)
         if session.get("analyze_status") != "analyzed":
             err = session.get("analysis_error")
@@ -168,18 +212,15 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
             rec["error"] = f"analyze_status={session.get('analyze_status')} {str(err)[:400]}"
             rec["session"] = session
             return rec
-        resp = await client.call_retrying(rec, "propose", "POST", f"/teach/{sid}/propose",
-                                          lambda r: _stale_analysis(r) or _dependency_blip(r))
-        rec["propose_status"], rec["propose"] = resp.status_code, _json(resp)
+
+        async def propose(session_id: str) -> httpx.Response:
+            return await client.call_retrying(
+                rec, "propose", "POST", f"/teach/{session_id}/propose",
+                lambda r: _stale_analysis(r) or _dependency_blip(r))
+
+        resp = await propose(sid)
+        rec.update(await v2.snapshot(client, sid, resp, _json))
         rec["timings"]["propose_s"] = round(time.perf_counter() - started, 1)
-        got = await client.call("GET", f"/teach/{sid}")
-        rec["session"] = (_json(got) or {}).get("data") or {}
-        cards = ((rec["session"].get("team_proposal") or {}).get("skills")) or []
-        for card in cards:
-            if isinstance(card, dict) and card.get("id"):
-                spec = await client.call("GET", f"/teach/{sid}/skills/{card['id']}/spec")
-                if spec.status_code == 200:
-                    rec["specs"][card["id"]] = (_json(spec) or {}).get("data")
         if resp.status_code >= 400:
             # A refused propose can be the right answer (a clarifying question) — the
             # scorer decides; the run only labels it.
@@ -187,7 +228,14 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
             rec["error"] = f"propose HTTP {resp.status_code}"
         else:
             rec["status"] = "ok"
+        if protocol == "v2" and rec["status"] == "ok":
+            async def analyzed(session_id: str) -> dict:
+                return await _wait_analyzed(client, session_id, analyze_timeout, poll)
+
+            await v2.answer_rounds(client, case, sid, rec, wait_analyzed=analyzed,
+                                   propose=propose, parse=_json, max_rounds=max_rounds)
     except (httpx.HTTPError, RuntimeError) as exc:
+        rec["status"] = "error"
         rec["error"] = f"{type(exc).__name__}: {exc}"
     rec["timings"]["total_s"] = round(time.perf_counter() - started, 1)
     return rec
@@ -196,7 +244,7 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
 async def execute(cases: list[dict], *, base: str, headers: dict[str, str], verify: bool,
                   user: str, password: str, concurrency: int, max_minutes: float,
                   analyze_timeout: float, results_path: Path,
-                  cleanup: bool) -> dict[str, Any]:
+                  cleanup: bool, case_kw: dict | None = None) -> dict[str, Any]:
     started = time.perf_counter()
     stop_at = started + max_minutes * 60 if max_minutes > 0 else float("inf")
     semaphore, lock = asyncio.Semaphore(max(1, concurrency)), asyncio.Lock()
@@ -213,7 +261,7 @@ async def execute(cases: list[dict], *, base: str, headers: dict[str, str], veri
                         skipped += 1
                         return
                     rec = await run_case(client, case, analyze_timeout=analyze_timeout,
-                                         poll=3.0)
+                                         poll=3.0, **(case_kw or {}))
                     async with lock:
                         sink.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
                         sink.flush()
@@ -229,6 +277,48 @@ async def execute(cases: list[dict], *, base: str, headers: dict[str, str], veri
                 await client.call("DELETE", f"/teach/{sid}")
     return {"completed": done, "skipped_on_budget": skipped, "sessions": len(created),
             "cleaned_up": cleanup, "elapsed_s": round(time.perf_counter() - started, 1)}
+
+
+def _pinned_date(arg: str, golden: Path) -> date | None:
+    """``--run-date``: ``none`` ⇒ no shift; empty ⇒ the fixture's ``_meta.date``."""
+    if arg.lower() == "none":
+        return None
+    if not arg:
+        data = json.loads(golden.read_text(encoding="utf-8"))
+        arg = str(((data.get("_meta") or {}) if isinstance(data, dict) else {}).get("date") or "")
+    return date.fromisoformat(arg) if arg else None
+
+
+def run_once(args: argparse.Namespace, cases: list[dict], out_dir: Path,
+             extra: dict[str, Any]) -> dict[str, Any] | None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    results_path = out_dir / "results.jsonl"
+    already = set() if args.no_resume else done_ids(results_path)
+    pending = [c for c in cases if c["id"] not in already][: args.limit]
+    base, headers = dial(args.base_url, args.connect_to or None)
+    verify = tls_verify_for(args.base_url)
+    print(f"[run] {out_dir} golden={len(cases)} resumed={len(already)} pending={len(pending)} "
+          f"protocol={args.protocol} base={args.base_url} dial={base} tls_verify={verify}",
+          file=sys.stderr)
+    if not pending:
+        print("[run] nothing to do", file=sys.stderr)
+        return None
+    case_kw: dict[str, Any] = {}
+    if args.protocol == "v2":
+        case_kw = {"protocol": "v2", "max_rounds": args.max_rounds,
+                   "run_date": extra.get("_run_date")}
+    summary = asyncio.run(execute(
+        pending, base=base, headers=headers, verify=verify, user=args.user,
+        password=args.password, concurrency=args.concurrency, max_minutes=args.max_minutes,
+        analyze_timeout=args.analyze_timeout, results_path=results_path,
+        cleanup=args.cleanup, case_kw=case_kw))
+    summary.update({"golden_file": args.golden, "base_url": args.base_url, "user": args.user,
+                    "cost_source": "self-hosted openai_compat tiers ($0, llm_cost)"})
+    summary.update({k: v for k, v in extra.items() if not k.startswith("_")})
+    (out_dir / "run.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2),
+                                      encoding="utf-8")
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return summary
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -247,33 +337,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--analyze-timeout", type=float, default=300.0)
     parser.add_argument("--cleanup", action="store_true", help="delete the sessions created")
     parser.add_argument("--no-resume", action="store_true")
+    parser.add_argument("--protocol", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--repeat", type=int, default=1,
+                        help="independent runs (fresh sessions) under <out>/run-1..N")
+    parser.add_argument("--max-rounds", type=int, default=3, help="v2 answer rounds")
+    parser.add_argument("--run-date", default="",
+                        help="v2: date run_date-tagged cases were authored against "
+                             "(YYYY-MM-DD; '' = fixture _meta.date; 'none' = no shift)")
+    parser.add_argument("--composer", default="unknown",
+                        help="label of the composer under test (v1|v2) for the report matrix")
     args = parser.parse_args(argv)
 
-    cases = load_cases(Path(args.golden))
+    golden = Path(args.golden)
+    cases = load_cases(golden)
     if args.only:
         cases = [c for c in cases if c["id"] in set(args.only)]
-    out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    results_path = out_dir / "results.jsonl"
-    already = set() if args.no_resume else done_ids(results_path)
-    pending = [c for c in cases if c["id"] not in already][: args.limit]
-    base, headers = dial(args.base_url, args.connect_to or None)
-    verify = tls_verify_for(args.base_url)
-    print(f"[run] golden={len(cases)} resumed={len(already)} pending={len(pending)} "
-          f"base={args.base_url} dial={base} tls_verify={verify}", file=sys.stderr)
-    if not pending:
-        print("[run] nothing to do", file=sys.stderr)
+    pinned = _pinned_date(args.run_date, golden) if args.protocol == "v2" else None
+    extra: dict[str, Any] = {"protocol": args.protocol, "composer": args.composer,
+                             "run_date_pin": pinned.isoformat() if pinned else None,
+                             "_run_date": pinned}
+    out = Path(args.out)
+    if args.repeat <= 1:
+        run_once(args, cases, out, extra)
         return 0
-    summary = asyncio.run(execute(
-        pending, base=base, headers=headers, verify=verify, user=args.user,
-        password=args.password, concurrency=args.concurrency, max_minutes=args.max_minutes,
-        analyze_timeout=args.analyze_timeout, results_path=results_path,
-        cleanup=args.cleanup))
-    summary.update({"golden_file": args.golden, "base_url": args.base_url, "user": args.user,
-                    "cost_source": "self-hosted openai_compat tiers ($0, llm_cost)"})
-    (out_dir / "run.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2),
-                                      encoding="utf-8")
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    for i in range(1, args.repeat + 1):
+        run_once(args, cases, out / f"run-{i}", {**extra, "repeat_index": i,
+                                                 "repeat_of": args.repeat})
     return 0
 
 

@@ -156,3 +156,14 @@ def test_select_composes_in_declared_order_with_other_rules():
              {"type": "derive", "field": "n2", "value": "expr: n * 2"}]
     out = _run(_frame(), rules, _ctx(None))
     assert list(out.columns) == ["n", "n2"] and out.to_dict("records") == [{"n": 2, "n2": 4}]
+
+
+def test_derive_addresses_spaced_headers_through_col_alias():
+    """teach-compose-v2 T-6: Rule IR derive over headers with spaces/diacritics."""
+    from services.runtime.operations.transform import _apply_rule
+
+    df = pd.DataFrame({"Giờ công": [8, 6], "Giờ tăng ca": [2, 0]})
+    ctx = _ctx()
+    out = _apply_rule(df, {"type": "derive", "field": "Tổng giờ công",
+                           "value": "col['Giờ công'] + col['Giờ tăng ca']"}, ctx)
+    assert list(out["Tổng giờ công"]) == [10, 6]

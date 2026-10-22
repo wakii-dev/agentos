@@ -10,11 +10,20 @@ Only PUBLIC output is read (``GET /teach/{id}``: ``team_proposal.skills`` cards 
 convention comes from the DSL contract (spec D-7, stage-1 S1-C): a graph node
 ``{"type": "map", "data": {"body": <node id>}}`` wraps a device step; the body is nested,
 not top-level; edges touching the body belong to the map.
+
+Compose v2 (spec teach-compose-v2): a **pending** node (D-6 ``kind/status: "pending"``) is
+read with the roles of its ``expected_kind`` and flagged ``pending`` — draft-strict slots it
+like a real node, executable-strict drops it (:meth:`Structure.without_pending`). A node's
+dry-run verdict (D-7) is read into ``Node.dry_run``. **Group D** (D-11, B #3): an upload
+card's internal ``concat`` is a merge role only when :mod:`teach_compose_group_d` proves it
+on the case's sample rows; otherwise the upload node carries no merge role.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
+
+from .teach_compose_group_d import concat_ops, concat_reads_as_merge
 
 #: The ``clean`` role of the golden: one per-stream cleaning stage (filter, normalise,
 #: dedupe, derive, aggregate) — spec D-2 ``transform_0`` / ``transform_1``.
@@ -31,6 +40,14 @@ CLARIFY_KEYS = frozenset({
 })
 #: Where a list of map rows may sit (param set draft / map node data).
 _ROW_KEYS = ("rows", "items", "param_rows", "values", "param_set")
+#: D-6 pending marker (``kind`` / ``status`` / graph ``type``).
+PENDING = "pending"
+#: Keys under which a node carries its D-7 dry-run verdict.
+_DRY_RUN_KEYS = ("dry_run", "dryrun")
+#: ``expected_kind`` (IR step kind or skill type) → golden role.
+_KIND_ROLES = {"clean": "clean", "transform": "clean", "derive_column": "clean",
+               "aggregate": "clean", "merge_concat": "merge", "join": "merge",
+               "merge": "merge"}
 
 
 @dataclass
@@ -41,6 +58,10 @@ class Node:
     items: int | None = None         # map rows, when observable
     items_source: str | None = None
     config: Any = None               # card/spec payload, for deep searches
+    pending: bool = False            # D-6 pending node (no op)
+    reason: str | None = None        # pending reason (D-6 enum)
+    question: str | None = None      # pending question text
+    dry_run: str | None = None       # D-7 verdict: pass | fail | no_rows | None (absent)
 
 
 @dataclass
@@ -51,6 +72,16 @@ class Structure:
     clarification: str | None = None   # where a question was found, None if none
     form_draft: dict = field(default_factory=dict)
     raw_text: str = ""                 # lowercase JSON of proposal+graph+specs+form
+
+    def without_pending(self) -> Structure:
+        """The draft as executable-strict sees it: pending nodes are not real nodes."""
+        keep = {k: n for k, n in self.nodes.items() if not n.pending}
+        return replace(self, nodes=keep,
+                       edges={(a, b) for a, b in self.edges if a in keep and b in keep})
+
+    @property
+    def pending_count(self) -> int:
+        return sum(1 for n in self.nodes.values() if n.pending)
 
 
 def _walk(obj: Any):
@@ -154,13 +185,62 @@ def _clarify_source(session: dict, propose: Any) -> str | None:
     return None
 
 
+def _has_join(*sources: Any) -> bool:
+    return any(k == "operations" and isinstance(v, list)
+               and any(isinstance(op, dict) and op.get("kind") == "merge"
+                       and (op.get("params") or {}).get("mode") == "join" for op in v)
+               for src in sources for k, v in _walk(src))
+
+
 def _params(cards: list[dict], form_draft: dict) -> list[dict]:
     return [d for blob in [*cards, form_draft] for d in _dicts(blob)
             if d.get("type") in PARAM_TYPES and ("key" in d or "name" in d)]
 
 
-def extract(record: dict) -> Structure:
-    """Structure of one run record (``teach_compose_run`` output). Never raises on shape."""
+def _is_pending(*blobs: Any) -> bool:
+    return any(isinstance(b, dict) and PENDING in (b.get("kind"), b.get("status"), b.get("type"))
+               for b in blobs)
+
+
+def _first(key: str, *blobs: Any) -> Any:
+    for b in blobs:
+        if isinstance(b, dict) and b.get(key) not in (None, ""):
+            return b[key]
+        data = b.get("data") if isinstance(b, dict) else None
+        if isinstance(data, dict) and data.get(key) not in (None, ""):
+            return data[key]
+    return None
+
+
+def _kind_roles(kind: Any) -> frozenset[str]:
+    k = str(kind or "")
+    roles = {k} if k else set()
+    if k in _KIND_ROLES:
+        roles.add(_KIND_ROLES[k])
+    if k in UPLOAD_TYPES:
+        roles.add("upload")
+    return frozenset(roles)
+
+
+def _dry_run(*blobs: Any) -> str | None:
+    """D-7 verdict of a node: ``pass`` | ``fail`` | ``no_rows`` (``unverified_no_rows``)."""
+    for b in blobs:
+        if not isinstance(b, dict):
+            continue
+        if b.get("status") == "unverified_no_rows":
+            return "no_rows"
+        for blob in (b, b.get("data")):
+            for key in _DRY_RUN_KEYS:
+                got = blob.get(key) if isinstance(blob, dict) else None
+                if isinstance(got, dict):
+                    res = str(got.get("result") or got.get("status") or "")
+                    return "no_rows" if "no_rows" in res else (res or "fail")
+    return None
+
+
+def extract(record: dict, case: dict | None = None) -> Structure:
+    """Structure of one run record (``teach_compose_run`` output). Never raises on shape.
+    ``case`` (with ``samples[].rows``) lets the group D rule prove an upload concat."""
     import json
 
     session = record.get("session") or {}
@@ -192,6 +272,12 @@ def extract(record: dict) -> Structure:
             continue
         card = by_card.get(nid, {})
         gnode = next((g for g in gnodes if str(g["id"]) == nid), {})
+        if _is_pending(card, gnode):
+            out.nodes[nid] = Node(
+                nid, _kind_roles(_first("expected_kind", card, gnode)), pending=True,
+                reason=_first("reason", card, gnode), question=_first("question", card, gnode),
+                config={"card": card})
+            continue
         if card and _is_device(card):
             out.nodes[nid] = Node(nid, frozenset({"device"}), device="single", config=card)
             continue
@@ -202,8 +288,13 @@ def extract(record: dict) -> Structure:
             roles.add("clean")
         if types & UPLOAD_TYPES:
             roles.add("upload")
+            spec = specs.get(nid)
+            if concat_ops(card, spec) and not _has_join(card, spec) \
+                    and not concat_reads_as_merge(card, spec, case):
+                roles.discard("merge")  # group D: an unproven concat is not a merge stage
         out.nodes[nid] = Node(nid, frozenset(roles), config={"card": card,
-                                                             "spec": specs.get(nid)})
+                                                             "spec": specs.get(nid)},
+                              dry_run=_dry_run(card, gnode))
 
     def top(x: str) -> str:
         return body_of.get(x, x)

@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-22** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
+> Cập nhật lần cuối: **2026-10-23** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -167,6 +167,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-23 | **teach-compose-v2 Stage 1**: trích phần tử IR theo lược đồ (một lượt sửa, đồng thuận, redact, không node/edge), lắp + validate + luật quản trị tất định (không bịa duyệt/báo cáo) + kiểm nghiệp vụ, trình biên dịch IR → DAG qua `op_to_skill` với node pending, scorer v2 (draft/executable-strict, luật nhóm D, trung bình 3 run), cờ `teach.compose_v2` + phiên bản phiên, Portal hiện bước chờ + số dòng chạy khô | `docs/_handoff/teach-compose-v2-stage-1-done.md` · pytest 332 · ui-v2 1228 |
 | 2026-10-22 | **teach-compose-v2 Stage 0** (spec B duyệt 2026-10-22): lược đồ Process IR + Rule IR (đóng, bắt buộc bằng chứng, không node/edge); golden v2 (23 ca + dòng mẫu + câu trả lời kịch bản + kỳ vọng chạy được) và held-out v2 (24 ca, 47 cách nói quy tắc, tác giả độc lập); executor `run_date` + rule `select`; gói nền `process_ir` (metric, enum) | `docs/_handoff/teach-compose-v2-stage-0-done.md` · pytest 113 pass · contracts-check OK |
 | 2026-10-22 | **teach-recorded-workflow-e2e**: đổi số nợ TD-1100…1134 → **TD-1400…1434** (trùng với MR !20 `feat/v3-cowork-windows`); cập nhật ledger, spec, handoff | `docs/techdebt/TECHDEBT.md` |
 | 2026-10-22 | **teach-recorded-workflow-e2e hoàn tất đợt** (REV3-7 + đồng bộ spec): kích hoạt bị chặn khi còn câu hỏi quy tắc chưa trả lời (server 422 `open_questions` + Portal); đo lần 5: golden 0.70, held-out 0.68 — R-2 dưới cổng 0.9 (OQ-11 chờ B), 6 lane xanh; spec cập nhật Changelog/D-19 (quyết định tự chủ)/D-21 (số đo)/§Tasks/OQ-11…14/Reviewer Log Pass 1–3; MR vào `ci` | `docs/_handoff/teach-recorded-workflow-e2e-done.md` · `…-final-measure-5.md` |

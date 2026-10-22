@@ -371,6 +371,10 @@ def reground_draft(
     keeps refusing with a cause the user is shown. Same shape as
     ``_chat_contract_feedback.contract_feedback`` and ``_intake_helpers.readiness_checklist``.
     Pinned by ``test_a_malformed_analysis_is_still_written_and_does_not_reground``."""
+    from .process_ir.version import is_v1
+
+    if not is_v1(draft):
+        return {}  # teach-compose-v2 R-14: a v2 draft's ops come from its IR, never from v1
     specs = [s for s in (draft.get("skill_specs") or []) if isinstance(s, dict)]
     if not specs:
         return {}  # nothing built yet — the build itself will read the new rules

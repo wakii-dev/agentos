@@ -20,6 +20,8 @@ import logging
 
 from fastapi import APIRouter, Depends, Request
 
+from services.runtime.ai.process_ir import version as compose_version
+
 from .auth import Principal, current_principal
 from .error_models import ValidationIssue
 from .errors import canonical_errors, safe_issue_code, workflow_problem
@@ -139,6 +141,30 @@ async def _ensure_and_attach_specs(
     return specs
 
 
+async def _propose_v2(sess: dict, session_id: str, tenant_id: str, request: Request) -> dict:
+    """The v2 door (D-20): ``propose_v2`` owns IR, compile and persistence. A version this
+    image cannot compose is refused (``COMPOSE_VERSION_UNSUPPORTED``), never sent to v1."""
+    try:
+        propose_v2 = compose_version.v2_propose_for(sess)
+    except compose_version.ComposeVersionUnsupported as exc:
+        raise workflow_problem(
+            "CONFIGURATION_REQUIRED",
+            detail="Bản nháp này dùng bộ soạn quy trình mà hệ thống hiện tại chưa hỗ trợ.",
+            detail_en="This draft uses a composer version the running system does not support.",
+            resolution="Báo quản trị kiểm tra bản triển khai và cờ teach.compose_v2.",
+            resolution_en="Ask an administrator to check the deployment and teach.compose_v2.",
+            scope="team_creation", phase="propose", phase_label="Đề xuất đội",
+            phase_label_en="Propose team", resource_id=session_id,
+            errors=[ValidationIssue(code=compose_version.REFUSAL_CODE, detail=exc.reason)],
+            extensions={"compose_version": exc.version},
+        ) from exc
+    locale = request.headers.get("accept-language", "")[:2] or "vi"
+    _emit_sse(session_id, "phase_start", {"phase": "propose", "session_id": session_id})
+    data = await asyncio.to_thread(propose_v2, sess, tenant_id=tenant_id, locale=locale)
+    _emit_sse(session_id, "phase_complete", {"phase": "propose", "session_id": session_id})
+    return {"ok": True, "data": data}
+
+
 # ── 2. POST /{session_id}/propose ───────────────────────────────────────────
 
 @router.post("/{session_id}/propose")
@@ -147,6 +173,10 @@ async def propose(session_id: str, request: Request, p: Principal = Depends(curr
     tenant_id = _get_tenant_id(p)
     store = _get_store()
     sess = _require_session(session_id, tenant_id, store, actor=p.username)
+    # teach-compose-v2 R-14 / D-13: the session's STAMPED version picks the composer; a v2
+    # (or unknown-version) session never reaches the v1 composer below.
+    if not compose_version.is_v1(sess):
+        return await _propose_v2(sess, session_id, tenant_id, request)
 
     if not sess.get("analysis"):
         raise workflow_problem(

@@ -2,12 +2,20 @@
 
     python -m services.runtime.ai.eval.teach_compose_report --run <run_dir>
     python -m services.runtime.ai.eval.teach_compose_report --compare <runA> <runB>
+    python -m services.runtime.ai.eval.teach_compose_report --mean <dir> [<dir> …]
 
 Reads each run's ``scores.json`` (written by ``teach_compose_score``); a run without one is
 scored on the fly from its ``results.jsonl`` with the same golden. ``--compare`` prints the
 headline delta (strict, lenient, per category), every case that flipped, and the failure
 causes that grew or shrank — so a composer/prompt/model change is judged against the
 previous run, not by eyeballing two reports.
+
+``--mean`` (spec teach-compose-v2 D-11) takes run dirs — a dir holding ``run-1 … run-N``
+expands to them — groups them by (set, composer, protocol) from each ``run.json``, and
+prints per group draft-strict / executable-strict / lenient per run with mean, min, max and
+sample standard deviation, the case × run matrix with the flipped cases, and the composer ×
+protocol matrix. Gate (exit 1 when missed): every (composer ``--gate-composer``, protocol
+v2) group has mean executable-strict ≥ 0.9 AND min ≥ 0.87; no such group ⇒ exit 2.
 """
 from __future__ import annotations
 
@@ -17,20 +25,24 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .teach_compose_score import DEFAULT_GOLDEN, load_cases, load_results, score_run
+from .teach_compose_report_mean import mean_report
+from .teach_compose_score import DEFAULT_GOLDEN, score_dir
 
 
 def load_scores(run_dir: Path, golden: Path) -> dict[str, Any]:
     path = run_dir / "scores.json"
     if path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
-    return score_run(load_cases(golden), load_results(run_dir))
+    return score_dir(run_dir, golden)
 
 
 def render(scores: dict[str, Any], title: str) -> str:
-    lines = [f"# {title}", "",
-             f"strict {scores['strict']:.4f} · lenient {scores['lenient']:.4f} · "
-             f"cases {scores['cases']}", "", "| category | n | strict |", "|---|---|---|"]
+    head = (f"draft-strict {scores['draft_strict']:.4f} · executable-strict "
+            f"{scores['executable_strict']:.4f} · lenient {scores['lenient']:.4f}"
+            if scores.get("protocol") == "v2" else
+            f"strict {scores['strict']:.4f} · lenient {scores['lenient']:.4f}")
+    lines = [f"# {title}", "", f"{head} · cases {scores['cases']}", "",
+             "| category | n | strict |", "|---|---|---|"]
     for cat, row in scores["by_category"].items():
         lines.append(f"| {cat} | {row['n']} | {row['strict']:.4f} |")
     lines += ["", "| case | pass | partial | failed checks |", "|---|---|---|---|"]
@@ -50,7 +62,11 @@ def compare(a: dict[str, Any], b: dict[str, Any], name_a: str, name_b: str) -> s
 
     lines = [f"# Compare {name_a} → {name_b}", "",
              f"- strict {d(a['strict'], b['strict'])}",
-             f"- lenient {d(a['lenient'], b['lenient'])}", ""]
+             f"- lenient {d(a['lenient'], b['lenient'])}"]
+    for key in ("draft_strict", "executable_strict"):
+        if key in a and key in b:
+            lines.append(f"- {key} {d(a[key], b[key])}")
+    lines.append("")
     for cat in sorted(set(a["by_category"]) | set(b["by_category"])):
         sa = a["by_category"].get(cat, {}).get("strict", 0.0)
         sb = b["by_category"].get(cat, {}).get("strict", 0.0)
@@ -76,8 +92,17 @@ def main(argv: list[str] | None = None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--run")
     group.add_argument("--compare", nargs=2, metavar=("RUN_A", "RUN_B"))
+    group.add_argument("--mean", nargs="+", metavar="DIR")
+    parser.add_argument("--gate-composer", default="v2")
+    parser.add_argument("--out", help="--mean: also write the report here (markdown)")
     args = parser.parse_args(argv)
     golden = Path(args.golden)
+    if args.mean:
+        text, code = mean_report([Path(p) for p in args.mean], golden, args.gate_composer)
+        if args.out:
+            Path(args.out).write_text(text + "\n", encoding="utf-8")
+        print(text)
+        return code
     if args.run:
         text = render(load_scores(Path(args.run), golden), f"teach-compose · {args.run}")
         (Path(args.run) / "report.md").write_text(text + "\n", encoding="utf-8")

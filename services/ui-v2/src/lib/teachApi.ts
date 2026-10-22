@@ -13,19 +13,12 @@
  *      hoàn tác một lượt, kích hoạt (bắt buộc có nhân viên số chủ), và thành viên
  *      của nhân viên số.
  *
- * Mọi đường dạy việc nằm dưới `/teach/*` (O-7, T-12): hội thoại, hoàn tác và kích
- * hoạt dùng CÙNG một tiền tố — chưa go-live nên đổi thẳng, không giữ alias
- * `/teams/*` (rules §13.1).
+ * Mọi đường dạy việc nằm dưới `/teach/*` (O-7, T-12), không giữ alias `/teams/*`.
+ * Mọi request qua `lib/http.ts::call` / `lib/sse.ts::streamSse` (base `/bff/api`,
+ * ADR-0068) — §3.7 cấm raw `fetch` trong page/component.
  *
- * Mọi request đi qua `lib/http.ts::call` / `lib/sse.ts::streamSse` (base
- * `/bff/api` → BFF gắn Bearer, ADR-0068) — §3.7 cấm raw `fetch` trong
- * page/component.
- *
- * Vì sao thành viên nhân viên số (`/workers/{id}/members`) nằm ở đây chứ ở
- * `workforceApi`: nó sinh ra cùng lát việc này (O-3 phần UI) và `workforceApi` là
- * file của lát khác — tách ra để hai lát không ghi chung một file. Khi lát O-3
- * hoàn tất, chuyển sang `workforceApi` là một việc dọn dẹp thuần (ghi nợ trong
- * handoff).
+ * Thành viên nhân viên số (`/workers/{id}/members`) ở đây chứ không ở `workforceApi`
+ * vì sinh cùng lát O-3 — chuyển sang là dọn dẹp thuần (nợ trong handoff).
  */
 import { api } from "@/lib/api";
 import { ApiError, call } from "@/lib/http";
@@ -37,14 +30,10 @@ import type {
 // ── Kiểu dữ liệu của phiên dạy (đọc từ GET /v2/setup/teach/{id}) ─────────────
 
 /**
- * Một file mẫu mà **phiên trên server** đang giữ — hợp đồng `uploaded_samples` của
- * `GET /v2/setup/teach/{id}` (BE: `services/api/teams_draft_read_helpers.py::
- * uploaded_samples_projection`, dựng từ `sample_source_binding.read_uploaded_samples`).
- *
- * Không có `rows` một cách CÓ Ý: bản nháp chỉ mang danh tính hiển thị (slot · tên ·
- * cột) để mở lại phiên là thấy lại khung "File mẫu"; vài dòng xem trước chỉ có khi vừa
- * nạp (cổng đọc cột trả về) — kéo chúng theo mỗi lần hydrate sẽ phình bản nháp mà
- * không thêm bằng chứng nào.
+ * Một file mẫu mà **phiên trên server** đang giữ — `uploaded_samples` của
+ * `GET /v2/setup/teach/{id}` (`teams_draft_read_helpers.uploaded_samples_projection`).
+ * CỐ Ý không có `rows`: dòng xem trước chỉ có khi vừa nạp — kéo theo mỗi lần hydrate
+ * chỉ phình bản nháp mà không thêm bằng chứng nào.
  */
 export interface TeachUploadedSample {
   slot: string;
@@ -137,6 +126,25 @@ export interface TeachRuleQuestion {
   blocking?: boolean;
   /** Câu hỏi danh sách của bước lặp: mã node map — danh sách nhập ở form kích hoạt. */
   map_step_id?: string;
+  /** Phiên v2 (teach-compose-v2 R-9): câu hỏi gắn với phần tử IR = id node của bước đó. */
+  element_id?: string;
+}
+
+
+/**
+ * Node của `current_graph`. Phiên v2 (teach-compose-v2 D-6 · D-7 · D-20) thêm: node CHỜ
+ * (`kind|status: "pending"` + `reason` ∈ `ProcessIrPendingReason`, câu hỏi, bằng chứng — không
+ * mang thao tác) và kết quả chạy khô trên file mẫu (`rows_before/after`, `dry_run_status`;
+ * `unverified_no_rows` = mẫu không có dòng — KHÔNG phải "đạt").
+ */
+export interface TeachGraphNode {
+  id: string; type?: string; kind?: string; status?: string; reason?: string;
+  question?: string | { id?: string; text?: string; reason?: string };
+  /** Bằng chứng (`ProcessIrEvidence`): lời trong hội thoại hoặc ô của file mẫu. */
+  evidence?: { turn?: number; quote?: string; file?: string; row?: number; column?: string }[];
+  ir_element?: string; expected_kind?: string;
+  rows_before?: number; rows_after?: number; dry_run_status?: string;
+  data?: { body?: string; label?: string };
 }
 
 /** Một thao tác trong đặc tả (`operation_kinds.schema.json`) — dạng đọc. */
@@ -159,6 +167,8 @@ export interface TeachTrialRow {
   duration_ms?: number;
   /** Bước máy: bằng chứng = lần chạy thử PASS còn hiệu lực (`trial_device_evidence`, R-10). */
   device_evidence?: { status?: string; test_replay_id?: string } | null;
+  /** Bước chạy trên đầu vào của một bước đang chờ (D-6) — kết quả chưa phản ánh bước đó. */
+  upstream_pending?: boolean;
 }
 
 /** Phán quyết chạy thử (`POST /teach/{id}/trial` → data). */
@@ -184,16 +194,10 @@ export interface TeachActivation {
 }
 
 /**
- * Bản nháp của BIỂU MẪU dự phòng (`form_draft`) — khoá nào bền thì backend quyết
- * định: `routes_teams_drafts._FORM_DRAFT_KEYS` chỉ nhận
- * `{schedule, scheduleMode, departments, notifyOn, supervisor, workflow_name}`, còn
- * `scheduleFreq`/`scheduleTime` do **facade v2** tách ra lưu trong `v2_setup` rồi
- * gộp trả lại vào `form_draft` khi đọc (`routes_v2_setup.v2_get_draft`). Vì thế hai
- * khoá đó CÓ trong kiểu này dù engine v1 không biết tới chúng.
- *
- * `departments`/`notifyOn`/`supervisor` là khoá của wizard v1 — `ui-v2` không đọc
- * cũng không ghi, nên không khai ở đây (khai một field không ai dùng là mời người
- * sau tưởng nó là hợp đồng sống).
+ * Bản nháp của BIỂU MẪU dự phòng (`form_draft`) — backend quyết khoá nào bền
+ * (`routes_teams_drafts._FORM_DRAFT_KEYS`); `scheduleFreq`/`scheduleTime` do facade v2 lưu
+ * trong `v2_setup` rồi gộp lại khi đọc (`routes_v2_setup.v2_get_draft`). Khoá wizard v1
+ * (`departments`/`notifyOn`/`supervisor`) ui-v2 không dùng ⇒ không khai.
  */
 export interface TeachFormDraft {
   workflow_name?: string;
@@ -210,11 +214,7 @@ export interface TeachFormDraft {
   notifyExtras?: string[];
 }
 
-/**
- * `v2_setup` — phần bền của bước 3 (dựng báo cáo). Chỉ **facade v2** projection nó
- * (`routes_v2_setup.v2_get_draft`), nên nó là thứ cho phép mở lại phiên và thấy lại
- * đúng cách tính / đội đã dựng thay vì bắt người dùng làm lại từ đầu.
- */
+/** `v2_setup` — phần bền của bước 3 (facade v2 `v2_get_draft`): mở lại phiên thấy lại cách tính / đội. */
 export interface TeachV2Setup {
   /** Bước xa nhất đã tới (2..5) — một trong các nguồn suy bước khi mở lại phiên. */
   step?: number;
@@ -246,7 +246,7 @@ export interface TeachDraft {
     rule_questions?: TeachRuleQuestion[];
   } | null;
   /** Bước lặp (map) là node `type: "map"` với `data.body` = id thẻ bước máy được lặp. */
-  current_graph?: { nodes?: { id: string; type?: string; data?: { body?: string; label?: string } }[] } | null;
+  current_graph?: { nodes?: TeachGraphNode[] } | null;
   chat_history?: TeachMessage[];
   trial_results?: TeachTrialRow[];
   trial_status?: Record<string, unknown>;

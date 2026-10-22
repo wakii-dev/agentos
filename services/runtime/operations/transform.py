@@ -33,7 +33,7 @@ from services.runtime.specs.expr_engine import RUN_DATE, ExprError
 from .base import OpContext, OperationError, register
 from ._conditions_vectorised import ConditionError, conditions_mask
 from ._numeric import to_numeric_locale
-from ._predicate import row_mask, strip_expr_prefix
+from ._predicate import _cell, row_mask, strip_expr_prefix
 from services.runtime.reconciliation.provenance import derive_lineage, select_lineage
 
 
@@ -310,10 +310,12 @@ def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
         out = df.copy()
         columns = list(out.columns)
         try:
-            values = [
-                ctx.expr.evaluate(body, dict(zip(columns, row)))
-                for row in out.itertuples(index=False, name=None)
-            ]
+            values = []
+            for row in out.itertuples(index=False, name=None):
+                # Same row binding as ``row_mask`` / ``derive_column``: bare names plus a
+                # ``col`` dict so headers with spaces/diacritics are addressable.
+                row_map = {c: _cell(v) for c, v in zip(columns, row)}
+                values.append(ctx.expr.evaluate(body, {**row_map, "col": row_map}))
         except ExprError as exc:
             raise OperationError(f"derive expr failed: {exc}", kind="transform") from exc
         out[field] = values

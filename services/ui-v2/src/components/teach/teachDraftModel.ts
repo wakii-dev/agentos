@@ -15,6 +15,10 @@
  */
 import type { TeachDraft, TeachRuleQuestion, TeachSkillCard, TeachTrialVerdict } from "@/lib/teachApi";
 import { isDeviceOp } from "@/components/teach/teachDeviceModel";
+import {
+  dryRunView, elementQuestions, graphNode, graphNodeIds, isPendingNode, pendingNodes, pendingQuestions,
+  pendingSkillType, pendingView, type TeachDryRunView, type TeachPendingView,
+} from "@/components/teach/teachPendingModel";
 
 /** Một bước của quy trình, đã sẵn sàng để render. */
 export interface TeachStepView {
@@ -38,6 +42,12 @@ export interface TeachStepView {
    * sách tham số. Thân bước KHÔNG là bước cấp trên riêng (S2-H: đếm bước = bước cấp trên).
    */
   body?: TeachStepView[];
+  /** Phiên v2 (teach-compose-v2 D-6): bước CHỜ — chưa dựng được, giữ đúng chỗ trong luồng. */
+  pending?: TeachPendingView;
+  /** Câu hỏi gắn với phần tử của bước này (R-9) — trả lời trong hội thoại, không qua editor. */
+  questions?: string[];
+  /** Kết quả chạy khô trên file mẫu (D-7). */
+  dryRun?: TeachDryRunView;
 }
 
 /** Công cụ hệ thống của một bước, đã sẵn sàng để hiển thị. */
@@ -135,23 +145,61 @@ function nestMapBodies(
   return out;
 }
 
+type StepEntry = { view: TeachStepView; ids: string[] };
+
+function pendingStepView(node: GraphNode): TeachStepView {
+  return {
+    id: node.id, name: "", mission: "", kindLabel: stepKindLabel(pendingSkillType(node)),
+    sources: [], system: null, pending: pendingView(node),
+  };
+}
+
+/**
+ * Phiên v2 (D-6 · D-7 · R-9): gắn chạy khô + câu hỏi của phần tử vào bước, và chèn node CHỜ
+ * (không có thẻ kỹ năng) vào ĐÚNG chỗ của nó theo thứ tự `current_graph` — sau bước đứng ngay
+ * trước nó trong sơ đồ. Phiên v1 (không có node chờ / chạy khô / câu hỏi gắn phần tử) không đổi.
+ */
+function withComposeV2(steps: StepEntry[], draft: TeachDraft): StepEntry[] {
+  const decorate = (entry: StepEntry): StepEntry => {
+    const node = entry.ids.map((id) => graphNode(draft, id)).find(Boolean);
+    const dryRun = dryRunView(node);
+    const questions = node ? elementQuestions(draft, node.id) : [];
+    if (!dryRun && questions.length === 0) return entry;
+    return { ...entry, view: { ...entry.view, ...(dryRun ? { dryRun } : {}), ...(questions.length ? { questions } : {}) } };
+  };
+  const out = steps.map(decorate);
+  let after = -1;
+  for (const node of draft.current_graph?.nodes ?? []) {
+    if (isPendingNode(node)) {
+      if (out.some((entry) => entry.ids.includes(node.id))) continue;
+      const view = { ...pendingStepView(node), questions: elementQuestions(draft, node.id) };
+      out.splice(after + 1, 0, { view, ids: [node.id] });
+      after += 1;
+      continue;
+    }
+    const at = out.findIndex((entry) => entry.ids.includes(node.id));
+    if (at >= 0) after = at;
+  }
+  return out;
+}
+
 /** Các bước cấp trên của bản nháp, theo đúng thứ tự server trả về (thân bước lặp nằm trong map). */
 export function draftSteps(draft: TeachDraft | null): TeachStepView[] {
   if (!draft) return [];
   const cards = draft.team_proposal?.skills;
   if (Array.isArray(cards) && cards.length > 0) {
-    return nestMapBodies(cards.map((card) => ({
+    return nestMapBodies(withComposeV2(cards.map((card) => ({
       view: stepFromCard(card),
       ids: [card.id, card.skill_spec?.skill_id ?? "", card.config_draft?.step_key ?? ""].filter(Boolean),
-    })), draft);
+    })), draft), draft);
   }
   // Bản nháp cũ: chỉ có sơ đồ, chưa có thẻ kỹ năng → vẫn hiện số bước, không bịa tên.
   const nodes = draft.current_graph?.nodes;
   if (!Array.isArray(nodes)) return [];
-  return nestMapBodies(nodes.map((node) => ({
+  return nestMapBodies(withComposeV2(nodes.filter((node) => !isPendingNode(node)).map((node) => ({
     view: { id: node.id, name: "", mission: "", kindLabel: stepKindLabel(node.type), sources: [], system: null },
     ids: [node.id],
-  })), draft);
+  })), draft), draft);
 }
 
 /** Những gì hệ thống đã hiểu — để người dùng sửa bằng lời nếu sai. */
@@ -166,10 +214,15 @@ export interface TeachUnderstandingView {
   approvals: string[];
 }
 
-/** `team_proposal.rule_questions` → câu hỏi (chặn) / ghi chú (`blocking: false`), không trùng. */
+/**
+ * `team_proposal.rule_questions` → câu hỏi (chặn) / ghi chú (`blocking: false`), không trùng.
+ * Câu gắn với một phần tử CÓ trong sơ đồ (`element_id`, R-9) hiện trên chính bước đó, không lặp ở đây.
+ */
 function proposalQuestions(draft: TeachDraft | null, blocking: boolean): string[] {
+  const onStep = graphNodeIds(draft);
   return (draft?.team_proposal?.rule_questions ?? [])
     .filter((item) => (item?.blocking === false) !== blocking)
+    .filter((item) => !(item?.element_id && onStep.has(item.element_id)))
     .map((item) => (item?.question ?? "").trim())
     .filter((text) => text !== "");
 }
@@ -178,11 +231,13 @@ function proposalQuestions(draft: TeachDraft | null, blocking: boolean): string[
  * Câu hỏi quy tắc còn CHỜ người dạy (R-10, review REV3-7): quy tắc bị giữ lại để hỏi là một
  * bước CHƯA dựng, nên chưa được kích hoạt. Không tính: ghi chú (`blocking: false` — bước đã
  * dựng) và câu hỏi danh sách của bước lặp (`map_step_id` — danh sách nhập ở form kích hoạt).
+ * Node CHỜ của phiên v2 LUÔN là câu hỏi mở (D-6), kể cả khi server không kèm `rule_questions`.
  * Cùng luật với cổng server `_teams_contract.open_rule_questions`.
  */
 export function openRuleQuestions(draft: TeachDraft | null): TeachRuleQuestion[] {
-  return (draft?.team_proposal?.rule_questions ?? [])
+  const held = (draft?.team_proposal?.rule_questions ?? [])
     .filter((item) => item && item.blocking !== false && !item.map_step_id);
+  return [...held, ...pendingQuestions(draft, held)];
 }
 
 export function draftUnderstanding(draft: TeachDraft | null): TeachUnderstandingView {
@@ -228,6 +283,8 @@ export interface TeachTrialRowView {
   status: string;
   statusLabel: string;
   note: string;
+  /** Chạy trên đầu vào của một bước đang chờ (D-6) — kết quả chưa phản ánh bước đó. */
+  upstreamPending?: boolean;
 }
 
 const TRIAL_LABELS: Record<string, string> = {
@@ -290,6 +347,7 @@ export function trialView(verdict: TeachTrialVerdict | null): TeachTrialView | n
         status: rowStatus,
         statusLabel: trialRowLabel(rowStatus),
         note: (row.error || row.output_summary || "").trim(),
+        ...(row.upstream_pending ? { upstreamPending: true } : {}),
       };
     }),
     blocking: (verdict.blocking ?? [])
@@ -354,6 +412,10 @@ export function activationReadiness(input: {
   if (!draft) return { ready: false, reason: "Hãy mô tả việc cần làm để bắt đầu." };
   if (draftSteps(draft).length === 0) {
     return { ready: false, reason: "Chưa có bước nào — hãy mô tả thêm để hệ thống dựng các bước." };
+  }
+  const waiting = pendingNodes(draft).length;
+  if (waiting > 0) {
+    return { ready: false, reason: `Còn ${waiting} bước đang chờ bạn trả lời — trả lời câu hỏi trong hội thoại rồi mới kích hoạt được.` };
   }
   const held = openRuleQuestions(draft).length;
   if (held > 0) return { ready: false, reason: `Còn ${held} câu hỏi về quy tắc chưa trả lời.` };

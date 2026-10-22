@@ -424,6 +424,17 @@ FEATURE_FLAGS: list[FlagDef] = [
         default_resolver=_on_default,
         default_source_resolver=_tenant_default_source,
     ),
+    # spec teach-compose-v2 R-14 / D-13: NEW teach sessions of the tenant compose with
+    # the Process-IR composer v2. DEFAULT OFF (opt-in, no env backing); a read error is
+    # OFF. Only decides the version stamped at session creation
+    # (``ai.process_ir.version.stamp_new_session``) — open sessions keep their version.
+    FlagDef(
+        key="teach.compose_v2",
+        label_i18n_key="admin.flags.teach_compose_v2",
+        description_i18n_key="admin.flags.teach_compose_v2.desc",
+        default_resolver=_off_default,
+        default_source_resolver=_tenant_default_source,
+    ),
 ]
 
 # O(1) lookup by key.

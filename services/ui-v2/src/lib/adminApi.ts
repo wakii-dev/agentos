@@ -248,6 +248,7 @@ export const FLAG_LABELS: Record<string, string> = {
   "teams.publish_gate": "Cổng xuất bản (chạy thử thật)",
   "intake.mask_open": "Cổng vào · giữ nguyên định danh",
   "devices.standing_approval_enabled": "Cho phép tự duyệt gửi biểu mẫu trên máy",
+  "teach.compose_v2": "Dạy việc · bộ soạn quy trình mới (v2)",
 };
 
 /**
@@ -258,6 +259,9 @@ export const FLAG_DESCRIPTIONS: Record<string, string> = {
   "devices.standing_approval_enabled":
     "Cho người dùng chọn “Tự duyệt các lần sau” khi xác nhận gửi biểu mẫu trên máy (spec mcp-enablement R-13). " +
     "Tắt cờ thì mọi lần gửi biểu mẫu trên máy đều dừng hỏi lại, và các tự duyệt đang có thôi được áp dụng.",
+  "teach.compose_v2":
+    "Phiên Dạy việc MỚI của chuỗi dùng bộ soạn quy trình v2 (spec teach-compose-v2). " +
+    "Bản nháp đã mở giữ nguyên bộ soạn của nó; tắt cờ thì phiên mới quay về bộ soạn cũ ngay.",
 };
 
 export function flagDescription(flag: TenantFlag): string | null {
