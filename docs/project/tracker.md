@@ -167,6 +167,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-22 | **cowork-windows ci 0.1.17 phát hành trên CI** (ký khoá ci Vault, feed `windows-x86_64` 200 application/json, sha khớp); cài lại máy Windows (bridge Edge nối lại sau khi tạo profile lane mới — profile cũ có tiện ích bị Edge tắt, disable_reasons 1<<24). Nâng version 0.1.18 làm N+1 cho L7 | `cowork-windows-stage-4-done.md` |
 | 2026-10-22 | **cowork-windows AD-19**: app nhận danh tính bridge bằng impersonation (bridge elevated cùng user không còn bị từ chối), `pipe_peer_unreadable`, vòng accept sống sót lỗi từng kết nối (Windows + Unix), bridge in lỗi đầy đủ. Nợ TD-1132…1133 | Mac 415 / ci 409 · Windows 426 |
 | 2026-10-22 | **cowork-windows D-3 (ci)**: pubkey updater kênh `ci` (key id `BBB484C143DB1610`) vào `apps/cowork/release-channels/ci.json`, bỏ `updater_pending`; khoá riêng chỉ ở Vault cho pipeline (D-2) ⇒ L7 ci chờ lần phát hành đầu của job | cargo kênh ci 367 + `--release` OK |
 | 2026-10-22 | **cowork-windows lane CI lượt 2** (HEAD cf27539, D-1 + client `rai-cowork` đã có): cài/registry/handshake/ACL pipe/single-instance PASS trên máy Windows; L7 BLOCKED D-3; chờ B đăng nhập + ghi/replay (L3c, L5, L6) | `cowork-windows-stage-4-done.md` §Lane CI run 2 |

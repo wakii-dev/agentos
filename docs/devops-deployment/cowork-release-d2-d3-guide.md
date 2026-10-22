@@ -152,6 +152,7 @@ pipeline {
 ```
 
 Điểm quan trọng:
+- **S3 FPT Cloud và SDK mới:** boto3 ≥ 1.36 / AWS CLI v2 bản mới mặc định gửi checksum CRC kiểu mới, S3 FPT Cloud từ chối với `XAmzContentSHA256Mismatch` (đã gặp 2026-10-22). Đặt `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` và `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required` (hoặc `request_checksum_calculation="when_required"` trong `botocore.config.Config`), dùng path-style, endpoint `https://s3-sgn10.fptcloud.com`.
 - Bước ký + phát hành mới chạy thử trên macOS; chạy trên agent Linux sẽ được bên dev kiểm trước khi job chạy thật.
 - `cowork-release.sh` **tự kiểm**: SHA-256 của bộ cài khớp manifest, kênh khớp, chữ ký khớp đúng khoá của kênh. Sai là dừng với lỗi có tên (`windows_sha256_mismatch`, `updater_key_mismatch`…). Job chỉ cần dừng khi script báo lỗi, không cần tự kiểm thêm.
 - `-Unsigned` chỉ dùng cho `ci`, cho tới khi có chứng chỉ Authenticode (bên B sẽ xử lý tuần sau). Job `uat`/`prod` sẽ bị script từ chối nếu chưa ký; điều này là cố ý.
