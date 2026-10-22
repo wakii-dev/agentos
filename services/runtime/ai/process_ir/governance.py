@@ -122,6 +122,12 @@ def ground_notifications(ir: dict[str, Any], turns: Sequence[str], *,
         kept.append(ntf)
     covered = {ch: [sp for n in kept if n["channel"] == ch for sp in turn_spans(n)]
                for ch in channels}
+    # A source whose OWN words name the channel ("tải file từ nhóm FPT Chat") says where the
+    # data comes from — that clause is not a send request (review Pass 2: no invented notify).
+    for src in ir.get("sources") or []:
+        for sp in turn_spans(src):
+            for ch in _channel_in(_span_text(turns, sp), channels):
+                covered[ch].append(sp)
     for turn in range(len(turns)):
         parts = turn_parts(turns, turn)
         for a, b in clause_spans(parts[0]) if parts else []:

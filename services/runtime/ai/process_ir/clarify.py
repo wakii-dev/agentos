@@ -72,6 +72,7 @@ GAP_STATUS = "chưa biểu diễn được"
 #: ``team_sessions.data`` key (D-20) and its sub-keys.
 PROCESS_IR_KEY = "process_ir"
 IR, PATCHES, TURNS, SOURCE_TURNS, GAPS = "ir", "patches", "turns", "source_turns", "gaps"
+DERIVED = "derived_questions"
 #: Pending reasons that are about the Rule IR of a clean/aggregate step (⇒ re-ask the rule).
 RULE_REASONS = frozenset({PendingReason.RULE_NOT_EXPRESSIBLE.value,
                           PendingReason.RULE_NEEDS_VALUES.value,
@@ -113,10 +114,21 @@ def _canon(value: Any) -> str:
 
 
 def open_questions(state: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Questions of the IR in IR order, minus those whose element is recorded as a gap."""
+    """Open questions in the order the compiler reads them (``compose.compose_from_ir``):
+    the IR's own, then the DERIVED ones (dry run / frame business checks, D-7 / D-8 —
+    recomputed on every compose, stored beside the IR as ``derived_questions``) — minus
+    those whose element is recorded as a gap. A derived question holds a pending node
+    exactly like an IR one, so it must be answerable the same way (review Pass 2)."""
     gapped = {g.get("element_id") for g in state.get(GAPS) or [] if isinstance(g, Mapping)}
-    return [dict(q) for q in (state.get(IR) or {}).get(QUESTIONS) or []
-            if isinstance(q, Mapping) and q.get("element_id") not in gapped]
+    out: list[dict[str, Any]] = []
+    seen: set[Any] = set()
+    for q in [*((state.get(IR) or {}).get(QUESTIONS) or []),
+              *(state.get(DERIVED) or [])]:
+        if isinstance(q, Mapping) and q.get("element_id") not in gapped \
+                and q.get("id") not in seen:
+            seen.add(q.get("id"))
+            out.append(dict(q))
+    return out
 
 
 def answers_so_far(state: Mapping[str, Any], element_id: str) -> int:

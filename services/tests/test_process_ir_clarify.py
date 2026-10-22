@@ -426,3 +426,32 @@ def test_model_can_name_the_question_it_answers(v2_session):
     store.update(sid, process_ir=None)
     assert "open_questions" not in exec_get_current_draft({}, session_id=sid,
                                                           tenant_id=TENANT)
+
+
+def test_dry_run_question_is_open_and_answerable(v2_session, llm):
+    """Review Pass 2 (R-6 × R-9): a node held pending by the DRY RUN (its rule changes no
+    row of the sample) carries a derived question kept outside the IR. It must be offered
+    like any IR question (``get_current_draft.open_questions``) and an answer naming its
+    element must patch that rule — never ``NO_OPEN_QUESTION`` (activation stuck)."""
+    from services.runtime.ai.platform_draft_tools import exec_get_current_draft
+
+    store, sid = v2_session
+    state = store.get(sid)["process_ir"]
+    store.update(sid, process_ir={**state, "ir": {**state["ir"], "questions": [
+        q for q in state["ir"]["questions"] if q["element_id"] != "src_sales"]}})
+    no_effect = {"steps": [{"drop_rows": {"cmp": "eq", "left": {"col": "Trạng thái"},
+                                          "right": {"lit": "Không có"}}}]}
+    llm(_script(submit_rule=[{"rule": no_effect}]))
+    _answer(store, sid, "stp_clean", recompose=clarify.recompose)
+    node = next(n for n in store.get(sid)["current_graph"]["nodes"] if n["id"] == "stp_clean")
+    assert node["status"] == "pending" and node["reason"] == "rule_no_effect"
+    offered = exec_get_current_draft({}, session_id=sid, tenant_id=TENANT)["open_questions"]
+    assert [(q["element_id"], q["reason"]) for q in offered] == [("stp_clean", "rule_no_effect")]
+
+    double = llm(_script(submit_rule=[{"rule": RULE}]))
+    out = _answer(store, sid, "stp_clean", recompose=clarify.recompose)
+    assert double.tools() == ["submit_rule"]
+    assert store.get(sid)["process_ir"]["ir"]["steps"][0]["rule"] == RULE
+    node = next(n for n in store.get(sid)["current_graph"]["nodes"] if n["id"] == "stp_clean")
+    assert node.get("status") != "pending" and node["dry_run_status"] == "pass"
+    assert out["clarify"]["open_questions"] == []

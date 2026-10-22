@@ -270,3 +270,15 @@ def test_prepared_ir_is_schema_valid_and_carries_no_dropped_element_question():
     assert prepared.ir["questions"] == []
     assert [n["channel"] for n in prepared.ir["notifications"]] == ["fptchat"]
     assert prepared.ir["approvals"] == []
+
+
+def test_f_channel_named_as_a_data_source_is_not_a_notification():
+    """Review Pass 2: the F fallback composes a notify from a clause naming a registered
+    channel — but not when that clause is a SOURCE's own words (where the file comes
+    from). Otherwise "tải file từ nhóm FPT Chat" invents a message nobody asked for."""
+    text = "Mỗi sáng em tải file đơn hàng từ nhóm FPT Chat kế toán. Bỏ các dòng trống."
+    parts = {"sources": [{"id": "src_a", "acquire": "upload",
+                          "evidence": _ev("tải file đơn hàng từ nhóm FPT Chat kế toán")}]}
+    prepared = _prepare(parts, text)
+    assert prepared.ir["notifications"] == []
+    assert "notification_from_channel_phrase" not in _codes(prepared.issues)
