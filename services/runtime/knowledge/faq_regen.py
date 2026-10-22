@@ -159,46 +159,26 @@ def _quality_selections(conn: Any, tenant_id: str, doc: dict[str, Any],
 def _duplicate_selections(conn: Any, tenant_id: str, doc: dict[str, Any],
                           machine: Sequence[dict[str, Any]], protected: Sequence[dict[str, Any]],
                           skip: set[int]) -> list[Selection]:
-    """R-4 over the stored rows of one document. A human-touched row always stays."""
+    """R-4 over the stored rows of one document — the publish gate's own policy
+    (:func:`faq_derived.select_batch_holds`), with every human-touched row as an anchor
+    that always stays."""
     from ..kb_settings_store import effective
-    from .faq_gate_text import missing_qualifiers
 
     candidates = [r for r in machine if int(r["id"]) not in skip]
     ids = [int(r["id"]) for r in (*candidates, *protected)]
-    if len(candidates) < 1 or len(ids) < 2:
+    if not candidates or len(ids) < 2:
         return []
     with conn.cursor() as cur:
         cur.execute(faq_derived._BATCH_PAIRS_SQL,
                     {"tenant": tenant_id, "ids": ids, "doc": int(doc["id"])})
         pairs = [dict(r) for r in cur.fetchall()]
-    tau = float(effective("kb.faq.near_dup_tau"))
-    sim = {frozenset((int(p["a"]), int(p["b"]))): float(p["sim"]) for p in pairs}
-
-    def alike(a: dict[str, Any], b: dict[str, Any]) -> float | None:
-        score = sim.get(frozenset((int(a["id"]), int(b["id"]))))
-        if score is None or not score >= tau:
-            return None
-        qa, qb = str(a.get("question") or ""), str(b.get("question") or "")
-        return None if missing_qualifiers(qa, qb) or missing_qualifiers(qb, qa) else score
-
-    out: list[Selection] = []
-    remaining: list[dict[str, Any]] = []
-    for row in candidates:  # first: a machine row duplicating a human-owned one
-        best = max(((s, int(p["id"])) for p in protected if (s := alike(row, p)) is not None),
-                   default=None)
-        if best is None:
-            remaining.append(row)
-            continue
-        out.append(Selection(tenant_id, int(doc["id"]), int(row["id"]), gate.REASON_DUPLICATE,
-                             ACTION_HOLD_DUPLICATE, str(row["question"]),
-                             kept_faq_id=best[1], score=best[0]))
-    holds = faq_derived.select_batch_holds(remaining, pairs, tau)  # then machine vs machine
-    for faq_id, (kept, score) in sorted(holds.items()):
-        row = next(r for r in remaining if int(r["id"]) == faq_id)
-        out.append(Selection(tenant_id, int(doc["id"]), faq_id, gate.REASON_DUPLICATE,
-                             ACTION_HOLD_DUPLICATE, str(row["question"]),
-                             kept_faq_id=kept, score=score))
-    return out
+    holds = faq_derived.select_batch_holds(candidates, pairs,
+                                           float(effective("kb.faq.near_dup_tau")), protected)
+    by_id = {int(r["id"]): r for r in candidates}
+    return [Selection(tenant_id, int(doc["id"]), faq_id, gate.REASON_DUPLICATE,
+                      ACTION_HOLD_DUPLICATE, str(by_id[faq_id]["question"]),
+                      kept_faq_id=kept, score=score)
+            for faq_id, (kept, score) in sorted(holds.items())]
 
 
 def select(conn: Any, *, tenant_id: str | None = None,

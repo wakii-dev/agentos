@@ -313,11 +313,11 @@ def _gate_one_faq(
 
     outcome = gate.verify_proposal(conn, tenant_id, sections, proposal, scope_ids)
     if not outcome.ok:
-        # R-12: a refused SPAN is fixable — re-ask the proposer (≤2 rounds, metered) with the
-        # gate's reason before quarantining. The retry is NOT trusted: the same gate re-runs
-        # below, and an unfixable proposal comes back unchanged, so the reject below is the
-        # pre-R-12 one.
-        proposal = faq_revise.revise_proposal(proposal, outcome, section["text"], tenant_id)
+        # R-12: re-ask the proposer (≤2 rounds, metered), judged by this SAME check (spans +
+        # R-3); unfixable ⇒ unchanged ⇒ the reject below is the pre-R-12 one.
+        proposal = faq_revise.revise_proposal(
+            proposal, outcome, section["text"], tenant_id,
+            verify=lambda p: gate.verify_proposal(conn, tenant_id, sections, p, scope_ids))
         outcome = gate.verify_proposal(conn, tenant_id, sections, proposal, scope_ids)
     if not outcome.ok:
         report.rejected_faq_ids.append(_reject_faq(

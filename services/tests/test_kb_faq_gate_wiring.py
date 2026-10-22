@@ -88,3 +88,56 @@ def test_publish_derived_holds_same_document_near_duplicates(monkeypatch):
     with kb_connection() as conn:
         held = [faq_store.get_faq(conn, TENANT, i) for i in report.needs_review_ids]
     assert {(r["status"], r["needs_dup_review"]) for r in held} == {("candidate", True)}
+
+
+def test_a_re_derive_never_releases_a_held_near_duplicate(monkeypatch):
+    """R-4 must survive the NEXT derivation of the same document (re-ingest, OCR approval,
+    ``faq_regen`` re-derive): the kept FAQ comes back unchanged (``duplicate_faq_ids``, not
+    in the batch) while each held twin is rewritten into the batch — it must be held again
+    against the live partner it duplicates, not released because its partner is absent.
+    Red when ``hold_batch_duplicates`` compares only the rows written in this run."""
+    span = "Quyết định có hiệu lực kể từ ngày 01/06/2023."
+    questions = [f"Quyết định có hiệu lực từ khi nào (cách {i})?" for i in range(3)]
+    vectors = {q: _vec(0, c) for q, c in zip(questions, (1.0, 0.97, 0.95))}
+    proposals = DerivedProposals(faqs=tuple(_p(q, span) for q in questions),
+                                 proposer=PROPOSER_LLM)
+    document_id, first = _publish(list(proposals.faqs), monkeypatch, vectors)
+    assert len(first.published_faq_ids) == 1 and len(first.needs_review_ids) == 2
+    with kb_connection() as conn:
+        again = faq_publish.publish_derived(conn, TENANT, document_id, proposals)
+        conn.commit()
+        rows = [faq_store.get_faq(conn, TENANT, i)
+                for i in (*first.published_faq_ids, *first.needs_review_ids)]
+    # Released = published, or inside the approval chain on its way there.
+    released = [r["id"] for r in rows
+                if r["status"] == "published" or r["approval_stage_id"] is not None]
+    assert released == first.published_faq_ids, "a held twin was released by the re-derive"
+    assert {(r["status"], r["approval_stage_id"], r["needs_dup_review"])
+            for r in rows if r["id"] in first.needs_review_ids} == {("candidate", None, True)}
+    assert sorted(again.needs_review_ids) == sorted(first.needs_review_ids)
+
+
+def test_the_revise_retry_is_judged_by_the_full_gate_not_the_span_check_alone(monkeypatch):
+    """A heading-only answer (R-3) is revisable. A retry that copies the heading AGAIN is
+    verbatim — the span check alone would call it fixed and stop, and the publish gate
+    would then reject the FAQ. Judged by ``verify_proposal`` the loop spends its second
+    round and recovers the clause. Red when ``revise_proposal`` ignores ``verify``."""
+    from dataclasses import replace
+
+    from services.runtime.knowledge import faq_revise
+
+    heading, clause = "1. Đối với CBNV level 2:", (
+        "- Có thâm niên làm việc tại công ty từ 5 năm trở lên.")
+    retries = iter([(heading,), (clause,)])
+    monkeypatch.setattr(faq_revise, "_ask",
+                        lambda proposal, *a, **k: replace(proposal, answer_spans=next(retries)))
+    document_id = doc(scope_id=scope(TENANT), title="Chính sách FPT Care", doc_code="FC-W4",
+                      body=FPT_CARE)
+    proposal = _p("Nhân viên level 2 cần thâm niên bao lâu để hưởng FPT Care?", heading)
+    with kb_connection() as conn:
+        report = faq_publish.publish_derived(
+            conn, TENANT, document_id, DerivedProposals(faqs=(proposal,), proposer=PROPOSER_LLM))
+        conn.commit()
+        assert len(report.published_faq_ids) == 1, _reasons(document_id)
+        row = faq_store.get_faq(conn, TENANT, report.published_faq_ids[0])
+    assert row["answer"] == clause

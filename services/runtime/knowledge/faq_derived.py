@@ -269,8 +269,21 @@ _BATCH_ROWS_SQL = """
     SELECT id, question, answer, status FROM kb_faq
      WHERE tenant_id = %(tenant)s AND id = ANY(%(ids)s) AND source_document_id = %(doc)s
 """
+#: The document's OTHER live rows — kept partners a batch row is compared with. A re-derive
+#: returns an unchanged kept FAQ as ``duplicate`` (not in the batch) while its held twin is
+#: rewritten INTO the batch; comparing the batch only with itself would release the twin.
+#: A row already held (candidate outside the chain, ``needs_dup_review``) is no anchor.
+_ANCHORS_SQL = """
+    SELECT id, question, answer, status FROM kb_faq
+     WHERE tenant_id = %(tenant)s AND source_document_id = %(doc)s
+       AND status = ANY(%(live)s) AND NOT (id = ANY(%(ids)s))
+       AND NOT (status = 'candidate' AND approval_stage_id IS NULL
+                AND coalesce(needs_dup_review, FALSE))
+"""
 #: Statuses a batch row may be held FROM: just published (no chain) or entering the chain.
 _HOLDABLE = ("published", "candidate")
+#: Statuses of a live anchor (served, or waiting in the chain).
+_LIVE = ("published", "candidate", "changes_requested")
 
 
 def gate_score(question: str, answer: str) -> tuple[int, int]:
@@ -286,9 +299,12 @@ def gate_score(question: str, answer: str) -> tuple[int, int]:
 
 
 def select_batch_holds(rows: Sequence[dict[str, Any]], pairs: Sequence[dict[str, Any]],
-                       tau: float) -> dict[int, tuple[int, float]]:
+                       tau: float, anchors: Sequence[dict[str, Any]] = ()
+                       ) -> dict[int, tuple[int, float]]:
     """``{held_id: (kept_id, score)}`` — pure; the policy of R-4.
 
+    ``anchors`` are rows that are kept whatever happens (the document's other live FAQ, a
+    human-owned row): only ``rows`` can be held, and an anchor is their first rival.
     Rows are taken best-first (:func:`gate_score`, then lower id). A row whose question is
     ≥ τ to an already-kept row is held, UNLESS the two questions name different
     qualifiers (``faq_gate_text.missing_qualifiers`` either way: "level 2" vs "level 4",
@@ -296,15 +312,17 @@ def select_batch_holds(rows: Sequence[dict[str, Any]], pairs: Sequence[dict[str,
     things, the exact case R-11 keeps both of. A non-finite score never holds anything."""
     from .faq_gate_text import missing_qualifiers
 
-    by_id = {int(r["id"]): r for r in rows}
+    by_id = {int(r["id"]): r for r in (*anchors, *rows)}
     sim: dict[frozenset[int], float] = {}
     for p in pairs:
         score = float(p["sim"])
         if math.isfinite(score) and score >= tau:
             sim[frozenset((int(p["a"]), int(p["b"])))] = score
-    order = sorted(by_id, key=lambda i: (tuple(-v for v in gate_score(
-        str(by_id[i].get("question") or ""), str(by_id[i].get("answer") or ""))), i))
-    kept: list[int] = []
+    kept: list[int] = [int(a["id"]) for a in anchors]
+    order = sorted((i for i in {int(r["id"]) for r in rows} if i not in kept),
+                   key=lambda i: (tuple(-v for v in gate_score(
+                       str(by_id[i].get("question") or ""),
+                       str(by_id[i].get("answer") or ""))), i))
     held: dict[int, tuple[int, float]] = {}
     for faq_id in order:
         q = str(by_id[faq_id].get("question") or "")
@@ -325,7 +343,9 @@ def hold_batch_duplicates(conn: Any, tenant_id: str, doc: dict[str, Any], report
     """Keep the weaker of each same-document near-duplicate pair OUT of release (R-4).
 
     Called by ``faq_publish.publish_derived`` once per document batch, after every
-    proposal was gated. A held row becomes ``candidate`` OUTSIDE the approval chain
+    proposal was gated. A batch row is compared with the other batch rows AND with the
+    document's other live FAQ (:data:`_ANCHORS_SQL` — never held here), so the next
+    derivation of the document cannot release a twin held by the previous one. A held row becomes ``candidate`` OUTSIDE the approval chain
     (``approval_stage_id`` NULL, so neither a per-document release nor T1 serves it) with
     ``needs_dup_review`` + the kept partner + the score, and a journal line
     (``superseded`` / ``duplicate``) — HR can review it and re-submit. It is removed from
@@ -334,15 +354,19 @@ def hold_batch_duplicates(conn: Any, tenant_id: str, doc: dict[str, Any], report
     from . import faq_gate as gate
 
     ids = sorted({int(i) for i in getattr(report, "published_faq_ids", ())})
-    if len(ids) < 2:
+    if not ids:
         return []
-    params = {"tenant": tenant_id, "ids": ids, "doc": int(doc["id"])}
+    params = {"tenant": tenant_id, "ids": ids, "doc": int(doc["id"]), "live": list(_LIVE)}
     with conn.cursor() as cur:
         cur.execute(_BATCH_ROWS_SQL, params)
         rows = [dict(r) for r in cur.fetchall() if str(r["status"]) in _HOLDABLE]
-        cur.execute(_BATCH_PAIRS_SQL, params)
+        cur.execute(_ANCHORS_SQL, params)
+        anchors = [dict(r) for r in cur.fetchall()]
+        if len(rows) + len(anchors) < 2:
+            return []
+        cur.execute(_BATCH_PAIRS_SQL, {**params, "ids": ids + [int(a["id"]) for a in anchors]})
         pairs = [dict(r) for r in cur.fetchall()]
-    holds = select_batch_holds(rows, pairs, float(effective("kb.faq.near_dup_tau")))
+    holds = select_batch_holds(rows, pairs, float(effective("kb.faq.near_dup_tau")), anchors)
     for faq_id, (keeper, score) in sorted(holds.items()):
         faq_store.add_revision(conn, tenant_id, faq_id, note="giữ lại: trùng gần cùng văn bản",
                                edited_by=actor)
