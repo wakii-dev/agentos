@@ -332,7 +332,7 @@ the Mac. Runbook gap → **TD-1204**.
 
 Boot log on api `ci-37210` / worker `ci-37216` showed two problems; both fixed at the generic tier.
 
-1. **Registry skipped migrated workers (TD-1216).** v2 names like "Report Frt" (and 5 empty names)
+1. **Registry skipped migrated workers (TD-1218).** v2 names like "Report Frt" (and 5 empty names)
    fail v3's persona rule. **No migrated workflow is broken:** the only reference among the 16
    (`report_frt` in `wf_9efada85d502`) points at the SKILL `report_frt`, which exists.
    Fix: the identity plan translates `display_name` through the registry's own check
@@ -340,7 +340,7 @@ Boot log on api `ci-37210` / worker `ci-37216` showed two problems; both fixed a
    worktree → dry run PASS → write CERTIFIABLE → second pass 0 writes): 19 workers renamed, e.g.
    "Report Frt" → "An Report Frt", "Cong Bao Cao Noi Bo Report Frt Vn" → "An Cong Bao
    CaoNoiBoReportFrtVn"; all 51 `workers` rows now pass the registry model (0 would be skipped).
-2. **Usecase seed overwrote migrated data (TD-1217).** `seed_usecase_teams` overwrote the 7
+2. **Usecase seed overwrote migrated data (TD-1219).** `seed_usecase_teams` overwrote the 7
    `usecase*` definitions and DELETEd their versions on every boot; the FK from a run made the whole
    seed roll back (data intact, verified). Fix: it now goes through the template seeder's single
    ownership rule (never UPDATE/DELETE a version), and the ETL stores v2's `seed` provenance as
