@@ -93,6 +93,8 @@ Chart nằm ở `infra/helm/agentos-*`. Giá trị dưới đây là **mặc đ�
 - `readOnlyRootFilesystem: false` **có chủ đích** (Chromium cần ghi profile/cache/sandbox).
 - `tcpSocket` chỉ chứng minh cổng mở, **không** phát hiện pool bị treo; phát hiện treo là việc của phía app.
 - NetworkPolicy của pool chỉ cho `agentos-api` + `agentos-worker` (ns `agentos`). Trên **kindnet** policy này chặn sai ⇒ dev tắt; **giữ bật ở CI/staging/prod có CNI thật**.
+- **Pool là opt-in, mặc định TẮT** (`recording_isolation_enabled=False` trong code). Pod pool chạy nhưng api/worker **chưa dùng** tới khi đặt cả hai biến trong `env.ci` của **api và worker**: `AGENTOS_RECORDING_ISOLATION_ENABLED: 'true'` và `AGENTOS_BROWSER_POOL_WS_ENDPOINT: 'ws://<tên Service pool>:9333/'`. Bật cờ mà thiếu endpoint ⇒ api từ chối ghi thao tác (fail-loud, cố ý).
+- ⚠️ **Tên Service pool khác nhau theo môi trường:** chart repo đặt `agentos-worker-browser`, còn CI (pipeline DevOps) đặt **`agentos-browser-worker`**. Lấy đúng tên bằng `kubectl -n <ns> get svc | grep -i browser` trước khi điền endpoint.
 
 **agentos-codegen-sandbox**
 - Node phải cài `runsc` + `containerd-shim-runsc-v1`. Nếu không: pod **không schedule được** — đó là trạng thái fail-closed mong muốn, không phải lỗi.
@@ -442,6 +444,9 @@ cd services/ui-v2        && npm run e2e:kb       # KB golden E2E (Playwright)
 | BFF | `AGENTOS_BFF_ENV` (**production** ⇒ fail-loud khi thiếu core URL) · `_HOST` · `_PORT` · `_LOG_LEVEL` · `_CORE_BASE_URL` · `_SESSION_STORE` (**redis** bắt buộc ở production) · `_REDIS_URL` · `_SESSION_TTL_SECONDS` · `_SESSION_IDLE_TTL_SECONDS` · `_COOKIE_HOST_PREFIX` · `_COOKIE_SECURE` · `_TRUST_PROXY` (**true** sau ingress) · `_ALLOWED_ORIGINS` · `_PUBLIC_BASE_PATH` · `_OIDC_ISSUER` · `_OIDC_CLIENT_ID` · `_OIDC_REDIRECT_URI` · `_OIDC_POST_LOGOUT_URI` |
 | Portal | `AGENTOS_API_BASE` · `AGENTOS_WS_BASE` · `AGENTOS_API_UPSTREAM` |
 | Nội bộ | `AGENTOS_API_INTERNAL_URL` · `AGENTOS_BROWSER_WORKER_URL` |
+| Browser pool (opt-in) | `AGENTOS_RECORDING_ISOLATION_ENABLED` (mặc định `false`) · `AGENTOS_BROWSER_POOL_WS_ENDPOINT` (phải khớp tên Service pool của môi trường, xem §2.2) |
+| MCP | `AGENTOS_MCP_GATEWAY_URL` · `AGENTOS_MCP_TRANSPORT` (`legacy_http` \| `gateway`; sai giá trị ⇒ api dừng khi boot) |
+| Rerank KB | `AGENTOS_RERANK_BACKEND` · `_BASE_URL` · `_MODEL` · `_TIMEOUT_S` (key `AGENTOS_RERANK_API_KEY` là **secret**) |
 | FPTChat | `AGENTOS_FPTCHAT_ENABLED` · `_BASE_URL` · `_ESCALATION_GROUP` · `_ESCALATION_EMAIL` · `_RATE_LIMIT_RPM` · `_TIMEOUT_S` · `_MAX_RETRIES` |
 | Môi trường | `AGENTOS_ENVIRONMENT` · `AGENTOS_DATA_RESIDENCY` · `AGENTOS_LINEAGE_ENABLED` · `AGENTOS_KMS_PROVIDER` · `AGENTOS_KMS_HSM_SLOT` (overlay AI Factory) |
 | ETL (nửa không secret) | `AGENTOS_ETL_SOURCE_S3_ENDPOINT` · `_S3_BUCKET` · `_S3_REGION` · `AGENTOS_ETL_RUN_WINDOW_DAYS` · `AGENTOS_ETL_REPORT_DIR` (**phải ghi được** — rootfs read-only) |
@@ -615,6 +620,20 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
 - ☐ Rà `bitnamilegacy` theo lịch (quét CVE) tới khi thay xong.
 
 ---
+
+### Mang sang UAT / PROD — bài học từ CI vòng 4 (2026-10-22)
+
+> Mọi mục dưới đây đã gặp trên CI sau MR !10–!14. Runbook CI chi tiết: [`ci-v3-round-4-after-mr-11-14.md`](ci-v3-round-4-after-mr-11-14.md). Khi dựng UAT/PROD, làm **ngay từ đầu**, đừng đợi lỗi.
+
+- ☐ **Keycloak realm của môi trường, client `agentos-bff`:** bật **Direct access grants**; mapper **Group Membership** `groups` (**Full group path = ON**), **User Session Note** `identity_provider`, **Audience** `agentos-api`; bật Brute force detection + login events. **Không** cần client `agentos-web`.
+- ☐ **Danh sách IdP SSO:** seed `AGENTOS_KEYCLOAK_IDP_ALIASES` trong `env` của api (JSON `[{"alias","label"}]`). Sau đó admin sửa trên Portal (DB là nguồn chính).
+- ☐ **Secret `AGENTOS_BFF_INTERNAL_TOKEN`:** **cùng một giá trị** cho **bff và api**. Thiếu ⇒ đăng nhập mật khẩu 503, SSO vẫn chạy.
+- ☐ **Ingress chặn route nội bộ:** `/api/internal/bff/*` → **403** (manifest mẫu `infra/helm/agentos-api/templates/ingress-internal-deny.yaml`), cùng với `/api/metrics`, `/bff/metrics`.
+- ☐ **MCP gateway:** cài bằng **chart repo** `infra/helm/agentos-mcp-gateway` (JWT strict + audiences + rule CEL + `localRateLimit`), **không** cài chart upstream trơn. Rồi `AGENTOS_MCP_GATEWAY_URL` + `AGENTOS_MCP_TRANSPORT=gateway` cho api + worker. Runbook: `mcp-gateway-ci-runbook.md`.
+- ☐ **Reranker KB:** `bge-reranker-v2-m3` trên card #2 (§5.3), hoặc key FPT AI Marketplace **có quyền model rerank** (key LLM thường trả 403).
+- ☐ **Browser pool (tuỳ chọn):** nếu bật cách ly ghi thao tác, đặt cả `AGENTOS_RECORDING_ISOLATION_ENABLED` lẫn `AGENTOS_BROWSER_POOL_WS_ENDPOINT` với **đúng tên Service pool của môi trường** (§2.2).
+- ☐ **Deploy đủ bộ:** api, worker, **browser-worker**, bff, ui-v2, edge-gateway cùng một commit; kiểm annotation commit trên Deployment.
+- ☐ **Cowork desktop + extension:** build từ cùng commit và phát hành qua `cowork-updates`.
 
 ## 10. Việc cần quyết / thiếu thông tin
 

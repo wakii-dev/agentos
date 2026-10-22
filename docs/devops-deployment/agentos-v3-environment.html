@@ -775,6 +775,8 @@
   <li><code>readOnlyRootFilesystem: false</code> <b>có chủ đích</b> (Chromium cần ghi profile/cache/sandbox).</li>
   <li><code>tcpSocket</code> chỉ chứng minh cổng mở, <b>không</b> phát hiện pool bị treo; việc đó do phía app làm.</li>
   <li>NetworkPolicy của pool chỉ cho <code>agentos-api</code> + <code>agentos-worker</code>. Trên <b>kindnet</b> policy này chặn sai nên dev tắt — <b>giữ bật ở CI/staging/prod có CNI thật</b>.</li>
+  <li><b>Pool là opt-in, mặc định TẮT.</b> api/worker chỉ dùng pool khi đặt cả hai biến trong <code>env.ci</code> của <b>api và worker</b>: <code>AGENTOS_RECORDING_ISOLATION_ENABLED: 'true'</code> và <code>AGENTOS_BROWSER_POOL_WS_ENDPOINT: 'ws://&lt;tên Service pool&gt;:9333/'</code>. Bật cờ mà thiếu endpoint ⇒ api từ chối ghi thao tác (fail-loud, cố ý).</li>
+  <li>⚠️ <b>Tên Service pool khác nhau theo môi trường:</b> chart repo đặt <code>agentos-worker-browser</code>, CI đặt <b><code>agentos-browser-worker</code></b>. Lấy đúng tên bằng <code>kubectl -n &lt;ns&gt; get svc | grep -i browser</code>.</li>
 </ul>
 
 <h4>agentos-codegen-sandbox</h4>
@@ -1164,6 +1166,9 @@ cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwr
 <tr><td>BFF</td><td><code>AGENTOS_BFF_ENV</code> (<b>production</b> ⇒ fail-loud khi thiếu core URL) · <code>_HOST</code> · <code>_PORT</code> · <code>_LOG_LEVEL</code> · <code>_CORE_BASE_URL</code> · <code>_SESSION_STORE</code> (<b>redis</b> bắt buộc ở production) · <code>_REDIS_URL</code> · <code>_SESSION_TTL_SECONDS</code> · <code>_SESSION_IDLE_TTL_SECONDS</code> · <code>_COOKIE_HOST_PREFIX</code> · <code>_COOKIE_SECURE</code> · <code>_TRUST_PROXY</code> (<b>true</b> sau ingress) · <code>_ALLOWED_ORIGINS</code> · <code>_PUBLIC_BASE_PATH</code> · <code>_OIDC_ISSUER</code> · <code>_OIDC_CLIENT_ID</code> · <code>_OIDC_REDIRECT_URI</code> · <code>_OIDC_POST_LOGOUT_URI</code></td></tr>
 <tr><td>Portal</td><td><code>AGENTOS_API_BASE</code> · <code>AGENTOS_WS_BASE</code> · <code>AGENTOS_API_UPSTREAM</code></td></tr>
 <tr><td>Nội bộ</td><td><code>AGENTOS_API_INTERNAL_URL</code> · <code>AGENTOS_BROWSER_WORKER_URL</code></td></tr>
+<tr><td>Browser pool (opt-in)</td><td><code>AGENTOS_RECORDING_ISOLATION_ENABLED</code> (mặc định <code>false</code>) · <code>AGENTOS_BROWSER_POOL_WS_ENDPOINT</code> (khớp tên Service pool của môi trường)</td></tr>
+<tr><td>MCP</td><td><code>AGENTOS_MCP_GATEWAY_URL</code> · <code>AGENTOS_MCP_TRANSPORT</code> (<code>legacy_http</code> | <code>gateway</code>)</td></tr>
+<tr><td>Rerank KB</td><td><code>AGENTOS_RERANK_BACKEND</code> · <code>_BASE_URL</code> · <code>_MODEL</code> · <code>_TIMEOUT_S</code> (key <code>AGENTOS_RERANK_API_KEY</code> là secret)</td></tr>
 <tr><td>FPTChat</td><td><code>AGENTOS_FPTCHAT_ENABLED</code> · <code>_BASE_URL</code> · <code>_ESCALATION_GROUP</code> · <code>_ESCALATION_EMAIL</code> · <code>_RATE_LIMIT_RPM</code> · <code>_TIMEOUT_S</code> · <code>_MAX_RETRIES</code></td></tr>
 <tr><td>Môi trường</td><td><code>AGENTOS_ENVIRONMENT</code> · <code>AGENTOS_DATA_RESIDENCY</code> · <code>AGENTOS_LINEAGE_ENABLED</code> · <code>AGENTOS_KMS_PROVIDER</code> · <code>AGENTOS_KMS_HSM_SLOT</code> (overlay AI Factory)</td></tr>
 <tr><td>ETL (nửa không secret)</td><td><code>AGENTOS_ETL_SOURCE_S3_ENDPOINT</code> · <code>_S3_BUCKET</code> · <code>_S3_REGION</code> · <code>AGENTOS_ETL_RUN_WINDOW_DAYS</code> · <code>AGENTOS_ETL_REPORT_DIR</code> (<b>phải ghi được</b> — rootfs read-only)</td></tr>
@@ -1340,6 +1345,20 @@ kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | 
   <li>Alert: pod restart · <code>/healthz</code> · p95 · GPU utilization/VRAM · depth queue Temporal · lỗi guard</li>
   <li>Diễn tập rollback: <code>kubectl rollout undo</code> + <code>helm rollback</code></li>
   <li>Rà <code>bitnamilegacy</code> theo lịch (quét CVE) tới khi thay xong</li>
+</ul>
+
+<h3>Mang sang UAT / PROD — bài học từ CI vòng 4 (2026-10-22)</h3>
+<p>Mọi mục dưới đây đã gặp trên CI sau MR !10–!14. Runbook CI chi tiết: <a href="ci-v3-round-4-after-mr-11-14.md"><code>ci-v3-round-4-after-mr-11-14.md</code></a>. Khi dựng UAT/PROD, làm <b>ngay từ đầu</b>.</p>
+<ul>
+  <li>☐ <b>Keycloak, client <code>agentos-bff</code>:</b> bật Direct access grants; mapper <code>groups</code> (Full group path ON), <code>identity_provider</code> (User Session Note), audience <code>agentos-api</code>; bật brute force + login events. Không cần client <code>agentos-web</code>.</li>
+  <li>☐ <b>IdP SSO:</b> seed <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> cho api; sau đó admin sửa trên Portal.</li>
+  <li>☐ <b>Secret <code>AGENTOS_BFF_INTERNAL_TOKEN</code></b>: cùng một giá trị cho <b>bff và api</b>.</li>
+  <li>☐ <b>Ingress chặn <code>/api/internal/bff/*</code> → 403</b> (mẫu <code>ingress-internal-deny.yaml</code>), cùng <code>/api/metrics</code>, <code>/bff/metrics</code>.</li>
+  <li>☐ <b>MCP gateway</b> cài bằng chart repo <code>agentos-mcp-gateway</code> (JWT strict, audiences, rule CEL, rate limit), không dùng chart upstream trơn; rồi <code>AGENTOS_MCP_GATEWAY_URL</code> + <code>AGENTOS_MCP_TRANSPORT=gateway</code>.</li>
+  <li>☐ <b>Reranker KB:</b> <code>bge-reranker-v2-m3</code> trên card #2, hoặc key Marketplace có quyền rerank.</li>
+  <li>☐ <b>Browser pool (tuỳ chọn):</b> đặt cả cờ cách ly lẫn endpoint, đúng tên Service pool của môi trường.</li>
+  <li>☐ <b>Deploy đủ bộ</b> api, worker, browser-worker, bff, ui-v2, edge-gateway cùng một commit.</li>
+  <li>☐ <b>Cowork desktop + extension</b> build cùng commit, phát hành qua <code>cowork-updates</code>.</li>
 </ul>
 
 <h2 id="s13">13. Việc cần quyết / thiếu thông tin</h2>
