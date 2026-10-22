@@ -138,8 +138,37 @@ lane_parity()     { pw_run parity; }
 # The simulated company IdP is dev infra the lane needs; the provisioner is
 # idempotent and refuses any non-local Keycloak, so (re)applying it first makes a
 # fresh cluster pass without a manual step.
-lane_sso()        { "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply &&
-                    "$PY" "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply && pw_run sso; }
+#
+# The spec also reads Keycloak's OWN session count (spec v3-identity-access-layer R-6a:
+# "logout ⇒ 0 sessions"), so the lane hands Playwright an admin port-forward to
+# svc/keycloak and the kind admin password from Secret `keycloak` — as env only, never
+# printed, never on argv. The forward is this lane's own and dies with it.
+lane_sso() {
+  "$PY" "$REPO_ROOT/infra/keycloak/provision-idp-sim.py" --apply &&
+    "$PY" "$REPO_ROOT/infra/keycloak/provision-bff-client.py" --apply || return 1
+  local port pid i=1 rc kc_pass
+  port="$("$PY" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  # `kubectl` directly (not `kc`): `$!` must be kubectl itself — see start_pg_forward.
+  kubectl --context "$KCTX" port-forward -n "$INFRA_NS" svc/keycloak "$port:80" \
+    >"$LOG_DIR/sso-keycloak-forward.log" 2>&1 &
+  pid=$!
+  until tcp_open "$port"; do
+    if [ "$i" -gt 20 ] || ! kill -0 "$pid" 2>/dev/null; then
+      echo "keycloak admin port-forward never came up — $LOG_DIR/sso-keycloak-forward.log" >&2
+      kill "$pid" >/dev/null 2>&1; return 1
+    fi
+    sleep 1; i=$((i + 1))
+  done
+  kc_pass="$(kc get secret keycloak -n "$INFRA_NS" -o jsonpath='{.data.admin-password}' | base64 -d)"
+  if [ -z "$kc_pass" ]; then
+    echo "Secret keycloak/admin-password unreadable in ns $INFRA_NS" >&2
+    kill "$pid" >/dev/null 2>&1; return 1
+  fi
+  E2E_KC_ADMIN_URL="http://127.0.0.1:$port" E2E_KC_ADMIN_PASSWORD="$kc_pass" pw_run sso
+  rc=$?
+  kill "$pid" >/dev/null 2>&1; wait "$pid" >/dev/null 2>&1
+  return "$rc"
+}
 lane_teach()      { pw_run teach; }
 lane_kb()         { pw_run kb; }
 lane_kb_admin()   { pw_run kb-admin; }

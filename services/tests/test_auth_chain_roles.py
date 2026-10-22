@@ -108,3 +108,24 @@ def test_chain_fail_closed_multiple():
 
 def test_chain_ignores_non_chain_groups():
     assert _derive_chain({"groups": ["/chains/fptshop", "/teach/x", "/AIX/sub"]}) == "fptshop"
+
+
+# ── Implicit roles are server-derived ONLY (spec v3-identity-access-layer R-1) ──
+# Revert the strip in _extract_roles → these go RED (a claim could mint the baseline).
+
+@pytest.mark.parametrize("claims", [
+    {"roles": ["tenant.member", "hr.lead"]},
+    {"realm_access": {"roles": ["tenant.member", "hr.lead"]}},
+    {"resource_access": {"agentos-api": {"roles": ["tenant.member", "hr.lead"]}}},
+], ids=["dev-roles", "realm_access", "resource_access"])
+def test_roles_strip_implicit_from_every_source(claims):
+    assert _extract_roles(claims) == ["hr.lead"]
+
+
+def test_baseline_needs_exactly_one_chain_group():
+    derive = auth_claims._derive_baseline_roles
+    assert derive({"groups": ["/chains/fptshop"]}, "human") == ("tenant.member",)
+    assert derive({"groups": []}, "human") == ()
+    assert derive({"groups": ["/chains/fptshop", "/chains/long_chau"]}, "human") == ()
+    assert derive({"groups": ["/chains/fptshop"], "chain": "fptshop"}, "service") == ()
+    assert derive({"chain": "fptshop"}, "human") == ()  # claim alone is not enough

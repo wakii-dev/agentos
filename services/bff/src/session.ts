@@ -23,6 +23,11 @@ import { randomBytes } from 'node:crypto';
 import { Redis } from 'ioredis';
 
 import type { BffConfig } from './config.js';
+import {
+  MemoryIdpSessionLedger,
+  RedisIdpSessionLedger,
+  type IdpSessionLedger,
+} from './idpSessionLedger.js';
 
 /** Hồ sơ người dùng đủ cho FE hiển thị — KHÔNG chứa token. */
 export interface SessionUser {
@@ -78,6 +83,8 @@ export interface BffSession {
   readonly lastSeenAt: number;
   /** Hết hạn tuyệt đối, epoch ms — idle không đẩy được mốc này. */
   readonly absoluteExpiresAt: number;
+  /** Id bản ghi trong sổ phiên Keycloak (`idpSessionLedger.ts`) — refresh cập nhật theo id này. */
+  readonly idpLedgerId?: string | undefined;
 }
 
 export interface SessionStore {
@@ -88,6 +95,8 @@ export interface SessionStore {
   /** Giải phóng kết nối khi app đóng. */
   close(): Promise<void>;
   readonly kind: 'memory' | 'redis';
+  /** Sổ phiên Keycloak của trình duyệt (T-4b) — cùng backend, cùng client. */
+  readonly idpLedger: IdpSessionLedger;
 }
 
 /**
@@ -116,6 +125,7 @@ export function newSession(input: {
   readonly refreshToken?: string | undefined;
   readonly idToken?: string | undefined;
   readonly accessTokenExpiresAt?: number | undefined;
+  readonly idpLedgerId?: string | undefined;
   readonly user: SessionUser;
   readonly now: number;
   readonly config: BffConfig;
@@ -133,6 +143,7 @@ export function newSession(input: {
     createdAt: now,
     lastSeenAt: now,
     absoluteExpiresAt: now + config.sessionTtlSeconds * 1000,
+    idpLedgerId: input.idpLedgerId,
   };
 }
 
@@ -146,8 +157,11 @@ export function sessionKey(sid: string): string {
 class MemorySessionStore implements SessionStore {
   readonly kind = 'memory' as const;
   private readonly entries = new Map<string, BffSession>();
+  readonly idpLedger: IdpSessionLedger;
 
-  constructor(private readonly config: BffConfig) {}
+  constructor(private readonly config: BffConfig) {
+    this.idpLedger = new MemoryIdpSessionLedger(config);
+  }
 
   async get(sid: string): Promise<BffSession | null> {
     const found = this.entries.get(sid);
@@ -176,11 +190,14 @@ class MemorySessionStore implements SessionStore {
 
 class RedisSessionStore implements SessionStore {
   readonly kind = 'redis' as const;
+  readonly idpLedger: IdpSessionLedger;
 
   constructor(
     private readonly client: Redis,
     private readonly config: BffConfig,
-  ) {}
+  ) {
+    this.idpLedger = new RedisIdpSessionLedger(client, config);
+  }
 
   async get(sid: string): Promise<BffSession | null> {
     const raw = await this.client.get(sessionKey(sid));

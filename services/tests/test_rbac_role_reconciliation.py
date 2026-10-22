@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from services.api.auth import VALID_ROLES, require_role
+from services.api.auth import IMPLICIT_ROLES, VALID_ROLES, require_role
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _REALM_EXPORT = _REPO_ROOT / "infra" / "keycloak" / "realm-export.json"
@@ -60,15 +60,22 @@ def test_realm_roles_subset_of_valid_roles():
     )
 
 
+#: Roles a Keycloak realm may carry: VALID_ROLES minus the IMPLICIT ones
+#: (``tenant.member`` is server-derived, never a realm/client role — spec
+#: v3-identity-access-layer D-1/R-2).
+_REALM_ROLES_EXPECTED = set(VALID_ROLES - IMPLICIT_ROLES)
+
+
 def test_realm_roles_equal_valid_roles():
-    """Bidirectional drift guard: the realm role set MUST equal VALID_ROLES.
+    """Bidirectional drift guard: the realm role set MUST equal VALID_ROLES minus
+    the implicit roles.
 
     A role in VALID_ROLES but not the realm means no Keycloak user can be granted
     it (dead role); a role in the realm but not VALID_ROLES crashes require_role
     at import. Either way it's drift — keep the realm export and the code role
     catalog in lock-step."""
     realm = _realm_roles()
-    code = set(VALID_ROLES)
+    code = _REALM_ROLES_EXPECTED
     assert realm == code, (
         f"realm<->code role drift — only in realm: {sorted(realm - code)}; "
         f"only in VALID_ROLES: {sorted(code - realm)}"
@@ -131,8 +138,15 @@ def test_prod_template_roles_equal_local_realm():
 
 
 def test_prod_template_roles_equal_valid_roles():
-    """And the prod template roles MUST equal VALID_ROLES (the code catalog)."""
-    assert _prod_template_roles() == set(VALID_ROLES)
+    """And the prod template roles MUST equal VALID_ROLES − IMPLICIT_ROLES."""
+    assert _prod_template_roles() == _REALM_ROLES_EXPECTED
+
+
+def test_implicit_roles_absent_from_realm_files():
+    """An implicit role in a realm file would let IAM 'grant' a role the server
+    strips anyway (confusing) — or, worse, suggest it is assignable. Never."""
+    assert not (_realm_roles() & IMPLICIT_ROLES)
+    assert not (_prod_template_roles() & IMPLICIT_ROLES)
 
 
 def test_prod_template_carries_no_users():

@@ -176,6 +176,31 @@ export interface RefreshLog {
   error(object: unknown, message?: string): void;
 }
 
+/**
+ * Refresh vừa LUÂN CHUYỂN refresh token ⇒ cập nhật sổ phiên Keycloak (T-4b), nếu
+ * không sổ giữ token cũ đã bị Keycloak thu hồi và về sau không kết thúc được phiên.
+ * TTL vẫn tính từ lúc đăng nhập (`createdAt`): SSO session max không gia hạn theo refresh.
+ */
+async function syncIdpLedger(
+  before: BffSession,
+  after: BffSession,
+  deps: RefreshDeps,
+  log: RefreshLog,
+): Promise<void> {
+  const id = after.idpLedgerId;
+  if (id === undefined || after.refreshToken === undefined || after.refreshToken === before.refreshToken) return;
+  try {
+    await deps.store.idpLedger.put(id, {
+      refreshToken: after.refreshToken,
+      idToken: after.idToken,
+      loginAt: after.createdAt,
+    });
+  } catch (error) {
+    deps.metrics.sessionTotal.inc({ event: 'store_error' });
+    log.error({ err: error }, 'làm mới token xong nhưng ghi sổ phiên Keycloak thất bại');
+  }
+}
+
 /** Lưu phiên đã làm mới — chung cho hai nguồn token (Keycloak trực tiếp / core). */
 async function commitRefreshed(
   session: BffSession,
@@ -203,6 +228,7 @@ async function commitRefreshed(
     // làm nó thất bại), request sau sẽ thử lại. Nói to để không im lặng.
     log.error({ err: error }, 'làm mới token xong nhưng ghi phiên thất bại');
   }
+  await syncIdpLedger(session, next, deps, log);
   deps.metrics.sessionTotal.inc({ event: 'refreshed' });
   return { kind: 'session', session: next };
 }

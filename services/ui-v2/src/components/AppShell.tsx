@@ -5,6 +5,29 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/format";
 import { activeNavPath, NAV_ITEMS } from "@/lib/nav";
 import { useCapabilitySet } from "@/lib/useCapability";
+import { ADMIN_SECTIONS } from "@/components/admin/AdminPage";
+import { NoPermission } from "@/components/NoPermission";
+import { Spinner } from "@/components/ui";
+
+/**
+ * Cổng hiển thị theo route (spec v3-identity-access-layer R-5 / D-6): mỗi màn có
+ * `capability` ở `NAV_ITEMS` (sidebar) hoặc `ADMIN_SECTIONS` (thanh nội khu Quản trị
+ * — `/admin/rbac`… không có mục sidebar riêng) đòi đúng permission đó. Một nguồn
+ * cho cả "ẩn mục nav" lẫn "chặn vào thẳng URL", không danh sách route thứ hai.
+ * Khớp tiền tố DÀI NHẤT (cùng luật `activeNavPath`) để `/workforce/:id` kế thừa
+ * `workers.read` của `/workforce`.
+ */
+const ROUTE_GATES: ReadonlyArray<{ to: string; capability: string }> = [...NAV_ITEMS, ...ADMIN_SECTIONS]
+  .flatMap(({ to, capability }) => (capability ? [{ to, capability }] : []));
+
+function requiredCapability(pathname: string): string | null {
+  let best: { to: string; capability: string } | null = null;
+  for (const gate of ROUTE_GATES) {
+    if (pathname !== gate.to && !pathname.startsWith(`${gate.to}/`)) continue;
+    if (best === null || gate.to.length > best.to.length) best = gate;
+  }
+  return best?.capability ?? null;
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -13,9 +36,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Mục có `capability` chỉ hiện khi server xác nhận có permission (fail-open khi
   // chưa biết — xem useCapabilitySet). Chỉ dùng cho hiển thị, không phải lớp bảo vệ:
   // quyết định truy cập vẫn ở backend (`require_permission`).
-  const { can } = useCapabilitySet();
+  const { can, resolved, loading } = useCapabilitySet();
   const items = NAV_ITEMS.filter((item) => !item.capability || can(item.capability));
   const activeTo = activeNavPath(pathname, items);
+  // Cùng fail-open với nav: chỉ chặn khi server ĐÃ trả `capabilities` chắc chắn.
+  // Đang tải ⇒ chưa render màn (không bắn API để rồi 403), cũng không vội báo thiếu quyền.
+  const gate = requiredCapability(pathname);
+  const content = gate === null
+    ? children
+    : loading
+      ? <Spinner />
+      : resolved && !can(gate)
+        ? <NoPermission capability={gate} />
+        : children;
 
   const onLogout = () => {
     api.logout();
@@ -79,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto px-4 py-7 sm:px-7 lg:px-10 lg:py-9">
-        <div className="mx-auto max-w-6xl">{children}</div>
+        <div className="mx-auto max-w-6xl">{content}</div>
       </main>
     </div>
   );

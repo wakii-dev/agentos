@@ -26,7 +26,7 @@ from __future__ import annotations
 from .role_skill_types import GLOBAL_ROLES, ROLE_SKILL_TYPES
 
 # composite role → (domain_id, skill_type)
-LEGACY_ROLE_MAP: dict[str, tuple[str, str]] = {
+LEGACY_ROLE_MAP: dict[str, tuple[str, str] | None] = {
     # finance — "tax_lead" is a domain-flavoured lead, NOT a distinct skill_type.
     "finance.tax_lead": ("finance", "lead"),
     "finance.operator": ("finance", "operator"),
@@ -66,11 +66,16 @@ LEGACY_ROLE_MAP: dict[str, tuple[str, str]] = {
     # Q-3: publish-only users translate to a general-domain builder.
     "workflow.publish": ("general", "builder"),
     # platform.admin is GLOBAL — deliberately NOT in this map (see GLOBAL_ROLES).
+    # tenant.member is IMPLICIT (server-derived baseline, spec
+    # v3-identity-access-layer D-3): it carries NO (domain, skill_type) scope — a
+    # tenant member is not an operator of any domain. ``None`` = covered (the
+    # completeness guard is satisfied) but grants nothing in the parameterized model.
+    "tenant.member": None,
 }
 
 
 def to_domain_skill_type(composite_role: str) -> tuple[str, str] | None:
-    """Translate one legacy composite role; ``None`` for global/unknown roles."""
+    """Translate one legacy composite role; ``None`` for global/implicit/unknown roles."""
     return LEGACY_ROLE_MAP.get(composite_role)
 
 
@@ -91,7 +96,10 @@ def _assert_map_valid() -> None:
     """Fail on import if the map speaks an unknown skill_type or shadows a global
     role — same fail-on-boot posture as the permission registry."""
     bad: list[str] = []
-    for role, (domain, skill_type) in LEGACY_ROLE_MAP.items():
+    for role, pair in LEGACY_ROLE_MAP.items():
+        if pair is None:  # implicit role: covered, no parameterized grant
+            continue
+        domain, skill_type = pair
         if skill_type not in ROLE_SKILL_TYPES:
             bad.append(f"{role}: unknown skill_type {skill_type!r}")
         if not domain:

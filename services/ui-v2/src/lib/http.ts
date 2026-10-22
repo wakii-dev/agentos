@@ -56,15 +56,56 @@ export const BASE = `${BFF_ROOT}/api`;
  */
 export type CallScope = "core" | "session";
 
+/**
+ * Câu DUY NHẤT cho "có đơn vị nhưng thiếu quyền" (spec v3-identity-access-layer
+ * R-5 / D-6) — khung `components/NoPermission.tsx` và lỗi 403 của cổng quyền dùng
+ * chung câu này để người dùng không gặp hai lời giải thích khác nhau.
+ */
+export const NO_PERMISSION_MESSAGE = "Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị";
+
+/**
+ * 403 của CỔNG QUYỀN core (T-5b): `require_permission` (`services/api/auth.py`) và
+ * cổng SSE (`routes_streams.py`) ném problem canonical qua
+ * `services/api/errors.py::permission_denied` — body `application/problem+json`
+ * `{code: "PERMISSION_DENIED", permission: "<key>", detail, …}` (hợp đồng
+ * `PermissionDeniedProblem`, `contracts/openapi/agentos-core.yaml`). Nhận diện bằng
+ * CẤU TRÚC (`code` + `permission`), không đọc câu chữ.
+ *
+ * `permission` là thứ phân biệt cổng quyền với `PERMISSION_DENIED` nghiệp vụ (việc
+ * thuộc nhân viên số chưa được giao, không phải chủ sở hữu… — mang `reason`, KHÔNG
+ * mang `permission`): những lỗi đó và 403 khác (CSRF của BFF, "tự duyệt việc của
+ * mình", legacy `{detail}`) giữ nguyên lời riêng — gộp vào "chưa có quyền" là nói
+ * sai lý do.
+ */
+function isPermissionGateProblem(body: string): boolean {
+  try {
+    const parsed = JSON.parse(body) as { code?: unknown; permission?: unknown };
+    return parsed?.code === "PERMISSION_DENIED" && typeof parsed.permission === "string" && parsed.permission !== "";
+  } catch {
+    return false; // body không phải JSON ⇒ không phải problem của cổng quyền
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   body: string;
+  /** `true` khi đây là 403 của cổng quyền (thiếu permission) — xem `isPermissionGateProblem`. */
+  readonly permissionDenied: boolean;
   constructor(status: number, statusText: string, body: string) {
-    super(`${status} ${statusText}`);
+    const permissionDenied = status === 403 && isPermissionGateProblem(body);
+    // Thiếu quyền ⇒ `message` chính là câu cho người dùng: chỗ nào lỡ hiện
+    // thông điệp của lỗi cũng ra câu rõ ràng thay vì "403 Forbidden".
+    super(permissionDenied ? NO_PERMISSION_MESSAGE : `${status} ${statusText}`);
     this.name = "ApiError";
     this.status = status;
     this.body = body;
+    this.permissionDenied = permissionDenied;
   }
+}
+
+/** Lỗi này có phải 403 "thiếu quyền" của cổng quyền core không. */
+export function isPermissionDenied(error: unknown): boolean {
+  return error instanceof ApiError && error.permissionDenied;
 }
 
 /** Dựng querystring từ params đã định nghĩa (bỏ undefined/null/""). */

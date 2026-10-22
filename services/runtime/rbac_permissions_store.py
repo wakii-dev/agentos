@@ -66,6 +66,26 @@ def _valid_roles() -> frozenset[str]:
     return VALID_ROLES
 
 
+def _open_to_all_roles() -> list[str]:
+    """The dynamic role set of an open-to-all permission: the current VALID_ROLES
+    MINUS the implicit (server-derived) roles — spec v3-identity-access-layer D-2.
+    "Any app role" must never silently widen to every tenant member."""
+    from services.api.auth import IMPLICIT_ROLES
+    return sorted(_valid_roles() - IMPLICIT_ROLES)
+
+
+def _implicit_on_admin_floor(permission_key: str, roles: Any) -> list[str]:
+    """Implicit roles a role list would put on an ADMIN-CLASS permission. Admin
+    access must trace to an explicitly assigned person (RAI L3+, OQ-4), never to a
+    baseline every tenant member gets — the generic admin-floor rule, not a
+    per-permission special case."""
+    from services.api.auth import IMPLICIT_ROLES
+    from services.api.permissions import is_admin_floor
+    if not is_admin_floor(permission_key):
+        return []
+    return sorted({r for r in roles if isinstance(r, str)} & IMPLICIT_ROLES)
+
+
 def _sanitise_override(permission_key: str, roles: Any) -> list[str] | None:
     """Project a stored override role list to a SAFE set for resolution.
 
@@ -77,9 +97,12 @@ def _sanitise_override(permission_key: str, roles: Any) -> list[str] | None:
     if not isinstance(roles, (list, tuple)):
         return None
     valid = _valid_roles()
+    # Defence in depth: a row written around the store (SQL by hand) can never put
+    # an implicit role on an admin-class permission — it is dropped at resolution.
+    banned = set(_implicit_on_admin_floor(permission_key, roles))
     out: list[str] = []
     for r in roles:
-        if isinstance(r, str) and r in valid and r not in out:
+        if isinstance(r, str) and r in valid and r not in banned and r not in out:
             out.append(r)
     return out or None
 
@@ -89,7 +112,9 @@ def _validate_write(permission_key: str, roles: list[str]) -> list[str]:
 
     * roles must be a non-empty list of strings, all ∈ VALID_ROLES (reject
       unknown/typo — never storable).
-    * admin-floor permission MUST keep ``platform.admin`` (no orphaning admins)."""
+    * admin-floor permission MUST keep ``platform.admin`` (no orphaning admins)
+      and MUST NOT carry an implicit role (``tenant.member``) — see
+      :func:`_implicit_on_admin_floor`."""
     from services.api.permissions import ADMIN_FLOOR_ROLE, is_admin_floor
     if not isinstance(roles, (list, tuple)) or not roles:
         raise RbacValidationError("roles must be a non-empty list")
@@ -107,6 +132,12 @@ def _validate_write(permission_key: str, roles: list[str]) -> list[str]:
         raise RbacValidationError(
             f"permission {permission_key!r} is admin-class; {ADMIN_FLOOR_ROLE!r} "
             "may not be removed (would orphan admin access)")
+    implicit = _implicit_on_admin_floor(permission_key, cleaned)
+    if implicit:
+        raise RbacValidationError(
+            f"permission {permission_key!r} is admin-class; implicit role(s) "
+            f"{implicit} may not be granted on it (admin access must be assigned "
+            "per person, not derived from tenant membership)")
     return cleaned
 
 
@@ -329,7 +360,8 @@ def get_roles(permission_key: str) -> list[str]:
 
     OPEN-TO-ALL short-circuit (spec rbac-open-to-all-drift, OQ-1 = Cách A): a
     permission marked ``open_to_all`` resolves DYNAMICALLY to the current
-    ``VALID_ROLES`` and IGNORES the DB matrix row entirely. The seeded enumeration
+    ``VALID_ROLES`` (minus the implicit roles, D-2) and IGNORES the DB matrix row
+    entirely. The seeded enumeration
     froze an old VALID_ROLES snapshot (``ON CONFLICT DO NOTHING`` never re-syncs),
     so a DB row that predates a new domain role would silently 403 that role on an
     "open to everyone" endpoint. Resolving from VALID_ROLES (process-static) kills
@@ -337,8 +369,8 @@ def get_roles(permission_key: str) -> list[str]:
     routed through the row cache; VALID_ROLES is import-constant so the cost is a
     cheap sorted() and there is nothing stale to cache."""
     from services.api.permissions import default_roles, is_open_to_all
-    if is_open_to_all(permission_key):  # dynamic: current VALID_ROLES, ignore DB row
-        return sorted(_valid_roles())
+    if is_open_to_all(permission_key):  # dynamic: VALID_ROLES − IMPLICIT, ignore DB row
+        return _open_to_all_roles()
     code_default = default_roles(permission_key)  # KeyError if unknown (by contract)
 
     def _load() -> list[str]:
@@ -376,7 +408,7 @@ def list_permissions() -> list[dict[str, Any]]:
             out.append({
                 "permission_key": key,
                 "label": perm.label,
-                "roles": sorted(_valid_roles()),
+                "roles": _open_to_all_roles(),
                 "default_roles": list(perm.default_roles),
                 "admin_floor": perm.admin_floor,
                 "open_to_all": True,

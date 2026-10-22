@@ -7,7 +7,9 @@
  *   • `kc_idp_hint` có mặt trên URL authorize THẬT (openid-client thật);
  *   • `safeNextPath` chặn mọi biến thể open-redirect;
  *   • callback: chưa gán đơn vị ⇒ redirect `NO_TENANT_REDIRECT`, không phiên;
- *   • logout: `end_session_url` mang `post_logout_redirect_uri` + `id_token_hint`.
+ *   • logout: `end_session_url` mang `post_logout_redirect_uri` + `id_token_hint`;
+ *   • `prompt=login` LUÔN có trên URL authorize (R-4/D-4: không tái dùng phiên SSO của người khác);
+ *   • logout phiên SSO vẫn front-channel, KHÔNG gọi back-channel (R-4).
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -23,6 +25,7 @@ import { CoreUnreachableError, type CoreRequest } from '../src/coreClient.js';
 import { backchannelFetch, createOidcService, safeNextPath, type OidcService } from '../src/oidc.js';
 import { createServer } from '../src/server.js';
 import { createSessionStore } from '../src/session.js';
+import { CSRF_HEADER } from '../src/csrf.js';
 import { cookieHeader, cookieValues, fakeCore, testConfig, type FakeCore } from './helpers.js';
 
 const PROVIDERS = {
@@ -62,7 +65,13 @@ interface StartCall {
   readonly idpHint: string | undefined;
 }
 
-function fakeOidc(calls: StartCall[] = []): OidcService {
+/** Lượt gọi logout vào OIDC giả — để chốt đường front- vs back-channel. */
+interface LogoutCalls {
+  readonly frontChannel: (string | undefined)[];
+  readonly backChannel: string[];
+}
+
+function fakeOidc(calls: StartCall[] = [], logout: LogoutCalls = { frontChannel: [], backChannel: [] }): OidcService {
   return {
     async start(next, options) {
       calls.push({ next, idpHint: options?.idpHint });
@@ -74,8 +83,13 @@ function fakeOidc(calls: StartCall[] = []): OidcService {
     async complete() {
       return { accessToken: 'AT_SECRET', refreshToken: 'RT_SECRET', idToken: 'IDT', expiresAt: undefined };
     },
-    async buildLogoutUrl() {
-      return null;
+    async buildLogoutUrl(idToken) {
+      logout.frontChannel.push(idToken);
+      return `https://kc.test/realms/ain-dev/protocol/openid-connect/logout?id_token_hint=${idToken ?? ''}`;
+    },
+    async endSessionBackchannel(refreshToken) {
+      logout.backChannel.push(refreshToken);
+      return { kind: 'ended' };
     },
     async passwordGrant() {
       return { accessToken: 'AT_PW', refreshToken: 'RT_PW', idToken: undefined, expiresAt: undefined };
@@ -281,6 +295,57 @@ describe('openid-client thật: kc_idp_hint + end-session', () => {
     expect(new URL(started.authorizationUrl).searchParams.has('kc_idp_hint')).toBe(false);
   });
 
+  it.each([
+    ['có idpHint', { idpHint: 'frt-identity' }],
+    ['không idpHint', {}],
+  ])('%s ⇒ LUÔN prompt=login (Keycloak bỏ cookie SSO cũ, xác thực lại)', async (_name, options) => {
+    stubDiscovery();
+    const started = await createOidcService(oidcConfig).start('/', options);
+    expect(new URL(started.authorizationUrl).searchParams.get('prompt')).toBe('login');
+  });
+
+  it('endSessionBackchannel: POST end_session_endpoint, form refresh_token + client_secret_post, có trần thời gian', async () => {
+    const seen: { url: string; init: RequestInit | undefined }[] = [];
+    vi.stubGlobal('fetch', async (url: string | URL, init?: RequestInit) => {
+      if (String(url).endsWith('/.well-known/openid-configuration')) {
+        return json({
+          issuer,
+          authorization_endpoint: `${issuer}/protocol/openid-connect/auth`,
+          token_endpoint: `${issuer}/protocol/openid-connect/token`,
+          end_session_endpoint: `${issuer}/protocol/openid-connect/logout`,
+          jwks_uri: `${issuer}/protocol/openid-connect/certs`,
+        });
+      }
+      seen.push({ url: String(url), init });
+      return new Response(null, { status: 204 });
+    });
+    const outcome = await createOidcService(oidcConfig).endSessionBackchannel('RT_VALUE');
+    const form = new URLSearchParams(String(seen[0]?.init?.body ?? ''));
+
+    expect(outcome).toEqual({ kind: 'ended' });
+    expect(seen[0]?.url).toBe(`${issuer}/protocol/openid-connect/logout`);
+    expect(seen[0]?.init?.method).toBe('POST');
+    expect(form.get('refresh_token')).toBe('RT_VALUE');
+    expect(form.get('client_id')).toBe('agentos-bff');
+    expect(form.get('client_secret')).toBe('bff-test-secret');
+    expect(seen[0]?.init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('endSessionBackchannel: AS không công bố end_session_endpoint ⇒ unsupported, không POST', async () => {
+    const seen: string[] = [];
+    vi.stubGlobal('fetch', async (url: string | URL) => {
+      seen.push(String(url));
+      return json({
+        issuer,
+        authorization_endpoint: `${issuer}/protocol/openid-connect/auth`,
+        token_endpoint: `${issuer}/protocol/openid-connect/token`,
+        jwks_uri: `${issuer}/protocol/openid-connect/certs`,
+      });
+    });
+    expect(await createOidcService(oidcConfig).endSessionBackchannel('RT_VALUE')).toEqual({ kind: 'unsupported' });
+    expect(seen).toHaveLength(1);
+  });
+
   it('end_session_url mang post_logout_redirect_uri + id_token_hint', async () => {
     stubDiscovery();
     const raw = await createOidcService(oidcConfig).buildLogoutUrl('ID_TOKEN_VALUE');
@@ -428,5 +493,28 @@ describe('callback — chưa gán đơn vị (R-4)', () => {
 
     expect(response.statusCode).toBe(502);
     expect(response.json()).toEqual({ error: 'core_error', reason: 'profile_unavailable' });
+  });
+});
+
+describe('logout phiên SSO — front-channel như cũ (R-4)', () => {
+  it('trả end_session_url với id_token_hint, KHÔNG gọi back-channel', async () => {
+    const logout: LogoutCalls = { frontChannel: [], backChannel: [] };
+    const server = app(routedCore(), fakeOidc([], logout));
+    const started = await server.inject({ method: 'GET', url: '/auth/oidc/start?next=/runs' });
+    const callback = await server.inject({
+      method: 'GET',
+      url: '/auth/callback?code=abc&state=st',
+      headers: { cookie: cookieHeader(cookieValues(started.headers['set-cookie'])) },
+    });
+    const cookies = cookieValues(callback.headers['set-cookie']);
+    const response = await server.inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { cookie: cookieHeader(cookies), origin: 'http://localhost', [CSRF_HEADER]: cookies.agentos_csrf ?? '' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().end_session_url).toContain('id_token_hint=IDT');
+    expect(logout).toEqual({ frontChannel: ['IDT'], backChannel: [] });
   });
 });

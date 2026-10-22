@@ -71,6 +71,8 @@ export const CONFIG_DEFAULTS = {
   sessionTtlSeconds: 8 * 3600,
   /** Idle timeout: phiên không hoạt động quá lâu thì bỏ, dù TTL tuyệt đối còn. */
   sessionIdleTtlSeconds: 60 * 60,
+  /** = "SSO Session Max" mặc định của Keycloak (10 h): TTL sổ phiên Keycloak (T-4b). */
+  idpSsoSessionMaxSeconds: 10 * 3600,
   cookieHostPrefix: true,
   cookieSecure: 'auto',
   publicBasePath: '/bff',
@@ -95,6 +97,7 @@ export const CONFIG_DEFAULTS = {
   redisUrl: string;
   sessionTtlSeconds: number;
   sessionIdleTtlSeconds: number;
+  idpSsoSessionMaxSeconds: number;
   cookieHostPrefix: boolean;
   cookieSecure: 'auto';
   publicBasePath: string;
@@ -169,6 +172,12 @@ export interface BffConfig {
   readonly redisUrl: string;
   readonly sessionTtlSeconds: number;
   readonly sessionIdleTtlSeconds: number;
+  /**
+   * SSO Session Max của realm Keycloak (giây) — TTL bản ghi + cookie của sổ phiên
+   * Keycloak (`idpSessionLedger.ts`). Phải ≥ giá trị realm, nếu không sổ quên một
+   * phiên Keycloak còn sống. Env `AGENTOS_BFF_IDP_SSO_SESSION_MAX_SECONDS`.
+   */
+  readonly idpSsoSessionMaxSeconds: number;
   /**
    * Origin được phép gửi request ghi (kiểm `Origin`/`Referer`). Rỗng =
    * same-origin thuần: chỉ chấp nhận `Origin` khớp host của chính request.
@@ -454,6 +463,12 @@ export function loadConfig(source: EnvSource = process.env): BffConfig {
     redisUrl: redisUrlRaw ?? CONFIG_DEFAULTS.redisUrl,
     sessionTtlSeconds,
     sessionIdleTtlSeconds,
+    idpSsoSessionMaxSeconds: parsePositiveInt(
+      read(source, 'AGENTOS_BFF_IDP_SSO_SESSION_MAX_SECONDS'),
+      'AGENTOS_BFF_IDP_SSO_SESSION_MAX_SECONDS',
+      CONFIG_DEFAULTS.idpSsoSessionMaxSeconds,
+      problems,
+    ),
     allowedOrigins: parseAllowedOrigins(read(source, 'AGENTOS_BFF_ALLOWED_ORIGINS'), problems),
     publicBasePath: (read(source, 'AGENTOS_BFF_PUBLIC_BASE_PATH') ?? CONFIG_DEFAULTS.publicBasePath)
       .replace(/\/+$/, ''),

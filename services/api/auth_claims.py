@@ -12,10 +12,32 @@ from __future__ import annotations
 
 import re
 
+from prometheus_client import Counter
+
 from .config import DEV_AUTH, KEYCLOAK_AUDIENCE
 
 #: Issuer of the HS256 dev token minted by ``auth.make_dev_token``.
 _DEV_ISSUER = "agentos-dev"
+
+# ── Implicit (server-derived) roles — spec v3-identity-access-layer R-1, D-1..D-3 ──
+#: Baseline role of every human who belongs to exactly ONE tenant (``/chains/<t>``).
+#: It IS a member of ``auth.VALID_ROLES`` (so the RBAC matrix + admin UI can grant /
+#: revoke permissions to it through the ONE store) but is NEVER read from a token:
+#: the server derives it from the verified chain group (:func:`_derive_baseline_roles`)
+#: and strips any copy a client/realm put in the claims (:func:`_extract_roles`).
+TENANT_MEMBER_ROLE = "tenant.member"
+#: Every implicit role. Re-exported as ``auth.IMPLICIT_ROLES`` (the public contract):
+#: excluded from ``_ALL_ROLES`` / open-to-all resolution (no over-grant, D-2), never
+#: provisioned as a Keycloak client role, never placed on an admin-floor permission.
+IMPLICIT_ROLES: frozenset[str] = frozenset({TENANT_MEMBER_ROLE})
+
+#: Baseline-role derivation outcome per claims→Principal mapping (R-1 observability).
+#: ``granted`` | ``no_chain`` | ``multi_chain`` | ``service``. No user labels.
+BASELINE_ROLE_DERIVATIONS = Counter(
+    "agentos_auth_baseline_role_total",
+    "Implicit tenant.member derivation outcome per authenticated request",
+    ["outcome"],
+)
 
 
 # ── Role + tenant-claim extraction (own-realm + shared ain-* realm ready) ─────
@@ -37,7 +59,10 @@ def _extract_roles(claims: dict) -> list[str]:
         if isinstance(src, list):
             out.extend(str(r) for r in src)
     seen: set[str] = set()
-    return [r for r in out if not (r in seen or seen.add(r))]
+    # Implicit roles are server-derived ONLY (R-1): a token that CLAIMS one (dev
+    # ``roles``, realm role, or a client role someone created by hand) gets nothing.
+    return [r for r in out
+            if r not in IMPLICIT_ROLES and not (r in seen or seen.add(r))]
 
 
 #: Group path prefix that carries the tenant (chain) in the shared ain-* realm,
@@ -78,6 +103,31 @@ def _derive_chain(claims: dict) -> str | None:
         if isinstance(direct, str) and direct.strip():
             return direct.strip()
     return from_group
+
+
+def _derive_baseline_roles(claims: dict, kind: str) -> tuple[str, ...]:
+    """The implicit roles this identity earns from its VERIFIED tenant membership
+    (spec v3-identity-access-layer R-1 / D-3) — fail-closed, same group source as
+    :func:`_derive_chain` (:func:`_chain_groups`).
+
+    * ``kind == "human"`` AND exactly ONE ``/chains/<t>`` group ⇒ ``tenant.member``.
+    * 0 or ≥ 2 chain groups ⇒ nothing (no tenant ⇒ no baseline; ambiguity never
+      grants).
+    * service tokens ⇒ nothing (scoped by worker↔session binding, not tenant).
+    * the ``chain`` claim is NOT enough (a dev / attribute-sourced claim must not
+      mint a role) — a dev token earns the baseline only when it carries a group.
+
+    What the role may DO is data (RBAC matrix), not decided here."""
+    if kind != "human":
+        outcome, roles = "service", ()
+    else:
+        n = len(_chain_groups(claims))
+        if n == 1:
+            outcome, roles = "granted", (TENANT_MEMBER_ROLE,)
+        else:
+            outcome, roles = ("no_chain" if n == 0 else "multi_chain"), ()
+    BASELINE_ROLE_DERIVATIONS.labels(outcome=outcome).inc()
+    return roles
 
 
 def _extract_departments(claims: dict) -> list[str]:
