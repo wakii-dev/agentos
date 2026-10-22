@@ -223,3 +223,35 @@ These equal the code defaults, so nothing needs to be reset. `kb.faq.faq_tier_te
   (assumed; not checked). The per-document `truncations` attribute hits to the golden documents.
 - Proposed TD: P2 — the `v2_coverage` gate needs calibration against Sonnet run-to-run variance (V5,
   post-merge). P2 — the derive max_tokens budget/tier decision (G4).
+
+## 8. Chat golden (kind) regression
+
+The image is HEAD 6178829. I verified branch-only files inside the api and worker pods after the coordinator's rollout, which finished at 02:59:31 local. The faq tier is not configured, so all tiers ran on H100.
+
+The reference is the latest complete prior kind run, `tmp/wt-kb/tmp/kb-v2-port-s4/baseline_v1-s23/golden-single_turn` (2026-10-22 04:41). Both runs used the same settings:
+- corpus `tmp/wt-kb/tmp/kb-golden-sanitised/baseline_v1/conversations.jsonl`;
+- `--limit 200 --sample-seed 23 --concurrency 3 --user-for fptshop=finance.approver`;
+- `kb_golden_score --dialog-gate`.
+
+A first attempt (`chat-golden-baseline_v1-s23-6178829`) overlapped the coordinator's temporary merge-base deploy, so I discarded it. The run below was restarted from scratch with no resume.
+
+| metric | reference (pre-branch) | HEAD 6178829 (`…-r2`) | Δ |
+|---|---|---|---|
+| turns scored | 266 | 266 | — |
+| strict verdict accuracy | 0.8797 | **0.9474** | +0.068 |
+| lenient | 0.8872 | 0.9474 | +0.060 |
+| excl_qa_sheet strict (n=87) | 0.9310 | **0.9770** | +0.046 |
+| leaks | 0 | **0** | — |
+| infra_status_rate | 0.0 | 0.0 | — |
+| citation on answered | 0.9871 | 0.9882 | +0.001 |
+| dialog gate | — | pass | — |
+
+**Noise** is taken as the larger of the release gate's tolerance (0.01) and the seed 11/23 spread of the reference corpus (0.014). Both headline numbers sit far above the reference with that margin applied.
+
+**Verdict: no regression.**
+- Strict and excl_qa_sheet are both higher than the reference.
+- There are 0 leaks.
+- I have not attributed the gain to any single change. The reference run is one day old, and everything that landed on kind since then is in it; I did not check which change caused the rise.
+
+Run dir: `/Users/koi/Documents/workspaces/agentos/tmp/kb-faq-golden-runs/chat-golden-baseline_v1-s23-6178829-r2/`.
+Compare: `…/chat-golden-baseline_v1-s23-6178829-r2/compare-vs-baseline_v1-s23.html`.
