@@ -42,7 +42,7 @@ from ._skill_factory import op_to_skill
 from .sample_source_binding import UploadedSample, bind_upload_inputs
 from ._source_adapter import build_source_skill, source_descriptor
 from ._synth_params import columns_after_op, synthesize_op_params
-from ._rule_params import is_uncompiled, rule_params, unbuilt_question
+from ._rule_params import compile_rule, is_uncompiled, unbuilt_question
 from .work_chain import ENTRY_MODE_ANALYSIS
 
 _PREP_SKILL_TYPE = {"transform": "transform", "aggregate": "transform", "detect": "detect"}
@@ -142,13 +142,15 @@ def _prep_chain(br: Branches, src_id: str, ops: list[tuple[int, dict]], ref: str
     header = list(br.headers.get(ref, []))
     for pos, (idx, dop) in enumerate(ops):
         kind = str(dop.get("kind")).strip().lower()
+        compiled = compile_rule(kind, dop, header)  # runs as its executor kind (aggregate/derive)
         op: dict[str, Any] = {
-            "id": f"op_{kind}_{src_id}_{pos}", "kind": kind, "input_ref": ref,
-            "params": rule_params(kind, dop, header) or synthesize_op_params(
+            "id": f"op_{kind}_{src_id}_{pos}", "kind": compiled[0] if compiled else kind,
+            "input_ref": ref,
+            "params": compiled[1] if compiled else synthesize_op_params(
                 kind, mission=str(analysis.get("summary") or ""),
                 business_rules=analysis.get("business_rules") or [],
                 source_headers=[header], available_columns=header)}
-        if is_uncompiled(kind, op["params"]):  # review PA P1: asked, never composed
+        if not compiled and is_uncompiled(kind, op["params"]):  # PA P1: asked, never composed
             br.questions.append(unbuilt_question(kind, str(dop.get("description") or ""), idx))
             continue
         if dop.get("source_br"):

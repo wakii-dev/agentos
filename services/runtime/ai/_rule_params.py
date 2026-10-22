@@ -1,6 +1,6 @@
 """A rule step is composed only with run-time params compiled from the person's rule, else it
 is ASKED (review PA P1 — "a rule op with no executable params is synthesized as drop-nothing
-+ dedupe").
++ dedupe"; golden round 2 F2 — "the compiler covers filter / dedupe / rename only").
 
 Harness mapping (rules §0): **Context** (the run-time params come from the analysis op's
 structured ``rule`` — columns / operator / values the grounding gate already proved against
@@ -12,10 +12,14 @@ and the contract gate cannot tell it from a refined op (``dedupe`` is real work)
 rule, used by both places that turn an analysis op into a skill (the main chain
 ``team_compose`` and a stream's preparation chain ``_compose_sources``):
 
-1. :func:`rule_params` compiles the rule kinds the executor runs exactly — a ``filter``
-   whose direction is stated (``keep``: keep / remove the rows whose column compares to
-   literal values, ``keep_rows`` / ``drop_rows`` structured ``conditions``), a ``dedupe`` (on the named columns, or whole rows) and a ``rename``
-   (each named column → the new name written for it);
+1. :func:`compile_rule` compiles every rule type of the analyzer schema the executors run
+   exactly (``_rule_compilers``) into ``(executor kind, params)``: ``filter`` / ``dedupe`` /
+   ``rename`` / ``normalize`` / ``drop_empty`` → ``transform`` rules; ``aggregate`` → the
+   ``aggregate`` op; ``derive`` → the ``derive_column`` op. A rule missing a part the
+   executor needs (no direction, no group-by, no function, no normalizer, an expression
+   written only as prose…), a ``sort`` (no executor) or a ``flag`` (a ``detect`` check, not a
+   transform) is NOT compiled. :func:`rule_params` is the params-only view for a caller
+   that keeps the analysis kind: it answers only when the compiled kind IS that kind;
 2. otherwise the shared synthesizer runs, and :func:`is_uncompiled` (params == the kind's
    scaffold) leaves the step out and :func:`unbuilt_question` asks for what is missing.
 
@@ -25,83 +29,76 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from ._op_grounding import RUN_DATE, fold, rule_evidence
+from ._op_grounding import RULE_REQUIREMENTS, rule_evidence
+from ._rule_compilers import COMPILERS, TRANSFORM, compile_item
 from ._synth_params import synthesize_op_params
 
 #: Kinds whose synthesizer falls back to a scaffold that DOES something (``detect``'s
 #: scaffold is a no-op the activate gate already refuses — ``_contract_noop``).
 SCAFFOLD_KINDS: frozenset[str] = frozenset({"transform", "aggregate"})
 REASON_NOT_EXECUTABLE = "rule_not_executable"
-#: Rule operators → the executor's structured-condition comparators
-#: (``operations/_conditions.MULTI_COND_OPS``). Others (``in`` / ``not_in`` / unary) are asked.
-_COMPARATORS = {"eq": "==", "ne": "!=", "gt": ">", "gte": ">=", "lt": "<", "lte": "<=",
-                "contains": "contains", "not_contains": "not_contains"}
 
 
-def _resolve(columns: list[str], header: list[str]) -> list[str]:
-    """The header spelling of every named column; a column the header lacks keeps the
-    person's spelling (the grounding gate proved it from their words; the executor fails
-    loud on an absent column — never a silent no-op)."""
-    by_fold = {fold(c): c for c in header or [] if fold(c)}
-    return [str(by_fold.get(fold(c), c)) for c in columns]
+def _counts(ev: Mapping[str, Any]) -> bool:
+    """``rule_evidence``'s own test of an item that says something (kept in step with it)."""
+    return bool(ev["columns"] or ev["operator"] or ev["values"]
+                or ev["type"] in RULE_REQUIREMENTS)
 
 
-def _filter(ev: Mapping[str, Any], header: list[str]) -> dict | None:
-    """``keep_rows`` / ``drop_rows`` for "column <op> literal(s)", by the rule's stated
-    direction (``keep``: true = keep the matching rows, false = remove them). A rule with no
-    stated direction is not compiled — "bỏ dòng huỷ" can be written as a condition on the
-    rows to keep OR to remove, and guessing would invert the result silently (review Pass 2
-    REV2-2). A value that is a column name or the run date (a column-vs-column / date
-    comparison) is not compiled here either — both are asked."""
-    if not isinstance(ev.get("keep"), bool):
-        return None
-    columns = _resolve(list(ev["columns"]), header)
-    values = [str(v).strip() for v in ev["values"]]
-    if not columns or len(columns) != 1 or not values or any(
-            not v or v == RUN_DATE or fold(v) in {fold(c) for c in header} for v in values):
-        return None
-    op = ev["operator"]
-    if op == "between" and len(values) == 2:
-        conds = [{"column": columns[0], "op": ">=", "value": values[0]},
-                 {"column": columns[0], "op": "<=", "value": values[1]}]
-    elif op in _COMPARATORS and len(values) == 1:
-        conds = [{"column": columns[0], "op": _COMPARATORS[op], "value": values[0]}]
+def rule_items(op: Mapping[str, Any]) -> list[tuple[Mapping[str, Any], dict[str, Any]]]:
+    """``[(raw item, normalised evidence)]`` of ``op``'s rule. The evidence is the grounding
+    gate's own reading (``rule_evidence`` — one normaliser for both); the raw item carries
+    the structured parts the evidence object has no field for (``group_by``, ``function``,
+    ``as``, ``normalizers``). When the two cannot be paired item for item, the raw side is
+    empty — a compiler then lacks those parts and the rule is asked, never guessed."""
+    evidence = rule_evidence(op)
+    rule = op.get("rule")
+    if isinstance(rule, Mapping):
+        raws: list[Mapping[str, Any]] = [rule]
     else:
+        sketch = op.get("params_sketch")
+        raws = []
+        if isinstance(sketch, Mapping):
+            raws = [x for k in ("rules", "checks") for x in (sketch.get(k) or [])
+                    if isinstance(x, Mapping)] or [sketch]
+        raws = [r for r in raws if _counts(rule_evidence({"kind": op.get("kind"), "rule": r})[0])]
+    if len(raws) != len(evidence):
+        raws = [{} for _ in evidence]
+    return list(zip(raws, evidence))
+
+
+def compile_rule(kind: str, op: Mapping[str, Any] | None,
+                 header: list[str]) -> tuple[str, dict[str, Any]] | None:
+    """``(executor kind, params)`` compiled from ``op``'s structured rule, or ``None``.
+
+    Every evidence item must compile. Row / column rules (``transform``) chain in one
+    ``transform`` op; an ``aggregate`` / ``derive`` rule is an op of its own and compiles
+    only as the op's single item (two reshapes in one analysis op cannot be ordered from
+    the rule alone)."""
+    k = str(kind or "").strip().lower()
+    if k not in SCAFFOLD_KINDS or not isinstance(op, Mapping):
         return None
-    return {"type": "keep_rows" if ev["keep"] else "drop_rows", "conditions": conds,
-            "match": "all"}
-
-
-def _dedupe(ev: Mapping[str, Any], header: list[str]) -> dict | None:
-    if not ev["columns"]:
-        return {"type": "dedupe"}                      # whole identical rows
-    return {"type": "dedupe", "key": _resolve(list(ev["columns"]), header)}
-
-
-def _rename(ev: Mapping[str, Any], header: list[str]) -> dict | None:
-    """``rename`` column(s) → the new name(s) the person wrote, one value per column."""
-    columns, values = list(ev["columns"]), [str(v).strip() for v in ev["values"]]
-    if not columns or len(columns) != len(values) or not all(values):
+    items = rule_items(op)
+    compiled = [compile_item(raw, ev, list(header or [])) for raw, ev in items]
+    if not compiled or any(c is None for c in compiled):
         return None
-    return {"type": "rename", "map": dict(zip(_resolve(columns, header), values))}
-
-
-_COMPILERS = {"filter": _filter, "dedupe": _dedupe, "rename": _rename}
+    if all(c[0] == TRANSFORM for c in compiled):
+        return TRANSFORM, {"rules": [r for _, rules in compiled for r in rules]}
+    if len(compiled) == 1:
+        own_kind, params = compiled[0]
+        return own_kind, params
+    return None
 
 
 def rule_params(kind: str, op: Mapping[str, Any] | None, header: list[str]) -> dict | None:
-    """Run-time params compiled from ``op``'s structured rule, or ``None`` (the caller then
-    synthesizes, and :func:`is_uncompiled` decides). Every evidence item must compile."""
-    if str(kind or "").strip().lower() != "transform" or not isinstance(op, Mapping):
-        return None
-    rules = []
-    for ev in rule_evidence(op):
-        compiler = _COMPILERS.get(ev["type"])
-        rule = compiler(ev, list(header or [])) if compiler else None
-        if rule is None:
-            return None
-        rules.append(rule)
-    return {"rules": rules} if rules else None
+    """Run-time params compiled from ``op``'s structured rule when they run under ``kind``
+    (the caller's op kind), or ``None`` (the caller then synthesizes, and
+    :func:`is_uncompiled` decides). A rule that compiles to another executor kind (a
+    ``transform`` op whose rule is an aggregate) is ``None`` here — a caller that can
+    re-kind the op reads :func:`compile_rule`."""
+    compiled = compile_rule(kind, op, header)
+    k = str(kind or "").strip().lower()
+    return compiled[1] if compiled is not None and compiled[0] == k else None
 
 
 def is_uncompiled(kind: str, params: Any) -> bool:
@@ -142,5 +139,5 @@ def index_of(ops: Any, kind: str, rule: str) -> int | None:
     return None
 
 
-__all__ = ["REASON_NOT_EXECUTABLE", "SCAFFOLD_KINDS", "index_of", "is_uncompiled", "nth_of_kind",
-           "rule_params", "unbuilt_question"]
+__all__ = ["COMPILERS", "REASON_NOT_EXECUTABLE", "SCAFFOLD_KINDS", "compile_rule", "index_of",
+           "is_uncompiled", "nth_of_kind", "rule_items", "rule_params", "unbuilt_question"]

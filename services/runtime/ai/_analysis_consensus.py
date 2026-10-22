@@ -21,7 +21,8 @@ Fact keys (name- and wording-free; ``n`` = occurrence of the same key in one ans
   key + values), fixed values, run-param keys, catalog tool, recording group, site host;
 * operation — identity ``(kind, sentence of the person's text its quote points at, n)``;
   detail (rule kinds) = the structured rule evidence (``_op_grounding.rule_evidence`` —
-  the gate's own reader): type, columns, operator, values;
+  the gate's own reader): type, columns, operator, values, direction, group-by, function,
+  output name, normalizers;
 * approval gate — ``(sentence of its quote | role, n)``; system action — ``(tool, host, n)``;
   business-rule check — the check itself; notify — ``requested`` and each recipient.
 
@@ -49,6 +50,7 @@ from prometheus_client import Counter
 
 from ._op_grounding import RULE_OP_KINDS, fold, question_for, rule_evidence
 from ._text_provenance import instruction_text
+from .skill_labels import NOTIFY_CONFIRM_QUESTION
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +175,9 @@ def _op_key(op: dict, sentences: list[str]) -> tuple[Any, Any]:
     if kind in RULE_OP_KINDS:
         detail = tuple(sorted(_canon([e["type"], sorted(fold(c) for c in e["columns"]),
                                       e["operator"], sorted(fold(_canon(v)) for v in e["values"]),
-                                      e.get("keep")])
+                                      e.get("keep"), sorted(fold(c) for c in e["group_by"]),
+                                      e["function"], [fold(c) for c in e["as"]],
+                                      sorted(e["normalizers"])])
                               for e in rule_evidence(op)))
     return (kind, _where(op.get("quote"), sentences)), detail
 
@@ -335,7 +339,7 @@ def _vote_notify(out: dict, valid: list[dict], need: int, stats: dict, asks: lis
     found, requested = _majority([n.get("requested") is True for n in notes], need)
     if not found:                                   # a split: no message unless asked again
         requested = False
-        asks.append("Anh chị có muốn gửi kết quả qua FPT Chat không?")
+        asks.append(NOTIFY_CONFIRM_QUESTION)
         stats["asked"] += 1
     if not requested:                               # no message: one shape, whoever answered
         out["notify"] = {"requested": False, "recipients": []}

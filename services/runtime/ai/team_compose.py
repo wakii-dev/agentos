@@ -43,7 +43,7 @@ from ._device_source import device_card_config, order_for_fan_in
 from ._mcp_compose import compose_mcp_part, compose_tail, is_mcp_source, mcp_card_config
 from ._source_adapter import recording_id_of
 from ._rule_params import (
-    index_of, is_uncompiled, nth_of_kind, rule_params, unbuilt_question)
+    compile_rule, index_of, is_uncompiled, nth_of_kind, unbuilt_question)
 from ._synth_params import (
     ordered_union,
     columns_after_op,
@@ -152,15 +152,16 @@ def _build_op_chain(
         dop_index, dop = nth_of_kind(analysis.get("detailed_operations"), kind,
                                      kind_seen.get(kind, 0))
         kind_seen[kind] = kind_seen.get(kind, 0) + 1
+        compiled = compile_rule(kind, dop, avail)  # runs as its executor kind (aggregate/derive)
         op: dict[str, Any] = {
             "id": f"op_{kind}_{idx}",
-            "kind": kind,
-            "params": rule_params(kind, dop, avail) or synthesize_op_params(
+            "kind": compiled[0] if compiled else kind,
+            "params": compiled[1] if compiled else synthesize_op_params(
                 kind, mission=mission_blob, business_rules=business_rules,
                 source_headers=op_headers, available_columns=avail,
             ),
         }
-        if is_uncompiled(kind, op["params"]):  # review PA P1: asked, never composed
+        if not compiled and is_uncompiled(kind, op["params"]):  # PA P1: asked, never composed
             if questions is not None and (dop.get("description") or canonical_op.description):
                 questions.append(unbuilt_question(
                     kind, dop.get("description") or canonical_op.description, dop_index))

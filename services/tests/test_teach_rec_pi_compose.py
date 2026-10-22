@@ -36,14 +36,14 @@ def test_a_filter_compiles_to_structured_keep_rows_in_the_header_spelling():
 
 
 def test_operands_the_executor_cannot_compare_as_literals_are_not_compiled():
+    # A column operand is compared as a COLUMN (golden round 2 F2), never as a literal.
+    colcol = rule_params("transform", _op({"type": "filter", "keep": True, "columns": [
+        "Số lượng tồn"], "operator": "lt", "values": ["Tồn sổ sách"]}), HEADER)
+    assert "conditions" not in colcol["rules"][0]
+    assert colcol["rules"][0]["predicate"].endswith('num(col["Tồn sổ sách"])')
     for rule in (
-        {"type": "filter", "keep": True, "columns": ["Số lượng tồn"], "operator": "lt",
-         "values": ["Tồn sổ sách"]},                                   # column vs column
         {"type": "filter", "keep": True, "columns": ["Mã hàng"], "operator": "lt", "values": ["RUN_DATE"]},
-        {"type": "filter", "keep": True, "columns": ["Mã hàng"], "operator": "not_in", "values": ["A"]},
         {"type": "filter", "keep": True, "columns": ["Mã hàng"], "operator": "eq", "values": ["A", "B"]},
-        {"type": "filter", "keep": True, "columns": ["Mã hàng"], "operator": "is_empty", "values": []},
-        {"type": "normalize", "columns": ["Mã hàng"], "values": ["upper"]},
         {"type": "sort", "columns": ["Mã hàng"]},
     ):
         assert rule_params("transform", _op(rule), HEADER) is None, rule

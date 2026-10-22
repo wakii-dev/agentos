@@ -9,8 +9,8 @@ approval or message is a step the person did not ask for, an invented address is
 The analyzer (an LLM) proposes; this module decides deterministically:
 
 * ``notify`` — the result is messaged to people only when the analysis says so
-  (``notify.requested``) AND the person's text bears it out (the ``quote`` is in it, an
-  address they wrote, or the message channel named). Extra recipients are kept only
+  (``notify.requested``) AND the person's text bears it out (the ``quote`` is in it, or
+  an allowed address they wrote). Extra recipients are kept only
   when their address is written in the text. "The text" is always the person's own
   INSTRUCTION lines (``_text_provenance.text_provenance``): an address or a request planted
   in pasted data (header lines, table / CSV rows, fenced / quoted blocks) is never
@@ -22,6 +22,12 @@ The analyzer (an LLM) proposes; this module decides deterministically:
   the request itself stands on its evidence (the quote found in the instruction lines,
   or an allowed address the person wrote), so the run owner is still told; an outside
   address alone is no evidence (review N / CMP-7: no channel-word shortcut).
+  A request without that evidence is never composed — and never dropped silently: its
+  missing / paraphrased quote is first a field the ONE repair turn asks the model to
+  complete (``_job_analyzer_repair.gate_problems``); still unevidenced, the person is asked
+  (``skill_labels.NOTIFY_CONFIRM_QUESTION`` in ``clarification_needed``,
+  ``grounding.notify``, ``agentos_teach_notify_unevidenced_total``). A quote found only in
+  pasted data is no request: dropped + counted (final-measure-2 N1/N2).
   A ``system_actions`` item is folded into the notify step only when it is the SAME
   request the notify already carries (:func:`fold_notify_actions` — structural, no word
   list): a recorded form submit or a tool write is never turned into a message, so its
@@ -54,11 +60,24 @@ import unicodedata
 from typing import Any, Iterable, Mapping
 from urllib.parse import urlsplit
 
+from prometheus_client import Counter
+
 from ..notify_recipient_policy import RecipientPolicy, count_refused
 from ._analysis_consensus import VOTES_KEY
+from ._job_analyzer_output import coerce_booleans
 from ._op_grounding import ground_operations, quote_in_text
 from ._period_grammar import read_period
 from ._text_provenance import header_line, text_provenance
+from .skill_labels import NOTIFY_CONFIRM_QUESTION
+
+#: A requested message the person's words do not bear out, by what happened to it: ``asked``
+#: (the person gets :data:`NOTIFY_CONFIRM_QUESTION`) or ``data_only`` (its quote is in pasted
+#: data — never a request). Either way no notify step is composed on the model's word alone.
+NOTIFY_UNEVIDENCED_TOTAL = Counter(
+    "agentos_teach_notify_unevidenced_total",
+    "Requested notify steps without evidence in the person's words, by outcome",
+    ["outcome"],
+)
 
 #: Email addresses as written in a text (no user value is ever invented from it).
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
@@ -269,9 +288,24 @@ def _prior_of(prior: Mapping[str, Any] | None) -> dict[str, Any]:
         "period": grounding.get("period"), "headers": grounding.get("headers")}
 
 
+def notify_quote_evidence(notify: Any, said: str, data: str) -> str:
+    """Where a REQUESTED notify's ``quote`` is: ``"said"`` (on an instruction line),
+    ``"data"`` (only in pasted data — never a request), ``"none"`` (missing or not the
+    person's exact words — a field the model can complete, ``_job_analyzer_repair``);
+    ``""`` when nothing is requested. One reading for the repair gate and the grounding."""
+    if not isinstance(notify, Mapping) or notify.get("requested") is not True:
+        return ""
+    quote = notify.get("quote")
+    if quote_in_text(quote, said):
+        return "said"
+    return "data" if quote_in_text(quote, data) else "none"
+
+
 def _ground_notify(notify: dict[str, Any], said: str, data: str, policy: RecipientPolicy,
-                   before: Mapping[str, Any], events: list[str]) -> tuple[dict, int, int]:
-    """``(notify, recipients written only in pasted data, recipients refused)``.
+                   before: Mapping[str, Any], events: list[str]
+                   ) -> tuple[dict, int, int, str]:
+    """``(notify, recipients written only in pasted data, recipients refused, unevidenced)``
+    — ``unevidenced`` is ``""``, ``"asked"`` or ``"data_only"`` (:data:`NOTIFY_UNEVIDENCED_TOTAL`).
 
     A recipient stays when the person wrote it on an instruction line (or the prior
     grounded analysis kept it) AND the tenant's policy allows its domain. The REQUEST
@@ -295,12 +329,20 @@ def _ground_notify(notify: dict[str, Any], said: str, data: str, policy: Recipie
         events.append("grounding: notify recipient not written in the text — dropped")
     carried = before.get("notify") is not None and _same_request(
         notify, before["notify"], ("requested", "quote"))
-    evidence = quote_in_text(notify.get("quote"), said) or bool(kept) or carried
+    where = notify_quote_evidence(notify, said, data)
     out = {**notify, "recipients": kept}
-    if out.get("requested") is True and not evidence:
+    unevidenced = ""
+    if where and where != "said" and not (kept or carried):
+        # Never composed on the model's word alone — and never lost silently: a request
+        # whose quote is not the person's words (after the one repair turn) is ASKED; one
+        # quoted only from pasted data is not a request (dropped + counted).
         out["requested"] = False
-        events.append("grounding: notify request not found in the person's words — dropped")
-    return out, data_only, refused
+        unevidenced = "data_only" if where == "data" else "asked"
+        events.append("grounding: notify request quoted only from pasted data — dropped"
+                      if where == "data" else
+                      "grounding: notify request not found in the person's words — asked")
+        NOTIFY_UNEVIDENCED_TOTAL.labels(unevidenced).inc()
+    return out, data_only, refused, unevidenced
 
 
 def ground_analysis(analysis: dict[str, Any], text: str, *,
@@ -330,11 +372,17 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
     policy = recipient_policy or RecipientPolicy.closed()
     before = _prior_of(prior)
     data_only = refused = 0
-    out = fold_notify_actions(dict(analysis))
+    unevidenced = ""
+    # Both writer doors (analyzer, chat refine) pass here: a ``boolean`` field the endpoint
+    # returned as JSON text is read by the schema, never guessed (final-measure-2 A1).
+    out = fold_notify_actions(coerce_booleans(dict(analysis)))
     votes = out.pop(VOTES_KEY, None)               # k-sample consensus counts, if any
     if isinstance(out.get("notify"), dict):
-        out["notify"], data_only, refused = _ground_notify(
+        out["notify"], data_only, refused, unevidenced = _ground_notify(
             dict(out["notify"]), said, prov["data"], policy, before, events)
+    if unevidenced == "asked":
+        out["clarification_needed"] = list(dict.fromkeys(
+            [*(out.get("clarification_needed") or []), NOTIFY_CONFIRM_QUESTION]))
     gates = []
     for gate in out.get("human_gates") or []:
         if isinstance(gate, dict) and gate.get("quote") and not quote_in_text(
@@ -357,6 +405,8 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
                                                  if not policy.allows(e)])}}
     if isinstance(votes, dict):
         out["grounding"]["consensus"] = votes
+    if unevidenced:
+        out["grounding"]["notify"] = {"unevidenced": unevidenced}
     if ambiguous:
         out["grounding"]["period_ambiguous"] = True
         events.append("grounding: the period named is not one period — no date default")
@@ -390,6 +440,6 @@ def ground_analysis(analysis: dict[str, Any], text: str, *,
 
 __all__ = [
     "GROUNDING_VERSION", "analysis_period", "emails_in", "fold_notify_actions",
-    "ground_analysis", "is_grounded", "is_notify_action", "iterate_from_groups",
-    "notify_request", "period_in", "quote_in_text", "requested_gates", "written_headers",
+    "NOTIFY_UNEVIDENCED_TOTAL", "ground_analysis", "is_grounded", "is_notify_action",
+    "iterate_from_groups", "notify_quote_evidence", "notify_request", "period_in", "quote_in_text", "requested_gates", "written_headers",
 ]

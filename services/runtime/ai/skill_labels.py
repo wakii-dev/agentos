@@ -80,6 +80,12 @@ PERSONA_BY_SKILL_TYPE: dict[str, str] = {
 DEFAULT_PERSONA = "An Xử Lý"
 _MAX_CONTEXT = 32
 
+#: The question the teach assistant asks when the analysis says the result should be sent
+#: as a message but the person's words do not show that request (no verbatim quote, even
+#: after the one repair turn) — the notify step is never composed on the model's word alone,
+#: and it is never dropped silently either (``_analysis_grounding._ground_notify``).
+NOTIFY_CONFIRM_QUESTION = "Anh/chị có muốn nhận tóm tắt qua FPT Chat không?"
+
 #: capability_id → specific named teammate. Populated by domain bootstraps via
 #: :func:`register_persona` (idempotent upsert). Empty until a bootstrap runs.
 _PERSONA_BY_CAPABILITY: dict[str, str] = {}
@@ -373,6 +379,7 @@ def skill_type_persona_coverage_gaps() -> list[str]:
 
 
 __all__ = [
+    "NOTIFY_CONFIRM_QUESTION",
     "PERSONA_BY_OP",
     "PERSONA_BY_SKILL_TYPE",
     "DEFAULT_PERSONA",

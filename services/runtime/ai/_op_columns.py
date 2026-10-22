@@ -142,6 +142,49 @@ def _transform_output_columns(columns: list[str], rules: list) -> list[str] | No
     return out
 
 
+def _names(value: Any) -> list[str] | None:
+    """A list of non-empty strings, else ``None`` (a malformed spec is not modelled)."""
+    if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
+        return None
+    return list(value)
+
+
+def _aggregate_output_columns(columns: list[str], params: dict) -> list[str] | None:
+    """Columns an ``aggregate`` emits (``operations/aggregate.py``): the ``group_by`` keys,
+    then each aggregation's ``as``, in declared order. ``None`` when the params are not the
+    shape the executor accepts (a key absent from the input, an aggregation without
+    ``field``/``as``, a duplicate output) — the executor would refuse it, so no header is
+    stated."""
+    group = _names(params.get("group_by"))
+    aggs = params.get("aggregations")
+    if group is None or not isinstance(aggs, list) or not aggs or len(set(group)) != len(group):
+        return None
+    outs: list[str] = []
+    for spec in aggs:
+        if not isinstance(spec, dict) or spec.get("field") not in columns:
+            return None
+        outs.append(spec.get("as"))
+    if _names(outs) is None or len(set(group + outs)) != len(group) + len(outs) \
+            or any(g not in columns for g in group):
+        return None
+    return group + outs
+
+
+def _derive_output_columns(columns: list[str], params: dict) -> list[str] | None:
+    """Columns after a ``derive_column`` (``operations/derive_column.py``): the input header,
+    each derivation's ``as`` appended (an existing name is overwritten in place). ``None``
+    when a derivation has no ``as`` or one repeats (the executor refuses it)."""
+    derivations = params.get("derivations")
+    if not isinstance(derivations, list):
+        derivations = params.get("rules")
+    if not isinstance(derivations, list) or not derivations:
+        return None
+    names = _names([d.get("as") if isinstance(d, dict) else None for d in derivations])
+    if names is None or len(set(names)) != len(names):
+        return None
+    return ordered_union([columns, names])
+
+
 def columns_after_op(
     op: dict[str, Any] | None, input_columns: list[list[str]] | None,
 ) -> list[str] | None:
@@ -165,8 +208,12 @@ def columns_after_op(
         return ordered_union(inputs)  # concat/union of the parts
     if kind == "transform":
         return _transform_output_columns(inputs[0], params.get("rules") or [])
+    if kind == "aggregate":
+        return _aggregate_output_columns(inputs[0], params)
+    if kind == "derive_column":
+        return _derive_output_columns(inputs[0], params)
     # ``detect`` emits a findings table (row_index/check_id/severity), not the input frame;
-    # ``aggregate`` and every other kind are unmodelled. Both are an honest "cannot say".
+    # every other kind is unmodelled. Both are an honest "cannot say".
     return None
 
 

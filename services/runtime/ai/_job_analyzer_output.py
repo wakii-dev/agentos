@@ -19,6 +19,61 @@ _TYPE_BY_ACCESS = {"upload": "file", "device_recording": "file", "portal": "file
                    "sql_query": "database", "database": "database"}
 
 
+#: The JSON literals a model writes for a ``boolean`` field when the endpoint does not enforce
+#: the tool schema (openai_compat gets no ``response_format`` — rules §4.3). Only the two
+#: JSON literals: no field of the analysis schema declares an enum of words, so ``"có"`` /
+#: ``"yes"`` / ``1`` stay as written and the consumer asks (final-measure-2 group A1).
+_JSON_BOOLEAN_TEXT = {"true": True, "false": False}
+
+
+def _analysis_schema() -> dict[str, Any]:
+    """The analysis tool's ``input_schema`` — the contract the model answered (imported
+    lazily: ``job_analyzer`` imports this module)."""
+    from .job_analyzer import ANALYSIS_TOOL_SCHEMA
+
+    return ANALYSIS_TOOL_SCHEMA["input_schema"]
+
+
+def _types(schema: Any) -> set[str]:
+    declared = schema.get("type") if isinstance(schema, dict) else None
+    return set(declared) if isinstance(declared, list) else {declared} if declared else set()
+
+
+def coerce_booleans(value: Any, schema: dict[str, Any] | None = None, path: str = "",
+                    fixed: list[str] | None = None) -> Any:
+    """``value`` with every field the schema types ``boolean`` that holds a JSON boolean
+    written as a string (``"true"`` / ``" FALSE "``) turned into the bool — walked by the
+    schema itself (``properties`` / ``items``), never by field name. Any other value is
+    left exactly as is (fail toward the person: the consumer that needs a bool asks).
+    Each coercion is named in ``fixed`` (path only — no value)."""
+    schema = _analysis_schema() if schema is None else schema
+    kinds = _types(schema)
+    if "boolean" in kinds and isinstance(value, str):
+        parsed = _JSON_BOOLEAN_TEXT.get(value.strip().lower())
+        if parsed is not None:
+            if fixed is not None:
+                fixed.append(f"{path.lstrip('/')}: boolean written as text — read as a boolean")
+            return parsed
+        return value
+    if isinstance(value, dict) and isinstance(schema.get("properties"), dict):
+        props = schema["properties"]
+        return {k: coerce_booleans(v, props[k], f"{path}/{k}", fixed)
+                if isinstance(props.get(k), dict) else v for k, v in value.items()}
+    if isinstance(value, list) and isinstance(schema.get("items"), dict):
+        return [coerce_booleans(v, schema["items"], f"{path}/{i}", fixed)
+                for i, v in enumerate(value)]
+    return value
+
+
+def coerce_rule_evidence(item: Any) -> Any:
+    """One rule evidence item (``rule``, or an item of the untyped ``params_sketch``) read by
+    ``RULE_EVIDENCE_SCHEMA`` — the projection every reader of rule evidence goes through
+    (``_op_grounding._from_mapping``), so a stored or chat-refined analysis reads alike."""
+    from ._job_analyzer_schema_parts import RULE_EVIDENCE_SCHEMA
+
+    return coerce_booleans(item, RULE_EVIDENCE_SCHEMA) if isinstance(item, dict) else item
+
+
 def repair_shape(analysis: Any) -> tuple[Any, list[str]]:
     """Deterministic repair of the SHAPE slips a model makes that carry no meaning of their
     own — never a value the person must decide. Returns ``(analysis, what was repaired)``.
@@ -30,13 +85,15 @@ def repair_shape(analysis: Any) -> tuple[Any, list[str]]:
     * a ``detailed_operations`` entry that is not an object cannot be read as an op — it
       is dropped and named;
     * a source without ``name`` is named from its own ``description``; a source whose
-      ``type`` is outside the vocabulary gets the type its ``access_method`` implies.
+      ``type`` is outside the vocabulary gets the type its ``access_method`` implies;
+    * a ``boolean`` field written as the JSON text ``"true"`` / ``"false"`` becomes the bool
+      (:func:`coerce_booleans` — schema-driven; any other word stays and is asked).
 
     Anything else stays for the validator (fail-loud)."""
     if not isinstance(analysis, dict):
         return analysis, []
     fixed: list[str] = []
-    out = dict(analysis)
+    out = coerce_booleans(dict(analysis), fixed=fixed)
     ops = out.get("detailed_operations")
     if isinstance(ops, list):
         kept = []

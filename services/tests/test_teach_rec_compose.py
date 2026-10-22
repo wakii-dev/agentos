@@ -172,17 +172,18 @@ def test_second_domain_has_the_same_structure():
     kinds = [_kind(s["specs"][n]) for n in s["server"] if n in s["specs"]]
     assert kinds.count("merge") == 1 and kinds.count("reconcile") == 1
     # one cleaning step per stream (spec D-2; S3-M), then the reconcile; the map branch's
-    # "cộng theo kho" rule names nothing the executor can run ⇒ asked (review PA P1)
+    # "cộng theo kho và mã hàng" rule (group-by + sum, golden round 2 F2) is built, not asked
     assert kinds.count("report") == 1 and kinds.count("transform") == 2
     (map_id, _), = s["maps"].items()
     merge = next(t for (src, t) in s["edges"] if src == map_id and t not in s["bodies"])
     clean = next(t for (src, t) in s["edges"] if src == merge)
     ops = s["specs"][clean]["operations"]
-    assert [o["kind"] for o in ops] == ["transform"]
+    assert [o["kind"] for o in ops] == ["transform", "aggregate"]
     assert ops[0]["params"]["rules"][0]["type"] == "keep_rows"
+    assert ops[1]["params"]["group_by"] == ["Mã kho", "Mã hàng"]
     assert _kind(s["specs"][next(t for (src, t) in s["edges"] if src == clean)]) == "reconcile"
     asked = _compose(WAREHOUSE)["rule_questions"]
-    assert [q["op_index"] for q in asked if q.get("reason") == "rule_not_executable"] == [1]
+    assert [q["op_index"] for q in asked if q.get("reason") == "rule_not_executable"] == []
 
 
 def test_typed_param_proposals_pass_the_one_validator():

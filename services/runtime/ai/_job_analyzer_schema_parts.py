@@ -3,6 +3,7 @@
 from typing import Any
 
 from ._op_grounding import OPERATORS, RULE_TYPES
+from ._rule_compilers import NORMALIZERS, RULE_FUNCTIONS
 
 
 OUTPUT_INTENT_PROPERTIES: dict[str, dict[str, Any]] = {
@@ -341,6 +342,23 @@ RULE_EVIDENCE_SCHEMA: dict[str, Any] = {
         "keep": {
             "type": "boolean",
             "description": "filter only: true = keep the rows that match, false = remove them.",
+        },
+        "group_by": {
+            "type": "array", "items": {"type": "string"},
+            "description": "aggregate only: the columns the rows are grouped by.",
+        },
+        "function": {
+            "type": "string", "enum": list(RULE_FUNCTIONS),
+            "description": "aggregate: how each measure column is combined; derive: how the "
+                           "two operands are combined.",
+        },
+        "as": {
+            "type": "string",
+            "description": "aggregate / derive only: the name of the column the rule creates.",
+        },
+        "normalizers": {
+            "type": "array", "items": {"type": "string", "enum": sorted(NORMALIZERS)},
+            "description": "normalize only: what is done to the values of the columns.",
         },
     },
 }
