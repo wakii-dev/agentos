@@ -157,6 +157,14 @@ env:
   LLM_BASE_URL_HEAVY: "http://10.206.137.95:8090/v1"
   LLM_MODEL_HEAVY: "google/gemma-4-26B-A4B-it"
   LLM_EXTRA_BODY_HEAVY: '{"reasoning_effort":"none"}'
+  # ── faq tier: per-tenant opt-in route of FAQ generation only (ADR-0084) ────────
+  # api: only so the admin save can verify the tier is configured (the api never
+  # derives; no key here). Used ONLY for tenants listed in the admin KB setting kb.faq.faq_tier_tenants
+  # (default empty = every tenant stays on H100). Model id is config, never code. The key
+  # is ANTHROPIC_API_KEY from the gitignored secret.yaml (worker; prod/CI: Vault
+  # kv/agentos/llm). No LLM_EXTRA_BODY_FAQ: it is openai_compat-only and refused here.
+  LLM_PROVIDER_FAQ: "anthropic"
+  LLM_MODEL_FAQ: "claude-sonnet-4-6"
   # ── Decision tier (ADR-0049/ADR-0063; intent gateway T-15 + KB evidence gate) ─
   # The ONE tier that is allowed to be absent, and it is OFF by default in code
   # (config_llm.get_decision_tier_config). Left unset, the intent gateway's T1 stage

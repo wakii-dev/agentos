@@ -114,6 +114,9 @@ def _patch_all_steps(monkeypatch, **overrides) -> None:
         attr, label = name, func
         monkeypatch.setattr(steps, attr,
                             overrides.get(attr, lambda _ctx, _l=label: _passing(_l)))
+    from services.runtime.ai.eval import kb_release_check_faq as faq_step
+    monkeypatch.setattr(faq_step, "step_faq_golden", overrides.get(
+        "step_faq_golden", lambda _ctx: _passing(faq_step.STEP_NAME)))
 
 
 # ── registry / fixture integrity ────────────────────────────────────────────

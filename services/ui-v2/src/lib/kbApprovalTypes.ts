@@ -25,11 +25,14 @@ export type KbApprovalGranularity = "per_question" | "per_document";
 
 /**
  * `kb_approval_stage.sod_mode` — phân tách nhiệm vụ, là DỮ LIỆU của bước (R-13).
- * `off` (mặc định, OQ-16) ⇒ hành vi như cũ. `no_prev_actor` ⇒ ai đã gửi/duyệt FAQ
- * này ở bước LIỀN TRƯỚC thì không được quyết ở bước này (backend trả **403
- * `FORBIDDEN_SOD`** — đúng vai nhưng sai NGƯỜI).
+ * `off` (mặc định, OQ-16 — như v2) ⇒ không ràng buộc người. `no_prev_actor` ⇒ ai đã
+ * gửi/duyệt FAQ này ở bước LIỀN TRƯỚC thì không được quyết ở bước này (backend trả
+ * **403 `FORBIDDEN_SOD`**). `no_self_edit` (quy tắc "4 mắt", kb-faq-admin-restore
+ * R-9) ⇒ người đã soạn/sửa nội dung FAQ không được tự gửi tiếp ở bước này (backend
+ * trả **403 `FORBIDDEN_SELF_APPROVAL`**). Danh sách hợp lệ đi kèm dữ liệu
+ * (`sod_modes` của `GET /kb/approval/stages`).
  */
-export type KbApprovalSodMode = "off" | "no_prev_actor";
+export type KbApprovalSodMode = "off" | "no_prev_actor" | "no_self_edit";
 
 
 /**

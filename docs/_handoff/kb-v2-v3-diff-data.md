@@ -15,7 +15,35 @@
   - chat history, the unanswered queue or guard data;
   - the six v2-only tables;
   - the extra v2 columns.
-- **v3 CI KB is empty** (0 documents, 0 FAQs). Only the seeded `guard_policy` (1), `kb_attribute_registry` (36), `kb_entity_type` (7) and `kb_schema_state` (1) are there.
+- ~~v3 CI KB is empty (0 documents, 0 FAQs).~~ **Outdated — corrected 2026-10-22 (spec `kb-faq-admin-restore` R-14).**
+  That was true on 2026-10-21 when this file was written. The v2 CI KB has since been migrated to v3 CI:
+  - **What CI holds now:** 308 documents, 4,007 FAQs, 11 categories, 3 approval steps, 87 abbreviations
+    (read-only count of 2026-10-22 in `kb-v3-regression-rca.md` §3.1, line 138). Right after the ETL, before new
+    uploads, it held 306 documents and 3,996 FAQs (`v3-ci-etl-done.md`, "Counts after").
+  - **Who ran it:** the v3 ETL session owned by KhoiPD@fpt.com, on B's order of 2026-10-22 ("migrate cho dứt điểm
+    v2"). It ran from the owner's Mac over VPN with the repo's `job.run` (not as an in-cluster Job). The v2 side was
+    opened read-only (`default_transaction_read_only=on`, S3 GET/HEAD only). Source: `v3-ci-etl-done.md` §"What ran,
+    from where". Branch `ops/v3-ci-etl`, commit `77b5980` (2026-10-22 15:32 +07).
+  - **When:** knowledge group pass 1 = report `etl-20261022T080630_949272Z-write.*`; idempotency pass 2 =
+    `…081058_099708Z-write.*`. Both are 2026-10-22 around 08:06–08:11 UTC. Before-counts were taken the same day
+    (`v3-ci-etl-count.md`).
+  - **How it was verified** (`v3-ci-etl-done.md`, "Knowledge group (T-24)"):
+    - pass 1 CERTIFIABLE: every entity matches on row count **and** checksum; 306/306 objects copied and read back by SHA-256;
+    - pass 2: 0 inserted, 0 updated, 48,984 unchanged;
+    - `reembed --check` PASS;
+    - `verify_kb_migration.py` 67/69 PASS. The 2 FAILs are audience rows and are identical on v2 CI (TD-1205);
+    - smoke 6/6 answered with citations through `https://ci-agentos.frt.vn`;
+    - golden corpus A seed 11 (200 conversations): strict 0.9564 vs v2 0.9600.
+  - **Gap that verify missed:** it compared counts and checksums but not the status distribution. The ETL mapped
+    v2 `ocr_review → processing`, so 14 OCR documents (ids 236, 280–289, 291, 292, 294, `long_chau`) were stuck in
+    "Đang xử lý" (RCA §3.1 A). **Repaired on CI 2026-10-22** by the coordinator with
+    `etl_v2.repair_ocr_status --apply`: `processing → ocr_review`, 14 `kb_gate_log` rows `restored`, and a re-run of
+    the dry run returned 0 (`kb-faq-admin-restore-stage-1-done.md` §3). The reconcile now also compares the per-status
+    distribution (T-4).
+  - **Not found:** any CI-side record (Jenkins job, DevOps ticket or `env.ci` change) of the run. The read-only
+    v2 account that `docs/devops-deployment/ci-v3-round-4-after-mr-11-14.md:306` asked DevOps for was not used.
+    The pass used the v2 app role from the owner's notes instead (`v3-ci-etl-count.md`, "Where the two sides are").
+    I also found no record of who ran the `repair_ocr_status --apply` beyond "coordinator".
 
 ---
 

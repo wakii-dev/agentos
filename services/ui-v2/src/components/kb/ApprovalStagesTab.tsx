@@ -2,8 +2,10 @@
  * Tab "Chuỗi duyệt" — cấu hình `kb_approval_stage` (spec kb-harness-wave-3 **R-13**).
  *
  * Chuỗi phê duyệt là **DỮ LIỆU, không phải code**: chuyển HR từ 3 cấp xuống 2, cho
- * Tài chính – Kế toán một chuỗi riêng, hay bắt một bước phải do NGƯỜI KHÁC quyết —
- * đều là sửa dữ liệu ở màn này, không cần release.
+ * Tài chính – Kế toán một chuỗi riêng, hay bắt một bước phải do NGƯỜI KHÁC quyết
+ * (cột "Tách người duyệt": không yêu cầu · khác người bước trước · người soạn/sửa không
+ * tự gửi tiếp — quy tắc "4 mắt", mặc định tắt như v2, R-9) — đều là sửa dữ liệu ở màn
+ * này, không cần release.
  *
  * Là **tab của trang Quản trị kho văn bản** (AD-4), không thêm mục nav mới: cùng một
  * việc "trông kho tri thức", cùng một quyền `kb.admin`.
@@ -27,6 +29,7 @@ import { Plus } from "lucide-react";
 import { faqErrorMessage, kbFaqApi } from "@/lib/kbFaqApi";
 import type { KbApprovalStageRow, KbApprovalWarning } from "@/lib/kbFaqTypes";
 import { Badge, Button, Card, EmptyState, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+import { StageSodSelect } from "@/components/kb/StageSodSelect";
 
 /** Chữ hoa / tiếng Việt / khoảng trắng đều bị backend từ chối ⇒ chặn sớm cho dễ hiểu. */
 const KEY_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -37,11 +40,6 @@ const GRANULARITY_LABELS: Record<string, string> = {
   per_question: "Duyệt từng câu",
   per_document: "Duyệt theo văn bản",
 };
-const SOD_LABELS: Record<string, string> = {
-  off: "Không yêu cầu",
-  no_prev_actor: "Phải khác người bước trước",
-};
-
 function warningFor(warnings: KbApprovalWarning[], row: KbApprovalStageRow) {
   return warnings.find((w) => w.stage_id === row.id || w.stage_key === row.stage_key);
 }
@@ -51,7 +49,7 @@ function StageRowActions({ row }: { row: KbApprovalStageRow }) {
   const [error, setError] = useState("");
 
   const patch = useMutation({
-    mutationFn: (body: { status?: string; sod_mode?: "off" | "no_prev_actor" }) =>
+    mutationFn: (body: { status?: string }) =>
       kbFaqApi.patchApprovalStage(row.id, body),
     onMutate: () => setError(""),
     // Luôn refetch, kể cả khi lỗi: 422 của D-A2 là "ĐÃ LƯU kèm cảnh báo", nên bỏ
@@ -78,13 +76,6 @@ function StageRowActions({ row }: { row: KbApprovalStageRow }) {
         aria-label={`${archived ? "Dùng lại" : "Lưu trữ"} bước ${row.label}`}
       >
         {archived ? "Dùng lại" : "Lưu trữ"}
-      </Button>
-      <Button
-        variant="ghost" className="self-start px-2 py-1 text-xs" disabled={patch.isPending}
-        onClick={() => patch.mutate({ sod_mode: row.sod_mode === "off" ? "no_prev_actor" : "off" })}
-        aria-label={`${row.sod_mode === "off" ? "Bật" : "Tắt"} phân tách nhiệm vụ ở bước ${row.label}`}
-      >
-        {row.sod_mode === "off" ? "Bật khác người" : "Tắt khác người"}
       </Button>
       {error && <p className="max-w-xs text-xs text-status-err">{error}</p>}
     </div>
@@ -137,6 +128,7 @@ export function ApprovalStagesTab() {
 
   const rows = list.data?.stages ?? [];
   const warnings = list.data?.warnings ?? [];
+  const sodModes = list.data?.sod_modes ?? [];
 
   return (
     <div className="flex flex-col gap-5">
@@ -209,7 +201,7 @@ export function ApprovalStagesTab() {
                 <th scope="col" className="px-4 py-3">Danh mục</th>
                 <th scope="col" className="px-4 py-3">Vai quyết</th>
                 <th scope="col" className="px-4 py-3">Mức duyệt</th>
-                <th scope="col" className="px-4 py-3">Khác người</th>
+                <th scope="col" className="px-4 py-3">Tách người duyệt</th>
                 <th scope="col" className="px-4 py-3">Trạng thái</th>
                 <th scope="col" className="px-4 py-3">Thao tác</th>
               </tr>
@@ -242,7 +234,7 @@ export function ApprovalStagesTab() {
                       {GRANULARITY_LABELS[row.granularity] ?? row.granularity}
                     </td>
                     <td className="px-4 py-3 text-xs text-muted">
-                      {SOD_LABELS[row.sod_mode] ?? row.sod_mode}
+                      <StageSodSelect row={row} sodModes={sodModes} />
                     </td>
                     <td className="px-4 py-3">
                       <Badge className={row.status === "active"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CLARIFY_ESCAPE_LABEL, docHoldNote, isDocOnHold, unansweredReasonLabel, verdictLabel } from "@/lib/kbLabels";
 import { TIER_ACTION, TIER_BUSY, TIER_OUT_OF_SCOPE } from "@/lib/kbTypes";
+import { gateReasonLabel } from "@/lib/kbFaqLabels";
 
 /**
  * R-15 (`kb-quality-wave-2`): "ngoài phạm vi" KHÁC "thiếu căn cứ".
@@ -159,4 +160,31 @@ describe("docHoldNote — lượt nạp bị dừng giữa đường (R-4)", () 
   it("mã lạ vẫn ⇒ null (bảng tự in nguyên mã, không ẩn đi)", () => {
     expect(docHoldNote({ status: "failed", error_code: "something_new" })).toBeNull();
   });
+});
+
+/**
+ * kb-faq-admin-restore **R-7** (RCA F-8) — trang ở liên kết chỉ là lời nhắc "bật
+ * JavaScript" giờ bị giữ `incomplete` + `error_code='incomplete_empty_text'`
+ * (`knowledge/doc_quality.EMPTY_TEXT_ERROR_CODE`). Bỏ mục nhãn ⇒ màn in nguyên mã.
+ */
+describe("docHoldNote — trang chỉ có lời nhắc bật JavaScript (R-7)", () => {
+  it("có câu tiếng Việt + việc cần làm cho incomplete_empty_text", () => {
+    const note = docHoldNote({ status: "incomplete", error_code: "incomplete_empty_text" });
+
+    expect(note?.why).toContain("JavaScript");
+    expect(note?.todo).toContain("PDF/DOCX");
+  });
+});
+
+/**
+ * kb-faq-admin-restore **R-3 / R-8** — mã lý do mới trong `kb_gate_log.reason_code`
+ * (`faq_gate.REASON_ANSWER_HEADING_ONLY`, `REASON_QUESTION_MISSING_QUALIFIER`,
+ * `etl_v2.repair_ocr_status.REASON_CODE`) có nhãn tiếng Việt ở tab Nhật ký cổng;
+ * bỏ mục nhãn ⇒ màn in nguyên mã.
+ */
+describe("gateReasonLabel — mã lý do của kb-faq-admin-restore", () => {
+  it.each(["answer_heading_only", "question_missing_qualifier", "etl_ocr_status_repair"])(
+    "%s có nhãn tiếng Việt", (code) => {
+      expect(gateReasonLabel(code)).not.toBe(code);
+    });
 });

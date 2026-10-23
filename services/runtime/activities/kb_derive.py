@@ -100,7 +100,8 @@ async def kb_derive_knowledge(
         proposals = await asyncio.to_thread(
             faq_gen.propose_for_sections,
             sections, tenant_id=tenant_id, mock=payload.get("mock"),
-            max_sections=kb_faq_max_sections())
+            max_sections=kb_faq_max_sections(),
+            document_title=str(doc.get("title") or ""))
 
     scope_ids = payload.get("extracted_scope_ids")
     with activity_connection(ctx or {}, store) as conn:
