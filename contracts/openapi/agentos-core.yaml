@@ -76,6 +76,8 @@ tags:
     description: Platform admin — SSO identity providers shown on the sign-in page.
   - name: admin-notify
     description: Platform admin — e-mail domains notify steps may address (tenant recipient policy).
+  - name: admin-teach-lesson
+    description: Platform admin — a tenant's teaching-lesson token budget and idle timeout.
   - name: teach
     description: |
       Dạy việc — teach sessions shared live by the Portal and Cowork
@@ -3604,6 +3606,63 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotifyRecipientDomains'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /admin/teach-lesson-settings:
+    get:
+      operationId: list_teach_lesson_settings
+      summary: A tenant's lesson budget settings with effective values and sources.
+      description: |
+        Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+        names the TARGET tenant). Rows of the typed registry
+        `runtime.teach_lesson_settings.LESSON_SETTINGS`: `teach.lesson.token_budget`
+        (model tokens one lesson may spend per sitting) and
+        `teach.lesson.idle_timeout_min` (a sitting ends this many minutes after its
+        last turn). A v3 lesson is not under the chat turn quota (spec
+        teach-compose-v2 OQ-RF1-1); a spent budget refuses the next chat turn with
+        `429 LESSON_TOKEN_BUDGET_EXCEEDED`.
+      tags: [admin-teach-lesson]
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: The tenant's settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonSettings'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    put:
+      operationId: set_teach_lesson_setting
+      summary: Set (or remove) one lesson budget override of a tenant.
+      description: |
+        Requires `admin_flags.manage`. `value` is a strict integer within the
+        setting's bounds; `null` removes the override (the env seed / code default
+        applies again). `400 UNKNOWN_FLAG` for a key not in the registry; `422
+        VALIDATION_ERROR` for a wrong type or an out-of-range value — nothing is
+        saved. Audited as `admin.teach_lesson_setting.set` with before/after.
+      tags: [admin-teach-lesson]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachLessonSettingWrite'
+      responses:
+        '200':
+          description: The tenant's settings after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonSettings'
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
@@ -11899,6 +11958,24 @@ components:
         unit: { type: string }
         stored_raw: { type: [string, 'null'], description: The unparseable stored text when `source` is `invalid`. }
         error: { type: [string, 'null'] }
+    TeachLessonSettings:
+      type: object
+      description: A tenant's lesson budget; each row has the typed-setting shape of `KbSetting`.
+      required: [tenant_id, settings]
+      properties:
+        tenant_id: { type: string }
+        settings:
+          type: array
+          items: { $ref: '#/components/schemas/KbSetting' }
+      additionalProperties: false
+    TeachLessonSettingWrite:
+      type: object
+      required: [tenant_id, key, value]
+      properties:
+        tenant_id: { type: string, minLength: 1 }
+        key: { type: string, description: 'Registry key, e.g. `teach.lesson.token_budget`.' }
+        value: { type: [integer, 'null'], description: '`null` removes the override.' }
+      additionalProperties: false
     KbSettingList:
       type: object
       required: [settings]

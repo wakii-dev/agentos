@@ -9,8 +9,9 @@ element (``assemble.attach_questions``), and an element with an open question co
   by ``$id`` like ``specs/validator.py``); an element without evidence is
   ``ir_evidence_missing``; a broken root (``ir_version``…) raises :class:`IrInvalidError`.
 * :func:`reference_issues` — ids unique, every reference resolves, step inputs read only
-  sources / EARLIER steps (no cycle), kind ⇒ spec (join/reconcile/rule). (map ⇒ an iterate
-  param is completed — or asked — by :mod:`.derive`, which runs before this check.)
+  sources / EARLIER steps (no cycle), kind ⇒ spec (join/reconcile/rule), a step whose result
+  nothing reads is asked (``unused_step_output``, k9b K3). (map ⇒ an iterate param is
+  completed — or asked — by :mod:`.derive`, which runs before this check.)
 * :func:`span_issues` — every turn evidence is a located span of that turn's redacted
   instruction text (the assembler wrote ``start``/``end``; the model never does).
 * :func:`column_issues` — every column a Rule IR / output / join names exists in the stream
@@ -273,7 +274,41 @@ def reference_issues(ir: Mapping[str, Any], files: Sequence[str] = ()) -> list[I
         if isinstance(apr, dict):
             ref(apr.get("id", ""), apr.get("before_step"), ("sources", "steps", "outputs"),
                 "before_step")
+    if any(isinstance(o, Mapping) for o in ir.get("outputs") or []):  # results flow elsewhere
+        issues += [question("unused_step_output", sid, PendingReason.SCHEMA_INVALID)
+                   for sid in dead_end_steps(ir)]
     return issues
+
+
+def _readers(ir: Mapping[str, Any]) -> dict[str, list[str]]:
+    """element id → the steps / outputs / notifications reading its result."""
+    readers: dict[str, list[str]] = {}
+    for sec, key in (("steps", "inputs"), ("outputs", "input"), ("notifications", "after")):
+        for el in ir.get(sec) or []:
+            got = el.get(key) if isinstance(el, Mapping) else None
+            for ref in got if isinstance(got, list) else [got] if got else []:
+                readers.setdefault(str(ref), []).append(str(el.get("id")))
+    return readers
+
+
+def downstream(ir: Mapping[str, Any], start: str) -> set[str]:
+    """Every element that reads ``start``'s result, directly or through others."""
+    readers, reach, todo = _readers(ir), set(), [start]
+    while todo:
+        for r in readers.get(todo.pop(), []):
+            if r not in reach:
+                reach.add(r)
+                todo.append(r)
+    return reach
+
+
+def dead_end_steps(ir: Mapping[str, Any], start: str | None = None) -> list[str]:
+    """Steps whose result no step / output / notification reads, in IR order (a silent
+    dead end: the work is done and dropped). With ``start``: only those downstream of it."""
+    readers = _readers(ir)
+    steps = [str(s.get("id")) for s in ir.get("steps") or [] if isinstance(s, Mapping)]
+    reach = set(steps) if start is None else downstream(ir, start)
+    return [s for s in steps if s in reach and not readers.get(s)]
 
 
 def _kind_issues(step: Mapping[str, Any], maps: Iterable[str] = ()) -> list[IrIssue]:
@@ -454,7 +489,7 @@ def validate_ir(ir: Mapping[str, Any], *, turns: Sequence[str],
 
 __all__ = [
     "ADJUSTED", "DROPPED", "QUESTION", "QUESTIONS", "SCHEMA_DIR", "SECTIONS", "IrInvalidError",
-    "IrIssue", "clause_spans", "column_issues", "element_index", "elements", "enclosing",
+    "IrIssue", "clause_spans", "column_issues", "dead_end_steps", "downstream", "element_index", "elements", "enclosing",
     "evidence_sentences", "expr_columns", "locate", "nfc", "question", "reference_issues",
     "rule_flow", "schema_issues", "sentence_spans", "span_issues", "stream_columns",
     "turn_parts", "turn_spans", "validate_ir",

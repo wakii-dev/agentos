@@ -29,8 +29,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from ._teach_lesson_quota import check_chat_quota, metered
 from ._teams_helpers import (
-    check_tenant_limit,
     _emit_sse,
     _get_store,
     _get_tenant_id,
@@ -264,17 +264,13 @@ async def chat(
     if not message:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"message": "required"}})
 
-    # AC-8.3: per-session AND per-user budgets (rolling hour). The keys are
-    # tenant-scoped through the shared limiter (Redis-backed when REDIS_URL is
-    # set; in-memory per-process fallback — acceptable at replicas=1, W7).
-    session_limit = int(getattr(settings, "teams_chat_session_limit_per_hour", 30))
-    user_limit = int(getattr(settings, "teams_chat_user_limit_per_hour", 120))
-    if not check_tenant_limit(tenant_id, f"chat:{session_id}", session_limit, 3600):
-        raise HTTPException(429, {"error": "RATE_LIMITED",
-                                  "detail": f"chat limit exceeded ({session_limit}/session/hr)"})
-    if not check_tenant_limit(tenant_id, f"chat_user:{p.username}", user_limit, 3600):
-        raise HTTPException(429, {"error": "RATE_LIMITED",
-                                  "detail": f"chat limit exceeded ({user_limit}/user/hr)"})
+    # AC-8.3 per-session + per-user turn budgets for plain chat; a v3 lesson has its own
+    # token budget per sitting instead (OQ-RF1-1, ``_teach_lesson_quota``). Both 429 here,
+    # before the user row is stored.
+    lesson = check_chat_quota(
+        sess, tenant_id=tenant_id, session_id=session_id, username=p.username,
+        session_limit=int(getattr(settings, "teams_chat_session_limit_per_hour", 30)),
+        user_limit=int(getattr(settings, "teams_chat_user_limit_per_hour", 120)))
 
     phase = sess.get("phase") or "recruit"
     locale = (request.headers.get("accept-language", "") if request else "")[:2] or "vi"
@@ -302,6 +298,8 @@ async def chat(
         phase=phase, locale=locale,
         actor=p.username, actor_email=p.email or "", turn_id=turn_id, mock=mock,
     )
+    if lesson:
+        events = metered(events, tenant_id=tenant_id, session_id=session_id)
     return StreamingResponse(
         _chat_event_stream(
             events, request,

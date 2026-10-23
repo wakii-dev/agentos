@@ -248,3 +248,64 @@ def test_hv21_tolerance_said_as_a_count_bound_is_the_stated_tolerance():
     assert not codes & {"tolerance_not_stated", "tolerance_mismatch", "column_missing"}
     assert business_checks.read_amounts("lệch quá 1.000đ, không quá 5 sản phẩm, > 3") == [
         (1000.0, False), (5.0, False), (3.0, False)]
+
+
+# ── rf2 (k9b K4): an executor / plan finding is typed, never a wrong ``column_missing`` ──
+
+_K4_TURN = ("Em tải file nop_bhxh.xlsx và file luong.xlsx. Đối soát theo Mã số BHXH, so sánh "
+            "Mã số BHXH. Xuất file Excel Kết quả.")
+_K4_SAMPLES = [{"file": "nop_bhxh.xlsx", "columns": ["Mã số BHXH", "Số tiền"],
+                "rows": [["1", "10"], ["2", "20"]]},
+               {"file": "luong.xlsx", "columns": ["Mã số BHXH", "Lương"],
+                "rows": [["1", "10"], ["3", "30"]]}]
+
+
+def test_comparing_the_reconcile_key_itself_is_asked_as_such_not_as_a_missing_column():
+    """k9b K4 (tc12 / tc17): "theo Mã số BHXH, so sánh Mã số BHXH" was asked as «em không thấy
+    cột Mã số BHXH» although both files carry it. Red when the plan files it under
+    ``column_missing``."""
+    def ev(q: str) -> list[dict[str, Any]]:
+        return [{"turn": 0, "quote": q}]
+    parts = {**_EMPTY,
+             "sources": [{"id": "src_a", "acquire": "upload", "sample_file": "nop_bhxh.xlsx",
+                          "evidence": ev("tải file nop_bhxh.xlsx")},
+                         {"id": "src_b", "acquire": "upload", "sample_file": "luong.xlsx",
+                          "evidence": ev("file luong.xlsx")}],
+             "steps": [{"id": "stp_rec", "kind": "reconcile", "inputs": ["src_a", "src_b"],
+                        "evidence": ev("Đối soát theo Mã số BHXH, so sánh Mã số BHXH"),
+                        "reconcile": {"keys": ["Mã số BHXH"], "compare_fields": ["Mã số BHXH"],
+                                      "tolerance": 0}}],
+             "outputs": [{"id": "out_kq", "name": "Kết quả", "format": "xlsx",
+                          "input": "stp_rec", "evidence": ev("Xuất file Excel Kết quả")}]}
+    ir = prepare_ir(parts, turns=[_K4_TURN], channels=CHANNEL_PHRASES, samples=_K4_SAMPLES).ir
+    asked = [(q["id"], q["reason"]) for q in ir["questions"] if q["element_id"] == "stp_rec"]
+    assert asked == [("q_stp_rec_reconcile_compare_is_key", "business_check_failed")]
+
+
+def test_an_executor_error_is_column_missing_only_when_it_names_a_column_the_input_lacks():
+    """k9b K4 boundary: every failed op carrying ``available_columns`` was labelled
+    ``column_missing``. Red when ``error_reason`` labels by the presence of that list."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.ai.process_ir.dryrun import error_reason
+    from services.runtime.ai.process_ir.enums import PendingReason
+    from services.runtime.operations import OperationError
+    from services.runtime.operations.base import OpContext
+    from services.runtime.operations.reconcile import execute
+
+    left = pd.DataFrame({"Mã số BHXH": ["1"], "Số tiền": ["10"]})
+    right = pd.DataFrame({"Mã số BHXH": ["1"], "Lương": ["10"]})
+    try:
+        asyncio.run(execute({"key": ["Mã số BHXH"], "compare_fields": ["Mã số BHXH"]},
+                            [left, right], OpContext(expr=None)))
+    except OperationError as exc:
+        message = str(exc)
+    cols = list(left.columns)
+    reason, detail = error_reason({"detail": message, "available_columns": cols})
+    assert reason is PendingReason.EXECUTOR_ERROR and detail == message
+    reason, detail = error_reason({"detail": "column 'Điểm' not found",
+                                   "available_columns": ["Mã", "Điểm trung bình"]})
+    assert reason is PendingReason.COLUMN_MISSING and "Điểm trung bình" in detail
+    assert error_reason({"detail": "boom"})[0] is PendingReason.EXECUTOR_ERROR

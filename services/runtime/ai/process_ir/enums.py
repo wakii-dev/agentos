@@ -57,6 +57,9 @@ class PendingReason(StrEnum):
     #: recipient, channel, output file name) that no teacher turn of this skill nor a sample
     #: cell grounds (D-34, R-32): reverted / nulled and asked — never stored silently.
     IR_FIELD_UNGROUNDED = "ir_field_ungrounded"
+    #: The executor failed on the sample for a reason no other value names (k9b K4): the
+    #: question quotes the executor's own message — never a guessed label.
+    EXECUTOR_ERROR = "executor_error"
 
 
 #: The ``kind``/``status`` value of a pending node (D-6 shape).

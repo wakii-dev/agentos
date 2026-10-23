@@ -1,10 +1,8 @@
 """Rule IR → executor ops (spec teach-compose-v2 R-2, D-4).
 
 Harness mapping (rules §0): **Validation + Tool** — the closed Rule IR a model filled is
-lowered DETERMINISTICALLY onto the vocabulary the executors already own; nothing here
-parses prose or asks a model. A rule that cannot be lowered faithfully raises
-:class:`RuleNotCompilable` with a D-6 :class:`~.enums.PendingReason` (the step then stays a
-``pending`` node, never a guessed op).
+lowered DETERMINISTICALLY onto the executors' vocabulary (no prose, no model); a rule that
+cannot be lowered faithfully raises :class:`RuleNotCompilable` with a D-6 reason (pending).
 
 Lowering (D-4):
 
@@ -25,15 +23,17 @@ Lowering (D-4):
   format) right before the rule that needs it. Date − date ⇒ ``dt_days_between``; date ±
   number ⇒ ``dt_add_days``; date comparisons ⇒ the null-safe ``dt_*`` comparators. A date
   operation on a column whose format is unknown ⇒ ``rule_needs_values``.
+* Numbers likewise (AD-ORCH-5): an all-number TEXT column (``"0000123"``) stays TEXT and is
+  ``cast`` only right before a rule using it as a number (compare, arithmetic, min/max).
 
-Columns are checked against the stream header when it is known (``column_missing``), and
-the header + column types are tracked through every row step so later steps see the
-columns earlier ones create. Pure + deterministic (same input ⇒ identical output), no I/O.
+Columns are checked against the known stream header (``column_missing``); header + types are
+tracked through every row step. Pure + deterministic (same input ⇒ identical output), no I/O.
 """
 from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
@@ -42,16 +42,12 @@ from services.runtime.operations._conditions import col_ref
 from services.runtime.operations.aggregate import _AGG_FUNCS  # the executor's own table
 
 from . import metrics as ir_metrics
-from .enums import (
-    KEY_NORMALIZERS,
-    PendingReason,
-    RuleCompileResult,
-    transform_normalizer,
-)
+from .enums import KEY_NORMALIZERS, PendingReason, RuleCompileResult, transform_normalizer
 
 #: Column value types tracked through the rule steps.
-NUMBER, TEXT, BOOL, DATE, DATECAP, UNKNOWN, LIST = (
-    "number", "text", "bool", "date", "date_text", "unknown", "list")
+NUMBER, TEXT, BOOL, DATE, DATECAP, UNKNOWN, LIST, NUMCAP = (
+    "number", "text", "bool", "date", "date_text", "unknown", "list", "number_text")
+_PLAIN_NUMBER = re.compile(r"-?\d+(\.\d+)?\Z")
 
 #: The closed set of TEXT date formats a sample column may be read in (user tokens, the
 #: ``dt_of`` / ``friendly_to_strftime`` vocabulary). Day-first only (the VN convention) — a
@@ -69,7 +65,6 @@ _ROW_KINDS = ("keep_rows", "drop_rows", "select_columns", "rename", "derive", "n
 
 class RuleNotCompilable(Exception):
     """A Rule IR the executor vocabulary cannot run as stated (D-6 reason + detail)."""
-
     def __init__(self, reason: PendingReason, detail: str, *, step_index: int | None = None,
                  node_kind: str | None = None) -> None:
         super().__init__(detail)
@@ -137,6 +132,8 @@ def schema_from_sample(columns: Sequence[str] | None,
         elif all(isinstance(c, str) for c in cells) and _date_format_of(cells):
             schema.types[name] = DATECAP
             schema.formats[name] = _date_format_of(cells)  # type: ignore[assignment]
+        elif all(isinstance(c, str) and _PLAIN_NUMBER.match(c.strip()) for c in cells):
+            schema.types[name] = NUMCAP
         else:
             schema.types[name] = TEXT
     return schema
@@ -160,7 +157,7 @@ class _Lowerer:
 
     def __init__(self, schema: Schema) -> None:
         self.schema = schema
-        self.casts: list[str] = []
+        self.casts: list[tuple[str, str]] = []  # (column, "date" | "number")
 
     def _col_type(self, name: str) -> str:
         cols = self.schema.columns
@@ -202,8 +199,8 @@ class _Lowerer:
 
     def _as_date_col(self, name: str) -> str:
         t = self._col_type(name)
-        if t == DATECAP and name not in self.casts:
-            self.casts.append(name)
+        if t == DATECAP and (name, "date") not in self.casts:
+            self.casts.append((name, "date"))
         elif t not in (DATE, DATECAP):
             raise RuleNotCompilable(
                 PendingReason.RULE_NEEDS_VALUES,
@@ -217,12 +214,14 @@ class _Lowerer:
                                     f"giá trị {value!r} không đọc được là một ngày")
         return f"dt_of({json.dumps(value, ensure_ascii=False)}, {json.dumps(fmt)})"
 
-    def expr(self, e: Mapping[str, Any], *, as_date: bool = False) -> str:
+    def expr(self, e: Mapping[str, Any], *, as_date: bool = False, as_number: bool = False
+             ) -> str:
         if "col" in e:
             name = str(e["col"])
             if as_date:
                 return self._as_date_col(name)
-            self._col_type(name)  # column_missing, named
+            if self._col_type(name) == NUMCAP and as_number and (name, "number") not in self.casts:
+                self.casts.append((name, "number"))  # used as a number: cast right before
             return col_ref(name)
         if "lit" in e:
             if as_date:
@@ -237,7 +236,7 @@ class _Lowerer:
             return self._arith(e)
         if "fn" in e:
             dated = any(_is_date(self.type_of(a)) for a in e["args"])
-            args = ", ".join(self.expr(a, as_date=dated) for a in e["args"])
+            args = ", ".join(self.expr(a, as_date=dated, as_number=not dated) for a in e["args"])
             return f"{e['fn']}({args})"
         if "if" in e:
             dated = _is_date(self.type_of(e))
@@ -250,7 +249,8 @@ class _Lowerer:
         acc_t = self.type_of(args[0])
         dated = any(_is_date(self.type_of(a)) for a in args)
         if not dated:
-            return "(" + f" {_ARITH_PY[e['op']]} ".join(self.expr(a) for a in args) + ")"
+            return "(" + f" {_ARITH_PY[e['op']]} ".join(self.expr(a, as_number=True)
+                                                          for a in args) + ")"
         self.type_of(e)  # refuses a date operation the executor cannot run
         acc = self.expr(args[0], as_date=_is_date(acc_t))
         for a in args[1:]:
@@ -286,8 +286,11 @@ class _Lowerer:
         text_lit = {"left": "lit" in left and lt == TEXT, "right": "lit" in right and rt == TEXT}
         dated = (DATE in (lt, rt) or (lt == DATECAP and rt == DATECAP)
                  or (op in _ORDERED and DATECAP in (lt, rt) and (text_lit["left"] or text_lit["right"])))
-        if not dated:
-            return f"({self.expr(left)} {_CMP_PY[op]} {self.expr(right)})"
+        if not dated:  # a number on either side, or an order of two number texts ⇒ numbers
+            num = NUMBER in (lt, rt) or (op in _ORDERED and NUMCAP in (lt, rt)
+                                         and not (text_lit["left"] or text_lit["right"]))
+            return (f"({self.expr(left, as_number=num)} {_CMP_PY[op]} "
+                    f"{self.expr(right, as_number=num)})")
         a, b = self.expr(left, as_date=True), self.expr(right, as_date=True)
         if op == "eq":
             return f"dt_eq({a}, {b})"
@@ -336,7 +339,7 @@ def _simple_condition(c: Mapping[str, Any], schema: Schema) -> dict[str, Any] | 
         return None
     if isinstance(value, (int, float)):
         return ({"column": column, "op": _CMP_PY[op], "value": repr(value)}
-                if ctype in (NUMBER, UNKNOWN) else None)
+                if ctype in (NUMBER, UNKNOWN, NUMCAP) else None)  # executor compares numbers
     if (not isinstance(value, str) or op in _ORDERED or not value or value != value.strip()
             or value.lower() == "null" or _numeric_text(value) or ctype == NUMBER):
         return None
@@ -362,11 +365,12 @@ def _need(schema: Schema, names: Sequence[str]) -> None:
 
 
 def _cast_rules(low: _Lowerer) -> list[dict[str, Any]]:
-    rules = []
-    for name in low.casts:
-        rules.append({"type": "cast", "field": name, "to_type": "date",
+    rules: list[dict[str, Any]] = []
+    for name, to in low.casts:
+        rules.append({"type": "cast", "field": name, "to_type": "number"} if to == "number" else
+                     {"type": "cast", "field": name, "to_type": "date",
                       "format": friendly_to_strftime(low.schema.formats[name])})
-        low.schema.types[name] = DATE
+        low.schema.types[name] = NUMBER if to == "number" else DATE
         low.schema.formats.pop(name, None)
     return rules
 
@@ -450,8 +454,9 @@ def _lower_step(step: Mapping[str, Any], schema: Schema) -> tuple[str, list[dict
     schema.columns = group_by + [str(m["as"]) for m in measures]
     schema.types = {c: old_types.get(c, UNKNOWN) for c in group_by}
     for m in measures:
+        old = old_types.get(str(m["col"]), UNKNOWN)
         schema.types[str(m["as"])] = (NUMBER if m["fn"] in ("sum", "count", "mean", "nunique")
-                                      else old_types.get(str(m["col"]), UNKNOWN))
+                                      or old == NUMCAP else old)  # the executor coerces
     schema.formats = {c: f for c, f in schema.formats.items() if c in schema.columns}
     return "aggregate", params
 

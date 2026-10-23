@@ -124,6 +124,12 @@ def is_question(text: str) -> bool:
     return "?" in str(text or "") or bool(words) and words[-1] in QUESTION_ENDINGS
 
 
+def is_confirmation(text: str) -> bool:
+    """A bare yes / no (the closed :data:`YES` ∪ :data:`NO` answers): it confirms or declines,
+    it asks for no change — never a correction of the skill it is booked to (k9b K11)."""
+    return tuple(fold(text).split()) in YES | NO
+
+
 def _says_back(text: str) -> bool:
     words = tuple(fold(text).split())
     return any(words[i:i + len(p)] == p for p in BACK_PHRASES for i in range(len(words)))

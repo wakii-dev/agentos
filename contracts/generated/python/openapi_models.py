@@ -6279,6 +6279,33 @@ class KbSetting(BaseModel):
     error: str | None
 
 
+class TeachLessonSettings(BaseModel):
+    """
+    A tenant's lesson budget; each row has the typed-setting shape of `KbSetting`.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: str
+    settings: list[KbSetting]
+
+
+class TeachLessonSettingWrite(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    tenant_id: Annotated[str, Field(min_length=1)]
+    key: str
+    """
+    Registry key, e.g. `teach.lesson.token_budget`.
+    """
+    value: int | None
+    """
+    `null` removes the override.
+    """
+
+
 class KbSettingList(BaseModel):
     settings: list[KbSetting]
 

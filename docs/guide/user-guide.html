@@ -1264,6 +1264,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 <p><b>Nối các bước.</b> Khi mọi bước đã khoá, khung <b>Nối các bước</b> hiện. Gõ thứ tự bằng chữ cái/tên, ví dụ <i>A rồi B; C và D song song; khi có B và D thì E đối soát</i>, bấm <b>Đọc cách nối</b> (hoặc <b>Nhờ Tím đề xuất</b>). Tím đọc lại (<i>Em hiểu: A → B, …</i>), vẽ đồ thị và kiểm từng điều (không có vòng, cột cần có ở bước phía trước, khoá ghép/đối soát có ở cả hai bên, mọi bước tới kết quả). Chỉ xác nhận được khi mọi kiểm đạt; đề xuất do máy đoán luôn chờ bạn xác nhận. Cách nối đổi dữ liệu vào của bước đã khoá thì nút ghi rõ <i>Xác nhận — sẽ mở khoá C</i>.</p>
 <p><b>Bài thi cuối.</b> Tải file kết quả bạn mong muốn (dựng từ chính các file mẫu) và gõ cột xác định một dòng (ví dụ <i>Mã đơn</i>), bấm <b>Chạy bài thi</b>. Đạt = khớp 100 %, không thiếu/thừa dòng. Trượt thì khung nêu dòng thiếu/thừa, ô lệch và bước nghi ngờ với nút <b>Xem lại D · …</b> (chỉ mở thẻ, không tự mở khoá). Sửa bất kỳ bước nào sau bài thi thì phải thi lại trước khi kích hoạt.</p>
 <p><b>Dạy tiếp ở máy khác.</b> Bài dạy không giới hạn số lượt hay thời gian và được lưu trên máy chủ (không lưu trong trình duyệt). Mở lại phiên ở trình duyệt hoặc thiết bị khác (dòng <i>Lưu lúc …</i> cho biết lần lưu cuối) thì thấy đúng bước đang dạy, câu hỏi còn treo và các bước đã khoá. Hai nơi cùng thao tác thì nơi chậm hơn nhận thông báo <i>Bài dạy vừa được cập nhật ở nơi khác — em đã nạp lại</i> và làm lại trên bản mới; không có gì bị ghi đè âm thầm.</p>
+<p><b>Hạn mức token của bài dạy.</b> Bài dạy không bị giới hạn số lượt chat mỗi giờ như hội thoại thường. Thay vào đó mỗi <i>lượt dạy</i> (từ lúc bắt đầu tới khi nghỉ quá thời gian quản trị viên đặt, mặc định 60 phút) có một hạn mức token model (mặc định 3.000.000). Khi hết, câu chat kế tiếp không được gửi và Tím nói rõ: <i>Bài dạy này đã dùng hết hạn mức … token của lượt dạy hiện tại … nghỉ … phút rồi dạy tiếp, hoặc nhờ quản trị viên nâng “Hạn mức token mỗi lượt dạy”</i>. Bài dạy không mất gì; nghỉ đủ lâu thì dạy tiếp với hạn mức mới (xem <a href="#admin-settings-teach-lesson">Ngân sách bài dạy</a>).</p>
 <h3 id="teach-live-sync">Dạy cùng lúc trên Portal và Cowork</h3>
 <p>Một phiên dạy mở được ở cả hai nơi: ở đầu trang <b>Dạy việc</b>, bấm <b>Mở trên Cowork</b> để mở đúng phiên này trong app Cowork (hoặc chọn nó trong <b>Phiên dạy của tôi</b> trên Cowork). Gõ ở Cowork thì lượt chat hiện ở Portal sau vài giây (và ngược lại); bản nháp đổi ở bên kia thì Portal tự nạp lại. Nếu hai nơi cùng sửa một lúc, lần ghi đến sau bị từ chối và Portal nạp lại bản mới nhất để bạn sửa tiếp trên đó — không có thay đổi nào bị ghi đè âm thầm.</p>
 
@@ -2640,6 +2641,17 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Nhập mỗi dòng một miền, bấm <b>Lưu danh sách miền</b>. Để trống rồi lưu để quay về mặc định.</li>
 </ol>
 <div class="callout warn"><b>Lưu ý.</b> Đây là lớp chặn địa chỉ "cài" vào yêu cầu: một địa chỉ ngoài danh sách bị bỏ khỏi bản nháp khi dạy việc (bước gửi tin không được tạo nếu chỉ có địa chỉ đó yêu cầu), bị từ chối khi lưu người nhận (lỗi <i>địa chỉ ngoài các miền email được phép</i>) và không bao giờ được gửi. Mọi lần đổi danh sách đều được ghi kiểm toán.</div>
+<h3 id="admin-settings-teach-lesson">Ngân sách bài dạy</h3>
+<p>Panel <b>Ngân sách bài dạy</b> (cùng trang <code>/admin/settings</code>, quyền <code>admin_flags.manage</code>) đặt, cho từng chuỗi, giới hạn chi phí model của bài dạy việc. Bài dạy không bị giới hạn số lượt chat mỗi giờ; thay vào đó:</p>
+<ul>
+  <li><b>Hạn mức token mỗi lượt dạy</b> (mặc định 3.000.000, từ 10.000): tổng token model một bài dạy được dùng trong một lượt dạy. Hết hạn mức thì câu chat kế tiếp bị từ chối kèm giải thích (mã <code>LESSON_TOKEN_BUDGET_EXCEEDED</code>).</li>
+  <li><b>Thời gian nghỉ kết thúc lượt dạy</b> (mặc định 60 phút, từ 5): không chat trong bài dạy quá số phút này thì lượt dạy kết thúc; lần dạy sau có lại đủ hạn mức.</li>
+</ul>
+<ol>
+  <li>Chọn <b>Chuỗi (tenant)</b>. Cột <b>Nguồn</b> cho biết giá trị đang dùng là <b>Mặc định</b>, <b>Theo môi trường</b> hay <b>Đã lưu trên Portal</b>.</li>
+  <li>Nhập số mới, bấm <b>Lưu</b> trên dòng đó. Số ngoài khoảng cho phép bị chặn ngay dưới ô nhập, chưa lưu gì.</li>
+</ol>
+<div class="callout warn"><b>Lưu ý.</b> Thay đổi có hiệu lực ở câu chat kế tiếp, không cần triển khai lại, và được ghi kiểm toán (<code>admin.teach_lesson_setting.set</code>). Hội thoại thường (không phải bài dạy) vẫn giữ giới hạn số lượt chat mỗi giờ.</div>
 <h3 id="admin-settings-sso">Đăng nhập SSO</h3>
 <p>Panel <b>Đăng nhập SSO</b> nằm dưới phần cờ tính năng trên cùng trang (<code>/admin/settings</code>, quyền <code>admin_flags.manage</code>). Nó quyết định những nút “Đăng nhập …” hiện trên trang đăng nhập.</p>
 <ol class="steps">

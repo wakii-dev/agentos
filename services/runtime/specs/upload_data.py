@@ -84,10 +84,11 @@ def _upload_input_sheets(spec: dict) -> dict[str, tuple[str | None, str | None]]
 
 def _read_local(
     path: str, *, run_id: str = "unscoped", step_id: str = "fetch",
-    sheet: str | None = None, sheet_pattern: str | None = None,
+    sheet: str | None = None, sheet_pattern: str | None = None, dtype: Any = None,
 ):
     """Read a LOCAL upload file (single-process dev/test engine) through the SAME
-    robust readers the rest of the runtime uses — never a bare ``pd.read_*``."""
+    robust readers the rest of the runtime uses — never a bare ``pd.read_*``. ``dtype=str``
+    is the readers' text mode (cells as written, e.g. a leading-zero code)."""
     from services.runtime.csv_io import read_csv_robust, read_excel_robust
     from services.runtime.operations.base import OperationError
 
@@ -103,7 +104,7 @@ def _read_local(
                 run_id=run_id, step_id=step_id,
             )
     if suffix in (".csv", ".tsv", ".txt"):
-        return read_csv_robust(path)
+        return read_csv_robust(path, dtype=dtype)
     if suffix in (".xlsx", ".xls"):
         from services.runtime.excel_sheets import SheetNotFoundError, resolve_workbook_sheet
 
@@ -113,7 +114,7 @@ def _read_local(
             )
         except SheetNotFoundError as exc:
             raise OperationError(f"upload {PurePosixPath(path).name!r}: {exc}", kind="fetch") from exc
-        return read_excel_robust(path, sheet_name=sheet_name)
+        return read_excel_robust(path, sheet_name=sheet_name, dtype=dtype)
     raise OperationError(
         f"unsupported upload type {suffix!r} for {path!r} "
         "(supported: .csv .tsv .txt .xlsx .xls)",
@@ -145,8 +146,9 @@ def _is_safe_local_upload(path: str) -> bool:
 def _read_one_ref(
     ref: Any, *, store, input_name: str, run_id: str = "unscoped", step_id: str = "fetch",
     sheet: str | None = None, sheet_pattern: str | None = None, tenant_id: str | None = None,
+    dtype: Any = None,
 ) -> Any:
-    """Read ONE upload ref into a ``DataFrame``.
+    """Read ONE upload ref into a ``DataFrame`` (``dtype=str``: the readers' text mode).
 
     Precedence: an already-materialized ``DataFrame`` (in-process engine / tests) passes
     through; a LOCAL existing path UNDER ``UPLOAD_DIR`` is read directly (LFI-bounded — see
@@ -179,6 +181,7 @@ def _read_one_ref(
         return _attach_upload_provenance(
             _read_local(
                 ref, run_id=run_id, step_id=step_id, sheet=sheet, sheet_pattern=sheet_pattern,
+                dtype=dtype,
             ),
             ref,
         )
@@ -217,7 +220,7 @@ def _read_one_ref(
         return _attach_upload_provenance(
             load_download_frame(
                 store, minio_key=ref, filename=PurePosixPath(ref).name,
-                sheet=sheet, sheet_pattern=sheet_pattern,
+                sheet=sheet, sheet_pattern=sheet_pattern, dtype=dtype,
             ),
             ref,
         )

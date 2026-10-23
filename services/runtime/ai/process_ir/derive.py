@@ -18,6 +18,13 @@ platform as DATA, never as instruction text:
   words, id ↔ file name overlap by a margin, one left ↔ one left): the upload becomes that
   input's ``upload`` source (its evidence = its readers' located spans); anything else
   stays for the validator's typed reference question.
+* **the stream a consumer reads** (:func:`rewire_streams`, k9b K3) — an output / step
+  consumes the LAST step of its stream: one reading ``X`` while exactly one step downstream
+  of ``X`` (and not downstream of the consumer) is a dead end (nothing reads it) reads that
+  step instead (audit ``input_rewired``); a step only when it leads to an output (two
+  parallel dead ends are never chained). Run on model readings only (propose, a corrected
+  element) — never at compile time, so a wiring the teacher confirmed stands; several dead
+  ends are asked (``validate``: ``unused_step_output``).
 * **the iterate parameter of a map** — ``map_over`` (key + the values the person named) is
   the structural fact; the parameter it iterates is by definition ``mode: iterate``. A
   missing one is added, a mis-moded one re-moded (audit ``adjusted``); an unusable key asks.
@@ -33,12 +40,12 @@ import copy
 import re
 from dataclasses import dataclass
 from pathlib import PurePath
-from typing import Any, Mapping, Sequence
+from typing import Any, Collection, Mapping, Sequence
 
 from .._intake_build_parts import slugify
 from ..sample_source_binding import UploadedSample, bind_upload_inputs
 from .enums import PendingReason
-from .validate import ADJUSTED, IrIssue, question
+from .validate import ADJUSTED, IrIssue, dead_end_steps, downstream, question
 
 #: ``ProcessIrMapSpec.over_param`` / ``RecordingParam.key`` form (contract pattern).
 _PARAM_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
@@ -253,6 +260,38 @@ def _complete_maps(ir: dict[str, Any], issues: list[IrIssue]) -> None:
                                   {"param": key, "was": was}))
 
 
+def rewire_streams(ir: dict[str, Any], only: Collection[str] | None = None) -> list[IrIssue]:
+    """Point each step input / output (of ``only``, else all) at the one dead-end step of the
+    stream it reads (module docstring). Mutates ``ir`` (steps re-ordered when a step moved);
+    returns the audit issues."""
+    from .wiring_checks import order_steps  # lazy: wiring_checks → assemble → derive
+
+    issues: list[IrIssue] = []
+    outs = {str(o.get("id")) for o in ir.get("outputs") or [] if isinstance(o, Mapping)}
+    for section, key in (("steps", "inputs"), ("outputs", "input")):
+        for el in ir.get(section) or []:
+            eid = el.get("id") if isinstance(el, dict) else None
+            if eid is None or (only is not None and eid not in only) or (
+                    section == "steps" and not downstream(ir, eid) & outs):
+                continue
+            mine = {eid, *dead_end_steps(ir, eid)}  # never read what it feeds itself
+            reads = el.get(key) if section == "steps" else [el.get(key)]
+            for i, read in enumerate(list(reads or [])):
+                ends = [e for e in dead_end_steps(ir, read) if e not in mine] \
+                    if isinstance(read, str) else []
+                if len(ends) != 1:
+                    continue
+                if section == "steps":
+                    el[key][i] = ends[0]
+                else:
+                    el[key] = ends[0]
+                issues.append(IrIssue("input_rewired", str(eid), None, ADJUSTED,
+                                      {"from": read, "to": ends[0]}))
+    if any(i.element_id in {str(s.get("id")) for s in ir.get("steps") or []} for i in issues):
+        ir["steps"] = order_steps(ir)["steps"]
+    return issues
+
+
 def derive_ir(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]] = ()) -> Derived:
     """The IR completed from the session's data records (module docstring) + audit /
     question issues. Never mutates ``ir``."""
@@ -268,4 +307,4 @@ def derive_ir(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]] = ()) 
     return Derived(out, issues)
 
 
-__all__ = ["Derived", "bind_samples", "derive_ir", "split_per_input"]
+__all__ = ["Derived", "bind_samples", "derive_ir", "rewire_streams", "split_per_input"]

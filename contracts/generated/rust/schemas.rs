@@ -5815,7 +5815,7 @@ impl<'de> ::serde::Deserialize<'de> for ProcessIrParamId {
             })
     }
 }
-#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it."]
+#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it. `executor_error`: the step failed on the sample for a reason no other value names (not a missing column); the question quotes the executor's message."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -5849,6 +5849,8 @@ pub enum ProcessIrPendingReason {
     SampleUnbound,
     #[serde(rename = "ir_field_ungrounded")]
     IrFieldUngrounded,
+    #[serde(rename = "executor_error")]
+    ExecutorError,
 }
 impl ::std::fmt::Display for ProcessIrPendingReason {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -5863,6 +5865,7 @@ impl ::std::fmt::Display for ProcessIrPendingReason {
             Self::NothingExtracted => f.write_str("nothing_extracted"),
             Self::SampleUnbound => f.write_str("sample_unbound"),
             Self::IrFieldUngrounded => f.write_str("ir_field_ungrounded"),
+            Self::ExecutorError => f.write_str("executor_error"),
         }
     }
 }
@@ -5880,6 +5883,7 @@ impl ::std::str::FromStr for ProcessIrPendingReason {
             "nothing_extracted" => Ok(Self::NothingExtracted),
             "sample_unbound" => Ok(Self::SampleUnbound),
             "ir_field_ungrounded" => Ok(Self::IrFieldUngrounded),
+            "executor_error" => Ok(Self::ExecutorError),
             _ => Err("invalid value".into()),
         }
     }

@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import logging
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Iterator
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +36,37 @@ def _bump_metric(feature: str, model: str, status: str) -> None:
         pass
 
 
+class UsageMeter:
+    """Tokens of the model calls made inside one :func:`usage_scope` (teach-compose-v2
+    OQ-RF1-1: the per-lesson token budget). Filled by :func:`_observe_call` — the one door
+    every successful call passes — so no caller can spend tokens the budget does not see."""
+
+    __slots__ = ("calls", "tokens")
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.tokens = 0
+
+    def add(self, usage: dict) -> None:
+        self.calls += 1
+        self.tokens += int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)
+
+
+_USAGE_SCOPE: ContextVar[UsageMeter | None] = ContextVar("agentos_llm_usage_scope", default=None)
+
+
+@contextmanager
+def usage_scope(meter: UsageMeter) -> Iterator[UsageMeter]:
+    """Charge every model call made in this block (same thread / copied context) to
+    ``meter``. Set and reset in ONE frame: a caller iterating a generator across threads
+    wraps each ``next()`` in its own scope (``_teach_lesson_quota.metered``)."""
+    token = _USAGE_SCOPE.set(meter)
+    try:
+        yield meter
+    finally:
+        _USAGE_SCOPE.reset(token)
+
+
 def _observe_call(feature: str, tenant_id: str, model: str, usage: dict,
                   cost_usd: float, latency_ms: float) -> None:
     """Cost + token + latency metrics and one structured log line per SUCCESSFUL
@@ -40,6 +74,12 @@ def _observe_call(feature: str, tenant_id: str, model: str, usage: dict,
     gateway or specialized, anthropic or openai_compat — is measured. Best-effort:
     never breaks the call."""
     tid = tenant_id or "__default__"
+    meter = _USAGE_SCOPE.get()
+    if meter is not None:
+        try:
+            meter.add(usage)
+        except (TypeError, ValueError):  # a malformed usage dict must not break the call
+            logger.warning("llm.call usage not countable for %s: %r", feature, usage)
     try:
         from .metrics import LLM_COST_USD, LLM_LATENCY, LLM_TOKENS
         LLM_LATENCY.labels(feature=feature, model=model).observe(latency_ms / 1000)
@@ -58,5 +98,5 @@ def _observe_call(feature: str, tenant_id: str, model: str, usage: dict,
 
 __all__ = [
     "_metrics_lock", "_LLM_INVOCATION_COUNT", "get_invocation_stats",
-    "_bump_metric", "_observe_call",
+    "_bump_metric", "_observe_call", "UsageMeter", "usage_scope",
 ]

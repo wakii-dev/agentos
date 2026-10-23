@@ -47,6 +47,7 @@ from ..llm_service import LLMService
 from . import prompts
 from .assemble import assemble_ir, attach_questions, upgrade_ir
 from .business_checks import business_issues
+from .derive import rewire_streams
 from .enums import IrElement, PendingReason
 from .extract import (
     CONSENSUS_ELEMENTS,
@@ -341,6 +342,8 @@ def _patch_items(ir: Mapping[str, Any], out: dict[str, Any], target: Target, got
     issues += gov
     if target.kind_level:
         out[section] = list(gov_ir[section])
+        if section in ("steps", "outputs"):  # a model reading: the end of its stream (K3)
+            issues += rewire_streams(out, only={e.get("id") for e in out[section]})
         return (ops_between(section, None, ir.get(section), out[section]),
                 {e.get("id") for e in out[section]} | {eid})
     mine = next((e for e in gov_ir[section] if e.get("id") == eid), None)
@@ -349,6 +352,8 @@ def _patch_items(ir: Mapping[str, Any], out: dict[str, Any], target: Target, got
         out[section][pos] = mine
     elif pos is not None and section not in _KEEP_ON_DROP:
         out[section].pop(pos)       # governance rejected it (B / C / F)
+    if section in ("steps", "outputs"):
+        issues += rewire_streams(out, only={eid})
     after = next((e for e in out[section] if e.get("id") == eid), None)
     return ops_between(section, idx, ir[section][idx], after), {eid}
 

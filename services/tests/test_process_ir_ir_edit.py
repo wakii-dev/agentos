@@ -216,3 +216,19 @@ def test_ir_edit_imports_no_llm_gateway():
              for a in n.names} | {n.module or "" for n in ast.walk(tree)
                                   if isinstance(n, ast.ImportFrom)}
     assert not {"LLMService", "llm_service", "complete_with_tool", "teams_chat_store"} & names
+
+
+def test_a_dead_end_question_is_closed_once_a_wiring_edit_reads_that_step():
+    """rf2 K3: ``unused_step_output`` sits on a step nothing reads; a confirmed wiring that
+    makes something read it closes the question in the same commit (else the step would stay
+    pending forever — the k9b K1 failure class). Red when ``commit`` keeps it."""
+    ir = _ir()
+    ir["questions"] = [{"id": "q_stp_y_unused_step_output", "element_id": "stp_y",
+                        "reason": "schema_invalid", "text": "?"}]
+    after = copy.deepcopy(ir)
+    after["outputs"][0]["input"] = "stp_y"
+    edit = ir_edit.make(IrEditOp.SET_INPUTS, "out_r", ir, after, seq=1,
+                        source=IrEditSource.WIRING_GRAMMAR, actor="u1", at=AT)
+    state = ir_edit.commit({"ir": ir, "patches": []}, [edit], authorized=True)
+    assert state["ir"]["outputs"][0]["input"] == "stp_y"
+    assert state["ir"]["questions"] == []

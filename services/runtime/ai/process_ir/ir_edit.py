@@ -20,7 +20,8 @@ path: anchored patch, only-target-changed, lock rule, reference check, fail-loud
 * :func:`commit` applies a batch in ``seq`` order to a ``process_ir`` state and keeps the
   lesson bookkeeping in the SAME state (so it lands in the same ``mutate_draft`` save): a
   lock writes ``loop.skills[id].element_digest``; a removal clears every loop reference to
-  the skill; an added skill raises ``letter_high_water`` (a letter is never reused).
+  the skill; an added skill raises ``letter_high_water`` (a letter is never reused); an
+  ``unused_step_output`` question whose step the batch wired into the flow is closed (K3).
 
 Pure: no model, no I/O.
 """
@@ -30,11 +31,11 @@ import copy
 from typing import Any, Iterable, Mapping, Sequence
 
 from . import lesson_state
-from .assemble import letter_index, skill_letter, upgrade_ir
+from .assemble import letter_index, question_id, skill_letter, upgrade_ir
 from .clarify import assert_only_target_changed, ops_between
 from .enums import SKILL_SECTIONS, IrEditOp, IrEditSource, SkillState
 from .exam import ir_digest
-from .validate import QUESTIONS, SECTIONS, reference_issues, schema_issues
+from .validate import QUESTIONS, SECTIONS, dead_end_steps, reference_issues, schema_issues
 from .wiring_checks import order_steps
 
 #: Ops that touch ``review`` only (D-25).
@@ -294,6 +295,11 @@ def commit(state: Mapping[str, Any], edits: Sequence[Mapping[str, Any]], *,
             loop["skills"][eid] = {**entry, "element_digest": lesson_state.element_digest(el)}
     out["ir"] = order_steps(ir) if any(e["op"] == IrEditOp.SET_INPUTS.value
                                        for e in ordered) else ir
+    ends = set(dead_end_steps(out["ir"]))
+    if out["ir"].get(QUESTIONS):
+        out["ir"][QUESTIONS] = [q for q in out["ir"][QUESTIONS] if q.get("element_id") in ends
+                                or q.get("id") != question_id(str(q.get("element_id")),
+                                                              "unused_step_output")]
     out["patches"] = [*(out.get("patches") or []), *map(dict, edits)]
     if loop:
         out[lesson_state.LOOP_KEY] = loop

@@ -6,8 +6,7 @@ the same skill graph the v1 composer produces, through the SAME factories:
 * sources → ``_source_adapter.build_source_skill`` (upload / device download) or, for a
   source repeated per item (``map_over``), ``_device_map.build_map_group`` (device body +
   ``map`` node + ``merge`` concat), with the typed parameter proposals of the device step
-  (a ``merge_concat`` step whose only input is that map source IS the group's concat
-  fan-in — no second merge);
+  (a one-input ``merge_concat`` over that map IS its concat fan-in: ``CompiledDag.folded``);
 * steps → ONE op→skill path, ``_skill_factory.op_to_skill`` (a Rule IR lowered by
   :mod:`.compile_rules`; ``merge`` concat / join; ``reconcile``); several executor ops of
   one step chain inside that skill by ``input_ref`` = previous op id (the interpreter
@@ -41,9 +40,7 @@ from .._source_adapter import build_source_skill, source_descriptor
 from . import metrics as ir_metrics
 from .explain_copy import OUTCOME_WORDS
 from .compile_rules import Schema, schema_from_sample
-from .compile_steps import Pending as _Pending
-from .compile_steps import Stream as _Stream
-from .compile_steps import step_ops
+from .compile_steps import Pending as _Pending, Stream as _Stream, step_ops
 from .enums import PENDING, IrElement, PendingReason
 from .ground_columns import Pairing, plan_step
 
@@ -168,6 +165,8 @@ class CompiledDag:
     card_extra: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Output id → its labels no stream column answers (AD-ORCH-3, :func:`labelled_columns`).
     unmapped_columns: dict[str, list[str]] = field(default_factory=dict)
+    #: Step id → the element whose node IS that step (a map's own concat fan-in, K1).
+    folded: dict[str, str] = field(default_factory=dict)
 
 
 def _label(el: Mapping[str, Any]) -> str:
@@ -340,6 +339,7 @@ class _Compiler:
                 raise _Pending(PendingReason.SCHEMA_INVALID, f"đầu vào chưa có: {missing}")
             if kind == "merge_concat" and len(inputs) == 1 and inputs[0] in self.map_sources:
                 self.streams[sid] = known[0]  # "gộp N file" = the map's own concat fan-in
+                self.out.folded[sid] = inputs[0]
                 return
             plan = self._plan(st)
             ops, schema = step_ops(st, kind, known, plan)

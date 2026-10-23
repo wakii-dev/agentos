@@ -321,3 +321,77 @@ def test_the_one_upload_binds_even_when_the_first_reader_has_no_located_span():
     assert [s["sample_file"] for s in ir["sources"]] == ["tai_san.csv"]
     sid = ir["sources"][0]["id"]
     assert all(st["inputs"] == [sid] for st in ir["steps"])
+
+
+# ── rf2 (k9b K3): an output consumes the last step of its stream ─────────────────────
+
+_K3_TURN = ("Mỗi tháng em tải file doanh_thu.xlsx. Giữ các dòng có Doanh thu nhỏ hơn Chỉ tiêu. "
+            "Xuất file Excel Kết quả.")
+_K3_SAMPLE = [{"file": "doanh_thu.xlsx", "columns": ["Mã", "Doanh thu", "Chỉ tiêu"],
+               "rows": [["N1", "900", "1000"], ["N2", "1500", "1000"]]}]
+
+
+def _k3_parts(*filters: str) -> dict[str, Any]:
+    ev = [{"turn": 0, "quote": "Giữ các dòng có Doanh thu nhỏ hơn Chỉ tiêu"}]
+    rule = {"steps": [{"keep_rows": {"cmp": "lt", "left": {"col": "Doanh thu"},
+                                     "right": {"col": "Chỉ tiêu"}}}]}
+    return {**_EMPTY,
+            "sources": [{"id": "src_dt", "acquire": "upload", "sample_file": "doanh_thu.xlsx",
+                         "evidence": [{"turn": 0, "quote": "tải file doanh_thu.xlsx"}]}],
+            "steps": [{"id": f, "kind": "clean", "inputs": ["src_dt"], "rule": rule,
+                       "evidence": ev} for f in filters],
+            "outputs": [{"id": "out_kq", "name": "Kết quả", "format": "xlsx", "input": "src_dt",
+                         "evidence": [{"turn": 0, "quote": "Xuất file Excel Kết quả"}]}]}
+
+
+def test_an_output_reading_the_source_reads_the_one_dead_end_step_of_its_stream():
+    """k9b K3 (tc09 shape): the model wired the report to the SOURCE while the filter's result
+    went nowhere ⇒ ``rows_extra`` forever. Red when ``prepare_ir`` stops rewiring."""
+    prepared = prepare_ir(_k3_parts("stp_loc"), turns=[_K3_TURN], channels=CHANNEL_PHRASES,
+                          samples=_K3_SAMPLE)
+    assert prepared.ir["outputs"][0]["input"] == "stp_loc"
+    assert ("input_rewired", "out_kq") in {(i.code, i.element_id) for i in prepared.issues}
+    assert prepared.ir["questions"] == []
+
+
+def test_several_dead_ends_are_asked_never_guessed():
+    prepared = prepare_ir(_k3_parts("stp_a", "stp_b"), turns=[_K3_TURN],
+                          channels=CHANNEL_PHRASES, samples=_K3_SAMPLE)
+    assert prepared.ir["outputs"][0]["input"] == "src_dt"
+    asked = {(q["element_id"], q["id"]) for q in prepared.ir["questions"]}
+    assert asked == {("stp_a", "q_stp_a_unused_step_output"),
+                     ("stp_b", "q_stp_b_unused_step_output")}
+
+
+def test_a_reconcile_reading_a_source_reads_its_clean_step_when_that_step_feeds_nothing():
+    """k9b K3 (generic lane): the reconcile read ``src_ton`` while ``stp_clean_ton`` (clean of
+    that source) fed nothing — the cleaning was done and dropped. Red when only outputs are
+    rewired."""
+    turn = ("Em tải file ton.xlsx và file so.xlsx. Bỏ các dòng có Trạng thái là Ngừng. "
+            "Đối soát theo Mã hàng, so sánh Số lượng. Xuất file Excel Kết quả.")
+    samples = [{"file": "ton.xlsx", "columns": ["Mã hàng", "Số lượng", "Trạng thái"],
+                "rows": [["A", "1", "Bán"], ["B", "2", "Ngừng"]]},
+               {"file": "so.xlsx", "columns": ["Mã hàng", "Số lượng"],
+                "rows": [["A", "1"], ["B", "3"]]}]
+    ev = [{"turn": 0, "quote": "Đối soát theo Mã hàng, so sánh Số lượng"}]
+    parts = {**_EMPTY,
+             "sources": [{"id": "src_ton", "acquire": "upload", "sample_file": "ton.xlsx",
+                          "evidence": [{"turn": 0, "quote": "tải file ton.xlsx"}]},
+                         {"id": "src_so", "acquire": "upload", "sample_file": "so.xlsx",
+                          "evidence": [{"turn": 0, "quote": "file so.xlsx"}]}],
+             "steps": [{"id": "stp_clean_ton", "kind": "clean", "inputs": ["src_ton"],
+                        "evidence": [{"turn": 0, "quote": "Bỏ các dòng có Trạng thái là Ngừng"}],
+                        "rule": {"steps": [{"drop_rows": {"cmp": "eq",
+                                                          "left": {"col": "Trạng thái"},
+                                                          "right": {"lit": "Ngừng"}}}]}},
+                       {"id": "stp_rec", "kind": "reconcile", "inputs": ["src_ton", "src_so"],
+                        "evidence": ev, "reconcile": {"keys": ["Mã hàng"],
+                                                      "compare_fields": ["Số lượng"],
+                                                      "tolerance": 0}}],
+             "outputs": [{"id": "out_kq", "name": "Kết quả", "format": "xlsx", "input": "stp_rec",
+                          "evidence": [{"turn": 0, "quote": "Xuất file Excel Kết quả"}]}]}
+    ir = prepare_ir(parts, turns=[turn], channels=CHANNEL_PHRASES, samples=samples).ir
+    rec = next(s for s in ir["steps"] if s["id"] == "stp_rec")
+    assert rec["inputs"] == ["stp_clean_ton", "src_so"]
+    assert [s["id"] for s in ir["steps"]] == ["stp_clean_ton", "stp_rec"]
+    assert not [q for q in ir["questions"] if q["id"].endswith("unused_step_output")]

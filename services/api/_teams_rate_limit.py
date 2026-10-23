@@ -60,10 +60,63 @@ def check_tenant_limit(tenant_id: str, key: str, limit: int, window_seconds: int
         return True
 
 
+# ── idle-windowed usage totals (teach-compose-v2 OQ-RF1-1: the lesson token budget) ──
+# A running total per (tenant, key) that EXPIRES after ``idle_seconds`` without activity:
+# every ``add_tenant_usage`` (even of 0) refreshes the window. Redis when available (one
+# total across replicas); in-memory per-process fallback otherwise, like the limiter above.
+_usage_totals: dict[str, tuple[int, float]] = {}  # bucket → (total, last activity epoch)
+
+
+def _now() -> float:
+    """Clock of the usage windows (one seam, so a test can move time without touching JWTs)."""
+    return time.time()
+
+
+def _usage_alive(bucket_key: str, idle_seconds: int, now: float) -> int:
+    total, last = _usage_totals.get(bucket_key, (0, 0.0))
+    if now - last >= idle_seconds:
+        _usage_totals.pop(bucket_key, None)
+        return 0
+    return total
+
+
+def peek_tenant_usage(tenant_id: str, key: str, idle_seconds: int) -> int:
+    """The running total of ``key`` (0 once idle for ``idle_seconds``). Never writes."""
+    r = _get_rl_redis()
+    if r:
+        try:
+            return int(r.get(f"usage:{tenant_id}:{key}") or 0)
+        except Exception as exc:  # noqa: BLE001 - degrade to in-memory, observable
+            logger.warning("usage Redis get failed, falling back to in-memory: %s", exc)
+    with _tenant_counters_lock:
+        return _usage_alive(f"{tenant_id}:{key}", idle_seconds, _now())
+
+
+def add_tenant_usage(tenant_id: str, key: str, amount: int, idle_seconds: int) -> int:
+    """Add ``amount`` (>= 0) to the running total, restart its idle window; the new total."""
+    amount = max(0, int(amount))
+    r = _get_rl_redis()
+    if r:
+        try:
+            rkey = f"usage:{tenant_id}:{key}"
+            total = int(r.incrby(rkey, amount))
+            r.expire(rkey, max(1, int(idle_seconds)))
+            return total
+        except Exception as exc:  # noqa: BLE001 - degrade to in-memory, observable
+            logger.warning("usage Redis incr failed, falling back to in-memory: %s", exc)
+    bucket_key = f"{tenant_id}:{key}"
+    now = _now()
+    with _tenant_counters_lock:
+        total = _usage_alive(bucket_key, idle_seconds, now) + amount
+        _usage_totals[bucket_key] = (total, now)
+        return total
+
+
 def _reset_rate_limits() -> None:
-    """Test helper — reset in-memory counters (and the TD-0077 probe-bypass grants)."""
+    """Test helper — reset in-memory counters + usage totals (and the TD-0077 probe-bypass grants)."""
     with _tenant_counters_lock:
         _tenant_counters.clear()
+        _usage_totals.clear()
     with _probe_bypass_lock:
         _probe_bypass.clear()
 

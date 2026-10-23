@@ -5,7 +5,9 @@ Harness mapping (rules §0): **Context** (the teacher's turn is stored redacted 
 its skill BEFORE any model call; the model sees only ``context.assemble``'s bounded context —
 never the chat transcript, never another skill's turns, a locked skill only as a read-only
 summary) · **Validation** (the answer goes through the T-5 pipeline on the target
-(``clarify.apply_patch``) and the per-field evidence gate (``field_grounding.ground_edit``))
+(``clarify.apply_patch``) and the per-field evidence gate (``field_grounding.ground_edit``);
+a CHANGE the model cannot cite in the correcting turn is not stored — that turn asked for no
+change and a re-extraction is not idempotent (k9b K11: chatter flipped a rule))
 · **Governance** (a locked skill is never re-extracted: the turn waits for the teacher's
 unlock; one typed edit, lock rule enforced by :mod:`.ir_edit`).
 
@@ -47,6 +49,40 @@ def _files(samples: list[dict[str, Any]]) -> list[SampleFile]:
             for s in samples]
 
 
+_NOT_CONTENT = frozenset({"evidence", "review", "letter"})
+
+
+def _atoms(x: Any) -> list[Any]:
+    if isinstance(x, Mapping):
+        return [a for v in x.values() for a in _atoms(v)]
+    if isinstance(x, list):
+        return [a for v in x for a in _atoms(v)]
+    return [x] if isinstance(x, (str, int, float)) and not isinstance(x, bool) else []
+
+
+def _changed(a: Any, b: Any) -> list[Any]:
+    """The scalars of every smallest subtree that differs between ``a`` and ``b`` (both
+    sides: what the change writes AND what it removes)."""
+    if isinstance(a, Mapping) and isinstance(b, Mapping) and a.keys() == b.keys():
+        return [x for k in a for x in _changed(a[k], b[k])]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [x for p, q in zip(a, b) for x in _changed(p, q)]
+    return [] if a == b else [*_atoms(a), *_atoms(b)]
+
+
+def _turn_grounds(old: Mapping[str, Any], new: Mapping[str, Any] | None,
+                  grounding: list[dict[str, Any]], stored: list[str], turn: int) -> bool:
+    """K11: turn ``turn`` grounds the change ``old`` → ``new`` — the element cites it, a
+    value the edit wrote is grounded in it, or a value / name the change writes or removes
+    is said in it (``field_grounding.value_evidence``, the one locator)."""
+    if any(e.get("turn") == turn for e in (new or {}).get("evidence") or []) or any(
+            g.get("by") == "turn" and g.get("turn") == turn for g in grounding):
+        return True
+    a, b = ({k: v for k, v in (el or {}).items() if k not in _NOT_CONTENT} for el in (old, new))
+    return any(fg.value_evidence("value", v, [turn], turns=stored, samples=())
+               for v in _changed(a, b) if str(v).strip())
+
+
 def _correct(session: Mapping[str, Any], state: dict[str, Any], eid: str, turn: int, *,
              tenant_id: str, llm: Any, actor: str) -> dict[str, Any]:
     """Re-extract ONLY ``eid`` from its bounded context with stored turn ``turn`` as the
@@ -82,6 +118,9 @@ def _correct(session: Mapping[str, Any], state: dict[str, Any], eid: str, turn: 
                               samples=samples, target=eid)
     after = _with_questions(grounded.ir, grounded.questions)
     now = ir_edit.element(after, eid)
+    if (now is None or lesson_state.element_digest(now) != lesson_state.element_digest(el)) \
+            and not _turn_grounds(el, now, grounded.grounding, stored, turn):
+        return state  # nothing in this turn grounds a change: the element stays (K11)
     edit = ir_edit.make(IrEditOp.REPLACE_ELEMENT if now else IrEditOp.REMOVE_ELEMENT, eid, ir,
                         after, seq=ir_edit.next_seq(state.get("patches")),
                         source=IrEditSource.TEACHER_TURN, actor=actor, turn=turn,

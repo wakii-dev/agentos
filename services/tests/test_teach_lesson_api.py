@@ -144,8 +144,8 @@ def llm(monkeypatch) -> _Double:
     for name in ("_check_breaker", "_record_success", "_record_failure"):
         monkeypatch.setattr(gateway, name, lambda *_: None)
     monkeypatch.setattr(gateway, "llm_slot", lambda *_: nullcontext())
-    from services.api import routes_teams_chat
-    monkeypatch.setattr(routes_teams_chat, "check_tenant_limit", lambda *a, **k: True)
+    # No chat-quota bypass: a v3 lesson is not under the 30-turns/hour chat quota
+    # (OQ-RF1-1) — the 150-turn test below goes red if it ever is again.
     double = _Double()
     monkeypatch.setattr(llm_openai_compat, "invoke_openai_compat", double)
     return double
@@ -600,14 +600,14 @@ LONG_ROWS = [*SALES_ROWS, ["D5", "Hoàn tất", 400], ["D6", "Hoàn tất", 500]
              ["D7", "Đã hủy", 600]]
 
 
-def _seed_uploaded_sales(client, h) -> str:
+def _seed_uploaded_sales(client, h, rows: list[list] = LONG_ROWS) -> str:
     """The Portal's two calls: the 5-row picker preview in ``sample_columns`` and the real
     7-row file bound to the session through ``POST /uploads`` (session_id + slot)."""
     sid = _seed(stock=False)
     preview = {"intake:ban_hang": {**SAMPLE_COLUMNS["intake:ban_hang"],
-                                   "row_sample": [dict(zip(SALES, r)) for r in LONG_ROWS[:5]]}}
+                                   "row_sample": [dict(zip(SALES, r)) for r in rows[:5]]}}
     _store().update(sid, sample_columns=preview)
-    body = "\n".join([",".join(SALES)] + [",".join(map(str, r)) for r in LONG_ROWS]) + "\n"
+    body = "\n".join([",".join(SALES)] + [",".join(map(str, r)) for r in rows]) + "\n"
     resp = client.post("/uploads", headers=h, data={
         "session_id": sid, "input_name": "intake:ban_hang", "content_kind": "table"},
         files={"file": ("ban_hang.csv", body.encode("utf-8"), "text/csv")})
@@ -659,3 +659,50 @@ def test_the_preview_cap_mirrors_the_upload_sampler():
     from services.runtime.ai.process_ir.sample_rows import PREVIEW_ROW_LIMIT
 
     assert PREVIEW_ROW_LIMIT == SAMPLE_ROW_LIMIT
+
+
+def test_the_lesson_reads_the_file_as_text_and_casts_only_where_a_rule_needs_a_number(
+        client, auth_headers, llm):
+    """k9b K2 (AD-ORCH-5): the run reader's native inference turned ``"0007"`` into ``7`` and
+    ``"200.50"`` into ``200.5`` — a value the teacher never wrote. The lesson reads TEXT;
+    ``Thành tiền > 100`` still compares numbers (the rule casts that column). Red when the
+    sample read loses the text mode."""
+    from services.runtime.ai.process_ir import sample_rows
+
+    sample_rows._read.cache_clear()
+    rows = [["0007", "Hoàn tất", "200.50"], *LONG_ROWS[1:]]
+    h = auth_headers
+    sid = _seed_uploaded_sales(client, h, rows)
+    _start(client, h, sid)
+    test = _card(_ok(_post(client, h, sid, "skills/src_sales/test")), "src_sales")["test"]
+    assert "0007" in str(test["table"]["rows"][0]) and "200.50" in str(test["table"]["rows"][0])
+    big = _card(_ok(_post(client, h, sid, "skills/stp_big/test")), "stp_big")["test"]
+    assert big["result"] == "pass" and big["rows_after"] == 5  # 0007, D2, D4, D5, D6
+    sample_rows._read.cache_clear()
+
+
+# ── rf2 (k9b K11): a turn that asks for no change never changes the IR ───────────────
+
+def test_chatter_or_a_bare_yes_never_rewrites_the_cursor_skill(client, auth_headers, llm):
+    """k9b K11 (hv3-22): chatter routed to the cursor re-extracted the rule and the model
+    inverted it. A bare yes never reaches the model; any other turn whose words ground no
+    part of the change keeps the element. Red when either gate is removed."""
+    h, sid = auth_headers, _seed()
+    _start(client, h, sid)
+    for eid in ("src_sales", "src_stock"):
+        _lock(client, h, sid, eid)
+    before = ir_edit_element(sid, "stp_clean")
+    llm.rules["stp_clean"] = {"steps": [{"keep_rows": _cmp("eq", "Trạng thái", "Đã hủy")}]}
+    out = _chat(client, h, sid, "Đúng rồi!")
+    assert llm.calls == [] and ir_edit_element(sid, "stp_clean") == before
+    out = _chat(client, h, sid, "Cảm ơn Tím nhé, em đang xem bảng.")
+    assert [c["tool"] for c in llm.calls] == ["submit_rule"]  # routed, re-extracted …
+    assert ir_edit_element(sid, "stp_clean") == before  # … and nothing stored
+    assert "giữ nguyên" in out["done"]["reply"]
+    assert _card(_get(client, h, sid), "stp_clean")["corrections"] == 0
+
+
+def ir_edit_element(sid: str, eid: str) -> dict[str, Any]:
+    from services.runtime.ai.process_ir import ir_edit
+
+    return ir_edit.element(_store().get(sid)["process_ir"]["ir"], eid)

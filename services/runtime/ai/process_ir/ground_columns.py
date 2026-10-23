@@ -344,6 +344,10 @@ def plan_reconcile(step: Mapping[str, Any], left: Side | None, right: Side | Non
         elif rgt and not lft and keyed:
             lft, cands = compare_counterpart(rgt, right, rkeys, left, lkeys, stage, tolerance,
                                              used[0] | set(right.columns))
+        if lft and rgt and (lft in lkeys or rgt in rkeys):  # the key itself: nothing to compare
+            plan.issues.append(question("reconcile_compare_is_key", sid,
+                                        PendingReason.BUSINESS_CHECK_FAILED, columns=[str(name)]))
+            continue
         if not (lft and rgt) or lft in used[0] or rgt in used[1]:
             plan.issues.append(question(
                 "column_missing", sid, PendingReason.COLUMN_MISSING, columns=[str(name)],

@@ -72,8 +72,10 @@ _DRYRUN_QUESTION: dict[PendingReason, str] = {
                                   "nào. Anh/chị kiểm tra giúp em cột và giá trị của quy tắc này?",
     PendingReason.RULE_NEEDS_VALUES: "Bước “{name}” chạy trên file mẫu thì không còn dòng nào. "
                                      "Anh/chị cho em biết giá trị cần giữ hoặc bỏ?",
-    PendingReason.COLUMN_MISSING: "Bước “{name}” đọc một cột không có trong dữ liệu mẫu. "
+    PendingReason.COLUMN_MISSING: "Bước “{name}” đọc một cột không có ở bước này ({detail}). "
                                   "Anh/chị cho em biết cột đúng là cột nào?",
+    PendingReason.EXECUTOR_ERROR: "Bước “{name}” chạy trên file mẫu báo lỗi: {detail}. "
+                                  "Anh/chị mô tả lại bước này giúp em?",
 }
 _DRYRUN_FALLBACK = "Bước “{name}” chạy trên file mẫu chưa ra kết quả. Anh/chị mô tả lại giúp em?"
 #: The data-bearing IR sections: with all three empty the draft would be an empty graph.
@@ -175,7 +177,8 @@ def _dryrun_questions(ir: Mapping[str, Any], run: DryRun, asked: set[str],
         if eid in asked or check.reason is None:
             continue
         asked.add(eid)
-        text = _DRYRUN_QUESTION.get(check.reason, _DRYRUN_FALLBACK).format(name=_name(ir, eid))
+        text = _DRYRUN_QUESTION.get(check.reason, _DRYRUN_FALLBACK).format(
+            name=_name(ir, eid), detail=check.detail)[:300]
         out.append({"id": f"q_{eid}_dryrun", "element_id": eid, "reason": check.reason.value,
                     "text": text})
     return out

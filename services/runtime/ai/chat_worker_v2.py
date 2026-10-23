@@ -149,6 +149,8 @@ ADDED_VI = "Em đã thêm bước {label} — anh/chị xem lời giải thích 
 EXPLAIN_VI = "Bước {label}: {rule}"
 KEEP_LOCKED_VI = "Dạ, em giữ nguyên bước {label} (vẫn khoá)."
 NOTED_VI = "Dạ, em ghi nhận."
+UNCHANGED_VI = ("Dạ, em ghi nhận — câu này em chưa thấy yêu cầu sửa gì ở bước {label}, nên bước "
+                "giữ nguyên. Muốn sửa, anh/chị nói rõ điều cần đổi giúp em.")
 #: Whole-turn answers that confirm Tím's unlock question ("…có muốn mở khoá … không ạ?"): the
 #: router's yes-words + "có" / "mở khoá". Anything else never unlocks (D-35).
 UNLOCK_YES = topic_router.YES | {("co",), ("co", "a"), ("mo", "khoa"), ("co", "mo", "khoa"),
@@ -299,7 +301,7 @@ def _routed(sess: Mapping[str, Any], text: str, *, tenant_id: str, actor: str,
                                  tenant_id=tenant_id, actor=actor, llm=llm), []
     correction = (decision.route in (RouteKind.CURSOR, RouteKind.EXPLICIT) and target
                   and not ask and not topic_router.is_question(text)
-                  and not _navigation_only(text, ir))
+                  and not topic_router.is_confirmation(text) and not _navigation_only(text, ir))
     if correction:
         return _correct_into(sess, before, state, target, turn, tenant_id=tenant_id,
                              actor=actor, llm=llm), []
@@ -316,13 +318,18 @@ def _correct_into(sess: Mapping[str, Any], before: Mapping[str, Any], state: dic
                   eid: str, turn: int, *, tenant_id: str, actor: str, llm: Any) -> str:
     """The stored, booked turn ``turn`` corrects ``eid`` (one save). Over budget ⇒ the turn
     stays booked, nothing is extracted, Tím asks to split (D-33, degrade-to-resolvable)."""
+    edits = len(state.get("patches") or [])
     try:
         state = skill_correct._correct(sess, state, eid, turn, tenant_id=tenant_id, llm=llm,
                                        actor=actor)
     except ContextBudgetExceeded as exc:
         _commit(sess, before, state, tenant_id=tenant_id, actor=actor)
         return str(exc.question.get("text") or NOTED_VI)
-    return _after_correction(_commit(sess, before, state, tenant_id=tenant_id, actor=actor), eid)
+    view = _commit(sess, before, state, tenant_id=tenant_id, actor=actor)
+    card = _card(view, eid)
+    if len(state.get("patches") or []) == edits and card is not None:  # no change asked (K11)
+        return UNCHANGED_VI.format(label=_label(card))
+    return _after_correction(view, eid)
 
 
 def _apply_turn(sess: Mapping[str, Any], text: str, *, tenant_id: str, actor: str,

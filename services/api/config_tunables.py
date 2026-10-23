@@ -436,3 +436,25 @@ def get_kb_check_password() -> str:
     """The KB eval login password (``AGENTOS_KB_CHECK_PASSWORD``); ``''`` = unset.
     A non-local host with no password must then fail loud in the eval auth rule."""
     return (os.environ.get(KB_CHECK_PASSWORD_ENV) or "").strip()
+
+
+# ── Teach lesson budget seeds (spec teach-compose-v2 OQ-RF1-1, B 2026-10-23) ─
+# A v3 lesson is NOT under the chat quota (R-28: no turn ceiling). Its abuse/cost guard
+# is a token budget per SITTING; a sitting ends after ``idle timeout`` minutes without a
+# lesson turn (then the budget starts again — pause and resume stays possible). Both are
+# per-tenant admin DATA (``runtime.teach_lesson_settings``, ``/admin/settings``); these
+# env vars only SEED them. Sized for a 150-turn lesson (~2 bounded calls of a few
+# thousand tokens per turn, D-33) with headroom.
+TEACH_LESSON_TOKEN_BUDGET_DEFAULT = 3_000_000
+TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT = 60
+
+
+def get_teach_lesson_token_budget() -> int:
+    """Seed of the lesson token budget per sitting (``AGENTOS_TEACH_LESSON_TOKEN_BUDGET``)."""
+    return _at_least_one("AGENTOS_TEACH_LESSON_TOKEN_BUDGET", TEACH_LESSON_TOKEN_BUDGET_DEFAULT)
+
+
+def get_teach_lesson_idle_timeout_min() -> int:
+    """Seed of the lesson idle timeout in minutes (``AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN``)."""
+    return _at_least_one("AGENTOS_TEACH_LESSON_IDLE_TIMEOUT_MIN",
+                         TEACH_LESSON_IDLE_TIMEOUT_MIN_DEFAULT)

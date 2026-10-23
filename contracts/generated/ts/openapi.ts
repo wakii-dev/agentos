@@ -276,6 +276,41 @@ export interface paths {
         patch: operations["update_sso_provider"];
         trace?: never;
     };
+    "/admin/teach-lesson-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tenant's lesson budget settings with effective values and sources.
+         * @description Requires `admin_flags.manage` (platform admin, cross-tenant: `tenant_id`
+         *     names the TARGET tenant). Rows of the typed registry
+         *     `runtime.teach_lesson_settings.LESSON_SETTINGS`: `teach.lesson.token_budget`
+         *     (model tokens one lesson may spend per sitting) and
+         *     `teach.lesson.idle_timeout_min` (a sitting ends this many minutes after its
+         *     last turn). A v3 lesson is not under the chat turn quota (spec
+         *     teach-compose-v2 OQ-RF1-1); a spent budget refuses the next chat turn with
+         *     `429 LESSON_TOKEN_BUDGET_EXCEEDED`.
+         */
+        get: operations["list_teach_lesson_settings"];
+        /**
+         * Set (or remove) one lesson budget override of a tenant.
+         * @description Requires `admin_flags.manage`. `value` is a strict integer within the
+         *     setting's bounds; `null` removes the override (the env seed / code default
+         *     applies again). `400 UNKNOWN_FLAG` for a key not in the registry; `422
+         *     VALIDATION_ERROR` for a wrong type or an out-of-range value — nothing is
+         *     saved. Audited as `admin.teach_lesson_setting.set` with before/after.
+         */
+        put: operations["set_teach_lesson_setting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -7844,6 +7879,18 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @description A tenant's lesson budget; each row has the typed-setting shape of `KbSetting`. */
+        TeachLessonSettings: {
+            settings: components["schemas"]["KbSetting"][];
+            tenant_id: string;
+        };
+        TeachLessonSettingWrite: {
+            /** @description Registry key, e.g. `teach.lesson.token_budget`. */
+            key: string;
+            tenant_id: string;
+            /** @description `null` removes the override. */
+            value: number | null;
+        };
         TeachLessonVersionBody: {
             /** @description The LoopView's `draft_version`; another write first ⇒ `409 DRAFT_VERSION_STALE`. */
             expect_version: number;
@@ -8911,6 +8958,8 @@ export type SchemaTeachLessonEnvelope = components['schemas']['TeachLessonEnvelo
 export type SchemaTeachLessonError = components['schemas']['TeachLessonError'];
 export type SchemaTeachLessonExamBody = components['schemas']['TeachLessonExamBody'];
 export type SchemaTeachLessonLockBody = components['schemas']['TeachLessonLockBody'];
+export type SchemaTeachLessonSettings = components['schemas']['TeachLessonSettings'];
+export type SchemaTeachLessonSettingWrite = components['schemas']['TeachLessonSettingWrite'];
 export type SchemaTeachLessonVersionBody = components['schemas']['TeachLessonVersionBody'];
 export type SchemaTeachLessonWiringBody = components['schemas']['TeachLessonWiringBody'];
 export type SchemaTeachLessonWiringConfirmBody = components['schemas']['TeachLessonWiringConfirmBody'];
@@ -9366,6 +9415,59 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["UnprocessableEntity"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    list_teach_lesson_settings: {
+        parameters: {
+            query: {
+                tenant_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    set_teach_lesson_setting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachLessonSettingWrite"];
+            };
+        };
+        responses: {
+            /** @description The tenant's settings after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     get_auth_me: {

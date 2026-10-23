@@ -19,6 +19,12 @@ file cannot be read (no binding, unreadable, other header) the preview is used a
 truncated whenever it is as long as the preview cap (the file may hold more rows; the total
 is unknown) — degrade-to-resolvable, logged, never silently "whole".
 
+Values are TEXT, as written (AD-ORCH-5, k9b K2): the file is read in the readers' text mode
+(``dtype=str``) and a preview fallback's cells are written back as text, so a leading-zero
+code (``"0000123"``) or a trailing zero (``"8471.30"``) is never re-typed on the way in. A
+value becomes a number / date only where a rule uses it as one (``compile_rules`` casts that
+column right before the rule) — never by silent inference.
+
 No model. I/O only through the canonical reader, memoised per (tenant, refs): an uploaded
 object is immutable under its key, so a lesson's many doors read it once.
 """
@@ -50,10 +56,21 @@ class SlotRows:
     full: bool  # read from the uploaded file (else the preview)
 
 
+def as_text(value: Any) -> Any:
+    """One cell as the lesson reads it: text as written; a gap stays ``None``. A typed
+    preview cell is written back as text (``100`` → ``"100"``, ``100.0`` → ``"100"``)."""
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
 def preview_rows(rows: Sequence[Sequence[Any]]) -> SlotRows:
     """The preview as the lesson's rows: whole only when shorter than the preview cap."""
     cut = len(rows) >= PREVIEW_ROW_LIMIT
-    return SlotRows(tuple(tuple(r) for r in rows), None if cut else len(rows), cut, False)
+    return SlotRows(tuple(tuple(as_text(c) for c in r) for r in rows),
+                    None if cut else len(rows), cut, False)
 
 
 def _refs(session: Mapping[str, Any], slot_id: str) -> tuple[str, ...]:
@@ -70,7 +87,7 @@ def _read(tenant_id: str, slot_id: str, refs: tuple[str, ...], columns: tuple[st
     from services.api._intake_sampling import _clean_row  # the preview's own cell cleaning
     from services.runtime.specs.upload_data import _read_one_ref
 
-    frames = [_read_one_ref(ref, store=None, input_name=slot_id, tenant_id=tenant_id)
+    frames = [_read_one_ref(ref, store=None, input_name=slot_id, tenant_id=tenant_id, dtype=str)
               for ref in refs]
     if not frames or not all(isinstance(f, pd.DataFrame) for f in frames):
         return None
@@ -80,7 +97,7 @@ def _read(tenant_id: str, slot_id: str, refs: tuple[str, ...], columns: tuple[st
         return None
     frame.columns = [str(c) for c in frame.columns]
     head = frame[list(columns)].head(SAMPLE_MAX_ROWS)
-    rows = tuple(tuple(_clean_row(rec).get(c) for c in columns)
+    rows = tuple(tuple(as_text(_clean_row(rec).get(c)) for c in columns)
                  for rec in head.to_dict(orient="records"))
     return SlotRows(rows, len(frame), len(frame) > SAMPLE_MAX_ROWS, True)
 
@@ -99,4 +116,5 @@ def slot_rows(session: Mapping[str, Any], slot_id: str, columns: Sequence[str],
     return got if got is not None else preview_rows(preview)
 
 
-__all__ = ["PREVIEW_ROW_LIMIT", "SAMPLE_MAX_ROWS", "SlotRows", "preview_rows", "slot_rows"]
+__all__ = ["PREVIEW_ROW_LIMIT", "SAMPLE_MAX_ROWS", "SlotRows", "as_text", "preview_rows",
+           "slot_rows"]

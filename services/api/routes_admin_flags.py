@@ -45,6 +45,11 @@ from .routes_admin_kb_settings import router as _kb_settings_router  # noqa: E40
 
 router.include_router(_kb_settings_router)
 
+# Per-tenant lesson budget (teach-compose-v2 OQ-RF1-1) — same family + permission.
+from .routes_admin_teach_lesson_settings import router as _teach_lesson_router  # noqa: E402
+
+router.include_router(_teach_lesson_router)
+
 # config-sot P4 (§3D): the admin gate moved into the DB-overridable RBAC matrix as
 # the admin-class permission ``admin_flags.manage`` (default = platform.admin, with
 # platform.admin as an un-removable floor — an admin can never orphan admin access).

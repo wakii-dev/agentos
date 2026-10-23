@@ -461,7 +461,7 @@ export type RecordingParamType = "text" | "number" | "integer" | "date" | "datet
  */
 export type RecordingParamMode = "fixed" | "runtime" | "relative" | "iterate";
 /**
- * Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it.
+ * Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it. `executor_error`: the step failed on the sample for a reason no other value names (not a missing column); the question quotes the executor's message.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "ProcessIrPendingReason".
@@ -476,7 +476,8 @@ export type ProcessIrPendingReason =
   | "business_check_failed"
   | "nothing_extracted"
   | "sample_unbound"
-  | "ir_field_ungrounded";
+  | "ir_field_ungrounded"
+  | "executor_error";
 /**
  * Where the value comes from. `skill` means another skill's output in the same workflow — this replaces the v2 value `agent`, since a node is a skill now.
  *

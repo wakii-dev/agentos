@@ -29,6 +29,7 @@ export const PENDING_REASON_COPY: Record<string, string> = {
   nothing_extracted: "Chưa nhận ra bước xử lý nào trong mô tả — hãy kể lần lượt từng bước để dựng quy trình.",
   sample_unbound: "Chưa rõ nguồn này dùng file mẫu nào trong các file bạn đã tải lên.",
   ir_field_ungrounded: "Có một giá trị trong bước này chưa thấy bạn nói hay có trong file mẫu — cần bạn xác nhận.",
+  executor_error: "Chạy thử trên file mẫu, bước này báo lỗi — xem câu hỏi để biết lỗi gì.",
 };
 
 /** Lý do lạ (server mới hơn Portal) ⇒ vẫn nói bước đang chờ, không giấu, không hiện chuỗi máy. */

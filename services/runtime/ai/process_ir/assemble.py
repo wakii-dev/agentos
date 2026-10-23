@@ -31,7 +31,7 @@ from typing import Any, Mapping, Sequence
 
 from ...notify_recipient_policy import RecipientPolicy
 from .business_checks import business_issues
-from .derive import derive_ir
+from .derive import derive_ir, rewire_streams
 from .enums import (
     IR_VERSION,
     KEPT_APPROVAL_INTENTS,
@@ -80,6 +80,8 @@ _QUESTION_TEXT: dict[str, str] = {
                                 "lên{files} hay bước nào trước nó)?",
     "dangling_reference.input": "Kết quả «{name}» xuất từ «{target}» nhưng em không thấy phần "
                                 "đó — anh/chị muốn xuất kết quả của bước nào?",
+    "unused_step_output": "Kết quả của bước «{name}» chưa được bước hay báo cáo nào dùng — "
+                          "bước nào (hoặc kết quả nào) cần đọc kết quả này?",
     "dangling_reference.after": "Thông báo «{name}» gửi sau «{target}» nhưng em không thấy "
                                 "phần đó — thông báo này gửi sau bước nào?",
     "dangling_reference.before_step": "Bước duyệt «{name}» đứng trước «{target}» nhưng em "
@@ -99,6 +101,8 @@ _QUESTION_TEXT: dict[str, str] = {
     "sample_unbound": "Nguồn «{name}» dùng file mẫu nào trong các file đã tải lên{files}?",
     "column_missing": "Ở «{name}», em không thấy cột {columns} trong dữ liệu — anh/chị kiểm tra "
                       "lại tên cột?",
+    "reconcile_compare_is_key": "Ở bước «{name}», cột {columns} là khoá đối soát nên không có gì "
+                                "để so — anh/chị muốn so sánh cột nào giữa hai bên?",
     "reconcile_key_missing": "Ở bước «{name}», cột khoá {columns} không có ở một bên đối chiếu "
                              "— anh/chị chọn cột khoá tương ứng?",
     "reconcile_key_not_covered": "Ở bước «{name}», anh/chị nói khớp theo {said}, nhưng khoá "
@@ -292,6 +296,11 @@ def question_text(issue: IrIssue, name: str = "") -> str:
         return _REASON_TEXT.format(name=detail["name"])
 
 
+def question_id(element_id: str, code: str) -> str:
+    """The deterministic id of the question an issue ``code`` puts on ``element_id``."""
+    return "q_" + _ID_TAIL_RE.sub("_", f"{element_id}_{code}".lower())
+
+
 def attach_questions(ir: Mapping[str, Any], issues: Sequence[IrIssue]) -> dict[str, Any]:
     """One ``Question`` per open issue whose element is in ``ir`` (dropped / adjusted
     issues are audit only). Existing questions are kept; ids are deterministic.
@@ -310,7 +319,7 @@ def attach_questions(ir: Mapping[str, Any], issues: Sequence[IrIssue]) -> dict[s
     for issue in issues:
         if issue.action != QUESTION or issue.element_id not in present or not issue.reason:
             continue
-        qid = "q_" + _ID_TAIL_RE.sub("_", f"{issue.element_id}_{issue.code}".lower())
+        qid = question_id(issue.element_id, issue.code)
         if qid in seen:
             continue
         seen.add(qid)
@@ -339,7 +348,7 @@ def prepare_ir(parts: Mapping[str, Sequence[Any]], *, turns: Sequence[str],
                                recipient_policy=recipient_policy)
     derived = derive_ir(ir, samples)
     ir = derived.ir
-    issues = assembled.issues + gov + derived.issues \
+    issues = assembled.issues + gov + derived.issues + rewire_streams(ir) \
         + validate_ir(ir, turns=turns, samples=samples) \
         + business_issues(ir, turns=turns, samples=samples, frames=frames)
     return Prepared(attach_questions(ir, issues), issues)

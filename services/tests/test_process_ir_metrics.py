@@ -109,6 +109,7 @@ def test_pending_reasons_match_d6() -> None:
         "nothing_extracted",  # stage-3 R5: an extraction that grounded nothing asks
         "sample_unbound",  # f15 D-F15-1: no uploaded sample decidable for a source
         "ir_field_ungrounded",  # T-29 D-34: a model-written value leaf without evidence
+        "executor_error",  # rf2 K4: an executor failure no other reason names
     ]
     assert enums.PENDING == "pending"
     # one source: the code enum IS the contract enum (process-ir.schema.json)

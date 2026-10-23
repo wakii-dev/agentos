@@ -106,7 +106,7 @@ def _gw() -> gateway.LLMService:
     return gateway.LLMService.__new__(gateway.LLMService)
 
 
-def _start(ir: dict[str, Any]) -> tuple[Any, str]:
+def _start(ir: dict[str, Any], asked: tuple[str, ...] = ()) -> tuple[Any, str]:
     from services.api.teams_session_store import get_teams_session_store
 
     store = get_teams_session_store()
@@ -114,7 +114,7 @@ def _start(ir: dict[str, Any]) -> tuple[Any, str]:
     turns = redact_parts([instruction_text(TURN)], {}, TENANT)[0]
     prepared = prepare_ir({k: v for k, v in ir.items() if k != "ir_version"}, turns=turns,
                           channels=CHANNEL_PHRASES, samples=SAMPLES)  # the T-5 path (offsets)
-    assert prepared.ir["questions"] == []
+    assert [q["id"] for q in prepared.ir["questions"]] == list(asked)
     store.update(sid, compose_version="v2", typed_description=TURN,
                  team_proposal={"skills": []}, sample_columns=SAMPLE_COLUMNS,
                  process_ir={"ir": prepared.ir, "turns": turns, "patches": [],
@@ -386,8 +386,9 @@ def test_a_confirmed_wiring_unlocks_rewires_and_reopens_downstream_in_one_save(l
     ir = _ir()
     ir["steps"][1]["inputs"] = ["src_sales"]          # C reads the source directly
     ir["steps"][1]["rule"] = {"steps": [{"keep_rows": _cmp("ge", "Thành tiền", 100)}]}
+    ir["outputs"].append({**ir["outputs"][0], "id": "out_clean", "input": "stp_clean"})  # B is read
     store, sid = _start(ir)
-    for eid in ("src_sales", "stp_clean", "stp_big", "out_result"):
+    for eid in ("src_sales", "stp_clean", "stp_big", "out_result", "out_clean"):
         _lock(store, sid, eid)
     plan = wiring.propose_plan(store.get(sid), "B rồi C", tenant_id=TENANT)
     assert plan.locked == ("stp_big",) and not plan.auto_apply
@@ -540,3 +541,47 @@ def test_a_step_after_a_three_way_outer_join_is_tested_not_crashed():
     end = runs["stp_end"]
     assert end.result == "no_effect", end.result  # explained, nothing dropped (no Z)
     assert end.rows_before == 3 and sorted(r["row"] for r in end.table.rows) == [1, 2, 3]
+
+
+# ── rf2 (k9b K1, K2) ─────────────────────────────────────────────────────────────────
+
+def test_a_merge_folded_into_its_map_is_tested_as_the_map_never_pending():
+    """k9b K1: "Gộp 3 file" over a per-item source compiles INTO the map's concat fan-in (no
+    node of its own); its test answered ``pending`` with no question forever. Red when the
+    skill test looks only for the step's own node."""
+    ir = {"ir_version": "2.0",
+          "sources": [{"id": "src_wms", "name": "Tồn kho", "acquire": "device_recording",
+                       "sample_file": "ban_hang.xlsx", "evidence": _ev("tải file"),
+                       "map_over": {"over_param": "kho", "values": ["Bắc", "Trung", "Nam"]}}],
+          "steps": [{"id": "stp_union", "name": "Gộp 3 file", "kind": "merge_concat",
+                     "inputs": ["src_wms"], "evidence": _ev("Gộp 3 file")}],
+          "outputs": [{"id": "out_result", "name": "Kết quả", "format": "xlsx",
+                       "input": "stp_union", "evidence": _ev("Xuất file")}],
+          "notifications": [], "approvals": [], "params": [], "questions": []}
+    runs = skill_test.run_tests(ir, SAMPLES, CLOCK)
+    assert runs["stp_union"].result == "pass"
+    assert (runs["stp_union"].rows_before, runs["stp_union"].rows_after) == (4, 4)
+    assert runs["stp_union"].test_digest != runs["src_wms"].test_digest  # its own element
+    assert runs["out_result"].result == "pass"
+
+
+def test_number_texts_keep_their_zeros_and_are_cast_only_where_a_rule_compares_them():
+    """k9b K2 (AD-ORCH-5): lesson samples are text. ``Doanh thu < Chỉ tiêu`` on two number
+    texts must compare numbers ("900" < "1000"), not letters; the key keeps "0000123". Red
+    when a number text is not cast before an ordered comparison."""
+    cols = ["Mã", "Doanh thu", "Chỉ tiêu"]
+    rows = [["0000123", "900", "1000"], ["0000124", "1500", "1000"], ["0000125", "80", "50"]]
+    ir = {"ir_version": "2.0",
+          "sources": [{"id": "src", "name": "Doanh thu", "acquire": "upload",
+                       "sample_file": "dt.csv", "evidence": _ev("tải file")}],
+          "steps": [{"id": "stp_low", "name": "Dưới chỉ tiêu", "kind": "clean", "inputs": ["src"],
+                     "evidence": _ev("lọc"), "rule": {"steps": [{"keep_rows": {
+                         "cmp": "lt", "left": {"col": "Doanh thu"},
+                         "right": {"col": "Chỉ tiêu"}}}]}}],
+          "outputs": [{"id": "out", "name": "Kết quả", "format": "xlsx", "input": "stp_low",
+                       "evidence": _ev("xuất")}],
+          "notifications": [], "approvals": [], "params": [], "questions": []}
+    runs = skill_test.run_tests(ir, [{"file": "dt.csv", "columns": cols, "rows": rows}], CLOCK)
+    assert runs["src"].plain["Mã"].tolist() == ["0000123", "0000124", "0000125"]
+    low = runs["stp_low"]
+    assert low.result == "pass" and low.plain["Mã"].tolist() == ["0000123"]

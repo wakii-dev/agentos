@@ -18,6 +18,16 @@ describe("formatApiError", () => {
     expect(formatApiError(err, "x")).toBe("Đang đồng bộ.");
   });
 
+  it("429 có câu tiếng Việt của backend (hạn mức bài dạy) ⇒ chính câu đó; 429 khác ⇒ câu chung", () => {
+    const budget = new ApiError(429, "Too Many Requests", JSON.stringify({ detail: {
+      error: "LESSON_TOKEN_BUDGET_EXCEEDED", message_vi: "Bài dạy này đã dùng hết hạn mức 10.000 token.",
+      detail: "Bài dạy này đã dùng hết hạn mức 10.000 token." } }));
+    expect(formatApiError(budget, "x")).toBe("Bài dạy này đã dùng hết hạn mức 10.000 token.");
+    const plain = new ApiError(429, "Too Many Requests", JSON.stringify({ detail: {
+      error: "RATE_LIMITED", detail: "chat limit exceeded (30/session/hr)" } }));
+    expect(formatApiError(plain, "x")).toBe("Bạn vừa gửi quá nhiều yêu cầu — chờ một chút rồi thử lại.");
+  });
+
   it("teachErrorMessage là CÙNG một hàm (không phải bộ định dạng thứ hai)", () => {
     expect(teachErrorMessage).toBe(formatApiError);
   });

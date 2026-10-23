@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Mapping
 
 import pandas as pd
@@ -121,6 +121,10 @@ class _Bench:
 
     def steps(self, eid: str, el: Mapping[str, Any]) -> SkillRun:
         deps = [str(d) for d in el.get("inputs") or []]
+        if (unit := self.dag.folded.get(eid)) is not None:  # its node IS the unit's (K1)
+            up = self.run(unit)
+            return replace(up, test_digest=self.digest(eid, el, [] if up.plain is None
+                                                       else [up.plain]))
         node, spec = self.nodes.get(eid), self.specs.get(eid)
         if node is None or spec is None or is_pending_node(node):
             return SkillRun(SkillTestResult.PENDING.value, self.digest(eid, el, []))

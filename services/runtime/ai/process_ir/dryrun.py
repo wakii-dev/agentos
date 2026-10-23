@@ -14,8 +14,9 @@ through the SAME execution path the trial uses (``trial_runner._run_contract_tri
   affected rows. A single-input rule step (only rule kinds — ``teach_rule_check.RULE_KINDS``)
   that changes nothing on the sample, or leaves no row, FAILS with a named
   :class:`~.enums.PendingReason` (the same effect test as ``teach_rule_check.check_rule``);
-  an executor error fails with ``column_missing`` (it names a missing column) or
-  ``rule_not_expressible``.
+  an executor error is typed by :func:`error_reason` (k9b K4): ``column_missing`` only when
+  the error names a column the failing op's input lacks, ``rule_needs_values`` for a missing
+  date format, else ``executor_error`` with the executor's message — never a guessed label.
 * A map source's concat fan-in (``compile_dag.MAP_FAN_IN``) is a server data node: it
   runs on the sample part(s) the source has (one sample = one item's download), with
   ``expected_parts`` = those parts — the run itself collects one part per item.
@@ -38,6 +39,7 @@ import pandas as pd
 from ..teach_rule_check import RULE_KINDS, _affected
 from ..trial_graph import _topological_order, is_pending_node, single_upstream_frame
 from ..trial_runner import _run_contract_trial
+from ...specs.trial import _QUOTED_COL_RE  # the trial's own "names a column" reading
 from . import metrics as ir_metrics
 from .compile_dag import MAP_FAN_IN, CompiledDag
 from .enums import DryrunResult, PendingReason
@@ -113,9 +115,24 @@ def _output_names(spec: Mapping[str, Any]) -> list[str]:
     return [str(o["name"]) for o in spec.get("outputs") or [] if isinstance(o, dict) and o.get("name")]
 
 
-def _error_reason(meta: Mapping[str, Any]) -> PendingReason:
-    return PendingReason.COLUMN_MISSING if meta.get("available_columns") \
-        else PendingReason.RULE_NOT_EXPRESSIBLE
+#: Words of an executor message about a column (en op messages + vi copy).
+_COLUMN_WORDS = ("column", "field", "key", "absent", "not found", "missing", "cột")
+
+
+def error_reason(meta: Mapping[str, Any]) -> tuple[PendingReason, str]:
+    """``(reason, detail)`` of a failed op from its trial ``error_meta`` (module docstring).
+    ``column_missing``'s detail names the column and the columns the op's input has."""
+    text = str(meta.get("detail") or "")
+    have = [str(c) for c in meta.get("available_columns") or []]
+    gone = [c for c in _QUOTED_COL_RE.findall(text) if c not in have] if have and any(
+        w in text.lower() for w in _COLUMN_WORDS) else []
+    if gone:
+        return PendingReason.COLUMN_MISSING, f"cột '{gone[0]}' — bảng ở bước này có: " \
+            + ", ".join(have)
+    if meta.get("missing_date_formats"):
+        return PendingReason.RULE_NEEDS_VALUES, "định dạng ngày của cột " \
+            + ", ".join(map(str, meta["missing_date_formats"]))
+    return PendingReason.EXECUTOR_ERROR, text
 
 
 class _Run:
@@ -162,9 +179,9 @@ class _Run:
             if _output_names(spec) else None
         before = sum(len(f) for f in parts)
         if sim.get("status") not in ("pass", "fail") or not isinstance(first, pd.DataFrame):
-            meta = sim.get("error_meta") or {}
-            return NodeCheck(nid, "fail", _error_reason(meta),
-                             str(meta.get("detail") or sim.get("output_summary") or "")[:300],
+            reason, why = error_reason(sim.get("error_meta") or {})
+            return NodeCheck(nid, "fail", reason,
+                             (why or str(sim.get("output_summary") or ""))[:300],
                              rows_before=before)
         self.produced[nid] = {k: v for k, v in (sim.get("outputs") or {}).items()
                               if isinstance(v, pd.DataFrame)}
@@ -195,9 +212,9 @@ class _Run:
         sim = _run_contract_trial(dict(spec), inputs, run_clock=self.clock)
         before = sum(len(f) for f in inputs.values())
         if sim.get("status") not in ("pass", "fail"):
-            meta = sim.get("error_meta") or {}
-            return NodeCheck(nid, "fail", _error_reason(meta),
-                             str(meta.get("detail") or sim.get("output_summary") or "")[:300],
+            reason, why = error_reason(sim.get("error_meta") or {})
+            return NodeCheck(nid, "fail", reason,
+                             (why or str(sim.get("output_summary") or ""))[:300],
                              rows_before=before, upstream_pending=upstream)
         outputs = sim.get("outputs") or {}
         first = outputs.get(_output_names(spec)[0]) if _output_names(spec) else None
@@ -293,4 +310,4 @@ def dry_run_full(dag: CompiledDag, ir: Mapping[str, Any],
 
 
 __all__ = ["FRAME_ROWS", "NODE_STATUS", "DryRun", "FullDryRun", "NodeCheck", "dry_run",
-           "dry_run_full"]
+           "dry_run_full", "error_reason"]

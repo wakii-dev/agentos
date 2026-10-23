@@ -239,6 +239,7 @@ def test_pending_reason_enum_matches_spec_d6(schemas):
         "nothing_extracted",  # stage-3 R5: an extraction that grounded nothing asks
         "sample_unbound",  # f15 D-F15-1: no uploaded sample decidable for a source
         "ir_field_ungrounded",  # T-29 D-34: a model-written value leaf without evidence
+        "executor_error",  # rf2 K4: an executor failure no other reason names
     ]
 
 
