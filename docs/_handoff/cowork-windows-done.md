@@ -34,3 +34,45 @@ Mac cargo local 415 / ci 409 · Windows cargo 426 · ui-v2 1080 · extension 204
 ## Sự cố đã báo
 
 Rebase với `-c core.hooksPath=/dev/null` (đã chạy lại toàn bộ cổng) · một thư mục rỗng tạo trong cây Mutagen Windows rồi xoá (guard đã có).
+
+---
+
+## Cập nhật 2026-10-23 — trạng thái sẵn sàng merge (HEAD sau 72363e1d)
+
+### Cổng chạy lại trên HEAD
+| Cổng | Kết quả |
+|---|---|
+| pytest (PG 5434, `-n 0`) — replay/edge_dispatch/edge_job/device*/teach_rec_replay*/provision*/auth_chain | 298 passed |
+| `test_replay_payload_download_dir.py` đỏ-khi-gỡ | gỡ `download_target` ⇒ 11 failed / 1 passed; khôi phục ⇒ 12 passed |
+| `scripts/contracts/check.sh` | OK |
+| cargo Mac local / ci | 428+20+9+12 / 422+20+9+12, fmt + clippy `-D warnings` sạch |
+| cargo Windows (M7) | 434 (1 ignored) + 20 + 9 + 12, fmt + clippy sạch |
+| extension (typecheck + lint + vitest) | 225 |
+| webview `apps/cowork` vitest | 182 |
+| ui-v2 `check:fe` + vitest | 1241 |
+| bff `npm run check` | 280 |
+
+### Deliverable
+- T-1 named pipe + `bridge.hello` hợp nhất (AD-20) — ✅
+- T-2 test transport — ✅
+- T-3 kênh phát hành — ✅ (uat/prod placeholder theo OQ-9)
+- T-4 updater theo kênh — ✅ (L7 PASS trên M7)
+- T-5 ID tiện ích cố định — ✅ (khoá dev tới D-3)
+- T-6 ADR-0083 + win-remote — ✅ (B ký ADR)
+- T-7 issuer local agentos.test + CA — code ✅ · áp kind ⏳ (kind đang bận)
+- T-8 native_install — ✅
+- T-9 NSIS + single-instance — ✅
+- T-10 audit nền tảng + R-12 — ✅
+- T-11 proxy/PAC — ✅ (PAC thật chưa đo: máy không có PAC)
+- T-12 build/phát hành Windows — ✅ (Authenticode hoãn D-4)
+- T-13 lane — ✅ L1–L4, R6, L7, L8, đăng nhập + ghi Edge · L5 ⏳ sau merge+deploy · L0/L9 ⏳ kind
+- T-14 review/scan — ✅
+- T-15 thẻ "Tải RAI Cowork" — ✅
+- T-16 fetch artifact + feed sha256/download_url — ✅
+- T-17 chuẩn bị áp issuer kind — ✅ (chưa áp)
+- T-18 TD-1135 `download_dir` từ write grant — ✅ (CI cần merge+deploy)
+- TD-1136 mã lỗi API giữ trong app — ✅ · TD-1137 copy "trình duyệt" — ✅
+
+### Chạy sau merge + deploy CI
+1. L5 (replay thiết bị có tải tệp) trên M7 — cần thêm recording trên origin thuộc `portal_catalog` của tenant CI (TD-1143), rồi so SHA-256.
+2. L0/L9 + `scripts/local-issuer-apply.sh apply` khi kind rảnh (cần CA + hosts trên M7 theo snippet `stage-4-done.md`).
