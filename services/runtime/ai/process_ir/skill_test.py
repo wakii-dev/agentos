@@ -13,8 +13,8 @@ change a verdict, and a step it would change is never explained (R-19) — whate
 
 Digests (D-22): ``input_digest`` = sha256 of the plain input frames; ``test_digest`` =
 sha256(element_digest ‖ input_digest ‖ run_clock). Source = the sample rows (``source_row``),
-Output = its projection of the upstream test output (``output_row``), Notification = nothing
-sent, no rows (D-21). Split from :mod:`.skill_loop` for the 500-LOC budget (AD-L7-1). No
+Output = the upstream test output as its report writes it (the person's column labels,
+``output_row``), Notification = nothing sent, its ``Kênh | Người nhận`` after policy (D-21). Split from :mod:`.skill_loop` for the 500-LOC budget (AD-L7-1). No
 model, no I/O, no metric (the door that runs a test records it).
 """
 from __future__ import annotations
@@ -26,12 +26,14 @@ from typing import Any, Mapping
 
 import pandas as pd
 
+from services.notifications.channels import CHANNEL_PHRASES
+from ...operations.base import OperationError
 from ..teach_rule_check import RULE_KINDS, _affected
 from ..trial_graph import is_pending_node
 from ..trial_runner import _run_contract_trial
 from . import explain, lesson_state, verbalize
 from .assemble import skill_order, upgrade_ir
-from .compile_dag import compile_ir, output_projection
+from .compile_dag import compile_ir, notification_recipients, report_frame
 from .derive import derive_ir
 from .enums import SKILL_SECTIONS, SkillTestResult
 from .ground_columns import source_frames
@@ -76,7 +78,7 @@ class _Bench:
         completed = derive_ir(ir, samples).ir  # the same completion compose compiles
         self.ir, self.clock, self.lesson = upgrade_ir(completed), clock, skills_of(ir)
         self.frames = source_frames(completed, samples)
-        dag = compile_ir(completed, self.frames)
+        dag = self.dag = compile_ir(completed, self.frames)
         self.specs = {str(s["skill_id"]): s for s in dag.skill_specs}
         self.nodes = {str(n["id"]): n for n in dag.nodes}
         self.done: dict[str, SkillRun] = {}
@@ -159,21 +161,28 @@ class _Bench:
         if (held := self._held(eid, el, [dep])) is not None:
             return held
         up = self.run(dep)
-        cols = output_projection(el.get("columns"), [str(c) for c in up.plain.columns]) \
-            if el.get("columns") else [str(c) for c in up.plain.columns
-                                       if not str(c).startswith(explain.ROW)]
-        marked = explain.row_input(up.marked)[[*cols, explain.ROW]]
+        try:
+            plain = report_frame(self.dag, eid, up.plain)  # the report's own projection
+        except OperationError:  # the report would fail on this frame too: fail, named
+            return SkillRun(SkillTestResult.FAIL.value, self.digest(eid, el, [up.plain]),
+                            len(up.plain))
+        marked = plain.assign(**{explain.ROW: explain.row_input(up.marked)[explain.ROW].values})
         return SkillRun(SkillTestResult.PASS.value if len(up.plain) else
                         SkillTestResult.NO_ROWS.value, self.digest(eid, el, [up.plain]),
                         len(up.plain), len(up.plain), explain.explain_rows(marked, "output_row"),
-                        up.plain[cols], marked)
+                        plain, marked)
 
     def notifications(self, eid: str, el: Mapping[str, Any]) -> SkillRun:
-        """Nothing is sent (D-21): the card shows recipients after policy; no rows."""
+        """Nothing is sent (D-21): the table lists channel + recipients after policy, the
+        same reading the compiled notify sends to (AD-ORCH-2)."""
         dep = str(el.get("after") or "")
         up = self.run(dep).plain if dep in skills_of(self.ir) else None
+        channel = str(el.get("channel") or "")
+        table = explain.explain_notification(
+            (CHANNEL_PHRASES.get(channel) or (channel,))[0], notification_recipients(el))
         return SkillRun(SkillTestResult.PASS.value,
-                        self.digest(eid, el, [up] if up is not None else []))
+                        self.digest(eid, el, [up] if up is not None else []), 0,
+                        len(table.rows), table)
 
 
 def skills_of(ir: Mapping[str, Any]) -> dict[str, tuple[str, dict[str, Any]]]:

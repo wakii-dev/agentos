@@ -454,7 +454,9 @@ def _output_projection(columns: Any) -> tuple[list[str], list[dict[str, Any]]]:
         names.append(name.strip())
         source = next((k for k in ("from", "value", "row_number") if isinstance(c, dict) and k in c), None)
         if source is not None:
-            column_map.append({"as": name.strip(), source: c[source]})
+            words = c.get("map") if source == "from" else None  # value wording (report step)
+            column_map.append({"as": name.strip(), source: c[source],
+                               **({"map": words} if words else {})})
     return names, column_map
 
 

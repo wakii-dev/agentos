@@ -6,6 +6,7 @@ presentational ones (a running ``STT``, a default ``Note lý do``). ``column_map
 AT THE REPORT, on the final frame:
 
 * ``{as, from}``        — copy/rename a real column (``Mã nhân viên`` ← ``Inside Thuốc``);
+  ``{as, from, map}`` also words its values (``{"match": "khớp"}``; an unlisted value stays);
 * ``{as, value}``       — a constant (``Note lý do`` = ``Phụ cấp giờ công tăng ca``);
 * ``{as, row_number}``  — a running number starting at the given int (``STT`` from 1).
 
@@ -49,8 +50,13 @@ def normalize_column_map(raw: Any) -> list[dict[str, Any]]:
             raise OperationError(f"report column {name!r}: 'row_number' must be an int", kind="report")
         if name in seen:
             raise OperationError(f"report column_map repeats {name!r}", kind="report")
+        words = entry.get("map")
+        if words is not None and (source != "from" or not isinstance(words, dict)):
+            raise OperationError(f"report column {name!r}: 'map' needs 'from' and an object",
+                                 kind="report")
         seen.add(name)
-        out.append({"as": name, source: value.strip() if source == "from" else value})
+        out.append({"as": name, source: value.strip() if source == "from" else value,
+                    **({"map": dict(words)} if words else {})})
     return out
 
 
@@ -66,7 +72,10 @@ def apply_column_map(frame: pd.DataFrame, raw: Any) -> pd.DataFrame:
             f"(available columns: {list(frame.columns)})", kind="report")
     out = frame.copy()
     for e in entries:
-        if "from" in e:
+        if "from" in e and e.get("map"):
+            out[e["as"]] = frame[e["from"]].map(
+                lambda v, m=e["map"]: m.get(v, v) if isinstance(v, str) else v)
+        elif "from" in e:
             out[e["as"]] = frame[e["from"]]
         elif "value" in e:
             out[e["as"]] = e["value"]

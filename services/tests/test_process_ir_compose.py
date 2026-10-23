@@ -239,6 +239,27 @@ def test_re_propose_after_a_lesson_started_keeps_the_lesson_state(client, auth_h
     assert lesson_state.load(after) == saved
 
 
+def test_a_v3_lesson_with_a_locked_skill_is_never_re_proposed(client, auth_headers, llm):
+    """OQ-A8-1 (AD-S8I-4): once a skill is locked, a rebuild would drop the teacher's locks
+    and letters — 409 by name, no model call, nothing written; per-skill edits remain."""
+    from services.runtime.ai.process_ir import ir_edit
+
+    case, script = _tc10()
+    double = llm(script)
+    sid = _v2_session(case)
+    _propose(client, auth_headers, sid)
+    stored = _store().get(sid)
+    pir = stored["process_ir"]
+    pir["ir"]["sources"][0]["review"] = ir_edit.locked_review("td_x", "finance.lead",
+                                                              "2026-10-23T00:00:00Z")
+    _store().update(sid, compose_version="v3", process_ir={**pir, "input_hash": "stale"})
+    calls, version = len(double.calls), _store().get(sid)["draft_version"]
+    resp = client.post(f"/teach/{sid}/propose", headers=auth_headers)
+    assert resp.status_code == 409, resp.text
+    assert "LESSON_REPROPOSE_LOCKED" in resp.text
+    assert len(double.calls) == calls and _store().get(sid)["draft_version"] == version
+
+
 def test_tc19_unexpressible_rule_stays_pending_in_place_and_holds_activation(
         client, auth_headers, llm):
     from services.api._teams_contract import open_rule_questions

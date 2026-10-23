@@ -349,7 +349,10 @@ def test_rejection_keeps_the_turn_for_no_skill() -> None:
 
 @pytest.mark.parametrize("answer,booked,cursor", [
     ("đúng rồi", ["stp_doi"], "stp_doi"), ("ừ", ["stp_doi"], "stp_doi"),
-    ("B", ["src_bank"], "src_bank"), ("không", [], "stp_loc")])
+    ("B", ["src_bank"], "src_bank"), ("không", [], "stp_loc"),
+    # the Portal chip / a teacher names the skill behind a cue word (a8 R2: answered at root)
+    ("Bước B", ["src_bank"], "src_bank"), ("bước d", ["stp_doi"], "stp_doi"),
+    ("Kỹ năng D.", ["stp_doi"], "stp_doi")])
 def test_chat_answer_to_a_pending_route(answer: str, booked: list[str], cursor: str) -> None:
     ir, d, turns = _pending_classify()
     p = tr.propose(ir, d.loop, turn=3, choice="stp_doi", candidates=d.candidates)
@@ -357,6 +360,14 @@ def test_chat_answer_to_a_pending_route(answer: str, booked: list[str], cursor: 
     assert a.answered == 3 and a.route is RouteKind.GENERAL  # the answer is no skill's text
     assert _entry(a.loop, 3)["skill_ids"] == booked and a.loop["cursor"] == cursor
     assert a.loop["pending_route"] is None and _entry(a.loop, 4)["skill_ids"] == []
+
+
+@pytest.mark.parametrize("text", ["Bước B sai rồi", "lấy bước B", "Bước BD"])
+def test_a_cue_word_answer_must_be_the_whole_turn(text: str) -> None:
+    ir, d, turns = _pending_classify()
+    p = tr.propose(ir, d.loop, turn=3, choice="stp_doi", candidates=d.candidates)
+    a = tr.route(ir, p.loop, [*turns, text], turn=4, message_id=None, at=AT)
+    assert a.answered is None and _entry(a.loop, 3)["route"] == "ambiguous"
 
 
 def test_a_new_topic_supersedes_the_pending_proposal() -> None:

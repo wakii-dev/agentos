@@ -1748,6 +1748,399 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ── teach — v3 lesson doors (spec teach-compose-v2 D-29) ──
+  /teach/{session_id}/lesson:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+    get:
+      operationId: get_teach_lesson
+      summary: "The LoopView of a v3 lesson (resume on any device)."
+      description: |
+        Spec teach-compose-v2 D-29 / R-28. Every lesson door answers the same body: `{ok, data: LoopView}`
+        (`contracts/schemas/teach-skill-loop.schema.json`, root type). A v1/v2 session is `404`.
+      tags: [teach]
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/lesson/next:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+    post:
+      operationId: lesson_next
+      summary: "Start the lesson (plan → skills) or move the cursor past a locked skill."
+      tags: [teach]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachLessonVersionBody'
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/lesson/skills/{element_id}/test:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+      - name: element_id
+        in: path
+        required: true
+        description: "The skill's stable Process IR element id."
+        schema: { type: string, minLength: 1, maxLength: 128 }
+    post:
+      operationId: lesson_skill_test
+      summary: "Run the skill test of one skill on the sample rows."
+      tags: [teach]
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/lesson/skills/{element_id}/lock:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+      - name: element_id
+        in: path
+        required: true
+        description: "The skill's stable Process IR element id."
+        schema: { type: string, minLength: 1, maxLength: 128 }
+    post:
+      operationId: lesson_skill_lock
+      summary: "Lock a skill on its current passing test (the teacher's \"Đúng rồi\")."
+      tags: [teach]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachLessonLockBody'
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/lesson/skills/{element_id}/unlock:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+      - name: element_id
+        in: path
+        required: true
+        description: "The skill's stable Process IR element id."
+        schema: { type: string, minLength: 1, maxLength: 128 }
+    post:
+      operationId: lesson_skill_unlock
+      summary: "Unlock a skill (also confirms Tím's pending unlock question for it)."
+      tags: [teach]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachLessonVersionBody'
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/lesson/skills/{element_id}/correct:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+      - name: element_id
+        in: path
+        required: true
+        description: "The skill's stable Process IR element id."
+        schema: { type: string, minLength: 1, maxLength: 128 }
+    post:
+      operationId: lesson_skill_correct
+      summary: "One correction of one skill (guarded like a chat turn)."
+      tags: [teach]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachLessonCorrectBody'
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/lesson/wiring:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+    post:
+      operationId: lesson_wiring_propose
+      summary: "Propose the wiring (`text: null` = Tím reads it off the IR); stored as pending, nothing applied."
+      tags: [teach]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachLessonWiringBody'
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/lesson/wiring/confirm:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+    post:
+      operationId: lesson_wiring_confirm
+      summary: "Confirm the pending wiring proposal (one save)."
+      tags: [teach]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachLessonWiringConfirmBody'
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
+  /teach/{session_id}/lesson/exam:
+    parameters:
+      - $ref: '#/components/parameters/TeachSessionId'
+    post:
+      operationId: lesson_exam
+      summary: "The final exam: the expected result (an `/uploads` file of the caller) vs the full-DAG dry run."
+      description: |
+        Spec teach-compose-v2 R-23. A v3 session activates only when this exam passed on the current
+        `ir_digest` (`POST /teach/{session_id}/activate` answers `422` with `errors[].code = EXAM_REQUIRED`).
+      tags: [teach]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachLessonExamBody'
+      responses:
+        '200':
+          description: "The lesson's full LoopView."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: "Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`)."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '409':
+          description: "A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeachLessonError'
+        '422':
+          description: "Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`)."
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/TeachLessonError'
+                  - $ref: '#/components/schemas/Error'
+
   # ── recordings — typed parameters (spec teach-recorded-workflow-e2e R-5) ──
   /recordings/{recording_id}/params:
     parameters:
@@ -8484,6 +8877,104 @@ components:
         fold_proposals:
           type: array
           items: { $ref: '#/components/schemas/MapFoldProposal' }
+      additionalProperties: true
+    TeachLessonEnvelope:
+      type: object
+      description: |
+        `data` = the LoopView, mirrored as a free-form object: its owner is
+        `contracts/schemas/teach-skill-loop.schema.json` (root type `TeachSkillLoop`,
+        spec teach-compose-v2 D-29), validated there and in the API tests.
+      required: [ok, data]
+      properties:
+        ok: { type: boolean }
+        data:
+          type: object
+          required: [phase, cursor, ir_digest, draft_version, skills, resume, pending_route, pending_unlock]
+          additionalProperties: true
+      additionalProperties: false
+    TeachLessonError:
+      type: object
+      description: |
+        A named lesson refusal: `{"detail": {"error": CODE, "code": CODE, "message_vi", "errors":
+        [{"code", "detail"}], "question"?, "letters"?}}` (`question` = the split-the-skill question
+        of `CONTEXT_BUDGET_EXCEEDED`; `letters` = the skills a wiring check names).
+      required: [detail]
+      properties:
+        detail:
+          type: object
+          required: [error, code, message_vi, errors]
+          properties:
+            error: { type: string }
+            code: { type: string }
+            message_vi: { type: string }
+            errors:
+              type: array
+              items:
+                type: object
+                required: [code]
+                properties:
+                  code: { type: string }
+                  detail: { type: string }
+                additionalProperties: false
+            question: { type: object, additionalProperties: true }
+            letters:
+              type: array
+              items: { type: string }
+          additionalProperties: false
+      additionalProperties: false
+    TeachLessonVersionBody:
+      type: object
+      required: [expect_version]
+      properties:
+        expect_version:
+          type: integer
+          minimum: 0
+          description: The LoopView's `draft_version`; another write first ⇒ `409 DRAFT_VERSION_STALE`.
+      additionalProperties: true
+    TeachLessonLockBody:
+      type: object
+      required: [expect_version, test_digest]
+      properties:
+        expect_version: { type: integer, minimum: 0 }
+        test_digest: { type: string, minLength: 1, maxLength: 128 }
+        confirm_no_effect:
+          type: boolean
+          description: The teacher confirms a `no_effect` test (no sample row is affected).
+      additionalProperties: true
+    TeachLessonCorrectBody:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 4000 }
+      additionalProperties: true
+    TeachLessonWiringBody:
+      type: object
+      properties:
+        text:
+          type: [string, 'null']
+          maxLength: 4000
+          description: The teacher's wiring sentence; `null` = Tím proposes it from the IR.
+      additionalProperties: true
+    TeachLessonWiringConfirmBody:
+      type: object
+      required: [expect_version, proposal_digest]
+      properties:
+        expect_version: { type: integer, minimum: 0 }
+        proposal_digest: { type: string, minLength: 1, maxLength: 128 }
+      additionalProperties: true
+    TeachLessonExamBody:
+      type: object
+      required: [expected_upload_id]
+      properties:
+        expected_upload_id:
+          type: string
+          pattern: '^up_[0-9a-f]{16}$'
+          description: An `upload_id` of `POST /uploads` made by the caller (not bound to the session).
+        keys:
+          type: array
+          maxItems: 20
+          items: { type: string }
+          description: The columns that identify one row; empty ⇒ the exam asks "Cột nào xác định một dòng?".
       additionalProperties: true
     TeachProposeBody:
       type: object

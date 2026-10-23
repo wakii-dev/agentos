@@ -43,7 +43,7 @@ from ...text_utils import alnum_key_vi
 from ..trial_graph import is_pending_node
 from . import metrics as ir_metrics
 from .assemble import upgrade_ir
-from .compile_dag import compile_ir, output_projection
+from .compile_dag import CompiledDag, compile_ir, report_frame
 from .derive import derive_ir
 from .dryrun import FullDryRun, dry_run_full
 from .enums import SKILL_SECTIONS, ExamVerdict, LessonErrorCode
@@ -54,6 +54,10 @@ from .ground_columns import source_frames
 EXACT_TOLERANCE = 1e-9
 #: Asked when the teacher named no key column, or the key does not identify one row (R-23).
 KEY_QUESTION = "Cột nào xác định một dòng?"
+#: Asked when an expected column is a label of the Output no column of the last step answers
+#: while that step still carries columns the reconcile named (AD-ORCH-3) — never a guess.
+COLUMN_QUESTION = ("Cột {labels} trong kết quả mong đợi ứng với cột nào của bước cuối? "
+                   "(bước cuối có: {columns})")
 #: Refusal codes (Python-side; the caller maps them to its HTTP problem).
 DAG_NOT_RUNNABLE = "EXAM_DAG_NOT_RUNNABLE"
 OUTPUT_AMBIGUOUS = "EXAM_OUTPUT_AMBIGUOUS"
@@ -178,7 +182,7 @@ def _resolve(col: str, frame: pd.DataFrame | None) -> str | None:
 
 
 def _full_run(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]],
-              run_clock: dict) -> tuple[dict[str, Any], FullDryRun]:
+              run_clock: dict) -> tuple[dict[str, Any], FullDryRun, CompiledDag]:
     completed = derive_ir(ir, samples).ir
     frames = source_frames(completed, samples)
     dag = compile_ir(completed, frames)
@@ -193,7 +197,7 @@ def _full_run(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]],
         detail = "; ".join(f"{nid}: {checks[nid].result}" for nid in bad)
         raise ExamRefused(DAG_NOT_RUNNABLE, detail,
                           [run.node_elements.get(n) or n for n in bad])
-    return completed, run
+    return completed, run, dag
 
 
 def _terminal(ir: Mapping[str, Any], lineage: _Lineage, output_id: str | None
@@ -286,14 +290,15 @@ def grade(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]],
     :class:`ExamRefused` when the exam cannot be graded."""
     ir = upgrade_ir(ir)
     digest, ground = ir_digest(ir), _grounding(grounding)
-    completed, run = _full_run(ir, samples, run_clock)
+    completed, run, dag = _full_run(ir, samples, run_clock)
     lineage = _Lineage(completed, run)
     terminal, output = _terminal(completed, lineage, output_id)
     key_list = [str(k).strip() for k in keys or [] if str(k).strip()]
     result = _base(digest, ground, key_list)
     actual = lineage.frames.get(terminal)
-    if actual is not None and output is not None and output.get("columns"):
-        actual = actual[output_projection(output.get("columns"), [str(c) for c in actual.columns])]
+    stream_cols = [] if actual is None else [str(c) for c in actual.columns]
+    if actual is not None and output is not None:  # what the report writes (AD-ORCH-3)
+        actual = report_frame(dag, str(output["id"]), actual)
     if not key_list:
         result["key_error"] = KEY_QUESTION
         return _done(result, (), KEY_QUESTION, terminal)
@@ -304,6 +309,15 @@ def grade(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]],
         key_norm = {alnum_key_vi(k) for k in key_list}
         missing_cols = [str(c) for c in exp.columns
                         if alnum_key_vi(str(c)) not in have | key_norm]
+        unmapped = {alnum_key_vi(c) for c in dag.unmapped_columns.get(
+            str((output or {}).get("id")), [])}
+        asked = [c for c in missing_cols if alnum_key_vi(c) in unmapped]
+        if asked:  # which executor column is which: asked, graded only once answered
+            question = COLUMN_QUESTION.format(labels=", ".join(f"«{c}»" for c in asked),
+                                              columns=", ".join(stream_cols))
+            result.update(result=ExamVerdict.FAIL.value, suspects=[
+                lineage.letters[e] for e in (str(output["id"]),) if e in lineage.letters])
+            return _done(result, tuple(missing_cols), question, terminal)
         actual = actual.assign(**{c: None for c in missing_cols})
     diff = _golden().compute_golden_diff(
         actual, exp, keys=key_list,
@@ -330,5 +344,5 @@ def _done(result: dict[str, Any], missing_cols: tuple[str, ...], question: str |
     return ExamOutcome(result, missing_cols, question, terminal)
 
 
-__all__ = ["DAG_NOT_RUNNABLE", "EXACT_TOLERANCE", "KEY_QUESTION", "OUTPUT_AMBIGUOUS",
-           "ExamOutcome", "ExamRefused", "grade", "ir_digest"]
+__all__ = ["COLUMN_QUESTION", "DAG_NOT_RUNNABLE", "EXACT_TOLERANCE", "KEY_QUESTION",
+           "OUTPUT_AMBIGUOUS", "ExamOutcome", "ExamRefused", "grade", "ir_digest"]

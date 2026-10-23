@@ -329,7 +329,7 @@ def test_remove_and_add_never_reuse_a_letter(lesson, llm):
                           tenant_id=TENANT)
     assert err.value.code == "SKILL_IN_USE"
     skill_loop.remove(s, "out_result", expect_version=int(s["draft_version"]), actor="u1",
-                      tenant_id=TENANT)
+                      tenant_id=TENANT)  # the last output: its upstream stays for a new one
     llm({"submit_step": [{"items": [{"id": "stp_added_2", "kind": "clean", "name": "Bỏ đơn D2",
                                      "inputs": ["src_sales"],
                                      "evidence": [{"turn": 1, "quote": "Thêm bước bỏ đơn D2"}]}]}]})
@@ -338,6 +338,45 @@ def test_remove_and_add_never_reuse_a_letter(lesson, llm):
     letters = {c["element_id"]: c["letter"] for c in v["skills"]}
     assert letters == {"src_sales": "A", "stp_clean": "B", "stp_big": "C", "stp_added_2": "E"}
     assert store.get(sid)["process_ir"]["loop"]["letter_high_water"] == "E"
+
+
+def _ir_with_dead_end() -> dict[str, Any]:
+    """``_ir`` + a second, dead-end branch: B → stp_extra → out_extra (B also feeds C)."""
+    ir = _ir()
+    ir["steps"].append({"id": "stp_extra", "kind": "clean", "inputs": ["stp_clean"],
+                        "name": "Đơn dương", "evidence": _ev("Chỉ giữ đơn có Thành tiền"),
+                        "rule": {"steps": [{"keep_rows": _cmp("gt", "Thành tiền", 100)}]}})
+    ir["outputs"].append({"id": "out_extra", "name": "Phụ", "format": "xlsx",
+                          "input": "stp_extra", "evidence": _ev("Xuất file Excel")})
+    return ir
+
+
+def test_remove_takes_the_dead_end_chain_but_keeps_a_shared_producer(llm):
+    llm({})
+    store, sid = _start(_ir_with_dead_end())
+    s = store.get(sid)
+    v = skill_loop.remove(s, "out_extra", expect_version=int(s["draft_version"]), actor="u1",
+                          tenant_id=TENANT)
+    assert [c["element_id"] for c in v["skills"]] == [
+        "src_sales", "stp_clean", "stp_big", "out_result"]  # stp_clean also feeds C: kept
+    state = store.get(sid)["process_ir"]
+    assert [(p["op"], p["element_id"]) for p in state["patches"][-2:]] == [
+        ("remove_element", "out_extra"), ("remove_element", "stp_extra")]
+    assert "stp_extra" not in state["loop"]["skills"]
+
+
+def test_remove_refuses_when_its_dead_end_chain_holds_a_locked_skill(llm):
+    llm({})
+    store, sid = _start(_ir_with_dead_end())
+    for eid in ("src_sales", "stp_clean", "stp_extra"):
+        _lock(store, sid, eid)
+    s = store.get(sid)
+    with pytest.raises(skill_loop.SkillLoopError) as err:
+        skill_loop.remove(s, "out_extra", expect_version=int(s["draft_version"]), actor="u1",
+                          tenant_id=TENANT)
+    assert err.value.code == "SKILL_LOCKED" and err.value.element_id == "stp_extra"
+    assert "mở khoá" in err.value.message_vi
+    assert int(store.get(sid)["draft_version"]) == int(s["draft_version"])  # nothing written
 
 
 def test_a_confirmed_wiring_unlocks_rewires_and_reopens_downstream_in_one_save(llm):
@@ -376,7 +415,9 @@ def test_a_confirmed_wiring_unlocks_rewires_and_reopens_downstream_in_one_save(l
 
 # ── skill tests: the hidden row may never change a verdict (e6 Q2) ───────────────────
 
-def test_a_step_the_hidden_row_would_change_keeps_the_real_verdict_without_reasons():
+def test_a_whole_row_dedupe_is_explained_with_the_visible_header_only():
+    """e6 Q2 root (R1/R1b): "whole row" = the stream's known header, so the hidden explain
+    row never changes what a duplicate is — the keyless dedupe is ``pass`` with reasons."""
     ir = _ir()
     ir["steps"][1]["rule"] = {"steps": [{"dedupe": {"keys": [], "keep": "first"}}]}
     samples = [{"file": "ban_hang.xlsx", "columns": COLS,
@@ -384,10 +425,27 @@ def test_a_step_the_hidden_row_would_change_keeps_the_real_verdict_without_reaso
     run = skill_test.run_tests(ir, samples, CLOCK)["stp_big"]
     assert (run.rows_before, run.rows_after) == (4, 3)  # the executor's real dedupe
     assert isinstance(run.plain, pd.DataFrame) and len(run.plain) == 3
-    if run.result == "explain_mismatch":  # reasons withheld; the table = the real 3 rows
-        assert [r["reasons"] for r in run.table.rows] == [[], [], []]
-    else:                                  # e6 Q2 root fix applied (handoff R1/R1b)
-        assert run.result == "pass" and all(r["reasons"] for r in run.table.rows)
+    assert run.result == "pass"
+    dropped = [r for r in run.table.rows if r["outcome"] == "dropped"]
+    assert len(dropped) == 1 and dropped[0]["reasons"]
+
+
+def test_a_whole_row_dedupe_skill_is_tested_and_locked_deterministically(llm):
+    llm({})
+    ir = _ir()
+    ir["steps"][1]["rule"] = {"steps": [{"dedupe": {"keys": [], "keep": "first"}}]}
+    store, sid = _start(ir)
+    dup = [*ROWS, ["D4", "Hoàn tất", 300]]  # the sample the teacher uploaded has a repeat
+    store.update(sid, sample_columns={"intake:ban_hang": {
+        **SAMPLE_COLUMNS["intake:ban_hang"], "row_sample": [dict(zip(COLS, r)) for r in dup]}})
+    first = _card(skill_loop.test(store.get(sid), "stp_big", tenant_id=TENANT), "stp_big")
+    again = _card(skill_loop.test(store.get(sid), "stp_big", tenant_id=TENANT), "stp_big")
+    assert first["test"]["result"] == "pass"
+    assert first["test"]["test_digest"] == again["test"]["test_digest"]  # stable digest
+    for eid in ("src_sales", "stp_clean"):
+        _lock(store, sid, eid)
+    v = _lock(store, sid, "stp_big")
+    assert _card(v, "stp_big")["state"] == "locked"
 
 
 def test_a_hidden_row_that_changes_the_executor_result_is_never_explained(monkeypatch):
@@ -423,3 +481,31 @@ def test_test_digest_moves_with_the_input_frame_and_not_with_review():
     assert base["stp_big"].test_digest == same["stp_big"].test_digest
     assert base["stp_big"].test_digest != moved["stp_big"].test_digest
 
+
+
+# ── notification + output tests show what the run would do (AD-ORCH-2/3) ──────────────
+
+def test_a_notification_test_lists_channel_and_recipients_after_policy():
+    """OQ-S7-1: nothing is sent; the table is ``Kênh | Người nhận`` — the person teaching
+    (the run owner) first, then the addresses the compiled notify really sends to."""
+    ir = _ir()
+    ir["notifications"] = [{"id": "ntf_chat", "channel": "fptchat", "after": "out_result",
+                            "recipients": ["Chị Lan <lan.ke.toan@congty.vn>"],
+                            "evidence": _ev("Xuất file Excel Kết quả")}]
+    run = skill_test.run_tests(ir, SAMPLES, CLOCK)["ntf_chat"]
+    view = run.view()
+    assert view["result"] == "pass" and view["table"]["columns"] == ["Kênh", "Người nhận"]
+    assert [r["cells"] for r in view["table"]["rows"]] == [
+        ["FPT Chat", "(người dạy)"], ["FPT Chat", "lan.ke.toan@congty.vn"]]
+    assert all(r["reasons"] for r in view["table"]["rows"])
+    assert view["rows_after"] == 2
+
+
+def test_an_output_test_shows_the_columns_in_the_persons_words():
+    """The Output test is the report's own projection: a label it names is the column the
+    report writes (here an exact name), in its order."""
+    ir = _ir()
+    ir["outputs"][0]["columns"] = ["Thành tiền", "Mã đơn"]
+    run = skill_test.run_tests(ir, SAMPLES, CLOCK)["out_result"]
+    assert run.view()["table"]["columns"] == ["Thành tiền", "Mã đơn"]
+    assert [r["cells"] for r in run.view()["table"]["rows"]] == [[200, "D2"], [300, "D4"]]

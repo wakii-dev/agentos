@@ -176,9 +176,8 @@ def test_column_dropped_by_the_output_projection_suspects_the_output():
     assert out.result["suspects"] == [_letters(ir)["out_tong"]]
 
 
-def test_golden_v3_reconcile_case_lacking_expected_columns_does_not_pass():
-    """tc13 (golden v3): the reconcile output carries 'Số tiền_left/_right' + '_match', the
-    expected result 'Số tiền', 'Doanh thu chưa thuế', 'Kết quả' — keys alone match 7/7."""
+def _tc13(columns: list[str] | None = None) -> tuple[dict, list[dict], dict]:
+    """tc13 (golden v3) taught as clean → reconcile → output; ``columns`` = the Output's."""
     case = next(c for c in json.loads((_FIX / "cases_v3.json").read_text("utf-8"))["cases"]
                 if c["id"].startswith("tc13"))
     turn = case["description"]
@@ -186,6 +185,8 @@ def test_golden_v3_reconcile_case_lacking_expected_columns_does_not_pass():
     def ev(quote: str) -> list[dict]:
         return [{"turn": 0, "quote": quote}]
 
+    out = {"id": "out_kq", "name": "File kết quả", "format": "xlsx", "input": "stp_khop",
+           "evidence": ev("xuất file kết quả cho em"), **({"columns": columns} if columns else {})}
     parts = {
         "sources": [{"id": "src_so_cai", "acquire": "upload", "name": "Sổ cái doanh thu",
                      "evidence": ev("sổ cái doanh thu")},
@@ -200,12 +201,16 @@ def test_golden_v3_reconcile_case_lacking_expected_columns_does_not_pass():
              "name": "Khớp hai bên", "evidence": ev("Khớp hai bên theo số hoá đơn"),
              "reconcile": {"keys": ["Số hoá đơn"], "compare_fields": ["Số tiền"],
                            "tolerance": 0}}],
-        "outputs": [{"id": "out_kq", "name": "File kết quả", "format": "xlsx",
-                     "input": "stp_khop", "evidence": ev("xuất file kết quả cho em")}],
-        "notifications": [], "approvals": [], "params": [], "questions": []}
+        "outputs": [out], "notifications": [], "approvals": [], "params": [], "questions": []}
     samples = [{k: s[k] for k in ("file", "columns", "rows")} for s in case["samples"]]
     ir = prepare_ir(parts, turns=[turn], channels=CHANNEL_PHRASES, samples=samples).ir
-    want = case["expected_result"]
+    return ir, samples, case["expected_result"]
+
+
+def test_golden_v3_reconcile_case_lacking_expected_columns_does_not_pass():
+    """tc13 (golden v3): the reconcile output carries 'Số tiền_left/_right' + '_match', the
+    expected result 'Số tiền', 'Doanh thu chưa thuế', 'Kết quả' — keys alone match 7/7."""
+    ir, samples, want = _tc13()
     raw = _golden_diff_on_keys_only(ir, samples, want)
     assert raw["match_pct"] == 100.0           # the silent pass the exam must not inherit
     out = exam.grade(ir, samples, want, keys=want["keys"], grounding=_GROUNDED, run_clock=_CLOCK)
@@ -214,11 +219,88 @@ def test_golden_v3_reconcile_case_lacking_expected_columns_does_not_pass():
     assert out.result["suspects"] == [_letters(ir)["stp_khop"]]
 
 
+def test_the_exam_grades_the_reconcile_columns_under_the_outputs_labels():
+    """AD-ORCH-3: the Output's labels name the executor's columns — 'Số tiền' = the left
+    'Số tiền_left', 'Doanh thu chưa thuế' = the right one (renamed to 'Số tiền' for the
+    compare) — through the report's own column_map, so the exam grades what it writes."""
+    ir, samples, want = _tc13(["Số hoá đơn", "Số tiền", "Doanh thu chưa thuế"])
+    want = {**want, "columns": want["columns"][:3], "rows": [r[:3] for r in want["rows"]]}
+    out = exam.grade(ir, samples, want, keys=want["keys"], grounding=_GROUNDED, run_clock=_CLOCK)
+    assert out.result["result"] == "pass" and out.result["match_pct"] == 100.0
+    assert out.missing_columns == () and out.question is None
+
+
+def test_the_status_column_is_the_one_label_left_and_is_worded_at_the_report():
+    from services.runtime.ai.process_ir.compile_dag import compile_ir, labelled_columns
+    from services.runtime.ai.process_ir.explain_copy import OUTCOME_WORDS
+    from services.runtime.ai.process_ir.ground_columns import source_frames
+
+    ir, samples, want = _tc13(want_cols := ["Số hoá đơn", "Số tiền", "Doanh thu chưa thuế",
+                                            "Kết quả"])
+    dag = compile_ir(ir, source_frames(ir, samples))
+    report = next(s for s in dag.skill_specs if s["skill_type"] == "report")
+    params = report["operations"][0]["params"]
+    assert params["columns"] == want_cols and dag.unmapped_columns == {}
+    assert {e["as"]: e["from"] for e in params["column_map"]} == {
+        "Số tiền": "Số tiền_left", "Doanh thu chưa thuế": "Số tiền_right", "Kết quả": "_match"}
+    cols, unmapped = labelled_columns(want_cols, ["Số hoá đơn", "Số tiền_left", "Số tiền_right",
+                                                  "_match"],
+                                      {"Số tiền": ["Số tiền_left"],
+                                       "Doanh thu chưa thuế": ["Số tiền_right"]})
+    assert cols[-1] == {"name": "Kết quả", "from": "_match", "map": dict(OUTCOME_WORDS)}
+    assert unmapped == []
+    out = exam.grade(ir, samples, want, keys=want["keys"], grounding=_GROUNDED, run_clock=_CLOCK)
+    assert out.missing_columns == ()           # every label is a column of the report
+    assert {d["col"] for d in out.result["value_differs"]} <= {"Kết quả"}
+    assert OUTCOME_WORDS["missing_right"] == "thiếu bên phải"
+
+
+def test_the_composed_report_ships_the_labels_with_the_status_worded():
+    """s7i R1 + R2: ``compose`` keeps the labels the report's column_map builds (the shipped
+    report = the graded one, never a narrower one), the report step words the reconcile status
+    with the Output's words (data in its column_map; the executor's ``_match`` is untouched),
+    and the skill spec stays schema-valid."""
+    from services.runtime.ai.process_ir import compose
+    from services.runtime.ai.process_ir.explain_copy import OUTCOME_WORDS
+    from services.runtime.operations._report_projection import apply_column_map
+    from services.runtime.specs.validator import validate_skill_spec
+
+    want_cols = ["Số hoá đơn", "Số tiền", "Doanh thu chưa thuế", "Kết quả"]
+    ir, samples, want = _tc13(want_cols)
+    composed = compose.compose_from_ir(ir, turns=[want_cols[0]], samples=samples,
+                                       run_clock=_CLOCK, name="tc13")
+    report = next(s for s in composed.skill_specs if s["skill_type"] == "report")
+    params = report["operations"][0]["params"]
+    assert params["columns"] == want_cols
+    assert validate_skill_spec(report).ok, validate_skill_spec(report).errors
+    from services.runtime.ai.process_ir.exam import _full_run, _Lineage
+    completed, run, _ = _full_run(ir, samples, _CLOCK)
+    frame = _Lineage(completed, run).frames["stp_khop"]  # the reconcile's real frame
+    shipped = apply_column_map(frame, params["column_map"])
+    assert set(shipped["Kết quả"]) <= set(OUTCOME_WORDS.values())
+    assert set(frame["_match"]) <= set(OUTCOME_WORDS)  # executor values unchanged
+    out = exam.grade(ir, samples, want, keys=want["keys"], grounding=_GROUNDED, run_clock=_CLOCK)
+    assert out.result["result"] == "pass" and out.result["match_pct"] == 100.0
+
+
+def test_labels_no_column_answers_ask_which_is_which_never_pass():
+    """Two labels left ('Chênh lệch' no step made, 'Kết quả') while '_match' is unclaimed:
+    the exam asks which column is which — a typed question, result fail, no percentage."""
+    ir, samples, want = _tc13(["Số hoá đơn", "Chênh lệch", "Kết quả"])
+    want = {"columns": ["Số hoá đơn", "Chênh lệch", "Kết quả"], "keys": want["keys"],
+            "rows": [[r[0], None, r[3]] for r in want["rows"]]}
+    out = exam.grade(ir, samples, want, keys=want["keys"], grounding=_GROUNDED, run_clock=_CLOCK)
+    assert out.result["result"] == "fail" and out.result["match_pct"] is None
+    assert out.question is not None and out.question.startswith(
+        "Cột «Chênh lệch», «Kết quả» trong kết quả mong đợi ứng với cột nào")
+    assert "_match" in out.question and set(out.missing_columns) == {"Chênh lệch", "Kết quả"}
+
+
 def _golden_diff_on_keys_only(ir, samples, want):
     from services.api._intake_golden import compute_golden_diff
     from services.runtime.ai.process_ir.exam import _full_run, _Lineage
 
-    completed, run = _full_run(ir, samples, _CLOCK)
+    completed, run, _dag = _full_run(ir, samples, _CLOCK)
     actual = _Lineage(completed, run).frames["stp_khop"]
     expected = exam._expected_frame(want)
     return compute_golden_diff(actual, expected, keys=want["keys"], tolerance=0)
@@ -338,7 +420,7 @@ def test_exam_reads_full_frames_through_the_public_dry_run_accessor():
     rows = [[f"D{i}", "Bắc", "Đã huỷ" if i % 7 == 0 else "Mới", 10] for i in range(1, 71)]
     samples = [{**_SAMPLES[0], "rows": rows}]
     ir = prepare_ir(_parts(), turns=[_TEXT], channels=CHANNEL_PHRASES, samples=samples).ir
-    _completed, run = exam._full_run(ir, samples, _CLOCK)
+    _completed, run, _dag = exam._full_run(ir, samples, _CLOCK)
     assert isinstance(run, dryrun.FullDryRun)
     assert len(run.frames["stp_bo_huy"]) == 60 > dryrun.FRAME_ROWS
     out = exam.grade(ir, samples, {"columns": ["Kho", "Tổng"], "rows": [["Bắc", 600]]},

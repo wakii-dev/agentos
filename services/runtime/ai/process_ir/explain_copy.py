@@ -244,7 +244,20 @@ _TEXT: dict[str, Callable[[Mapping[str, Any]], str]] = {
                                        f"{_keys(v)}"),
     "source_row": lambda v: f"dòng {v['row']} đọc từ file mẫu",
     "output_row": lambda v: f"dòng {v['row']} đưa vào báo cáo",
+    "notify_owner": lambda v: f"người dạy (người chạy quy trình) luôn nhận tin qua {v['channel']}",
+    "notify_recipient": lambda v: (f"{v['recipient']} được nêu trong lời dạy và chính sách "
+                                   f"người nhận cho phép"),
 }
+
+#: The person teaching (= the run owner, always notified) in a notification test (D-21).
+NOTIFY_OWNER = "(người dạy)"
+#: Columns of a notification skill test: nothing is sent, the card lists who would get it.
+NOTIFY_COLUMNS = ("Kênh", "Người nhận")
+#: A reconcile status (``_match``, operations/reconcile.py) in the Portal's words (R-18) —
+#: what a report column the person named for the status shows (AD-ORCH-3).
+OUTCOME_WORDS: Mapping[str, str] = {"match": "khớp", "mismatch": "lệch",
+                                    "missing_right": "thiếu bên phải",
+                                    "missing_left": "thiếu bên trái"}
 
 #: The reason-code vocabulary (``TeachSkillLoopRowReason.code``).
 CODES: frozenset[str] = frozenset(_TEXT)
@@ -270,6 +283,6 @@ def truncated_note(shown: int, total: int) -> str:
     return f"Bảng chỉ hiện {number(shown)} trên {number(total)} dòng."
 
 
-__all__ = ["CODES", "CURRENCY_SUFFIX", "cell", "cond_text", "currency_amounts", "expr_text",
-           "lead_in", "number", "operand_label", "reason", "reason_text", "truncated_note",
+__all__ = ["CODES", "CURRENCY_SUFFIX", "NOTIFY_COLUMNS", "NOTIFY_OWNER", "OUTCOME_WORDS", "cell",
+           "cond_text", "currency_amounts", "expr_text", "lead_in", "number", "operand_label", "reason", "reason_text", "truncated_note",
            "value"]

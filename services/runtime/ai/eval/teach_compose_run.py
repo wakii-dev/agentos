@@ -49,7 +49,7 @@ import sys
 import time
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 from urllib.parse import urlparse, urlunparse
 
 import httpx
@@ -247,7 +247,10 @@ async def _wait_analyzed(client: TeachClient, sid: str, timeout: float,
 
 async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
                    poll: float, protocol: str = "v1", max_rounds: int = 3,
-                   run_date: date | None = None, case_minutes: float = 60.0) -> dict[str, Any]:
+                   run_date: date | None = None, case_minutes: float = 60.0,
+                   lesson: Callable[..., Awaitable[Any]] | None = None) -> dict[str, Any]:
+    """One case. ``lesson`` (protocol v3) drives the lesson after the canonical session start
+    (default :func:`run_lesson`; the long-lesson runner passes its own, T-35)."""
     started = time.perf_counter()
     wall = datetime.now(UTC)  # R-16: the case's window joins its ai_invocations rows
     rec: dict[str, Any] = {"id": case["id"], "category": case.get("category"),
@@ -304,7 +307,8 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
             rec["status"] = "ok"
         if protocol == "v3" and rec["propose_status"] < 500:
             # a refused plan (a question) is the lesson's first state — the student reads it
-            await run_lesson(client, sid, case, rec, _json, safety_s=case_minutes * 60)
+            await (lesson or run_lesson)(client, sid, case, rec, _json,
+                                         safety_s=case_minutes * 60)
         elif protocol == "v2" and rec["status"] == "ok":
             async def analyzed(session_id: str) -> dict:
                 return await _wait_analyzed(client, session_id, analyze_timeout, poll)

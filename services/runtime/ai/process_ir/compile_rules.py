@@ -432,6 +432,9 @@ def _lower_step(step: Mapping[str, Any], schema: Schema) -> tuple[str, list[dict
     if kind == "dedupe":
         keys = [str(k) for k in body.get("keys") or []]
         _need(schema, keys)
+        # "whole row" = the stream's known header, explicit: a column the stream carries
+        # beyond it (lineage, a hidden explain row) never changes what a duplicate is
+        keys = keys or list(schema.columns or [])
         return "transform", [{"type": "dedupe", "key": keys or None,
                               "strategy": "keep_last" if body.get("keep") == "last" else "keep_first"}]
     # aggregate

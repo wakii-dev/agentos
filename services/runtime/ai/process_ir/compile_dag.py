@@ -29,20 +29,23 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
+from ...operations._report_projection import apply_column_map
 from .._analysis_grounding import emails_in
 from .._device_map import build_map_group, iterate_of, param_proposals, param_set_proposal
 from .._intake_build_parts import build_report_skill_for
 from .._mcp_compose import compose_tail
+from .._op_columns import RECONCILE_STATUS_COLUMN
 from .._skill_factory import op_to_skill
 from ...tools.mcp_policy import ACTION_FLOOR_LEVEL, assert_approval_ancestor
 from .._source_adapter import build_source_skill, source_descriptor
 from . import metrics as ir_metrics
+from .explain_copy import OUTCOME_WORDS
 from .compile_rules import Schema, schema_from_sample
 from .compile_steps import Pending as _Pending
 from .compile_steps import Stream as _Stream
 from .compile_steps import step_ops
 from .enums import PENDING, IrElement, PendingReason
-from .ground_columns import plan_step
+from .ground_columns import Pairing, plan_step
 
 #: Step kind → (skill_type, op label, executor op kind of the step's first op).
 _STEP_SKILL: dict[str, tuple[str, str, str]] = {
@@ -81,6 +84,74 @@ def output_projection(columns: Any, have: list[str] | None) -> list[str]:
     return named if have is None else [c for c in named if c in have]
 
 
+def notification_recipients(note: Mapping[str, Any]) -> list[str]:
+    """The addresses a Notification sends to beside the run owner (always notified): the
+    e-mails in its recipients after policy (G-N) — read here for the notify AND its test."""
+    return list(dict.fromkeys(e for r in note.get("recipients") or [] for e in emails_in(r)))
+
+
+def _executor_named(column: str) -> bool:
+    """A name the reconcile executor wrote, not the person (``X_left``/``X_right``/``_match``)."""
+    return column == RECONCILE_STATUS_COLUMN or column.endswith(("_left", "_right"))
+
+
+def labelled_columns(labels: Any, have: list[str] | None,
+                     aliases: Mapping[str, list[str]] | None = None
+                     ) -> tuple[list[Any], list[str]]:
+    """An Output's columns in the person's words over the stream header ``have`` (AD-ORCH-3):
+    the column of that name, else the ONE column a reconcile wrote for it (``aliases``),
+    else — one label left, one status column — the status, worded as the Portal shows it.
+    Returns ``(report columns, unmapped)``: label or ``{name, from[, map]}`` (built at the
+    report); ``unmapped`` = labels left while an executor-named column is still unclaimed
+    (the exam asks which is which — never a silent pass)."""
+    named = [str(c) for c in labels or []]
+    if have is None:
+        return list(named), []
+    picked: dict[str, Any] = {}
+    claimed: set[str] = set()
+    for label in named:
+        cands = [label] if label in have else \
+            [c for c in (aliases or {}).get(label, []) if c in have]
+        if len(cands) == 1 and cands[0] not in claimed:
+            claimed.add(cands[0])
+            picked[label] = label if cands[0] == label else {"name": label, "from": cands[0]}
+    left = [lbl for lbl in named if lbl not in picked]
+    status = [c for c in have if c == RECONCILE_STATUS_COLUMN and c not in claimed]
+    if len(left) == 1 and len(status) == 1 and not (aliases or {}).get(left[0]):
+        claimed.add(status[0])
+        picked[left[0]] = {"name": left[0], "from": status[0], "map": dict(OUTCOME_WORDS)}
+        left = []
+    open_cols = [c for c in have if _executor_named(c) and c not in claimed]
+    return [picked[lbl] for lbl in named if lbl in picked], left if open_cols else []
+
+
+def _reconcile_aliases(step: Mapping[str, Any], plan: Any) -> dict[str, list[str]]:
+    """label → executor columns of a reconcile: compared pair ``(left, right)`` (right renamed
+    to left before the merge) ⇒ ``left_left`` said ``left``, ``left_right`` said ``right``."""
+    body = step.get("reconcile") or {}
+    pairs = plan.compare if isinstance(plan, Pairing) else \
+        [(str(c), str(c)) for c in body.get("compare_fields") or []]
+    out: dict[str, list[str]] = {}
+    for left, right in pairs:
+        out.setdefault(left, []).append(f"{left}_left")
+        out.setdefault(right, []).append(f"{left}_right")
+    return out
+
+
+def report_frame(dag: CompiledDag, output_id: str, frame: Any) -> Any:
+    """``frame`` as Output ``output_id``'s compiled report writes it, through the executor's
+    own projection — what the exam and the skill test grade is what the report delivers."""
+    node = next((str(n["id"]) for n in dag.nodes
+                 if (n.get("data") or {}).get("ir_element") == output_id), None)
+    spec = next((s for s in dag.skill_specs if str(s.get("skill_id")) == node), None)
+    if spec is None or str(spec.get("skill_type")) != "report":
+        return frame
+    params = (spec.get("operations") or [{}])[0].get("params") or {}
+    out = apply_column_map(frame, params.get("column_map"))
+    columns = [c for c in params.get("columns") or [] if c in out.columns]
+    return out[columns] if params.get("columns") else out
+
+
 #: Graph-node ``data`` flag of a map group's concat fan-in (read by the dry run, D-7).
 MAP_FAN_IN = "map_fan_in"
 
@@ -95,6 +166,8 @@ class CompiledDag:
     rule_questions: list[dict[str, Any]] = field(default_factory=list)
     governance_cards: list[dict[str, Any]] = field(default_factory=list)
     card_extra: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Output id → its labels no stream column answers (AD-ORCH-3, :func:`labelled_columns`).
+    unmapped_columns: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _label(el: Mapping[str, Any]) -> str:
@@ -109,6 +182,7 @@ class _Compiler:
     def __init__(self, ir: Mapping[str, Any], samples: Mapping[str, Mapping[str, Any]]) -> None:
         self.ir, self.samples, self.out = ir, samples, CompiledDag()
         self.streams: dict[str, _Stream] = {}
+        self.aliases: dict[str, dict[str, list[str]]] = {}  # stream → label → executor cols
         self.map_sources: set[str] = set()   # sources compiled as a map group (fan-in inside)
         # One question per element decides its pending reason: the FIRST in IR order
         # (extraction's questions precede validation's — the T-5 contract). Later ones stay
@@ -267,7 +341,8 @@ class _Compiler:
             if kind == "merge_concat" and len(inputs) == 1 and inputs[0] in self.map_sources:
                 self.streams[sid] = known[0]  # "gộp N file" = the map's own concat fan-in
                 return
-            ops, schema = step_ops(st, kind, known, self._plan(st))
+            plan = self._plan(st)
+            ops, schema = step_ops(st, kind, known, plan)
         except _Pending as exc:
             self._pending(st, exc.reason, exc.detail, expected_kind=skill_type, wire_from=wire_from)
             passthrough = first.schema if first and len(known) == 1 else Schema()
@@ -286,6 +361,10 @@ class _Compiler:
         for src in wire_from:
             self._edge(src, sid)
         self.streams[sid] = _Stream(spec["outputs"][0]["name"], sid, schema)
+        carried = _reconcile_aliases(st, plan) if kind == "reconcile" else \
+            self.aliases.get(inputs[0], {}) if len(inputs) == 1 else {}
+        self.aliases[sid] = {lbl: [c for c in cols if c in (schema.columns or [])]
+                             for lbl, cols in carried.items()}
 
     # ── outputs + governance ─────────────────────────────────────────────────────────
     def outputs(self) -> list[str]:
@@ -299,7 +378,10 @@ class _Compiler:
                     out, reason, f"đầu vào '{out.get('input')}'", expected_kind="report",
                     wire_from=[stream.node] if stream else []))
                 continue
-            columns = output_projection(out.get("columns"), stream.schema.columns)
+            columns, unmapped = labelled_columns(out.get("columns"), stream.schema.columns,
+                                                 self.aliases.get(str(out.get("input"))))
+            if unmapped:
+                self.out.unmapped_columns[str(out["id"])] = unmapped
             spec, node = build_report_skill_for(
                 {"name": _label(out), "format": out.get("format"),
                  **({"columns": columns} if columns else {})},
@@ -339,7 +421,7 @@ class _Compiler:
             self._gate_before(node["id"], entries)
         self.out.governance_cards.extend(cards)
         if notes:
-            extras = [e for n in notes for r in n.get("recipients") or [] for e in emails_in(r)]
+            extras = [e for n in notes for e in notification_recipients(n)]
             n_cards, n_nodes, n_edges = compose_tail(
                 [], tail or after, [], notify={"extras": list(dict.fromkeys(extras))})
             self.out.governance_cards.extend(n_cards)
@@ -413,4 +495,5 @@ def compile_ir(ir: Mapping[str, Any],
     return c.out
 
 
-__all__ = ["MAP_FAN_IN", "CompiledDag", "compile_ir"]
+__all__ = ["MAP_FAN_IN", "CompiledDag", "compile_ir", "labelled_columns",
+           "notification_recipients", "output_projection", "report_frame"]

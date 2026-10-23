@@ -105,13 +105,14 @@ def _v2_absent(monkeypatch) -> None:
 @pytest.mark.parametrize("blob,expected", [
     ({}, "v1"), ({"compose_version": None}, "v1"), (None, "v1"),
     ({"compose_version": "v1"}, "v1"), ({"compose_version": "v2"}, "v2"),
+    ({"compose_version": "v3"}, "v3"),
 ])
 def test_unstamped_is_v1_and_known_versions_round_trip(blob, expected):
     assert cv.session_compose_version(blob) == expected
     assert cv.is_v1(blob) is (expected == "v1")
 
 
-@pytest.mark.parametrize("raw", ["v3", "V2", "", 2, ["v2"]])
+@pytest.mark.parametrize("raw", ["v4", "V3", "", 2, ["v2"]])
 def test_unknown_version_is_refused_by_name_never_guessed(raw):
     with pytest.raises(cv.ComposeVersionUnsupported) as exc:
         cv.session_compose_version({"compose_version": raw})
@@ -119,7 +120,7 @@ def test_unknown_version_is_refused_by_name_never_guessed(raw):
     assert cv.is_v1({"compose_version": raw}) is False
 
 
-@pytest.mark.parametrize("override,expected", [(None, "v1"), (False, "v1"), (True, "v2")])
+@pytest.mark.parametrize("override,expected", [(None, "v1"), (False, "v1"), (True, "v3")])
 def test_new_session_version_follows_the_flag_default_off(override, expected):
     got = cv.compose_version_for_new_session("t", read_override=lambda key, tid: override)
     assert got == expected
@@ -170,6 +171,15 @@ def test_v2_propose_for_refuses_a_v1_session():
         cv.v2_propose_for({})
 
 
+def test_a_v3_lesson_plans_with_propose_v2_and_only_v3_is_a_lesson(monkeypatch):
+    """D-30: the plan phase of a v3 lesson IS ``propose_v2``; only v3 takes the lesson doors."""
+    sentinel = object()
+    monkeypatch.setattr(cv, "propose_v2_entry", lambda: sentinel)
+    assert cv.v2_propose_for({"compose_version": "v3"}) is sentinel
+    assert [cv.is_lesson({"compose_version": v}) for v in (None, "v1", "v2", "v3", "v9")] == [
+        False, False, False, True, False]
+
+
 # ── stamping on both creation doors ──────────────────────────────────────────
 
 
@@ -178,17 +188,17 @@ def test_wizard_door_stamps_v1_when_flag_off(client, auth_headers):
     assert _store().get(sid)["compose_version"] == "v1"
 
 
-def test_wizard_door_stamps_v2_when_flag_on_and_switch_is_per_new_session(
+def test_wizard_door_stamps_v3_when_flag_on_and_switch_is_per_new_session(
         client, auth_headers, flag_reset):
     _set_flag(client, True)
-    v2_sid = _new_session(client, auth_headers)
-    assert _store().get(v2_sid)["compose_version"] == "v2"
+    v3_sid = _new_session(client, auth_headers)
+    assert _store().get(v3_sid)["compose_version"] == "v3"  # D-30: the teaching loop
 
     _set_flag(client, False)  # kill switch
     v1_sid = _new_session(client, auth_headers)
     assert _store().get(v1_sid)["compose_version"] == "v1"
-    # The open v2 draft keeps its version (D-13): the stamp is never re-read from the flag.
-    assert _store().get(v2_sid)["compose_version"] == "v2"
+    # The open v3 lesson keeps its version (D-13): the stamp is never re-read from the flag.
+    assert _store().get(v3_sid)["compose_version"] == "v3"
 
 
 def test_reanalyze_in_place_does_not_restamp(client, auth_headers, flag_reset):
@@ -207,7 +217,7 @@ def test_chat_teach_opener_stamps_the_session(client, monkeypatch):
                         lambda key, tid: True if key == _FLAG else None)
     who = Principal(username="finance.lead", email="", name="", roles=[], groups=[])
     sid = teach_opener(who, _TENANT)("Đối soát ví điện tử với sao kê ngân hàng")
-    assert _store().get(sid)["compose_version"] == "v2"
+    assert _store().get(sid)["compose_version"] == "v3"
 
 
 # ── no v2 session reaches the v1 composer (every door) ───────────────────────
@@ -236,9 +246,10 @@ def test_propose_door_refuses_when_v2_composer_absent(client, auth_headers, v1_t
     assert v1_trap.calls == 0
 
 
+@pytest.mark.parametrize("version", ["v2", "v3"])  # v3: the plan phase IS propose_v2 (D-30)
 def test_propose_door_routes_v2_to_the_d20_entry_point(client, auth_headers, v1_trap,
-                                                       monkeypatch):
-    sid = _v2_session_with_team(client, auth_headers)
+                                                       monkeypatch, version):
+    sid = _v2_session_with_team(client, auth_headers, version)
     seen: dict[str, Any] = {}
 
     def fake_propose_v2(session, *, tenant_id, locale):
@@ -280,10 +291,11 @@ def test_chat_build_team_door_refuses_an_unknown_version(client, auth_headers, v
     assert v1_trap.calls == 0
 
 
+@pytest.mark.parametrize("version", ["v2", "v3"])  # v3: its plan phase chats the same door
 @pytest.mark.parametrize("tool_input,door", [({}, "propose"),
                                              ({"element_id": "stp_x"}, "answer")])
 def test_chat_build_team_door_routes_a_v2_session_to_the_v2_composer(
-        client, auth_headers, v1_trap, monkeypatch, tool_input, door):
+        client, auth_headers, v1_trap, monkeypatch, tool_input, door, version):
     """A v2 session's chat ``build_team`` reaches the D-20 v2 entry points (propose, or the
     clarify answer when the model names the question's ``element_id``) — never the v1
     composer."""
@@ -291,7 +303,7 @@ def test_chat_build_team_door_routes_a_v2_session_to_the_v2_composer(
     from services.runtime.ai.chat_worker_contract import TurnState
     from services.runtime.ai.chat_worker_tools import _exec_build_team
 
-    sid = _v2_session_with_team(client, auth_headers)
+    sid = _v2_session_with_team(client, auth_headers, version)
     seen: list[tuple[str, Any]] = []
 
     def fake_propose(session, *, tenant_id, locale):
@@ -312,7 +324,7 @@ def test_chat_build_team_door_routes_a_v2_session_to_the_v2_composer(
     assert v1_trap.calls == 0
 
 
-@pytest.mark.parametrize("version", ["v2", "v9"])
+@pytest.mark.parametrize("version", ["v2", "v3", "v9"])
 def test_reground_door_never_composes_a_v2_draft(v1_trap, version):
     from services.runtime.ai._reground_ops import reground_analysis_change
 

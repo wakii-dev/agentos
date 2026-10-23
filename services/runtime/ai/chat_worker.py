@@ -421,6 +421,14 @@ def run_chat_turn(
         yield guard_frame
         return
     try:
+        # teach-compose-v2 D-29/D-36: a v3 lesson past its plan phase is taught one skill at
+        # a time — its turns go through the topic router + skill loop, never the agentic loop.
+        from .chat_worker_v2 import lesson_turn
+
+        lesson = lesson_turn(session_id, tenant_id, user_message, actor=actor, turn_id=tid)
+        if lesson is not None:
+            yield from lesson
+            return
         yield from _agentic_turn(
             session_id, tenant_id, user_message, history, current_analysis,
             phase, locale, actor, tid, actor_email,

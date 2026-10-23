@@ -50,7 +50,7 @@ from ..sample_source_binding import read_uploaded_samples
 from ..skill_labels import assign_team_display_names
 from ..trial_graph import server_subgraph
 from ..trial_runner import trial_clock
-from .assemble import attach_questions, prepare_ir
+from .assemble import attach_questions, prepare_ir, upgrade_ir
 from .business_checks import business_issues
 from .compile_dag import CompiledDag, compile_ir, output_projection
 from .derive import derive_ir
@@ -235,7 +235,9 @@ def _project_reports(dag: CompiledDag, ir: Mapping[str, Any], run: DryRun) -> No
             params = op.get("params") or {}
             if op.get("kind") != "report" or not params.get("columns") or frame is None:
                 continue
-            kept = output_projection(params["columns"], list(frame.get("columns") or []))
+            built = [str(e["as"]) for e in params.get("column_map") or []
+                     if isinstance(e, Mapping) and e.get("as")]  # made AT the report
+            kept = output_projection(params["columns"], [*(frame.get("columns") or []), *built])
             if kept:
                 params["columns"] = kept
             else:
@@ -369,13 +371,14 @@ def persist(session: Mapping[str, Any], composed: Composed, state: dict[str, Any
                                     "action_id": receipt.action_id})
 
 
-def _refuse(issue: str, vi: str, en: str, resolution: str, detail: str = "") -> None:
+def _refuse(issue: str, vi: str, en: str, resolution: str, detail: str = "", *,
+            problem: str = "WORKFLOW_CONTRACT_INVALID") -> None:
     """Raise the canonical problem the propose door returns (lazy: API layer)."""
     from services.api.error_models import ValidationIssue
     from services.api.errors import workflow_problem
 
     raise workflow_problem(
-        "WORKFLOW_CONTRACT_INVALID", detail=vi, detail_en=en, resolution=resolution,
+        problem, detail=vi, detail_en=en, resolution=resolution,
         scope="team_creation", phase="propose", phase_label="Đề xuất đội",
         phase_label_en="Propose team",
         errors=[ValidationIssue(code=issue, detail=(detail or en)[:500])])
@@ -414,6 +417,7 @@ def propose_v2(session: dict[str, Any], *, tenant_id: str, locale: str) -> dict[
     cached = session.get("team_proposal")
     if state.get("input_hash") == key and state.get("ir") and isinstance(cached, dict):
         return proposal_response(cached)  # same request + samples: no model call (idempotent)
+    _refuse_rebuild_of_a_locked_lesson(session, state)
     from ...notify_recipient_policy import for_tenant_or_closed
 
     extraction = _extract(turns, samples, tenant_id)
@@ -431,6 +435,24 @@ def propose_v2(session: dict[str, Any], *, tenant_id: str, locale: str) -> dict[
                  "security_events": list(extraction.security_events)}
     persist(session, composed, new_state, tenant_id=tenant_id)
     return proposal_response(composed.team_proposal)
+
+
+def _refuse_rebuild_of_a_locked_lesson(session: Mapping[str, Any],
+                                       state: Mapping[str, Any]) -> None:
+    """OQ-A8-1 (AD-S8I-4): a v3 lesson holding a locked skill is never re-composed — a fresh
+    extraction would drop the teacher's locks and letters. 409 by name; edits go per skill."""
+    from . import ir_edit
+    from .skill_test import skills_of
+    from .version import is_lesson
+
+    if not is_lesson(session) or not isinstance(state.get("ir"), Mapping):
+        return
+    if any(ir_edit.is_locked(el) for _, el in skills_of(upgrade_ir(state["ir"])).values()):
+        _refuse("LESSON_REPROPOSE_LOCKED",
+                "Bài dạy đã có bước được khoá — không đề xuất lại cả quy trình được.",
+                "The lesson has locked skills — the whole process cannot be re-proposed.",
+                "Sửa từng bước: nói với Tím về bước cần sửa, hoặc mở khoá bước đó trước.",
+                problem="RESOURCE_CONFLICT")
 
 
 def run_now() -> datetime | None:

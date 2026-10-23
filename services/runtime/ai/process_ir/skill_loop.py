@@ -42,6 +42,9 @@ SPLIT_SUGGESTION_VI = ("Em đã sửa «{name}» {n} lần mà bài kiểm tra v
                        "bước này thành hai bước nhỏ hơn, hoặc nói lại cả quy tắc một lần giúp em?")
 UNLOCK_QUESTION_VI = "Bước {letter} «{name}» đã khoá. Anh/chị muốn mở khoá để sửa không?"
 _LOCKABLE = {SkillTestResult.PASS.value}
+#: ``process_ir`` key of the last full ``TeachSkillLoopExamResult`` (``loop.exam`` caches
+#: only its verdict + digest, D-32); shown by :func:`view` while its digest is current.
+EXAM_RESULT_KEY = "exam_result"
 _SECTION_KIND = {"sources": IrElement.SOURCE, "steps": IrElement.STEP,
                  "outputs": IrElement.OUTPUT, "notifications": IrElement.NOTIFICATION}
 
@@ -120,6 +123,10 @@ def view(session: Mapping[str, Any], *, exam_result: Mapping[str, Any] | None = 
                 pending["source"]), approvals=pending["approvals"], samples=samples).proposal
         except wiring.WiringError:
             pass  # a stale plan is not shown; confirm refuses it by name (WIRING_STALE)
+    stored = state.get(EXAM_RESULT_KEY)
+    if exam_result is None and isinstance(stored, Mapping) and loop.get("exam") and \
+            stored.get("ir_digest") == out["ir_digest"] == loop["exam"]["ir_digest"]:
+        exam_result = stored  # the last exam, while it still holds for this IR (resume/reload)
     if exam_result is not None:
         out["exam"] = dict(exam_result)
     return out
@@ -418,36 +425,76 @@ def add(session: Mapping[str, Any], text: str, *, tenant_id: str, actor: str, ll
                              message_id=message_id)
 
 
+_READER_SECTIONS = ("steps", "outputs", "notifications", "approvals")
+
+
+def _dead_end_chain(ir: Mapping[str, Any], element_id: str) -> list[str]:
+    """``element_id`` + the sources/steps that would read into nothing once it is gone: an
+    upstream skill joins when EVERY skill reading it is in the chain (a producer with another
+    consumer stays). Only while another output/notification remains — removing the last one
+    keeps its upstream for the replacement ("Thêm bước …"); wiring reports it until then."""
+    from .validate import element_index
+    from .wiring_checks import refs_of
+    index = element_index(ir)
+    readers = {eid: [r for sec in _READER_SECTIONS for r in ir.get(sec) or []
+                     if eid in refs_of(r, sec)] for eid in index}
+    chain, todo = [element_id], [element_id]
+    while todo:
+        sec, el = index[todo.pop()]
+        for up in refs_of(el, sec):
+            if up in index and up not in chain and index[up][0] in ("sources", "steps") and \
+                    all(r.get("id") in chain for r in readers[up]):
+                chain.append(up)
+                todo.append(up)
+    sinks_left = [e for e, (sec, _) in index.items()
+                  if sec in ("outputs", "notifications") and e not in chain]
+    return chain if sinks_left else [element_id]
+
+
 def remove(session: Mapping[str, Any], element_id: str, *, expect_version: int, actor: str,
            tenant_id: str) -> dict[str, Any]:
-    """"Bỏ bước C" (D-25): refused while it is locked or another skill reads it."""
+    """"Bỏ bước C" (D-25): refused while it is locked or another skill reads it; its dead-end
+    upstream (:func:`_dead_end_chain`) goes with it in the same save — never orphaned (a
+    locked member ⇒ refused, the teacher unlocks or rewires it first)."""
     from .wiring_checks import refs_of
     state, ir, loop = _parts(session)
-    section, el = _skill(ir, element_id)
+    _, el = _skill(ir, element_id)
     if ir_edit.is_locked(el):
         raise SkillLoopError("SKILL_LOCKED", "Bước này đã khoá — mở khoá trước khi bỏ.",
                              element_id)
-    readers = [e.get("letter") or e["id"] for sec in ("steps", "outputs", "notifications",
-                                                      "approvals")
+    readers = [e.get("letter") or e["id"] for sec in _READER_SECTIONS
                for e in ir.get(sec) or [] if element_id in refs_of(e, sec)]
     if readers:
         raise SkillLoopError("SKILL_IN_USE", f"Bước {', '.join(readers)} đang đọc bước này — "
                              "nối lại trước khi bỏ.", element_id)
+    chain = _dead_end_chain(ir, element_id)
+    for eid in chain[1:]:
+        up = _skills(ir)[eid][1]
+        if ir_edit.is_locked(up):
+            mine, theirs = el.get("letter") or element_id, up.get("letter") or eid
+            raise SkillLoopError("SKILL_LOCKED", f"Bỏ bước {mine} thì bước {theirs} (đã khoá) "
+                                 f"không còn bước nào dùng — mở khoá {theirs} hoặc nối nó vào "
+                                 "bước khác trước khi bỏ.", eid)
     before = copy.deepcopy(state)
-    after = copy.deepcopy(ir)
-    after[section] = [e for e in after[section] if e.get("id") != element_id]
-    after["questions"] = [q for q in after.get("questions") or []
-                          if q.get("element_id") != element_id]
     state["ir"], state[lesson_state.LOOP_KEY] = ir, loop
-    state = ir_edit.commit(state, [ir_edit.make(
-        IrEditOp.REMOVE_ELEMENT, element_id, ir, after, seq=ir_edit.next_seq(state.get("patches")),
-        source=IrEditSource.TEACHER_TURN, actor=actor)])
+    edits, cur = [], ir
+    for eid in chain:  # downstream first: no edit leaves a dangling reference
+        section = _skills(cur)[eid][0]
+        after = copy.deepcopy(cur)
+        after[section] = [e for e in after[section] if e.get("id") != eid]
+        after["questions"] = [q for q in after.get("questions") or []
+                              if q.get("element_id") != eid]
+        edits.append(ir_edit.make(IrEditOp.REMOVE_ELEMENT, eid, cur, after,
+                                  seq=ir_edit.next_seq(state.get("patches")) + len(edits),
+                                  source=IrEditSource.TEACHER_TURN, actor=actor))
+        cur = after
+    state = ir_edit.commit(state, edits)
     _commit(session, before, state, tenant_id=tenant_id, expect_version=expect_version,
             actor=actor, action="lesson_remove")
     return view(_fresh(session))
 
 
-__all__ = ["SPLIT_AFTER", "SPLIT_SUGGESTION_VI", "SkillLoopError", "UNLOCK_QUESTION_VI", "add",
+__all__ = ["EXAM_RESULT_KEY", "SPLIT_AFTER", "SPLIT_SUGGESTION_VI", "SkillLoopError", "UNLOCK_QUESTION_VI", "add",
            "apply_edits",
            "confirm_unlock", "correct", "follow_up", "lock", "next", "remove", "test", "unlock",
            "view"]

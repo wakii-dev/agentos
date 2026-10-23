@@ -36,10 +36,12 @@ from pydantic import Field
 
 from ._kb_db import kb_connection
 from .auth import Principal, current_principal
+from .error_models import ValidationIssue
 from .errors import canonical_errors, workflow_problem
 from . import _teach_activation_extras as extras
 from ._teams_helpers import _get_store as _teams_store
 from ._teams_helpers import _get_tenant_id, _record_audit, _require_session
+from ._teams_contract import lesson_exam_required
 from ._workflow_owner import (
     TEACH_SURFACE,
     assert_worker_assignable,
@@ -91,6 +93,27 @@ def _revert_to_draft(workflow_id: str, tenant_id: str) -> None:
                          workflow_id)
 
 
+def _require_exam(session_id: str, sess: dict | None) -> None:
+    """teach-compose-v2 R-23 / D-29: a v3 lesson activates only after its final exam passed
+    on the current ``ir_digest`` — checked BEFORE anything is created (422 ``EXAM_REQUIRED``)."""
+    issue = lesson_exam_required(sess)
+    if issue is None:
+        return
+    raise workflow_problem(
+        "WORKFLOW_CONTRACT_INVALID",
+        detail="Quy trình chưa qua bài thi cuối trên bản hiện tại nên chưa kích hoạt được.",
+        detail_en="The workflow has not passed its final exam on the current version.",
+        resolution="Chạy bài thi cuối với kết quả mong muốn rồi kích hoạt lại.",
+        resolution_en="Run the final exam with the expected result, then activate again.",
+        scope="team_creation", phase="activate", phase_label="Kích hoạt",
+        phase_label_en="Activate", resource_id=session_id,
+        errors=[ValidationIssue(code=issue["code"], detail=issue["message"],
+                                pointer="/process_ir/loop/exam")],
+        extensions={"reason": "exam_required", "ir_digest": issue["ir_digest"],
+                    "exam_ir_digest": issue["exam_ir_digest"]},
+    )
+
+
 @router.post("/{session_id}/activate")
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID",
                   "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
@@ -113,6 +136,7 @@ async def activate_taught_workflow(
     if body.draft_version is not None and body.draft_version != sessions.draft_version(
             session_id):
         raise HTTPException(409, "draft_version_stale")
+    _require_exam(session_id, sessions.get(session_id))
     try:
         extras.precheck_extras_permission(form_draft, p, tenant_id=tenant_id)
     except RecipientDomainNotAllowed as exc:
@@ -187,3 +211,10 @@ async def activate_taught_workflow(
     logger.info("quy trình %s (phiên %s) được gắn cho nhân viên số %s bởi %s",
                 workflow_id, session_id, worker_id, p.username)
     return {"ok": True, "data": data}
+
+
+# teach-compose-v2 D-29: the v3 lesson doors (``/teach/{id}/lesson…``) live in their own module
+# and are mounted here, under this router's ``/teach`` prefix — app.py stays at its LOC budget.
+from .routes_teach_lesson import router as _lesson_router  # noqa: E402
+
+router.include_router(_lesson_router)

@@ -6,12 +6,13 @@ gets; every compose door then follows the session, never the switch) + **Validat
 
 The contract (D-13 / D-20):
 
-* ``team_sessions.data.compose_version`` ∈ {``"v1"``, ``"v2"``} is stamped ONCE, when the
+* ``team_sessions.data.compose_version`` ∈ {``"v1"``, ``"v2"``, ``"v3"``} is stamped ONCE, when the
   session is created (:func:`stamp_new_session`). A missing key is ``"v1"`` — every session
   created before this module existed keeps the v1 composer.
 * The tenant flag :data:`FLAG_COMPOSE_V2` (``admin_flags.FEATURE_FLAGS``, toggled through the
   audited ``PUT /admin/tenant-flags`` + the admin "Cờ tính năng" screen) decides the version
-  of NEW sessions only. OFF / unset / unreadable ⇒ ``"v1"`` (fail-safe OFF, like
+  of NEW sessions only: ON ⇒ ``"v3"`` (the teaching loop, D-30; a stamped ``"v2"`` session
+  keeps the one-shot v2 path until it closes). OFF / unset / unreadable ⇒ ``"v1"`` (fail-safe OFF, like
   ``intake.from_example``). A stamped session never re-reads the flag: turning the flag off
   sends new sessions to v1 at once while an open v2 draft keeps composing with v2 (moving it
   to v1 mid-way would mix two contracts — silent-wrong).
@@ -22,6 +23,9 @@ The contract (D-13 / D-20):
 * The v2 composer is reached only through :func:`propose_v2_entry` — the D-20 entry point
   ``process_ir.compose.propose_v2`` imported lazily. Until that module ships, the v2 branch
   raises :class:`ComposeVersionUnsupported` (named, resolvable) instead of composing.
+* A ``"v3"`` session (:func:`is_lesson`) is a teaching lesson (D-29/D-30): its plan phase IS
+  ``propose_v2`` (so :func:`v2_propose_for` serves it), and from the skills phase on every
+  chat turn and every ``/teach/{id}/lesson`` door goes through the skill loop.
 
 Pure data + one lazy flag read; no LLM.
 """
@@ -37,8 +41,12 @@ logger = logging.getLogger("agentos.runtime.ai.process_ir.version")
 COMPOSE_VERSION_KEY = "compose_version"
 COMPOSE_V1 = "v1"
 COMPOSE_V2 = "v2"
+#: The teaching loop (D-30): plan = ``propose_v2``, then skills → wiring → exam.
+COMPOSE_V3 = "v3"
 #: Versions this code can compose. Anything else on a session is refused, never guessed.
-KNOWN_VERSIONS: frozenset[str] = frozenset({COMPOSE_V1, COMPOSE_V2})
+KNOWN_VERSIONS: frozenset[str] = frozenset({COMPOSE_V1, COMPOSE_V2, COMPOSE_V3})
+#: Versions whose plan is composed by the D-20 ``propose_v2`` entry point.
+_PROPOSE_V2_VERSIONS: frozenset[str] = frozenset({COMPOSE_V2, COMPOSE_V3})
 #: The tenant flag (registered in ``services.runtime.admin_flags.FEATURE_FLAGS``).
 FLAG_COMPOSE_V2 = "teach.compose_v2"
 #: The refusal code (D-13): a session whose version this image cannot compose.
@@ -86,6 +94,14 @@ def is_v1(session: dict[str, Any] | None) -> bool:
         return False
 
 
+def is_lesson(session: dict[str, Any] | None) -> bool:
+    """True iff ``session`` is a v3 teaching lesson (D-30). Never raises."""
+    try:
+        return session_compose_version(session) == COMPOSE_V3
+    except ComposeVersionUnsupported:
+        return False
+
+
 def v1_compose_refusal(session: dict[str, Any] | None) -> dict[str, Any] | None:
     """``None`` when a v1 door may compose ``session``; else a tool-result error dict.
 
@@ -104,7 +120,7 @@ def v1_compose_refusal(session: dict[str, Any] | None) -> dict[str, Any] | None:
 
 def compose_version_for_new_session(tenant_id: str, *,
                                     read_override: Callable[[str, str], bool | None]) -> str:
-    """The version a NEW session of ``tenant_id`` gets: ``"v2"`` iff the tenant flag is ON.
+    """The version a NEW session of ``tenant_id`` gets: ``"v3"`` iff the tenant flag is ON (D-30).
 
     ``read_override(flag_key, tenant_id)`` returns the tenant's override or ``None``; an
     unset override falls to the registry default (OFF). ANY error reading the flag ⇒ ``"v1"``
@@ -121,7 +137,7 @@ def compose_version_for_new_session(tenant_id: str, *,
         logger.warning("compose_version: flag read failed for %s; new session is v1",
                        tenant_id, exc_info=True)
         return COMPOSE_V1
-    return COMPOSE_V2 if override else COMPOSE_V1
+    return COMPOSE_V3 if override else COMPOSE_V1
 
 
 def stamp_new_session(store: Any, session_id: str, tenant_id: str) -> str:
@@ -157,18 +173,19 @@ def propose_v2_entry() -> Callable[..., dict[str, Any]]:
 
 
 def v2_propose_for(session: dict[str, Any] | None) -> Callable[..., dict[str, Any]]:
-    """The v2 propose function for a session that is NOT v1: validates the stamp (an unknown
-    version raises :class:`ComposeVersionUnsupported`) then resolves :func:`propose_v2_entry`.
-    Refuses a v1 session too — calling v2 on it would be the mirror-image contract mix."""
+    """The v2 propose function for a v2 session or the plan phase of a v3 lesson (D-30):
+    validates the stamp (an unknown version raises :class:`ComposeVersionUnsupported`) then
+    resolves :func:`propose_v2_entry`. Refuses a v1 session — calling v2 on it would be the
+    mirror-image contract mix."""
     version = session_compose_version(session)
-    if version != COMPOSE_V2:
-        raise ComposeVersionUnsupported(version, "only a v2 session is composed by v2")
+    if version not in _PROPOSE_V2_VERSIONS:
+        raise ComposeVersionUnsupported(version, "only a v2/v3 session is composed by v2")
     return propose_v2_entry()
 
 
 __all__ = [
-    "COMPOSE_V1", "COMPOSE_V2", "COMPOSE_VERSION_KEY", "ComposeVersionUnsupported",
+    "COMPOSE_V1", "COMPOSE_V2", "COMPOSE_V3", "COMPOSE_VERSION_KEY", "ComposeVersionUnsupported",
     "FLAG_COMPOSE_V2", "KNOWN_VERSIONS", "REFUSAL_CODE", "compose_version_for_new_session",
-    "is_v1", "propose_v2_entry", "session_compose_version", "stamp_new_session", "v2_propose_for",
+    "is_lesson", "is_v1", "propose_v2_entry", "session_compose_version", "stamp_new_session", "v2_propose_for",
     "v1_compose_refusal",
 ]

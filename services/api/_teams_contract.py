@@ -417,6 +417,32 @@ def open_rule_questions(team_proposal: object, graph: object = None) -> list[dic
     return held
 
 
+def lesson_exam_required(sess: object) -> dict | None:
+    """teach-compose-v2 R-23 / D-29: a v3 lesson activates only when its final exam passed on
+    the CURRENT ``ir_digest`` (``process_ir.loop.exam``). ``None`` = not a lesson, or passed;
+    else the ``EXAM_REQUIRED`` issue (any edit after the exam moves the digest ⇒ required
+    again). Never raises: a lesson whose state cannot be read is held, not activated."""
+    from services.runtime.ai.process_ir import version
+    from services.runtime.ai.process_ir.exam import ir_digest
+
+    if not isinstance(sess, dict) or not version.is_lesson(sess):
+        return None
+    state = sess.get("process_ir")
+    exam = ((state or {}).get("loop") or {}).get("exam") if isinstance(state, dict) else None
+    try:
+        current = ir_digest(state["ir"]) if isinstance(state, dict) else None
+    except Exception:  # noqa: BLE001 — unreadable IR ⇒ held with the named code, never activated
+        logger.warning("lesson %s: IR unreadable at the exam gate", sess.get("session_id"))
+        current = None
+    passed = isinstance(exam, dict) and exam.get("result") == "pass"
+    if passed and current is not None and exam.get("ir_digest") == current:
+        return None
+    return {"code": "EXAM_REQUIRED", "ir_digest": current,
+            "exam_ir_digest": exam.get("ir_digest") if isinstance(exam, dict) else None,
+            "message": "Quy trình chưa qua bài thi cuối trên bản hiện tại — chạy bài thi rồi "
+                       "kích hoạt lại."}
+
+
 def _summarize_contract_issues(issues: list[dict], definition: dict | None = None) -> dict:
     """Shape the issue list for the FE readiness checklist (✅/⚠️/❌).
 

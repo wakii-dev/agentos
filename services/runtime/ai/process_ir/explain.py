@@ -14,7 +14,7 @@ Rows carry the hidden :data:`ROW` (1-based sample row); join / reconcile suffix 
 """
 from __future__ import annotations
 
-from typing import Any, Iterator, Mapping
+from typing import Any, Iterator, Mapping, Sequence
 
 import pandas as pd
 
@@ -241,7 +241,7 @@ class _Explainer(FanInMixin):
         return nxt
 
     def _rule(self, rule: Mapping[str, Any], cur: pd.DataFrame) -> pd.DataFrame:
-        body = cur.drop(columns=[_TRACK])
+        body = cur[_visible(cur)]  # the stream's header: hidden row columns are not data
         schema = schema_from_sample(list(map(str, body.columns)),
                                     body.astype(object).values.tolist())
         for rs in rule.get("steps") or []:
@@ -336,5 +336,16 @@ def explain_rows(frame: pd.DataFrame, code: str) -> Explained:
     return _passthrough(frame, code)
 
 
+def explain_notification(channel: str, recipients: Sequence[str]) -> Explained:
+    """The table of a Notification skill test (D-21, AD-ORCH-2): nothing is sent; one row
+    per recipient after policy — the person teaching (the run owner, always notified) first,
+    then ``recipients`` — under ``Kênh | Người nhận``."""
+    rows = [(copy.NOTIFY_OWNER, _reason("notify_owner", {"channel": channel}))] + [
+        (r, _reason("notify_recipient", {"recipient": r})) for r in recipients]
+    return _table(list(copy.NOTIFY_COLUMNS), [
+        _Entry(i, _ADDED, [why], dict(zip(copy.NOTIFY_COLUMNS, (channel, who))))
+        for i, (who, why) in enumerate(rows, start=1)])
+
+
 __all__ = ["EXPLAIN_MAX_ROWS", "ROW", "ExplainError", "Explained", "attach_row_ids",
-           "explain_rows", "explain_step", "row_input"]
+           "explain_notification", "explain_rows", "explain_step", "row_input"]

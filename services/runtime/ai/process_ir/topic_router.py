@@ -379,8 +379,21 @@ def _pending_answer(ir: Mapping[str, Any], text: str) -> tuple[str | None, bool]
         return None, True
     if words in NO:
         return None, False
-    named = refs.resolve_token(text, ir)
-    return (named[0], True) if len(named) == 1 else None
+    named = _whole_turn_ref(ir, text)
+    return (named, True) if named is not None else None
+
+
+def _whole_turn_ref(ir: Mapping[str, Any], text: str) -> str | None:
+    """The ONE skill a turn names as a whole — the reference alone ("C", "Đơn lớn") or behind
+    a cue word, as the Portal button / a teacher says it ("Bước C", "kỹ năng c")."""
+    res = refs.resolve(text, ir)
+    if res.ambiguous or len({(r.start, r.end) for r in res.refs}) != 1 \
+            or len(res.element_ids) != 1:
+        return None
+    ref = res.refs[0]
+    lead = tuple(fold(text[:ref.start]).split())
+    return res.element_ids[0] if not fold(text[ref.end:]).split() \
+        and lead in ((), *refs.CUE_WORDS) else None
 
 
 def _answer(ir, out, turns, *, turn, message_id, at, choice, accepted) -> RouteDecision:

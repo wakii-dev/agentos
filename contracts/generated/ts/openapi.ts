@@ -3401,6 +3401,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teach/{session_id}/lesson": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The LoopView of a v3 lesson (resume on any device).
+         * @description Spec teach-compose-v2 D-29 / R-28. Every lesson door answers the same body: `{ok, data: LoopView}`
+         *     (`contracts/schemas/teach-skill-loop.schema.json`, root type). A v1/v2 session is `404`.
+         */
+        get: operations["get_teach_lesson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}/lesson/exam": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The final exam: the expected result (an `/uploads` file of the caller) vs the full-DAG dry run.
+         * @description Spec teach-compose-v2 R-23. A v3 session activates only when this exam passed on the current
+         *     `ir_digest` (`POST /teach/{session_id}/activate` answers `422` with `errors[].code = EXAM_REQUIRED`).
+         */
+        post: operations["lesson_exam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}/lesson/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start the lesson (plan → skills) or move the cursor past a locked skill. */
+        post: operations["lesson_next"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}/lesson/skills/{element_id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skill's stable Process IR element id. */
+                element_id: string;
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One correction of one skill (guarded like a chat turn). */
+        post: operations["lesson_skill_correct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}/lesson/skills/{element_id}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skill's stable Process IR element id. */
+                element_id: string;
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lock a skill on its current passing test (the teacher's "Đúng rồi"). */
+        post: operations["lesson_skill_lock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}/lesson/skills/{element_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skill's stable Process IR element id. */
+                element_id: string;
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the skill test of one skill on the sample rows. */
+        post: operations["lesson_skill_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}/lesson/skills/{element_id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skill's stable Process IR element id. */
+                element_id: string;
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unlock a skill (also confirms Tím's pending unlock question for it). */
+        post: operations["lesson_skill_unlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}/lesson/wiring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose the wiring (`text: null` = Tím reads it off the IR); stored as pending, nothing applied. */
+        post: operations["lesson_wiring_propose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teach/{session_id}/lesson/wiring/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the pending wiring proposal (one save). */
+        post: operations["lesson_wiring_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teach/{session_id}/propose": {
         parameters: {
             query?: never;
@@ -7596,6 +7792,76 @@ export interface components {
             changed: string[];
             draft_version: number;
         };
+        TeachLessonCorrectBody: {
+            text: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description `data` = the LoopView, mirrored as a free-form object: its owner is
+         *     `contracts/schemas/teach-skill-loop.schema.json` (root type `TeachSkillLoop`,
+         *     spec teach-compose-v2 D-29), validated there and in the API tests.
+         */
+        TeachLessonEnvelope: {
+            data: {
+                [key: string]: unknown;
+            };
+            ok: boolean;
+        };
+        /**
+         * @description A named lesson refusal: `{"detail": {"error": CODE, "code": CODE, "message_vi", "errors":
+         *     [{"code", "detail"}], "question"?, "letters"?}}` (`question` = the split-the-skill question
+         *     of `CONTEXT_BUDGET_EXCEEDED`; `letters` = the skills a wiring check names).
+         */
+        TeachLessonError: {
+            detail: {
+                code: string;
+                error: string;
+                errors: {
+                    code: string;
+                    detail?: string;
+                }[];
+                letters?: string[];
+                message_vi: string;
+                question?: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        TeachLessonExamBody: {
+            /** @description An `upload_id` of `POST /uploads` made by the caller (not bound to the session). */
+            expected_upload_id: string;
+            /** @description The columns that identify one row; empty ⇒ the exam asks "Cột nào xác định một dòng?". */
+            keys?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        TeachLessonLockBody: {
+            /** @description The teacher confirms a `no_effect` test (no sample row is affected). */
+            confirm_no_effect?: boolean;
+            expect_version: number;
+            test_digest: string;
+        } & {
+            [key: string]: unknown;
+        };
+        TeachLessonVersionBody: {
+            /** @description The LoopView's `draft_version`; another write first ⇒ `409 DRAFT_VERSION_STALE`. */
+            expect_version: number;
+        } & {
+            [key: string]: unknown;
+        };
+        TeachLessonWiringBody: {
+            /** @description The teacher's wiring sentence; `null` = Tím proposes it from the IR. */
+            text?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        TeachLessonWiringConfirmBody: {
+            expect_version: number;
+            proposal_digest: string;
+        } & {
+            [key: string]: unknown;
+        };
         TeachProposeBody: {
             /** @description Recording ids of `fold_proposals` the person accepts. */
             accept_map_folds?: string[];
@@ -8640,6 +8906,14 @@ export type SchemaSsoProviderList = components['schemas']['SsoProviderList'];
 export type SchemaSsoProviderPatch = components['schemas']['SsoProviderPatch'];
 export type SchemaTeachChatTurnPayload = components['schemas']['TeachChatTurnPayload'];
 export type SchemaTeachDraftPatchPayload = components['schemas']['TeachDraftPatchPayload'];
+export type SchemaTeachLessonCorrectBody = components['schemas']['TeachLessonCorrectBody'];
+export type SchemaTeachLessonEnvelope = components['schemas']['TeachLessonEnvelope'];
+export type SchemaTeachLessonError = components['schemas']['TeachLessonError'];
+export type SchemaTeachLessonExamBody = components['schemas']['TeachLessonExamBody'];
+export type SchemaTeachLessonLockBody = components['schemas']['TeachLessonLockBody'];
+export type SchemaTeachLessonVersionBody = components['schemas']['TeachLessonVersionBody'];
+export type SchemaTeachLessonWiringBody = components['schemas']['TeachLessonWiringBody'];
+export type SchemaTeachLessonWiringConfirmBody = components['schemas']['TeachLessonWiringConfirmBody'];
 export type SchemaTeachProposeBody = components['schemas']['TeachProposeBody'];
 export type SchemaTeachProposeEnvelope = components['schemas']['TeachProposeEnvelope'];
 export type SchemaTeachRecordedErrorCode = components['schemas']['TeachRecordedErrorCode'];
@@ -12911,6 +13185,501 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    get_teach_lesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lesson_exam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachLessonExamBody"];
+            };
+        };
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lesson_next: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachLessonVersionBody"];
+            };
+        };
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lesson_skill_correct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skill's stable Process IR element id. */
+                element_id: string;
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachLessonCorrectBody"];
+            };
+        };
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lesson_skill_lock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skill's stable Process IR element id. */
+                element_id: string;
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachLessonLockBody"];
+            };
+        };
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lesson_skill_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skill's stable Process IR element id. */
+                element_id: string;
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lesson_skill_unlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skill's stable Process IR element id. */
+                element_id: string;
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachLessonVersionBody"];
+            };
+        };
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lesson_wiring_propose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachLessonWiringBody"];
+            };
+        };
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lesson_wiring_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Teach session id (`teams_sessions.session_id`). */
+                session_id: components["parameters"]["TeachSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachLessonWiringConfirmBody"];
+            };
+        };
+        responses: {
+            /** @description The lesson's full LoopView. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonEnvelope"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not the caller's session, not a v3 lesson (`LESSON_NOT_FOUND`), no Process IR yet (`LESSON_NOT_STARTED`), or no such skill (`SKILL_NOT_FOUND`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description A named refusal (`detail.code`) — e.g. `DRAFT_VERSION_STALE` (reload the LoopView), `SKILL_TEST_STALE`, `SKILL_LOCKED`, `SKILL_NOT_LOCKABLE`, `SKILL_IN_USE`, `WIRING_STALE`, `IR_UNGROUNDED`, `EXAM_DAG_NOT_RUNNABLE`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"];
+                };
+            };
+            /** @description Body validation, or a named refusal (`CONTEXT_BUDGET_EXCEEDED` with its split question, `WIRING_NOT_CONFIRMABLE`, `EXAM_OUTPUT_AMBIGUOUS`, `GUARD_BLOCKED`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachLessonError"] | components["schemas"]["Error"];
+                };
+            };
         };
     };
     propose_teach_team: {

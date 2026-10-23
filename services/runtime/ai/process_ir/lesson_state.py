@@ -317,8 +317,11 @@ def _content(loop: Mapping[str, Any]) -> dict[str, Any]:
 
 def save(session: Mapping[str, Any], loop: Mapping[str, Any], *, tenant_id: str,
          actor: str | None, expect_version: int, action: str = "lesson_state",
-         at: str | None = None, store: Any = None) -> dict[str, Any]:
-    """Persist ``loop`` as ``process_ir.loop`` through ``mutate_draft`` (version-checked
+         at: str | None = None, store: Any = None,
+         extra: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Persist ``loop`` as ``process_ir.loop`` (+ ``extra``: read-model keys of
+    ``process_ir`` beside it, e.g. the last full exam result) through ``mutate_draft``
+    (version-checked
     against ``expect_version``; ``DraftStaleError`` propagates → 409, re-hydrate). Returns
     the saved loop (``resume`` stamped with ``actor``, ``at`` and the new draft version), or
     the stored one unchanged when the content did not change (no write, no version bump).
@@ -347,7 +350,10 @@ def save(session: Mapping[str, Any], loop: Mapping[str, Any], *, tenant_id: str,
         new["resume"] = {"updated_at": at or now_iso(), "updated_by": actor,
                          "draft_version": int(before.get("draft_version") or 0) + 1}
         validate_loop(new)
-        process_ir = {**copy.deepcopy(dict(state)), LOOP_KEY: new}
+        if extra and LOOP_KEY in extra:
+            raise LessonStateInvalid("extra may not carry the loop")
+        process_ir = {**copy.deepcopy(dict(state)), **copy.deepcopy(dict(extra or {})),
+                      LOOP_KEY: new}
         metrics.observe_lesson_state_bytes(len(_canon(process_ir).encode("utf-8")))
         saved.append(new)
         return {STATE_KEY: process_ir}, []
