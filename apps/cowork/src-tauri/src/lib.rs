@@ -49,6 +49,7 @@ pub mod edge;
 pub mod enforcer;
 pub mod files;
 pub mod http;
+mod http_problem;
 pub mod ipc;
 pub mod ipc_auth;
 pub mod ipc_device;
@@ -473,6 +474,7 @@ pub fn run() {
             ipc_teach::teach_undo,
             ipc_teach::teach_workers,
             ipc_teach::teach_activate,
+            ipc_teach::teach_propose,
             ipc_teach_live::teach_sessions_mine,
             ipc_teach_live::teach_session_get,
             ipc_teach_live::teach_events_subscribe,

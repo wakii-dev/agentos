@@ -32,6 +32,8 @@ export type TeachLive = {
   readonly busy: boolean;
   readonly error: string;
   send(text: string): void;
+  /** Re-read the draft from the server (after a propose) — same `load`, one reducer. */
+  reload(): Promise<void>;
 };
 
 export function useTeachLive(sessionId: string | null): TeachLive {
@@ -130,5 +132,16 @@ export function useTeachLive(sessionId: string | null): TeachLive {
     [sessionId, busy],
   );
 
-  return { state, busy, error, send };
+  // After a propose (or any server-side draft change this door triggers), re-read
+  // the draft through the SAME `load` → one reducer, no second state path.
+  const reload = useCallback(async (): Promise<void> => {
+    if (!sessionId) return;
+    try {
+      await load(sessionId);
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  }, [sessionId, load]);
+
+  return { state, busy, error, send, reload };
 }

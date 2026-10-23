@@ -93,6 +93,20 @@ pub fn undo_segments(session_id: &str) -> Vec<String> {
     ]
 }
 
+/// `POST /{prefix}/{session_id}/propose` — build the team from the analysis.
+///
+/// The ONE route that writes `team_proposal` / `skill_specs` / `current_graph`
+/// (`services/api/routes_teams_propose.py`); without it an `analyzed` session has
+/// only `analysis` and activation refuses it. Cowork calls this as a door, same
+/// prefix as every other `/teach/*` command — no second team-building path.
+pub fn propose_segments(session_id: &str) -> Vec<String> {
+    vec![
+        TEACH_PREFIX.to_string(),
+        session_id.to_string(),
+        "propose".to_string(),
+    ]
+}
+
 /// The two sample slots a teach session accepts from Cowork (spec R-2):
 /// `input` = dữ liệu đầu vào mẫu, `output` = dữ liệu đầu ra mẫu. Both are
 /// `content_kind=table`; the slot is what tells them apart downstream.
@@ -500,7 +514,13 @@ mod tests {
         assert_eq!(start_segments(), ["teach", "from-requirement"]);
         assert_eq!(chat_segments("sess_1"), ["teach", "sess_1", "chat"]);
         assert_eq!(undo_segments("sess_1"), ["teach", "sess_1", "chat", "undo"]);
-        for segments in [start_segments(), chat_segments("s"), undo_segments("s")] {
+        assert_eq!(propose_segments("sess_1"), ["teach", "sess_1", "propose"]);
+        for segments in [
+            start_segments(),
+            chat_segments("s"),
+            undo_segments("s"),
+            propose_segments("s"),
+        ] {
             assert_eq!(segments[0], TEACH_PREFIX);
         }
     }

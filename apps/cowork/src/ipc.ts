@@ -162,6 +162,7 @@ export const IPC_COMMANDS = [
   "teach_undo",
   "teach_workers",
   "teach_activate",
+  "teach_propose",
   "teach_sessions_mine",
   "teach_session_get",
   "teach_events_subscribe",
@@ -298,11 +299,7 @@ export async function teachPickFiles(kind?: "document" | "table"): Promise<Offer
 }
 
 /** Creates a teaching session from a requirement, optionally with a sample file. */
-export async function teachStart(
-  name: string,
-  description: string,
-  fileTokens: string[],
-): Promise<TeachSession> {
+export async function teachStart(name: string, description: string, fileTokens: string[]): Promise<TeachSession> {
   return await invoke<TeachSession>("teach_start", { name, description, fileTokens });
 }
 
@@ -349,6 +346,11 @@ export async function teachUndo(sessionId: string, turnId: string): Promise<unkn
 /** The digital workers this person may hand a workflow to. */
 export async function teachWorkers(): Promise<TeachWorker[]> {
   return await invoke<TeachWorker[]>("teach_workers");
+}
+
+/** Builds the team for an analyzed session (POST /teach/{id}/propose). Idempotent. */
+export async function teachPropose(sessionId: string): Promise<unknown> {
+  return await invoke<unknown>("teach_propose", { sessionId });
 }
 
 /** Publishes what was taught; `workerId` is required (ADR-0058). One `input` payload. */

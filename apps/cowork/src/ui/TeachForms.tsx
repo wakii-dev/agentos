@@ -159,6 +159,10 @@ export function TeachActivateCard({
   workerId,
   schedule,
   busy,
+  hasSteps,
+  canPropose,
+  proposing,
+  onPropose,
   onLoadWorkers,
   onWorker,
   onSchedule,
@@ -169,16 +173,34 @@ export function TeachActivateCard({
   workerId: string;
   schedule: string;
   busy: boolean;
+  /** Bản nháp đã có bước chưa (quyết định nhãn nút dựng + mở Kích hoạt). */
+  hasSteps: boolean;
+  /** Có đủ điều kiện để bấm "Dựng đội" chưa (đã có phần hiểu việc). */
+  canPropose: boolean;
+  /** Đang gọi propose — khoá nút, đổi nhãn. */
+  proposing: boolean;
+  onPropose: () => void;
   onLoadWorkers: () => void;
   onWorker: (value: string) => void;
   onSchedule: (value: string) => void;
   onActivate: () => void;
   onReset: () => void;
 }) {
+  const proposeLabel = proposing ? "Đang dựng đội…" : hasSteps ? "Dựng lại đội" : "Dựng đội";
   return (
     <Card>
       <h3 className="text-sm font-semibold text-ink">Giao cho ai, chạy khi nào</h3>
       <div className="mt-3 flex flex-col gap-3">
+        {(canPropose || hasSteps) && (
+          <Button
+            variant="ghost"
+            data-testid="teach-propose"
+            disabled={busy || proposing || !canPropose}
+            onClick={onPropose}
+          >
+            <GraduationCap className="h-4 w-4" aria-hidden="true" />{proposeLabel}
+          </Button>
+        )}
         <Field
           label="Nhân viên số phụ trách"
           id="teach-worker"
@@ -214,8 +236,17 @@ export function TeachActivateCard({
             onChange={(event) => onSchedule(event.target.value)}
           />
         </Field>
+        {!hasSteps && (
+          <p className="text-xs text-status-warn" data-testid="teach-activate-hint" role="status">
+            Cần dựng đội trước khi kích hoạt.
+          </p>
+        )}
         <div className="flex gap-2">
-          <Button data-testid="teach-activate" disabled={busy || !workerId} onClick={onActivate}>
+          <Button
+            data-testid="teach-activate"
+            disabled={busy || !workerId || !hasSteps}
+            onClick={onActivate}
+          >
             Kích hoạt
           </Button>
           <Button variant="ghost" data-testid="teach-reset" onClick={onReset}>

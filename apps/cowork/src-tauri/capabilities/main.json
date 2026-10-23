@@ -36,6 +36,7 @@
     "allow-teach-undo",
     "allow-teach-workers",
     "allow-teach-activate",
+    "allow-teach-propose",
     "allow-teach-sessions-mine",
     "allow-teach-session-get",
     "allow-teach-events-subscribe",

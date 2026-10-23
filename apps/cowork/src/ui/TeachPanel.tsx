@@ -28,6 +28,7 @@ import {
   teachAttachSample,
   teachDeleteSample,
   teachPickFiles,
+  teachPropose,
   teachStart,
   teachWorkers,
 } from "../ipc";
@@ -63,7 +64,19 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [proposing, setProposing] = useState(false);
   const live = useTeachLive(sessionId);
+
+  // The draft (chiếu bởi teachDraftModel) decides the team-building gates — no
+  // state parallel to the one reducer. "Dựng đội" needs an understanding; a built
+  // team (steps present) is what opens "Kích hoạt".
+  const draft = live.state.draft;
+  const hasSteps = draft.steps.length > 0;
+  const hasUnderstanding =
+    draft.understanding.summary !== "" ||
+    draft.understanding.dataSources.length > 0 ||
+    draft.understanding.rules.length > 0 ||
+    draft.understanding.openQuestions.length > 0;
 
   const setFilesOf = (kind: TeachFileKind): Dispatch<SetStateAction<OfferedFile[]>> =>
     kind === "document" ? setDocumentFiles : kind === "input" ? setInputFiles : setOutputFiles;
@@ -151,6 +164,17 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
       .catch((e: unknown) => setError(String(e)));
   };
 
+  const propose = () => {
+    if (!sessionId || proposing) return;
+    setProposing(true);
+    setError("");
+    void teachPropose(sessionId)
+      .then(() => live.reload())
+      .then(() => setNote("Đã dựng đội. Xem các bước rồi kích hoạt."))
+      .catch((e: unknown) => setError(String(e)))
+      .finally(() => setProposing(false));
+  };
+
   const activate = () => {
     if (!sessionId) return;
     setBusy(true);
@@ -214,6 +238,10 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
             workerId={workerId}
             schedule={schedule}
             busy={busy}
+            hasSteps={hasSteps}
+            canPropose={hasUnderstanding}
+            proposing={proposing}
+            onPropose={propose}
             onLoadWorkers={loadWorkers}
             onWorker={setWorkerId}
             onSchedule={setSchedule}

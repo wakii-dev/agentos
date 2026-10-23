@@ -32,6 +32,7 @@ fn main() {
             "teach_undo",
             "teach_workers",
             "teach_activate",
+            "teach_propose",
             "teach_sessions_mine",
             "teach_session_get",
             "teach_events_subscribe",

@@ -18,7 +18,7 @@ use crate::files::OfferedFile;
 use crate::ipc::{IpcError, StreamHandle, new_stream_id, webview_sink};
 use crate::teach::{
     self, TeachActivateInput, TeachAttachment, TeachSession, TeachWorker, activate_segments,
-    chat_segments, start_segments, undo_segments,
+    chat_segments, propose_segments, start_segments, undo_segments,
 };
 use crate::{HostState, MAIN_WINDOW};
 
@@ -362,4 +362,33 @@ pub async fn teach_undo(
         )?
         .json(&serde_json::json!({ "turn_id": turn_id }));
     Ok(state.core().json("teach.undo", request).await?)
+}
+
+/// `teach_propose` — build the team for an analyzed session.
+///
+/// `POST /teach/{session_id}/propose` — the ONE route that writes the team
+/// proposal / skill specs / graph an `activate` then requires. The body is an
+/// empty object: the route reads an optional `accept_map_folds` directive and
+/// treats its absence as "just compose" (`routes_teams_propose.requested_folds`),
+/// so Cowork's propose carries no directive. Idempotent — a re-propose on an
+/// unchanged analysis returns the cached team. The webview reloads the draft
+/// afterwards; this returns the raw envelope it does not read.
+#[tauri::command]
+pub async fn teach_propose(
+    state: tauri::State<'_, HostState>,
+    session_id: String,
+) -> Result<serde_json::Value, IpcError> {
+    let session_id = crate::http::safe_id("session_id", &session_id)?;
+    let bearer = state.bearer().await?;
+    let segments = propose_segments(&session_id);
+    let request = state
+        .core()
+        .request(
+            reqwest::Method::POST,
+            &segments.iter().map(String::as_str).collect::<Vec<_>>(),
+            &bearer,
+            &teach::with_door(&[]),
+        )?
+        .json(&serde_json::json!({}));
+    Ok(state.core().json("teach.propose", request).await?)
 }
