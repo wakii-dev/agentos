@@ -44,12 +44,15 @@ controller:
   ingressClassResource:
     default: true
   # Modest footprint: this cluster shares a 24 GB Docker VM with the v2 cluster.
+  # Limit 512Mi (was 256Mi): the controller was OOMKilled twice on a config reload
+  # with this cluster's ingress count (2026-10-23, TD-1147) — a reload briefly holds
+  # the old and new nginx config/workers at once.
   resources:
     requests:
       cpu: 50m
       memory: 96Mi
     limits:
-      memory: 256Mi
+      memory: 512Mi
   # Snippet annotations stay DISABLED (the chart default since 1.9 / CVE-2021-25742).
   # The /metrics block in infra/helm/agentos-api/templates/ingress-metrics-deny.yaml
   # uses `denylist-source-range` + an Exact-path location instead, so no snippet is
