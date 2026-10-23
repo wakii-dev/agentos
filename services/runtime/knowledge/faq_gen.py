@@ -269,6 +269,39 @@ def _coerce_facts(raw: Any, section_ord: int) -> list[FactProposal]:
     return out
 
 
+def _derive_call(payload: dict[str, Any], *, tenant_id: str, system_prompt: str,
+                 tool: dict[str, Any], opts: Any, section_ord: int) -> dict[str, Any] | None:
+    """ONE forced-tool derive call through the redacting gateway — shared by the single
+    pass and both aspect passes (R-16), so every call is redacted, audited in
+    ``ai_invocations``, sent with the per-call ``reasoning_effort``/``max_tokens`` and
+    counted against the cap the same way. ``None`` = fail closed (unrestored sentinel)."""
+    from services.runtime.ai.gateway import call_tool, capture_spec_policy
+    from services.runtime.ai.llm_service import LLMService
+
+    from .metrics_extra import record_derive_max_tokens_hit
+
+    outcome = call_tool(
+        LLMService(),
+        feature=FEATURE,
+        system_prompt=system_prompt,
+        payload=payload,
+        tool=tool,
+        policy=capture_spec_policy(),
+        tenant_id=tenant_id,
+        extra_body=opts.extra_body,
+        max_tokens=opts.max_tokens,
+    )
+    # R-7: count a call that ran into the cap it was ACTUALLY given (kb.faq.max_tokens).
+    record_derive_max_tokens_hit(outcome.usage, max_tokens=opts.max_tokens, feature=FEATURE)
+    # A masked sentinel the gateway could not restore would otherwise be published as
+    # part of a "verbatim" span — fail closed on the whole call.
+    if outcome.leftover_tokens():
+        logger.warning("kb_derive: %d unrestored redaction tokens for section %s — dropped",
+                       len(outcome.leftover_tokens()), section_ord)
+        return None
+    return outcome.data or {}
+
+
 def _llm_section(section: Any, *, tenant_id: str, context: Any = None,
                  options: Any = None) -> tuple[list[FaqProposal], list[FactProposal]]:
     """One forced-tool call for one section, through the redacting gateway.
@@ -277,36 +310,16 @@ def _llm_section(section: Any, *, tenant_id: str, context: Any = None,
     (:class:`faq_gen_context.DeriveOptions`: prompt variant, per-call ``reasoning_effort``,
     ``max_tokens``, context on/off — R-5, OQ-4) are resolved once per document by
     :func:`propose_for_sections`; omitted, they are resolved here."""
-    from services.runtime.ai.gateway import call_tool, capture_spec_policy
-    from services.runtime.ai.llm_service import LLMService
-
     from .faq_gen_context import SectionContext, derive_options, derive_payload
 
     opts = options if options is not None else derive_options()
     section_ord = int(getattr(section, "ord", 0))
-    outcome = call_tool(
-        LLMService(),
-        feature=FEATURE,
-        system_prompt=opts.system_prompt,
-        payload=derive_payload(section, context or SectionContext(),
-                               include_context=opts.include_context,
-                               max_chars=MAX_SECTION_CHARS),
-        tool=opts.tool,
-        policy=capture_spec_policy(),
-        tenant_id=tenant_id,
-        extra_body=opts.extra_body,
-        max_tokens=opts.max_tokens,
-    )
-    # R-7: count a call that ran into the cap it was ACTUALLY given (kb.faq.max_tokens).
-    from .metrics_extra import record_derive_max_tokens_hit
-
-    record_derive_max_tokens_hit(outcome.usage, max_tokens=opts.max_tokens, feature=FEATURE)
-    data = outcome.data or {}
-    # A masked sentinel the gateway could not restore would otherwise be published as
-    # part of a "verbatim" span — fail closed on the whole section.
-    if outcome.leftover_tokens():
-        logger.warning("kb_derive: %d unrestored redaction tokens for section %s — dropped",
-                       len(outcome.leftover_tokens()), section_ord)
+    data = _derive_call(
+        derive_payload(section, context or SectionContext(),
+                       include_context=opts.include_context, max_chars=MAX_SECTION_CHARS),
+        tenant_id=tenant_id, system_prompt=opts.system_prompt, tool=opts.tool, opts=opts,
+        section_ord=section_ord)
+    if data is None:
         return [], []
     faqs = [_with_full_sentences(f, str(getattr(section, "text", "") or ""))
             for f in _coerce_faqs(data.get("faqs"), section_ord)]
@@ -398,12 +411,17 @@ def propose_for_sections(
     from .faq_gen_context import build_context, derive_options
 
     options = None if use_mock else derive_options()
+    # R-16: ``kb.faq.generation_mode=aspect`` swaps the per-section call for the two-pass
+    # aspect generator (``faq_aspect_gen``); ``single`` (default) is the path above, untouched.
+    section_call = _llm_section
+    if options is not None and options.generation_mode == "aspect":
+        from .faq_aspect_gen import propose_section_by_aspect as section_call
     for section in remaining[:limit]:
         try:
             with _m.measure_derive(proposer):
                 got_faqs, got_facts = (
                     _mock_section(section) if use_mock
-                    else _llm_section(section, tenant_id=tenant_id, options=options,
+                    else section_call(section, tenant_id=tenant_id, options=options,
                                       context=build_context(
                                           sections, int(getattr(section, "ord", 0)),
                                           document_title=document_title))
@@ -415,6 +433,10 @@ def propose_for_sections(
             logger.warning("kb_derive: section %s failed (%s)",
                            getattr(section, "ord", "?"), type(exc).__name__)
             continue
+        if not use_mock and section_call is _llm_section:  # R-16: calls/section, both modes
+            from .metrics_extra import record_derive_calls
+
+            record_derive_calls("single", 1)
         if not got_faqs and not got_facts:  # TD-0287: a silent zero is now visible
             _m.DERIVE_EMPTY_SECTIONS.labels(proposer=proposer).inc()
             logger.info("kb_derive: section %s returned 0 proposals",

@@ -89,6 +89,18 @@ FAQ_ANSWER_MIN_WORDS_DEFAULT = 2
 #: tier (ADR-0084; mapping in ``ai.llm_feature_tier.FEATURE_OPT_IN_TIER``). Comma-separated
 #: tenant ids; empty (default) = every tenant stays on the self-hosted tiers.
 FAQ_TIER_TENANTS_PATTERN = r"([A-Za-z0-9_.-]+(\s*,\s*[A-Za-z0-9_.-]+)*)?"
+#: Two-pass, aspect-driven FAQ generation (spec kb-faq-admin-restore R-16, T-17; module
+#: ``knowledge/faq_aspect_gen.py``). ``single`` (default) = the one-call-per-section path,
+#: unchanged. ``aspect`` = pass 1 lists ≤ K verified aspects, pass 2 asks ≤ N FAQ per aspect.
+FAQ_GENERATION_MODES = ("single", "aspect")
+FAQ_GENERATION_MODE_DEFAULT = "single"
+FAQ_ASPECT_K_DEFAULT = 8
+FAQ_PER_ASPECT_DEFAULT = 2
+#: Per-section FAQ cap in aspect mode. The single-pass cap (``kb.faq.max_per_section``,
+#: 5 = v2 ``MAX_FAQ_PER_SECTION`` at 6cf1bc79/a51e47ba) bounds ONE model list; in aspect
+#: mode every FAQ is anchored on its own verified span, so the natural bound is K×N
+#: (8×2 = 16). Kept as its own knob so raising it never touches single mode.
+FAQ_MAX_PER_SECTION_ASPECT_DEFAULT = FAQ_ASPECT_K_DEFAULT * FAQ_PER_ASPECT_DEFAULT
 
 
 def _embedding_backend() -> object:
@@ -125,6 +137,15 @@ KB_SETTINGS: tuple[SettingDef, ...] = (
     # after PII redaction). Save refused while that tier is not configured on the deploy.
     _def("kb.faq.faq_tier_tenants", "", "str", "ingest", _const(""),
          pattern=FAQ_TIER_TENANTS_PATTERN, max_len=500),
+    # R-16: two-pass aspect generation (default off = single, the measured path).
+    _def("kb.faq.generation_mode", "", "enum", "ingest", _const(FAQ_GENERATION_MODE_DEFAULT),
+         choices=FAQ_GENERATION_MODES),
+    _def("kb.faq.aspect_k", "", "int", "ingest", _const(FAQ_ASPECT_K_DEFAULT),
+         minimum=1, maximum=20),
+    _def("kb.faq.faqs_per_aspect", "", "int", "ingest", _const(FAQ_PER_ASPECT_DEFAULT),
+         minimum=1, maximum=5),
+    _def("kb.faq.max_per_section_aspect", "", "int", "ingest",
+         _const(FAQ_MAX_PER_SECTION_ASPECT_DEFAULT), minimum=1, maximum=100),
     # ── OCR for scanned PDFs (bounds = config_tunables KB_OCR_* ceilings) ──
     _def("kb.ocr.enabled", "AGENTOS_KB_OCR_ENABLED", "bool", "ocr", _tun("kb_ocr_enabled")),
     _def("kb.ocr.dpi", "AGENTOS_KB_OCR_DPI", "int", "ocr", _tun("kb_ocr_dpi"),

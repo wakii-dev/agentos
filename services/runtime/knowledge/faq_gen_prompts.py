@@ -177,6 +177,57 @@ PROPOSE_TOOL_B: dict[str, Any] = {
     },
 }
 
+# ── R-16: two-pass aspect generation (``faq_aspect_gen``) ───────────────────────
+# Pass 1 lists aspects (its own tool); pass 2 REUSES the selected variant above and only
+# appends :data:`ASPECT_FOCUS_RULE` — one generator, one tool, one parser.
+
+ASPECT_LIST_PROMPT = (
+    "You read ONE section of a Vietnamese internal policy document and list the ASPECTS it "
+    "actually states.\n"
+    "HARD RULES — output violating them is discarded by a deterministic verifier:\n"
+    "1. `kind` is one id from the list below; use `other` with a short Vietnamese `label` "
+    "for an aspect outside it.\n"
+    "2. `evidence_span` MUST be copied CHARACTER-FOR-CHARACTER from `section_text`: the "
+    "shortest whole sentence or list item that states the aspect.\n"
+    "3. One entry per distinct thing stated: a list of products, roles or cases is one "
+    "entry PER item when each item has its own rule.\n"
+    "4. List nothing the section does not state.\n"
+    "{taxonomy}\n"
+    "Text fields in Vietnamese."
+)
+
+ASPECT_LIST_TOOL: dict[str, Any] = {
+    "name": "list_section_aspects",
+    "description": "List the aspects the section states, each with a verbatim evidence span",
+    "input_schema": {
+        "type": "object",
+        "required": ["aspects"],
+        "properties": {
+            "aspects": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["kind", "evidence_span"],
+                    "properties": {
+                        "kind": {"type": "string"},
+                        "label": {"type": "string"},
+                        "evidence_span": {"type": "string"},
+                    },
+                },
+            },
+        },
+    },
+}
+
+ASPECT_FOCUS_RULE = (
+    "\nASPECT MODE — `aspect` names ONE aspect of the section and its verified "
+    "`evidence_span`. Propose at most `max_faqs` faqs about THAT aspect only; every "
+    "`answer_spans` entry must come from `evidence_span` or the sentences around it in "
+    "`section_text`, copied character-for-character. Each question must name the subject "
+    "and condition the span is about. Propose none if the span answers no question."
+)
+
+
 #: variant id → (system prompt, forced-tool schema). Same tool NAME in both, so the
 #: response parsing (``faq_gen._coerce_faqs``) is shared.
 VARIANTS: dict[str, tuple[str, dict[str, Any]]] = {
@@ -191,6 +242,6 @@ def prompt_for(variant: str) -> tuple[str, dict[str, Any]]:
     return VARIANTS[str(variant)]
 
 
-__all__ = ["MAX_PARAPHRASES", "MIN_PARAPHRASES", "PROPOSE_TOOL_A", "PROPOSE_TOOL_B",
-           "SYSTEM_PROMPT_A", "SYSTEM_PROMPT_B", "VARIANTS", "VARIANT_A", "VARIANT_B",
-           "prompt_for"]
+__all__ = ["ASPECT_FOCUS_RULE", "ASPECT_LIST_PROMPT", "ASPECT_LIST_TOOL", "MAX_PARAPHRASES",
+           "MIN_PARAPHRASES", "PROPOSE_TOOL_A", "PROPOSE_TOOL_B", "SYSTEM_PROMPT_A",
+           "SYSTEM_PROMPT_B", "VARIANTS", "VARIANT_A", "VARIANT_B", "prompt_for"]

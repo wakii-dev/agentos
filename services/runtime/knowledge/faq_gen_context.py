@@ -181,6 +181,11 @@ class DeriveOptions:
     include_context: bool
     extra_body: dict[str, Any]
     max_tokens: int
+    #: R-16 (``faq_aspect_gen``): ``single`` keeps the one-call path byte-identical.
+    generation_mode: str = "single"
+    aspect_k: int = 8
+    faqs_per_aspect: int = 2
+    aspect_section_cap: int = 16
 
 
 def derive_options() -> DeriveOptions:
@@ -195,6 +200,10 @@ def derive_options() -> DeriveOptions:
         include_context=bool(effective("kb.faq.context")),
         extra_body={"reasoning_effort": str(effective("kb.faq.reasoning_effort"))},
         max_tokens=int(effective("kb.faq.max_tokens")),
+        generation_mode=str(effective("kb.faq.generation_mode")),
+        aspect_k=int(effective("kb.faq.aspect_k")),
+        faqs_per_aspect=int(effective("kb.faq.faqs_per_aspect")),
+        aspect_section_cap=int(effective("kb.faq.max_per_section_aspect")),
     )
 
 

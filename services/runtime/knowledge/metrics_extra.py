@@ -169,3 +169,33 @@ def record_derive_max_tokens_hit(
     if hit:
         DERIVE_MAX_TOKENS_HIT.labels(feature=str(feature or "kb_derive")).inc()
     return hit
+
+
+# ── Two-pass aspect FAQ generation (kb-faq-admin-restore R-16, T-17) ─────────
+# ``outcome`` ∈ kept | unverified (evidence span not verbatim in the section) |
+# over_k (beyond ``kb.faq.aspect_k``) | invalid (unknown kind / empty span) — bounded.
+FAQ_ASPECT_OUTCOMES = ("kept", "unverified", "over_k", "invalid")
+FAQ_ASPECTS_TOTAL = Counter(
+    "agentos_kb_faq_aspects_total",
+    "Aspects proposed by pass 1 of aspect-mode FAQ generation, by what the harness did",
+    ["outcome"],
+)
+DERIVE_CALLS_PER_SECTION = Histogram(
+    "agentos_kb_derive_calls_per_section",
+    "LLM calls spent deriving FAQ for one section, by generation mode",
+    ["mode"],  # single | aspect
+    buckets=[1, 2, 3, 5, 9, 13, 17, 21, 30],
+)
+
+
+def record_aspect_outcome(outcome: str, count: int = 1) -> None:
+    """Count pass-1 aspects by outcome (unknown outcome folds to ``invalid``)."""
+    if count > 0:
+        FAQ_ASPECTS_TOTAL.labels(
+            outcome=outcome if outcome in FAQ_ASPECT_OUTCOMES else "invalid").inc(count)
+
+
+def record_derive_calls(mode: str, calls: int) -> None:
+    """Observe the LLM calls one section took (``mode`` single | aspect)."""
+    DERIVE_CALLS_PER_SECTION.labels(mode="aspect" if mode == "aspect" else "single").observe(
+        max(0, int(calls)))
