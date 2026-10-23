@@ -397,3 +397,31 @@ def test_explain_modules_import_no_llm_gateway_and_own_no_copy():
     body = "".join((_PKG / n).read_text(encoding="utf-8")
                    for n in ("explain.py", "explain_frame.py", "explain_fanin.py"))
     assert "bị loại" not in body and "được giữ" not in body  # reason copy lives in explain_copy
+
+
+def test_an_input_with_a_missing_row_number_is_withheld_not_raised():
+    """k9 G4 second line: whatever frame shape reaches the replay, the answer is a named
+    ``explain_mismatch`` (no reasons) — never a ValueError that becomes an HTTP 500."""
+    rule = [{"drop_rows": cmp("gt", C("Chênh lệch"), L(1000))}]
+    ir = _ir([("src_a", "Bảng A")], [_clean(rule)])
+    dag = compile_ir(ir, _SALES)
+    spec = next(s for s in dag.skill_specs if s["skill_id"] == "stp_x")
+    frame = ex.attach_row_ids(pd.DataFrame(_SALES["src_a"]["rows"],
+                                           columns=_SALES["src_a"]["columns"]))
+    frame[ex.ROW] = frame[ex.ROW].astype("Int64").mask(frame.index == 0)  # one NA row id
+    name = spec["inputs"][0]["name"]
+    out = _run_contract_trial(spec, {name: frame}, run_clock=CLOCK)["outputs"][
+        spec["outputs"][0]["name"]]
+    res = ex.explain_step(ir["steps"][0], spec, {name: frame}, out, run_clock=CLOCK)
+    _assert_withheld(res)
+
+
+def test_a_fan_in_output_is_renumbered_as_a_created_table():
+    three = pd.DataFrame({"Mã": ["A", "B"], "__row_x": [1, 2], "__row_y": [1, None],
+                          ex.ROW: [1, None]})
+    assert list(ex.row_input(three)[ex.ROW]) == [1, 2]
+    assert list(ex.row_input(three).columns) == ["Mã", ex.ROW]
+    concat = pd.DataFrame({"Mã": ["A", "B", "C"], ex.ROW: [1, 2, 1]})
+    assert list(ex.row_input(concat)[ex.ROW]) == [1, 2, 3]
+    kept = pd.DataFrame({"Mã": ["B", "D"], ex.ROW: [2, 4]})
+    assert list(ex.row_input(kept)[ex.ROW]) == [2, 4]  # the teacher's numbers survive

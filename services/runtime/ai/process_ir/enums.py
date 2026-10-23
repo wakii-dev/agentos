@@ -404,6 +404,14 @@ class LessonErrorCode(StrEnum):
     IR_UNGROUNDED = "IR_UNGROUNDED"
 
 
+#: Inputs each ``ProcessIrStepKind`` reads, ``(min, max | None)`` — ONE table for the
+#: validator's ``input_arity`` question AND the compiler's pending (k9 G2: the two tables had
+#: drifted, a one-input ``merge_concat`` compiled pending with no question asked).
+STEP_INPUT_ARITY: dict[str, tuple[int, int | None]] = {
+    "clean": (1, 1), "aggregate": (1, 1), "join": (2, None), "reconcile": (2, 2),
+    "merge_concat": (2, None)}
+
+
 __all__ = [
     "ApprovalIntent",
     "COMPILE_NODE_KINDS",
@@ -439,6 +447,7 @@ __all__ = [
     "SkillState",
     "SkillTestResult",
     "SkillTransitionCause",
+    "STEP_INPUT_ARITY",
     "StepKind",
     "transform_normalizer",
     "TRANSFORM_NORMALIZERS",

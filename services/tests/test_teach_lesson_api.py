@@ -592,3 +592,70 @@ def test_the_lesson_doors_and_the_openapi_contract_cover_each_other():
     served = {(r.path, m) for r in routes_teach.router.routes if isinstance(r, APIRoute)
               and "/lesson" in r.path for m in r.methods}
     assert served and served == contract
+
+
+# ── G1 (rf1, AD-ORCH-4): the lesson tests the whole uploaded sample ─────────────────
+
+LONG_ROWS = [*SALES_ROWS, ["D5", "Hoàn tất", 400], ["D6", "Hoàn tất", 500],
+             ["D7", "Đã hủy", 600]]
+
+
+def _seed_uploaded_sales(client, h) -> str:
+    """The Portal's two calls: the 5-row picker preview in ``sample_columns`` and the real
+    7-row file bound to the session through ``POST /uploads`` (session_id + slot)."""
+    sid = _seed(stock=False)
+    preview = {"intake:ban_hang": {**SAMPLE_COLUMNS["intake:ban_hang"],
+                                   "row_sample": [dict(zip(SALES, r)) for r in LONG_ROWS[:5]]}}
+    _store().update(sid, sample_columns=preview)
+    body = "\n".join([",".join(SALES)] + [",".join(map(str, r)) for r in LONG_ROWS]) + "\n"
+    resp = client.post("/uploads", headers=h, data={
+        "session_id": sid, "input_name": "intake:ban_hang", "content_kind": "table"},
+        files={"file": ("ban_hang.csv", body.encode("utf-8"), "text/csv")})
+    assert resp.status_code == 200, resp.text
+    return sid
+
+
+def test_a_skill_test_runs_on_every_row_of_the_uploaded_sample(client, auth_headers, llm):
+    """k9 G1: the source test showed the 5-row preview with ``truncated:false`` while the
+    file had 7 rows — no correction could add rows 6–7. Red when ``session_samples`` reads
+    ``row_sample`` again."""
+    h = auth_headers
+    sid = _seed_uploaded_sales(client, h)
+    _start(client, h, sid)
+    test = _card(_ok(_post(client, h, sid, "skills/src_sales/test")), "src_sales")["test"]
+    assert (test["rows_before"], test["rows_after"], test["truncated"]) == (7, 7, False)
+    assert [r["row"] for r in test["table"]["rows"]] == [1, 2, 3, 4, 5, 6, 7]
+    big = _card(_ok(_post(client, h, sid, "skills/stp_big/test")), "stp_big")["test"]
+    assert big["rows_after"] == 4 and not big["truncated"]  # D2, D4, D5, D6
+
+
+def test_a_sample_longer_than_the_max_runs_on_its_first_rows_and_says_so(
+        client, auth_headers, llm, monkeypatch):
+    from services.runtime.ai.process_ir import sample_rows
+
+    monkeypatch.setattr(sample_rows, "SAMPLE_MAX_ROWS", 6)
+    sample_rows._read.cache_clear()
+    h = auth_headers
+    sid = _seed_uploaded_sales(client, h)
+    _start(client, h, sid)
+    view = _ok(_post(client, h, sid, "skills/src_sales/test"))
+    test = _card(view, "src_sales")["test"]
+    assert (test["rows_before"], test["rows_after"], test["truncated"]) == (7, 6, True)
+    big = _card(_ok(_post(client, h, sid, "skills/stp_big/test")), "stp_big")["test"]
+    assert big["truncated"] is True  # a downstream test of a cut sample is cut too
+    sample_rows._read.cache_clear()
+
+
+def test_a_preview_without_its_file_is_never_called_whole():
+    from services.runtime.ai.process_ir import sample_rows
+
+    assert sample_rows.preview_rows([[1]] * 4).truncated is False
+    cut = sample_rows.preview_rows([[1]] * sample_rows.PREVIEW_ROW_LIMIT)
+    assert cut.truncated is True and cut.total is None
+
+
+def test_the_preview_cap_mirrors_the_upload_sampler():
+    from services.api._intake_sampling import SAMPLE_ROW_LIMIT
+    from services.runtime.ai.process_ir.sample_rows import PREVIEW_ROW_LIMIT
+
+    assert PREVIEW_ROW_LIMIT == SAMPLE_ROW_LIMIT

@@ -2100,7 +2100,7 @@ export interface TeachSkillLoopSkillTest {
   rows_before: number;
   rows_after: number;
   /**
-   * True when the table was cut at EXPLAIN_MAX_ROWS (stated, never silent).
+   * True when the table was cut at EXPLAIN_MAX_ROWS or the test ran on the first SAMPLE_MAX_ROWS rows of a longer sample (rows_before of a Source = rows of the file); stated, never silent.
    */
   truncated: boolean;
   table: TeachSkillLoopTestTable;

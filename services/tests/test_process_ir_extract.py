@@ -430,3 +430,17 @@ def test_mint_ids_gives_the_contract_prefix_and_step_inputs_follow():
     assert prompts.mint_ids(IrElement.RULE, {"rule": {}}) == {"rule": {}}
     assert prompts.mint_ids(IrElement.SOURCE, {"items": [{"id": "src_x"}]}) == {
         "items": [{"id": "src_x"}]}
+
+
+def test_output_columns_are_labels_never_narrowed_to_the_sample_headers():
+    """k9 G6 (rf1): "File kết quả … với cột Kết quả" could never be written — Output.columns
+    was narrowed to the sample headers, so json_schema decoding rejected the label and the
+    correction left the report unchanged. Read columns stay narrowed (steps, rules)."""
+    out = prompts.element_schema(IrElement.OUTPUT, turns=1, columns=["Mã hàng", "Đơn giá"],
+                                 refs=["stp_khop"])
+    item = {"id": "out_kq", "name": "File kết quả", "format": "xlsx", "input": "stp_khop",
+            "columns": ["Mã hàng", "Kết quả"], "evidence": [{"turn": 0, "quote": "x"}]}
+    assert not ex.schema_problems(out, {"items": [item]})
+    step = prompts.element_schema(IrElement.STEP, turns=1, columns=["Mã hàng"],
+                                  source_ids=["src_a"])
+    assert step["$defs"]["ProcessIrColumnName"]["enum"] == ["Mã hàng"]

@@ -24,7 +24,7 @@ from typing import Any, Mapping, Sequence
 
 from .._op_columns import columns_after_op
 from .compile_rules import UNKNOWN, RuleNotCompilable, Schema, compile_rule_ir
-from .enums import KEY_NORMALIZERS, PendingReason
+from .enums import KEY_NORMALIZERS, STEP_INPUT_ARITY, PendingReason
 from .ground_columns import Pairing
 
 Op = dict[str, Any]
@@ -171,8 +171,7 @@ def step_ops(st: Mapping[str, Any], kind: str, known: list[Stream],
     """The ops of IR step ``st`` over its ``known`` input streams (+ the column ``plan`` of a
     reconcile / join) and the schema after them; raises :class:`Pending`."""
     sid = str(st["id"])
-    arity = {"clean": (1, 1), "aggregate": (1, 1), "join": (2, None), "reconcile": (2, 2),
-             "merge_concat": (2, None)}[kind]
+    arity = STEP_INPUT_ARITY[kind]
     if len(known) < arity[0] or (arity[1] is not None and len(known) > arity[1]):
         raise Pending(PendingReason.SCHEMA_INVALID,
                       f"bước '{kind}' cần {arity[0]} nguồn vào, nhận {len(known)}")

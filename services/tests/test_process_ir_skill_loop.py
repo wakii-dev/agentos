@@ -509,3 +509,34 @@ def test_an_output_test_shows_the_columns_in_the_persons_words():
     run = skill_test.run_tests(ir, SAMPLES, CLOCK)["out_result"]
     assert run.view()["table"]["columns"] == ["Thành tiền", "Mã đơn"]
     assert [r["cells"] for r in run.view()["table"]["rows"]] == [[200, "D2"], [300, "D4"]]
+
+
+# ── G4 (rf1): a step after a 3-way outer join never 500s ────────────────────────────
+
+def _three_way_ir() -> dict[str, Any]:
+    src = [("src_a", "a.csv"), ("src_b", "b.csv"), ("src_c", "c.csv")]
+    return {
+        "ir_version": "2.0",
+        "sources": [{"id": i, "acquire": "upload", "sample_file": f, "name": f,
+                     "evidence": _ev(f"tải file {f}")} for i, f in src],
+        "steps": [
+            {"id": "stp_join", "kind": "join", "inputs": [i for i, _ in src], "name": "Ghép",
+             "evidence": _ev("Ghép 3 bảng theo Mã"),
+             "join": {"left_on": ["Mã"], "right_on": ["Mã"], "how": "outer"}},
+            {"id": "stp_end", "kind": "clean", "inputs": ["stp_join"], "name": "Tồn cuối",
+             "evidence": _ev("bỏ dòng Mã là Z"),
+             "rule": {"steps": [{"drop_rows": _cmp("eq", "Mã", "Z")}]}}],
+        "outputs": [], "notifications": [], "approvals": [], "params": [], "questions": []}
+
+
+def test_a_step_after_a_three_way_outer_join_is_tested_not_crashed():
+    """k9 G4: the third input's ``__row`` survived the 3-way merge with NA on the rows only
+    the first two had ⇒ ``astype(int)`` raised ⇒ HTTP 500. The fan-in output is a created
+    table (renumbered 1…n) and any unexpected frame is a typed ``explain_mismatch``."""
+    samples = [{"file": "a.csv", "columns": ["Mã", "Đầu"], "rows": [["A", 1], ["B", 2]]},
+               {"file": "b.csv", "columns": ["Mã", "Nhập"], "rows": [["A", 5], ["C", 6]]},
+               {"file": "c.csv", "columns": ["Mã", "Xuất"], "rows": [["A", 3]]}]
+    runs = skill_test.run_tests(_three_way_ir(), samples, CLOCK)
+    end = runs["stp_end"]
+    assert end.result == "no_effect", end.result  # explained, nothing dropped (no Z)
+    assert end.rows_before == 3 and sorted(r["row"] for r in end.table.rows) == [1, 2, 3]

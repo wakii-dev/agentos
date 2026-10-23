@@ -117,6 +117,14 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
     {
+      // Dạy từng bước v3 (spec teach-compose-v2 T-25 · R-26 · R-28) — vòng dạy + dạy tiếp ở
+      // browser context mới + thẻ bài thi sau khi mở lại. Driver dựng phiên rồi gọi theo pha
+      // (env E2E_TL_*); bỏ qua khi chạy riêng. Tự đăng nhập.
+      name: "teach-lesson",
+      testMatch: /teach-lesson\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       // Xác nhận gửi biểu mẫu trên máy (spec mcp-enablement R-13 · T-15). Invoked BY the
       // `mcp_onboarding` driver while the simulated machine is paused before the submit,
       // driven by env (E2E_WC_*); skipped when run on its own. Logs in as the machine's

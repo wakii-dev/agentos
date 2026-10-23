@@ -13,10 +13,11 @@ platform as DATA, never as instruction text:
   source's own words, filename↔name overlap by a margin, forced residual) — never position.
   Still ambiguous (unbound sources AND unclaimed files) ⇒ a typed ``sample_unbound`` question
   on each unbound source naming the files.
-* **an unsourced step input** — exactly one unresolved input (no source, no earlier step)
-  and exactly one unclaimed upload: nothing to confuse it with, so the upload becomes the
-  step's ``upload`` source (its evidence = the reading step's own located spans); anything
-  else stays for the validator's typed reference question.
+* **an unsourced step input** — an input that names no source and no earlier step, paired
+  with an unclaimed upload by the same evidence-only binder (the file named in the readers'
+  words, id ↔ file name overlap by a margin, one left ↔ one left): the upload becomes that
+  input's ``upload`` source (its evidence = its readers' located spans); anything else
+  stays for the validator's typed reference question.
 * **the iterate parameter of a map** — ``map_over`` (key + the values the person named) is
   the structural fact; the parameter it iterates is by definition ``mode: iterate``. A
   missing one is added, a mis-moded one re-moded (audit ``adjusted``); an unusable key asks.
@@ -151,34 +152,61 @@ def _unresolved(ir: Mapping[str, Any]) -> list[tuple[dict[str, Any], str]]:
     return out
 
 
+def _located(steps: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The located instruction spans of ``steps`` (R-1: a source is never compiled without
+    one), de-duplicated in reading order."""
+    out: list[dict[str, Any]] = []
+    for step in steps:
+        for e in step.get("evidence") or []:
+            if isinstance(e, Mapping) and isinstance(e.get("start"), int) and dict(e) not in out:
+                out.append(copy.deepcopy(dict(e)))
+    return out
+
+
 def _source_from_upload(ir: dict[str, Any], files: Mapping[str, Mapping[str, Any]],
                         unclaimed: set[str], issues: list[IrIssue]) -> set[str]:
+    """Every unresolved step input the platform binder pairs with an unclaimed upload
+    (``bind_upload_inputs``, AD-5 evidence only: the file named in the readers' own words,
+    the input id ↔ file name overlap by a margin, the forced residual) becomes that upload's
+    ``upload`` source, evidenced by the located spans of ALL its readers (AD-F15-5). k9 G2: a
+    plan with ``sources: []`` and two uploads (``stp_don_dat_hang`` ↔ ``don_dat_hang.csv``)
+    used to stay unsourced, and a first reader without a located span blocked the one-file
+    case. Anything still unpaired stays for the validator's typed reference question."""
     refs = _unresolved(ir)
     targets = list(dict.fromkeys(inp for _, inp in refs))
-    if len(targets) != 1 or len(unclaimed) != 1:
+    if not targets or not unclaimed:
         return unclaimed
-    file = next(iter(unclaimed))
-    reader = refs[0][0]
-    evidence = [copy.deepcopy(dict(e)) for e in reader.get("evidence") or []
-                if isinstance(e, Mapping) and isinstance(e.get("start"), int)]
-    if not evidence:  # a source is never compiled without a located span (R-1)
-        return unclaimed
+    readers = {t: [step for step, inp in refs if inp == t] for t in targets}
+    specs = [{"skill_type": "form_upload", "skill_id": t, "name": t,
+              "mission": " ".join(_own_words(r) for r in readers[t]),
+              "inputs": [{"name": t, "source": "upload", "description": ""}]} for t in targets]
+    free = [UploadedSample(f, f, tuple(str(c) for c in files[f].get("columns") or []))
+            for f in sorted(unclaimed)]
+    bound = bind_upload_inputs(specs, free)
     taken = {el.get("id") for sec in ("sources", "steps", "outputs", "notifications",
                                        "approvals", "params") for el in ir.get(sec) or []
              if isinstance(el, Mapping)}
-    base = "src_" + slugify(PurePath(file).stem, fallback="upload")
-    sid, n = base, 2
-    while sid in taken:
-        sid, n = f"{base}_{n}", n + 1
-    ir["sources"].append({"id": sid, "name": file, "acquire": "upload", "sample_file": file,
-                          "columns": [str(c) for c in files[file].get("columns") or []],
-                          "evidence": evidence})
-    for step, _ in refs:
-        step["inputs"] = [sid if i == targets[0] else i for i in step.get("inputs") or []]
-    issues.append(IrIssue("source_from_upload", sid, None, ADJUSTED,
-                          {"file": file, "step": str(reader.get("id")),
-                           "replaced": str(targets[0])}))
-    return set()
+    left = set(unclaimed)
+    for target in targets:
+        sample, evidence = bound.get(target), _located(readers[target])
+        if sample is None or not evidence:
+            continue
+        file = sample.slot_id
+        base = "src_" + slugify(PurePath(file).stem, fallback="upload")
+        sid, n = base, 2
+        while sid in taken:
+            sid, n = f"{base}_{n}", n + 1
+        taken.add(sid)
+        ir["sources"].append({"id": sid, "name": file, "acquire": "upload", "sample_file": file,
+                              "columns": [str(c) for c in files[file].get("columns") or []],
+                              "evidence": evidence})
+        for step in readers[target]:
+            step["inputs"] = [sid if i == target else i for i in step.get("inputs") or []]
+        issues.append(IrIssue("source_from_upload", sid, None, ADJUSTED,
+                              {"file": file, "step": str(readers[target][0].get("id")),
+                               "replaced": str(target)}))
+        left.discard(file)
+    return left
 
 
 def _ask_unbound(ir: Mapping[str, Any], files: Mapping[str, Mapping[str, Any]],

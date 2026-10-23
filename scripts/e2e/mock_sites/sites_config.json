@@ -28,6 +28,7 @@
     "portal_columns": ["Ký hiệu hóa đơn", "Số hóa đơn", "Tổng tiền thanh toán"],
     "report_columns": ["Số Hóa Đơn Đỏ", "Thành Tiền"],
     "portal_filename": "hoa-don.xlsx",
+    "v3_lesson": "scripts/e2e/mock_sites/v3_lesson_einvoice.json",
     "v2_answers": [
       {"match": {"about": "buoc xu ly", "reason": "nothing_extracted"}, "text": "Mỗi tháng em đăng nhập cổng hoá đơn điện tử cho từng chi nhánh, tải file hoá đơn tháng trước, gộp 3 file lại; vào hệ thống BI tải báo cáo bán hàng cùng kỳ; làm sạch hai bên; đối soát theo ký hiệu và số hoá đơn, lệch tiền quá 1.000 đ là lệch; xuất file kết quả và gửi tóm tắt cho em qua FPT Chat."},
       {"match": {"about": "danh sach"}, "text": "Có 3 chi nhánh, mỗi nơi một tài khoản riêng: Chi nhánh A mã SYN-CN-A, Chi nhánh B mã SYN-CN-B, Chi nhánh C mã SYN-CN-C."},
@@ -62,6 +63,7 @@
     "portal_columns": ["Mã kho", "Mã hàng", "Số lượng tồn"],
     "report_columns": ["Mã kho", "Mã hàng", "Tồn sổ sách"],
     "portal_filename": "ton-kho.xlsx",
+    "v3_lesson": "scripts/e2e/mock_sites/v3_lesson_warehouse.json",
     "v2_answers": [
       {"match": {"about": "buoc xu ly", "reason": "nothing_extracted"}, "text": "Cuối tuần tôi đăng nhập phần mềm kho cho từng kho Bắc, Trung, Nam và xuất file tồn kho; bỏ hàng ngừng kinh doanh, cộng theo kho và mã hàng; tải sổ kho từ hệ thống kế toán nội bộ, đổi tên cột cho khớp; đối chiếu tồn thực tế với sổ theo kho và mã hàng; xuất file chênh lệch và nhắn tôi kết quả."},
       {"match": {"about": "danh sach"}, "text": "Có 3 kho, mỗi kho một tài khoản riêng: Kho Bắc mã KHO-A, Kho Trung mã KHO-B, Kho Nam mã KHO-C."},

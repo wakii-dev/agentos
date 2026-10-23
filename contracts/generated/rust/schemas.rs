@@ -11155,7 +11155,7 @@ pub struct TeachSkillLoopSkillTest {
     pub rows_before: u64,
     pub table: TeachSkillLoopTestTable,
     pub test_digest: ProcessIrDigest,
-    #[doc = "True when the table was cut at EXPLAIN_MAX_ROWS (stated, never silent)."]
+    #[doc = "True when the table was cut at EXPLAIN_MAX_ROWS or the test ran on the first SAMPLE_MAX_ROWS rows of a longer sample (rows_before of a Source = rows of the file); stated, never silent."]
     pub truncated: bool,
 }
 #[doc = "One skill card (D-29): an IR element (Source/Step/Output/Notification) with its stable letter, state, explanation and latest test."]

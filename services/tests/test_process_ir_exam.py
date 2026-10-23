@@ -430,3 +430,14 @@ def test_exam_reads_full_frames_through_the_public_dry_run_accessor():
     names = [a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)
              and (n.module or "").endswith("dryrun") for a in n.names]
     assert names and not [x for x in names if x.startswith("_")], names
+
+
+def test_an_exam_on_a_cut_sample_is_truncated_and_never_a_pass(exam_schema):
+    """AD-ORCH-4 (rf1): a sample the lesson ran on only in part cannot prove the whole
+    expected table — ``truncated`` and ``fail`` even when the rows it has all match."""
+    cut = [{**s, "truncated": True, "total_rows": 900} for s in _SAMPLES]
+    out = exam.grade(_ir(), cut, _EXPECTED, keys=["Kho"], grounding=_GROUNDED,
+                     run_clock=_CLOCK)
+    exam_schema(out.result)
+    assert out.result["truncated"] is True and out.result["result"] == "fail"
+    assert _grade().result["result"] == "pass"  # the same rows, whole: a pass

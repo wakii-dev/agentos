@@ -275,3 +275,49 @@ def test_a_correct_map_draft_is_executable_strict():
     _, composed = _compose(c, parts)
     verdict = score_executable(normalize_case(c), _record(c, composed))
     assert verdict["pass"], verdict["failed"]
+
+
+# ── G2 (rf1): a plan without sources reads the uploads by evidence, never stuck ─────
+
+_PO_TURN = ("Mỗi tháng em đối soát file đơn đặt hàng với file phiếu nhập kho theo Mã PO. "
+            "Xuất file Excel Kết quả.")
+_PO_SAMPLES = [{"file": "don_dat_hang.csv", "columns": ["Mã PO", "Số lượng"],
+                "rows": [["P1", 5], ["P2", 7]]},
+               {"file": "phieu_nhap.csv", "columns": ["Mã PO", "Số lượng nhập"],
+                "rows": [["P1", 5], ["P2", 6]]}]
+
+
+def test_two_unsourced_inputs_bind_their_uploads_by_name_and_test():
+    """hv3-04 shape (k9 G2): ``sources: []``, the reconcile reads ``stp_don_dat_hang`` and
+    ``stp_phieu_nhap``; the two uploads are named alike ⇒ two upload sources, no dangling
+    reference, the reconcile is testable. Red when the binder is back to 1 ↔ 1 only."""
+    parts = {**_EMPTY, "steps": [{
+        "id": "stp_recon", "kind": "reconcile", "name": "Đối soát",
+        "inputs": ["stp_don_dat_hang", "stp_phieu_nhap"],
+        "reconcile": {"keys": ["Mã PO"], "compare_fields": []},
+        "evidence": [{"turn": 0, "quote": "đối soát file đơn đặt hàng với file phiếu nhập kho"}]}]}
+    ir = prepare_ir(parts, turns=[_PO_TURN], channels=CHANNEL_PHRASES, samples=_PO_SAMPLES).ir
+    assert {s["sample_file"] for s in ir["sources"]} == {"don_dat_hang.csv", "phieu_nhap.csv"}
+    by_file = {s["sample_file"]: s["id"] for s in ir["sources"]}
+    step = ir["steps"][0]
+    assert step["inputs"] == [by_file["don_dat_hang.csv"], by_file["phieu_nhap.csv"]]
+    assert not [q for q in ir["questions"] if "reference" in q["id"]]
+    assert all(s["evidence"] and isinstance(s["evidence"][0].get("start"), int)
+               for s in ir["sources"])
+
+
+def test_the_one_upload_binds_even_when_the_first_reader_has_no_located_span():
+    """hv3-15 shape: two readers of ``stp_tai_san``; the first one's evidence is not located
+    (``evidence_missing``) — the source takes the located span of the other reader."""
+    turn = "Mỗi tháng em tải file tai_san.csv rồi tính Ngày đến hạn = Ngày mua + 30 ngày."
+    samples = [{"file": "tai_san.csv", "columns": ["Mã TS", "Ngày mua"],
+                "rows": [["T1", "2026-01-01"]]}]
+    parts = {**_EMPTY, "steps": [
+        {"id": "stp_a", "kind": "clean", "name": "Tính", "inputs": ["stp_tai_san"],
+         "evidence": [{"turn": 0, "quote": "câu không có trong mô tả"}]},
+        {"id": "stp_b", "kind": "clean", "name": "Tính", "inputs": ["stp_tai_san"],
+         "evidence": [{"turn": 0, "quote": "tính Ngày đến hạn = Ngày mua + 30 ngày"}]}]}
+    ir = prepare_ir(parts, turns=[turn], channels=CHANNEL_PHRASES, samples=samples).ir
+    assert [s["sample_file"] for s in ir["sources"]] == ["tai_san.csv"]
+    sid = ir["sources"][0]["id"]
+    assert all(st["inputs"] == [sid] for st in ir["steps"])

@@ -44,9 +44,25 @@ def attach_row_ids(frame: pd.DataFrame) -> pd.DataFrame:
 
 def row_input(frame: pd.DataFrame) -> pd.DataFrame:
     """An upstream skill's output as this skill's input: keeps its :data:`ROW` (the teacher's
-    numbers), drops stale per-side origins, numbers a created table 1…n."""
-    out = frame.drop(columns=[c for c in frame.columns if _hidden(c) and c != ROW])
-    return out if ROW in out.columns else out.assign(**{ROW: range(1, len(out) + 1)})
+    numbers), drops stale per-side origins, numbers a created table 1…n.
+
+    A table is CREATED (renumbered) when it has no :data:`ROW`, when it still carries
+    per-side origins (a fan-in: with ≥ 3 inputs pandas leaves the last input's ``__row``
+    unsuffixed next to ``__row_x`` / ``__row_y``, so that column numbers ONE input's rows,
+    not the table's) or when a row number is missing / not a whole number (an outer join or
+    reconcile row the numbered side did not have). Never a half-numbered stream (k9 G4)."""
+    origins = [c for c in frame.columns if _hidden(c) and c != ROW]
+    out = frame.drop(columns=origins)
+    if ROW in out.columns and not origins and _numbered(out[ROW]):
+        return out
+    return out.assign(**{ROW: range(1, len(out) + 1)})
+
+
+def _numbered(column: pd.Series) -> bool:
+    """Every row has its own whole row number."""
+    numbers = pd.to_numeric(column, errors="coerce")
+    return bool(numbers.notna().all() and (numbers % 1 == 0).all()
+                and not numbers.duplicated().any())
 
 
 def _canon(v: Any) -> Any:  # a cell compared by value (int 7 == float 7.0)

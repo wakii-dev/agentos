@@ -2524,7 +2524,7 @@ class TeachSkillLoopSkillTest(BaseModel):
     rows_after: Annotated[int, Field(ge=0)]
     truncated: bool
     """
-    True when the table was cut at EXPLAIN_MAX_ROWS (stated, never silent).
+    True when the table was cut at EXPLAIN_MAX_ROWS or the test ran on the first SAMPLE_MAX_ROWS rows of a longer sample (rows_before of a Source = rows of the file); stated, never silent.
     """
     table: TeachSkillLoopTestTable
 

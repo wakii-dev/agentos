@@ -326,12 +326,15 @@ def grade(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]],
         result["key_error"] = str(diff.get("key_error") or diff["key_warning"])
         question = None if diff.get("key_error") else KEY_QUESTION
         return _done(result, tuple(missing_cols), question, terminal)
+    # a sample the lesson ran on only in part (sample_rows.SAMPLE_MAX_ROWS) cannot prove the
+    # whole expected table: stated as truncated and never a pass (AD-ORCH-4)
+    cut = any(isinstance(s, Mapping) and s.get("truncated") for s in samples)
     passed = (diff["match_pct"] == 100.0 and not missing_cols and not diff["truncated"]
-              and not (diff["missing"] or diff["extra"] or diff["value_differs"]))
+              and not cut and not (diff["missing"] or diff["extra"] or diff["value_differs"]))
     result.update(
         result=(ExamVerdict.PASS if passed else ExamVerdict.FAIL).value,
         match_pct=diff["match_pct"], missing=diff["missing"], extra=diff["extra"],
-        value_differs=diff["value_differs"], truncated=bool(diff["truncated"]),
+        value_differs=diff["value_differs"], truncated=bool(diff["truncated"]) or cut,
         suspects=[] if passed else _suspects(lineage, terminal, output, actual, diff,
                                              key_list, missing_cols))
     return _done(result, tuple(missing_cols), None, terminal)

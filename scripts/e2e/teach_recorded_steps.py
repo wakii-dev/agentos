@@ -172,3 +172,22 @@ def expected_draft(analysis: dict, structure: dict, rule_groups: dict) -> dict:
                              f"stream composes {want} cleaning step(s) (ops {streams[name]})")
     return {"maps": len(mapped), "single": len(single), "streams": streams,
             "server": server, "top": len(mapped) + len(single) + server}
+
+
+def rule_ops(first: dict, ids: list[str], rules: dict) -> list[dict]:
+    """The prep / reconcile step's operations for the confirmed rules ``ids`` (T-5): the
+    wiring the composer chose stays (input_ref / left_ref / right_ref); the rule's own params
+    replace the guessed ones; several rules chain op → op by ``input_ref``."""
+    wiring = {k: v for k, v in (first.get("params") or {}).items() if k.endswith("_ref")}
+    ops, prev = [], first.get("input_ref")
+    for n, r in enumerate(ids):
+        op_id = first.get("id") if n == 0 else f"{first.get('id')}_{n}"
+        op = {"id": op_id, "kind": rules[r]["kind"],
+              "params": {**rules[r]["params"], **wiring}, "description": rules[r]["sentence"]}
+        if prev is not None:
+            op["input_ref"] = prev
+        if first.get("source_br"):
+            op["source_br"] = first["source_br"]
+        ops.append(op)
+        prev = op_id
+    return ops

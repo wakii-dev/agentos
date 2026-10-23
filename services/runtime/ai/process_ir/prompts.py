@@ -189,6 +189,14 @@ def element_schema(element: IrElement, *, turns: int | Iterable[int], files: Ite
         step_id = {"type": "string", "pattern": props["id"]["pattern"]}
         props["inputs"]["items"] = ({"anyOf": [{"type": "string", "enum": known}, step_id]}
                                     if known else step_id)
+    elif element is IrElement.OUTPUT:
+        # The Output's columns are LABELS in the person's words (AD-ORCH-3: the compiled
+        # report maps each label to a stream column — ``compile_dag.labelled_columns`` — and
+        # asks when none answers). Narrowing them to the sample headers made a label such as
+        # "Kết quả" / "Chênh" unwritable under json_schema decoding, so an output correction
+        # could never change the report's columns (k9 G6). Only READ columns are narrowed
+        # (as ``rule_schema``); evidence + grounding still bind the label to the teacher.
+        props["columns"] = {**props["columns"], "items": dict(_FREE_STRING)}
     elif element is IrElement.APPROVAL:
         props["intent"] = {"type": "string", "enum": [i.value for i in ApprovalIntent],
                            "description": "approve = the teacher asks someone to approve "

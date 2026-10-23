@@ -273,8 +273,11 @@ class _Explainer(FanInMixin):
         if kind in ("clean", "aggregate"):
             cur = next(iter(self.inputs.values()))
             if ROW not in cur.columns:
-                raise ExplainError(f"bảng vào thiếu cột ẩn {ROW!r} (row_input)")
-            cur = cur.assign(**{_TRACK: cur[ROW].astype(int)})
+                raise _Mismatch(f"bảng vào thiếu cột ẩn {ROW!r} (row_input)")
+            numbers = pd.to_numeric(cur[ROW], errors="coerce")
+            if numbers.isna().any() or numbers.duplicated().any():
+                raise _Mismatch(f"bảng vào có số dòng {ROW!r} trống hoặc trùng")
+            cur = cur.assign(**{_TRACK: numbers.astype(int)})
             self.live = {t: _Entry(t, _KEPT) for t in _tracks(cur)}
         else:
             fan_in = [i for i, op in enumerate(ops) if op.get("kind") in ("merge", "reconcile")]
@@ -322,7 +325,9 @@ def explain_step(step: Mapping[str, Any], spec: Mapping[str, Any],
     ``mismatch=True`` with none shown (R-19)."""
     try:
         return _Explainer(step, spec, inputs, run_clock, labels or {}).run(output)
-    except (_Mismatch, KeyError, IndexError) as exc:  # not reproducible ⇒ withheld, named
+    # not reproducible ⇒ withheld, named. ValueError / TypeError too: an executor frame of a
+    # shape the replay did not foresee is an explain_mismatch, never an HTTP 500 (k9 G4).
+    except (_Mismatch, KeyError, IndexError, ValueError, TypeError) as exc:
         out = _passthrough(output.drop(columns=[ROW], errors="ignore"), None)
         out.mismatch, out.detail = True, f"{type(exc).__name__}: {exc}"[:300]
         return out

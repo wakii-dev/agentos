@@ -35,7 +35,7 @@ from referencing import Registry, Resource
 
 from .._op_grounding import fold
 from .._text_provenance import text_provenance
-from .enums import PendingReason
+from .enums import STEP_INPUT_ARITY, PendingReason
 
 #: Repo root → ``contracts/schemas`` (images must ship it — handoff REQUEST).
 SCHEMA_DIR = Path(__file__).resolve().parents[4] / "contracts" / "schemas"
@@ -243,6 +243,8 @@ def reference_issues(ir: Mapping[str, Any], files: Sequence[str] = ()) -> list[I
         seen.add(eid)
     index = element_index(ir)
     sources = {e["id"] for e in ir.get("sources") or [] if isinstance(e, dict)}
+    maps = {e["id"] for e in ir.get("sources") or []
+            if isinstance(e, dict) and isinstance(e.get("map_over"), dict)}
 
     def ref(eid: str, target: Any, sections: tuple[str, ...], what: str) -> None:
         if not isinstance(target, str) or index.get(target, ("",))[0] not in sections:
@@ -259,7 +261,7 @@ def reference_issues(ir: Mapping[str, Any], files: Sequence[str] = ()) -> list[I
                 code = "forward_reference" if inp in index else "dangling_reference"
                 issues.append(question(code, sid, PendingReason.SCHEMA_INVALID,
                                        field="inputs", target=str(inp), files=uploads))
-        issues += _kind_issues(step)
+        issues += _kind_issues(step, maps)
         earlier.add(sid)
     for out in ir.get("outputs") or []:
         if isinstance(out, dict):
@@ -274,16 +276,18 @@ def reference_issues(ir: Mapping[str, Any], files: Sequence[str] = ()) -> list[I
     return issues
 
 
-def _kind_issues(step: Mapping[str, Any]) -> list[IrIssue]:
-    """D-2 rules the schema cannot express: kind ⇒ spec + input arity."""
+def _kind_issues(step: Mapping[str, Any], maps: Iterable[str] = ()) -> list[IrIssue]:
+    """D-2 rules the schema cannot express: kind ⇒ spec + input arity (``STEP_INPUT_ARITY``,
+    the compiler's table; a ``merge_concat`` whose only input is a map source is the map's
+    own fan-in — ``compile_dag`` — and reads one input by design)."""
     sid, kind, n = step.get("id", ""), step.get("kind"), len(step.get("inputs") or [])
+    fan_in = kind == "merge_concat" and n == 1 and (step.get("inputs") or [None])[0] in set(maps)
     need = {"join": "join", "reconcile": "reconcile", "clean": "rule", "aggregate": "rule"}
     out: list[IrIssue] = []
     if kind in need and not isinstance(step.get(need[kind]), dict):
         out.append(question("spec_missing", sid, PendingReason.SCHEMA_INVALID,
                             spec=need[kind]))
-    arity = {"join": (2, None), "reconcile": (2, 2), "clean": (1, 1), "aggregate": (1, 1)}
-    lo, hi = arity.get(kind, (1, None))
+    lo, hi = (1, None) if fan_in else STEP_INPUT_ARITY.get(str(kind), (1, None))
     if n < lo or (hi is not None and n > hi):
         out.append(question("input_arity", sid, PendingReason.SCHEMA_INVALID, inputs=n))
     if kind == "join" and isinstance(step.get("join"), dict):

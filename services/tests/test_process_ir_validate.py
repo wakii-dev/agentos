@@ -158,6 +158,8 @@ def test_broken_root_fails_loud():
     (lambda ir: ir["steps"][0].update(inputs=["src_nope"]), "dangling_reference"),
     (lambda ir: ir["steps"][0].pop("rule"), "spec_missing"),
     (lambda ir: ir["steps"][0].update(inputs=["src_a", "src_a"]), "input_arity"),
+    # k9 G2 (rf1): a one-input concat compiles pending — the validator must ask, not stay mute
+    (lambda ir: ir["steps"][0].update(kind="merge_concat"), "input_arity"),
     (lambda ir: ir["steps"].append(dict(copy.deepcopy(ir["steps"][0]), id="stp_b",
                                         inputs=["stp_c"])) or ir["steps"].append(
         dict(copy.deepcopy(ir["steps"][0]), id="stp_c")), "forward_reference"),
@@ -385,3 +387,14 @@ def test_kind_level_question_survives_assembly_and_holds_activation():
         "pending", "schema_invalid", kind_q["text"])
     held = open_rule_questions({"rule_questions": cards})
     assert "output" in {c["element_id"] for c in held}
+
+
+def test_the_validator_and_the_compiler_read_one_arity_table():
+    """k9 G2: the validator's arity table lacked ``merge_concat`` while the compiler required
+    two inputs ⇒ a pending skill with no question. Both now read ``STEP_INPUT_ARITY``."""
+    from services.runtime.ai.process_ir import compile_steps
+    from services.runtime.ai.process_ir.enums import STEP_INPUT_ARITY
+
+    assert set(STEP_INPUT_ARITY) == {"clean", "aggregate", "join", "reconcile", "merge_concat"}
+    for module in (validate, compile_steps):
+        assert "STEP_INPUT_ARITY" in Path(module.__file__).read_text(encoding="utf-8")

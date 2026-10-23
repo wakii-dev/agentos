@@ -47,12 +47,13 @@ class SkillRun:
     table: explain.Explained | None = None
     plain: pd.DataFrame | None = None       # output on the plain frames (verdict)
     marked: pd.DataFrame | None = None      # output on the __row frames (reasons)
+    cut: bool = False                       # ran on the first rows of a longer sample
 
     def view(self) -> dict[str, Any]:
         table = self.table or explain.Explained([], [], False)
         return {"result": self.result, "test_digest": self.test_digest,
                 "rows_before": self.rows_before, "rows_after": self.rows_after,
-                "truncated": table.truncated, "table": table.table()}
+                "truncated": table.truncated or self.cut, "table": table.table()}
 
 
 def _sha(*parts: Any) -> str:
@@ -78,6 +79,7 @@ class _Bench:
         completed = derive_ir(ir, samples).ir  # the same completion compose compiles
         self.ir, self.clock, self.lesson = upgrade_ir(completed), clock, skills_of(ir)
         self.frames = source_frames(completed, samples)
+        self.samples = {str(s.get("file")): s for s in samples if isinstance(s, Mapping)}
         dag = self.dag = compile_ir(completed, self.frames)
         self.specs = {str(s["skill_id"]): s for s in dag.skill_specs}
         self.nodes = {str(n["id"]): n for n in dag.nodes}
@@ -101,15 +103,21 @@ class _Bench:
             return None
         held = any(u.result == SkillTestResult.PENDING.value for u in ups)
         return SkillRun(SkillTestResult.PENDING.value if held else SkillTestResult.NO_ROWS.value,
-                        self.digest(eid, el, []))
+                        self.digest(eid, el, []), cut=any(u.cut for u in ups))
 
     def sources(self, eid: str, el: Mapping[str, Any]) -> SkillRun:
+        """The sample as tested: ``rows_before`` = rows of the uploaded file, ``rows_after`` =
+        rows the lesson runs on; a cut sample is ``truncated`` (AD-ORCH-4, never silent)."""
         frame = _frame(self.frames.get(eid))
         if frame is None:
             return SkillRun(SkillTestResult.NO_ROWS.value, self.digest(eid, el, []))
+        sample = self.samples.get(str(el.get("sample_file") or "")) or {}
+        total = sample.get("total_rows")
         marked = explain.attach_row_ids(frame)
-        return SkillRun(SkillTestResult.PASS.value, self.digest(eid, el, [frame]), len(frame),
-                        len(frame), explain.explain_rows(marked, "source_row"), frame, marked)
+        return SkillRun(SkillTestResult.PASS.value, self.digest(eid, el, [frame]),
+                        total if isinstance(total, int) else len(frame), len(frame),
+                        explain.explain_rows(marked, "source_row"), frame, marked,
+                        bool(sample.get("truncated")))
 
     def steps(self, eid: str, el: Mapping[str, Any]) -> SkillRun:
         deps = [str(d) for d in el.get("inputs") or []]
@@ -122,7 +130,8 @@ class _Bench:
         plain = {n: self.run(d).plain for n, d in zip(names, deps)}
         marked = {n: explain.row_input(self.run(d).marked) for n, d in zip(names, deps)}
         run = SkillRun(SkillTestResult.FAIL.value, self.digest(eid, el, list(plain.values())),
-                       sum(len(f) for f in plain.values()))
+                       sum(len(f) for f in plain.values()),
+                       cut=any(self.run(d).cut for d in deps if d in skills_of(self.ir)))
         out_name = str((spec.get("outputs") or [{}])[0].get("name") or "")
         sim = _run_contract_trial(dict(spec), dict(plain), run_clock=self.clock)
         out = (sim.get("outputs") or {}).get(out_name)
@@ -165,12 +174,12 @@ class _Bench:
             plain = report_frame(self.dag, eid, up.plain)  # the report's own projection
         except OperationError:  # the report would fail on this frame too: fail, named
             return SkillRun(SkillTestResult.FAIL.value, self.digest(eid, el, [up.plain]),
-                            len(up.plain))
+                            len(up.plain), cut=up.cut)
         marked = plain.assign(**{explain.ROW: explain.row_input(up.marked)[explain.ROW].values})
         return SkillRun(SkillTestResult.PASS.value if len(up.plain) else
                         SkillTestResult.NO_ROWS.value, self.digest(eid, el, [up.plain]),
                         len(up.plain), len(up.plain), explain.explain_rows(marked, "output_row"),
-                        plain, marked)
+                        plain, marked, up.cut)
 
     def notifications(self, eid: str, el: Mapping[str, Any]) -> SkillRun:
         """Nothing is sent (D-21): the table lists channel + recipients after policy, the

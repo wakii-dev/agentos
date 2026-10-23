@@ -58,6 +58,7 @@ from .dryrun import DryRun, dry_run
 from .enums import IrElement, PendingReason
 from .extract import SampleFile, extract_process_ir
 from .ground_columns import source_frames
+from .sample_rows import slot_rows
 
 logger = logging.getLogger("agentos.runtime.ai.process_ir.compose")
 
@@ -98,9 +99,11 @@ class Composed:
 # ── inputs ───────────────────────────────────────────────────────────────────────────
 
 def session_samples(session: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """``[{file, columns, rows}]`` — the uploaded samples in the canonical inventory order
-    (``sample_source_binding.read_uploaded_samples``) with each slot's ``row_sample`` rows
-    laid out in header order (the T-4/T-5/T-6 sample shape)."""
+    """``[{file, columns, rows, total_rows, truncated}]`` — the uploaded samples in the
+    canonical inventory order (``sample_source_binding.read_uploaded_samples``), each with the
+    rows of the uploaded FILE in header order (:func:`.sample_rows.slot_rows`, AD-ORCH-4: the
+    lesson tests and examines the whole sample, never the 5-row picker preview; a cut is
+    ``truncated`` with ``total_rows``)."""
     spec = session.get("intake_spec")
     raw = spec.get("sample_columns") if isinstance(spec, dict) else None
     if not isinstance(raw, dict) or not raw:
@@ -111,10 +114,12 @@ def session_samples(session: Mapping[str, Any]) -> list[dict[str, Any]]:
         slot = raw.get(up.slot_id)
         entries = slot.get("files") if isinstance(slot, dict) else None
         entries = entries if isinstance(entries, list) else [slot]
-        rows = [[r.get(c) for c in up.columns] for e in entries if isinstance(e, dict)
-                for r in e.get("row_sample") or [] if isinstance(r, dict)]
+        preview = [[r.get(c) for c in up.columns] for e in entries if isinstance(e, dict)
+                   for r in e.get("row_sample") or [] if isinstance(r, dict)]
+        got = slot_rows(session, up.slot_id, up.columns, preview)
         out.append({"file": up.filename or up.slot_id, "columns": list(up.columns),
-                    "rows": rows})
+                    "rows": [list(r) for r in got.rows], "total_rows": got.total,
+                    "truncated": got.truncated})
     return out
 
 
