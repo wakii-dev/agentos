@@ -162,6 +162,25 @@ export function draftSamples(envelope: unknown): TeachSampleView[] {
   });
 }
 
+/** `true` khi slot thuộc nhóm đầu ra (`output` / `intake:output`); còn lại coi là đầu vào. */
+export function isOutputSlot(slot: string): boolean {
+  const tail = slot.includes(":") ? slot.slice(slot.lastIndexOf(":") + 1) : slot;
+  return tail.trim().toLowerCase() === "output";
+}
+
+/** Tách file mẫu thành hai nhóm: đầu vào (mặc định) và đầu ra. */
+export function splitSamples(samples: readonly TeachSampleView[]): {
+  input: TeachSampleView[];
+  output: TeachSampleView[];
+} {
+  const input: TeachSampleView[] = [];
+  const output: TeachSampleView[] = [];
+  for (const s of samples) {
+    (isOutputSlot(s.slot) ? output : input).push(s);
+  }
+  return { input, output };
+}
+
 /** Chiếu toàn bộ bản nháp từ envelope — rỗng khi chưa có gì (không bịa). */
 export function teachDraftView(envelope: unknown): TeachDraftView {
   return {

@@ -216,9 +216,20 @@ export function teachLiveReducer(state: TeachLiveState, action: TeachLiveAction)
   }
 }
 
-/** What the conversation shows: stored turns, then this door's not-yet-stored ones. */
+/** What the conversation shows: stored turns, the system's current understanding
+ * (a DERIVED bubble — not a stored turn), then this door's not-yet-stored ones. */
 export function visibleLines(state: TeachLiveState): TeachLine[] {
+  // R-2 (cowork-teach-ux): show "what the system understood" as an assistant
+  // bubble in the FLOW, so a person reads request→understanding→reply without
+  // leaving to the draft panel. It is DERIVED from the draft (not a chat_turn):
+  // keyed by the summary text so a reload does not duplicate it, and a changed
+  // summary replaces it. Never written to `lines`/`chat_history` (no undo/resume
+  // drift), never sent to the server.
+  const summary = state.draft.understanding.summary.trim();
+  const understanding: TeachLine[] = summary
+    ? [{ key: `understanding:${summary}`, who: "tim" as const, text: `Em hiểu việc của anh chị là: ${summary}`, card: null }]
+    : [];
   const pending = state.pendingMine.map((text, i) => ({ key: `pending:${i}`, who: "me" as const, text, card: null }));
   const tim = state.streaming?.text ? [{ key: "pending:tim", who: "tim" as const, text: state.streaming.text, card: null }] : [];
-  return [...state.lines, ...pending, ...tim];
+  return [...state.lines, ...understanding, ...pending, ...tim];
 }

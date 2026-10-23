@@ -16,6 +16,7 @@ import {
 import { type RecordRequest, describeRefusedLink, readRecordRequest } from "../recordRequest";
 import { describeAuthError, describeSession } from "../session";
 import { readTeachOpen } from "../teachLive";
+import { ASIDE_WIDTH_KEY, ChatAsideSplitter, readAsideWidth } from "./ChatAsideSplitter";
 import { ChatPanel } from "./ChatPanel";
 import { type InboxHandle, InboxPanel } from "./InboxPanel";
 import { LoginPrompt } from "./LoginPrompt";
@@ -107,6 +108,15 @@ export function CoworkApp() {
   const [status, setStatus] = useState<AuthStatus>(() => ({ ...SIGNED_OUT, authenticated: !desktop && webAuthenticated() }));
   const [authError, setAuthError] = useState("");
   const [aside, setAside] = useState<AsideTab>("inbox");
+  // R-1 (cowork-teach-ux): người dùng kéo rộng/hẹp cột bên; nhớ qua lần mở sau.
+  const [asideWidth, setAsideWidth] = useState<number>(readAsideWidth);
+  useEffect(() => {
+    try {
+      localStorage.setItem(ASIDE_WIDTH_KEY, String(asideWidth));
+    } catch {
+      /* localStorage không khả dụng (chế độ riêng tư) — bỏ qua, chỉ mất nhớ width */
+    }
+  }, [asideWidth]);
   const inbox = useRef<InboxHandle | null>(null);
   const register = useCallback((handle: InboxHandle) => { inbox.current = handle; }, []);
   const chat = useCoworkChat(transport, () => inbox.current?.refresh());
@@ -205,10 +215,14 @@ export function CoworkApp() {
         {!status.authenticated ? (
           <LoginCard desktop={desktop} onDone={(s) => { setStatus(s); setAuthError(""); }} onError={setAuthError} />
         ) : (
-          <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex min-h-0 flex-1 gap-0">
             <ChatPanel chat={chat} onReview={(id) => void transport.review(id).catch((e: unknown) => setAuthError(String(e)))}
               onOpenRun={desktop ? openRun : undefined} />
-            <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+            <ChatAsideSplitter width={asideWidth} onWidth={setAsideWidth} />
+            <aside
+              className="flex min-h-0 shrink-0 flex-col gap-3 overflow-y-auto"
+              style={{ width: `${asideWidth}px` }}
+            >
               {desktop && (
                 <nav aria-label="Bảng bên" className="flex gap-1 rounded-xl border border-line bg-card-2 p-1">
                   {ASIDE_TABS.filter((tab) => tab.id !== "run" || liveRunId).map((tab) => (

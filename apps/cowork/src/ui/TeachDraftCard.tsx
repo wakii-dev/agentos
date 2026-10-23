@@ -15,7 +15,59 @@ import { ClipboardList, ExternalLink, ListChecks, Trash2 } from "lucide-react";
 
 import { Badge, Button, Card, EmptyState } from "@/components/ui";
 
-import { type TeachDraftView, draftIsEmpty } from "../teachDraftModel";
+import { type TeachDraftView, type TeachSampleView, draftIsEmpty, splitSamples } from "../teachDraftModel";
+
+/** Một khối danh sách file mẫu (đầu vào hoặc đầu ra), tách để tái dùng cho 2 khối. */
+function SampleList({
+  title,
+  testid,
+  emptyHint,
+  samples,
+  busy,
+  onRemoveSample,
+}: {
+  title: string;
+  testid: string;
+  emptyHint: string;
+  samples: readonly TeachSampleView[];
+  busy: boolean;
+  onRemoveSample: (slot: string, filename: string) => void;
+}) {
+  return (
+    <Card>
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      {samples.length === 0 ? (
+        <p className="mt-3 text-sm leading-6 text-muted">{emptyHint}</p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-2" data-testid={`teach-samples-${testid}`}>
+          {samples.map((sample) => (
+            <li
+              key={`${sample.slot}-${sample.filename}`}
+              className="flex items-start gap-2 rounded-xl border border-line bg-card-2 px-3 py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-ink">{sample.filename || "(không tên)"}</p>
+                {sample.columns.length > 0 && (
+                  <p className="mt-0.5 truncate text-xs text-muted">Cột: {sample.columns.join(", ")}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                data-testid={`teach-sample-remove-${testid}`}
+                aria-label={`Gỡ dữ liệu mẫu ${sample.filename || sample.slot}`}
+                disabled={busy}
+                onClick={() => onRemoveSample(sample.slot, sample.filename)}
+                className="shrink-0 rounded-lg p-1.5 text-muted hover:text-status-err focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 export function TeachDraftCard({
   draft,
@@ -31,6 +83,7 @@ export function TeachDraftCard({
   onOpenPortal: () => void;
 }) {
   const { understanding, steps, samples } = draft;
+  const { input: inputSamples, output: outputSamples } = splitSamples(samples);
 
   if (draftIsEmpty(draft)) {
     return (
@@ -96,16 +149,14 @@ export function TeachDraftCard({
         )}
       </Card>
 
-      {/* Các bước */}
-      <Card>
-        <div className="flex items-center gap-2">
-          <ListChecks className="h-4 w-4 text-accent" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-ink">Các bước sẽ làm</h3>
-          <span className="ml-auto text-xs text-muted">{steps.length} bước</span>
-        </div>
-        {steps.length === 0 ? (
-          <p className="mt-3 text-sm leading-6 text-muted">Chưa dựng được bước nào.</p>
-        ) : (
+      {/* Các bước — ẩn hẳn khi chưa có bước nào (0 bước là vô nghĩa với người dùng) */}
+      {steps.length > 0 && (
+        <Card>
+          <div className="flex items-center gap-2">
+            <ListChecks className="h-4 w-4 text-accent" aria-hidden="true" />
+            <h3 className="text-sm font-semibold text-ink">Các bước sẽ làm</h3>
+            <span className="ml-auto text-xs text-muted">{steps.length} bước</span>
+          </div>
           <ol className="mt-3 flex flex-col gap-2" data-testid="teach-steps">
             {steps.map((step, index) => (
               <li key={step.id || index} className="rounded-xl border border-line bg-card-2 px-3 py-2">
@@ -125,42 +176,26 @@ export function TeachDraftCard({
               </li>
             ))}
           </ol>
-        )}
-      </Card>
+        </Card>
+      )}
 
-      {/* File mẫu */}
-      <Card>
-        <h3 className="text-sm font-semibold text-ink">File mẫu</h3>
-        {samples.length === 0 ? (
-          <p className="mt-3 text-sm leading-6 text-muted">Phiên chưa giữ file mẫu nào.</p>
-        ) : (
-          <ul className="mt-3 flex flex-col gap-2" data-testid="teach-samples">
-            {samples.map((sample) => (
-              <li
-                key={`${sample.slot}-${sample.filename}`}
-                className="flex items-start gap-2 rounded-xl border border-line bg-card-2 px-3 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-ink">{sample.filename || "(không tên)"}</p>
-                  {sample.columns.length > 0 && (
-                    <p className="mt-0.5 truncate text-xs text-muted">Cột: {sample.columns.join(", ")}</p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  data-testid="teach-sample-remove"
-                  aria-label={`Gỡ file mẫu ${sample.filename || sample.slot}`}
-                  disabled={busy}
-                  onClick={() => onRemoveSample(sample.slot, sample.filename)}
-                  className="shrink-0 rounded-lg p-1.5 text-muted hover:text-status-err focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      {/* Dữ liệu mẫu — tách đầu vào / đầu ra */}
+      <SampleList
+        title="Dữ liệu đầu vào mẫu"
+        testid="input"
+        emptyHint="Chưa có dữ liệu đầu vào mẫu."
+        samples={inputSamples}
+        busy={busy}
+        onRemoveSample={onRemoveSample}
+      />
+      <SampleList
+        title="Dữ liệu đầu ra mẫu"
+        testid="output"
+        emptyHint="Chưa có dữ liệu đầu ra mẫu."
+        samples={outputSamples}
+        busy={busy}
+        onRemoveSample={onRemoveSample}
+      />
 
       <Button variant="ghost" data-testid="teach-open-portal" onClick={onOpenPortal}>
         <ExternalLink className="h-4 w-4" aria-hidden="true" />Mở trên portal

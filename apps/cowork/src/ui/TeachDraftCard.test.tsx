@@ -25,26 +25,28 @@ const DRAFT = teachDraftView({
     },
     uploaded_samples: [
       { slot: "input", filename: "sao-ke.xlsx", columns: ["Ngày", "Số tiền"] },
+      { slot: "output", filename: "ket-qua.xlsx", columns: ["Khớp"] },
     ],
   },
 });
 
 describe("TeachDraftCard", () => {
-  it("hiện cả ba khối: hiểu việc, các bước, file mẫu", () => {
+  it("hiện ba khối hiểu việc / các bước / dữ liệu mẫu (tách đầu vào & đầu ra)", () => {
     render(
       <TeachDraftCard draft={DRAFT} busy={false} onRemoveSample={vi.fn()} onOpenPortal={vi.fn()} />,
     );
     expect(screen.getByTestId("teach-understanding").textContent).toContain("đối soát sổ phụ MB");
     expect(screen.getByTestId("teach-steps").textContent).toContain("Lấy sổ phụ");
-    expect(screen.getByTestId("teach-samples").textContent).toContain("sao-ke.xlsx");
+    expect(screen.getByTestId("teach-samples-input").textContent).toContain("sao-ke.xlsx");
+    expect(screen.getByTestId("teach-samples-output").textContent).toContain("ket-qua.xlsx");
   });
 
-  it("nút gỡ file mẫu có aria-label và gọi callback đúng slot + filename", () => {
+  it("nút gỡ dữ liệu mẫu có aria-label và gọi callback đúng slot + filename", () => {
     const onRemoveSample = vi.fn();
     render(
       <TeachDraftCard draft={DRAFT} busy={false} onRemoveSample={onRemoveSample} onOpenPortal={vi.fn()} />,
     );
-    const remove = screen.getByRole("button", { name: "Gỡ file mẫu sao-ke.xlsx" });
+    const remove = screen.getByRole("button", { name: "Gỡ dữ liệu mẫu sao-ke.xlsx" });
     fireEvent.click(remove);
     expect(onRemoveSample).toHaveBeenCalledWith("input", "sao-ke.xlsx");
   });
@@ -53,7 +55,7 @@ describe("TeachDraftCard", () => {
     render(
       <TeachDraftCard draft={DRAFT} busy onRemoveSample={vi.fn()} onOpenPortal={vi.fn()} />,
     );
-    expect((screen.getByTestId("teach-sample-remove") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("teach-sample-remove-input") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("nút Mở trên portal gọi callback", () => {
@@ -72,5 +74,33 @@ describe("TeachDraftCard", () => {
     );
     expect(screen.queryByTestId("teach-draft")).toBeNull();
     expect(screen.getByTestId("teach-open-portal")).toBeTruthy();
+  });
+
+  it("0 bước → ẩn hẳn khối 'Các bước' (R-4)", () => {
+    // Có hiểu việc để không rơi vào trạng thái rỗng, nhưng chưa dựng bước nào.
+    const noSteps = teachDraftView({
+      ok: true,
+      data: { analysis: { summary: "Mỗi sáng đối soát" } },
+    });
+    render(
+      <TeachDraftCard draft={noSteps} busy={false} onRemoveSample={vi.fn()} onOpenPortal={vi.fn()} />,
+    );
+    expect(screen.queryByTestId("teach-steps")).toBeNull();
+    expect(screen.queryByText("Các bước sẽ làm")).toBeNull();
+  });
+
+  it("khối đầu ra rỗng hiện trạng thái 'chưa có' (R-5)", () => {
+    const inputOnly = teachDraftView({
+      ok: true,
+      data: {
+        analysis: { summary: "x" },
+        uploaded_samples: [{ slot: "input", filename: "a.xlsx", columns: [] }],
+      },
+    });
+    render(
+      <TeachDraftCard draft={inputOnly} busy={false} onRemoveSample={vi.fn()} onOpenPortal={vi.fn()} />,
+    );
+    expect(screen.getByTestId("teach-samples-input").textContent).toContain("a.xlsx");
+    expect(screen.queryByTestId("teach-samples-output")).toBeNull();
   });
 });

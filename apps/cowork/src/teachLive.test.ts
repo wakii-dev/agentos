@@ -155,3 +155,37 @@ describe("readers", () => {
     expect(rows.map((r) => r.session_id)).toEqual(["ts_1"]);
   });
 });
+
+describe("hệ thống hiểu việc trong luồng chat (cowork-teach-ux R-2)", () => {
+  function withSummary(summary: string): TeachLiveState {
+    const detail = readTeachDetail({
+      ok: true,
+      data: {
+        session_id: "ts_1", name: "V", phase: "recruit", status: "draft",
+        draft_version: 1, last_event_seq: 0, chat_history: [],
+        analysis: { summary },
+      },
+    });
+    if (!detail) throw new Error("fixture");
+    return teachLiveReducer(EMPTY_TEACH, { type: "hydrate", detail });
+  }
+
+  it("chèn MỘT bubble trợ lý mang tóm tắt hiểu-việc", () => {
+    const lines = visibleLines(withSummary("Mỗi sáng đối soát sổ phụ MB"));
+    const tim = lines.filter((l) => l.who === "tim");
+    expect(tim).toHaveLength(1);
+    expect(tim[0].text).toContain("Em hiểu việc của anh chị là:");
+    expect(tim[0].text).toContain("Mỗi sáng đối soát sổ phụ MB");
+  });
+
+  it("không có summary → không bubble (không bịa)", () => {
+    expect(visibleLines(withSummary("")).some((l) => l.text.includes("Em hiểu việc"))).toBe(false);
+  });
+
+  it("re-hydrate cùng summary không nhân đôi (key theo nội dung)", () => {
+    const once = visibleLines(withSummary("X")).filter((l) => l.text.includes("Em hiểu việc"));
+    const twice = visibleLines(withSummary("X")).filter((l) => l.text.includes("Em hiểu việc"));
+    expect(once).toHaveLength(1);
+    expect(twice[0].key).toBe(once[0].key);
+  });
+});

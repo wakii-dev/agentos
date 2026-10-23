@@ -186,7 +186,11 @@ export function TeachActivateCard({
   onActivate: () => void;
   onReset: () => void;
 }) {
-  const proposeLabel = proposing ? "Đang dựng đội…" : hasSteps ? "Dựng lại đội" : "Dựng đội";
+  const proposeLabel = proposing
+    ? "Đang tạo công việc…"
+    : hasSteps
+      ? "Tạo lại công việc"
+      : "Tạo công việc";
   return (
     <Card>
       <h3 className="text-sm font-semibold text-ink">Giao cho ai, chạy khi nào</h3>

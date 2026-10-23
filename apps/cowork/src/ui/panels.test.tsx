@@ -590,7 +590,7 @@ describe("Dạy việc", () => {
 
     // No steps yet: "Kích hoạt" is blocked with the hint, and the build button reads "Dựng đội".
     await waitFor(() => expect(screen.getByTestId("teach-propose")).toBeTruthy());
-    expect(screen.getByTestId("teach-propose").textContent).toContain("Dựng đội");
+    expect(screen.getByTestId("teach-propose").textContent).toContain("Tạo công việc");
     expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("teach-activate-hint").textContent).toContain("Cần dựng đội");
 
@@ -598,7 +598,7 @@ describe("Dạy việc", () => {
     ipc.teachSessionGet.mockResolvedValue(built);
     fireEvent.click(screen.getByTestId("teach-propose"));
     await waitFor(() => expect(ipc.teachPropose).toHaveBeenCalledWith("sess_p"));
-    await waitFor(() => expect(screen.getByTestId("teach-propose").textContent).toContain("Dựng lại đội"));
+    await waitFor(() => expect(screen.getByTestId("teach-propose").textContent).toContain("Tạo lại công việc"));
     fireEvent.focus(screen.getByTestId("teach-worker"));
     await waitFor(() =>
       expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(false),
@@ -702,7 +702,7 @@ describe("Dạy việc", () => {
     fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
     fireEvent.click(screen.getByTestId("teach-start"));
 
-    const remove = await screen.findByRole("button", { name: "Gỡ file mẫu sao-ke.xlsx" });
+    const remove = await screen.findByRole("button", { name: "Gỡ dữ liệu mẫu sao-ke.xlsx" });
     fireEvent.click(remove);
     // RED when the slot id is dropped or the filename is not forwarded: the
     // delete must name the SAME stable slot the draft projected (intake:input).
