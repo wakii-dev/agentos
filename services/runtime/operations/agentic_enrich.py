@@ -8,10 +8,11 @@ style decision.
 
 SCAFFOLD (built against the in-cluster mock-portal as a proxy for the real RSA/XanhSM
 portal — NOT yet verified against real portal data): the status is an HTTP GET to a
-``status_url`` template (``…/order/{key}/status``); the decision is the same LLM gateway as
-``llm_generate`` (mock-fallback in a trial / no-key context, so a trial shows "simulated"
-rather than a real-LLM green). Bounded (``max_rows``) and fail-soft per row — one lookup
-error becomes a recorded note, never a chain crash. The real-portal cutover replaces the
+``status_url`` template (``…/order/{key}/status``); the decision is the same redacting LLM
+gateway (``gateway.complete_text``) as ``llm_generate`` (mock-fallback in a trial / no-key
+context, so a trial shows "simulated" rather than a real-LLM green). Bounded (``max_rows``)
+and fail-soft per row on the LOOKUP — one lookup error becomes a recorded note, never a
+chain crash — but fail-closed on the DECISION: a gateway/redaction error fails the op. The real-portal cutover replaces the
 HTTP lookup with a per-entity browser-recording replay (the existing fetch mechanism).
 """
 from __future__ import annotations
@@ -39,15 +40,22 @@ async def _fetch_status(client, url: str) -> str:
 def _decide(prompt: str, ctx: OpContext) -> str:
     """One agentic Note decision. Mock-fallback (trial / global mock / no API key) returns a
     deterministic labelled placeholder — the SAME fail-closed contract as llm_generate — so
-    a trial never green-washes a real-LLM judgment; else the real gateway decides."""
+    a trial never green-washes a real-LLM judgment; else the real gateway decides.
+
+    The prompt carries row data (order key + portal status), so it goes through the ONE
+    redacting door ``gateway.complete_text`` (redact → complete → unredact, fail-closed),
+    exactly as ``llm_generate`` does (TD-1848, same class as TD-1341)."""
     reason = _is_trial_or_mock(ctx)
     if reason is not None:
         return _mock_text(prompt, reason=reason)
+    from services.runtime.ai.gateway import capture_spec_policy, complete_text
     from services.runtime.ai.llm_service import LLMService
 
-    resp = LLMService().complete(
-        feature="narrative", system_prompt="", user_prompt=prompt,
-        model_tier="auto", max_tokens=64, metadata=None,
+    tenant_id = ctx.extra.get("tenant_id") or ctx.extra.get("tenant_of") or ""
+    resp = complete_text(
+        LLMService(), feature="narrative", system_prompt="", user_prompt=prompt,
+        policy=capture_spec_policy(), tenant_id=str(tenant_id),
+        model_tier="auto", max_tokens=64,
     )
     return (resp.text or "").strip()
 
@@ -91,7 +99,13 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             key = str(row[key_col])
             status = await _fetch_status(client, status_url.replace("{key}", key))
             prompt = decide_tmpl.replace("{key}", key).replace("{status}", status)
-            notes.append(await asyncio.to_thread(_decide, prompt, ctx))
+            try:
+                notes.append(await asyncio.to_thread(_decide, prompt, ctx))
+            except Exception as exc:  # gateway/redaction error — fail closed, op-scoped
+                raise OperationError(
+                    f"agentic_enrich decision failed: {exc}", op_id=op_id,
+                    kind="agentic_enrich",
+                ) from exc
             statuses.append(status)
 
     rows[status_col] = statuses

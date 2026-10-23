@@ -1,7 +1,7 @@
 # AgentOS v3 — Bảng theo dõi dự án
 
 > **Một chỗ để xem: việc gì xong, việc gì dở, đang kẹt ở đâu, lỗi nào đang mở.**
-> Cập nhật lần cuối: **2026-10-23** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
+> Cập nhật lần cuối: **2026-10-24** · Tích hợp: `ci` (đã merge MR !4, !5, !6, !7) · Đang mở: MR !8 `feat/v3-tax-recon-onboarding` (onboarding + đợt dọn nợ qua đêm)
 
 ## Cách dùng (bắt buộc — rules §1 bước 10)
 
@@ -169,6 +169,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-24 | **TD-1848 Done**: `agentic_enrich._decide` gửi dữ liệu hàng qua `gateway.complete_text` (che PII → gọi → khôi phục, fail-closed) thay vì `LLMService.complete` trực tiếp; thêm guard AST cấm gọi model trực tiếp trong `operations/` + `activities/` (allowlist `extract.py` có lý do). Nợ mới TD-1879 (httpx trực tiếp ⇒ chưa qua `http_gateway`) | `fix/v3-td-agentic-enrich-redact` · `test_agentic_enrich.py` + `test_llm_direct_call_boundary.py` |
 | 2026-10-23 | **cowork-windows L0 + L9 PASS**: M7 → kind trên Mac qua `agentos.test` (TLS kiểm bằng CA local); Cowork kênh local: cài, đăng nhập PKCE finance.lead, liên kết `dev_23c859d590d06710`, ghi trên Edge `rec_59418d1646f6`; replay thiết bị BLOCKED `allowlist_miss` (origin ngoài `portal_catalog`, đúng thiết kế). Nợ TD-1149…1151 | `cowork-windows-stage-4-done.md` §L9 |
 | 2026-10-23 | **cowork-windows R-8 verify trên kind**: issuer agentos.test, healthz qua CA local (không `-k`), PKCE ALL PASS, `e2e-local-quick` 9/9 (4 lane chạy lại do worktree thiếu `.venv`). L0/L9 chờ M7 (mất kết nối ~19:30) | `cowork-windows-stage-4-done.md` §R-8 áp lên kind |
 | 2026-10-23 | **cowork-windows R-8 đã áp lên kind**: issuer realm local = `https://agentos.test:8443/auth/realms/agentos` (frontendUrl đổi, seed verify superset OK, deploy api/worker/bff); bước `local-ca.sh apply` thừa cuối script lỗi âm tính giả SIGPIPE ⇒ sửa generic `| grep -q` dưới pipefail ở 10 script (TD-1148) | `test_shell_no_grep_q_under_pipefail.py` |
