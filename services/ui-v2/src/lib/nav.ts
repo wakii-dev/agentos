@@ -21,6 +21,9 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { to: "/overview", label: "Giới thiệu chung", icon: BookOpen },
   { to: "/kb-chat", label: "Hỏi đáp quy định", icon: MessagesSquare },
+  // R-10 (kb-faq-admin-restore, OQ-5): quản trị kho văn bản đứng ngay sau hỏi đáp — cùng
+  // một miền tri thức; người không có `kb.admin` không thấy mục này nên thứ tự của họ không đổi.
+  { to: "/kb-admin", label: "Quản trị kho văn bản", icon: Library, capability: "kb.admin" },
   { to: "/workflows", label: "Chạy quy trình", icon: PlayCircle },
   { to: "/workflows/new", label: "Dạy việc", icon: PlusCircle },
   { to: "/sessions", label: "Phiên đăng nhập", icon: KeyRound },
@@ -36,7 +39,6 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/templates", label: "Mẫu quy trình", icon: LayoutTemplate },
   { to: "/insights", label: "Giá trị & điểm nghẽn", icon: TrendingUp, capability: "metrics.read" },
   { to: "/audit", label: "Nhật ký", icon: ScrollText, capability: "audit.read" },
-  { to: "/kb-admin", label: "Quản trị kho văn bản", icon: Library, capability: "kb.admin" },
   { to: "/content-safety", label: "An toàn nội dung", icon: ShieldCheck, capability: "guard.admin" },
   { to: "/skill-type-proposals", label: "Đề xuất loại kỹ năng", icon: Lightbulb, capability: "skill_type.list" },
   { to: "/admin/users", label: "Quản trị hệ thống", icon: ShieldHalf, capability: "rbac.admin" },

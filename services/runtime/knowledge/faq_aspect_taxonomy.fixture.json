@@ -1,0 +1,15 @@
+{
+  "_doc": "Aspect taxonomy of the two-pass FAQ generation (spec kb-faq-admin-restore R-16, T-17; read by knowledge/faq_aspect_gen.py). DATA, not code: pass 1 asks the model which of these aspects a section STATES, each with a verbatim evidence span; pass 2 asks for FAQs anchored on each verified span. 'id' is the stable ascii key journalled in logs/metrics; 'label' and 'instruction' are the Vietnamese text the model reads. 'other' carries a free label for an aspect outside the list. Distinct from faq_aspects.ASPECTS (the R-12 checklist rendered into the single-pass prompt): R-16 fixes this taxonomy, and single mode keeps the R-12 checklist byte-identical.",
+  "aspects": [
+    {"id": "doi_tuong", "label": "Đối tượng áp dụng", "instruction": "ai thuộc diện áp dụng (chức danh, cấp bậc, khối, loại hợp đồng)"},
+    {"id": "dieu_kien", "label": "Điều kiện", "instruction": "điều kiện phải thoả để được hưởng hoặc được làm"},
+    {"id": "muc_tien_so_lieu", "label": "Mức tiền / số liệu", "instruction": "số tiền, số ngày, tỷ lệ, hạn mức, con số cụ thể"},
+    {"id": "thoi_han", "label": "Thời hạn", "instruction": "thời hạn, hạn chót, ngày hiệu lực, thời điểm phải làm"},
+    {"id": "thu_tuc_ho_so", "label": "Thủ tục / hồ sơ", "instruction": "các bước phải làm, giấy tờ, biểu mẫu, ai duyệt"},
+    {"id": "ngoai_le", "label": "Ngoại lệ", "instruction": "trường hợp không áp dụng hoặc áp dụng khác"},
+    {"id": "che_tai", "label": "Chế tài", "instruction": "hậu quả, mức phạt, xử lý khi vi phạm"},
+    {"id": "dinh_nghia", "label": "Định nghĩa", "instruction": "khái niệm, thuật ngữ được định nghĩa"},
+    {"id": "trach_nhiem", "label": "Trách nhiệm", "instruction": "bộ phận / người chịu trách nhiệm, đầu mối liên hệ"},
+    {"id": "other", "label": "Khác", "instruction": "khía cạnh khác mục nói rõ — ghi nhãn riêng ở trường label"}
+  ]
+}

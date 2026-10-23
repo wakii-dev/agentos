@@ -64,6 +64,17 @@ export default defineConfig({
       dependencies: ["kb-auth"],
       use: { ...devices["Desktop Chrome"] },
     },
+    // 3 vai HR của chuỗi duyệt đăng nhập MỘT lần (giới hạn 10 lần/phút/tài khoản của core).
+    { name: "kb-uat-auth", testMatch: /kb-uat-hr\.setup\.ts/ },
+    {
+      // Bộ nghiệm thu nghiệp vụ KB, phần tự động hoá được (spec kb-faq-admin-restore T-13 ·
+      // `docs/guides/kb-uat-pack.html`). REAL MODEL; 3 vai HR dùng phiên của `kb-uat-auth`.
+      // Lane `kb_uat` trong `scripts/e2e-local.sh` đặt `E2E_KB_UAT_OCR` theo cụm.
+      name: "kb-uat",
+      testMatch: /kb-uat.*\.spec\.ts/,
+      dependencies: ["kb-uat-auth"],
+      use: { ...devices["Desktop Chrome"] },
+    },
     {
       // v2 parity screens (spec v3-v2-parity R-7) — same login states as kb.
       name: "parity",

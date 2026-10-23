@@ -26,9 +26,12 @@ use tokio::sync::{mpsc, oneshot};
 use crate::profiles::{ProfileSlot, ProfileStore};
 
 use crate::native::{
-    ExtensionFrame, NativeError, bridge_socket_path, check_origin, host_frame,
-    parse_extension_frame, pinned_origin, prepare_socket_dir, read_frame, write_frame,
+    ExtensionFrame, NativeError, host_frame, parse_extension_frame, read_frame, write_frame,
 };
+// Used only by the `#[cfg(unix)]` socket listener / relay below; on Windows the
+// bridge is `Unsupported`, so these would be unused imports (clippy -D warnings).
+#[cfg(unix)]
+use crate::native::{bridge_socket_path, check_origin, pinned_origin, prepare_socket_dir};
 
 /// How long a request to the extension may take before the host gives up and
 /// reports the job. Generous: a CQT page with a login step is slow.

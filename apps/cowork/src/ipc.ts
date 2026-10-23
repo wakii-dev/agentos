@@ -27,6 +27,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { DecisionStatus } from "./cards";
+import type { TeachScheduleSpec } from "./ui/scheduleSpec";
 
 export * from "./ipcAuth";
 export * from "./ipcWriteConfirm";
@@ -156,10 +157,15 @@ export const IPC_COMMANDS = [
   "teach_pick_files",
   "teach_start",
   "teach_attach",
+  "teach_attach_sample",
+  "teach_delete_sample",
   "teach_send",
   "teach_undo",
   "teach_workers",
   "teach_activate",
+  "teach_propose",
+  "teach_trial",
+  "artifact_download_url",
   "teach_sessions_mine",
   "teach_session_get",
   "teach_events_subscribe",
@@ -290,17 +296,13 @@ export async function portalOpen(path: string): Promise<void> {
   await invoke<null>("portal_open", { path });
 }
 
-/** Opens the host's file picker; returns tokens, never paths. */
-export async function teachPickFiles(): Promise<OfferedFile[]> {
-  return await invoke<OfferedFile[]>("teach_pick_files");
+/** Opens the host's file picker; returns tokens, never paths. `kind` chooses the filter. */
+export async function teachPickFiles(kind?: "document" | "table"): Promise<OfferedFile[]> {
+  return await invoke<OfferedFile[]>("teach_pick_files", { kind: kind ?? null });
 }
 
 /** Creates a teaching session from a requirement, optionally with a sample file. */
-export async function teachStart(
-  name: string,
-  description: string,
-  fileTokens: string[],
-): Promise<TeachSession> {
+export async function teachStart(name: string, description: string, fileTokens: string[]): Promise<TeachSession> {
   return await invoke<TeachSession>("teach_start", { name, description, fileTokens });
 }
 
@@ -314,6 +316,23 @@ export async function teachAttach(
     sessionId,
     fileTokens,
     contentKind: contentKind ?? null,
+  });
+}
+
+/** A fixed sample slot: `input` = dữ liệu đầu vào mẫu, `output` = đầu ra mẫu. */
+export type TeachSampleSlot = "input" | "output";
+
+/** Uploads ONE sample file into a fixed slot via the sample-columns route. */
+export async function teachAttachSample(sessionId: string, slot: TeachSampleSlot, fileToken: string): Promise<unknown> {
+  return await invoke<unknown>("teach_attach_sample", { sessionId, slot, fileToken });
+}
+
+/** Removes one sample file (or a whole slot) from a session. Idempotent server-side. */
+export async function teachDeleteSample(sessionId: string, slotId: string, filename?: string): Promise<unknown> {
+  return await invoke<unknown>("teach_delete_sample", {
+    sessionId,
+    slotId,
+    filename: filename ?? null,
   });
 }
 
@@ -332,6 +351,11 @@ export async function teachWorkers(): Promise<TeachWorker[]> {
   return await invoke<TeachWorker[]>("teach_workers");
 }
 
+/** Builds the team for an analyzed session (POST /teach/{id}/propose). Idempotent. */
+export async function teachPropose(sessionId: string): Promise<unknown> {
+  return await invoke<unknown>("teach_propose", { sessionId });
+}
+
 /** Publishes what was taught; `workerId` is required (ADR-0058). One `input` payload. */
 export async function teachActivate(input: {
   sessionId: string;
@@ -339,6 +363,7 @@ export async function teachActivate(input: {
   workflowName: string;
   schedule: string;
   scheduleMode?: "auto" | "manual";
+  scheduleSpec?: TeachScheduleSpec;
   departmentScope?: string[];
   notifyOn?: string[];
   supervisor?: string;
@@ -354,9 +379,7 @@ export async function onDeviceEvent(
 }
 
 /** "Cần đăng nhập …" — a shift waiting for a person. */
-export async function onDeviceNotice(
-  handler: (notice: DeviceNotice) => void,
-): Promise<UnlistenFn> {
+export async function onDeviceNotice(handler: (notice: DeviceNotice) => void): Promise<UnlistenFn> {
   return await listen<DeviceNotice>(NOTICE_EVENT, (event) => handler(event.payload));
 }
 
@@ -366,9 +389,7 @@ export async function onRecordProgress(handler: (p: RecordProgress) => void): Pr
 }
 
 /** Files dropped onto the window; the host brokered them into tokens. */
-export async function onFilesDropped(
-  handler: (files: OfferedFile[]) => void,
-): Promise<UnlistenFn> {
+export async function onFilesDropped(handler: (files: OfferedFile[]) => void): Promise<UnlistenFn> {
   return await listen<OfferedFile[] | { error: string }>(FILES_DROPPED_EVENT, (event) => {
     // The host sends `{error}` when it refused the drop (too many files, a
     // directory, an unreadable path); an empty list is the honest rendering.

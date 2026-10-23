@@ -255,6 +255,13 @@ const DOC_HOLD_REASON: Record<string, { why: string; todo: string }> = {
     why: "Chữ trích ra từ tệp bị vỡ quá nhiều (dính/tách sai âm tiết) nên đọc không đúng.",
     todo: "Tải lên bản PDF xuất trực tiếp từ Word, hoặc gửi bản .docx — bản in rồi scan thường cho chữ vỡ.",
   },
+  // kb-faq-admin-restore R-7 (RCA F-8): trang ở liên kết chỉ là lời nhắc "bật
+  // JavaScript" (trang ứng dụng web render phía trình duyệt) — `doc_quality`
+  // `EMPTY_TEXT_ERROR_CODE`. Không có bản dịch thì màn quản trị in nguyên mã.
+  incomplete_empty_text: {
+    why: "Trang ở liên kết chỉ trả về dòng “cần bật JavaScript” — hệ thống không đọc được nội dung thật nên không trả lời được câu nào.",
+    todo: "Tải lên bản PDF/DOCX của văn bản, hoặc dùng liên kết tải trực tiếp tệp thay vì liên kết tới trang web ứng dụng.",
+  },
   broken_text: {
     why: "Chữ trích ra từ tệp bị vỡ quá nhiều nên hệ thống từ chối nạp.",
     todo: "Tải lên bản PDF xuất trực tiếp từ Word, hoặc gửi bản .docx.",

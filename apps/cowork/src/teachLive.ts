@@ -15,6 +15,7 @@ import type { components } from "../../../contracts/generated/ts/openapi";
 
 import { type RunResultCard, isChatCard } from "./cards";
 import { jsonObject, type SseEvent } from "./sseEvents";
+import { type TeachDraftView, teachDraftView } from "./teachDraftModel";
 
 type Schemas = components["schemas"];
 export type TeachSessionSummary = Schemas["TeachSessionSummary"];
@@ -31,6 +32,8 @@ export type TeachLine = {
   readonly text: string;
   /** A `run_result` (or other) card a stored turn carries. */
   readonly card: RunResultCard | null;
+  /** Bóng câu hỏi còn chờ (tô màu cảnh báo); mặc định là bóng thường. */
+  readonly kind?: "question";
 };
 
 export type TeachLiveState = {
@@ -48,6 +51,8 @@ export type TeachLiveState = {
   readonly streaming: { readonly text: string; readonly open: boolean; readonly stored: boolean } | null;
   /** Bumped by `draft_patch` / `recording.saved`: the panel refetches what it shows. */
   readonly reloadTick: number;
+  /** The draft projection (hiểu việc · các bước · file mẫu), re-read on each hydrate (R-3). */
+  readonly draft: TeachDraftView;
   /** Latest verdict per machine step (`test_replay.*`). */
   readonly testReplays: Readonly<Record<string, { readonly id: string; readonly verdict: TestReplayVerdict }>>;
 };
@@ -62,6 +67,7 @@ export const EMPTY_TEACH: TeachLiveState = {
   pendingMine: [],
   streaming: null,
   reloadTick: 0,
+  draft: teachDraftView(null),
   testReplays: {},
 };
 
@@ -187,6 +193,8 @@ export function teachLiveReducer(state: TeachLiveState, action: TeachLiveAction)
         // A reload never moves the resume point backwards.
         lastSeq: same ? Math.max(state.lastSeq, d.last_event_seq) : d.last_event_seq,
         lines: same ? lines.reduce(upsert, [...state.lines]) : lines,
+        // `d` is already the unwrapped `data`; teachDraftView reads it as the root.
+        draft: teachDraftView(d),
       };
     }
     case "event":
@@ -210,9 +218,25 @@ export function teachLiveReducer(state: TeachLiveState, action: TeachLiveAction)
   }
 }
 
-/** What the conversation shows: stored turns, then this door's not-yet-stored ones. */
+/** What the conversation shows: stored turns, the questions still waiting for the
+ * person (DERIVED bubbles — not stored turns), then this door's not-yet-stored ones. */
 export function visibleLines(state: TeachLiveState): TeachLine[] {
+  // A (cowork-teach-ux-3): the hỏi–đáp lives in the chat, not a side panel. Each
+  // open question (analysis clarification + blocking rule-question) shows as a
+  // highlighted assistant bubble IN the flow, so the person reads it and answers
+  // right here. DERIVED from the draft (not a chat_turn): keyed by its text so a
+  // reload does not duplicate it, and an answered question disappears when the
+  // draft no longer carries it. Never written to `lines`/`chat_history`, never
+  // sent to the server. The old "Em hiểu việc…" summary bubble is gone (it lived
+  // in two places and drifted downward on every new turn — #1).
+  const questions: TeachLine[] = state.draft.understanding.openQuestions.map((q) => ({
+    key: `question:${q}`,
+    who: "tim" as const,
+    text: q,
+    card: null,
+    kind: "question" as const,
+  }));
   const pending = state.pendingMine.map((text, i) => ({ key: `pending:${i}`, who: "me" as const, text, card: null }));
   const tim = state.streaming?.text ? [{ key: "pending:tim", who: "tim" as const, text: state.streaming.text, card: null }] : [];
-  return [...state.lines, ...pending, ...tim];
+  return [...state.lines, ...questions, ...pending, ...tim];
 }

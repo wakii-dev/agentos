@@ -73,6 +73,9 @@ INCOMPLETE_STATUS = "incomplete"
 #: reach the admin screen and the ingest job row, never free text).
 HOLLOW_ERROR_CODE = "incomplete_attachment_missing"
 BROKEN_TEXT_ERROR_CODE = "incomplete_broken_text"
+#: The stored text is only the placeholder a client-rendered web page shows when it
+#: is fetched without a browser (spec kb-faq-admin-restore R-7, RCA F-8).
+EMPTY_TEXT_ERROR_CODE = "incomplete_empty_text"
 
 #: ``quality_flags`` key for PDF pages a reader can see and the ingest could not read
 #: — 1-based page numbers, recorded by :func:`record_parse_flags` (spec R-3).
@@ -159,6 +162,28 @@ DELEGATION_LINE_MAX_CHARS = 200
 #: 400 holds both directions of R-8 with margin.
 HOLLOW_BODY_MIN_CHARS = 400
 
+#: What a client-rendered page says INSTEAD of its content when fetched without a
+#: browser (RCA F-8: v3 doc 307, ingested from a URL, stored only *"You need to
+#: enable JavaScript to run this app."* — 45 characters — as ``ready`` with
+#: ``hollow: False``). Matched as lower-case substrings of a short line (see
+#: :data:`STUB_LINE_MAX_CHARS`); a new wording is a data edit here, never an ``if``
+#: for one document.
+STUB_MARKERS = (
+    "enable javascript", "javascript is required", "javascript is disabled",
+    "javascript must be enabled", "requires javascript", "turn on javascript",
+    "javascript to run this app", "javascript to view this", "doesn't support javascript",
+    "does not support javascript", "bật javascript", "kích hoạt javascript",
+    "cho phép javascript",
+)
+#: A stub is a BANNER. A paragraph that discusses JavaScript is content.
+STUB_LINE_MAX_CHARS = 200
+#: Real body a document must carry once it shows a stub banner. Same calibration as
+#: :data:`HOLLOW_BODY_MIN_CHARS` (smallest complete corpus document ≥ 596): a server-
+#: rendered page that merely carries a ``<noscript>`` banner keeps its full body and
+#: is not held, while the stub page on its own measures 0. Shortness ALONE still holds
+#: nothing — the banner is the signal, the body floor is the proof.
+STUB_BODY_MIN_CHARS = 400
+
 #: Markdown/table scaffolding stripped before body characters are counted — a row
 #: of pipes and dashes is not content.
 _SCAFFOLD = re.compile(r"[#*>|_`\[\]()…]+|^[\s\-=+]+$|\.{3,}|-{3,}", re.MULTILINE)
@@ -211,6 +236,23 @@ def _is_delegation(line: str, lowered: str) -> bool:
     return False
 
 
+def _is_stub(line: str, lowered: str) -> bool:
+    """Is this line a client-rendering placeholder instead of content?"""
+    return (len(line) <= STUB_LINE_MAX_CHARS
+            and any(marker in lowered for marker in STUB_MARKERS))
+
+
+def stub_lines(text: str) -> tuple[str, ...]:
+    """The placeholder banners in ``text`` (document order). Pure, like the body
+    count, so the gate, the re-ingest dry-run and a test share one rule."""
+    out: list[str] = []
+    for raw in (text or "").split("\n"):
+        line = raw.strip()
+        if line and _is_stub(line, line.lower()):
+            out.append(line)
+    return tuple(out)
+
+
 def body_and_delegations(text: str) -> tuple[int, tuple[str, ...]]:
     """Real body characters, and the delegation lines found (in document order).
 
@@ -227,8 +269,8 @@ def body_and_delegations(text: str) -> tuple[int, tuple[str, ...]]:
         if _is_delegation(line, lowered):
             delegations.append(line)
             continue
-        if _is_framing(lowered):
-            continue
+        if _is_framing(lowered) or _is_stub(line, lowered):
+            continue                      # scaffolding / placeholder, not substance
         body += len(_SPACES.sub(" ", _SCAFFOLD.sub(" ", line)).strip())
     return body, tuple(delegations)
 
@@ -243,6 +285,7 @@ def assess(text: str, *, base_status: str = "ready") -> DocQuality:
     recorded, so an admin sees the same evidence either way.
     """
     body, delegations = body_and_delegations(text)
+    stubs = stub_lines(text)
     broken = measure_broken(text or "")
     ratio = broken_ratio(text or "")
     flags: dict[str, Any] = {
@@ -253,9 +296,17 @@ def assess(text: str, *, base_status: str = "ready") -> DocQuality:
     }
     hollow = bool(delegations) and body < HOLLOW_BODY_MIN_CHARS
     flags["hollow"] = hollow
+    empty = bool(stubs) and body < STUB_BODY_MIN_CHARS
+    flags["stub_lines"] = len(stubs)
+    flags["empty_text"] = empty
     status, error_code = base_status, None
     if base_status == "ready":
-        if hollow:
+        if empty:
+            # Nothing but "enable JavaScript": the page was never read. Held loudly
+            # here, the one writer of the terminal status, so no ingest path (URL,
+            # upload of a saved page, re-ingest) can publish it as ``ready``.
+            status, error_code = INCOMPLETE_STATUS, EMPTY_TEXT_ERROR_CODE
+        elif hollow:
             status, error_code = INCOMPLETE_STATUS, HOLLOW_ERROR_CODE
         elif ratio > BROKEN_RATIO_MAX:
             # Reached only by a path that stored text WITHOUT the parse-time repair
@@ -408,7 +459,8 @@ def record_table_flags(
 
 __all__ = [
     "ATTACHMENT_REFS", "BROKEN_TEXT_ERROR_CODE", "DELEGATION_LINE_MAX_CHARS",
-    "DELEGATION_SUBJECTS", "DocQuality", "FRAMING_PREFIXES", "HOLLOW_BODY_MIN_CHARS",
+    "DELEGATION_SUBJECTS", "DocQuality", "EMPTY_TEXT_ERROR_CODE", "STUB_BODY_MIN_CHARS",
+    "STUB_LINE_MAX_CHARS", "STUB_MARKERS", "stub_lines", "FRAMING_PREFIXES", "HOLLOW_BODY_MIN_CHARS",
     "HOLLOW_ERROR_CODE", "IMAGE_PAGES_UNREAD_FLAG", "INCOMPLETE_STATUS", "TABLES_FLAG",
     "assess", "body_and_delegations", "record_parse_flags", "record_table_flags",
     "write_terminal_status",

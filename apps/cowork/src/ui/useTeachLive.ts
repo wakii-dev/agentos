@@ -19,6 +19,7 @@ import { teachFrameOf } from "../teach";
 import {
   EMPTY_TEACH,
   type TeachLiveState,
+  type TeachSessionDetail,
   readTeachDetail,
   readTeachEvent,
   teachLiveReducer,
@@ -32,6 +33,9 @@ export type TeachLive = {
   readonly busy: boolean;
   readonly error: string;
   send(text: string): void;
+  /** Re-read the draft from the server (after a propose) — same `load`, one reducer.
+   * Trả về detail để caller đọc ngay (vd đếm bước vừa dựng), không chờ re-render. */
+  reload(): Promise<TeachSessionDetail | null>;
 };
 
 export function useTeachLive(sessionId: string | null): TeachLive {
@@ -130,5 +134,17 @@ export function useTeachLive(sessionId: string | null): TeachLive {
     [sessionId, busy],
   );
 
-  return { state, busy, error, send };
+  // After a propose (or any server-side draft change this door triggers), re-read
+  // the draft through the SAME `load` → one reducer, no second state path.
+  const reload = useCallback(async (): Promise<TeachSessionDetail | null> => {
+    if (!sessionId) return null;
+    try {
+      return await load(sessionId);
+    } catch (e: unknown) {
+      setError(String(e));
+      return null;
+    }
+  }, [sessionId, load]);
+
+  return { state, busy, error, send, reload };
 }

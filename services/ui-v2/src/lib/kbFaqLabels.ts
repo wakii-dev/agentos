@@ -78,8 +78,13 @@ const GATE_REASON_LABELS: Record<string, string> = {
   source_changed: "Mục nguồn đã thay đổi",
   section_missing: "Không tìm thấy mục nguồn",
   duplicate: "Trùng nội dung đã có",
+  answer_heading_only: "Đáp án chỉ là tiêu đề, chưa có nội dung",
+  question_missing_qualifier: "Câu hỏi thiếu điều kiện (cấp bậc/đối tượng) của mục",
   negative_feedback: "Nhiều lượt 👎",
   manual: "Người dùng thao tác",
+  // kb-faq-admin-restore R-8 — `etl_v2.repair_ocr_status` (văn bản OCR kẹt ở "Đang xử lý"
+  // sau ETL được đưa lại hàng "Chờ duyệt OCR"); dòng nhật ký `subject_kind='document'`.
+  etl_ocr_status_repair: "Đưa lại hàng chờ duyệt OCR sau chuyển dữ liệu từ v2",
 };
 
 const CONFLICT_KIND_LABELS: Record<string, string> = {

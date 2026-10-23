@@ -322,3 +322,53 @@ parity:
           golden_single_turn_excl_qa.verdict_accuracy: 0.9756
           golden_single_turn_multiturn.verdict_accuracy: 0.9388
           golden_single_turn_paraphrase.verdict_accuracy: 0.9375
+
+# ── FAQ-generation golden (spec kb-faq-admin-restore R-1, RCA §6) ───────────
+# Read by kb_faq_golden_score (NOT by kb_release_check's `gates:` above — the
+# release step that consumes this section is T-12, kb_release_check_faq.py).
+# Same suffix convention as `gates:` (`_max` ceiling / `_min` floor) and the same
+# three outcomes: a metric the run could not measure (no embedding, no worker
+# metrics scrape, negative document missing) is NOT_CHECKABLE and fails the run.
+# Every metric is computed over the documents of the golden manifest
+# (services/tests/fixtures/kb_faq_golden/manifest.json) at `scores.json: overall`.
+kb_faq_golden:
+  matching:
+    # A v2 reference FAQ counts as covered when a run FAQ of the same document asks
+    # the same question (e5 `query` cosine, the self-hosted embedding in use — its
+    # model id is written into scores.json) AND its answer span overlaps the v2
+    # span on the same source text (token containment when a span cannot be
+    # located verbatim).
+    question_cosine_min: 0.85
+    span_token_overlap_min: 0.5
+    # Held-out aspect "asked": an aspect is covered by a run FAQ of its document at
+    # this cosine (same embedding, same rule as above).
+    aspect_cosine_min: 0.85
+    # The FAQ a reader would be served: status after kb_derive. With an approval
+    # chain an admitted FAQ is `candidate`; with none it is `published`.
+    served_statuses: [published, candidate]
+    # A served-status row whose LATEST gate-log reason is one of these is held
+    # (R-4: duplicate kept at candidate), not served.
+    held_reasons: [duplicate]
+    # v2 reference rows that do not represent v2's output: refused by the gate,
+    # or retired / edited by a human afterwards.
+    reference_exclude_statuses: [rejected, archived]
+    reference_exclude_edited: true
+    # The negative document (URL stub) counts as refused when its ingest job or
+    # document ends in one of these AND it produced no FAQ at all.
+    negative_refused_statuses: [failed]
+  gates:
+    v2_coverage_min: 0.90              # vs the v2-Sonnet FAQ of the same document
+    heading_only_rate_max: 0.02        # answer is only a heading / lead-in
+    self_contained_rate_min: 0.95      # question keeps the heading-chain qualifier
+    # R-1: served FAQ with a same-document twin (similarity cut-off = the LIVE kb
+    # setting the run recorded in variant.json; this file holds no cut-off).
+    intra_doc_duplicate_rate_max: 0.05
+    grounded_rate_min: 1.0             # every answer span verbatim in the source
+    max_tokens_hits_max: 0             # agentos_kb_derive_max_tokens_hit_total delta
+    negative_rejected_min: 1           # URL stub refused with 0 FAQ (1 = yes)
+  # Report-only floors (RCA §6): relative to the v2-Sonnet reference measured by
+  # the SAME scorer on the same documents. Shown in the report, never fail a run.
+  floors_vs_sonnet:
+    heldout_aspect_coverage: {delta: -0.02}
+    section_coverage: {delta: -0.02, rca_period_a: 0.874}
+    faq_per_section: {ratio: 0.9, rca_period_a: 1.99}

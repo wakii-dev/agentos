@@ -51,6 +51,7 @@ from services.runtime.etl_v2.plan_knowledge_derived import KNOWLEDGE_DERIVED, KN
 from services.runtime.etl_v2.plan_knowledge_v2 import GUARD, KB_CHAT, KB_PREREQ, KB_V2_ONLY
 from services.runtime.etl_v2.plan_workforce import IDENTITY, RECORDINGS, WORKFLOWS
 from services.runtime.etl_v2.spec import DEFAULT_TENANT, TENANT_MERGE, DerivedId, EntitySpec
+from services.runtime.etl_v2.value_map_check import check_value_maps
 
 #: The whole plan, in dependency order (a parent before anything referencing it).
 PLAN: tuple[EntitySpec, ...] = (
@@ -59,6 +60,7 @@ PLAN: tuple[EntitySpec, ...] = (
     + GUARD
     + RUNS
 )
+check_value_maps(PLAN)  # R-8: a translation into a state v3 lacks stops the ETL here
 
 #: Group → entities, for ``--group`` selection and the report layout.
 GROUPS: tuple[str, ...] = ("identity", "workflows", "recordings", "knowledge", "runs")

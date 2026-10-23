@@ -157,8 +157,7 @@
     "skills.id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
     "skill_recordings.skill_id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
     "workflows.created_by": { "seed": "v2:seed" },
-    "workflow_versions.published_by": { "seed": "v2:seed" },
-    "kb_document.status": { "ocr_review": "processing" }
+    "workflow_versions.published_by": { "seed": "v2:seed" }
   },
 
   "python_modules": {

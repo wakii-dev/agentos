@@ -27,15 +27,13 @@ _TIER_MAP: dict[str, str] = {
     "vision": get_llm_model("vision"),
 }
 
-_VALID_TIERS = ("light", "standard", "heavy", "vision", "guard")
+_VALID_TIERS = ("light", "standard", "heavy", "vision", "guard", "faq")  # faq: ADR-0084 opt-in
 
-# Provider id the gateway dispatches on (mirrors config_infra). anthropic is the
-# default heavy tier; openai_compat serves ollama (local) + vLLM (deploy).
+# Provider id the gateway dispatches on (mirrors config_infra): openai_compat = ollama/vLLM.
 _LLM_PROVIDER_OPENAI_COMPAT = "openai_compat"
-
-# Per-feature default tier lives in a sibling data module (keeps this file inside
-# the 500-LOC budget); re-exported as _FEATURE_TIER for back-compat (tests import it).
-from .llm_feature_tier import FEATURE_TIER as _FEATURE_TIER  # noqa: E402
+from .llm_feature_tier import (  # noqa: E402  (tier data; _FEATURE_TIER kept for tests)
+    FEATURE_TIER as _FEATURE_TIER, check_opt_in_route as _check_opt_in_route,
+    opt_in_tier as _opt_in_tier)
 
 def _resolve_tier(feature: str, model_tier: str, tenant_id: str | None = None) -> str:
     """Resolve the routing TIER name ('light'|'standard'|'heavy') for a call.
@@ -66,12 +64,13 @@ def _resolve_model(feature: str, model_tier: str, tenant_id: str | None = None) 
 
 
 def _feature_tier_for(feature: str, default_tier: str, tenant_id: str | None) -> str:
-    """Per-tenant feature→tier override (``tenant_config['llm.feature_tier.<f>']``)
-    → the code map default. Lazy-imported so the config accessor (which touches the
-    store) stays out of llm_service's import path; any error → the code default."""
+    """Per-tenant dedicated-tier opt-in (ADR-0084, read fail-loud) → ``tenant_config``
+    override ``llm.feature_tier.<f>`` → the code default (override read error → default)."""
     real_tenant = tenant_id if tenant_id and tenant_id != "__default__" else None
     if real_tenant is None:
         return default_tier
+    if dedicated := _opt_in_tier(feature, real_tenant):
+        return dedicated
     try:
         from services.api.config import llm_feature_tier
         return llm_feature_tier(feature, default_tier, real_tenant)
@@ -272,6 +271,7 @@ class LLMService:
         # dispatch (anthropic vs openai_compat) is driven purely by config so a
         # deploy swaps ollama ↔ vLLM ↔ Anthropic with no code change.
         _tier, tier_cfg = _resolve_tier_config(feature, model_tier, tenant_id)
+        _check_opt_in_route(_tier, model_tier, metadata)  # ADR-0084: before anything is sent
         model, provider = tier_cfg["model"], tier_cfg["provider"]
         tier_cfg = {**tier_cfg, "timeout": timeout} if timeout else tier_cfg  # openai_compat only
         _check_breaker(tenant_id)
@@ -306,7 +306,7 @@ class LLMService:
                     self._audit(
                         feature=feature, model=model, model_tier=model_tier,
                         usage=usage, latency_ms=int(latency_ms), status="success", cost_usd=cost_usd,
-                        idempotency_key=idempotency_key, metadata=metadata,
+                        idempotency_key=idempotency_key, metadata={**(metadata or {}), "provider": provider},
                     )
 
                     return LLMResponse(
@@ -342,7 +342,7 @@ class LLMService:
                 usage={}, latency_ms=int(latency_ms),
                 status="circuit_open" if is_breaker else "failure",
                 error_code=error_code, fallback=False,
-                idempotency_key=idempotency_key, metadata=metadata,
+                idempotency_key=idempotency_key, metadata={**(metadata or {}), "provider": provider},
             )
 
             raise LLMUnavailableError(f"LLM unavailable after {_MAX_RETRIES} attempts: {last_exc}") from last_exc

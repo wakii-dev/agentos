@@ -128,6 +128,13 @@ env:
   LLM_STRUCTURED_OUTPUT_STANDARD: "json_schema"
   LLM_STRUCTURED_OUTPUT_VISION: "json_schema"
   LLM_STRUCTURED_OUTPUT_HEAVY: "json_schema"
+  # ── faq tier: per-tenant opt-in route of FAQ generation only (ADR-0084) ────────
+  # Used ONLY for tenants listed in the admin KB setting kb.faq.faq_tier_tenants
+  # (default empty = every tenant stays on H100). Model id is config, never code. The key
+  # is ANTHROPIC_API_KEY from the gitignored secret.yaml (worker; prod/CI: Vault
+  # kv/agentos/llm). No LLM_EXTRA_BODY_FAQ: it is openai_compat-only and refused here.
+  LLM_PROVIDER_FAQ: "anthropic"
+  LLM_MODEL_FAQ: "claude-sonnet-4-6"
   # ── Decision tier (ADR-0049/ADR-0063) ──────────────────────────────────────
   # Same keys and same reasoning as infra/helm/agentos-api/values-local.yaml (read the
   # longer note there). Set HERE TOO for the same reason the other tiers are: the worker

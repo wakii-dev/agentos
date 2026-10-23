@@ -105,6 +105,47 @@ _LLM_OPENAI_COMPAT_DEFAULT_BASE_URL = "http://localhost:11434/v1"
 # posture the decision tier takes for its endpoint.
 _LLM_NO_DEFAULT_BASE_URL_TIERS = frozenset({"guard"})
 
+# Tiers with NO code default at all (ADR-0084): provider and model MUST come from
+# ``LLM_PROVIDER_<TIER>`` / ``LLM_MODEL_<TIER>`` (+ ``LLM_BASE_URL_<TIER>`` for
+# openai_compat). ``faq`` is the per-tenant opt-in route of the ``kb_derive`` feature
+# (``llm_feature_tier.FEATURE_OPT_IN_TIER``); it may point at an external provider, so it
+# never inherits the Anthropic/localhost defaults of the shared tiers and a half-set
+# config fails loud (:class:`LLMTierNotConfiguredError`) instead of silently routing to
+# a provider nobody chose.
+_LLM_EXPLICIT_TIERS = frozenset({"faq"})
+
+
+class LLMTierNotConfiguredError(ValueError):
+    """An explicit-only tier (:data:`_LLM_EXPLICIT_TIERS`) is used but its env is missing
+    or inconsistent. A ``ValueError`` so a per-section caller (``faq_gen``) records it as
+    that section's error — loud in logs and the derive report, never a fallback."""
+
+
+def _explicit_tier_config(tier: str) -> dict:
+    """Resolve an explicit-only tier from env, raising on anything missing."""
+    t = tier.upper()
+    provider = (os.environ.get(f"LLM_PROVIDER_{t}") or "").strip().lower()
+    if provider not in _LLM_PROVIDERS:
+        raise LLMTierNotConfiguredError(
+            f"LLM tier '{tier}' needs LLM_PROVIDER_{t} in {list(_LLM_PROVIDERS)}")
+    model = (os.environ.get(f"LLM_MODEL_{t}") or "").strip()
+    if not model:
+        raise LLMTierNotConfiguredError(f"LLM tier '{tier}' needs LLM_MODEL_{t}")
+    base_url = (os.environ.get(f"LLM_BASE_URL_{t}") or "").strip()
+    if provider == _LLM_PROVIDER_OPENAI_COMPAT and not base_url:
+        raise LLMTierNotConfiguredError(f"LLM tier '{tier}' needs LLM_BASE_URL_{t}")
+    extra_body = get_llm_extra_body(tier)
+    if provider == _LLM_PROVIDER_ANTHROPIC and extra_body:
+        # The anthropic path has no such endpoint field: the knob would be ignored.
+        raise LLMTierNotConfiguredError(
+            f"LLM_EXTRA_BODY_{t} is openai_compat-only; unset it for provider anthropic")
+    image_mode = (os.environ.get(f"LLM_IMAGE_MODE_{t}") or _LLM_IMAGE_MODE_DEFAULT).strip().lower()
+    return {"provider": provider, "base_url": base_url, "model": model,
+            # openai_compat bearer only; the anthropic path reads Settings, never this.
+            "api_key": (os.environ.get(f"LLM_API_KEY_{t}") or "").strip(),
+            "image_mode": image_mode if image_mode in _LLM_IMAGE_MODES else _LLM_IMAGE_MODE_DEFAULT,
+            "extra_body": extra_body}
+
 # How the openai_compat path delivers image content to the endpoint, per tier:
 #   'auto'   — inline (fetch + base64 data URI) when the endpoint is a local ollama
 #              (which cannot fetch remote urls itself), else pass the url through
@@ -125,7 +166,11 @@ def get_llm_tier_config(tier: str) -> dict[str, str]:
     Read at CALL time (deploy env / test monkeypatch picked up dynamically). The
     default model follows the resolved provider so a partial override (provider
     only) never yields a provider/model mismatch (e.g. anthropic + a qwen id).
-    ``image_mode`` (Stage-4) governs how the openai_compat path delivers images."""
+    ``image_mode`` (Stage-4) governs how the openai_compat path delivers images.
+    An explicit-only tier (``faq``, ADR-0084) has no defaults and raises
+    :class:`LLMTierNotConfiguredError` when its env is incomplete."""
+    if tier in _LLM_EXPLICIT_TIERS:
+        return _explicit_tier_config(tier)
     if tier not in _LLM_TIER_DEFAULT_PROVIDER:
         tier = "standard"
     t = tier.upper()
