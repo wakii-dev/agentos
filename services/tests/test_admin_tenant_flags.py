@@ -314,11 +314,41 @@ def test_put_intake_from_example_reaches_its_resolver(client, monkeypatch):
     assert intake_from_example_enabled(tenant_id="long_chau") is False
 
 
+def test_put_rerun_worker_reaches_its_resolver(client, monkeypatch):
+    """TD-0619: the admin page writes the registry key ``ff.rerun_worker``; the resolver
+    must read THAT key (it used to read ``ff.rerun_skill`` — a silent no-op write)."""
+    from services.api.config_flags import ff_rerun_skill_enabled
+
+    monkeypatch.delenv("FF_RERUN_SKILL", raising=False)
+    assert ff_rerun_skill_enabled(tenant_id="fptshop") is False
+    resp = client.put(
+        "/admin/tenant-flags",
+        json={"tenant_id": "fptshop", "flag_key": "ff.rerun_worker", "enabled": True},
+        headers=_hdr(_ADMIN),
+    )
+    assert resp.status_code == 200 and resp.json()["source"] == "tenant"
+    assert ff_rerun_skill_enabled(tenant_id="fptshop") is True
+    assert ff_rerun_skill_enabled(tenant_id="long_chau") is False
+
+
+def test_rerun_legacy_key_still_resolves_but_registry_key_wins(pg_store, monkeypatch, caplog):
+    from services.api.config_flags import ff_rerun_skill_enabled
+    from services.runtime import tenant_config_store
+
+    monkeypatch.delenv("FF_RERUN_SKILL", raising=False)
+    monkeypatch.setattr("services.api.app.get_store", lambda: pg_store)
+    tenant_config_store.set_value(pg_store, "T", "ff.rerun_skill", "true")
+    with caplog.at_level("WARNING", logger="agentos.config"):
+        assert ff_rerun_skill_enabled(tenant_id="T") is True
+    assert "legacy key ff.rerun_skill" in caplog.text
+    tenant_config_store.set_value(pg_store, "T", "ff.rerun_worker", "false")
+    assert ff_rerun_skill_enabled(tenant_id="T") is False
+
+
 #: Override keys a resolver reads that are NOT (yet) in the admin registry. A ratchet:
-#: this set may only SHRINK. Ledger follow-ups (S2-5 report): ``ff.rerun_skill`` vs the
-#: registered ``ff.rerun_worker`` (v3 rename split the two), ``kb.faq_autogen``;
+#: this set may only SHRINK. Open (owner decision, TD-0619): ``kb.faq_autogen``;
 #: ``rbac.parameterized`` is deliberately not tenant-editable from the admin page.
-_UNREGISTERED_OVERRIDE_KEYS = {"rbac.parameterized", "ff.rerun_skill", "kb.faq_autogen"}
+_UNREGISTERED_OVERRIDE_KEYS = {"rbac.parameterized", "kb.faq_autogen"}
 
 
 def test_resolver_override_keys_are_registered_flags():

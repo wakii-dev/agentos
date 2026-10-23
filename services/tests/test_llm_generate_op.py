@@ -20,6 +20,7 @@ The real LLM is NEVER called in these tests — every "real-path" test monkeypat
 """
 
 import asyncio
+import json
 
 import pandas as pd
 import pytest
@@ -306,3 +307,58 @@ def test_interpreter_trial_uses_mock(monkeypatch):
     assert out["status"] == "simulated"
     assert out["mode"] == "simulated"
     assert "Mô phỏng" in out["output_summary"]
+
+
+# ── TD-1341: the op goes through the redacting gateway, fail-closed ─────────
+
+_PII_NAME = "Nguyễn Văn An"
+_PII_EMAIL = "an.nguyen@example.com"
+
+
+def test_pii_never_reaches_the_llm_and_is_restored_in_the_output(monkeypatch):
+    """The model sees sentinels only; the op's output carries the real values back."""
+    calls = _patch_complete(monkeypatch)
+    from services.runtime.ai import llm_service as svc_mod
+
+    def _echo(self, **kwargs):
+        calls.append(kwargs)
+        return _FakeResp("Tóm tắt: " + kwargs["user_prompt"])
+
+    monkeypatch.setattr(svc_mod.LLMService, "complete", _echo)
+    out = _run({"prompt": "khách ${input.name}, email ${input.email}",
+                "system_prompt": f"gửi cho {_PII_NAME}"},
+               {"name": _PII_NAME, "email": _PII_EMAIL}, _ctx(tenant_id="fptshop"))
+    sent = json.dumps(calls, ensure_ascii=False)
+    assert _PII_NAME not in sent and _PII_EMAIL not in sent
+    assert "«NAME_1»" in calls[0]["user_prompt"] and "«NAME_1»" in calls[0]["system_prompt"]
+    assert calls[0]["metadata"]["redaction_applied"] is True
+    assert _PII_NAME in out and _PII_EMAIL in out and "«" not in out
+
+
+def test_redaction_error_fails_closed_before_any_llm_call(monkeypatch):
+    calls = _patch_complete(monkeypatch)
+    from services.runtime.ai import redactor as red_mod
+
+    def _broken(self, *a, **k):
+        raise red_mod.NerUnavailableError("NER layer down")
+
+    monkeypatch.setattr(red_mod.Redactor, "redact", _broken)
+    with pytest.raises(llm_generate.OperationError, match="NER layer down"):
+        _run({"prompt": f"Khách {_PII_NAME}"}, None, _ctx())
+    assert calls == []
+
+
+def test_unknown_feature_is_rejected_before_any_llm_call(monkeypatch):
+    calls = _patch_complete(monkeypatch)
+    with pytest.raises(llm_generate.OperationError, match="unknown LLM feature"):
+        _run({"prompt": "hi", "feature": "kb_derive_but_typo"}, None, _ctx())
+    assert calls == []
+    # Also refused in a trial, so the misconfiguration shows before activation.
+    with pytest.raises(llm_generate.OperationError, match="unknown LLM feature"):
+        _run({"prompt": "hi", "feature": "nope"}, None, _ctx(trial=True))
+
+
+def test_unrestorable_sentinel_in_the_reply_fails_closed(monkeypatch):
+    _patch_complete(monkeypatch, text="Kết quả cho «NAME_9»")
+    with pytest.raises(llm_generate.OperationError, match="NAME_9"):
+        _run({"prompt": "hi"}, None, _ctx())

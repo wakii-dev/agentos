@@ -44,6 +44,7 @@ is permission to reach a private network, never permission to reach this pod.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -86,10 +87,15 @@ class McpCallError(Exception):
 
     Carries a Vietnamese message because it surfaces as the step's honest error in
     the shift record and in Cowork — never a bare 500.
+
+    ``retryable`` is the server's own verdict that the SAME call may be repeated
+    (``_meta["io.agentos/error"].retryable``, TD-0647); it defaults to ``False`` so a
+    failure without that verdict is never repeated by :func:`_dial`.
     """
 
-    def __init__(self, message: str, *, reason: str = "http") -> None:
+    def __init__(self, message: str, *, reason: str = "http", retryable: bool = False) -> None:
         self.reason = reason
+        self.retryable = retryable
         super().__init__(message)
 
 
@@ -336,13 +342,22 @@ async def _dial(
         if not endpoint:
             raise McpCallError(
                 "Chưa cấu hình cổng MCP (AGENTOS_MCP_GATEWAY_URL).", reason="policy")
-        output = await mcp_wire.call_tool(
-            endpoint, mcp_wire.gateway_tool_name(policy.server_key, policy.tool_name),
-            arguments, token=token, timeout_s=policy.timeout_s,
-            # A read may be repeated after a transport fault; a write never is here
-            # (its exactly-once guarantee is the activity's tool_invocations ledger).
-            repeatable=not policy.is_write, idempotency_key=idempotency_key)
-        return output, 200
+        # A read may be repeated after a transport fault, or after a tool error the
+        # server itself marked ``retryable``; a write never is here (its exactly-once
+        # guarantee is the activity's tool_invocations ledger). TD-0647.
+        repeatable = not policy.is_write
+        attempts = 1 + (mcp_wire.MAX_RETRIES if repeatable else 0)
+        for attempt in range(attempts):
+            try:
+                output = await mcp_wire.call_tool(
+                    endpoint, mcp_wire.gateway_tool_name(policy.server_key, policy.tool_name),
+                    arguments, token=token, timeout_s=policy.timeout_s,
+                    repeatable=repeatable, idempotency_key=idempotency_key)
+                return output, 200
+            except McpCallError as exc:
+                if not (exc.retryable and repeatable) or attempt == attempts - 1:
+                    raise
+                await asyncio.sleep(mcp_wire._backoff(attempt))
     url = tool_url(policy.base_url, policy.tool_name)
     status, body = await _post_tool_call(
         url, payload=arguments, token=token, timeout_s=policy.timeout_s,
