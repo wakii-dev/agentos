@@ -180,9 +180,18 @@ def ops_between(section: str, index: int | None, before: Any, after: Any,
 
 
 def assert_only_target_changed(before: Mapping[str, Any], after: Mapping[str, Any],
-                               target_ids: set[str]) -> None:
+                               target_ids: set[str], *, keep_locked: bool = False) -> None:
     """R-9 invariant: every element and question NOT about the target is byte-identical
-    and in the same order. A violation is a code bug ⇒ raise (never persisted)."""
+    and in the same order. ``keep_locked`` (v3, D-25): a skill locked in ``before`` is
+    byte-identical too even when targeted (only a review edit may touch it). A violation
+    is a code bug ⇒ raise (never persisted)."""
+    if keep_locked:
+        locked = {e.get("id") for section, _ in SECTIONS for e in before.get(section) or []
+                  if (e.get("review") or {}).get("state") == "locked"}
+        if [_canon(e) for s, _ in SECTIONS for e in before.get(s) or [] if e.get("id") in locked] \
+                != [_canon(e) for s, _ in SECTIONS for e in after.get(s) or []
+                    if e.get("id") in locked]:
+            raise AssertionError(f"IR edit touched locked skill(s) {sorted(locked)}")
     for section, _ in [*SECTIONS, (QUESTIONS, "")]:
         key = "element_id" if section == QUESTIONS else "id"
         keep = [_canon(e) for e in before.get(section) or [] if e.get(key) not in target_ids]
@@ -208,27 +217,42 @@ def _single(schema: dict[str, Any], kind: IrElement, element_id: str) -> dict[st
     return schema
 
 
+def _v3_body(ctx: Any, answer_turn: int) -> str:
+    """The non-turn part of an assembled context (D-33) + the edit instruction."""
+    from .context import render
+    body = render({}, ctx.element, ctx.summaries, ctx.other_skills, ctx.sample_rows, ctx.enums)
+    return (body.split("\n\n", 2)[2] + f"\n\nThe teacher's words [turn {answer_turn}] are new "
+            "evidence: return ONLY the skill being taught (same id); read-only skills stay.")
+
+
 def reextract(target: Target, question: Mapping[str, Any], *, ir: Mapping[str, Any],
               source_turns: Sequence[str], stored_turns: Sequence[str] | None, answer: str,
-              samples: Sequence[SampleFile], tenant_id: str, llm: LLMService
-              ) -> tuple[Any, list[dict[str, Any]], list[str]]:
+              samples: Sequence[SampleFile], tenant_id: str, llm: LLMService,
+              context: Any = None) -> tuple[Any, list[dict[str, Any]], list[str]]:
     """Ask the model again for the target only → ``(items | rule answer, questions, turns)``.
 
     One redaction pass over the old turns + the answer + the context (one token map); the
-    old turns must come out exactly as stored (the IR's offsets index them) ⇒ else raise."""
+    old turns must come out exactly as stored (the IR's offsets index them) ⇒ else raise.
+    ``context`` (v3, a ``context.AssembledContext``): only its selected turns and its
+    bounded body reach the model, the request is budget-gated by kind (D-25, D-33); a
+    ``target.index`` past the section end = a new element (``skill_add``)."""
     _ensure_policy_registered()
     instr = [instruction_text(t) for t in [*source_turns, answer]]
-    current = (ir[target.section][target.index] if not target.kind_level
-               else ir.get(target.section))
+    rows = ir.get(target.section) or []
+    current = (ir.get(target.section) if target.kind_level
+               else rows[target.index] if target.index < len(rows) else None)
     if target.kind is IrElement.RULE:
         current = (current or {}).get("rule")
+    body = _context(question, current, len(source_turns)) if context is None \
+        else _v3_body(context, len(source_turns))
     parts, cands, report, token_map, _ = redact_parts(
-        [*instr, _context(question, current, len(source_turns))], sample_candidates(samples),
-        tenant_id)
-    model_turns, context = parts[:-1], parts[-1]
+        [*instr, body], sample_candidates(samples), tenant_id)
+    model_turns, context_text = parts[:-1], parts[-1]
     if stored_turns is not None and model_turns[:len(stored_turns)] != list(stored_turns):
         raise ClarifyError("TURNS_DRIFT", "Các lượt mô tả gốc đã đổi — cần đề xuất lại bản nháp.")
-    run = ExtractionRun(llm, tenant_id, not report.get("skipped", True))
+    sent: Any = model_turns if context is None else {t: model_turns[t] for t in context.turn_ids}
+    run = ExtractionRun(llm, tenant_id, not report.get("skipped", True),
+                        context_kind=None if context is None else context.kind)
     files = {s.file: list(s.columns) for s in samples}
     sources, steps = list(ir.get("sources") or []), list(ir.get("steps") or [])
     known = {s["id"]: s.get("name") or s.get("sample_file") or s.get("acquire", "")
@@ -237,10 +261,10 @@ def reextract(target: Target, question: Mapping[str, Any], *, ir: Mapping[str, A
     if target.kind is IrElement.RULE:
         step = ir["steps"][target.index]
         cols = stream_columns(step, {e["id"]: e for e in sources + steps}, files)
-        user = prompts.rule_user_prompt(turns=model_turns, step=step, columns=cols,
+        user = prompts.rule_user_prompt(turns=sent, step=step, columns=cols,
                                         candidates={c: cands[c] for c in cols if c in cands})
         got = run.items(ElementAsk(IrElement.RULE, prompts.rule_schema(columns=cols),
-                             f"{user}\n\n{context}"), whole=True)
+                             f"{user}\n\n{context_text}"), whole=True)
         if got and "rule" in got:
             got = {"rule": unredact_item({"rule": got["rule"]}, token_map)["rule"]}
         return got, run.questions, model_turns
@@ -249,14 +273,15 @@ def reextract(target: Target, question: Mapping[str, Any], *, ir: Mapping[str, A
         IrElement.STEP: {"source_ids": [s["id"] for s in sources]},
         IrElement.NOTIFICATION: {"refs": list(known), "channels": list(CHANNEL_PHRASES)},
         IrElement.PARAM: {}}.get(target.kind, {"refs": list(known)})
-    schema = prompts.element_schema(target.kind, turns=len(model_turns), files=list(files),
+    schema = prompts.element_schema(target.kind, files=list(files),
+                                    turns=len(model_turns) if context is None else context.turn_ids,
                                     columns=[c for cs in files.values() for c in cs], **narrow)
     if not target.kind_level:
         schema = _single(schema, target.kind, target.element_id)
-    user = prompts.user_prompt(turns=model_turns, files=files, known=known)
+    user = prompts.user_prompt(turns=sent, files=files, known=known)
     k = CONSENSUS_SAMPLES if target.kind in CONSENSUS_ELEMENTS else 1
     items = [unredact_item(i, token_map)
-             for i in run.items(ElementAsk(target.kind, schema, f"{user}\n\n{context}", k))]
+             for i in run.items(ElementAsk(target.kind, schema, f"{user}\n\n{context_text}", k))]
     for item in items:
         if target.kind is IrElement.SOURCE and item.get("sample_file") in files:
             item["columns"] = list(files[item["sample_file"]])

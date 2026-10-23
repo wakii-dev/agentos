@@ -23,6 +23,12 @@ ingress rewrite, Keycloak and the real model tier (false pass).
 
 Every session it creates is named ``golden-tc-…``; ``--cleanup`` deletes them afterwards.
 
+**Protocol v3** (spec teach-compose-v2 T-24, D-27, ``--protocol v3``): the same session start
+and sample uploads as v2, then the simulated student (:mod:`teach_compose_student`) teaches
+the lesson through the D-29 doors only (``/teach/{id}/lesson…``, ``/uploads``, chat) until
+the exam passes or its script is exhausted; ``--case-minutes`` (default 60) is the harness
+safety stop per case (aborted = fail, reported apart), not a turn cap.
+
 **Protocol v2** (spec teach-compose-v2 D-11, ``--protocol v2``): sample rows are uploaded
 through the Portal upload path and scripted answers are sent through the chat route, then
 the draft is proposed again — see :mod:`teach_compose_run_v2`. ``--repeat N`` makes N
@@ -43,13 +49,14 @@ import sys
 import time
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse, urlunparse
 
 import httpx
 
 from .kb_golden_run import DEFAULT_PASSWORD, done_ids, tls_verify_for
 from . import teach_compose_run_v2 as v2
+from . import teach_compose_student as st
 from .teach_compose_score import DEFAULT_GOLDEN, load_cases
 
 DEFAULT_BASE = "https://agentos.test:8443/api"
@@ -84,6 +91,54 @@ def dial(base_url: str, connect_to: str | None) -> tuple[str, dict[str, str]]:
     netloc = connect_to + (f":{parsed.port}" if parsed.port else "")
     host = parsed.hostname + (f":{parsed.port}" if parsed.port else "")
     return urlunparse(parsed._replace(netloc=netloc)).rstrip("/"), {"Host": host}
+
+
+class HttpLesson:  # protocol v3 (T-24)
+    """The lesson doors of D-29 over the runner's ``TeachClient`` (Portal calls only; the
+    session document with the Process IR, ``GET /teach/{id}``, is never read)."""
+
+    _PATHS = {"next": "next", "test": "skills/{e}/test", "lock": "skills/{e}/lock",
+              "unlock": "skills/{e}/unlock", "wiring": "wiring", "wiring_propose": "wiring",
+              "wiring_confirm": "wiring/confirm", "exam": "exam"}
+
+    def __init__(self, client: Any, sid: str, parse: Callable[[Any], Any]):
+        self.client, self.sid, self.parse = client, sid, parse
+
+    def _unwrap(self, resp: Any) -> tuple[int, Any]:
+        body = self.parse(resp)
+        if isinstance(body, dict) and isinstance(body.get("data"), dict):
+            body = body["data"]
+        return resp.status_code, body
+
+    async def view(self) -> tuple[int, Any]:
+        return self._unwrap(await self.client.call("GET", f"/teach/{self.sid}/lesson"))
+
+    async def act(self, act: st.Action) -> tuple[int, Any]:
+        if act.kind in ("chat", "route"):  # sentences and route buttons go to the teach chat
+            out = await self.client.sse(f"/teach/{self.sid}/chat", act.body)
+            return (out["status"] if out.get("final_event") != "error" else 500), out
+        path = self._PATHS[act.kind].format(e=act.element)
+        return self._unwrap(await self.client.call(
+            "POST", f"/teach/{self.sid}/lesson/{path}", json=act.body))
+
+    async def upload_expected(self, expected: dict) -> tuple[int, str | None]:
+        name, body = v2.sample_csv(expected)
+        resp = await self.client.call("POST", "/uploads", files={"file": (name, body,
+                                                                         "text/csv")})
+        status, data = self._unwrap(resp)
+        return status, (data or {}).get("upload_id") if isinstance(data, dict) else None
+
+
+async def run_lesson(client: Any, sid: str, case: dict, rec: dict, parse: Callable,
+                     safety_s: float = st.CASE_SAFETY_S) -> dict:
+    student = st.Student(case)
+    try:
+        return await asyncio.wait_for(st.drive(HttpLesson(client, sid, parse), student, rec,
+                                            safety_s=safety_s), timeout=safety_s + 60)
+    except TimeoutError:
+        rec.update(status="aborted", outcome="fail", fail_reason="aborted")
+        rec.update(student.summary())
+        return rec
 
 
 def _blocked(status: int, body: Any) -> bool:
@@ -192,21 +247,21 @@ async def _wait_analyzed(client: TeachClient, sid: str, timeout: float,
 
 async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
                    poll: float, protocol: str = "v1", max_rounds: int = 3,
-                   run_date: date | None = None) -> dict[str, Any]:
+                   run_date: date | None = None, case_minutes: float = 60.0) -> dict[str, Any]:
     started = time.perf_counter()
     wall = datetime.now(UTC)  # R-16: the case's window joins its ai_invocations rows
     rec: dict[str, Any] = {"id": case["id"], "category": case.get("category"),
                            "status": "error", "error": None, "session_id": None,
                            "propose_status": None, "propose": None, "session": None,
                            "specs": {}, "timings": {}, "retries": []}
-    if protocol == "v2":
-        rec = v2.new_record(case)
+    staged = protocol in ("v2", "v3")  # sample rows uploaded through the Portal path
+    if staged:
+        rec = {**v2.new_record(case), "protocol": protocol}
     try:
         resp = await client.call_retrying(rec, "from-requirement", "POST",
                                           "/teach/from-requirement", _dependency_blip, data={
             # v2: the pasted header lines name each file as it is uploaded
-            "description": render_description(v2.as_uploaded(case) if protocol == "v2"
-                                              else case),
+            "description": render_description(v2.as_uploaded(case) if staged else case),
             "name": f"{NAME_PREFIX}{case['id']}-{int(time.time())}"})
         body = _json(resp)
         if resp.status_code >= 400:
@@ -215,7 +270,7 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
             return rec
         sid = (body.get("data") or {}).get("session_id")
         rec["session_id"] = sid
-        if protocol == "v2":
+        if staged:
             samples, shift = v2.shift_samples(case, run_date, date.today())
             rec["run_date_pin"], rec["date_shift_days"] = (
                 run_date.isoformat() if run_date else None), shift
@@ -247,7 +302,10 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
             rec["error"] = f"propose HTTP {resp.status_code}"
         else:
             rec["status"] = "ok"
-        if protocol == "v2" and rec["status"] == "ok":
+        if protocol == "v3" and rec["propose_status"] < 500:
+            # a refused plan (a question) is the lesson's first state — the student reads it
+            await run_lesson(client, sid, case, rec, _json, safety_s=case_minutes * 60)
+        elif protocol == "v2" and rec["status"] == "ok":
             async def analyzed(session_id: str) -> dict:
                 return await _wait_analyzed(client, session_id, analyze_timeout, poll)
 
@@ -324,9 +382,9 @@ def run_once(args: argparse.Namespace, cases: list[dict], out_dir: Path,
         print("[run] nothing to do", file=sys.stderr)
         return None
     case_kw: dict[str, Any] = {}
-    if args.protocol == "v2":
-        case_kw = {"protocol": "v2", "max_rounds": args.max_rounds,
-                   "run_date": extra.get("_run_date")}
+    if args.protocol in ("v2", "v3"):
+        case_kw = {"protocol": args.protocol, "max_rounds": args.max_rounds,
+                   "run_date": extra.get("_run_date"), "case_minutes": args.case_minutes}
     summary = asyncio.run(execute(
         pending, base=base, headers=headers, verify=verify, user=args.user,
         password=args.password, concurrency=args.concurrency, max_minutes=args.max_minutes,
@@ -357,7 +415,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--analyze-timeout", type=float, default=300.0)
     parser.add_argument("--cleanup", action="store_true", help="delete the sessions created")
     parser.add_argument("--no-resume", action="store_true")
-    parser.add_argument("--protocol", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--protocol", choices=("v1", "v2", "v3"), default="v1")
+    parser.add_argument("--case-minutes", type=float, default=60.0,
+                        help="v3: harness safety stop per case (aborted = fail), not a turn cap")
     parser.add_argument("--repeat", type=int, default=1,
                         help="independent runs (fresh sessions) under <out>/run-1..N")
     parser.add_argument("--max-rounds", type=int, default=3, help="v2 answer rounds")
@@ -372,7 +432,7 @@ def main(argv: list[str] | None = None) -> int:
     cases = load_cases(golden)
     if args.only:
         cases = [c for c in cases if c["id"] in set(args.only)]
-    pinned = _pinned_date(args.run_date, golden) if args.protocol == "v2" else None
+    pinned = _pinned_date(args.run_date, golden) if args.protocol in ("v2", "v3") else None
     extra: dict[str, Any] = {"protocol": args.protocol, "composer": args.composer,
                              "run_date_pin": pinned.isoformat() if pinned else None,
                              "_run_date": pinned}

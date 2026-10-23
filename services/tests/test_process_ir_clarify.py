@@ -485,3 +485,63 @@ def test_a_stored_2_0_ir_is_read_as_2_1_before_the_patch(v2_session, llm):
     with pytest.raises(IrInvalidError):
         _answer(store, sid, "stp_clean")
     assert len(double.calls) == calls
+
+
+# ── v3 branch of reextract (T-19, D-25 / D-33): the bounded context, never every turn ──
+
+def _v3_context(store, sid, answer: str, *, budget=None, other_turn: str = "Lượt khác"):
+    from services.runtime.ai.process_ir import context, lesson_state
+    from services.runtime.ai.process_ir.enums import ContextCallKind
+
+    state = store.get(sid)["process_ir"]
+    ir = upgrade_ir(state["ir"])
+    turns = [*state["turns"], other_turn, answer]
+    loop = lesson_state.record_turn(lesson_state.initial_loop(ir, draft_version=0), turn=1,
+                                    message_id=None, route="explicit", skill_ids=["src_sales"])
+    loop = lesson_state.record_turn(loop, turn=2, message_id=None, route="cursor",
+                                    skill_ids=["out_result"])
+    ctx = context.assemble(ContextCallKind.SKILL_CORRECT, ir=ir, loop=loop, turns=turns,
+                           samples=[{"file": SAMPLE.file, "columns": list(COLS),
+                                     "rows": [list(r) for r in ROWS]}],
+                           target="out_result", current_turn=2, budget=budget)
+    return ir, [TURN, other_turn], state["turns"], ctx
+
+
+def test_v3_reextract_sends_only_the_assembled_turns_and_narrows_the_evidence_enum(
+        v2_session, llm):
+    store, sid = v2_session
+    answer = "Xuất file Excel kết quả theo tháng."
+    ir, base, stored, ctx = _v3_context(store, sid, answer, other_turn="Nguồn là cổng ZZZ")
+    double = llm(_script(submit_output=[{"items": [{**OUTPUT, "evidence": _ev(
+        "Xuất file Excel kết quả theo tháng", turn=2)}]}]))
+    target = clarify.locate(ir, {"element_id": "out_result", "reason": "schema_invalid"})
+    got, _, turns = clarify.reextract(
+        target, {"element_id": "out_result", "text": ""}, ir=ir, source_turns=base,
+        stored_turns=[*stored, "Nguồn là cổng ZZZ"], answer=answer, samples=[SAMPLE],
+        tenant_id=TENANT, llm=_gw(), context=ctx)
+    assert ctx.turn_ids == (0, 2) and len(turns) == 3
+    prompt = double.calls[0]["user_prompt"]
+    assert "[turn 2]" in prompt and "ZZZ" not in prompt   # another skill's turn: never sent
+    schema = double.calls[0]["tools"][0]["input_schema"]
+    assert json.dumps(schema).count('"enum": [0, 2]') >= 1   # evidence.turn = the chosen ids
+    assert got[0]["id"] == "out_result"
+
+
+def test_v3_reextract_over_budget_never_calls_the_model(v2_session, llm, monkeypatch):
+    from services.runtime.ai.process_ir import context
+    from services.runtime.ai.process_ir.context import Budget, ContextBudgetExceeded
+    from services.runtime.ai.process_ir.enums import ContextCallKind
+
+    store, sid = v2_session
+    answer = "Xuất file Excel kết quả theo tháng."
+    ir, base, stored, tight = _v3_context(store, sid, answer)
+    # the WHOLE request (system + user + schema) is gated by kind, after assembly (D-33)
+    monkeypatch.setitem(context.BUDGETS, ContextCallKind.SKILL_CORRECT, Budget(60, None))
+    double = llm(_script())
+    target = clarify.locate(ir, {"element_id": "out_result", "reason": "schema_invalid"})
+    with pytest.raises(ContextBudgetExceeded):
+        clarify.reextract(target, {"element_id": "out_result", "text": ""}, ir=ir,
+                          source_turns=base, stored_turns=[*stored, "Lượt khác"],
+                          answer=answer, samples=[SAMPLE], tenant_id=TENANT, llm=_gw(),
+                          context=tight)
+    assert double.calls == []

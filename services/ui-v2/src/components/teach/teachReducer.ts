@@ -50,6 +50,10 @@ import {
   type TeachLiveAction, type TeachSyncState,
 } from "@/components/teach/teachLiveReducer";
 import type { TeachParamSetDraft } from "@/components/teach/teachParamSetModel";
+import {
+  initialTeachLessonState, isLessonAction, lessonOnDraftHydrated, lessonReload, reduceLesson,
+  type TeachLessonAction, type TeachLessonState,
+} from "@/components/teach/teachLessonReducer";
 
 /** Một lượt hiển thị trong cột hội thoại. `streaming` = đang nhận chữ. */
 export interface TeachTurn extends TeachMessage {
@@ -194,6 +198,8 @@ export interface TeachState {
   device: TeachDeviceState;
   /** Đồng bộ sống với cửa kia (`teachLiveReducer`, D-13). */
   sync: TeachSyncState;
+  /** Bài dạy theo vòng thầy–trò (phiên v3, `teachLessonReducer`, D-32). */
+  lesson: TeachLessonState;
 }
 
 const initialFormState: TeachFormState = {
@@ -242,6 +248,7 @@ export const initialTeachState: TeachState = {
   activation: null,
   device: initialTeachDeviceState,
   sync: initialTeachSyncState,
+  lesson: initialTeachLessonState,
 };
 
 export type TeachAction =
@@ -272,8 +279,18 @@ export type TeachAction =
   // ── Bước làm trên máy — vẫn cùng một writer, chỉ tách hàm thuần ra file riêng ──
   | TeachDeviceAction
   // ── Sự kiện sống của phiên (Portal ↔ Cowork) — `teachLiveReducer` ──
-  | TeachLiveAction;
+  | TeachLiveAction
+  // ── Bài dạy theo vòng (LoopView) — `teachLessonReducer` ──
+  | TeachLessonAction;
 
+
+/**
+ * Một lượt hội thoại vừa xong trên phiên dạy theo vòng: lời sửa đi qua chat ⇒ IrEdit ở server
+ * (R-21, D-25), định tuyến chủ đề ghi `loop` (D-36) ⇒ LoopView đang thấy có thể đã cũ ⇒ đọc lại.
+ */
+function lessonAfterTurn(lesson: TeachLessonState): TeachLessonState {
+  return lesson.available ? lessonReload(lesson) : lesson;
+}
 
 /**
  * Writer DUY NHẤT của state phiên dạy. Thuần: cùng (state, action) ⇒ cùng kết quả.
@@ -284,7 +301,12 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
     // Gắn bản ghi / sửa tham số là bản nháp đổi ⇒ chạy thử cũ hết hiệu lực (như DRAFT_CHANGED).
     return { ...state, device, trialStale: draftChanged ? state.trial !== null : state.trialStale };
   }
-  if (isLiveAction(action)) return reduceLive(state, action);
+  if (isLessonAction(action)) return { ...state, lesson: reduceLesson(state.lesson, action) };
+  if (isLiveAction(action)) {
+    const next = reduceLive(state, action);
+    // Cửa kia đã ghi trước ⇒ LoopView đang thấy cũng cũ (cùng `draft_version`, D-32).
+    return action.type === "LIVE_DRAFT_STALE" ? { ...next, lesson: lessonReload(next.lesson) } : next;
+  }
   if (isFormAction(action)) return reduceForm(state, action);
   switch (action.type) {
     case "SESSION_CREATED":
@@ -317,6 +339,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         // `activation` về KHÔNG được xoá kết quả vừa kích hoạt xong (bước 5 đang mở).
         activation: draft.activation ?? state.activation,
         sync: hydratedSync(state.sync, draft.last_event_seq),
+        lesson: lessonOnDraftHydrated(state.lesson, draft.draft_version),
       };
     }
 
@@ -348,6 +371,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         sending: false,
         pendingQuestion: { question: action.question, options: action.options, turnId: action.turnId },
         turns: settleAssistantTurn(state.turns, "", action.turnId),
+        lesson: lessonAfterTurn(state.lesson),
       };
 
     case "TURN_DONE":
@@ -356,6 +380,7 @@ export function teachReducer(state: TeachState, action: TeachAction): TeachState
         sending: false,
         suggestions: action.suggestions,
         turns: settleAssistantTurn(state.turns, action.reply, action.turnId),
+        lesson: lessonAfterTurn(state.lesson),
       };
 
     case "TURN_FAILED":
