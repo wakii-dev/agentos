@@ -334,8 +334,18 @@ if (Want 'L3' -or Want 'L4' -or Want 'R6') {
               $prof = Join-Path $LaneDir "profile-$br"
               Stop-LaneBrowsers
               if (Test-Path $prof) { Remove-Item -Recurse -Force $prof }
-              $argsLine = "--user-data-dir=`"$prof`" --load-extension=`"$ExtensionDir`" --no-first-run --no-default-browser-check $extra about:blank"
-              Start-Interactive "browser-$br" $exe $argsLine
+              $argsLine = "--user-data-dir=`"$prof`" --load-extension=`"$ExtensionDir`" --no-first-run --no-default-browser-check --disable-sync --disable-features=msImplicitSignin $extra about:blank"
+              # Edge 155 disables an unpacked extension when the SAME profile is reopened
+              # (Secure Preferences disable_reasons 1<<24, TD-1132): the task runs a launcher
+              # that recreates the throwaway profile on EVERY start, incl. a manual restart.
+              # --disable-sync + no implicit sign-in: the throwaway profile must never sign
+              # into (and sync) the Windows user's own Microsoft account.
+              $launcher = Join-Path $LaneDir "launch-$br.cmd"
+              Set-Content -LiteralPath $launcher -Encoding ASCII -Value @(
+                '@echo off',
+                "if exist `"$prof`" rmdir /s /q `"$prof`"",
+                "start `"`" `"$exe`" $argsLine")
+              Start-Interactive "browser-$br" "$env:SystemRoot\System32\cmd.exe" "/c `"$launcher`""
               $bridge = Wait-Until 25 {
                 Get-Bridges | Where-Object { (Get-ProcChain $_.Id | Where-Object { $_.CommandLine -like "*$prof*" }) } | Select-Object -First 1 }
               $prefs = @('Preferences', 'Secure Preferences') | ForEach-Object { Join-Path $prof "Default\$_" } | Where-Object { Test-Path $_ }
@@ -459,6 +469,7 @@ if (Want 'L10') {
   try { $sched.GetFolder($TaskPath.TrimEnd('\')) | Out-Null } catch { $folderLeft = $false }
   Get-ChildItem $LaneDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'profile-*' -or $_.Name -eq 'host' } |
     ForEach-Object { Remove-Item -Recurse -Force -LiteralPath $_.FullName -ErrorAction SilentlyContinue }
+  Get-ChildItem $LaneDir -File -Filter 'launch-*.cmd' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
   $tasks = @(Get-ScheduledTask -TaskPath $TaskPath -ErrorAction SilentlyContinue).Count
   $profiles = @(Get-ChildItem $LaneDir -Directory -Filter 'profile-*' -ErrorAction SilentlyContinue).Count
   $laneProcs = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$LaneDir\profile-*" }).Count

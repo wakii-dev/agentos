@@ -154,3 +154,78 @@ Lệnh: `COWORK_WIN_SSH=/Users/koi/.config/agentos-win/ssh.sh scripts/cowork/win
 Kiểm được từ ngoài sau đó (qua SSH, không cần B): process app + bridge còn sống và cha của bridge (msedge của profile lane); registry native host không đổi; tệp mới nhất trong `C:\Users\dangk\Downloads` + `Get-FileHash -Algorithm SHA256` để so với server; app vẫn là 1 tiến trình. Không kiểm được từ ngoài: trạng thái đăng nhập trong app/Credential Manager (DPAPI phiên desktop — chỉ thấy gián tiếp qua máy online trên Portal), trình duyệt mà app ghi nhận từ `bridge.hello` (không có log), nội dung recording (xem trên Portal).
 
 Sau khi B xong: chạy L3c (`--steps L3 --extension-dir C:\build\agentos-cowork\lane\extension-dist`), L5 bằng chứng hash, rồi L8 + L10 (dọn cả task `browser-edge`, `deeplink`, profile, `extension-dist`).
+
+## Lane CI run 3 (L7 + automated HUMAN steps)
+
+> 2026-10-23 · HEAD `41cd4ffe` · máy M7 qua `ssh.sh` (PowerShell 5) · chỉ ghi dưới `C:\build\agentos-cowork\lane` + `%TEMP%` · không CA/hosts/proxy/policy · không computer-use. Điều khiển WebView2 của app (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`, chỉ cho task `\cw-lane\app` qua `lane\app-debug.cmd`) và Edge lane (`--remote-debugging-port=9334`) bằng CDP từ Node 24 (`WebSocket` sẵn có), cả hai cổng chỉ nghe `127.0.0.1`.
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| L7 trước | — | `cowork.exe` FileVersion `0.1.17`, sha256 `34F2D020…6DD1072`, Uninstall `DisplayVersion=0.1.17`; banner app (CDP) `Có bản cập nhật 0.1.18. · Tải và cài` |
+| L7 cập nhật | PASS | Bấm "Tải và cài" (CDP) 11:23:48 → `RAI Cowork-0.1.18-installer.exe /P /UPDATE /R /ARGS` chạy từ `%TEMP%\RAI Cowork-0.1.18-updater-…\`, cha = app 0.1.17 (`Win32_ProcessStartTrace`) ⇒ **chế độ passive** (`/P`, `installMode: passive`); app cũ exit 0 (`std::process::exit` sau ShellExecute); installer exit 0 lúc 11:23:59 |
+| L7 sau | PASS | FileVersion `0.1.18`, sha256 `B3C5BD2C…5487567B8`, `DisplayVersion=0.1.18`; app quay lại do installer (`/R`) mở: pid 10536 lúc 11:23:58; IPC `update_status` = `{stage:idle, current_version:0.1.18, checked:true}` (feed hết bản mới). Tệp cài 0.1.18 tải từ feed: sha256 `32da4702…43c45c47` = giá trị công bố |
+| L7 registry | PASS | HKCU Chrome + Edge → `…\RAI Cowork\native-messaging\vn.frt.raicowork.host.json`, `bom=False type=stdio path=…\cowork.exe origins=chrome-extension://ljgmklfooocbibfinifilbonbheiopkh/`; manifest ghi lại lúc 11:23:56 (POSTINSTALL `--register-native-host`, tiến trình exit 0); không có mục HKLM |
+| L7 bridge | PASS (không cần mở lại Edge) | Bridge cũ pid 4012 tự thoát exit 0 cùng lúc app thoát (11:23:54.327); tiện ích thử lại 11:23:55 + 11:23:58 (exit 1 — app chưa lên); bridge mới pid 29428 lúc 11:24:02, cha `cmd.exe` ← `msedge.exe#13704` (profile lane) |
+| L7 PREINSTALL (TD-1113) | Ghi nhận | PowerShell của hook chạy 11:23:54.320, nhưng bridge đã tự thoát (exit 0, không phải mã bị kill) 7 ms sau khi app chết ⇒ trong cập nhật passive, hook **không phải** thứ dừng bridge; nó không có gì để dừng |
+| L7 khoá kênh (a) offline | PASS | `minisign_verify.py` trên `latest.json` 0.1.18: khoá **ci** → `OK alg=ED key_id=BBB484C143DB1610 … version:0.1.18`; khoá **local** → `key id mismatch: sig 1016db43c184b4bb pub fef4a1ff7033e385`; bỏ kiểm key-id, Ed25519 với khoá local → `InvalidSignature` |
+| L7 khoá kênh (b) crate | PASS | `updater::tests::a_package_signed_with_another_channel_s_key_is_rejected` (+ 9 test updater khác) — `COWORK_RELEASE_CHANNEL=ci cargo test --lib updater::tests` 10 passed / 0 failed; kênh `local` 10 passed / 0 failed (Mac) |
+| B1 đăng nhập | BLOCKED | Tệp `C:\build\agentos-cowork\lane\cred\af.manager` không xuất hiện sau 15 phút chờ (kiểm chỉ bằng `Test-Path`, 11:29:55 → 11:44:55, kiểm lại 11:45:26: cả thư mục `cred` không có). Chưa bấm đăng nhập (callback PKCE chỉ đợi 300 s). App: `auth_status.authenticated=false` |
+| B2 liên kết | Ghi nhận (không làm) | IPC `device_status` (không cần đăng nhập): `linked=true device_id=dev_672491b636656d03 status=active online=true extension=true local_runtime=true` ⇒ máy **đã liên kết từ trước**, nút "Liên kết máy này" không hiện (có "Huỷ liên kết"). Không huỷ liên kết |
+| B3 online Portal | BLOCKED (phụ thuộc B1) | Chỉ có `online=true` phía app; Portal/API cần phiên đăng nhập |
+| B4 ghi (R-12) | BLOCKED (phụ thuộc B1) | `record_save` cần đăng nhập. Đã chuẩn bị (rồi gỡ) trang tải tệp lane `http://127.0.0.1:8799/` → `lane-report.csv` 63 B, sha256 `3fc1aecc…a4eae868` |
+| B5 replay device | BLOCKED (phụ thuộc B1) | Đường đi tìm được trong app: `teach_start` → `record_save{teachStep}` → `test_replay_start` (`POST /devices/test-replays`, cần quyền `devices.link`). Xem nợ mới về `download_dir` dưới đây |
+| L10 | PASS | Task `app` = `cowork.exe` không tham số (pid 17272, cha svchost); `browser-edge` = tham số gốc, không `--remote-debugging-port`; 0 cổng nghe 9333/9334/8799; 0 `msedgewebview2` có cờ remote-debugging; đã xoá `app-debug.cmd`, `cdp\`, `srv\`, `ps\`, task `dlserver`. Để lại: app 0.1.18 chạy, Edge lane mở, bridge pid 20352 (cha cmd ← msedge profile lane) |
+
+### Phát hiện trong lượt này
+
+- **Edge 155 tắt tiện ích unpacked ở lần mở thứ hai của profile**: sau khi kill + mở lại Edge lane cùng `--load-extension`, `Secure Preferences` ghi `disable_reasons=16777216` (1<<24) ⇒ không có service worker, không bridge (lặp lại 2 lần, có và không có cổng debug). Profile mới (xoá `profile-edge`) thì chạy. Seed `extensions.ui.developer_mode=true` vào `Preferences` không giữ được. ⇒ Edge lane để lại cho B dùng là **profile mới**; nếu B đóng/mở lại Edge lane thì phải dựng lại profile (hoặc bật Developer mode trong `edge://extensions`).
+- Bản cài thật được trả ở trên là `-setup.exe` (`32da…`), không phải `cowork.exe` (`B3C5…`).
+
+### Debt (1 dòng mỗi mục, cho ledger)
+
+- P2 test/lane: `win-verify.ps1` dựng Edge lane bằng `--load-extension` một lần; mở lại profile ⇒ Edge 155 tắt tiện ích (disable_reasons 1<<24), L3c/HUMAN bước 4 chết lặng — lane cần dựng profile mới mỗi lần mở (hoặc nạp theo cách được hỗ trợ).
+- P1 cowork/api: không producer phía server nào đặt `payload.download_dir` (grep `services/` + `contracts/` = 0 chỗ), mà `browser_job::upload_download` bắt buộc nó (`payload:download_dir_missing`) ⇒ nghi `replay_test`/`replay_web` có bước tải tệp sẽ fail trên máy thật; chưa kiểm được vì B1 bị chặn (chỉ đọc code, chưa chạy).
+
+### Còn lại cho B / coordinator
+
+1. Đặt `C:\build\agentos-cowork\lane\cred\af.manager` rồi chạy lại B1–B5 (công cụ CDP đã gỡ; dựng lại theo mục này: `app-debug.cmd` + task, Edge lane `--remote-debugging-port=9334`, URL authorize lấy từ dòng lệnh `chrome.exe` mới — Chrome là trình duyệt mặc định ⇒ một tab đăng nhập sẽ mở trong Chrome của người dùng, bỏ qua không gõ).
+2. Máy đã liên kết sẵn (`dev_672491b636656d03`): bước 2 chỉ cần xác nhận, trừ khi B muốn liên kết lại.
+
+## Lane CI run 3b (HUMAN steps automated)
+
+> 2026-10-23 11:50–11:58 · app 0.1.18 · Edge lane **profile mới** (`--remote-debugging-port=9334`), app qua `lane\app-debug.cmd` (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`) · CDP từ Node 24 · tệp mật khẩu đọc thẳng vào ô `#password` trong một lệnh `Runtime.evaluate`, không in/ghi log.
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| 1 Đăng nhập | PASS | Bấm "Đăng nhập bằng tài khoản công ty" (CDP). Chrome mặc định nhận URL: `chrome.exe --single-argument https://ci-keycloak.frt.vn/realms/ain-dev/protocol/openid-connect/auth` (`client_id=rai-cowork`, `redirect_uri=http://127.0.0.1:57740/callback`, `code_challenge_method=S256`), đọc từ dòng lệnh tiến trình mới (NtQueryInformationProcess). Tab trong Chrome của B **để nguyên**. Mở URL đó trong Edge lane → form `Sign in to ain-dev` (`#username`/`#password`) → điền + submit → Edge về `127.0.0.1:57740/callback` hiển thị "Đăng nhập xong. Anh chị quay lại ứng dụng RAI Cowork nhé." → IPC `auth_status` = `{authenticated:true, username:"af.manager", flow:"pkce"}`. Tệp `cred\af.manager` xoá ngay sau lần thử: `cred_deleted=true`, `Test-Path` = `False` (kiểm lại cuối lượt: `False`) |
+| 2 Liên kết | Giữ nguyên | `dev_672491b636656d03` đã liên kết, không huỷ/không liên kết lại |
+| 3 Online | PASS (phía app) / BLOCKED (Portal) | Thẻ "Máy này": `Đã liên kết · đang kết nối` · `Mã máy dev_672491b636656d03 · đã nối tiện ích trình duyệt` · badge `Đang kết nối`; `device_status` `status=active online=true`. Portal (`/login`) là form tài khoản/mật khẩu riêng (BFF), không dùng lại phiên SSO Keycloak ⇒ cần mật khẩu lần 2 ⇒ không làm, không gọi API thiết bị của Portal |
+| 4 Ghi (R-12) | PASS | Trang bắt đầu `http://127.0.0.1:8799/` (trang lane tạm) → "Bắt đầu ghi" → tab mới mở trong **Edge lane** (trình duyệt đang nối bridge; không mở Chrome) → click thật (`Input.dispatchMouseEvent`) vào "Tải báo cáo" → tiến độ `Đã ghi 3 bước · vừa tải tệp về` → "Dừng ghi" → `Đã ghi 3 bước và lưu thành bản ghi rec_af6f4d3e1852`. Server (IPC `recording_steps_get`): `status=draft effect=read version=1`, bước `navigate` · `click "Tải báo cáo"` · `download lane-report.csv` |
+| 5 Replay device + tải tệp | BLOCKED (409 trước khi gửi job) | `teach_start` → `ts_6c2846fd1e4c`; `test_replay_start{teach_session_id:ts_6c2846fd1e4c, step_key:"lane-download", recording_id:rec_af6f4d3e1852}` → `status_409:Conflict`. Không job nào tới máy: `device_jobs_waiting` = `{items:[]}`, không tệp mới trong Downloads ngoài tệp của lúc ghi. Chưa có tệp replay ⇒ không so được SHA-256 |
+| L10 | PASS | Task `app`/`browser-edge` về dạng gốc (không cổng debug); 0 cổng nghe 9333/9334/8799; 0 WebView2 có cờ remote-debugging; Edge lane mở lại bằng **profile mới**, bridge pid 23508 (cha cmd ← msedge profile lane, `disable_reasons` rỗng); app pid 22412 (cha svchost) chạy bình thường; đã gỡ `app-debug.cmd`, `cdp\`, `srv\`, `ps\`, task `dlserver` |
+
+### Bước 5 — root cause (đọc code, chưa sửa gì)
+
+**(a) Vì sao 409 (cái chặn lượt này).** `POST /devices/test-replays` (`services/api/routes_device_test_replays.py:86`) → `replay_test.create` → `_pick_device` (`services/runtime/devices/replay_test.py:103-121`). Đây là nguồn 409 duy nhất của route (`TestReplayError` mặc định 422; chỉ hai chỗ `status=409`, cả hai `device_unavailable`). Không truyền `device_id` ⇒ nhánh dòng 118: trong `active_devices_for(tenant, user_sub="af.manager", online_only=False)` (`registry_read.py:136`, lọc `user_sub` + `status='active'`) **không có máy nào mang `replay_web`**. Máy này `active` + online, và `DEFAULT_CAPABILITIES` có `replay_web` (`capabilities.py:60`) ⇒ giả thuyết mạnh nhất: `dev_672491b636656d03` được liên kết cho **người khác** (không phải af.manager), hoặc được cấp tập quyền tường minh không có `replay_web`. Chưa kiểm được: chủ máy nằm trong keychain của app / `GET /devices` (Portal cần đăng nhập lần 2). App làm mất mã lỗi: `CoreClient::json` chỉ trả `status_409:Conflict`, bỏ `detail` (`device_unavailable` + câu tiếng Việt). Gỡ chặn: B quyết (i) huỷ liên kết rồi liên kết lại dưới af.manager, hoặc (ii) chạy dưới đúng chủ máy, hoặc (iii) cấp `replay_web` trên Portal.
+
+**(b) `download_dir` (sẽ chặn tiếp ngay sau khi (a) được gỡ — CHƯA tái hiện được trên máy vì job không được tạo).**
+
+- Consumer: `apps/cowork/src-tauri/src/browser_job.rs:211-217` `upload_download` lấy `payload.download_dir`, thiếu ⇒ `Outcome::failed("payload:download_dir_missing")`; `jobs.rs:85` `payload::DOWNLOAD_DIR`; `jobs.rs:171-177` cũng đưa nó vào `request.writes` (cổng grant ghi); test `runtime.rs:1037 a_downloading_browser_job_reaches_the_browser_when_the_folder_is_granted` dựng payload **bằng tay** có `download_dir`.
+- Producer: `git grep -n download_dir HEAD -- services contracts` = **0 dòng** (kể cả `services/tests`); `origin/ci` cũng 0; `git log -S download_dir origin/ci -- services` = 0 commit ⇒ server **chưa bao giờ** đặt khoá này. `replay_test.create` (`replay_test.py:229-231`) dựng payload = `replay_web_material` + `kind/level/recording_id/stop_before_seq` + `_grants` (`upload`, `report_upload`, `screenshot_upload`) — không thư mục. `contracts/schemas/edge-job.schema.json` không khai `download_dir`.
+- Có sẵn trên `origin/ci` (`00aef3c8` merge-base): nhánh này chỉ đổi `downloads.rs` (thêm `downloads_root` Windows) + 1 `#[cfg(cowork_sandbox)]` trong test `jobs.rs`; `browser_job.rs` và `services/runtime/devices/` không đổi ⇒ **không do nhánh này**.
+- Gốc theo tầng: hợp đồng biên server→host. Sau AD-1 (tệp rơi vào Downloads rồi host move vào thư mục được cấp), host vẫn cần biết thư mục đích nhưng không phía nào sở hữu việc chọn nó; test hai phía mock riêng (host dựng payload tay, server không có test payload tải tệp) nên lọt.
+- Chỗ sửa đề xuất (B chọn một, không tự làm): (1) **server** — `replay_payload.replay_web_material` (dùng chung cho `replay_web` + `replay_test`) thêm `download_dir` lấy từ grant ghi của máy (`policy_pack` grants) khi bản ghi có bước `download`, fail-loud `grant_missing` khi máy chưa có thư mục được cấp; khai trường trong `edge-job.schema.json`; hoặc (2) **host** — bỏ yêu cầu `download_dir`, move vào thư mục grant ghi duy nhất của máy (quyết định kiến trúc, cùng loại TD-0499).
+- Test đỏ-khi-gỡ đề xuất: `services/tests/test_replay_payload_download_dir.py::test_a_recording_with_a_download_step_carries_the_granted_download_dir` — dựng recording có bước `{"action":"download"}` + máy có 1 grant ghi, gọi `replay_test.create` (và `replay_web_material`), assert `payload["download_dir"]` == thư mục grant; cộng test hợp đồng bên host đọc chính payload server sinh ra (không dựng tay) qua `browser_job::upload_download` không ra `payload:download_dir_missing`.
+
+### Phát hiện khác
+
+- Tệp lúc **ghi** nằm lại `C:\Users\dangk\Downloads\lane-report.csv.crdownload` (63 B, sha256 `3fc1aecc…a4eae868` = nội dung đúng) — Edge không hoàn tất tải trong lúc ghi (chưa rõ vì sao; không ảnh hưởng bước ghi). Để nguyên cho B xoá.
+- Profile Edge mới tự đăng nhập tài khoản Windows của B và bật đồng bộ (tab `edge://sync-confirmation-dialog/`, tiện ích "Easy Auto Refresh" từ sync xuất hiện) ⇒ profile "throwaway" thực ra đồng bộ dữ liệu duyệt của B. Không chạm vào hộp thoại. Lane nên chạy Edge với `--disable-sync` (hoặc tắt implicit sign-in) — ghi nợ.
+- Copy app vẫn nói "Chrome" khi tab mở trong Edge (`machine.ts:158/163`, `RecordCard.tsx:41`) — P3.
+
+### Debt (1 dòng mỗi mục)
+
+- P1 api/cowork: không producer server nào đặt `payload.download_dir` mà `browser_job::upload_download` bắt buộc ⇒ mọi replay có tải tệp sẽ `payload:download_dir_missing` (có sẵn trên `origin/ci`; tái hiện trên máy còn chờ (a)).
+- P2 cowork: `CoreClient::json` nuốt `detail` của lỗi 4xx (`status_409:Conflict` thay vì `device_unavailable`) ⇒ người dùng/lane không biết vì sao "Chạy thử" bị từ chối.
+- P2 test/lane: Edge lane cần `--disable-sync`/không implicit sign-in; profile mới vẫn đồng bộ tài khoản Windows của người dùng.
+- P3 cowork/ui: copy ghi nói "Chrome" cả khi R-12 mở Edge.
