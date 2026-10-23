@@ -107,6 +107,7 @@ def test_pending_reasons_match_d6() -> None:
         "rule_not_expressible", "rule_needs_values", "schema_invalid", "evidence_missing",
         "rule_no_effect", "column_missing", "business_check_failed",
         "nothing_extracted",  # stage-3 R5: an extraction that grounded nothing asks
+        "sample_unbound",  # f15 D-F15-1: no uploaded sample decidable for a source
     ]
     assert enums.PENDING == "pending"
     # one source: the code enum IS the contract enum (process-ir.schema.json)

@@ -433,7 +433,7 @@ export type RecordingParamType = "text" | "number" | "integer" | "date" | "datet
  */
 export type RecordingParamMode = "fixed" | "runtime" | "relative" | "iterate";
 /**
- * Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation.
+ * Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files.
  *
  * This interface was referenced by `AgentosContracts`'s JSON-Schema
  * via the `definition` "ProcessIrPendingReason".
@@ -446,7 +446,8 @@ export type ProcessIrPendingReason =
   | "rule_no_effect"
   | "column_missing"
   | "business_check_failed"
-  | "nothing_extracted";
+  | "nothing_extracted"
+  | "sample_unbound";
 /**
  * Where the value comes from. `skill` means another skill's output in the same workflow — this replaces the v2 value `agent`, since a node is a skill now.
  *

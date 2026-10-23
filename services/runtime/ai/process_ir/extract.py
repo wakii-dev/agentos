@@ -46,6 +46,7 @@ from ..llm_service import LLMService, LLMUnavailableError
 from ..redactor import Redactor
 from . import metrics as ir_metrics
 from . import prompts
+from .derive import bind_samples
 from .enums import ConsensusResult, ExtractOutcome, IrElement, PendingReason, StepKind
 
 logger = logging.getLogger(__name__)
@@ -397,7 +398,11 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
     params = ask(IrElement.PARAM, base_user)
     keys = [p["param"]["key"] for p in params]
     sources = ask(IrElement.SOURCE, base_user, param_keys=keys)
-    for src in sources:  # columns come from the declared sample file, never from the model
+    uploads = [{"file": s.file, "columns": list(s.columns)} for s in samples]
+    bound = bind_samples(sources, uploads)  # the session's upload records (data provenance)
+    for src in sources:  # columns come from the sample file, never from the model
+        if src["id"] in bound:
+            src["sample_file"] = bound[src["id"]][0]
         if src.get("sample_file") in files:
             src["columns"] = list(files[src["sample_file"]])
     known = {s["id"]: s.get("name") or s.get("sample_file") or s["acquire"] for s in sources}

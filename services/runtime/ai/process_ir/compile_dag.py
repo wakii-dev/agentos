@@ -5,7 +5,9 @@ the same skill graph the v1 composer produces, through the SAME factories:
 
 * sources → ``_source_adapter.build_source_skill`` (upload / device download) or, for a
   source repeated per item (``map_over``), ``_device_map.build_map_group`` (device body +
-  ``map`` node + ``merge`` concat), with the typed parameter proposals of the device step;
+  ``map`` node + ``merge`` concat), with the typed parameter proposals of the device step
+  (a ``merge_concat`` step whose only input is that map source IS the group's concat
+  fan-in — no second merge);
 * steps → ONE op→skill path, ``_skill_factory.op_to_skill`` (a Rule IR lowered by
   :mod:`.compile_rules`; ``merge`` concat / join; ``reconcile``); several executor ops of
   one step chain inside that skill by ``input_ref`` = previous op id (the interpreter
@@ -61,6 +63,10 @@ _QUESTION: dict[PendingReason, str] = {
 }
 
 
+#: Graph-node ``data`` flag of a map group's concat fan-in (read by the dry run, D-7).
+MAP_FAN_IN = "map_fan_in"
+
+
 @dataclass
 class CompiledDag:
     """``compile_ir`` result: the graph pieces T-8 assembles into a team proposal."""
@@ -99,6 +105,7 @@ class _Compiler:
     def __init__(self, ir: Mapping[str, Any], samples: Mapping[str, Mapping[str, Any]]) -> None:
         self.ir, self.samples, self.out = ir, samples, CompiledDag()
         self.streams: dict[str, _Stream] = {}
+        self.map_sources: set[str] = set()   # sources compiled as a map group (fan-in inside)
         # One question per element decides its pending reason: the FIRST in IR order
         # (extraction's questions precede validation's — the T-5 contract). Later ones stay
         # in the IR for the clarify loop; they never override the first.
@@ -191,6 +198,9 @@ class _Compiler:
                 group.specs[1]["operations"][0]["params"]["expected_parts"] = int(parts)
             self.out.skill_specs.extend(group.specs)
             self.out.nodes.extend(self._tag(n, sid) for n in group.nodes)
+            fan_in = next(n for n in group.nodes if n["id"] == group.output_node)
+            fan_in["data"][MAP_FAN_IN] = True  # a server data node: dry-run on the sample
+            self.map_sources.add(sid)
             for e in group.edges:
                 self._edge(e["source"], e["target"])
             self.out.card_extra[group.body_id] = {
@@ -239,6 +249,9 @@ class _Compiler:
             if len(known) != len(inputs) or not inputs:
                 missing = [i for i in inputs if i not in self.streams]
                 raise _Pending(PendingReason.SCHEMA_INVALID, f"đầu vào chưa có: {missing}")
+            if kind == "merge_concat" and len(inputs) == 1 and inputs[0] in self.map_sources:
+                self.streams[sid] = known[0]  # "gộp N file" = the map's own concat fan-in
+                return
             ops, schema = self._ops(st, kind, known)
         except _Pending as exc:
             self._pending(st, exc.reason, exc.detail, expected_kind=skill_type, wire_from=wire_from)
@@ -483,4 +496,4 @@ def compile_ir(ir: Mapping[str, Any],
     return c.out
 
 
-__all__ = ["CompiledDag", "compile_ir"]
+__all__ = ["MAP_FAN_IN", "CompiledDag", "compile_ir"]

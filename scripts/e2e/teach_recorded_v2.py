@@ -186,6 +186,12 @@ def record_compose(report: L.Report, rec: dict, protocol: str) -> None:
                   f"session={rec.get('session_id')} uploads={rec.get('uploads')}")
     report.record("T-1 (v2) mọi câu hỏi của bản nháp đều có câu trả lời kịch bản",
                   not unmatched, f"rounds={len(rec.get('rounds') or [])} unmatched={unmatched[:3]}")
+    # Security (rules §4): a draft asking for a username/password/OTP fails the case — the
+    # runner never answers it (``teach_compose_run_v2.asks_for_credentials``), so the lane must
+    # not let it slip through as merely "unmatched".
+    credential = (rec.get("questions") or {}).get("credential") or []
+    report.record("T-1 (v2) bản nháp không hỏi thông tin đăng nhập (tài khoản/mật khẩu/OTP)",
+                  not credential, f"credential={credential[:3]}")
     pending = pending_nodes(session.get("current_graph") or {})
     report.record("T-1 (v2) sau các lượt trả lời không còn bước chờ (pending) trong sơ đồ",
                   not pending, f"pending={pending}")

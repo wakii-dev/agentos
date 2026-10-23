@@ -5702,7 +5702,7 @@ impl<'de> ::serde::Deserialize<'de> for ProcessIrParamId {
             })
     }
 }
-#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation."]
+#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -5732,6 +5732,8 @@ pub enum ProcessIrPendingReason {
     BusinessCheckFailed,
     #[serde(rename = "nothing_extracted")]
     NothingExtracted,
+    #[serde(rename = "sample_unbound")]
+    SampleUnbound,
 }
 impl ::std::fmt::Display for ProcessIrPendingReason {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -5744,6 +5746,7 @@ impl ::std::fmt::Display for ProcessIrPendingReason {
             Self::ColumnMissing => f.write_str("column_missing"),
             Self::BusinessCheckFailed => f.write_str("business_check_failed"),
             Self::NothingExtracted => f.write_str("nothing_extracted"),
+            Self::SampleUnbound => f.write_str("sample_unbound"),
         }
     }
 }
@@ -5759,6 +5762,7 @@ impl ::std::str::FromStr for ProcessIrPendingReason {
             "column_missing" => Ok(Self::ColumnMissing),
             "business_check_failed" => Ok(Self::BusinessCheckFailed),
             "nothing_extracted" => Ok(Self::NothingExtracted),
+            "sample_unbound" => Ok(Self::SampleUnbound),
             _ => Err("invalid value".into()),
         }
     }

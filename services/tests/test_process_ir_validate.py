@@ -158,7 +158,6 @@ def test_broken_root_fails_loud():
     (lambda ir: ir["steps"][0].update(inputs=["src_nope"]), "dangling_reference"),
     (lambda ir: ir["steps"][0].pop("rule"), "spec_missing"),
     (lambda ir: ir["steps"][0].update(inputs=["src_a", "src_a"]), "input_arity"),
-    (lambda ir: ir["sources"][0].update(map_over={"over_param": "kho"}), "map_param_missing"),
     (lambda ir: ir["steps"].append(dict(copy.deepcopy(ir["steps"][0]), id="stp_b",
                                         inputs=["stp_c"])) or ir["steps"].append(
         dict(copy.deepcopy(ir["steps"][0]), id="stp_c")), "forward_reference"),

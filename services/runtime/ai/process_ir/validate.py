@@ -9,8 +9,8 @@ element (``assemble.attach_questions``), and an element with an open question co
   by ``$id`` like ``specs/validator.py``); an element without evidence is
   ``ir_evidence_missing``; a broken root (``ir_version``…) raises :class:`IrInvalidError`.
 * :func:`reference_issues` — ids unique, every reference resolves, step inputs read only
-  sources / EARLIER steps (no cycle), kind ⇒ spec (join/reconcile/rule), map ⇒ an iterate
-  param.
+  sources / EARLIER steps (no cycle), kind ⇒ spec (join/reconcile/rule). (map ⇒ an iterate
+  param is completed — or asked — by :mod:`.derive`, which runs before this check.)
 * :func:`span_issues` — every turn evidence is a located span of that turn's redacted
   instruction text (the assembler wrote ``start``/``end``; the model never does).
 * :func:`column_issues` — every column a Rule IR / output / join names exists in the stream
@@ -227,8 +227,11 @@ def schema_issues(ir: Mapping[str, Any]) -> list[IrIssue]:
 
 # ── references ────────────────────────────────────────────────────────────────────────
 
-def reference_issues(ir: Mapping[str, Any]) -> list[IrIssue]:
+def reference_issues(ir: Mapping[str, Any], files: Sequence[str] = ()) -> list[IrIssue]:
+    """``files`` = the uploaded sample names: an unresolved step input's question names them
+    (the person answers which file / source feeds the step)."""
     issues: list[IrIssue] = []
+    uploads = sorted({str(f) for f in files if f})
     seen: set[str] = set()
     for _, _, el in elements(ir):
         eid = el.get("id")
@@ -237,21 +240,12 @@ def reference_issues(ir: Mapping[str, Any]) -> list[IrIssue]:
         seen.add(eid)
     index = element_index(ir)
     sources = {e["id"] for e in ir.get("sources") or [] if isinstance(e, dict)}
-    iterate_keys = {p["param"].get("key") for p in ir.get("params") or []
-                    if isinstance(p, dict) and isinstance(p.get("param"), dict)
-                    and p["param"].get("mode") == "iterate"}
 
     def ref(eid: str, target: Any, sections: tuple[str, ...], what: str) -> None:
         if not isinstance(target, str) or index.get(target, ("",))[0] not in sections:
             issues.append(question("dangling_reference", eid, PendingReason.SCHEMA_INVALID,
                                    field=what, target=str(target)))
 
-    for src in ir.get("sources") or []:
-        spec = src.get("map_over") if isinstance(src, dict) else None
-        if isinstance(spec, dict) and spec.get("over_param") not in iterate_keys:
-            issues.append(question("map_param_missing", src.get("id", ""),
-                                   PendingReason.SCHEMA_INVALID,
-                                   param=str(spec.get("over_param"))))
     earlier: set[str] = set(sources)
     for step in ir.get("steps") or []:
         if not isinstance(step, dict):
@@ -261,7 +255,7 @@ def reference_issues(ir: Mapping[str, Any]) -> list[IrIssue]:
             if inp not in earlier:
                 code = "forward_reference" if inp in index else "dangling_reference"
                 issues.append(question(code, sid, PendingReason.SCHEMA_INVALID,
-                                       field="inputs", target=str(inp)))
+                                       field="inputs", target=str(inp), files=uploads))
         issues += _kind_issues(step)
         earlier.add(sid)
     for out in ir.get("outputs") or []:
@@ -430,7 +424,8 @@ def column_issues(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]] = 
 def validate_ir(ir: Mapping[str, Any], *, turns: Sequence[str],
                 samples: Sequence[Mapping[str, Any]] = ()) -> list[IrIssue]:
     """Schema → references → spans → columns, every finding (no early exit)."""
-    return (schema_issues(ir) + reference_issues(ir) + span_issues(ir, turns)
+    files = [s.get("file") for s in samples if isinstance(s, Mapping)]
+    return (schema_issues(ir) + reference_issues(ir, files) + span_issues(ir, turns)
             + column_issues(ir, samples))
 
 

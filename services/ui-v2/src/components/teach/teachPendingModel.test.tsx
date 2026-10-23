@@ -65,6 +65,11 @@ describe("lý do chờ ↔ vốn từ hợp đồng (D-6)", () => {
     expect(Object.keys(PENDING_REASON_COPY).sort()).toEqual(contractPendingReasons().sort());
   });
 
+  it("nguồn chưa gắn file mẫu có câu riêng, không rơi về câu chung", () => {
+    expect(pendingReasonLabel("sample_unbound")).toContain("file mẫu");
+    expect(pendingReasonLabel("sample_unbound")).not.toBe(PENDING_REASON_FALLBACK);
+  });
+
   it("lý do lạ ⇒ câu chung, không lộ chuỗi máy", () => {
     expect(pendingReasonLabel("brand_new_reason")).toBe(PENDING_REASON_FALLBACK);
     expect(pendingReasonLabel(undefined)).toBe(PENDING_REASON_FALLBACK);

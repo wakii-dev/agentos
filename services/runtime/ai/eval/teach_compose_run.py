@@ -204,7 +204,9 @@ async def run_case(client: TeachClient, case: dict, *, analyze_timeout: float,
     try:
         resp = await client.call_retrying(rec, "from-requirement", "POST",
                                           "/teach/from-requirement", _dependency_blip, data={
-            "description": render_description(case),
+            # v2: the pasted header lines name each file as it is uploaded
+            "description": render_description(v2.as_uploaded(case) if protocol == "v2"
+                                              else case),
             "name": f"{NAME_PREFIX}{case['id']}-{int(time.time())}"})
         body = _json(resp)
         if resp.status_code >= 400:

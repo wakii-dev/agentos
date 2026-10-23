@@ -887,7 +887,7 @@ class ProcessIrOutputFormat(StrEnum):
 
 class ProcessIrPendingReason(StrEnum):
     """
-    Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation.
+    Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files.
     """
 
     rule_not_expressible = 'rule_not_expressible'
@@ -898,6 +898,7 @@ class ProcessIrPendingReason(StrEnum):
     column_missing = 'column_missing'
     business_check_failed = 'business_check_failed'
     nothing_extracted = 'nothing_extracted'
+    sample_unbound = 'sample_unbound'
 
 
 class ProcessIrQuestion(BaseModel):

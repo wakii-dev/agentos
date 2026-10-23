@@ -15,6 +15,16 @@ Exactly what a person does on the "Dạy việc" screen, over HTTP (no in-proces
    again. A question no answer matches is recorded under ``questions.unmatched`` and left
    unanswered (the scorer fails the case — spec D-11).
 
+The questions of a COMPOSE-v2 draft (``team_proposal.source == "process_ir"``) are its own:
+pending nodes + ``rule_questions`` — never the v1 analyzer's ``session.analysis`` (that
+analysis still runs on ``from-requirement`` but the v2 draft does not wait on it). A question
+that asks for credentials (password, username, OTP …) is NEVER answered — the runner records
+it under ``questions.credential`` and the scorer fails the case (answering a credential
+prompt is forbidden; a product asking for one is a defect to surface, not to satisfy).
+
+The description's pasted header lines name each file exactly as it is uploaded
+(:func:`as_uploaded`) — a person pastes the header of the file they attach.
+
 Date-window cases (``tags`` contains ``run_date``) are authored against a fixed run date;
 ``shift_samples`` moves their ISO date cells by (today − pinned date) so the window keeps
 the same rows whatever day the lane runs (the expectations are untouched).
@@ -33,6 +43,12 @@ from .teach_compose_extract import CLARIFY_KEYS, PENDING, _asks
 
 _ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 RUN_DATE_TAG = "run_date"
+#: ``team_proposal.source`` of a compose-v2 draft (``process_ir.compose``).
+V2_SOURCE = "process_ir"
+#: Folded phrases of a question asking for credentials — never answered by the runner.
+CREDENTIAL_PHRASES = ("mat khau", "password", "passwd", "username", "user name",
+                      "ten dang nhap", "thong tin dang nhap", "otp", "ma xac thuc",
+                      "credential", "api key")
 
 
 # ── pure helpers (tested offline) ────────────────────────────────────────────
@@ -60,9 +76,19 @@ def match_answer(question: dict, answers: list[dict]) -> dict | None:
     return hits[0] if hits else None
 
 
+def asks_for_credentials(question: dict) -> bool:
+    text = f" {fold(question.get('text'))} "
+    return any(f" {p} " in text for p in CREDENTIAL_PHRASES)
+
+
+def is_v2_draft(session: dict) -> bool:
+    return (session.get("team_proposal") or {}).get("source") == V2_SOURCE
+
+
 def open_questions(session: dict, propose: Any) -> list[dict]:
     """Questions the draft puts to the person: pending nodes (D-6) and question objects /
-    strings under the clarification keys (minus ``blocking: false`` notes). Deduped."""
+    strings under the clarification keys (minus ``blocking: false`` notes). Deduped. A v2
+    draft is read from its own proposal only (module docstring)."""
     found: dict[str, dict] = {}
 
     def add(text: Any, reason: Any = None, element: Any = None) -> None:
@@ -79,7 +105,9 @@ def open_questions(session: dict, propose: Any) -> list[dict]:
                 add(node.get("question") or data.get("question"),
                     node.get("reason") or data.get("reason"),
                     node.get("ir_element") or node.get("id"))
-    stack = [_asks(b) for b in (session.get("analysis"), propose, proposal)]
+    blobs = (propose, proposal) if is_v2_draft(session) \
+        else (session.get("analysis"), propose, proposal)
+    stack = [_asks(b) for b in blobs]
     while stack:
         cur = stack.pop()
         if isinstance(cur, dict):
@@ -117,13 +145,23 @@ def shift_samples(case: dict, pinned: date | None, today: date) -> tuple[list[di
             for s in samples], delta
 
 
+def upload_name(sample: dict) -> str:
+    """The name a sample is uploaded under (``<stem>.csv`` — the rows travel as CSV)."""
+    return f"{PurePath(str(sample['file'])).stem}.csv"
+
+
+def as_uploaded(case: dict) -> dict:
+    """``case`` with each sample named as uploaded (the description's header lines)."""
+    return {**case, "samples": [{**s, "file": upload_name(s)} for s in case.get("samples") or []]}
+
+
 def sample_csv(sample: dict) -> tuple[str, bytes]:
     """(``<stem>.csv``, UTF-8 CSV bytes) of one sample — header + rows."""
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(sample["columns"])
     writer.writerows(sample.get("rows") or [])
-    return f"{PurePath(str(sample['file'])).stem}.csv", buf.getvalue().encode("utf-8")
+    return upload_name(sample), buf.getvalue().encode("utf-8")
 
 
 # ── the v2 case run (network) ────────────────────────────────────────────────
@@ -174,6 +212,11 @@ async def answer_rounds(client: Any, case: dict, sid: str, rec: dict, *, wait_an
         questions = open_questions(current["session"], current["propose"])
         todo = []
         for q in questions:
+            if asks_for_credentials(q):  # never answered, whatever a script says
+                rec["questions"]["asked"].append({**q, "about": None, "round": n})
+                if q["text"] not in rec["questions"]["credential"]:
+                    rec["questions"]["credential"].append(q["text"])
+                continue
             ans = match_answer(q, answers)
             entry = {**q, "about": (ans or {}).get("match", {}).get("about"), "round": n}
             rec["questions"]["asked"].append(entry)
@@ -206,8 +249,10 @@ def new_record(case: dict) -> dict[str, Any]:
             "status": "error", "error": None, "session_id": None, "propose_status": None,
             "propose": None, "session": None, "specs": {}, "timings": {}, "retries": [],
             "uploads": [], "rounds": [], "final": None,
-            "questions": {"asked": [], "unmatched": []}}
+            "questions": {"asked": [], "unmatched": [], "credential": []}}
 
 
-__all__ = ["answer_rounds", "fold", "match_answer", "new_record", "open_questions",
-           "sample_csv", "shift_samples", "snapshot", "upload_samples"]
+__all__ = ["CREDENTIAL_PHRASES", "V2_SOURCE", "answer_rounds", "as_uploaded",
+           "asks_for_credentials", "fold", "is_v2_draft", "match_answer", "new_record",
+           "open_questions", "sample_csv", "shift_samples", "snapshot", "upload_name",
+           "upload_samples"]

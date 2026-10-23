@@ -16,6 +16,9 @@ through the SAME execution path the trial uses (``trial_runner._run_contract_tri
   :class:`~.enums.PendingReason` (the same effect test as ``teach_rule_check.check_rule``);
   an executor error fails with ``column_missing`` (it names a missing column) or
   ``rule_not_expressible``.
+* A map source's concat fan-in (``compile_dag.MAP_FAN_IN``) is a server data node: it
+  runs on the sample part(s) the source has (one sample = one item's download), with
+  ``expected_parts`` = those parts — the run itself collects one part per item.
 * A pending node is not run: its single upstream frame passes through (D-6) and everything
   downstream is marked ``upstream_pending`` — its result is reported, never turned into a
   new question (the cause is upstream).
@@ -36,7 +39,7 @@ from ..teach_rule_check import RULE_KINDS, _affected
 from ..trial_graph import _topological_order, is_pending_node, single_upstream_frame
 from ..trial_runner import _run_contract_trial
 from . import metrics as ir_metrics
-from .compile_dag import CompiledDag
+from .compile_dag import MAP_FAN_IN, CompiledDag
 from .enums import DryrunResult, PendingReason
 
 #: Sample rows kept per element frame for the sample-based business checks (D-8).
@@ -143,6 +146,33 @@ class _Run:
         self.produced.update({n: frame for n in names})
         self.out.frames.setdefault(eid, _as_sample(frame))
 
+    def fan_in(self, nid: str, eid: str, spec: Mapping[str, Any]) -> NodeCheck | None:
+        """Run a map's concat fan-in on the sample part(s) of its source."""
+        names = _input_names(spec)
+        parts = [self.produced[n] for n in names if n in self.produced]
+        if not parts:
+            self.no_rows.update(_output_names(spec))
+            return NodeCheck(nid, "no_rows", detail=f"inputs without rows: {names}")
+        ops = [dict(op) for op in spec.get("operations") or []]
+        ops = [{**op, "params": {**(op.get("params") or {}), "expected_parts": len(parts)}}
+               if op.get("kind") == "merge" else op for op in ops]
+        sim = _run_contract_trial({**spec, "operations": ops}, {names[0]: parts},
+                                  run_clock=self.clock)
+        first = (sim.get("outputs") or {}).get(_output_names(spec)[0]) \
+            if _output_names(spec) else None
+        before = sum(len(f) for f in parts)
+        if sim.get("status") not in ("pass", "fail") or not isinstance(first, pd.DataFrame):
+            meta = sim.get("error_meta") or {}
+            return NodeCheck(nid, "fail", _error_reason(meta),
+                             str(meta.get("detail") or sim.get("output_summary") or "")[:300],
+                             rows_before=before)
+        self.produced[nid] = {k: v for k, v in (sim.get("outputs") or {}).items()
+                              if isinstance(v, pd.DataFrame)}
+        self.produced.update(self.produced[nid])
+        self.out.frames[eid] = _as_sample(first)
+        return NodeCheck(nid, "pass", rows_before=before, rows_after=len(first),
+                         detail=f"{len(parts)} sample part(s); the run collects one per item")
+
     def pending(self, nid: str) -> None:
         out = f"{nid}_out"
         frame = single_upstream_frame(nid, self.graph, self.produced)
@@ -207,7 +237,12 @@ class _Run:
             spec, eid = self.specs.get(nid), self.element(node)
             if spec is None:
                 continue
-            if eid in self.sources:
+            if eid in self.sources and (node.get("data") or {}).get(MAP_FAN_IN):
+                check = self.fan_in(nid, eid, spec)
+                self.out.checks[nid] = check
+                if check.result in _METRIC:
+                    ir_metrics.record_dryrun(_METRIC[check.result])
+            elif eid in self.sources:
                 self.source(nid, eid, spec)
             elif eid in self.steps:
                 check = self.step(nid, eid, spec)

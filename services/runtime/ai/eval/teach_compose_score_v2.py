@@ -12,8 +12,9 @@ plus ``questions`` (asked / unmatched). Definitions, exactly as the spec words t
 * **executable-strict** — share of cases that pass, at once: (1) every structural check on
   the draft after the last answer turn, pending NOT counted as a real node; (2) 0 pending
   nodes; (3) every server node carries a dry-run verdict ``pass``. ``unverified_no_rows``,
-  a question with no scripted answer, a run error / timeout or a missing record ⇒ the case
-  fails (the denominator never shrinks, no case is dropped).
+  a question with no scripted answer, a question asking for credentials (never answered by
+  the runner), a run error / timeout or a missing record ⇒ the case fails (the denominator
+  never shrinks, no case is dropped).
 * **lenient** — unchanged definition (mean share of checks passed), on the turn-1 draft.
 
 Clarify cases (``expect.executable.after_answers_roles``) are scored after the answers
@@ -162,6 +163,9 @@ def score_executable(case: dict, record: dict | None) -> dict[str, Any]:
     checks.append(("dry_run", ok, detail))
     unmatched = (record.get("questions") or {}).get("unmatched") or []
     checks.append(("questions_answered", not unmatched, f"unmatched {unmatched}"))
+    credential = (record.get("questions") or {}).get("credential") or []
+    checks.append(("no_credential_question", not credential,
+                   f"asked for credentials {credential}" if credential else "none asked"))
     return _verdict(case, checks, assign)
 
 

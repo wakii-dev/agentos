@@ -36,6 +36,9 @@ class PendingReason(StrEnum):
     #: empty graph; it carries ONE blocking question asking for the steps instead (fail-loud /
     #: degrade-to-resolvable, never a silent empty draft).
     NOTHING_EXTRACTED = "nothing_extracted"
+    #: A source has no uploaded sample bound to it and the upload records cannot decide which
+    #: file it is (D-F15-1) — the question names the uploaded files; never bound by order.
+    SAMPLE_UNBOUND = "sample_unbound"
 
 
 #: The ``kind``/``status`` value of a pending node (D-6 shape).

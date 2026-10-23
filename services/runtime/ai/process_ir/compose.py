@@ -53,6 +53,7 @@ from ..trial_runner import trial_clock
 from .assemble import attach_questions, prepare_ir
 from .business_checks import business_issues
 from .compile_dag import CompiledDag, compile_ir
+from .derive import derive_ir
 from .dryrun import DryRun, dry_run
 from .enums import IrElement, PendingReason
 from .extract import SampleFile, extract_process_ir
@@ -150,7 +151,8 @@ def input_hash(turns: Sequence[str], samples: Sequence[Mapping[str, Any]]) -> st
 
 def _samples_by_source(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]]
                        ) -> dict[str, dict[str, Any]]:
-    """``{source id: {columns, rows}}`` — each source bound to its declared ``sample_file``."""
+    """``{source id: {columns, rows}}`` — each source bound to its ``sample_file`` (written by
+    :func:`.derive.derive_ir` from the session's upload records, D-F15-1)."""
     by_file = {str(s.get("file")): s for s in samples}
     out: dict[str, dict[str, Any]] = {}
     for src in ir.get("sources") or []:
@@ -207,6 +209,19 @@ def _nothing_extracted_question(ir: Mapping[str, Any], asked: set[str]
              "text": _NOTHING_EXTRACTED_QUESTION}]
 
 
+def _derive_questions(ir: Mapping[str, Any], issues: Sequence[Any], asked: set[str]
+                      ) -> list[dict[str, Any]]:
+    """Questions of the data completions (``derive``) on elements not already asked — the
+    clarify path re-derives on every compose, so a re-extracted source is bound or asked."""
+    known = {q.get("id") for q in ir.get("questions") or []}
+    out = []
+    for q in attach_questions(ir, issues).get("questions") or []:
+        if q.get("id") not in known and q.get("element_id") not in asked:
+            asked.add(str(q["element_id"]))
+            out.append(q)
+    return out
+
+
 def _business_questions(ir: Mapping[str, Any], run: DryRun, *, turns: Sequence[str],
                         samples: Sequence[Mapping[str, Any]], asked: set[str]
                         ) -> list[dict[str, Any]]:
@@ -232,16 +247,22 @@ def _cards(dag: CompiledDag) -> list[dict[str, Any]]:
 def compose_from_ir(ir: Mapping[str, Any], *, turns: Sequence[str],
                     samples: Sequence[Mapping[str, Any]], run_clock: dict, name: str = "",
                     ) -> Composed:
-    """Compile ``ir``, dry-run it on ``samples`` under ``run_clock`` and build the proposal.
+    """Complete ``ir`` from the session's data (``derive.derive_ir``: sample binding, a
+    source for an unsourced input, a map's iterate parameter — recomputed here so a clarify
+    patch is completed too), compile it, dry-run it on ``samples`` under ``run_clock`` and
+    build the proposal.
 
     A node's own dry-run failure / a frame-based business finding becomes a question on its
     element and the IR compiles again (that element is then pending in place); the loop ends
     when a pass adds nothing — at most one pass per element. Raises the canonical
     ``WORKFLOW_CONTRACT_INVALID`` problem when the server part of the result does not build
     (a compiler defect — fail loud, never a broken draft)."""
+    completed = derive_ir(ir, samples)
+    ir = completed.ir
     by_source = _samples_by_source(ir, samples)
     asked = {str(q.get("element_id")) for q in ir.get("questions") or []}
     derived: list[dict[str, Any]] = _nothing_extracted_question(ir, asked)
+    derived += _derive_questions(ir, completed.issues, asked)
     passes = sum(len(ir.get(s) or []) for s in ("sources", "steps", "outputs")) + 1
     for _ in range(passes):
         # the compiler keeps the FIRST question per element (IR order), so a derived

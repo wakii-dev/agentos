@@ -237,6 +237,61 @@ def test_open_questions_read_pending_nodes_and_skip_non_blocking_notes():
     assert next(q for q in qs if q["reason"])["reason"] == "rule_needs_values"
 
 
+def test_open_questions_of_a_v2_draft_ignore_the_v1_analysis():
+    """m2 F5: 151/231 unmatched golden questions came from ``session.analysis`` (the v1
+    analyzer still runs on from-requirement) — not questions of the v2 draft."""
+    session = copy.deepcopy(TURN1["session"])
+    session["team_proposal"]["source"] = run_v2.V2_SOURCE
+    session["analysis"] = {"clarifying_questions": ["Định dạng Excel hay CSV?"]}
+    texts = {q["text"] for q in run_v2.open_questions(session, None)}
+    assert texts == {"Dòng lạ là những dòng nào?"}
+
+
+def test_a_credential_question_is_never_answered_and_fails_the_case():
+    session = copy.deepcopy(TURN1["session"])
+    ask = "Anh/chị cung cấp tên đăng nhập và mật khẩu cổng hoá đơn giúp em?"
+    session["team_proposal"]["skills"].append(_pending("p2", "fetch", ask))
+    sent: list[str] = []
+
+    class _Client:
+        async def sse(self, path: str, body: dict) -> dict:
+            sent.append(body["message"])
+            return {"status": 200, "final_event": "done"}
+
+    case = {**CASES[ODD], "answers": [*CASES[ODD].get("answers", []), {
+        "match": {"about": "mật khẩu"}, "text": "secret-value"}]}
+    rec = run_v2.new_record(case)
+    rec.update(status="ok", **{k: copy.deepcopy(TURN1[k]) for k in ("propose_status",
+                                                                     "propose", "specs")},
+               session=session)
+
+    async def propose(_sid: str):
+        return httpx.Response(200, json={"ok": True})
+
+    async def snap(*_a, **_k):
+        return copy.deepcopy(FINAL)
+
+    async def go() -> None:
+        orig = run_v2.snapshot
+        run_v2.snapshot = snap
+        try:
+            await run_v2.answer_rounds(_Client(), case, "s1", rec, wait_analyzed=propose,
+                                       propose=propose, parse=None, max_rounds=1)
+        finally:
+            run_v2.snapshot = orig
+
+    asyncio.run(go())
+    assert "secret-value" not in sent and rec["questions"]["credential"] == [ask]
+    verdict = sv2.score_executable(sv2.normalize_case(CASES[ODD]),
+                                   json.loads(json.dumps(rec, default=str)))
+    assert "no_credential_question" in _failed(verdict)
+
+
+def test_v2_description_names_each_file_as_it_is_uploaded():
+    text = run.render_description(run_v2.as_uploaded(CASES["tc13-ledger-vs-vat-list-uploads"]))
+    assert "- so_cai_doanh_thu.csv:" in text and ".xlsx" not in text
+
+
 def test_run_date_pin_shifts_only_tagged_cases_and_keeps_the_window():
     hv10 = HELD["hv10"]
     moved, delta = run_v2.shift_samples(hv10, date(2026, 10, 22), date(2026, 12, 1))
@@ -269,7 +324,9 @@ def test_v2_runner_uploads_answers_and_reproposes_then_scores_executable():
         calls.append((method, path.replace("/api", "", 1)))
         if path.endswith("/auth/login"):
             return httpx.Response(200, json={"access_token": "t"})
-        if path.endswith("/teach/from-requirement"):
+        if path.endswith("/teach/from-requirement"):  # header line names the uploaded file
+            assert b"chi_phi_phong_ban.csv" in request.content
+            assert b"chi_phi_phong_ban.xlsx" not in request.content
             return httpx.Response(200, json={"data": {"session_id": "s1"}})
         if path.endswith("/v2/setup/uploads"):
             assert b"Ph\xc3\xb2ng ban" in request.content  # the CSV rows, not chat text

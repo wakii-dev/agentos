@@ -368,9 +368,10 @@
         "rule_no_effect",
         "column_missing",
         "business_check_failed",
-        "nothing_extracted"
+        "nothing_extracted",
+        "sample_unbound"
       ],
-      "description": "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation."
+      "description": "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files."
     },
     "ProcessIrQuestion": {
       "title": "ProcessIrQuestion",

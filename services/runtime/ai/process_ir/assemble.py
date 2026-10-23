@@ -16,7 +16,8 @@ saw) — the model never counts characters:
 * a cell evidence must name a real sample file / row / column.
 
 :func:`prepare_ir` is the deterministic pipeline T-8 calls: assemble → governance
-(``governance.apply_governance``) → validation (``validate.validate_ir``) → business checks
+(``governance.apply_governance``) → data completions (``derive.derive_ir``: sample binding,
+a source for an unsourced input, a map's iterate parameter) → validation (``validate.validate_ir``) → business checks
 (``business_checks.business_issues``) → :func:`attach_questions` (one ``Question`` per open
 issue, tied to its element; the compiler turns an element with a question into a pending
 node). Pure, no LLM, no I/O.
@@ -30,6 +31,7 @@ from typing import Any, Mapping, Sequence
 
 from ...notify_recipient_policy import RecipientPolicy
 from .business_checks import business_issues
+from .derive import derive_ir
 from .enums import KEPT_APPROVAL_INTENTS, IrElement, PendingReason
 from .governance import apply_governance
 from .validate import (
@@ -50,24 +52,68 @@ IR_VERSION = "2.0"
 RULES = "rules"
 _ID_TAIL_RE = re.compile(r"[^a-z0-9_]+")
 
-#: Question copy per issue code (product language; names come from ``detail``).
+#: Question copy per issue code — the ONE owner of issue → question text (D-15: platform copy,
+#: never model text). Every template names the element (``{name}``) and the missing part from
+#: the issue's typed ``detail``; ``<code>.<variant>`` (variant = ``detail.field`` /
+#: ``detail.spec``) is preferred over ``<code>``. ``{files}`` renders " (a, b)" or nothing.
+#: Every code a module emits as a question must have a template (asserted by a test).
 _QUESTION_TEXT: dict[str, str] = {
-    "evidence_missing": "Em chưa tìm thấy câu anh/chị nói về bước này — anh/chị mô tả lại giúp em?",
-    "ir_evidence_missing": "Bước này chưa có câu nào của anh/chị làm căn cứ — anh/chị xác nhận lại giúp em?",
-    "schema_invalid": "Bước này chưa đủ thông tin để dựng — anh/chị nói rõ thêm giúp em?",
-    "column_missing": "Em không thấy cột {columns} trong dữ liệu ở bước này — anh/chị kiểm tra lại tên cột?",
-    "reconcile_key_missing": "Cột khoá {columns} không có ở một bên đối chiếu — anh/chị chọn cột khoá tương ứng?",
-    "reconcile_key_not_covered": "Anh/chị nói khớp theo {said}, nhưng khoá đang là {keys} — dùng đủ các cột đó làm khoá?",
-    "tolerance_mismatch": "Anh/chị nêu mức lệch {stated}, nhưng dung sai đang là {tolerance} — dùng mức nào?",
-    "tolerance_not_stated": "Dung sai {tolerance} chưa được anh/chị nêu — lệch bao nhiêu thì coi là lệch?",
-    "tolerance_unit_percent": "Dung sai theo phần trăm chưa hỗ trợ — anh/chị cho mức lệch bằng số tiền?",
-    "key_type_mismatch": "Cột khoá {column} ở hai bên khác kiểu (số và chữ) — anh/chị muốn chuẩn hoá thế nào?",
-    "concat_should_join": "Anh/chị nói ghép theo {on} — em ghép (join) theo cột đó thay vì nối dòng nhé?",
-    "join_key_missing": "Cột ghép {columns} không có ở một bảng — anh/chị chọn cột tương ứng?",
-    "join_many_to_many": "Khoá ghép bị trùng ở cả hai bảng (nhân dòng) — anh/chị kiểm tra lại khoá ghép?",
-    "normalizer_unknown": "Cách chuẩn hoá {normalizers} chưa được hỗ trợ — anh/chị chọn cách khác hoặc bỏ qua?",
+    "evidence_missing": "Em chưa tìm thấy câu anh/chị nói về «{name}» — anh/chị mô tả lại "
+                        "giúp em?",
+    "ir_evidence_missing": "«{name}» chưa có câu nào của anh/chị làm căn cứ — anh/chị xác nhận "
+                           "lại giúp em?",
+    "schema_invalid": "«{name}» chưa đủ thông tin để dựng (thiếu hoặc sai: {path}) — anh/chị "
+                      "nói rõ thêm phần này giúp em?",
+    "duplicate_id": "Có hai phần cùng tên «{name}» — đó là một bước hay hai bước khác nhau?",
+    "dangling_reference.inputs": "Bước «{name}» đọc dữ liệu «{target}» nhưng em chưa thấy nguồn "
+                                 "đó — dữ liệu của bước này lấy từ file nào đã tải lên{files} "
+                                 "hay từ trang/hệ thống nào?",
+    "forward_reference.inputs": "Bước «{name}» đọc kết quả của «{target}», nhưng bước đó lại "
+                                "làm sau — bước «{name}» lấy dữ liệu từ đâu (file đã tải "
+                                "lên{files} hay bước nào trước nó)?",
+    "dangling_reference.input": "Kết quả «{name}» xuất từ «{target}» nhưng em không thấy phần "
+                                "đó — anh/chị muốn xuất kết quả của bước nào?",
+    "dangling_reference.after": "Thông báo «{name}» gửi sau «{target}» nhưng em không thấy "
+                                "phần đó — thông báo này gửi sau bước nào?",
+    "dangling_reference.before_step": "Bước duyệt «{name}» đứng trước «{target}» nhưng em "
+                                      "không thấy bước đó — cần duyệt trước bước nào?",
+    "map_param_missing": "Nguồn «{name}» lặp lại cho từng giá trị nhưng chưa rõ lặp theo gì "
+                         "({param}) — anh/chị cho em danh sách cần chạy (vd từng chi nhánh, "
+                         "từng tài khoản)?",
+    "spec_missing.reconcile": "Bước đối chiếu «{name}» chưa nêu khoá và cột so sánh — khớp "
+                              "theo cột nào và so cột nào?",
+    "spec_missing.join": "Bước ghép «{name}» chưa nêu cột ghép — ghép hai bảng theo cột nào?",
+    "spec_missing.rule": "Bước «{name}» chưa có quy tắc cụ thể — anh/chị cho em biết lọc / đổi "
+                         "cột nào, theo giá trị nào?",
+    "input_arity": "Bước «{name}» đang nhận {inputs} bảng đầu vào, không đúng với loại bước này "
+                   "— bước này đọc những bảng nào?",
+    "join_keys_unpaired": "Bước ghép «{name}» có số cột khoá hai bên không bằng nhau — ghép "
+                          "theo những cặp cột nào?",
+    "sample_unbound": "Nguồn «{name}» dùng file mẫu nào trong các file đã tải lên{files}?",
+    "column_missing": "Ở «{name}», em không thấy cột {columns} trong dữ liệu — anh/chị kiểm tra "
+                      "lại tên cột?",
+    "reconcile_key_missing": "Ở bước «{name}», cột khoá {columns} không có ở một bên đối chiếu "
+                             "— anh/chị chọn cột khoá tương ứng?",
+    "reconcile_key_not_covered": "Ở bước «{name}», anh/chị nói khớp theo {said}, nhưng khoá "
+                                 "đang là {keys} — dùng đủ các cột đó làm khoá?",
+    "tolerance_mismatch": "Ở bước «{name}», anh/chị nêu mức lệch {stated}, nhưng dung sai đang "
+                          "là {tolerance} — dùng mức nào?",
+    "tolerance_not_stated": "Ở bước «{name}», dung sai {tolerance} chưa được anh/chị nêu — lệch "
+                            "bao nhiêu thì coi là lệch?",
+    "tolerance_unit_percent": "Ở bước «{name}», dung sai theo phần trăm chưa hỗ trợ — anh/chị "
+                              "cho mức lệch bằng số tiền?",
+    "key_type_mismatch": "Ở bước «{name}», cột khoá {column} ở hai bên khác kiểu (số và chữ) — "
+                         "anh/chị muốn chuẩn hoá thế nào?",
+    "concat_should_join": "Ở bước «{name}», anh/chị nói ghép theo {on} — em ghép (join) theo "
+                          "cột đó thay vì nối dòng nhé?",
+    "join_key_missing": "Ở bước «{name}», cột ghép {columns} không có ở một bảng — anh/chị "
+                        "chọn cột tương ứng?",
+    "join_many_to_many": "Ở bước «{name}», khoá ghép bị trùng ở cả hai bảng (nhân dòng) — "
+                         "anh/chị kiểm tra lại khoá ghép?",
+    "normalizer_unknown": "Ở bước «{name}», cách chuẩn hoá {normalizers} chưa được hỗ trợ — "
+                          "anh/chị chọn cách khác hoặc bỏ qua?",
 }
-_REASON_TEXT = "Bước này cần anh/chị xác nhận thêm trước khi chạy."
+_REASON_TEXT = "«{name}» cần anh/chị xác nhận thêm trước khi chạy."
 
 
 @dataclass(frozen=True)
@@ -200,18 +246,29 @@ def assemble_ir(parts: Mapping[str, Sequence[Any]], *, turns: Sequence[str],
     return Assembled(ir, issues)
 
 
-def question_text(issue: IrIssue) -> str:
-    template = _QUESTION_TEXT.get(issue.code)
-    if not template:
-        return _REASON_TEXT
+def element_label(el: Mapping[str, Any]) -> str:
+    """How a question names an element: its name, else its parameter label, else its id."""
+    param = el.get("param") if isinstance(el.get("param"), Mapping) else {}
+    return str(el.get("name") or param.get("label") or el.get("id") or "")
+
+
+def question_text(issue: IrIssue, name: str = "") -> str:
+    """The question of ``issue`` naming element ``name`` (default: its id) and the missing
+    part from ``detail`` — the variant template ``<code>.<field|spec>`` first."""
     def show(v: Any) -> str:
         return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
     detail = {k: ", ".join(map(show, v)) if isinstance(v, (list, tuple)) else show(v)
               for k, v in issue.detail.items()}
+    files = issue.detail.get("files")
+    detail["files"] = f" ({', '.join(map(str, files))})" if files else ""
+    detail["name"] = name or issue.element_id
+    variant = issue.detail.get("field") or issue.detail.get("spec")
+    template = (_QUESTION_TEXT.get(f"{issue.code}.{variant}") if variant else None) \
+        or _QUESTION_TEXT.get(issue.code)
     try:
-        return template.format(**detail)
+        return (template or _REASON_TEXT).format(**detail)
     except (KeyError, IndexError):
-        return _REASON_TEXT
+        return _REASON_TEXT.format(name=detail["name"])
 
 
 def attach_questions(ir: Mapping[str, Any], issues: Sequence[IrIssue]) -> dict[str, Any]:
@@ -224,6 +281,8 @@ def attach_questions(ir: Mapping[str, Any], issues: Sequence[IrIssue]) -> dict[s
     out = copy.deepcopy(dict(ir))
     present = {el.get("id") for section, _ in SECTIONS for el in out.get(section) or []
                if isinstance(el, Mapping)} | {k.value for k in IrElement}
+    labels = {el.get("id"): element_label(el) for section, _ in SECTIONS
+              for el in out.get(section) or [] if isinstance(el, Mapping)}
     questions = [q for q in out.get(QUESTIONS) or [] if isinstance(q, Mapping)
                  and q.get("element_id") in present]
     seen = {q.get("id") for q in questions}
@@ -235,7 +294,8 @@ def attach_questions(ir: Mapping[str, Any], issues: Sequence[IrIssue]) -> dict[s
             continue
         seen.add(qid)
         questions.append({"id": qid, "element_id": issue.element_id,
-                          "reason": issue.reason.value, "text": question_text(issue)})
+                          "reason": issue.reason.value,
+                          "text": question_text(issue, labels.get(issue.element_id, ""))})
     out[QUESTIONS] = questions
     return out
 
@@ -256,10 +316,13 @@ def prepare_ir(parts: Mapping[str, Sequence[Any]], *, turns: Sequence[str],
     assembled = assemble_ir(parts, turns=turns, samples=samples)
     ir, gov = apply_governance(assembled.ir, turns=turns, channels=channels,
                                recipient_policy=recipient_policy)
-    issues = assembled.issues + gov + validate_ir(ir, turns=turns, samples=samples) \
+    derived = derive_ir(ir, samples)
+    ir = derived.ir
+    issues = assembled.issues + gov + derived.issues \
+        + validate_ir(ir, turns=turns, samples=samples) \
         + business_issues(ir, turns=turns, samples=samples, frames=frames)
     return Prepared(attach_questions(ir, issues), issues)
 
 
 __all__ = ["Assembled", "IR_VERSION", "Prepared", "RULES", "assemble_ir", "attach_questions",
-           "prepare_ir", "question_text"]
+           "element_label", "prepare_ir", "question_text"]
