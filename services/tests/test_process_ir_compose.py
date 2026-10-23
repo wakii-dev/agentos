@@ -23,6 +23,7 @@ from services.runtime.ai import llm_openai_compat
 from services.runtime.ai import llm_service as gateway
 from services.runtime.ai.process_ir import compose
 from services.runtime.ai.process_ir.assemble import prepare_ir
+from services.runtime.ai.process_ir.enums import IR_VERSION
 from services.runtime.ai.trial_graph import PendingWalk, server_subgraph
 from services.runtime.ai.trial_runner import run_real_trial, trial_clock
 from services.tests._teams_route_fixtures import (  # noqa: F401 — pytest fixtures by import
@@ -200,7 +201,7 @@ def test_tc10_composes_dry_runs_and_persists_one_draft(client, auth_headers, llm
     assert data["rule_questions"] == [] and set(data) >= {"skills", "orchestration"}
     assert {c["id"] for c in data["skills"]} == {s["skill_id"] for s in sess["skill_specs"]}
     state = sess["process_ir"]
-    assert state["ir"]["ir_version"] == "2.0" and state["patches"] == []
+    assert state["ir"]["ir_version"] == IR_VERSION and state["patches"] == []
     assert sess["draft_version"] == 1 and sess["compose_version"] == "v2"
     # params×3 sources×3 steps×2 rule output notify×3 approval×3 — the 2nd step call is the
     # x1 G-S1 instruction-coverage recall round (a clause no element covers, e.g. the output's)

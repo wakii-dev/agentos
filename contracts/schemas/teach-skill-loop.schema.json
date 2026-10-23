@@ -1,0 +1,728 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/teach-skill-loop.schema.json",
+  "title": "TeachSkillLoop",
+  "description": "Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "phase",
+    "cursor",
+    "ir_digest",
+    "draft_version",
+    "skills"
+  ],
+  "properties": {
+    "phase": {
+      "$ref": "#/$defs/TeachSkillLoopPhase"
+    },
+    "cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "element_id of the skill being taught; null outside the skills phase or when every skill is locked."
+    },
+    "ir_digest": {
+      "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+    },
+    "draft_version": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "team_sessions draft_version — send back as expect_version on lock/unlock/confirm."
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TeachSkillLoopSkillView"
+      },
+      "description": "In proposal (topological) order."
+    },
+    "wiring": {
+      "$ref": "#/$defs/TeachSkillLoopWiringProposal"
+    },
+    "exam": {
+      "$ref": "#/$defs/TeachSkillLoopExamResult"
+    }
+  },
+  "$defs": {
+    "TeachSkillLoopCell": {
+      "title": "TeachSkillLoopCell",
+      "description": "One cell value as read from the executor frame (JSON-safe: NaN/NaT → null). Shown to the teacher only; never sent to a model (R-27).",
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "null"
+      ]
+    },
+    "TeachSkillLoopEdge": {
+      "title": "TeachSkillLoopEdge",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "process-ir.schema.json#/$defs/ProcessIrSkillLetter"
+      },
+      "description": "One edge [from, to] by skill letter. Maps onto an existing IR reference field (Step.inputs, Output.input, Notification.after, Approval.before_step) — never a new edge structure."
+    },
+    "TeachSkillLoopExamResult": {
+      "title": "TeachSkillLoopExamResult",
+      "type": "object",
+      "description": "Final exam (R-23): full-DAG dry run vs the expected result, compared by _intake_golden.compute_golden_diff. Activation of a v3 session requires result = pass at the current ir_digest.",
+      "required": [
+        "result",
+        "ir_digest",
+        "match_pct",
+        "missing",
+        "extra",
+        "value_differs",
+        "suspects"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "$ref": "#/$defs/TeachSkillLoopExamVerdict"
+        },
+        "ir_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "match_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "null on key_error (never a silent 0/100 %)."
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopRowKey"
+          },
+          "description": "Expected rows absent from the actual result (capped, see truncated)."
+        },
+        "extra": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopRowKey"
+          }
+        },
+        "value_differs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopValueDiffer"
+          }
+        },
+        "suspects": {
+          "type": "array",
+          "items": {
+            "$ref": "process-ir.schema.json#/$defs/ProcessIrSkillLetter"
+          },
+          "description": "Last skill writing each differing column, by deterministic column lineage."
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "key_error": {
+          "type": "string",
+          "description": "Why the comparison could not key the two tables (result = key_error)."
+        }
+      }
+    },
+    "TeachSkillLoopExamVerdict": {
+      "title": "TeachSkillLoopExamVerdict",
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "key_error"
+      ],
+      "description": "Final exam verdict (R-23) and `result` label of agentos_teach_exam_total (D-28). pass = 100 % match, no missing/extra row, no key_error."
+    },
+    "TeachSkillLoopExplanation": {
+      "title": "TeachSkillLoopExplanation",
+      "type": "object",
+      "description": "Tím's explanation of a skill, generated deterministically from the IR (D-24): it always describes exactly what will run.",
+      "required": [
+        "inputs",
+        "rule_text",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopExplanationInput"
+          }
+        },
+        "rule_text": {
+          "type": "string",
+          "description": "Deterministic verbalisation of the element's rule (process_ir/verbalize.py) — never LLM text."
+        },
+        "output": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Output columns from the compiled column schema."
+        }
+      }
+    },
+    "TeachSkillLoopExplanationInput": {
+      "title": "TeachSkillLoopExplanationInput",
+      "type": "object",
+      "description": "One input of a skill as the explanation names it (D-24).",
+      "required": [
+        "letter",
+        "name",
+        "columns"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "letter": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrSkillLetter"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Columns of that input the skill uses."
+        }
+      }
+    },
+    "TeachSkillLoopIrEdit": {
+      "title": "TeachSkillLoopIrEdit",
+      "type": "object",
+      "description": "A typed IR edit with provenance (D-25) — the ONLY way the IR changes in a v3 session. Stored in process_ir.patches; one audit event each.",
+      "required": [
+        "seq",
+        "op",
+        "element_id",
+        "patch",
+        "before_digest",
+        "after_digest",
+        "source",
+        "turn",
+        "evidence",
+        "actor",
+        "at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Increasing within the session."
+        },
+        "op": {
+          "$ref": "#/$defs/TeachSkillLoopIrEditOp"
+        },
+        "element_id": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
+        },
+        "patch": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopJsonPatchOp"
+          }
+        },
+        "before_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "after_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "source": {
+          "$ref": "#/$defs/TeachSkillLoopIrEditSource"
+        },
+        "turn": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "process-ir.schema.json#/$defs/ProcessIrTurnEvidence"
+          },
+          "description": "Teacher words the edit is grounded on."
+        },
+        "actor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "TeachSkillLoopIrEditOp": {
+      "title": "TeachSkillLoopIrEditOp",
+      "type": "string",
+      "enum": [
+        "replace_element",
+        "add_element",
+        "remove_element",
+        "set_inputs",
+        "set_name",
+        "lock",
+        "unlock",
+        "invalidate"
+      ],
+      "description": "IrEdit kind (D-25). lock / unlock / invalidate touch `review` only."
+    },
+    "TeachSkillLoopIrEditSource": {
+      "title": "TeachSkillLoopIrEditSource",
+      "type": "string",
+      "enum": [
+        "teacher_turn",
+        "wiring_grammar",
+        "wiring_llm_confirmed",
+        "tim_proposal",
+        "upstream_change",
+        "runtime_adaptation"
+      ],
+      "description": "Provenance of an IrEdit (D-25)."
+    },
+    "TeachSkillLoopJsonPatchOp": {
+      "title": "TeachSkillLoopJsonPatchOp",
+      "type": "object",
+      "description": "One RFC 6902 operation (as produced by clarify.ops_between).",
+      "required": [
+        "op",
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "add",
+            "remove",
+            "replace",
+            "move",
+            "copy",
+            "test"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "description": "JSON Pointer (RFC 6901)."
+        },
+        "from": {
+          "type": "string"
+        },
+        "value": {
+          "description": "Any JSON value."
+        }
+      }
+    },
+    "TeachSkillLoopPhase": {
+      "title": "TeachSkillLoopPhase",
+      "type": "string",
+      "enum": [
+        "plan",
+        "skills",
+        "wiring",
+        "exam",
+        "ready"
+      ],
+      "description": "Session phase of the teaching loop (D-22). plan = whole-IR extraction (propose_v2); skills = one skill at a time; wiring = wiring + deterministic checks; exam = final exam; ready = exam passed at the current ir_digest (activation gate). Any IrEdit that changes ir_digest returns the phase to skills."
+    },
+    "TeachSkillLoopReasonValue": {
+      "title": "TeachSkillLoopReasonValue",
+      "description": "An operand value of a reason: one cell, or a list of cells (e.g. the member sample rows of an aggregate group).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TeachSkillLoopCell"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopCell"
+          }
+        }
+      ]
+    },
+    "TeachSkillLoopRowKey": {
+      "title": "TeachSkillLoopRowKey",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/TeachSkillLoopCell"
+      },
+      "description": "Raw key values of a row, by the teacher's key column names (compute_golden_diff `_present_key`)."
+    },
+    "TeachSkillLoopRowOutcome": {
+      "title": "TeachSkillLoopRowOutcome",
+      "type": "string",
+      "enum": [
+        "kept",
+        "dropped",
+        "changed",
+        "added",
+        "match",
+        "mismatch",
+        "missing_left",
+        "missing_right"
+      ],
+      "description": "Per-row outcome of a skill test (R-18): kept / dropped / changed / added for row steps, and the reconcile executor's own `_match` values (operations/reconcile.py) verbatim for reconcile."
+    },
+    "TeachSkillLoopRowReason": {
+      "title": "TeachSkillLoopRowReason",
+      "type": "object",
+      "description": "One deterministic reason for a row's outcome, produced from the executor's own evaluation (D-23) — never by an LLM and never fed to a prompt (R-19, R-27).",
+      "required": [
+        "code",
+        "text",
+        "values"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$",
+          "description": "Reason code (D-23); the vocabulary and its copy are owned by process_ir/explain_copy.py."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Platform copy rendered from code + values (vi-VN number format), e.g. 'dòng 3 bị loại vì Chênh lệch = 1.500 > 1.000'. Never model text."
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TeachSkillLoopReasonValue"
+          },
+          "description": "Real operand values read from the executor frames, by operand name."
+        }
+      }
+    },
+    "TeachSkillLoopSkillKind": {
+      "title": "TeachSkillLoopSkillKind",
+      "type": "string",
+      "enum": [
+        "source",
+        "clean",
+        "merge_concat",
+        "join",
+        "aggregate",
+        "reconcile",
+        "output",
+        "notification"
+      ],
+      "description": "What a skill is (D-21): a Source, a Step of one ProcessIrStepKind, an Output or a Notification. Param and Approval are not skills. Also the `step_kind` label of agentos_teach_skill_corrections (D-28)."
+    },
+    "TeachSkillLoopSkillTest": {
+      "title": "TeachSkillLoopSkillTest",
+      "type": "object",
+      "description": "Result of running ONE skill's compiled node through the real executor on the sample rows (R-18). test_digest = sha256(element_digest ‖ input_digest ‖ run_clock); a lock must send the current one (R-20).",
+      "required": [
+        "result",
+        "test_digest",
+        "rows_before",
+        "rows_after",
+        "truncated",
+        "table"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "$ref": "#/$defs/TeachSkillLoopTestResult"
+        },
+        "test_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "rows_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rows_after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "True when the table was cut at EXPLAIN_MAX_ROWS (stated, never silent)."
+        },
+        "table": {
+          "$ref": "#/$defs/TeachSkillLoopTestTable"
+        }
+      }
+    },
+    "TeachSkillLoopSkillView": {
+      "title": "TeachSkillLoopSkillView",
+      "type": "object",
+      "description": "One skill card (D-29): an IR element (Source/Step/Output/Notification) with its stable letter, state, explanation and latest test.",
+      "required": [
+        "element_id",
+        "letter",
+        "name",
+        "kind",
+        "state",
+        "corrections",
+        "explanation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "element_id": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
+        },
+        "letter": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrSkillLetter"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "IR `name`, or the platform default name of the kind when the element has none."
+        },
+        "kind": {
+          "$ref": "#/$defs/TeachSkillLoopSkillKind"
+        },
+        "state": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrSkillState"
+        },
+        "stale_reason": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrSkillStaleReason"
+        },
+        "corrections": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Teacher corrections applied to this skill (cap 3, R-9/D-25)."
+        },
+        "explanation": {
+          "$ref": "#/$defs/TeachSkillLoopExplanation"
+        },
+        "test": {
+          "$ref": "#/$defs/TeachSkillLoopSkillTest"
+        },
+        "question": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrQuestion"
+        }
+      }
+    },
+    "TeachSkillLoopTestResult": {
+      "title": "TeachSkillLoopTestResult",
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "no_rows",
+        "pending",
+        "no_effect",
+        "explain_mismatch"
+      ],
+      "description": "Result of one skill test on the real sample rows (R-18/R-19, D-28). Only `pass` (or `no_effect` confirmed by the teacher) is lockable; `explain_mismatch` = the per-row reasons did not reproduce the executor's own result, so no reason is shown and the skill cannot be locked (fail-loud)."
+    },
+    "TeachSkillLoopTestRow": {
+      "title": "TeachSkillLoopTestRow",
+      "type": "object",
+      "description": "One row of the before/after table of a skill test.",
+      "required": [
+        "row",
+        "outcome",
+        "cells",
+        "reasons"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based sample row number the teacher sees (the hidden __row). For a row the step creates (aggregate group, join/reconcile pair) it is the 1-based position in the step output; its source rows are in the reasons' values."
+        },
+        "outcome": {
+          "$ref": "#/$defs/TeachSkillLoopRowOutcome"
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopCell"
+          },
+          "description": "Values in the order of table.columns."
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopRowReason"
+          },
+          "description": "≥ 1 per row when result ≠ explain_mismatch; empty when the reasons were withheld."
+        }
+      }
+    },
+    "TeachSkillLoopTestTable": {
+      "title": "TeachSkillLoopTestTable",
+      "type": "object",
+      "description": "The before/after table of a skill test, at most EXPLAIN_MAX_ROWS rows (see SkillTest.truncated).",
+      "required": [
+        "columns",
+        "rows"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopTestRow"
+          }
+        }
+      }
+    },
+    "TeachSkillLoopValueDiffer": {
+      "title": "TeachSkillLoopValueDiffer",
+      "type": "object",
+      "description": "One differing cell (compute_golden_diff value_differs item).",
+      "required": [
+        "key",
+        "col",
+        "actual",
+        "expected"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/TeachSkillLoopRowKey"
+        },
+        "col": {
+          "type": "string"
+        },
+        "actual": {
+          "$ref": "#/$defs/TeachSkillLoopCell"
+        },
+        "expected": {
+          "$ref": "#/$defs/TeachSkillLoopCell"
+        }
+      }
+    },
+    "TeachSkillLoopWiringCheck": {
+      "title": "TeachSkillLoopWiringCheck",
+      "type": "object",
+      "description": "Outcome of one deterministic wiring check.",
+      "required": [
+        "code",
+        "ok",
+        "letters",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/TeachSkillLoopWiringCheckCode"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "letters": {
+          "type": "array",
+          "items": {
+            "$ref": "process-ir.schema.json#/$defs/ProcessIrSkillLetter"
+          },
+          "description": "Skills the check is about (named in the message on failure)."
+        },
+        "text": {
+          "type": "string",
+          "description": "Platform copy naming the letters."
+        }
+      }
+    },
+    "TeachSkillLoopWiringCheckCode": {
+      "title": "TeachSkillLoopWiringCheckCode",
+      "type": "string",
+      "enum": [
+        "no_cycle",
+        "columns_available",
+        "join_keys_present",
+        "reconcile_sides",
+        "reaches_output",
+        "approval_target"
+      ],
+      "description": "Deterministic wiring checks of R-22: no cycle; upstream output columns ⊇ columns the downstream skill needs; join keys on both inputs; reconcile has exactly two sides with keys/compare columns on both; every skill reaches an output; an approval points at an existing step."
+    },
+    "TeachSkillLoopWiringOutcome": {
+      "title": "TeachSkillLoopWiringOutcome",
+      "type": "string",
+      "enum": [
+        "applied",
+        "proposed",
+        "rejected",
+        "unparsed"
+      ],
+      "description": "`outcome` label of agentos_teach_wiring_parse_total (D-28)."
+    },
+    "TeachSkillLoopWiringProposal": {
+      "title": "TeachSkillLoopWiringProposal",
+      "type": "object",
+      "description": "A wiring proposal (D-26) — the `wiring` member of the loop view. Confirmable only when every check is ok.",
+      "required": [
+        "proposal_digest",
+        "edges",
+        "source",
+        "confirmed",
+        "readback",
+        "checks"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "proposal_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopEdge"
+          }
+        },
+        "source": {
+          "$ref": "#/$defs/TeachSkillLoopWiringSource"
+        },
+        "confirmed": {
+          "type": "boolean",
+          "description": "True once the teacher confirmed it (wiring.confirm with proposal_digest); an LLM proposal is never applied unconfirmed."
+        },
+        "readback": {
+          "type": "string",
+          "description": "Deterministic read-back, e.g. 'Em hiểu: A → B, …'."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopWiringCheck"
+          }
+        }
+      }
+    },
+    "TeachSkillLoopWiringSource": {
+      "title": "TeachSkillLoopWiringSource",
+      "type": "string",
+      "enum": [
+        "grammar",
+        "llm",
+        "tim"
+      ],
+      "description": "Who produced a wiring proposal (D-26): the deterministic grammar, the LLM fallback (proposal only, needs confirmation), or Tím from the IR's existing edges. Also the `source` label of agentos_teach_wiring_parse_total."
+    }
+  }
+}

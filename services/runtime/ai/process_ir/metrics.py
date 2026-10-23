@@ -1,4 +1,5 @@
-"""Prometheus metrics for the Process-IR compose v2 (spec teach-compose-v2 R-12, D-14).
+"""Prometheus metrics for the Process-IR compose v2 (spec teach-compose-v2 R-12, D-14) and its
+teaching loop (R-27, D-28).
 
 Registered on the default ``prometheus_client`` registry at import — the same registry the
 API and worker ``/metrics`` endpoints serve (as :mod:`services.runtime.ai.metrics`). Every
@@ -20,8 +21,15 @@ from .enums import (
     DryrunResult,
     ExtractOutcome,
     IrElement,
+    ExamVerdict,
     PendingReason,
     RuleCompileResult,
+    SkillKind,
+    SkillState,
+    SkillTestResult,
+    SkillTransitionCause,
+    WiringOutcome,
+    WiringSource,
 )
 
 logger = logging.getLogger("agentos.runtime.ai.process_ir.metrics")
@@ -55,6 +63,35 @@ IR_RULE_COMPILE = Counter(
 IR_DRYRUN = Counter(
     "agentos_teach_ir_dryrun_total",
     "Process-IR per-node dry-run results (pass|fail|no_rows)",
+    ["result"],
+)
+
+# ── teaching loop (D-28) ─────────────────────────────────────────────────────────────────
+SKILL_TRANSITION = Counter(
+    "agentos_teach_skill_transition_total",
+    "Teaching-loop skill state transitions (proposed|testing|locked) by cause",
+    ["from", "to", "cause"],
+)
+SKILL_TEST = Counter(
+    "agentos_teach_skill_test_total",
+    "Teaching-loop skill tests by result (pass|fail|no_rows|pending|no_effect|explain_mismatch)",
+    ["result"],
+)
+#: Bucket edges cover the D-25 cap (≤ 3 corrections per skill; a 4th is a recorded gap).
+SKILL_CORRECTIONS = Histogram(
+    "agentos_teach_skill_corrections",
+    "Teacher corrections a skill needed before it was locked, by skill kind",
+    ["step_kind"],
+    buckets=[0, 1, 2, 3, 4],
+)
+WIRING_PARSE = Counter(
+    "agentos_teach_wiring_parse_total",
+    "Teaching-loop wiring parses by source (grammar|llm|tim) and outcome",
+    ["source", "outcome"],
+)
+EXAM = Counter(
+    "agentos_teach_exam_total",
+    "Teaching-loop final exams by result (pass|fail|key_error)",
     ["result"],
 )
 
@@ -133,17 +170,65 @@ def record_dryrun(result: object) -> None:
         _safe("teach_ir_dryrun", lambda: IR_DRYRUN.labels(**labels).inc())
 
 
+def record_skill_transition(from_state: object, to_state: object, cause: object) -> None:
+    """Count one skill state change ``from_state`` → ``to_state`` with its D-28 cause."""
+    labels = _labels("teach_skill_transition", **{"from": (from_state, SkillState)},
+                     to=(to_state, SkillState), cause=(cause, SkillTransitionCause))
+    if labels is not None:
+        _safe("teach_skill_transition", lambda: SKILL_TRANSITION.labels(**labels).inc())
+
+
+def record_skill_test(result: object) -> None:
+    """Count one skill test by its result (``explain_mismatch`` included — R-19)."""
+    labels = _labels("teach_skill_test", result=(result, SkillTestResult))
+    if labels is not None:
+        _safe("teach_skill_test", lambda: SKILL_TEST.labels(**labels).inc())
+
+
+def observe_skill_corrections(step_kind: object, corrections: int) -> None:
+    """Observe how many corrections a skill of ``step_kind`` needed (at lock time)."""
+    labels = _labels("teach_skill_corrections", step_kind=(step_kind, SkillKind))
+    if labels is not None:
+        _safe("teach_skill_corrections",
+              lambda: SKILL_CORRECTIONS.labels(**labels).observe(float(corrections)))
+
+
+def record_wiring_parse(source: object, outcome: object) -> None:
+    """Count one wiring parse by producer and outcome."""
+    labels = _labels("teach_wiring_parse", source=(source, WiringSource),
+                     outcome=(outcome, WiringOutcome))
+    if labels is not None:
+        _safe("teach_wiring_parse", lambda: WIRING_PARSE.labels(**labels).inc())
+
+
+def record_exam(result: object) -> None:
+    """Count one final exam by verdict."""
+    labels = _labels("teach_exam", result=(result, ExamVerdict))
+    if labels is not None:
+        _safe("teach_exam", lambda: EXAM.labels(**labels).inc())
+
+
 __all__ = [
+    "EXAM",
     "IR_CONSENSUS",
     "IR_DRYRUN",
     "IR_EXTRACT",
     "IR_EXTRACT_SECONDS",
     "IR_PENDING",
     "IR_RULE_COMPILE",
+    "SKILL_CORRECTIONS",
+    "SKILL_TEST",
+    "SKILL_TRANSITION",
+    "WIRING_PARSE",
     "observe_extract_seconds",
+    "observe_skill_corrections",
     "record_consensus",
     "record_dryrun",
+    "record_exam",
     "record_extract",
     "record_pending",
     "record_rule_compile",
+    "record_skill_test",
+    "record_skill_transition",
+    "record_wiring_parse",
 ]

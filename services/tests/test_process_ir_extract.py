@@ -146,6 +146,22 @@ def test_no_request_schema_lets_the_model_write_graph_structure():
         assert not {"nodes", "edges"} & _keys(schema)
 
 
+def test_no_request_schema_lets_the_model_write_platform_owned_fields():
+    """IR 2.1 ``letter``/``review`` are the platform's (D-21/D-22): absent from every request
+    schema (also ``clarify.reextract``'s), so an answer setting ``review.state=locked`` is a
+    schema problem — while the contract itself still carries them."""
+    for schema in _all_request_schemas():
+        assert not set(prompts.PLATFORM_OWNED_FIELDS) & _keys(schema)
+        assert not {"ProcessIrSkillReview", "ProcessIrSkillLetter"} & set(schema["$defs"])
+    for element in (IrElement.SOURCE, IrElement.STEP, IrElement.OUTPUT, IrElement.NOTIFICATION):
+        contract = prompts.contract_element_schema(element)
+        props = contract["$defs"][prompts.ELEMENT_DEFS[element]]["properties"]
+        assert set(prompts.PLATFORM_OWNED_FIELDS) <= set(props)
+        locked = {"items": [{"id": "src_a", "letter": "A", "review": {"state": "locked"}}]}
+        problems = ex.schema_problems(prompts.element_schema(element, turns=1), locked)
+        assert any("letter" in p or "review" in p for p in problems), problems
+
+
 def test_evidence_is_a_turn_quote_without_offsets_or_cells():
     schema = prompts.element_schema(IrElement.STEP, turns=2, columns=["A"],
                                     source_ids=["src_a"])

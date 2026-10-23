@@ -9,6 +9,8 @@ headers are invented, and every email is `@example.test`.
 | File | What |
 |---|---|
 | `cases.json` | 23 Vietnamese process descriptions over finance, HR, warehouse, sales, procurement, IT ops and logistics, each with sample-file headers and the expected structure. 9 must produce a map, 9 must not, 4 are ambiguous (they must ask, not invent an op), and 1 carries a prompt injection. |
+| `cases_v3.json` | Golden v3 of spec teach-compose-v2 (the expected skills, their tables on the sample, the student script, wiring and exam result) — see the v3 section below. |
+| `heldout_v3.json` | Held-out v3 of spec teach-compose-v2 (24 synthetic cases, another independent author) — see the v3 held-out section below. |
 | `cases_v2.json` · `heldout_v2.json` · `rule_phrasings_v2.json` | Golden v2, held-out v2 and the rule-phrasing set of spec teach-compose-v2 (sample rows + scripted answers + `expect.executable`) — see the v2 sections below. |
 | `scheduled_expiry_scenario.json` | The scheduled run with expired sessions, written as data (what must and must not happen). It is for people and for the T-11 lane author. No code imports it. |
 
@@ -114,3 +116,76 @@ Written by a second independent author (not the author of `cases_v2.json`) who r
 its `_meta.expect_shape` documents the expectation keys the scorer maps (expectations are not edited).
 `rule_phrasings_v2.json`: 47 Vietnamese rule phrasings, each with header, input rows and expected
 output rows computed from the rule. All data is synthetic and PII-free (`@example.test`).
+
+## v3 — `cases_v3.json` (spec teach-compose-v2 T-17a, R-24, D-27)
+
+Written by **independent author A3** (not author A or the held-out authors). A3 read only the spec
+(R-17…R-25, D-27, the T-17a row), this README, `cases_v2.json` and `tools/`, plus
+`services/api/_intake_golden.py` to learn how the final exam compares files. A3 did not read
+the composer, the Process IR code, the prompts or the scorer. All data is synthetic, and every
+email is `@example.test`.
+
+`cases_v3.json` is `cases_v2.json` with the **same 23 ids, `expect`, `samples` and `answers`**.
+It adds the fields the simulated student needs (D-27):
+
+| Field | What |
+|---|---|
+| `expected_result` | `{file, columns, rows, keys}`: the file the person uploads for the final exam, i.e. the report they expect on the sample rows. `keys` identify one row (they are unique). |
+| `skills[]` | One expected skill per stage, in v2 slot order: `ref` (`S1`…`Sk`), `slot` (the v2 `expect` slot), `match` `{kind, keywords}`, `expected_output` (the skill's test table on the sample), `corrections[]` `{when, text}` and `fallback` (the whole rule said again in words). |
+| `add_missing` | One `{ref, kind, text}` per skill: what the student says when Tím has run out of skills and that one is still missing. |
+| `wiring` · `wiring_edges` | The wiring sentence the student says, and the expected edges (`[from, to]` or `{"any_of": [...]}` as in v2). |
+| `exam_fallback` | What the student says once when the exam fails. |
+| `budget.k` | The number of expected skills. The gate turn budget is N = k + 4, capped at 12 (D-27, OQ-9). |
+
+Conventions for the student (T-24):
+
+- **`match.kind`** uses the Process IR element words: `source`, `clean`, `merge_concat`, `join`,
+  `aggregate`, `reconcile`, `output`, `notification`. A list means that either kind is right
+  (for example a stage that filters and then sums is `["clean", "aggregate"]`). Keywords
+  match the skill name or explanation after case and accent folding.
+- **Wiring placeholders.** Letters are given by the system, so `wiring` names skills as `{S1}`,
+  `{S2}`, and so on. The student replaces each one with the letter Tím shows for the skill it
+  matched to that `ref`. It writes only the D-26 forms: `X rồi Y`, `khi có P và Q thì Z …`.
+- **`expected_output.compare`**: `ordered` keeps the row order (row steps), `unordered` ignores it
+  (aggregate, join, report, notification), and `key_outcome` is a reconcile test. A reconcile
+  test is the set of (`Khoá`, `Kết quả`) pairs. `Khoá` is the normalised key values joined by
+  `|` (the v2 `mismatched_keys` form), and `Kết quả` is the per-row outcome the Portal shows (R-18):
+  `khớp`, `lệch`, `thiếu bên phải` (left only) or `thiếu bên trái` (right only). The left side is
+  the first input named in `wiring`.
+- Only the listed columns are compared. Extra columns on the actual table are ignored. Numbers
+  compare by value. A notification test lists `Kênh` + `Người nhận`, and `(người dạy)` stands
+  for the person teaching.
+- `corrections[].when` is one of `rows_extra`, `rows_missing`, `values_wrong`, `columns_wrong`,
+  `kind_wrong` or `pending`. If no entry matches the mismatch, the student says `fallback`.
+- In the reconcile reports, the key sits under the left key names, filled from whichever side
+  holds it. The amount columns of a side are empty when the key is missing on that side.
+
+Every table is computed from the sample rows by plain Python in `tools/build_cases_v3.py`
+(helpers `_v3_helpers.py`, cases `_v3_cases_a.py` / `_v3_cases_b.py`), with no pandas and no repo
+code. `--check` rebuilds the file and validates the format. It also cross-checks the tables
+against the v2 `expect.executable`: rows per slot, reconcile counts and `mismatched_keys`,
+`aggregate_values` and `derived_values`. It exits 1 if anything is stale or wrong.
+
+```bash
+python services/tests/fixtures/teach_compose_golden/tools/build_cases_v3.py          # rebuild
+python services/tests/fixtures/teach_compose_golden/tools/build_cases_v3.py --check  # exit 1 if stale/invalid
+```
+
+## v3 held-out — `heldout_v3.json` (spec teach-compose-v2 T-17b, R-25)
+
+Written by **independent author C** (not author A, B or A3), who read only the spec's R-17…R-25 and
+D-27 and this README for the format — never the prompts, the Process IR schema, the scorer, the
+other case files or `services/runtime/ai/**`. 24 synthetic cases over 24 domains (34 sample files,
+93 skills, k = 3…6), each with rows that sit exactly on a rule boundary (`boundary_rows`, not
+scored). Every expected row was computed from the rule in the case description by plain Python
+outside the repo; all data is invented and every email is `@example.test`. The file's
+**`_meta.conventions` is normative** and differs from `cases_v3.json` on purpose (a second
+dialect the student must handle): `skills[]` is in topological order and letter A = `skills[0]`
+(no `{Sn}` placeholders; the student still maps by matching, not by position); `match.kind` ∈
+`source`, `clean`, `merge`, `reconcile`, `report`, `notify` (Source counts as a skill, R-17);
+edges are in `expected_edges` (not `wiring_edges`); a reconcile output is key, left, right,
+`Chênh lệch` = left − right, `Kết quả` ∈ `Khớp`, `Lệch`, `Thiếu bên trái`, `Thiếu bên phải`;
+`answers` is empty because scripted replies are `corrections[when=pending]`; `budget.k` =
+`len(skills)`, N = min(k + 4, 12).
+
+Do **not** edit expectations to match system output. This is the same rule as in v1 and v2.

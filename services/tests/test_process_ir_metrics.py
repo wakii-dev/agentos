@@ -153,3 +153,92 @@ def test_compile_node_kinds_cover_rule_and_ir_steps() -> None:
     assert enums.COMPILE_NODE_KINDS == (
         {k.value for k in enums.RuleStepKind} | {k.value for k in enums.StepKind}
     )
+
+
+# ── teaching loop (T-16, D-28) ───────────────────────────────────────────────
+
+_D28 = {
+    "agentos_teach_skill_transition_total": ("from", "to", "cause"),
+    "agentos_teach_skill_test_total": ("result",),
+    "agentos_teach_skill_corrections": ("step_kind",),
+    "agentos_teach_wiring_parse_total": ("source", "outcome"),
+    "agentos_teach_exam_total": ("result",),
+}
+
+
+def test_d28_metrics_registered_on_default_registry_with_spec_labels() -> None:
+    collectors = {
+        "agentos_teach_skill_transition_total": m.SKILL_TRANSITION,
+        "agentos_teach_skill_test_total": m.SKILL_TEST,
+        "agentos_teach_skill_corrections": m.SKILL_CORRECTIONS,
+        "agentos_teach_wiring_parse_total": m.WIRING_PARSE,
+        "agentos_teach_exam_total": m.EXAM,
+    }
+    for name, labels in _D28.items():
+        assert tuple(collectors[name]._labelnames) == labels, name
+    m.record_skill_transition("testing", "locked", "confirm")
+    m.record_skill_test("explain_mismatch")
+    m.observe_skill_corrections("reconcile", 2)
+    m.record_wiring_parse("grammar", "applied")
+    m.record_exam("key_error")
+    exposition = generate_latest(REGISTRY).decode()
+    for name in _D28:
+        assert name in exposition, f"{name} missing from /metrics exposition"
+
+
+def test_d28_label_vocabularies_match_spec() -> None:
+    assert [c.value for c in enums.SkillTransitionCause] == [
+        "test", "confirm", "correction", "unlock", "upstream_changed", "wiring"]
+    assert [r.value for r in enums.SkillTestResult] == [
+        "pass", "fail", "no_rows", "pending", "no_effect", "explain_mismatch"]
+    assert [s.value for s in enums.WiringSource] == ["grammar", "llm", "tim"]
+    assert [o.value for o in enums.WiringOutcome] == [
+        "applied", "proposed", "rejected", "unparsed"]
+    assert [r.value for r in enums.ExamVerdict] == ["pass", "fail", "key_error"]
+    assert [s.value for s in enums.SkillState] == ["proposed", "testing", "locked"]
+
+
+def test_d28_recorders_increment_the_labelled_series() -> None:
+    labels = {"from": "locked", "to": "proposed", "cause": "upstream_changed"}
+    before = _sample("agentos_teach_skill_transition_total", labels)
+    m.record_skill_transition(enums.SkillState.LOCKED, enums.SkillState.PROPOSED,
+                              enums.SkillTransitionCause.UPSTREAM_CHANGED)
+    assert _sample("agentos_teach_skill_transition_total", labels) == before + 1
+
+    before = _sample("agentos_teach_skill_test_total", {"result": "no_effect"})
+    m.record_skill_test(enums.SkillTestResult.NO_EFFECT)
+    assert _sample("agentos_teach_skill_test_total", {"result": "no_effect"}) == before + 1
+
+    before = _sample("agentos_teach_skill_corrections_count", {"step_kind": "source"})
+    m.observe_skill_corrections(enums.SkillKind.SOURCE, 0)
+    assert _sample("agentos_teach_skill_corrections_count", {"step_kind": "source"}) == before + 1
+
+    labels = {"source": "llm", "outcome": "proposed"}
+    before = _sample("agentos_teach_wiring_parse_total", labels)
+    m.record_wiring_parse(enums.WiringSource.LLM, enums.WiringOutcome.PROPOSED)
+    assert _sample("agentos_teach_wiring_parse_total", labels) == before + 1
+
+    before = _sample("agentos_teach_exam_total", {"result": "pass"})
+    m.record_exam(enums.ExamVerdict.PASS)
+    assert _sample("agentos_teach_exam_total", {"result": "pass"}) == before + 1
+
+
+@pytest.mark.parametrize(
+    ("call", "args"),
+    [
+        (m.record_skill_transition, ("testing", "done", "confirm")),
+        (m.record_skill_transition, ("testing", "locked", "Đúng rồi")),  # user text never
+        (m.record_skill_test, ("ok",)),
+        (m.observe_skill_corrections, ("approval", 1)),  # not a skill (D-21)
+        (m.record_wiring_parse, ("model", "applied")),
+        (m.record_wiring_parse, ("grammar", "A rồi B")),
+        (m.record_exam, ("partial",)),
+    ],
+)
+def test_d28_unknown_label_rejected_without_new_series(call, args, caplog) -> None:
+    before = generate_latest(REGISTRY).decode()
+    call(*args)
+    assert generate_latest(REGISTRY).decode().count("agentos_teach_") == before.count(
+        "agentos_teach_"
+    )
+    assert "rejected unknown" in caplog.text

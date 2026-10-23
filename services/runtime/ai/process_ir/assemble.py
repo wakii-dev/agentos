@@ -32,13 +32,21 @@ from typing import Any, Mapping, Sequence
 from ...notify_recipient_policy import RecipientPolicy
 from .business_checks import business_issues
 from .derive import derive_ir
-from .enums import KEPT_APPROVAL_INTENTS, IrElement, PendingReason
+from .enums import (
+    IR_VERSION,
+    KEPT_APPROVAL_INTENTS,
+    READABLE_IR_VERSIONS,
+    SKILL_SECTIONS,
+    IrElement,
+    PendingReason,
+)
 from .governance import apply_governance
 from .validate import (
     DROPPED,
     QUESTION,
     QUESTIONS,
     SECTIONS,
+    IrInvalidError,
     IrIssue,
     locate,
     nfc,
@@ -47,7 +55,6 @@ from .validate import (
     validate_ir,
 )
 
-IR_VERSION = "2.0"
 #: Extra part key carrying per-step Rule IR extractions: ``[{"step": id, "rule": RuleIr}]``.
 RULES = "rules"
 _ID_TAIL_RE = re.compile(r"[^a-z0-9_]+")
@@ -334,5 +341,112 @@ def prepare_ir(parts: Mapping[str, Sequence[Any]], *, turns: Sequence[str],
     return Prepared(attach_questions(ir, issues), issues)
 
 
+# ── IR 2.0 → 2.1 (D-29): stable skill letters ─────────────────────────────────────────────
+
+
+def skill_letter(index: int) -> str:
+    """0 → ``A`` … 25 → ``Z``, 26 → ``AA`` (spreadsheet-column order, D-21)."""
+    if index < 0:
+        raise ValueError("skill letter index must be >= 0")
+    out = ""
+    n = index + 1
+    while n:
+        n, rem = divmod(n - 1, 26)
+        out = chr(65 + rem) + out
+    return out
+
+
+def letter_index(letter: str) -> int:
+    """Inverse of :func:`skill_letter` (``ValueError`` on anything but ``[A-Z]+``)."""
+    if not letter or not letter.isascii() or not letter.isupper() or not letter.isalpha():
+        raise ValueError(f"not a skill letter: {letter!r}")
+    n = 0
+    for ch in letter:
+        n = n * 26 + (ord(ch) - 64)
+    return n - 1
+
+
+def _skill_deps(el: Mapping[str, Any], section: str) -> list[Any]:
+    if section == "steps":
+        return list(el.get("inputs") or [])
+    if section == "outputs":
+        return [el.get("input")]
+    if section == "notifications":
+        return [el.get("after")]
+    return []
+
+
+def skill_order(ir: Mapping[str, Any]) -> list[str]:
+    """Skill element ids (D-21: sources, steps, outputs, notifications) in proposal order
+    (D-22): topological over the IR reference fields, ties broken by where the evidence
+    first appears (``turn``, ``start``), then compile order. A notification without
+    ``after`` runs at the end of the flow, so it comes last. Deterministic; references to
+    non-skills are ignored and a cycle (a validation error elsewhere) never loops — its
+    members follow in tie-break order."""
+    import heapq
+
+    nodes: dict[str, tuple[tuple[Any, ...], list[str]]] = {}
+    pos = 0
+    for section in SKILL_SECTIONS:
+        for el in ir.get(section) or []:
+            if not isinstance(el, Mapping) or not isinstance(el.get("id"), str):
+                continue
+            spans = [(e["turn"], e.get("start", 1 << 30)) for e in el.get("evidence") or []
+                     if isinstance(e, Mapping) and isinstance(e.get("turn"), int)]
+            at_end = section == "notifications" and not el.get("after")
+            key = (int(at_end), *(min(spans) if spans else (1 << 30, 1 << 30)), pos)
+            nodes.setdefault(el["id"], (key, [str(d) for d in _skill_deps(el, section) if d]))
+            pos += 1
+    deps = {eid: {d for d in ds if d in nodes and d != eid} for eid, (_, ds) in nodes.items()}
+    users: dict[str, list[str]] = {eid: [] for eid in nodes}
+    for eid, ds in deps.items():
+        for d in ds:
+            users[d].append(eid)
+    ready = [(nodes[e][0], e) for e, ds in deps.items() if not ds]
+    heapq.heapify(ready)
+    order: list[str] = []
+    while len(order) < len(nodes):
+        if not ready:  # cycle: release the earliest remaining node
+            rest = min((nodes[e][0], e) for e in nodes if e not in order)
+            deps[rest[1]].clear()
+            ready.append(rest)
+        _, eid = heapq.heappop(ready)
+        if eid in order:
+            continue
+        order.append(eid)
+        for user in users[eid]:
+            deps[user].discard(eid)
+            if not deps[user] and user not in order:
+                heapq.heappush(ready, (nodes[user][0], user))
+    return order
+
+
+def upgrade_ir(ir: Mapping[str, Any]) -> dict[str, Any]:
+    """Read an IR of any readable version as IR 2.1 (D-29) — deterministic, idempotent.
+
+    ``ir_version`` → 2.1; every skill element without a ``letter`` gets the next free one in
+    :func:`skill_order`, numbered after the highest letter already present (a letter is never
+    reused within the document). ``review`` is never invented. Raises
+    :class:`.validate.IrInvalidError` for a version no reader supports (fail loud)."""
+    if not isinstance(ir, Mapping):
+        raise IrInvalidError("process IR must be an object")
+    version = ir.get("ir_version")
+    if version not in READABLE_IR_VERSIONS:
+        raise IrInvalidError(f"process IR version not supported: {version!r}")
+    out = copy.deepcopy(dict(ir))
+    out["ir_version"] = IR_VERSION
+    by_id = {el["id"]: el for section in SKILL_SECTIONS for el in out.get(section) or []
+             if isinstance(el, dict) and isinstance(el.get("id"), str)}
+    used = [letter_index(el["letter"]) for el in by_id.values()
+            if isinstance(el.get("letter"), str)]
+    nxt = max(used) + 1 if used else 0
+    for eid in skill_order(out):
+        if not isinstance(by_id[eid].get("letter"), str):
+            by_id[eid]["letter"] = skill_letter(nxt)
+            nxt += 1
+    return out
+
+
 __all__ = ["Assembled", "IR_VERSION", "Prepared", "RULES", "assemble_ir", "attach_questions",
-           "element_label", "prepare_ir", "question_text"]
+           "element_label", "letter_index", "prepare_ir", "question_text", "skill_letter",
+           "skill_order", "upgrade_ir"]

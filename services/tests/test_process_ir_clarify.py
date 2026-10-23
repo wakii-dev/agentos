@@ -23,7 +23,9 @@ from services.runtime.ai import llm_service as gateway
 from services.runtime.ai.chat_worker import run_chat_turn
 from services.runtime.ai.process_ir import clarify
 from services.runtime.ai.process_ir import extract as ex
-from services.runtime.ai.process_ir.assemble import prepare_ir
+from services.runtime.ai.process_ir.assemble import prepare_ir, upgrade_ir
+from services.runtime.ai.process_ir.enums import IR_VERSION
+from services.runtime.ai.process_ir.validate import IrInvalidError
 from services.runtime.ai.process_ir.version import ComposeVersionUnsupported
 
 TENANT = "t_clarify"
@@ -164,7 +166,7 @@ def test_baseline_has_one_question_per_element(v2_session):
 
 def test_answer_patches_only_the_asked_element(v2_session, llm):
     store, sid = v2_session
-    before = _ir(store, sid)
+    before = upgrade_ir(_ir(store, sid))  # the IR as every reader sees it (D-29)
     double = llm(_script(submit_rule=[{"rule": RULE}]))
     out = _answer(store, sid, "stp_clean", recompose=clarify.recompose)   # REAL T-8 halves
 
@@ -204,7 +206,7 @@ def test_unresolved_answer_stays_pending_and_other_questions_untouched(v2_sessio
 
 def test_item_answer_is_narrowed_to_that_one_element(v2_session, llm):
     store, sid = v2_session
-    before = _ir(store, sid)
+    before = upgrade_ir(_ir(store, sid))  # the IR as every reader sees it (D-29)
     answer = "Em tải file ban_hang.xlsx trên cổng bán hàng mỗi tháng."
     fixed = {**SOURCE, "evidence": _ev("tải file ban_hang.xlsx trên cổng bán hàng", turn=1)}
     double = llm(_script(submit_source=[{"items": [fixed]}]))
@@ -455,3 +457,31 @@ def test_dry_run_question_is_open_and_answerable(v2_session, llm):
     node = next(n for n in store.get(sid)["current_graph"]["nodes"] if n["id"] == "stp_clean")
     assert node.get("status") != "pending" and node["dry_run_status"] == "pass"
     assert out["clarify"]["open_questions"] == []
+
+
+def test_a_stored_2_0_ir_is_read_as_2_1_before_the_patch(v2_session, llm):
+    """D-29: an IR persisted before 2.1 (no ``letter``) is upgraded on read — the patch and
+    the persisted state are 2.1 with letters in skill order; an unreadable version fails
+    loud before any model call."""
+    store, sid = v2_session
+    state = store.get(sid)["process_ir"]
+    old = copy.deepcopy(state["ir"])
+    old["ir_version"] = "2.0"
+    for section in ("sources", "steps", "outputs", "notifications"):
+        for el in old.get(section) or []:
+            el.pop("letter", None)
+    store.update(sid, process_ir={**state, "ir": old})
+    double = llm(_script(submit_rule=[{"rule": RULE}]))
+    _answer(store, sid, "stp_clean")
+    after = _ir(store, sid)
+    assert after["ir_version"] == IR_VERSION
+    assert [(el["id"], el["letter"]) for sec in ("sources", "steps", "outputs")
+            for el in after[sec]] == [("src_sales", "A"), ("stp_clean", "B"),
+                                      ("out_result", "C")]
+    assert after["steps"][0]["rule"] == RULE and double.tools() == ["submit_rule"]
+
+    store.update(sid, process_ir={**state, "ir": {**old, "ir_version": "9.9"}})
+    calls = len(double.calls)
+    with pytest.raises(IrInvalidError):
+        _answer(store, sid, "stp_clean")
+    assert len(double.calls) == calls

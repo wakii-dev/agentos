@@ -45,7 +45,7 @@ from .._text_provenance import instruction_text
 from ..job_analyzer import _ensure_policy_registered
 from ..llm_service import LLMService
 from . import prompts
-from .assemble import assemble_ir, attach_questions
+from .assemble import assemble_ir, attach_questions, upgrade_ir
 from .business_checks import business_issues
 from .enums import IrElement, PendingReason
 from .extract import (
@@ -432,12 +432,13 @@ def answer_v2(session: dict[str, Any], *, element_id: str | None, text: str, ten
     samples = compose.session_samples(session)
     files = [SampleFile(str(s["file"]), tuple(s["columns"]), tuple(map(tuple, s["rows"])))
              for s in samples]
-    target = locate(state[IR], question)
-    got, asked, turns = reextract(target, question, ir=state[IR], source_turns=base,
+    ir = upgrade_ir(state[IR])  # D-29: a stored 2.0 IR is read as 2.1 (fail loud otherwise)
+    target = locate(ir, question)
+    got, asked, turns = reextract(target, question, ir=ir, source_turns=base,
                                   stored_turns=state.get(TURNS), answer=answer,
                                   samples=files, tenant_id=tenant_id, llm=llm or LLMService())
     patched, ops, target_ids = apply_patch(
-        state[IR], target, got, asked, turns=turns, samples=files, channels=CHANNEL_PHRASES,
+        ir, target, got, asked, turns=turns, samples=files, channels=CHANNEL_PHRASES,
         recipient_policy=for_tenant_or_closed(tenant_id))
     still = [q for q in patched.get(QUESTIONS) or [] if q.get("element_id") in target_ids]
     record.update(outcome="pending" if still else "resolved", ops=ops, answer_turn=len(base))

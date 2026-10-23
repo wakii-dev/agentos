@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agentos/contracts/process-ir.schema.json",
   "title": "ProcessIr",
-  "description": "Process IR v2.0 (spec teach-compose-v2 R-1, D-2) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR.",
+  "description": "Process IR v2.1 (spec teach-compose-v2 R-1, D-2; v2.1 = D-29, R-17/R-20) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). v2.1 adds two OPTIONAL, platform-owned fields on the four skill elements (Source, Step, Output, Notification): `letter` (the stable display letter, D-21) and `review` (the skill state of the teaching loop, D-22). Neither is ever written by the model: the request-time extraction schema strips them and the element/IR digests ignore them. A reader accepts `ir_version` 2.0 and 2.1; a 2.0 document is upgraded deterministically (assemble.upgrade_ir: version → 2.1, letters assigned in topological order). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR.",
   "type": "object",
   "required": [
     "ir_version",
@@ -17,8 +17,12 @@
   "additionalProperties": false,
   "properties": {
     "ir_version": {
-      "const": "2.0",
-      "description": "Shape version of this contract. A reader refuses any other value."
+      "type": "string",
+      "enum": [
+        "2.0",
+        "2.1"
+      ],
+      "description": "Shape version of this contract. Writers emit 2.1; a reader accepts 2.0 and 2.1 (2.0 is upgraded deterministically, never rejected) and refuses any other value."
     },
     "sources": {
       "type": "array",
@@ -141,6 +145,12 @@
       "type": "string",
       "minLength": 1,
       "description": "A column header of a stream (enum injected in the request-time schema)."
+    },
+    "ProcessIrDigest": {
+      "title": "ProcessIrDigest",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lower-case hex SHA-256 of canonical JSON (element_digest / input_digest / test_digest / ir_digest, D-22)."
     },
     "ProcessIrElementRef": {
       "title": "ProcessIrElementRef",
@@ -282,6 +292,12 @@
         "after": {
           "$ref": "#/$defs/ProcessIrElementRef"
         },
+        "letter": {
+          "$ref": "#/$defs/ProcessIrSkillLetter"
+        },
+        "review": {
+          "$ref": "#/$defs/ProcessIrSkillReview"
+        },
         "evidence": {
           "$ref": "#/$defs/ProcessIrEvidenceList"
         }
@@ -319,6 +335,12 @@
             "$ref": "#/$defs/ProcessIrColumnName"
           },
           "description": "Report projection; omitted = every column of the input."
+        },
+        "letter": {
+          "$ref": "#/$defs/ProcessIrSkillLetter"
+        },
+        "review": {
+          "$ref": "#/$defs/ProcessIrSkillReview"
         },
         "evidence": {
           "$ref": "#/$defs/ProcessIrEvidenceList"
@@ -438,6 +460,62 @@
         }
       }
     },
+    "ProcessIrSkillLetter": {
+      "title": "ProcessIrSkillLetter",
+      "type": "string",
+      "pattern": "^[A-Z]{1,3}$",
+      "description": "Stable display letter of a skill (A…Z, AA…), assigned once in proposal (topological) order and never reused after a removal (D-21). The teacher wires skills by letter (D-26)."
+    },
+    "ProcessIrSkillReview": {
+      "title": "ProcessIrSkillReview",
+      "type": "object",
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "Teaching-loop review of one skill element (IR 2.1, D-22). Platform-owned: set only through a typed IrEdit (lock / unlock / invalidate, D-25), never by the model. Invariant enforced by the skill loop (not expressible for every generator): state `locked` ⇒ test_digest, locked_at and locked_by present.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/ProcessIrSkillState"
+        },
+        "test_digest": {
+          "$ref": "#/$defs/ProcessIrDigest"
+        },
+        "locked_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the teacher locked the skill (UTC ISO 8601)."
+        },
+        "locked_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Actor (user id) who locked the skill."
+        },
+        "stale_reason": {
+          "$ref": "#/$defs/ProcessIrSkillStaleReason"
+        }
+      }
+    },
+    "ProcessIrSkillStaleReason": {
+      "title": "ProcessIrSkillStaleReason",
+      "type": "string",
+      "enum": [
+        "unlocked",
+        "upstream_changed",
+        "wiring_changed"
+      ],
+      "description": "Why a skill left `locked` back to `proposed` (D-22): an explicit unlock, a change of its input frame (propagates downstream like INV-1 stale), or a wiring change of its inputs."
+    },
+    "ProcessIrSkillState": {
+      "title": "ProcessIrSkillState",
+      "type": "string",
+      "enum": [
+        "proposed",
+        "testing",
+        "locked"
+      ],
+      "description": "State of one skill in the teaching loop (D-22): proposed = explained, no test result for the current digest; testing = test table shown, waiting for the teacher; locked = test_digest pinned, immutable to edits aimed at other elements."
+    },
     "ProcessIrSource": {
       "title": "ProcessIrSource",
       "type": "object",
@@ -470,6 +548,12 @@
             "$ref": "#/$defs/ProcessIrColumnName"
           },
           "description": "Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source."
+        },
+        "letter": {
+          "$ref": "#/$defs/ProcessIrSkillLetter"
+        },
+        "review": {
+          "$ref": "#/$defs/ProcessIrSkillReview"
         },
         "evidence": {
           "$ref": "#/$defs/ProcessIrEvidenceList"
@@ -513,6 +597,12 @@
         },
         "reconcile": {
           "$ref": "#/$defs/ProcessIrReconcileSpec"
+        },
+        "letter": {
+          "$ref": "#/$defs/ProcessIrSkillLetter"
+        },
+        "review": {
+          "$ref": "#/$defs/ProcessIrSkillReview"
         },
         "evidence": {
           "$ref": "#/$defs/ProcessIrEvidenceList"

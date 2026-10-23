@@ -1,4 +1,5 @@
-"""Process IR + Rule IR contracts (spec teach-compose-v2 T-0 — R-1, R-2, R-3, D-2, D-3).
+"""Process IR + Rule IR contracts (spec teach-compose-v2 T-0 — R-1, R-2, R-3, D-2, D-3;
+T-16 — IR 2.1, D-29: ``letter`` + ``review`` on skill elements, 2.0 read + upgraded).
 
 The two JSON Schemas under ``contracts/schemas/`` are the boundary between the LLM
 (which only FILLS IR elements) and the deterministic IR compiler (which alone builds
@@ -267,11 +268,200 @@ def test_empty_ir_lists_are_valid(process_validator):
     assert _errors(process_validator, ir) == []
 
 
-@pytest.mark.parametrize("version", ["1.0", "2", 2.0, None])
-def test_ir_version_must_be_2_0(process_validator, version):
+@pytest.mark.parametrize("version", ["1.0", "2", "2.2", "3.0", 2.0, 2.1, None])
+def test_ir_version_must_be_readable(process_validator, version):
     ir = _valid_ir()
     ir["ir_version"] = version
     assert _errors(process_validator, ir)
+
+
+@pytest.mark.parametrize("version", ["2.0", "2.1"])
+def test_reader_accepts_2_0_and_2_1(process_validator, version):
+    """D-29: a reader accepts both shapes (2.0 is upgraded, never rejected)."""
+    ir = _valid_ir()
+    ir["ir_version"] = version
+    assert _errors(process_validator, ir) == []
+
+
+def test_writers_emit_2_1():
+    from services.runtime.ai.process_ir import assemble, enums, extract
+
+    assert enums.IR_VERSION == assemble.IR_VERSION == "2.1"
+    assert enums.READABLE_IR_VERSIONS == {"2.0", "2.1"}
+    assert extract.ExtractionResult(turns=[], elements={}).partial_ir()["ir_version"] == "2.1"
+    assert assemble.assemble_ir({}, turns=[]).ir["ir_version"] == "2.1"
+
+
+# ── IR 2.1: letter + review (D-21, D-22, D-29) ─────────────────────────────
+
+SKILL_DEFS = ("ProcessIrSource", "ProcessIrStep", "ProcessIrOutput", "ProcessIrNotification")
+DIGEST = "ab" * 32
+LOCKED = {"state": "locked", "test_digest": DIGEST, "locked_at": "2026-10-23T08:00:00Z",
+          "locked_by": "user_1"}
+
+
+def _ir_2_1() -> dict[str, Any]:
+    ir = _valid_ir()
+    ir["ir_version"] = "2.1"
+    for i, (section, idx) in enumerate([("sources", 0), ("sources", 1), ("steps", 0),
+                                        ("steps", 1), ("steps", 2), ("outputs", 0),
+                                        ("notifications", 0)]):
+        ir[section][idx]["letter"] = "ABCDEFG"[i]
+    ir["steps"][0]["review"] = copy.deepcopy(LOCKED)
+    ir["steps"][1]["review"] = {"state": "proposed", "stale_reason": "upstream_changed"}
+    ir["outputs"][0]["review"] = {"state": "testing", "test_digest": DIGEST}
+    return ir
+
+
+def test_letter_and_review_only_on_skill_elements(schemas):
+    """D-21: Param and Approval are not skills — they get neither field."""
+    defs = schemas["process"]["$defs"]
+    for name in SKILL_DEFS:
+        props = defs[name]["properties"]
+        assert props["letter"] == {"$ref": "#/$defs/ProcessIrSkillLetter"}, name
+        assert props["review"] == {"$ref": "#/$defs/ProcessIrSkillReview"}, name
+        assert {"letter", "review"}.isdisjoint(defs[name]["required"]), name
+    for name in ("ProcessIrApproval", "ProcessIrParam", "ProcessIrQuestion"):
+        assert {"letter", "review"}.isdisjoint(defs[name]["properties"]), name
+    assert defs["ProcessIrSkillState"]["enum"] == ["proposed", "testing", "locked"]
+    assert defs["ProcessIrSkillReview"]["required"] == ["state"]
+
+
+def test_ir_2_1_with_letters_and_review_is_valid(process_validator):
+    assert _errors(process_validator, _ir_2_1()) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("sources", 0, "letter"), "a"),                     # upper-case only
+        (("sources", 0, "letter"), "A1"),
+        (("sources", 0, "letter"), ""),
+        (("sources", 0, "letter"), "ABCD"),                  # ≤ 3 letters
+        (("steps", 0, "review"), {"state": "approved"}),     # closed state enum
+        (("steps", 0, "review"), {}),                        # state required
+        (("steps", 0, "review"), {**LOCKED, "note": "x"}),   # closed object
+        (("steps", 0, "review"), {**LOCKED, "test_digest": "AB" * 32}),  # lower-case hex
+        (("steps", 0, "review"), {**LOCKED, "test_digest": "ab"}),
+        (("steps", 0, "review"), {**LOCKED, "locked_by": ""}),
+        (("steps", 1, "review"), {"state": "proposed", "stale_reason": "because"}),
+        (("approvals", 0, "letter"), "H"),                   # not a skill
+        (("params", 0, "review"), {"state": "locked"}),
+    ],
+)
+def test_out_of_contract_letter_or_review_is_rejected(process_validator, path, value):
+    ir = _ir_2_1()
+    ir[path[0]][path[1]][path[2]] = value
+    assert _errors(process_validator, ir)
+
+
+# ── 2.0 → 2.1 upgrade (D-29: deterministic, letters in topological order) ───
+
+
+def _ev(turn: int, start: int) -> list[dict[str, Any]]:
+    return [{"turn": turn, "quote": "x", "start": start, "end": start + 1}]
+
+
+def _topo_ir() -> dict[str, Any]:
+    """Elements listed AGAINST dependency order; evidence offsets decide ties."""
+    return {
+        "ir_version": "2.0",
+        "sources": [
+            {"id": "src_b", "acquire": "upload", "evidence": _ev(0, 40)},
+            {"id": "src_a", "acquire": "upload", "evidence": _ev(0, 5)},
+        ],
+        "steps": [
+            {"id": "stp_recon", "kind": "reconcile", "inputs": ["stp_clean", "src_b"],
+             "reconcile": {"keys": ["Mã"], "compare_fields": ["Tiền"]}, "evidence": _ev(1, 0)},
+            {"id": "stp_clean", "kind": "clean", "inputs": ["src_a"], "evidence": _ev(0, 20)},
+        ],
+        "outputs": [{"id": "out_r", "name": "Báo cáo", "format": "xlsx", "input": "stp_recon",
+                     "evidence": _ev(0, 1)}],
+        "notifications": [
+            {"id": "ntf_end", "channel": "email", "evidence": _ev(0, 0)},
+            {"id": "ntf_after", "channel": "email", "after": "stp_clean", "evidence": _ev(0, 30)},
+        ],
+        "approvals": [{"id": "apr_x", "intent": "approve", "before_step": "out_r",
+                       "evidence": _ev(0, 2)}],
+        "params": [], "questions": [],
+    }
+
+
+def _letters(ir: dict[str, Any]) -> dict[str, str]:
+    return {el["id"]: el["letter"] for sec in ("sources", "steps", "outputs", "notifications")
+            for el in ir[sec]}
+
+
+def test_skill_order_is_topological_with_evidence_tie_break():
+    from services.runtime.ai.process_ir.assemble import skill_order
+
+    # src_a (0,5) < stp_clean (0,20) < ntf_after (0,30) < src_b (0,40) < stp_recon < out_r;
+    # ntf_end has no `after` ⇒ end of flow, last despite the earliest evidence.
+    assert skill_order(_topo_ir()) == ["src_a", "stp_clean", "ntf_after", "src_b",
+                                       "stp_recon", "out_r", "ntf_end"]
+
+
+def test_upgrade_2_0_assigns_letters_in_skill_order(process_validator):
+    from services.runtime.ai.process_ir.assemble import upgrade_ir
+
+    src = _topo_ir()
+    before = copy.deepcopy(src)
+    up = upgrade_ir(src)
+    assert src == before  # pure: the input is not mutated
+    assert up["ir_version"] == "2.1"
+    assert _letters(up) == {"src_a": "A", "stp_clean": "B", "ntf_after": "C", "src_b": "D",
+                            "stp_recon": "E", "out_r": "F", "ntf_end": "G"}
+    assert "letter" not in up["approvals"][0]  # not a skill
+    assert not [el for sec in ("sources", "steps", "outputs", "notifications")
+                for el in up[sec] if "review" in el]  # review is never invented
+    assert _errors(process_validator, up) == []
+
+
+def test_upgrade_is_idempotent_and_keeps_existing_letters():
+    from services.runtime.ai.process_ir.assemble import upgrade_ir
+
+    once = upgrade_ir(_topo_ir())
+    assert upgrade_ir(once) == once
+    partial = copy.deepcopy(once)
+    partial["ir_version"] = "2.1"
+    partial["steps"][1]["letter"] = "K"   # stp_clean keeps K
+    del partial["sources"][1]["letter"]  # src_a gets the next free letter after K
+    del partial["notifications"][0]["letter"]
+    out = _letters(upgrade_ir(partial))
+    assert out["stp_clean"] == "K" and out["src_a"] == "L" and out["ntf_end"] == "M"
+    assert out["src_b"] == "D"
+
+
+@pytest.mark.parametrize("version", ["1.0", "3.0", None, 2.0])
+def test_upgrade_refuses_unknown_version(version):
+    from services.runtime.ai.process_ir.assemble import upgrade_ir
+    from services.runtime.ai.process_ir.validate import IrInvalidError
+
+    ir = _topo_ir()
+    ir["ir_version"] = version
+    with pytest.raises(IrInvalidError):
+        upgrade_ir(ir)
+
+
+def test_upgrade_never_loops_on_a_cycle():
+    from services.runtime.ai.process_ir.assemble import skill_order
+
+    ir = _topo_ir()
+    ir["steps"][1]["inputs"] = ["stp_recon"]  # stp_clean ↔ stp_recon
+    order = skill_order(ir)
+    assert sorted(order) == sorted(_letters_ids(ir)) and len(order) == len(set(order))
+
+
+def _letters_ids(ir: dict[str, Any]) -> list[str]:
+    return [el["id"] for sec in ("sources", "steps", "outputs", "notifications") for el in ir[sec]]
+
+
+@pytest.mark.parametrize(("index", "letter"), [(0, "A"), (25, "Z"), (26, "AA"), (27, "AB"),
+                                               (51, "AZ"), (52, "BA"), (701, "ZZ"), (702, "AAA")])
+def test_skill_letters_are_spreadsheet_columns(index, letter):
+    from services.runtime.ai.process_ir.assemble import letter_index, skill_letter
+
+    assert skill_letter(index) == letter and letter_index(letter) == index
 
 
 def test_ir_version_is_required(process_validator):
@@ -421,6 +611,18 @@ def test_generated_python_client_round_trips_valid_ir(generated):
     model = generated.ProcessIr.model_validate(copy.deepcopy(ir))
     dumped = model.model_dump(mode="json", exclude_none=True, by_alias=True)
     assert dumped == ir
+
+
+def test_generated_python_client_round_trips_ir_2_1(generated):
+    ir = _ir_2_1()
+    model = generated.ProcessIr.model_validate(copy.deepcopy(ir))
+    assert model.model_dump(mode="json", exclude_none=True, by_alias=True) == ir
+    from pydantic import ValidationError
+
+    bad = _ir_2_1()
+    bad["steps"][0]["review"]["state"] = "approved"
+    with pytest.raises(ValidationError):
+        generated.ProcessIr.model_validate(bad)
 
 
 def test_generated_python_client_rejects_missing_evidence(generated):

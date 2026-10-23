@@ -49,7 +49,7 @@ from . import metrics as ir_metrics
 from . import prompts
 from .coverage import answering, merge_in_order, uncovered_clauses
 from .derive import bind_samples, split_per_input
-from .enums import ConsensusResult, ExtractOutcome, IrElement, PendingReason, StepKind
+from .enums import IR_VERSION, ConsensusResult, ExtractOutcome, IrElement, PendingReason, StepKind
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ class ExtractionResult:
 
     def partial_ir(self) -> dict[str, Any]:
         """The eight ProcessIr arrays (offsets not yet computed)."""
-        return {"ir_version": "2.0", **{k: list(self.elements.get(k, []))
+        return {"ir_version": IR_VERSION, **{k: list(self.elements.get(k, []))
                                          for k in _IR_FIELDS.values()},
                 "questions": list(self.questions)}
 

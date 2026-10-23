@@ -8,8 +8,13 @@ all need, so no module re-types a string the others match on:
 * :data:`TRANSFORM_NORMALIZERS` / :data:`KEY_NORMALIZERS` — the executor's normalizer tables,
   IMPORTED (never re-typed): the transform ``normalize`` rule's canonical ops and the
   ``merge``/``reconcile`` ``key_normalize`` names (D-3 enum injection, D-8 normalizer check).
-* Metric label vocabularies (D-14) — every label value is a member of a closed set here, so
-  metric cardinality is bounded by construction and never carries user text.
+* Metric label vocabularies (D-14, D-28) — every label value is a member of a closed set
+  here, so metric cardinality is bounded by construction and never carries user text.
+* :data:`IR_VERSION` / :data:`READABLE_IR_VERSIONS` — the Process IR shape version (D-29).
+* Teaching-loop vocabularies (D-22, D-25, D-26, D-28, D-29) — the SAME values as the enums of
+  ``contracts/schemas/process-ir.schema.json`` (``ProcessIrSkill*``) and
+  ``teach-skill-loop.schema.json`` (``TeachSkillLoop*``); a drift goes red in
+  ``test_teach_skill_loop_schema.py``.
 
 Pure data, no I/O, no LLM.
 """
@@ -20,6 +25,13 @@ from enum import StrEnum
 from services.runtime.operations._key_normalize import KEY_NORMALIZERS
 
 from .._intake_normalize_rules import _CAST_OP, _NORMALIZE_OP_ALIASES
+
+
+#: Shape version every writer emits (IR 2.1 = ``letter`` + ``review`` on skill elements, D-29).
+IR_VERSION = "2.1"
+#: Versions a reader accepts; a 2.0 document is upgraded deterministically
+#: (:func:`.assemble.upgrade_ir`), never rejected.
+READABLE_IR_VERSIONS: frozenset[str] = frozenset({"2.0", IR_VERSION})
 
 
 class PendingReason(StrEnum):
@@ -152,21 +164,183 @@ COMPILE_NODE_KINDS: frozenset[str] = frozenset(
 )
 
 
+# ── teaching loop (spec teach-compose-v2 R-17…R-27, D-21…D-29) ───────────────────────────
+
+
+class SkillState(StrEnum):
+    """``review.state`` of a skill element (D-22) — ``ProcessIrSkillState``."""
+
+    PROPOSED = "proposed"
+    TESTING = "testing"
+    LOCKED = "locked"
+
+
+class SkillStaleReason(StrEnum):
+    """Why a locked skill went back to ``proposed`` (D-22) — ``ProcessIrSkillStaleReason``."""
+
+    UNLOCKED = "unlocked"
+    UPSTREAM_CHANGED = "upstream_changed"
+    WIRING_CHANGED = "wiring_changed"
+
+
+class SkillKind(StrEnum):
+    """What a skill is (D-21) — ``TeachSkillLoopSkillKind`` and the ``step_kind`` label of
+    ``agentos_teach_skill_corrections``. A Step skill carries its :class:`StepKind`."""
+
+    SOURCE = "source"
+    CLEAN = StepKind.CLEAN.value
+    MERGE_CONCAT = StepKind.MERGE_CONCAT.value
+    JOIN = StepKind.JOIN.value
+    AGGREGATE = StepKind.AGGREGATE.value
+    RECONCILE = StepKind.RECONCILE.value
+    OUTPUT = "output"
+    NOTIFICATION = "notification"
+
+
+#: IR sections whose elements are skills (D-21: Param and Approval are not), in compile order.
+SKILL_SECTIONS: tuple[str, ...] = ("sources", "steps", "outputs", "notifications")
+
+
+class LoopPhase(StrEnum):
+    """Session phase of the teaching loop (D-22) — ``TeachSkillLoopPhase``."""
+
+    PLAN = "plan"
+    SKILLS = "skills"
+    WIRING = "wiring"
+    EXAM = "exam"
+    READY = "ready"
+
+
+class SkillTransitionCause(StrEnum):
+    """``cause`` label of ``agentos_teach_skill_transition_total`` (D-28)."""
+
+    TEST = "test"
+    CONFIRM = "confirm"
+    CORRECTION = "correction"
+    UNLOCK = "unlock"
+    UPSTREAM_CHANGED = "upstream_changed"
+    WIRING = "wiring"
+
+
+class SkillTestResult(StrEnum):
+    """Result of one skill test (R-18/R-19) — ``TeachSkillLoopTestResult`` and the ``result``
+    label of ``agentos_teach_skill_test_total`` (D-28)."""
+
+    PASS = "pass"
+    FAIL = "fail"
+    NO_ROWS = "no_rows"
+    PENDING = "pending"
+    NO_EFFECT = "no_effect"
+    EXPLAIN_MISMATCH = "explain_mismatch"
+
+
+class RowOutcome(StrEnum):
+    """Per-row outcome of a skill test (R-18) — ``TeachSkillLoopRowOutcome``. The four
+    reconcile values are the executor's own ``_match`` values (``operations/reconcile.py``)."""
+
+    KEPT = "kept"
+    DROPPED = "dropped"
+    CHANGED = "changed"
+    ADDED = "added"
+    MATCH = "match"
+    MISMATCH = "mismatch"
+    MISSING_LEFT = "missing_left"
+    MISSING_RIGHT = "missing_right"
+
+
+class WiringSource(StrEnum):
+    """Who produced a wiring proposal (D-26) — ``TeachSkillLoopWiringSource`` and the
+    ``source`` label of ``agentos_teach_wiring_parse_total`` (D-28)."""
+
+    GRAMMAR = "grammar"
+    LLM = "llm"
+    TIM = "tim"
+
+
+class WiringOutcome(StrEnum):
+    """``outcome`` label of ``agentos_teach_wiring_parse_total`` (D-28)."""
+
+    APPLIED = "applied"
+    PROPOSED = "proposed"
+    REJECTED = "rejected"
+    UNPARSED = "unparsed"
+
+
+class WiringCheckCode(StrEnum):
+    """The deterministic wiring checks of R-22 — ``TeachSkillLoopWiringCheckCode``."""
+
+    NO_CYCLE = "no_cycle"
+    COLUMNS_AVAILABLE = "columns_available"
+    JOIN_KEYS_PRESENT = "join_keys_present"
+    RECONCILE_SIDES = "reconcile_sides"
+    REACHES_OUTPUT = "reaches_output"
+    APPROVAL_TARGET = "approval_target"
+
+
+class ExamVerdict(StrEnum):
+    """Final exam verdict (R-23) — ``TeachSkillLoopExamVerdict`` and the ``result`` label of
+    ``agentos_teach_exam_total`` (D-28)."""
+
+    PASS = "pass"
+    FAIL = "fail"
+    KEY_ERROR = "key_error"
+
+
+class IrEditOp(StrEnum):
+    """``IrEdit.op`` (D-25) — ``TeachSkillLoopIrEditOp``."""
+
+    REPLACE_ELEMENT = "replace_element"
+    ADD_ELEMENT = "add_element"
+    REMOVE_ELEMENT = "remove_element"
+    SET_INPUTS = "set_inputs"
+    SET_NAME = "set_name"
+    LOCK = "lock"
+    UNLOCK = "unlock"
+    INVALIDATE = "invalidate"
+
+
+class IrEditSource(StrEnum):
+    """``IrEdit.source`` provenance (D-25) — ``TeachSkillLoopIrEditSource``."""
+
+    TEACHER_TURN = "teacher_turn"
+    WIRING_GRAMMAR = "wiring_grammar"
+    WIRING_LLM_CONFIRMED = "wiring_llm_confirmed"
+    TIM_PROPOSAL = "tim_proposal"
+    UPSTREAM_CHANGE = "upstream_change"
+    RUNTIME_ADAPTATION = "runtime_adaptation"
+
+
 __all__ = [
+    "ApprovalIntent",
     "COMPILE_NODE_KINDS",
+    "ConsensusResult",
+    "DryrunResult",
+    "ExamVerdict",
+    "ExtractOutcome",
+    "IR_VERSION",
+    "IrEditOp",
+    "IrEditSource",
+    "IrElement",
     "KEPT_APPROVAL_INTENTS",
     "KEY_NORMALIZERS",
     "KEY_NORMALIZER_AS_TRANSFORM",
+    "LoopPhase",
     "PENDING",
-    "TRANSFORM_NORMALIZERS",
-    "ApprovalIntent",
-    "ConsensusResult",
-    "DryrunResult",
-    "ExtractOutcome",
-    "IrElement",
     "PendingReason",
+    "READABLE_IR_VERSIONS",
+    "RowOutcome",
     "RuleCompileResult",
     "RuleStepKind",
+    "SKILL_SECTIONS",
+    "SkillKind",
+    "SkillStaleReason",
+    "SkillState",
+    "SkillTestResult",
+    "SkillTransitionCause",
     "StepKind",
+    "TRANSFORM_NORMALIZERS",
+    "WiringCheckCode",
+    "WiringOutcome",
+    "WiringSource",
     "transform_normalizer",
 ]

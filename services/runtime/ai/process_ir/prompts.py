@@ -59,6 +59,10 @@ _NEW_COLUMN_POSITIONS = (("RuleIrDeriveSpec", "as"), ("RuleIrMeasure", "as"),
 #: Pending reasons the rule call may answer instead of a Rule IR (D-6).
 RULE_PENDING_REASONS = (PendingReason.RULE_NOT_EXPRESSIBLE, PendingReason.RULE_NEEDS_VALUES)
 _FREE_STRING = {"type": "string", "minLength": 1}
+# IR 2.1 fields the PLATFORM owns (D-21/D-22: the system assigns the skill letter; only the
+# teaching loop moves review.state). Never offered to the model: with the element's
+# ``additionalProperties: false`` an answer that sets one is a schema problem (repair round).
+PLATFORM_OWNED_FIELDS = ("letter", "review")
 
 
 @lru_cache(maxsize=None)
@@ -149,6 +153,8 @@ def element_schema(element: IrElement, *, turns: int, files: Iterable[str] = (),
     defs["ProcessIrElementRef"] = _enum_or_string(refs)
     name = ELEMENT_DEFS[element]
     props = defs[name]["properties"]
+    for field in PLATFORM_OWNED_FIELDS:
+        props.pop(field, None)
     if element is IrElement.SOURCE:
         props.pop("columns", None)
         files = list(dict.fromkeys(f for f in files if f))
@@ -413,8 +419,8 @@ def question_text(reason: PendingReason, element: IrElement, name: str = "") -> 
 
 
 __all__ = [
-    "ELEMENT_DEFS", "RULE_PENDING_REASONS", "SCHEMA_DIR", "contract_element_schema",
-    "contract_rule_schema", "id_prefix", "mint_ids",
+    "ELEMENT_DEFS", "PLATFORM_OWNED_FIELDS", "RULE_PENDING_REASONS", "SCHEMA_DIR",
+    "contract_element_schema", "contract_rule_schema", "id_prefix", "mint_ids",
     "contract_schema", "element_schema", "question_text", "repair_prompt", "rule_schema",
     "rule_user_prompt", "system_prompt", "tool_name", "user_prompt",
 ]
