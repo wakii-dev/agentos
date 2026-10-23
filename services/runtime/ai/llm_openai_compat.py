@@ -109,6 +109,52 @@ def _wire_schema(schema: Any) -> Any:
     return _strip_keywords(schema)
 
 
+def _local_refs(node: Any) -> set[str]:
+    """Names of the ``#/$defs/<name>`` references anywhere under ``node``."""
+    if isinstance(node, list):
+        return set().union(*(_local_refs(x) for x in node)) if node else set()
+    if not isinstance(node, dict):
+        return set()
+    ref = node.get("$ref")
+    own = {ref[len(_LOCAL_DEF_REF):]} if isinstance(ref, str) and ref.startswith(
+        _LOCAL_DEF_REF) else set()
+    return own.union(*(_local_refs(v) for v in node.values()))
+
+
+def _has_recursive_def(defs: dict[str, Any]) -> bool:
+    """True when some definition reaches itself through local references (a cycle)."""
+    edges = {name: _local_refs(body) & defs.keys() for name, body in defs.items()}
+    for start in edges:
+        seen: set[str] = set()
+        todo = list(edges[start])
+        while todo:
+            name = todo.pop()
+            if name == start:
+                return True
+            if name not in seen:
+                seen.add(name)
+                todo.extend(edges[name])
+    return False
+
+
+def _grammar_schema(schema: Any) -> Any:
+    """The copy of a schema sent as the ``response_format`` GRAMMAR (json_schema mode).
+
+    A recursive schema keeps its local ``$defs`` (keyword-stripped, not inlined): the
+    inliner cuts a recursion after one level, so every nested occurrence (Rule IR
+    ``derive/expr/args/0``, ``drop_rows/not/cmp`` …) would be left unconstrained and the
+    caller's validator would reject what the grammar let through. vLLM's xgrammar compiles
+    local ``$ref``/``$defs`` incl. recursion (Context7 vLLM stable: not among
+    ``has_xgrammar_unsupported_json_features``; probed on the H100 endpoint 2026-10-23,
+    spec teach-compose-v2 xi). A non-recursive schema is inlined as before — same
+    constraint, wire unchanged. The tool path (:func:`anthropic_tools_to_openai`) always
+    inlines: there the model READS the parameters (rc1)."""
+    defs = schema.get("$defs") if isinstance(schema, dict) else None
+    if isinstance(defs, dict) and defs and _has_recursive_def(defs):
+        return _strip_keywords(schema)
+    return _wire_schema(schema)
+
+
 def anthropic_tools_to_openai(tools: list[dict] | None) -> list[dict] | None:
     """Translate the anthropic tool shape (``{name, description, input_schema}``)
     to the OpenAI function-tool shape. Returns ``None`` for an empty/absent list so

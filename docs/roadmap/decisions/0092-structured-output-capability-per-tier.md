@@ -32,9 +32,12 @@ per request on this server. With the schema ALSO in the prompt the answer is cor
   gateway-owned key (`_EXTRA_BODY_RESERVED`).
 - **Caller opt-in**: `LLMService.complete_with_tool(..., json_schema_output=True)`. Only when the call's tier is
   `openai_compat` + `json_schema` and exactly one tool is offered does the gateway
-  (`llm_structured_fallback.complete_json_schema`) send the tool's schema as `response_format` (self-contained wire
-  copy — `$ref` inlined, grammar-unsupported keywords stripped, same `_wire_schema` as tool `parameters`; `strict:
-  true`; name sanitised to `[A-Za-z0-9_-]{1,64}`), with no tools, and append the schema to the prompt.
+  (`llm_structured_fallback.complete_json_schema`) send the tool's schema as `response_format` (grammar copy
+  `_grammar_schema` — grammar-unsupported keywords stripped; a non-recursive schema `$ref`-inlined like tool
+  `parameters`; a **recursive** schema keeps its local `$defs`, since inlining cuts the recursion after one level and
+  leaves nested nodes unconstrained — amended 2026-10-23, teach-compose-v2 xi, xgrammar enforces recursive `$defs`;
+  `strict: true`; name sanitised to `[A-Za-z0-9_-]{1,64}`), with no tools, and append the inlined (`$ref`-free)
+  schema to the prompt.
 - **Validation stays in the harness**: the content is parsed by the shared lenient parser and validated against the
   schema that was sent. `unparseable` / `truncated` / `schema_mismatch` ⇒ `tool_input=None`, counted and logged with
   problem paths only — no silent fallback to the tool path. The caller's own validator (extract: full contract

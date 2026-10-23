@@ -202,12 +202,15 @@ def test_tc10_composes_dry_runs_and_persists_one_draft(client, auth_headers, llm
     state = sess["process_ir"]
     assert state["ir"]["ir_version"] == "2.0" and state["patches"] == []
     assert sess["draft_version"] == 1 and sess["compose_version"] == "v2"
-    assert len(double.calls) == 15  # params×3 sources×3 steps rule output notify×3 approval×3
-    assert _ai_rows() == 15  # one ai_invocations row per model call (R-12)
+    # params×3 sources×3 steps×2 rule output notify×3 approval×3 — the 2nd step call is the
+    # x1 G-S1 instruction-coverage recall round (a clause no element covers, e.g. the output's)
+    assert double.calls.count("submit_step") == 2
+    assert len(double.calls) == 16
+    assert _ai_rows() == 16  # one ai_invocations row per model call (R-12)
 
     # idempotent: same request + samples ⇒ the stored draft, no model call, no new version
     again = _propose(client, auth_headers, sid)
-    assert again == data and len(double.calls) == 15
+    assert again == data and len(double.calls) == 16
     assert _store().get(sid)["draft_version"] == 1
 
 
@@ -256,8 +259,14 @@ def test_tc13_rule_that_changes_no_sample_row_becomes_pending_rule_no_effect(
     sess = _store().get(sid)
     nodes = _nodes(sess)
     assert nodes["stp_bo_tong_cong"]["reason"] == "rule_no_effect"
-    # the reconcile compares "Số tiền", absent from the VAT list ⇒ pending, never dropped
-    assert nodes["stp_khop"]["reason"] == "column_missing"
+    # "Số tiền" is absent from the VAT list: x2 D-X2-1 grounds it on the sample to the VAT
+    # list's "Doanh thu chưa thuế" (bridged by a rename) — the reconcile compiles and runs,
+    # flagged as reading a pending upstream (it was a column_missing question before x2).
+    khop = nodes["stp_khop"]
+    assert khop.get("kind") != "pending" and khop["upstream_pending"] is True
+    assert khop["dry_run_status"] == "pass"
+    matched = [r for r in khop["dry_run"]["affected"] if r["_match"] == "match"]
+    assert matched and all(r["Số tiền_left"] == r["Số tiền_right"] for r in matched)
     assert ("stp_bo_tong_cong", "stp_khop") in _edges(sess)
     derived = sess["process_ir"]["derived_questions"]
     assert [q["element_id"] for q in derived] == ["stp_bo_tong_cong"]

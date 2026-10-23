@@ -339,9 +339,19 @@ def _turn_blocks(turns: list[str]) -> str:
     return "\n\n".join(f"[turn {i}]\n{text}" for i, text in enumerate(turns))
 
 
+#: The recall round of the step call (G-S1): what a step is NOT, from the element guides.
+_UNCOVERED_NOTE = ("Parts of the turns that no known element covers yet ([turn] text). Answer "
+                   "only the processing steps these parts describe, each with its own "
+                   "evidence; a part that only gets data, exports a result file, sends a "
+                   "message or asks for an approval is not a step. No step there = empty "
+                   "items.")
+
+
 def user_prompt(*, turns: list[str], files: dict[str, list[str]],
-                known: dict[str, str] | None = None) -> str:
-    """Instruction turns (redacted) + the files' headers + the ids already extracted."""
+                known: dict[str, str] | None = None,
+                uncovered: list[tuple[int, str]] | None = None) -> str:
+    """Instruction turns (redacted) + the files' headers + the ids already extracted
+    (+ ``uncovered``: the instruction clauses no element covers, G-S1)."""
     parts = ["Instruction turns:", _turn_blocks(turns)]
     if files:
         parts += ["Sample files (data, headers only):",
@@ -349,6 +359,8 @@ def user_prompt(*, turns: list[str], files: dict[str, list[str]],
     if known:
         parts += ["Known elements (id: description):",
                   "\n".join(f"- {k}: {v}" for k, v in known.items())]
+    if uncovered:
+        parts += [_UNCOVERED_NOTE, "\n".join(f"- [turn {t}] {text}" for t, text in uncovered)]
     return "\n\n".join(parts)
 
 

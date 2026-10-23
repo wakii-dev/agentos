@@ -401,7 +401,7 @@ def test_compilers_never_reach_a_model(monkeypatch):
     for case in _PHRASINGS["phrasings"]:
         compile_rule_ir(RULE_IRS[case["id"]], schema_from_sample(case["columns"], case["rows"]))
     pattern = re.compile(r"llm|gateway")
-    for name in ("compile_rules.py", "compile_dag.py"):
+    for name in ("compile_rules.py", "compile_dag.py", "compile_steps.py", "ground_columns.py"):
         assert not pattern.search((_PROCESS_IR / name).read_text(encoding="utf-8")), name
 
 

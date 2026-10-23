@@ -31,6 +31,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from .._op_grounding import fold
 from .enums import KEY_NORMALIZERS, PendingReason, transform_normalizer
+from .ground_columns import Pairing, plan_step, source_frames
 from .validate import IrIssue, evidence_sentences, nfc, question, stream_columns
 
 #: "theo <columns>" / "by <columns>" up to the end of the clause (a digit-free comma, a
@@ -44,19 +45,33 @@ _AMOUNT_RE = re.compile(
     r"(?P<unit>%|k\b|nghìn\b|ngàn\b|tr\b|triệu\b|tỷ\b|đồng\b|đ\b|vnđ\b|vnd\b)",
     re.IGNORECASE)
 _SCALE = {"k": 1e3, "nghìn": 1e3, "ngàn": 1e3, "tr": 1e6, "triệu": 1e6, "tỷ": 1e9}
+#: A number right after a comparison word / sign — the bound of a difference whatever the
+#: unit (a count noun: "không quá 5 sản phẩm"; a bare "> 1000"). Grammar of comparison,
+#: not of any process: VN quá / vượt / trên / dưới / hơn / tối đa / tối thiểu, EN over /
+#: above / below / under / than / most / least / within, and ``< > ≤ ≥ ±``.
+_CMP_RE = re.compile(
+    r"(?:(?<!\w)(?:quá|vượt|trên|dưới|hơn|tối đa|tối thiểu|over|above|below|under|than|most"
+    r"|least|within)(?!\w)|[<>≤≥±])\s*(?P<num>\d{1,3}(?:[.,]\d{3})+(?![.,]?\d)|\d+(?:[.,]\d+)?)",
+    re.IGNORECASE)
+
+
+def _number(num: str) -> float:
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", num) and len(set(re.findall(r"[.,]", num))) == 1:
+        return float(re.sub(r"[.,]", "", num))
+    return float(num.replace(",", "."))
 
 
 def read_amounts(text: str) -> list[tuple[float, bool]]:
-    """Every ``(value, is_percent)`` written with a unit in ``text``, in order."""
-    out = []
-    for m in _AMOUNT_RE.finditer(nfc(text)):
-        num, unit = m.group("num"), m.group("unit").lower()
-        if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", num) and len(set(re.findall(r"[.,]", num))) == 1:
-            value = float(re.sub(r"[.,]", "", num))
-        else:
-            value = float(num.replace(",", "."))
-        out.append((value * _SCALE.get(unit, 1.0), unit == "%"))
-    return out
+    """Every ``(value, is_percent)`` stated in ``text``, in order: a number written with a
+    currency / magnitude / percent unit, or the bound after a comparison word (``_CMP_RE``)."""
+    found: dict[int, tuple[float, bool]] = {}
+    t = nfc(text)
+    for m in _AMOUNT_RE.finditer(t):
+        unit = m.group("unit").lower()
+        found[m.start("num")] = (_number(m.group("num")) * _SCALE.get(unit, 1.0), unit == "%")
+    for m in _CMP_RE.finditer(t):
+        found.setdefault(m.start("num"), (_number(m.group("num")), False))
+    return [found[k] for k in sorted(found)]
 
 
 def _tokens(text: Any) -> set[str]:
@@ -119,33 +134,43 @@ def _kind(values: Sequence[Any]) -> str | None:
 # ── checks ───────────────────────────────────────────────────────────────────────────
 
 def _reconcile_issues(step: Mapping[str, Any], ir: Mapping[str, Any], turns: Sequence[str],
-                      cols: Mapping[str, list[str] | None], samples, frames) -> list[IrIssue]:
+                      cols: Mapping[str, list[str] | None], samples, frames,
+                      plan: Pairing | None) -> list[IrIssue]:
+    """``plan`` = the grounded key / compared columns (``ground_columns``; ``None`` = a header
+    is unknown): only what it could not ground is asked, by name, with the candidates."""
     sid, spec = step.get("id", ""), step.get("reconcile")
     if not isinstance(spec, Mapping):
         return []
-    keys = [nfc(k) for k in spec.get("keys") or []]
     inputs = list(step.get("inputs") or [])
     sides = [cols.get(i) for i in inputs]
     issues: list[IrIssue] = []
-    for side, have in zip(inputs, sides):
-        missing = [k for k in keys if have is not None and k not in have]
-        if missing:
-            issues.append(question("reconcile_key_missing", sid, PendingReason.COLUMN_MISSING,
-                                   side=side, columns=missing))
+    if plan is not None:
+        issues += plan.issues
+        pairs = plan.keys
+    else:
+        pairs = [(nfc(k), nfc(k)) for k in spec.get("keys") or []]
+        for side, have in zip(inputs, sides):
+            missing = [k for k, _ in pairs if have is not None and k not in have]
+            if missing:
+                issues.append(question("reconcile_key_missing", sid,
+                                       PendingReason.COLUMN_MISSING, side=side, columns=missing))
+    keys = list(dict.fromkeys([*(c for pair in pairs for c in pair),
+                               *(nfc(k) for k in spec.get("keys") or [])]))
     sentences = evidence_sentences(step, turns)
     known = [c for have in sides if have for c in have]
     uncovered = [m for m in _mentions(sentences)
                  if _names(m, known) and not _names(m, keys)]
     if uncovered:
         issues.append(question("reconcile_key_not_covered", sid,
-                               PendingReason.BUSINESS_CHECK_FAILED, said=uncovered, keys=keys))
+                               PendingReason.BUSINESS_CHECK_FAILED, said=uncovered,
+                               keys=[lft for lft, _ in pairs]))
     issues += _tolerance_issues(sid, spec, sentences)
-    for key in keys:
-        kinds = {_kind(_column_values(_frame(i, ir, samples, frames), key) or [])
-                 for i in inputs[:2]} - {None}
+    for lft, rgt in pairs:
+        kinds = {_kind(_column_values(_frame(i, ir, samples, frames), c) or [])
+                 for i, c in zip(inputs[:2], (lft, rgt))} - {None}
         if len(kinds) > 1:
             issues.append(question("key_type_mismatch", sid, PendingReason.BUSINESS_CHECK_FAILED,
-                                   column=key))
+                                   column=lft))
     issues += _key_normalize_issues(sid, spec.get("key_normalize"))
     return issues
 
@@ -186,23 +211,29 @@ def _concat_issues(step: Mapping[str, Any], turns: Sequence[str],
 
 
 def _join_issues(step: Mapping[str, Any], ir: Mapping[str, Any],
-                 cols: Mapping[str, list[str] | None], samples, frames) -> list[IrIssue]:
+                 cols: Mapping[str, list[str] | None], samples, frames,
+                 links: list[Pairing] | None) -> list[IrIssue]:
+    """``links`` = the grounded keys of each join link (``ground_columns.plan_join``)."""
     sid, spec = step.get("id", ""), step.get("join")
     if not isinstance(spec, Mapping):
         return []
     inputs = list(step.get("inputs") or [])
     issues: list[IrIssue] = []
-    for n, side in enumerate(inputs):
-        need = [nfc(c) for c in (spec.get("left_on") if n == 0 else spec.get("right_on")) or []]
-        have = cols.get(side)
-        missing = [c for c in need if have is not None and c not in have]
-        if missing:
-            issues.append(question("join_key_missing", sid, PendingReason.COLUMN_MISSING,
-                                   side=side, columns=missing))
+    if links is not None:
+        issues += [i for link in links for i in link.issues]
+        ons = [[lft for lft, _ in links[0].keys], [r for _, r in links[0].keys]]
+    else:
+        ons = [[nfc(c) for c in spec.get("left_on") or []],
+               [nfc(c) for c in spec.get("right_on") or []]]
+        for n, side in enumerate(inputs):
+            have = cols.get(side)
+            missing = [c for c in ons[min(n, 1)] if have is not None and c not in have]
+            if missing:
+                issues.append(question("join_key_missing", sid, PendingReason.COLUMN_MISSING,
+                                       side=side, columns=missing))
     dup = []
-    for n, side in enumerate(inputs[:2]):
+    for side, on in zip(inputs[:2], ons):
         frame = _frame(side, ir, samples, frames)
-        on = (spec.get("left_on") if n == 0 else spec.get("right_on")) or []
         vals = [_column_values(frame, c) for c in on]
         if frame and vals and all(v is not None for v in vals):
             counts = Counter(zip(*vals))
@@ -230,17 +261,20 @@ def business_issues(ir: Mapping[str, Any], *, turns: Sequence[str],
     sample file. Evidence must already be located (``assemble``)."""
     turns = [nfc(t) for t in turns]
     cols = stream_columns(ir, samples)
+    by_source = source_frames(ir, samples)  # the compiler's plan inputs (never dry-run frames)
     issues: list[IrIssue] = []
     for step in ir.get("steps") or []:
         if not isinstance(step, Mapping):
             continue
         kind = step.get("kind")
+        plan = plan_step(step, ir, by_source, cols.get) if kind in ("reconcile", "join") \
+            else None
         if kind == "reconcile":
-            issues += _reconcile_issues(step, ir, turns, cols, samples, frames)
+            issues += _reconcile_issues(step, ir, turns, cols, samples, frames, plan)
         elif kind == "merge_concat":
             issues += _concat_issues(step, turns, cols)
         elif kind == "join":
-            issues += _join_issues(step, ir, cols, samples, frames)
+            issues += _join_issues(step, ir, cols, samples, frames, plan)
         issues += _rule_normalizer_issues(step)
     return issues
 

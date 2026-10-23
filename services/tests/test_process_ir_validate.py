@@ -238,8 +238,9 @@ def test_tc01_correct_tolerance_and_full_key_pass_the_tolerance_and_cover_checks
     ir, turns, samples = _tc01_ir(["Ký hiệu hóa đơn", "Số hóa đơn"], 1000)
     codes = _codes(business_checks.business_issues(ir, turns=turns, samples=samples))
     assert not codes & {"reconcile_key_not_covered", "tolerance_mismatch"}
-    # the BI side names its key columns differently — named, never silently joined
-    assert "reconcile_key_missing" in codes
+    # G-R2: the BI side spells its key columns differently — grounded on the sample values
+    # (audited), never asked when the sample decides it
+    assert "reconcile_key_missing" not in codes and "key_column_grounded" in codes
 
 
 def test_tc01_three_errors_become_questions_through_the_pipeline():

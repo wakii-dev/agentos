@@ -205,14 +205,15 @@ def tool_path_input(svc: Any, resp: Any, **call: Any) -> dict[str, Any] | None:
 
 
 def json_schema_response_format(name: str, schema: dict[str, Any]) -> dict[str, Any]:
-    """The ``response_format`` for an endpoint-enforced schema: the self-contained,
-    grammar-safe wire copy of ``schema`` (same translation as a tool's ``parameters``),
-    ``strict``, under a name in the OpenAI alphabet."""
-    from .llm_openai_compat import _wire_schema
+    """The ``response_format`` for an endpoint-enforced schema: the grammar-safe copy of
+    ``schema`` (``llm_openai_compat._grammar_schema`` — a recursive schema keeps its local
+    ``$defs`` so nested occurrences stay constrained; any other is inlined like a tool's
+    ``parameters``), ``strict``, under a name in the OpenAI alphabet."""
+    from .llm_openai_compat import _grammar_schema
 
     safe = _SCHEMA_NAME_RE.sub("_", name or "")[:64] or "structured_output"
     return {"type": "json_schema",
-            "json_schema": {"name": safe, "strict": True, "schema": _wire_schema(schema)}}
+            "json_schema": {"name": safe, "strict": True, "schema": _grammar_schema(schema)}}
 
 
 def wire_response_format(tier_cfg: dict, response_format: dict | None) -> dict | None:
@@ -247,6 +248,7 @@ def complete_json_schema(
     vLLM 2026-10-23, a Rule IR answer without it runs into a required key the model did
     not plan for and pads whitespace until ``max_tokens`` (fixture
     ``llm_json_schema_recorded/vllm_json_schema_answers.json``)."""
+    from .llm_openai_compat import _wire_schema
     from .llm_service import _LLM_PROVIDER_OPENAI_COMPAT, _resolve_tier_config
 
     if not tools or len(tools) != 1:
@@ -257,12 +259,13 @@ def complete_json_schema(
             or cfg.get("structured_output") != MODE_JSON_SCHEMA):
         return None
     tool = tools[0] or {}
-    fmt = json_schema_response_format(
-        str(tool.get("name") or ""), tool.get("input_schema") or tool.get("parameters") or {})
-    wire = fmt["json_schema"]["schema"]
+    schema = tool.get("input_schema") or tool.get("parameters") or {}
+    fmt = json_schema_response_format(str(tool.get("name") or ""), schema)
+    wire = fmt["json_schema"]["schema"]  # the grammar; validated against below
+    # The prompt shows the inlined (``$ref``-free) copy: the model reads it (rc1).
     resp = svc.complete(
         feature=feature, system_prompt=system_prompt,
-        user_prompt=user_prompt + _schema_prompt_suffix([{"input_schema": wire}]),
+        user_prompt=user_prompt + _schema_prompt_suffix([{"input_schema": _wire_schema(schema)}]),
         model_tier=model_tier, cache_static=cache_static, metadata=metadata,
         max_tokens=max_tokens, temperature=temperature, response_format=fmt)
     obj = extract_json_object(resp.text)

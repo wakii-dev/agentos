@@ -52,11 +52,12 @@ from ..trial_graph import server_subgraph
 from ..trial_runner import trial_clock
 from .assemble import attach_questions, prepare_ir
 from .business_checks import business_issues
-from .compile_dag import CompiledDag, compile_ir
+from .compile_dag import CompiledDag, compile_ir, output_projection
 from .derive import derive_ir
 from .dryrun import DryRun, dry_run
 from .enums import IrElement, PendingReason
 from .extract import SampleFile, extract_process_ir
+from .ground_columns import source_frames
 
 logger = logging.getLogger("agentos.runtime.ai.process_ir.compose")
 
@@ -149,24 +150,6 @@ def input_hash(turns: Sequence[str], samples: Sequence[Mapping[str, Any]]) -> st
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
-def _samples_by_source(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]]
-                       ) -> dict[str, dict[str, Any]]:
-    """``{source id: {columns, rows}}`` — each source bound to its ``sample_file`` (written by
-    :func:`.derive.derive_ir` from the session's upload records, D-F15-1)."""
-    by_file = {str(s.get("file")): s for s in samples}
-    out: dict[str, dict[str, Any]] = {}
-    for src in ir.get("sources") or []:
-        if not isinstance(src, Mapping):
-            continue
-        sample = by_file.get(str(src.get("sample_file") or ""))
-        if sample is not None:
-            out[str(src["id"])] = {"columns": list(sample.get("columns") or []),
-                                   "rows": list(sample.get("rows") or [])}
-        elif src.get("columns"):
-            out[str(src["id"])] = {"columns": list(src["columns"]), "rows": []}
-    return out
-
-
 # ── compile + dry run ────────────────────────────────────────────────────────────────
 
 def _name(ir: Mapping[str, Any], eid: str) -> str:
@@ -236,6 +219,27 @@ def _business_questions(ir: Mapping[str, Any], run: DryRun, *, turns: Sequence[s
     return out
 
 
+def _project_reports(dag: CompiledDag, ir: Mapping[str, Any], run: DryRun) -> None:
+    """G-O: a report projects the output's columns its input REALLY carries on the dry run
+    (``compile_dag.output_projection`` over the dry-run frame header) — the compiler only
+    knew the typed header, which a reshape it cannot state (join, reconcile) leaves open."""
+    feeds = {str(o.get("id")): str(o.get("input")) for o in ir.get("outputs") or []
+             if isinstance(o, Mapping)}
+    element_of = {str(n["id"]): str((n.get("data") or {}).get("ir_element") or "")
+                  for n in dag.nodes}
+    for spec in dag.skill_specs:
+        frame = run.frames.get(feeds.get(element_of.get(str(spec.get("skill_id")), ""), ""))
+        for op in spec.get("operations") or []:
+            params = op.get("params") or {}
+            if op.get("kind") != "report" or not params.get("columns") or frame is None:
+                continue
+            kept = output_projection(params["columns"], list(frame.get("columns") or []))
+            if kept:
+                params["columns"] = kept
+            else:
+                params.pop("columns")
+
+
 def _cards(dag: CompiledDag) -> list[dict[str, Any]]:
     specs = {s["skill_id"]: s for s in dag.skill_specs}
     cards = [card_from_spec(specs[n["id"]], extra=dag.card_extra.get(n["id"]))
@@ -259,7 +263,7 @@ def compose_from_ir(ir: Mapping[str, Any], *, turns: Sequence[str],
     (a compiler defect — fail loud, never a broken draft)."""
     completed = derive_ir(ir, samples)
     ir = completed.ir
-    by_source = _samples_by_source(ir, samples)
+    by_source = source_frames(ir, samples)
     asked = {str(q.get("element_id")) for q in ir.get("questions") or []}
     derived: list[dict[str, Any]] = _nothing_extracted_question(ir, asked)
     derived += _derive_questions(ir, completed.issues, asked)
@@ -283,6 +287,7 @@ def compose_from_ir(ir: Mapping[str, Any], *, turns: Sequence[str],
         check = run.checks.get(str(node.get("id")))
         if check is not None:
             node.update(check.node_fields())
+    _project_reports(dag, ir, run)
     assign_team_display_names(dag.skill_specs)
     apply_names_to_nodes(dag.nodes, dag.skill_specs)
     graph = {"nodes": dag.nodes, "edges": dag.edges, "parallel_groups": []}

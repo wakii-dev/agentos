@@ -208,6 +208,18 @@ def test_every_emitted_question_code_has_a_template():
     ("spec_missing", {"spec": "reconcile"},
      "Bước đối chiếu «Lọc» chưa nêu khoá và cột so sánh — khớp theo cột nào và so cột nào?"),
     ("input_arity", {"inputs": 3}, "Bước «Lọc» đang nhận 3 bảng đầu vào"),
+    # x2 REQUEST 1: grounding candidates are named, an empty list keeps the base copy
+    ("reconcile_key_missing", {"columns": ["Số HĐ"], "candidates": ["Số hoá đơn", "Mã HĐ"]},
+     "Ở bước «Lọc», cột khoá Số HĐ không có ở một bên đối chiếu — cột tương ứng là cột nào "
+     "trong: Số hoá đơn, Mã HĐ?"),
+    ("column_missing", {"columns": ["Số tiền"], "candidates": ["Doanh thu"]},
+     "Ở «Lọc», em không thấy cột Số tiền ở một bên — cột tương ứng là cột nào trong: "
+     "Doanh thu?"),
+    ("join_key_missing", {"columns": ["Mã"], "candidates": ["Mã hàng"]},
+     "Ở bước «Lọc», cột ghép Mã không có ở một bảng — cột tương ứng là cột nào trong: "
+     "Mã hàng?"),
+    ("column_missing", {"columns": ["Số tiền"], "candidates": []},
+     "Ở «Lọc», em không thấy cột Số tiền trong dữ liệu"),
 ])
 def test_question_copy_names_the_element_and_the_missing_part(code, detail, want):
     from services.runtime.ai.process_ir.enums import PendingReason

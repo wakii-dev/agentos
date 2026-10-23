@@ -33,13 +33,16 @@ from .._analysis_grounding import emails_in
 from .._device_map import build_map_group, iterate_of, param_proposals, param_set_proposal
 from .._intake_build_parts import build_report_skill_for
 from .._mcp_compose import compose_tail
-from .._op_columns import columns_after_op
 from .._skill_factory import op_to_skill
 from ...tools.mcp_policy import ACTION_FLOOR_LEVEL, assert_approval_ancestor
 from .._source_adapter import build_source_skill, source_descriptor
 from . import metrics as ir_metrics
-from .compile_rules import UNKNOWN, RuleNotCompilable, Schema, compile_rule_ir, schema_from_sample
-from .enums import KEY_NORMALIZERS, PENDING, IrElement, PendingReason
+from .compile_rules import Schema, schema_from_sample
+from .compile_steps import Pending as _Pending
+from .compile_steps import Stream as _Stream
+from .compile_steps import step_ops
+from .enums import PENDING, IrElement, PendingReason
+from .ground_columns import plan_step
 
 #: Step kind → (skill_type, op label, executor op kind of the step's first op).
 _STEP_SKILL: dict[str, tuple[str, str, str]] = {
@@ -63,6 +66,21 @@ _QUESTION: dict[PendingReason, str] = {
 }
 
 
+#: Copy (vi) of a system-read source without a tool (G-X, D-15: platform copy).
+_ACQUIRE_QUESTION = ("Nguồn «{name}» đọc qua hệ thống ({detail}) nhưng chưa nêu công cụ nào để "
+                     "đọc — anh/chị chọn công cụ hệ thống, hay đây là file tải từ trang/phần "
+                     "mềm (tải lên file mẫu hoặc ghi lại thao tác tải trên máy)?")
+
+
+def output_projection(columns: Any, have: list[str] | None) -> list[str]:
+    """The report projection (G-O): the output's columns that the stream feeding it really
+    carries (``have`` = its header; ``None`` = unknown, kept as named). A named column the
+    stream lacks is either asked (the person named it, ``validate.column_issues``) or was
+    never the person's (``output_column_unstated``, audit) — never a run-time failure."""
+    named = [str(c) for c in columns or []]
+    return named if have is None else [c for c in named if c in have]
+
+
 #: Graph-node ``data`` flag of a map group's concat fan-in (read by the dry run, D-7).
 MAP_FAN_IN = "map_fan_in"
 
@@ -77,20 +95,6 @@ class CompiledDag:
     rule_questions: list[dict[str, Any]] = field(default_factory=list)
     governance_cards: list[dict[str, Any]] = field(default_factory=list)
     card_extra: dict[str, dict[str, Any]] = field(default_factory=dict)
-
-
-@dataclass
-class _Stream:
-    ref: str            # the output name a consumer reads
-    node: str           # the node a consumer is wired from
-    schema: Schema
-    out_type: str = "table"
-
-
-class _Pending(Exception):
-    def __init__(self, reason: PendingReason, detail: str) -> None:
-        super().__init__(detail)
-        self.reason, self.detail = PendingReason(reason), detail
 
 
 def _label(el: Mapping[str, Any]) -> str:
@@ -127,11 +131,11 @@ class _Compiler:
         return node
 
     def _pending(self, el: Mapping[str, Any], reason: PendingReason, detail: str, *,
-                 expected_kind: str, wire_from: list[str]) -> str:
+                 expected_kind: str, wire_from: list[str], template: str | None = None) -> str:
         eid = str(el["id"])
         asked = self.asked.get(eid)
         text = str(asked["text"]) if asked and asked.get("text") else \
-            _QUESTION[reason].format(name=_label(el), detail=detail)[:300]
+            (template or _QUESTION[reason]).format(name=_label(el), detail=detail)[:300]
         self.out.nodes.append({
             "id": eid, "type": PENDING, "kind": PENDING, "status": PENDING,
             "reason": reason.value, "question": text, "ir_element": eid,
@@ -172,12 +176,15 @@ class _Compiler:
         schema = self._source_schema(src)
         ref_out = f"{sid}_out"
         reason = self._asked_reason(sid)
+        template = None
         if reason is None and acquire not in ("upload", "device_recording"):
-            reason, detail = PendingReason.RULE_NOT_EXPRESSIBLE, f"nguồn '{acquire}' chưa hỗ trợ"
-        else:
-            detail = ""
+            # G-X: the canonical system read (``_mcp_compose.build_mcp_read_skill``) needs a
+            # catalog tool; the IR Source names none — ask which, never guess a tool.
+            reason, template = PendingReason.SCHEMA_INVALID, _ACQUIRE_QUESTION
         if reason is not None:
-            node = self._pending(src, reason, detail, expected_kind="fetch", wire_from=[])
+            node = self._pending(src, reason, acquire if template else "",
+                                 expected_kind="fetch", wire_from=[],
+                                 template=template)
             self.streams[sid] = _Stream(ref_out, node, schema)
             return
         ds: dict[str, Any] = {"name": _label(src),
@@ -233,6 +240,14 @@ class _Compiler:
         return out
 
     # ── steps ────────────────────────────────────────────────────────────────────────
+    def _plan(self, st: Mapping[str, Any]) -> Any:
+        """The column plan of a reconcile / join (``ground_columns``) on the SAME inputs the
+        business checks use: the source sample frames + the stream headers."""
+        def columns(eid: str) -> list[str] | None:
+            stream = self.streams.get(eid)
+            return stream.schema.columns if stream else None
+        return plan_step(st, self.ir, self.samples, columns)
+
     def step(self, st: Mapping[str, Any]) -> None:
         sid, kind = str(st["id"]), str(st.get("kind") or "")
         skill_type, op_label, _first = _STEP_SKILL.get(kind, ("transform", "transform", ""))
@@ -252,124 +267,25 @@ class _Compiler:
             if kind == "merge_concat" and len(inputs) == 1 and inputs[0] in self.map_sources:
                 self.streams[sid] = known[0]  # "gộp N file" = the map's own concat fan-in
                 return
-            ops, schema = self._ops(st, kind, known)
+            ops, schema = step_ops(st, kind, known, self._plan(st))
         except _Pending as exc:
             self._pending(st, exc.reason, exc.detail, expected_kind=skill_type, wire_from=wire_from)
             passthrough = first.schema if first and len(known) == 1 else Schema()
             self.streams[sid] = _Stream(f"{sid}_out", sid, passthrough)
             return
         refs = [s.ref for s in known]
-        head_id, head_kind, head_params = f"op_{sid}_0", ops[0][0], ops[0][1]
-        head: dict[str, Any] = {"id": head_id, "kind": head_kind, "params": head_params,
-                                "input_ref": refs if head_kind == "merge" else refs[0]}
-        if head_kind == "reconcile":
-            head["params"] = {**head_params, "left_ref": refs[0], "right_ref": refs[1]}
-            head.pop("input_ref")
         desc = _label(st)
         spec, node = op_to_skill(
-            sid, head, skill_type=skill_type, op_label=op_label,
+            sid, ops[0], skill_type=skill_type, op_label=op_label,
             mission=desc or f"Bước {kind}.", node_desc=(desc or f"Bước {kind}")[:120],
             input_refs=refs, upstream_types={s.ref: s.out_type for s in known},
             node_type="reconcile" if skill_type == "reconcile" else "transform")
-        prev = head_id
-        for i, (op_kind, params) in enumerate(ops[1:], start=1):
-            spec["operations"].append({"id": f"op_{sid}_{i}", "kind": op_kind,
-                                       "input_ref": prev, "params": params})
-            prev = f"op_{sid}_{i}"
+        spec["operations"].extend(ops[1:])
         self.out.skill_specs.append(spec)
         self.out.nodes.append(self._tag(node, sid))
         for src in wire_from:
             self._edge(src, sid)
         self.streams[sid] = _Stream(spec["outputs"][0]["name"], sid, schema)
-
-    def _ops(self, st: Mapping[str, Any], kind: str, known: list[_Stream],
-             ) -> tuple[list[tuple[str, dict[str, Any]]], Schema]:
-        arity = {"clean": (1, 1), "aggregate": (1, 1), "join": (2, 2), "reconcile": (2, 2),
-                 "merge_concat": (2, None)}[kind]
-        if len(known) < arity[0] or (arity[1] is not None and len(known) > arity[1]):
-            raise _Pending(PendingReason.SCHEMA_INVALID,
-                           f"bước '{kind}' cần {arity[0]} nguồn vào, nhận {len(known)}")
-        head: list[tuple[str, dict[str, Any]]] = []
-        if kind in ("clean", "aggregate"):
-            schema = known[0].schema
-        elif kind == "merge_concat":
-            head = [("merge", {"mode": "concat", "expected_parts": len(known),
-                               "on_missing_part": "fail"})]
-            schema = self._after(head[0], known)
-        elif kind == "join":
-            spec = st.get("join") or {}
-            if not spec:
-                raise _Pending(PendingReason.RULE_NEEDS_VALUES, "chưa nêu cột ghép")
-            norms = self._normalizers(spec)
-            head = [("merge", {"mode": "join", "left_on": list(spec["left_on"]),
-                               "right_on": list(spec["right_on"]), "join_how": spec["how"],
-                               **({"key_normalize": norms} if norms else {})})]
-            self._need(known[0].schema, spec["left_on"])
-            self._need(known[1].schema, spec["right_on"])
-            schema = self._joined(known, spec)
-        else:
-            spec = st.get("reconcile") or {}
-            if not spec:
-                raise _Pending(PendingReason.RULE_NEEDS_VALUES, "chưa nêu khoá đối soát")
-            norms = self._normalizers(spec)
-            params: dict[str, Any] = {"key": list(spec["keys"]),
-                                      "compare_fields": list(spec["compare_fields"]),
-                                      "tolerance": spec.get("tolerance", 0)}
-            if norms:
-                params["key_normalize"] = norms
-            for s in known:
-                self._need(s.schema, [*spec["keys"], *spec["compare_fields"]])
-            head = [("reconcile", params)]
-            schema = self._after(head[0], known)
-        rule = st.get("rule")
-        if rule is None:
-            if not head:
-                raise _Pending(PendingReason.RULE_NEEDS_VALUES, "chưa có quy tắc")
-            return head, schema
-        try:
-            compiled = compile_rule_ir(rule, schema)
-        except RuleNotCompilable as exc:
-            raise _Pending(exc.reason, exc.detail) from exc
-        return head + compiled.ops, compiled.schema
-
-    @staticmethod
-    def _normalizers(spec: Mapping[str, Any]) -> list[str]:
-        norms = [str(n) for n in spec.get("key_normalize") or []]
-        unknown = [n for n in norms if n not in KEY_NORMALIZERS]
-        if unknown:
-            raise _Pending(PendingReason.RULE_NOT_EXPRESSIBLE, f"cách chuẩn hoá khoá {unknown}")
-        return norms
-
-    @staticmethod
-    def _need(schema: Schema, names: Any) -> None:
-        missing = [n for n in names or [] if schema.columns is not None and n not in schema.columns]
-        if missing:
-            raise _Pending(PendingReason.COLUMN_MISSING, f"cột {missing}")
-
-    @staticmethod
-    def _after(op: tuple[str, dict[str, Any]], known: list[_Stream]) -> Schema:
-        cols = columns_after_op({"kind": op[0], "params": op[1]},
-                                [s.schema.columns or [] for s in known])
-        types: dict[str, str] = {}
-        formats: dict[str, str | None] = {}
-        for s in known:  # a column typed differently by two inputs is no longer typed
-            for c, t in s.schema.types.items():
-                fmt = s.schema.formats.get(c)
-                same = types.get(c, t) == t and formats.get(c, fmt) == fmt
-                types[c], formats[c] = (t, fmt) if same else (UNKNOWN, None)
-        if cols is None or any(s.schema.columns is None for s in known):
-            return Schema()
-        return Schema(cols, {c: types.get(c, UNKNOWN) for c in cols},
-                      {c: f for c, f in formats.items() if c in cols and f})
-
-    def _joined(self, known: list[_Stream], spec: Mapping[str, Any]) -> Schema:
-        left, right = known[0].schema, known[1].schema
-        if left.columns is None or right.columns is None:
-            return Schema()
-        shared = (set(left.columns) & set(right.columns)) - (set(spec["left_on"]) & set(spec["right_on"]))
-        if shared:  # pandas suffixes these — not stated exactly, so not stated at all
-            return Schema()
-        return self._after(("merge", {"mode": "concat"}), known)
 
     # ── outputs + governance ─────────────────────────────────────────────────────────
     def outputs(self) -> list[str]:
@@ -383,9 +299,10 @@ class _Compiler:
                     out, reason, f"đầu vào '{out.get('input')}'", expected_kind="report",
                     wire_from=[stream.node] if stream else []))
                 continue
+            columns = output_projection(out.get("columns"), stream.schema.columns)
             spec, node = build_report_skill_for(
                 {"name": _label(out), "format": out.get("format"),
-                 **({"columns": list(out["columns"])} if out.get("columns") else {})},
+                 **({"columns": columns} if columns else {})},
                 stream.ref, index=None if len(outs) == 1 else i, input_type=stream.out_type)
             self.out.skill_specs.append(spec)
             self.out.nodes.append(self._tag(node, str(out["id"])))

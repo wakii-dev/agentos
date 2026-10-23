@@ -33,6 +33,7 @@ from typing import Any, Iterable, Iterator, Mapping, Sequence
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
+from .._op_grounding import fold
 from .._text_provenance import text_provenance
 from .enums import PendingReason
 
@@ -81,8 +82,10 @@ def question(code: str, element_id: str, reason: PendingReason, **detail: Any) -
 
 # ── text spans ────────────────────────────────────────────────────────────────────────
 
-#: Sentence ends: ``. ! ? ;`` not between digits ("1.000đ" stays one token), or a newline.
-_SENTENCE_END_RE = re.compile(r"(?<!\d)[.!?;](?!\d)|\n")
+#: Sentence ends: ``. ! ? ;`` not between digits ("1.000đ" stays one token) and followed by
+#: a space / the end (an address or file name — ``bao.ve@example.test``, ``a.xlsx`` — is one
+#: token, G-N), or a newline.
+_SENTENCE_END_RE = re.compile(r"(?<!\d)[.!?;](?!\d)(?=\s|$)|\n")
 #: Clause separators inside a sentence: a comma not between digits ("1,5 triệu").
 _CLAUSE_END_RE = re.compile(r"(?<!\d),(?!\d)")
 
@@ -399,9 +402,19 @@ def stream_columns(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]] =
     return out
 
 
-def column_issues(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]] = ()
-                  ) -> list[IrIssue]:
-    """Rule IR / output columns must exist in the stream at that point (``column_missing``)."""
+def _stated(column: str, sentences: Sequence[str]) -> bool:
+    """``column`` is written in one of ``sentences`` (folded, whole words)."""
+    col = fold(column)
+    return bool(col) and any(f" {col} " in f" {fold(s)} " for s in sentences)
+
+
+def column_issues(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]] = (),
+                  turns: Sequence[str] = ()) -> list[IrIssue]:
+    """Rule IR / output columns must exist in the stream at that point (``column_missing``).
+    An output column the stream lacks is asked only when the person wrote it in the output's
+    own sentence; one they never said is not theirs to answer — the report projects what the
+    stream has (``compile_dag.output_projection``) and the drop is audited
+    (``output_column_unstated``, G-O)."""
     cols = stream_columns(ir, samples)
     issues: list[IrIssue] = []
     for step in ir.get("steps") or []:
@@ -413,11 +426,17 @@ def column_issues(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]] = 
                                        PendingReason.COLUMN_MISSING, columns=missing))
     for out in ir.get("outputs") or []:
         have = cols.get(out.get("input")) if isinstance(out, dict) else None
-        if have is not None:
-            missing = [c for c in out.get("columns") or [] if nfc(c) not in have]
-            if missing:
-                issues.append(question("column_missing", out.get("id", ""),
-                                       PendingReason.COLUMN_MISSING, columns=missing))
+        if have is None:
+            continue
+        missing = [c for c in out.get("columns") or [] if nfc(c) not in have]
+        said = evidence_sentences(out, turns)
+        asked = [c for c in missing if _stated(c, said)]
+        if asked:
+            issues.append(question("column_missing", out.get("id", ""),
+                                   PendingReason.COLUMN_MISSING, columns=asked))
+        if len(asked) < len(missing):
+            issues.append(IrIssue("output_column_unstated", out.get("id", ""), None, ADJUSTED,
+                                  {"columns": [c for c in missing if c not in asked]}))
     return issues
 
 
@@ -426,7 +445,7 @@ def validate_ir(ir: Mapping[str, Any], *, turns: Sequence[str],
     """Schema → references → spans → columns, every finding (no early exit)."""
     files = [s.get("file") for s in samples if isinstance(s, Mapping)]
     return (schema_issues(ir) + reference_issues(ir, files) + span_issues(ir, turns)
-            + column_issues(ir, samples))
+            + column_issues(ir, samples, turns))
 
 
 __all__ = [

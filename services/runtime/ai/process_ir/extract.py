@@ -18,8 +18,9 @@ fail-closed; only the person's instruction lines are sent, pasted data is cut by
 the column a rule reads) · **Observability** (``agentos_teach_ir_*`` metrics, D-14).
 
 Order (each round needs ids of the previous one): params → sources (``map_over`` names a
-param key) → steps (inputs name sources) → {one Rule IR per clean/aggregate step,
-outputs, notifications, approvals} in parallel. Evidence quotes stay as the model wrote
+param key) → steps (inputs name sources) → one more step call for exactly the instruction
+clauses no element covers yet (:mod:`.coverage`, G-S1) → {one Rule IR per clean/aggregate
+step, outputs, notifications, approvals} in parallel. Evidence quotes stay as the model wrote
 them against :attr:`ExtractionResult.turns` — the text the model saw — so the IR assembler
 computes offsets on exactly that text (D-2, Pass 1 F5). Every other field is unredacted.
 """
@@ -46,7 +47,8 @@ from ..llm_service import LLMService, LLMUnavailableError
 from ..redactor import Redactor
 from . import metrics as ir_metrics
 from . import prompts
-from .derive import bind_samples
+from .coverage import answering, merge_in_order, uncovered_clauses
+from .derive import bind_samples, split_per_input
 from .enums import ConsensusResult, ExtractOutcome, IrElement, PendingReason, StepKind
 
 logger = logging.getLogger(__name__)
@@ -408,6 +410,17 @@ def extract_process_ir(turns: Sequence[str], samples: Sequence[SampleFile] = (),
     known = {s["id"]: s.get("name") or s.get("sample_file") or s["acquire"] for s in sources}
     steps = ask(IrElement.STEP, prompts.user_prompt(turns=model_turns, files=files,
                                                     known=known), source_ids=list(known))
+    # G-S1: instruction clauses no element covers yet ⇒ ONE more step call for exactly them.
+    gaps = uncovered_clauses(model_turns, [*params, *sources, *steps])
+    if gaps:
+        with_steps = {**known, **{s["id"]: s.get("name") or s["kind"] for s in steps}}
+        more = answering(ask(IrElement.STEP, prompts.user_prompt(
+            turns=model_turns, files=files, known=with_steps,
+            uncovered=[(t, text) for t, _, _, text in gaps]), source_ids=list(known)),
+            gaps, model_turns)
+        steps = merge_in_order(steps, _unique_ids(steps + more)[len(steps):], model_turns)
+    steps = split_per_input(steps, RULE_STEP_KINDS, {**known, **{
+        s["id"]: s.get("name") or s["kind"] for s in steps}})  # one-table kind per input
     by_id = {**{s["id"]: s for s in sources}, **{s["id"]: s for s in steps}}
     known.update({s["id"]: s.get("name") or s["kind"] for s in steps})
     refs = list(known)

@@ -21,7 +21,8 @@ Each rule fixes one root-cause group of the MEAS5 analysis at its own layer:
 * **G — period** (:func:`ground_period_params`): the run period is read by
   ``_period_grammar.read_period`` first; a "từ … đến …" (from … to …) clause naming it always
   yields the D-5 ``date_from`` / ``date_to`` pair; otherwise the person's date params get the
-  period as their relative default (one ⇒ start, two ⇒ start/end).
+  period as their relative default (one ⇒ start, two ⇒ start/end); when no param is
+  date-typed, the param whose evidence quotes the period phrase is that date (re-typed).
 
 Every change is reported as an :class:`~.validate.IrIssue` (``dropped`` / ``adjusted``) so
 the composer can audit it. Pure, no LLM, no I/O.
@@ -74,7 +75,8 @@ def _channel_in(text: str, channels: Mapping[str, Sequence[str]]) -> list[str]:
 def _recipients(raw: Sequence[Any], said: str, policy: RecipientPolicy, eid: str
                 ) -> tuple[list[str], list[IrIssue]]:
     """Emails written on an instruction line AND allowed by the tenant policy; a label
-    that is not an address is not resolvable here (the run owner is always told)."""
+    that is not an address is not resolvable here (the run owner is always told). The
+    caller adds the addresses written in the notification's own evidence sentence."""
     said_emails = set(emails_in(said))
     kept: list[str] = []
     refused = unsaid = labels = 0
@@ -116,8 +118,11 @@ def ground_notifications(ir: dict[str, Any], turns: Sequence[str], *,
             issues.append(_issue("channel_not_in_evidence", eid, DROPPED, channel=channel))
             continue
         ntf = dict(ntf)
-        ntf["recipients"], rec_issues = _recipients(ntf.get("recipients") or [], said_all,
-                                                    recipient_policy, eid)
+        # G-N: the addresses the person wrote in the send sentence itself are recipients
+        # even when the model listed only a label ("tổ bảo vệ") — instruction text, R-13.
+        written = [e for s in sentences for e in emails_in(s)]
+        ntf["recipients"], rec_issues = _recipients(
+            [*(ntf.get("recipients") or []), *written], said_all, recipient_policy, eid)
         issues += rec_issues
         kept.append(ntf)
     covered = {ch: [sp for n in kept if n["channel"] == ch for sp in turn_spans(n)]
@@ -249,6 +254,10 @@ def ground_period_params(ir: dict[str, Any], turns: Sequence[str]) -> list[IrIss
     params = [p for p in ir.get("params") or [] if isinstance(p, dict)]
     dates = [p for p in params if isinstance(p.get("param"), dict)
              and p["param"].get("type") in _DATE_TYPES and p["param"].get("mode") != "iterate"]
+    retyped = set()
+    if not dates:  # the param quoting the period phrase IS the period, whatever its type
+        dates = _quoting_period(params, turns, period["phrase"])
+        retyped = {id(p) for p in dates}
     if from_to:
         pair = _period_range(period)
         wanted = [{"id": f"prm_{p['key']}", "param": p, "evidence": [dict(evidence)]}
@@ -265,11 +274,27 @@ def ground_period_params(ir: dict[str, Any], turns: Sequence[str]) -> list[IrIss
     issues = []
     for param, side in zip(dates, sides):
         default = {"relative": period[side]}
-        if param["param"].get("mode") != "relative" or param["param"].get("default") != default:
+        if id(param) in retyped:
+            was = param["param"].get("type")
+            param["param"] = {**param["param"], "type": "date", "enum_values": None,
+                              "mode": "relative", "default": default}
+            issues.append(_issue("period_param_retyped", param.get("id", ""), ADJUSTED,
+                                 side=side, phrase=period["phrase"], was=was))
+        elif param["param"].get("mode") != "relative" or param["param"].get("default") != default:
             param["param"] = {**param["param"], "mode": "relative", "default": default}
             issues.append(_issue("period_default_from_grammar", param.get("id", ""),
                                  ADJUSTED, side=side, phrase=period["phrase"]))
     return issues
+
+
+def _quoting_period(params: Sequence[dict[str, Any]], turns: Sequence[str], phrase: str
+                    ) -> list[dict[str, Any]]:
+    """Non-date, non-iterate params whose located instruction evidence contains the period
+    phrase the grammar read (x1 G-P: the model typed "tháng trước" as ``text``)."""
+    want = fold(phrase)
+    return [p for p in params if isinstance(p.get("param"), dict)
+            and p["param"].get("mode") != "iterate" and want
+            and any(want in fold(_span_text(turns, sp)) for sp in turn_spans(p))]
 
 
 # ── entry ────────────────────────────────────────────────────────────────────────────

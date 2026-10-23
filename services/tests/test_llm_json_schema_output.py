@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 import pytest
+from jsonschema import Draft202012Validator
 
 from services.api import config_llm
 from services.runtime.ai import llm_openai_compat
@@ -65,12 +66,36 @@ def test_response_format_stays_gateway_owned_in_extra_body(monkeypatch):
 
 # ── wire shape ──────────────────────────────────────────────────────────────
 
-def test_response_format_is_self_contained_strict_and_named_in_the_openai_alphabet():
+def test_response_format_is_strict_and_named_in_the_openai_alphabet():
     fmt = json_schema_response_format("teach ir/rule!", prompts.rule_schema(columns=_COLS))
     js = fmt["json_schema"]
     assert fmt["type"] == "json_schema" and js["strict"] is True
     assert js["name"] == "teach_ir_rule_"
-    assert "$ref" not in json.dumps(js["schema"]) and "$defs" not in js["schema"]
+
+
+def test_recursive_grammar_keeps_its_defs_so_nested_nodes_stay_constrained():
+    """xi / x1 R1: the inliner cuts a recursion after one level — the nested Rule IR
+    expression/condition became an unconstrained placeholder the validator then rejected.
+    A recursive schema is sent WITH its local ``$defs`` (the H100 xgrammar enforces them,
+    fixture ``gateway.rule``); keywords the grammar cannot compile are still stripped."""
+    schema = prompts.rule_schema(columns=_COLS)
+    grammar = json_schema_response_format("r", schema)["json_schema"]["schema"]
+    assert set(grammar["$defs"]) == set(schema["$defs"])
+    assert "same shape as the enclosing" not in json.dumps(grammar)  # no placeholder
+    assert grammar == llm_openai_compat._strip_keywords(schema)  # stripped, not inlined
+    validator = Draft202012Validator(grammar)
+    bad_nested = {"rule": {"steps": [{"drop_rows": {"not": {"cmp": "eq",
+                  "left": {"column": "Trạng thái"}, "right": {"lit": "Huỷ"}}}}]}}
+    assert not validator.is_valid(bad_nested)          # depth-2 node is checked
+    assert validator.is_valid({"rule": {"steps": [{"drop_rows": {"not": {"cmp": "eq",
+                               "left": {"col": "Trạng thái"}, "right": {"lit": "Huỷ"}}}}]}})
+
+
+def test_non_recursive_grammar_is_inlined_as_before():
+    schema = {"type": "object", "properties": {"a": {"$ref": "#/$defs/A"}},
+              "$defs": {"A": {"type": "string", "enum": ["x"]}}}
+    grammar = json_schema_response_format("n", schema)["json_schema"]["schema"]
+    assert "$defs" not in grammar and grammar["properties"]["a"]["enum"] == ["x"]
 
 
 def test_only_a_json_schema_format_to_a_capable_tier_reaches_the_wire():
@@ -136,9 +161,13 @@ def test_capability_on_sends_the_schema_as_response_format_and_returns_the_real_
     fmt = body["response_format"]
     assert fmt == recorded["request"]["response_format"]  # the shape the real endpoint enforced
     assert fmt["type"] == "json_schema" and fmt["json_schema"]["strict"] is True
-    assert "$ref" not in json.dumps(fmt)
-    # the grammar constrains, the prompt informs (else: whitespace runaway, see below)
-    assert json.dumps(fmt["json_schema"]["schema"], ensure_ascii=False) in body["messages"][-1]["content"]
+    assert "$defs" in fmt["json_schema"]["schema"]  # recursive grammar keeps its defs (xi)
+    # the grammar constrains, the prompt informs (else: whitespace runaway, see below);
+    # the prompt shows the inlined, ``$ref``-free copy — the model reads it (rc1)
+    prompt = body["messages"][-1]["content"]
+    shown = json.dumps(llm_openai_compat._wire_schema(prompts.rule_schema(columns=_COLS)),
+                       ensure_ascii=False)
+    assert shown in prompt and "$ref" not in prompt
     assert resp.tool_input == json.loads(recorded["response"]["choices"][0]["message"]["content"])
     assert resp.tool_input["rule"]["steps"][1]["aggregate"]["measures"][0]["as"]
     assert _count("json_schema", "ok") == before + 1
@@ -189,6 +218,19 @@ def test_json_that_breaks_the_sent_schema_is_dropped_not_passed_on(endpoint):
     before = _count("json_schema", "schema_mismatch")
     resp = _rule_call(json_schema_output=True)
     assert resp.tool_input is None
+    assert _count("json_schema", "schema_mismatch") == before + 1
+
+
+def test_nested_answer_the_inlined_copy_let_through_is_now_rejected(endpoint):
+    """Depth-2 node outside the schema (``drop_rows/not/cmp/left``): with the recursion cut
+    the sent schema accepted it and only the caller's validator caught it; the grammar copy
+    now carries the full recursion, so the gateway validates it at depth."""
+    endpoint("json_schema", [{"choices": [{"message": {"content": json.dumps(
+        {"rule": {"steps": [{"drop_rows": {"not": {"cmp": "eq", "left": {"column": "x"},
+                                                   "right": {"lit": 1}}}}]}})},
+        "finish_reason": "stop"}]}])
+    before = _count("json_schema", "schema_mismatch")
+    assert _rule_call(json_schema_output=True).tool_input is None
     assert _count("json_schema", "schema_mismatch") == before + 1
 
 

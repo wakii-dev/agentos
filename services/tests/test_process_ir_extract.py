@@ -223,15 +223,18 @@ def test_happy_path_elements_are_contract_valid_and_audited(llm, pg_store, monke
     assert ir["outputs"] == [OUTPUT] and ir["notifications"] == [NOTIFY]
     assert ir["approvals"] == []  # a "send" sentence is not an approval (D-9)
     assert ir["questions"] == [] and res.split == {}
+    # the step call + ONE recall call for the clauses no element covers yet (the output and
+    # notification clauses, G-S1); its answer restates a covered clause ⇒ not a new step
     assert _metric("agentos_teach_ir_extract_total", element="step",
-                   outcome="valid") == before + 1
+                   outcome="valid") == before + 2
+    assert [s["id"] for s in ir["steps"]] == ["stp_clean"]
     # k=3 for the variance set, 1 for the rest; one ai_invocations row per call
     counts = {t: double.tools().count(t) for t in set(double.tools())}
-    assert counts == {"submit_param": 3, "submit_source": 3, "submit_step": 1,
+    assert counts == {"submit_param": 3, "submit_source": 3, "submit_step": 2,
                       "submit_rule": 1, "submit_output": 1, "submit_notification": 3,
                       "submit_approval": 3}
     rows = _ai_rows(pg_store)
-    assert len(rows) == len(double.calls) == 15
+    assert len(rows) == len(double.calls) == 16
     by_feature = {f: sum(r["feature"] == f for r in rows) for f in {r["feature"] for r in rows}}
     assert by_feature == {f"teach_ir.{t.removeprefix('submit_')}": n for t, n in counts.items()}
     assert {r["tenant_id"] for r in rows} == {"t1"}
@@ -260,8 +263,9 @@ def test_invalid_answer_gets_one_repair_with_located_problems(llm):
     before = _metric("agentos_teach_ir_extract_total", element="step", outcome="repaired")
     res = _run()
     step_calls = [c for c in double.calls if c["tool"] == "submit_step"]
-    assert len(step_calls) == 2
+    assert len(step_calls) == 3  # call + its ONE repair + the G-S1 recall call (valid)
     assert "REJECTED by the schema" in step_calls[1]["user_prompt"]
+    assert "REJECTED by the schema" not in step_calls[2]["user_prompt"]
     assert "items/0/kind" in step_calls[1]["user_prompt"]
     assert res.elements["steps"][0]["kind"] == "clean"
     assert _metric("agentos_teach_ir_extract_total", element="step",

@@ -84,6 +84,39 @@ def bind_samples(sources: Sequence[Mapping[str, Any]], samples: Sequence[Mapping
     return out
 
 
+def split_per_input(steps: Sequence[Mapping[str, Any]], kinds: frozenset[str],
+                    labels: Mapping[str, str]) -> list[dict[str, Any]]:
+    """Steps of a ONE-table kind (``kinds``: the Rule IR kinds — one rule over one stream;
+    the validator's arity is exactly 1) that read N > 1 inputs become N steps, one per input,
+    in input order, each with the step's evidence (``"Làm sạch hai bên"`` = clean each side);
+    every later step reading the original reads all of them instead (G-S1). Extraction time,
+    before the rule calls, so each side gets its own Rule IR over its own columns. Pure."""
+    out: list[dict[str, Any]] = []
+    taken = {str(s.get("id")) for s in steps}
+    renamed: dict[str, list[str]] = {}
+    for raw in steps:
+        step = copy.deepcopy(dict(raw))
+        step["inputs"] = [i for ref in step.get("inputs") or []
+                          for i in renamed.get(ref, [ref])]
+        inputs = step["inputs"]
+        if step.get("kind") not in kinds or len(inputs) < 2:
+            out.append(step)
+            continue
+        ids = []
+        for ref in inputs:
+            sid, n = f"{step['id']}_{slugify(str(ref), fallback='part')}", 2
+            base = sid
+            while sid in taken:
+                sid, n = f"{base}_{n}", n + 1
+            taken.add(sid)
+            ids.append(sid)
+            name = str(step.get("name") or step["id"])
+            out.append({**copy.deepcopy(step), "id": sid, "inputs": [ref],
+                        "name": f"{name} — {labels.get(ref, ref)}"})
+        renamed[str(step["id"])] = ids
+    return out
+
+
 def _bind(ir: dict[str, Any], files: Mapping[str, Mapping[str, Any]],
           samples: Sequence[Mapping[str, Any]], issues: list[IrIssue]) -> set[str]:
     """Write the binding on the sources; return the uploads no source reads."""
@@ -207,4 +240,4 @@ def derive_ir(ir: Mapping[str, Any], samples: Sequence[Mapping[str, Any]] = ()) 
     return Derived(out, issues)
 
 
-__all__ = ["Derived", "bind_samples", "derive_ir"]
+__all__ = ["Derived", "bind_samples", "derive_ir", "split_per_input"]

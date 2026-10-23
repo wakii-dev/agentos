@@ -243,6 +243,34 @@ def test_g_no_period_named_leaves_params_alone():
     assert _prepare(parts, text).ir["params"][0]["param"]["mode"] == "runtime"
 
 
+@pytest.mark.parametrize("case_id, key, quote", [
+    ("tc04", "period", "chọn tháng trước và tải file"),
+    ("tc07", "period", "tải tờ khai tháng trước của cả 6 chi nhánh"),
+])
+def test_g_text_param_quoting_the_period_becomes_the_relative_date(case_id, key, quote):
+    """x1 G-P (real tc04/tc07 answers): the period param came back typed ``text``; it is the
+    period whatever its type — re-typed ``date`` with the grammar's relative default."""
+    text = _text("cases_v2.json", case_id)
+    parts = {"params": [{"id": "prm_p", "param": {"key": key, "label": "Tháng", "type": "text",
+                                                  "required": True, "mode": "runtime"},
+                         "evidence": _ev(quote)}]}
+    prepared = _prepare(parts, text)
+    [param] = [p["param"] for p in prepared.ir["params"]]
+    assert (param["type"], param["mode"], param["default"]) == (
+        "date", "relative", {"relative": "M-1:SOM"})
+    assert "period_param_retyped" in _codes(prepared.issues)
+
+
+def test_g_text_param_not_quoting_the_period_stays_text():
+    text = _text("cases_v2.json", "tc04")
+    parts = {"params": [{"id": "prm_shop", "param": {"key": "shop", "label": "Gian hàng",
+                                                     "type": "text", "required": True,
+                                                     "mode": "runtime"},
+                         "evidence": _ev("đăng nhập từng gian hàng")}]}
+    [param] = [p["param"] for p in _prepare(parts, text).ir["params"]]
+    assert param["type"] == "text" and param["mode"] == "runtime"
+
+
 # ── pipeline ─────────────────────────────────────────────────────────────────────────
 
 def test_governance_never_mutates_its_input():

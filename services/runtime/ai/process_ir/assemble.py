@@ -108,6 +108,15 @@ _QUESTION_TEXT: dict[str, str] = {
                           "cột đó thay vì nối dòng nhé?",
     "join_key_missing": "Ở bước «{name}», cột ghép {columns} không có ở một bảng — anh/chị "
                         "chọn cột tương ứng?",
+    # ``<code>.candidates``: the sample grounding (``ground_columns``) found counterparts
+    # but no single winner — the question names them (x2 REQUEST 1).
+    "column_missing.candidates": "Ở «{name}», em không thấy cột {columns} ở một bên — cột "
+                                "tương ứng là cột nào trong: {candidates}?",
+    "reconcile_key_missing.candidates": "Ở bước «{name}», cột khoá {columns} không có ở một "
+                                        "bên đối chiếu — cột tương ứng là cột nào trong: "
+                                        "{candidates}?",
+    "join_key_missing.candidates": "Ở bước «{name}», cột ghép {columns} không có ở một bảng "
+                                   "— cột tương ứng là cột nào trong: {candidates}?",
     "join_many_to_many": "Ở bước «{name}», khoá ghép bị trùng ở cả hai bảng (nhân dòng) — "
                          "anh/chị kiểm tra lại khoá ghép?",
     "normalizer_unknown": "Ở bước «{name}», cách chuẩn hoá {normalizers} chưa được hỗ trợ — "
@@ -254,7 +263,7 @@ def element_label(el: Mapping[str, Any]) -> str:
 
 def question_text(issue: IrIssue, name: str = "") -> str:
     """The question of ``issue`` naming element ``name`` (default: its id) and the missing
-    part from ``detail`` — the variant template ``<code>.<field|spec>`` first."""
+    part from ``detail`` — the variant template ``<code>.<field|spec|candidates>`` first."""
     def show(v: Any) -> str:
         return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
     detail = {k: ", ".join(map(show, v)) if isinstance(v, (list, tuple)) else show(v)
@@ -262,7 +271,8 @@ def question_text(issue: IrIssue, name: str = "") -> str:
     files = issue.detail.get("files")
     detail["files"] = f" ({', '.join(map(str, files))})" if files else ""
     detail["name"] = name or issue.element_id
-    variant = issue.detail.get("field") or issue.detail.get("spec")
+    variant = issue.detail.get("field") or issue.detail.get("spec") \
+        or ("candidates" if issue.detail.get("candidates") else None)
     template = (_QUESTION_TEXT.get(f"{issue.code}.{variant}") if variant else None) \
         or _QUESTION_TEXT.get(issue.code)
     try:
