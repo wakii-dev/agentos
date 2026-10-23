@@ -124,3 +124,13 @@ Tests in `test_kb_faq_aspect_gen.py`:
 ## 7. Open / proposed TD
 - P3 worker: aspect mode costs 1 + K′ calls per section. If V7/V8 win, consider batching pass 2 for sections with K′ > 4 after measuring `calls_per_section` and latency on H100.
 - Not done here (by design): the T-18 measurement on kind (kind is held by another session) and the spec edits (owned by the orchestrator).
+
+## 8. Preflight — idle the worker before a timed FAQ golden run
+
+Run `scripts/kind-drain-temporal.sh` right before every timed measurement on the local kind cluster (FAQ golden, T-18 latency/cost), so a leftover `KbIngestWorkflow` or a scheduled run does not share the worker or the H100 tiers with the run being measured. It only runs against kube context `kind-agentos`, refuses anything containing `agentops` (exit 2), and never touches CI.
+
+1. `./scripts/kind-drain-temporal.sh` — dry-run (default): lists Running workflows and unpaused schedules in Temporal namespace `default`. Changes nothing.
+2. `./scripts/kind-drain-temporal.sh --pause-schedules tmp/paused-schedules.txt --terminate --reason "faq golden preflight"` — pauses unpaused schedules (ids written to the file), then terminates Running workflows. Each terminated id is printed and saved under `tmp/kind-drain-terminated-<UTC>.txt`. Use `--keep-prefix a-,b-` to spare workflows, for example an ingest you still need.
+3. After the run: `./scripts/kind-drain-temporal.sh --unpause-schedules tmp/paused-schedules.txt`. This unpauses only the schedules the script paused, so schedules that were already paused stay paused.
+
+Record the dry-run output, or the terminated-id file, next to the run's results so the idle baseline can be audited.
