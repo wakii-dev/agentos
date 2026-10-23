@@ -430,9 +430,8 @@ impl CoreClient {
                 } else {
                     Err(HttpError::Status {
                         status: status.as_u16(),
-                        // Reason phrase only: a body could echo back data the
-                        // webview is not allowed to see.
-                        detail: status.canonical_reason().unwrap_or("error").to_string(),
+                        detail: api_error_code(&response.bytes().await.unwrap_or_default())
+                            .unwrap_or_else(|| status.canonical_reason().unwrap_or("error").into()),
                     })
                 }
             }
@@ -512,6 +511,14 @@ impl CoreClient {
             .body(body);
         self.send(label, request).await.map(|_| ())
     }
+}
+
+/// Non-2xx detail: the API's code-shaped ([`safe_id`]) problem `code` or legacy
+/// `detail` — never prose or any other part of the body (else: reason phrase).
+fn api_error_code(body: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let code = v.get("code").or_else(|| v.get("detail"))?.as_str()?;
+    safe_id("api_error_code", code).ok()
 }
 
 /// Short, token-free description of a transport failure.
@@ -797,6 +804,29 @@ mod tests {
             serde_json::to_string(&err).unwrap(),
             "\"status_409:Conflict\""
         );
+    }
+
+    #[test]
+    fn status_detail_keeps_only_the_api_error_code() {
+        assert_eq!(
+            api_error_code(br#"{"detail":"device_unavailable"}"#).as_deref(),
+            Some("device_unavailable")
+        );
+        assert_eq!(
+            api_error_code(br#"{"code":"RUN_NOT_FOUND","detail":"run x gone"}"#).as_deref(),
+            Some("RUN_NOT_FOUND")
+        );
+        for prose in [
+            &br#"{"detail":"run not found"}"#[..],
+            br#"{"detail":[{"msg":"x"}]}"#,
+            b"<html>",
+        ] {
+            assert_eq!(
+                api_error_code(prose),
+                None,
+                "{prose:?} must not reach the webview"
+            );
+        }
     }
 
     #[test]

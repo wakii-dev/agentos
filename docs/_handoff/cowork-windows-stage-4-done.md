@@ -229,3 +229,33 @@ Sau khi B xong: chạy L3c (`--steps L3 --extension-dir C:\build\agentos-cowork\
 - P2 cowork: `CoreClient::json` nuốt `detail` của lỗi 4xx (`status_409:Conflict` thay vì `device_unavailable`) ⇒ người dùng/lane không biết vì sao "Chạy thử" bị từ chối.
 - P2 test/lane: Edge lane cần `--disable-sync`/không implicit sign-in; profile mới vẫn đồng bộ tài khoản Windows của người dùng.
 - P3 cowork/ui: copy ghi nói "Chrome" cả khi R-12 mở Edge.
+
+## Lane CI run 4 (relink af.manager, grants, L5)
+
+> 2026-10-23 12:18–12:25 · app 0.1.18 · cùng kỹ thuật run 3/3b: task `\cw-lane\app` chạy tạm `lane\app-debug.cmd` (WebView2 CDP `127.0.0.1:9333`), Edge lane profile mới với `--disable-sync --disable-features=msImplicitSignin --remote-debugging-port=9334` (chỉ `127.0.0.1`), CDP từ Node 24; helper ở `lane\run4\` (đã gỡ). App **vẫn đăng nhập af.manager từ 3b** (`auth_status` `authenticated=true flow=pkce`) ⇒ không cần đăng nhập lại app; mật khẩu chỉ dùng **một lần** cho form Keycloak `ain-dev` của Portal (`/bff/auth/oidc/start` → `#password`), đọc thẳng từ tệp vào ô trong một `Runtime.evaluate`, không in/ghi log. URL in ra đều đã bỏ query string.
+
+| Bước | Kết quả | Bằng chứng |
+|---|---|---|
+| 1 Facts (chủ máy cũ) | Không phải af.manager | Portal `/devices` của af.manager (scope `mine`), cả khi bật "Hiện cả máy đã thu hồi": `Chưa có máy nào được liên kết` ⇒ af.manager **chưa từng** sở hữu máy nào, nên `dev_672491b636656d03` thuộc người khác (khớp 409 `device_unavailable` của 3b). Thẻ app trước khi gỡ: `Đã liên kết · đang kết nối · Mã máy dev_672491b636656d03`, `policy_version=1`. Tên chủ, capabilities và grant của máy cũ **không đọc được** bằng quyền af.manager (`GET /devices/{id}` của người khác = 404; không có route đọc grant — `devicesApi.ts` ghi rõ) ⇒ chưa ghi được |
+| 2a Gỡ liên kết | PASS (phía app) | IPC `device_unlink` → `linked=false device_id=null`. Không biết server trả 404 (máy của người khác ⇒ app chỉ quên cục bộ, `already_gone`) hay đã thu hồi thật (nếu af.manager có `devices.manage`) — IPC không phân biệt; bản ghi server của `dev_672491b636656d03` có thể vẫn `active` dưới chủ cũ |
+| 2b Liên kết lại | PASS | IPC `device_link` (tự tạo pairing) → `dev_d4000a028582d6cb status=active`; 6 s sau `online=true policy_version=1`. Portal: `M7 · Đang dùng · Đang kết nối · windows · x86_64 · chủ máy: af.manager · Liên kết 12:21 23/10/2026` |
+| 3a Capability | PASS | Portal liệt kê `Ghi thao tác web` + `Chạy lại thao tác web` (= `record_web` + `replay_web`, mặc định) — không phải cấp thêm |
+| 3b Grant `read_write` | PASS | Tạo `C:\build\agentos-cowork\lane\grant-downloads`; Portal "Cấp quyền thư mục" (ô nhập đường dẫn, không có hộp chọn thư mục của OS) → `Đã lưu 1 thư mục · bản chính sách v2 · C:\build\agentos-cowork\lane\grant-downloads — Đọc và ghi`. App nhận ngay: `device_status.policy_version=2`, `online=true`. Không cần vai trò admin |
+| 4 L5 replay thử | FAIL — `allowlist_miss` (không tới bước tải tệp) | `test_replay_start{ts_6c2846fd1e4c, lane-download, rec_af6f4d3e1852}` → `etr_44c77b3af7983d15`, job `ej_9e2a25bcd307015e`, `device_id=null` (CI chưa ghim máy — chưa có bản sửa TD-1135). Kết thúc sau ~1 s: `verdict=error fail_reason=allowlist_miss failed_step_seq=null step_results=[]`. Không tệp mới trong `Downloads` hay `grant-downloads` ⇒ không có SHA-256 để so |
+| 5 Dọn | PASS | Xoá `Downloads\lane-report.csv.crdownload` (`Test-Path`=False); tệp `cred\af.manager` xoá ngay sau lần đăng nhập (`cred_exists_after_delete=False`), thư mục `cred` xoá (False); Portal đã bấm "Đăng xuất" (về `/login`); Edge lane: dừng task, kill đúng tiến trình profile lane (0 còn lại), xoá `profile-edge`, mở lại qua task `\cw-lane\browser-edge` với `--disable-sync --disable-features=msImplicitSignin` + `--load-extension` cũ. Profile mới: `account_info` không có email (không đăng nhập MS), tiện ích `disable_reasons` rỗng. Không đụng profile Edge/Chrome của B hay cài đặt tài khoản Windows |
+| 6 L10 | PASS | Task `app` = `cowork.exe` không tham số (pid 27556, cha svchost, 3 kết nối 443 tới CI); `browser-edge` không cổng debug; 0 cổng nghe 9333/9334/8799; 0 `msedgewebview2`/`msedge` có cờ remote-debugging; bridge pid 28152 ← `cmd` ← `msedge#23184` (profile lane) ⇒ đã nối lại; đã gỡ `lane\run4\` và `lane\app-debug.cmd`. Để lại: `lane\grant-downloads` (thư mục đang được cấp) |
+
+### Cái chặn L5 PASS
+
+1. **`allowlist_miss` (chặn ngay bây giờ).** Mã do enforcer của host trả (`apps/cowork/src-tauri/src/enforcer.rs:80`), kiểm origin trước mọi bước. Bản ghi `rec_af6f4d3e1852` bắt đầu ở `http://127.0.0.1:8799/` (trang tải tệp tạm của lane, 3b); origin cho phép của pack lấy từ `portal_catalog.login_url` của tenant (`services/runtime/devices/enrolment.py::tenant_origins`), nên một origin lane cục bộ không bao giờ nằm trong đó. Đây là đúng thiết kế (deny-by-default), không phải lỗi app. Gỡ chặn **không** làm trong lượt này vì là ghi dữ liệu/workaround: hoặc (i) ghi lại bản ghi trên một trang tải tệp thuộc một origin đã có trong `portal_catalog` của tenant CI, hoặc (ii) người có quyền thêm portal vào catalog (`POST /portal-catalog`: vai trò lấy từ `AGENTOS_PORTAL_ADD_ROLE` — rỗng thì mọi người đã đăng nhập đều thêm được; giá trị trên CI chưa kiểm; xoá cần `portal_catalog.admin`) rồi publish lại pack (cấp lại grant hoặc liên kết lại). B quyết.
+2. **`payload:download_dir_missing` (dự kiến chặn tiếp, CHƯA tái hiện).** CI chưa có bản sửa TD-1135 (`device_id=null` trên lần chạy thử cho thấy server CI chưa ghim máy theo grant ghi), nên khi qua được (1), job sẽ gặp `payload:download_dir_missing` như phân tích ở run 3b. Đã có grant `read_write` sẵn cho lúc TD-1135 được deploy.
+
+### Phát hiện
+
+- `device_unlink` không cho biết server đã thu hồi máy hay chỉ trả 404 (máy của người khác) — trường hợp sau để lại bản ghi `active` mồ côi dưới chủ cũ mà app không báo.
+- Portal không đọc lại được grant hiện có (đã biết, `devicesApi.ts`); lane chỉ chứng minh grant bằng kết quả PUT + `policy_version` trên app.
+
+### Debt (1 dòng mỗi mục)
+
+- P2 test/lane: bản ghi lane L5 dùng origin `127.0.0.1:8799` ngoài allowlist tenant ⇒ L5 luôn `allowlist_miss`; lane cần trang tải tệp trên origin có trong `portal_catalog` (hoặc bước seed catalog có duyệt).
+- P2 cowork: `device_unlink` coi 404 là "đã gỡ" mà không báo người dùng rằng máy vẫn `active` trên server dưới chủ khác.

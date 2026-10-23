@@ -67,7 +67,7 @@ export function describeSession(authenticated: boolean, username: string | null)
 /**
  * Human copy for a failed approval decision.
  *
- * The host reports `status_<code>:<reason phrase>` (never a response body), so
+ * The host reports `status_<code>:<API error code or reason phrase>` (never the body), so
  * the status is all there is to branch on. A 403 has exactly two causes on this
  * endpoint and both are fixed the same way — by the right person deciding:
  * the account lacks `approvals.decide`, or it STARTED the request

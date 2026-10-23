@@ -78,7 +78,7 @@ export function useRecording({ setBusy, setError, setNote, request = null, onReq
         // Only an explicit `started` enters the recording state; anything else
         // is an error under the card, never a red button over nothing.
         if (!isRecordingStarted(payload)) {
-          throw new Error("Chưa bắt đầu ghi được trên Chrome. Thử lại sau giây lát.");
+          throw new Error("Chưa bắt đầu ghi được trên trình duyệt. Thử lại sau giây lát.");
         }
         setSession(readRecordingSession(payload, startUrl));
         setTarget(request);

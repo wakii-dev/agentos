@@ -340,7 +340,7 @@ describe("Máy này", () => {
       fireEvent.click(screen.getByTestId("record-start"));
       await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
       expect(screen.getByTestId("machine-note").textContent).toBe(
-        "Đã mở https://hoadondientu.gdt.gov.vn/ trong tab mới của Chrome. Làm như thường rồi bấm “Dừng ghi”.",
+        "Đã mở https://hoadondientu.gdt.gov.vn/ trong tab mới của trình duyệt. Làm như thường rồi bấm “Dừng ghi”.",
       );
     });
 
@@ -358,7 +358,7 @@ describe("Máy này", () => {
       await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
       const note = screen.getByTestId("machine-note").textContent ?? "";
       expect(note).toBe(
-        "Chrome đã mở một tab mới — gõ địa chỉ trang cần làm, rồi làm như thường. Bấm “Dừng ghi” khi xong.",
+        "Trình duyệt đã mở một tab mới — gõ địa chỉ trang cần làm, rồi làm như thường. Bấm “Dừng ghi” khi xong.",
       );
       // The tab id / about:blank are the host's codes, never shown.
       expect(note).not.toContain("about:blank");
@@ -388,7 +388,7 @@ describe("Máy này", () => {
       expect(screen.getByTestId("record-progress").textContent).toBe("Đã ghi 0 bước");
     });
 
-    it("shows “Đang mở Chrome…” on the button while the start waits for Chrome", async () => {
+    it("shows “Đang mở trình duyệt…” on the button while the start waits for Chrome", async () => {
       linked();
       let release: (value: unknown) => void = () => {};
       ipc.recordStart.mockReturnValue(new Promise((resolve) => (release = resolve)));
@@ -396,7 +396,7 @@ describe("Máy này", () => {
       await waitFor(() => expect(screen.getByTestId("record-start")).toBeTruthy());
       fireEvent.click(screen.getByTestId("record-start"));
       const button = screen.getByTestId("record-start") as HTMLButtonElement;
-      expect(button.textContent).toContain("Đang mở Chrome…");
+      expect(button.textContent).toContain("Đang mở trình duyệt…");
       expect(button.disabled).toBe(true);
       await act(async () => release({ status: "started", recording: "ext-rec-4" }));
       await waitFor(() => expect(screen.getByTestId("record-stop")).toBeTruthy());
@@ -447,7 +447,7 @@ describe("Máy này", () => {
       await waitFor(() => expect(ipc.recordSave).toHaveBeenCalled());
       await waitFor(() =>
         expect(screen.getByTestId("machine-note").textContent).toContain(
-          "Anh chị đã huỷ ghi trên Chrome, nhưng 2 bước đã ghi vẫn được giữ lại.",
+          "Anh chị đã huỷ ghi trên trình duyệt, nhưng 2 bước đã ghi vẫn được giữ lại.",
         ),
       );
       expect(screen.getByTestId("machine-note").textContent).not.toContain("canceled_by_user");

@@ -1054,15 +1054,37 @@ mod tests {
         // job degrades `extension_missing`, which is the proof it got past the
         // gate and asked for a browser. "The file lands on S3" is device E2E 2
         // (headed Chromium), not this test.
+        //
+        // TD-1135: the job and the grant are NOT hand-built here. They come
+        // from `services/tests/fixtures/edge_job_replay_download.json`, which
+        // `services/tests/test_replay_payload_download_dir.py` regenerates from
+        // the server's real dispatch path and pins — so a server that stops
+        // sending `download_dir`, renames it, or sends anything but the root of
+        // the machine's `read_write` grant is red on one side or the other.
+        // Only the grant ROOT is moved onto a folder that exists on this
+        // machine (the server's value is a path on the person's laptop).
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../services/tests/fixtures/edge_job_replay_download.json"
+        ))
+        .expect("fixture json");
+        let server_root = fixture["grant"]["root"].as_str().expect("grant root");
+        let server_dir = fixture["job"]["payload"][jobs::payload::DOWNLOAD_DIR]
+            .as_str()
+            .expect("the server sends `download_dir` on a downloading replay");
+        let relative = std::path::Path::new(server_dir)
+            .strip_prefix(server_root)
+            .expect("`download_dir` lies inside the machine's write grant");
         let runtime = runtime();
         runtime.adopt(link(&signing_key())).unwrap();
         let granted = std::env::temp_dir().join(format!("cowork-wgate-{}", std::process::id()));
         std::fs::create_dir_all(&granted).expect("granted folder");
+        let mut grant = fixture["grant"].clone();
+        grant["root"] = serde_json::json!(granted.to_string_lossy());
         let mut body = pack_body(1, far_future());
-        body["grants"] = serde_json::json!([
-            { "id": "g1", "root": granted.to_string_lossy(), "mode": "read_write" }
-        ]);
-        body["allowlist"] = serde_json::json!({ "origins": ["https://portal.test"], "apps": [] });
+        body["grants"] = serde_json::json!([grant]);
+        body["allowlist"] = serde_json::json!({
+            "origins": [fixture["job"]["payload"]["origin"].clone()], "apps": [],
+        });
         // Member for member what `devices/policy_pack.py::build_pack` emits for
         // a machine holding `file.write`, not a narrower fixture.
         body["approval"] = serde_json::json!({
@@ -1077,26 +1099,19 @@ mod tests {
         let core =
             CoreClient::new(crate::http::HostConfig::new("https://agentos.test:8443/api").unwrap())
                 .unwrap();
-        let download_job = |dir: &str| -> EdgeJob {
-            serde_json::from_value(serde_json::json!({
-                "job_id": "ej_9f1c2d3e4a5b", "run_id": "run_1", "step_id": "download-bang-ke",
-                "kind": "replay_web", "profile": { "mode": "default" },
-                "payload": {
-                    "level": 1,
-                    "origin": "https://portal.test",
-                    "download_dir": dir,
-                    "steps": [{ "seq": 0, "action": "navigate", "url": "https://portal.test/" }],
-                    "upload": {
-                        "url": "https://s3.agentos.test/b/out.csv?X-Amz-Signature=abc",
-                        "object_key": "out.csv",
-                    },
-                },
-                "status": "queued", "timeout_at": "2026-12-31T00:00:00Z",
-            }))
-            .unwrap()
+        let download_job = |dir: &std::path::Path| -> EdgeJob {
+            let mut wire = fixture["job"].clone();
+            wire["payload"][jobs::payload::DOWNLOAD_DIR] = serde_json::json!(dir.to_string_lossy());
+            serde_json::from_value(wire).expect("the server's job frame parses as EdgeJob")
         };
+        let job = download_job(&granted.join(relative));
+        assert_eq!(
+            jobs::job_request(&job).writes,
+            vec![granted.join(relative)],
+            "`download_dir` is the job's write set"
+        );
 
-        let report = execute(&runtime, &core, &download_job(&granted.to_string_lossy())).await;
+        let report = execute(&runtime, &core, &job).await;
         assert_eq!(
             report.job.degrade_reason.as_deref(),
             Some(jobs::EXTENSION_MISSING),
@@ -1119,7 +1134,7 @@ mod tests {
         // BEFORE the browser is asked anything.
         let outside = std::env::temp_dir().join(format!("cowork-ungranted-{}", std::process::id()));
         std::fs::create_dir_all(&outside).expect("ungranted folder");
-        let refused = execute(&runtime, &core, &download_job(&outside.to_string_lossy())).await;
+        let refused = execute(&runtime, &core, &download_job(&outside)).await;
         assert_eq!(
             refused.job.degrade_reason.as_deref(),
             Some(enforcer::GRANT_MISS),
