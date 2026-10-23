@@ -112,6 +112,37 @@ if [ ${#TARGETS[@]} -eq 0 ] || [[ " ${TARGETS[*]} " == *" all "* ]]; then
   TARGETS=("${ALL_TARGETS[@]}")
 fi
 
+# ─── HARD GUARD: --helm never renders placeholder secrets (TD-1630) ─────────
+# A chart whose values.yaml carries `REPLACE-ME…` secret placeholders renders
+# {release}-secret straight from values; its real values live ONLY in the
+# gitignored infra/helm/<chart>/secret.yaml. A git worktree does not have that
+# file, so `helm upgrade` without it OVERWRITES the live Secret with placeholders
+# (2026-10-22/23: worker CrashLoop, api lost AGENTOPS_VAULT_KEY). The old
+# "carry the live AGENTOS_DB_URL forward" fallback saved one key and silently
+# clobbered the rest. No partial rescue: refuse, name every service + path.
+# Charts that keep live keys themselves (bff: `secrets: {}` + lookup) pass.
+chart_needs_secret_file() {
+  grep -Eq '^[[:space:]]*[A-Za-z0-9_]+:[[:space:]]*"?REPLACE-ME' "$1/values.yaml" 2>/dev/null
+}
+assert_helm_secrets() {
+  [ "$USE_HELM" -eq 1 ] || return 0
+  local svc chart missing=0
+  for svc in "${TARGETS[@]}"; do
+    chart="$REPO_ROOT/infra/helm/${IMAGE_PREFIX}-${svc}"
+    if chart_needs_secret_file "$chart" && [ ! -f "$chart/secret.yaml" ]; then
+      err "[$svc] refusing --helm: missing $chart/secret.yaml"
+      missing=1
+    fi
+  done
+  if [ "$missing" -ne 0 ]; then
+    err "  helm upgrade would overwrite the live Secret with values.yaml placeholders."
+    err "  Copy secret.yaml from the main checkout (or secret.yaml.example + real values),"
+    err "  or drop --helm: a plain rollout restart never touches the Secret."
+    exit 1
+  fi
+}
+assert_helm_secrets
+
 # ─── pre-flight ──────────────────────────────────────────────────────────────
 preflight() {
   command -v docker  >/dev/null || { err "docker not in PATH"; exit 1; }
@@ -211,23 +242,12 @@ rollout() {
     ROLLOUT_T0=$(date +%s)
     heartbeat_start "$svc"
     local chart="$REPO_ROOT/infra/helm/${IMAGE_PREFIX}-${svc}"
-    # Auto-load the chart's gitignored secret.yaml (real values) when present, so
-    # a helm upgrade never overwrites the live Secret with values.yaml placeholders.
+    # The chart's gitignored secret.yaml (real values). assert_helm_secrets has
+    # already refused the run if a chart that needs it lacks it (TD-1630).
     local SECRET_ARGS=()
     if [ -f "$chart/secret.yaml" ]; then
       SECRET_ARGS=(-f "$chart/secret.yaml")
       say "[$svc] loading secrets from secret.yaml (gitignored)"
-    elif [ -f "$chart/secret.yaml.example" ]; then
-      warn "[$svc] no secret.yaml — carrying the live DSN forward (cp secret.yaml.example secret.yaml to override durably)"
-      # The chart REFUSES to render while secrets.AGENTOS_DB_URL is the placeholder,
-      # so carry forward whatever this cluster already runs on instead of
-      # overwriting it. Never bootstrapped → the chart's own guard fires.
-      local LIVE_DB_URL
-      LIVE_DB_URL=$(kc get secret "${IMAGE_PREFIX}-${svc}-secret" -n "$APP_NS" \
-        -o jsonpath='{.data.AGENTOS_DB_URL}' 2>/dev/null | base64 -d || echo "")
-      if [ -n "$LIVE_DB_URL" ]; then
-        SECRET_ARGS=(--set-string "secrets.AGENTOS_DB_URL=$LIVE_DB_URL")
-      fi
     fi
     # LOCAL overlay: kind-only sizing/flags. Passed AFTER values.yaml so it wins;
     # a prod release never passes this file.
