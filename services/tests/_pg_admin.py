@@ -250,6 +250,48 @@ def migration_fingerprint(root: Path) -> str:
     return "mig:" + digest.hexdigest()[:32]
 
 
+# TD-1013/1407/1421/1427 — the template and per-worker DBs are NAMED by the migration
+# fingerprint, so two worktrees with different migration code never share (and never
+# re-migrate) one database. Migrations are additive: re-migrating a shared template
+# under another tree's code kept that tree's DROP DEFAULT / CHECK constraints alive.
+FLIP_TEMPLATE_PREFIX = "agentos_flip_tmpl_"
+# Exact shapes this harness creates; the stale sweep drops NOTHING else. Per-test clones
+# (``agentos_flip_<worker>_<run>_<epoch>_<hex>``) and legacy names never match.
+_HARNESS_DB_RE = re.compile(
+    r"^agentos_flip_(?:tmpl_(?P<tmpl>[0-9a-f]{8})|(?P<fp>[0-9a-f]{8})_(?:master|gw[0-9]+))$")
+# Another fingerprint's template/worker DBs are swept only when unused for this long.
+# 72h: well past any suite run (~25 min) and a weekend of an idle worktree; a tree whose
+# DBs were swept simply rebuilds them on its next run. Unstamped ⇒ age unknown ⇒ kept.
+STALE_TEMPLATE_MAX_AGE_S = 72 * 3600
+_USED_SEP = " used="
+
+
+def fingerprint_tag(fingerprint: str) -> str:
+    """The 8-hex name tag of a ``mig:<hex>`` fingerprint; raises on any other shape."""
+    tag = fingerprint.rpartition(":")[2][:8]
+    if not re.fullmatch(r"[0-9a-f]{8}", tag):
+        raise ValueError(f"not a migration fingerprint: {fingerprint!r}")
+    return tag
+
+
+def template_name(fingerprint: str) -> str:
+    """``agentos_flip_tmpl_<fp8>`` — one template per migration fingerprint."""
+    return FLIP_TEMPLATE_PREFIX + fingerprint_tag(fingerprint)
+
+
+def worker_db_name(fingerprint: str, worker: str) -> str:
+    """``agentos_flip_<fp8>_<worker>`` — the per-xdist-worker default DB."""
+    return f"agentos_flip_{fingerprint_tag(fingerprint)}_{worker.replace('-', '_').lower()}"
+
+
+def _parse_stamp(comment: str | None) -> tuple[str | None, int | None]:
+    """``COMMENT ON DATABASE`` → ``(fingerprint, last_used_epoch)``; legacy = no epoch."""
+    if not comment:
+        return None, None
+    fp, sep, used = comment.partition(_USED_SEP)
+    return fp, (int(used) if sep and used.isdigit() else None)
+
+
 def database_fingerprint(admin_dsn: str, db: str) -> str | None:
     """The fingerprint recorded on ``db`` (``COMMENT ON DATABASE``), or ``None``."""
     row = execute(
@@ -257,16 +299,25 @@ def database_fingerprint(admin_dsn: str, db: str) -> str | None:
         "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=%s",
         (db,), fetch="one",
     )
-    return row[0] if row else None
+    return _parse_stamp(row[0] if row else None)[0]
 
 
-def set_database_fingerprint(admin_dsn: str, db: str, fingerprint: str) -> None:
-    """Record ``fingerprint`` on ``db`` (utility statements take no bind params, so
-    both parts are composed as quoted SQL identifiers/literals)."""
+def set_database_fingerprint(
+    admin_dsn: str, db: str, fingerprint: str, *, now: float | None = None,
+) -> None:
+    """Stamp ``db`` with ``fingerprint`` + last-used epoch (the stale sweep's age).
+    Utility statements take no bind params, so both parts are composed as quoted SQL."""
     from psycopg import sql
 
+    used = int(time.time() if now is None else now)
     execute(admin_dsn, sql.SQL("COMMENT ON DATABASE {} IS {}").format(
-        sql.Identifier(db), sql.Literal(fingerprint)))
+        sql.Identifier(db), sql.Literal(f"{fingerprint}{_USED_SEP}{used}")))
+
+
+def _rebuild(admin_dsn: str, db: str, build: Callable[[], None]) -> None:
+    """Drop ``db`` if present and build it FRESH — never migrate on top of foreign state."""
+    execute(admin_dsn, f'DROP DATABASE IF EXISTS "{db}" WITH (FORCE)')
+    build()
 
 
 def ensure_template(
@@ -275,13 +326,13 @@ def ensure_template(
 ) -> None:
     """Create + migrate ``template`` ONCE per process; cross-process race-safe.
 
-    The advisory lock is held across BOTH the create and the migrate so a
-    concurrent worker can never clone a partially-migrated template.
-
-    With ``fingerprint`` (see :func:`migration_fingerprint`) an EXISTING template whose
-    recorded fingerprint differs is migrated again — the production sequence is
-    idempotent, so this is exactly the upgrade path a deployed database takes — and
-    then stamped. Without it a template migrated by older code is reused forever.
+    The advisory lock is held across create, migrate AND stamp, so a concurrent worker
+    can never clone a partially-migrated template. An existing template is REUSED only
+    when it carries exactly ``fingerprint`` (stamped after a complete migration, so a
+    half-built one never has it); anything else — a foreign/legacy stamp, no stamp — is
+    dropped and built fresh. It is never re-migrated in place: migrations are additive,
+    so a foreign tree's constraints would survive (TD-1407). Without ``fingerprint`` the
+    ``schema_migrations`` probe is the validity check.
     """
     if template in _TEMPLATE_READY:
         return
@@ -290,25 +341,92 @@ def ensure_template(
             return
         execute(admin_dsn, "SELECT pg_advisory_lock(%s)", (TEMPLATE_LOCK_ID,))
         try:
-            exists = execute(
-                admin_dsn,
-                "SELECT 1 FROM pg_database WHERE datname=%s",
-                (template,),
-                fetch="one",
-            ) is not None
-            if not exists:
-                execute(admin_dsn, f'CREATE DATABASE "{template}"')
-            # Migrate when freshly created OR when a previous run left it half-built.
-            # ``migrate`` is the production idempotent sequence, so re-running is safe.
-            stale = fingerprint is not None and (
-                database_fingerprint(admin_dsn, template) != fingerprint)
-            if not exists or stale or not _template_is_migrated(admin_dsn, template):
-                migrate(swap_db(admin_dsn, template))
-                if fingerprint is not None:
-                    set_database_fingerprint(admin_dsn, template, fingerprint)
+            exists = execute(admin_dsn, "SELECT 1 FROM pg_database WHERE datname=%s",
+                             (template,), fetch="one") is not None
+            valid = exists and (
+                database_fingerprint(admin_dsn, template) == fingerprint
+                if fingerprint is not None else _template_is_migrated(admin_dsn, template))
+            if not valid:
+                def build() -> None:
+                    execute(admin_dsn, f'CREATE DATABASE "{template}"')
+                    migrate(swap_db(admin_dsn, template))
+                if exists:
+                    _rebuild(admin_dsn, template, build)
+                else:
+                    build()
+            if fingerprint is not None:
+                set_database_fingerprint(admin_dsn, template, fingerprint)
         finally:
             execute(admin_dsn, "SELECT pg_advisory_unlock(%s)", (TEMPLATE_LOCK_ID,))
         _TEMPLATE_READY.add(template)
+
+
+def ensure_worker_db(admin_dsn: str, db: str, template: str, fingerprint: str) -> None:
+    """Ensure the per-worker default DB is a clone of ``template`` built by ``fingerprint``.
+
+    Under the template advisory lock so it cannot race :func:`sweep_stale_harness_dbs`
+    (or a sibling worker); re-stamps the last-used epoch on every process start.
+    """
+    with _LOCK:
+        execute(admin_dsn, "SELECT pg_advisory_lock(%s)", (TEMPLATE_LOCK_ID,))
+        try:
+            exists = execute(admin_dsn, "SELECT 1 FROM pg_database WHERE datname=%s",
+                             (db,), fetch="one") is not None
+            if not (exists and database_fingerprint(admin_dsn, db) == fingerprint):
+                _rebuild(admin_dsn, db, lambda: create_clone(admin_dsn, db, template))
+            set_database_fingerprint(admin_dsn, db, fingerprint)
+        finally:
+            execute(admin_dsn, "SELECT pg_advisory_unlock(%s)", (TEMPLATE_LOCK_ID,))
+
+
+def stale_harness_dbs(
+    rows: Iterable[tuple[str, str | None]], *, own_fingerprint: str, now: float,
+    max_age_s: int = STALE_TEMPLATE_MAX_AGE_S,
+) -> list[str]:
+    """Pure selector over ``(datname, comment)``: exact harness names of ANOTHER
+    fingerprint whose last-used stamp is older than ``max_age_s``. No stamp ⇒ kept."""
+    own = fingerprint_tag(own_fingerprint)
+    cutoff = now - max_age_s
+    out: list[str] = []
+    for name, comment in rows:
+        m = _HARNESS_DB_RE.fullmatch(name)
+        if not m or (m.group("tmpl") or m.group("fp")) == own:
+            continue
+        used = _parse_stamp(comment)[1]
+        if used is not None and used < cutoff:
+            out.append(name)
+    return out
+
+
+def sweep_stale_harness_dbs(
+    admin_dsn: str, *, own_fingerprint: str, now: float | None = None,
+    max_age_s: int = STALE_TEMPLATE_MAX_AGE_S,
+) -> list[str]:
+    """Drop other fingerprints' templates + per-worker DBs unused for ``max_age_s``.
+
+    Takes the template advisory lock with ``pg_try_advisory_lock`` (a session busy
+    migrating is never waited on — the sweep just skips this time), and re-reads the
+    stamps under it, so a tree that stamps "used" first is never swept from under itself.
+    """
+    if not execute(admin_dsn, "SELECT pg_try_advisory_lock(%s)", (TEMPLATE_LOCK_ID,),
+                   fetch="one")[0]:
+        return []
+    try:
+        rows = execute(
+            admin_dsn,
+            "SELECT datname, shobj_description(oid, 'pg_database') FROM pg_database "
+            "WHERE datname LIKE %s", ("agentos\\_flip\\_%",), fetch="all") or []
+        names = stale_harness_dbs([(r[0], r[1]) for r in rows], own_fingerprint=own_fingerprint,
+                                  now=time.time() if now is None else now, max_age_s=max_age_s)
+        dropped: list[str] = []
+        for name in names:
+            before = len(DROP_FAILURES)
+            drop_clone(admin_dsn, name)
+            if len(DROP_FAILURES) == before:
+                dropped.append(name)
+        return dropped
+    finally:
+        execute(admin_dsn, "SELECT pg_advisory_unlock(%s)", (TEMPLATE_LOCK_ID,))
 
 
 def create_clone(admin_dsn: str, name: str, template: str) -> None:
