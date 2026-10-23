@@ -12,6 +12,18 @@ controller:
     nodePorts:
       http: 30080
       https: 30443
+  # Old pod out, then new pod in (maxSurge 0 / maxUnavailable 1): on this single-node
+  # kind cluster the controller binds hostPort 80/443, so the chart default surge pod
+  # can never schedule while the old one holds the ports — any upgrade that changes the
+  # pod (e.g. the default-certificate arg of spec cowork-windows R-8) hung in `Pending
+  # termination` until --wait timed out (TD-1145). Type stays RollingUpdate: helm's
+  # 3-way merge cannot switch a live release to Recreate. Cost: a few seconds of local
+  # ingress downtime per controller roll.
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   hostPort:
     enabled: true
     ports:
@@ -32,12 +44,15 @@ controller:
   ingressClassResource:
     default: true
   # Modest footprint: this cluster shares a 24 GB Docker VM with the v2 cluster.
+  # Limit 512Mi (was 256Mi): the controller was OOMKilled twice on a config reload
+  # with this cluster's ingress count (2026-10-23, TD-1147) — a reload briefly holds
+  # the old and new nginx config/workers at once.
   resources:
     requests:
       cpu: 50m
       memory: 96Mi
     limits:
-      memory: 256Mi
+      memory: 512Mi
   # Snippet annotations stay DISABLED (the chart default since 1.9 / CVE-2021-25742).
   # The /metrics block in infra/helm/agentos-api/templates/ingress-metrics-deny.yaml
   # uses `denylist-source-range` + an Exact-path location instead, so no snippet is

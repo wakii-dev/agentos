@@ -46,6 +46,12 @@ _PARAM_FIELDS = ("value", "url")
 
 #: R-8 — the recorded action that reads one result field back after a form submit.
 READ_TEXT_ACTION = "read_text"
+#: The recorded action that downloads a file (``apps/cowork-extension/src/record.ts``,
+#: ``Page.downloadWillBegin``). A job with one needs ``payload.download_dir`` (TD-1135).
+DOWNLOAD_ACTION = "download"
+#: ``PolicyPackGrant.mode`` the host accepts a write into (``enforcer.rs``: a write
+#: into a ``read`` grant is ``grant_miss``).
+WRITE_GRANT_MODE = "read_write"
 #: Output names ``edge_dispatch`` already returns; a read-back field may not shadow one.
 RESERVED_RESULT_FIELDS: frozenset[str] = frozenset({
     "ok", "job_id", "device_id", "kind", "status", "object_key", "sha256", "bytes",
@@ -229,8 +235,47 @@ def result_fields_of(steps: list[dict], *, recording_id: str, expect_result: boo
     return fields
 
 
+def download_target(store: Any, connection: Any, *, tenant_id: str, user_sub: str,
+                    device_id: str | None, job_kind: str) -> dict[str, str]:
+    """``{device_id, download_dir}`` for a job that downloads a file (TD-1135, B
+    2026-10-23): the root of a ``read_write`` grant in the pack IN FORCE for one of the
+    person's machines (``policy_pack.active_pack`` — the pack the host enforces), in
+    the form the person picked it on that machine (an absolute device path,
+    ``routes_device_grants._clean_root``). The host moves the downloaded file into that
+    folder through its WRITE grant check (``browser_job.rs::upload_download``), so any
+    other value is ``grant_miss`` on the laptop.
+
+    Candidates: the named machine, else every active machine of the person that may run
+    ``job_kind``, freshest heartbeat first; the first one holding a ``read_write`` grant
+    wins (its first such grant, in the order the person set). The caller PINS the job to
+    that ``device_id``: grants are per machine, so another laptop leasing it would
+    refuse the folder. None ⇒ ``download_grant_missing``, before anything is queued —
+    never a payload the host can only fail with ``download_dir_missing``."""
+    from . import active_devices_for, capabilities as caps_module, policy_pack
+
+    linked = active_devices_for(store, connection, tenant_id=tenant_id, user_sub=user_sub,
+                                online_only=False)
+    for device in linked:
+        if device_id and device.get("device_id") != device_id:
+            continue
+        if not caps_module.permits(device.get("capabilities"), job_kind):
+            continue
+        pack = policy_pack.active_pack(store, connection, tenant_id=tenant_id,
+                                       device_id=device["device_id"], user_sub=user_sub)
+        root = next((g["root"] for g in (pack or {}).get("grants") or []
+                     if isinstance(g, dict) and g.get("mode") == WRITE_GRANT_MODE
+                     and isinstance(g.get("root"), str) and g["root"].strip()), None)
+        if root:
+            return {"device_id": device["device_id"], "download_dir": root}
+    raise ReplayPayloadError(
+        "download_grant_missing",
+        "Bản ghi có bước tải file nhưng chưa có máy nào của bạn được cấp một thư mục "
+        "\"Đọc và ghi\" để nhận file — hãy cấp thư mục trong trang Thiết bị rồi chạy lại.")
+
+
 def replay_web_material(
-    store: Any, connection: Any, *, tenant_id: str, recording_id: Any,
+    store: Any, connection: Any, *, tenant_id: str, recording_id: Any, user_sub: str,
+    device_id: str | None = None, job_kind: str = "replay_web",
     fixed_params: Any = None, run_inputs: Any = None, expect_result: bool = False,
 ) -> dict[str, Any]:
     """``{steps, dynamic_params, origin, effect}`` — the ``replay_web`` job's recording
@@ -238,6 +283,11 @@ def replay_web_material(
     ``effect`` is the recording's read/write classification (TD-0674, NULL ⇒
     ``write`` via ``recording_effect.effect_of``); it decides whether the job pauses
     for a confirmation and is NOT part of the machine payload (the caller pops it).
+
+    A recording with a ``download`` step also yields ``download_dir`` + ``device_id``
+    (:func:`download_target`, TD-1135): ``download_dir`` travels in the payload,
+    ``device_id`` is the machine whose grant it is — NOT payload, the caller pops it and
+    pins the job there. ``device_id`` (argument) narrows the candidates to one machine.
 
     Tenant-scoped: a recording of another tenant is ``recording_missing``, exactly
     like one that does not exist (no oracle). Raises :class:`ReplayPayloadError`.
@@ -296,6 +346,10 @@ def replay_web_material(
         material["account_checks"] = checks
     if expect_result:
         material["result_fields"] = result_fields
+    if any(s.get("action") == DOWNLOAD_ACTION for s in steps):
+        material.update(download_target(
+            store, connection, tenant_id=tenant_id, user_sub=user_sub,
+            device_id=device_id, job_kind=job_kind))
     return material
 
 
@@ -337,5 +391,6 @@ def refusal(exc: ReplayPayloadError) -> Exception:
         non_retryable=True)
 
 
-__all__ = ["READ_TEXT_ACTION", "RESERVED_RESULT_FIELDS", "ReplayPayloadError", "refusal",
+__all__ = ["DOWNLOAD_ACTION", "READ_TEXT_ACTION", "RESERVED_RESULT_FIELDS",
+           "ReplayPayloadError", "WRITE_GRANT_MODE", "download_target", "refusal",
            "replay_web_material", "result_fields_of"]

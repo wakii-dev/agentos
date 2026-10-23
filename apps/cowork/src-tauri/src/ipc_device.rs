@@ -560,12 +560,14 @@ pub async fn record_start(
 ) -> Result<serde_json::Value, IpcError> {
     let start_url = validate_start_url(start_url.as_deref())?;
     let bridge = state.device().bridge();
-    // Chrome not running (or its extension not yet connected) ⇒ open it and
+    // Browser not running (or its extension not yet connected) ⇒ open it and
     // wait for the bridge, instead of "chưa nối tiện ích" (spec
     // `cowork-recording-reliability` R-1/R-4).
     crate::recording::ensure_extension_connected(
         || bridge.is_connected(),
-        crate::recording::launch_chrome,
+        // Not connected here, so the browser to open is the one whose
+        // extension connected last (R-12), else the channel's order.
+        || crate::recording::launch_browser(bridge.last_browser()),
         crate::recording::EXTENSION_WAIT,
         crate::recording::EXTENSION_POLL,
     )

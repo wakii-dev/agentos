@@ -50,11 +50,14 @@ export const BFF_ROOT = resolveBffBase();
 export const BASE = `${BFF_ROOT}/api`;
 
 /**
- * Hai nhóm route, hai base — nhưng MỘT hàm `call`.
+ * Ba nhóm route, ba base — nhưng MỘT hàm `call`.
  *   • `core` (mặc định) → `BASE` = `/bff/api` → proxy sang core.
  *   • `session` → `BFF_ROOT` = `/bff` → route phiên của chính BFF.
+ *   • `origin` → không base: tài nguyên tĩnh cùng origin NGOÀI BFF (feed cập nhật
+ *     Cowork `/cowork/updates/…` do service `cowork-updates` phục vụ — spec
+ *     cowork-windows R-13). `path` khi đó là đường dẫn tuyệt đối từ gốc origin.
  */
-export type CallScope = "core" | "session";
+export type CallScope = "core" | "session" | "origin";
 
 /**
  * Câu DUY NHẤT cho "có đơn vị nhưng thiếu quyền" (spec v3-identity-access-layer
@@ -143,7 +146,7 @@ export interface CallOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   /** Ném ApiError 401 thay vì bounce về /login (cho caller xử lý inline). */
   noAuthRedirect?: boolean;
-  /** `"session"` cho route phiên của BFF; mặc định `"core"`. */
+  /** `"session"` cho route phiên của BFF, `"origin"` cho tài nguyên cùng origin ngoài BFF; mặc định `"core"`. */
   scope?: CallScope;
 }
 
@@ -168,7 +171,7 @@ export async function call<T = unknown>(path: string, opts: CallOptions = {}): P
     body = rest.body as BodyInit | undefined;
   }
 
-  const base = scope === "session" ? BFF_ROOT : BASE;
+  const base = scope === "session" ? BFF_ROOT : scope === "origin" ? "" : BASE;
   const res = await fetch(`${base}${path}`, { ...rest, headers, body, credentials: "include" });
 
   if (res.status === 401) {

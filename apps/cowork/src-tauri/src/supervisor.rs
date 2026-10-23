@@ -26,6 +26,7 @@
 //! The connection itself is served by [`crate::channel::Channel`], which knows
 //! nothing about Tauri; [`TauriHost`] is the seam.
 
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -107,6 +108,41 @@ impl RunSlot {
 }
 
 static RUN: RunSlot = RunSlot::new();
+
+/// The bridge listener's failure, kept apart from the channel's own errors.
+///
+/// `DeviceStatus.last_error` is one slot, and the channel loop clears it on
+/// every successful attach. Without this, `native_transport:pipe_taken` (the
+/// bridge could not listen, so recording can never work this session) would be
+/// wiped seconds after it was set by an unrelated reconnect. The channel still
+/// reports its own newer failures over it; once the channel is healthy again
+/// the bridge failure is what the card shows.
+struct BridgeFault(Mutex<Option<String>>);
+
+impl BridgeFault {
+    const fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    /// The listener failed for good: remember it and show it now.
+    fn record(&self, device: &DeviceRuntime, error: String) {
+        *self.0.lock().expect("bridge fault poisoned") = Some(error.clone());
+        device.set_error(Some(error));
+    }
+
+    /// The channel is healthy: clear ITS error, never the bridge's.
+    fn channel_ok(&self, device: &DeviceRuntime) {
+        device.set_error(self.0.lock().expect("bridge fault poisoned").clone());
+    }
+}
+
+static BRIDGE_FAULT: BridgeFault = BridgeFault::new();
+
+/// The channel is up: online, and its own error cleared — not the bridge's.
+fn attached(fault: &BridgeFault, device: &DeviceRuntime) {
+    device.set_online(true);
+    fault.channel_ok(device);
+}
 
 /// Starts the channel task if one is not already running.
 pub fn spawn(app: tauri::AppHandle) {
@@ -206,7 +242,7 @@ async fn supervise(app: tauri::AppHandle, mut stop: watch::Receiver<bool>) {
     let journal = match open_journal(&app) {
         Ok(journal) => journal,
         Err(err) => {
-            edge::observe("journal_unavailable", err.code());
+            edge::observe("journal_unavailable", &err.to_string());
             let state = app.state::<HostState>();
             state.device().set_error(Some(err.code().to_string()));
             state.device().set_online(false);
@@ -293,7 +329,12 @@ fn unlinked(app: &tauri::AppHandle, channel: &Channel) {
     edge::observe("channel_abandoned", "unlinked");
 }
 
-/// This machine's journal, under the app's own data directory.
+/// This machine's journal, under the app's own LOCAL data directory.
+///
+/// Local, not roaming (R-6): on Windows `app_data_dir()` is `%APPDATA%`
+/// (Roaming), which a domain profile copies to other machines at logon — and
+/// the journal is this machine's record, meaningless (and misleading) anywhere
+/// else. On macOS and Linux both directories are the same path.
 ///
 /// One directory per `device_id` ([`Journal::for_device`]), so a machine that is
 /// unlinked and enrolled again starts with an empty journal instead of
@@ -305,11 +346,36 @@ fn open_journal(app: &tauri::AppHandle) -> Result<Journal, JournalError> {
         .status()
         .device_id
         .ok_or_else(|| JournalError::Path("unlinked".into()))?;
-    let root = app
-        .path()
-        .app_data_dir()
-        .map_err(|err| JournalError::Path(err.to_string()))?;
+    let path_err = |err: tauri::Error| JournalError::Path(err.to_string());
+    let root = app.path().app_local_data_dir().map_err(path_err)?;
+    let previous = app.path().app_data_dir().map_err(path_err)?;
+    move_journal_once(&previous, &root)?;
     Journal::for_device(&root, &device_id)
+}
+
+/// Moves a journal written by an earlier build (under `previous`) to `root`.
+///
+/// One `rename` of the whole `edge-journal` directory, so either everything
+/// moved or nothing did. Fail-loud: a journal that cannot be moved, or one that
+/// exists in both places, is an error — the channel then does not start
+/// (`journal_unavailable`), because opening an empty journal next to the real
+/// one would replay or drop the jobs it records.
+fn move_journal_once(previous: &Path, root: &Path) -> Result<(), JournalError> {
+    if previous == root {
+        return Ok(());
+    }
+    let old = previous.join(crate::journal::JOURNAL_DIR);
+    if !old.exists() {
+        return Ok(());
+    }
+    let new = root.join(crate::journal::JOURNAL_DIR);
+    if new.exists() {
+        return Err(JournalError::Path("journal_in_two_places".into()));
+    }
+    let moved = std::fs::create_dir_all(root).and_then(|()| std::fs::rename(&old, &new));
+    moved.map_err(|err| JournalError::Unwritable(format!("journal_move:{}", err.kind())))?;
+    edge::observe("journal_moved", "app_local_data_dir");
+    Ok(())
 }
 
 /// One connection, from dial to drop.
@@ -335,8 +401,7 @@ async fn attach_once(
     let mut seq = state.device().seq();
     let (hello, pack) = edge::handshake(&mut socket, &key, &mut seq).await?;
     state.device().resume_from(seq.last_out);
-    state.device().set_online(true);
-    state.device().set_error(None);
+    attached(&BRIDGE_FAULT, state.device());
     edge::observe("attached", hello.lease_id.as_str());
 
     // The pack that came with the hello, verified on the frame's raw JSON.
@@ -359,10 +424,12 @@ async fn attach_once(
 /// person sees the step counter move while they work in Chrome (R-3).
 pub fn spawn_bridge(app: tauri::AppHandle) {
     let bridge = app.state::<HostState>().device().bridge();
-    // R-20: isolated Chrome profiles live under the app's own data directory;
-    // without it every connection is the default profile and no isolated job
-    // runs (`profile_unavailable`), which is loud rather than wrong.
-    match app.path().app_data_dir() {
+    // R-20: isolated Chrome profiles live under the app's own LOCAL data
+    // directory (a browser profile is this machine's, never roamed — R-6, same
+    // path as `app_data_dir` on macOS/Linux); without it every connection is
+    // the default profile and no isolated job runs (`profile_unavailable`),
+    // which is loud rather than wrong.
+    match app.path().app_local_data_dir() {
         Ok(dir) => app
             .state::<HostState>()
             .device()
@@ -381,11 +448,24 @@ pub fn spawn_bridge(app: tauri::AppHandle) {
     // so a connect/disconnect must republish the status the window listens to.
     let publisher = app.clone();
     bridge.on_connection_change(Box::new(move |_connected| publish(&publisher)));
+    // R-9: a failed PAC lookup falls back to the static proxy / DIRECT; the card
+    // says so once per failing episode instead of the host failing silently.
+    let proxy_app = app.clone();
+    crate::proxy::set_error_hook(move |code| {
+        proxy_app
+            .state::<HostState>()
+            .device()
+            .set_error(Some(code.to_string()));
+        publish(&proxy_app);
+    });
     tauri::async_runtime::spawn(async move {
         if let Err(err) = crate::bridge::listen(bridge).await {
-            // Fail loud in the log: without this listener "ghi thao tác" cannot
-            // work, and the UI would only be able to say "chưa kết nối".
-            eprintln!("agentos_cowork_native listen_failed={}", err.code());
+            // Fail loud, in the log AND on the status card: without this
+            // listener "ghi thao tác" cannot work, and the full error says why
+            // (`native_transport:pipe_taken` = another process holds the pipe).
+            eprintln!("agentos_cowork_native listen_failed={err}");
+            BRIDGE_FAULT.record(app.state::<HostState>().device(), err.to_string());
+            publish(&app);
         }
     });
 }
@@ -393,7 +473,93 @@ pub fn spawn_bridge(app: tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
+    use crate::keychain::MemorySecretStore;
+
+    fn device() -> DeviceRuntime {
+        DeviceRuntime::new(
+            Box::new(MemorySecretStore::default()),
+            Box::new(MemorySecretStore::default()),
+        )
+    }
+
+    fn sandbox(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "cowork-sup-{label}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("sandbox");
+        dir
+    }
+
+    #[test]
+    fn a_bridge_failure_survives_the_channel_clearing_its_own_error() {
+        // RED when `attached` goes back to `set_error(None)`: the pipe_taken the
+        // bridge reported would vanish on the next healthy reconnect, and the
+        // person would see a clean card and a recording button that never works.
+        let fault = BridgeFault::new();
+        let device = device();
+        attached(&fault, &device);
+        assert_eq!(device.status().last_error, None, "nothing failed yet");
+
+        fault.record(&device, "native_transport:pipe_taken".into());
+        assert_eq!(
+            device.status().last_error.as_deref(),
+            Some("native_transport:pipe_taken"),
+            "the full error, not just its code"
+        );
+        // A channel failure is newer and is shown …
+        device.set_error(Some("edge_connect".into()));
+        assert_eq!(device.status().last_error.as_deref(), Some("edge_connect"));
+        // … and when the channel is attached again the bridge failure is back.
+        attached(&fault, &device);
+        assert!(device.status().online);
+        assert_eq!(
+            device.status().last_error.as_deref(),
+            Some("native_transport:pipe_taken")
+        );
+    }
+
+    #[test]
+    fn an_existing_journal_is_moved_once_to_the_local_data_directory() {
+        // RED when open_journal stops moving: a Windows machine upgraded from a
+        // build that wrote under Roaming would open an EMPTY journal and lose
+        // the jobs (and the sequence mark) it had promised to keep.
+        let base = sandbox("move");
+        let (roaming, local) = (base.join("Roaming"), base.join("Local"));
+        let old = Journal::for_device(&roaming, "dev_7c4ab9e1").expect("old journal");
+        std::fs::write(old.root().join("seq.json"), b"{\"last_in\":42}").unwrap();
+
+        move_journal_once(&roaming, &local).expect("moved");
+        let moved = local.join(crate::journal::JOURNAL_DIR).join("dev_7c4ab9e1");
+        assert_eq!(
+            std::fs::read(moved.join("seq.json")).unwrap(),
+            b"{\"last_in\":42}"
+        );
+        assert!(!roaming.join(crate::journal::JOURNAL_DIR).exists());
+        // Once: a second launch has nothing to move and does not fail.
+        move_journal_once(&roaming, &local).expect("nothing left to move");
+        // Same directory (macOS, Linux): nothing to do.
+        move_journal_once(&local, &local).expect("same place");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_journal_in_both_places_is_refused_rather_than_picked() {
+        // Fail-loud: choosing either copy silently would replay or drop jobs.
+        let base = sandbox("both");
+        let (roaming, local) = (base.join("Roaming"), base.join("Local"));
+        Journal::for_device(&roaming, "dev_a").unwrap();
+        Journal::for_device(&local, "dev_a").unwrap();
+        let err = move_journal_once(&roaming, &local).unwrap_err();
+        assert_eq!(err.to_string(), "journal_path:journal_in_two_places");
+        assert!(
+            roaming.join(crate::journal::JOURNAL_DIR).exists(),
+            "nothing dropped"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn the_supervisor_starts_at_most_once_and_a_stop_frees_the_slot() {

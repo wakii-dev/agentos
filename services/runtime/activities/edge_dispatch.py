@@ -147,13 +147,15 @@ def job_level(inputs: dict, kind: str) -> int:
 
 def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, payload: dict, *,
                      tenant_id: str, user_sub: str, run_id: str, step_id: str,
-                     timeout_s: int) -> None:
+                     timeout_s: int) -> str | None:
     """R-5: a replay's steps come from the recording, never the definition. R-13 /
     TD-0674: a recording classified `write` (or never classified — fail-closed) ALWAYS
     pauses and asks before its commit point, whether or not it reads a result back; a
     `read` one never does. A write is at least CONFIRMABLE_LEVEL, never the replay_web
     read default (L2). Only `replay_web` comes here — a `replay_test` job is queued by
-    `devices.replay_test` and never takes the confirm path."""
+    `devices.replay_test` and never takes the confirm path. Returns the machine a
+    downloading job is pinned to (its `download_dir` is that machine's write grant,
+    TD-1135), else `None` (any of the person's machines may lease it)."""
     # Lazy: a module-level `..ai` import drags llm_service into the workflow sandbox.
     from ..ai.device_step import EXPECT_RESULT
 
@@ -161,10 +163,11 @@ def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, paylo
     try:
         material = replay_payload.replay_web_material(
             store, connection, tenant_id=tenant_id, recording_id=inputs.get("recording_id"),
-            fixed_params=inputs.get("dynamic_params"),
+            user_sub=user_sub, fixed_params=inputs.get("dynamic_params"),
             run_inputs=ctx.get("inputs") or inputs.get("_inputs"),
             expect_result=expects_result)
         effect = material.pop("effect")  # decides the pause; not part of the machine payload
+        pinned = material.pop("device_id", None)  # whose grant `download_dir` is; not payload
         payload.update(material)
         if effect == recording_effect.EFFECT_WRITE:
             payload["level"] = max(int(payload["level"]), write_approvals.CONFIRMABLE_LEVEL)
@@ -179,6 +182,7 @@ def _replay_material(ctx: dict, store: Any, connection: Any, inputs: dict, paylo
                      "recording_id": inputs.get("recording_id")})
         connection.commit()
         raise replay_payload.refusal(exc) from exc
+    return pinned
 
 
 @register("edge_dispatch")
@@ -223,14 +227,15 @@ async def edge_dispatch(ctx: Any, **inputs: Any) -> dict:
         payload, expected_key = job_payload(
             inputs, kind=kind, level=level, tenant_id=tenant_id, run_id=run_id,
             step_id=step_id)
+        pinned = None
         if kind == "replay_web":
-            _replay_material(ctx, store, connection, inputs, payload, tenant_id=tenant_id,
-                             user_sub=user_sub, run_id=run_id, step_id=step_id,
-                             timeout_s=timeout_s)
+            pinned = _replay_material(
+                ctx, store, connection, inputs, payload, tenant_id=tenant_id,
+                user_sub=user_sub, run_id=run_id, step_id=step_id, timeout_s=timeout_s)
         job = jobs_module.create_or_reuse(
             store, connection, tenant_id=tenant_id, run_id=run_id,
             step_id=step_id, kind=kind, payload=payload,
-            user_scope=user_sub, timeout_s=timeout_s, profile=profile)
+            user_scope=user_sub, timeout_s=timeout_s, profile=profile, device_id=pinned)
         online = devices.active_devices_for(
             store, connection, tenant_id=tenant_id, user_sub=user_sub)
         activity_audit(

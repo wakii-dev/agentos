@@ -9690,7 +9690,12 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The chosen machine is offline-revoked or lacks the `replay_web` capability. */
+            /**
+             * @description `detail` is a code. `device_unavailable` — the chosen machine is revoked or
+             *     lacks the `replay_web` capability. `download_grant_missing` — the recording
+             *     has a `download` step and no eligible machine of the caller holds a
+             *     `read_write` folder grant to receive the file (TD-1135; nothing is queued).
+             */
             409: {
                 headers: {
                     [name: string]: unknown;

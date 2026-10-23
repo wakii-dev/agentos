@@ -371,7 +371,8 @@ fn chrome_launching_the_binary_relays_instead_of_starting_the_app() {
 }
 
 /// G-2 (spec `cowork-recording-reliability`): the relay Chrome launched must
-/// **exit** when the app's socket closes.
+/// **exit** when the app's endpoint closes — on every OS's transport (spec
+/// `cowork-windows` R-1 (a)/(c)).
 ///
 /// RED when `serve_native_host` lets its runtime drop normally: `run_bridge`
 /// returns on the app's EOF, but tokio's stdin is a blocking read on a helper
@@ -381,54 +382,89 @@ fn chrome_launching_the_binary_relays_instead_of_starting_the_app() {
 /// never reconnects to the restarted app (observed on the real Mac: the host
 /// PID surviving app restarts).
 ///
-/// On a socket of the test's own (D-8): `bridge_socket_path` is derived from
-/// `TMPDIR` + `USER`, so the child is pointed at a temporary directory and the
-/// running app's socket is never touched.
+/// Also pins the bridge's half of `bridge.hello` (R-12): the first frame the
+/// app receives names the browser — `unknown` here, since the test harness is
+/// not one — and the admitted extension.
+///
+/// On an endpoint of the test's own (D-8), so the running app's is never
+/// touched: on Unix `bridge_endpoint` is derived from `TMPDIR` + `USER`, so the
+/// child is pointed at a temporary directory; on Windows the pipe name takes a
+/// suffix from `AGENTOS_COWORK_BRIDGE_PIPE_SUFFIX`, which only sandbox builds
+/// read.
 #[test]
-#[cfg(unix)]
+#[cfg(any(unix, all(windows, cowork_sandbox)))]
 fn the_relay_exits_when_the_app_socket_closes() {
-    use std::os::unix::net::UnixListener;
     use std::time::{Duration, Instant};
 
-    let tmp = std::env::temp_dir().join(format!("cowork-relay-exit-{}", std::process::id()));
-    let user = "relaytest";
-    let socket = tmp.join(format!("cowork-{user}")).join("native.sock");
-    std::fs::create_dir_all(socket.parent().unwrap()).expect("socket dir");
-    let _ = std::fs::remove_file(&socket);
-    let listener = UnixListener::bind(&socket).expect("bind the test socket");
-    listener.set_nonblocking(true).expect("nonblocking accept");
-
-    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_cowork"))
-        .arg("chrome-extension://abcdefghijklmnopabcdefghijklmnop/")
-        .env("TMPDIR", &tmp)
-        .env("USER", user)
+    let pinned = cowork::release_channel::EXTENSION_IDS[0].id;
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_cowork"));
+    command
+        .arg(format!("chrome-extension://{pinned}/"))
         .env_remove(cowork::native::EXTENSION_ORIGIN_ENV)
         // Chrome's side stays open for the whole test, as it does in Chrome.
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("spawn the host binary");
-
-    // The relay connects to "the app".
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let app_side = loop {
-        match listener.accept() {
-            Ok((stream, _)) => break stream,
-            Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            Err(err) => {
-                let _ = child.kill();
-                panic!("the relay never connected to the app socket: {err}");
-            }
-        }
+        .stderr(std::process::Stdio::piped());
+    #[cfg(unix)]
+    let (endpoint, tmp) = {
+        let tmp = std::env::temp_dir().join(format!("cowork-relay-exit-{}", std::process::id()));
+        let user = "relaytest";
+        command.env("TMPDIR", &tmp).env("USER", user);
+        (tmp.join(format!("cowork-{user}")).join("native.sock"), tmp)
     };
-    // Let the relay start reading Chrome's stdin before the app goes away —
-    // that read is what used to keep the process alive.
-    std::thread::sleep(Duration::from_millis(300));
+    #[cfg(windows)]
+    let endpoint = {
+        let suffix = format!("relay-exit-{}", std::process::id());
+        command.env(cowork::transport::PIPE_SUFFIX_ENV, &suffix);
+        cowork::transport::endpoint_with_suffix(&suffix).expect("test pipe name")
+    };
 
-    // The app quits.
-    drop(app_side);
-    drop(listener);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let mut child = runtime.block_on(async {
+        let (tx, mut accepted) = tokio::sync::mpsc::unbounded_channel();
+        let listening = tokio::spawn(cowork::transport::listen(endpoint, move |conn| {
+            let _ = tx.send(conn);
+        }));
+        // The listener binds / creates its first pipe instance on its first
+        // poll, before it awaits a client.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut child = command.spawn().expect("spawn the host binary");
+
+        // The relay connects to "the app" and introduces itself.
+        let Ok(Some(app_side)) =
+            tokio::time::timeout(Duration::from_secs(20), accepted.recv()).await
+        else {
+            let _ = child.kill();
+            panic!("the relay never connected to the app endpoint");
+        };
+        let (mut reader, writer) = tokio::io::split(app_side);
+        let hello = tokio::time::timeout(
+            Duration::from_secs(5),
+            cowork::native::read_frame(&mut reader),
+        )
+        .await
+        .expect("the hello arrives first")
+        .expect("read")
+        .expect("one frame");
+        // The unified frame (AD-20): the browser half (the test runner is no
+        // browser ⇒ `unknown`) and the profile half (its command line has no
+        // `--user-data-dir` ⇒ the person's own profile).
+        assert_eq!(hello, cowork::native::bridge_hello(None, pinned, Ok(None)));
+
+        // Let the relay start reading Chrome's stdin before the app goes away —
+        // that read is what used to keep the process alive.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        // The app quits.
+        drop(reader);
+        drop(writer);
+        listening.abort();
+        let _ = listening.await;
+        child
+    });
 
     let deadline = Instant::now() + Duration::from_secs(5);
     let status = loop {
@@ -436,16 +472,243 @@ fn the_relay_exits_when_the_app_socket_closes() {
             Some(status) => break status,
             None if Instant::now() >= deadline => {
                 let _ = child.kill();
-                let _ = std::fs::remove_dir_all(&tmp);
                 panic!("the relay outlived the app: Chrome can never reconnect");
             }
             None => std::thread::sleep(Duration::from_millis(50)),
         }
     };
     let _stdin_kept_open_until_here = child.stdin.take();
+    let stderr = child
+        .stderr
+        .take()
+        .map(|mut e| {
+            let mut text = String::new();
+            let _ = std::io::Read::read_to_string(&mut e, &mut text);
+            text
+        })
+        .unwrap_or_default();
+    #[cfg(unix)]
     let _ = std::fs::remove_dir_all(&tmp);
     assert!(
         status.success(),
-        "a closed app socket is a clean end: {status:?}"
+        "a closed app endpoint is a clean end: {status:?}; stderr: {stderr}"
     );
+}
+
+/// A relay Chrome launched, as the app sees it: the child, and Chrome's ends of
+/// its stdio.
+#[cfg(any(unix, all(windows, cowork_sandbox)))]
+struct Relay {
+    child: std::process::Child,
+}
+
+/// Starts the real binary in bridge mode against the test's own endpoint (D-8;
+/// see [`the_relay_exits_when_the_app_socket_closes`]).
+#[cfg(any(unix, all(windows, cowork_sandbox)))]
+fn spawn_relay(endpoint_env: &[(&str, std::ffi::OsString)]) -> Relay {
+    let pinned = cowork::release_channel::EXTENSION_IDS[0].id;
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_cowork"));
+    command
+        .arg(format!("chrome-extension://{pinned}/"))
+        .env_remove(cowork::native::EXTENSION_ORIGIN_ENV)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    for (key, value) in endpoint_env {
+        command.env(key, value);
+    }
+    Relay {
+        child: command.spawn().expect("spawn the host binary"),
+    }
+}
+
+/// Chrome's side of one frame from the relay's stdout (blocking).
+#[cfg(any(unix, all(windows, cowork_sandbox)))]
+fn read_stdout_frame(stdout: &mut std::process::ChildStdout) -> serde_json::Value {
+    use std::io::Read as _;
+    let mut header = [0u8; 4];
+    stdout.read_exact(&mut header).expect("frame header");
+    let mut body = vec![0u8; u32::from_ne_bytes(header) as usize];
+    stdout.read_exact(&mut body).expect("frame body");
+    serde_json::from_slice(&body).expect("frame json")
+}
+
+/// The stderr of a relay that has exited, for an assertion message.
+#[cfg(any(unix, all(windows, cowork_sandbox)))]
+fn stderr_of(child: &mut std::process::Child) -> String {
+    let mut text = String::new();
+    if let Some(mut err) = child.stderr.take() {
+        let _ = std::io::Read::read_to_string(&mut err, &mut text);
+    }
+    text
+}
+
+/// One relay's whole life: it connects, carries one request and its reply in
+/// both directions, then Chrome closes its stdin and the relay exits cleanly.
+#[cfg(any(unix, all(windows, cowork_sandbox)))]
+async fn one_relay_life(
+    bridge: &std::sync::Arc<cowork::bridge::ExtensionBridge>,
+    endpoint_env: &[(&str, std::ffi::OsString)],
+    label: &str,
+) {
+    use std::io::Write as _;
+    use std::time::Duration;
+
+    let mut relay = spawn_relay(endpoint_env);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    while !bridge.is_connected() {
+        if let Ok(Some(status)) = relay.child.try_wait() {
+            panic!(
+                "{label}: the relay exited before it connected ({status:?}); stderr: {}",
+                stderr_of(&mut relay.child)
+            );
+        }
+        if tokio::time::Instant::now() >= deadline {
+            let _ = relay.child.kill();
+            panic!(
+                "{label}: the relay never connected; stderr: {}",
+                stderr_of(&mut relay.child)
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let request = {
+        let bridge = bridge.clone();
+        tokio::spawn(async move { bridge.request("record.start", serde_json::Map::new()).await })
+    };
+    let mut stdout = relay.child.stdout.take().expect("stdout");
+    let (frame, stdout) = tokio::time::timeout(
+        Duration::from_secs(10),
+        tokio::task::spawn_blocking(move || (read_stdout_frame(&mut stdout), stdout)),
+    )
+    .await
+    .unwrap_or_else(|_| panic!("{label}: the request never reached Chrome's side"))
+    .expect("reader");
+    assert_eq!(frame["type"], serde_json::json!("record.start"), "{label}");
+    let reply = serde_json::json!({
+        "v": 1, "id": frame["id"], "type": "record.done", "status": "success", "steps": [],
+    });
+    let mut stdin = relay.child.stdin.take().expect("stdin");
+    stdin
+        .write_all(&cowork::native::encode_frame(&reply).expect("encode"))
+        .expect("write the reply");
+    stdin.flush().expect("flush");
+    let done = tokio::time::timeout(Duration::from_secs(10), request)
+        .await
+        .unwrap_or_else(|_| panic!("{label}: the reply never reached the app"))
+        .expect("task")
+        .unwrap_or_else(|err| panic!("{label}: request failed: {err}"));
+    assert_eq!(done.kind, "record.done", "{label}");
+
+    // Chrome closes the port: the relay ends, and the app sees it go.
+    drop(stdin);
+    drop(stdout);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = relay.child.try_wait().expect("poll the relay") {
+            break status;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{label}: the relay did not exit"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(
+        status.success(),
+        "{label}: {status:?}; stderr: {}",
+        stderr_of(&mut relay.child)
+    );
+    while bridge.is_connected() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{label}: the app never saw the relay go"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// A client that opens the endpoint and closes it without a word — the
+/// lane's raw `NamedPipeClientStream` probe, or a bridge that dies at once.
+#[cfg(any(unix, all(windows, cowork_sandbox)))]
+async fn hello_less_client(endpoint: &cowork::transport::Endpoint) {
+    #[cfg(unix)]
+    let opened = tokio::net::UnixStream::connect(endpoint).await.map(drop);
+    #[cfg(windows)]
+    let opened = tokio::net::windows::named_pipe::ClientOptions::new()
+        .open(endpoint)
+        .map(drop);
+    // A busy pipe is fine: what matters is that the app survives the ones that
+    // did get through.
+    let _ = opened;
+}
+
+/// The field failure on Windows 11 (0.x ci build): after a client that left
+/// without a `bridge.hello` and a relay whose browser closed, EVERY later relay
+/// failed — `exit=native_transport` — while the app stayed up.
+///
+/// The app's accept loop must outlive any one connection: hello-less clients
+/// (several, back to back, so one lands on an instance before the loop has
+/// started waiting on it), then a relay that lives and ends, then a second
+/// relay, which must connect and carry frames both ways.
+#[test]
+#[cfg(any(unix, all(windows, cowork_sandbox)))]
+fn a_new_relay_is_served_after_hello_less_clients_and_a_finished_relay() {
+    use std::time::Duration;
+
+    #[cfg(unix)]
+    let (endpoint, env, tmp) = {
+        let tmp = std::env::temp_dir().join(format!("cowork-relay-again-{}", std::process::id()));
+        let user = "relayagain";
+        let env = vec![
+            ("TMPDIR", tmp.clone().into_os_string()),
+            ("USER", user.into()),
+        ];
+        (
+            tmp.join(format!("cowork-{user}")).join("native.sock"),
+            env,
+            tmp,
+        )
+    };
+    #[cfg(windows)]
+    let (endpoint, env) = {
+        let suffix = format!("relay-again-{}", std::process::id());
+        let endpoint = cowork::transport::endpoint_with_suffix(&suffix).expect("test pipe name");
+        (
+            endpoint,
+            vec![(cowork::transport::PIPE_SUFFIX_ENV, suffix.into())],
+        )
+    };
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    runtime.block_on(async {
+        let bridge = std::sync::Arc::new(cowork::bridge::ExtensionBridge::new());
+        let listening = tokio::spawn(cowork::bridge::listen_at(bridge.clone(), endpoint.clone()));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        for _ in 0..20 {
+            hello_less_client(&endpoint).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(
+            !listening.is_finished(),
+            "the accept loop ended on a client: {:?}",
+            listening.await
+        );
+
+        one_relay_life(&bridge, &env, "relay 1").await;
+        one_relay_life(&bridge, &env, "relay 2 (after relay 1 ended)").await;
+        for _ in 0..5 {
+            hello_less_client(&endpoint).await;
+        }
+        one_relay_life(&bridge, &env, "relay 3").await;
+        assert!(!listening.is_finished(), "the accept loop ended");
+        listening.abort();
+    });
+    #[cfg(unix)]
+    let _ = std::fs::remove_dir_all(&tmp);
 }

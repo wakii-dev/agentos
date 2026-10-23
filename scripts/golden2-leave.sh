@@ -215,7 +215,7 @@ print("".join(out))
 PY
 }
 
-has_card() { cards_of "$1" | grep -q "\"card\": \"$2\""; }
+has_card() { cards_of "$1" | grep >/dev/null "\"card\": \"$2\""; }
 
 next_tuesday() { # the date "thứ 3 tuần sau" means, computed independently of the server
   "$PY" - <<'PY'
@@ -325,7 +325,7 @@ b1_b4_question() {
   grep -qi '^content-type: text/event-stream' "$out.headers"
   check b1 $? "content-type: text/event-stream"
 
-  tail -c 20 "$out" | grep -q '\[DONE\]'
+  tail -c 20 "$out" | grep >/dev/null '\[DONE\]'
   check b1 $? "stream terminated with [DONE] (no torn stream)"
 
   text="$(stream_text "$out")"

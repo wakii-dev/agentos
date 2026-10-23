@@ -46,7 +46,7 @@ assert_target_cluster() {
     *agentops*) die "refusing to run: a target name contains 'agentops' (v2). This script only bootstraps AgentOS v3." ;;
   esac
   [ "$KCTX" = "kind-agentos" ] || die "refusing to run: kube context must be kind-agentos, got '$KCTX'."
-  if kubectl config get-contexts -o name | grep -qx "$KCTX"; then
+  if kubectl config get-contexts -o name | grep >/dev/null -x "$KCTX"; then
     local current_cluster
     current_cluster="$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$KCTX\")].context.cluster}")"
     [ "$current_cluster" = "kind-agentos" ] \
@@ -60,7 +60,7 @@ hlm()  { helm --kube-context "$KCTX" "$@"; }
 
 # 1. kind cluster
 say "Ensure kind cluster '$CLUSTER_NAME' (host 8080/8443)"
-if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
+if ! kind get clusters 2>/dev/null | grep >/dev/null -x "$CLUSTER_NAME"; then
   kind create cluster --config "$REPO_ROOT/infra/kind/cluster.yaml"
 else
   say "cluster already exists — reusing"
@@ -87,9 +87,20 @@ for ns in "$INFRA_NS" "$APP_NS" "$INGRESS_NS"; do
 done
 
 # 4. ingress-nginx
+# Default certificate from the local CA (spec cowork-windows R-8): a leaf for
+# agentos.test / s3.agentos.test / agentos.localhost, so a test machine that imported
+# ~/.agentos/local-ca/local-ca.cer verifies TLS instead of disabling it. No app ingress
+# has a `tls:` block, so every host is served with this default certificate. The secret
+# exists BEFORE the controller starts; the secret name must equal SECRET_NAME in
+# scripts/local-ca.sh. The CA key stays in ~/.agentos/local-ca (outside the repo).
+say "Local CA: ingress default certificate (scripts/local-ca.sh)"
+LOCAL_CA_SKIP_CONTROLLER_CHECK=1 bash "$REPO_ROOT/scripts/local-ca.sh" apply
+
 say "Install ingress-nginx"
 hlm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
-  -n "$INGRESS_NS" -f "$VALUES_DIR/ingress.values.yaml" --wait --timeout 6m
+  -n "$INGRESS_NS" -f "$VALUES_DIR/ingress.values.yaml" \
+  --set-string "controller.extraArgs.default-ssl-certificate=$INFRA_NS/agentos-local-tls" \
+  --wait --timeout 6m
 
 # 5. Keycloak realm ConfigMap — rendered from the template, secrets from the env
 # The template carries ${...} placeholders for the 3 confidential client secrets.
@@ -113,15 +124,18 @@ export KC_REALM
 #
 # This one value decides the `iss` claim of every token — Cowork's PKCE login, the
 # core's ROPC /api/auth/login and the BFF all end up with the SAME issuer:
-#   https://agentos.localhost:8443/auth/realms/agentos
-# `*.localhost` resolves to the loopback on every OS with no /etc/hosts line
-# (RFC 6761), which is what lets the SYSTEM BROWSER open the login page on a
-# machine bootstrapped without sudo (TD-0469). The API stays on agentos.test.
-# which is what AGENTOS_KEYCLOAK_ISSUER must equal in the api/worker local overlays.
-# If those two ever disagree, every endpoint answers 401 "Invalid issuer" — TD-0426.
-# The previous default here was the in-cluster URL, which no browser can resolve, so
-# the PKCE flow could not even start.
-KC_PUBLIC_BASE="${KC_PUBLIC_BASE:-https://agentos.localhost:8443/auth}"
+#   https://agentos.test:8443/auth/realms/agentos
+# which is what AGENTOS_KEYCLOAK_ISSUER (api/worker), AGENTOS_BFF_OIDC_ISSUER (bff) and
+# the mcp-gateway jwtAuth issuer must equal in their local overlays. If they ever
+# disagree, every endpoint answers 401 "Invalid issuer" — TD-0426.
+# Why agentos.test and not agentos.localhost (spec cowork-windows R-8): a Windows test
+# machine forces every `*.localhost` name to ITS OWN loopback, so an agentos.localhost
+# issuer sends the Windows browser to the wrong machine when kind runs on the Mac.
+# agentos.test is resolved through the hosts file on every client instead — on the Mac
+# a browser needs `127.0.0.1 agentos.test s3.agentos.test` in /etc/hosts (already
+# required for the Portal; TD-0469 for machines without sudo), on Windows the Mac's
+# LAN IP. The ingress certificate for these names comes from scripts/local-ca.sh.
+KC_PUBLIC_BASE="${KC_PUBLIC_BASE:-https://agentos.test:8443/auth}"
 export KC_FRONTEND_URL="${KC_FRONTEND_URL:-${KC_PUBLIC_BASE}/}"
 export WEB_ORIGIN="${WEB_ORIGIN:-https://agentos.test:8443}"
 export RUNTIME_SECRET="${RUNTIME_SECRET:-change-me-dev}"
