@@ -423,7 +423,7 @@ FAST_NO_BUILD=1 ./scripts/deploy-fast.sh # (hoặc --no-build) bỏ docker build
 
 - Targets: `api | ui | ui-v2 | worker | all` (mặc định = cả 4). `worker` roll **CẢ** `deployment/agentops-worker` **lẫn** `deployment/agentops-worker-browser`.
 - **Default path:** BuildKit on → `docker build` (`infra/docker/<svc>.Dockerfile` → tag `agentops-<svc>:dev`) → `kind load` → `kubectl rollout restart`. **KHÔNG** pick up thay đổi `values.yaml` / `values-local.yaml` / `secret.yaml`.
-- **`--helm` path:** `helm upgrade --install agentops-<svc> …` auto-load `secret.yaml` (gitignored; thiếu → carry-forward `AGENTOPS_DB_URL` sống từ Secret hiện tại) + overlay `values-local.yaml` (kind-only, truyền **sau** `values.yaml`) + `--wait --timeout ${DEPLOY_TIMEOUT:-180}s`.
+- **`--helm` path:** `helm upgrade --install agentops-<svc> …` auto-load `secret.yaml` (gitignored). **Thiếu `secret.yaml` ở chart có placeholder `REPLACE-ME…` trong `values.yaml` (api, worker, edge-gateway) ⇒ script TỪ CHỐI (exit 1, nêu service + path)** — vì helm sẽ ghi đè Secret sống bằng placeholder (TD-1630; carry-forward chỉ `AGENTOS_DB_URL` cũ đã bỏ vì làm mất mọi key khác). Worktree: copy `secret.yaml` từ checkout chính, hoặc bỏ `--helm` (rollout restart không đụng Secret). Chart tự giữ key sống (bff: `secrets: {}` + `lookup`) không cần file + overlay `values-local.yaml` (kind-only, truyền **sau** `values.yaml`) + `--wait --timeout ${DEPLOY_TIMEOUT:-180}s`.
 - Pre-flight: cần `docker`/`kind`/`kubectl`, cluster `ho-agentops` up, ns `ho-agentops` tồn tại; cảnh báo nếu thiếu `.dockerignore`.
 - Bootstrap once: `kind create cluster --config infra/kind/cluster.yaml` → `bash infra/helm/bootstrap/install-all.sh`.
 
