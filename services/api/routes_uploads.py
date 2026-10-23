@@ -22,6 +22,7 @@ from ._source_sample_storage import (
     SourceSampleStorageError, delete_source_sample_objects, put_source_sample,
 )
 from ._source_sample_writer import persist_uploaded_sample
+from ._upload_read import read_bounded
 
 logger = logging.getLogger("agentos.api.uploads")
 
@@ -167,10 +168,12 @@ async def upload(
             "source_samples": public_source_samples(spec),
             "source_sample_revision": spec["source_sample_revision"],
         }
+    # Bounded BEFORE anything is created on disk: an oversize upload is a 413
+    # with no empty folder left behind (TD-0721).
+    content = await read_bounded(file, SAMPLE_MAX_FILE_SIZE)
     upload_id = f"up_{uuid4().hex[:16]}"
     folder = UPLOAD_DIR / p.username / upload_id
     folder.mkdir(parents=True, exist_ok=True)
-    content = await file.read()
     # Local write is kept for the API-pod preview / intake-sampling read path.
     (folder / safe_name).write_bytes(content)
 

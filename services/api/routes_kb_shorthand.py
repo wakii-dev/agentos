@@ -43,6 +43,7 @@ from pydantic import BaseModel, Field
 
 from . import _kb_db as kbdb
 from ._kb_response import KbJSONResponse
+from ._upload_read import read_bounded
 from .auth import Principal, require_permission, tenant_of
 
 logger = logging.getLogger("agentos.api.routes_kb_shorthand")
@@ -252,7 +253,7 @@ async def import_shorthand(
     from . import _kb_shorthand_import as importer
 
     tenant_id = tenant_of(p)
-    data = await file.read()
+    data = await read_bounded(file, importer.MAX_IMPORT_BYTES)
     try:
         # sanitized: importer.safe_name → PurePosixPath(...).name, rejects a path,
         # a dot-prefixed name and control characters before the name is ever echoed
