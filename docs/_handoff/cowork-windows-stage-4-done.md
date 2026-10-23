@@ -281,5 +281,5 @@ Sau khi B xong: chạy L3c (`--steps L3 --extension-dir C:\build\agentos-cowork\
 | verify: healthz không `-k` (CA local) | ✅ | 2xx |
 | verify: PKCE (`verify-pkce-login.py`) | ✅ | ALL PASS (discovery, endpoints, S256, login, token iss=agentos.test, sub, aud, `/api/auth/me` 200, refresh) |
 | `make e2e-local-quick` | ✅ 9/9 lane | lượt 1: golden2 49/49, device2 60/60, parity 20/20, sso 18/18, mcp_admin 6/6 PASS; teach_byot/device1/device_recon/mcp_onboarding lỗi môi trường (worktree không có `.venv` ⇒ thiếu `psycopg`/`httpx`); chạy lại với `PY=<main>/.venv/bin/python`: teach_byot 25/25, device1 48/48, device_recon 26/26, mcp_onboarding 50/50 PASS |
-| L0 (M7 → kind, có kiểm chứng chỉ) | ⏳ | M7 mất kết nối (SSH 172.30.39.5:22 timeout) từ ~19:30 |
-| L9 (Cowork kênh local trên M7 → kind) | ⏳ | như trên; M7 đã sẵn sàng (CA LocalMachine\Root, hosts) |
+| L0 (M7 → kind, có kiểm chứng chỉ) | ✅ 2026-10-23 20:25 | từ M7 (Invoke-WebRequest, KHÔNG tắt kiểm chứng chỉ): `https://agentos.test:8443/api/healthz` = 200; discovery issuer = `https://agentos.test:8443/auth/realms/agentos` (CA local trong LocalMachine\Root, hosts → 172.30.39.2) |
+| L9 (Cowork kênh local trên M7 → kind) | ⏳ chờ kind lock | installer kênh local `-SandboxIngress 172.30.39.2:8443` đã build + stage: `C:\build\agentos-cowork\lane\l9\RAI Cowork_0.1.18_x64-setup.exe` sha256 `0c172c10…a13d8`, NotSigned |
