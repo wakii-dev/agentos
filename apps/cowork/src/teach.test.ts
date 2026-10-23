@@ -4,7 +4,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { type TeachLine, appendFrame, readTeachFrame } from "./teach";
+import {
+  type TeachLine,
+  appendFrame,
+  isDraftSignalFrame,
+  readTeachFrame,
+  teachStartBlocker,
+} from "./teach";
 
 const frame = (event: string, data: unknown) =>
   `event: ${event}\ndata: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`;
@@ -70,5 +76,44 @@ describe("appendFrame", () => {
       expect(appendFrame(start, { kind, text: "{}" })).toEqual(start);
     }
     expect(appendFrame(start, { kind: "delta", text: "" })).toEqual(start);
+  });
+});
+
+describe("teachStartBlocker", () => {
+  const b = (
+    hasDescription: boolean,
+    hasInputSample: boolean,
+    hasOutputSample: boolean,
+  ) => teachStartBlocker({ hasDescription, hasInputSample, hasOutputSample });
+
+  it("có mô tả ⇒ hợp lệ bất kể file mẫu (0 / chỉ input / input+output)", () => {
+    expect(b(true, false, false)).toBeNull();
+    expect(b(true, true, false)).toBeNull();
+    expect(b(true, true, true)).toBeNull();
+  });
+
+  it("không mô tả nhưng đủ input + output ⇒ hợp lệ", () => {
+    expect(b(false, true, true)).toBeNull();
+  });
+
+  it("không mô tả, không file ⇒ chặn, nêu cần mô tả hoặc đủ vào+ra", () => {
+    expect(b(false, false, false)).toContain("mô tả công việc");
+  });
+
+  it("không mô tả, chỉ input (thiếu output) ⇒ chặn, nêu thiếu đầu ra", () => {
+    expect(b(false, true, false)).toContain("đầu ra mẫu");
+  });
+
+  it("không mô tả, chỉ output (thiếu input) ⇒ chặn, nêu thiếu đầu vào", () => {
+    expect(b(false, false, true)).toContain("đầu vào mẫu");
+  });
+});
+
+describe("isDraftSignalFrame", () => {
+  it("true cho draft_updated, false cho delta/ask_user/error", () => {
+    expect(isDraftSignalFrame({ kind: "draft_updated", text: "" })).toBe(true);
+    expect(isDraftSignalFrame({ kind: "delta", text: "x" })).toBe(false);
+    expect(isDraftSignalFrame({ kind: "ask_user", text: "?" })).toBe(false);
+    expect(isDraftSignalFrame({ kind: "error", text: "!" })).toBe(false);
   });
 });

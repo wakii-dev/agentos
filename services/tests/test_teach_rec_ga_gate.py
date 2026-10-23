@@ -184,3 +184,25 @@ def test_the_sample_header_re_decides_a_hold_made_only_by_a_stray_question():
                             headers=["Mã kho", "Tên kho", "Số lượng"])
     assert asked["detailed_operations"][0]["grounded"] is False
     assert [q["op_index"] for q in asked["rule_questions"]] == [0] and asked["rule_notes"] == []
+
+
+def test_clip_quote_keeps_the_suggestion_and_cuts_on_a_word_boundary():
+    """cowork-teach-ux-3 R-A4: một quy tắc dài không được cắt cụt mất vế gợi ý,
+    và trích phải cắt theo RANH GIỚI TỪ (không giữa chữ). RED khi hạ _QUOTE_CHARS
+    về 120 hoặc bỏ cắt-theo-từ."""
+    from services.runtime.ai._op_grounding import _QUOTE_CHARS, question_for
+    from services.runtime.ai._text_provenance import clip_on_word_boundary
+
+    long_rule = (
+        "Duyệt qua từng nhân viên và từng ngày trong tuần, đối chiếu giá trị ca "
+        "làm việc trong ô để chuyển đổi thành Mã ca hệ thống theo quy tắc rất dài "
+    ) * 3
+    clipped = clip_on_word_boundary(long_rule, _QUOTE_CHARS)
+    assert len(clipped) <= _QUOTE_CHARS + 1  # +1 cho dấu '…'
+    assert clipped.endswith("…")
+    assert not clipped.endswith(" …")  # đã trim khoảng trắng trước khi thêm '…'
+    # Vế gợi ý sau quote KHÔNG bị mất dù quote bị cắt.
+    q = question_for({"quote": long_rule}, {"code": "column_unknown", "column": "Mã nhân viên"})
+    assert q.endswith("anh chị muốn áp lên cột nào?")
+    # Quote ngắn giữ nguyên, không thêm '…'.
+    assert clip_on_word_boundary("Lọc dòng có số tiền > 0", _QUOTE_CHARS) == "Lọc dòng có số tiền > 0"

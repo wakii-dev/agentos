@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork Dạy việc — stepper kích hoạt + lịch có cấu trúc</title>
+<style>
+  :root{--bg:#f5f5f7;--card:#fff;--ink:#1d1d1f;--muted:#6e6e73;--line:#e3e3e6;--accent:#0071e3;--ok:#1d8a4e;--warn:#b25000;--err:#c4264a;--code-bg:#f2f2f4}
+  @media (prefers-color-scheme: dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f5f5f7;--muted:#98989d;--line:#2c2c2e;--accent:#2997ff;--ok:#30d158;--warn:#ff9f0a;--err:#ff453a;--code-bg:#2c2c2e}}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;line-height:1.6;padding:48px 20px}
+  .wrap{max-width:880px;margin:0 auto}h1{font-size:30px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--muted);font-size:15px;margin-bottom:28px}
+  h2{font-size:21px;margin:36px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}h3{font-size:16px;margin:20px 0 8px}
+  section.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin-bottom:18px}
+  code{background:var(--code-bg);padding:1px 6px;border-radius:5px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+  pre{background:var(--code-bg);padding:12px 14px;border-radius:10px;overflow-x:auto;font-size:12.5px}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600}.p1{background:rgba(178,80,0,.14);color:var(--warn)}.p2{background:rgba(0,113,227,.12);color:var(--accent)}
+  .gate{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:rgba(29,138,78,.12);color:var(--ok)}
+  .muted{color:var(--muted)}ul,ol{padding-left:22px}li{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork Dạy việc — stepper kích hoạt + lịch có cấu trúc</h1>
+  <div class="sub">Spec slug <code>cowork-teach-activate-wizard</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-10-23</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-23</td><td>Bản đầu: stepper kích hoạt lộ dần (Mô hình A) + lịch có cấu trúc (mỗi ngày / mỗi tuần-chọn-thứ / mỗi tháng-chọn-ngày gồm <b>cuối tháng thật</b>) + time wheel. Chạm FE Cowork + BE (additive cạnh NL). <span class="gate">ĐÃ DUYỆT (B, 2026-10-23) — "lên spec xem như approve, làm xong task luôn"</span></td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>B muốn luồng kích hoạt trên Cowork <b>lộ dần theo thứ tự</b> để người dùng biết "xong cái này mới tới cái kia", và bước lịch cho <b>chọn có cấu trúc</b> (tần suất + thứ/ngày + giờ) thay vì gõ chữ để backend đoán. Hiện <code>parse_schedule</code> (NL→cron) cứng "mỗi tuần"=Thứ Hai, "mỗi tháng"=ngày 1, và <code>allow_monthly</code> mặc định <code>False</code> ở <code>activate_flow</code> — tức NL không cho chọn thứ/ngày và không làm được "cuối tháng". Đây đúng là lớp mơ hồ cần thay bằng <b>input có cấu trúc + build cron deterministic</b> (harness §0: tin cậy từ Validation deterministic, không từ "parse NL chuẩn hơn").</p>
+    <p><b>Phạm vi:</b> FE Cowork (stepper + bước lịch + time wheel) + BE (nhận <code>schedule_spec</code> có cấu trúc, build cron, additive — KHÔNG phá đường NL/cron đang có). Portal giữ nguyên (NL) lần này; hợp đồng structured là <b>thêm vào</b>, không thay — Portal chuyển sau (ghi OQ).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Prio</th></tr>
+    <tr><td>R-1</td><td>Stepper kích hoạt lộ dần (Mô hình A) trên Cowork: 1 Tạo công việc → 2 Giao cho ai → 3 Chạy khi nào → 4 Kích hoạt.</td><td>Mỗi bước có trạng thái (chưa tới / đang làm / xong). Bước sau chỉ mở khi bước trước xong; trạng thái suy từ dữ liệu sẵn có (bước 1 xong ⇔ <code>draft.steps>0</code>; 2 ⇔ có <code>workerId</code>; 3 ⇔ đã chọn chế độ chạy hợp lệ). KHÔNG thêm state container song song (§3.4) — đọc từ state hiện có.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Bước "Chạy khi nào": 2 lựa chọn rõ nghĩa.</td><td><b>"Thủ công — chỉ chạy khi anh chị bấm gọi"</b> (schedule_mode=manual). <b>"Tự động theo lịch"</b> → chọn tần suất (Mỗi ngày / Mỗi tuần / Mỗi tháng) + giờ. Mỗi tuần → chọn thứ (Thứ Hai…Chủ Nhật). Mỗi tháng → chọn ngày: ngày cụ thể (1–28), đầu tháng (ngày 1), hoặc <b>cuối tháng</b> (ngày cuối thật của tháng đó).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>Giờ chạy chọn bằng bánh xe cuộn (time wheel), không gõ tay.</td><td>Component cuộn giờ (00–23) + phút (bước 5' hoặc 1'); giá trị ra <code>HH:MM</code>. a11y: có nhãn + chỉnh được bằng bàn phím (mũi tên). Nếu design-system chưa có wheel → dựng component mới theo ux-design-system.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>BE nhận lịch có cấu trúc (additive), build cron deterministic, gồm "cuối tháng".</td><td><code>activate</code> + <code>activate_flow</code> nhận <code>schedule_spec</code> tuỳ chọn <code>{freq, day_of_week?, day_of_month? (1–28|"first"|"last"), time "HH:MM"}</code>. Hàm thuần <code>schedule_spec_to_cron(spec) -> cron</code>: daily→<code>MI H * * *</code>; weekly→<code>MI H * * D</code>; monthly ngày N→<code>MI H N * *</code>; first→<code>MI H 1 * *</code>; <b>last→<code>MI H L * *</code></b> (croniter hỗ trợ <code>L</code>; <code>compute_next_run</code> tính đúng ngày cuối thật). Khi có <code>schedule_spec</code> thì bỏ qua parse NL. Giữ nguyên đường <code>schedule</code> (NL/cron) cũ khi không có spec. Test PG + test <code>schedule_spec_to_cron</code>/<code>compute_next_run</code> cho cả 28/29/30/31.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td>Host + webview gửi <code>schedule_spec</code> qua <code>teach_activate</code>.</td><td><code>teach_activate</code> nhận thêm <code>schedule_spec</code> (validate ở host theo allowlist field), chuyển vào body activate. Webview build spec từ lựa chọn stepper.</td><td><span class="pill p1">Must</span></td></tr>
+  </table>
+  <p class="muted">Ngoài scope: chuyển Portal sang structured (OQ-1); "mỗi tuần nhiều thứ" / "mỗi N ngày" (giữ đơn giản 1 thứ / 1 ngày).</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Hợp đồng structured schedule (additive)</h3>
+    <pre>schedule_spec (optional, cạnh schedule NL):
+{ "freq": "daily" | "weekly" | "monthly",
+  "time": "HH:MM",                 # bắt buộc
+  "day_of_week": 0..6,             # chỉ weekly (0=CN … 6=Thứ Bảy, theo _DAYS)
+  "day_of_month": 1..28 | "first" | "last" }   # chỉ monthly</pre>
+    <p>BE: nếu <code>schedule_spec</code> có → <code>cron = schedule_spec_to_cron(spec)</code>, KHÔNG parse NL. Nếu không → đường cũ (<code>parse_schedule(schedule)</code>). Cron đi tiếp y hệt hiện tại (persist + Temporal + <code>compute_next_run</code>). "Cuối tháng" = <code>L</code> trong trường ngày (croniter chuẩn) → <code>compute_next_run</code> cho ra 28/29/30/31 đúng tháng.</p>
+    <h3>File chạm</h3>
+    <table>
+      <tr><th>Tầng</th><th>File</th><th>Thay đổi</th></tr>
+      <tr><td>BE</td><td><code>services/runtime/ai/schedule_parser.py</code></td><td>+ <code>schedule_spec_to_cron(spec)->str</code> (thuần, validate, dựng cron gồm <code>L</code>); không đổi <code>parse_schedule</code></td></tr>
+      <tr><td>BE</td><td><code>services/runtime/ai/activate_flow.py</code></td><td><code>activate_workflow</code> nhận <code>schedule_spec</code>; nếu có → dùng <code>schedule_spec_to_cron</code> thay <code>parse_schedule</code></td></tr>
+      <tr><td>BE</td><td><code>services/api/routes_teams_activate.py</code></td><td><code>ActivateBody.schedule_spec: ScheduleSpecIn | None</code>; validate; truyền xuống</td></tr>
+      <tr><td>Host</td><td><code>apps/cowork/src-tauri/src/{teach.rs, ipc_teach.rs}</code></td><td><code>teach_activate</code> nhận <code>schedule_spec</code> (struct validate), đưa vào body</td></tr>
+      <tr><td>Webview</td><td><code>apps/cowork/src/ipc.ts</code></td><td><code>teachActivate</code> nhận <code>scheduleSpec</code></td></tr>
+      <tr><td>FE</td><td><code>apps/cowork/src/ui/TeachForms.tsx</code> (+ <code>TeachActivateSteps.tsx</code> mới, <code>TimeWheel.tsx</code> mới, <code>scheduleSpec.ts</code> thuần)</td><td>stepper Mô hình A + bước lịch (freq/thứ/ngày/cuối tháng) + time wheel; build <code>schedule_spec</code></td></tr>
+      <tr><td>FE</td><td><code>apps/cowork/src/ui/TeachPanel.tsx</code></td><td>wire stepper + truyền <code>scheduleSpec</code> vào <code>activate()</code></td></tr>
+      <tr><td>Test</td><td>PG: <code>services/tests/test_schedule_spec_cron.py</code> (mới) + bổ sung <code>test_teams_schedule_mode_e2e</code>; cowork: <code>scheduleSpec.test.ts</code>, host unit, <code>panels.test.tsx</code></td><td>xem Verification</td></tr>
+    </table>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: lịch gửi BE qua <code>schedule_spec</code> có cấu trúc (không cron-passthrough thô) — best practice, deterministic, Portal dùng lại sau.</li>
+      <li>AD-2: "cuối tháng" dùng cron <code>L</code> (croniter). Temporal cron eval <code>L</code> <b>chưa kiểm được in-repo</b> (chỉ chạy trên cluster) — <code>compute_next_run</code>/croniter in-repo đã đúng; nếu Temporal không nhận <code>L</code> trên cluster thật ⇒ ghi nợ + xử tiếp (daily-guard). Ghi rõ rủi ro biên này.</li>
+      <li>AD-3: phút chọn bước 5' (0,5,…,55) cho wheel gọn; giờ 00–23. Chỉnh được bằng bàn phím.</li>
+      <li>AD-4: monthly ngày cụ thể giới hạn 1–28 (tránh tháng thiếu ngày); 29/30/31 → hướng người dùng dùng "cuối tháng".</li>
+    </ul>
+    <h3>Technology verification (Context7)</h3>
+    <p class="muted">croniter (đã có, hỗ trợ <code>L</code>), temporalio (ScheduleSpec cron) — verify <code>L</code> ở implement; FE không thêm dep. Ghi <code>unverified</code> cho phần Temporal-<code>L</code>-on-cluster.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Status</th></tr>
+    <tr><td>S2-T1</td><td>BE: <code>schedule_spec_to_cron</code> + wire <code>activate_flow</code>/<code>routes_teams_activate</code> (additive) + test PG (gồm last-day 28/29/30/31)</td><td>✅</td></tr>
+    <tr><td>S2-T2</td><td>Host + webview: <code>teach_activate</code> nhận <code>schedule_spec</code></td><td>✅</td></tr>
+    <tr><td>S2-T3</td><td>FE: stepper Mô hình A + bước lịch (freq/thứ/ngày/cuối tháng) + TimeWheel + <code>scheduleSpec.ts</code> thuần + test</td><td>✅</td></tr>
+    <tr><td>S2-T4</td><td>Verify (pytest PG + cargo + vitest + tsc) + review + đồng bộ tracker/spec + commit (không push)</td><td>✅</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-4: pytest PG — <code>schedule_spec_to_cron</code> cho daily/weekly(mỗi thứ)/monthly(N/first/last) ra cron đúng; <code>compute_next_run</code> cho <code>L</code> ra ngày cuối đúng ở tháng 2 (28/29), 4 (30), 1 (31); activate với <code>schedule_spec</code> persist cron đúng + enabled.</li>
+    <li>R-1/R-2/R-3/R-5: vitest — stepper mở dần theo điều kiện; chọn weekly→thứ, monthly→ngày/cuối tháng dựng <code>schedule_spec</code> đúng; TimeWheel ra HH:MM + phím mũi tên; <code>teachActivate</code> nhận <code>scheduleSpec</code>.</li>
+    <li>Host: cargo unit — <code>teach_activate</code> validate <code>schedule_spec</code> (freq/day hợp lệ), từ chối giá trị lạ.</li>
+    <li>Gate: pytest (PG), cargo test+clippy, npm test, tsc.</li>
+    <li>Kiểm thủ công (AD-1 đợt trước, server CI): tạo công việc → giao người → chọn "Tự động / Mỗi tháng / Cuối tháng / 08:00" → kích hoạt OK; xem next_run đúng ngày cuối tháng.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th></tr>
+    <tr><td>OQ-1</td><td>Portal có chuyển sang <code>schedule_spec</code> cùng đợt?</td><td>Ngoài scope đợt này — structured là additive; Portal giữ NL, chuyển sau.</td></tr>
+    <tr><td>OQ-2</td><td>Temporal cron có eval <code>L</code> không (chỉ chạy trên cluster)?</td><td>AD-2: in-repo (croniter/next_run) đúng; nếu cluster không nhận <code>L</code> ⇒ ghi nợ + daily-guard. Kiểm khi chạy CI thật.</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>services/runtime/ai/schedule_parser.py</code>, <code>activate_flow.py</code>, <code>temporal_schedule.py</code>; <code>services/api/routes_teams_activate.py</code>.</li>
+    <li><code>apps/cowork/src/ui/{TeachForms,TeachPanel}.tsx</code>, <code>src/ipc.ts</code>, <code>src-tauri/src/{teach,ipc_teach}.rs</code>.</li>
+    <li>croniter (<code>L</code> day-of-month), temporalio ScheduleSpec. rules §0, §3.4, §3.7, §5.3, §6.2, §13.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 0 — 2026-10-23</h3><p class="muted">Approved-by-ủy-quyền; code ngay.</p></section>
+  <section class="card"><h3>Pass 1 — 2026-10-23</h3>
+    <p>Senior review (sub-agent) toàn bộ change set S2. Boundary FE camelCase ↔ host camelCase→snake_case ↔ BE snake_case ↔ cron: khớp; quy ước thứ (0=CN) nhất quán 4 tầng; <code>last→L</code> + croniter đúng; additive (đường NL/parse_schedule giữ nguyên); stepper gating không silent-wrong.</p>
+    <p><b>[P1-1] đã sửa:</b> <code>compute_next_run</code> cũ tách cron nhưng <b>bỏ trường day-of-month/day-of-week</b> → <code>0 8 L * *</code>/weekly/monthly cho ra <code>next_run</code> sai (dù Temporal cron fire đúng). Sửa ở tầng generic: <code>compute_next_run</code> giờ dùng <code>croniter</code> (cùng engine fire-time) cho mọi cron; fallback +1h khi không parse được. Regression test timezone cũ vẫn xanh.</p>
+    <p><b>[P1-2] đã bổ sung:</b> <code>TestComputeNextRunStructured</code> (last-day→28/29 tháng 2, monthly ngày N sang tháng sau, weekly sang đúng thứ) — bắt đúng P1-1 (test gọi <code>compute_next_run</code>, không gọi croniter trực tiếp). Thêm tham số inject <code>now=</code> cho test deterministic.</p>
+    <p><b>[P2-2] đã bổ sung:</b> log 1 dòng phân biệt cron dựng từ structured spec vs NL (audit đường deterministic, §6.7).</p>
+    <p><b>Còn ghi nợ (không chặn):</b> P2-1 gom validation lịch về 1 chỗ (hiện host <code>.validated()</code> + <code>ScheduleSpecIn</code> partial + <code>schedule_spec_to_cron</code>); P3-2 hai regex HH:MM (TimeWheel/scheduleSpec) chưa trùng lỗi. E2E activate→persist qua PG/ingress là gate thủ công trên kind (ngoài in-repo).</p>
+  </section>
+</div>
+</body>
+</html>

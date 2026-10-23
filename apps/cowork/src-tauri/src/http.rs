@@ -433,15 +433,12 @@ impl CoreClient {
                 let status = response.status();
                 observe(label, status.as_u16(), elapsed_ms);
                 if status.is_success() {
-                    Ok(response)
-                } else {
-                    Err(HttpError::Status {
-                        status: status.as_u16(),
-                        // Reason phrase only: a body could echo back data the
-                        // webview is not allowed to see.
-                        detail: status.canonical_reason().unwrap_or("error").to_string(),
-                    })
+                    return Ok(response);
                 }
+                // Non-2xx: the reason is read from the body ONLY when it is
+                // `application/problem+json`, and only its user-safe fields
+                // (`http_problem`); never the raw body.
+                Err(crate::http_problem::status_error(response, MAX_RESPONSE_BYTES).await)
             }
             Err(err) => {
                 observe(label, 0, elapsed_ms);

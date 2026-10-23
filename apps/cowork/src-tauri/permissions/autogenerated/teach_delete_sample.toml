@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-teach-delete-sample"
+description = "Enables the teach_delete_sample command without any pre-configured scope."
+commands.allow = ["teach_delete_sample"]
+
+[[permission]]
+identifier = "deny-teach-delete-sample"
+description = "Denies the teach_delete_sample command without any pre-configured scope."
+commands.deny = ["teach_delete_sample"]

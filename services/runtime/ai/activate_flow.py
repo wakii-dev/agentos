@@ -35,52 +35,31 @@ def _resolve_schedule_tz(parsed_tz: str | None, tenant_id: str | None) -> str:
     return tenant_timezone(tenant_id)
 
 
-def compute_next_run(cron: str, time_zone: str = "Asia/Ho_Chi_Minh") -> str:
-    """Compute next run from cron, evaluated in ``time_zone`` (default Asia/Ho_Chi_Minh).
+def compute_next_run(
+    cron: str, time_zone: str = "Asia/Ho_Chi_Minh", *, now: datetime | None = None
+) -> str:
+    """Compute the next run from ``cron``, evaluated in ``time_zone``.
 
-    FIXED (UTC-drift display bug): this previously hardcoded
-    ``datetime.now(timezone.utc)`` regardless of the schedule's own resolved
-    timezone. Every other tier (``parse_schedule``, ``_resolve_schedule_tz``,
-    the Temporal ``ScheduleSpec``) already evaluates/fires in the schedule's zone
-    (default Asia/Ho_Chi_Minh) — only this DISPLAY field (``next_run`` persisted
-    on ``workflows``) was out of sync, so e.g. "hàng ngày lúc 16h56" showed
-    ``next_run="...T16:56:00+00:00"`` (UTC) even though the actual Temporal cron
-    fired correctly at 16:56 local time. Root cause: missing timezone parameter
-    on this heuristic, not a Temporal/execution bug. Caller now threads the SAME
-    ``schedule_tz`` used for the Temporal registration into this function so the
-    display value and the real fire time agree.
+    Uses ``croniter`` — the SAME engine that resolves the cron at fire time — so
+    the persisted/displayed ``next_run`` agrees with when Temporal actually fires,
+    for EVERY field (minute step, hour, day-of-month incl. the last-day ``L`` from
+    structured monthly schedules, and day-of-week). A previous hand-rolled
+    heuristic split the cron but discarded the day-of-month/day-of-week fields, so
+    ``0 8 L * *`` and weekly/monthly crons showed a wrong next_run even though the
+    Temporal cron fired correctly (silent-wrong display). Delegating to croniter
+    removes that whole class of drift. Falls back to "+1h" only if croniter cannot
+    parse the expression, matching the old defensive behaviour. ``now`` is an
+    injection point for deterministic tests; production passes nothing.
     """
     from zoneinfo import ZoneInfo
 
-    now = datetime.now(ZoneInfo(time_zone))
-    parts = cron.split()
-    if len(parts) != 5:
-        return (now + timedelta(hours=1)).isoformat()
+    from croniter import croniter
 
-    minute_f, hour_f, _dom, _mon, _dow = parts
-
-    if minute_f.startswith("*/"):
-        mins = int(minute_f[2:])
-        next_t = now.replace(second=0, microsecond=0) + timedelta(minutes=mins)
-        return next_t.isoformat()
-
-    if hour_f == "*" and minute_f.isdigit():
-        mi = int(minute_f)
-        next_t = now.replace(minute=mi, second=0, microsecond=0)
-        if next_t <= now:
-            next_t += timedelta(hours=1)
-        return next_t.isoformat()
-
+    base = now or datetime.now(ZoneInfo(time_zone))
     try:
-        h = int(hour_f) if hour_f.isdigit() else 9
-        mi = int(minute_f) if minute_f.isdigit() else 0
-    except ValueError:
-        return (now + timedelta(hours=1)).isoformat()
-
-    next_t = now.replace(hour=h, minute=mi, second=0, microsecond=0)
-    if next_t <= now:
-        next_t += timedelta(days=1)
-    return next_t.isoformat()
+        return croniter(cron, base).get_next(datetime).isoformat()
+    except (ValueError, KeyError):
+        return (base + timedelta(hours=1)).isoformat()
 
 
 def _create_temporal_schedule(
@@ -234,6 +213,7 @@ def activate_workflow(
     created_by: str = "",
     authorization_grants: dict | None = None, schedule_timezone: str = "",
     schedule_mode: str = "auto", store=None, team_proposal: dict | None = None,
+    schedule_spec: dict | None = None,
 ) -> dict:
     """Activate a workflow from a team creation session.
     Persists to workflows + workflow_versions + workflow_schedules through a
@@ -255,13 +235,24 @@ def activate_workflow(
 
     # 1. Parse schedule — only auto mode has a schedule to parse. Manual stores an
     #    empty cron (the column is NOT NULL → '' sentinel) and never reaches Temporal.
+    sched: dict = {}
     if is_manual:
         cron = ""
+    elif schedule_spec:
+        # Structured choice from the Cowork wizard (freq/day/time) — exact, never
+        # guessed. Build the cron deterministically; a malformed spec is a 422.
+        from .schedule_parser import ScheduleSpecError, schedule_spec_to_cron
+        try:
+            cron = schedule_spec_to_cron(schedule_spec)
+        except ScheduleSpecError:
+            return {"ok": False, "error": "INVALID_SCHEDULE", "data": None}
+        logger.info("activate schedule cron built from structured spec: %s", cron)
     else:
         sched = parse_schedule(schedule_nl)
         if not sched["ok"]:
             return {"ok": False, "error": "INVALID_SCHEDULE", "data": None}
         cron = sched["cron"]
+        logger.info("activate schedule cron parsed from natural language: %s", cron)
 
     # ADDED: resolve the effective schedule timezone HERE (was previously resolved
     # much later, right before the Temporal call) so the SAME zone drives both the

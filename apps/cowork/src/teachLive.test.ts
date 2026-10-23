@@ -155,3 +155,53 @@ describe("readers", () => {
     expect(rows.map((r) => r.session_id)).toEqual(["ts_1"]);
   });
 });
+
+describe("câu hỏi còn chờ trong luồng chat (cowork-teach-ux-3 A)", () => {
+  function withDraft(data: Record<string, unknown>): TeachLiveState {
+    const detail = readTeachDetail({
+      ok: true,
+      data: {
+        session_id: "ts_1", name: "V", phase: "recruit", status: "draft",
+        draft_version: 1, last_event_seq: 0, chat_history: [],
+        ...data,
+      },
+    });
+    if (!detail) throw new Error("fixture");
+    return teachLiveReducer(EMPTY_TEACH, { type: "hydrate", detail });
+  }
+
+  it("KHÔNG còn bóng tóm tắt 'Em hiểu việc' (đã bỏ — chỉ hiện ở chat khi cần hỏi)", () => {
+    const lines = visibleLines(withDraft({ analysis: { summary: "Mỗi sáng đối soát sổ phụ MB" } }));
+    expect(lines.some((l) => l.text.includes("Em hiểu việc"))).toBe(false);
+    // Chỉ summary, không câu hỏi ⇒ không có bóng trợ lý dẫn xuất nào.
+    expect(lines.filter((l) => l.kind === "question")).toHaveLength(0);
+  });
+
+  it("mỗi câu hỏi còn chờ (clarification + rule_questions chặn) là MỘT bóng câu hỏi tô màu", () => {
+    const lines = visibleLines(withDraft({
+      analysis: { summary: "X", clarification_needed: ["Ngân hàng nào?"] },
+      team_proposal: { rule_questions: [{ question: "Áp lên cột nào?", blocking: true }] },
+    }));
+    const questions = lines.filter((l) => l.kind === "question");
+    expect(questions.map((q) => q.text)).toEqual(["Ngân hàng nào?", "Áp lên cột nào?"]);
+    expect(questions.every((q) => q.who === "tim")).toBe(true);
+  });
+
+  it("re-hydrate cùng câu hỏi không nhân đôi (key theo nội dung)", () => {
+    const d = { analysis: { summary: "", clarification_needed: ["Q?"] } };
+    const once = visibleLines(withDraft(d)).filter((l) => l.kind === "question");
+    const twice = visibleLines(withDraft(d)).filter((l) => l.kind === "question");
+    expect(once).toHaveLength(1);
+    expect(twice[0].key).toBe(once[0].key);
+  });
+
+  it("rule_question ghi chú (blocking:false) hoặc câu danh sách (map_step_id) KHÔNG thành bóng chặn", () => {
+    const lines = visibleLines(withDraft({
+      team_proposal: { rule_questions: [
+        { question: "Ghi chú", blocking: false },
+        { question: "Danh sách", blocking: true, map_step_id: "s1" },
+      ] },
+    }));
+    expect(lines.filter((l) => l.kind === "question")).toHaveLength(0);
+  });
+});

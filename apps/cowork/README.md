@@ -26,6 +26,16 @@ npx tauri dev                                                            # host 
 `cargo test` không cần máy ảo/WebView: phần kiểm được giữ trong `src/lib.rs` và
 `tests/ipc_surface.rs` (đọc chính file cấu hình đã ship).
 
+## Dạy việc trên Cowork (luồng)
+
+Phiên tạo từ Cowork đi: **Bắt đầu dạy** (`POST /teach/from-requirement`) →
+`analyzed` → **Dựng đội** (`teach_propose` → `POST /teach/{id}/propose`, route duy
+nhất ghi `team_proposal`/`skill_specs`/`current_graph`) → **Kích hoạt**
+(`POST /teach/{id}/activate`, bắt buộc có nhân viên số chủ). Nút "Kích hoạt" bị
+khoá tới khi bản nháp có bước (tránh 422 mù); lỗi 4xx/5xx từ core hiện lý do tiếng
+Việt của server (trích từ `application/problem+json`, giữ tiền tố `status_{N}:`).
+Spec: `docs/specs/cowork-teach-propose.html`.
+
 ## Cấu trúc
 
 | Path | Việc |
