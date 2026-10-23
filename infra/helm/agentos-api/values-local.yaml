@@ -117,7 +117,7 @@ env:
   # Keep this value byte-identical to the realm's frontendUrl + "/realms/agentos"
   # (infra/helm/bootstrap/install-all.sh KC_PUBLIC_BASE). Any difference = 401
   # "Invalid issuer" on every endpoint — TD-0426, already paid for once.
-  AGENTOS_KEYCLOAK_ISSUER: "https://agentos.localhost:8443/auth/realms/agentos"
+  AGENTOS_KEYCLOAK_ISSUER: "https://agentos.test:8443/auth/realms/agentos"
   # ── demo data (Golden 2 / R-17) ────────────────────────────────────────────
   # ON only here. Boot seeds the tracked packs: the digital worker + its
   # published process + its MCP tool registry (services/runtime/workforce_seed/

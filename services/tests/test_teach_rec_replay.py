@@ -314,7 +314,7 @@ def test_a_real_run_replay_carries_the_account_checks_too(pg_store):
     seed_recording(pg_store, recording_id="rec_chk", steps=steps, config=CHECKED_SCHEMA)
     with pg_store._conn() as c:
         material = replay_payload.replay_web_material(
-            pg_store, c, tenant_id=TENANT, recording_id="rec_chk",
+            pg_store, c, tenant_id=TENANT, recording_id="rec_chk", user_sub=OWNER,
             fixed_params={"mst": "0101", "cn": "HN"})
     assert [(x["key"], x["op"], x["expected"]) for x in material["account_checks"]] == [
         ("mst", "contains", "0101"), ("cn", "equals", "HN")]

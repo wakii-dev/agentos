@@ -61,11 +61,11 @@ _PG_FLIP_URL = os.environ.get("AGENTOPS_TEST_PG_URL", "")
 # AGENTOPS_TEST_PG_URL (a postgresql:// DSN — the kind cluster PG) is REQUIRED. The
 # legacy AGENTOS_TEST_PG_FLIP opt-in flag is retired (PG is now unconditional).
 _PG_FLIP_ON = _PG_FLIP_URL.startswith(("postgresql://", "postgres://"))
-_PG_FLIP_TEMPLATE = "agentos_flip_tmpl"
 _flip_ready_workers: set[str] = set()
-# The template + per-worker DBs persist across runs; this ties them to the migration
-# code of THIS tree so a newly added migration is never missing from a reused clone.
+# Template + per-worker DBs persist across runs and are NAMED by the migration code of THIS
+# tree (TD-1407): another worktree's migrations can never leak into, or re-migrate, ours.
 _MIGRATION_FINGERPRINT = _pg_admin.migration_fingerprint(Path(__file__).resolve().parents[2])
+_PG_FLIP_TEMPLATE = _pg_admin.template_name(_MIGRATION_FINGERPRINT)
 
 
 def _flip_swap(dsn: str, db: str) -> str:
@@ -73,7 +73,7 @@ def _flip_swap(dsn: str, db: str) -> str:
 
 
 def _flip_worker_db(worker: str) -> str:
-    return "agentos_flip_" + worker.replace("-", "_").lower()
+    return _pg_admin.worker_db_name(_MIGRATION_FINGERPRINT, worker)
 
 
 def _flip_admin_dsn() -> str:
@@ -112,21 +112,9 @@ def _flip_worker_url(worker: str) -> str:
     """Ensure the per-worker PG DB exists (cloned from the migrated template). Cached."""
     db = _flip_worker_db(worker)
     if worker not in _flip_ready_workers:
-        admin = _flip_admin_dsn()
         _flip_ensure_template()
-        exists = _pg_admin.execute(
-            admin, "SELECT 1 FROM pg_database WHERE datname=%s", (db,), fetch="one",
-        ) is not None
-        if exists and _pg_admin.database_fingerprint(admin, db) != _MIGRATION_FINGERPRINT:
-            # Cloned from a template built by older migration code — rebuild it.
-            _pg_admin.drop_clone(admin, db)
-            exists = False
-        if not exists:
-            try:
-                _pg_admin.create_clone(admin, db, _PG_FLIP_TEMPLATE)
-                _pg_admin.set_database_fingerprint(admin, db, _MIGRATION_FINGERPRINT)
-            except Exception:  # noqa: BLE001 — race: another worker created it
-                pass
+        _pg_admin.ensure_worker_db(_flip_admin_dsn(), db, _PG_FLIP_TEMPLATE,
+                                   _MIGRATION_FINGERPRINT)
         _flip_ready_workers.add(worker)
     return _flip_swap(_PG_FLIP_URL, db)
 
@@ -249,8 +237,8 @@ def pytest_sessionfinish(session, exitstatus):
     and only targets THIS worker's own throwaway names plus the generic
     ``agentos_t_*`` pool. Names carry this session's run id (``_pg_worker_tag``), so a
     concurrently-running suite is never disturbed.
-    The per-worker default DB (``agentos_flip_<worker>``) and the shared template
-    are explicitly kept.
+    The per-worker default DB (``agentos_flip_<fp8>_<worker>``) and this tree's template
+    are explicitly kept; other fingerprints' ones only go once unused for 72h.
     """
     if not _PG_FLIP_ON:
         return
@@ -267,6 +255,8 @@ def pytest_sessionfinish(session, exitstatus):
             keep={_PG_FLIP_TEMPLATE, _flip_worker_db(worker)},
         )
         _pg_admin.sweep_stale(admin)  # TD-0558: ANY run's clones older than 6h (epoch-gated)
+        # TD-1407: other fingerprints' template/worker DBs unused for 72h (exact names only)
+        _pg_admin.sweep_stale_harness_dbs(admin, own_fingerprint=_MIGRATION_FINGERPRINT)
         if _pg_admin.DROP_FAILURES:
             # Visible, not swallowed: a teardown regression must be noticed.
             print(

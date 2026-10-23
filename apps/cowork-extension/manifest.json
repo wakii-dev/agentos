@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "RAI Cowork",
   "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqcCEPXSkDbS5gtYS/bxTy56vDVGxk2NwNTkskzgpLsQ2ea01Mx82ZZ8I2jDIc3QdUMOunnzDgYWoQCKl8NQge09cmRPyMWVV1fj1c18r+6ZymDOY9xXNrI+mf9sQSw7VFN4uVTG/IcmVnDq4aClL2pAfYSVaTaMUUI8TIjVuA1+pUm5ZfmtSBSrDS8d1ZPGOk4Mk7MrpcPRu3nzC9xCB6Gr72gzIH8/U/LpVT5YmuCXYSB94ZuPPMIkks0nIStl5H3w+ig70WENSpHEThl+CXwAF2uex57Td3OGiF9yN2VcmKF12DtPsDNF6KFfJX2+6pvNaRAORB2zxpY+iACz0FwIDAQAB",
   "description": "Chạy lại các bước đã dạy trong chính phiên trình duyệt của bạn, có thanh báo và có duyệt trên máy.",
   "minimum_chrome_version": "136",
   "background": {

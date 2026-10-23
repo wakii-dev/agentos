@@ -53,6 +53,14 @@ vi.mock("@/lib/deviceWriteApi", async (importOriginal) => {
   };
 });
 
+// Thẻ "Tải RAI Cowork" (spec cowork-windows R-13) có test riêng ở
+// `components/devices/CoworkDownloadCard.test.tsx`; ở đây coi máy chạy test là
+// hệ điều hành chưa hỗ trợ ⇒ thẻ không gọi feed, không thêm `role=alert`.
+vi.mock("@/lib/coworkDownload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/coworkDownload")>();
+  return { ...actual, readClientPlatform: () => ({}) };
+});
+
 function device(id: string, name: string, over: Partial<Device> = {}): Device {
   return {
     device_id: id,
@@ -120,6 +128,13 @@ describe("trang Thiết bị — danh sách", () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Tự duyệt gửi biểu mẫu" })).toBeTruthy();
     await waitFor(() => expect(deviceWriteApi.listStanding).toHaveBeenCalled());
+  });
+
+  it("có thẻ 'Tải RAI Cowork' (cowork-windows R-13) ngay trên trang, không qua mục nav riêng", async () => {
+    vi.mocked(devicesApi.listDevices).mockResolvedValue(page([]));
+    renderPage();
+    expect(await screen.findByRole("region", { name: "Tải RAI Cowork" })).toBeTruthy();
+    expect(NAV_ITEMS.some((n) => /cowork/i.test(n.to) || /cowork/i.test(n.label))).toBe(false);
   });
 
   it("`online=false` nói 'Không kết nối' chứ không im lặng (server tính, FE không tự suy)", async () => {

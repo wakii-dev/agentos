@@ -140,6 +140,7 @@ def create_or_reuse(
     user_scope: str,
     timeout_s: int,
     profile: dict | None = None,
+    device_id: str | None = None,
 ) -> dict:
     """Queue one machine step, or return the row a previous attempt queued.
 
@@ -150,7 +151,8 @@ def create_or_reuse(
 
     `user_scope` is the shift's initiator. It is required: a machine step with no
     owner has nowhere legitimate to run, and defaulting it to "anyone" is exactly
-    the cross-user leak this function exists to prevent.
+    the cross-user leak this function exists to prevent. `device_id` pins it to one of
+    their machines (a download into that machine's write grant, TD-1135).
     """
     if not tenant_id:
         raise DeviceJobError("Không xác định được đơn vị (tenant).")
@@ -167,12 +169,12 @@ def create_or_reuse(
     inserted = store._fetchone(
         connection,
         "INSERT INTO edge_jobs "
-        "(job_id, tenant_id, run_id, step_id, user_scope, kind, payload, "
+        "(job_id, tenant_id, run_id, step_id, device_id, user_scope, kind, payload, "
         " status, timeout_at, profile) "
-        "VALUES (?,?,?,?,?,?,?, 'queued', NOW() + make_interval(secs => ?), ?) "
+        "VALUES (?,?,?,?,?,?,?,?, 'queued', NOW() + make_interval(secs => ?), ?) "
         "ON CONFLICT (run_id, step_id) DO NOTHING "
         "RETURNING job_id",
-        (job_id, tenant_id, run_id, step_id, user_scope, kind,
+        (job_id, tenant_id, run_id, step_id, device_id, user_scope, kind,
          store._json(payload), max(1, int(timeout_s)),
          store._json(profile) if profile is not None else None),
     )

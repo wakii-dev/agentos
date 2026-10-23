@@ -22,7 +22,7 @@ has no FRT Identity, so this script stands one in, inside the SAME local Keycloa
   realm, so SSO logout and ``/auth/me.identity_provider`` work without a re-import.
 
 Endpoints: the BROWSER reaches Keycloak at the realm ``frontendUrl``
-(``https://agentos.localhost:8443/auth``); Keycloak calls ITSELF for the token/userinfo/
+(``https://agentos.test:8443/auth``); Keycloak calls ITSELF for the token/userinfo/
 JWKS legs on ``http://localhost:8080`` (its own pod). ``idp-sim`` gets the same
 ``frontendUrl`` so its ``iss`` is stable whichever leg minted the token.
 
@@ -30,7 +30,7 @@ HARD GUARDS (v2 is LIVE on this machine, and ``ci-keycloak`` must never be touch
 guard / port-forward / admin-token code of ``provision-rai-cowork.py`` (one copy) — context
 exactly ``kind-agentos`` on cluster ``kind-agentos``, nothing named ``agentops``, the URL is
 our own port-forward or an in-sandbox host — PLUS the ``agentos`` realm's ``frontendUrl``
-must be a local dev host (``agentos.localhost`` / ``agentos.test``), else refuse.
+must be a local dev host (``agentos.test``), else refuse.
 Idempotent; the broker client secret is read from Keycloak and never printed.
 
 FRESH USERS (spec v3-identity-access-layer R-6a): a user in ``FRESH_USERS`` must reach the
@@ -78,7 +78,7 @@ SIM_PASSWORD = "demo"
 AUTO_LINK_FLOW = "first broker login auto-link"
 AUTO_LINK_STEPS = ("idp-create-user-if-unique", "idp-auto-link")
 IN_POD_BASE = "http://localhost:8080"   # Keycloak → itself (its own container port)
-LOCAL_PUBLIC_HOSTS = ("agentos.localhost", "agentos.test")
+LOCAL_PUBLIC_HOSTS = ("agentos.test",)
 WEB_ORIGIN_DEFAULT = "https://agentos.test:8443"
 TEMPLATE = _HERE / "agentos-realm.template.json"
 

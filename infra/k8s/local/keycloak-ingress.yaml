@@ -10,6 +10,10 @@
 #
 #   B chose the SAME host as everything else — no new hostname:
 #       https://agentos.test:8443/auth/realms/agentos
+#   (spec cowork-windows R-8: the only issuer host. The former `agentos.localhost` rule
+#   is gone — a Windows test machine pins every `*.localhost` name to its OWN loopback,
+#   so that issuer pointed the Windows browser at the wrong machine. Browsers resolve
+#   agentos.test through the hosts file; TLS comes from scripts/local-ca.sh.)
 #   Keycloak itself keeps serving on the root context path inside the cluster
 #   (KC_HTTP_RELATIVE_PATH=/), so every in-cluster URL already in the app charts
 #   (JWKS, ROPC token endpoint) is unchanged. The /auth prefix is stripped here and
@@ -63,36 +67,6 @@ spec:
   ingressClassName: nginx
   rules:
     - host: agentos.test
-      http:
-        paths:
-          - path: /auth/(realms/.*)
-            pathType: ImplementationSpecific
-            backend:
-              service:
-                name: keycloak
-                port:
-                  number: 80
-          - path: /auth/(resources/.*)
-            pathType: ImplementationSpecific
-            backend:
-              service:
-                name: keycloak
-                port:
-                  number: 80
-          - path: /auth/(js/.*)
-            pathType: ImplementationSpecific
-            backend:
-              service:
-                name: keycloak
-                port:
-                  number: 80
-    # Same login surface on `agentos.localhost` — the host the BROWSER is sent to.
-    # macOS/Linux resolve every `*.localhost` name to the loopback without any
-    # /etc/hosts line (RFC 6761 §6.3; verified `dscacheutil -q host -a name
-    # agentos.localhost` → 127.0.0.1), so the system browser can open the login page
-    # on a machine bootstrapped without sudo. `agentos.test` stays for in-cluster
-    # tooling and existing callers that pin it.
-    - host: agentos.localhost
       http:
         paths:
           - path: /auth/(realms/.*)
