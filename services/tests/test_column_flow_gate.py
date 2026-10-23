@@ -662,23 +662,32 @@ class TestNoFalseBlockOnShippedFlows:
             total_framed += framed
         assert total_framed >= 10, "the per-frame path must really have been exercised"
 
-    def test_shipped_templates_and_packs_carry_no_column_ops(self):
-        """Templates + workforce packs are ACTIVITY flows (no ``skill_spec`` operations), so
-        the column gate has nothing to judge there. Asserted rather than assumed, so a future
-        template that DOES carry ops is forced through this test."""
+    def test_shipped_templates_and_packs_pass_the_gate(self):
+        """Every template + workforce pack through the REAL gate (TD-1408). Most are
+        ACTIVITY flows with no ``skill_spec`` operations; a pack that DOES carry ops (an MCP
+        pack's ``fetch`` / ``tool_call`` steps) is judged like any other chain — against an
+        unrelated header AND against the header of its own referenced columns — instead of
+        being assumed empty, so a shipped op that names a missing column fails here."""
         import glob
         import json
 
-        checked = 0
+        checked = ops_checked = 0
         for path in sorted(glob.glob("templates/*.json")) + sorted(
                 glob.glob("services/runtime/workforce_seed/packs/*.json")):
             with open(path, encoding="utf-8") as fh:
                 raw = json.load(fh)
             definition = raw.get("workflow", {}).get("definition", raw)
-            assert _ops_of(definition) == [], path
             assert _column_issues(definition, known=BANK_COLUMNS) == [], path
+            ops = _ops_of(definition)
+            if ops:
+                own = sorted({c for op in ops for c in referenced_columns(op)})
+                assert _column_issues(definition, known=own) == [], path
+                framed, fail_open = _walk_coverage(definition, own)
+                assert framed + fail_open == len(ops), path  # every op really walked
+                ops_checked += len(ops)
             checked += 1
         assert checked >= 17
+        assert ops_checked >= 1  # an ops-bearing pack ships today: never pass vacuously
 
     def test_the_shipped_skill_spec_fixture_passes_the_gate(self):
         """``an_khoa_skill_spec.json`` (a real captured skill spec) is frame-scoped end to end
