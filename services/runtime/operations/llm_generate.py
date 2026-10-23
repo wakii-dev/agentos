@@ -3,8 +3,9 @@
 This is the foundation brick for every *pure-LLM* worker (An Tóm Lược / summarize,
 An Trích Xuất / extract, An Phân Loại / classify and the waves after them): a
 parameterized step that sends a prompt through the **existing** LLM gateway
-(:class:`services.runtime.ai.llm_service.LLMService`) and returns the generated
-text. It is NOT a new client — it reuses the one centralised door so cost,
+(:func:`services.runtime.ai.gateway.complete_text` over
+:class:`services.runtime.ai.llm_service.LLMService`, which redacts PII before the
+model and restores it after) and returns the generated text. It is NOT a new client — it reuses the one centralised door so cost,
 redaction, breaker, retry and audit all stay in one place.
 
 Three properties make it safe to run inside the deterministic worker interpreter:
@@ -25,7 +26,7 @@ Three properties make it safe to run inside the deterministic worker interpreter
   (``settings.llm_op_cost_budget_usd``). A pure-LLM step can never silently run
   away on spend.
 
-The gateway call is synchronous (``LLMService.complete``); the interpreter runs
+The gateway call is synchronous (``gateway.complete_text`` → ``LLMService.complete``); the interpreter runs
 inside an event loop, so the blocking call is dispatched with
 ``asyncio.to_thread`` to avoid stalling the loop.
 """
@@ -200,6 +201,13 @@ async def execute(params: dict, data, ctx: OpContext):
     prompt = _substitute(prompt_tmpl, blackboard, op_id=op_id)
     system_prompt = _substitute(params.get("system_prompt") or "", blackboard, op_id=op_id)
     feature = params.get("feature") or "narrative"
+    # The feature is user-authored; refuse one the routing map does not know (TD-1341)
+    # BEFORE the mock short-circuit so a trial already surfaces the misconfiguration.
+    from services.runtime.ai.gateway import UnknownFeatureError, require_known_feature
+    try:
+        require_known_feature(feature)
+    except UnknownFeatureError as exc:
+        raise OperationError(str(exc), op_id=op_id, kind="llm_generate") from exc
     model_tier = params.get("model_tier") or "auto"
     max_tokens = int(params.get("max_tokens") or 1024)
     output_field = params.get("output_field")
@@ -233,18 +241,20 @@ async def execute(params: dict, data, ctx: OpContext):
             )
 
     # The gateway is synchronous; the interpreter is async → run off the loop.
-    metadata = {"tenant_id": tenant_id} if tenant_id else None
-
+    # It redacts PII before the model and restores it after; a redaction error raises
+    # (fail-closed) and is surfaced below as this op's failure (TD-1341).
     def _call():
+        from services.runtime.ai.gateway import capture_spec_policy, complete_text
         from services.runtime.ai.llm_service import LLMService
-        svc = LLMService()
-        return svc.complete(
+        return complete_text(
+            LLMService(),
             feature=feature,
             system_prompt=system_prompt,
             user_prompt=prompt,
+            policy=capture_spec_policy(),
+            tenant_id=tenant_id or "",
             model_tier=model_tier,
             max_tokens=max_tokens,
-            metadata=metadata,
         )
 
     try:

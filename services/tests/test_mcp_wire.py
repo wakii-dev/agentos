@@ -231,3 +231,81 @@ def test_gateway_names_round_trip():
     assert mcp_wire.gateway_tool_name("inside", "leave_balance") == "inside_leave_balance"
     assert mcp_wire.split_gateway_name("inside_leave_balance") == ("inside", "leave_balance")
     assert mcp_wire.split_gateway_name("noprefix") is None
+
+
+# ── contract-shaped tool errors (TD-0647) ────────────────────────────────────
+
+
+def _tool_error(code: str, retryable: bool | None) -> dict:
+    meta: dict = {"code": code}
+    if retryable is not None:
+        meta["retryable"] = retryable
+    return {"isError": True, "content": [{"type": "text", "text": "upstream said no"}],
+            "_meta": {mcp_wire.ERROR_META_KEY: meta}}
+
+
+def test_upstream_unauthorized_code_maps_to_auth():
+    with pytest.raises(McpCallError) as err:
+        mcp_wire.tool_output(_tool_error("upstream_unauthorized", False), qualified="a_b")
+    assert err.value.reason == "auth" and err.value.retryable is False
+
+
+def test_every_sdk_error_code_maps_into_the_bounded_reasons():
+    from services.runtime.tools.mcp_client_hub import CALL_REASONS
+
+    assert len(mcp_wire.TOOL_ERROR_REASONS) == 10
+    assert set(mcp_wire.TOOL_ERROR_REASONS.values()) <= set(CALL_REASONS)
+    with pytest.raises(McpCallError) as err:
+        mcp_wire.tool_output(_tool_error("upstream_timeout", True), qualified="a_b")
+    assert err.value.reason == "timeout" and err.value.retryable is True
+
+
+def test_unknown_code_or_garbled_retryable_never_retries():
+    with pytest.raises(McpCallError) as err:
+        mcp_wire.tool_output(_tool_error("made_up", "yes"), qualified="a_b")  # type: ignore[arg-type]
+    assert err.value.reason == "http" and err.value.retryable is False
+
+
+def _policy(effects: str):
+    from services.runtime.tools.mcp_policy import McpToolPolicy
+
+    return McpToolPolicy(
+        tenant_id="t", server_key="inside", tool_name="leave_balance", base_url="http://x",
+        token_strategy="user", timeout_s=5, input_schema={"type": "object"},
+        output_schema={}, effects=effects, delegation_level="L0",
+        tool_delegation_level="L0", idempotency="none", policy_revision="r")
+
+
+def _dial(gateway, monkeypatch, effects: str, results: list[dict]):
+    import asyncio
+
+    from services.runtime.tools import mcp_client_hub
+
+    monkeypatch.setenv("AGENTOS_MCP_TRANSPORT", "gateway")
+    monkeypatch.setenv("AGENTOS_MCP_GATEWAY_URL", GW)
+    calls, script = gateway
+    script.extend(_ok(r) for r in results)
+    coro = mcp_client_hub._dial(_policy(effects), {}, token="usertok", idempotency_key=None)
+    return calls, asyncio.run(coro)
+
+
+def test_hub_does_not_retry_a_tool_error_marked_not_retryable(gateway, monkeypatch):
+    with pytest.raises(McpCallError) as err:
+        _dial(gateway, monkeypatch, "read",
+              [_tool_error("not_found", False), {"structuredContent": {"x": 1}}])
+    assert err.value.reason == "http"
+    assert len(gateway[0]) == 1  # exactly one tools/call on the wire
+
+
+def test_hub_retries_a_read_tool_error_marked_retryable(gateway, monkeypatch):
+    calls, (out, status) = _dial(gateway, monkeypatch, "read",
+                                 [_tool_error("upstream_unavailable", True),
+                                  {"structuredContent": {"x": 1}}])
+    assert out == {"x": 1} and status == 200 and len(calls) == 2
+
+
+def test_hub_never_retries_a_write_even_when_retryable(gateway, monkeypatch):
+    with pytest.raises(McpCallError):
+        _dial(gateway, monkeypatch, "write",
+              [_tool_error("upstream_unavailable", True), {"structuredContent": {"x": 1}}])
+    assert len(gateway[0]) == 1

@@ -46,12 +46,12 @@ def rbac_parameterized_source() -> str:
 
 
 def ff_rerun_skill_enabled(*, tenant_id: str | None = None) -> bool:
-    """Feature flag: per-skill rerun endpoint (``FF_RERUN_SKILL``).
-
-    Resolution (config-sot P3): per-tenant ``tenant_config`` override
-    (``ff.rerun_skill``) → env → default. Per-tenant wins."""
+    """Feature flag ``FF_RERUN_SKILL``: tenant override under the admin-registry key
+    ``ff.rerun_worker`` (then legacy ``ff.rerun_skill``, logged; TD-0619) → env → default."""
     if tenant_id:
-        override = _tenant_flag_override("ff.rerun_skill", tenant_id)
+        override = _tenant_flag_override("ff.rerun_worker", tenant_id)
+        if override is None:
+            override = _legacy_flag_override("ff.rerun_skill", "ff.rerun_worker", tenant_id)
         if override is not None:
             return override
     return os.environ.get("FF_RERUN_SKILL", "false").lower() == "true"
@@ -499,7 +499,7 @@ def seed_demo_packs_enabled() -> bool:
     return os.environ.get("AGENTOS_SEED_DEMO_PACKS", "0").strip().lower() in (
         "1", "true", "yes")
 
-from .config_flag_overrides import _tenant_flag_override, _tenant_str_override
+from .config_flag_overrides import _legacy_flag_override, _tenant_flag_override, _tenant_str_override
 from .config_flags_extra import (
     ANALYZER_MODES, analyzer_mode, analyzer_mode_source,
     price_crawler_live, price_crawler_live_source,
