@@ -125,8 +125,15 @@ check_file_size() {
 # tree. Token list / allowlist / excluded trees all come from contracts/naming-map.json
 # (ONE source) via scripts/legacy_name_gate.py — see that file's docstring for the
 # `naming-ignore` escape hatch.
+# Interpreter comes from the shared resolver (TD-1501): a bare `python3` hit the
+# WindowsApps alias stub under git-bash and blocked every commit on Windows.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/repo-python.sh"
 naming_gate() {
-  gate_out="$(python3 scripts/legacy_name_gate.py "$@" 2>&1)" && gate_rc=0 || gate_rc=$?
+  if ! gate_py="$(repo_python)"; then
+    fail "legacy name gate: no runnable Python interpreter (.venv/bin/python, .venv/Scripts/python.exe, python3, python)"
+    return 1
+  fi
+  gate_out="$("$gate_py" scripts/legacy_name_gate.py "$@" 2>&1)" && gate_rc=0 || gate_rc=$?
   if [ "$gate_rc" -eq 0 ]; then
     pass "No v2 identifiers in services/ + apps/; no SQL rename in migrations"
     return 0

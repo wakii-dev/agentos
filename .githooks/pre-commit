@@ -205,20 +205,11 @@ fi
 bold "[F] structured error contract baseline"
 # Interpreter resolution (TD-0066): this step used to invoke a bare `python`, which
 # does not exist on a stock macOS or a modern Linux without an activated venv — the
-# hook then exited 127 and BLOCKED every commit for an unrelated reason. Prefer the
-# repo venv, fall back to python3, then python; fail loudly if none exists.
-if [ -x .venv/bin/python ]; then
-  HOOK_PY=".venv/bin/python"
-elif [ -x .venv/Scripts/python.exe ]; then
-  # Windows venv layout (git-bash): prefer it BEFORE python3 so the WindowsApps
-  # `python3.exe` App-execution-alias stub cannot shadow the real venv.
-  HOOK_PY=".venv/Scripts/python.exe"
-elif command -v python3 >/dev/null 2>&1; then
-  HOOK_PY="python3"
-elif command -v python >/dev/null 2>&1; then
-  HOOK_PY="python"
-else
-  echo "  no Python interpreter found (.venv/bin/python, .venv/Scripts/python.exe, python3, python) — cannot run the error-contract gate"
+# hook then exited 127 and BLOCKED every commit for an unrelated reason. The order
+# (repo venv → python3 → python) lives in ONE helper shared with lint-guardrails.sh.
+. scripts/lib/repo-python.sh
+if ! HOOK_PY="$(repo_python)"; then
+  echo "  no runnable Python interpreter (.venv/bin/python, .venv/Scripts/python.exe, python3, python) — cannot run the error-contract gate"
   FAIL=1
   HOOK_PY=""
 fi
