@@ -571,7 +571,7 @@ is_infra_failure() { # is_infra_failure <log> <samples-file>
     return 0
   fi
   # 3. The lane itself printed a transport-level failure.
-  strip_ansi "$1" | grep -Eqi "$INFRA_SIGNATURE"
+  strip_ansi "$1" | grep >/dev/null -Ei "$INFRA_SIGNATURE"
 }
 
 # A red lane is reported with its CAUSE when the log names one, so the summary
@@ -583,9 +583,9 @@ is_infra_failure() { # is_infra_failure <log> <samples-file>
 lane_cause() { # lane_cause <log>
   local plain
   plain="$(strip_ansi "$1")"
-  if printf '%s\n' "$plain" | grep -Eqi 'Signature has expired|invalid token|token.*expired'; then
+  if printf '%s\n' "$plain" | grep >/dev/null -Ei 'Signature has expired|invalid token|token.*expired'; then
     printf 'token expired mid-lane (realm access token = 300s)'
-  elif printf '%s\n' "$plain" | grep -Eqi 'timed out after [0-9]+s waiting'; then
+  elif printf '%s\n' "$plain" | grep >/dev/null -Ei 'timed out after [0-9]+s waiting'; then
     printf 'a bounded wait expired (cluster slower than the lane budget)'
   fi
 }

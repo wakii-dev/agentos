@@ -161,7 +161,7 @@ assert_target_cluster() {
   case "$KCTX$SECRET_NS$INGRESS_NS" in
     *agentops*) die "refusing: a target name contains 'agentops' (v2)" ;;
   esac
-  kubectl config get-contexts -o name | grep -qx "$KCTX" || die "kube context $KCTX not found"
+  kubectl config get-contexts -o name | grep >/dev/null -x "$KCTX" || die "kube context $KCTX not found"
   local cluster
   cluster="$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$KCTX\")].context.cluster}")"
   [ "$cluster" = "kind-agentos" ] || die "context $KCTX points at cluster '$cluster', expected kind-agentos"

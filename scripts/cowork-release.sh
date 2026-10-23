@@ -472,7 +472,7 @@ build_app() {
   # ad-hoc each update re-asked for the keychain password. A fixed certificate
   # keeps "Always Allow" valid across updates. Falls back to `-` when absent.
   if [ -z "${APPLE_SIGNING_IDENTITY:-}" ] && \
-     security find-identity -p codesigning 2>/dev/null | grep -q '"RAI Cowork Local Signing"'; then
+     security find-identity -p codesigning 2>/dev/null | grep >/dev/null '"RAI Cowork Local Signing"'; then
     APPLE_SIGNING_IDENTITY="RAI Cowork Local Signing"
   fi
   export APPLE_SIGNING_IDENTITY="${APPLE_SIGNING_IDENTITY:--}"

@@ -36,10 +36,10 @@ ps_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
 [ -n "${COWORK_WIN_SSH:-}" ] || die "COWORK_WIN_SSH is not set (path to the SSH wrapper for the Windows machine)"
 [ -x "$COWORK_WIN_SSH" ] || die "COWORK_WIN_SSH=$COWORK_WIN_SSH is not executable"
 LANE="${COWORK_WIN_LANE:-C:\\build\\agentos-cowork\\lane}"
-if printf '%s' "$LANE" | grep -Eiq '^[A-Za-z]:\\Users\\[^\\]+\\OneDrive[^\\]*\\Documents\\workspaces(\\|$)'; then
+if printf '%s' "$LANE" | grep >/dev/null -Ei '^[A-Za-z]:\\Users\\[^\\]+\\OneDrive[^\\]*\\Documents\\workspaces(\\|$)'; then
   die "mutagen_tree_refused: COWORK_WIN_LANE='$LANE' is inside the Mutagen-synced tree; use C:\\build\\agentos-cowork\\lane"
 fi
-printf '%s' "$LANE" | grep -Eq '^[A-Za-z]:\\[A-Za-z0-9._-]+(\\[A-Za-z0-9._-]+)*$' \
+printf '%s' "$LANE" | grep >/dev/null -E '^[A-Za-z]:\\[A-Za-z0-9._-]+(\\[A-Za-z0-9._-]+)*$' \
   || die "COWORK_WIN_LANE='$LANE' must look like C:\\dir[\\sub] (no spaces/quotes)"
 case "$LANE" in *..*) die "COWORK_WIN_LANE must not contain '..'" ;; esac
 
@@ -57,11 +57,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$CHANNEL" in local|ci|uat|prod) ;; *) die "--channel must be local|ci|uat|prod" ;; esac
-printf '%s' "$STEPS" | grep -Eq '^(L[0-9]+[a-c]?|R6)(,(L[0-9]+[a-c]?|R6))*$' || die "--steps '$STEPS' is not a list like L1,L2"
+printf '%s' "$STEPS" | grep >/dev/null -E '^(L[0-9]+[a-c]?|R6)(,(L[0-9]+[a-c]?|R6))*$' || die "--steps '$STEPS' is not a list like L1,L2"
 for v in "$EXT_DIR" "$SOURCE_DIR"; do
-  [ -z "$v" ] || printf '%s' "$v" | grep -Eq '^[A-Za-z]:\\[^"'"'"']*$' || die "Windows path expected, got '$v'"
+  [ -z "$v" ] || printf '%s' "$v" | grep >/dev/null -E '^[A-Za-z]:\\[^"'"'"']*$' || die "Windows path expected, got '$v'"
 done
-[ -z "$INGRESS" ] || printf '%s' "$INGRESS" | grep -Eq '^[0-9.]+:[0-9]+$' || die "--sandbox-ingress must be IPv4:port"
+[ -z "$INGRESS" ] || printf '%s' "$INGRESS" | grep >/dev/null -E '^[0-9.]+:[0-9]+$' || die "--sandbox-ingress must be IPv4:port"
 
 ROOT="$(git rev-parse --show-toplevel)" || die "not inside a git work tree"
 CHANNEL_JSON="$ROOT/apps/cowork/release-channels/$CHANNEL.json"
@@ -104,7 +104,7 @@ if [ -n "$INSTALLER" ]; then
     [ ! -f "$INSTALLER.manifest.json" ] || cp "$INSTALLER.manifest.json" "$WORK/push/setup.exe.manifest.json"
     REMOTE_INSTALLER="$LANE\\setup.exe"
   else
-    printf '%s' "$INSTALLER" | grep -Eq '^[A-Za-z]:\\[^"'"'"']*$' || die "--installer '$INSTALLER' is neither a Mac file nor a Windows path"
+    printf '%s' "$INSTALLER" | grep >/dev/null -E '^[A-Za-z]:\\[^"'"'"']*$' || die "--installer '$INSTALLER' is neither a Mac file nor a Windows path"
     REMOTE_INSTALLER="$INSTALLER"
   fi
 fi
@@ -136,21 +136,21 @@ else
 fi
 set -e
 
-if printf '%s' ",$STEPS," | grep -q ',L7,'; then
+if printf '%s' ",$STEPS," | grep >/dev/null ',L7,'; then
   feed="$(read_channel "$CHANNEL_JSON" feed)"
   pubkey="$(read_channel "$CHANNEL_JSON" pubkey)"
   got="$(curl -s -o /dev/null -m 20 -w '%{http_code} %{content_type}' "$feed" || echo "curl_failed")"
   echo "EVID L7 GET $feed (no credentials) -> $got; channel updater_pubkey=$([ -n "$pubkey" ] && echo set || echo null)" >>"$OUT"
   if [ -z "$pubkey" ]; then
     echo "STEP L7 BLOCKED updater not configured for $CHANNEL (D-3 key)" >>"$OUT"
-  elif ! printf '%s' "$got" | grep -q 'application/json'; then
+  elif ! printf '%s' "$got" | grep >/dev/null 'application/json'; then
     echo "STEP L7 BLOCKED no release published on the feed yet (403/404 = empty bucket or feed not deployed, D-1): $got" >>"$OUT"
   else
     echo "STEP L7 HUMAN feed + key present: release N+1 through the pipeline, then rerun with the app installed" >>"$OUT"
   fi
 fi
 
-if printf '%s' ",$STEPS," | grep -q ',L10,'; then
+if printf '%s' ",$STEPS," | grep >/dev/null ',L10,'; then
   if "$COWORK_WIN_SSH" "if (Test-Path -LiteralPath $qlane) { Remove-Item -LiteralPath $qlane -Recurse -Force }; if (Test-Path -LiteralPath $qlane) { exit 1 }" </dev/null; then
     echo "EVID L10 lane dir $LANE removed" >>"$OUT"
   else

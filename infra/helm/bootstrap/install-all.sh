@@ -46,7 +46,7 @@ assert_target_cluster() {
     *agentops*) die "refusing to run: a target name contains 'agentops' (v2). This script only bootstraps AgentOS v3." ;;
   esac
   [ "$KCTX" = "kind-agentos" ] || die "refusing to run: kube context must be kind-agentos, got '$KCTX'."
-  if kubectl config get-contexts -o name | grep -qx "$KCTX"; then
+  if kubectl config get-contexts -o name | grep >/dev/null -x "$KCTX"; then
     local current_cluster
     current_cluster="$(kubectl config view -o jsonpath="{.contexts[?(@.name==\"$KCTX\")].context.cluster}")"
     [ "$current_cluster" = "kind-agentos" ] \
@@ -60,7 +60,7 @@ hlm()  { helm --kube-context "$KCTX" "$@"; }
 
 # 1. kind cluster
 say "Ensure kind cluster '$CLUSTER_NAME' (host 8080/8443)"
-if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER_NAME"; then
+if ! kind get clusters 2>/dev/null | grep >/dev/null -x "$CLUSTER_NAME"; then
   kind create cluster --config "$REPO_ROOT/infra/kind/cluster.yaml"
 else
   say "cluster already exists — reusing"

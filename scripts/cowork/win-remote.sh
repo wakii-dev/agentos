@@ -47,12 +47,12 @@ ps_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
 [ -x "$COWORK_WIN_SSH" ] || die "COWORK_WIN_SSH=$COWORK_WIN_SSH is not executable"
 REMOTE_DIR="${COWORK_WIN_DIR:-C:\\build\\agentos-cowork\\wt}"
 # Checked before the format rule: the real synced folder has spaces in its name.
-if printf '%s' "$REMOTE_DIR" | grep -Eiq '^[A-Za-z]:\\Users\\[^\\]+\\OneDrive[^\\]*\\Documents\\workspaces(\\|$)'; then
+if printf '%s' "$REMOTE_DIR" | grep >/dev/null -Ei '^[A-Za-z]:\\Users\\[^\\]+\\OneDrive[^\\]*\\Documents\\workspaces(\\|$)'; then
   die "mutagen_tree_refused: COWORK_WIN_DIR='$REMOTE_DIR' is inside the Mutagen-synced tree; use C:\\build\\agentos-cowork\\wt"
 fi
 # The dir is wiped on every push: accept only a plain path at least one level
 # below a drive root, without spaces, quotes or `..`.
-printf '%s' "$REMOTE_DIR" | grep -Eq '^[A-Za-z]:\\[A-Za-z0-9._-]+(\\[A-Za-z0-9._-]+)*$' \
+printf '%s' "$REMOTE_DIR" | grep >/dev/null -E '^[A-Za-z]:\\[A-Za-z0-9._-]+(\\[A-Za-z0-9._-]+)*$' \
   || die "COWORK_WIN_DIR='$REMOTE_DIR' must look like C:\\dir[\\sub] (no spaces/quotes)"
 case "$REMOTE_DIR" in *..*) die "COWORK_WIN_DIR must not contain '..'" ;; esac
 
@@ -72,7 +72,7 @@ REMOTE_CMD="$*"
 
 RUN_DIR="$REMOTE_DIR"
 if [ -n "$SUBDIR" ]; then
-  printf '%s' "$SUBDIR" | grep -Eq '^[A-Za-z0-9._/-]+$' || die "--subdir '$SUBDIR' has unsupported characters"
+  printf '%s' "$SUBDIR" | grep >/dev/null -E '^[A-Za-z0-9._/-]+$' || die "--subdir '$SUBDIR' has unsupported characters"
   case "$SUBDIR" in *..*|/*) die "--subdir must be relative and must not contain '..'" ;; esac
   RUN_DIR="$REMOTE_DIR\\${SUBDIR//\//\\}"
 fi

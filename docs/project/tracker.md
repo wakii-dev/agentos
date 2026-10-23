@@ -169,6 +169,7 @@ Nguồn: `docs/techdebt/TECHDEBT.md`. Ở đây chỉ liệt kê **P1 Open** + n
 
 | Ngày | Việc | Commit / bằng chứng |
 |---|---|---|
+| 2026-10-23 | **cowork-windows R-8 đã áp lên kind**: issuer realm local = `https://agentos.test:8443/auth/realms/agentos` (frontendUrl đổi, seed verify superset OK, deploy api/worker/bff); bước `local-ca.sh apply` thừa cuối script lỗi âm tính giả SIGPIPE ⇒ sửa generic `| grep -q` dưới pipefail ở 10 script (TD-1148) | `test_shell_no_grep_q_under_pipefail.py` |
 | 2026-10-23 | **cowork-windows TD-1146/1147 (code)**: seed verify local kiểm superset (kind dùng chung — user nhánh khác/ETL hợp lệ, không xoá); ingress-nginx limit 512Mi. Chưa áp kind (teach-v2 đo vòng 2 trước) | `test_seed_local_users_superset.py` 2 + profile 20 |
 | 2026-10-23 | **cowork-windows R-8 trên kind — DỪNG**: option A roll được controller (ingress mất ~5 phút 19:03–19:08, TD-1145 Done); chạy lại apply dừng ở `seed-local-users` verify (17 user ≠ 10, TD-1146) ⇒ issuer vẫn `agentos.localhost`; ingress Keycloak đã rollback về bản `ci`, kind phục vụ 200; controller OOM khi reload (TD-1147). L0/L9 chưa chạy. M7 sẵn sàng (CA LocalMachine\Root, hosts) | `cowork-windows-stage-4-done.md` §R-8 apply |
 | 2026-10-23 | **cowork-windows R-8 áp kind**: `helm upgrade ingress-nginx` kẹt hostPort (TD-1145) → sửa `ingress.values.yaml` (RollingUpdate maxSurge 0 / maxUnavailable 1); CA local đã vào LocalMachine\Root + hosts trên M7; chờ kind lock để áp lại | `cowork-windows-stage-4-done.md` |
