@@ -180,12 +180,13 @@ def propose_section_by_aspect(section: Any, *, tenant_id: str, options: Any,
             if fkey not in seen_fact and len(facts) < faq_gen.MAX_FACTS_PER_SECTION:
                 seen_fact.add(fkey)
                 facts.append(fact)
+    # Observed exactly once per section (also when every pass-2 call raised: the calls
+    # were made and cost tokens).
     record_derive_calls("aspect", 1 + len(aspects))
     if failures and len(failures) == len(aspects):
         # Every pass-2 call raised: surface it as a failed section (the caller records it
         # in ``DerivedProposals.errors``), never as a silent empty section.
         raise failures[-1]
-    record_derive_calls("aspect", 1 + len(aspects))
     return faqs, facts
 
 

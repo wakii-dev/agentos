@@ -286,3 +286,17 @@ def test_an_aspect_mode_heading_only_answer_is_rejected_at_publish(monkeypatch, 
             reasons = {r["reason_code"] for r in cur.fetchall()}
     assert report.published_faq_ids == []
     assert gate.REASON_ANSWER_HEADING_ONLY in reasons
+
+
+def test_calls_per_section_is_observed_once_per_section(monkeypatch, settings):
+    """The calls-per-section histogram gets exactly one observation per section in
+    aspect mode (a double observation inflated the T-18 measurement: 269 for 140)."""
+    from services.runtime.knowledge import metrics_extra
+
+    seen: list[tuple[str, int]] = []
+    monkeypatch.setattr(metrics_extra, "record_derive_calls",
+                        lambda mode, n: seen.append((mode, n)))
+    _install(monkeypatch, Model([_aspect("dieu_kien", SPAN_TENURE)], per_call=1))
+    _run()
+    sections = len(split_sections(DOC))
+    assert len(seen) == sections, f"{len(seen)} observations for {sections} sections"
