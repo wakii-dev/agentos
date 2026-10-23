@@ -108,6 +108,7 @@ def test_pending_reasons_match_d6() -> None:
         "rule_no_effect", "column_missing", "business_check_failed",
         "nothing_extracted",  # stage-3 R5: an extraction that grounded nothing asks
         "sample_unbound",  # f15 D-F15-1: no uploaded sample decidable for a source
+        "ir_field_ungrounded",  # T-29 D-34: a model-written value leaf without evidence
     ]
     assert enums.PENDING == "pending"
     # one source: the code enum IS the contract enum (process-ir.schema.json)
@@ -242,3 +243,137 @@ def test_d28_unknown_label_rejected_without_new_series(call, args, caplog) -> No
         "agentos_teach_"
     )
     assert "rejected unknown" in caplog.text
+
+
+# ── long lesson + context (T-29, D-33…D-36) ──────────────────────────────────
+
+_D33_36 = {
+    "agentos_teach_context_tokens": ("kind",),
+    "agentos_teach_context_trimmed_total": ("kind", "part"),
+    "agentos_teach_context_budget_exceeded_total": ("kind",),
+    "agentos_teach_lesson_state_bytes": (),
+    "agentos_teach_ungrounded_field_total": ("source", "leaf"),
+    "agentos_teach_locked_edit_rejected_total": ("source",),
+    "agentos_teach_route_total": ("route",),
+}
+
+
+def test_d33_d36_metrics_registered_on_default_registry_with_spec_labels() -> None:
+    collectors = {
+        "agentos_teach_context_tokens": m.CONTEXT_TOKENS,
+        "agentos_teach_context_trimmed_total": m.CONTEXT_TRIMMED,
+        "agentos_teach_context_budget_exceeded_total": m.CONTEXT_BUDGET_EXCEEDED,
+        "agentos_teach_lesson_state_bytes": m.LESSON_STATE_BYTES,
+        "agentos_teach_ungrounded_field_total": m.UNGROUNDED_FIELD,
+        "agentos_teach_locked_edit_rejected_total": m.LOCKED_EDIT_REJECTED,
+        "agentos_teach_route_total": m.ROUTE,
+    }
+    for name, labels in _D33_36.items():
+        assert tuple(collectors[name]._labelnames) == labels, name
+    m.observe_context_tokens("skill_correct", 4200)
+    m.record_context_trimmed("plan_element", "other_skill_lines")
+    m.record_context_budget_exceeded("route_classify")
+    m.observe_lesson_state_bytes(120_000)
+    m.record_ungrounded_field("plan_exit", "value")
+    m.record_locked_edit_rejected("tim_proposal")
+    m.record_route("classifier_confirmed")
+    exposition = generate_latest(REGISTRY).decode()
+    for name in _D33_36:
+        assert name in exposition, f"{name} missing from /metrics exposition"
+
+
+def test_long_lesson_label_vocabularies_match_spec() -> None:
+    """D-33 call kinds (budget table), D-33 optional parts in cut order O4→O2→O3→O1, D-36
+    routes, D-34 leaf classes / grounding sources, named refusals (R-30…R-32)."""
+    assert [k.value for k in enums.ContextCallKind] == [
+        "plan_element", "skill_correct", "rule_correct", "skill_add", "wiring_fallback",
+        "route_classify"]
+    assert [p.value for p in enums.ContextPart] == [
+        "other_skill_lines", "skill_turns", "sample_rows", "neighbour_summaries"]
+    assert [r.value for r in enums.RouteKind] == [
+        "cursor", "explicit", "classifier_confirmed", "wiring", "general", "ambiguous"]
+    assert [v.value for v in enums.LeafKind] == ["value", "ref", "structure"]
+    assert [v.value for v in enums.GroundingBy] == ["turn", "cell", "enum", "schema"]
+    assert enums.UNGROUNDED_SOURCES == frozenset(
+        {s.value for s in enums.IrEditSource} | {"plan_exit", "exam"})
+    assert [c.value for c in enums.LessonErrorCode] == [
+        "CONTEXT_BUDGET_EXCEEDED", "LOCKED_ELEMENT_TOUCHED", "IR_UNGROUNDED"]
+    assert enums.LESSON_SCHEMA == "1"
+
+
+def test_d33_d36_recorders_increment_the_labelled_series() -> None:
+    before = _sample("agentos_teach_context_tokens_count", {"kind": "wiring_fallback"})
+    m.observe_context_tokens(enums.ContextCallKind.WIRING_FALLBACK, 900)
+    assert _sample("agentos_teach_context_tokens_count", {"kind": "wiring_fallback"}) == before + 1
+
+    labels = {"kind": "skill_add", "part": "sample_rows"}
+    before = _sample("agentos_teach_context_trimmed_total", labels)
+    m.record_context_trimmed(enums.ContextCallKind.SKILL_ADD, enums.ContextPart.SAMPLE_ROWS)
+    assert _sample("agentos_teach_context_trimmed_total", labels) == before + 1
+
+    labels = {"kind": "rule_correct"}
+    before = _sample("agentos_teach_context_budget_exceeded_total", labels)
+    m.record_context_budget_exceeded(enums.ContextCallKind.RULE_CORRECT)
+    assert _sample("agentos_teach_context_budget_exceeded_total", labels) == before + 1
+
+    before = _sample("agentos_teach_lesson_state_bytes_count", {})
+    m.observe_lesson_state_bytes(2048)
+    assert _sample("agentos_teach_lesson_state_bytes_count", {}) == before + 1
+
+    labels = {"source": "teacher_turn", "leaf": "value"}
+    before = _sample("agentos_teach_ungrounded_field_total", labels)
+    m.record_ungrounded_field(enums.IrEditSource.TEACHER_TURN, enums.LeafKind.VALUE)
+    assert _sample("agentos_teach_ungrounded_field_total", labels) == before + 1
+
+    labels = {"source": "exam", "leaf": "value"}
+    before = _sample("agentos_teach_ungrounded_field_total", labels)
+    m.record_ungrounded_field(enums.GroundingAudit.EXAM, "value")
+    assert _sample("agentos_teach_ungrounded_field_total", labels) == before + 1
+
+    labels = {"source": "wiring_llm_confirmed"}
+    before = _sample("agentos_teach_locked_edit_rejected_total", labels)
+    m.record_locked_edit_rejected(enums.IrEditSource.WIRING_LLM_CONFIRMED)
+    assert _sample("agentos_teach_locked_edit_rejected_total", labels) == before + 1
+
+    before = _sample("agentos_teach_route_total", {"route": "ambiguous"})
+    m.record_route(enums.RouteKind.AMBIGUOUS)
+    assert _sample("agentos_teach_route_total", {"route": "ambiguous"}) == before + 1
+
+
+def test_corrections_histogram_is_open_beyond_the_v2_cap() -> None:
+    """v3 has no correction cap (AD-SPEC4-1): 7 corrections land in a finite bucket."""
+    before = _sample("agentos_teach_skill_corrections_bucket", {"step_kind": "join", "le": "10.0"})
+    m.observe_skill_corrections("join", 7)
+    assert _sample("agentos_teach_skill_corrections_bucket",
+                   {"step_kind": "join", "le": "10.0"}) == before + 1
+
+
+@pytest.mark.parametrize(
+    ("call", "args"),
+    [
+        (m.observe_context_tokens, ("chat", 10)),
+        (m.record_context_trimmed, ("skill_correct", "O4")),
+        (m.record_context_trimmed, ("skill_correct", "lượt cũ")),       # user text never
+        (m.record_context_budget_exceeded, ("plan",)),
+        (m.record_ungrounded_field, ("model", "value")),
+        (m.record_ungrounded_field, ("plan_exit", "Dung sai")),
+        (m.record_locked_edit_rejected, ("plan_exit",)),               # audits never edit
+        (m.record_route, ("classifier",)),
+        (m.record_route, ("C",)),                                     # a letter is not a route
+    ],
+)
+def test_d33_d36_unknown_label_rejected_without_new_series(call, args, caplog) -> None:
+    before = generate_latest(REGISTRY).decode()
+    call(*args)
+    assert generate_latest(REGISTRY).decode().count("agentos_teach_") == before.count(
+        "agentos_teach_"
+    )
+    assert "rejected unknown" in caplog.text
+
+
+@pytest.mark.parametrize("size", [-1, 1.5, "120", True, None])
+def test_lesson_state_bytes_rejects_non_sizes(size, caplog) -> None:
+    before = _sample("agentos_teach_lesson_state_bytes_count", {})
+    m.observe_lesson_state_bytes(size)  # type: ignore[arg-type]
+    assert _sample("agentos_teach_lesson_state_bytes_count", {}) == before
+    assert "rejected size" in caplog.text

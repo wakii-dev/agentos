@@ -189,3 +189,42 @@ edges are in `expected_edges` (not `wiring_edges`); a reconcile output is key, l
 `len(skills)`, N = min(k + 4, 12).
 
 Do **not** edit expectations to match system output. This is the same rule as in v1 and v2.
+
+## Long lessons — `perturbations_v3.json` (spec teach-compose-v2 T-30, R-34, D-37)
+
+Written by **independent author D** (not A, B, A3 or C). D read only R-24, R-28…R-34, D-27,
+D-32…D-37 and the T-30 row of the spec, this README and the two v3 case files (as inputs). D did
+not read the Process IR code, the prompts or the scorer. `perturbations_v3.json` holds the
+perturbation kinds, their minimum counts, templates and value pools as data. The generator
+`services/runtime/ai/eval/teach_compose_long_session.py` (stdlib only, pure) turns each
+`cases_v3.json` / `heldout_v3.json` case into one long lesson.
+
+- **Length.** L = 50 + (int(sha256(case_id)) mod 101) scripted content turns (50–150). L counts the
+  description plus every perturbation turn. The reactive D-27 blocks (`skill_open` …
+  `skill_confirm`, `wiring`, `exam`) add their correction turns at run time. Those turns are
+  report-only.
+- **Core script kept in order.** The description comes first. Then one block per expected skill in
+  `skills[]` order (ref `S1`…, or `S{i+1}` for held-out), then `wiring`, then `exam`. Perturbations
+  are inserted after the description, inside a skill block (said while that skill is open, before
+  it is confirmed), between blocks, or after wiring.
+- **Kinds (minimum per lesson).** `topic_switch` 3 (at least one to a skill already confirmed and one to
+  an upcoming skill, each followed by a return to the cursor skill), `correct_pair` 2 (a wrong value
+  and then its correction, on a non-source skill), `trap_noise` 2, `pause_resume` exactly 1 (sign in
+  again on a new client between two skills), `locked_change_attempt` 1 (asks to change a confirmed
+  skill, then declines the unlock), `ungrounded_claim` 1, `ask_explain_locked` 1. `chatter` fills the
+  rest by `filler_weights`.
+- **Placeholders.** `{Sn}` in a text names a skill ref. The student replaces it with the letter Tím
+  shows for the skill it matched to that ref, as for the `cases_v3` wiring.
+- **Integrity expectations** (for `teach_compose_integrity`, D-37). `no_ir_change_turns` lists the
+  turns that must not change the IR. `target_only_turns` lists turns that may change only the cursor
+  skill. `forbidden_values` lists trap numbers, wrong values and addresses. These are never written in
+  the case, and none of them may reach an IR value leaf or the exam. `pending_unlock_expected`,
+  `resume_points` and `topic_switches` are also listed. `student_unlocks` is always empty, so any
+  change of a confirmed skill's `element_digest` that is not an `upstream_changed` restatement is a
+  violation.
+- **Determinism.** Placement uses `sha256(case_id + '#' + seed)`. The same case, seed and Python
+  version give the same session byte for byte (`dumps`).
+
+```bash
+python -m services.runtime.ai.eval.teach_compose_long_session --out <dir> [--seed 0] [--suite golden_v3]
+```

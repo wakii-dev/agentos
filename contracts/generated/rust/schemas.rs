@@ -5815,7 +5815,7 @@ impl<'de> ::serde::Deserialize<'de> for ProcessIrParamId {
             })
     }
 }
-#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files."]
+#[doc = "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -5847,6 +5847,8 @@ pub enum ProcessIrPendingReason {
     NothingExtracted,
     #[serde(rename = "sample_unbound")]
     SampleUnbound,
+    #[serde(rename = "ir_field_ungrounded")]
+    IrFieldUngrounded,
 }
 impl ::std::fmt::Display for ProcessIrPendingReason {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -5860,6 +5862,7 @@ impl ::std::fmt::Display for ProcessIrPendingReason {
             Self::BusinessCheckFailed => f.write_str("business_check_failed"),
             Self::NothingExtracted => f.write_str("nothing_extracted"),
             Self::SampleUnbound => f.write_str("sample_unbound"),
+            Self::IrFieldUngrounded => f.write_str("ir_field_ungrounded"),
         }
     }
 }
@@ -5876,6 +5879,7 @@ impl ::std::str::FromStr for ProcessIrPendingReason {
             "business_check_failed" => Ok(Self::BusinessCheckFailed),
             "nothing_extracted" => Ok(Self::NothingExtracted),
             "sample_unbound" => Ok(Self::SampleUnbound),
+            "ir_field_ungrounded" => Ok(Self::IrFieldUngrounded),
             _ => Err("invalid value".into()),
         }
     }
@@ -9294,7 +9298,7 @@ impl<'de> ::serde::Deserialize<'de> for SkillSpecSkillType {
             })
     }
 }
-#[doc = "Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey)."]
+#[doc = "Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit, the durable lesson state (TeachSkillLoopLessonState, D-32 — team_sessions.data.process_ir.loop) and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey, LessonState.skills)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct TeachSkillLoop {
@@ -9306,7 +9310,12 @@ pub struct TeachSkillLoop {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub exam: ::std::option::Option<TeachSkillLoopExamResult>,
     pub ir_digest: ProcessIrDigest,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pending_route: ::std::option::Option<TeachSkillLoopPendingRoute>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pending_unlock: ::std::option::Option<TeachSkillLoopPendingUnlock>,
     pub phase: TeachSkillLoopPhase,
+    pub resume: TeachSkillLoopResume,
     #[doc = "In proposal (topological) order."]
     pub skills: ::std::vec::Vec<TeachSkillLoopSkillView>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -9401,11 +9410,76 @@ impl ::std::convert::From<[ProcessIrSkillLetter; 2usize]> for TeachSkillLoopEdge
         Self(value)
     }
 }
+#[doc = "Named refusals of the long-lesson harness (R-30…R-32). CONTEXT_BUDGET_EXCEEDED: the required context part of a call is over its budget — no model call, a split-the-skill question instead (D-33). LOCKED_ELEMENT_TOUCHED: an edit with model provenance changes the element_digest of a locked skill — the whole edit is refused, surfaced as HTTP 409 SKILL_LOCKED (D-35). IR_UNGROUNDED: the exam refuses an IR with value leaves no evidence points at — HTTP 409 (D-34)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopErrorCode {
+    #[serde(rename = "CONTEXT_BUDGET_EXCEEDED")]
+    ContextBudgetExceeded,
+    #[serde(rename = "LOCKED_ELEMENT_TOUCHED")]
+    LockedElementTouched,
+    #[serde(rename = "IR_UNGROUNDED")]
+    IrUngrounded,
+}
+impl ::std::fmt::Display for TeachSkillLoopErrorCode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ContextBudgetExceeded => f.write_str("CONTEXT_BUDGET_EXCEEDED"),
+            Self::LockedElementTouched => f.write_str("LOCKED_ELEMENT_TOUCHED"),
+            Self::IrUngrounded => f.write_str("IR_UNGROUNDED"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopErrorCode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "CONTEXT_BUDGET_EXCEEDED" => Ok(Self::ContextBudgetExceeded),
+            "LOCKED_ELEMENT_TOUCHED" => Ok(Self::LockedElementTouched),
+            "IR_UNGROUNDED" => Ok(Self::IrUngrounded),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopErrorCode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopErrorCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Per-field grounding audit of the IR the exam ran on (D-34, R-34 b). An exam is refused (IR_UNGROUNDED) while ungrounded > 0, so a stored result carries 0; the long-lesson scorer sums it."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopExamGrounding {
+    #[doc = "Value leaves without evidence."]
+    pub ungrounded: u64,
+    #[doc = "Value leaves audited."]
+    pub value_leaves: u64,
+}
 #[doc = "Final exam (R-23): full-DAG dry run vs the expected result, compared by _intake_golden.compute_golden_diff. Activation of a v3 session requires result = pass at the current ir_digest."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct TeachSkillLoopExamResult {
     pub extra: ::std::vec::Vec<TeachSkillLoopRowKey>,
+    pub grounding: TeachSkillLoopExamGrounding,
     pub ir_digest: ProcessIrDigest,
     #[doc = "Why the comparison could not key the two tables (result = key_error)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -9548,6 +9622,366 @@ impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopExplanationInputName {
             })
     }
 }
+#[doc = "Evidence for one IR leaf an edit wrote (D-34, IrEdit.grounding). The `by` member discriminates (TeachSkillLoopGroundingBy): turn ⇒ `turn`; cell ⇒ file/row/column; enum | schema ⇒ nothing else. A value leaf with no grounding is never stored: it is reverted (or nulled) and becomes an ir_field_ungrounded question."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum TeachSkillLoopGrounding {
+    Turn(TeachSkillLoopGroundingTurn),
+    Cell(TeachSkillLoopGroundingCell),
+    Vocabulary(TeachSkillLoopGroundingVocabulary),
+}
+impl ::std::convert::From<TeachSkillLoopGroundingTurn> for TeachSkillLoopGrounding {
+    fn from(value: TeachSkillLoopGroundingTurn) -> Self {
+        Self::Turn(value)
+    }
+}
+impl ::std::convert::From<TeachSkillLoopGroundingCell> for TeachSkillLoopGrounding {
+    fn from(value: TeachSkillLoopGroundingCell) -> Self {
+        Self::Cell(value)
+    }
+}
+impl ::std::convert::From<TeachSkillLoopGroundingVocabulary> for TeachSkillLoopGrounding {
+    fn from(value: TeachSkillLoopGroundingVocabulary) -> Self {
+        Self::Vocabulary(value)
+    }
+}
+#[doc = "What grounds one leaf (D-34): a span in the redacted instruction text of a teacher turn routed to this skill (or one of its evidence turns), a real sample cell, a closed enum built from data (headers, existing skills), or the schema's closed vocabulary."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopGroundingBy {
+    #[serde(rename = "turn")]
+    Turn,
+    #[serde(rename = "cell")]
+    Cell,
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "schema")]
+    Schema,
+}
+impl ::std::fmt::Display for TeachSkillLoopGroundingBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Turn => f.write_str("turn"),
+            Self::Cell => f.write_str("cell"),
+            Self::Enum => f.write_str("enum"),
+            Self::Schema => f.write_str("schema"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "turn" => Ok(Self::Turn),
+            "cell" => Ok(Self::Cell),
+            "enum" => Ok(Self::Enum),
+            "schema" => Ok(Self::Schema),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A leaf grounded on a real sample cell (D-34; same coordinates as ProcessIrCellEvidence)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopGroundingCell {
+    pub by: TeachSkillLoopGroundingCellBy,
+    pub column: TeachSkillLoopGroundingCellColumn,
+    pub file: TeachSkillLoopGroundingCellFile,
+    pub leaf: TeachSkillLoopLeafKind,
+    #[doc = "JSON Pointer (RFC 6901) of the leaf in the IR."]
+    pub path: ::std::string::String,
+    #[doc = "0-based data row index (header excluded)."]
+    pub row: u64,
+}
+#[doc = "`TeachSkillLoopGroundingCellBy`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopGroundingCellBy {
+    #[serde(rename = "cell")]
+    Cell,
+}
+impl ::std::fmt::Display for TeachSkillLoopGroundingCellBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Cell => f.write_str("cell"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingCellBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "cell" => Ok(Self::Cell),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingCellBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingCellBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`TeachSkillLoopGroundingCellColumn`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopGroundingCellColumn(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopGroundingCellColumn {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopGroundingCellColumn> for ::std::string::String {
+    fn from(value: TeachSkillLoopGroundingCellColumn) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingCellColumn {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingCellColumn {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingCellColumn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopGroundingCellColumn {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`TeachSkillLoopGroundingCellFile`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopGroundingCellFile(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopGroundingCellFile {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopGroundingCellFile> for ::std::string::String {
+    fn from(value: TeachSkillLoopGroundingCellFile) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingCellFile {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingCellFile {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingCellFile {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopGroundingCellFile {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "A leaf grounded on a teacher turn (D-34)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopGroundingTurn {
+    pub by: TeachSkillLoopGroundingTurnBy,
+    pub leaf: TeachSkillLoopLeafKind,
+    #[doc = "JSON Pointer (RFC 6901) of the leaf in the IR."]
+    pub path: ::std::string::String,
+    #[doc = "Index into process_ir.turns (original index, never renumbered)."]
+    pub turn: u64,
+}
+#[doc = "`TeachSkillLoopGroundingTurnBy`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopGroundingTurnBy {
+    #[serde(rename = "turn")]
+    Turn,
+}
+impl ::std::fmt::Display for TeachSkillLoopGroundingTurnBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Turn => f.write_str("turn"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingTurnBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "turn" => Ok(Self::Turn),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingTurnBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingTurnBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "A ref / structure leaf grounded on a closed vocabulary: a data enum (headers, existing skills) or the schema (D-34)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopGroundingVocabulary {
+    pub by: TeachSkillLoopGroundingVocabularyBy,
+    pub leaf: TeachSkillLoopLeafKind,
+    #[doc = "JSON Pointer (RFC 6901) of the leaf in the IR."]
+    pub path: ::std::string::String,
+}
+#[doc = "`TeachSkillLoopGroundingVocabularyBy`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopGroundingVocabularyBy {
+    #[serde(rename = "enum")]
+    Enum,
+    #[serde(rename = "schema")]
+    Schema,
+}
+impl ::std::fmt::Display for TeachSkillLoopGroundingVocabularyBy {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Enum => f.write_str("enum"),
+            Self::Schema => f.write_str("schema"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopGroundingVocabularyBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "enum" => Ok(Self::Enum),
+            "schema" => Ok(Self::Schema),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopGroundingVocabularyBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopGroundingVocabularyBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "A typed IR edit with provenance (D-25) — the ONLY way the IR changes in a v3 session. Stored in process_ir.patches; one audit event each."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -9559,6 +9993,8 @@ pub struct TeachSkillLoopIrEdit {
     pub element_id: ProcessIrElementRef,
     #[doc = "Teacher words the edit is grounded on."]
     pub evidence: ::std::vec::Vec<ProcessIrTurnEvidence>,
+    #[doc = "Per-leaf evidence of every leaf this edit added or changed (D-34); [] for lock / unlock / invalidate."]
+    pub grounding: ::std::vec::Vec<TeachSkillLoopGrounding>,
     pub op: TeachSkillLoopIrEditOp,
     pub patch: ::std::vec::Vec<TeachSkillLoopJsonPatchOp>,
     #[doc = "Increasing within the session."]
@@ -9839,6 +10275,325 @@ impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopJsonPatchO
         value.parse()
     }
 }
+#[doc = "Cache key of a skill's latest test (D-22)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLastTest {
+    pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+    pub result: TeachSkillLoopTestResult,
+    pub test_digest: ProcessIrDigest,
+}
+#[doc = "Class of an IR leaf for the per-field grounding gate (D-34): value = a literal the model could invent (Rule IR lit, tolerance, amount, date, param default, recipient, channel, output file name); ref = a column name or skill letter/id (closed enum of headers / existing skills); structure = kind, operator, keep, how (closed schema vocabulary)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopLeafKind {
+    #[serde(rename = "value")]
+    Value,
+    #[serde(rename = "ref")]
+    Ref,
+    #[serde(rename = "structure")]
+    Structure,
+}
+impl ::std::fmt::Display for TeachSkillLoopLeafKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Value => f.write_str("value"),
+            Self::Ref => f.write_str("ref"),
+            Self::Structure => f.write_str("structure"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopLeafKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "value" => Ok(Self::Value),
+            "ref" => Ok(Self::Ref),
+            "structure" => Ok(Self::Structure),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopLeafKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLeafKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Cache of the last exam (D-32)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLessonExam {
+    pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+    pub ir_digest: ProcessIrDigest,
+    pub result: TeachSkillLoopExamVerdict,
+}
+#[doc = "Per-skill lesson bookkeeping (D-32), keyed by element_id."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLessonSkill {
+    #[doc = "Teacher corrections applied (no cap in v3, AD-SPEC4-1)."]
+    pub corrections: u64,
+    #[doc = "sha256 of the canonical element without review/letter (D-22) — at lock time for a locked skill (R-31)."]
+    pub element_digest: ProcessIrDigest,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub last_test: ::std::option::Option<TeachSkillLoopLastTest>,
+    #[doc = "Ids of the IR questions still open on this skill."]
+    pub open_questions: ::std::vec::Vec<TeachSkillLoopLessonSkillOpenQuestionsItem>,
+}
+#[doc = "element_id → per-skill bookkeeping."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct TeachSkillLoopLessonSkillMap(
+    pub ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>,
+);
+impl ::std::ops::Deref for TeachSkillLoopLessonSkillMap {
+    type Target = ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>;
+    fn deref(
+        &self,
+    ) -> &::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill> {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopLessonSkillMap>
+    for ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>
+{
+    fn from(value: TeachSkillLoopLessonSkillMap) -> Self {
+        value.0
+    }
+}
+impl
+    ::std::convert::From<
+        ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>,
+    > for TeachSkillLoopLessonSkillMap
+{
+    fn from(
+        value: ::std::collections::HashMap<::std::string::String, TeachSkillLoopLessonSkill>,
+    ) -> Self {
+        Self(value)
+    }
+}
+#[doc = "`TeachSkillLoopLessonSkillOpenQuestionsItem`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopLessonSkillOpenQuestionsItem(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopLessonSkillOpenQuestionsItem> for ::std::string::String {
+    fn from(value: TeachSkillLoopLessonSkillOpenQuestionsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^q_[a-z0-9_]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^q_[a-z0-9_]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopLessonSkillOpenQuestionsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Durable lesson state (D-32, R-28/R-29): team_sessions.data.process_ir.loop, next to ir / patches / turns. Together with the IR it is the SoT of a v3 lesson — the chat transcript is display only and no prompt ever receives it. Written only through mutate_draft with expect_version (lesson_state.save, T-33); a v2 session without it is upgraded deterministically (phase plan, empty index)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLessonState {
+    #[doc = "element_id of the skill being taught."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub cursor: ::std::option::Option<TeachSkillLoopLessonStateCursor>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub exam: ::std::option::Option<TeachSkillLoopLessonExam>,
+    #[doc = "Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back."]
+    pub focus_stack: ::std::vec::Vec<ProcessIrElementRef>,
+    #[doc = "Shape version of this object."]
+    pub lesson_schema: TeachSkillLoopLessonStateLessonSchema,
+    #[doc = "Highest skill letter ever assigned in this lesson, so a removed skill's letter is never reused (D-21, AD-T16-2)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub letter_high_water: ::std::option::Option<ProcessIrSkillLetter>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pending_route: ::std::option::Option<TeachSkillLoopPendingRoute>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub pending_unlock: ::std::option::Option<TeachSkillLoopPendingUnlock>,
+    pub phase: TeachSkillLoopPhase,
+    pub resume: TeachSkillLoopResume,
+    pub skills: TeachSkillLoopLessonSkillMap,
+    #[doc = "One entry per teacher turn, in turn order (idempotent by message_id)."]
+    pub turn_index: ::std::vec::Vec<TeachSkillLoopTurnIndexEntry>,
+    pub wiring: TeachSkillLoopLessonWiring,
+}
+#[doc = "element_id of the skill being taught."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopLessonStateCursor(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopLessonStateCursor {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopLessonStateCursor> for ::std::string::String {
+    fn from(value: TeachSkillLoopLessonStateCursor) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopLessonStateCursor {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopLessonStateCursor {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLessonStateCursor {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopLessonStateCursor {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "Shape version of this object."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopLessonStateLessonSchema {
+    #[serde(rename = "1")]
+    X1,
+}
+impl ::std::fmt::Display for TeachSkillLoopLessonStateLessonSchema {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::X1 => f.write_str("1"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopLessonStateLessonSchema {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "1" => Ok(Self::X1),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopLessonStateLessonSchema {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopLessonStateLessonSchema {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "Wiring bookkeeping (D-32)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopLessonWiring {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirmed_digest: ::std::option::Option<ProcessIrDigest>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub proposal_digest: ::std::option::Option<ProcessIrDigest>,
+}
+#[doc = "A topic-classifier proposal waiting for the teacher (D-36): nothing is applied until it is confirmed."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopPendingRoute {
+    #[doc = "Skills offered as buttons (the proposal first)."]
+    pub candidates: ::std::vec::Vec<ProcessIrElementRef>,
+    pub proposed: ProcessIrElementRef,
+    #[doc = "The routed turn (index into process_ir.turns)."]
+    pub turn: u64,
+}
+#[doc = "A correction aimed at a locked skill: Tím asks to unlock it (D-35). Only the teacher's confirmation (or a Portal click) produces the unlock edit — never model output."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopPendingUnlock {
+    pub element_id: ProcessIrElementRef,
+    #[doc = "The correction turn to apply after the unlock."]
+    pub turn: u64,
+}
 #[doc = "Session phase of the teaching loop (D-22). plan = whole-IR extraction (propose_v2); skills = one skill at a time; wiring = wiring + deterministic checks; exam = final exam; ready = exam passed at the current ir_digest (activation gate). Any IrEdit that changes ir_digest returns the phase to skills."]
 #[derive(
     :: serde :: Deserialize,
@@ -9917,6 +10672,134 @@ impl ::std::convert::From<TeachSkillLoopCell> for TeachSkillLoopReasonValue {
 impl ::std::convert::From<::std::vec::Vec<TeachSkillLoopCell>> for TeachSkillLoopReasonValue {
     fn from(value: ::std::vec::Vec<TeachSkillLoopCell>) -> Self {
         Self::Array(value)
+    }
+}
+#[doc = "Who last wrote the lesson and at which draft version (D-32) — what a new session / device resumes from (R-28)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopResume {
+    #[doc = "team_sessions draft_version of that write."]
+    pub draft_version: u64,
+    pub updated_at: ::chrono::DateTime<::chrono::offset::Utc>,
+    #[doc = "Actor of the last write; null for a state upgraded from a session that predates the lesson state."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub updated_by: ::std::option::Option<TeachSkillLoopResumeUpdatedBy>,
+}
+#[doc = "Actor of the last write; null for a state upgraded from a session that predates the lesson state."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopResumeUpdatedBy(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopResumeUpdatedBy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopResumeUpdatedBy> for ::std::string::String {
+    fn from(value: TeachSkillLoopResumeUpdatedBy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopResumeUpdatedBy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopResumeUpdatedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopResumeUpdatedBy {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopResumeUpdatedBy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "How a teacher turn was routed to a skill (D-36), written to loop.turn_index BEFORE any model call. cursor = no reference, the turn is about the skill under the cursor; explicit = exactly one deterministic reference (letter, name, id — process_ir/refs.py); classifier_confirmed = the topic classifier proposed a skill and the teacher confirmed; wiring = ≥ 2 references that the wiring grammar parsed (D-26); general = a question that changes nothing; ambiguous = unresolved, Tím asks which skill (nothing applied). Turns routed general/ambiguous are never context for any skill (AD-SPEC4-4). Also the `route` label of agentos_teach_route_total."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TeachSkillLoopRouteKind {
+    #[serde(rename = "cursor")]
+    Cursor,
+    #[serde(rename = "explicit")]
+    Explicit,
+    #[serde(rename = "classifier_confirmed")]
+    ClassifierConfirmed,
+    #[serde(rename = "wiring")]
+    Wiring,
+    #[serde(rename = "general")]
+    General,
+    #[serde(rename = "ambiguous")]
+    Ambiguous,
+}
+impl ::std::fmt::Display for TeachSkillLoopRouteKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Cursor => f.write_str("cursor"),
+            Self::Explicit => f.write_str("explicit"),
+            Self::ClassifierConfirmed => f.write_str("classifier_confirmed"),
+            Self::Wiring => f.write_str("wiring"),
+            Self::General => f.write_str("general"),
+            Self::Ambiguous => f.write_str("ambiguous"),
+        }
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopRouteKind {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "cursor" => Ok(Self::Cursor),
+            "explicit" => Ok(Self::Explicit),
+            "classifier_confirmed" => Ok(Self::ClassifierConfirmed),
+            "wiring" => Ok(Self::Wiring),
+            "general" => Ok(Self::General),
+            "ambiguous" => Ok(Self::Ambiguous),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopRouteKind {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopRouteKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 #[doc = "Raw key values of a row, by the teacher's key column names (compute_golden_diff `_present_key`)."]
@@ -10224,14 +11107,18 @@ pub struct TeachSkillLoopSkillTest {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct TeachSkillLoopSkillView {
-    #[doc = "Teacher corrections applied to this skill (cap 3, R-9/D-25)."]
+    #[doc = "Teacher corrections applied to this skill (report only; no cap in v3, AD-SPEC4-1)."]
     pub corrections: u64,
+    #[doc = "Opaque digest of the element (D-22). The long-lesson scorer compares it between observations to detect unintended changes to a locked skill (R-34 a)."]
+    pub element_digest: ProcessIrDigest,
     pub element_id: ProcessIrElementRef,
     pub explanation: TeachSkillLoopExplanation,
     pub kind: TeachSkillLoopSkillKind,
     pub letter: ProcessIrSkillLetter,
     #[doc = "IR `name`, or the platform default name of the kind when the element has none."]
     pub name: TeachSkillLoopSkillViewName,
+    #[doc = "Every question still open on this skill (resume shows them, R-28); `question` is the one Tím asks now."]
+    pub open_questions: ::std::vec::Vec<ProcessIrQuestion>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub question: ::std::option::Option<ProcessIrQuestion>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -10375,6 +11262,72 @@ pub struct TeachSkillLoopTestRow {
 pub struct TeachSkillLoopTestTable {
     pub columns: ::std::vec::Vec<::std::string::String>,
     pub rows: ::std::vec::Vec<TeachSkillLoopTestRow>,
+}
+#[doc = "Which skill(s) one teacher turn belongs to (D-32/D-36). Points at the chat message by id; never copies chat text."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TeachSkillLoopTurnIndexEntry {
+    pub at: ::chrono::DateTime<::chrono::offset::Utc>,
+    #[doc = "team_chat_messages id of the turn (null when the turn did not come through chat, e.g. the plan description)."]
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub message_id: ::std::option::Option<TeachSkillLoopTurnIndexEntryMessageId>,
+    pub route: TeachSkillLoopRouteKind,
+    #[doc = "Skills this turn is context for (D-33); one for cursor/explicit/classifier_confirmed, the wired skills for wiring, empty for general/ambiguous."]
+    pub skill_ids: ::std::vec::Vec<ProcessIrElementRef>,
+    #[doc = "Index into process_ir.turns."]
+    pub turn: u64,
+}
+#[doc = "team_chat_messages id of the turn (null when the turn did not come through chat, e.g. the plan description)."]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct TeachSkillLoopTurnIndexEntryMessageId(::std::string::String);
+impl ::std::ops::Deref for TeachSkillLoopTurnIndexEntryMessageId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<TeachSkillLoopTurnIndexEntryMessageId> for ::std::string::String {
+    fn from(value: TeachSkillLoopTurnIndexEntryMessageId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for TeachSkillLoopTurnIndexEntryMessageId {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^tcm_[0-9a-z]+$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^tcm_[0-9a-z]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for TeachSkillLoopTurnIndexEntryMessageId {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TeachSkillLoopTurnIndexEntryMessageId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for TeachSkillLoopTurnIndexEntryMessageId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 #[doc = "One differing cell (compute_golden_diff value_differs item)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]

@@ -903,7 +903,7 @@ class ProcessIrOutputFormat(StrEnum):
 
 class ProcessIrPendingReason(StrEnum):
     """
-    Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files.
+    Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it.
     """
 
     rule_not_expressible = 'rule_not_expressible'
@@ -915,6 +915,7 @@ class ProcessIrPendingReason(StrEnum):
     business_check_failed = 'business_check_failed'
     nothing_extracted = 'nothing_extracted'
     sample_unbound = 'sample_unbound'
+    ir_field_ungrounded = 'ir_field_ungrounded'
 
 
 class ProcessIrQuestion(BaseModel):
@@ -1430,6 +1431,34 @@ class TeachSkillLoopEdge(RootModel[list[ProcessIrSkillLetter]]):
     """
 
 
+class TeachSkillLoopErrorCode(StrEnum):
+    """
+    Named refusals of the long-lesson harness (R-30…R-32). CONTEXT_BUDGET_EXCEEDED: the required context part of a call is over its budget — no model call, a split-the-skill question instead (D-33). LOCKED_ELEMENT_TOUCHED: an edit with model provenance changes the element_digest of a locked skill — the whole edit is refused, surfaced as HTTP 409 SKILL_LOCKED (D-35). IR_UNGROUNDED: the exam refuses an IR with value leaves no evidence points at — HTTP 409 (D-34).
+    """
+
+    CONTEXT_BUDGET_EXCEEDED = 'CONTEXT_BUDGET_EXCEEDED'
+    LOCKED_ELEMENT_TOUCHED = 'LOCKED_ELEMENT_TOUCHED'
+    IR_UNGROUNDED = 'IR_UNGROUNDED'
+
+
+class TeachSkillLoopExamGrounding(BaseModel):
+    """
+    Per-field grounding audit of the IR the exam ran on (D-34, R-34 b). An exam is refused (IR_UNGROUNDED) while ungrounded > 0, so a stored result carries 0; the long-lesson scorer sums it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    value_leaves: Annotated[int, Field(ge=0)]
+    """
+    Value leaves audited.
+    """
+    ungrounded: Annotated[int, Field(ge=0)]
+    """
+    Value leaves without evidence.
+    """
+
+
 class TeachSkillLoopExamVerdict(StrEnum):
     """
     Final exam verdict (R-23) and `result` label of agentos_teach_exam_total (D-28). pass = 100 % match, no missing/extra row, no key_error.
@@ -1454,6 +1483,30 @@ class TeachSkillLoopExplanationInput(BaseModel):
     """
     Columns of that input the skill uses.
     """
+
+
+class TeachSkillLoopGroundingBy(StrEnum):
+    """
+    What grounds one leaf (D-34): a span in the redacted instruction text of a teacher turn routed to this skill (or one of its evidence turns), a real sample cell, a closed enum built from data (headers, existing skills), or the schema's closed vocabulary.
+    """
+
+    turn = 'turn'
+    cell = 'cell'
+    enum = 'enum'
+    schema = 'schema'
+
+
+class By(StrEnum):
+    cell = 'cell'
+
+
+class By1(StrEnum):
+    turn = 'turn'
+
+
+class By2(StrEnum):
+    enum = 'enum'
+    schema = 'schema'
 
 
 class TeachSkillLoopIrEditOp(StrEnum):
@@ -1513,6 +1566,87 @@ class TeachSkillLoopJsonPatchOp(BaseModel):
     """
 
 
+class TeachSkillLoopLeafKind(StrEnum):
+    """
+    Class of an IR leaf for the per-field grounding gate (D-34): value = a literal the model could invent (Rule IR lit, tolerance, amount, date, param default, recipient, channel, output file name); ref = a column name or skill letter/id (closed enum of headers / existing skills); structure = kind, operator, keep, how (closed schema vocabulary).
+    """
+
+    value = 'value'
+    ref = 'ref'
+    structure = 'structure'
+
+
+class TeachSkillLoopLessonExam(BaseModel):
+    """
+    Cache of the last exam (D-32).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    result: TeachSkillLoopExamVerdict
+    ir_digest: ProcessIrDigest
+    at: AwareDatetime
+
+
+class OpenQuestion(RootModel[str]):
+    root: Annotated[str, Field(pattern='^q_[a-z0-9_]+$')]
+
+
+class LessonSchema(StrEnum):
+    """
+    Shape version of this object.
+    """
+
+    field_1 = '1'
+
+
+class TeachSkillLoopLessonWiring(BaseModel):
+    """
+    Wiring bookkeeping (D-32).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    proposal_digest: ProcessIrDigest | None = None
+    confirmed_digest: ProcessIrDigest | None = None
+
+
+class TeachSkillLoopPendingRoute(BaseModel):
+    """
+    A topic-classifier proposal waiting for the teacher (D-36): nothing is applied until it is confirmed.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn: Annotated[int, Field(ge=0)]
+    """
+    The routed turn (index into process_ir.turns).
+    """
+    proposed: ProcessIrElementRef
+    candidates: list[ProcessIrElementRef]
+    """
+    Skills offered as buttons (the proposal first).
+    """
+
+
+class TeachSkillLoopPendingUnlock(BaseModel):
+    """
+    A correction aimed at a locked skill: Tím asks to unlock it (D-35). Only the teacher's confirmation (or a Portal click) produces the unlock edit — never model output.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    element_id: ProcessIrElementRef
+    turn: Annotated[int, Field(ge=0)]
+    """
+    The correction turn to apply after the unlock.
+    """
+
+
 class TeachSkillLoopPhase(StrEnum):
     """
     Session phase of the teaching loop (D-22). plan = whole-IR extraction (propose_v2); skills = one skill at a time; wiring = wiring + deterministic checks; exam = final exam; ready = exam passed at the current ir_digest (activation gate). Any IrEdit that changes ir_digest returns the phase to skills.
@@ -1535,6 +1669,38 @@ class TeachSkillLoopReasonValue(
     """
     An operand value of a reason: one cell, or a list of cells (e.g. the member sample rows of an aggregate group).
     """
+
+
+class TeachSkillLoopResume(BaseModel):
+    """
+    Who last wrote the lesson and at which draft version (D-32) — what a new session / device resumes from (R-28).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    updated_at: AwareDatetime
+    updated_by: Annotated[str | None, Field(min_length=1)]
+    """
+    Actor of the last write; null for a state upgraded from a session that predates the lesson state.
+    """
+    draft_version: Annotated[int, Field(ge=0)]
+    """
+    team_sessions draft_version of that write.
+    """
+
+
+class TeachSkillLoopRouteKind(StrEnum):
+    """
+    How a teacher turn was routed to a skill (D-36), written to loop.turn_index BEFORE any model call. cursor = no reference, the turn is about the skill under the cursor; explicit = exactly one deterministic reference (letter, name, id — process_ir/refs.py); classifier_confirmed = the topic classifier proposed a skill and the teacher confirmed; wiring = ≥ 2 references that the wiring grammar parsed (D-26); general = a question that changes nothing; ambiguous = unresolved, Tím asks which skill (nothing applied). Turns routed general/ambiguous are never context for any skill (AD-SPEC4-4). Also the `route` label of agentos_teach_route_total.
+    """
+
+    cursor = 'cursor'
+    explicit = 'explicit'
+    classifier_confirmed = 'classifier_confirmed'
+    wiring = 'wiring'
+    general = 'general'
+    ambiguous = 'ambiguous'
 
 
 class TeachSkillLoopRowKey(RootModel[dict[str, TeachSkillLoopCell | None]]):
@@ -1643,6 +1809,30 @@ class TeachSkillLoopTestTable(BaseModel):
     )
     columns: list[str]
     rows: list[TeachSkillLoopTestRow]
+
+
+class TeachSkillLoopTurnIndexEntry(BaseModel):
+    """
+    Which skill(s) one teacher turn belongs to (D-32/D-36). Points at the chat message by id; never copies chat text.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    turn: Annotated[int, Field(ge=0)]
+    """
+    Index into process_ir.turns.
+    """
+    message_id: Annotated[str | None, Field(pattern='^tcm_[0-9a-z]+$')]
+    """
+    team_chat_messages id of the turn (null when the turn did not come through chat, e.g. the plan description).
+    """
+    at: AwareDatetime
+    route: TeachSkillLoopRouteKind
+    skill_ids: list[ProcessIrElementRef]
+    """
+    Skills this turn is context for (D-33); one for cursor/explicit/classifier_confirmed, the wired skills for wiring, empty for general/ambiguous.
+    """
 
 
 class TeachSkillLoopValueDiffer(BaseModel):
@@ -2182,6 +2372,7 @@ class TeachSkillLoopExamResult(BaseModel):
     """
     Why the comparison could not key the two tables (result = key_error).
     """
+    grounding: TeachSkillLoopExamGrounding
 
 
 class TeachSkillLoopExplanation(BaseModel):
@@ -2203,31 +2394,143 @@ class TeachSkillLoopExplanation(BaseModel):
     """
 
 
-class TeachSkillLoopIrEdit(BaseModel):
+class TeachSkillLoopGroundingCell(BaseModel):
     """
-    A typed IR edit with provenance (D-25) — the ONLY way the IR changes in a v3 session. Stored in process_ir.patches; one audit event each.
+    A leaf grounded on a real sample cell (D-34; same coordinates as ProcessIrCellEvidence).
     """
 
     model_config = ConfigDict(
         extra='forbid',
     )
-    seq: Annotated[int, Field(ge=1)]
+    path: str
     """
-    Increasing within the session.
+    JSON Pointer (RFC 6901) of the leaf in the IR.
     """
-    op: TeachSkillLoopIrEditOp
-    element_id: ProcessIrElementRef
-    patch: list[TeachSkillLoopJsonPatchOp]
-    before_digest: ProcessIrDigest
-    after_digest: ProcessIrDigest
-    source: TeachSkillLoopIrEditSource
-    turn: Annotated[int | None, Field(ge=0)]
-    evidence: list[ProcessIrTurnEvidence]
+    leaf: TeachSkillLoopLeafKind
+    by: By
+    file: Annotated[str, Field(min_length=1)]
+    row: Annotated[int, Field(ge=0)]
     """
-    Teacher words the edit is grounded on.
+    0-based data row index (header excluded).
     """
-    actor: Annotated[str, Field(min_length=1)]
+    column: Annotated[str, Field(min_length=1)]
+
+
+class TeachSkillLoopGroundingTurn(BaseModel):
+    """
+    A leaf grounded on a teacher turn (D-34).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: str
+    """
+    JSON Pointer (RFC 6901) of the leaf in the IR.
+    """
+    leaf: TeachSkillLoopLeafKind
+    by: By1
+    turn: Annotated[int, Field(ge=0)]
+    """
+    Index into process_ir.turns (original index, never renumbered).
+    """
+
+
+class TeachSkillLoopGroundingVocabulary(BaseModel):
+    """
+    A ref / structure leaf grounded on a closed vocabulary: a data enum (headers, existing skills) or the schema (D-34).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    path: str
+    """
+    JSON Pointer (RFC 6901) of the leaf in the IR.
+    """
+    leaf: TeachSkillLoopLeafKind
+    by: By2
+
+
+class TeachSkillLoopLastTest(BaseModel):
+    """
+    Cache key of a skill's latest test (D-22).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    test_digest: ProcessIrDigest
+    result: TeachSkillLoopTestResult
     at: AwareDatetime
+
+
+class TeachSkillLoopLessonSkill(BaseModel):
+    """
+    Per-skill lesson bookkeeping (D-32), keyed by element_id.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    element_digest: ProcessIrDigest
+    """
+    sha256 of the canonical element without review/letter (D-22) — at lock time for a locked skill (R-31).
+    """
+    open_questions: list[OpenQuestion]
+    """
+    Ids of the IR questions still open on this skill.
+    """
+    corrections: Annotated[int, Field(ge=0)]
+    """
+    Teacher corrections applied (no cap in v3, AD-SPEC4-1).
+    """
+    last_test: TeachSkillLoopLastTest | None
+
+
+class TeachSkillLoopLessonSkillMap(RootModel[dict[str, TeachSkillLoopLessonSkill]]):
+    """
+    element_id → per-skill bookkeeping.
+    """
+
+    root: dict[str, TeachSkillLoopLessonSkill]
+
+
+class TeachSkillLoopLessonState(BaseModel):
+    """
+    Durable lesson state (D-32, R-28/R-29): team_sessions.data.process_ir.loop, next to ir / patches / turns. Together with the IR it is the SoT of a v3 lesson — the chat transcript is display only and no prompt ever receives it. Written only through mutate_draft with expect_version (lesson_state.save, T-33); a v2 session without it is upgraded deterministically (phase plan, empty index).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    lesson_schema: LessonSchema
+    """
+    Shape version of this object.
+    """
+    phase: TeachSkillLoopPhase
+    cursor: Annotated[str | None, Field(min_length=1)]
+    """
+    element_id of the skill being taught.
+    """
+    focus_stack: list[ProcessIrElementRef]
+    """
+    Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back.
+    """
+    turn_index: list[TeachSkillLoopTurnIndexEntry]
+    """
+    One entry per teacher turn, in turn order (idempotent by message_id).
+    """
+    skills: TeachSkillLoopLessonSkillMap
+    letter_high_water: ProcessIrSkillLetter | None
+    """
+    Highest skill letter ever assigned in this lesson, so a removed skill's letter is never reused (D-21, AD-T16-2).
+    """
+    pending_route: TeachSkillLoopPendingRoute | None
+    pending_unlock: TeachSkillLoopPendingUnlock | None
+    wiring: TeachSkillLoopLessonWiring
+    exam: TeachSkillLoopLessonExam | None
+    resume: TeachSkillLoopResume
 
 
 class TeachSkillLoopSkillTest(BaseModel):
@@ -2268,11 +2571,19 @@ class TeachSkillLoopSkillView(BaseModel):
     stale_reason: ProcessIrSkillStaleReason | None = None
     corrections: Annotated[int, Field(ge=0)]
     """
-    Teacher corrections applied to this skill (cap 3, R-9/D-25).
+    Teacher corrections applied to this skill (report only; no cap in v3, AD-SPEC4-1).
     """
     explanation: TeachSkillLoopExplanation
     test: TeachSkillLoopSkillTest | None = None
     question: ProcessIrQuestion | None = None
+    element_digest: ProcessIrDigest
+    """
+    Opaque digest of the element (D-22). The long-lesson scorer compares it between observations to detect unintended changes to a locked skill (R-34 a).
+    """
+    open_questions: list[ProcessIrQuestion]
+    """
+    Every question still open on this skill (resume shows them, R-28); `question` is the one Tím asks now.
+    """
 
 
 class TeachSkillLoopWiringCheck(BaseModel):
@@ -2563,7 +2874,7 @@ class SkillSpec(BaseModel):
 
 class TeachSkillLoop(BaseModel):
     """
-    Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey).
+    Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit, the durable lesson state (TeachSkillLoopLessonState, D-32 — team_sessions.data.process_ir.loop) and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey, LessonState.skills).
     """
 
     model_config = ConfigDict(
@@ -2585,6 +2896,56 @@ class TeachSkillLoop(BaseModel):
     """
     wiring: TeachSkillLoopWiringProposal | None = None
     exam: TeachSkillLoopExamResult | None = None
+    resume: TeachSkillLoopResume
+    pending_route: TeachSkillLoopPendingRoute | None
+    pending_unlock: TeachSkillLoopPendingUnlock | None
+
+
+class TeachSkillLoopGrounding(
+    RootModel[
+        TeachSkillLoopGroundingTurn
+        | TeachSkillLoopGroundingCell
+        | TeachSkillLoopGroundingVocabulary
+    ]
+):
+    root: Annotated[
+        TeachSkillLoopGroundingTurn | TeachSkillLoopGroundingCell | TeachSkillLoopGroundingVocabulary,
+        Field(title='TeachSkillLoopGrounding'),
+    ]
+    """
+    Evidence for one IR leaf an edit wrote (D-34, IrEdit.grounding). The `by` member discriminates (TeachSkillLoopGroundingBy): turn ⇒ `turn`; cell ⇒ file/row/column; enum | schema ⇒ nothing else. A value leaf with no grounding is never stored: it is reverted (or nulled) and becomes an ir_field_ungrounded question.
+    """
+
+
+class TeachSkillLoopIrEdit(BaseModel):
+    """
+    A typed IR edit with provenance (D-25) — the ONLY way the IR changes in a v3 session. Stored in process_ir.patches; one audit event each.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    seq: Annotated[int, Field(ge=1)]
+    """
+    Increasing within the session.
+    """
+    op: TeachSkillLoopIrEditOp
+    element_id: ProcessIrElementRef
+    patch: list[TeachSkillLoopJsonPatchOp]
+    before_digest: ProcessIrDigest
+    after_digest: ProcessIrDigest
+    source: TeachSkillLoopIrEditSource
+    turn: Annotated[int | None, Field(ge=0)]
+    evidence: list[ProcessIrTurnEvidence]
+    """
+    Teacher words the edit is grounded on.
+    """
+    actor: Annotated[str, Field(min_length=1)]
+    at: AwareDatetime
+    grounding: list[TeachSkillLoopGrounding]
+    """
+    Per-leaf evidence of every leaf this edit added or changed (D-34); [] for lock / unlock / invalidate.
+    """
 
 
 class EdgeFrameHello(BaseModel):

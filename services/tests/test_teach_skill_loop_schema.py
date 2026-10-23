@@ -1,4 +1,5 @@
-"""Teaching-loop contract (spec teach-compose-v2 T-16 — D-22…D-29, R-17…R-23, R-27).
+"""Teaching-loop contract (spec teach-compose-v2 T-16 — D-22…D-29, R-17…R-23, R-27; T-29 —
+D-32…D-37, R-28…R-34: lesson state, resume, pending route/unlock, per-leaf grounding).
 
 ``contracts/schemas/teach-skill-loop.schema.json`` is the boundary between the server-side
 skill loop (T-18…T-22) and its two readers: the Portal (T-23, generated TS) and the
@@ -36,7 +37,9 @@ GENERATED = ROOT / "contracts" / "generated"
 LOOP_FILE = "teach-skill-loop.schema.json"
 DIGEST = "0123456789abcdef" * 4
 #: Defs whose ``additionalProperties`` is deliberately a value schema (maps, not records).
-VALUE_MAPS = {"#/$defs/TeachSkillLoopRowKey", "#/$defs/TeachSkillLoopRowReason/properties/values"}
+VALUE_MAPS = {"#/$defs/TeachSkillLoopRowKey", "#/$defs/TeachSkillLoopRowReason/properties/values",
+              "#/$defs/TeachSkillLoopLessonSkillMap"}
+AT = "2026-10-23T08:00:00Z"
 
 
 def _load(name: str) -> dict[str, Any]:
@@ -73,6 +76,11 @@ def edit_validator(loop_schema, registry):
     return _validator(loop_schema, registry, "TeachSkillLoopIrEdit")
 
 
+@pytest.fixture(scope="module")
+def state_validator(loop_schema, registry):
+    return _validator(loop_schema, registry, "TeachSkillLoopLessonState")
+
+
 def _errors(validator: Draft202012Validator, doc: Any) -> list[str]:
     return [e.message for e in validator.iter_errors(doc)]
 
@@ -96,11 +104,13 @@ def _loop_view() -> dict[str, Any]:
         "draft_version": 3,
         "skills": [
             {"element_id": "src_don", "letter": "A", "name": "Đọc file đơn hàng",
-             "kind": "source", "state": "locked", "corrections": 0,
+             "kind": "source", "state": "locked", "corrections": 0, "element_digest": DIGEST,
+             "open_questions": [],
              "explanation": {"inputs": [], "rule_text": "Đọc file don.xlsx (5 dòng).",
                              "output": ["Mã đơn", "Trạng thái", "Chênh lệch"]}},
             {"element_id": "stp_loc_loi", "letter": "B", "name": "Lọc đơn lỗi",
-             "kind": "clean", "state": "testing", "corrections": 1,
+             "kind": "clean", "state": "testing", "corrections": 1, "element_digest": DIGEST,
+             "open_questions": [],
              "explanation": {"inputs": [{"letter": "A", "name": "Đọc file đơn hàng",
                                          "columns": ["Chênh lệch"]}],
                              "rule_text": "Giữ dòng có Chênh lệch > 1.000.",
@@ -115,7 +125,10 @@ def _loop_view() -> dict[str, Any]:
                            "reasons": [{"code": "cmp_false", "text": "Chênh lệch trống",
                                         "values": {"left": None, "members": [2, 3]}}]}]}}},
             {"element_id": "stp_doi_soat", "letter": "C", "name": "Đối soát", "kind": "reconcile",
-             "state": "proposed", "stale_reason": "upstream_changed", "corrections": 0,
+             "state": "proposed", "stale_reason": "upstream_changed", "corrections": 7,
+             "element_digest": DIGEST,
+             "open_questions": [{"id": "q_x", "element_id": "stp_doi_soat",
+                                 "reason": "rule_needs_values", "text": "Dung sai bao nhiêu?"}],
              "explanation": {"inputs": [], "rule_text": "", "output": []},
              "question": {"id": "q_x", "element_id": "stp_doi_soat",
                           "reason": "rule_needs_values", "text": "Dung sai bao nhiêu?"}},
@@ -129,7 +142,12 @@ def _loop_view() -> dict[str, Any]:
                  "missing": [{"Mã đơn": "D3"}], "extra": [],
                  "value_differs": [{"key": {"Mã đơn": "D1"}, "col": "Chênh lệch",
                                     "actual": 1500, "expected": 1400}],
-                 "suspects": ["B"], "keys": ["Mã đơn"], "truncated": False},
+                 "suspects": ["B"], "keys": ["Mã đơn"], "truncated": False,
+                 "grounding": {"value_leaves": 4, "ungrounded": 0}},
+        "resume": {"updated_at": AT, "updated_by": "user_1", "draft_version": 3},
+        "pending_route": {"turn": 9, "proposed": "stp_doi_soat",
+                          "candidates": ["stp_doi_soat", "stp_loc_loi"]},
+        "pending_unlock": None,
     }
 
 
@@ -139,7 +157,39 @@ def _ir_edit() -> dict[str, Any]:
                       {"op": "move", "path": "/steps/1", "from": "/steps/0"}],
             "before_digest": DIGEST, "after_digest": "f" * 64, "source": "teacher_turn",
             "turn": 2, "evidence": [{"turn": 2, "quote": "bỏ đơn đã huỷ"}],
-            "actor": "user_1", "at": "2026-10-23T08:00:00Z"}
+            "grounding": [
+                {"path": "/steps/0/rule/steps/0/when/right/lit", "leaf": "value", "by": "turn",
+                 "turn": 2},
+                {"path": "/steps/0/tolerance", "leaf": "value", "by": "cell", "file": "don.xlsx",
+                 "row": 0, "column": "Chênh lệch"},
+                {"path": "/steps/0/rule/steps/0/when/left/col", "leaf": "ref", "by": "enum"},
+                {"path": "/steps/0/rule/steps/0/op", "leaf": "structure", "by": "schema"}],
+            "actor": "user_1", "at": AT}
+
+
+def _lesson_state() -> dict[str, Any]:
+    """A D-32 lesson state touching every member."""
+    return {
+        "lesson_schema": "1", "phase": "skills", "cursor": "stp_doi_soat",
+        "focus_stack": ["stp_loc_loi"],
+        "turn_index": [
+            {"turn": 0, "message_id": None, "at": AT, "route": "cursor", "skill_ids": []},
+            {"turn": 1, "message_id": "tcm_0123456789ab", "at": AT, "route": "explicit",
+             "skill_ids": ["stp_loc_loi"]},
+            {"turn": 2, "message_id": "tcm_00aa11bb22cc", "at": AT, "route": "wiring",
+             "skill_ids": ["stp_loc_loi", "stp_doi_soat"]}],
+        "skills": {
+            "src_don": {"element_digest": DIGEST, "open_questions": [], "corrections": 0,
+                        "last_test": {"test_digest": DIGEST, "result": "pass", "at": AT}},
+            "stp_doi_soat": {"element_digest": DIGEST, "open_questions": ["q_x"],
+                             "corrections": 5, "last_test": None}},
+        "letter_high_water": "C",
+        "pending_route": None,
+        "pending_unlock": {"element_id": "src_don", "turn": 2},
+        "wiring": {"proposal_digest": DIGEST},
+        "exam": {"result": "fail", "ir_digest": DIGEST, "at": AT},
+        "resume": {"updated_at": AT, "updated_by": None, "draft_version": 12},
+    }
 
 
 # ── structure ───────────────────────────────────────────────────────────────
@@ -148,10 +198,12 @@ def _ir_edit() -> dict[str, Any]:
 def test_root_is_the_loop_view_and_defs_are_prefixed(loop_schema):
     assert loop_schema["title"] == "TeachSkillLoop"  # bundle.mjs: title == filename
     assert set(loop_schema["required"]) == {"phase", "cursor", "ir_digest", "draft_version",
-                                            "skills"}
+                                            "skills", "resume", "pending_route",
+                                            "pending_unlock"}
     assert all(k.startswith("TeachSkillLoop") for k in loop_schema["$defs"])
     for name in ("SkillView", "SkillTest", "RowReason", "IrEdit", "WiringProposal",
-                 "ExamResult"):
+                 "ExamResult", "LessonState", "Grounding", "Resume", "PendingRoute",
+                 "PendingUnlock", "TurnIndexEntry"):
         assert f"TeachSkillLoop{name}" in loop_schema["$defs"], name
 
 
@@ -208,8 +260,25 @@ def test_worked_loop_view_is_valid(view_validator):
 
 def test_minimal_loop_view_is_valid(view_validator):
     doc = {"phase": "plan", "cursor": None, "ir_digest": DIGEST, "draft_version": 0,
-           "skills": []}
+           "skills": [], "pending_route": None, "pending_unlock": None,
+           "resume": {"updated_at": AT, "updated_by": None, "draft_version": 0}}
     assert _errors(view_validator, doc) == []
+
+
+@pytest.mark.parametrize("field", ["resume", "pending_route", "pending_unlock"])
+def test_resume_members_are_required_on_the_loop_view(view_validator, field):
+    """R-28: a new device resumes from the view; absent ≠ none (null is explicit)."""
+    doc = _loop_view()
+    del doc[field]
+    assert _errors(view_validator, doc)
+
+
+@pytest.mark.parametrize("field", ["element_digest", "open_questions"])
+def test_skill_view_carries_digest_and_open_questions(view_validator, field):
+    """R-34 a needs the digest per observation; R-28 resume shows every open question."""
+    doc = _loop_view()
+    del doc["skills"][0][field]
+    assert _errors(view_validator, doc)
 
 
 @pytest.mark.parametrize(
@@ -238,6 +307,16 @@ def test_minimal_loop_view_is_valid(view_validator):
         (("exam", "result"), "partial"),
         (("exam", "match_pct"), 101),
         (("exam", "suspects"), ["b"]),
+        (("exam", "grounding", "ungrounded"), -1),
+        (("exam", "grounding"), {"value_leaves": 1}),
+        (("skills", 0, "element_digest"), "abc"),
+        (("skills", 2, "open_questions"), ["q_x"]),                 # objects, not ids
+        (("resume", "draft_version"), -1),
+        (("resume", "updated_by"), ""),
+        (("resume", "updated_at"), 5),
+        (("pending_route", "proposed"), ""),
+        (("pending_route", "turn"), -1),
+        (("pending_unlock",), {"element_id": "src_don"}),
     ],
 )
 def test_out_of_contract_loop_view_is_rejected(view_validator, path, value):
@@ -251,7 +330,8 @@ def test_out_of_contract_loop_view_is_rejected(view_validator, path, value):
 
 @pytest.mark.parametrize("where", [(), ("skills", 0), ("skills", 1, "test"),
                                    ("skills", 1, "test", "table", "rows", 0), ("wiring",),
-                                   ("exam",)])
+                                   ("exam",), ("exam", "grounding"), ("resume",),
+                                   ("pending_route",)])
 def test_unknown_fields_are_rejected(view_validator, where):
     doc = _loop_view()
     node: Any = doc
@@ -265,6 +345,7 @@ def test_exam_key_error_carries_null_match_pct(view_validator):
     doc = _loop_view()
     doc["exam"] = {"result": "key_error", "ir_digest": DIGEST, "match_pct": None,
                    "missing": [], "extra": [], "value_differs": [], "suspects": [],
+                   "grounding": {"value_leaves": 0, "ungrounded": 0},
                    "key_error": "Cột khoá không khớp giữa hai bảng."}
     assert _errors(view_validator, doc) == []
 
@@ -272,7 +353,7 @@ def test_exam_key_error_carries_null_match_pct(view_validator):
 def test_ir_edit_is_valid_and_closed(edit_validator):
     assert _errors(edit_validator, _ir_edit()) == []
     lock = {**_ir_edit(), "op": "lock", "patch": [], "source": "teacher_turn", "turn": None,
-            "evidence": []}
+            "evidence": [], "grounding": []}
     assert _errors(edit_validator, lock) == []
 
 
@@ -280,7 +361,15 @@ def test_ir_edit_is_valid_and_closed(edit_validator):
     ("field", "value"),
     [("op", "rewrite"), ("source", "model"), ("seq", 0), ("turn", -1), ("actor", ""),
      ("before_digest", "AB" * 32), ("at", 5), ("patch", [{"op": "merge", "path": "/x"}]),
-     ("patch", [{"path": "/x"}]), ("evidence", [{"turn": 0}]), ("extra", 1)],
+     ("patch", [{"path": "/x"}]), ("evidence", [{"turn": 0}]), ("extra", 1),
+     ("grounding", [{"path": "/x", "leaf": "value", "by": "turn"}]),          # turn missing
+     ("grounding", [{"path": "/x", "leaf": "value", "by": "cell", "file": "a.xlsx",
+                     "column": "X"}]),                                         # row missing
+     ("grounding", [{"path": "/x", "leaf": "value", "by": "enum", "turn": 1}]),  # stray
+     ("grounding", [{"path": "/x", "leaf": "value", "by": "model"}]),
+     ("grounding", [{"path": "/x", "leaf": "literal", "by": "schema"}]),
+     ("grounding", [{"path": "/x", "leaf": "value", "by": "cell", "file": "a.xlsx",
+                     "row": -1, "column": "X"}])],
 )
 def test_out_of_contract_ir_edit_is_rejected(edit_validator, field, value):
     doc = _ir_edit()
@@ -289,11 +378,86 @@ def test_out_of_contract_ir_edit_is_rejected(edit_validator, field, value):
 
 
 @pytest.mark.parametrize("field", ["seq", "op", "element_id", "patch", "before_digest",
-                                   "after_digest", "source", "turn", "evidence", "actor", "at"])
+                                   "after_digest", "source", "turn", "evidence", "grounding",
+                                   "actor", "at"])
 def test_ir_edit_provenance_is_required(edit_validator, field):
     doc = _ir_edit()
     del doc[field]
     assert _errors(edit_validator, doc)
+
+
+# ── lesson state (D-32, T-29) ───────────────────────────────────────────────
+
+
+def test_lesson_state_is_valid(state_validator):
+    assert _errors(state_validator, _lesson_state()) == []
+
+
+def test_upgraded_v2_lesson_state_is_valid(state_validator):
+    """What lesson_state.load builds for a v2 session without ``loop`` (D-32)."""
+    doc = {"lesson_schema": "1", "phase": "plan", "cursor": None, "focus_stack": [],
+           "turn_index": [], "skills": {}, "letter_high_water": None, "pending_route": None,
+           "pending_unlock": None, "wiring": {}, "exam": None,
+           "resume": {"updated_at": AT, "updated_by": None, "draft_version": 1}}
+    assert _errors(state_validator, doc) == []
+
+
+@pytest.mark.parametrize("field", ["lesson_schema", "phase", "cursor", "focus_stack",
+                                   "turn_index", "skills", "letter_high_water",
+                                   "pending_route", "pending_unlock", "wiring", "exam",
+                                   "resume"])
+def test_lesson_state_members_are_required(state_validator, field):
+    doc = _lesson_state()
+    del doc[field]
+    assert _errors(state_validator, doc)
+
+
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("lesson_schema",), "2"),
+        (("phase",), "activated"),
+        (("cursor",), ""),
+        (("focus_stack",), [""]),
+        (("turn_index", 1, "route"), "llm"),
+        (("turn_index", 1, "message_id"), "msg_1"),                 # tcm_ ids only
+        (("turn_index", 1, "turn"), -1),
+        (("turn_index", 1, "text"), "chữ chat"),                    # never copy chat text
+        (("skills", "src_don", "corrections"), -1),
+        (("skills", "src_don", "open_questions"), ["x"]),
+        (("skills", "src_don", "element_digest"), "abc"),
+        (("skills", "src_don", "last_test", "result"), "ok"),
+        (("skills", "src_don", "notes"), "x"),
+        (("letter_high_water",), "a"),
+        (("pending_unlock", "turn"), -1),
+        (("wiring", "proposal_digest"), "x"),
+        (("wiring", "extra"), DIGEST),
+        (("exam", "result"), "partial"),
+        (("resume", "draft_version"), -1),
+        (("transcript",), []),
+    ],
+)
+def test_out_of_contract_lesson_state_is_rejected(state_validator, path, value):
+    doc = _lesson_state()
+    node: Any = doc
+    for key in path[:-1]:
+        node = node[key]
+    node[path[-1]] = value
+    assert _errors(state_validator, doc), f"{path} = {value!r} accepted"
+
+
+def test_lesson_state_holds_pointers_not_chat_text(loop_schema):
+    """R-29: the turn index points at messages by id; no member of the lesson state can
+    carry chat text, an assistant message or a prompt."""
+    defs = loop_schema["$defs"]
+    entry = defs["TeachSkillLoopTurnIndexEntry"]["properties"]
+    assert set(entry) == {"turn", "message_id", "at", "route", "skill_ids"}
+    names = {k for name, d in defs.items() if name.startswith("TeachSkillLoopLesson")
+             or name in ("TeachSkillLoopTurnIndexEntry", "TeachSkillLoopPendingRoute",
+                         "TeachSkillLoopPendingUnlock", "TeachSkillLoopResume")
+             for k in d.get("properties", {})}
+    assert not names & {"text", "content", "message", "messages", "prompt", "transcript",
+                        "assistant", "reply"}
 
 
 # ── one vocabulary: contract enums == process_ir.enums ──────────────────────
@@ -309,12 +473,31 @@ _PAIRS = [
     ("TeachSkillLoopExamVerdict", enums.ExamVerdict),
     ("TeachSkillLoopIrEditOp", enums.IrEditOp),
     ("TeachSkillLoopIrEditSource", enums.IrEditSource),
+    ("TeachSkillLoopRouteKind", enums.RouteKind),
+    ("TeachSkillLoopLeafKind", enums.LeafKind),
+    ("TeachSkillLoopGroundingBy", enums.GroundingBy),
+    ("TeachSkillLoopErrorCode", enums.LessonErrorCode),
 ]
 
 
 @pytest.mark.parametrize(("def_name", "enum"), _PAIRS, ids=[p[0] for p in _PAIRS])
 def test_contract_enum_equals_python_enum(loop_schema, def_name, enum):
     assert loop_schema["$defs"][def_name]["enum"] == [m.value for m in enum]
+
+
+def test_grounding_variants_cover_grounding_by_exactly_once(loop_schema):
+    """The oneOf variants of TeachSkillLoopGrounding partition GroundingBy (no value twice,
+    none missing) — the discriminator a T-32 producer and every reader rely on."""
+    defs = loop_schema["$defs"]
+    seen: list[str] = []
+    for variant in defs["TeachSkillLoopGrounding"]["oneOf"]:
+        seen += defs[variant["$ref"].rsplit("/", 1)[-1]]["properties"]["by"]["enum"]
+    assert sorted(seen) == sorted(m.value for m in enums.GroundingBy)
+
+
+def test_lesson_schema_version_is_the_python_constant(loop_schema):
+    by = loop_schema["$defs"]["TeachSkillLoopLessonState"]["properties"]["lesson_schema"]
+    assert by["enum"] == [enums.LESSON_SCHEMA]
 
 
 @pytest.mark.parametrize(("def_name", "enum"), [
@@ -371,13 +554,30 @@ def test_generated_python_rejects_unknown_phase_and_accepts_ir_edit(generated):
         generated.TeachSkillLoop.model_validate(bad)
     edit = generated.TeachSkillLoopIrEdit.model_validate(_ir_edit())
     assert edit.op.value == "replace_element" and edit.seq == 4
+    assert [type(g.root).__name__ for g in edit.grounding] == [
+        "TeachSkillLoopGroundingTurn", "TeachSkillLoopGroundingCell",
+        "TeachSkillLoopGroundingVocabulary", "TeachSkillLoopGroundingVocabulary"]
+
+
+def test_generated_python_round_trips_lesson_state(generated):
+    doc = _lesson_state()
+    model = generated.TeachSkillLoopLessonState.model_validate(copy.deepcopy(doc))
+    assert model.model_dump(mode="json", exclude_unset=True, by_alias=True) == doc
+    bad = _lesson_state()
+    bad["turn_index"][0]["route"] = "llm"
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        generated.TeachSkillLoopLessonState.model_validate(bad)
 
 
 def test_generated_ts_and_rust_carry_the_types():
     ts = (GENERATED / "ts" / "schemas.ts").read_text("utf-8")
     rs = (GENERATED / "rust" / "schemas.rs").read_text("utf-8")
     for name in ("TeachSkillLoop", "TeachSkillLoopSkillView", "TeachSkillLoopIrEdit",
-                 "TeachSkillLoopWiringProposal", "TeachSkillLoopExamResult"):
+                 "TeachSkillLoopWiringProposal", "TeachSkillLoopExamResult",
+                 "TeachSkillLoopLessonState", "TeachSkillLoopTurnIndexEntry",
+                 "TeachSkillLoopResume", "TeachSkillLoopGroundingCell"):
         assert f"export interface {name} " in ts, name
         assert f"pub struct {name} " in rs, name
     assert 'export type ProcessIrSkillState = "proposed" | "testing" | "locked";' in ts

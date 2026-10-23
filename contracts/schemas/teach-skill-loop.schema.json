@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agentos/contracts/teach-skill-loop.schema.json",
   "title": "TeachSkillLoop",
-  "description": "Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey).",
+  "description": "Teaching-loop contracts (spec teach-compose-v2 D-29, R-17…R-23, R-27). The ROOT type is the LoopView: everything the Portal (and the simulated student, D-27) sees of a v3 teaching session — phase, cursor, one card per skill with its deterministic explanation and per-row test table, the wiring proposal and the exam result. It deliberately carries no Process IR (the student must not read it). $defs also hold the server-side IrEdit, the durable lesson state (TeachSkillLoopLessonState, D-32 — team_sessions.data.process_ir.loop) and the shared enums. Cell values are for the teacher only and never enter a prompt (R-27). Every object is closed except the explicit value maps (RowReason.values, RowKey, LessonState.skills).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,7 +10,10 @@
     "cursor",
     "ir_digest",
     "draft_version",
-    "skills"
+    "skills",
+    "resume",
+    "pending_route",
+    "pending_unlock"
   ],
   "properties": {
     "phase": {
@@ -44,6 +47,29 @@
     },
     "exam": {
       "$ref": "#/$defs/TeachSkillLoopExamResult"
+    },
+    "resume": {
+      "$ref": "#/$defs/TeachSkillLoopResume"
+    },
+    "pending_route": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TeachSkillLoopPendingRoute"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pending_unlock": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TeachSkillLoopPendingUnlock"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "$defs": {
@@ -67,6 +93,38 @@
       },
       "description": "One edge [from, to] by skill letter. Maps onto an existing IR reference field (Step.inputs, Output.input, Notification.after, Approval.before_step) — never a new edge structure."
     },
+    "TeachSkillLoopErrorCode": {
+      "title": "TeachSkillLoopErrorCode",
+      "type": "string",
+      "enum": [
+        "CONTEXT_BUDGET_EXCEEDED",
+        "LOCKED_ELEMENT_TOUCHED",
+        "IR_UNGROUNDED"
+      ],
+      "description": "Named refusals of the long-lesson harness (R-30…R-32). CONTEXT_BUDGET_EXCEEDED: the required context part of a call is over its budget — no model call, a split-the-skill question instead (D-33). LOCKED_ELEMENT_TOUCHED: an edit with model provenance changes the element_digest of a locked skill — the whole edit is refused, surfaced as HTTP 409 SKILL_LOCKED (D-35). IR_UNGROUNDED: the exam refuses an IR with value leaves no evidence points at — HTTP 409 (D-34)."
+    },
+    "TeachSkillLoopExamGrounding": {
+      "title": "TeachSkillLoopExamGrounding",
+      "type": "object",
+      "description": "Per-field grounding audit of the IR the exam ran on (D-34, R-34 b). An exam is refused (IR_UNGROUNDED) while ungrounded > 0, so a stored result carries 0; the long-lesson scorer sums it.",
+      "required": [
+        "value_leaves",
+        "ungrounded"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value_leaves": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Value leaves audited."
+        },
+        "ungrounded": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Value leaves without evidence."
+        }
+      }
+    },
     "TeachSkillLoopExamResult": {
       "title": "TeachSkillLoopExamResult",
       "type": "object",
@@ -78,7 +136,8 @@
         "missing",
         "extra",
         "value_differs",
-        "suspects"
+        "suspects",
+        "grounding"
       ],
       "additionalProperties": false,
       "properties": {
@@ -135,6 +194,9 @@
         "key_error": {
           "type": "string",
           "description": "Why the comparison could not key the two tables (result = key_error)."
+        },
+        "grounding": {
+          "$ref": "#/$defs/TeachSkillLoopExamGrounding"
         }
       }
     },
@@ -205,6 +267,133 @@
         }
       }
     },
+    "TeachSkillLoopGrounding": {
+      "title": "TeachSkillLoopGrounding",
+      "description": "Evidence for one IR leaf an edit wrote (D-34, IrEdit.grounding). The `by` member discriminates (TeachSkillLoopGroundingBy): turn ⇒ `turn`; cell ⇒ file/row/column; enum | schema ⇒ nothing else. A value leaf with no grounding is never stored: it is reverted (or nulled) and becomes an ir_field_ungrounded question.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/TeachSkillLoopGroundingTurn"
+        },
+        {
+          "$ref": "#/$defs/TeachSkillLoopGroundingCell"
+        },
+        {
+          "$ref": "#/$defs/TeachSkillLoopGroundingVocabulary"
+        }
+      ]
+    },
+    "TeachSkillLoopGroundingBy": {
+      "title": "TeachSkillLoopGroundingBy",
+      "type": "string",
+      "enum": [
+        "turn",
+        "cell",
+        "enum",
+        "schema"
+      ],
+      "description": "What grounds one leaf (D-34): a span in the redacted instruction text of a teacher turn routed to this skill (or one of its evidence turns), a real sample cell, a closed enum built from data (headers, existing skills), or the schema's closed vocabulary."
+    },
+    "TeachSkillLoopGroundingCell": {
+      "title": "TeachSkillLoopGroundingCell",
+      "type": "object",
+      "description": "A leaf grounded on a real sample cell (D-34; same coordinates as ProcessIrCellEvidence).",
+      "required": [
+        "path",
+        "leaf",
+        "by",
+        "file",
+        "row",
+        "column"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "JSON Pointer (RFC 6901) of the leaf in the IR."
+        },
+        "leaf": {
+          "$ref": "#/$defs/TeachSkillLoopLeafKind"
+        },
+        "by": {
+          "type": "string",
+          "enum": [
+            "cell"
+          ]
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0-based data row index (header excluded)."
+        },
+        "column": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "TeachSkillLoopGroundingTurn": {
+      "title": "TeachSkillLoopGroundingTurn",
+      "type": "object",
+      "description": "A leaf grounded on a teacher turn (D-34).",
+      "required": [
+        "path",
+        "leaf",
+        "by",
+        "turn"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "JSON Pointer (RFC 6901) of the leaf in the IR."
+        },
+        "leaf": {
+          "$ref": "#/$defs/TeachSkillLoopLeafKind"
+        },
+        "by": {
+          "type": "string",
+          "enum": [
+            "turn"
+          ]
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Index into process_ir.turns (original index, never renumbered)."
+        }
+      }
+    },
+    "TeachSkillLoopGroundingVocabulary": {
+      "title": "TeachSkillLoopGroundingVocabulary",
+      "type": "object",
+      "description": "A ref / structure leaf grounded on a closed vocabulary: a data enum (headers, existing skills) or the schema (D-34).",
+      "required": [
+        "path",
+        "leaf",
+        "by"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "JSON Pointer (RFC 6901) of the leaf in the IR."
+        },
+        "leaf": {
+          "$ref": "#/$defs/TeachSkillLoopLeafKind"
+        },
+        "by": {
+          "type": "string",
+          "enum": [
+            "enum",
+            "schema"
+          ]
+        }
+      }
+    },
     "TeachSkillLoopIrEdit": {
       "title": "TeachSkillLoopIrEdit",
       "type": "object",
@@ -220,7 +409,8 @@
         "turn",
         "evidence",
         "actor",
-        "at"
+        "at",
+        "grounding"
       ],
       "additionalProperties": false,
       "properties": {
@@ -271,6 +461,13 @@
         "at": {
           "type": "string",
           "format": "date-time"
+        },
+        "grounding": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopGrounding"
+          },
+          "description": "Per-leaf evidence of every leaf this edit added or changed (D-34); [] for lock / unlock / invalidate."
         }
       }
     },
@@ -335,6 +532,278 @@
         }
       }
     },
+    "TeachSkillLoopLastTest": {
+      "title": "TeachSkillLoopLastTest",
+      "type": "object",
+      "description": "Cache key of a skill's latest test (D-22).",
+      "required": [
+        "test_digest",
+        "result",
+        "at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "test_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "result": {
+          "$ref": "#/$defs/TeachSkillLoopTestResult"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "TeachSkillLoopLeafKind": {
+      "title": "TeachSkillLoopLeafKind",
+      "type": "string",
+      "enum": [
+        "value",
+        "ref",
+        "structure"
+      ],
+      "description": "Class of an IR leaf for the per-field grounding gate (D-34): value = a literal the model could invent (Rule IR lit, tolerance, amount, date, param default, recipient, channel, output file name); ref = a column name or skill letter/id (closed enum of headers / existing skills); structure = kind, operator, keep, how (closed schema vocabulary)."
+    },
+    "TeachSkillLoopLessonExam": {
+      "title": "TeachSkillLoopLessonExam",
+      "type": "object",
+      "description": "Cache of the last exam (D-32).",
+      "required": [
+        "result",
+        "ir_digest",
+        "at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "$ref": "#/$defs/TeachSkillLoopExamVerdict"
+        },
+        "ir_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "TeachSkillLoopLessonSkill": {
+      "title": "TeachSkillLoopLessonSkill",
+      "type": "object",
+      "description": "Per-skill lesson bookkeeping (D-32), keyed by element_id.",
+      "required": [
+        "element_digest",
+        "open_questions",
+        "corrections",
+        "last_test"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "element_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest",
+          "description": "sha256 of the canonical element without review/letter (D-22) — at lock time for a locked skill (R-31)."
+        },
+        "open_questions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^q_[a-z0-9_]+$"
+          },
+          "description": "Ids of the IR questions still open on this skill."
+        },
+        "corrections": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Teacher corrections applied (no cap in v3, AD-SPEC4-1)."
+        },
+        "last_test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeachSkillLoopLastTest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "TeachSkillLoopLessonSkillMap": {
+      "title": "TeachSkillLoopLessonSkillMap",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/TeachSkillLoopLessonSkill"
+      },
+      "description": "element_id → per-skill bookkeeping."
+    },
+    "TeachSkillLoopLessonState": {
+      "title": "TeachSkillLoopLessonState",
+      "type": "object",
+      "description": "Durable lesson state (D-32, R-28/R-29): team_sessions.data.process_ir.loop, next to ir / patches / turns. Together with the IR it is the SoT of a v3 lesson — the chat transcript is display only and no prompt ever receives it. Written only through mutate_draft with expect_version (lesson_state.save, T-33); a v2 session without it is upgraded deterministically (phase plan, empty index).",
+      "required": [
+        "lesson_schema",
+        "phase",
+        "cursor",
+        "focus_stack",
+        "turn_index",
+        "skills",
+        "letter_high_water",
+        "pending_route",
+        "pending_unlock",
+        "wiring",
+        "exam",
+        "resume"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lesson_schema": {
+          "type": "string",
+          "enum": [
+            "1"
+          ],
+          "description": "Shape version of this object."
+        },
+        "phase": {
+          "$ref": "#/$defs/TeachSkillLoopPhase"
+        },
+        "cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "element_id of the skill being taught."
+        },
+        "focus_stack": {
+          "type": "array",
+          "items": {
+            "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
+          },
+          "description": "Cursors pushed by a temporary topic switch (D-36); popped when the switched-to skill is locked or the teacher goes back."
+        },
+        "turn_index": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeachSkillLoopTurnIndexEntry"
+          },
+          "description": "One entry per teacher turn, in turn order (idempotent by message_id)."
+        },
+        "skills": {
+          "$ref": "#/$defs/TeachSkillLoopLessonSkillMap"
+        },
+        "letter_high_water": {
+          "anyOf": [
+            {
+              "$ref": "process-ir.schema.json#/$defs/ProcessIrSkillLetter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Highest skill letter ever assigned in this lesson, so a removed skill's letter is never reused (D-21, AD-T16-2)."
+        },
+        "pending_route": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeachSkillLoopPendingRoute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pending_unlock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeachSkillLoopPendingUnlock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wiring": {
+          "$ref": "#/$defs/TeachSkillLoopLessonWiring"
+        },
+        "exam": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TeachSkillLoopLessonExam"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resume": {
+          "$ref": "#/$defs/TeachSkillLoopResume"
+        }
+      }
+    },
+    "TeachSkillLoopLessonWiring": {
+      "title": "TeachSkillLoopLessonWiring",
+      "type": "object",
+      "description": "Wiring bookkeeping (D-32).",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "proposal_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        },
+        "confirmed_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest"
+        }
+      }
+    },
+    "TeachSkillLoopPendingRoute": {
+      "title": "TeachSkillLoopPendingRoute",
+      "type": "object",
+      "description": "A topic-classifier proposal waiting for the teacher (D-36): nothing is applied until it is confirmed.",
+      "required": [
+        "turn",
+        "proposed",
+        "candidates"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The routed turn (index into process_ir.turns)."
+        },
+        "proposed": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
+          },
+          "description": "Skills offered as buttons (the proposal first)."
+        }
+      }
+    },
+    "TeachSkillLoopPendingUnlock": {
+      "title": "TeachSkillLoopPendingUnlock",
+      "type": "object",
+      "description": "A correction aimed at a locked skill: Tím asks to unlock it (D-35). Only the teacher's confirmation (or a Portal click) produces the unlock edit — never model output.",
+      "required": [
+        "element_id",
+        "turn"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "element_id": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The correction turn to apply after the unlock."
+        }
+      }
+    },
     "TeachSkillLoopPhase": {
       "title": "TeachSkillLoopPhase",
       "type": "string",
@@ -361,6 +830,49 @@
           }
         }
       ]
+    },
+    "TeachSkillLoopResume": {
+      "title": "TeachSkillLoopResume",
+      "type": "object",
+      "description": "Who last wrote the lesson and at which draft version (D-32) — what a new session / device resumes from (R-28).",
+      "required": [
+        "updated_at",
+        "updated_by",
+        "draft_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Actor of the last write; null for a state upgraded from a session that predates the lesson state."
+        },
+        "draft_version": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "team_sessions draft_version of that write."
+        }
+      }
+    },
+    "TeachSkillLoopRouteKind": {
+      "title": "TeachSkillLoopRouteKind",
+      "type": "string",
+      "enum": [
+        "cursor",
+        "explicit",
+        "classifier_confirmed",
+        "wiring",
+        "general",
+        "ambiguous"
+      ],
+      "description": "How a teacher turn was routed to a skill (D-36), written to loop.turn_index BEFORE any model call. cursor = no reference, the turn is about the skill under the cursor; explicit = exactly one deterministic reference (letter, name, id — process_ir/refs.py); classifier_confirmed = the topic classifier proposed a skill and the teacher confirmed; wiring = ≥ 2 references that the wiring grammar parsed (D-26); general = a question that changes nothing; ambiguous = unresolved, Tím asks which skill (nothing applied). Turns routed general/ambiguous are never context for any skill (AD-SPEC4-4). Also the `route` label of agentos_teach_route_total."
     },
     "TeachSkillLoopRowKey": {
       "title": "TeachSkillLoopRowKey",
@@ -478,7 +990,9 @@
         "kind",
         "state",
         "corrections",
-        "explanation"
+        "explanation",
+        "element_digest",
+        "open_questions"
       ],
       "additionalProperties": false,
       "properties": {
@@ -505,7 +1019,7 @@
         "corrections": {
           "type": "integer",
           "minimum": 0,
-          "description": "Teacher corrections applied to this skill (cap 3, R-9/D-25)."
+          "description": "Teacher corrections applied to this skill (report only; no cap in v3, AD-SPEC4-1)."
         },
         "explanation": {
           "$ref": "#/$defs/TeachSkillLoopExplanation"
@@ -515,6 +1029,17 @@
         },
         "question": {
           "$ref": "process-ir.schema.json#/$defs/ProcessIrQuestion"
+        },
+        "element_digest": {
+          "$ref": "process-ir.schema.json#/$defs/ProcessIrDigest",
+          "description": "Opaque digest of the element (D-22). The long-lesson scorer compares it between observations to detect unintended changes to a locked skill (R-34 a)."
+        },
+        "open_questions": {
+          "type": "array",
+          "items": {
+            "$ref": "process-ir.schema.json#/$defs/ProcessIrQuestion"
+          },
+          "description": "Every question still open on this skill (resume shows them, R-28); `question` is the one Tím asks now."
         }
       }
     },
@@ -588,6 +1113,48 @@
           "items": {
             "$ref": "#/$defs/TeachSkillLoopTestRow"
           }
+        }
+      }
+    },
+    "TeachSkillLoopTurnIndexEntry": {
+      "title": "TeachSkillLoopTurnIndexEntry",
+      "type": "object",
+      "description": "Which skill(s) one teacher turn belongs to (D-32/D-36). Points at the chat message by id; never copies chat text.",
+      "required": [
+        "turn",
+        "message_id",
+        "at",
+        "route",
+        "skill_ids"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Index into process_ir.turns."
+        },
+        "message_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^tcm_[0-9a-z]+$",
+          "description": "team_chat_messages id of the turn (null when the turn did not come through chat, e.g. the plan description)."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "route": {
+          "$ref": "#/$defs/TeachSkillLoopRouteKind"
+        },
+        "skill_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "process-ir.schema.json#/$defs/ProcessIrElementRef"
+          },
+          "description": "Skills this turn is context for (D-33); one for cursor/explicit/classifier_confirmed, the wired skills for wiring, empty for general/ambiguous."
         }
       }
     },

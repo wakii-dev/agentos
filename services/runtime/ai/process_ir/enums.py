@@ -15,6 +15,8 @@ all need, so no module re-types a string the others match on:
   ``contracts/schemas/process-ir.schema.json`` (``ProcessIrSkill*``) and
   ``teach-skill-loop.schema.json`` (``TeachSkillLoop*``); a drift goes red in
   ``test_teach_skill_loop_schema.py``.
+* Long-lesson vocabularies (D-32…D-36): routing, grounding, context call kinds/parts and the
+  named refusals — label sets of the D-33…D-36 metrics, same rule.
 
 Pure data, no I/O, no LLM.
 """
@@ -51,6 +53,10 @@ class PendingReason(StrEnum):
     #: A source has no uploaded sample bound to it and the upload records cannot decide which
     #: file it is (D-F15-1) — the question names the uploaded files; never bound by order.
     SAMPLE_UNBOUND = "sample_unbound"
+    #: A value leaf an LLM wrote (Rule IR literal, tolerance, amount, date, param default,
+    #: recipient, channel, output file name) that no teacher turn of this skill nor a sample
+    #: cell grounds (D-34, R-32): reverted / nulled and asked — never stored silently.
+    IR_FIELD_UNGROUNDED = "ir_field_ungrounded"
 
 
 #: The ``kind``/``status`` value of a pending node (D-6 shape).
@@ -310,24 +316,120 @@ class IrEditSource(StrEnum):
     RUNTIME_ADAPTATION = "runtime_adaptation"
 
 
+# ── long lesson + context (spec teach-compose-v2 R-28…R-34, D-32…D-36) ─────────────────
+
+
+#: ``loop.lesson_schema`` — shape version of ``team_sessions.data.process_ir.loop`` (D-32).
+LESSON_SCHEMA = "1"
+
+
+class RouteKind(StrEnum):
+    """How a teacher turn was routed (D-36) — ``TeachSkillLoopRouteKind`` and the ``route``
+    label of ``agentos_teach_route_total``. ``general``/``ambiguous`` turns are context for
+    no skill (AD-SPEC4-4)."""
+
+    CURSOR = "cursor"
+    EXPLICIT = "explicit"
+    CLASSIFIER_CONFIRMED = "classifier_confirmed"
+    WIRING = "wiring"
+    GENERAL = "general"
+    AMBIGUOUS = "ambiguous"
+
+
+class LeafKind(StrEnum):
+    """Class of an IR leaf for the per-field grounding gate (D-34) — ``TeachSkillLoopLeafKind``
+    and the ``leaf`` label of ``agentos_teach_ungrounded_field_total``."""
+
+    VALUE = "value"
+    REF = "ref"
+    STRUCTURE = "structure"
+
+
+class GroundingBy(StrEnum):
+    """What grounds one leaf (D-34) — ``TeachSkillLoopGroundingBy``."""
+
+    TURN = "turn"
+    CELL = "cell"
+    ENUM = "enum"
+    SCHEMA = "schema"
+
+
+class GroundingAudit(StrEnum):
+    """Where :func:`field_grounding.audit` runs (D-34): leaving the plan phase, and before the
+    exam. With :class:`IrEditSource` (per-edit checks) it forms the ``source`` label of
+    ``agentos_teach_ungrounded_field_total``."""
+
+    PLAN_EXIT = "plan_exit"
+    EXAM = "exam"
+
+
+#: ``source`` label values of ``agentos_teach_ungrounded_field_total``.
+UNGROUNDED_SOURCES: frozenset[str] = frozenset(
+    {s.value for s in IrEditSource} | {a.value for a in GroundingAudit}
+)
+
+
+class ContextCallKind(StrEnum):
+    """Every kind of LLM call of a v3 session, each with its own input budget and output cap
+    (D-33, budgets owned by ``process_ir/context.py``) — the ``kind`` label of the
+    ``agentos_teach_context_*`` metrics."""
+
+    PLAN_ELEMENT = "plan_element"
+    SKILL_CORRECT = "skill_correct"
+    RULE_CORRECT = "rule_correct"
+    SKILL_ADD = "skill_add"
+    WIRING_FALLBACK = "wiring_fallback"
+    ROUTE_CLASSIFY = "route_classify"
+
+
+class ContextPart(StrEnum):
+    """Optional parts of an assembled context (D-33), named by what they hold — the ``part``
+    label of ``agentos_teach_context_trimmed_total``. Members are listed in the spec's cut
+    order O4 → O2 → O3 → O1 (the order itself is applied by ``context.py``)."""
+
+    OTHER_SKILL_LINES = "other_skill_lines"        # O4 — one line per other skill
+    SKILL_TURNS = "skill_turns"                    # O2 — older turns about this skill
+    SAMPLE_ROWS = "sample_rows"                    # O3 — up to 3 sample rows
+    NEIGHBOUR_SUMMARIES = "neighbour_summaries"    # O1 — adjacent skills' summaries
+
+
+class LessonErrorCode(StrEnum):
+    """Named refusals of the long-lesson harness (R-30…R-32) — ``TeachSkillLoopErrorCode``.
+    ``LOCKED_ELEMENT_TOUCHED`` surfaces as HTTP 409 ``SKILL_LOCKED`` (D-29/D-35);
+    ``IR_UNGROUNDED`` as HTTP 409; ``CONTEXT_BUDGET_EXCEEDED`` never reaches the model — it
+    becomes a split-the-skill question (D-33)."""
+
+    CONTEXT_BUDGET_EXCEEDED = "CONTEXT_BUDGET_EXCEEDED"
+    LOCKED_ELEMENT_TOUCHED = "LOCKED_ELEMENT_TOUCHED"
+    IR_UNGROUNDED = "IR_UNGROUNDED"
+
+
 __all__ = [
     "ApprovalIntent",
     "COMPILE_NODE_KINDS",
     "ConsensusResult",
+    "ContextCallKind",
+    "ContextPart",
     "DryrunResult",
     "ExamVerdict",
     "ExtractOutcome",
+    "GroundingAudit",
+    "GroundingBy",
     "IR_VERSION",
     "IrEditOp",
     "IrEditSource",
     "IrElement",
     "KEPT_APPROVAL_INTENTS",
-    "KEY_NORMALIZERS",
     "KEY_NORMALIZER_AS_TRANSFORM",
+    "KEY_NORMALIZERS",
+    "LeafKind",
+    "LESSON_SCHEMA",
+    "LessonErrorCode",
     "LoopPhase",
     "PENDING",
     "PendingReason",
     "READABLE_IR_VERSIONS",
+    "RouteKind",
     "RowOutcome",
     "RuleCompileResult",
     "RuleStepKind",
@@ -338,9 +440,10 @@ __all__ = [
     "SkillTestResult",
     "SkillTransitionCause",
     "StepKind",
+    "transform_normalizer",
     "TRANSFORM_NORMALIZERS",
+    "UNGROUNDED_SOURCES",
     "WiringCheckCode",
     "WiringOutcome",
     "WiringSource",
-    "transform_normalizer",
 ]
