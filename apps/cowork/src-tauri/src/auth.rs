@@ -11,14 +11,10 @@
 //! `rai-cowork://` scheme stays registered for device pairing (ADR-0066), not for
 //! the authorization response.
 //!
-//! **The realm now has a default** ([`DEFAULT_ISSUER`]). The Golden 2 slice left
-//! it unset on purpose, because the only issuer that existed was the in-cluster
-//! URL a desktop browser cannot reach (plan OQ-2). B closed OQ-2 for local on
-//! 2026-10-17: Keycloak is published for the browser at `/auth` on the same
-//! ingress host, so the browser-reachable realm URL is a known constant and an
-//! installed `.app` — which inherits no shell environment when launched from
-//! Finder — must work without anyone exporting a variable.
-//! [`ISSUER_ENV`] still overrides it for staging/production.
+//! **The realm comes from the release channel** ([`DEFAULT_ISSUER`] =
+//! [`crate::release_channel::OIDC_ISSUER`], R-4): an installed app inherits no
+//! shell environment, and which realm it trusts is part of the build's trust
+//! anchor. Only a sandbox (`local`) build may be pointed elsewhere at runtime.
 
 use std::time::{Duration, Instant};
 
@@ -33,13 +29,12 @@ use crate::keychain::Secret;
 /// Keycloak client id, fixed by ADR-0059 §1 ("client Keycloak thống nhất tên").
 pub const CLIENT_ID: &str = "rai-cowork";
 
-/// Env var carrying the browser-reachable realm URL, e.g.
-/// `https://keycloak.example.com/realms/agentos`. Overrides [`DEFAULT_ISSUER`].
+/// Env var overriding the realm of a SANDBOX build. Not compiled elsewhere.
+#[cfg(cowork_sandbox)]
 pub const ISSUER_ENV: &str = "AGENTOS_COWORK_OIDC_ISSUER";
 
-/// Browser-reachable realm of the local kind sandbox (B, 2026-10-17: Keycloak is
-/// served under `/auth` on the existing ingress host — no new hostname).
-pub const DEFAULT_ISSUER: &str = "https://agentos.localhost:8443/auth/realms/agentos";
+/// Browser-reachable realm of this build's release channel.
+pub const DEFAULT_ISSUER: &str = crate::release_channel::OIDC_ISSUER;
 
 /// Path the loopback listener answers on.
 const CALLBACK_PATH: &str = "/callback";
@@ -122,7 +117,7 @@ impl From<HttpError> for AuthError {
     }
 }
 
-/// Realm coordinates. No default — see the module docs.
+/// Realm coordinates; the default is the release channel's (module docs).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OidcConfig {
     issuer: Url,
@@ -157,17 +152,16 @@ impl OidcConfig {
         })
     }
 
-    /// Reads [`ISSUER_ENV`], falling back to [`DEFAULT_ISSUER`].
+    /// The channel's realm ([`DEFAULT_ISSUER`]); a sandbox build alone also
+    /// honours a non-blank `ISSUER_ENV`. The webview cannot reach either.
     pub fn from_env() -> Result<Self, AuthError> {
-        // Host process config, read at startup; the webview cannot reach it. An
-        // installed .app launched from Finder inherits no shell environment, so
-        // the default has to be the working local value, not a placeholder.
-        let issuer = std::env::var(ISSUER_ENV).unwrap_or_default();
-        let issuer = match issuer.trim() {
-            "" => DEFAULT_ISSUER,
-            value => value,
-        };
-        Self::new(issuer, CLIENT_ID)
+        #[cfg(cowork_sandbox)]
+        if let Ok(issuer) = std::env::var(ISSUER_ENV)
+            && !issuer.trim().is_empty()
+        {
+            return Self::new(issuer.trim(), CLIENT_ID);
+        }
+        Self::new(DEFAULT_ISSUER, CLIENT_ID)
     }
 
     pub fn host(&self) -> &str {
@@ -219,9 +213,14 @@ pub fn system_resolves(host: &str, port: u16) -> bool {
 }
 
 /// The remedy text for [`AuthError::BrowserDns`], kept next to the check so the
-/// message and the reason cannot drift apart.
+/// message and the reason cannot drift apart. Only a sandbox name has a hosts
+/// line to add (pointing at the build's ingress, R-8); a real host that does
+/// not resolve is a network/DNS problem, not something `/etc/hosts` should fix.
 pub fn browser_dns_remedy(host: &str) -> String {
-    format!("{host}:add_hosts_entry:127.0.0.1 {host}")
+    match http::sandbox_address(host) {
+        Some(ingress) => format!("{host}:add_hosts_entry:{} {host}", ingress.ip()),
+        None => format!("{host}:unresolvable"),
+    }
 }
 
 /// A PKCE verifier/challenge pair (RFC 7636, S256 only).
@@ -579,25 +578,24 @@ mod tests {
     }
 
     #[test]
-    fn the_default_issuer_is_the_browser_reachable_local_realm() {
-        // B closed OQ-2 for local on 2026-10-17: Keycloak is published under
-        // /auth on the SAME ingress host, so there is no second hostname. An
-        // installed .app inherits no shell environment, so this must be the
-        // value that works with nothing exported.
+    fn the_default_issuer_is_the_release_channel_realm() {
         let config = OidcConfig::new(DEFAULT_ISSUER, CLIENT_ID).expect("default must be usable");
-        // `*.localhost` resolves to the loopback with no /etc/hosts line, so the
-        // system browser can open it on a machine bootstrapped without sudo.
-        assert_eq!(config.host(), "agentos.localhost");
-        assert!(system_resolves(config.host(), config.port()));
-        assert_eq!(config.port(), 8443);
+        assert_eq!(config.issuer(), crate::release_channel::OIDC_ISSUER);
+        assert_eq!(config.issuer.scheme(), "https");
+    }
+
+    #[cfg(cowork_sandbox)]
+    #[test]
+    fn the_local_realm_is_the_single_agentos_test_issuer() {
+        // R-8: one issuer for the whole local realm, on the name a Windows test
+        // machine can resolve to the Mac (agentos.localhost is forced to the
+        // loopback by Windows browsers). The realm sits under /auth.
+        let config = OidcConfig::new(DEFAULT_ISSUER, CLIENT_ID).unwrap();
         assert_eq!(
             config.issuer(),
-            "https://agentos.localhost:8443/auth/realms/agentos",
-            "the realm must sit under /auth — a bare /realms path is the \
-             in-cluster shape and is not published to the browser"
+            "https://agentos.test:8443/auth/realms/agentos"
         );
-        // The authorization endpoint must keep the /auth prefix, which is the
-        // whole point of mounting the realm on a path rather than a host.
+        assert_eq!(config.port(), 8443);
         let url = authorize_url(
             &config,
             &PkcePair::generate(),
@@ -608,23 +606,6 @@ mod tests {
         assert_eq!(
             url.path(),
             "/auth/realms/agentos/protocol/openid-connect/auth"
-        );
-    }
-
-    #[test]
-    fn an_empty_env_override_falls_back_instead_of_failing() {
-        // Set-but-blank is what a half-filled launchd plist produces; treating it
-        // as "unset" is kinder than refusing to log in at all.
-        let blank = OidcConfig::new("   ".trim(), CLIENT_ID);
-        assert!(blank.is_err(), "a blank issuer is not a URL");
-        // from_env() maps blank → DEFAULT_ISSUER; assert the mapping's result
-        // without mutating process env (which would race other tests).
-        assert_eq!(
-            match "".trim() {
-                "" => DEFAULT_ISSUER,
-                other => other,
-            },
-            DEFAULT_ISSUER
         );
     }
 
@@ -679,7 +660,19 @@ mod tests {
         // The remedy must name the exact line to add, because that is the only
         // action the user can take (the bootstrap needs no sudo by design).
         let remedy = browser_dns_remedy("agentos.test");
-        assert!(remedy.contains("127.0.0.1 agentos.test"), "{remedy}");
+        #[cfg(cowork_sandbox)]
+        assert!(
+            remedy.ends_with(&format!(
+                "add_hosts_entry:{} agentos.test",
+                http::sandbox_address("agentos.test").unwrap().ip()
+            )),
+            "{remedy}"
+        );
+        // A real host is never "fixed" with a hosts line.
+        assert_eq!(
+            browser_dns_remedy("sso.example.com"),
+            "sso.example.com:unresolvable"
+        );
         assert_eq!(
             AuthError::BrowserDns(remedy).code(),
             "browser_dns",

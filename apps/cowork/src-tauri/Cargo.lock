@@ -719,13 +719,16 @@ dependencies = [
 
 [[package]]
 name = "cowork"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "base64 0.23.1",
  "chrono",
  "ed25519-dalek",
  "futures-util",
+ "hyper-util",
  "keyring",
+ "libc",
+ "minisign-verify",
  "rand 0.10.3",
  "regress",
  "reqwest",
@@ -739,11 +742,13 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "thiserror 2.0.21",
  "tiny_http",
  "tokio",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4561,6 +4566,23 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "windows",
+ "zbus",
+]
+
+[[package]]
+name = "tauri-plugin-single-instance"
+version = "2.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "561cd99484561bc39c954768e7b41a66cebbe1ac3d9d081c34361f740c489e2c"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin-deep-link",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
  "zbus",
 ]
 

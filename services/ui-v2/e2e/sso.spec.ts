@@ -275,7 +275,27 @@ const NO_PERMISSION_TEXT = "Tài khoản chưa có quyền dùng chức năng n�
 const DIFFERENT_USER_TEXT = /already authenticated as different user/i;
 /** Dấu hiệu trang lỗi của Keycloak (theme mặc định). */
 const KC_ERROR_TEXT = /We are sorry|kc-error-message|already authenticated as different user/i;
-const KC_HOST = "agentos.localhost";
+/** Keycloak dùng chung host với Portal, dưới `/auth` (spec cowork-windows R-8;
+ * `infra/k8s/local/keycloak-ingress.yaml`) ⇒ nhận diện bằng host Portal + path `/auth`,
+ * không bằng host riêng. Cookie Keycloak có path `/auth/realms/<realm>/`; cookie BFF có
+ * path `/` hoặc `/bff/auth` ⇒ không lẫn. */
+const KC_PATH_PREFIX = "/auth/";
+
+/** Host Portal của lane — cùng nguồn với `playwright.config.ts` (`baseURL`). */
+function portalHost(): string {
+  const base = test.info().project.use.baseURL;
+  if (!base) throw new Error("baseURL not set — run this lane via `make e2e-sso`");
+  return new URL(base).hostname;
+}
+
+function isKeycloakUrl(url: string): boolean {
+  const u = new URL(url);
+  return u.hostname === portalHost() && u.pathname.startsWith(KC_PATH_PREFIX);
+}
+
+function isKeycloakCookie(c: { domain: string; path: string }): boolean {
+  return c.domain.replace(/^\./, "") === portalHost() && `${c.path}/`.startsWith(KC_PATH_PREFIX);
+}
 
 async function expectNoPermissionFrame(page: Page, path: string, capability: string): Promise<void> {
   await page.goto(path);
@@ -302,7 +322,7 @@ async function ssoLogout(page: Page, alias: string): Promise<void> {
 function watchKeycloakPages(page: Page): { url: string; status: number; error: string | null }[] {
   const seen: { url: string; status: number; error: string | null }[] = [];
   page.on("response", async (r) => {
-    if (r.request().resourceType() !== "document" || new URL(r.url()).hostname !== KC_HOST) return;
+    if (r.request().resourceType() !== "document" || !isKeycloakUrl(r.url())) return;
     let error: string | null = null;
     if (r.status() < 300 || r.status() >= 400) {
       const body = await r.text().catch(() => "");
@@ -395,17 +415,18 @@ test("R-6a · giữ phiên Keycloak của A, SSO bằng B ⇒ Portal là B, khô
   expect((await authMe(page)).username).toBe(SIM.fptshop.username);
 
   // Chỉ bỏ phiên BFF: cookie phiên + CSRF (non-persistent — đúng thứ mất khi phiên BFF hết
-  // hạn / đóng trình duyệt). Cookie SSO của Keycloak (agentos.localhost) còn nguyên — tình
+  // hạn / đóng trình duyệt). Cookie SSO của Keycloak (path `/auth/…`) còn nguyên — tình
   // huống "đổi người trên cùng máy" mà không logout. Cookie sổ phiên Keycloak của BFF
   // (persistent, T-4b) cũng còn: xoá cả nó là mô phỏng "xoá dữ liệu site", ca khác.
   const context = page.context();
-  await context.clearCookies({ domain: "agentos.test", name: /^(__Host-)?agentos_(session|csrf)$/ });
-  const portalCookies = (await context.cookies()).filter((c) => c.domain === "agentos.test");
+  await context.clearCookies({ domain: portalHost(), name: /^(__Host-)?agentos_(session|csrf)$/ });
+  const portalCookies = (await context.cookies())
+    .filter((c) => c.domain === portalHost() && !isKeycloakCookie(c));
   expect(portalCookies.map((c) => c.name)).not.toEqual(
     expect.arrayContaining([expect.stringMatching(/agentos_session$/)]),
   );
   expect(portalCookies.map((c) => c.name)).toEqual(expect.arrayContaining(["__Secure-agentos_idp_session"]));
-  const kcCookies = (await context.cookies()).filter((c) => c.domain.endsWith(KC_HOST));
+  const kcCookies = (await context.cookies()).filter(isKeycloakCookie);
   expect(kcCookies.map((c) => c.name)).toEqual(expect.arrayContaining(["KEYCLOAK_IDENTITY"]));
 
   // Cùng nút/IdP với A: chỉ khác NGƯỜI — đúng ca Keycloak từng báo "already
@@ -438,14 +459,19 @@ test("R-6a · giữ phiên Keycloak của A, SSO bằng B ⇒ Portal là B, khô
 // không có prompt=login, đăng nhập lặng lẽ thành user local). Sau: lượt dò `prompt=none`
 // (`services/bff/src/ssoProbe.ts`) tìm thấy phiên đó và kết thúc nó trước khi sang IdP.
 
-const KC_REALM_BASE = `https://${KC_HOST}:8443/auth/realms/agentos`;
+/** Realm agentos trên host Portal (`/auth/…`, cùng origin với `baseURL`). */
+function kcRealmBase(): string {
+  const base = test.info().project.use.baseURL;
+  if (!base) throw new Error("baseURL not set — run this lane via `make e2e-sso`");
+  return `${new URL(base).origin}/auth/realms/agentos`;
+}
 
 /** Đếm lượt dò: request authorize của client BFF mang `prompt=none` (không hint). */
 function watchProbes(page: Page): string[] {
   const probes: string[] = [];
   page.on("request", (r) => {
     const url = new URL(r.url());
-    if (url.hostname !== KC_HOST || !url.pathname.endsWith("/protocol/openid-connect/auth")) return;
+    if (!isKeycloakUrl(r.url()) || !url.pathname.endsWith("/protocol/openid-connect/auth")) return;
     if (url.searchParams.get("client_id") === "agentos-bff" && url.searchParams.get("prompt") === "none") {
       expect(url.searchParams.has("kc_idp_hint")).toBe(false);
       probes.push(url.pathname);
@@ -482,11 +508,12 @@ test("D-4 · phiên Keycloak từ client KHÁC (account console) rồi SSO sim.f
   const probes = watchProbes(page);
 
   await test.step("đăng nhập account console của realm agentos (client không phải BFF, cùng lớp với rai-cowork)", async () => {
-    await page.goto(`${KC_REALM_BASE}/account/`);
+    await page.goto(`${kcRealmBase()}/account/`);
     await fillKeycloakForm(page, local);
-    await expect(page).toHaveURL(new RegExp(`${KC_HOST}:8443/auth/realms/agentos/account`), { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/auth\/realms\/agentos\/account/, { timeout: 30_000 });
+    expect(isKeycloakUrl(page.url())).toBe(true);
     await expectSessionCount(local.username, 1);
-    const portal = (await page.context().cookies()).filter((c) => c.domain === "agentos.test");
+    const portal = (await page.context().cookies()).filter((c) => c.domain === portalHost() && !isKeycloakCookie(c));
     expect(portal.map((c) => c.name)).not.toContain("__Secure-agentos_idp_session");
   });
 
@@ -510,11 +537,17 @@ test("D-4 · phiên form Keycloak do BFF tạo, mất cookie sổ, rồi SSO sim
     await expectSessionCount(local.username, 1);
   });
 
-  await test.step("xoá MỌI cookie của host Portal (phiên + CSRF + sổ) — BFF không còn biết phiên Keycloak", async () => {
+  await test.step("xoá mọi cookie Portal/BFF (phiên + CSRF + sổ), giữ cookie Keycloak — BFF không còn biết phiên Keycloak", async () => {
     const context = page.context();
-    await context.clearCookies({ domain: "agentos.test" });
-    expect((await context.cookies()).filter((c) => c.domain === "agentos.test")).toEqual([]);
-    const kcCookies = (await context.cookies()).filter((c) => c.domain.endsWith(KC_HOST));
+    // Keycloak dùng chung host với Portal (R-8): xoá mọi cookie của Portal/BFF, giữ cookie
+    // Keycloak (path `/auth/…`) — đúng tình huống "BFF không còn biết phiên Keycloak".
+    const isPortalCookie = (c: { domain: string; path: string }) =>
+      c.domain.replace(/^\./, "") === portalHost() && !isKeycloakCookie(c);
+    for (const c of (await context.cookies()).filter(isPortalCookie)) {
+      await context.clearCookies({ name: c.name, domain: c.domain, path: c.path });
+    }
+    expect((await context.cookies()).filter(isPortalCookie)).toEqual([]);
+    const kcCookies = (await context.cookies()).filter(isKeycloakCookie);
     expect(kcCookies.map((c) => c.name)).toEqual(expect.arrayContaining(["KEYCLOAK_IDENTITY"]));
   });
 

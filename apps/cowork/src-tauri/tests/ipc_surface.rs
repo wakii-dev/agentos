@@ -316,57 +316,49 @@ fn updater_artifacts_are_produced_and_signature_checked() {
         "without this there is no .app.tar.gz + .sig to publish, so the updater \
          has nothing to install"
     );
-
-    let updater = &config["plugins"]["updater"];
-    let pubkey = updater["pubkey"]
-        .as_str()
-        .expect("plugins.updater.pubkey must be set — verification is not optional (ADR-0059)");
-    assert!(
-        pubkey.len() > 80,
-        "pubkey looks truncated: {} chars",
-        pubkey.len()
-    );
-    for placeholder in ["CONTENT FROM", "your", "change-me", "TODO", "replace"] {
-        assert!(
-            !pubkey
-                .to_ascii_lowercase()
-                .contains(&placeholder.to_ascii_lowercase()),
-            "pubkey is still a placeholder: {pubkey}"
-        );
+    // Verification is not optional (ADR-0059): the key is the release
+    // channel's, never tauri.conf.json's (R-4). A channel without one yet must
+    // say so explicitly (AD-1) — cowork::updater then fails `updater_not_configured`.
+    match cowork::release_channel::UPDATER_PUBKEY {
+        Some(pubkey) => assert!(pubkey.len() > 80, "pubkey looks truncated: {pubkey}"),
+        None => assert_ne!(cowork::release_channel::NAME, "local"),
     }
-    // The private half must never be in the repo. Asserted here because the one
-    // way this design fails catastrophically is a committed signing key.
-    assert!(
-        !pubkey.contains("untrusted comment: minisign encrypted secret key"),
-        "that is a PRIVATE key, not a public one"
-    );
 }
 
 #[test]
-fn the_update_feed_is_https_on_the_agreed_path() {
-    let endpoints = read_json("tauri.conf.json")["plugins"]["updater"]["endpoints"]
-        .as_array()
-        .expect("at least one endpoint must be configured")
-        .iter()
-        .map(|e| e.as_str().expect("endpoints are strings").to_string())
-        .collect::<Vec<_>>();
-    assert!(!endpoints.is_empty());
-    for endpoint in &endpoints {
+fn tauri_conf_names_no_update_feed_and_no_key() {
+    // R-4: the feed and the key come from the release channel. The plugin's
+    // config struct has no default for `pubkey` (tauri-plugin-updater 2.14
+    // config.rs), so the entry stays as an EMPTY string; cowork-release.sh
+    // passes the channel key with `tauri build --config`, which also makes the
+    // CLI check that the signing key matches the channel.
+    let updater = &read_json("tauri.conf.json")["plugins"]["updater"];
+    assert_eq!(updater["pubkey"].as_str(), Some(""), "{updater}");
+    assert!(updater.get("endpoints").is_none(), "{updater}");
+    // The plugin's own TLS escape hatches stay off: the only certificate
+    // exception is the sandbox build's, in http::apply_host_policy.
+    for flag in [
+        "dangerousAcceptInvalidCerts",
+        "dangerousAcceptInvalidHostnames",
+        "dangerousInsecureTransportProtocol",
+    ] {
         assert!(
-            endpoint.starts_with("https://"),
-            "a plain-http feed would let anyone choose which package is offered; \
-             the signature check still applies, but the version does not: {endpoint}"
+            updater.get(flag).is_none(),
+            "plugins.updater.{flag} must not be set"
         );
     }
-    assert_eq!(
-        endpoints[0], "https://agentos.test:8443/cowork/updates/latest.json",
-        "the path the update feed serves (handoff contract)"
+}
+
+#[test]
+fn the_update_feed_is_https_and_per_platform() {
+    let endpoint = cowork::release_channel::UPDATER_ENDPOINT;
+    assert!(
+        endpoint.starts_with("https://"),
+        "a plain-http feed would let anyone choose which package is offered: {endpoint}"
     );
-    // The Rust side reads this same value to decide the network policy; keep the
-    // two in agreement.
-    assert_eq!(
-        cowork::updater::primary_host(&endpoints).as_deref(),
-        Some("agentos.test")
+    assert!(
+        endpoint.ends_with("/cowork/updates/{{target}}-{{arch}}/latest.json"),
+        "the per-platform path the feed serves (spec cowork-windows §Design 5): {endpoint}"
     );
 }
 
