@@ -173,8 +173,10 @@ def record_derive_max_tokens_hit(
 
 # ── Two-pass aspect FAQ generation (kb-faq-admin-restore R-16, T-17) ─────────
 # ``outcome`` ∈ kept | unverified (evidence span not verbatim in the section) |
-# over_k (beyond ``kb.faq.aspect_k``) | invalid (unknown kind / empty span) — bounded.
-FAQ_ASPECT_OUTCOMES = ("kept", "unverified", "over_k", "invalid")
+# over_k (beyond ``kb.faq.aspect_k``) | invalid (unknown kind / empty span) |
+# duplicate (same kind + span listed twice) | failed (a kept aspect's pass-2 call raised
+# or failed closed) — bounded.
+FAQ_ASPECT_OUTCOMES = ("kept", "unverified", "over_k", "invalid", "duplicate", "failed")
 FAQ_ASPECTS_TOTAL = Counter(
     "agentos_kb_faq_aspects_total",
     "Aspects proposed by pass 1 of aspect-mode FAQ generation, by what the harness did",

@@ -16,6 +16,9 @@ used). Selected by ``kb.faq.generation_mode=aspect``; ``single`` keeps ``faq_gen
   :data:`faq_gen_prompts.ASPECT_FOCUS_RULE`, the SAME proposal tool and parser
   (``faq_gen._coerce_faqs``), the R-2 context and the aspect's span; at most
   ``kb.faq.faqs_per_aspect`` FAQ per aspect and ``kb.faq.max_per_section_aspect`` per section.
+* A failed pass-2 call loses only its aspect (logged, ``outcome=failed``); the section
+  fails (``DerivedProposals.errors``) only when EVERY pass-2 call raised. Worst case per
+  section: 1 + K calls (K ≤ 20), each bounded by the gateway timeout and ``kb.faq.max_tokens``.
 * A section whose pass 1 keeps NO aspect falls back to the single-pass call, so aspect mode
   never yields less than single mode for a section the model could not itemise.
 
@@ -66,6 +69,21 @@ def aspect_list_prompt() -> str:
     return ASPECT_LIST_PROMPT.format(taxonomy=lines)
 
 
+#: Longest free ``label`` kept from the model (``other`` only). The label is model output
+#: echoed into the pass-2 payload: it travels as redacted, injection-wrapped DATA through the
+#: gateway like the section text, and is bounded + flattened to one line here.
+MAX_LABEL_CHARS = 80
+
+
+def _clean_label(raw: Any, kind: str, taxonomy_label: str) -> str:
+    """Known kinds carry the taxonomy's own label; only ``other`` keeps a free label,
+    flattened to one line (control characters/newlines → space) and capped."""
+    if kind != "other":
+        return taxonomy_label
+    text = "".join(ch if ch.isprintable() else " " for ch in str(raw or ""))
+    return " ".join(text.split())[:MAX_LABEL_CHARS].strip() or taxonomy_label
+
+
 def verify_aspects(raw: Any, section_text: str, k: int) -> tuple[list[SectionAspect],
                                                                   dict[str, int]]:
     """Deterministic pass-1 check: known kind, verbatim span (the gate's own matcher),
@@ -73,7 +91,7 @@ def verify_aspects(raw: Any, section_text: str, k: int) -> tuple[list[SectionAsp
     from .faq_gate import verify_spans
 
     kinds = {t["id"]: t["label"] for t in taxonomy()}
-    counts = {"kept": 0, "unverified": 0, "over_k": 0, "invalid": 0}
+    counts = {"kept": 0, "unverified": 0, "over_k": 0, "invalid": 0, "duplicate": 0}
     kept: list[SectionAspect] = []
     seen: set[tuple[str, str]] = set()
     for item in raw if isinstance(raw, list) else []:
@@ -86,13 +104,13 @@ def verify_aspects(raw: Any, section_text: str, k: int) -> tuple[list[SectionAsp
             counts["unverified"] += 1
             continue
         if (kind, span) in seen:
+            counts["duplicate"] += 1
             continue
         if len(kept) >= max(0, int(k)):
             counts["over_k"] += 1
             continue
         seen.add((kind, span))
-        label = str(item.get("label") or "").strip()[:80] or kinds[kind]
-        kept.append(SectionAspect(kind, label, span))
+        kept.append(SectionAspect(kind, _clean_label(item.get("label"), kind, kinds[kind]), span))
         counts["kept"] += 1
     return kept, counts
 
@@ -131,25 +149,45 @@ def propose_section_by_aspect(section: Any, *, tenant_id: str, options: Any,
     facts: list[Any] = []
     seen_q: set[str] = set()
     seen_fact: set[tuple[str, str, str]] = set()
+    failures: list[BaseException] = []
     for aspect in aspects:
-        data = faq_gen._derive_call(
-            {**base, "aspect": aspect.as_payload(), "max_faqs": per_aspect},
-            tenant_id=tenant_id, system_prompt=options.system_prompt + ASPECT_FOCUS_RULE,
-            tool=options.tool, opts=options, section_ord=section_ord)
-        for faq in faq_gen._coerce_faqs((data or {}).get("faqs"), section_ord)[:per_aspect]:
+        # Fail loud PER ASPECT: one failed pass-2 call (LLM down, timeout, unrestored
+        # redaction token) costs that aspect only — the others' FAQ are kept, the loss is
+        # logged + counted. Same exception set as the per-section handler in
+        # ``faq_gen.propose_for_sections``; anything else still propagates.
+        try:
+            data = faq_gen._derive_call(
+                {**base, "aspect": aspect.as_payload(), "max_faqs": per_aspect},
+                tenant_id=tenant_id, system_prompt=options.system_prompt + ASPECT_FOCUS_RULE,
+                tool=options.tool, opts=options, section_ord=section_ord)
+        except (RuntimeError, ValueError, TimeoutError, OSError) as exc:
+            failures.append(exc)
+            record_aspect_outcome("failed")
+            logger.warning("kb_derive aspect: section %s aspect %s failed (%s)",
+                           section_ord, aspect.kind, type(exc).__name__)
+            continue
+        if data is None:  # fail-closed in _derive_call (unrestored redaction token)
+            record_aspect_outcome("failed")
+            continue
+        for faq in faq_gen._coerce_faqs(data.get("faqs"), section_ord)[:per_aspect]:
             key = question_key(faq.question)
             if key in seen_q or len(faqs) >= cap:
                 continue
             seen_q.add(key)
             faqs.append(faq_gen._with_full_sentences(faq, text))
-        for fact in faq_gen._coerce_facts((data or {}).get("facts"), section_ord):
+        for fact in faq_gen._coerce_facts(data.get("facts"), section_ord):
             fkey = (fact.attribute, fact.value, fact.evidence_span)
             if fkey not in seen_fact and len(facts) < faq_gen.MAX_FACTS_PER_SECTION:
                 seen_fact.add(fkey)
                 facts.append(fact)
     record_derive_calls("aspect", 1 + len(aspects))
+    if failures and len(failures) == len(aspects):
+        # Every pass-2 call raised: surface it as a failed section (the caller records it
+        # in ``DerivedProposals.errors``), never as a silent empty section.
+        raise failures[-1]
+    record_derive_calls("aspect", 1 + len(aspects))
     return faqs, facts
 
 
-__all__ = ["SectionAspect", "TAXONOMY_PATH", "aspect_list_prompt", "propose_section_by_aspect",
+__all__ = ["MAX_LABEL_CHARS", "SectionAspect", "TAXONOMY_PATH", "aspect_list_prompt", "propose_section_by_aspect",
            "taxonomy", "verify_aspects"]
