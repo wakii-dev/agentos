@@ -319,6 +319,20 @@ pub async fn teach_activate(
         &input.schedule,
         input.schedule_mode.as_deref(),
     )?;
+    // Structured schedule (R-5): validated field-by-field here, then forwarded to the
+    // route's `schedule_spec` in snake_case (BE field names), beside the NL `schedule`.
+    let schedule_spec = match input.schedule_spec {
+        Some(spec) => {
+            let spec = spec.validated()?;
+            Some(serde_json::json!({
+                "freq": spec.freq,
+                "time": spec.time,
+                "day_of_week": spec.day_of_week,
+                "day_of_month": spec.day_of_month,
+            }))
+        }
+        None => None,
+    };
     let bearer = state.bearer().await?;
     let segments = activate_segments(&activation.session_id);
     let request = state
@@ -334,6 +348,7 @@ pub async fn teach_activate(
             "workflow_name": activation.workflow_name,
             "schedule": activation.schedule,
             "schedule_mode": activation.schedule_mode,
+            "schedule_spec": schedule_spec,
             "department_scope": input.department_scope.unwrap_or_default(),
             "notify_on": input.notify_on.unwrap_or_default(),
             "supervisor": input.supervisor.unwrap_or_default(),

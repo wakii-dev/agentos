@@ -156,3 +156,75 @@ def parse_schedule(natural_language: str, *, allow_monthly: bool = False) -> dic
         return {"ok": True, "cron": f"{mi} {h} * * *", "timezone": _DEFAULT_TZ, "parsed_intent": f"Daily at {h:02d}:{mi:02d} (inferred)"}
 
     return {"ok": False, "cron": None, "timezone": _DEFAULT_TZ, "parsed_intent": "", "error": "INVALID_SCHEDULE"}
+
+
+# ── Structured schedule → cron (spec cowork-teach-activate-wizard R-4) ──────────
+#
+# The Cowork activate wizard sends a STRUCTURED choice (frequency + weekday /
+# day-of-month + time) rather than natural language, so the schedule is exact and
+# never guessed. This builder is the ONE place that maps that choice to a cron —
+# deterministic, no LLM, additive beside parse_schedule (which stays for the NL
+# path the Portal still uses). "Last day of month" is the cron `L` day-of-field,
+# which croniter resolves to the real last day (28/29/30/31) per month.
+
+#: Valid frequencies for a structured schedule spec.
+SCHEDULE_FREQS: tuple[str, ...] = ("daily", "weekly", "monthly")
+#: Non-numeric day-of-month choices: the real first / last day of each month.
+_DOM_ALIASES = {"first": "1", "last": "L"}
+
+
+class ScheduleSpecError(ValueError):
+    """A structured schedule spec that cannot be turned into a cron (fail-loud)."""
+
+
+def _spec_time(spec: dict) -> tuple[int, int]:
+    raw = spec.get("time")
+    if not isinstance(raw, str):
+        raise ScheduleSpecError("time_required")
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", raw.strip())
+    if not m:
+        raise ScheduleSpecError("time_format")
+    h, mi = int(m.group(1)), int(m.group(2))
+    if not (0 <= h <= 23 and 0 <= mi <= 59):
+        raise ScheduleSpecError("time_range")
+    return h, mi
+
+
+def schedule_spec_to_cron(spec: dict) -> str:
+    """Build a 5-field cron from a structured schedule choice.
+
+    ``spec`` = ``{freq, time:"HH:MM", day_of_week?, day_of_month?}``:
+      * ``daily``   → ``MI H * * *``
+      * ``weekly``  → ``MI H * * D``        (D = ``day_of_week`` 0..6, 0=Sunday)
+      * ``monthly`` → ``MI H N * *``        (N = ``day_of_month`` 1..28),
+                      ``MI H 1 * *`` for ``"first"``, ``MI H L * *`` for ``"last"``
+                      (``L`` = the real last day of the month, resolved by croniter).
+
+    Raises :class:`ScheduleSpecError` on any malformed field — the caller surfaces a
+    422 the person can act on, never a silently-wrong schedule (harness §0).
+    """
+    if not isinstance(spec, dict):
+        raise ScheduleSpecError("spec_type")
+    freq = spec.get("freq")
+    if freq not in SCHEDULE_FREQS:
+        raise ScheduleSpecError(f"freq:{freq}")
+    h, mi = _spec_time(spec)
+
+    if freq == "daily":
+        return f"{mi} {h} * * *"
+
+    if freq == "weekly":
+        dow = spec.get("day_of_week")
+        if not isinstance(dow, int) or isinstance(dow, bool) or not (0 <= dow <= 6):
+            raise ScheduleSpecError(f"day_of_week:{dow}")
+        return f"{mi} {h} * * {dow}"
+
+    # monthly
+    dom = spec.get("day_of_month")
+    if isinstance(dom, str) and dom in _DOM_ALIASES:
+        field = _DOM_ALIASES[dom]
+    elif isinstance(dom, int) and not isinstance(dom, bool) and 1 <= dom <= 28:
+        field = str(dom)
+    else:
+        raise ScheduleSpecError(f"day_of_month:{dom}")
+    return f"{mi} {h} {field} * *"

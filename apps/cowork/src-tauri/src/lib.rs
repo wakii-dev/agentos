@@ -68,6 +68,7 @@ pub mod recording;
 pub mod runtime;
 pub mod supervisor;
 pub mod teach;
+pub mod teach_schedule;
 pub mod test_replay;
 pub mod updater;
 pub mod write_confirm;

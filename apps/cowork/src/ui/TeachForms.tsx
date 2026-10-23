@@ -1,15 +1,16 @@
 /**
- * The two forms of "Dạy việc": what to teach, and who owns it afterwards.
+ * The "Dạy việc" start form: what to teach + sample files. The activation stepper
+ * (who owns it, when it runs) lives in TeachActivateCard.tsx.
  *
  * Presentational only — every value comes in as a prop and every action goes
  * out as a callback, so the panel keeps the one piece of state and these stay
  * readable (and under the component size budget).
  */
-import { FolderOpen, GraduationCap, Undo2, X } from "lucide-react";
+import { FolderOpen, GraduationCap, X } from "lucide-react";
 
 import { Badge, Button, Card, Field, TextInput } from "@/components/ui";
 
-import type { OfferedFile, TeachWorker } from "../ipc";
+import type { OfferedFile } from "../ipc";
 
 /** Loại khối tệp — khớp `content_kind`/slot backend (spec R-2). */
 export type TeachFileKind = "document" | "input" | "output";
@@ -149,114 +150,6 @@ export function TeachStartCard({
         <Button data-testid="teach-start" disabled={busy || blocker !== null} onClick={onStart}>
           Bắt đầu dạy
         </Button>
-      </div>
-    </Card>
-  );
-}
-
-export function TeachActivateCard({
-  workers,
-  workerId,
-  schedule,
-  busy,
-  hasSteps,
-  canPropose,
-  proposing,
-  onPropose,
-  onLoadWorkers,
-  onWorker,
-  onSchedule,
-  onActivate,
-  onReset,
-}: {
-  workers: readonly TeachWorker[];
-  workerId: string;
-  schedule: string;
-  busy: boolean;
-  /** Bản nháp đã có bước chưa (quyết định nhãn nút dựng + mở Kích hoạt). */
-  hasSteps: boolean;
-  /** Có đủ điều kiện để bấm "Dựng đội" chưa (đã có phần hiểu việc). */
-  canPropose: boolean;
-  /** Đang gọi propose — khoá nút, đổi nhãn. */
-  proposing: boolean;
-  onPropose: () => void;
-  onLoadWorkers: () => void;
-  onWorker: (value: string) => void;
-  onSchedule: (value: string) => void;
-  onActivate: () => void;
-  onReset: () => void;
-}) {
-  const proposeLabel = proposing
-    ? "Đang tạo công việc…"
-    : hasSteps
-      ? "Tạo lại công việc"
-      : "Tạo công việc";
-  return (
-    <Card>
-      <h3 className="text-sm font-semibold text-ink">Giao cho ai, chạy khi nào</h3>
-      <div className="mt-3 flex flex-col gap-3">
-        {(canPropose || hasSteps) && (
-          <Button
-            variant="ghost"
-            data-testid="teach-propose"
-            disabled={busy || proposing || !canPropose}
-            onClick={onPropose}
-          >
-            <GraduationCap className="h-4 w-4" aria-hidden="true" />{proposeLabel}
-          </Button>
-        )}
-        <Field
-          label="Nhân viên số phụ trách"
-          id="teach-worker"
-          hint="Bắt buộc — người phụ trách quyết định quyền chạy và quyền duyệt."
-        >
-          <select
-            id="teach-worker"
-            data-testid="teach-worker"
-            className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
-            value={workerId}
-            onFocus={() => {
-              if (workers.length === 0) {
-                onLoadWorkers();
-              }
-            }}
-            onChange={(event) => onWorker(event.target.value)}
-          >
-            <option value="">— chọn nhân viên số —</option>
-            {workers.map((worker) => (
-              <option key={worker.worker_id} value={worker.worker_id}>
-                {worker.display_name}
-                {worker.job_role ? ` · ${worker.job_role}` : ""}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Lịch chạy" id="teach-schedule" hint="Để trống nếu chỉ chạy khi anh chị bấm.">
-          <TextInput
-            id="teach-schedule"
-            data-testid="teach-schedule"
-            placeholder="mỗi sáng 8h"
-            value={schedule}
-            onChange={(event) => onSchedule(event.target.value)}
-          />
-        </Field>
-        {!hasSteps && (
-          <p className="text-xs text-status-warn" data-testid="teach-activate-hint" role="status">
-            Cần dựng đội trước khi kích hoạt.
-          </p>
-        )}
-        <div className="flex gap-2">
-          <Button
-            data-testid="teach-activate"
-            disabled={busy || !workerId || !hasSteps}
-            onClick={onActivate}
-          >
-            Kích hoạt
-          </Button>
-          <Button variant="ghost" data-testid="teach-reset" onClick={onReset}>
-            <Undo2 className="h-4 w-4" aria-hidden="true" />Dạy việc khác
-          </Button>
-        </div>
       </div>
     </Card>
   );

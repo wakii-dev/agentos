@@ -27,6 +27,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { DecisionStatus } from "./cards";
+import type { TeachScheduleSpec } from "./ui/scheduleSpec";
 
 export * from "./ipcAuth";
 export * from "./ipcWriteConfirm";
@@ -360,6 +361,7 @@ export async function teachActivate(input: {
   workflowName: string;
   schedule: string;
   scheduleMode?: "auto" | "manual";
+  scheduleSpec?: TeachScheduleSpec;
   departmentScope?: string[];
   notifyOn?: string[];
   supervisor?: string;
@@ -387,9 +389,7 @@ export async function onRecordProgress(handler: (p: RecordProgress) => void): Pr
 }
 
 /** Files dropped onto the window; the host brokered them into tokens. */
-export async function onFilesDropped(
-  handler: (files: OfferedFile[]) => void,
-): Promise<UnlistenFn> {
+export async function onFilesDropped(handler: (files: OfferedFile[]) => void): Promise<UnlistenFn> {
   return await listen<OfferedFile[] | { error: string }>(FILES_DROPPED_EVENT, (event) => {
     // The host sends `{error}` when it refused the drop (too many files, a
     // directory, an unreadable path); an empty list is the honest rendering.

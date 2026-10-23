@@ -22,6 +22,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::http::{HttpError, safe_id};
+pub use crate::teach_schedule::{SCHEDULE_FREQS, TeachScheduleSpec};
 
 /// Path prefix of the teaching surface. One constant: TB O-7 renamed
 /// `/teams/*` → `/teach/*`, and this was the only line that moved.
@@ -308,6 +309,12 @@ pub struct TeachActivateInput {
     pub notify_on: Option<Vec<String>>,
     #[serde(default)]
     pub supervisor: Option<String>,
+    /// cowork-teach-activate-wizard R-5: structured schedule from the wizard,
+    /// forwarded to the activate route's `schedule_spec`. Validated field-by-field
+    /// before it leaves the host (allowlist freq/day) so a bad value is named here,
+    /// not surfaced as a 422 the person cannot read.
+    #[serde(default)]
+    pub schedule_spec: Option<TeachScheduleSpec>,
 }
 
 /// What the host validated before posting an activation.

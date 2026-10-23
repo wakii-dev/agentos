@@ -87,6 +87,17 @@ async def validate_contract(session_id: str, p: Principal = Depends(current_prin
 # compose facade ``POST /v2/setup/teach/{sid}/activate``.
 
 
+class ScheduleSpecIn(BaseModel):
+    """Structured schedule from the Cowork wizard (cowork-teach-activate-wizard R-4):
+    frequency + weekday/day-of-month + time. ``day_of_month`` accepts an int (1–28) or
+    ``"first"`` / ``"last"`` (the real last day of the month). Additive beside the NL
+    ``schedule`` string; the cron is built deterministically by ``schedule_spec_to_cron``."""
+    freq: Literal["daily", "weekly", "monthly"]
+    time: str
+    day_of_week: int | None = None
+    day_of_month: int | str | None = None
+
+
 class ActivateBody(BaseModel):
     schedule: str = ""
     department_scope: list[str] = []
@@ -99,6 +110,10 @@ class ActivateBody(BaseModel):
     # B-2: IANA zone of the schedule (e.g. "Asia/Ho_Chi_Minh"); empty = the tenant's
     # zone. An explicit zone drives next_run, workflow_schedules.timezone and Temporal.
     timezone: str = ""
+    # cowork-teach-activate-wizard R-4: a STRUCTURED schedule choice (freq/day/time)
+    # from the Cowork wizard, additive beside `schedule` (NL). When present + auto mode,
+    # the cron is built deterministically (`schedule_spec_to_cron`) instead of parsing NL.
+    schedule_spec: ScheduleSpecIn | None = None
 
 
 def _is_iana_zone(name: str) -> bool:
@@ -124,7 +139,7 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
     # the schedule is required ONLY for auto mode — a manual workflow runs on demand
     # and needs no schedule. workflow_name is always required.
     field_errors: dict[str, str] = {}
-    if body.schedule_mode == "auto" and not body.schedule:
+    if body.schedule_mode == "auto" and not body.schedule and body.schedule_spec is None:
         field_errors["schedule"] = "required"
     if not body.workflow_name.strip():
         field_errors["workflow_name"] = "required"
@@ -275,6 +290,7 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
         authorization_grants={"datasets.raw_read": dataset_grant} if dataset_grant else {},
         schedule_mode=body.schedule_mode, schedule_timezone=body.timezone.strip(),
         store=_app_store,
+        schedule_spec=body.schedule_spec.model_dump() if body.schedule_spec else None,
         # The proposal the contract gate bound above (recordings resolved) — so the
         # published definition is the validated one, not the stored pre-binding snapshot.
         team_proposal=sess.get("team_proposal"),

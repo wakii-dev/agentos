@@ -540,11 +540,13 @@ describe("Dạy việc", () => {
     // /worker_id, which a person cannot act on (ADR-0058).
     expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(true);
 
+    // Giao cho nhân viên số → bước 3 (Chạy khi nào) mở; mặc định "Thủ công" nên
+    // Kích hoạt bật ngay (manual không cần lịch).
     fireEvent.focus(screen.getByTestId("teach-worker"));
+    fireEvent.change(screen.getByTestId("teach-worker"), { target: { value: "wrk_221b" } });
     await waitFor(() =>
       expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(false),
     );
-    fireEvent.change(screen.getByTestId("teach-schedule"), { target: { value: "mỗi sáng 8h" } });
     fireEvent.click(screen.getByTestId("teach-activate"));
 
     await waitFor(() =>
@@ -552,8 +554,9 @@ describe("Dạy việc", () => {
         sessionId: "sess_1",
         workerId: "wrk_221b",
         workflowName: "Việc",
-        schedule: "mỗi sáng 8h",
-        scheduleMode: "auto",
+        schedule: "",
+        scheduleMode: "manual",
+        scheduleSpec: undefined,
       }),
     );
     await waitFor(() => expect(screen.getByTestId("teach-note").textContent).toContain("Đã kích hoạt"));
@@ -592,7 +595,7 @@ describe("Dạy việc", () => {
     await waitFor(() => expect(screen.getByTestId("teach-propose")).toBeTruthy());
     expect(screen.getByTestId("teach-propose").textContent).toContain("Tạo công việc");
     expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("teach-activate-hint").textContent).toContain("Cần dựng đội");
+    expect(screen.getByTestId("teach-activate-hint").textContent).toContain("Cần tạo công việc");
 
     // Build the team → the next hydrate returns steps → "Kích hoạt" opens (with an owner).
     ipc.teachSessionGet.mockResolvedValue(built);
@@ -600,6 +603,7 @@ describe("Dạy việc", () => {
     await waitFor(() => expect(ipc.teachPropose).toHaveBeenCalledWith("sess_p"));
     await waitFor(() => expect(screen.getByTestId("teach-propose").textContent).toContain("Tạo lại công việc"));
     fireEvent.focus(screen.getByTestId("teach-worker"));
+    fireEvent.change(screen.getByTestId("teach-worker"), { target: { value: "wrk_1" } });
     await waitFor(() =>
       expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(false),
     );
@@ -631,7 +635,7 @@ describe("Dạy việc", () => {
     );
   });
 
-  it("sends an empty schedule as run-on-demand rather than a 422", async () => {
+  it("tự động mỗi tháng cuối tháng gửi scheduleSpec có cấu trúc (R-2/R-4)", async () => {
     ipc.teachStart.mockResolvedValue({ session_id: "sess_2", name: "Việc", analyze_status: "ready" });
     ipc.teachSessionGet.mockResolvedValue({
       ok: true,
@@ -650,13 +654,26 @@ describe("Dạy việc", () => {
     fireEvent.change(screen.getByTestId("teach-description"), { target: { value: "mô tả" } });
     fireEvent.click(screen.getByTestId("teach-start"));
     await waitFor(() => expect(screen.getByTestId("teach-worker")).toBeTruthy());
+
+    // Giao người → bước 3 mở → chọn Tự động / Mỗi tháng / Cuối tháng (giờ mặc định 08:00).
     fireEvent.focus(screen.getByTestId("teach-worker"));
+    await waitFor(() => expect(screen.getByRole("option", { name: /Thủ quỹ/ })).toBeTruthy());
+    fireEvent.change(screen.getByTestId("teach-worker"), { target: { value: "wrk_1" } });
+    fireEvent.click(screen.getByTestId("teach-runmode-auto"));
+    fireEvent.change(screen.getByTestId("teach-freq"), { target: { value: "monthly" } });
+    fireEvent.change(screen.getByTestId("teach-dom"), { target: { value: "last" } });
+
     await waitFor(() =>
       expect((screen.getByTestId("teach-activate") as HTMLButtonElement).disabled).toBe(false),
     );
     fireEvent.click(screen.getByTestId("teach-activate"));
     await waitFor(() =>
-      expect(ipc.teachActivate).toHaveBeenCalledWith(expect.objectContaining({ scheduleMode: "manual" })),
+      expect(ipc.teachActivate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scheduleMode: "auto",
+          scheduleSpec: { freq: "monthly", time: "08:00", dayOfMonth: "last" },
+        }),
+      ),
     );
   });
 

@@ -33,11 +33,13 @@ import {
   teachWorkers,
 } from "../ipc";
 import { teachStartBlocker } from "../teach";
+import { DEFAULT_SCHEDULE_CHOICE, type ScheduleChoice, toScheduleSpec } from "./scheduleSpec";
 import { visibleLines } from "../teachLive";
 import { TeachConversation } from "./TeachConversation";
 import { TeachDeviceSteps } from "./TeachDeviceSteps";
 import { TeachDraftCard } from "./TeachDraftCard";
-import { TeachActivateCard, type TeachFileKind, TeachStartCard } from "./TeachForms";
+import { TeachActivateCard } from "./TeachActivateCard";
+import { type TeachFileKind, TeachStartCard } from "./TeachForms";
 import { TeachSessionList } from "./TeachSessionList";
 import { useTeachLive } from "./useTeachLive";
 
@@ -60,7 +62,7 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
   const [sessionId, setSessionId] = useState<string | null>(openRequest?.sessionId ?? null);
   const [workers, setWorkers] = useState<TeachWorker[]>([]);
   const [workerId, setWorkerId] = useState("");
-  const [schedule, setSchedule] = useState("");
+  const [scheduleChoice, setScheduleChoice] = useState<ScheduleChoice>(DEFAULT_SCHEDULE_CHOICE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -179,14 +181,15 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
     if (!sessionId) return;
     setBusy(true);
     setError("");
+    const spec = toScheduleSpec(scheduleChoice);
     void teachActivate({
       sessionId,
       workerId,
       workflowName: live.state.name || name,
-      schedule,
-      // No schedule means run-on-demand, which is what `manual` is for; sending
-      // `auto` with an empty schedule is a 422 the person cannot act on.
-      scheduleMode: schedule.trim() ? "auto" : "manual",
+      // Lịch có cấu trúc (wizard): manual = chỉ chạy khi bấm; auto = theo scheduleSpec.
+      schedule: "",
+      scheduleMode: scheduleChoice.mode,
+      scheduleSpec: spec,
     })
       .then(() => setNote("Đã kích hoạt. Quy trình đã có nhân viên số phụ trách."))
       .catch((e: unknown) => setError(String(e)))
@@ -236,7 +239,7 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
           <TeachActivateCard
             workers={workers}
             workerId={workerId}
-            schedule={schedule}
+            scheduleChoice={scheduleChoice}
             busy={busy}
             hasSteps={hasSteps}
             canPropose={hasUnderstanding}
@@ -244,11 +247,12 @@ export function TeachPanel({ openRequest = null }: { openRequest?: TeachOpenRequ
             onPropose={propose}
             onLoadWorkers={loadWorkers}
             onWorker={setWorkerId}
-            onSchedule={setSchedule}
+            onScheduleChoice={setScheduleChoice}
             onActivate={activate}
             onReset={() => {
               setSessionId(null);
               setNote("");
+              setScheduleChoice(DEFAULT_SCHEDULE_CHOICE);
             }}
           />
         </>
